@@ -53,7 +53,7 @@ test("offline model switching validates the new files, preserves the last workin
       args,
       { env }
     ) => {
-      const action = args[0] === at.uv ? "sync" : args[2]!;
+      const action = args[0] === at.uv ? "sync" : (args[2] ?? "");
       calls.push(action);
       expect(env).not.toHaveProperty("OPENROUTER_API_KEY");
       expect(env).not.toHaveProperty("HF_TOKEN");

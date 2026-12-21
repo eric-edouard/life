@@ -169,37 +169,43 @@ function callMathFn(name: string, args: ExprValue[]): number {
   if (nums.some((n) => !Number.isFinite(n))) {
     return Number.NaN;
   }
+  const [a, b, c] = nums;
   switch (name) {
     case "abs":
-      return nums.length === 1 ? Math.abs(nums[0]!) : Number.NaN;
+      return nums.length === 1 && a !== undefined ? Math.abs(a) : Number.NaN;
     case "ceil":
-      return nums.length === 1 ? Math.ceil(nums[0]!) : Number.NaN;
+      return nums.length === 1 && a !== undefined ? Math.ceil(a) : Number.NaN;
     case "floor":
-      return nums.length === 1 ? Math.floor(nums[0]!) : Number.NaN;
+      return nums.length === 1 && a !== undefined ? Math.floor(a) : Number.NaN;
     case "sqrt":
-      return nums.length === 1 && nums[0]! >= 0
-        ? Math.sqrt(nums[0]!)
+      return nums.length === 1 && a !== undefined && a >= 0
+        ? Math.sqrt(a)
         : Number.NaN;
     case "pow":
-      return nums.length === 2 ? nums[0]! ** nums[1]! : Number.NaN;
+      return nums.length === 2 && a !== undefined && b !== undefined
+        ? a ** b
+        : Number.NaN;
     case "min":
       return nums.length >= 1 ? Math.min(...nums) : Number.NaN;
     case "max":
       return nums.length >= 1 ? Math.max(...nums) : Number.NaN;
     case "sum":
-      return nums.reduce((a, b) => a + b, 0);
+      return nums.reduce((acc, n) => acc + n, 0);
     case "clamp":
-      return nums.length === 3
-        ? Math.min(nums[2]!, Math.max(nums[1]!, nums[0]!))
+      return nums.length === 3 &&
+        a !== undefined &&
+        b !== undefined &&
+        c !== undefined
+        ? Math.min(c, Math.max(b, a))
         : Number.NaN;
     case "round": {
-      if (nums.length === 1) {
-        return Math.round(nums[0]!);
+      if (nums.length === 1 && a !== undefined) {
+        return Math.round(a);
       }
-      if (nums.length === 2) {
-        const d = Math.min(6, Math.max(0, Math.trunc(nums[1]!)));
+      if (nums.length === 2 && a !== undefined && b !== undefined) {
+        const d = Math.min(6, Math.max(0, Math.trunc(b)));
         const factor = 10 ** d;
-        return Math.round(nums[0]! * factor) / factor;
+        return Math.round(a * factor) / factor;
       }
       return Number.NaN;
     }
@@ -396,7 +402,9 @@ export function evaluateInteractiveExpression(
         leave();
         return callMathFn(t.value, args);
       }
-      return Object.hasOwn(vars, t.value) ? vars[t.value]! : Number.NaN;
+      return Object.hasOwn(vars, t.value)
+        ? (vars[t.value] ?? Number.NaN)
+        : Number.NaN;
     }
     if (eatOp("(")) {
       enter();

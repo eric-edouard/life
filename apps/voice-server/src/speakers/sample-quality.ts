@@ -34,9 +34,10 @@ export function sampleRange(
   if (run === inTurn) {
     return [turn.start, turn.end];
   }
-  const best: [number, number] | null = run
-    ? [run[0]!.start, Math.min(run.at(-1)!.end, turn.end)]
-    : null;
+  const first = run?.[0];
+  const last = run?.at(-1);
+  const best: [number, number] | null =
+    first && last ? [first.start, Math.min(last.end, turn.end)] : null;
   return best && best[1] - best[0] >= RECOGNITION.minTurnSeconds ? best : null;
 }
 
@@ -52,7 +53,7 @@ export function cleanRunOf<W extends { end: number; start: number }>(
   if (!words.some(isStretched)) {
     return words;
   }
-  const length = (r: W[]) => r.at(-1)!.end - r[0]!.start;
+  const length = (r: W[]) => (r.at(-1)?.end ?? 0) - (r[0]?.start ?? 0);
   let best: W[] | null = null;
   let run: W[] = [];
   for (const w of [...words, null]) {

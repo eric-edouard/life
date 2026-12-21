@@ -109,8 +109,10 @@ async function checkWindowsWake(exePath: string) {
     const pos = join(state, "wake-eval", "flywheel-clips", "train", "pos");
     const files = readdirSync(pos);
     assert.equal(files.length, 1);
-    assert.match(files[0]!, /^seed_.*\.wav$/);
-    const wav = readFileSync(join(pos, files[0]!));
+    const firstFile = files[0];
+    assert.ok(firstFile !== undefined);
+    assert.match(firstFile, /^seed_.*\.wav$/);
+    const wav = readFileSync(join(pos, firstFile));
     assert.equal(wav.readUInt32LE(24), 16_000);
     assert.equal(wav.readUInt16LE(22), 1);
     assert.equal(wav.readUInt16LE(34), 16);

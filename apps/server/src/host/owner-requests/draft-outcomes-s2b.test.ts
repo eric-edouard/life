@@ -51,6 +51,13 @@ import { answerWithResult } from "./answer-result";
 import { undoOf } from "./answer-undo";
 import { readPendingOwnerRequests } from "./inbox";
 
+const must = <T>(value: T | undefined): T => {
+  if (value === undefined) {
+    throw new Error("expected defined value");
+  }
+  return value;
+};
+
 // Consumer-level tests for vertical 1 S2b:
 // 1. Draft cards expose distinct non-outgoing options for "I'll handle it" (role: "take-over") and "No reply needed"
 //    (closes: action "drop") without relying on labels, both bound into cardVersion.
@@ -179,19 +186,19 @@ test("S2b take-over ('I'll handle it'): sends nothing, keeps obligation open, ta
 
   try {
     const cards = await readInboxCards();
-    const card = cards.find((c) => c.ref === cardId);
+    const card = must(cards.find((c) => c.ref === cardId));
     expect(card).toBeDefined();
 
     // Wire options: DraftAnswerBar picks by role ("take-over") and `closes` ("No reply needed"), never by label.
-    const takeOver = card?.options.find((o) => o.role === "take-over");
-    const noReply = card?.options.find((o) => o.closes !== undefined);
+    const takeOver = must(card.options.find((o) => o.role === "take-over"));
+    const noReply = must(card.options.find((o) => o.closes !== undefined));
     expect(takeOver).toBeDefined();
-    expect(takeOver?.outgoing).toBeUndefined();
-    expect(takeOver?.closes).toBeUndefined();
-    expect(takeOver?.takesOver).toBe(true);
+    expect(takeOver.outgoing).toBeUndefined();
+    expect(takeOver.closes).toBeUndefined();
+    expect(takeOver.takesOver).toBe(true);
     expect(noReply).toBeDefined();
-    expect(noReply?.outgoing).toBeUndefined();
-    expect(noReply?.closes).toMatchObject({
+    expect(noReply.outgoing).toBeUndefined();
+    expect(noReply.closes).toMatchObject({
       action: "drop",
       matter: { id: matterId },
       matterOutcome: "closes_matter",
@@ -200,21 +207,20 @@ test("S2b take-over ('I'll handle it'): sends nothing, keeps obligation open, ta
     });
 
     // `readSubmittedRequestVersionAndClosures` (used by chat-page) matches inbox `cardVersion` and `closes`.
-    const storedBefore = readAll().get(cardId);
+    const storedBefore = must(readAll().get(cardId));
     expect(storedBefore).toBeDefined();
-    const versionAndClosures = await readSubmittedRequestVersionAndClosures(
-      storedBefore!
-    );
-    expect(versionAndClosures.cardVersion).toBe(card!.cardVersion);
-    expect(versionAndClosures.closures?.get(noReply!.id)).toEqual(
-      noReply?.closes
+    const versionAndClosures =
+      await readSubmittedRequestVersionAndClosures(storedBefore);
+    expect(versionAndClosures.cardVersion).toBe(card.cardVersion);
+    expect(versionAndClosures.closures?.get(noReply.id)).toEqual(
+      noReply.closes
     );
 
     // Stale cardVersion is refused with zero side effects.
     await expect(
       call(cardId, {
         cardVersion: "0000000000000000",
-        options: [takeOver!.id],
+        options: [takeOver.id],
       })
     ).rejects.toThrow(STALE_OWNER_REQUEST);
     expect(readMatterById(matterId)?.control).toBe("life");
@@ -227,13 +233,13 @@ test("S2b take-over ('I'll handle it'): sends nothing, keeps obligation open, ta
     ).toString("base64url");
     setSystemTime(new Date(NOW.getTime() + 1000));
     const result = await call(cardId, {
-      cardVersion: card!.cardVersion,
-      options: [takeOver!.id],
+      cardVersion: card.cardVersion,
+      options: [takeOver.id],
     });
     expect(result).toMatchObject({
       changed: {
         ended: undefined,
-        options: [takeOver!.id],
+        options: [takeOver.id],
         outcome: "take_over",
         state: "answered",
       },
@@ -248,12 +254,12 @@ test("S2b take-over ('I'll handle it'): sends nothing, keeps obligation open, ta
     expect(matterAfter?.heldSince).toBeDefined();
 
     // Stored state distinguishes take-over from drop/no-reply, and Undo is disabled once matter control changed.
-    const storedAfter = readAll().get(cardId);
+    const storedAfter = must(readAll().get(cardId));
     expect(storedAfter).toBeDefined();
-    expect(isTakenOverOf(storedAfter!)).toBe(true);
-    expect(isDroppedOf(storedAfter!)).toBe(false);
-    expect(draftReplyOutcomeOf(storedAfter!)).toBe("take_over");
-    expect(undoOf({ ...storedAfter!, state: "answered" })).toBeNull();
+    expect(isTakenOverOf(storedAfter)).toBe(true);
+    expect(isDroppedOf(storedAfter)).toBe(false);
+    expect(draftReplyOutcomeOf(storedAfter)).toBe("take_over");
+    expect(undoOf({ ...storedAfter, state: "answered" })).toBeNull();
 
     // Asker hears his take-over pick (with no send and no end) in `requestForOwner.answered`.
     setSystemTime(new Date(NOW.getTime() + 2000));
@@ -263,7 +269,7 @@ test("S2b take-over ('I'll handle it'): sends nothing, keeps obligation open, ta
       "agent_reply"
     );
     expect(polled.events).toHaveLength(1);
-    expect(polled.events[0]?.data.answer?.options).toEqual([takeOver!.id]);
+    expect(polled.events[0]?.data.answer?.options).toEqual([takeOver.id]);
     expect(polled.events[0]?.data.end).toBeUndefined();
     expect(polled.events[0]?.data.send).toBeUndefined();
 
@@ -280,7 +286,7 @@ test("S2b take-over ('I'll handle it'): sends nothing, keeps obligation open, ta
         recommended: "send",
         subject: todo1,
       },
-      [storedAfter!],
+      [storedAfter],
       { matter: matterId }
     );
     expect(repeat.problem).toContain("handle this reply himself");
@@ -300,7 +306,7 @@ test("S2b take-over ('I'll handle it'): sends nothing, keeps obligation open, ta
         recommended: "send",
         subject: todo1,
       },
-      [storedAfter!],
+      [storedAfter],
       { matter: matterId }
     );
     expect(afterHandBack.problem).toBeFalsy();
@@ -343,16 +349,16 @@ test("S2b 'No reply needed': sends nothing, closes linked step and to-do as drop
 
   try {
     const cards = await readInboxCards();
-    const card = cards.find((c) => c.ref === cardId);
+    const card = must(cards.find((c) => c.ref === cardId));
     expect(card).toBeDefined();
-    const noReply = card?.options.find((o) => o.closes !== undefined);
+    const noReply = must(card.options.find((o) => o.closes !== undefined));
     expect(noReply).toBeDefined();
 
     // Stale cardVersion refuses "No reply needed" with zero side effects.
     await expect(
       call(cardId, {
         cardVersion: "ffffffffffffffff",
-        options: [noReply!.id],
+        options: [noReply.id],
       })
     ).rejects.toThrow(STALE_OWNER_REQUEST);
     expect(readMatterById(matterId)?.lifecycle).toBe("open");
@@ -364,15 +370,15 @@ test("S2b 'No reply needed': sends nothing, closes linked step and to-do as drop
     ).toString("base64url");
     setSystemTime(new Date(NOW.getTime() + 1000));
     const result = await call(cardId, {
-      cardVersion: card!.cardVersion,
-      options: [noReply!.id],
+      cardVersion: card.cardVersion,
+      options: [noReply.id],
     });
     expect(result).toMatchObject({
       changed: {
         ended: {
           at: new Date(NOW.getTime() + 1000).toISOString(),
         },
-        options: [noReply!.id],
+        options: [noReply.id],
         outcome: "no_reply_needed",
         state: "answered",
       },
@@ -386,11 +392,11 @@ test("S2b 'No reply needed': sends nothing, closes linked step and to-do as drop
     const matterAfter = readMatterById(matterId);
     expect(matterAfter?.lifecycle).toBe("closed");
 
-    const storedAfter = readAll().get(cardId);
+    const storedAfter = must(readAll().get(cardId));
     expect(storedAfter).toBeDefined();
-    expect(isDroppedOf(storedAfter!)).toBe(true);
-    expect(isTakenOverOf(storedAfter!)).toBe(false);
-    expect(draftReplyOutcomeOf(storedAfter!)).toBe("no_reply_needed");
+    expect(isDroppedOf(storedAfter)).toBe(true);
+    expect(isTakenOverOf(storedAfter)).toBe(false);
+    expect(draftReplyOutcomeOf(storedAfter)).toBe("no_reply_needed");
 
     setSystemTime(new Date(NOW.getTime() + 2000));
     const polled = pollOwnerRequests(
@@ -399,7 +405,7 @@ test("S2b 'No reply needed': sends nothing, closes linked step and to-do as drop
       "agent_reply"
     );
     expect(polled.events).toHaveLength(1);
-    expect(polled.events[0]?.data.answer?.options).toEqual([noReply!.id]);
+    expect(polled.events[0]?.data.answer?.options).toEqual([noReply.id]);
     expect(polled.events[0]?.data.end).toEqual({});
   } finally {
     todoSpy.mockRestore();
@@ -464,9 +470,11 @@ test("S2b 'No reply needed' on multi-step matter closes only its step and keeps 
     expect(typedStored?.options.some((o) => o.takesOver === true)).toBe(false);
 
     const cards = await readInboxCards();
-    const multiCard = cards.find((c) => c.ref === multiCardId);
-    const multiNoReply = multiCard?.options.find((o) => o.closes !== undefined);
-    expect(multiNoReply?.closes).toMatchObject({
+    const multiCard = must(cards.find((c) => c.ref === multiCardId));
+    const multiNoReply = must(
+      multiCard.options.find((o) => o.closes !== undefined)
+    );
+    expect(multiNoReply.closes).toMatchObject({
       action: "drop",
       matter: { id: matterId },
       matterOutcome: "keeps_matter_open",
@@ -475,8 +483,8 @@ test("S2b 'No reply needed' on multi-step matter closes only its step and keeps 
     });
 
     await call(multiCardId, {
-      cardVersion: multiCard!.cardVersion,
-      options: [multiNoReply!.id],
+      cardVersion: multiCard.cardVersion,
+      options: [multiNoReply.id],
     });
     expect(todoSpy).toHaveBeenCalledTimes(1);
     expect(todoSpy.mock.calls[0]?.[0]).toEqual([step1]);
@@ -484,11 +492,11 @@ test("S2b 'No reply needed' on multi-step matter closes only its step and keeps 
     expect(readMatterById(matterId)?.lifecycle).toBe("open");
 
     // Standalone draft (no matter) still exposes `closes` for DraftAnswerBar and settles cleanly.
-    const standalone = cards.find((c) => c.ref === standaloneCardId);
-    const standaloneNoReply = standalone?.options.find(
-      (o) => o.closes !== undefined
+    const standalone = must(cards.find((c) => c.ref === standaloneCardId));
+    const standaloneNoReply = must(
+      standalone.options.find((o) => o.closes !== undefined)
     );
-    expect(standaloneNoReply?.closes).toEqual({
+    expect(standaloneNoReply.closes).toEqual({
       action: "drop",
       matter: null,
       matterOutcome: "no_matter",
@@ -497,11 +505,11 @@ test("S2b 'No reply needed' on multi-step matter closes only its step and keeps 
       todoItems: [],
     });
     expect(
-      await readSubmittedRequestVersion(readAll().get(standaloneCardId)!)
-    ).toBe(standalone!.cardVersion);
+      await readSubmittedRequestVersion(must(readAll().get(standaloneCardId)))
+    ).toBe(standalone.cardVersion);
     const standaloneResult = await call(standaloneCardId, {
-      cardVersion: standalone!.cardVersion,
-      options: [standaloneNoReply!.id],
+      cardVersion: standalone.cardVersion,
+      options: [standaloneNoReply.id],
     });
     expect(standaloneResult).toMatchObject({
       changed: {
@@ -607,18 +615,20 @@ test("S2b P1 safety: draft card whose subject is the matter with several steps c
 
   try {
     const cards = await readInboxCards();
-    const cardDrop = cards.find((c) => c.ref === cardDropId);
+    const cardDrop = must(cards.find((c) => c.ref === cardDropId));
     expect(cardDrop).toBeDefined();
 
     // Plain-no "Don't send" keeps its old meaning: NO `closes` slot, no `end` act, removes nothing.
-    const dropOpt = cardDrop?.options.find((o) => o.id === "drop");
+    const dropOpt = cardDrop.options.find((o) => o.id === "drop");
     expect(dropOpt).toBeDefined();
     expect(dropOpt?.closes).toBeUndefined();
 
     // Explicit synthesized "No reply needed" has empty `closes` (`no_matter`), never `allOpen`.
-    const noReplyOpt = cardDrop?.options.find((o) => o.closes !== undefined);
-    expect(noReplyOpt?.id).toBe("no-reply");
-    expect(noReplyOpt?.closes).toEqual({
+    const noReplyOpt = must(
+      cardDrop.options.find((o) => o.closes !== undefined)
+    );
+    expect(noReplyOpt.id).toBe("no-reply");
+    expect(noReplyOpt.closes).toEqual({
       action: "drop",
       matter: null,
       matterOutcome: "no_matter",
@@ -629,16 +639,16 @@ test("S2b P1 safety: draft card whose subject is the matter with several steps c
 
     // Tapping "Don't send" records a plain drop and removes zero to-dos; matter stays open.
     await call(cardDropId, {
-      cardVersion: cardDrop!.cardVersion,
+      cardVersion: cardDrop.cardVersion,
       options: ["drop"],
     });
     expect(todoSpy).not.toHaveBeenCalled();
     expect(readMatterById(matterId)?.lifecycle).toBe("open");
 
     // Tapping "No reply needed" when subject is the matter also removes zero to-dos and keeps matter open.
-    const cardNoReply = cards.find((c) => c.ref === cardNoReplyId);
+    const cardNoReply = must(cards.find((c) => c.ref === cardNoReplyId));
     const noReplyResult = await call(cardNoReplyId, {
-      cardVersion: cardNoReply!.cardVersion,
+      cardVersion: cardNoReply.cardVersion,
       options: ["no-reply"],
     });
     expect(noReplyResult).toMatchObject({
@@ -740,15 +750,15 @@ test("S2b P0 security: reserved Life option ids are refused on submission and Li
 
   try {
     const cards = await readInboxCards();
-    const card1 = cards.find((c) => c.ref === cardNoReplyId);
-    const noReplyOpt = card1?.options.find((o) => o.closes !== undefined);
+    const card1 = must(cards.find((c) => c.ref === cardNoReplyId));
+    const noReplyOpt = must(card1.options.find((o) => o.closes !== undefined));
     expect(noReplyOpt).toBeDefined();
-    expect(noReplyOpt?.id).not.toBe("no-reply");
-    expect(noReplyOpt?.outgoing).toBeUndefined();
+    expect(noReplyOpt.id).not.toBe("no-reply");
+    expect(noReplyOpt.outgoing).toBeUndefined();
 
     const res1 = await call(cardNoReplyId, {
-      cardVersion: card1!.cardVersion,
-      options: [noReplyOpt!.id],
+      cardVersion: card1.cardVersion,
+      options: [noReplyOpt.id],
     });
     expect(res1).toMatchObject({
       changed: { outcome: "no_reply_needed", state: "answered" },
@@ -756,16 +766,16 @@ test("S2b P0 security: reserved Life option ids are refused on submission and Li
     });
     expect(sendSpy).not.toHaveBeenCalled();
 
-    const card2 = cards.find((c) => c.ref === cardTakeOverId);
-    const takeOverOpt = card2?.options.find((o) => o.role === "take-over");
+    const card2 = must(cards.find((c) => c.ref === cardTakeOverId));
+    const takeOverOpt = must(card2.options.find((o) => o.role === "take-over"));
     expect(takeOverOpt).toBeDefined();
-    expect(takeOverOpt?.id).not.toBe("take-over");
-    expect(takeOverOpt?.id).not.toBe("handle-it");
-    expect(takeOverOpt?.outgoing).toBeUndefined();
+    expect(takeOverOpt.id).not.toBe("take-over");
+    expect(takeOverOpt.id).not.toBe("handle-it");
+    expect(takeOverOpt.outgoing).toBeUndefined();
 
     const res2 = await call(cardTakeOverId, {
-      cardVersion: card2!.cardVersion,
-      options: [takeOverOpt!.id],
+      cardVersion: card2.cardVersion,
+      options: [takeOverOpt.id],
     });
     expect(res2).toMatchObject({
       changed: { outcome: "take_over", state: "answered" },
@@ -823,10 +833,10 @@ test("S2b 6-option wire shape: a 4-option stored draft card folds to 6 wire opti
   });
 
   const cards = await readInboxCards();
-  const card = cards.find((c) => c.ref === cardId);
-  expect(card?.options).toHaveLength(6);
-  expect(card?.options.some((o) => o.role === "take-over")).toBe(true);
-  expect(card?.options.some((o) => o.closes !== undefined)).toBe(true);
+  const card = must(cards.find((c) => c.ref === cardId));
+  expect(card.options).toHaveLength(6);
+  expect(card.options.some((o) => o.role === "take-over")).toBe(true);
+  expect(card.options.some((o) => o.closes !== undefined)).toBe(true);
 
   const edited = await editDraftByHand(
     cardId,

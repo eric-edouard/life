@@ -78,7 +78,7 @@ describe("wake onboarding seeds", () => {
     });
     const names = readdirSync(pos);
     expect(names).toHaveLength(1);
-    const bytes = readFileSync(join(pos, names[0]!));
+    const bytes = readFileSync(join(pos, names[0] ?? ""));
     expect(bytes.toString("ascii", 0, 4)).toBe("RIFF");
     expect(bytes.readUInt16LE(22)).toBe(1);
     expect(bytes.readUInt32LE(24)).toBe(16_000);
@@ -149,7 +149,7 @@ describe("wake onboarding seeds", () => {
     expect(files).toHaveLength(1);
     expect(files[0]?.startsWith("seed_")).toBe(true);
     expect(files.some((f) => f.startsWith(".tmp_"))).toBe(false);
-    const savedPath = join(posDir, files[0]!);
+    const savedPath = join(posDir, files[0] ?? "");
     expect(existsSync(savedPath)).toBe(true);
     const bytes = readFileSync(savedPath);
     expect(bytes.readUInt32LE(40)).toBe(20 * 32_000);

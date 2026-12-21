@@ -136,7 +136,7 @@ test("a voice Life is sure is TV or a stranger asks that first, never names anyo
     itemOf({ confidence: "sure", kind: "media" }),
   ]);
   expect(tv?.check.question).toBe("Is this TV or video?");
-  expect(ids(tv!.check)).toEqual([
+  expect(tv ? ids(tv.check) : []).toEqual([
     "media",
     "this-is",
     "not-anyone-i-know",
@@ -148,14 +148,16 @@ test("a voice Life is sure is TV or a stranger asks that first, never names anyo
     itemOf({ confidence: "sure", kind: "stranger" }),
   ]);
   expect(stranger?.check.question).toBe("Is this a stranger?");
-  expect(ids(stranger!.check)[0]).toBe("not-anyone-i-know");
+  expect(stranger ? ids(stranger.check)[0] : undefined).toBe(
+    "not-anyone-i-know"
+  );
 
   // Only likely: Life is not sure, so it asks who it is, with every answer and none first.
   const [unsure] = voiceConfirmationsOf(people, [
     itemOf({ confidence: "likely", kind: "media" }),
   ]);
   expect(unsure?.check.question).toBe("Who is this?");
-  expect(ids(unsure!.check)).toEqual([
+  expect(unsure ? ids(unsure.check) : []).toEqual([
     "this-is",
     "not-anyone-i-know",
     "media",
@@ -174,7 +176,7 @@ test("a voice Life is sure is TV or a stranger asks that first, never names anyo
   } as unknown as typeof people;
   const [contested] = voiceConfirmationsOf(soundPeople, [heardAsDana]);
   expect(contested?.check.question).toBe("Who is this?");
-  expect(ids(contested!.check)[0]).toBe("this-is");
+  expect(contested ? ids(contested.check)[0] : undefined).toBe("this-is");
 
   // A strong sound match to him: the same.
   const heardAsHim = {
@@ -187,7 +189,7 @@ test("a voice Life is sure is TV or a stranger asks that first, never names anyo
   } as unknown as typeof people;
   const [him] = voiceConfirmationsOf(ownerPeople, [heardAsHim]);
   expect(him?.check.question).toBe("Who is this?");
-  expect(ids(him!.check)[0]).toBe("this-is");
+  expect(him ? ids(him.check)[0] : undefined).toBe("this-is");
 
   // Someone he knows among the people it may be, even a weak match: it asks who, never "Is this a stranger?".
   const maybeDana = {
@@ -197,13 +199,13 @@ test("a voice Life is sure is TV or a stranger asks that first, never names anyo
   const [maybe] = voiceConfirmationsOf(soundPeople, [maybeDana]);
   expect(maybe?.check.likelyPeople.map((p) => p.ref)).toEqual(["person:dana"]);
   expect(maybe?.check.question).toBe("Who is this?");
-  expect(ids(maybe!.check)[0]).toBe("this-is");
+  expect(maybe ? ids(maybe.check)[0] : undefined).toBe("this-is");
 
   const [dana] = voiceConfirmationsOf(people, [
     itemOf({ confidence: "sure", kind: "person", person: "person:dana" }),
   ]);
   expect(dana?.check.question).toBe("Is this Dana?");
-  expect(ids(dana!.check)[0]).toBe("is-them");
+  expect(dana ? ids(dana.check)[0] : undefined).toBe("is-them");
 });
 
 test("clips[].before requires jobId and turnIndex, resolves by in Life from personId alone, strips internal ids, and hides turns, units, frozen chapters, and episodes", () => {

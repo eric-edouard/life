@@ -436,7 +436,7 @@ export function listenForWhatsapp(
     return undefined;
   }
   const send = (message: unknown): void => {
-    process.send!(message);
+    process.send?.(message);
   };
   const reader = whatsappReader((msg) => {
     send(msg);

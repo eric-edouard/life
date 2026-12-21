@@ -124,5 +124,5 @@ test("a failed setting change can be retried, with one unchanged copy and recogn
   const kept = copies().filter((file) => !initial.includes(file));
   expect(kept).toHaveLength(1);
   expect(kept[0]).toEndWith(" Zoë.txt");
-  expect(readFileSync(join(dir, kept[0]!), "utf-8")).toBe(chat);
+  expect(readFileSync(join(dir, kept[0] ?? ""), "utf-8")).toBe(chat);
 });

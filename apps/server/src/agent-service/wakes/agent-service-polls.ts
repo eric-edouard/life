@@ -74,7 +74,7 @@ function sentByAssignmentOf(
   }
   const hearings = sentCards.map((d) => ({
     hearing: ownerRequestsHearingOf(d, all),
-    ids: eventIdsOf(d.send!),
+    ids: d.send ? eventIdsOf(d.send) : [],
   }));
   const owners = requestAssignmentsOf(
     db,

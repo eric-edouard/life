@@ -137,10 +137,10 @@ describe("artifact-store: immutable revisions, tampering checks, preservation an
     }
 
     // Every single historical revision (including rev-0) stays intact and readable.
-    for (let i = 0; i < revisionIds.length; i += 1) {
+    for (const [i, revisionId] of revisionIds.entries()) {
       const read = readArtifactRevision(
         first.manifest.artifactId,
-        revisionIds[i]!,
+        revisionId,
         baseDir
       );
       expect(read.ok).toBe(true);
@@ -168,10 +168,14 @@ describe("artifact-store: immutable revisions, tampering checks, preservation an
         baseDir
       ).ok
     ).toBe(true);
+    const firstExtra = extraDrafts[0];
+    if (!firstExtra) {
+      throw new Error("missing extra draft");
+    }
     expect(
       readArtifactRevision(
-        extraDrafts[0]!.artifactId,
-        extraDrafts[0]!.revisionId,
+        firstExtra.artifactId,
+        firstExtra.revisionId,
         baseDir
       ).ok
     ).toBe(true);

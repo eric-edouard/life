@@ -313,6 +313,13 @@ function makePeer() {
   return {
     sent,
     last: () => sent.at(-1),
+    lastId: () => {
+      const msg = sent.at(-1);
+      if (!msg) {
+        throw new Error("no message sent");
+      }
+      return msg.id;
+    },
     peer: {
       send(msg: { id: number; mode: string }) {
         sent.push(msg);
@@ -336,9 +343,9 @@ test("unexpected lost sync link persists signed_out across restart and clears on
     const p1 = makePeer();
     first.receive({ type: "ready" }, p1.peer);
     await first.command("link");
-    first.receive({ id: p1.last()!.id, type: "connected" }, p1.peer);
+    first.receive({ id: p1.lastId(), type: "connected" }, p1.peer);
     expect(readFileSync(file, "utf8").trim()).toBe('"sync"');
-    first.receive({ id: p1.last()!.id, type: "unlinked" }, p1.peer);
+    first.receive({ id: p1.lastId(), type: "unlinked" }, p1.peer);
     expect(readFileSync(file, "utf8").trim()).toBe('"lost"');
     expect(first.status().state).toBe("failed");
     expect(first.failure()).toBe("signed_out");
@@ -360,8 +367,8 @@ test("unexpected lost sync link persists signed_out across restart and clears on
 
     // Resume, lose link again, then clear via live disable: re-enabling and restarting stay quiet.
     await restarted.command("sync");
-    restarted.receive({ id: p2.last()!.id, type: "connected" }, p2.peer);
-    restarted.receive({ id: p2.last()!.id, type: "unlinked" }, p2.peer);
+    restarted.receive({ id: p2.lastId(), type: "connected" }, p2.peer);
+    restarted.receive({ id: p2.lastId(), type: "unlinked" }, p2.peer);
     expect(restarted.failure()).toBe("signed_out");
     enabled = false;
     expect(restarted.failure()).toBeUndefined();
@@ -375,8 +382,8 @@ test("unexpected lost sync link persists signed_out across restart and clears on
     const p3 = makePeer();
     third.receive({ type: "ready" }, p3.peer);
     await third.command("link");
-    third.receive({ id: p3.last()!.id, type: "connected" }, p3.peer);
-    third.receive({ id: p3.last()!.id, type: "unlinked" }, p3.peer);
+    third.receive({ id: p3.lastId(), type: "connected" }, p3.peer);
+    third.receive({ id: p3.lastId(), type: "unlinked" }, p3.peer);
     expect(readFileSync(file, "utf8").trim()).toBe('"lost"');
     enabled = false;
     const disabledRestart = open();
@@ -410,13 +417,13 @@ test("failed initial link, import-only, pause, unlink, cancel and disable stay q
     const p = makePeer();
     importOnly.receive({ type: "ready" }, p.peer);
     await importOnly.command("link");
-    importOnly.receive({ id: p.last()!.id, type: "error" }, p.peer);
+    importOnly.receive({ id: p.lastId(), type: "error" }, p.peer);
     expect(importOnly.status().state).toBe("failed");
     expect(importOnly.failure()).toBeUndefined();
     expect(open().failure()).toBeUndefined();
 
     await importOnly.command("link");
-    importOnly.receive({ id: p.last()!.id, type: "unlinked" }, p.peer);
+    importOnly.receive({ id: p.lastId(), type: "unlinked" }, p.peer);
     expect(readFileSync(file, "utf8").trim()).toBe('"off"');
     expect(importOnly.failure()).toBeUndefined();
     expect(open().failure()).toBeUndefined();
@@ -436,7 +443,7 @@ test("failed initial link, import-only, pause, unlink, cancel and disable stay q
 
     // Deliberate unlink (both timeout and completion) stays quiet including on restart.
     await importOnly.command("link");
-    importOnly.receive({ id: p.last()!.id, type: "connected" }, p.peer);
+    importOnly.receive({ id: p.lastId(), type: "connected" }, p.peer);
     await importOnly.command("unlink");
     jest.advanceTimersByTime(MIN);
     expect(importOnly.status().state).toBe("unlink-failed");
@@ -444,7 +451,7 @@ test("failed initial link, import-only, pause, unlink, cancel and disable stay q
     expect(open().failure()).toBeUndefined();
 
     await importOnly.command("unlink");
-    importOnly.receive({ id: p.last()!.id, type: "unlinked" }, p.peer);
+    importOnly.receive({ id: p.lastId(), type: "unlinked" }, p.peer);
     expect(readFileSync(file, "utf8").trim()).toBe('"off"');
     expect(importOnly.status().state).toBe("idle");
     expect(importOnly.failure()).toBeUndefined();
@@ -452,8 +459,8 @@ test("failed initial link, import-only, pause, unlink, cancel and disable stay q
 
     // Disabling during retrying sync pauses cleanly and stays quiet on re-enable and restart.
     await importOnly.command("link");
-    importOnly.receive({ id: p.last()!.id, type: "connected" }, p.peer);
-    importOnly.receive({ id: p.last()!.id, type: "error" }, p.peer);
+    importOnly.receive({ id: p.lastId(), type: "connected" }, p.peer);
+    importOnly.receive({ id: p.lastId(), type: "error" }, p.peer);
     expect(importOnly.failure()).toBe("down");
     enabled = false;
     expect(importOnly.failure()).toBeUndefined();
@@ -482,7 +489,7 @@ test("archive failure before readiness, sync timeouts, helper retries and stale 
     const p0 = makePeer();
     initial.receive({ type: "ready" }, p0.peer);
     await initial.command("link");
-    initial.receive({ id: p0.last()!.id, type: "connected" }, p0.peer);
+    initial.receive({ id: p0.lastId(), type: "connected" }, p0.peer);
     expect(readFileSync(file, "utf8").trim()).toBe('"sync"');
 
     // 1. Archive process fails before readiness on restart: down (retrying), never signed_out, clears on reconnect.
@@ -504,7 +511,7 @@ test("archive failure before readiness, sync timeouts, helper retries and stale 
     crashBeforeReady.receive({ type: "ready" }, recoveredChild.peer);
     expect(recoveredChild.last()?.mode).toBe("sync");
     crashBeforeReady.receive(
-      { id: recoveredChild.last()!.id, type: "error" },
+      { id: recoveredChild.lastId(), type: "error" },
       recoveredChild.peer
     );
     jest.advanceTimersByTime(5 * MIN);
@@ -513,12 +520,12 @@ test("archive failure before readiness, sync timeouts, helper retries and stale 
     expect(recoveredChild.sent.some((m) => m.mode === "pause")).toBe(false);
     // Stale peer messages or detach never disturb the active peer.
     crashBeforeReady.receive(
-      { id: recoveredChild.last()!.id, type: "connected" },
+      { id: recoveredChild.lastId(), type: "connected" },
       recoveredChild.peer
     );
     expect(crashBeforeReady.failure()).toBeUndefined();
     crashBeforeReady.receive(
-      { id: recoveredChild.last()!.id, type: "unlinked" },
+      { id: recoveredChild.lastId(), type: "unlinked" },
       deadChild.peer
     );
     crashBeforeReady.detached(deadChild.peer);
@@ -543,7 +550,7 @@ test("archive failure before readiness, sync timeouts, helper retries and stale 
     const p1 = makePeer();
     freshSync.receive({ type: "ready" }, p1.peer);
     await freshSync.command("sync");
-    freshSync.receive({ id: p1.last()!.id, type: "connected" }, p1.peer);
+    freshSync.receive({ id: p1.lastId(), type: "connected" }, p1.peer);
     const readyTimeout = open();
     jest.advanceTimersByTime(2 * MIN);
     expect(readyTimeout.status().state).toBe("starting");
@@ -568,7 +575,7 @@ test("archive failure before readiness, sync timeouts, helper retries and stale 
     await readyTimeout.command("sync");
     expect(readyTimeout.failure()).toBeUndefined();
     readyTimeout.receive(
-      { id: hungPeer.last()!.id, type: "connected" },
+      { id: hungPeer.lastId(), type: "connected" },
       hungPeer.peer
     );
     expect(readyTimeout.status().state).toBe("connected");

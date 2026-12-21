@@ -172,17 +172,20 @@ describe("life-thread pushId lookup", (): void => {
         .query<{ id: number }, [string]>(
           "insert into thread_entry (asked_at, words, answer, answered_at, turn_id) values (?1, 'Build the mini game', 'Game is live.', ?1, 42) returning id"
         )
-        .get(nowIso)!;
+        .get(nowIso);
       const steeredOk = db
         .query<{ id: number }, [string]>(
           "insert into thread_entry (asked_at, words, answer, answered_at, turn_id) values (?1, 'Keep it minimal', '', ?1, 42) returning id"
         )
-        .get(nowIso)!;
+        .get(nowIso);
       const steeredFailed = db
         .query<{ id: number }, [string]>(
           "insert into thread_entry (asked_at, words, error, answered_at, turn_id) values (?1, 'Add a sound effect', 'Life may not have got this.', ?1, 42) returning id"
         )
-        .get(nowIso)!;
+        .get(nowIso);
+      if (!(root && steeredOk && steeredFailed)) {
+        throw new Error("missing inserted thread entries");
+      }
 
       // Successful steered entry returns matchedEntryId + replyEntry + the shared root reply.
       const okPage = await readThreadPage(

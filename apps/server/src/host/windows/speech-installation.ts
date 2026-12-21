@@ -86,7 +86,8 @@ export function speechInstallation(
       ) {
         return "Speech setup has changed.";
       }
-      const model = action === "retry-speech" ? latest!.model : value;
+      const model =
+        action === "retry-speech" ? (latest?.model ?? value) : value;
       if (active) {
         return latest?.model === model && !active.signal.aborted
           ? undefined

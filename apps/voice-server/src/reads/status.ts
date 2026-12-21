@@ -81,12 +81,15 @@ export function status(db: Db, parts: Parts) {
     // Latency: median and 90th percentile seconds over the last day, speech end to upload to words.
     transcription: { ...live.transcription, latency: latency(db, day) },
     // Cached wake-word drift report (zero raw text or audio), refreshed on the background cycle.
-    wakeDrift: parts.wakeDrift?.get()
-      ? {
-          ...parts.wakeDrift.get()!,
-          flywheel: parts.wakeFlywheel?.state() ?? null,
-        }
-      : null,
+    wakeDrift: (() => {
+      const drift = parts.wakeDrift?.get();
+      return drift
+        ? {
+            ...drift,
+            flywheel: parts.wakeFlywheel?.state() ?? null,
+          }
+        : null;
+    })(),
   };
 }
 

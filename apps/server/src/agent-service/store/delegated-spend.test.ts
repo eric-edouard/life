@@ -38,7 +38,11 @@ test("delegated-task-spend-stored: after a turn with a child, the day's total an
     "2026-12-20T00:00:00.000Z"
   );
   expect(turns.map((t) => t.delegated_usd)).toEqual([CHILD_USD]);
-  const own = spendOfTurn({ ...turns[0]!, delegated_usd: null }).equivalentUsd;
+  const firstTurn = turns[0];
+  if (!firstTurn) {
+    throw new Error("missing turn");
+  }
+  const own = spendOfTurn({ ...firstTurn, delegated_usd: null }).equivalentUsd;
   expect(own).toBeGreaterThan(0);
   const day = spendingOf(turns.map(spendOfTurn));
   expect(

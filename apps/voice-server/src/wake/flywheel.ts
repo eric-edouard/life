@@ -368,7 +368,11 @@ export function createWakeFlywheel(deps: FlywheelDeps): WakeFlywheel {
           missing.push("retrain_script");
         }
       }
-      if (missing.length > 0) {
+      if (
+        missing.length > 0 ||
+        activeModelPath === null ||
+        activeModelPath === ""
+      ) {
         // Recoverable prerequisite failure: do NOT consume lastWatermark so repairing retries after cooldown.
         current = {
           ...current,
@@ -410,21 +414,16 @@ export function createWakeFlywheel(deps: FlywheelDeps): WakeFlywheel {
           "utf-8"
         );
 
+        const trainerArgs = {
+          activeModelPath,
+          clipsManifestPath,
+          deployedAt: assessment.status.baseline.deployedAt,
+          stateDir,
+          threshold: assessment.status.threshold,
+        };
         const result = deps.runTrainer
-          ? await deps.runTrainer({
-              activeModelPath: activeModelPath!,
-              clipsManifestPath,
-              deployedAt: assessment.status.baseline.deployedAt,
-              stateDir,
-              threshold: assessment.status.threshold,
-            })
-          : await spawnTrainer(pythonBin!, scriptPath!, {
-              activeModelPath: activeModelPath!,
-              clipsManifestPath,
-              deployedAt: assessment.status.baseline.deployedAt,
-              stateDir,
-              threshold: assessment.status.threshold,
-            });
+          ? await deps.runTrainer(trainerArgs)
+          : await spawnTrainer(pythonBin ?? "", scriptPath ?? "", trainerArgs);
 
         // Only consume the watermark on terminal outcomes; recoverable failures retry after cooldown.
         const isTerminal =

@@ -51,7 +51,10 @@ export function clipOf(
   const words =
     cleanRunOf(turn.words, RECOGNITION.maxWordSeconds * 1000) ?? turn.words;
   const isWhole = words === turn.words;
-  const from = isWhole ? turn.startSeconds * 1000 : words[0]!.start;
+  const from =
+    isWhole || words[0] === undefined
+      ? turn.startSeconds * 1000
+      : words[0].start;
   // Without audio store audio the phone plays the recording from `at`: the clean run's start.
   const at = isWhole ? turn.ref.capturedAt : new Date(from).toISOString();
   const kept = map && keptAt(map, from);

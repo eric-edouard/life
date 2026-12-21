@@ -76,7 +76,10 @@ export async function decodeWakeWav(
       const end = Math.min(samples.length, start + frames - at);
       for (let i = Math.max(0, start - at); i < end; i++) {
         wav.writeInt16LE(
-          Math.max(-32_768, Math.min(32_767, Math.round(samples[i]! * 32_768))),
+          Math.max(
+            -32_768,
+            Math.min(32_767, Math.round((samples[i] ?? 0) * 32_768))
+          ),
           44 + (at + i - start) * 2
         );
       }

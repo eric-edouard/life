@@ -136,7 +136,10 @@ test("a completed hand-over of main outranks setup, never a pending or failed on
   t.agentService.runtimes.codex = claude.runtime;
   setSettings({ agentService: { setupProvider: "codex" } });
   await followRuntimeSettings(t.agentService);
-  const a = agentInRole(db, "main")!;
+  const a = agentInRole(db, "main");
+  if (!a) {
+    throw new Error("missing main agent");
+  }
   const after = { ...a, runtime: "claude" };
   const current = () => runSelectionOf(after, undefined, { db, id: a.id });
   expect(current().setupProvider).toBe("codex");

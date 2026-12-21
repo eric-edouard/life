@@ -159,12 +159,15 @@ test("recovery gets fresh process evidence only through a serving connector", as
     port: 0,
     fetch: f.app.fetch,
   });
-  const idle = watchServingConnector(server.port!, f.dir);
+  if (server.port === undefined) {
+    throw new Error("missing server port");
+  }
+  const idle = watchServingConnector(server.port, f.dir);
   clearInterval(idle);
   await Bun.sleep(20);
   expect(readJson(join(f.dir, "serving.json"))).toBeUndefined();
   writeJson(join(f.dir, "transaction.json"), { phase: "validating" });
-  const timer = watchServingConnector(server.port!, f.dir);
+  const timer = watchServingConnector(server.port, f.dir);
   try {
     const at = join(f.dir, "serving.json");
     let serving = readJson<{ pid: number; at: number }>(at);

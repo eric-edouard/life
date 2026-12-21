@@ -69,7 +69,10 @@ test("source snapshots stream through the phone origin and restore beyond pack s
       await res.text();
       expect(res.status).toBe(200);
       expect(staged).toBe(Bun.file(path).size);
-      const row = env.db.select().from(backupFiles).get()!;
+      const row = env.db.select().from(backupFiles).get();
+      if (!row) {
+        throw new Error("missing backup file row");
+      }
       expect(row.sha256).toBe(sha);
       const restored = new Database(join(dir, row.key), { readonly: true });
       try {

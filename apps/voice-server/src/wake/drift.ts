@@ -301,7 +301,10 @@ export function assessWakeDrift(
     i >= 0 && coveredMs < maxCoveredMs;
     i--
   ) {
-    const seg = allCoverage[i]!;
+    const seg = allCoverage[i];
+    if (!seg) {
+      continue;
+    }
     const segMs = seg.endMs - seg.startMs;
     if (coveredMs + segMs <= maxCoveredMs) {
       windowCoverage.push(seg);
@@ -314,7 +317,9 @@ export function assessWakeDrift(
   }
   windowCoverage.reverse();
 
-  if (windowCoverage.length === 0) {
+  const firstCoverage = windowCoverage[0];
+  const lastCoverage = windowCoverage.at(-1);
+  if (!(firstCoverage && lastCoverage)) {
     return empty(
       "collecting",
       "Waiting for zero-drop coverage telemetry from the active model.",
@@ -322,8 +327,8 @@ export function assessWakeDrift(
     );
   }
 
-  const windowStartMs = windowCoverage[0]!.startMs;
-  const windowEndMs = windowCoverage.at(-1)!.endMs;
+  const windowStartMs = firstCoverage.startMs;
+  const windowEndMs = lastCoverage.endMs;
   const queryStartMs = Math.min(windowStartMs, telemetryMinMs);
   const queryEndMs = Math.max(windowEndMs, telemetryMaxMs);
   const settledCutoff = new Date(now.getTime() - SETTLE_MS);
@@ -411,11 +416,10 @@ export function assessWakeDrift(
   const recentOwnerGreetings = coveredOwnerGreetings.slice(-WINDOW_POSITIVES);
 
   // Greedy 1-to-1 matching by smallest timestamp distance within MATCH_TOLERANCE_MS.
-  const pairs: { cIdx: number; dist: number; gIdx: number }[] = [];
-  for (let gIdx = 0; gIdx < recentOwnerGreetings.length; gIdx++) {
-    const g = recentOwnerGreetings[gIdx]!;
-    for (let cIdx = 0; cIdx < candidates.length; cIdx++) {
-      const c = candidates[cIdx]!;
+  const pairs: { cIdx: number; dist: number; g: SettledTurn; gIdx: number }[] =
+    [];
+  for (const [gIdx, g] of recentOwnerGreetings.entries()) {
+    for (const [cIdx, c] of candidates.entries()) {
       const dist =
         g.startMs >= c.startMs && g.startMs <= c.endMs
           ? 0
@@ -424,7 +428,7 @@ export function assessWakeDrift(
               Math.abs(g.startMs - c.endMs)
             );
       if (dist <= MATCH_TOLERANCE_MS) {
-        pairs.push({ cIdx, dist, gIdx });
+        pairs.push({ cIdx, dist, g, gIdx });
       }
     }
   }
@@ -443,7 +447,7 @@ export function assessWakeDrift(
     }
     matchedGreeting.add(p.gIdx);
     matchedCandidate.add(p.cIdx);
-    const g = recentOwnerGreetings[p.gIdx]!;
+    const { g } = p;
     const job = jobById.get(g.jobId);
     tpExamples.push({
       captureEndMs: g.endMs,
@@ -456,11 +460,10 @@ export function assessWakeDrift(
   }
 
   // Unmatched covered owner greetings -> FN only when explicit "Hey Life".
-  for (let gIdx = 0; gIdx < recentOwnerGreetings.length; gIdx++) {
+  for (const [gIdx, g] of recentOwnerGreetings.entries()) {
     if (matchedGreeting.has(gIdx)) {
       continue;
     }
-    const g = recentOwnerGreetings[gIdx]!;
     if (!g.isExplicitWake) {
       ambiguous += 1;
       continue;
@@ -481,11 +484,10 @@ export function assessWakeDrift(
     quiet.some(([qStart, qEnd]) => qStart < endMs && qEnd > startMs);
 
   // Unmatched candidates -> FP only when covered by a settled job, not quiet, and no unnamed/wake turn nearby.
-  for (let cIdx = 0; cIdx < candidates.length; cIdx++) {
+  for (const [cIdx, c] of candidates.entries()) {
     if (matchedCandidate.has(cIdx)) {
       continue;
     }
-    const c = candidates[cIdx]!;
     const coveringJob = settledJobs.find(
       (j) =>
         j.captureStart !== null &&

@@ -399,12 +399,16 @@ describe("artifact-publication and isolated static reader", () => {
     ).toBe(200);
 
     // Substituting wrapperHtml + wrapperDigest in stored state without phone private key fails closed.
+    const rotatedRecord = state.recordsByPath[rotatedPath];
+    if (!rotatedRecord) {
+      throw new Error("missing rotated publication record");
+    }
     const tamperedState: ArtifactPublicationState = {
       ...state,
       recordsByPath: {
         ...state.recordsByPath,
         [rotatedPath]: {
-          ...state.recordsByPath[rotatedPath]!,
+          ...rotatedRecord,
           wrapperDigest: "0".repeat(64),
           wrapperHtml: "<html>injected</html>",
         },

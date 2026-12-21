@@ -415,7 +415,7 @@ async function runSetupCommand(
     args[0] === "cancel-speech" ||
     args[0] === "retry-speech"
   ) {
-    const error = speech.command(args[0], args[1]!);
+    const error = speech.command(args[0], args[1] ?? "");
     return text(
       error !== undefined && error !== ""
         ? `error: ${error}\nexit: 1\n`

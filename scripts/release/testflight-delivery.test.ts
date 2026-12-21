@@ -1365,8 +1365,11 @@ describe("A release build's hop to the pilots' external group", () => {
       using ws = testWorkspace();
       const { fx, repo, stateDir } = await releaseConfirmedInPilots(ws.path);
       const state = await readTestFlightState(stateDir);
+      if (!state.lastConfirmed) {
+        throw new Error("missing lastConfirmed");
+      }
       const manual = {
-        ...state.lastConfirmed!,
+        ...state.lastConfirmed,
         confirmedAt: "2026-12-18T09:00:00.000Z",
         source: "manual" as const,
         version: undefined,
@@ -1398,8 +1401,11 @@ describe("A release build's hop to the pilots' external group", () => {
       using ws = testWorkspace();
       const { fx, repo, stateDir } = await releaseConfirmedInPilots(ws.path);
       const state = await readTestFlightState(stateDir);
+      if (!state.lastConfirmed) {
+        throw new Error("missing lastConfirmed");
+      }
       const manual = {
-        ...state.lastConfirmed!,
+        ...state.lastConfirmed,
         source: "manual" as const,
         version: undefined,
       };

@@ -121,7 +121,10 @@ describe("wake clips", () => {
         audio: pendantOgg(4),
         map: { segments: [[base + 30_000, base + 34_000]], separatorMs: 0 },
       },
-    ])!;
+    ]);
+    if (!joined) {
+      throw new Error("missing joined audio");
+    }
     expect(joined.map.starts).toEqual([0, 22_000]);
     await audio.put(`audio/${jobId}.ogg`, joined.audio);
 
@@ -181,7 +184,11 @@ describe("wake clips", () => {
     expect(result.extracted).toHaveLength(1);
     expect(result.skipped).toBe(1);
     expect(result.extracted[0]?.kind).toBe("fn");
-    const clip = readFileSync(result.extracted[0]!.wavPath);
+    const extracted = result.extracted[0];
+    if (!extracted) {
+      throw new Error("missing extracted clip");
+    }
+    const clip = readFileSync(extracted.wavPath);
     expect(clip.length).toBe(44 + 2 * 16_000 * 2);
     expect(clip.subarray(44).some((b) => b !== 0)).toBe(true);
     expect(existsSync(join(workDir, `src-${jobId}-${base + 31_000}.ogg`))).toBe(
@@ -195,7 +202,9 @@ describe("wake clips", () => {
     const clip = await decodeWakeWav(source, 1.137);
     const start = 44 + 1137 * 32;
     expect(
-      clip?.subarray(44).equals(full!.subarray(start, start + 64_000))
+      clip !== null &&
+        full !== null &&
+        clip.subarray(44).equals(full.subarray(start, start + 64_000))
     ).toBe(true);
     expect(await decodeWakeWav(source, 3.001)).toBeNull();
     expect(await decodeWakeWav(source, -1)).toBeNull();

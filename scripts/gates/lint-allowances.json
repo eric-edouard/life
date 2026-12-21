@@ -109,7 +109,6 @@
     "typescript/no-import-type-side-effects": "style",
     "typescript/no-inferrable-types": "style",
     "typescript/no-namespace": "style",
-    "typescript/no-non-null-assertion": "style",
     "typescript/no-redundant-type-constituents": "style",
     "typescript/no-restricted-types": "style",
     "typescript/no-unnecessary-boolean-literal-compare": "style",

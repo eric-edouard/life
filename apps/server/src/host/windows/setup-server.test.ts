@@ -787,7 +787,11 @@ test("speech survives the request, serializes installs and reconciles only a cur
   expect(start()).toBeUndefined();
   expect(job.command("install-speech", "ultra")).toContain("Cancel");
   expect(starts).toBe(1);
-  const { id } = job.status()!;
+  const status = job.status();
+  if (!status) {
+    throw new Error("missing job status");
+  }
+  const { id } = status;
   expect(isSetupCommand(["cancel-speech", id])).toBe(true);
   job.command("cancel-speech", id);
   expect(signal?.aborted).toBe(true);

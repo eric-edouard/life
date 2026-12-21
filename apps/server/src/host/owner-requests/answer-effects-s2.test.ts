@@ -41,6 +41,13 @@ import { seedMatterEvents } from "../../test-data/test-matters";
 import { answerWithResult } from "./answer-result";
 import { readOpenRequestForOwner, readPendingOwnerRequests } from "./inbox";
 
+const must = <T>(value: T | undefined): T => {
+  if (value === undefined) {
+    throw new Error("expected defined value");
+  }
+  return value;
+};
+
 // Consumer-level tests for vertical 1 S2:
 // 1. Closure effects (step, linked to-dos, matter outcome) exposed on the wire before the tap and bound into cardVersion.
 // 2. "Not yet" as its own effect (keeps step open and due date untouched, distinct from matter deferral/snooze).
@@ -136,10 +143,10 @@ test("S2 closure on wire + cardVersion binding: stale replay rejected when linke
     });
 
     // 1. Pre-tap wire exposes `closes` (step, linked to-dos, matter outcome); `askAgainAt` stays hidden when not persisted.
-    const cardV1 = (await readInboxCards()).find((c) => c.ref === id);
+    const cardV1 = must((await readInboxCards()).find((c) => c.ref === id));
     expect(cardV1).toBeDefined();
-    expect(cardV1?.askAgainAt).toBeUndefined();
-    expect(cardV1?.options.find((o) => o.id === "done")?.closes).toEqual({
+    expect(cardV1.askAgainAt).toBeUndefined();
+    expect(cardV1.options.find((o) => o.id === "done")?.closes).toEqual({
       action: "done",
       matter: { id: matterId, name: "Clutch repair" },
       matterOutcome: "closes_matter",
@@ -149,11 +156,9 @@ test("S2 closure on wire + cardVersion binding: stale replay rejected when linke
     });
 
     // `readSubmittedRequestVersion` matches `readPendingOwnerRequests`'s `cardVersion`.
-    const stored = readAll().get(id);
+    const stored = must(readAll().get(id));
     expect(stored).toBeDefined();
-    expect(await readSubmittedRequestVersion(stored!)).toBe(
-      cardV1!.cardVersion
-    );
+    expect(await readSubmittedRequestVersion(stored)).toBe(cardV1.cardVersion);
 
     // 2. A second linked to-do item appears on the matter before his tap lands -> `closes` and `cardVersion` change.
     appendJsonl(LEDGER, LedgerEntry, [
@@ -175,9 +180,9 @@ test("S2 closure on wire + cardVersion binding: stale replay rejected when linke
       text: "Pick up car",
     });
 
-    const cardV2 = (await readInboxCards()).find((c) => c.ref === id);
-    expect(cardV2?.cardVersion).not.toBe(cardV1?.cardVersion);
-    expect(cardV2?.options.find((o) => o.id === "done")?.closes).toEqual({
+    const cardV2 = must((await readInboxCards()).find((c) => c.ref === id));
+    expect(cardV2.cardVersion).not.toBe(cardV1.cardVersion);
+    expect(cardV2.options.find((o) => o.id === "done")?.closes).toEqual({
       action: "done",
       matter: { id: matterId, name: "Clutch repair" },
       matterOutcome: "closes_matter",
@@ -196,7 +201,7 @@ test("S2 closure on wire + cardVersion binding: stale replay rejected when linke
     await expect(
       call(
         id,
-        { cardVersion: cardV1!.cardVersion, options: ["done"] },
+        { cardVersion: cardV1.cardVersion, options: ["done"] },
         "tap-stale"
       )
     ).rejects.toThrow(STALE_OWNER_REQUEST);
@@ -206,7 +211,7 @@ test("S2 closure on wire + cardVersion binding: stale replay rejected when linke
     // 4. Answering with the fresh V2 cardVersion succeeds and closes both linked to-dos.
     const res = await call(
       id,
-      { cardVersion: cardV2!.cardVersion, options: ["done"] },
+      { cardVersion: cardV2.cardVersion, options: ["done"] },
       "tap-fresh"
     );
     expect(res).toMatchObject({
@@ -261,19 +266,19 @@ test("S2 your move card through readPendingOwnerRequests: exposes closes + askAg
     },
   ]);
 
-  const v1 = (await readInboxCards()).find(
-    (c) => c.ref === `move:${matterId}/${todo1}`
+  const v1 = must(
+    (await readInboxCards()).find((c) => c.ref === `move:${matterId}/${todo1}`)
   );
   expect(v1).toBeDefined();
-  expect(v1?.askAgainAt).toBe(askAgainAt);
-  expect(v1?.options.find((o) => o.id === "not-yet")).toMatchObject({
+  expect(v1.askAgainAt).toBe(askAgainAt);
+  expect(v1.options.find((o) => o.id === "not-yet")).toMatchObject({
     askAgainAt,
     id: "not-yet",
     label: "Not yet",
     role: "not-yet",
   });
   // Single open step -> Done closes the whole matter and its to-do; Drop drops it.
-  expect(v1?.options.find((o) => o.id === "done")?.closes).toEqual({
+  expect(v1.options.find((o) => o.id === "done")?.closes).toEqual({
     action: "done",
     matter: { id: matterId, name: "Banque Nova arrears" },
     matterOutcome: "closes_matter",
@@ -281,7 +286,7 @@ test("S2 your move card through readPendingOwnerRequests: exposes closes + askAg
     steps: [{ kind: "todo_item", ref: todo1, text: "Pay Banque Nova arrears" }],
     todoItems: [{ ref: todo1, text: "Pay Banque Nova arrears" }],
   });
-  expect(v1?.options.find((o) => o.id === "drop")?.closes?.action).toBe("drop");
+  expect(v1.options.find((o) => o.id === "drop")?.closes?.action).toBe("drop");
 
   // Add a second open step -> Done now keeps the matter open (matterOutcome flips!) and cardVersion rotates.
   appendJsonl(LEDGER, LedgerEntry, [
@@ -303,11 +308,11 @@ test("S2 your move card through readPendingOwnerRequests: exposes closes + askAg
     text: "Send payment receipt",
   });
 
-  const v2 = (await readInboxCards()).find(
-    (c) => c.ref === `move:${matterId}/${todo1}`
+  const v2 = must(
+    (await readInboxCards()).find((c) => c.ref === `move:${matterId}/${todo1}`)
   );
-  expect(v2?.cardVersion).not.toBe(v1?.cardVersion);
-  expect(v2?.options.find((o) => o.id === "done")?.closes).toEqual({
+  expect(v2.cardVersion).not.toBe(v1.cardVersion);
+  expect(v2.options.find((o) => o.id === "done")?.closes).toEqual({
     action: "done",
     matter: { id: matterId, name: "Banque Nova arrears" },
     matterOutcome: "keeps_matter_open",
@@ -318,13 +323,13 @@ test("S2 your move card through readPendingOwnerRequests: exposes closes + askAg
 
   // Stale V1 replay for `not-yet` or `done` is rejected with zero side effects.
   await expect(
-    call(v1!.ref, { cardVersion: v1!.cardVersion, options: ["not-yet"] })
+    call(v1.ref, { cardVersion: v1.cardVersion, options: ["not-yet"] })
   ).rejects.toThrow(STALE_OWNER_REQUEST);
   expect(readCorrections()).toEqual([]);
 
   // Fresh V2 `not-yet` persists `step-not-yet` with `askAgainAt`, keeps step + matter open and due date untouched.
-  const res = await call(v2!.ref, {
-    cardVersion: v2!.cardVersion,
+  const res = await call(v2.ref, {
+    cardVersion: v2.cardVersion,
     options: ["not-yet"],
   });
   expect(res).toMatchObject({
@@ -342,7 +347,7 @@ test("S2 your move card through readPendingOwnerRequests: exposes closes + askAg
   expect(after?.snoozedUntil).toBeUndefined();
   expect(after?.deadline).toBe("2026-12-18T18:00:00.000Z");
   expect(after?.steps.find((s) => s.refs[0]?.ref === todo1)?.due).toBe(due);
-  expect(laterUntilOf(v2!.ref)).toBe(askAgainAt);
+  expect(laterUntilOf(v2.ref)).toBe(askAgainAt);
 });
 
 test("S2 return time validation: refuses askAgainAt after deadline, allows future return time on overdue ending card", async () => {
