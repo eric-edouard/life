@@ -2,22 +2,12 @@ import { Database } from "bun:sqlite";
 import { afterEach, expect, test as it, setSystemTime } from "bun:test";
 import { join } from "node:path";
 
-import { register } from "../../agent-service/assignments/assignment-writes";
-import {
-  openAgentServiceStore,
-  writing,
-} from "../../agent-service/store/agent-service-writes";
-import {
-  recordTurnPlan,
-  recordTurnPlanAtOnce,
-} from "../../agent-service/store/turn-writes";
-import {
-  asgOf,
-  seeding,
-  setup,
-} from "../../agent-service/test-support/test-agent-service";
 import { clock, HOUR, MIN } from "../../core/clock";
-import { agentWorkOf } from "./agent-work";
+import { agentWorkOf } from "../../host/agents/agent-work";
+import { register } from "../assignments/assignment-writes";
+import { asgOf, seeding, setup } from "../test-support/test-agent-service";
+import { openAgentServiceStore, writing } from "./agent-service-writes";
+import { recordTurnPlan, recordTurnPlanAtOnce } from "./turn-writes";
 
 // The phone's overview of agents' work (glossary, "agent work overview"), over made-up agents and turns.
 
