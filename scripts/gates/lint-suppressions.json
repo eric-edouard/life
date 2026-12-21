@@ -3994,7 +3994,7 @@
       "count": 5
     },
     "typescript/strict-boolean-expressions": {
-      "count": 13
+      "count": 12
     }
   },
   "apps/server/src/host/owner-requests/move-undo.test.ts": {
