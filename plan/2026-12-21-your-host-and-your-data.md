@@ -98,54 +98,68 @@ His words (21 Dec 2026): "wipe = hide it from memory everywhere, keep the raw ar
   matter event's `channel`. The ids are `SOURCE_NAMES` (`core/source-name.ts`).
 - The `sources` setting stops reading. Readers don't filter on it, so a source switched off still shows what it read.
 
-### Shape
+### Shape (reshaped after plan review FAIL, 21 Dec)
 
-- **One setting, `memory.hiddenSources: SourceName[]`** (default `[]`). It has a `SETTING_DEFINITIONS` row in Your
-  data, rules `typed` + `confirm`, and goes through `changeSetting` alone. That gives it his phone's "Are you sure?",
-  `owner-changes.jsonl` and Undo for free. Agents are refused, as for any typed setting.
-- No connector tool, no correction kind and no `memory/` write: nothing is deleted, so the "one `deleted` correction"
-  invariant is untouched. Hiding is a read rule. Showing again is the same switch turned off.
-- **Hidden means hidden in every read, past and future.** One predicate, `isHiddenSourceOf(source)` (`memory/corrections/hidden-sources.ts`), is read where deletions are applied:
-  - units: `read-day`, `search` and passages, by `u.source`;
-  - observations: by `source.channel`;
-  - a source's messages: `sourceReaderOf` and `deletedReadOf` (the chat pages, the chat list and `search_chat_messages` included);
-  - voice words: `voice` hides the pendant's turns;
-  - episodes: a line is hidden when any of its `units` is a hidden source's;
-  - matters: a matter shows no quote, source or evidence ref from a hidden channel, and a matter whose every
-    raw source is hidden is hidden;
-  - situations: parts citing a hidden ref drop through the existing `partsCitingOnly`;
-  - personas, histories and communication styles: hidden at read while their `inputs` include a hidden source's ref.
-- **Builders skip hidden sources' inputs**: episodes for new days, extraction, situations, personas and styles never
-  read a hidden source's units. A summary hidden at read is rebuilt by its normal digest change on the night, without
-  that source.
-- Hiding also stops reading (the source leaves `sources`). Showing again does not turn reading back on; that stays his
-  existing Enabled sources switch.
-- **The raw archive, `imports/`, the voice store and the units on disk stay untouched.** Agents and the connector read
-  through the same readers, so they see what he sees.
-- **iPhone:** each Your data row gets a "Hide from memory" / "Show in memory" action behind "Are you sure?". A hidden
-  row reads "Hidden".
+- **One setting, `memory.hiddenSources: SourceName[]`** (default `[]`; rules `typed` + `confirm`; `changeSetting` alone,
+  so it gets his "Are you sure?", `owner-changes.jsonl` and Undo). Spoken "hide WhatsApp" gets a settings card to tap,
+  as with any typed setting. It is listed in `one-way.md` beside `sources` as his data choice. No connector tool, no
+  correction kind, no `memory/` write.
+- **Capture is untouched.** `sources` is not changed. The archive, bridges, Messaging (its tab, receipts, sends),
+  voice listening and embeddings keep running. Hiding is memory only. (That he keeps Messaging is my default; it is
+  his pick.)
+- **One choke point.** `deletionsNow()` carries `hiddenSources`, so its stamp changes on a toggle and the matter index
+  and other caches refold. `isDeleted`, `isObservationDeleted` and `deletedEventsOf` / `deletedReadOf` consult it
+  through the channel or source they already receive. Unit reads get one filter in `read-units.ts`, by `u.source`. A
+  gate test fails when a unit or observation reader bypasses them (the ~80 `deletionsNow`/`isDeleted`/`isGone` call
+  sites keep working unchanged).
+- **Hidden at read**, past and future:
+  - units, passages, vectors and search rows of the source;
+  - observations whose `source.channel` it is;
+  - its messages in memory reads (`search_chat_messages` and Messaging's own pages stay: they are the archive);
+  - voice turns for `voice`;
+  - an episode line any of whose `units` is the source's;
+  - matter evidence, quotes and sources whose channel it is, an `obs_`/episode ref resolved through its record, and a
+    matter whose every raw source is hidden (its worker gets no wakes from hidden-channel events; the assignment stays
+    dormant and shows again with the matter);
+  - situation parts citing a hidden ref (`partsCitingOnly`);
+  - people and area pages' lines citing a hidden ref;
+  - agent packets, `reads/changes`, payment evidence, `find-refs`, activity days, past events, appointments citing
+    only hidden refs, `files.jsonl` descriptions of the source's files;
+  - pending request cards whose draft or quotes come from the hidden channel: hidden from his inbox, not withdrawn.
+- **Builders skip the source's inputs from now on**, without dropping anything stored: `gather` keeps its units (as
+  for a skipped source); the episode builder, extraction, situations, personas, styles and histories leave hidden units
+  out of their input. Days built while it is hidden lack it in their episodes; showing again brings back units,
+  observations and everything above at once, and those days' episodes come back with their next re-read (his ask).
 
-### Cost, stated before build (his "Ask first" on heavy spend)
+### Summaries: the one real limit (live check, 21 Dec)
 
-- **Hiding:** no model call and no day re-read. It is instant, because it is a read rule.
-- **Afterwards:** each summary that cited the source (his persona, people and project situations, styles) is rebuilt
-  once on its next night, the same as any new evidence. That is a handful of calls per summary, not an archive re-run.
-  **Histories** (month by month) are not re-read: a month citing a hidden source stays hidden until a re-read he asks
-  for, because re-reading years is the heavy spend the rules make me ask about first.
-- **Showing again:** the same rebuild in the other direction. Episodes and units come back at once.
+No stored persona (53), situation (36 + 8 project + 87 matter), style (88) or history (72 people) records which sources
+it read (`madeBy.reads` is absent on all of them), and history quotes carry no channel. So a summary can't be hidden by
+source. Default (A): they stay visible, may still paraphrase the hidden source, and are rewritten without it on their
+next natural rebuild (new evidence); histories keep their digest and are not re-read. From this PR on, every summary
+stores `madeBy.reads`, so a later hide hides exactly the ones that read the source.
+His pick (B), spend: hide every summary at once and rebuild them all without the source: ~270 summary calls tonight,
+histories excluded (re-reading histories is years of months: only on a counted yes).
+
+### Cost
+
+Hiding and showing: no model call, no day re-read, no restart. Afterwards: summaries only as they rebuild naturally
+(A). No archive re-run.
 
 ### Limits, said plainly
 
-- Over-hiding: an episode that mixes sources is hidden whole, including the other sources' lines in it. Showing the
-  source again brings it back.
-- Words he said about a hidden source's content in another source (a voice note quoting a chat) stay: they are that
-  other source's.
+- An episode that mixes sources is hidden whole (all its lines) while the source is hidden.
+- Words about the source in another source (a voice note quoting a chat) stay.
+- Not filtered (no source on them): his Life thread entries and the main session's history, agents' quiet lines and
+  native sessions (no forced fresh session, unlike a deletion), instructions, the action log, to-do items and calendar
+  events already written, pushes already delivered, closeness, inferred people, titled chats, conversation summaries,
+  aliases and pictures.
 
 ### Tests
 
-The predicate across every reader listed above, with made-up records. Hide, then read, then show: each read keeps
-everything it read before, nothing is written under `memory/`, and the builders skip the source. A
-`behaviour-baseline` drift entry for the new setting.
+The choke point across units, observations, messages, episodes, matters, pages, cards and packets with made-up
+records; hide → read → show keeps every read identical to before; the night after hiding writes no unit drop and holds
+no day; the gate against bypassing readers; a summary built after this PR carries `madeBy.reads`.
 
 ## Part 4: Unlock from iPhone (U01)
 
