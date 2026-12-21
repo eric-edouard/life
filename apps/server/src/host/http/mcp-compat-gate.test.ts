@@ -1,11 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
 
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
+import {
+  extractLifeApiCallArgs,
+  findUnsupportedArgs,
+  readSwiftSources,
+} from "../../test-data/connector/swift-mcp-source";
 
 // Bidirectional cross-version iPhone <-> Host MCP compatibility gate:
 //   Direction A (Shipped older iPhone -> Current Host): replays actual shipped TestFlight 0.14.0
@@ -391,473 +396,19 @@ const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
     "v0.14.0 accepted only { ifNot }; cursor/limit paging added in #4075 (host >= 0.14.1).",
 };
 
-/** Recursively reads all `.swift` files under `dirs`. */
-function readSwiftSources(dirs: readonly string[]): Map<string, string> {
-  const out = new Map<string, string>();
-  const walk = (dir: string) => {
-    for (const entry of readdirSync(dir)) {
-      const full = join(dir, entry);
-      if (statSync(full).isDirectory()) {
-        walk(full);
-      } else if (entry.endsWith(".swift")) {
-        out.set(full, readFileSync(full, "utf8"));
-      }
-    }
-  };
-  for (const dir of dirs) {
-    walk(dir);
-  }
-  return out;
-}
-
-/** Extracts balanced delimiter body (`{...}` or `(...)`) starting right after the opening delimiter. */
-function balancedBodyAfter(
-  source: string,
-  openIdx: number,
-  openCh: "{" | "(",
-  closeCh: "}" | ")"
-): string {
-  let depth = 1;
-  let i = openIdx;
-  let inString = false;
-  while (i < source.length && depth > 0) {
-    const ch = source[i];
-    if (ch === '"' && source[i - 1] !== "\\") {
-      inString = !inString;
-    } else if (!inString) {
-      if (ch === openCh) {
-        depth += 1;
-      } else if (ch === closeCh) {
-        depth -= 1;
-      }
-    }
-    i += 1;
-  }
-  return source.slice(openIdx, i - 1);
-}
-
-/** Splits comma-separated arguments at nesting depth 0 (ignoring nested `()`, `[]`, `{}` and strings). */
-function splitTopLevelArgs(argList: string): string[] {
-  const parts: string[] = [];
-  let depth = 0;
-  let inString = false;
-  let start = 0;
-  for (let i = 0; i < argList.length; i += 1) {
-    const ch = argList[i];
-    if (ch === '"' && argList[i - 1] !== "\\") {
-      inString = !inString;
-    } else if (!inString) {
-      if (ch === "(" || ch === "[" || ch === "{") {
-        depth += 1;
-      } else if (ch === ")" || ch === "]" || ch === "}") {
-        depth -= 1;
-      } else if (ch === "," && depth === 0) {
-        parts.push(argList.slice(start, i).trim());
-        start = i + 1;
-      }
-    }
-  }
-  const tail = argList.slice(start).trim();
-  if (tail !== "") {
-    parts.push(tail);
-  }
-  return parts;
-}
-
-const braceBodyAfter = (source: string, openIdx: number) =>
-  balancedBodyAfter(source, openIdx, "{", "}");
-
-interface SwiftStructFields {
-  all: string[];
-  alwaysEncoded: string[];
-}
-
-/**
- * Parses every `struct <Name>: ... Encodable|Codable` across Swift sources into its encoded JSON keys.
- * Honors `CodingKey` enums (`CodingKeys` / `Key`) when present (custom `encode(to:)`), otherwise reads
- * top-level stored `let`/`var` properties (skipping `static` and computed properties) and tracks which
- * fields are always encoded (non-optional or defaulted to non-nil, vs `nil`-defaulted optionals omitted by JSONEncoder).
- */
-function parseSwiftEncodableStructs(
-  swiftSources: ReadonlyMap<string, string>
-): Map<string, SwiftStructFields> {
-  const map = new Map<string, SwiftStructFields>();
-  const declRe =
-    /\bstruct\s+(?<name>[A-Za-z_]\w*)\s*:\s*[^{]*\b(?:Encodable|Codable)\b[^{]*\{/gu;
-  for (const swift of swiftSources.values()) {
-    for (const match of swift.matchAll(declRe)) {
-      const name = match.groups?.name;
-      if (name === undefined) {
-        continue;
-      }
-      const body = braceBodyAfter(swift, match.index + match[0].length);
-
-      // Prefer explicit top-level `enum CodingKeys` / `enum Key: ... CodingKey` when declared.
-      const codingKeyRe =
-        /\benum\s+(?:CodingKeys|Key)\s*:\s*[^{]*CodingKey[^{]*\{/u;
-      const ckMatch = codingKeyRe.exec(body);
-      if (ckMatch !== null) {
-        const ckBody = braceBodyAfter(body, ckMatch.index + ckMatch[0].length);
-        const keys: string[] = [];
-        for (const line of ckBody.split("\n")) {
-          const trimmed = line.trim();
-          if (!trimmed.startsWith("case ")) {
-            continue;
-          }
-          for (const part of trimmed.slice(5).split(",")) {
-            const rawVal = /[=]\s*"(?<wire>[^"]+)"/u.exec(part)?.groups?.wire;
-            const ident = /^\s*(?<id>[A-Za-z_]\w*)/u.exec(part)?.groups?.id;
-            const wire = rawVal ?? ident;
-            if (wire !== undefined) {
-              keys.push(wire);
-            }
-          }
-        }
-        map.set(name, { all: keys, alwaysEncoded: keys });
-        continue;
-      }
-
-      // Otherwise parse top-level stored `let`/`var` fields (skipping `static` and computed `{` properties).
-      const all: string[] = [];
-      const alwaysEncoded: string[] = [];
-      let nested = 0;
-      for (const line of body.split("\n")) {
-        const trimmed = line.trim();
-        if (
-          nested === 0 &&
-          !trimmed.startsWith("//") &&
-          !/\bstatic\b/u.test(trimmed)
-        ) {
-          const field =
-            /^(?:(?:public|internal|private|fileprivate)\s+)?(?:let|var)\s+(?<prop>[A-Za-z_]\w*)\b(?<rest>.*)$/u.exec(
-              trimmed
-            );
-          if (field?.groups?.prop !== undefined) {
-            const rest = field.groups.rest ?? "";
-            // Skip computed properties (`var foo: Bar { ... }` where `{` precedes any `=`), keep stored defaults (`= [:]`).
-            const braceIdx = rest.indexOf("{");
-            const eqIdx = rest.indexOf("=");
-            const isComputed =
-              braceIdx !== -1 && (eqIdx === -1 || braceIdx < eqIdx);
-            if (!isComputed) {
-              all.push(field.groups.prop);
-              const isOptional = /:\s*[^=]*\?\s*(?:=\s*nil)?\s*$/u.test(rest);
-              if (!isOptional) {
-                alwaysEncoded.push(field.groups.prop);
-              }
-            }
-          }
-        }
-        for (const ch of line) {
-          if (ch === "{") {
-            nested += 1;
-          } else if (ch === "}") {
-            nested -= 1;
-          }
-        }
-      }
-      map.set(name, { all, alwaysEncoded });
-    }
-  }
-  return map;
-}
-
-/**
- * Parses `func readPages(...)` and its `ReadPageRequest(...)` call directly from `ReadPages.swift`
- * so changes to default parameter values (e.g. `history: Bool? = false`) or new fields are never missed.
- */
-function parseReadPagesHelper(readPagesSwift: string): {
-  alwaysKeys: string[];
-  nilDefaultParams: Set<string>;
-  paramToWireKey: Map<string, string>;
-} {
-  const sigMatch = /\bfunc\s+readPages\(/u.exec(readPagesSwift);
-  if (sigMatch === null) {
-    throw new Error("ReadPages.swift: missing func readPages(...)");
-  }
-  const sigBody = balancedBodyAfter(
-    readPagesSwift,
-    sigMatch.index + sigMatch[0].length,
-    "(",
-    ")"
+const loadLifeApiSources = () => {
+  const swiftSources = readSwiftSources([
+    join(LIFE_CODE_DIR, "apps/ios/Kit/Sources"),
+    join(LIFE_CODE_DIR, "apps/ios/LifeWire/Sources"),
+  ]);
+  const lifeApiPath = join(
+    LIFE_CODE_DIR,
+    "apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift"
   );
-  const nilDefaultParams = new Set<string>();
-  const nonNilDefaultParams = new Set<string>();
-  for (const param of splitTopLevelArgs(sigBody)) {
-    const m =
-      /^(?:_\s+)?(?<name>[A-Za-z_]\w*)\s*:\s*[^=]+(?:[=]\s*(?<def>.+))?$/u.exec(
-        param
-      );
-    const name = m?.groups?.name;
-    if (name === undefined) {
-      continue;
-    }
-    const def = m?.groups?.def?.trim();
-    if (def === "nil") {
-      nilDefaultParams.add(name);
-    } else if (def !== undefined) {
-      nonNilDefaultParams.add(name);
-    }
-  }
-
-  const reqMatch = /ReadPageRequest\(/u.exec(readPagesSwift);
-  if (reqMatch === null) {
-    throw new Error("ReadPages.swift: missing ReadPageRequest(...) call");
-  }
-  const reqBody = balancedBodyAfter(
-    readPagesSwift,
-    reqMatch.index + reqMatch[0].length,
-    "(",
-    ")"
-  );
-  const alwaysKeys: string[] = [];
-  const paramToWireKey = new Map<string, string>();
-  for (const arg of splitTopLevelArgs(reqBody)) {
-    const kv = /^(?<key>[A-Za-z_]\w*)\s*:\s*(?<val>.+)$/u.exec(arg);
-    const key = kv?.groups?.key;
-    const val = kv?.groups?.val?.trim();
-    if (key === undefined || val === undefined) {
-      continue;
-    }
-    if (nilDefaultParams.has(val)) {
-      paramToWireKey.set(val, key);
-    } else if (nonNilDefaultParams.has(val) || val !== "nil") {
-      alwaysKeys.push(key);
-      if (/^[A-Za-z_]\w*$/u.test(val)) {
-        paramToWireKey.set(val, key);
-      }
-    }
-  }
-  return { alwaysKeys, nilDefaultParams, paramToWireKey };
-}
-
-/** Extracts `(toolName, argKeys)` for EVERY `readPages` and `client.call` site in `LifeAPI.swift`. */
-function extractLifeApiCallArgs(
-  lifeApi: string,
-  swiftSources: ReadonlyMap<string, string>
-): {
-  argKeys: string[];
-  source: string;
-  tool: string;
-  uncovered: string[];
-}[] {
-  const structs = parseSwiftEncodableStructs(swiftSources);
-  const readPagesEntry = [...swiftSources.entries()].find(([p]) =>
-    p.endsWith("/ReadPages.swift")
-  );
-  if (readPagesEntry === undefined) {
-    throw new Error("ReadPages.swift missing from Swift sources");
-  }
-  const readPagesHelper = parseReadPagesHelper(readPagesEntry[1]);
-  const extracted: {
-    argKeys: string[];
-    source: string;
-    tool: string;
-    uncovered: string[];
-  }[] = [];
-
-  // 1. Paged calls: derive keys dynamically from `ReadPages.swift` (`readPages` signature + `ReadPageRequest` call).
-  for (const match of lifeApi.matchAll(/readPages\(/gu)) {
-    const callBody = balancedBodyAfter(
-      lifeApi,
-      match.index + match[0].length,
-      "(",
-      ")"
-    );
-    const args = splitTopLevelArgs(callBody);
-    const toolMatch = /^"(?<tool>[a-z_]+)"$/u.exec(args[0] ?? "");
-    if (toolMatch?.groups?.tool === undefined) {
-      continue;
-    }
-    const tool = toolMatch.groups.tool;
-    const argKeys = new Set(readPagesHelper.alwaysKeys);
-    for (const arg of args.slice(1)) {
-      const label = /^(?<lbl>[A-Za-z_]\w*)\s*:/u.exec(arg)?.groups?.lbl;
-      if (label !== undefined) {
-        const wireKey = readPagesHelper.paramToWireKey.get(label);
-        if (wireKey !== undefined) {
-          argKeys.add(wireKey);
-        }
-      }
-    }
-    extracted.push({
-      argKeys: [...argKeys],
-      source: "readPages",
-      tool,
-      uncovered: [],
-    });
-  }
-
-  // 2. Every `client.call("<tool>", <payloadExpr>, ...)` site in LifeAPI.swift (single-line or multi-line) — zero skips.
-  for (const match of lifeApi.matchAll(/client\.call\(/gu)) {
-    const body = balancedBodyAfter(
-      lifeApi,
-      match.index + match[0].length,
-      "(",
-      ")"
-    );
-    const args = splitTopLevelArgs(body);
-    const toolMatch = /^"(?<tool>[a-z_]+)"$/u.exec(args[0] ?? "");
-    if (toolMatch?.groups?.tool === undefined) {
-      continue;
-    }
-    const tool = toolMatch.groups.tool;
-    const expr = (args[1] ?? "").trim();
-
-    // Locate enclosing `func ... { ... }` context for variable & switch-dict resolution.
-    const beforeCall = lifeApi.slice(0, match.index);
-    const lastFuncIdx = beforeCall.lastIndexOf("func ");
-    const funcContext =
-      lastFuncIdx >= 0 ? lifeApi.slice(lastFuncIdx, match.index + 200) : "";
-
-    // Case A: Explicit empty payload `[String: String]()`.
-    if (expr === "[String: String]()" || expr === "[:]") {
-      extracted.push({
-        argKeys: [],
-        source: "empty-dict",
-        tool,
-        uncovered: [],
-      });
-      continue;
-    }
-
-    // Case B: Struct constructor `TypeName(label: ...)` or static factory `TypeName.stop`.
-    const ctorMatch = /^(?<type>[A-Z][A-Za-z_]\w*)(?<sep>\(|\.)/u.exec(expr);
-    if (ctorMatch?.groups?.type !== undefined) {
-      const typeName = ctorMatch.groups.type;
-      const info = structs.get(typeName);
-      if (info === undefined) {
-        extracted.push({
-          argKeys: [],
-          source: `struct:${typeName}`,
-          tool,
-          uncovered: [`unknown struct ${typeName}`],
-        });
-        continue;
-      }
-      let argKeys: string[];
-      if (ctorMatch.groups.sep === "(") {
-        // Explicit initializer call: combine always-encoded fields + any passed initializer labels (omitting unpassed nil optionals).
-        const ctorBody = balancedBodyAfter(expr, ctorMatch[0].length, "(", ")");
-        const passedLabels = splitTopLevelArgs(ctorBody)
-          .map((arg) => /^(?<lbl>[A-Za-z_]\w*)\s*:/u.exec(arg)?.groups?.lbl)
-          .filter((lbl): lbl is string => lbl !== undefined);
-        argKeys = [...new Set([...info.alwaysEncoded, ...passedLabels])];
-      } else {
-        argKeys = info.all;
-      }
-      extracted.push({
-        argKeys,
-        source: `struct:${typeName}`,
-        tool,
-        uncovered: [],
-      });
-      continue;
-    }
-
-    // Case C: Inline dictionary literal (including `ifNot.map { ["ifNot": $0] } ?? [:]`).
-    const dictMatch = /\[(?<dict>[^\]]+)\]/u.exec(expr);
-    if (dictMatch?.groups?.dict !== undefined) {
-      const argKeys = [
-        ...dictMatch.groups.dict.matchAll(
-          /(?:^|,)\s*"(?<k>[A-Za-z_]\w*)"\s*:/gu
-        ),
-      ]
-        .map((m) => m.groups?.k ?? "")
-        .filter((k) => k !== "");
-      extracted.push({
-        argKeys,
-        source: "inline-dict",
-        tool,
-        uncovered: argKeys.length === 0 ? [expr] : [],
-      });
-      continue;
-    }
-
-    // Case D: Identifier passed from local `let/var` or enclosing function parameter.
-    const varMatch = /^(?<var>[a-z_]\w*)$/u.exec(expr);
-    if (varMatch?.groups?.var !== undefined) {
-      const varName = varMatch.groups.var;
-      // D1: Local constructor `var/let <varName> = TypeName(`.
-      const localCtor = new RegExp(
-        `(?:let|var)\\s+${varName}\\s*=\\s*(?<type>[A-Z][A-Za-z_]\\w*)\\(`,
-        "u"
-      ).exec(funcContext);
-      if (localCtor?.groups?.type !== undefined) {
-        const typeName = localCtor.groups.type;
-        const info = structs.get(typeName);
-        extracted.push({
-          argKeys: info?.all ?? [],
-          source: `local-struct:${typeName}`,
-          tool,
-          uncovered: info === undefined ? [`unknown struct ${typeName}`] : [],
-        });
-        continue;
-      }
-
-      // D2: Function parameter `<varName>: TypeName`.
-      const paramType = new RegExp(
-        `\\b${varName}\\s*:\\s*(?<type>[A-Z][A-Za-z_]\\w*)`,
-        "u"
-      ).exec(funcContext);
-      if (paramType?.groups?.type !== undefined) {
-        const typeName = paramType.groups.type;
-        const info = structs.get(typeName);
-        extracted.push({
-          argKeys: info?.all ?? [],
-          source: `param-struct:${typeName}`,
-          tool,
-          uncovered: info === undefined ? [`unknown struct ${typeName}`] : [],
-        });
-        continue;
-      }
-
-      // D3: Switch returning inline dictionaries (`let arguments = switch ... { case ...: ["k": v] }`).
-      const switchDictKeys = [
-        ...funcContext.matchAll(/case\s+[^:]+:\s*\[(?<dict>[^\]]+)\]/gu),
-      ].flatMap((m) =>
-        [
-          ...(m.groups?.dict ?? "").matchAll(
-            /(?:^|,)\s*"(?<k>[A-Za-z_]\w*)"\s*:/gu
-          ),
-        ]
-          .map((k) => k.groups?.k ?? "")
-          .filter((k) => k !== "")
-      );
-      if (switchDictKeys.length > 0) {
-        extracted.push({
-          argKeys: [...new Set(switchDictKeys)],
-          source: `switch-dict:${varName}`,
-          tool,
-          uncovered: [],
-        });
-        continue;
-      }
-    }
-
-    extracted.push({
-      argKeys: [],
-      source: "unresolved",
-      tool,
-      uncovered: [`unresolved client.call("${tool}", ${expr})`],
-    });
-  }
-
-  return extracted;
-}
-
-/** Validates one tool call's argument keys against a host contract and explicit allowed gaps. */
-function findUnsupportedArgs(
-  tool: string,
-  argKeys: readonly string[],
-  allowedArgs: readonly string[],
-  knownGaps: Record<string, string>
-): string[] {
-  const allowed = new Set(allowedArgs);
-  return argKeys.filter(
-    (key) => !allowed.has(key) && !Object.hasOwn(knownGaps, `${tool}.${key}`)
-  );
-}
+  const lifeApi =
+    swiftSources.get(lifeApiPath) ?? readFileSync(lifeApiPath, "utf8");
+  return { lifeApi, swiftSources };
+};
 
 describe("bidirectional cross-version iPhone <-> host MCP compatibility gate", () => {
   test("Direction A: every shipped iPhone client tool payload succeeds without Unknown argument errors", async () => {
@@ -898,16 +449,7 @@ describe("bidirectional cross-version iPhone <-> host MCP compatibility gate", (
   });
 
   test("Direction B & C: every iPhone LifeAPI.swift tool and argument key matches current host schema and truthful v0.14.0 contract", async () => {
-    const swiftSources = readSwiftSources([
-      join(LIFE_CODE_DIR, "apps/ios/Kit/Sources"),
-      join(LIFE_CODE_DIR, "apps/ios/LifeWire/Sources"),
-    ]);
-    const lifeApiPath = join(
-      LIFE_CODE_DIR,
-      "apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift"
-    );
-    const lifeApi =
-      swiftSources.get(lifeApiPath) ?? readFileSync(lifeApiPath, "utf8");
+    const { lifeApi, swiftSources } = loadLifeApiSources();
     const directCalls = [
       ...new Set(
         [...lifeApi.matchAll(/client\.call\(\s*"(?<tool>[a-z_]+)"/gu)].map(
@@ -974,8 +516,11 @@ describe("bidirectional cross-version iPhone <-> host MCP compatibility gate", (
         `${payload.tool} (${payload.source}) sent args unsupported by v0.14.0 and missing from KNOWN_V0_14_0_ARG_GAPS`
       ).toStrictEqual([]);
     }
+  });
 
-    // Mutation self-tests proving the extractor genuinely catches real Swift payload regressions:
+  test("Direction B & C mutation self-tests: LifeAPI and Encodable struct regressions are caught", () => {
+    const { lifeApi, swiftSources } = loadLifeApiSources();
+
     // 1. Mutating LifeAPI.swift `read_settings` call to pass `limit: 100` on `ReadPageRequest` is caught immediately!
     const mutatedLifeApi = lifeApi.replace(
       'client.call("read_settings", ReadPageRequest(ifNot: ifNot))',
@@ -1024,6 +569,10 @@ describe("bidirectional cross-version iPhone <-> host MCP compatibility gate", (
         KNOWN_V0_14_0_ARG_GAPS
       )
     ).toStrictEqual(["unsupportedFutureFlag"]);
+  });
+
+  test("Direction B & C mutation self-tests: ReadPages defaults and v0.14.0 contract gaps are caught", () => {
+    const { lifeApi, swiftSources } = loadLifeApiSources();
 
     // 3. Mutating ReadPages.swift `history: Bool? = nil` -> `history: Bool? = false` is caught on `read_people_and_organizations`!
     const readPagesPath = join(
