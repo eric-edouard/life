@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
@@ -96,9 +98,7 @@ export async function backfillOpenAskVisuals(dir = ASK_VISUALS_DIR): Promise<{
     return { failed: 0, generated: 0, plain: 0, skipped: open.length };
   }
 
-  const run = await begin("memory.ask-visual-backfill", {
-    tier: "fast",
-  });
+  const run = await begin("ask-visual-backfill", "fast", {});
   const reads = readsOnce();
   let generated = 0;
   let plain = 0;
@@ -124,12 +124,13 @@ export async function backfillOpenAskVisuals(dir = ASK_VISUALS_DIR): Promise<{
         allowedRefs: allowedBare.map((r) => `life:${r}`),
       };
       try {
-        const reply = await run.ask({
-          input: JSON.stringify(input),
+        const raw = await run.ask({
+          dir: join(run.dir, card.id),
+          input,
           prompt: ASK_VISUAL_PROMPT,
           reads: readsOf([{ source: "memory", unit: card.id }]),
-          schema: BackfillReply,
         });
+        const reply = BackfillReply.parse(raw);
         consecutiveFailures = 0;
         // Recheck eligibility against current state before publishing (a hand edit or answer may have landed during inference).
         const latest = agentQuestionsNow(clock()).find((c) => c.id === card.id);

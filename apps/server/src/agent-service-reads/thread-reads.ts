@@ -197,9 +197,13 @@ export function readThreadVisual(
 export const readThreadVisualFromStore = (
   entryId: number,
   index = 0
-): VisualBody | undefined =>
-  readAgentServiceStore((db) => readThreadVisual(db, entryId, index)) ??
-  undefined;
+): VisualBody | undefined => {
+  const res = readAgentServiceStore(
+    (db) => readThreadVisual(db, entryId, index),
+    undefined
+  );
+  return res.state === "ok" ? res.value : undefined;
+};
 
 /** Retained asks that reached a turn, including failures. Keep screen data so callers can strip the automatic title. */
 export const recentOwnerAsksBefore = (
