@@ -51,6 +51,25 @@ private func entry(
     #expect(asks.nextChange == nil)
 }
 
+@Test func hisSpeechEndingSaysTranscribingAtOnceAndOnlyForItsOwnListeningWake() throws {
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    // Another wake's end changes nothing.
+    asks.speechEnded(wakeStart: t0.addingTimeInterval(40))
+    #expect(asks.shown?.phase == .listening)
+    asks.speechEnded(wakeStart: t0)
+    #expect(asks.shown?.phase == .transcribing, "long before the join gap closes at 16 s")
+    #expect(asks.nextChange == t0.addingTimeInterval(16 + HeyLifeState.noNewsAfter))
+    // Loudness heard after it no longer touches the ask, and Life's entry still moves it on.
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(5), joinGap: 15)
+    #expect(asks.shown?.phase == .transcribing)
+    asks.received([try entry(3, at: 8, wakeStart: 0)])
+    #expect(asks.shown?.phase == .answering(entry: 3, step: nil))
+    // Never takes an ask with an entry back.
+    asks.speechEnded(wakeStart: t0)
+    #expect(asks.shown?.phase == .answering(entry: 3, step: nil))
+}
+
 @Test func aLongMonologueWithASlowEntryIsNotNoNews() throws {
     // He keeps talking 60 s after the wake (a second wake extends it), then Life's entry takes 67 s more.
     var asks = HeyLifeAsks()

@@ -169,11 +169,17 @@ final class SyncStore {
         // Keep trailing question + post-speech silence pages bypassing the 15 s background audioGap.
         pressWindowUntil = max(pressWindowUntil, Date.now.addingTimeInterval(25.0))
         // The wake's words go first: no background rest between fragments, and a run going on (a backlog's, which took
-        // 19 s on 21 Dec 2026) gives way to a new one that indexes and sends them now.
+        // 19 s on 21 Dec 2026) gives way to a new one that indexes and sends them now. Speech before the greeting is
+        // cut off it, so it goes while he asks and his ask's fragment stays short (entry 326: one 54 s fragment).
         if let uploader = setUp()?.uploader {
-            Task { await uploader.hurry(until: .now + .seconds(25)) }
+            Task {
+                await uploader.noteCut(at: CaptureInstant(start.addingTimeInterval(-Self.wakeLead)))
+                await uploader.hurry(until: .now + .seconds(25))
+                run(preempting: true)
+            }
+        } else {
+            run(preempting: true)
         }
-        run(preempting: true)
         if let client {
             Task {
                 let isAccepted: Bool
@@ -198,6 +204,35 @@ final class SyncStore {
             }
         } else {
             run(audio: false)
+        }
+    }
+
+    /// How far before a wake's `start` the speech before the greeting is cut: the detector places `start` 1.5 s before
+    /// the end of the page it fired on, so the greeting began at most about a second before it; a page ending at least
+    /// 3 s before (pages are at most 1.64 s) ends before the greeting, which stays whole in his ask's fragment.
+    private static let wakeLead: TimeInterval = 3
+
+    /// His speech after the wake at `wakeStart` ended at `end` (`HeyLifeSpeechEnd`): his ask's fragment ends at the
+    /// first page past its padding, sent now with no heard-through wait, and the voice server closes its block there
+    /// (`POST /sources/{sourceId}/wakes/speech-end`) instead of waiting for a pause sent-through proves.
+    func speechEnded(source: String, wakeStart: Date, at end: Date) {
+        guard feed.switches?.heyLife == true else { return }
+        appEvent("wake.speech_end", ["sinceEndMs": "\(Int(Date.now.timeIntervalSince(end) * 1000))"])
+        pressWindowUntil = max(pressWindowUntil, Date.now.addingTimeInterval(10))
+        if let uploader = setUp()?.uploader {
+            Task {
+                await uploader.noteCut(at: CaptureInstant(end.addingTimeInterval(HeyLifeSpeechEnd.quiet)))
+                await uploader.hurry(until: .now + .seconds(25))
+                run(preempting: true)
+            }
+        }
+        guard let client else { return }
+        Task {
+            do {
+                try await client.postWakeSpeechEnd(source: source, start: wakeStart, speechEnd: end)
+            } catch {
+                appEvent("wake.speech_end_failed", ["error": "\(error)"])
+            }
         }
     }
 

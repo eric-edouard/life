@@ -80,7 +80,7 @@ private func next(_ kept: [Range<Double>], speech: [Range<Double>]? = nil, pages
     let fragment: SpeechFragment = try #require(
         SpeechFragment.next(
             kept: instants([0..<12]), runs: runs(0..<12), speech: instants([0..<12]),
-            heardThrough: at(4), pressInstants: [at(6.4)]))
+            heardThrough: at(4), cutInstants: [at(6.4)]))
     #expect(fragment.pages == [0...6], "whole page 6 stays intact in one fragment")
     #expect(fragment.last == 6, "pages 7...11 stay untouched for normal memory upload")
     #expect(fragment.segments == instants([0..<7]))
@@ -88,7 +88,7 @@ private func next(_ kept: [Range<Double>], speech: [Range<Double>]? = nil, pages
     #expect(
         SpeechFragment.next(
             kept: instants([0..<12]), runs: runs(0..<12), speech: instants([0..<12]),
-            heardThrough: at(4), pressInstants: []) == nil)
+            heardThrough: at(4), cutInstants: []) == nil)
 }
 
 // MARK: Server

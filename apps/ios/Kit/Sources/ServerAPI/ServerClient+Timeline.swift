@@ -39,4 +39,19 @@ extension ServerClient {
         let data = try await send("sources/\(source)/wakes", method: "POST", body)
         return try decode(WakeReply.self, data).accepted
     }
+
+    private struct SpeechEndBody: Encodable, Sendable {
+        let start: Date
+        let speechEnd: Date
+    }
+
+    /// His speech after the wake posted at `start` ended at `speechEnd`, as the phone's live loudness heard it
+    /// (`POST /sources/{sourceId}/wakes/speech-end`): the server closes the wake's block there instead of waiting for a
+    /// pause sent-through proves. False when the server holds no such wake.
+    @discardableResult
+    public func postWakeSpeechEnd(source: String, start: Date, speechEnd: Date) async throws -> Bool {
+        let data = try await send(
+            "sources/\(source)/wakes/speech-end", method: "POST", SpeechEndBody(start: start, speechEnd: speechEnd))
+        return try decode(WakeReply.self, data).accepted
+    }
 }

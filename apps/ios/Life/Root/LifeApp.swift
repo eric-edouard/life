@@ -310,10 +310,26 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             capture.heyLifeShadow.setOnLevel(nil)
             return
         }
-        let heard: @Sendable (Double, Date) -> Void = { level, at in
-            Task { @MainActor in thread.heardLevel(level, at: at) }
+        let heard: LiveLevel = { [weak self] level, at, start, frames in
+            Task { @MainActor in
+                thread.heardLevel(level, at: at)
+                if let start { self?.heardLive(start: start, frames: frames) }
+            }
         }
         capture.heyLifeShadow.setOnLevel(heard)
+    }
+
+    /// Where the listening ask's speech ends, from its newest wake on: a new wake joining the ask starts it over.
+    private var speechEnd: (wake: HeyLifeState.Wake, end: HeyLifeSpeechEnd)?
+
+    /// One live page while an ask listens: once his speech after its newest wake ends, the ask says "Transcribing" and
+    /// his words go at once (`SyncStore.speechEnded`).
+    private func heardLive(start: Date, frames: [Double]) {
+        guard let ask = life.thread.heyLife.shown, ask.phase == .listening, let wake = ask.wakes.last else { return }
+        if speechEnd?.wake != wake { speechEnd = (wake, HeyLifeSpeechEnd(after: wake.end)) }
+        guard let end = speechEnd?.end.heard(start: start, levels: frames) else { return }
+        life.thread.speechEnded(wakeStart: wake.start)
+        sync.speechEnded(source: CaptureStore.deviceID, wakeStart: wake.start, at: end)
     }
 
     /// One hearing of a "Hey Life" ask's live words by the paired computer: `held` (it may be his dictation to the

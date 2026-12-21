@@ -31,7 +31,9 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    decides when a block closes (`cutter.ts`). Where a fragment ends (`SpeechFragment.next`), within 90 s of speech:
    at the last pause, a page's end outside kept audio with speech after it or heard-through past it, so speech still
    going on waits and seams fall in silence; with no pause and a minute waiting, inside the latest second the
-   analyzers call non-speech; with neither, at 90 s. Then timeline facts (`FactsBuilder`,
+   analyzers call non-speech; with neither, at 90 s. A live button press or a "Hey Life" cut (`Uploader.noteCut`:
+   3 s before the greeting, and a second past his end of speech after it, from the live pages' loudness,
+   `HeyLifeSpeechEnd`) ends one at the first whole page reaching it, with no heard-through wait. Then timeline facts (`FactsBuilder`,
    [`docs/voice/timeline.md`](timeline.md)), with `heardThrough` and `sentThrough`: where the first kept second not sent
    starts, or heard-through when none waits. The server closes blocks on it.
 

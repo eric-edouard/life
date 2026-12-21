@@ -4,11 +4,15 @@ import CaptureTypes
 import CryptoKit
 import Darwin
 import Foundation
+import Glance
 import LiveKitWakeWord
 import PendantProtocol
 import ServerAPI
 import Synchronization
 import Timeline
+
+/// One live page's loudness: its level, when it ended, where it starts on the Pendant's clock and its frames' levels.
+typealias LiveLevel = @Sendable (_ level: Double, _ at: Date, _ start: Date?, _ frames: [Double]) -> Void
 
 nonisolated private struct GateState: Sendable {
     var isEnabled = false
@@ -20,8 +24,9 @@ nonisolated private struct GateState: Sendable {
     var syncedThreshold: Float?
     var loadedModelSha: String?
     var onWakeCandidate: (@Sendable (_ start: Date, _ end: Date) -> Void)?
-    /// Called with each page's loudness (0 to 1) and when it ended, only while set: while a "Hey Life" ask listens.
-    var onLevel: (@Sendable (_ level: Double, _ at: Date) -> Void)?
+    /// Called with each page's loudness (0 to 1), when it ended, and, with the Pendant's clock, where it starts on it
+    /// and each 100 ms frame's level (`HeyLifeSpeechEnd`), only while set: while a "Hey Life" ask listens.
+    var onLevel: LiveLevel?
     var active: Bool { isEnabled && isConnected }
 }
 
@@ -51,8 +56,9 @@ final class HeyLifeShadowDetector {
         worker.gate.withLock { $0.onWakeCandidate = handler }
     }
 
-    /// Hears each live page's loudness while `handler` is set (`HeyLifeAsks.heard(level:at:joinGap:)`); nil stops it.
-    nonisolated func setOnLevel(_ handler: (@Sendable (_ level: Double, _ at: Date) -> Void)?) {
+    /// Hears each live page's loudness while `handler` is set (`HeyLifeAsks.heard(level:at:joinGap:)`,
+    /// `HeyLifeSpeechEnd`); nil stops it.
+    nonisolated func setOnLevel(_ handler: LiveLevel?) {
         worker.gate.withLock { $0.onLevel = handler }
     }
 
@@ -418,7 +424,11 @@ private actor ShadowWorker {
             return
         }
         if let onLevel = gate.withLock({ $0.onLevel }) {
-            onLevel(Self.level(of: pcm), page.receivedAt)
+            let isClocked = page.deviceTimeMillis > ClockModel.earliestPlausibleMillis
+            onLevel(
+                HeyLifeSpeechEnd.level(of: pcm), page.receivedAt,
+                isClocked ? Date(timeIntervalSince1970: Double(page.deviceTimeMillis) / 1000) : nil,
+                HeyLifeSpeechEnd.levels(of: pcm, sampleRate: Int(PendantAudio.sampleRate)))
         }
         let score: Float
         do {
@@ -476,14 +486,6 @@ private actor ShadowWorker {
         if pagesProcessed % Self.healthIntervalPages == 0 {
             emitHealth()
         }
-    }
-
-    /// A page's loudness, 0 to 1: its RMS from -60 dBFS (a quiet room, 0) to -15 dBFS (close speech, 1).
-    static func level(of pcm: [Int16]) -> Double {
-        guard !pcm.isEmpty else { return 0 }
-        let power = pcm.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(pcm.count)
-        let decibels = 10 * log10(max(power, 1) / (32768.0 * 32768.0))
-        return min(max((decibels + 60) / 45, 0), 1)
     }
 
     private func loadAndSmokeTest(url: URL) throws -> WakeWordModel {

@@ -23,3 +23,24 @@ import Timeline
     #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 1)
     #expect(rests.withLock { $0 } == (isHurried ? 0 : 1))
 }
+
+/// A "Hey Life" wake inside continuous speech: the speech before its greeting goes on its own, and his ask goes at his
+/// end of speech, neither waiting for heard-through (entry 326, 21 Dec 2026: one 54 s fragment, held for a pause).
+@Test func aWakesCutsSendItsAskWithoutWaitingForHeardThrough() async throws {
+    let host = "wake-cuts-\(UUID().uuidString).test"
+    let fixture = try ScannerFixture()
+    try await fixture.store(0..<15)
+    let uploader = try makeUploader(fixture, host: host)
+    // Nothing heard yet from the Pendant's status: without a cut, speech still going on waits.
+    try await uploader.run(savedThrough: nil)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty)
+    await uploader.noteCut(at: at(3))
+    await uploader.noteCut(at: at(8.4))
+    try await uploader.run(savedThrough: nil)
+    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    #expect(try sent.map { try metadata($0.body)["pages"] as? [[Int]] } == [[[0, 2]], [[3, 8]]])
+    #expect(await uploader.cutInstants.isEmpty, "both did their work")
+    // The speech after his ask waits for the normal rules.
+    try await uploader.run(savedThrough: nil)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 2)
+}

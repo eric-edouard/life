@@ -67,6 +67,9 @@ public actor Uploader {
     var newestStored: CaptureInstant?
     /// Until then a "Hey Life" wake is open (`hurry`): fragments go back to back, with no background rest between.
     var hurriedUntil = ContinuousClock.Instant.now
+    /// Where a "Hey Life" wake's speech is cut without waiting for heard-through (`noteCut`), until every kept second
+    /// before one went. In memory: a restart loses only the hurry, and the normal rules still send the speech.
+    var cutInstants: [CaptureInstant] = []
     /// The last fragment's failure, other than the network's, and its tries at `cursor`: it waits until `retryAt`.
     var failure: (message: String, attempts: Int, retryAt: ContinuousClock.Instant, cursor: UInt64, status: Int?)?
 
@@ -149,6 +152,13 @@ public actor Uploader {
         hurriedUntil = max(hurriedUntil, until)
     }
 
+    /// A fragment ends at the first whole page reaching `at` (`SpeechFragment.next` rule 2), with no heard-through
+    /// wait: just before a wake's greeting, so speech before it goes on its own while he asks, and at his end of speech
+    /// after it, so his ask goes as soon as its page is analyzed.
+    public func noteCut(at: CaptureInstant) {
+        cutInstants.append(at)
+    }
+
     private func pass(savedThrough: Date?, savedPage: UInt64?) async throws {
         var state = try state()
         if state == nil { state = try await restore() }
@@ -198,10 +208,12 @@ public actor Uploader {
         }
         done("presses")
         let analyzed: CaptureInstant? = try await analyzedEnd(timeline)
-        let pressInstants: [CaptureInstant] = pendingPresses.map(\.at)
+        let cuts: [CaptureInstant] = pendingPresses.map(\.at) + cutInstants
         let unsent: CaptureInstant? = try await sendSpeech(
-            timeline, heardThrough: heard, state: &state, pressInstants: pressInstants)
+            timeline, heardThrough: heard, state: &state, cutInstants: cuts)
         done("speech")
+        // Every kept second before `unsent` (or all heard, with none waiting) went: cuts before it did their work.
+        if let through = unsent ?? heard { cutInstants.removeAll { $0 < through } }
         let pending = try await scanner.pendingStart(from: state.nextPage)
         var sentThrough: CaptureInstant? = unsent ?? heard
         if let pending, deviceID == DeviceKind.omi.deviceID {
@@ -321,7 +333,7 @@ public actor Uploader {
     /// waiting from there in the window it stopped in.
     private func sendSpeech(
         _ timeline: TimelineSnapshot, heardThrough: CaptureInstant?, state: inout State,
-        pressInstants: [CaptureInstant]
+        cutInstants: [CaptureInstant]
     )
         async throws -> CaptureInstant?
     {
@@ -361,7 +373,7 @@ public actor Uploader {
             let speech = try await timeline.windows(overlapping: [from..<whole]).speech()
             if let fragment = SpeechFragment.next(
                 kept: free.kept, runs: runs, speech: speech, heardThrough: heardThrough,
-                pressInstants: pressInstants)
+                cutInstants: cutInstants)
             {
                 if !fragment.segments.isEmpty {
                     guard canSendSpeech(), ContinuousClock.now < deadline, (failure?.retryAt ?? .now) <= .now,

@@ -85,6 +85,16 @@ public struct HeyLifeAsks: Equatable, Sendable {
         asks[asks.count - 1] = last
     }
 
+    /// The phone heard his speech end after the wake at `wakeStart` (`HeyLifeSpeechEnd`): if that ask still listens, it
+    /// says "Transcribing" at once, not once Life's join gap closes (21 Dec 2026: "Listening" held 10 s after he
+    /// stopped). Its join window stays as it is: speech within it still joins the ask on Life's side.
+    public mutating func speechEnded(wakeStart: Date) {
+        guard let index = asks.lastIndex(where: { $0.wakes.contains { Self.isSame($0.start, wakeStart) } }),
+            asks[index].phase == .listening
+        else { return }
+        asks[index].phase = .transcribing
+    }
+
     /// His words so far in the ask `ask`, as the paired computer previewed them: kept only while it has no entry or
     /// end (the entry then shows his real words). Empty words change nothing.
     public mutating func heard(words: String, ask: UUID) {

@@ -629,6 +629,9 @@ public final class LifeThread {
     /// His words so far in the ask `ask` (`HeyLifeAsks.heard(words:ask:)`).
     public func heardWords(_ words: String, ask: UUID) { heyLife.heard(words: words, ask: ask) }
 
+    /// His speech after the wake at `wakeStart` ended (`HeyLifeAsks.speechEnded`).
+    public func speechEnded(wakeStart: Date) { heyLife.speechEnded(wakeStart: wakeStart) }
+
     /// The pendant's live level (0 to 1) now, while an ask listens (`HeyLifeAsks.heard(level:at:joinGap:)`).
     public func heardLevel(_ level: Double, at: Date) {
         guard heyLife.shown?.phase == .listening else { return }
