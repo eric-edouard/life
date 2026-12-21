@@ -657,11 +657,8 @@
     "typescript/no-unnecessary-condition": {
       "count": 3
     },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "typescript/strict-boolean-expressions": {
-      "count": 11
+      "count": 9
     },
     "typescript/strict-void-return": {
       "count": 2
