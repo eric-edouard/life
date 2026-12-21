@@ -4,7 +4,11 @@ import { forgetCached } from "../../core/cached";
 import { Engine } from "../../core/engine";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import { providerOf } from "../../models/llm";
-import type { Descriptor, HoldingNoun } from "../../sources/shared/contract";
+import type {
+  Descriptor,
+  Holding,
+  HoldingNoun,
+} from "../../sources/shared/contract";
 import { NETWORKS } from "../../sources/shared/networks";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import type { IntegrationTerms } from "../../wire/integration";
@@ -486,51 +490,110 @@ test("retired sources (git, github) are marked retired so new installs never see
   expect(sourceOf("imessage").retired).toBeUndefined();
 });
 
+const tick = () =>
+  new Promise((r) => {
+    setTimeout(r, 10);
+  });
+
+/** Ticks until `isDone` holds, each tick letting the cached reads scheduled off the request land. */
+const settle = async (isDone: () => boolean) => {
+  for (let i = 0; i < 200 && !isDone(); i += 1) {
+    await tick();
+  }
+};
+
+const integrationsWith = (
+  readMemoryHoldings: () => Map<string, Holding> | null
+) =>
+  integrationsNow(new Date("2026-11-28T12:00:00Z"), {
+    readEngineCheck: () =>
+      Promise.resolve({
+        credits: 0,
+        host: "api.anthropic.com",
+        installed: true,
+        keys: [],
+        online: true,
+        signedIn: true,
+      }),
+    readMemoryHoldings,
+    voiceStatus: () => Promise.resolve({ line: "Off" }),
+  });
+
 test("a source he read and then turned off stays listed with what Life holds, from memory, never its app", async () => {
-  const tick = () =>
-    new Promise((r) => {
-      setTimeout(r, 10);
-    });
   // An earlier test's integrationsNow may still have memory's read scheduled: let it land, then forget it.
   await tick();
   forgetCached("holding:memory");
+  // Apple Health is off in the made-up settings and keeps no archive: its holdings are memory's.
   const memory = () =>
     new Map([
       [
-        "imessage",
+        "apple-health",
         { count: 1200, earliest: "2019-03-02", noun: "items" as const },
       ],
-      ["git", { count: 40, earliest: "2021-01-05", noun: "items" as const }],
     ]);
   try {
-    // The first read schedules the cached reads off the request; wait until memory's has settled.
-    let held = offHoldingsOf(new Set(), memory);
-    for (let i = 0; i < 200 && !held.has("imessage"); i += 1) {
+    let list = await integrationsWith(memory);
+    const row = () => list.find((i) => i.id === "source:apple-health");
+    for (let i = 0; i < 200 && row()?.holds === undefined; i += 1) {
       await tick();
-      held = offHoldingsOf(new Set(), memory);
+      list = await integrationsWith(memory);
     }
-    expect(held.get("imessage")).toEqual(memory().get("imessage"));
-    // Never connected, nothing held: no entry, so the phone leaves it out.
-    expect(held.has("photos")).toBe(false);
-    const listed = sourceIntegrationsOf(reads({ on: new Set() }), (d) => {
-      const holds = holdsLineOf(held.get(d.name) ?? null);
-      return holds === undefined ? {} : { holds };
-    });
-    const row = (icon: string) => listed.find((i) => i.icon === icon);
-    expect(row("imessage")).toMatchObject({
+    expect(row()).toMatchObject({
       holds: "1,200 items since 2019",
-      source: "imessage",
+      source: "apple-health",
       state: "off",
     });
-    // A retired source shows while it still holds his data, never in setup; with nothing held it is gone.
-    expect(row("git")).toMatchObject({
-      holds: "40 items since 2021",
-      isHiddenInSetup: true,
-    });
-    expect(row("github")).toBeUndefined();
+    // Never connected, nothing held: no line, so the phone leaves it out.
+    expect(list.find((i) => i.id === "source:photos")?.holds).toBeUndefined();
   } finally {
     forgetCached("holding:memory");
   }
+});
+
+test("a failed memory read is tried again in 10 s, never an empty hour", async () => {
+  await tick();
+  forgetCached("holding:memory");
+  let nowMs = 1_000_000;
+  const perfSpy = spyOn(performance, "now").mockImplementation(() => nowMs);
+  let attempts = 0;
+  const memory = () => {
+    attempts += 1;
+    if (attempts === 1) {
+      throw new Error("index busy");
+    }
+    return new Map([
+      [
+        "apple-health",
+        { count: 3, earliest: "2020-01-01", noun: "items" as const },
+      ],
+    ]);
+  };
+  try {
+    offHoldingsOf(new Set(), memory);
+    await settle(() => attempts > 0);
+    await tick();
+    expect(offHoldingsOf(new Set(), memory).has("apple-health")).toBe(false);
+    nowMs += 10_001;
+    offHoldingsOf(new Set(), memory);
+    await settle(() => attempts > 1);
+    await tick();
+    expect(offHoldingsOf(new Set(), memory).get("apple-health")?.count).toBe(3);
+  } finally {
+    perfSpy.mockRestore();
+    forgetCached("holding:memory");
+  }
+});
+
+test("a retired source shows while it still holds his data, never in setup; with nothing held it is gone", () => {
+  const listed = sourceIntegrationsOf(reads({ on: new Set() }), (d) =>
+    d.name === "git" ? { holds: "40 items since 2021" } : {}
+  );
+  expect(listed.find((i) => i.icon === "git")).toMatchObject({
+    holds: "40 items since 2021",
+    isHiddenInSetup: true,
+    state: "off",
+  });
+  expect(listed.find((i) => i.icon === "github")).toBeUndefined();
 });
 
 test("setup leaves out Gmail, Apple Health and an export not imported; the server says so, never a client's list", () => {

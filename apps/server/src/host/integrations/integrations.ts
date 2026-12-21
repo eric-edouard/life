@@ -1,6 +1,8 @@
 // The integrations (`docs/glossary.md`), served to setup, `/status/integrations`, `read_integrations`, and `bun life bridge`.
 // Nothing is stored here: every read is cached in process under the snapshot's keys.
 
+import { existsSync } from "node:fs";
+
 import { cached, cachedNonBlockingState } from "../../core/cached";
 import { clock, daysBefore, MIN } from "../../core/clock";
 import type { Engine } from "../../core/engine";
@@ -21,6 +23,7 @@ import {
 } from "../../memory/units/sources";
 import { providerOf, readEngine, readEngineCheck } from "../../models/llm";
 import { payments } from "../../payments/backend";
+import { archiveDb } from "../../sources/archive/archived";
 import type {
   Descriptor,
   Holding,
@@ -590,27 +593,34 @@ export const offHoldingsOf = (
   const off = SOURCES.filter(
     (d) => d.integration !== undefined && !on.has(d.name)
   );
+  // A failed or unbuilt index read settles as null and is tried again in 10 s, never an empty hour.
   const memory = off.some((d) => d.store === undefined)
-    ? cachedNonBlockingState<Map<string, Holding>>({
-        fallback: new Map(),
+    ? cachedNonBlockingState<Map<string, Holding> | null>({
+        fallback: null,
         key: "holding:memory",
         ms: 60 * MIN,
         read: readMemory,
+        retryNullAfter: 10_000,
       }).value
-    : new Map<string, Holding>();
+    : null;
   return new Map(
     off.flatMap((d): [string, Holding][] => {
-      const holding =
-        d.store !== undefined
-          ? cachedNonBlockingState<Holding | undefined>({
-              fallback: undefined,
-              key: `holding:${d.name}`,
-              ms: 60 * MIN,
-              read: () => d.holding?.() ?? undefined,
-              retryNullAfter: 10_000,
-            }).value
-          : memory.get(d.name);
-      return holding ? [[d.name, holding]] : [];
+      if (d.store === undefined) {
+        const held = memory?.get(d.name);
+        return held === undefined ? [] : [[d.name, held]];
+      }
+      // No archive file: nothing archived, nothing to open.
+      if (!existsSync(archiveDb(d.name))) {
+        return [];
+      }
+      const archived = cachedNonBlockingState<Holding | undefined>({
+        fallback: undefined,
+        key: `holding:${d.name}`,
+        ms: 60 * MIN,
+        read: () => d.holding?.() ?? undefined,
+        retryNullAfter: 10_000,
+      }).value;
+      return archived === undefined ? [] : [[d.name, archived]];
     })
   );
 };
@@ -705,6 +715,8 @@ export function aiFactsOf(
 }
 
 export interface IntegrationsDeps {
+  /** Optional read of what memory holds per source (default `readMemoryHoldings`). */
+  readMemoryHoldings?: () => Map<string, Holding> | null;
   /** Optional AI engine readiness probe (default keeps cached `readEngineCheck`). */
   readEngineCheck?: typeof readEngineCheck;
   /** Optional voice status probe (default keeps cached `voiceStatus`). */
@@ -751,7 +763,7 @@ export async function integrationsNow(
   const facts = aiFactsOf(engineCheck, aiTerms);
   const requirements = [...facts.requirements];
   const holding = new Map([
-    ...offHoldingsOf(reads.on),
+    ...offHoldingsOf(reads.on, deps.readMemoryHoldings),
     ...holdingSources.map((s) => [s.name, s.holding] as const),
   ]);
   const pausedNames = new Set(paused.map((p) => p.source));
