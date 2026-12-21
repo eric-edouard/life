@@ -57,7 +57,8 @@ const CUT_FROM_MS = 90_000;
 // A pause the phone saw closes a block of a minute or more at 5 s.
 const PAUSE_MS = 5000;
 const LONG_MS = 60_000;
-// Only after sentThrough proves a pause. Silence inferred from a stalled upload is unsafe here.
+// Only after sentThrough proves a pause. Silence inferred from a stalled upload is unsafe here. Sooner when the phone
+// heard his speech after the wake end (the mark's `speechEnd`): the block closes at the fragment that reaches it.
 const WAKE_PAUSE_MS = 2000;
 // Otherwise a block closes `RECORDING_ENDS_ON_SILENCE_AFTER` (30 s, core/quiet.ts: Life reads a recording as complete
 // by it too) after its last speech: nothing came by the server's clock.
@@ -128,9 +129,11 @@ const hasPressClosingAt = (
           (cursor.idle && cursor.heard !== null && cursor.heard >= p)))
   );
 
+type Greeting = Pick<WakeMark, "end" | "speechEnd" | "start">;
+
 const isGreetingHit = (
   span: Span | undefined,
-  greeting: { end: number; start: number } | undefined
+  greeting: Greeting | undefined
 ): boolean =>
   greeting !== undefined &&
   span !== undefined &&
@@ -158,7 +161,7 @@ export const blockFrom = (
   heard: number | null,
   now: number,
   presses: readonly number[] = [],
-  greeting?: { end: number; start: number }
+  greeting?: Greeting
 ): { last: number | null; onSilence: boolean; wakeAt: number | null } => {
   const said = sent ?? Number.NEGATIVE_INFINITY;
   const idle = sent !== null && heard !== null && sent >= heard;
@@ -189,9 +192,13 @@ export const blockFrom = (
       // Split pre-wake fragments off when closing so the wake job stays small and claims first.
       return closedDecisionOf(splitAt, k, rule === "silence");
     }
-    // A short wake pause or pending button press closes the block without proving endedOnSilence.
+    // A short wake pause, his speech after the wake ending inside this fragment (the phone heard it end), or a
+    // pending button press closes the block without proving endedOnSilence.
     if (
       (marked && step.seen >= WAKE_PAUSE_MS) ||
+      (marked &&
+        greeting?.speechEnd !== undefined &&
+        step.end >= greeting.speechEnd) ||
       hasPressClosingAt(presses, fromStart, step, cursor)
     ) {
       return closedDecisionOf(splitAt, k, false);
@@ -267,7 +274,7 @@ const decidedBlocks = function* decidedBlocks(
   now: number,
   isComplete: boolean,
   presses: readonly number[],
-  greeting?: { end: number; start: number }
+  greeting?: Greeting
 ): Generator<FragmentBlock> {
   while (group.length > 0) {
     const decision = blockFrom(
@@ -301,7 +308,7 @@ const fragmentBlocks = function* fragmentBlocks(
 ): Generator<FragmentBlock> {
   const group: FragmentRow[] = [];
   let presses: number[] = [];
-  let greeting: { end: number; start: number } | undefined;
+  let greeting: Greeting | undefined;
   for (const row of openFragments(db)) {
     if (
       group[0] !== undefined &&
@@ -310,10 +317,7 @@ const fragmentBlocks = function* fragmentBlocks(
       yield* decidedBlocks(group, now, true, presses, greeting);
     }
     if (group.length === 0) {
-      greeting =
-        wake?.sourceId === row.fragment.sourceId
-          ? { end: wake.end, start: wake.start }
-          : undefined;
+      greeting = wake?.sourceId === row.fragment.sourceId ? wake : undefined;
       presses = pendingPressesForSource(db, row.fragment.sourceId);
     }
     group.push(row);

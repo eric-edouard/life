@@ -130,6 +130,51 @@ export function timelineRoutes({
     .openapi(
       createRoute({
         description:
+          "His speech after the wake marked at `start` ended at `speechEnd`, as the phone's live loudness heard it: " +
+          "the cut closes the wake's block at the fragment reaching it, without waiting for a pause the phone's " +
+          "sent-through proves. Only for the wake the server holds now (`start` as posted). Not accepted while " +
+          "the `heyLife` switch is off.",
+        method: "post",
+        path: "/sources/{sourceId}/wakes/speech-end",
+        request: {
+          body: {
+            content: {
+              "application/json": {
+                schema: z.object({
+                  speechEnd: OffsetInstant,
+                  start: OffsetInstant,
+                }),
+              },
+            },
+            required: true,
+          },
+          params: z.object({ sourceId: SourceId }),
+        },
+        responses: {
+          200: json(
+            z.object({ accepted: z.boolean() }),
+            "Whether the server held that wake and took its speech end"
+          ),
+        },
+      }),
+      (c) => {
+        const { sourceId } = c.req.valid("param");
+        const { speechEnd, start } = c.req.valid("json");
+        const accepted = worker.markSpeechEnd(
+          sourceId,
+          Date.parse(start),
+          Date.parse(speechEnd)
+        );
+        if (accepted) {
+          mac.requestProof();
+          worker.poke();
+        }
+        return c.json({ accepted }, 200);
+      }
+    )
+    .openapi(
+      createRoute({
+        description:
           "The stretches a Pendant recorded that overlap `from`..`to` (at most 31 days; a day is the reader's own " +
           "bounds of it), oldest first, whole, pauses under a minute joined; and `since`, the start of the first " +
           "recording held: before it, no stretch says nothing.",

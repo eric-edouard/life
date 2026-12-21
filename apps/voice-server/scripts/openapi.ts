@@ -1,8 +1,7 @@
 // Writes openapi.json for the iOS client to mirror (enums, shapes): `bun run openapi`.
 // `--check` writes nothing and fails when the committed file is stale (the gate runs it).
 
-import { schema } from "@voice/db";
-import { drizzle } from "drizzle-orm/bun-sqlite";
+import { connect, migrateDb } from "@voice/db";
 
 import { parseScriptArgs } from "../../../scripts/shared/script-cli";
 import { createApp, openApiDocument } from "../src/app";
@@ -13,7 +12,10 @@ const config = loadConfig({
   DEVICE_TOKEN_HASH: "0".repeat(64),
   PUBLIC_BASE_URL: "https://voice.invalid",
 });
-const app = createApp(services(config, drizzle.mock({ schema })));
+// An empty migrated archive in memory: building the services reads and prunes tables.
+const db = connect(":memory:");
+migrateDb(db);
+const app = createApp(services(config, db));
 const path = `${import.meta.dir}/../openapi.json`;
 const document = openApiDocument(app, config);
 const { values } = parseScriptArgs({

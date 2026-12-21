@@ -75,6 +75,9 @@ import { wakeClipOf } from "./transcript";
 // never takes a live wait for a send cut off.
 const SLOT_WAIT_MARGIN_MS = 60 * 1000;
 
+// How far a speech end's wake `start` may sit from the held mark's: the phone posts the same instant, to the millisecond.
+const WAKE_MATCH_MS = 500;
+
 // Who transcribes the next blocks: MAI whole ONLY on explicit `mai` mode; otherwise the local
 // speech service (which never falls back to whole cloud when missing or failing).
 const transcriberNow = (config: TranscriptionConfig) =>
@@ -704,6 +707,20 @@ export function jobWorker(
         return false;
       }
       mark = next;
+      return true;
+    },
+    // His speech after the held wake (`start`, within the wake's own tolerance) ended at `at`: the cut closes there.
+    markSpeechEnd(sourceId: string, start: number, at: number) {
+      if (
+        !switches().heyLife ||
+        stopped ||
+        mark?.sourceId !== sourceId ||
+        Math.abs(mark.start - start) > WAKE_MATCH_MS ||
+        at < mark.start
+      ) {
+        return false;
+      }
+      mark = { ...mark, speechEnd: at };
       return true;
     },
     // What follows a job holding the marked wake going to transcription (services.ts).

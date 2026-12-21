@@ -91,7 +91,8 @@ async function heyLifePreviewHeld(
       await Bun.sleep(PROOF_POLL_MS);
     }
   }
-  return mac.vouchedThrough().getTime() < to || quietIn(db, [from - SPAN_SLACK_MS, to]).length
+  return mac.vouchedThrough().getTime() < to ||
+    quietIn(db, [from - SPAN_SLACK_MS, to]).length
     ? { error: "held", message: "may be dictation to the Mac" }
     : null;
 }

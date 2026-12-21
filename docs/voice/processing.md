@@ -41,7 +41,10 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    phrase began, `end` when its detector fired, at most 5 s later (else 400). Only the latest
    hint is kept in memory. A restart loses the acceleration and leaves normal processing intact.
    A marked block closes early once sent-through and the next fragment, if present, prove two
-   seconds without kept speech. It still needs Mac proof and passes the quiet checks. This short
+   seconds without kept speech. Sooner when the phone heard his speech after the greeting end: it posts
+   `POST /sources/{sourceId}/wakes/speech-end` as `{ start, speechEnd }` (the held mark's `start`, else
+   `accepted: false`), and the marked block closes at the fragment whose kept speech reaches `speechEnd`.
+   It still needs Mac proof and passes the quiet checks. This short
    pause never sets `endedOnSilence` or creates a button press. The cut runs as soon as the mark or
    a later fragment arrives, even while other sends are under way.
 

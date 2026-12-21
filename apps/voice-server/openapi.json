@@ -6924,6 +6924,64 @@
         "x-scope": "device"
       }
     },
+    "/sources/{sourceId}/wakes/speech-end": {
+      "post": {
+        "description": "His speech after the wake marked at `start` ended at `speechEnd`, as the phone's live loudness heard it: the cut closes the wake's block at the fragment reaching it, without waiting for a pause the phone's sent-through proves. Only for the wake the server holds now (`start` as posted). Not accepted while the `heyLife` switch is off.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
+              "description": "A Pendant's deviceID, or import:<oldId>"
+            },
+            "required": true,
+            "description": "A Pendant's deviceID, or import:<oldId>",
+            "name": "sourceId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "speechEnd": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "start": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": ["speechEnd", "start"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Whether the server held that wake and took its speech end",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accepted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["accepted"]
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "device"
+      }
+    },
     "/recorded": {
       "get": {
         "description": "The stretches a Pendant recorded that overlap `from`..`to` (at most 31 days; a day is the reader's own bounds of it), oldest first, whole, pauses under a minute joined; and `since`, the start of the first recording held: before it, no stretch says nothing.",
