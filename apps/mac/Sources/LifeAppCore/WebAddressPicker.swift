@@ -276,6 +276,7 @@ public protocol WebAddressGateway: Sendable {
 }
 
 extension WebAddressGateway {
+    @preconcurrency
     public func changeWebAddress(_ name: String, _ line: @escaping @MainActor (WebAddressPickLine) -> Void) async {
         await line(.error("Renaming is not supported here."))
     }

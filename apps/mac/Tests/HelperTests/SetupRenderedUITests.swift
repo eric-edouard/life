@@ -870,7 +870,9 @@ internal struct SetupRenderedUITests {
             process: { _ in Process() },
             refreshVoice: { 0 },
             readIntegrations: { _ in .success([aiWorking]) },
-            runProcess: { _ in })
+            runProcess: { _ in
+                // no real child process spawned in rendered UI tests
+            })
         defer { supervisor.stop() }
         let host: SetupHost = RenderedSetupHarness.makeHost(defaults: defaults) { args, _ in
             if args == ["pair", "--link"] { return (0, "life://pair?code=ABC123", "") }

@@ -129,6 +129,7 @@ extension Status {
 
     /// Renames an already-provisioned random address once (`POST /web-address` `{"op":"change","name":…}`), streaming
     /// lines until `.done`, `.refused`, or `.error`.
+    @preconcurrency
     public func changeWebAddress(_ name: String, _ line: @escaping @MainActor (WebAddressPickLine) -> Void) async {
         let answered = await askWebAddress(["op": "change", "name": name], timeout: 180) { data in
             let parsed: WebAddressPickLine

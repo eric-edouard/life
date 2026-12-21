@@ -132,7 +132,7 @@ struct ConnectedStep: View {
 
     @ViewBuilder private var webAddressRow: some View {
         if let ready = setup.address.readyAddress {
-            HStack(spacing: Brand.Spacing.row) {
+            HStack(alignment: .firstTextBaseline, spacing: Brand.Spacing.row) {
                 Text("Web address")
                     .font(Brand.sans(Brand.TextSize.line))
                     .foregroundStyle(Brand.muted)
@@ -141,8 +141,8 @@ struct ConnectedStep: View {
                     .font(Brand.mono(Brand.TextSize.line))
                     .foregroundStyle(Brand.ok)
                     .textSelection(.enabled)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
                 CopyChip(text: ready)
             }
         } else {
