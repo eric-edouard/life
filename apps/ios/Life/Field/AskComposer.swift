@@ -298,18 +298,6 @@ struct AskComposer<Plus: View>: View {
 
     private func pendantKeys(_ pendant: PendantComposer, dictation: Dictation) -> some View {
         HStack(spacing: Metrics.Spacing.xs) {
-            if pendant.ask.canCancel {
-                Button(action: pendant.cancel) {
-                    Glyph(.close, size: 16).foregroundStyle(Palette.fg)
-                        .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
-                        .background(Circle().fill(Palette.tint))
-                        .frame(width: 38, height: Metrics.tapTarget)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Cancel")
-                .accessibilityHint("Stops listening and cancels this request")
-            }
             SendKey(dictation: dictation, isLit: pendant.ask.canSend, send: pendant.send, isCard: true)
         }
     }

@@ -93,8 +93,10 @@ public final class Dictation {
     public var isLocal: Bool = false
     /// Optional crash-safe on-disk recovery store; called only on confirmed insertion or explicit discard.
     public var recoveryStore: DictationRecoveryStore?
-    /// Destination key scoped to this field so explicit discard/completion clears all stale ghosts for this target.
+    /// Destination key, mode, and pairing scope so explicit discard/completion clears only matching ghosts.
     public var recoveryTarget: String?
+    public var recoveryMode: PhoneDictationMode?
+    public var recoveryPairingScope: String?
     /// Converts raw 16 kHz mono PCM from a recovered journal into the current destination's audio bytes.
     public var prepareRecoveredAudio: (@Sendable (Data) throws -> Data)?
     private let refused: @MainActor () -> Bool
@@ -217,7 +219,8 @@ public final class Dictation {
             activeRecoveryID = nil
         }
         if let recoveryTarget {
-            recoveryStore?.deleteAll(forTarget: recoveryTarget)
+            recoveryStore?.deleteAll(
+                forTarget: recoveryTarget, matchingMode: recoveryMode, pairingScope: recoveryPairingScope)
         }
         problem = nil
         stopTasks()
@@ -257,7 +260,8 @@ public final class Dictation {
             }
         }
         if let recoveryTarget {
-            recoveryStore?.deleteAll(forTarget: recoveryTarget)
+            recoveryStore?.deleteAll(
+                forTarget: recoveryTarget, matchingMode: recoveryMode, pairingScope: recoveryPairingScope)
         }
     }
 

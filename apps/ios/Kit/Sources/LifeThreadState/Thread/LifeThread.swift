@@ -833,7 +833,6 @@ public final class LifeThread {
         else { return nil }
         let key = UUID().uuidString
         guard let bounds = heyLife.sent(ask: shown.id, words: preview.words, localKey: key) else { return nil }
-        if isOnMainThread { heyLife.closeContinuations(for: shown.id) }
         return ask(
             preview.words, screen: screen, wakeStart: bounds.wakeStart, speechStart: bounds.start, at: bounds.end,
             key: key)
@@ -859,7 +858,6 @@ public final class LifeThread {
                 ask: id, words: words, speechEnd: speechEnd, audioStart: start, audioEnd: end,
                 localKey: key)
         else { return nil }
-        if isOnMainThread { heyLife.closeContinuations(for: id) }
         return ask(
             words, screen: MainSessionScreen(), wakeStart: wake, speechStart: start, at: end, key: key)
     }
@@ -982,9 +980,12 @@ public final class LifeThread {
             _ = try? await api.askLife(.stop, answerKey: running.key) { _ in }
             return
         }
-        // A pendant- or server-originated turn lives in `wire` rather than `pending`; still stop the active turn.
-        guard isWorking, pairing == currentPairing else { return }
-        _ = try? await api.askLife(.stop, answerKey: nil) { _ in }
+        // A pendant- or server-originated turn lives in `wire` rather than `pending`; pass its `askKey` so the
+        // server's stop endpoint accepts and cancels the active turn.
+        guard isWorking, pairing == currentPairing,
+            let wireKey = wire.last(where: { $0.answer == nil && $0.error == nil })?.askKey
+        else { return }
+        _ = try? await api.askLife(.stop, answerKey: wireKey) { _ in }
     }
 
     /// His reaction to an answer (one emoji; the same again takes it off the screen only, Life keeps its copy).
