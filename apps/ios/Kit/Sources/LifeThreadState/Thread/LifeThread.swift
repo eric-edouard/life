@@ -92,6 +92,9 @@ public final class LifeThread {
         var read: String?
         var readAt: Date?
         var rowIDs: [Int: UUID]?
+        /// What Life's reads said he deleted: kept so a kept notification exchange never brings one back after a relaunch.
+        var deletedIDs: [Int]?
+        var deletedKeys: [String]?
     }
     /// Cursor for loading older pages of this conversation (`read_life_conversation`).
     public struct HistoryCursor: Equatable, Sendable {
@@ -260,6 +263,8 @@ public final class LifeThread {
         known.merge(saved.known ?? [:]) { current, _ in current }
         rowIDs.merge(saved.rowIDs ?? [:]) { current, _ in current }
         if keptRead == nil, let read = saved.read, let at = saved.readAt { keptRead = (read, at) }
+        deletedIDs.formUnion(saved.deletedIDs ?? [])
+        deletedKeys.formUnion(saved.deletedKeys ?? [])
         restored = true
         forgetDeleted()
     }
@@ -453,7 +458,11 @@ public final class LifeThread {
         for item in pending where item.phase == .answered || item.phase == .failed || item.phase == .stopped {
             if let receipt = item.memoryReceipt { receipts[item.key] = receipt }
         }
+        // A read asked before Life answered can land after the answer came another way (a notification's kept
+        // exchange): an entry settled here stays settled until a read says so too.
+        let current = Dictionary(uniqueKeysWithValues: wire.map { ($0.id, $0) })
         let refreshed: [ThreadWireEntry] = read.map { record in
+            if let settled = current[record.id], Self.isSettled(settled), !Self.isSettled(record) { return settled }
             var item: ThreadWireEntry = record
             item.memoryReceipt = record.memoryReceipt ?? item.askKey.flatMap { receipts[$0] }
             return item
@@ -533,6 +542,10 @@ public final class LifeThread {
             ownerReaction: reacted[w.id] ?? Self.ownerReaction(w), why: w.error,
             code: w.canContinue == true ? .interrupted : nil, follows: w.follows, handed: w.handed,
             reactions: w.reactions, progress: w.progress)
+    }
+
+    private static func isSettled(_ w: ThreadWireEntry) -> Bool {
+        w.answeredAt != nil || w.answer != nil || w.error != nil
     }
 
     private static func ownerReaction(_ w: ThreadWireEntry) -> String? { w.reactions.last { $0.by == "owner" }?.with }
@@ -690,7 +703,7 @@ public final class LifeThread {
         let taken = incoming.compactMap { entry -> ThreadWireEntry? in
             guard !deletedIDs.contains(entry.id) else { return nil }
             guard let current = existing[entry.id] else { return entry }
-            guard current.answeredAt == nil, current.answer == nil, current.error == nil else { return nil }
+            guard !Self.isSettled(current) else { return nil }
             let merged = Self.mergeCachedEntry(entry, over: current)
             return merged == current ? nil : merged
         }
@@ -1079,7 +1092,8 @@ public final class LifeThread {
         guard let cache else { return }
         let kept = Kept(
             pending: pending, wire: keptWire, changes: changes, known: known, read: keptRead?.text,
-            readAt: keptRead?.at, rowIDs: keptRowIDs)
+            readAt: keptRead?.at, rowIDs: keptRowIDs, deletedIDs: deletedIDs.sorted(), deletedKeys: deletedKeys.sorted()
+        )
         // Encode and write off the main actor, one save after another so an older one never lands last;
         // the gate drops a save that `startOver()` cleared.
         let gate: ReadCache.WriteGate = cache.writeGate()
@@ -1122,5 +1136,7 @@ extension LifeThread.Kept {
         read = try container.decodeIfPresent(String.self, forKey: .read)
         readAt = try container.decodeIfPresent(Date.self, forKey: .readAt)
         rowIDs = try container.decodeIfPresent([Int: UUID].self, forKey: .rowIDs)
+        deletedIDs = try container.decodeIfPresent([Int].self, forKey: .deletedIDs)
+        deletedKeys = try container.decodeIfPresent([String].self, forKey: .deletedKeys)
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import Glance
+import LifeCache
 import Synchronization
 import Testing
 import Wire
@@ -154,4 +155,83 @@ private func decodeWireEntry(_ json: String) throws -> ThreadWireEntry {
     // Scrolled up: new rows never pull the reader down, and nothing is revealed.
     #expect(!thread.keepsBottomOnGrowth)
     #expect(!thread.hasPendingExchangeReveal)
+}
+
+/// A read asked before Life answered can land after the notification's kept exchange showed the answer: the answer
+/// stays, and a later read that has it updates the entry as usual.
+@MainActor @Test func aStaleReadNeverTurnsAShownAnswerBackToWorking() throws {
+    let thread = LifeThread(api: FakeLife(), cache: nil)
+    let working = try decodeWireEntry(
+        #"{"id":2,"at":787924902,"askKey":"entry_abc","words":"Hey Life, weather?","handed":[],"reactions":[],"refs":[]}"#
+    )
+    let answered = try decodeWireEntry(
+        #"{"id":2,"at":787924902,"askKey":"entry_abc","words":"Hey Life, weather?","answer":"Sunny.","answeredAt":787924908,"handed":[],"reactions":[],"refs":[]}"#
+    )
+    thread.adopt([working])
+    thread.mergeNotifiedEntries([answered])
+    thread.adopt([working])  // the read asked before the answer, landing last
+    #expect(thread.entries.first { $0.entry == 2 }?.answer == "Sunny.")
+
+    let reacted = try decodeWireEntry(
+        #"{"id":2,"at":787924902,"askKey":"entry_abc","words":"Hey Life, weather?","answer":"Sunny.","answeredAt":787924908,"handed":[],"reactions":[{"by":"owner","with":"👍"}],"refs":[]}"#
+    )
+    thread.adopt([reacted])
+    #expect(thread.entries.first { $0.entry == 2 }?.ownerReaction == "👍")
+}
+
+/// What he deleted stays gone after a relaunch, even when a notification's kept exchange still holds it.
+@MainActor @Test func aDeletedEntryNeverComesBackFromAKeptExchangeAfterRelaunch() async throws {
+    let dir = URL.temporaryDirectory.appending(path: "life-thread-deleted-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let cache = ReadCache(directory: dir)
+    let kept = try decodeWireEntry(
+        #"{"id":7,"at":787924902,"askKey":"entry_gone","words":"Hey Life, weather?","answer":"Sunny.","answeredAt":787924908,"handed":[],"reactions":[],"refs":[]}"#
+    )
+    let other = try decodeWireEntry(
+        #"{"id":8,"at":787924910,"askKey":"entry_key_gone","words":"And tomorrow?","answer":"Rain.","answeredAt":787924912,"handed":[],"reactions":[],"refs":[]}"#
+    )
+    let first = LifeThread(api: FakeLife(), cache: cache)
+    first.adopt([kept, other])
+    let raw = #"{"items":[],"deleted":[{"id":7},{"id":8,"askKey":"entry_key_gone"}]}"#
+    first.keep(read: raw, at: Date(), deleted: try ThreadRead.parsed(raw).deleted)
+    await first.savesWritten()
+
+    let relaunched = LifeThread(api: FakeLife(), cache: cache)
+    relaunched.mergeNotifiedEntries([kept, other])
+    #expect(!relaunched.entries.contains { $0.entry == 7 || $0.entry == 8 })
+}
+
+/// A push the extension kept shows at once; the read still runs beside it.
+@MainActor @Test func aKeptPushShowsWithoutWaitingForTheRead() async {
+    let started = ContinuousClock.now
+    var didRead = false
+    await PushedExchange.show(pushId: "p1", wait: .seconds(30), adoptKept: { ["p1"] }) {
+        didRead = true
+        try? await Task.sleep(for: .seconds(30))
+    }
+    #expect(ContinuousClock.now - started < .seconds(5))
+    for _ in 0..<50 where !didRead { await Task.yield() }
+    #expect(didRead)
+}
+
+/// Without a kept exchange the banner waits for the read, but never past the cap, and the cap never cancels the read.
+@MainActor @Test func anUnkeptPushWaitsForTheReadUpToTheCap() async throws {
+    var finished = false
+    await PushedExchange.show(pushId: "p1", wait: .seconds(30), adoptKept: { ["other"] }) {
+        try? await Task.sleep(for: .milliseconds(50))
+        finished = true
+    }
+    #expect(finished, "a quick read lands before the banner")
+
+    let started = ContinuousClock.now
+    var slowFinished = false
+    await PushedExchange.show(pushId: nil, wait: .milliseconds(100), adoptKept: { [] }) {
+        try? await Task.sleep(for: .milliseconds(600))
+        slowFinished = true
+    }
+    #expect(ContinuousClock.now - started < .milliseconds(500), "the banner shows at the cap")
+    #expect(!slowFinished)
+    try await Task.sleep(for: .seconds(1))
+    #expect(slowFinished, "the read is never cancelled by the cap")
+    #expect(PushedExchange.wait == .seconds(3))
 }

@@ -31,7 +31,7 @@ final class IncidentNotifier: NSObject {
     var open: ((NotificationRoute) -> Void)?
     /// A push of Life's cards arrived while the app is in front. Set by the capture store.
     var cardArrived: (() -> Void)?
-    /// A thread push arrived while the app is in front: returns once the thread shows it (`LifeStore.showPushedExchange`),
+    /// A thread push arrived while the app is in front: returns once the thread shows it (`PushedExchange`),
     /// so its banner never comes first. Set by the app delegate.
     var threadArrived: ((_ pushId: String?) async -> Void)?
     /// Answers a card from its notification, the way its screen does, and says how it went. Set by the app delegate.
