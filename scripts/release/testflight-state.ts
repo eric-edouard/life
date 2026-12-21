@@ -17,12 +17,23 @@ const MAX_BUILD_BUMPS = 1440;
 const RELEASE_TIMEOUT: number = HOUR / 2;
 const COMMIT_SHA_RE = /^[0-9a-f]{40}$/u;
 
+// A release build's hop from Pilots to the app's external group; `submittedAt` is set only from Apple's own state.
+const ExternalDeliverySchema = z.strictObject({
+  alertedAt: z.string().min(1).optional(),
+  error: z.string().min(1).optional(),
+  groupId: z.string().min(1).optional(),
+  state: z.string().min(1).optional(),
+  submittedAt: z.string().min(1).optional(),
+  updatedAt: z.string().min(1),
+});
+
 const ConfirmedDeliverySchema = z.strictObject({
   appId: z.string().min(1),
   buildId: z.string().min(1),
   buildNumber: z.string().min(1),
   commit: z.string().regex(COMMIT_SHA_RE),
   confirmedAt: z.string().min(1),
+  external: ExternalDeliverySchema.optional(),
   groupId: z.string().min(1),
   groupName: z.literal(PILOTS_GROUP_NAME),
   source: z.enum(["auto", "manual"]),
@@ -83,6 +94,7 @@ const TestFlightStateSchema = z.strictObject({
 });
 
 type ConfirmedDelivery = z.infer<typeof ConfirmedDeliverySchema>;
+type ExternalDelivery = z.infer<typeof ExternalDeliverySchema>;
 type DeliveryAttempt = z.infer<typeof DeliveryAttemptSchema>;
 type ManualAttempt = z.infer<typeof ManualAttemptSchema>;
 type TestFlightState = z.infer<typeof TestFlightStateSchema>;
@@ -565,6 +577,7 @@ export type {
   AscRunner,
   ConfirmedDelivery,
   DeliveryAttempt,
+  ExternalDelivery,
   ManualAttempt,
   PilotsTarget,
   TestFlightState,
@@ -579,6 +592,7 @@ export {
   pickPinnedBuildNumber,
   readIosProjectConfig,
   readTestFlightState,
+  isBuildInGroup,
   reconcileBuildOnAsc,
   RELEASE_DIR_NAME,
   RELEASE_TIMEOUT,

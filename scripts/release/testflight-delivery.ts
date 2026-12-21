@@ -24,6 +24,7 @@ import {
 import { changedPlatforms } from "./release-platforms";
 import type { BuildAndPublishOptions } from "./testflight";
 import { archiveExportAndPublish } from "./testflight";
+import { deliverExternally, owesExternalDelivery } from "./testflight-external";
 import type {
   AscBuildRecord,
   AscRunner,
@@ -1008,13 +1009,87 @@ const runTestFlightDelivery = async (
   return deliverQueuedAttempt(io, state, attempt);
 };
 
-const needsTestFlightWorker = async (common: string): Promise<boolean> => {
+const needsTestFlightWorker = async (
+  common: string,
+  now: Date = clock()
+): Promise<boolean> => {
   const state = await readTestFlightState(stateDirOf(common));
   const attempt = state.attempt;
   if (attempt === undefined) {
-    return false;
+    return owesExternalDelivery(state.lastConfirmed, now);
   }
   return attempt.status === "failed" ? attempt.alertedAt === undefined : true;
+};
+
+/**
+ * Sends the latest release build on to the external group (`testflight-external.ts`) and mails once per outcome,
+ * folding it into the "is on TestFlight" mail when Pilots confirmed in this same pass. Runs under the TestFlight claim.
+ */
+const runExternalDelivery = async (
+  io: DeliveryIo,
+  delivered: RunDeliveryResult
+): Promise<void> => {
+  const stateDir = stateDirOf(io.common);
+  const state = await readTestFlightState(stateDir);
+  const entry = state.lastConfirmed;
+  const confirmedNow = delivered.outcome === "confirmed";
+  const update = "Open TestFlight on the iPhone, select Life and tap Update.";
+  if (!owesExternalDelivery(entry, io.now())) {
+    if (confirmedNow) {
+      io.mail(
+        `Life ${delivered.version} is on TestFlight`,
+        `Build ${delivered.buildNumber} is valid and in Pilots. ${update}`
+      );
+    }
+    return;
+  }
+  const external = await deliverExternally(
+    {
+      now: io.now,
+      runAsc: io.runAsc,
+      verifyRelease: (release): void => {
+        verifyPublishedReleaseTag(io, {
+          expectedCommit: release.commit,
+          published: io.readPublished(),
+          version: release.version,
+        });
+      },
+    },
+    entry
+  );
+  const sent = external.submittedAt !== undefined;
+  const withPilots = sent
+    ? `It is also with the pilots' external group: they get it once Apple's beta review passes (Apple: ${external.state}).`
+    : `It is not yet with the pilots' external group (${external.error}). Life retries for 24 hours.`;
+  let receipt = external;
+  if (confirmedNow) {
+    const mailed = io.mail(
+      `Life ${entry.version} is on TestFlight`,
+      `Build ${entry.buildNumber} is valid and in Pilots. ${withPilots} ${update}`
+    );
+    if (mailed && !sent) {
+      receipt = { ...external, alertedAt: io.now().toISOString() };
+    }
+  } else if (sent) {
+    io.mail(
+      `Life ${entry.version} is with TestFlight pilots`,
+      `Build ${entry.buildNumber}: ${withPilots}`
+    );
+  } else if (
+    external.alertedAt === undefined &&
+    io.mail(
+      `Life ${entry.version} is not yet with TestFlight pilots`,
+      `Build ${entry.buildNumber} is in Pilots. ${withPilots}`
+    )
+  ) {
+    receipt = { ...external, alertedAt: io.now().toISOString() };
+  }
+  const updated = { ...entry, external: receipt };
+  await writeTestFlightState(stateDir, {
+    ...state,
+    confirmed: appendConfirmedDelivery(state.confirmed, updated),
+    lastConfirmed: updated,
+  });
 };
 
 const withDetachedWorktree =
@@ -1119,14 +1194,7 @@ if (import.meta.main) {
     using claim = await claimTestFlight(stateDirOf(io.common));
     if (claim !== null) {
       const result = await runTestFlightDelivery(io);
-      if (result.outcome === "confirmed") {
-        io.mail(
-          "Life " + result.version + " is on TestFlight",
-          "Build " +
-            result.buildNumber +
-            " is valid and in Pilots. Open TestFlight on the iPhone, select Life and tap Update."
-        );
-      }
+      await runExternalDelivery(io, result);
       process.stdout.write(JSON.stringify(result) + "\n");
     }
   } else {
@@ -1147,6 +1215,7 @@ export {
   enqueueTestFlightOnPublication,
   needsTestFlightWorker,
   realDeliveryIo,
+  runExternalDelivery,
   runTestFlightDelivery,
   verifyPublishedReleaseTag,
 };

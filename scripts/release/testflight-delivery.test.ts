@@ -12,6 +12,7 @@ import type { DeliveryIo } from "./testflight-delivery";
 import {
   enqueueTestFlightOnPublication,
   needsTestFlightWorker,
+  runExternalDelivery,
   runTestFlightDelivery,
 } from "./testflight-delivery";
 import type { AscRunner } from "./testflight-state";
@@ -46,6 +47,9 @@ interface FakeAscState {
     uploadedDate?: string;
     version: string;
   }[];
+  externalBuilds: string[];
+  externalGroups: string[];
+  externalStates: Record<string, string>;
   groupBuilds: string[];
   groups: { id: string; isInternalGroup?: boolean; name: string }[];
   throwOnReconcile?: string;
@@ -186,8 +190,47 @@ const makeAscStub = (
         })
       );
     }
+    if (key === "testflight review") {
+      const id = args[args.indexOf("--build-id") + 1] ?? "";
+      if (!args.includes("--confirm")) throw new Error("expected --confirm");
+      state.externalStates[id] = "WAITING_FOR_BETA_REVIEW";
+      return Promise.resolve("{}");
+    }
+    if (key === "builds add-groups") {
+      const id = args[args.indexOf("--build-id") + 1] ?? "";
+      if (args.includes("--submit")) throw new Error("submit is separate");
+      state.externalBuilds.push(id);
+      return Promise.resolve("{}");
+    }
+    if (key === "builds build-beta-detail") {
+      const id = args[args.indexOf("--build-id") + 1] ?? "";
+      return Promise.resolve(
+        JSON.stringify({
+          data: {
+            attributes: {
+              externalBuildState:
+                state.externalStates[id] ?? "READY_FOR_BETA_SUBMISSION",
+            },
+          },
+        })
+      );
+    }
+    if (key === "testflight groups" && args.includes("--external")) {
+      return Promise.resolve(
+        JSON.stringify({ data: state.externalGroups.map((id) => ({ id })) })
+      );
+    }
     if (key === "testflight groups") {
       if (args[2] === "links") {
+        if (
+          state.externalGroups.includes(
+            args[args.indexOf("--group-id") + 1] ?? ""
+          )
+        ) {
+          return Promise.resolve(
+            JSON.stringify({ data: state.externalBuilds.map((id) => ({ id })) })
+          );
+        }
         if (state.throwOnReconcile !== undefined) {
           return Promise.reject(new Error(state.throwOnReconcile));
         }
@@ -273,6 +316,9 @@ const makeDeliveryFixture = (
 ) => {
   const ascState: FakeAscState = {
     builds: [],
+    externalBuilds: [],
+    externalGroups: ["grp-friends"],
+    externalStates: {},
     groupBuilds: [],
     groups: [{ id: "grp-pilots", isInternalGroup: true, name: "Pilots" }],
     uploads: [],
@@ -504,7 +550,27 @@ describe("TestFlight automated enqueue and iOS baseline", () => {
       expect(afterRun.attempt).toBeUndefined();
       expect(afterRun.lastConfirmed?.commit).toBe(v11Commit);
       expect(afterRun.lastConfirmed?.version).toBe("v0.11.0");
-      expect(await needsTestFlightWorker(repo.common)).toBe(false);
+      // The release build still owes its hop to the pilots' external group.
+      expect(await needsTestFlightWorker(repo.common, fx.io.now())).toBe(true);
+
+      await runExternalDelivery(fx.io, delivered);
+      expect(fx.ascState.externalBuilds).toStrictEqual(["build-20261220.1810"]);
+      expect(fx.ascState.externalStates["build-20261220.1810"]).toBe(
+        "WAITING_FOR_BETA_REVIEW"
+      );
+      const afterExternal = await readTestFlightState(
+        join(repo.common, RELEASE_DIR_NAME)
+      );
+      expect(afterExternal.lastConfirmed?.external).toMatchObject({
+        groupId: "grp-friends",
+        state: "WAITING_FOR_BETA_REVIEW",
+        submittedAt: fx.io.now().toISOString(),
+      });
+      // One mail for both hops.
+      expect(fx.mails).toHaveLength(1);
+      expect(fx.mails[0]?.subject).toBe("Life v0.11.0 is on TestFlight");
+      expect(fx.mails[0]?.text).toContain("external group");
+      expect(await needsTestFlightWorker(repo.common, fx.io.now())).toBe(false);
 
       // Re-running enqueue for same version is a no-op duplicate guard
       const rerun = await enqueueTestFlightOnPublication(fx.io, {
@@ -1139,3 +1205,180 @@ it(
   },
   TEST_TIMEOUT_MS
 );
+
+describe("A release build's hop to the pilots' external group", () => {
+  const confirmedAt = "2026-12-20T18:10:00.000Z";
+
+  const releaseConfirmedInPilots = async (
+    dir: string,
+    overrides: Parameters<typeof makeDeliveryFixture>[1] = {}
+  ) => {
+    const repo = await createSyntheticRepo(dir);
+    const commit = repo.commit("iOS feature");
+    repo.git("tag", "v0.9.1");
+    repo.git("update-ref", "refs/remotes/origin/production", commit);
+    repo.tagMinor({
+      commit,
+      previous: "v0.9.0",
+      taggerDate: "2026-12-20T18:00:00Z",
+      version: "v0.10.0",
+    });
+    const entry = {
+      appId: "app-1",
+      buildId: "build-1",
+      buildNumber: "20261220.1810",
+      commit,
+      confirmedAt,
+      groupId: "grp-pilots",
+      groupName: "Pilots" as const,
+      source: "auto" as const,
+      version: "v0.10.0",
+    };
+    const stateDir = join(repo.common, RELEASE_DIR_NAME);
+    await writeTestFlightState(stateDir, {
+      confirmed: [entry],
+      lastConfirmed: entry,
+      manualAttempts: [],
+    });
+    const fx = makeDeliveryFixture(repo, {
+      now: new Date("2026-12-20T18:15:00.000Z"),
+      published: ["v0.9.0", "v0.10.0"],
+      ...overrides,
+    });
+    return { fx, repo, stateDir };
+  };
+
+  it(
+    "mails once on a failure, retries each pass, then sends and stops within 24 hours",
+    async () => {
+      using ws = testWorkspace();
+      const { fx, repo, stateDir } = await releaseConfirmedInPilots(ws.path, {
+        ascState: { externalGroups: [] },
+      });
+      expect(await needsTestFlightWorker(repo.common, fx.io.now())).toBe(true);
+
+      await runExternalDelivery(fx.io, { outcome: "idle" });
+      let state = await readTestFlightState(stateDir);
+      expect(state.lastConfirmed?.external?.submittedAt).toBeUndefined();
+      expect(state.lastConfirmed?.external?.alertedAt).toBeDefined();
+      expect(fx.mails.map((m) => m.subject)).toStrictEqual([
+        "Life v0.10.0 is not yet with TestFlight pilots",
+      ]);
+
+      await runExternalDelivery(fx.io, { outcome: "idle" });
+      expect(fx.mails).toHaveLength(1);
+      expect(await needsTestFlightWorker(repo.common, fx.io.now())).toBe(true);
+
+      fx.ascState.externalGroups.push("grp-friends");
+      await runExternalDelivery(fx.io, { outcome: "idle" });
+      state = await readTestFlightState(stateDir);
+      expect(state.lastConfirmed?.external?.submittedAt).toBeDefined();
+      expect(state.confirmed.at(-1)?.external?.submittedAt).toBeDefined();
+      expect(fx.mails.at(-1)?.subject).toBe(
+        "Life v0.10.0 is with TestFlight pilots"
+      );
+      expect(await needsTestFlightWorker(repo.common, fx.io.now())).toBe(false);
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
+    "gives up 24 hours after the Pilots confirmation",
+    async () => {
+      using ws = testWorkspace();
+      const { fx, repo } = await releaseConfirmedInPilots(ws.path);
+      const dayLater = new Date(Date.parse(confirmedAt) + 24 * 60 * 60 * 1000);
+      expect(await needsTestFlightWorker(repo.common, dayLater)).toBe(false);
+      fx.setNow(dayLater);
+      await runExternalDelivery(fx.io, { outcome: "idle" });
+      expect(fx.ascState.externalBuilds).toStrictEqual([]);
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
+    "never sends a release that a newer published release superseded",
+    async () => {
+      using ws = testWorkspace();
+      const { fx, stateDir } = await releaseConfirmedInPilots(ws.path, {
+        published: ["v0.9.0", "v0.10.0", "v0.11.0"],
+      });
+      await runExternalDelivery(fx.io, { outcome: "idle" });
+      expect(
+        fx.ascCalls.filter(
+          (args) => args[1] === "add-groups" || args[1] === "review"
+        )
+      ).toStrictEqual([]);
+      const state = await readTestFlightState(stateDir);
+      expect(state.lastConfirmed?.external?.error).toContain("superseded");
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
+    "reads Apple first: a build already in review is done without linking or submitting again",
+    async () => {
+      using ws = testWorkspace();
+      const { fx, stateDir } = await releaseConfirmedInPilots(ws.path, {
+        ascState: {
+          externalBuilds: ["build-1"],
+          externalStates: { "build-1": "IN_BETA_TESTING" },
+        },
+      });
+      await runExternalDelivery(fx.io, { outcome: "idle" });
+      expect(
+        fx.ascCalls.filter(
+          (args) => args[1] === "add-groups" || args[1] === "review"
+        )
+      ).toStrictEqual([]);
+      const state = await readTestFlightState(stateDir);
+      expect(state.lastConfirmed?.external?.state).toBe("IN_BETA_TESTING");
+      expect(state.lastConfirmed?.external?.submittedAt).toBeDefined();
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
+    "links but does not count a build Apple has not taken for review",
+    async () => {
+      using ws = testWorkspace();
+      const { fx, stateDir } = await releaseConfirmedInPilots(ws.path, {
+        ascState: {
+          externalStates: { "build-1": "MISSING_EXPORT_COMPLIANCE" },
+        },
+      });
+      await runExternalDelivery(fx.io, { outcome: "idle" });
+      expect(fx.ascState.externalBuilds).toStrictEqual(["build-1"]);
+      expect(fx.ascCalls.some((args) => args[1] === "review")).toBe(false);
+      const state = await readTestFlightState(stateDir);
+      expect(state.lastConfirmed?.external?.submittedAt).toBeUndefined();
+      expect(state.lastConfirmed?.external?.error).toContain(
+        "MISSING_EXPORT_COMPLIANCE"
+      );
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
+    "leaves a manual build that no release adopted in Pilots only",
+    async () => {
+      using ws = testWorkspace();
+      const { fx, repo, stateDir } = await releaseConfirmedInPilots(ws.path);
+      const state = await readTestFlightState(stateDir);
+      const manual = {
+        ...state.lastConfirmed!,
+        source: "manual" as const,
+        version: undefined,
+      };
+      await writeTestFlightState(stateDir, {
+        ...state,
+        confirmed: [manual],
+        lastConfirmed: manual,
+      });
+      expect(await needsTestFlightWorker(repo.common, fx.io.now())).toBe(false);
+      await runExternalDelivery(fx.io, { outcome: "idle" });
+      expect(fx.ascCalls).toStrictEqual([]);
+    },
+    TEST_TIMEOUT_MS
+  );
+});

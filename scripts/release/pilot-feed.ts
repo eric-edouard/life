@@ -30,42 +30,81 @@ const detail = z.object({
   }),
 });
 
+const readAscJson = async (asc: AscRunner, args: string[]): Promise<unknown> =>
+  JSON.parse(await asc([...args, "--output", "json"], 20 * SECOND));
+
+/** The app's one external TestFlight group (pilots join it by public link); refuses zero or several. */
+export async function readExternalGroupId(
+  appId: string,
+  asc: AscRunner = defaultAscRunner
+): Promise<string> {
+  const [group] = page
+    .extend({ data: z.tuple([item]) })
+    .parse(
+      await readAscJson(asc, [
+        "testflight",
+        "groups",
+        "list",
+        "--app",
+        appId,
+        "--external",
+        "--paginate",
+      ])
+    ).data;
+  return group.id;
+}
+
+/** Ids of the builds linked to a TestFlight group. */
+async function readGroupBuildIds(
+  groupId: string,
+  asc: AscRunner = defaultAscRunner
+): Promise<string[]> {
+  return page
+    .parse(
+      await readAscJson(asc, [
+        "testflight",
+        "groups",
+        "links",
+        "view",
+        "--group-id",
+        groupId,
+        "--type",
+        "builds",
+        "--paginate",
+      ])
+    )
+    .data.map((link) => link.id);
+}
+
+/** A build's external TestFlight state as Apple reports it (e.g. IN_BETA_TESTING). */
+export async function readExternalBuildState(
+  buildId: string,
+  asc: AscRunner = defaultAscRunner
+): Promise<string> {
+  return detail.parse(
+    await readAscJson(asc, [
+      "builds",
+      "build-beta-detail",
+      "view",
+      "--build-id",
+      buildId,
+    ])
+  ).data.attributes.externalBuildState;
+}
+
 export async function readExternalPilot(
   bundle: string,
   asc: AscRunner = defaultAscRunner,
   now = realTime()
 ) {
-  const read = async (...args: string[]): Promise<unknown> =>
-    JSON.parse(await asc([...args, "--output", "json"], 20 * SECOND));
+  const read = (...args: string[]): Promise<unknown> => readAscJson(asc, args);
   const [app] = page
     .extend({ data: z.tuple([item]) })
     .parse(await read("apps", "list", "--bundle-id", bundle)).data;
-  const [group] = page
-    .extend({ data: z.tuple([item]) })
-    .parse(
-      await read(
-        "testflight",
-        "groups",
-        "list",
-        "--app",
-        app.id,
-        "--external",
-        "--paginate"
-      )
-    ).data;
-  const linked = page.parse(
-    await read(
-      "testflight",
-      "groups",
-      "links",
-      "view",
-      "--group-id",
-      group.id,
-      "--type",
-      "builds",
-      "--paginate"
-    )
-  ).data;
+  const linked = await readGroupBuildIds(
+    await readExternalGroupId(app.id, asc),
+    asc
+  );
   const builds = page
     .extend({ data: z.array(item.passthrough()) })
     .parse(
@@ -81,8 +120,8 @@ export async function readExternalPilot(
         "--paginate"
       )
     ).data;
-  const candidates = linked.map((link) =>
-    build.parse(builds.find((b) => b.id === link.id))
+  const candidates = linked.map((linkedId) =>
+    build.parse(builds.find((b) => b.id === linkedId))
   );
   candidates.sort((a, b) =>
     b.attributes.version.localeCompare(a.attributes.version)
@@ -92,16 +131,9 @@ export async function readExternalPilot(
     const expires = Date.parse(a.expirationDate);
     if (a.expired === true || expires <= now || a.processingState !== "VALID")
       continue;
-    const state = detail.parse(
-      await read(
-        "builds",
-        "build-beta-detail",
-        "view",
-        "--build-id",
-        candidate.id
-      )
-    );
-    if (state.data.attributes.externalBuildState === "IN_BETA_TESTING") {
+    if (
+      (await readExternalBuildState(candidate.id, asc)) === "IN_BETA_TESTING"
+    ) {
       return {
         build: a.version,
         expires: new Date(expires).toISOString().replace(".000Z", "Z"),

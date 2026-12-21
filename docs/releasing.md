@@ -240,8 +240,8 @@ feeds, checks rollback fingerprints and package integrity, and attests the new d
 unchanged packages and feeds from the previous public release, verifying their digests. Both
 `releases/latest/download/appcast.xml` and `releases/latest/download/releases.win.json` must stay usable
 even if only iOS changed. The prior versions and attestations still apply to those files.
-The release page carries the verified tag annotation. A successful GitHub publication starts the internal
-TestFlight check on the signing Mac. Confirm Pilots availability separately.
+The release page carries the verified tag annotation. A successful GitHub publication starts TestFlight delivery on
+the signing Mac: the iPhone build reaches Pilots, then the pilots' external group, as the desktops reach every user.
 
 Mac `Life.app` checks `appcast.xml` hourly via Sparkle while `updateChecks` is on, never silently downloads or installs
 updates (`SUAllowsAutomaticUpdates` and `SUAutomaticallyUpdate` are `false`), marks the menu bar icon and the update
@@ -357,6 +357,16 @@ After a public minor release appears on GitHub, the production promoter on the s
 
 The worker verifies the published tag, audit and production commit, archives a clean detached checkout in the release lane, and targets only the internal Pilots group. The Mac must be awake with signing and App Store Connect access. The worker shares a lock and receipt with manual delivery in the Git common directory under `life-release/`. It records the build number before uploading. On interruption it checks that build with Apple before any further action. If Apple finished processing after the upload command timed out, the worker verifies the internal group again and links the existing valid build without uploading another copy. A valid build linked to Pilots confirms delivery. A final failure sends its own alert even after an earlier processing notice. Check `tools/promote.sh status` for the receipt. An unresolved upload or missing group needs investigation before retrying. Delivery failures and confirmed automatic uploads notify the owner. Desktop publication and promotion can proceed independently.
 
+Once a release's build is confirmed in Pilots, the same worker sends it to the app's one external group (the pilots,
+who join by public link) and to Beta App Review (`scripts/release/testflight-external.ts`): the iPhone side of
+publishing the desktops to every user, under the same release approval. Each pass first re-verifies that the tag is
+still the newest published release, then reads Apple and does only the missing step: link the build to the group,
+then submit it. It counts as sent only when Apple reports the build in review, approved or in testing, never from a
+command's exit. A failure keeps Pilots confirmed, mails once (inside the "is on TestFlight" mail when both happen in
+one pass) and is retried on each five-minute tick for 24 hours after the Pilots confirmation, then left to a person.
+A manual build reaches the external group only when a release adopts it (its exact commit). Apple's review decides
+when pilots get it; testers with automatic updates then get it without a tap, unlike Sparkle's offer on the Mac.
+
 Every phone release archives its dSYMs (`scripts/release/dsyms.ts`):
 
 - `bun run install:phone` (`scripts/release/install-phone.ts`): build from a clean standing worktree (`derived/install-build`) and install onto the owner's connected phone over USB/Wi-Fi.
@@ -367,7 +377,7 @@ Every phone release archives its dSYMs (`scripts/release/dsyms.ts`):
   checks linked, valid, unexpired builds for Apple's `IN_BETA_TESTING` state and confirms changes
   twice. It fast-forwards the [pilot feed](https://github.com/eric-edouard/life/blob/pilot-ios/pilot-ios.json)
   on the separate `pilot-ios` branch to the newest eligible build and UTC expiry, or `{}` after
-  withdrawal. It never writes main, changes testers or submits builds. Errors preserve the last
+  withdrawal. The feed itself never writes main, changes testers or submits builds. Errors preserve the last
   published record. See `~/.local/state/life-promotion/pilot-feed.log`. Run
   `bun scripts/release/pilot-feed.ts` for a read-only comparison. Paired computers check the
   feed at most hourly while the phone is active. TestFlight decides access.
