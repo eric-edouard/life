@@ -316,6 +316,29 @@ private final class InFlightVerifyGate: Sendable {
         Issue.record("Expected delayed page inside recovered crash dictation to stay suppressed")
         return
     }
+
+    // 4. An interrupted dictation with a future 10-minute cap is clamped to launch time `now` instead of muting
+    //    subsequent wakes for 10 minutes into the future.
+    let interruptedStart = at(250)
+    let relaunchAt = at(262)
+    try await library.setQuiet(
+        .dictation,
+        paddedRange(start: interruptedStart, end: interruptedStart.advanced(by: dictationCapMillis)),
+        open: true)
+    try await library.closeInterruptedDictations(at: relaunchAt.date)
+    #expect(try await library.openDictations().isEmpty)
+    #expect(try await library.quietRanges(in: relaunchAt..<relaunchAt.advanced(by: 60_000)).isEmpty)
+    gate.reset()
+    let wakeAfterRelaunch = await evaluateWake(
+        &gate, score: 0.99, threshold: 0.94,
+        deviceTimeMillis: relaunchAt.advanced(by: 2_000).millis, packetCount: 50,
+        receivedAt: relaunchAt.advanced(by: 3_000).date,
+        now: relaunchAt.advanced(by: 3_000).date,
+        isQuiet: isQuiet)
+    guard case .fire = wakeAfterRelaunch else {
+        Issue.record("Expected wake 2s after interrupted dictation recovery to fire, got \(wakeAfterRelaunch)")
+        return
+    }
 }
 
 @Test func feedQuietRangesAndPlaybackAlsoSuppressWakesAndArchiveExcludesClosedDictation() async throws {

@@ -96,10 +96,18 @@ extension LibraryStore {
         }
     }
 
-    /// Closes the dictations a crash left open at the capped end they were stored with. Run at launch, before any
-    /// dictation of this process opens.
-    public func closeInterruptedDictations() throws {
-        for range in try openDictations() { try closeDictation(range) }
+    /// Closes the dictations a crash left open, clamping any future provisional cap to `now` so a restart mid-dictation
+    /// never mutes "Hey Life" or uploads into the future. Run at launch, before any dictation of this process opens.
+    public func closeInterruptedDictations(at now: Date = .now) throws {
+        let ceiling = CaptureInstant(now)
+        for range in try openDictations() {
+            let end = min(range.upperBound, ceiling)
+            if range.lowerBound < end {
+                try closeDictation(range.lowerBound..<end, at: now)
+            } else {
+                try deleteOpenDictation(startingAt: range.lowerBound)
+            }
+        }
     }
 
     /// Queues an edit under `id`. The same id twice is one edit.

@@ -572,7 +572,7 @@ test("warm main-session lifecycle: healthy turn stays warm; non-quiescent disarm
 test("warm main-session arming: starts with empty armedRuns, syncs adopted runIds, and marks dirty when T3 refuses rearm after stray", async () => {
   const f = fakeT3({ promptSuggestionWaitMs: 50 });
   const armCalls: { armedRuns?: string[]; updateRunsOnly?: boolean }[] = [];
-  let refuseArmOnce = false;
+  let refuseArmCount = 0;
   let unloadCalls = 0;
   const origClientOf = f.deps.clientOf;
   f.deps.clientOf = (ep) => {
@@ -584,10 +584,12 @@ test("warm main-session arming: starts with empty armedRuns, syncs adopted runId
           armedRuns: input.armedRuns,
           updateRunsOnly: input.updateRunsOnly,
         });
-        if (refuseArmOnce && input.updateRunsOnly !== true) {
-          refuseArmOnce = false;
+        if (refuseArmCount > 0 && input.updateRunsOnly !== true) {
+          refuseArmCount -= 1;
           return Promise.reject(
-            new Error("thread saw stray MCP traffic while disarmed")
+            new Error(
+              "thread saw stray MCP traffic while disarmed; unload required"
+            )
           );
         }
         return Promise.resolve();
@@ -629,17 +631,21 @@ test("warm main-session arming: starts with empty armedRuns, syncs adopted runId
     updateRunsOnly: true,
   });
 
-  // If T3 refuses rearm because of a recorded stray, the turn is cancelled AND the thread is marked dirty so the next turn unloads first.
-  refuseArmOnce = true;
-  await expect(
-    rt.talk(agent(), r1.ref, "After stray", () => undefined)
-  ).rejects.toThrow("did not arm the turn's MCP doors");
-  expect(unloadCalls).toBe(0);
-  const r2 = await rt.talk(agent(), r1.ref, "After unload", () => undefined);
+  // If T3 refuses rearm because of a recorded stray, runT3Turn automatically unloads, re-sets instructions, and retries once.
+  refuseArmCount = 1;
+  const r2 = await rt.talk(agent(), r1.ref, "After stray", () => undefined);
   expect(unloadCalls).toBe(1);
   f.run(r2.ref, "id_3", "running", 2);
   f.run(r2.ref, "id_3", "completed", 2);
   await r2.ended;
+
+  // If T3 still refuses rearm even after unloading, the turn fails closed and marks dirty for the next turn.
+  const unloadsBefore = unloadCalls;
+  refuseArmCount = 2;
+  await expect(
+    rt.talk(agent(), r2.ref, "Still broken", () => undefined)
+  ).rejects.toThrow("did not arm the turn's MCP doors");
+  expect(unloadCalls).toBeGreaterThan(unloadsBefore);
 });
 
 test("prompt suggestions: live setting toggle propagates to T3 server.updateSettings in both directions, and stop() during stopLeftTasks aborts immediately", async () => {

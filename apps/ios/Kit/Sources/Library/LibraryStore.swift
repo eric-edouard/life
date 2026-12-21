@@ -91,6 +91,14 @@ public actor LibraryStore {
         }
     }
 
+    /// Removes an open dictation row without enqueuing a quiet range (for example, a future-dated open row).
+    package func deleteOpenDictation(startingAt start: CaptureInstant) throws {
+        try db.run(
+            "DELETE FROM quiet_ranges WHERE source = 'dictation' AND start_ms = ?1 AND open = 1",
+            [.int(start.millis)])
+        try refreshLocalQuietMirror()
+    }
+
     /// Stretches uploads leave out overlapping `range`, sorted by start: the feed's quiet ranges (the Mac's dictation,
     /// and the ranges the server has from this phone) and this phone's own.
     public func quietRanges(in range: Range<CaptureInstant>) throws -> [Range<CaptureInstant>] {
