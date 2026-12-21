@@ -404,7 +404,7 @@ async function backfillRange(
       if (admission === false) return false;
       const result = await hasRunWeek(week, state, zones, steps, engine, began);
       if (result === true) break;
-      if (result !== true && result !== "more") return false;
+      if (result !== "more") return false;
       if (admission === "unknown") return false;
     }
   }
