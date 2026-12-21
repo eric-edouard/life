@@ -27,7 +27,9 @@ export const LEADING_NAME = new RegExp(
 );
 /** A wake word as heard, compared: lower case, one space between words. */
 const asHeard = (w: string) => w.toLowerCase().replace(NON_WORD, " ").trim();
-const NAMES = new Set(LIFE_WAKE.wake.map(asHeard));
+const NAMES: Readonly<Record<string, true>> = Object.fromEntries(
+  LIFE_WAKE.wake.map((w) => [asHeard(w), true] as const)
+);
 /** A greeting then Life's name or a mishearing of it, whatever the case. */
 const WAKE = new RegExp(
   String.raw`${GREETING}(${[...LIFE_WAKE.wake, ...LIFE_WAKE.misheard].map(phrase).join("|")})\b`,
@@ -35,7 +37,7 @@ const WAKE = new RegExp(
 );
 /** Life's wake: the pattern, and whether a wake word is its name, not a mishearing (a misheard one wakes only on his own turn, as `low`). */
 export const wakes = () => ({
-  isName: (word: string) => NAMES.has(asHeard(word)),
+  isName: (word: string) => Object.hasOwn(NAMES, asHeard(word)),
   wake: WAKE,
 });
 
