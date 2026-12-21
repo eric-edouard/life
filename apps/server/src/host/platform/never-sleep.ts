@@ -87,7 +87,8 @@ export async function reconcileNeverSleep(
     if (!now.isHeld && (await power.hold(true))) {
       keep({ held: true });
     }
-  } else if (now.isHeld && kept.held && (await power.hold(false))) {
+  } else if (kept.held && (!now.isHeld || (await power.hold(false)))) {
+    // Cleared by someone else counts as lifted: a later hold is theirs, never Life's to lift.
     keep({ held: false });
   }
   return state;

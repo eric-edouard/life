@@ -667,7 +667,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   disablesleep 1` and `... 0` without a password, nothing else (`sudoersRuleOf`, `host/platform/power-mac.ts`, checked
   by `visudo` before it is installed root-owned 0440). An agent running as him can therefore hold or lift sleep, no more;
   its `bun life settings never-sleep` and the setting's `typed` rule refuse it Life's own doors. A Mac kept awake with
-  its lid closed in a bag can get hot: Life lifts never sleep at 10% battery or on a thermal warning, and holds it
+  its lid closed in a bag can get hot: Life lifts its own never sleep hold (never another tool's) at 10% battery or on a thermal warning, and holds it
   again only on power or above 20%; a battery level it can't read counts as low. The guard (the watcher) runs only while
   Life does: "Quit Life" lifts Life's own hold first, while an update's restart keeps it and matches it again at once.
   After Sleep now no tick holds again until his own keyboard or mouse input, so a dark wake stays asleep. Drag-to-Trash leaves the rule and `SleepDisabled`: `bun life settings never-sleep
