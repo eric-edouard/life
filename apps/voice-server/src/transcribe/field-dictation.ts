@@ -1,5 +1,7 @@
-// Composer dictation has two explicit paths: local Parakeet Ultra (`/dictation/composer`) with full
-// pipeline priority, and remote Microsoft MAI (`/dictation/composer/remote`) gated by
+// Composer dictation has two explicit paths: host mode (`/dictation/composer`) with full
+// pipeline priority (local Parakeet Ultra for streaming previews; finals follow `hybrid` routing
+// when both `voice.transcriber` and `LIFE_CLOUD_SPEECH_SCOPE` are `hybrid`, otherwise local
+// Parakeet Ultra), and remote Microsoft MAI (`/dictation/composer/remote`) gated by
 // `LIFE_REMOTE_DICTATION_GRANTED`. Other fields retain the configured language routing.
 // Final requests keep only successful non-empty results in separate in-memory retry caches;
 // previews, errors, and empty results are never cached. Nothing persists recordings or text.
@@ -11,12 +13,16 @@ import { digest } from "@life/server/src/core/hash";
 import { LOCAL_SPEECH_LANGUAGES } from "@life/server/src/core/local-speech-languages";
 import type { Db } from "@voice/db";
 
-import { blockKeyterms, record } from "../store/index";
+import { blockKeyterms, record, switches } from "../store/index";
 import type { TranscriptionConfig } from "./config";
 import { hearFirst, hearRouted, textFrom } from "./hear-routed";
 import type { JobWorker } from "./jobs";
 import { transcribeComposerRemote } from "./mai";
-import { transcribeComposer, withDictationPriority } from "./speech-service";
+import {
+  isLocalSpeechService,
+  transcribeComposer,
+  withDictationPriority,
+} from "./speech-service";
 
 // The owner waits at the field: a MAI slot frees when any send ends, and dictation goes first.
 const SLOT_WAIT_MS = 60_000;
@@ -169,46 +175,66 @@ export function fieldDictation({
 export const composerDictation = ({
   config,
   db,
+  worker,
 }: {
   config: TranscriptionConfig;
   db: Db;
-}): Hearing =>
-  oncePerRecording(async (bytes, seconds, since, options): Promise<Said> => {
-    const isPreview = options?.isPreview === true;
-    const start = performance.now();
-    const result = await transcribeComposer(config, bytes, {
-      isPreview,
-      signal: options?.signal,
-    });
-    if ("error" in result) {
-      return result.error === "invalid_audio"
-        ? { error: "invalid_audio", message: "invalid recording" }
-        : {
+  worker?: JobWorker;
+}): Hearing => {
+  const hybridFinal = worker ? fieldDictation({ config, db, worker }) : null;
+  return oncePerRecording(
+    async (bytes, seconds, since, options): Promise<Said> => {
+      const isPreview = options?.isPreview === true;
+      if (
+        !isPreview &&
+        hybridFinal &&
+        switches().transcriber === "hybrid" &&
+        config.LIFE_CLOUD_SPEECH_SCOPE === "hybrid"
+      ) {
+        if (!isLocalSpeechService(config)) {
+          return {
             error: "identity_busy",
             message: "local speech service unavailable",
           };
+        }
+        return await hybridFinal(bytes, seconds, since, options);
+      }
+      const start = performance.now();
+      const result = await transcribeComposer(config, bytes, {
+        isPreview,
+        signal: options?.signal,
+      });
+      if ("error" in result) {
+        return result.error === "invalid_audio"
+          ? { error: "invalid_audio", message: "invalid recording" }
+          : {
+              error: "identity_busy",
+              message: "local speech service unavailable",
+            };
+      }
+      const { language, words } = result.answer;
+      const isSupported =
+        isPreview ||
+        typeof language !== "string" ||
+        LOCAL_SPEECH_LANGUAGES.some(([code]) => code === language);
+      record(db, "dictation.heard", {
+        preview: isPreview,
+        route: "local",
+        seconds,
+        speechMs: Math.round(performance.now() - start),
+        totalMs: Math.round(performance.now() - since),
+      });
+      return {
+        text: isSupported
+          ? words
+              .map((w) => w.text)
+              .join(" ")
+              .trim()
+          : "",
+      };
     }
-    const { language, words } = result.answer;
-    const isSupported =
-      isPreview ||
-      typeof language !== "string" ||
-      LOCAL_SPEECH_LANGUAGES.some(([code]) => code === language);
-    record(db, "dictation.heard", {
-      preview: isPreview,
-      route: "local",
-      seconds,
-      speechMs: Math.round(performance.now() - start),
-      totalMs: Math.round(performance.now() - since),
-    });
-    return {
-      text: isSupported
-        ? words
-            .map((w) => w.text)
-            .join(" ")
-            .trim()
-        : "",
-    };
-  });
+  );
+};
 
 export const composerRemoteDictation = ({
   config,

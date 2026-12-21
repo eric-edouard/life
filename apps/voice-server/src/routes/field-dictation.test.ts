@@ -379,18 +379,56 @@ describe("mac-only-field-dictation", () => {
     { turns: [{ ...english, language: "und" }] },
     { turns: [] },
   ])(
-    "unsupported or unidentified speech leaves the prompt unchanged %#",
+    "unsupported or unidentified speech leaves the prompt unchanged in local mode %#",
     async ({ turns }) => {
+      setSwitches(env.db, { transcriber: "local" });
       speech.heard = {
         durationSeconds: 3,
         models: {},
         turns: [...turns],
         words: [spokenWord(0, "unreliable")],
       };
-      expect(await (await compose()).json()).toStrictEqual({ text: "" });
+      expect(
+        await (await compose(createApp(servicesWith()))).json()
+      ).toStrictEqual({
+        text: "",
+      });
       expect(mai.calls).toHaveLength(0);
     }
   );
+
+  it("hybrid composer keeps previews local and routes nonlocal final turns to MAI", async () => {
+    speech.heard = MIXED_HEARD;
+    mai.respond = maiThai;
+    const app = createApp(hybridServices());
+    const audio = pendantOgg(60);
+    const preview = await app.request("/dictation/composer", {
+      body: audio as BodyInit,
+      headers: {
+        Authorization: `Bearer ${OWNER_TOKEN}`,
+        "Content-Type": "audio/ogg",
+        "X-Preview": "1",
+      },
+      method: "POST",
+    });
+    expect(preview.status).toBe(ok);
+    expect(mai.calls).toHaveLength(0);
+
+    const final = await dictate(app, audio, "/dictation/composer");
+    expect(final.status).toBe(ok);
+    expect(await final.json()).toStrictEqual({ text: "Hello สวัสดี Salut" });
+    expect(sends()).toHaveLength(1);
+    expect(speech.priorities).toContain("interactive");
+  });
+
+  it("hybrid composer refuses a remote speech service without calling MAI", async () => {
+    const remote = hybridServices();
+    remote.config.IDENTITY_URL = "https://example.invalid";
+    mai.respond = maiThai;
+    expect((await compose(createApp(remote))).status).toBe(unavailable);
+    expect(mai.calls).toHaveLength(0);
+    expect(speech.blocks).toBe(0);
+  });
 });
 describe("composer isolation", () => {
   it("never shares the paid field result", async () => {

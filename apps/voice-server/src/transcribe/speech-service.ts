@@ -387,6 +387,12 @@ export async function transcribeBlock(
   return "answer" in said ? { heard: said.answer } : said;
 }
 
+export const isLocalSpeechService = (config: IdentityConfig): boolean =>
+  speechServiceSet(config) &&
+  ["127.0.0.1", "localhost", "[::1]"].includes(
+    new URL(config.IDENTITY_URL).hostname
+  );
+
 // Composer recordings may only reach the speech helper on this computer, even on a redirect.
 // Uses POST /dictate with full pipeline priority (Parakeet-only on previews; clip-level language on finals).
 export const transcribeComposer = async (
@@ -397,14 +403,7 @@ export const transcribeComposer = async (
     signal,
   }: { isPreview?: boolean; signal?: AbortSignal } = {}
 ): Promise<{ answer: Dictated } | Unanswered> => {
-  if (
-    !(
-      speechServiceSet(config) &&
-      ["127.0.0.1", "localhost", "[::1]"].includes(
-        new URL(config.IDENTITY_URL).hostname
-      )
-    )
-  ) {
+  if (!isLocalSpeechService(config)) {
     return {
       error: "identity_unavailable",
       message: "No local speech service",

@@ -45,9 +45,12 @@ const FIELD_DESCRIPTION =
   "words: the owner says it again. The device token only.";
 
 const COMPOSER_LOCAL_DESCRIPTION =
-  "Life composer (Mac Parakeet Ultra). Uses local Parakeet Ultra with full voice-pipeline priority " +
-  "(X-Preview: 1 skips language check for fast streaming; finals check clip-level language). " +
-  "No cloud fallback. Device token only.";
+  "Life composer (Mac host mode). Streaming previews (`X-Preview: 1`) always use loopback " +
+  "Parakeet Ultra with full voice-pipeline priority and no cloud fallback. Finals follow the " +
+  "`hybrid` boundary when both `voice.transcriber` and `LIFE_CLOUD_SPEECH_SCOPE` are `hybrid` " +
+  "(Parakeet locally; MAI via OpenRouter on Azure only for identified nonlocal turns of at least " +
+  "one second); otherwise finals stay on loopback Parakeet Ultra with clip-level language checks. " +
+  "Device token only.";
 
 const COMPOSER_REMOTE_DESCRIPTION =
   "Life composer (Remote Microsoft MAI via OpenRouter on Azure, zero data retention, data collection " +
@@ -205,7 +208,7 @@ export function dictationRoutes({
         Date.parse(q.to) - Date.parse(q.from) <= MAX_SPAN_MS,
       { message: "from must be before to, at most 10 minutes" }
     );
-  const composer = composerDictation({ config, db });
+  const composer = composerDictation({ config, db, worker });
   const composerRemote = composerRemoteDictation({ config, db, worker });
   const routes = router();
   mountRemoteComposerRoute(routes, composerRemote);
