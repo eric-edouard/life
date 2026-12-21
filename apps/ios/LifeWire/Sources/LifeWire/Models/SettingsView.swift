@@ -334,8 +334,25 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         public let battery: Int?
     }
 
+    /// What unlock from iPhone holds on his Mac now; nil outside Your Mac or on Windows.
+    public let hostUnlock: HostUnlock?
+
+    /// `read_settings`' `hostUnlock` (`readUnlock`, `host/platform/unlock-mac.ts`).
+    public struct HostUnlock: Decodable, Sendable, Equatable {
+        /// Life's rule is in the lock screen's right.
+        public let hasRule: Bool
+        /// The rule, the plug-in, the helper and its sudoers rule are all in place.
+        public let isInstalled: Bool
+        public let isLocked: Bool
+        /// The short code of the key his phone sent and the Mac has not trusted yet.
+        public let pendingCode: String?
+        /// The short code of the key the Mac trusts.
+        public let trustedCode: String?
+    }
+
     private enum CodingKeys: String, CodingKey {
-        case version, sections, settings, macSteps, macStepWords, pairedApps, connectorAddress, profile, hostPower
+        case version, sections, settings, macSteps, macStepWords, pairedApps, connectorAddress, profile, hostPower,
+            hostUnlock
     }
 
     public init(from decoder: any Decoder) throws {
@@ -348,6 +365,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         connectorAddress = try c.decodeIfPresent(String.self, forKey: .connectorAddress).flatMap(URL.init(string:))
         profile = try c.decodeIfPresent(ProfileSummary.self, forKey: .profile)
         hostPower = try c.decodeIfPresent(HostPower.self, forKey: .hostPower)
+        hostUnlock = try c.decodeIfPresent(HostUnlock.self, forKey: .hostUnlock)
         // Android's own pendant sync never shows on the iPhone.
         settings = try c.decode([Setting].self, forKey: .settings).filter {
             $0.key != PhoneSettingValues.Key.androidSyncOn

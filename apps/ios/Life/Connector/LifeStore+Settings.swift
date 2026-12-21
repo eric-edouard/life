@@ -1,4 +1,5 @@
 import FieldDictation
+import LocalAuthentication
 import LifeTransport
 import LifeWire
 
@@ -71,6 +72,39 @@ extension LifeStore {
         if let why = whyOutOfReach { return why }
         do {
             _ = try await api.sleepHost()
+            return nil
+        } catch {
+            return MCPError.of(error).reason
+        }
+    }
+
+    /// His tap to let this iPhone unlock his Mac: a new Face ID key, its public half sent to the Mac, which asks his
+    /// admin password showing the same short code. Nil when sent, else why not.
+    func sendUnlockKey() async -> String? {
+        if let why = whyOutOfReach { return why }
+        guard UnlockKey.isAvailable else { return "This iPhone has no Secure Enclave." }
+        do {
+            let key = try UnlockKey.make()
+            _ = try await api.sendUnlockKey(.init(publicKey: HostUnlock.hexOf(UnlockKey.publicKeyOf(key))))
+            await refreshSettings()
+            return nil
+        } catch {
+            return MCPError.of(error).reason
+        }
+    }
+
+    /// His tap on Unlock now: the locked Mac's challenge, signed after Face ID, handed to its lock screen. Nil when
+    /// the Mac unlocked, else why not.
+    func unlockHost() async -> String? {
+        if let why = whyOutOfReach { return why }
+        do {
+            let challenge = try await api.readUnlockChallenge()
+            guard let message = HostUnlock.messageOf(challenge) else { return "Your Mac sent a challenge Life can’t read." }
+            let signature = try await Task.detached { try UnlockKey.sign(message) }.value
+            let done = try await api.unlockHost(.init(signature: HostUnlock.hexOf(signature)))
+            await refreshSettings()
+            return done.unlocked ? nil : "Your Mac stayed locked."
+        } catch let error as LAError where error.code == .userCancel || error.code == .appCancel {
             return nil
         } catch {
             return MCPError.of(error).reason

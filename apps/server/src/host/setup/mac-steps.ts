@@ -174,7 +174,14 @@ export async function readMacStepStatuses(
           return "broken";
         }
         const isWanted = currentSettings.host?.unlockFromPhone === true;
-        return isWanted === (unlock?.isInstalled === true) ? "done" : "needed";
+        // A new key from his phone (a new iPhone, a re-enrolled face) waits for his admin prompt to trust it.
+        const isNewKey =
+          unlock?.pendingCode !== undefined &&
+          unlock.pendingCode !== unlock.trustedCode;
+        return isWanted === (unlock?.isInstalled === true) &&
+          !(isWanted && isNewKey)
+          ? "done"
+          : "needed";
       }
       case "reach": {
         return connector ? "done" : "needed";

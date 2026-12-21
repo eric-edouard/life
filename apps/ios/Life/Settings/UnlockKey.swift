@@ -1,0 +1,50 @@
+import CryptoKit
+import Foundation
+import LocalAuthentication
+import LifeTransport
+import MacLink
+
+/// His phone's unlock key: a P-256 key made in this iPhone's Secure Enclave, usable only after Face ID with today's
+/// enrolled faces (`.biometryCurrentSet`), never leaving the phone. The Keychain keeps only the enclave's wrapped
+/// handle (`dataRepresentation`), useless on any other device. His Mac trusts its public half once, by his admin
+/// prompt showing its short code (plan/2026-12-21-your-host-and-your-data.md, Part 4).
+enum UnlockKey {
+    private static let account = "app.life.unlock.key"
+
+    static var isAvailable: Bool { SecureEnclave.isAvailable }
+
+    /// The key kept on this phone, if any (a re-enrolled face makes it unusable: then a new one is made).
+    static func kept() -> SecureEnclave.P256.Signing.PrivateKey? {
+        guard let wrapped = Keychain.app.read(account).flatMap({ Data(base64Encoded: $0) }) else { return nil }
+        return try? SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: wrapped)
+    }
+
+    /// A new key, replacing any kept one.
+    static func make() throws -> SecureEnclave.P256.Signing.PrivateKey {
+        var error: Unmanaged<CFError>?
+        guard
+            let access = SecAccessControlCreateWithFlags(
+                nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, [.privateKeyUsage, .biometryCurrentSet], &error)
+        else { throw error!.takeRetainedValue() as Error }
+        let key = try SecureEnclave.P256.Signing.PrivateKey(accessControl: access)
+        guard Keychain.app.save(key.dataRepresentation.base64EncodedString(), account: account) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        return key
+    }
+
+    /// The public half his Mac trusts: the uncompressed point (`04…`, 65 bytes).
+    static func publicKeyOf(_ key: SecureEnclave.P256.Signing.PrivateKey) -> Data { key.publicKey.x963Representation }
+
+    /// His signature of the Mac's challenge: Face ID asks first, then the enclave signs (DER).
+    static func sign(_ message: Data) throws -> Data {
+        let context = LAContext()
+        context.localizedReason = "Unlock your Mac"
+        guard let wrapped = Keychain.app.read(account).flatMap({ Data(base64Encoded: $0) }) else {
+            throw CocoaError(.fileReadNoSuchFile)
+        }
+        let key = try SecureEnclave.P256.Signing.PrivateKey(
+            dataRepresentation: wrapped, authenticationContext: context)
+        return try key.signature(for: message).derRepresentation
+    }
+}

@@ -49,6 +49,14 @@
       "status": "needed"
     },
     {
+      "label": "Unlock from iPhone setup",
+      "caption": "Your Mac's password once, to let your iPhone unlock it with Face ID",
+      "id": "unlock",
+      "section": "host",
+      "canOpen": true,
+      "status": "needed"
+    },
+    {
       "label": "Backup setup",
       "caption": "Keeps an encrypted copy of your memory",
       "id": "backup",
@@ -175,6 +183,12 @@
     "isHeld": true,
     "isOnBattery": false,
     "state": "on"
+  },
+  "hostUnlock": {
+    "hasRule": true,
+    "isInstalled": true,
+    "isLocked": false,
+    "trustedCode": "4821-77"
   },
   "sections": [
     {
@@ -488,7 +502,10 @@
       "isChanged": false,
       "key": "phone.dictation",
       "label": "Dictation",
-      "rules": ["typed", "leaves"],
+      "rules": [
+        "typed",
+        "leaves"
+      ],
       "section": "general",
       "value": "apple"
     },
@@ -507,7 +524,9 @@
       "isChanged": false,
       "key": "reporting.diagnostics",
       "label": "Share error reports",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "general",
       "value": true
     },
@@ -526,7 +545,9 @@
       "isChanged": false,
       "key": "reporting.analytics",
       "label": "Share feature usage",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "general",
       "value": true
     },
@@ -545,7 +566,9 @@
       "isChanged": false,
       "key": "reporting.setup",
       "label": "Share setup progress",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "general",
       "value": true
     },
@@ -874,7 +897,10 @@
       "isChanged": true,
       "key": "mail",
       "label": "Mac alerts",
-      "rules": ["leaves", "disable"],
+      "rules": [
+        "leaves",
+        "disable"
+      ],
       "section": "notifications",
       "value": {
         "from": "alerts@life.example.test",
@@ -924,7 +950,9 @@
       "isChanged": false,
       "key": "messaging.agentReplies",
       "label": "Draft my replies",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "messaging",
       "value": false
     },
@@ -1064,7 +1092,9 @@
               "fields": [
                 {
                   "editor": {
-                    "choices": ["reminders"],
+                    "choices": [
+                      "reminders"
+                    ],
                     "kind": "choice"
                   },
                   "key": "backend",
@@ -1086,7 +1116,9 @@
                 },
                 {
                   "editor": {
-                    "choices": ["google"],
+                    "choices": [
+                      "google"
+                    ],
                     "kind": "choice"
                   },
                   "key": "backend",
@@ -1111,7 +1143,10 @@
       "isChanged": true,
       "key": "todoList",
       "label": "To-do list",
-      "rules": ["leaves", "disable"],
+      "rules": [
+        "leaves",
+        "disable"
+      ],
       "section": "todosAndCalendar",
       "value": {
         "backend": "reminders"
@@ -1131,7 +1166,9 @@
       "isChanged": false,
       "key": "autoAdd",
       "label": "Auto-add to-dos",
-      "rules": ["disable"],
+      "rules": [
+        "disable"
+      ],
       "section": "todosAndCalendar",
       "value": false
     },
@@ -1194,7 +1231,9 @@
       "isChanged": false,
       "key": "appointmentsCalendar",
       "label": "Appointments calendar",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "todosAndCalendar",
       "value": null
     },
@@ -1269,7 +1308,9 @@
       "isChanged": false,
       "key": "pastCalendar",
       "label": "Past days calendar",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "todosAndCalendar",
       "value": null
     },
@@ -1410,7 +1451,9 @@
       "isChanged": false,
       "key": "phone.siri",
       "label": "Siri",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "general",
       "value": true
     },
@@ -1445,7 +1488,9 @@
       "isChanged": false,
       "key": "phone.androidSyncOn",
       "label": "Pendant sync",
-      "rules": ["typed"],
+      "rules": [
+        "typed"
+      ],
       "section": "pendant",
       "value": false
     },
@@ -1466,7 +1511,10 @@
       "needs": "pendant",
       "key": "transcription",
       "label": "Transcribe audio",
-      "rules": ["leaves", "disable"],
+      "rules": [
+        "leaves",
+        "disable"
+      ],
       "section": "pendant",
       "value": null
     },
@@ -1557,7 +1605,9 @@
       "needs": "pendant",
       "key": "voice.heyLifeTranscriber",
       "label": "Transcribe “Hey Life” with",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "pendant",
       "value": "local"
     },
@@ -1575,7 +1625,9 @@
       "isChanged": false,
       "key": "voice.speakers",
       "label": "Speaker recognition",
-      "rules": ["disable"],
+      "rules": [
+        "disable"
+      ],
       "section": "pendant",
       "value": true
     },
@@ -1737,7 +1789,9 @@
       "isChanged": true,
       "key": "sources",
       "label": "Enabled sources",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "sources",
       "unit": {
         "isBefore": false,
@@ -1772,7 +1826,9 @@
       "isChanged": false,
       "key": "backfillFrom",
       "label": "History start",
-      "rules": ["confirm"],
+      "rules": [
+        "confirm"
+      ],
       "section": "sources",
       "value": null
     },
@@ -1835,7 +1891,9 @@
         "isBefore": false,
         "word": "senders"
       },
-      "value": ["alerts@agents.example.test"]
+      "value": [
+        "alerts@agents.example.test"
+      ]
     },
     {
       "choices": [
@@ -1874,7 +1932,9 @@
         "id": "ai",
         "status": "waiting"
       },
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "ai",
       "value": "claude"
     },
@@ -1904,7 +1964,9 @@
       "isChanged": false,
       "key": "openrouter.model",
       "label": "OpenRouter model",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "ai",
       "value": null
     },
@@ -1937,7 +1999,9 @@
       "isChanged": false,
       "key": "openrouter.speed",
       "label": "OpenRouter routing",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "ai",
       "value": "balanced"
     },
@@ -1958,7 +2022,9 @@
       "isChanged": true,
       "key": "budget.monthlyUsd",
       "label": "Monthly limit",
-      "rules": ["disable"],
+      "rules": [
+        "disable"
+      ],
       "section": "ai",
       "unit": {
         "isBefore": true,
@@ -2100,7 +2166,9 @@
       "isChanged": false,
       "key": "backfillEngine",
       "label": "Backfill provider",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "ai",
       "value": null
     },
@@ -2159,7 +2227,9 @@
       "isChanged": false,
       "key": "agentService.claudeLogin",
       "label": "Claude login",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "ai",
       "value": null
     },
@@ -2179,7 +2249,9 @@
       "isChanged": false,
       "key": "search.semanticModel",
       "label": "Semantic search model",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "ai",
       "value": true
     },
@@ -2197,7 +2269,9 @@
       "isChanged": false,
       "key": "agentService",
       "label": "Run agents",
-      "rules": ["disable"],
+      "rules": [
+        "disable"
+      ],
       "section": "agents",
       "value": false
     },
@@ -2215,7 +2289,9 @@
       "isChanged": false,
       "key": "agentService.requestedWorkSince",
       "label": "Only what I ask for",
-      "rules": ["disable"],
+      "rules": [
+        "disable"
+      ],
       "section": "agents",
       "value": false
     },
@@ -2288,7 +2364,9 @@
       "isChanged": false,
       "key": "agentService.autoUpdateProviders",
       "label": "Auto-update agent CLIs",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
       "value": false
     },
@@ -2314,7 +2392,9 @@
       "isChanged": false,
       "key": "agentService.defaultSelection",
       "label": "Agents run on",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
       "value": null
     },
@@ -2379,7 +2459,9 @@
             ],
             "kind": "object"
           },
-          "keys": ["main"],
+          "keys": [
+            "main"
+          ],
           "kind": "map"
         },
         "kind": "page"
@@ -2394,7 +2476,9 @@
       "isChanged": false,
       "key": "agentService.roleSelections",
       "label": "Per role",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
       "value": null
     },
@@ -2495,7 +2579,9 @@
       "isChanged": false,
       "key": "agentService.scopes",
       "label": "Per area or project",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
       "value": null
     },
@@ -2566,7 +2652,9 @@
       "isChanged": false,
       "key": "agentService.instanceDefaults",
       "label": "Models and effort",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
       "value": null
     },
@@ -2585,7 +2673,9 @@
       "isChanged": false,
       "key": "agentService.agentsRepo",
       "label": "Agent notes folder",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
       "value": null
     },
@@ -2604,7 +2694,9 @@
       "isChanged": true,
       "key": "reposFolder",
       "label": "Code repos folder",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
       "value": "~/Work"
     },
@@ -2709,7 +2801,11 @@
       "isChanged": false,
       "key": "connector",
       "label": "Connector",
-      "rules": ["typed", "confirm", "disable"],
+      "rules": [
+        "typed",
+        "confirm",
+        "disable"
+      ],
       "section": "devicesAndPairing",
       "value": true
     },
@@ -2732,7 +2828,10 @@
         "id": "reach",
         "status": "needed"
       },
-      "rules": ["leaves", "disable"],
+      "rules": [
+        "leaves",
+        "disable"
+      ],
       "section": "devicesAndPairing",
       "value": "https://life.example.test"
     },
@@ -2756,9 +2855,38 @@
         "id": "power",
         "status": "needed"
       },
-      "rules": ["typed", "disable"],
+      "rules": [
+        "typed",
+        "disable"
+      ],
       "section": "host",
       "value": true
+    },
+    {
+      "caption": "Face ID on your phone unlocks your Mac's lock screen",
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off until you turn it on.",
+        "effect": "Your phone keeps a key only Face ID can use; your Mac trusts that key alone. Life never sees your Mac password. It works on a Mac that is awake and locked, not one that is asleep or just restarted.",
+        "note": "Turning it on or off needs your Mac's password once, on the Mac. Your Mac only.",
+        "title": "Unlock from iPhone",
+        "what": "Lets you unlock your Mac's lock screen from your phone with Face ID, and lets your agents ask you to when a locked Mac stops their work."
+      },
+      "isChanged": false,
+      "key": "host.unlockFromPhone",
+      "label": "Unlock from iPhone",
+      "macStep": {
+        "id": "unlock",
+        "status": "needed"
+      },
+      "rules": [
+        "typed"
+      ],
+      "section": "host",
+      "value": false
     },
     {
       "control": {
@@ -2814,7 +2942,9 @@
         "id": "backup",
         "status": "broken"
       },
-      "rules": ["disable"],
+      "rules": [
+        "disable"
+      ],
       "section": "host",
       "value": true
     },
@@ -2832,7 +2962,9 @@
       "isChanged": false,
       "key": "phone.composerScreenCapture",
       "label": "Screen capture in composer",
-      "rules": ["developer"],
+      "rules": [
+        "developer"
+      ],
       "section": "developer",
       "value": false
     },
@@ -2852,7 +2984,10 @@
       "needs": "pendant",
       "key": "phone.pendantLightOff",
       "label": "Pendant light off",
-      "rules": ["developer", "confirm"],
+      "rules": [
+        "developer",
+        "confirm"
+      ],
       "section": "developer",
       "value": false
     },
@@ -2872,7 +3007,9 @@
       "isChanged": false,
       "key": "preferences.wakeSettleSeconds",
       "label": "Agent wake delay",
-      "rules": ["developer"],
+      "rules": [
+        "developer"
+      ],
       "section": "developer",
       "unit": {
         "isBefore": false,
@@ -2896,7 +3033,9 @@
       "isChanged": false,
       "key": "preferences.eventWakeGapMinutes",
       "label": "Agent turn gap",
-      "rules": ["developer"],
+      "rules": [
+        "developer"
+      ],
       "section": "developer",
       "unit": {
         "isBefore": false,
@@ -2920,7 +3059,10 @@
       "isChanged": false,
       "key": "voice.ai",
       "label": "Voice summaries",
-      "rules": ["developer", "leaves"],
+      "rules": [
+        "developer",
+        "leaves"
+      ],
       "section": "developer",
       "value": null
     },
@@ -2953,7 +3095,10 @@
       "isChanged": false,
       "key": "voice.transcriber",
       "label": "Transcriber",
-      "rules": ["developer", "leaves"],
+      "rules": [
+        "developer",
+        "leaves"
+      ],
       "section": "developer",
       "value": null
     },
@@ -2972,7 +3117,10 @@
       "isChanged": true,
       "key": "voice.url",
       "label": "Voice server address",
-      "rules": ["developer", "leaves"],
+      "rules": [
+        "developer",
+        "leaves"
+      ],
       "section": "developer",
       "value": "https://voice.example.test"
     },
@@ -2990,7 +3138,10 @@
       "isChanged": false,
       "key": "githubRepos",
       "label": "Archived repos",
-      "rules": ["developer", "leaves"],
+      "rules": [
+        "developer",
+        "leaves"
+      ],
       "section": "developer",
       "unit": {
         "isBefore": false,

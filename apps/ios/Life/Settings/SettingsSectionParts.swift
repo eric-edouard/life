@@ -40,6 +40,9 @@ struct SettingsSectionParts: View {
         case ("host", true):
             // First on the page: what his computer is doing now, and Sleep now.
             if let power = view?.hostPower { HostPowerRows(power: power) }
+            if let unlock = view?.hostUnlock, view?.setting("host.unlockFromPhone")?.value == .bool(true) {
+                HostUnlockRows(unlock: unlock)
+            }
         case ("devicesAndPairing", false):
             if let view { PairedApps(apps: view.pairedApps) }
         case ("developer", false):

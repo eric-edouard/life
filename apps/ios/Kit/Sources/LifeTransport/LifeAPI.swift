@@ -139,6 +139,12 @@ public protocol LifeAPI: Sendable {
     func disconnectOnePassword() async throws -> VaultOnePassword.Status
     /// One onboarding or pendant pairing step for Life's developer (`POST /reporting/phone`).
     func reportToDeveloper(_ report: PhoneReport) async throws
+    /// His phone's unlock key, kept pending until his Mac's admin prompt trusts it (`POST /unlock/key`).
+    func sendUnlockKey(_ key: HostUnlock.Key) async throws -> HostUnlock.KeyKept
+    /// A fresh challenge from the locked Mac (`POST /unlock/challenge`).
+    func readUnlockChallenge() async throws -> HostUnlock.Challenge
+    /// His Face ID signature of it, handed to the lock screen (`POST /unlock/grant`).
+    func unlockHost(_ grant: HostUnlock.Grant) async throws -> HostUnlock.Done
 }
 
 public struct MCPLifeAPI: LifeAPI {
@@ -451,6 +457,18 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func disconnectOnePassword() async throws -> VaultOnePassword.Status {
         try await client.disconnectOnePassword()
+    }
+
+    public func sendUnlockKey(_ key: HostUnlock.Key) async throws -> HostUnlock.KeyKept {
+        try await client.unlock("key", body: key, as: HostUnlock.KeyKept.self)
+    }
+
+    public func readUnlockChallenge() async throws -> HostUnlock.Challenge {
+        try await client.unlock("challenge", body: [String: String](), as: HostUnlock.Challenge.self)
+    }
+
+    public func unlockHost(_ grant: HostUnlock.Grant) async throws -> HostUnlock.Done {
+        try await client.unlock("grant", body: grant, as: HostUnlock.Done.self)
     }
 
     public func reportToDeveloper(_ report: PhoneReport) async throws {

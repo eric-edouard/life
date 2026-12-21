@@ -288,6 +288,11 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func connectOnePassword(_: VaultOnePassword.Connect) -> VaultOnePassword.Status { Self.noOnePassword }
     func disconnectOnePassword() -> VaultOnePassword.Status { Self.noOnePassword }
     func reportToDeveloper(_: PhoneReport) {}
+    func sendUnlockKey(_: HostUnlock.Key) -> HostUnlock.KeyKept { HostUnlock.KeyKept(code: "4821-77") }
+    func readUnlockChallenge() -> HostUnlock.Challenge {
+        HostUnlock.Challenge(host: String(repeating: "ab", count: 16), nonce: String(repeating: "cd", count: 32))
+    }
+    func unlockHost(_: HostUnlock.Grant) -> HostUnlock.Done { HostUnlock.Done(unlocked: true) }
     static var noOnePassword: VaultOnePassword.Status {
         VaultOnePassword.Status(connected: false, opFound: false, opSupported: false)
     }

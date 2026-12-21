@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 
-import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
+import type { AuthInfo } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
 
 import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
