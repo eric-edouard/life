@@ -237,8 +237,9 @@ const continuationStart = (
     ) {
       return undefined;
     }
-    if ((prior.timing?.ended ?? "") === "") return firstAtFrom;
-    const end = Date.parse(prior.timing.ended);
+    const priorEnded = prior.timing?.ended ?? "";
+    if (priorEnded === "") return firstAtFrom;
+    const end = Date.parse(priorEnded);
     for (let j = firstAtFrom; j < turns.length; j += 1) {
       const t = turns[j];
       const before = turns[j - 1];
@@ -858,15 +859,16 @@ const freshPressSpan = (
     return span;
   }
   const registered = readAskForRef(first.ref);
+  const registeredEnded = registered?.timing?.ended ?? "";
   if (
     registered?.after.conversation !== conversation ||
-    (registered.timing?.ended ?? "") === ""
+    registeredEnded === ""
   ) {
     return span;
   }
   // A press may have ended mid-turn. On retry the rest of that turn
   // has a later feed end, but its start still belongs to the saved ask.
-  const ended = Date.parse(registered.timing.ended);
+  const ended = Date.parse(registeredEnded);
   const uncovered = span.findIndex(
     (t) =>
       t !== first &&

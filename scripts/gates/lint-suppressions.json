@@ -4495,11 +4495,6 @@
       "count": 2
     }
   },
-  "apps/server/src/host/watcher/hear-wake-words.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 2
-    }
-  },
   "apps/server/src/host/watcher/job-status.test.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 1
