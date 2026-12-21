@@ -3,40 +3,46 @@ import LifeAppCore
 import LifeAppWire
 import SwiftUI
 
-/// Step 10, his Life's web address: the random one kept, or his own picked; then the address being made, and its end.
+/// Settings-only web address page: shows the current address, allows a one-time rename of a random address via
+/// `changeWebAddress`, or picks before registration.
 struct AddressStep: View {
     let setup: Setup
     private var picker: WebAddressPicker { setup.address }
 
     private func pick() { Task { await picker.pick() } }
 
-    /// True during initial onboarding when pairing still follows the web address step.
-    private var advancesToPair: Bool {
-        setup.live.contains(.pair) && !setup.paired && setup.supervisor.info?.phonePaired != true
+    private var showsPicking: Bool {
+        picker.phase == .picking && (picker.currentAddress == nil || (picker.canChange && picker.pendingName == nil))
     }
 
     var body: some View {
         Group {
-            if picker.phase == .picking {
+            if showsPicking {
                 SetupPage(
                     setup: setup,
-                    answer: picker.answer,
-                    isAnswerOn: picker.canContinue, act: { pick() }
+                    answer: picker.currentAddress != nil && !picker.isOwn ? "Done" : picker.answer,
+                    isAnswerOn: picker.canContinue,
+                    act: {
+                        if picker.currentAddress != nil && !picker.isOwn {
+                            setup.finish()
+                        } else {
+                            pick()
+                        }
+                    }
                 ) { picking }
             } else {
                 SetupPage(
                     setup: setup,
-                    answer: advancesToPair ? "Continue" : "Done",
+                    answer: "Done",
                     isAnswerOn: picker.phase != .making,
-                    act: {
-                        if advancesToPair { setup.advance() } else { setup.finish() }
-                    }
+                    act: { setup.finish() }
                 ) {
                     after
                 }
             }
         }
         .animation(Brand.Motion.standard, value: picker.phase)
+        .task { await picker.read() }
     }
 
     // MARK: - Picking
@@ -46,7 +52,9 @@ struct AddressStep: View {
         Part(at: 1) { Question("Your Life’s web address") }
         Part(at: 2) {
             Lead(
-                "Claude and ChatGPT reach the Life on this Mac here. It already has one; keep it, or pick a name you’ll recognise."
+                picker.currentAddress != nil
+                    ? "Claude and ChatGPT reach this Mac here. You can keep this random address or rename it once."
+                    : "Claude and ChatGPT reach the Life on this Mac here. It already has one; keep it, or pick a name you’ll recognise."
             )
         }
         Part(at: 3) {
@@ -155,20 +163,40 @@ struct AddressStep: View {
                 )
             }
         case .making, .picking:
-            Part(at: 1) { Question("Making it yours") }
-            Part(at: 2) { Lead("Under a minute. The window can stay open.") }
-            Part(at: 3) { Plate { AddressLine(suffix: picker.suffix) { Text(picker.picked ?? "··········") } } }
-            Part(at: 4) {
-                VStack(alignment: .leading, spacing: Brand.Spacing.m) {
-                    StepLine(number: 1, words: "Name kept for this Mac", state: state(.name, after: nil))
-                    StepLine(
-                        number: 2, words: "Certificate", wait: "under a minute",
-                        state: state(.certificate, after: .name))
-                    StepLine(
-                        number: 3, words: "Reachable from Claude and ChatGPT",
-                        state: state(.reachable, after: .certificate))
+            if let pending = picker.pendingName {
+                Part(at: 1) { Question("Finishing your new address") }
+                Part(at: 2) {
+                    Lead("Setting up \(pending)\(picker.suffix) in the background. Your existing address stays active.")
                 }
-                .padding(.top, Brand.Spacing.xs)
+            } else if let address = picker.readyAddress {
+                Part(at: 1) { Question("Your Life’s web address") }
+                Part(at: 2) { Lead("Add it to Claude or ChatGPT whenever you like; your phone shows how.") }
+                Part(at: 3) {
+                    Plate {
+                        AddressLine(address: address, suffix: picker.suffix)
+                        HStack {
+                            StatusLine(.ok, "Secure and reachable.")
+                            Spacer()
+                            Chip(words: picker.copied ? "Copied" : "Copy") { copy(address) }
+                        }
+                    }
+                }
+            } else {
+                Part(at: 1) { Question("Making it yours") }
+                Part(at: 2) { Lead("Under a minute. The window can stay open.") }
+                Part(at: 3) { Plate { AddressLine(suffix: picker.suffix) { Text(picker.picked ?? "··········") } } }
+                Part(at: 4) {
+                    VStack(alignment: .leading, spacing: Brand.Spacing.m) {
+                        StepLine(number: 1, words: "Name kept for this Mac", state: state(.name, after: nil))
+                        StepLine(
+                            number: 2, words: "Certificate", wait: "under a minute",
+                            state: state(.certificate, after: .name))
+                        StepLine(
+                            number: 3, words: "Reachable from Claude and ChatGPT",
+                            state: state(.reachable, after: .certificate))
+                    }
+                    .padding(.top, Brand.Spacing.xs)
+                }
             }
         }
     }

@@ -144,20 +144,51 @@ describe("windows-setup-closing", () => {
     expect(html).toContain("data-pair-later");
   });
 
-  test("the closing screen says what runs now, where Life lives and what's next, with one Done", () => {
+  test("the closing screen shows You're connected when paired (honest background web address) and Almost ready when deferred", () => {
     Object.assign(S, {
       app: { phonePaired: true, started: true },
       done: true,
       settings: { sources: ["voice"], voice: { transcriber: "local" } },
+      web: null,
     });
-    const html = ui().done();
-    expect(html).toContain("Life is set up");
-    expect(html).toContain("transcribed here on this PC");
-    expect(html).toContain("Pair an app…");
-    expect(html).toContain("Record a voice note");
+    const pendingHtml = ui().done();
+    expect(pendingHtml).toContain("You’re connected");
+    expect(pendingHtml).toContain("Setting up in the background");
+    expect(pendingHtml).not.toContain(".hostedbyme.app");
+    expect(pendingHtml).toContain(
+      "Voice notes are transcribed here on this PC."
+    );
+    expect(pendingHtml).toContain("Pair an app…");
     expect(stepAnswerOf("done", { S, sources: () => [] })).toBe("Done");
+
+    // Once address has its certificate (expires != null), the live URL appears.
+    S.web = {
+      address: "https://k7p2m9x4qa.hostedbyme.app",
+      canChange: true,
+      expires: "2027-03-01T00:00:00Z",
+    };
+    const readyHtml = ui().done();
+    expect(readyHtml).toContain("https://k7p2m9x4qa.hostedbyme.app");
+    expect(readyHtml).not.toContain("Setting up in the background");
+
+    // Address without certificate (expires: null) must NEVER claim remote-ready.
+    S.web = {
+      address: "https://k7p2m9x4qa.hostedbyme.app",
+      expires: null,
+    };
+    expect(ui().done()).toContain("Setting up in the background");
+    expect(ui().done()).not.toContain("https://k7p2m9x4qa.hostedbyme.app");
+
+    // Deferred pairing ("Pair later") is explicitly incomplete, never claiming "You're connected".
     S.app = { phonePaired: false, started: true };
-    expect(ui().done()).toContain("Pair your iPhone when you’re ready");
+    const deferredHtml = ui().done();
+    expect(deferredHtml).toContain("Almost ready");
+    expect(deferredHtml).not.toContain("You’re connected");
+    expect(deferredHtml).toContain("Not paired yet");
+    expect(deferredHtml).toContain("data-close-page");
+    expect(stepAnswerOf("done", { S, sources: () => [] })).toBe(
+      "Pair your iPhone"
+    );
   });
 
   test("windows-pair-stuck: page reads time out, so a hung Life shows as not answering; the closing screen never auto-closes", () => {
@@ -186,9 +217,8 @@ describe("windows-setup-closing", () => {
     expect(page).toContain("abortStreamsOutside(S.current)");
     // The tray's "Pair an app…" on a paired install stays on the code: nothing ends the setup before start entered it.
     expect(page).toContain('if (!S.started || stepNow() !== "pair" || S.done)');
-    expect(page).toContain(
-      'addEventListener("pagehide", () => abortStreamsOutside(""))'
-    );
+    expect(page).toContain('addEventListener("pagehide", () => {');
+    expect(page).toContain('abortStreamsOutside("")');
   });
 });
 

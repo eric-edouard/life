@@ -11,7 +11,8 @@
     },
     "at": "2026-11-18T10:00:00.000Z",
     "memory": {
-      "provider": "Claude"
+      "provider": "Claude",
+      "status": "Remaining allowance unknown"
     }
   },
   "connectorAddress": "https://life.example.test/mcp",
@@ -84,6 +85,18 @@
       }
     ],
     "farAnswers": ["Read 3 months", "Read the last year", "Read everything"],
+    "firstRunPages": [
+      "computer",
+      "full_disk_access",
+      "you",
+      "ai",
+      "pair",
+      "langs",
+      "sources",
+      "messaging",
+      "far",
+      "backup"
+    ],
     "languages": [
       {
         "code": "en",
@@ -127,22 +140,6 @@
       "pair",
       "power",
       "sources",
-      "unlock"
-    ],
-    "pages": [
-      "computer",
-      "full_disk_access",
-      "you",
-      "ai",
-      "langs",
-      "sources",
-      "messaging",
-      "far",
-      "backup",
-      "address",
-      "pair",
-      "power",
-      "agents",
       "unlock"
     ]
   },

@@ -5,7 +5,7 @@ import Testing
 
 @MainActor @Suite struct SetupProgressTests {
     @Test(
-        "Start precedes the next step, waits stall, post-pair address stays active until finish, and opt-out stops immediately"
+        "Start precedes the next step, waits stall, finish closes reporting cleanly, and opt-out stops immediately"
     )
     func captures() async throws {
         for finished in [false, true] {

@@ -138,7 +138,9 @@ extension Setup {
             if let status = overview?.askLife.status ?? overview?.agents.status {
                 return .notReady(status)
             }
-            return .ready(overview?.askLife.effective ?? match.label)
+            let effectiveName =
+                overview?.askLife.source != .unset ? overview?.askLife.effective : nil
+            return .ready(effectiveName ?? match.label)
         }
         if let match {
             if !match.enabled {

@@ -4,15 +4,23 @@
 import SETUP_CATALOG from "./setup-catalog.js";
 import { cleanPhone, E164, pageNow } from "./setup-steps.js";
 
-/** Windows setup follows the shared catalog order (`backup -> address -> pair`), skipping Mac-only `full_disk_access`, `messaging`, `power` and `unlock`
- * (never sleep needs no password on Windows: it is on from the start, his to turn off in Settings). */
-export const STEPS = SETUP_CATALOG.pages.filter(
-  (id) =>
-    id !== "full_disk_access" &&
-    id !== "messaging" &&
-    id !== "power" &&
-    id !== "unlock"
+const MAC_ONLY = new Set(["full_disk_access", "messaging", "power", "unlock"]);
+
+/** First-run pages on Windows in catalog order (`pair` follows `ai`; `address` and `agents` are outside-only). */
+export const FIRST_RUN_STEPS = SETUP_CATALOG.firstRunPages.filter(
+  (id) => !MAC_ONLY.has(id)
 );
+
+/** Outside-only or directly reachable pages on Windows (tray, closing screen, or phone Settings links). */
+export const OUTSIDE_STEPS = SETUP_CATALOG.outsidePages.filter(
+  (id) => !MAC_ONLY.has(id)
+);
+
+/** Every supported Windows setup page (first-run + outside-only). */
+export const STEPS = [
+  ...FIRST_RUN_STEPS,
+  ...OUTSIDE_STEPS.filter((id) => !FIRST_RUN_STEPS.includes(id)),
+];
 /** The languages setup offers, in the design's order. */
 export const LANGS = SETUP_CATALOG.languages.map((l) => l.name);
 /** The three answers of "How far back", by the range's place (the helper offers exactly these three). */
@@ -144,10 +152,6 @@ export function isKnown(id) {
     case "you": {
       return started();
     }
-    case "agents": {
-      // Opened from outside (its setup step or the tray): never a step of the first setup.
-      return true;
-    }
     default: {
       return false;
     }
@@ -157,18 +161,39 @@ export function isKnown(id) {
 /** Older tabs kept the pairing page under its former name. */
 export const savedStepOf = (id) => (id === "phone" ? "pair" : id);
 
-export const live = () =>
-  STEPS.filter((id) => id === S.explicitStep || !isKnown(id));
+export const live = () => {
+  const steps = FIRST_RUN_STEPS.filter(
+    (id) => id === S.explicitStep || !isKnown(id)
+  );
+  if (
+    S.explicitStep !== "" &&
+    OUTSIDE_STEPS.includes(S.explicitStep) &&
+    !steps.includes(S.explicitStep)
+  ) {
+    steps.push(S.explicitStep);
+  }
+  return steps;
+};
 
-/** Saving an answer can remove the current page before the next page is selected. */
+/** Saving an answer can remove the current page before the next page is selected. Returns null past the last step. */
 export function nextStep() {
-  const at = STEPS.indexOf(S.current);
-  return live().find((id) => STEPS.indexOf(id) > at) ?? "pair";
+  const at = FIRST_RUN_STEPS.indexOf(S.current);
+  if (at === -1) {
+    return null;
+  }
+  return live().find((id) => FIRST_RUN_STEPS.indexOf(id) > at) ?? null;
 }
 
-/** The step shown: the one he reached, or, once its answer is known, the next one still unanswered. */
+/** The step shown: an explicitly opened outside page stays active; otherwise the reached first-run step or next unanswered. */
 export function stepNow() {
   const all = live();
+  if (
+    S.explicitStep !== "" &&
+    S.current === S.explicitStep &&
+    all.includes(S.explicitStep)
+  ) {
+    return S.explicitStep;
+  }
   const at = all.indexOf(S.current);
   return at !== -1 ? S.current : (all[0] ?? "pair");
 }

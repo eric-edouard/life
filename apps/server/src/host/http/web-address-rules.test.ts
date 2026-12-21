@@ -4,7 +4,6 @@ import { generateKeyPairSync } from "node:crypto";
 import {
   certificateRetryMsOf,
   certificateStateOf,
-  isPickOverdueOf,
   isSignUpDueOf,
   originToWriteOf,
   publicKeyShaOf,
@@ -75,19 +74,6 @@ test("the transparency watch names only the certificates whose key isn't this Ma
   ).toEqual(["2"]);
 });
 
-test("a proof waits for setup's pick; with no pick an hour on, the random name is taken", () => {
-  const proof = { attestation: "a", challenge: "c", keyId: "k" };
-  const at = new Date("2026-12-09T10:00:00Z");
-  const later = (minutes: number) => new Date(at.getTime() + minutes * 60_000);
-  const state = { proof, proofAt: at.toISOString() };
-  expect(isPickOverdueOf(state, later(59))).toBe(false);
-  expect(isPickOverdueOf(state, later(60))).toBe(true);
-  expect(isPickOverdueOf({ ...state, isPicked: true }, later(120))).toBe(false);
-  expect(isPickOverdueOf({ proofAt: at.toISOString() }, later(120))).toBe(
-    false
-  );
-});
-
 // Regression case: web-address-certificate-soon (a failed first certificate waited an hour, while setup said it finishes by itself).
 test("a first certificate that failed is tried again within minutes, doubling, then left to the hourly check", () => {
   expect([0, 1, 2, 3, 4, 5].map(certificateRetryMsOf)).toEqual([
@@ -100,16 +86,14 @@ test("a first certificate that failed is tried again within minutes, doubling, t
   ]);
 });
 
-// Regression case: web-address-signup-retry (a picked name whose sign-up failed waited for the phone's next proof).
-test("a picked name with its proof and no address is signed up again by the hourly check", () => {
+// Regression case: web-address-signup-retry (any kept proof without an address is signed up immediately by the hourly check, with no artificial pick wait).
+test("any kept proof without an address is signed up immediately by the hourly check", () => {
   const proof = { attestation: "a", challenge: "c", keyId: "k" };
-  expect(isSignUpDueOf({ isPicked: true, proof })).toBe(true);
-  expect(isSignUpDueOf({ isPicked: false, proof })).toBe(false);
-  expect(isSignUpDueOf({ isPicked: true })).toBe(false);
+  expect(isSignUpDueOf({ proof })).toBe(true);
+  expect(isSignUpDueOf({})).toBe(false);
   expect(
     isSignUpDueOf({
       address: "k7p2m9x4qa.hostedbyme.app",
-      isPicked: true,
       proof,
     })
   ).toBe(false);

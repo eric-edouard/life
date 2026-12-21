@@ -439,9 +439,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   personal content, device identifiers or names, or query text. Local backups omit every ID and keep only his Off.
   With no project token configured in the build no switch transmits anything.
   A third switch, Share setup progress (`reporting.setup`, `host/setup/setup-reporting.ts`), is on by default while
-  setup is unfinished. On Mac, Start on the welcome screen begins reporting through the helper; post-pair web-address
-  reads and the Address step keep reporting until setup closes (`setup_finished`), while any other event after pairing
-  retires the switch silently. Windows reports through the setup page server. Both show the switch on the first screen and in
+  setup is unfinished. On Mac, Start on the welcome screen begins reporting through the helper, and reporting ends as
+  soon as a phone is paired (`setup_finished`, then silence; any other event after pairing retires the switch silently).
+  Windows reports through the setup page server. Both show the switch on the first screen and in
   Settings → General. It sends, under its own random ID drawn at its first event: `setup_started`; `setup_step` (one of
   setup's page ids); `setup_command` (a setup command's fixed first words such as `install-speech` or `sign-in-claude`,
   never its arguments; `ok`, `failed` or `cancelled`; seconds; a failure's exit code; `job_refused` when Windows refused
@@ -629,7 +629,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   and requested files. The offline check uses a bundled sample. Inference uses local files.
   Skip the speech step to avoid these downloads. Cloud transcription requires its own selection.
 - Downloads, which carry nothing of his but the Mac's IP address: the local semantic search model (EmbeddingGemma-300M,
-  ~318 MB, `EMBEDDER_FILE`, `host/processes/embedder-model.ts`) downloaded on demand after setup finishes from Hugging Face
+  ~318 MB, `EMBEDDER_FILE`, `host/processes/embedder-model.ts`) downloaded on demand on macOS as soon as setup is
+  complete and a phone is paired (`isSetUp() && hasPairedPhone()`) from Hugging Face
   (`huggingface.co`) and its verified CDN redirect hosts (`cdn-lfs.huggingface.co`, `cdn-lfs-us-1.huggingface.co`,
   `cdn-lfs.hf.co`, `cdn-lfs-us-1.hf.co`, `cas-bridge.xethub.hf.co`, `transfer.xethub.hf.co`, `us.aws.cdn.hf.co`,
   `cdn.hf.co`, and regional `*.cdn.hf.co` edge nodes) with `credentials: "omit"` and full SHA-256 verification before activating local embeddings (off: turn off

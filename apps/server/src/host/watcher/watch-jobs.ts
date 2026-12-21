@@ -34,6 +34,7 @@ import { repairUnlockIfNeeded } from "../platform/unlock-mac";
 import {
   ensureEmbedderModel,
   isEmbedderModelDisabled,
+  readEmbedderModelStatus,
   verifyCachedEmbedderModel,
 } from "../processes/embedder-model";
 import { rotateProcessLogs } from "../processes/process-logs";
@@ -190,16 +191,21 @@ export const runExactAlertsJob = (
 const refreshStyles = styleRefresher();
 const readChatFilters = chatFilterReader();
 
+let embedderSyncInFlight: Promise<void> | undefined;
+
 /**
- * Post-setup on-demand semantic search model upkeep (macOS only): never runs during onboarding, pairing, or
- * tests/measured copies. Reconciles launchd automatically when the model finishes downloading (activating semantic
- * indexing live without app restart) or when a cached model disappears/fails integrity checks.
+ * Post-pair on-demand semantic search model upkeep (macOS only): triggered immediately once a phone pairs
+ * (`isSetUp() && hasPairedPhone()`) and kept healthy by the watcher; never runs before pairing, on Windows, or in
+ * tests/measured copies. Deduplicates concurrent triggers in-process and respects cross-process download locks.
+ * Reconciles launchd automatically when the model finishes downloading (activating semantic indexing live without app
+ * restart) or when a cached model disappears/fails integrity checks.
  */
-export async function syncEmbedderModel(
+export function syncEmbedderModel(
   deps: {
     ensure?: typeof ensureEmbedderModel;
     hasJobs?: () => boolean;
     isDisabled?: () => boolean;
+    isDownloading?: () => boolean;
     isEligible?: () => boolean;
     isEmbedderLoaded?: () => Promise<boolean>;
     onReady?: () => Promise<void> | void;
@@ -207,6 +213,29 @@ export async function syncEmbedderModel(
     verify?: () => Promise<string | undefined>;
   } = {}
 ): Promise<void> {
+  if (embedderSyncInFlight !== undefined) {
+    return embedderSyncInFlight;
+  }
+  const run = syncEmbedderModelOnce(deps).finally(() => {
+    if (embedderSyncInFlight === run) {
+      embedderSyncInFlight = undefined;
+    }
+  });
+  embedderSyncInFlight = run;
+  return run;
+}
+
+async function syncEmbedderModelOnce(deps: {
+  ensure?: typeof ensureEmbedderModel;
+  hasJobs?: () => boolean;
+  isDisabled?: () => boolean;
+  isDownloading?: () => boolean;
+  isEligible?: () => boolean;
+  isEmbedderLoaded?: () => Promise<boolean>;
+  onReady?: () => Promise<void> | void;
+  reconcile?: () => Promise<unknown>;
+  verify?: () => Promise<string | undefined>;
+}): Promise<void> {
   const isEligible =
     deps.isEligible ??
     (() =>
@@ -221,6 +250,9 @@ export async function syncEmbedderModel(
   const hasJobs = deps.hasJobs ?? hasVoiceJobs;
   const reconcile = deps.reconcile ?? (() => voiceStart());
   const isDisabled = deps.isDisabled ?? (() => isEmbedderModelDisabled());
+  const isDownloading =
+    deps.isDownloading ??
+    (() => readEmbedderModelStatus().state === "downloading");
   const isEmbedderLoaded =
     deps.isEmbedderLoaded ??
     (() => hostPlatform.launchd.isLoaded("voice-embedder"));
@@ -245,6 +277,9 @@ export async function syncEmbedderModel(
         embedEvery();
       }
     }
+    return;
+  }
+  if (isDownloading()) {
     return;
   }
   if (hasJobs()) {

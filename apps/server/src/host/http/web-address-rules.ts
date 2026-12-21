@@ -13,8 +13,6 @@ import { digest } from "../../core/hash";
 import type { Settings } from "../../core/settings";
 import { isConnectorOn } from "../../core/settings";
 
-/** How long a proof waits for setup's pick before the sign-up takes the random name (a setup that never shows it). */
-const PICK_WAIT_MS = 3_600_000;
 /** Within this of its end, the certificate is a warning in the status. */
 const WARN_MS = 10 * DAY;
 
@@ -42,8 +40,6 @@ export const WebAddressState = z.object({
   pendingName: AddressLabel.optional(),
   pick: z.string().optional(),
   proof: Proof.optional(),
-  /** When the phone's proof came: without setup's pick, the sign-up takes the random name `PICK_WAIT_MS` after it. */
-  proofAt: z.string().optional(),
   /** The relay's last refusal of a sign-up, for the status. */
   refused: z.string().optional(),
   /** The last certificate request's failure, for the status; cleared by the next success. */
@@ -182,24 +178,10 @@ export const strangersOf = (
     )
     .map((i) => i.id);
 
-/** Whether a proof has waited past `PICK_WAIT_MS` for a pick that never came: the random name is taken then. */
-export const isPickOverdueOf = (
-  {
-    isPicked,
-    proof,
-    proofAt,
-  }: Pick<WebAddressState, "isPicked" | "proof" | "proofAt">,
-  now = clock()
-) =>
-  proof !== undefined &&
-  isPicked !== true &&
-  now.getTime() - (Date.parse(proofAt ?? "") || 0) >= PICK_WAIT_MS;
-
-/** Whether a picked name still waits on a sign-up its proof could make: one that failed (the relay unreachable) is tried
- * again by the hourly check, not only on the phone's next proof. */
+/** Whether a kept proof still waits on a sign-up: one that failed (the relay unreachable) is tried again by the hourly
+ * check, not only on the phone's next proof. */
 export const isSignUpDueOf = ({
   address,
-  isPicked,
   proof,
-}: Pick<WebAddressState, "address" | "isPicked" | "proof">) =>
-  proof !== undefined && isPicked === true && address === undefined;
+}: Pick<WebAddressState, "address" | "proof">) =>
+  proof !== undefined && address === undefined;

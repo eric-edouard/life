@@ -295,13 +295,17 @@ private actor Gateway {
 // MARK: - Setup's rules
 
 @Test func theStepShownIsTheOneReachedOrTheNextStillUnanswered() throws {
-    let all = SetupStep.ordered(try setupCatalog())
-    #expect(SetupStep.shown(reached: .ai, order: all, live: all) == .ai)
-    #expect(SetupStep.shown(reached: .ai, order: all, live: all.filter { $0 != .ai }) == .langs)
-    #expect(SetupStep.shown(reached: .pair, order: all, live: [.computer, .sources]) == .computer)
-    #expect(SetupStep.shown(reached: .you, order: all, live: []) == .pair)
+    let firstRun = SetupStep.firstRun(try setupCatalog())
+    #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, live: firstRun) == .ai)
+    #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, live: firstRun.filter { $0 != .ai }) == .pair)
+    #expect(SetupStep.shown(reached: .backup, firstRun: firstRun, live: [.computer, .sources]) == .computer)
+    #expect(SetupStep.shown(reached: .you, firstRun: firstRun, live: []) == .pair)
+    // An obsolete saved step outside `firstRun` (such as `.address` or `.power`) falls back cleanly.
+    #expect(SetupStep.shown(reached: .address, firstRun: firstRun, live: firstRun) == .computer)
+    #expect(SetupStep.shown(reached: .power, firstRun: firstRun, live: [.pair, .backup]) == .pair)
     // The catalog decides which steps a link opens: setup's first two never do.
     #expect(SetupStep.opened("pair", try setupCatalog()) == .pair)
+    #expect(SetupStep.opened("address", try setupCatalog()) == .address)
     #expect(SetupStep.opened("computer", try setupCatalog()) == nil)
     #expect(SetupStep.opened(nil, try setupCatalog()) == nil)
 }
@@ -344,17 +348,17 @@ private actor Gateway {
     #expect(laid([60, 50, 70], .infinity).0.map(\.x) == [0, 68, 126])
 }
 
-@Test("setup-explicit-known-step: configured steps reopen exactly where requested") func setupExplicitKnownStep() throws
-{
-    // setup-explicit-known-step: done and broken previously configured steps can be reopened.
-    let all = SetupStep.ordered(try setupCatalog())
-    for target in [SetupStep.ai, .backup, .address] {
-        let live = SetupStep.live(order: all, explicit: target, isKnown: { _ in true })
+@Test("setup-explicit-known-step: configured and outside-only steps reopen exactly where requested")
+func setupExplicitKnownStep() throws {
+    // setup-explicit-known-step: done, broken, and outside-only steps can be reopened explicitly.
+    let firstRun = SetupStep.firstRun(try setupCatalog())
+    for target in [SetupStep.ai, .backup, .address, .power, .agents, .unlock] {
+        let live = SetupStep.live(firstRun: firstRun, explicit: target, isKnown: { _ in true })
         #expect(live == [target])
-        #expect(SetupStep.shown(reached: target, order: all, live: live) == target)
+        #expect(SetupStep.shown(reached: target, firstRun: firstRun, explicit: target, live: live) == target)
     }
-    #expect(SetupStep.live(order: all, explicit: nil, isKnown: { _ in true }).isEmpty)
-    #expect(SetupStep.live(order: all, explicit: .ai, isKnown: { _ in false }) == all)
+    #expect(SetupStep.live(firstRun: firstRun, explicit: nil, isKnown: { _ in true }).isEmpty)
+    #expect(SetupStep.live(firstRun: firstRun, explicit: .ai, isKnown: { _ in false }) == firstRun)
 }
 
 @Test("imessage-automation-check-wire") func messagesAutomationDecodesStatusAndCheck() throws {

@@ -5,6 +5,7 @@ import { hostPlatformFor } from "../../apps/server/src/host/platform/host-platfo
 import { setupPageUrlOf } from "../../apps/server/src/host/windows/children";
 import { STEPS } from "../../apps/server/src/host/windows/setup/setup-state.js";
 import {
+  ALL_SETUP_PAGES,
   SETUP_CATALOG,
   SETUP_PAGES,
 } from "../../apps/server/src/wire/settings/mac-step-catalog";
@@ -37,15 +38,24 @@ const swift = readFileSync(
 test("setup-page-parity: the catalog's pages are exactly Swift's SetupStep cases; Windows targets are exactly its supported pages", (): void => {
   const cases = swiftCasesOf(swift);
   expect(cases.length).toBeGreaterThan(0);
-  expect(pageMismatchOf(SETUP_CATALOG.pages, cases)).toStrictEqual({
+  const catalogUnion = [
+    ...new Set([...SETUP_CATALOG.firstRunPages, ...SETUP_CATALOG.outsidePages]),
+  ];
+  expect(pageMismatchOf(catalogUnion, cases)).toStrictEqual({
     notInCatalog: [],
     notInSwift: [],
   });
-  expect(
-    SETUP_CATALOG.outsidePages.filter(
-      (p) => !(SETUP_CATALOG.pages as readonly string[]).includes(p)
-    )
-  ).toStrictEqual([]);
+  expect(pageMismatchOf(ALL_SETUP_PAGES, cases)).toStrictEqual({
+    notInCatalog: [],
+    notInSwift: [],
+  });
+  // Pair immediately follows AI in first-run; address, power, agents, unlock stay outside-only.
+  const firstRun: readonly string[] = SETUP_CATALOG.firstRunPages;
+  expect(firstRun.indexOf("pair")).toBe(firstRun.indexOf("ai") + 1);
+  for (const outsideOnly of ["address", "power", "agents", "unlock"]) {
+    expect(firstRun).not.toContain(outsideOnly);
+    expect(SETUP_CATALOG.outsidePages).toContain(outsideOnly);
+  }
   expect(
     SETUP_PAGES.filter((p) => hostPlatformFor(true).setupPage(p)).toSorted()
   ).toStrictEqual(SETUP_PAGES.filter((p) => STEPS.includes(p)).toSorted());

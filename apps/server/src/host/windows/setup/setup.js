@@ -216,9 +216,18 @@ function takeApp(app) {
 }
 
 function go(by) {
-  const all = live();
-  const at = Math.max(0, Math.min(all.length - 1, stepAt() + by));
-  S.current = by === 1 ? nextStep() : (all[at] ?? "pair");
+  if (by === 1) {
+    const next = nextStep();
+    if (next === null) {
+      finish();
+      return;
+    }
+    S.current = next;
+  } else {
+    const all = live();
+    const at = Math.max(0, Math.min(all.length - 1, stepAt() + by));
+    S.current = all[at] ?? "pair";
+  }
   abortStreamsOutside(S.current);
   S.explicitStep = "";
   sessionStorage.removeItem("explicitStep");
@@ -273,6 +282,19 @@ function enterDrawnStep(step) {
     void loadAccounts();
   } else if (step === "ai" && S.app?.started === true) {
     void readAgents(true).then(draw);
+  } else if (step === "done") {
+    if (S.ints.length === 0) {
+      void readState(false).then(draw);
+    }
+    if (S.app?.started === true) {
+      void readAgents(true).then(draw);
+    }
+    if (S.app?.phonePaired === true) {
+      void actions
+        .readWebStatus()
+        .then(draw)
+        .catch(() => undefined);
+    }
   } else if (step === "sources") {
     void whatsapp.poll();
   }
@@ -768,6 +790,16 @@ async function poll() {
     await readAgents(true);
   } else {
     await readState(shownStep() === "pair");
+    if (
+      shownStep() === "done" &&
+      S.app?.phonePaired === true &&
+      !(S.web?.address && S.web?.expires)
+    ) {
+      void actions
+        .readWebStatus()
+        .then(draw)
+        .catch(() => undefined);
+    }
   }
   if (!(document.activeElement instanceof HTMLInputElement)) {
     draw();

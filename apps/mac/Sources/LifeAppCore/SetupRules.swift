@@ -19,9 +19,9 @@ public enum SetupStep: String, Sendable {
     case agents
     case unlock
 
-    /// The steps in the order he meets them.
-    public static func ordered(_ catalog: SetupCatalog) -> [SetupStep] {
-        catalog.pages.compactMap(Self.init(rawValue:))
+    /// The first-run steps in the order he meets them.
+    public static func firstRun(_ catalog: SetupCatalog) -> [SetupStep] {
+        catalog.firstRunPages.compactMap(Self.init(rawValue:))
     }
 
     /// The step a link or the menu opens setup at: only a page the catalog says opens from outside.
@@ -30,16 +30,24 @@ public enum SetupStep: String, Sendable {
         return SetupStep(rawValue: id)
     }
 
-    /// Unanswered steps plus the explicitly opened one, in setup order.
-    public static func live(order: [SetupStep], explicit: SetupStep?, isKnown: (SetupStep) -> Bool) -> [SetupStep] {
-        order.filter { $0 == explicit || !isKnown($0) }
+    /// Unanswered first-run steps, plus an explicitly opened page (including outside-only pages).
+    public static func live(firstRun: [SetupStep], explicit: SetupStep?, isKnown: (SetupStep) -> Bool) -> [SetupStep] {
+        var steps = firstRun.filter { $0 == explicit || !isKnown($0) }
+        if let explicit, !steps.contains(explicit) {
+            steps.append(explicit)
+        }
+        return steps
     }
 
-    /// The step shown: the one he reached, or, once its answer is known, the next one still unanswered (`live` holds the
-    /// steps whose answer he still has to give, in order).
-    public static func shown(reached: SetupStep, order: [SetupStep], live: [SetupStep]) -> SetupStep {
-        guard let at = order.firstIndex(of: reached) else { return live.first ?? .pair }
-        return order[at...].first { live.contains($0) } ?? live.first ?? .pair
+    /// The step shown: an explicitly opened outside page stays active; otherwise the reached first-run step, or once
+    /// its answer is known, the next first-run step still unanswered. An obsolete saved step outside `firstRun` falls
+    /// back cleanly to the first live step.
+    public static func shown(
+        reached: SetupStep, firstRun: [SetupStep], explicit: SetupStep? = nil, live: [SetupStep]
+    ) -> SetupStep {
+        if let explicit, explicit == reached, live.contains(explicit) { return explicit }
+        guard let at = firstRun.firstIndex(of: reached) else { return live.first ?? .pair }
+        return firstRun[at...].first { live.contains($0) } ?? live.first ?? .pair
     }
 
     /// The live step `by` steps from `step`, held to the first and last; nil when `step` isn't live.

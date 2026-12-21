@@ -235,7 +235,7 @@ test.skipIf(!browser)(
         });
       });
       await page.goto(setup.url);
-      await page.getByText("Life is set up", { exact: true }).waitFor();
+      await page.getByText("You’re connected", { exact: true }).waitFor();
       await page.evaluate(() => sessionStorage.setItem("done", "1"));
       stall = true;
       await page.goto(setupPageUrlOf(setup.url, trayStepOf("agent-accounts")));
@@ -458,7 +458,7 @@ test.skipIf(!browser)(
       await page.goto(setupPageUrlOf(setup.url, "address"));
       await page.locator("#web-name").fill("garden");
       await page.locator('[data-web="save"]').click();
-      await page.locator("[data-code]").first().waitFor();
+      await page.getByText("Almost ready", { exact: true }).waitFor();
       existing = true;
       await page.goto(setupPageUrlOf(setup.url, "address"));
       await page.locator("#web-name").fill("garden");
@@ -466,7 +466,7 @@ test.skipIf(!browser)(
       await page.locator('[data-web="use"]').waitFor();
       expect(writes).toEqual([["web-address", "pick", "garden"]]);
       await page.locator('[data-web="use"]').click();
-      await page.getByText("Life is set up", { exact: true }).waitFor();
+      await page.getByText("You’re connected", { exact: true }).waitFor();
       expect(writes[1]).toEqual(["web-address", "change", "garden"]);
     } finally {
       await page.close();
@@ -602,7 +602,7 @@ test.skipIf(!browser)(
       await page.locator("#go").click();
       await page.locator("[data-refresh-folders]").waitFor();
       await page.locator("#go", { hasText: "Skip for now" }).click();
-      await page.locator("h2.q", { hasText: "Your web address" }).waitFor();
+      await page.locator("h2.q", { hasText: "Almost ready" }).waitFor();
       expect(backupStarts).toEqual([]);
     } finally {
       folderGate.resolve();
@@ -1101,4 +1101,144 @@ test.skipIf(!browser)(
     }
   },
   20_000
+);
+
+test.skipIf(!browser)(
+  "D5 Windows pair-first closing state: Pair later shows Almost ready, pairing confirms into You're connected with honest background web address and next action",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const captureDir = process.env.LIFE_CAPTURE_D5_DIR;
+    const page = await browser.newPage({
+      viewport: { height: 760, width: 920 },
+    });
+    let paired = false;
+    let certReady = false;
+    try {
+      page.setDefaultTimeout(4000);
+      await page.route("**/app", (route) =>
+        route.fulfill({
+          json: {
+            aiOverview: {
+              agents: { configured: "Claude", effective: "Claude" },
+              askLife: {
+                configured: "Claude",
+                effective: "Claude",
+                source: "inherited_agents",
+              },
+              at: "2026-12-21T22:00:00Z",
+              memory: { provider: "Claude" },
+            },
+            phonePaired: paired,
+            started: true,
+          },
+        })
+      );
+      await page.route("**/settings", (route) =>
+        route.fulfill({
+          json: { engine: "claude", sources: [] },
+        })
+      );
+      await page.route("**/integrations", (route) =>
+        route.fulfill({
+          json: [{ group: "ai", id: "ai", name: "Claude", state: "working" }],
+        })
+      );
+      await page.route("**/run", async (route) => {
+        const body = runBodyOf(route.request().postDataJSON());
+        const args = body?.args ?? [];
+        if (args[0] === "computer") {
+          return await route.fulfill({
+            body: `${JSON.stringify({ capable: false, line: "PC · x64 · 16 GB · 120 GB free" })}\nexit: 0`,
+          });
+        }
+        if (args[0] === "pair") {
+          return await route.fulfill({
+            body: "life://pair?code=ABC123\nexit: 0",
+          });
+        }
+        if (args[0] === "agent-service") {
+          return await route.fulfill({
+            body: `${JSON.stringify([{ canAddAccount: false, canInstall: false, canRemove: false, canSignIn: false, canSignOut: true, canUpdate: false, enabled: true, instanceId: "claudeAgent", label: "Claude", ready: true, signedIn: true }])}\nexit: 0`,
+          });
+        }
+        if (args[0] === "web-address" && args[1] === "status") {
+          return await route.fulfill({
+            body: `${JSON.stringify(
+              certReady
+                ? {
+                    address: "https://k7p2m9x4qa.hostedbyme.app",
+                    canChange: true,
+                    expires: "2027-03-01T00:00:00Z",
+                  }
+                : {
+                    address: "https://k7p2m9x4qa.hostedbyme.app",
+                    expires: null,
+                  }
+            )}\nexit: 0`,
+          });
+        }
+        await route.fulfill({ body: "{}\nexit: 0" });
+      });
+
+      // 1. Pair step shows QR + immediate Pair later option.
+      await page.goto(setupPageUrlOf(setup.url, "pair"));
+      await page.getByRole("button", { name: "Show the code" }).click();
+      await page.locator("#qr svg").waitFor();
+      await page.locator("[data-pair-later]").first().waitFor();
+      if (captureDir) {
+        await page.waitForTimeout(750);
+        await page.screenshot({
+          fullPage: true,
+          path: `${captureDir}/win-pair-waiting.png`,
+        });
+      }
+
+      // 2. Pair later -> Almost ready (never claims You're connected).
+      await page.locator("[data-pair-later]").first().click();
+      await page.locator("h2.q", { hasText: "Almost ready" }).waitFor();
+      expect(await page.locator("body").innerText()).not.toContain(
+        "You’re connected"
+      );
+      if (captureDir) {
+        await page.waitForTimeout(750);
+        await page.screenshot({
+          fullPage: true,
+          path: `${captureDir}/win-almost-ready.png`,
+        });
+      }
+
+      // 3. Click Pair your iPhone -> pairing confirms -> You're connected with honest background web address (expires: null).
+      await page.locator("#go", { hasText: "Pair your iPhone" }).click();
+      await page.locator("h2.q", { hasText: "Now your iPhone" }).waitFor();
+      paired = true;
+      await page.locator("h2.q", { hasText: "You’re connected" }).waitFor({
+        timeout: 6000,
+      });
+      await page.getByText("Connect your sources").waitFor({ timeout: 4000 });
+      const pendingText = await page.locator("body").innerText();
+      expect(pendingText).toContain("✓ Claude");
+      expect(pendingText).toContain("Setting up in the background");
+      expect(pendingText).not.toContain("https://k7p2m9x4qa.hostedbyme.app");
+      expect(pendingText).toContain("Connect your sources");
+      expect(await page.locator("#qr").count()).toBe(0);
+      if (captureDir) {
+        await page.waitForTimeout(750);
+        await page.screenshot({
+          fullPage: true,
+          path: `${captureDir}/win-connected.png`,
+        });
+      }
+
+      // 4. Once certificate lands, live URL appears automatically on poll.
+      certReady = true;
+      await page
+        .getByText("https://k7p2m9x4qa.hostedbyme.app", { exact: true })
+        .waitFor({ timeout: 6000 });
+    } finally {
+      await page.close();
+    }
+  },
+  25_000
 );

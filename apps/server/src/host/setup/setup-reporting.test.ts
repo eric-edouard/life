@@ -388,26 +388,18 @@ test("Mac waits for Start, rejects arbitrary fields and stops even pending work 
   }
 });
 
-test("Mac keeps post-pair AddressStep and web-address failures active until finish, then emits setup_finished and retires", () => {
+test("Mac setup reporting ends at pairing confirmation: finish emits setup_finished and retires, and post-pair address events never send", () => {
   const { reporter, sent, state } = fakeReporter({});
   reporter.mac(["computer"]);
   reporter.mac(["pair"]);
   state.finished = true;
 
-  // Post-pair web-address read failure and AddressStep pick stay active for an in-progress setup session.
-  expect(reporter.mac(["pair", "web-address-read", "failed", "4"])).toBe("on");
-  expect(reporter.mac(["address"])).toBe("on");
-  expect(reporter.mac(["address", "web-address-pick", "failed", "9"])).toBe(
-    "on"
-  );
-  // Non-enum values are still rejected cleanly without retiring active post-pair consent.
-  expect(
-    reporter.mac(["address", "web-address-pick", "https://evil.example", "9"])
-  ).toBe("invalid");
+  // Finish emits setup_finished with elapsed time and retires the switch immediately at pairing confirmation.
   state.stored = [String(sent[0]?.properties.distinct_id), 1_000_000 - 45_000];
   expect(reporter.mac(["finish"])).toBe("finished");
   expect(state.stored).toBe(false);
   expect(reporter.mac(["address"])).toBe("off");
+  expect(reporter.mac(["pair", "web-address-read", "failed", "4"])).toBe("off");
 
   expect(
     sent.map(({ event, properties: p }) => [
@@ -421,9 +413,22 @@ test("Mac keeps post-pair AddressStep and web-address failures active until fini
     ["setup_started", undefined, undefined, undefined, undefined],
     ["setup_step", "computer", undefined, undefined, undefined],
     ["setup_step", "pair", undefined, undefined, undefined],
-    ["setup_command", "pair", "web-address-read", "failed", 4],
-    ["setup_step", "address", undefined, undefined, undefined],
-    ["setup_command", "address", "web-address-pick", "failed", 9],
     ["setup_finished", undefined, undefined, undefined, 45],
+  ]);
+
+  // Even if finish hasn't run yet, post-pair address / web-address-read events never transmit and silently retire.
+  const stray = fakeReporter({});
+  stray.reporter.mac(["computer"]);
+  stray.reporter.mac(["pair"]);
+  stray.state.finished = true;
+  expect(stray.reporter.mac(["pair", "web-address-read", "failed", "4"])).toBe(
+    "paired"
+  );
+  expect(stray.state.stored).toBe(false);
+  expect(stray.reporter.mac(["address"])).toBe("off");
+  expect(stray.sent.map((s) => s.event)).toEqual([
+    "setup_started",
+    "setup_step",
+    "setup_step",
   ]);
 });

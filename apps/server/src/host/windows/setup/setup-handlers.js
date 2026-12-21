@@ -8,6 +8,7 @@ import {
 } from "./setup-agents.js";
 import { readJson, reportStep } from "./setup-run.js";
 import {
+  enterPair,
   hasEnabledSources,
   integrationWithId,
   sources,
@@ -86,7 +87,7 @@ import { elapsedOf, invalidPhone, pageNow, progressOf } from "./setup-steps.js";
  */
 
 const TAP_SELECTOR =
-  "[data-accounts],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-ai-cancel-confirm],[data-ai-confirm],[data-check-agents],[data-pair-later],[data-refresh-folders],[data-resume-ai],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-src],[data-voice-openrouter]";
+  "[data-accounts],[data-close-page],[data-open-step],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-ai-cancel-confirm],[data-ai-confirm],[data-check-agents],[data-pair-later],[data-refresh-folders],[data-resume-ai],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-src],[data-voice-openrouter]";
 
 /** Each plain control's T3 ask, by the data attribute its chip carries. */
 const PLAIN_AGENT_TAPS = [
@@ -568,6 +569,20 @@ export function createSetupHandlers(rawCtx) {
       return;
     }
     const data = el.dataset;
+    if (data.closePage !== undefined) {
+      closePage();
+      return;
+    }
+    if (data.openStep !== undefined && data.openStep !== "") {
+      openExplicitStep(data.openStep);
+      if (data.openStep === "backup") {
+        void actions.readFolders();
+      } else if (data.openStep === "pair") {
+        enterPair(S.app);
+        draw();
+      }
+      return;
+    }
     if (data.web === "open" || data.accounts !== undefined) {
       if (data.accounts !== undefined) {
         S.returnStep = stepNow() === "ai" ? "ai" : "";
@@ -787,7 +802,13 @@ export function createSetupHandlers(rawCtx) {
       return;
     }
     if (S.done) {
-      closePage();
+      if (S.app?.phonePaired === true) {
+        closePage();
+      } else {
+        openExplicitStep("pair");
+        enterPair(S.app);
+        draw();
+      }
       return;
     }
     const rawStep = /** @type {unknown} */ (stepNow());

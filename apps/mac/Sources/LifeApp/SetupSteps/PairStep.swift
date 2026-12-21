@@ -72,17 +72,6 @@ struct PairStep: View {
                 Text("✓ Paired").font(Brand.sans(Brand.TextSize.body)).foregroundStyle(Brand.ok)
                     .frame(maxWidth: .infinity)
                     .padding(.top, Brand.Spacing.pairingTop)
-                if let note = setup.pairCheckNote {
-                    Sentence(note)
-                    HStack(spacing: Brand.Spacing.s) {
-                        Chip(words: setup.checkingPair ? "Checking…" : "Try again") {
-                            Task { await setup.retryAddressAfterPair() }
-                        }
-                        .disabled(setup.checkingPair)
-                        Chip(words: "Continue") { setup.finish() }
-                            .disabled(setup.checkingPair)
-                    }
-                }
             } else {
                 code
                 if mode == .firstPhone, setup.qr != nil {
@@ -92,14 +81,20 @@ struct PairStep: View {
                             Brand.sans(Brand.TextSize.line)
                         ).foregroundStyle(
                             Brand.muted)
+                        Spacer(minLength: Brand.Spacing.s)
                         Chip(words: "Check again") { Task { await setup.checkPhone() } }.disabled(setup.checkingPair)
+                        QuietChip(words: "Pair later") { setup.pairLater() }.disabled(setup.checkingPair)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Sentence(
                         setup.pairCheckNote
-                            ?? (setup.addressFollowsPair
-                                ? "After pairing, you can choose your Life web address."
-                                : "Once paired, setup finishes automatically."))
+                            ?? "Once your phone connects, Life sets up your web address in the background.")
+                } else if mode == .firstPhone {
+                    HStack {
+                        Spacer()
+                        QuietChip(words: "Pair later") { setup.pairLater() }
+                        Spacer()
+                    }
                 }
                 if !setup.pairingCode.isEmpty {
                     (Text("Pairing code: ").font(Brand.sans(Brand.TextSize.line)).foregroundColor(Brand.muted)

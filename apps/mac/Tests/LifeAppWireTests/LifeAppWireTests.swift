@@ -64,7 +64,8 @@ func appAnswerDecodes() throws {
     #expect(info.openAtLogin)
     #expect(info.connectorAddress?.hasSuffix("/mcp") == true)
     // What setup draws before the helper's first answer is the server's catalog, word for word.
-    #expect(info.setup.pages.first == "computer" && info.setup.pages.last == "unlock")
+    #expect(info.setup.firstRunPages.first == "computer" && info.setup.firstRunPages.contains("pair"))
+    #expect(!info.setup.firstRunPages.contains("address") && info.setup.outsidePages.contains("address"))
     #expect(info.aiOverview?.memory.provider == "Claude")
     #expect(info.aiOverview?.askLife.source == .unset)
 }
@@ -199,7 +200,8 @@ func helperReadFailures() throws {
         }
     }
     let info = try HelperRead.decode(Info.self, from: fixture("life_app"))
-    #expect(info.setup.pages.count == 14)
+    #expect(info.setup.firstRunPages.count == 10)
+    #expect(info.setup.outsidePages.count == 10)
     #expect(info.fullDiskAccess == true)
 }
 

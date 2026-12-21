@@ -71,9 +71,14 @@ public enum WebAddressPickLine: Decodable, Sendable, Equatable {
 /// pick, or the random one kept for this Mac).
 public struct WebAddressStatus: Decodable, Sendable {
     public let address: String?
+    /// Whether this random address can still be renamed once (`changeAddress`).
+    public let canChange: Bool?
     /// When its certificate ends; nil while it has none (the address is kept before its certificate comes).
     public let expires: String?
     public let name: String?
+    /// A one-time rename currently finishing on the relay/certificate.
+    public let pendingName: String?
+    public let refused: String?
 
     /// The address once it has its certificate, so it answers from outside; nil before.
     public var readyAddress: String? { expires == nil ? nil : address }
@@ -115,6 +120,17 @@ extension Status {
         var ask = ["op": "pick"]
         ask["name"] = name
         let answered = await askWebAddress(ask, timeout: 180) { data in
+            let parsed: WebAddressPickLine
+            do { parsed = try HelperRead.decode(WebAddressPickLine.self, from: data) } catch { return }
+            await line(parsed)
+        }
+        if !answered { await line(.error("Life’s gateway didn’t answer.")) }
+    }
+
+    /// Renames an already-provisioned random address once (`POST /web-address` `{"op":"change","name":…}`), streaming
+    /// lines until `.done`, `.refused`, or `.error`.
+    public func changeWebAddress(_ name: String, _ line: @escaping @MainActor (WebAddressPickLine) -> Void) async {
+        let answered = await askWebAddress(["op": "change", "name": name], timeout: 180) { data in
             let parsed: WebAddressPickLine
             do { parsed = try HelperRead.decode(WebAddressPickLine.self, from: data) } catch { return }
             await line(parsed)

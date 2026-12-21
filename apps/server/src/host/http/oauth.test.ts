@@ -790,3 +790,74 @@ test("phone-link-oauth-taps: the displayed QR code alone never grants phone auth
   };
   expect(await phoneOf(approved.access_token)).toBe(true);
 });
+
+test("onPhonePaired fires immediately after phone token exchange (with hasPairedPhone true) and never for ordinary or agent clients", async () => {
+  let pairTriggers = 0;
+  let sawPairedPhone = false;
+  const issuerWithHook = createIssuer(ORIGIN, RESOURCE, {
+    onPhonePaired: () => {
+      pairTriggers += 1;
+      sawPairedPhone = hasPairedPhone();
+    },
+  });
+  const callHook = async (path: string, init?: RequestInit) =>
+    await issuerWithHook.app.request(new Request(`${ORIGIN}${path}`, init));
+  const reg = async (name: string) => {
+    const res = await callHook("/auth/oauth2/register", {
+      body: JSON.stringify({ client_name: name, redirect_uris: [CALLBACK] }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
+    return ((await res.json()) as { client_id: string }).client_id;
+  };
+  const exchange = async (
+    client: string,
+    pairing: string,
+    phoneProof?: string
+  ) => {
+    const verifier = randomBytes(32).toString("base64url");
+    const back = await callHook(
+      "/auth/oauth2/authorize",
+      form({
+        ...(phoneProof ? { phoneProof } : {}),
+        client_id: client,
+        code_challenge: createHash("sha256")
+          .update(verifier)
+          .digest("base64url"),
+        code_challenge_method: "S256",
+        pairing,
+        redirect_uri: CALLBACK,
+        resource: RESOURCE,
+        response_type: "code",
+      })
+    );
+    const loc = new URL(back.headers.get("location") ?? "");
+    return await callHook(
+      "/auth/oauth2/token",
+      form({
+        client_id: client,
+        code: loc.searchParams.get("code") ?? "",
+        code_verifier: verifier,
+        grant_type: "authorization_code",
+        redirect_uri: CALLBACK,
+        resource: RESOURCE,
+      })
+    );
+  };
+
+  // Ordinary app and agent app must never fire onPhonePaired.
+  const ordinary = await reg("Ordinary App");
+  expect((await exchange(ordinary, pair())).status).toBe(200);
+  const agentClient = await reg("Agent App");
+  expect((await exchange(agentClient, pair("worker"))).status).toBe(200);
+  expect(pairTriggers).toBe(0);
+
+  // Native phone pairing fires onPhonePaired immediately after persisting the refresh token.
+  const phoneClient = await reg("Life iOS");
+  const phoneCode = pair(undefined, undefined, PHONE_PROOF);
+  expect((await exchange(phoneClient, phoneCode, PHONE_PROOF)).status).toBe(
+    200
+  );
+  expect(pairTriggers).toBe(1);
+  expect(sawPairedPhone).toBe(true);
+});

@@ -22,7 +22,6 @@ import {
   webAddressRoutes,
   webAddressStatus,
 } from "./web-address";
-import { isPickOverdueOf } from "./web-address-rules";
 
 test("the phone's proof route takes his app's token only, never an agent's or none", async () => {
   const verify: Verify = (token) => {
@@ -86,18 +85,33 @@ test("a random name has the relay's shape: 10 of a-z and 2-7", () => {
   expect(randomNameOf()).toHaveLength(10);
 });
 
-// Regression case: web-address-first-proof-time (a phone sending a fresh proof on each open never holds the fallback off).
-test("a second proof keeps the first proof's time, so the fallback still comes an hour after the first", async () => {
+test("a valid phone proof immediately auto-provisions a random address with zero pick wait and stays idempotent", async () => {
   const verify: Verify = () =>
     Promise.resolve({
       clientId: "phone",
       extra: { phone: true },
       scopes: [SCOPE],
     });
+  const mod = await import("./web-address");
+  using relay = spyOn(mod, "askRelay").mockImplementation(async (req) => {
+    if (req.op === "signup" && typeof req.name === "string") {
+      return await Promise.resolve({
+        address: `${req.name}.hostedbyme.app`,
+        name: req.name,
+      });
+    }
+    return await Promise.resolve({ error: "unexpected" });
+  });
+  using origin = spyOn(
+    await import("../../core/settings"),
+    "setSettings"
+  ).mockImplementation(() => undefined);
+  using cert = spyOn(Client.prototype, "auto").mockResolvedValue("test cert");
+  using reachable = spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response()
+  );
   const app = admittedPort(webAddressRoutes(), verify);
-  const at = new Date("2026-12-09T10:00:00Z");
-  const later = (minutes: number) => new Date(at.getTime() + minutes * 60_000);
-  const now = spyOn(clockModule, "clock").mockReturnValue(at);
+  const saved = readWebAddressState();
   const send = () =>
     app.request("/web-address/proof", {
       body: JSON.stringify({ attestation: "a", challenge: "c", keyId: "k" }),
@@ -105,14 +119,42 @@ test("a second proof keeps the first proof's time, so the fallback still comes a
       method: "POST",
     });
   try {
-    const first: unknown = await (await send()).json();
-    expectWire("web_address_proof", first);
-    expect(first).toEqual({ waiting: "setup's pick of a name" });
-    now.mockReturnValue(later(59));
-    await send();
-    expect(isPickOverdueOf(readWebAddressState(), later(60))).toBe(true);
+    writePrivate(
+      statePath,
+      JSON.stringify({ accountUri: "https://example.invalid/account" })
+    );
+    const first = (await (await send()).json()) as { done?: string };
+    expect(first.done).toMatch(/^https:\/\/[a-z2-7]{10}\.hostedbyme\.app$/);
+    expect(readWebAddressState().isRandomPick).toBe(true);
+    expect(readWebAddressState().isPicked).toBe(true);
+    expect([
+      relay.mock.calls.length,
+      origin.mock.calls.length,
+      cert.mock.calls.length,
+      reachable.mock.calls.length,
+    ]).toStrictEqual([1, 1, 1, 1]);
+    // Resending proof once provisioned returns done immediately without calling the relay again.
+    const second = (await (await send()).json()) as { done?: string };
+    expect(second).toStrictEqual(first);
+    expect(relay.mock.calls.length).toBe(1);
+    // Calling pickName on an already-registered Mac is refused; Settings routes renames via `op: "change"`.
+    await expect(
+      answerSetupAsk({ name: "garden", op: "pick" })
+    ).rejects.toThrow("already has");
+    // Deterministic wire fixture for POST /web-address/proof once provisioned.
+    writePrivate(
+      statePath,
+      JSON.stringify({
+        accountUri: "https://example.invalid/account",
+        isRandomPick: true,
+        pick: "k7p2m9x4qa",
+      })
+    );
+    const wireReply: unknown = await (await send()).json();
+    expectWire("web_address_proof", wireReply);
+    expect(wireReply).toEqual({ done: "https://k7p2m9x4qa.hostedbyme.app" });
   } finally {
-    now.mockRestore();
+    await restoreAddress(saved);
   }
 });
 
@@ -224,7 +266,6 @@ const NEWER_PROOF = {
   challenge: "chg-2",
   keyId: "key-2",
 };
-const PROOF_TIME = "2026-12-09T10:00:00Z";
 const ACCOUNT_URI = "https://example.invalid/account";
 const SHA_HEX_LEN = 64;
 const EXPECTED_REFUSAL_CALLS = 3;
@@ -242,7 +283,6 @@ const seedRefusalState = (
       isRandomPick: true,
       pick: "k7p2m9x4qa",
       proof: SAMPLE_PROOF,
-      proofAt: PROOF_TIME,
       ...extra,
     })
   );
@@ -255,7 +295,6 @@ const writeNewerProofDuringSignup = (): void => {
     JSON.stringify({
       ...readWebAddressState(),
       proof: NEWER_PROOF,
-      proofAt: PROOF_TIME,
     })
   );
 };

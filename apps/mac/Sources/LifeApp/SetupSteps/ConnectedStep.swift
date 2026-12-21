@@ -1,0 +1,169 @@
+import AppKit
+import LifeAppCore
+import LifeAppWire
+import LifeWire
+import SwiftUI
+
+/// Calm closing screen shown once phone pairing is confirmed (`"You're connected"`) or explicitly deferred
+/// (`"Almost ready"`). Displays verified capabilities, honest background web-address status, menu bar location,
+/// and one deterministic next useful action without ever silently auto-closing.
+struct ConnectedStep: View {
+    let setup: Setup
+    let state: Setup.ClosingState
+
+    private var isConnected: Bool { state == .connected }
+
+    var body: some View {
+        VStack(spacing: Brand.Spacing.none) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Brand.Spacing.content) {
+                    Part(at: 0) { Mark() }
+                    Part(at: 1) { Question(isConnected ? "You’re connected" : "Almost ready") }
+                    Part(at: 2) {
+                        Lead(
+                            isConnected
+                                ? "Life is running on this Mac and connected to your iPhone."
+                                : "Life is running on this Mac, and your iPhone isn’t paired yet."
+                        )
+                    }
+                    Part(at: 3) { capabilitiesTile }
+                    if isConnected, let next = setup.nextUsefulAction {
+                        Part(at: 4) { nextActionTile(next) }
+                    }
+                    Part(at: 5) {
+                        Sentence(
+                            "Life stays in your menu bar. Click the L icon any time for status, sources or settings."
+                        )
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, Brand.Spacing.m)
+            }
+            .scrollIndicators(.hidden)
+            footer
+        }
+        .padding(.top, Brand.Spacing.s)
+        .padding(.horizontal, Brand.Spacing.pageGutter)
+        .padding(.bottom, Brand.Spacing.pageBottom)
+    }
+
+    private var capabilitiesTile: some View {
+        Tile {
+            GroupHeading(words: "What’s ready")
+            capabilityRow(label: "Memory", status: memorySummary)
+            capabilityRow(label: "Ask Life & agents", status: agentSummary)
+            if isConnected {
+                webAddressRow
+            } else {
+                HStack(spacing: Brand.Spacing.row) {
+                    Text("iPhone")
+                        .font(Brand.sans(Brand.TextSize.line))
+                        .foregroundStyle(Brand.muted)
+                    Spacer()
+                    Text("Not paired yet")
+                        .font(Brand.sans(Brand.TextSize.line))
+                        .foregroundStyle(Brand.flag)
+                }
+            }
+        }
+    }
+
+    private var memorySummary: (text: String, ok: Bool) {
+        if let readiness = setup.aiReadiness {
+            switch readiness.memory {
+            case .ready(let provider): return ("Ready with \(provider)", true)
+            case .checking(let line): return (line, false)
+            case .memoryOnly(let line), .notReady(let line): return (line, false)
+            }
+        }
+        if setup.aiIntegration?.state == .working {
+            return ("Ready", true)
+        }
+        return ("Setting up", false)
+    }
+
+    private var agentSummary: (text: String, ok: Bool) {
+        if let readiness = setup.aiReadiness {
+            switch readiness.agents {
+            case .ready(let provider): return ("Ready with \(provider)", true)
+            case .checking(let line): return (line, false)
+            case .memoryOnly: return ("Memory only. Add an agent account any time.", false)
+            case .notReady(let line): return (line, false)
+            }
+        }
+        return ("Checking…", false)
+    }
+
+    private func capabilityRow(label: String, status: (text: String, ok: Bool)) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Brand.Spacing.row) {
+            Text(label)
+                .font(Brand.sans(Brand.TextSize.line))
+                .foregroundStyle(Brand.muted)
+            Spacer(minLength: Brand.Spacing.row)
+            Text(status.ok ? "✓ \(status.text)" : status.text)
+                .font(Brand.sans(Brand.TextSize.line))
+                .foregroundStyle(status.ok ? Brand.ok : Brand.fg)
+                .multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder private var webAddressRow: some View {
+        if let ready = setup.address.readyAddress {
+            HStack(spacing: Brand.Spacing.row) {
+                Text("Web address")
+                    .font(Brand.sans(Brand.TextSize.line))
+                    .foregroundStyle(Brand.muted)
+                Spacer(minLength: Brand.Spacing.row)
+                Text(ready)
+                    .font(Brand.mono(Brand.TextSize.line))
+                    .foregroundStyle(Brand.ok)
+                    .textSelection(.enabled)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                CopyChip(text: ready)
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: Brand.Spacing.row) {
+                Text("Web address")
+                    .font(Brand.sans(Brand.TextSize.line))
+                    .foregroundStyle(Brand.muted)
+                Spacer(minLength: Brand.Spacing.row)
+                Text("Setting up in the background")
+                    .font(Brand.sans(Brand.TextSize.line))
+                    .foregroundStyle(Brand.muted)
+            }
+        }
+    }
+
+    private func nextActionTile(_ next: Setup.NextUsefulAction) -> some View {
+        Tile {
+            HStack(alignment: .center, spacing: Brand.Spacing.row) {
+                VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
+                    Text(next.title)
+                        .font(Brand.sans(Brand.TextSize.body, Brand.Weight.bold))
+                        .foregroundStyle(Brand.fg)
+                    Sentence(next.detail)
+                }
+                Spacer(minLength: Brand.Spacing.row)
+                Chip(words: next.button) { setup.openFromClosing(next.step) }
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: Brand.Spacing.m) {
+            if isConnected {
+                Spacer()
+                Button("Done") { setup.finish() }
+                    .buttonStyle(CreamButton())
+            } else {
+                QuietChip(words: "Close for now") { setup.closeForNow() }
+                Spacer()
+                Button("Pair your iPhone") { setup.openFromClosing(.pair) }
+                    .buttonStyle(CreamButton())
+            }
+        }
+        .padding(.top, Brand.Spacing.m)
+    }
+}

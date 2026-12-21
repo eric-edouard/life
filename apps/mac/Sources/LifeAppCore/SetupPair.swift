@@ -59,16 +59,9 @@ extension Setup {
         codeExpired = expired
     }
 
-    /// True only when `.address` appears after `.pair` in the active catalog order (never when `address` already preceded `pair`).
-    public var addressFollowsPair: Bool {
-        guard let pairIndex = live.firstIndex(of: .pair), let addressIndex = live.firstIndex(of: .address) else {
-            return false
-        }
-        return addressIndex > pairIndex
-    }
-
-    /// The phone paired while this step shows (never when he opened it with a phone already paired): three seconds after,
-    /// so he reads that it happened, the web address step (when it follows pairing), or the end.
+    /// The phone paired while this step shows (never when he opened it with a phone already paired): confirms pairing
+    /// immediately without waiting on web-address reads, ends setup reporting, and shows the calm `"You're connected"`
+    /// closing screen. Web-address and agent readiness load quietly in the background without blocking or closing.
     public func watchPhone() {
         guard pairEntered, step == .pair, !pairedAtEntry, !paired, supervisor.info?.phonePaired == true else {
             return
@@ -76,47 +69,13 @@ extension Setup {
         paired = true
         pairCheckNote = nil
         hideCode()
-        Task {
-            do { try await host.sleep(.seconds(3)) } catch { return }
-            guard step == .pair, paired else { return }
-            let order = catalog.map(SetupStep.ordered) ?? []
-            let addressAfterPairInOrder: Bool = {
-                guard let pairIdx = order.firstIndex(of: .pair), let addrIdx = order.firstIndex(of: .address) else {
-                    return false
-                }
-                return addrIdx > pairIdx
-            }()
-            guard addressAfterPairInOrder else {
-                finish()
-                return
-            }
-            let endRead = host.progress.start(.webAddressRead, at: .pair)
-            var loaded = await address.read()
-            if !loaded {
-                for _ in 0..<2 {
-                    do { try await host.sleep(.seconds(1)) } catch {
-                        endRead(.cancelled)
-                        return
-                    }
-                    guard step == .pair, paired else {
-                        endRead(.cancelled)
-                        return
-                    }
-                    loaded = await address.read()
-                    if loaded { break }
-                }
-            }
-            guard step == .pair, paired else {
-                endRead(.cancelled)
-                return
-            }
-            endRead(loaded ? .ok : .failed)
-            if !loaded {
-                pairCheckNote = "Your phone is paired, but this Mac couldn’t load your web address yet."
-                return
-            }
-            if addressFollowsPair { keep(.address) } else { finish() }
-        }
+        explicit = nil
+        host.defaults.removeObject(forKey: Self.keptStep)
+        host.defaults.removeObject(forKey: Self.keptTicked)
+        closingState = .connected
+        Task { await host.progress.finish() }
+        Task { await address.read() }
+        Task { await readAgents() }
     }
 
     /// Re-read the host without creating a new pairing code or trusting a tap as evidence.
@@ -131,29 +90,24 @@ extension Setup {
         }
     }
 
-    /// Retries loading the web address after pairing succeeded but the gateway was transiently unreachable.
-    public func retryAddressAfterPair() async {
-        guard step == .pair, paired, !checkingPair else { return }
-        checkingPair = true
-        defer { checkingPair = false }
-        let endRead = host.progress.start(.webAddressRead, at: .pair)
-        let loaded = await address.read()
-        guard step == .pair, paired else {
-            endRead(.cancelled)
-            return
-        }
-        endRead(loaded ? .ok : .failed)
-        if !loaded {
-            pairCheckNote = "Your phone is paired, but this Mac couldn’t load your web address yet."
-            return
-        }
+    /// Defers phone pairing explicitly, keeping setup incomplete and resumable instead of claiming `"You're connected"`.
+    public func pairLater() {
+        guard step == .pair, !paired, !pairedAtEntry else { return }
+        hideCode()
         pairCheckNote = nil
-        if addressFollowsPair { keep(.address) } else { finish() }
+        keep(.pair)
+        closingState = .pairLater
+    }
+
+    /// Closes the window while keeping the saved onboarding step so reopening resumes pairing.
+    public func closeForNow() {
+        host.closeWindow()
     }
 
     /// Setup's end: its kept place and unsaved ticks cleared, setup reporting closed, and the window closed.
     public func finish() {
         explicit = nil
+        closingState = nil
         host.defaults.removeObject(forKey: Self.keptStep)
         host.defaults.removeObject(forKey: Self.keptTicked)
         Task { await host.progress.finish() }

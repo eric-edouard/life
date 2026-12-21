@@ -38,6 +38,8 @@ struct SetupView: View {
                     Text("Starting Life…").font(Brand.sans(Brand.TextSize.line))
                 }
             }
+        } else if let closing = setup.closingState {
+            ConnectedStep(setup: setup, state: closing)
         } else {
             switch setup.step {
             case .computer: ComputerStep(setup: setup)

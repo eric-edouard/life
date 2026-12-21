@@ -687,4 +687,59 @@ describe("on-demand embedder download lifecycle (M7)", () => {
       totalBytes: payload.length,
     });
   });
+
+  test("concurrent pair trigger and watcher tick execute a single download and skip redundant reconcile while another process downloads", async () => {
+    const dir = scratch();
+    const payload = new Uint8Array(32 * 1024).fill(9);
+    const sha256 = sha256Hex(payload);
+    let ensureCalls = 0;
+    let reconcileCalls = 0;
+    const gate = Promise.withResolvers<void>();
+    const sharedDeps = {
+      ensure: async (opts?: { onReady?: () => Promise<void> | void }) => {
+        ensureCalls += 1;
+        await gate.promise;
+        await opts?.onReady?.();
+        return { path: join(dir, `${sha256}.gguf`), state: "ready" as const };
+      },
+      hasJobs: () => false,
+      isDisabled: () => false,
+      isDownloading: () => false,
+      isEligible: () => true,
+      isEmbedderLoaded: () => Promise.resolve(false),
+      onReady: () => undefined,
+      reconcile: () => {
+        reconcileCalls += 1;
+        return Promise.resolve();
+      },
+      verify: () => Promise.resolve(undefined),
+    };
+
+    // Two concurrent triggers (immediate phone pairing + watcher tick) deduplicate to one execution.
+    const first = syncEmbedderModel(sharedDeps);
+    const second = syncEmbedderModel(sharedDeps);
+    gate.resolve();
+    await Promise.all([first, second]);
+    expect([ensureCalls, reconcileCalls]).toEqual([1, 1]);
+
+    // When another process already holds the download lock (`isDownloading() === true`), skip redundant reconcile and download.
+    let crossProcessReconcile = 0;
+    let crossProcessEnsure = 0;
+    await syncEmbedderModel({
+      ensure: () => {
+        crossProcessEnsure += 1;
+        return Promise.resolve({ state: "busy" as const });
+      },
+      hasJobs: () => true,
+      isDisabled: () => false,
+      isDownloading: () => true,
+      isEligible: () => true,
+      reconcile: () => {
+        crossProcessReconcile += 1;
+        return Promise.resolve();
+      },
+      verify: () => Promise.resolve(undefined),
+    });
+    expect([crossProcessEnsure, crossProcessReconcile]).toEqual([0, 0]);
+  });
 });

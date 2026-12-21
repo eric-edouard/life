@@ -30,7 +30,6 @@ import {
   certificateCoversNames,
   certificateRetryMsOf,
   certificateStateOf,
-  isPickOverdueOf,
   isSignUpDueOf,
   originalRandomLabelOf,
   originToWriteOf,
@@ -155,23 +154,23 @@ const isSameProof = (a: Proof | undefined, b: Proof | undefined): boolean =>
   a.challenge === b.challenge &&
   a.keyId === b.keyId;
 
-/** The phone's proof, kept, then the sign-up tried. */
+/** The phone's proof, kept, then the sign-up tried immediately with the existing pick or a fresh random name. */
 async function receiveProof(proof: Proof) {
   const current = readWebAddressState();
+  if (current.address !== undefined) {
+    return { done: `https://${current.address}` };
+  }
   const randomPick =
     current.pick !== undefined
       ? {}
       : { isRandomPick: true, pick: randomNameOf() };
-  // The first proof's time: a phone sending a fresh one on each open never holds the fallback off.
   writeState({
     ...current,
     ...randomPick,
+    isPicked: true,
     proof,
-    proofAt: current.proofAt ?? clock().toISOString(),
   });
-  return readWebAddressState().isPicked === true
-    ? await signUp()
-    : { waiting: "setup's pick of a name" };
+  return await signUp();
 }
 
 const BASE32 = "abcdefghijklmnopqrstuvwxyz234567";
@@ -276,7 +275,7 @@ const applySignupRefusal = (
     ...(shouldReplaceRandom
       ? { isRandomPick: true, pick: randomNameOf() }
       : {}),
-    ...(shouldDropProof ? { proof: undefined, proofAt: undefined } : {}),
+    ...(shouldDropProof ? { proof: undefined } : {}),
     refused: error,
   });
   return { refused: error };
@@ -309,7 +308,7 @@ async function signUpOnce(onStage: OnStage): Promise<Record<string, string>> {
     isRandomPick:
       current.isRandomPick === true &&
       address === `${current.pick}.hostedbyme.app`,
-    ...(shouldDropProof ? { proof: undefined, proofAt: undefined } : {}),
+    ...(shouldDropProof ? { proof: undefined } : {}),
     refused: undefined,
   });
   onStage("name");
@@ -626,10 +625,6 @@ export async function hourly() {
   const initial = readWebAddressState();
   if (initial.address === undefined && initial.pick === undefined) {
     nameToAsk();
-  }
-  if (isPickOverdueOf(readWebAddressState())) {
-    nameToAsk();
-    writeState({ ...readWebAddressState(), isPicked: true });
   }
   let failure = await signUpIfDue();
   const { address } = readWebAddressState();

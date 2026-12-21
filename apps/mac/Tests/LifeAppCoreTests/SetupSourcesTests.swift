@@ -201,8 +201,10 @@ import Testing
         #expect(!setup.paired && setup.pairCheckNote != nil)
         r.info = try answer(paired: true, wanted: [])
         await setup.checkPhone()
-        #expect(setup.paired && setup.qr == nil && setup.pairingCode.isEmpty)
-        try await eventually { r.closed == 1 }
+        #expect(setup.paired && setup.closingState == .connected && setup.qr == nil && setup.pairingCode.isEmpty)
+        #expect(r.closed == 0)
+        setup.finish()
+        #expect(r.closed == 1)
         #expect(r.ran.filter { $0.first == "pair" }.count == 1)
     }
 
@@ -252,8 +254,8 @@ import Testing
         #expect(supervisor.integrations.first?.state == .working)
     }
 
-    @Test("Fresh install reads web address once when started flips mid-window so Address precedes Pair")
-    func freshInstallReadsAddressOnceBeforePair() async throws {
+    @Test("D5: pre-pair setup does not couple to web-address reads; post-pair closing state refreshes address quietly")
+    func prePairDecoupledFromAddressReadsAndClosingRefreshesQuietly() async throws {
         let r = try Replay(started: false, paired: false)
         let reads = OSAllocatedUnfairLock(initialState: 0)
         let isReachable = OSAllocatedUnfairLock(initialState: true)
@@ -261,31 +263,29 @@ import Testing
             isReachable: { isReachable.withLock { $0 } },
             onRead: { reads.withLock { $0 += 1 } }
         )
-        let setup = r.setup(step: .backup, gateway: gateway)
+        let setup = r.setup(step: .pair, gateway: gateway)
         defer { r.supervisor.stop(); setup.pause() }
         await setup.refresh()
-        // Before init (`started == false`), no gateway read occurred and address isn't live yet.
         #expect(reads.withLock { $0 } == 0)
-        #expect(setup.address.shown == nil)
 
-        // Host starts mid-window: refresh latches one address read and does not spam on subsequent polls.
+        // Even after host starts, pre-pair refresh does not block on or spam web-address reads.
         r.info = try answer(started: true, paired: false, wanted: [])
         await setup.refresh()
-        #expect(reads.withLock { $0 } == 1)
+        #expect(reads.withLock { $0 } == 0)
+        #expect(!setup.live.contains(.address))
+
+        // Confirming pairing enters `.connected` immediately and reads address quietly in background.
+        setup.enterPair()
+        r.info = try answer(started: true, paired: true, wanted: [])
+        await setup.refresh()
+        #expect(setup.closingState == .connected)
+        #expect(reads.withLock { $0 } >= 1)
+
+        // Settings-only AddressStep remains explicitly openable and reads on demand.
+        setup.jump(to: .address)
+        #expect(setup.step == .address && setup.closingState == nil)
+        await setup.address.read()
         #expect(setup.address.shown == "k3f9q2m7xa")
-        await setup.refresh()
-        #expect(reads.withLock { $0 } == 1)
-
-        // Reopening after pause re-reads web address cleanly.
-        setup.pause()
-        await setup.refresh()
-        #expect(reads.withLock { $0 } == 2)
-
-        // Leaving Backup lands on Address before Pair, and Back works from Address.
-        await setup.advanceFromBackup()
-        #expect(setup.step == .address && setup.canGoBack)
-        setup.advance()
-        #expect(setup.step == .pair)
     }
 
     @Test("Post-setup voice ChatGPT sign-in and agent OAuth return focus to Life")

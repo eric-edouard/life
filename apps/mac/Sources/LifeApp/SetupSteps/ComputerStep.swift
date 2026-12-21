@@ -27,7 +27,7 @@ struct ComputerStep: View {
                         .toggleStyle(.switch)
                         .disabled(!progress.isReady || progress.isSaving)
                     PrivacyLine(
-                        "Until setup finishes (including pairing your phone and choosing your web address), Life sends steps, outcomes and wait times to its developer via PostHog EU. Your answers and accounts stay private."
+                        "Until your phone is paired, Life sends steps, outcomes and wait times to its developer via PostHog EU. Your answers and accounts stay private."
                     )
                     if progress.failed {
                         Text("Life couldn’t save this choice. Sharing is paused.")

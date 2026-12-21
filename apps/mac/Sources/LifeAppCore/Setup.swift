@@ -14,6 +14,27 @@ public final class Setup {
     public static let keptTicked = "setupTickedSources"
     public static let returningFromSettings = "setupReturningFromSettings"
 
+    /// Closing screen state shown after pairing confirmation (`.connected`) or explicit deferral (`.pairLater`).
+    public enum ClosingState: Equatable, Sendable {
+        case connected
+        case pairLater
+    }
+
+    /// One deterministic next useful action surfaced on `"You're connected"` over verified host state.
+    public struct NextUsefulAction: Equatable, Sendable {
+        public let step: SetupStep
+        public let title: String
+        public let detail: String
+        public let button: String
+
+        public init(step: SetupStep, title: String, detail: String, button: String) {
+            self.step = step
+            self.title = title
+            self.detail = detail
+            self.button = button
+        }
+    }
+
     /// An ordinary reopen only resumes unfinished onboarding. Explicit setup links remain available afterward.
     public static func needsSetup(_ info: Info) -> Bool { !info.started || !info.phonePaired }
 
@@ -116,6 +137,8 @@ public final class Setup {
     var codeShown: Task<Void, Never>?
     public internal(set) var paired = false
     public internal(set) var pairedAtEntry = false
+    /// Non-nil while showing the calm closing screen (`"You're connected"` or `"Almost ready"`).
+    public internal(set) var closingState: ClosingState?
     var pairEntered = false
     // His agent accounts on the embedded T3: as T3 lists them, a sign-in he started, and why an ask failed.
     public internal(set) var agents: [AgentAccount]?
@@ -159,8 +182,6 @@ public final class Setup {
     public var catalog: SetupCatalog? { supervisor.info?.setup }
     private var pendingPageID: String?
     private var hasSeededLanguages = false
-    /// Latched to one successful `address.read()` per `started` flip (retrying only while `address.lastReadFailed`).
-    private var addressLoadedForStarted = false
 
     func persistTicked() {
         if ticked.isEmpty {
@@ -170,16 +191,52 @@ public final class Setup {
         }
     }
 
-    /// Reads the Mac's web address once after `started` becomes true (or retries after a failed read).
-    public func ensureAddressLoaded() async {
-        guard supervisor.info?.started == true else {
-            addressLoadedForStarted = false
-            return
+    /// Whether any non-voice data source is already enabled or working on this Mac.
+    public var hasConnectedNonVoiceSources: Bool {
+        sources.contains { $0 != "voice" }
+            || supervisor.integrations.contains { $0.group == .sources && $0.isSwitchedOn }
+    }
+
+    /// Deterministic next useful action over verified host state for the `"You're connected"` closing screen.
+    public var nextUsefulAction: NextUsefulAction? {
+        if let readiness = aiReadiness {
+            switch readiness.agents {
+            case .memoryOnly, .notReady:
+                return NextUsefulAction(
+                    step: .agents,
+                    title: "Set up Ask Life",
+                    detail: "Connect an agent account so Ask Life can answer from your phone.",
+                    button: "Open AI accounts"
+                )
+            case .ready, .checking:
+                break
+            }
         }
-        guard !addressLoadedForStarted || address.lastReadFailed else { return }
-        if await address.read() {
-            addressLoadedForStarted = true
+        if !hasConnectedNonVoiceSources {
+            return NextUsefulAction(
+                step: .sources,
+                title: "Connect your sources",
+                detail: "Pick which notes, mail and chats Life should read on this Mac.",
+                button: "Connect sources"
+            )
         }
+        if !hasBackup {
+            return NextUsefulAction(
+                step: .backup,
+                title: "Turn on encrypted backup",
+                detail: "Keep an encrypted nightly copy in iCloud, Google Drive or OneDrive.",
+                button: "Set up backup"
+            )
+        }
+        if address.canChange && address.pendingName == nil {
+            return NextUsefulAction(
+                step: .address,
+                title: "Choose a custom web address",
+                detail: "Keep your random address, or rename it once.",
+                button: "Web address"
+            )
+        }
+        return nil
     }
 
     private func seedLanguages() {
@@ -231,7 +288,6 @@ public final class Setup {
         await readSettings()
         if supervisor.info?.started == true { await readCodexScope() }
         await readVoiceKey()
-        await ensureAddressLoaded()
     }
 
     /// The window closed: nothing is read for it any more.
@@ -245,7 +301,6 @@ public final class Setup {
         codexTask?.cancel()
         codexTask = nil
         codexUsesInitialSetup = false
-        addressLoadedForStarted = false
         address.stop()
         supervisor.clearSetupFailures()
     }
@@ -258,7 +313,6 @@ public final class Setup {
         let hadTicked = ticked
         ticked.subtract(enabled)
         if ticked != hadTicked { persistTicked() }
-        await ensureAddressLoaded()
         seedLanguages()
         resolvePage()
         if let owner = supervisor.info?.owner {
@@ -275,6 +329,9 @@ public final class Setup {
         }
         if (step == .sources || step == .messaging), sourceProgress == nil { askForFullDiskAccess() }
         watchPhone()
+        if closingState == .connected && address.readyAddress == nil {
+            await address.read()
+        }
     }
 
     private func poll() {
@@ -381,30 +438,46 @@ public final class Setup {
 
     /// The steps whose answer he still has to give, in order: one whose answer is known is skipped.
     public var live: [SetupStep] {
-        SetupStep.live(order: catalog.map(SetupStep.ordered) ?? [], explicit: explicit, isKnown: isKnown)
+        SetupStep.live(firstRun: catalog.map(SetupStep.firstRun) ?? [], explicit: explicit, isKnown: isKnown)
     }
 
-    /// The step shown: the one he reached, or, once its answer is known, the next one still unanswered.
+    /// The step shown: an explicitly opened outside page stays active; otherwise the reached first-run step, or once
+    /// its answer is known, the next first-run step still unanswered.
     public var step: SetupStep {
-        SetupStep.shown(reached: current, order: catalog.map(SetupStep.ordered) ?? [], live: live)
+        SetupStep.shown(
+            reached: current, firstRun: catalog.map(SetupStep.firstRun) ?? [], explicit: explicit, live: live)
     }
 
     /// Whether he has a step to go back to.
     public var canGoBack: Bool {
-        guard !(step == .pair && paired), let at = live.firstIndex(of: step) else { return false }
+        guard closingState == nil, !(step == .pair && paired), let at = live.firstIndex(of: step) else { return false }
         return at > 0
     }
 
     /// The window opened at a step by id (the menu's pairing step): Back and the dots follow from there.
     public func jump(to step: SetupStep?) {
+        closingState = nil
         explicit = step
         if let step { keep(step) }
     }
 
+    /// Opens a deferred or recovery step directly from the closing screen.
+    public func openFromClosing(_ step: SetupStep) {
+        jump(to: step)
+    }
+
     /// The answer's tap: the next step, kept, so a Quit & Reopen comes back to it.
-    /// Required Full Disk Access blocks advancing until granted.
+    /// Required Full Disk Access blocks advancing until granted. Advancing past the last live step shows the closing screen.
     public func advance() {
         guard step != .fullDiskAccess || fullDiskAccess else { return }
+        if step == live.last {
+            if paired || supervisor.info?.phonePaired == true {
+                closingState = .connected
+            } else {
+                closingState = .pairLater
+            }
+            return
+        }
         move(1)
     }
 
@@ -424,7 +497,7 @@ public final class Setup {
         host.defaults.set(step.rawValue, forKey: Self.keptStep)
     }
 
-    /// Which answers make a step unnecessary: the AI's only once it works, so a broken one keeps its step.
+    /// Which answers make a first-run step unnecessary: the AI's only once it works, so a broken one keeps its step.
     private func isKnown(_ step: SetupStep) -> Bool {
         switch step {
         case .fullDiskAccess: return fullDiskAccess || supervisor.info?.started == true
@@ -432,9 +505,7 @@ public final class Setup {
         case .ai: return supervisor.info?.started == true && ai == nil && aiIntegration?.state == .working
         case .far: return aiIntegration?.howFarBack?.picked != nil
         case .backup: return hasBackup && backupKey == nil
-        case .address: return address.shown == nil
-        // Only ever opened from outside (a Mac step, the menu): never a step of the first setup.
-        case .power, .agents, .unlock: return true
+        case .address, .power, .agents, .unlock: return true
         case .computer, .langs, .sources, .messaging, .pair: return false
         }
     }

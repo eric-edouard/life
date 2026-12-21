@@ -10,7 +10,7 @@ import { SyncLockTimeout } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isObject, setSettings, settings } from "../../core/settings";
-import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
+import { ALL_SETUP_PAGES } from "../../wire/settings/mac-step-catalog";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { hostPlatform } from "../platform/host-platform";
 import { isSetUp } from "./init";
@@ -49,7 +49,7 @@ type SetupCommand = z.infer<typeof SetupCommand>;
 /** Setup's pages, by id (the setup catalog's), and Windows' closing screen (`done`): the only step a report names. A
  * paired phone finishes setup first (`setup_finished`, then silence), so `done` reaches the report only when he chose
  * to pair later. */
-const SetupStep = z.enum([...SETUP_CATALOG.pages, "done"]);
+const SetupStep = z.enum([...ALL_SETUP_PAGES, "done"]);
 type SetupStep = z.infer<typeof SetupStep>;
 
 /** The supervisor's stages (`supervisor_stage`, each reached once per start) and the steps whose failure it reports
@@ -86,7 +86,7 @@ const MacOperation = z.enum([
   "web-address-read",
   "whatsapp-qr",
 ]);
-const MacStep = z.enum(SETUP_CATALOG.pages);
+const MacStep = z.enum(ALL_SETUP_PAGES);
 const MacReport = z.union([
   z.tuple([MacStep]),
   z.tuple([
@@ -241,17 +241,7 @@ const reportMacEvent = (
   data: MacReportData
 ): string => {
   const [step, command] = data;
-  const isPostPairAddress =
-    step === "address" || (step === "pair" && command === "web-address-read");
   if (d.isFinished()) {
-    if (consent && isPostPairAddress) {
-      const [event, props] = macReportEventOf(data);
-      const payload = setupCaptureOf(consent[0], event, props);
-      if (payload) {
-        d.send(payload);
-      }
-      return "on";
-    }
     d.write(false);
     return "paired";
   }
@@ -360,8 +350,8 @@ export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
       };
     },
     /** A fresh helper per event. Only Start on the welcome screen may mint the first ID.
-     * Post-pair `address` / `web-address-read` events stay active until `finish` closes setup (or opt-out); any other
-     * event after pairing retires the switch silently. */
+     * Reporting ends once a phone is paired (`finish` emits `setup_finished` and retires the switch; any other event
+     * after pairing retires the switch silently). */
     mac(args: readonly string[]): string {
       const stored = d.read();
       if (stored === false) {

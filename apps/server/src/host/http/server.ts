@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { isOn, off } from "../../core/outputs";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { isOwnLife } from "../../core/platform";
@@ -18,6 +20,8 @@ import {
 } from "../connector/connector-http";
 import { keyRefusal } from "../connector/local-key";
 import { isPairedClient } from "../connector/oauth-store";
+import { hostPlatform } from "../platform/host-platform";
+import { syncEmbedderModel } from "../watcher/watch-jobs";
 import { artifactRoutes } from "./artifact-routes";
 import { askFileRoutes } from "./ask-files-routes";
 import type { Admitted } from "./auth";
@@ -210,10 +214,17 @@ export const voiceAddressOf = ({
  * files (`/files`, his token, up to 25 MiB); a chat message's files (`/chat-files`, his token); the phone's web address proof (`/web-address/proof`, his token); his card's sign-in form (`/sign-in`, `/sign-in/code`, his phone's app only); his phone's onboarding steps (`/reporting/phone`, his phone's app only); and the voice server's routes under `/voice` (`voiceAddressOf`).
  */
 export function publicPortRoutes(
-  voice = voiceAddressOf({ own: isOwnLife(), set: settings().voice?.url })
+  voice = voiceAddressOf({ own: isOwnLife(), set: settings().voice?.url }),
+  onPhonePaired: () => void = () => {
+    if (!hostPlatform.windows) {
+      syncEmbedderModel().catch((error: unknown) =>
+        log("run.error", { ...errorOf(error), step: "http.embedder-on-pair" })
+      );
+    }
+  }
 ) {
   const { origin, resource } = connector();
-  const life = createIssuer(origin, resource);
+  const life = createIssuer(origin, resource, { onPhonePaired });
   const verify = ownerTokens({
     isPaired: isPairedClient,
     issuer: life.issuer,

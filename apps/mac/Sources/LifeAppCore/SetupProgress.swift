@@ -107,7 +107,7 @@ public final class SetupProgress {
         enqueue([step.rawValue])
     }
 
-    /// Marks setup truly finished (past pairing and any post-pair Address step), drains accepted queued events,
+    /// Marks setup finished at phone pairing confirmation, drains accepted queued events,
     /// emits `setup_finished`, and turns off reporting. Immediate opt-out (`set(false)`) still cancels draining.
     public func finish() async {
         recordLocal(step: "finish", outcome: "ok")

@@ -3,6 +3,7 @@
 import {
   AGENTS,
   agentsPage,
+  aiReadinessOf,
   aiReadinessTileOf,
   codexControls,
   esc,
@@ -235,7 +236,7 @@ const STEP_ANSWERS = {
   ai: (ctx) => aiStepAnswerOf(ctx),
   backup: ({ S }) => backupAnswerOf(S),
   computer: () => "Start",
-  done: () => "Done",
+  done: ({ S }) => (S.app?.phonePaired === true ? "Done" : "Pair your iPhone"),
   far: (ctx) => farAnswerOf(ctx),
   langs: ({ S }) => langsAnswerOf(S),
   sources: ({ S, sources }) => sourcesStepAnswerOf(S, sources),
@@ -635,11 +636,11 @@ export function createStepsUI(ctx) {
       const heading = pairedAtEntry
         ? ""
         : `<div class="num">${badge}Then open Life and scan this</div>`;
-      // Waiting has a clock, and after 3 minutes says what to check, with a new code and a way to finish without it.
+      // Waiting has a clock, an immediate Pair later option, and after 3 minutes troubleshooting steps.
       const late = `<div class="tile late" hidden data-show-after="${S.pairSince + PAIR_LATE_MS}"><div class="say"><b>Not paired yet.</b> Check that:</div><ul class="checks"><li>Life is open on your iPhone and you scanned this code from it</li><li>The app says it’s connected to this PC</li><li>The code is less than 5 minutes old</li></ul><div class="chips"><button type="button" class="chip" data-code>New code</button><button type="button" class="chip" data-pair-later>Skip, pair later from the tray</button></div></div>`;
       const waiting = pairedAtEntry
         ? ""
-        : `<div class="num"><span class="spin"></span>Waiting for your phone…${clock(S.pairSince)}</div>${late}`;
+        : `<div class="kv"><div class="num"><span class="spin"></span>Waiting for your phone…${clock(S.pairSince)}</div><button type="button" class="chip sm quiet" data-pair-later>Pair later</button></div><div class="say">Once your phone connects, Life sets up your web address in the background.</div>${late}`;
       const codeLine = S.code
         ? `<div class="code">Pairing code: <b>${esc(S.code)}</b></div>`
         : "";
@@ -655,24 +656,96 @@ export function createStepsUI(ctx) {
       return `${mark()}<h2 class="q">Now your iPhone</h2><p class="lead">Everything else happens on your phone, with Life.</p><div class="two-up"><div class="num"><i>1</i>Install Life from TestFlight on your iPhone.</div><div><div class="qrw">${scan}</div></div></div>${originWhy ? "" : waiting}`;
     },
     done() {
+      const isPaired = S.app?.phonePaired === true;
+      const aiInt = aiIntegration?.();
+      const readiness = aiReadinessOf(S, aiInt);
       const voice = (S.settings?.sources ?? []).includes("voice");
       const transcriber = S.settings?.voice?.transcriber;
-      const reading = hasEnabledSources()
-        ? "Life is reading your chats and mail, newest first, and building your memory from them."
-        : "Life starts from today. Add chats and mail any time from Set up Life… in the tray.";
       const voiceWhere =
         transcriber === "local"
-          ? "Your voice notes are transcribed here on this PC."
+          ? "Voice notes are transcribed here on this PC."
           : transcriber === "mai"
-            ? "Your voice notes are transcribed in the cloud, as you chose."
-            : "Your voice notes are transcribed as you chose in setup.";
-      const voiceLine = voice ? `<li>${voiceWhere}</li>` : "";
-      // What's next on the phone follows whether one is paired now, so a phone paired later, or a reload, reads right.
-      const phone =
-        S.app?.phonePaired === true
-          ? "<li>Record a voice note, or ask Life a question.</li><li>Your requests and answers show up there.</li>"
-          : "<li>Pair your iPhone when you’re ready: right-click the Life icon, then <b>Pair an app…</b></li>";
-      return `${mark()}<h2 class="q">Life is set up</h2><p class="lead">You can close this page. Life keeps running in the background.</p><div class="tile"><h3 class="grp">Now, on this PC</h3><ul class="checks"><li>${reading}</li>${voiceLine}<li>Ask Life uses your chosen AI account. Check <b>AI accounts</b> before asking a question.</li></ul></div><div class="tile"><h3 class="grp">Where Life lives</h3><ul class="checks"><li>The <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow).</li><li>Right-click it for <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b> and <b>Quit Life</b>.</li></ul></div><div class="tile"><h3 class="grp">Next, on your iPhone</h3><ul class="checks">${phone}</ul></div><div class="chips"><button type="button" class="chip" data-accounts>AI accounts</button><button type="button" class="chip" data-web="open">Web address</button><button type="button" class="chip" data-review>Review setup</button></div><div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
+            ? "Voice notes are transcribed in the cloud, as you chose."
+            : "Voice notes are transcribed as you chose in setup.";
+      const webReadyAddress =
+        typeof S.web?.address === "string" &&
+        S.web.address !== "" &&
+        typeof S.web?.expires === "string" &&
+        S.web.expires !== ""
+          ? S.web.address
+          : null;
+      const webRow = webReadyAddress
+        ? `<div class="kv"><span>Web address</span><b>${esc(webReadyAddress)}</b></div>`
+        : `<div class="kv"><span>Web address</span><span>Setting up in the background</span></div>`;
+      const memoryStatus =
+        readiness?.memory?.kind === "ready"
+          ? `<span class="ok">${esc(readiness.memory.label)}</span>`
+          : esc(
+              readiness?.memory?.detail ??
+                readiness?.memory?.label ??
+                "Setting up"
+            );
+      const agentStatus =
+        readiness?.agents?.kind === "ready"
+          ? `<span class="ok">${esc(readiness.agents.label)}</span>`
+          : esc(
+              readiness?.agents?.detail ??
+                readiness?.agents?.label ??
+                "Checking…"
+            );
+      const agentUnready =
+        readiness?.agents?.kind === "memory_only" ||
+        readiness?.agents?.kind === "not_ready";
+      const nextAction = !isPaired
+        ? null
+        : agentUnready
+          ? {
+              actionLabel: "Open AI accounts",
+              detail:
+                "Connect an agent account so Ask Life can answer from your phone.",
+              step: "agents",
+              title: "Set up Ask Life",
+            }
+          : !hasEnabledSources()
+            ? {
+                actionLabel: "Connect sources",
+                detail:
+                  "Choose which mail and accounts Life should read on this PC.",
+                step: "sources",
+                title: "Connect your sources",
+              }
+            : !S.hasBackup
+              ? {
+                  actionLabel: "Set up backup",
+                  detail:
+                    "Keep an encrypted nightly copy in OneDrive or Google Drive.",
+                  step: "backup",
+                  title: "Turn on encrypted backup",
+                }
+              : S.web?.canChange === true && !S.web?.pendingName
+                ? {
+                    actionLabel: "Web address",
+                    detail: "Keep your random address, or rename it once.",
+                    step: "address",
+                    title: "Choose a custom web address",
+                  }
+                : null;
+      const heading = isPaired ? "You’re connected" : "Almost ready";
+      const lead = isPaired
+        ? "Life is running on this PC and connected to your iPhone."
+        : "Life is running on this PC, and your iPhone isn’t paired yet.";
+      const phoneRow = isPaired
+        ? ""
+        : '<div class="kv"><span>iPhone</span><b class="flag">Not paired yet</b></div>';
+      const voiceNote = voice ? `<div class="say">${voiceWhere}</div>` : "";
+      const nextChipClass = isPaired ? "chip sm" : "chip sm primary";
+      const nextTile = nextAction
+        ? `<div class="tile"><div class="kv"><b>${esc(nextAction.title)}</b><button type="button" class="${nextChipClass}" data-open-step="${esc(nextAction.step)}">${esc(nextAction.actionLabel)}</button></div><div class="say">${esc(nextAction.detail)}</div></div>`
+        : "";
+      const closeChip = isPaired
+        ? ""
+        : '<button type="button" class="chip sm quiet" data-close-page>Close for now</button>';
+      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p><div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : phoneRow}${voiceNote}</div>${nextTile}<div class="tile"><h3 class="grp">Where Life lives</h3><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b> and <b>Quit Life</b>.</div></div><div class="chips">${closeChip}<button type="button" class="chip sm quiet" data-accounts>AI accounts</button><button type="button" class="chip sm quiet" data-web="open">Web address</button><button type="button" class="chip sm quiet" data-review>Review setup</button></div><div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
     },
     sources() {
       const list = sources();

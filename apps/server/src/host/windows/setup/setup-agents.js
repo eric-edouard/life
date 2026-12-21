@@ -888,11 +888,15 @@ const agentsReadinessFromRowsOf = (engine, overview) => {
     (r) => r.instanceId === (engine === "codex" ? "codex" : "claudeAgent")
   );
   if (match !== undefined && match.enabled && match.signedIn && match.ready) {
+    const effectiveName =
+      overview?.askLife.source !== "unset"
+        ? overview?.askLife.effective
+        : undefined;
     return status !== undefined && status !== ""
       ? { detail: status, kind: "not_ready", label: "Not ready" }
       : {
           kind: "ready",
-          label: `✓ ${overview?.askLife.effective ?? match.label}`,
+          label: `✓ ${effectiveName ?? match.label}`,
         };
   }
   if (match !== undefined) {

@@ -102,7 +102,7 @@ public struct SetupCatalog: Codable, Equatable, Sendable {
         public let words: String
     }
 
-    public let pages: [String]
+    public let firstRunPages: [String]
     public let outsidePages: [String]
     public let languages: [Language]
     public let farAnswers: [String]

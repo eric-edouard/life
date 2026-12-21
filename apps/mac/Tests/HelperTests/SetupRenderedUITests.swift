@@ -375,15 +375,18 @@ internal struct SetupRenderedUITests {
         #expect(secondCheck.accessibilityPerformPress?() == true)
         await RenderedSetupHarness.pump(hosting)
         #expect(setup.paired)
+        #expect(setup.closingState == .connected)
         #expect(setup.pairCheckNote == nil)
         let pairedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(pairedText.contains("Paired"))
+        #expect(pairedText.contains("You’re connected"))
+        #expect(pairedText.contains("Setting up in the background"))
         #expect(!pairedText.contains("hasn’t confirmed pairing"))
+        #expect(RenderedSetupHarness.findButton(named: "Done", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Continue", in: hosting) == nil)
     }
 
-    @Test("rendered-address-advances-to-pair-across-waiting-later-and-ready")
-    internal func renderedAddressStepAdvancesToPairBeforeFinishing() async throws {
+    @Test("rendered-address-settings-only-finishes-with-done-across-waiting-later-and-ready")
+    internal func renderedAddressStepFinishesWithDoneAcrossPhases() async throws {
         _ = RenderedSetupHarness.launchAppOnce
         for phase in [
             WebAddressPicker.Phase.waiting,
@@ -394,7 +397,7 @@ internal struct SetupRenderedUITests {
             let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
             defer { defaults.removePersistentDomain(forName: suiteName) }
 
-            let info: Info = try RenderedSetupHarness.makeInfo(started: true, paired: false)
+            let info: Info = try RenderedSetupHarness.makeInfo(started: true, paired: true)
             let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [])
             defer { supervisor.stop() }
             let closed: OSAllocatedUnfairLock<Bool> = .init(initialState: false)
@@ -428,13 +431,12 @@ internal struct SetupRenderedUITests {
             window.orderBack(nil)
             await RenderedSetupHarness.pump(hosting)
 
-            let continueButton: AnyObject = try #require(
-                RenderedSetupHarness.findButton(named: "Continue", in: hosting))
-            #expect(RenderedSetupHarness.findButton(named: "Done", in: hosting) == nil)
-            #expect(continueButton.accessibilityPerformPress?() == true)
+            let doneButton: AnyObject = try #require(
+                RenderedSetupHarness.findButton(named: "Done", in: hosting))
+            #expect(RenderedSetupHarness.findButton(named: "Continue", in: hosting) == nil)
+            #expect(doneButton.accessibilityPerformPress?() == true)
             await RenderedSetupHarness.pump(hosting)
-            #expect(setup.step == .pair)
-            #expect(!closed.withLock { $0 })
+            #expect(closed.withLock { $0 })
         }
     }
 
@@ -820,6 +822,107 @@ internal struct SetupRenderedUITests {
             await RenderedSetupHarness.pump(hosting)
             try RenderedSetupHarness.savePNG(
                 of: hosting, to: URL(filePath: captureDir).appending(path: "mac-ai-deepseek-disclosure.png"))
+        }
+    }
+
+    @Test("rendered-d5-pair-connected-almost-ready-and-address")
+    internal func renderedD5PairConnectedAndAlmostReady() async throws {
+        _ = RenderedSetupHarness.launchAppOnce
+        let suiteName: String = "test.rendered.d5.\(UUID().uuidString)"
+        let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let isPaired: OSAllocatedUnfairLock<Bool> = .init(initialState: false)
+        let aiWorking: Integration = try RenderedSetupHarness.makeIntegration(
+            id: "ai", name: "Claude", state: "working", overrides: ["group": "ai"])
+        let supervisor: Supervisor = Supervisor(
+            readInfo: {
+                do {
+                    return .success(try RenderedSetupHarness.makeInfo(started: true, paired: isPaired.withLock { $0 }))
+                } catch {
+                    return .failure(.decode)
+                }
+            },
+            process: { _ in Process() },
+            refreshVoice: { 0 },
+            readIntegrations: { _ in .success([aiWorking]) },
+            runProcess: { _ in })
+        defer { supervisor.stop() }
+        let host: SetupHost = RenderedSetupHarness.makeHost(defaults: defaults) { args, _ in
+            if args == ["pair", "--link"] { return (0, "life://pair?code=ABC123", "") }
+            if args == ["settings"] { return (0, #"{"engine":"claude","sources":["voice"]}"#, "") }
+            if args == ["backup", "check"] { return (0, #"{"ready":false}"#, "") }
+            if args == ["agent-service", "providers"] {
+                return (
+                    0,
+                    #"[{"instanceId":"claudeAgent","label":"Claude","enabled":true,"ready":true,"signedIn":true,"canAddAccount":false,"canInstall":false,"canRemove":false,"canSignIn":false,"canSignOut":true,"canUpdate":false}]"#,
+                    ""
+                )
+            }
+            return (0, "{}", "")
+        }
+        let setup: Setup = .init(
+            supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { true } }, pageID: "pair")
+        defer { setup.pause() }
+        await setup.refresh()
+        await setup.readSettings()
+        await setup.readAgents()
+
+        let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
+        let window: NSWindow = .init(
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        defer { window.orderOut(nil) }
+        window.contentView = hosting
+        window.orderBack(nil)
+        await RenderedSetupHarness.pump(hosting)
+
+        // 1. PairStep waiting with Pair later visible.
+        let pairText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(pairText.contains("Now your iPhone"))
+        #expect(RenderedSetupHarness.findButton(named: "Pair later", in: hosting) != nil)
+        if let captureDir = ProcessInfo.processInfo.environment["LIFE_CAPTURE_D5_DIR"] {
+            try? await Task.sleep(for: .milliseconds(700))
+            await RenderedSetupHarness.pump(hosting)
+            try RenderedSetupHarness.savePNG(
+                of: hosting, to: URL(filePath: captureDir).appending(path: "mac-pair-waiting.png"))
+        }
+
+        // 2. Pair later -> Almost ready (never claims You're connected).
+        let pairLaterButton: AnyObject = try #require(
+            RenderedSetupHarness.findButton(named: "Pair later", in: hosting))
+        #expect(pairLaterButton.accessibilityPerformPress?() == true)
+        await RenderedSetupHarness.pump(hosting)
+        let almostText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(almostText.contains("Almost ready"))
+        #expect(!almostText.contains("You’re connected"))
+        #expect(RenderedSetupHarness.findButton(named: "Pair your iPhone", in: hosting) != nil)
+        if let captureDir = ProcessInfo.processInfo.environment["LIFE_CAPTURE_D5_DIR"] {
+            try? await Task.sleep(for: .milliseconds(700))
+            await RenderedSetupHarness.pump(hosting)
+            try RenderedSetupHarness.savePNG(
+                of: hosting, to: URL(filePath: captureDir).appending(path: "mac-almost-ready.png"))
+        }
+
+        // 3. Return to Pair, confirm pairing -> You're connected with background web address + deterministic next action.
+        let resumePair: AnyObject = try #require(
+            RenderedSetupHarness.findButton(named: "Pair your iPhone", in: hosting))
+        #expect(resumePair.accessibilityPerformPress?() == true)
+        await RenderedSetupHarness.pump(hosting)
+        isPaired.withLock { $0 = true }
+        await setup.refresh()
+        await RenderedSetupHarness.pump(hosting)
+        let connectedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(connectedText.contains("You’re connected"))
+        #expect(connectedText.contains("Setting up in the background"))
+        #expect(connectedText.contains("Connect your sources"))
+        #expect(!connectedText.contains("—"))
+        #expect(RenderedSetupHarness.findButton(named: "Done", in: hosting) != nil)
+        if let captureDir = ProcessInfo.processInfo.environment["LIFE_CAPTURE_D5_DIR"] {
+            try? await Task.sleep(for: .milliseconds(700))
+            await RenderedSetupHarness.pump(hosting)
+            try RenderedSetupHarness.savePNG(
+                of: hosting, to: URL(filePath: captureDir).appending(path: "mac-connected.png"))
         }
     }
 }

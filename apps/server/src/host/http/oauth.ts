@@ -350,7 +350,15 @@ const MAX_CODES = 100;
 export function createIssuer(
   origin: string,
   resource: string,
-  { fetchDoc = fetch, now = () => clock().getTime() } = {}
+  {
+    fetchDoc = fetch,
+    now = () => clock().getTime(),
+    onPhonePaired,
+  }: {
+    fetchDoc?: typeof fetch;
+    now?: () => number;
+    onPhonePaired?: () => void;
+  } = {}
 ) {
   const issuer = `${origin}/auth`;
   /** Registered and not paired yet: kept in memory, a few at most, so no caller can fill the disk. */
@@ -404,6 +412,9 @@ export function createIssuer(
         [hash(refresh)]: { agent, client, expires: now() + 90 * DAY },
       },
     }));
+    if (isPhone) {
+      onPhonePaired?.();
+    }
     return Response.json(
       {
         access_token: access,

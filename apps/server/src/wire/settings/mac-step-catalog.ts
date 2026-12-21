@@ -32,24 +32,29 @@ export const SETUP_PAGES = [
 ] as const;
 export type SetupPage = (typeof SETUP_PAGES)[number];
 
-/** Setup's pages in the order he meets them (Life.app's `SetupStep`, a view per page; Windows' page draws those it has). */
-const SETUP_ORDER = [
+/** Setup's first-run pages in the order he meets them (Life.app's `SetupStep`; Windows' page draws those it has).
+ * `address`, `power`, `agents`, and `unlock` are outside-only (`SETUP_PAGES`). */
+const FIRST_RUN_PAGES = [
   "computer",
   "full_disk_access",
   "you",
   "ai",
+  "pair",
   "langs",
   "sources",
   "messaging",
   "far",
   "backup",
+] as const satisfies readonly string[];
+
+/** Every setup page id across first-run and outside-only pages (used by reporting enums and parity gates). */
+export const ALL_SETUP_PAGES = [
+  ...FIRST_RUN_PAGES,
   "address",
-  "pair",
-  // Only opened from outside (a Mac step, the menu): power settings, agents' accounts on the embedded T3, and Unlock from iPhone.
   "power",
   "agents",
   "unlock",
-] as const satisfies readonly string[];
+] as const;
 
 /** The words of iMessage automation's acts, as its tile under the iMessage source names them. */
 const AUTOMATION_ACT_WORDS: Record<AutomationAct, string> = {
@@ -99,6 +104,7 @@ export const SETUP_CATALOG = {
     words: AUTOMATION_ACT_WORDS[id],
   })),
   farAnswers: ["Read 3 months", "Read the last year", "Read everything"],
+  firstRunPages: FIRST_RUN_PAGES,
   languages: [
     { code: "en", name: "English" },
     { code: "fr", name: "French" },
@@ -110,7 +116,6 @@ export const SETUP_CATALOG = {
     { name: "Other" },
   ],
   outsidePages: SETUP_PAGES,
-  pages: SETUP_ORDER,
 };
 
 /** The permissions a Mac step opens (the access checks but free space, which is no permission). */
