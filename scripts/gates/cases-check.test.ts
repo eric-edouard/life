@@ -260,30 +260,61 @@ describe("cases-check post-snapshot promotion deferral", () => {
     );
   });
 
+  it("fails closed when git show fails even if a sibling or moved fallback would otherwise match", async () => {
+    using f = makeFixture();
+    const snap = git(f.repoRoot, ["rev-parse", "HEAD"]);
+    // Swift file exists on main WITHOUT the id, while a sibling Swift test DOES have the marker.
+    f.writeRepoFile("apps/ios/Kit/Tests/OriginalTests.swift", "// no marker\n");
+    f.writeRepoFile(
+      "apps/ios/Kit/Tests/SiblingTests.swift",
+      "// Regression case: swift-show-err\n@Test\nfunc swiftErr() {}\n"
+    );
+    // Server file exists on main WITHOUT the id, while another server test DOES have the id.
+    f.writeRepoFile("apps/server/src/original.test.ts", "// no marker\n");
+    f.writeRepoFile("apps/server/src/other.test.ts", "// server-show-err\n");
+    const mainHead = f.commit("later");
+    f.setOriginMain(mainHead);
+    git(f.repoRoot, ["checkout", "-q", "--detach", snap]);
+
+    for (const [id, check] of [
+      ["swift-show-err", "apps/ios/Kit/Tests/OriginalTests.swift"],
+      ["server-show-err", "apps/server/src/original.test.ts"],
+    ] as const) {
+      f.writeDataFile(`docs/evals/audits/${id}.md`, "audit\n");
+      f.writeCase(id, { check });
+    }
+
+    const res = await checkOwnerCases({
+      isPromotion: true,
+      ownerDataDir: f.ownerDataDir,
+      repoRoot: f.repoRoot,
+      runGit: (args) => {
+        if (args[0] === "show") {
+          return { ok: false, stdout: "" };
+        }
+        const out = execSyncResult(["git", ...args], { cwd: f.repoRoot });
+        return {
+          ok: out.code === 0 && out.killed !== true,
+          stdout: out.stdout,
+        };
+      },
+    });
+    expect(res.deferred).toStrictEqual([]);
+    expect(res.problems).toHaveLength(2);
+  });
+
   it("fails closed on shallow repositories", async () => {
     using f = makeFixture();
     const snap = git(f.repoRoot, ["rev-parse", "HEAD"]);
     f.writeRepoFile("apps/server/src/later.test.ts", "// shallow-case\n");
     const mainHead = f.commit("later");
     f.setOriginMain(mainHead);
-    // Clone shallowly at depth 1
+    git(f.repoRoot, ["branch", "snap-branch", snap]);
+    f.writeDataFile("docs/evals/audits/shallow-case.md", "audit\n");
+    f.writeCase("shallow-case", { check: "apps/server/src/later.test.ts" });
+
     const shallowRoot = mkdtempSync(join(tmpdir(), "cases-shallow-"));
     try {
-      git(shallowRoot, [
-        "clone",
-        "-q",
-        "--depth=1",
-        `file://${f.repoRoot}`,
-        shallowRoot,
-      ]);
-      // Reset shallow clone back to snap isn't needed: fetch main and create a shallow history missing the test
-      git(shallowRoot, ["update-ref", "refs/remotes/origin/main", mainHead]);
-      f.writeDataFile("docs/evals/audits/shallow-case.md", "audit\n");
-      f.writeCase("shallow-case", { check: "apps/server/src/later.test.ts" });
-      // Remove the file locally without committing? Even simpler: overwrite it in a depth-1 clone of snap
-      rmSync(shallowRoot, { force: true, recursive: true });
-      mkdirSync(shallowRoot, { recursive: true });
-      git(f.repoRoot, ["branch", "snap-branch", snap]);
       git(shallowRoot, [
         "clone",
         "-q",

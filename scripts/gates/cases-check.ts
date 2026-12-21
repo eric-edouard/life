@@ -98,13 +98,29 @@ const gitCheckedIn = (repoRoot: string, args: string[]): GitResult => {
   return { ok: res.code === 0 && !res.killed, stdout: res.stdout };
 };
 
-const isHeldOnMain = (repoRoot: string, check: string, id: string): boolean => {
-  const direct = gitCheckedIn(repoRoot, ["show", `${MAIN}:${check}`]);
-  if (isServerTestPath(check)) {
-    if (direct.ok && direct.stdout.includes(id)) {
+type GitRunner = (args: string[]) => GitResult;
+
+const isHeldOnMain = (
+  runGit: GitRunner,
+  check: string,
+  id: string
+): boolean => {
+  const pathCheck = runGit(["ls-tree", "--name-only", MAIN, "--", check]);
+  if (!pathCheck.ok) {
+    return false;
+  }
+  const existsOnMain = pathCheck.stdout.trim() !== "";
+  if (existsOnMain) {
+    const direct = runGit(["show", `${MAIN}:${check}`]);
+    if (!direct.ok) {
+      return false;
+    }
+    if (direct.stdout.includes(id)) {
       return true;
     }
-    const grep = gitCheckedIn(repoRoot, [
+  }
+  if (isServerTestPath(check)) {
+    const grep = runGit([
       "grep",
       "-F",
       "--name-only",
@@ -116,22 +132,11 @@ const isHeldOnMain = (repoRoot: string, check: string, id: string): boolean => {
     ]);
     return grep.ok && grep.stdout.trim() !== "";
   }
-  if (!isSwiftTestPath(check)) {
-    return false;
-  }
-  if (direct.ok && direct.stdout.includes(id)) {
-    return true;
-  }
-  if (!(!direct.ok && check.endsWith(".swift"))) {
+  if (!isSwiftTestPath(check) || existsOnMain || !check.endsWith(".swift")) {
     return false;
   }
   const dir = dirname(check);
-  const listed = gitCheckedIn(repoRoot, [
-    "ls-tree",
-    "--name-only",
-    MAIN,
-    `${dir}/`,
-  ]);
+  const listed = runGit(["ls-tree", "--name-only", MAIN, `${dir}/`]);
   if (!listed.ok) {
     return false;
   }
@@ -139,13 +144,13 @@ const isHeldOnMain = (repoRoot: string, check: string, id: string): boolean => {
     .split("\n")
     .filter((entry) => entry.endsWith("Tests.swift"))
     .some((entry) => {
-      const shown = gitCheckedIn(repoRoot, ["show", `${MAIN}:${entry}`]);
+      const shown = runGit(["show", `${MAIN}:${entry}`]);
       return shown.ok && hasSwiftCaseMarker(shown.stdout, id);
     });
 };
 
-const isNeverInHeadHistory = (repoRoot: string, id: string): boolean => {
-  const log = gitCheckedIn(repoRoot, [
+const isNeverInHeadHistory = (runGit: GitRunner, id: string): boolean => {
+  const log = runGit([
     "log",
     "-1",
     "--format=%H",
@@ -213,6 +218,7 @@ interface CheckCasesOptions {
   isPromotion: boolean;
   ownerDataDir: string;
   repoRoot: string;
+  runGit?: GitRunner;
 }
 
 interface CheckCasesResult {
@@ -225,6 +231,7 @@ const checkOwnerCases = async ({
   isPromotion,
   ownerDataDir,
   repoRoot,
+  runGit = (args: string[]): GitResult => gitCheckedIn(repoRoot, args),
 }: CheckCasesOptions): Promise<CheckCasesResult> => {
   const casesDir = join(ownerDataDir, "docs/evals/cases");
   if (!existsSync(casesDir)) {
@@ -243,10 +250,7 @@ const checkOwnerCases = async ({
   let completeHistory: boolean | undefined;
   const isCompleteHistory = (): boolean => {
     if (completeHistory === undefined) {
-      const shallow = gitCheckedIn(repoRoot, [
-        "rev-parse",
-        "--is-shallow-repository",
-      ]);
+      const shallow = runGit(["rev-parse", "--is-shallow-repository"]);
       completeHistory = shallow.ok && shallow.stdout.trim() === "false";
     }
     return completeHistory;
@@ -266,9 +270,7 @@ const checkOwnerCases = async ({
     if (!isCompleteHistory()) {
       return false;
     }
-    return (
-      isHeldOnMain(repoRoot, check, id) && isNeverInHeadHistory(repoRoot, id)
-    );
+    return isHeldOnMain(runGit, check, id) && isNeverInHeadHistory(runGit, id);
   };
 
   const deferred: string[] = [];
