@@ -54,7 +54,7 @@ internal struct HelperTests {
         // A child that closes stdin and keeps running must be terminated instead of hanging until its sleep finishes.
         let started: ContinuousClock.Instant = .now
         let closedStdinSleep: Helper.CommandResult = await Helper.run(
-            executable: URL(filePath: "/bin/sh"), ["-c", "exec <&-; sleep 60"],
+            executable: URL(filePath: "/bin/sh"), ["-c", "exec <&-; exec sleep 60"],
             environment: [:], input: largeInput, directory: directory)
         let elapsed: Duration = .now - started
         #expect(closedStdinSleep.code == -1)

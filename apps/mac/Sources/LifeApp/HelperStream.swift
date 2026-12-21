@@ -101,7 +101,7 @@ internal enum HelperStream {
         guard let targetPid, targetPid > 1 else { return }
         _ = kill(-targetPid, SIGTERM)
         let grace: DispatchTime = .now() + .milliseconds(killGraceMilliseconds)
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: grace) {
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: grace) {
             let stillRunning: Bool = lock.withLock { !$0.hasExited }
             if stillRunning {
                 _ = kill(-targetPid, SIGKILL)
@@ -122,6 +122,12 @@ internal enum HelperStream {
 
     private static func makePipe() throws -> PipePair {
         var descriptors: [Int32] = [-1, -1]
+        if #available(macOS 27.0, *) {
+            guard pipe2(&descriptors, O_CLOEXEC) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            return (descriptors[0], descriptors[1])
+        }
         guard pipe(&descriptors) == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
@@ -167,7 +173,8 @@ internal enum HelperStream {
         sigemptyset(&emptyMask)
         posix_spawnattr_setsigdefault(&attr, &defaultSignals)
         posix_spawnattr_setsigmask(&attr, &emptyMask)
-        let flags: Int32 = POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK
+        let flags: Int32 =
+            POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_CLOEXEC_DEFAULT
         posix_spawnattr_setflags(&attr, Int16(flags))
         posix_spawnattr_setpgroup(&attr, 0)
 
