@@ -138,15 +138,15 @@ it("reserve leaves current evidence and local processing active and rechecks opt
   const inventory = PROCESSING_STEPS.map((step) => ({
     ...step,
     nightWhen: undefined,
-    run: async (): Promise<never> => {
+    run: (): Promise<{ failed: number }> => {
       visited.push(step.name);
-      return { failed: 0 } as never;
+      return Promise.resolve({ failed: 0 });
     },
   }));
   let checks = 0;
   await runNightProcessing(
     { at: "", step: (_name, work) => work() },
-    { now: new Date(), mayEnrich: async () => ++checks === 1 },
+    { now: new Date(), mayEnrich: () => Promise.resolve(++checks === 1) },
     inventory
   );
   expect(visited).toContain("icons");

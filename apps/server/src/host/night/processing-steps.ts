@@ -654,7 +654,13 @@ async function runNightProcessing(
     if (!entry.inNight || (entry.nightWhen && !entry.nightWhen(ctx))) {
       continue;
     }
-    if (entry.enrichment && ctx.mayEnrich && !(await ctx.mayEnrich())) continue;
+    if (
+      entry.enrichment === true &&
+      ctx.mayEnrich !== undefined &&
+      !(await ctx.mayEnrich())
+    ) {
+      continue;
+    }
     const result = await runNightStep(entry, steps, ctx);
     Object.assign(results, { [entry.name]: result });
   }

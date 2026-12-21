@@ -446,22 +446,22 @@ it("subscription turns yield at saved calls without consuming retries or keeping
   writeJson(STATE, done(...WEEKS.slice(1)));
   const calls: string[] = [];
   const { steps } = madeUp({
-    episodes: async (_, limit) => {
+    episodes: (_, limit) => {
       expect(limit).toBe(1);
-      if (calls.length) return { calls: 0, failed: 0 };
+      if (calls.length) return Promise.resolve({ calls: 0, failed: 0 });
       calls.push("episodes");
-      return { calls: 1, failed: 0 };
+      return Promise.resolve({ calls: 1, failed: 0 });
     },
-    extract: async (_, limit) => {
+    extract: (_, limit) => {
       expect(limit).toBe(1);
-      if (calls.length > 1) return { calls: 0, failed: 0 };
+      if (calls.length > 1) return Promise.resolve({ calls: 0, failed: 0 });
       calls.push("extract");
-      return { calls: 1, failed: 0 };
+      return Promise.resolve({ calls: 1, failed: 0 });
     },
-    summaries: async (_, engine) => {
+    summaries: (_, engine) => {
       expect(engine).toBe("codex");
       calls.push("summary");
-      return calls.length === 4;
+      return Promise.resolve(calls.length === 4);
     },
   });
   try {
@@ -484,10 +484,10 @@ it("a changed history selection cannot spend on the previous admission", async (
   setSettings({ backfillEngine: "openrouter", backfillFrom: FROM });
   writeJson(STATE, done());
   const run = madeUp({
-    canStart: async (_, engine) => {
+    canStart: (_, engine) => {
       expect(engine).toBe("openrouter");
       setSettings({ backfillEngine: "codex" });
-      return true;
+      return Promise.resolve(true);
     },
   });
   try {
@@ -504,34 +504,34 @@ it("fresh headroom drains 60 saved units in one turn, with the lock free and a n
   setSettings({ backfillEngine: "codex", backfillFrom: FROM });
   writeJson(STATE, done(...WEEKS.slice(1)));
   const started = clock().getTime();
-  let count = 0,
-    checks = 0;
+  let checks = 0;
+  let count = 0;
   const unit = () => {
     count++;
-    setSystemTime(new Date(started + count * 10000));
+    setSystemTime(new Date(started + count * 10_000));
   };
   const { steps } = madeUp({
-    canStart: async () => {
+    canStart: () => {
       expect(isLocked()).toBe(false);
       checks++;
-      return true;
+      return Promise.resolve(true);
     },
-    episodes: async (_, limit) => {
+    episodes: (_, limit) => {
       expect(limit).toBe(1);
-      if (count >= 20) return { calls: 0, failed: 0 };
+      if (count >= 20) return Promise.resolve({ calls: 0, failed: 0 });
       unit();
-      return { calls: 1, failed: 0 };
+      return Promise.resolve({ calls: 1, failed: 0 });
     },
-    extract: async (_, limit) => {
+    extract: (_, limit) => {
       expect(limit).toBe(1);
-      if (count >= 40) return { calls: 0, failed: 0 };
+      if (count >= 40) return Promise.resolve({ calls: 0, failed: 0 });
       unit();
-      return { calls: 1, failed: 0 };
+      return Promise.resolve({ calls: 1, failed: 0 });
     },
-    summaries: async () => {
-      if (count === 60) return true;
+    summaries: () => {
+      if (count === 60) return Promise.resolve(true);
       unit();
-      return false;
+      return Promise.resolve(false);
     },
   });
   try {
@@ -552,13 +552,13 @@ it("a lost reading or reserve hold stops the next unit until another turn, witho
   try {
     for (const next of [false, "unknown"] as const) {
       writeJson(STATE, done(...WEEKS.slice(1)));
-      let units = 0,
-        checks = 0;
+      let checks = 0;
+      let units = 0;
       const { steps } = madeUp({
-        canStart: async () => (++checks === 1 ? true : next),
-        episodes: async () => {
+        canStart: () => Promise.resolve(++checks === 1 ? true : next),
+        episodes: () => {
           units++;
-          return { calls: 1, failed: 0 };
+          return Promise.resolve({ calls: 1, failed: 0 });
         },
       });
       await backfill(NOW, steps);
@@ -577,10 +577,10 @@ it("a failed summary stays due without repeatedly spending the rest of the turn"
   writeJson(STATE, done(...WEEKS));
   let calls = 0;
   const { steps } = madeUp({
-    canStart: async () => true,
-    summaries: async () => {
+    canStart: () => Promise.resolve(true),
+    summaries: () => {
       calls++;
-      return "failed" as const;
+      return Promise.resolve("failed" as const);
     },
   });
   try {

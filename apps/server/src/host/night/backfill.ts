@@ -316,7 +316,9 @@ async function readWeek(
     if (result.failed > 0) {
       throw new Error(`the ${name} of ${week.from} failed`);
     }
-    if (limit && result.calls) return "more" as const;
+    if (limit !== undefined && result.calls !== undefined && result.calls > 0) {
+      return "more" as const;
+    }
   }
   return true;
 }
@@ -399,10 +401,11 @@ async function backfillRange(
     const began = clock().getTime();
     for (;;) {
       const admission = await mayStart(engine);
-      if (!admission) return false;
+      if (admission === false) return false;
       const result = await hasRunWeek(week, state, zones, steps, engine, began);
       if (result === true) break;
-      if (!result || admission === "unknown") return false;
+      if (result !== true && result !== "more") return false;
+      if (admission === "unknown") return false;
     }
   }
   return true;
@@ -426,7 +429,7 @@ async function backfillLater(
   const batches = historyLimitOf(engine) ? NIGHT_CALLS : 1;
   for (let index = 0; index < batches; index++) {
     const admission = await mayStart(engine);
-    if (!admission) return;
+    if (admission === false) return;
     const complete = await locked(() => steps.summaries(from, engine));
     if (complete === null || complete === "failed") return;
     if (complete) {
