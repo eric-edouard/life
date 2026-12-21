@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 
 import { AGENTS } from "./setup/setup-agents.js";
 import {
+  aiCommand,
   aiIntegration,
   enterPair,
   LANGS,
@@ -404,24 +405,35 @@ test("D7 Windows progressSteps tracks deferred sources -> far flow and hides dot
 });
 
 test("Windows pre-init external AI entry and Back from pair cannot bypass YouStep Always On disclosure", () => {
-  S.app = { phonePaired: false, started: false };
+  // Delayed or failed `/app` (`S.app === null`) must ALSO guard YouStep and refuse `init` construction.
+  S.app = null;
   S.name = "Sample Person";
+  S.ai = "claude";
   S.youConfirmed = false;
-  // Direct `#<key>&step=ai` before init redirects to YouStep.
   S.current = "ai";
   S.explicitStep = "ai";
   expect(stepNow()).toBe("you");
+  expect(aiCommand()).toBeNull();
+
+  S.app = { phonePaired: false, started: false };
+  // Direct `#<key>&step=ai` before init redirects to YouStep and refuses `init`.
+  S.current = "ai";
+  S.explicitStep = "ai";
+  expect(stepNow()).toBe("you");
+  expect(aiCommand()).toBeNull();
   // Stepping back from pair to ai before confirming YouStep also lands on YouStep.
   S.explicitStep = "";
   S.current = "ai";
   expect(stepNow()).toBe("you");
-  // Once YouStep is confirmed, AI opens normally.
+  // Once YouStep is confirmed, AI opens normally and constructs `init`.
   S.youConfirmed = true;
   expect(stepNow()).toBe("ai");
+  expect(aiCommand()?.[0]).toBe("init");
   // Returning users (started: true) open AI directly even when youConfirmed is false.
   S.youConfirmed = false;
   S.app = { phonePaired: true, started: true };
   S.explicitStep = "ai";
   expect(stepNow()).toBe("ai");
+  expect(aiCommand()).toEqual(["ai", "claude"]);
   S.explicitStep = "";
 });

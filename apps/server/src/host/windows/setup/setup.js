@@ -360,7 +360,7 @@ function syncFooter() {
     S.flows.ai.running === true;
   back.hidden =
     (S.current !== "far" && stepAt() <= 0) ||
-    (S.app?.started === false && S.explicitStep === "pair") ||
+    (S.app?.started !== true && S.explicitStep === "pair") ||
     claudeRunning ||
     (Boolean(S.busy) && !handlers.canLeaveSources()) ||
     S.done;

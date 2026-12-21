@@ -977,28 +977,36 @@ test.skipIf(!browser)(
         await page.evaluate(() => sessionStorage.getItem("youConfirmed"))
       ).toBeNull();
 
-      // Verify fresh `#<key>&step=pair` before init hides Back so users cannot walk backward into AI without YouStep.
-      const pairPage = await browser.newPage();
-      try {
-        pairPage.setDefaultTimeout(4000);
-        await pairPage.route("**/app", (route) =>
-          route.fulfill({ json: { phonePaired: false, started: false } })
-        );
-        await pairPage.route("**/settings", (route) =>
-          route.fulfill({ json: {} })
-        );
-        await pairPage.route("**/integrations", (route) =>
-          route.fulfill({ json: [] })
-        );
-        await pairPage.route("**/run", (route) =>
-          route.fulfill({ body: "{}\nexit: 0" })
-        );
-        await pairPage.goto(setupPageUrlOf(setup.url, "pair"));
-        await pairPage.locator("h2.q", { hasText: "Pair an app" }).waitFor();
-        expect(await pairPage.locator("#back").isHidden()).toBe(true);
-        await pairPage.locator("#go", { hasText: "Set up Life…" }).waitFor();
-      } finally {
-        await pairPage.close();
+      // Verify fresh `#<key>&step=pair` before init (and when `/app` fails) hides Back so users cannot walk backward into AI without YouStep.
+      for (const failApp of [false, true]) {
+        const pairPage = await browser.newPage();
+        try {
+          pairPage.setDefaultTimeout(4000);
+          await pairPage.route("**/app", (route) =>
+            failApp
+              ? route.abort("failed")
+              : route.fulfill({ json: { phonePaired: false, started: false } })
+          );
+          await pairPage.route("**/settings", (route) =>
+            route.fulfill({ json: {} })
+          );
+          await pairPage.route("**/integrations", (route) =>
+            route.fulfill({ json: [] })
+          );
+          await pairPage.route("**/run", (route) =>
+            route.fulfill({ body: "{}\nexit: 0" })
+          );
+          await pairPage.goto(setupPageUrlOf(setup.url, "pair"));
+          await pairPage.locator("h2.q", { hasText: "Pair an app" }).waitFor();
+          expect(await pairPage.locator("#back").isHidden()).toBe(true);
+          if (!failApp) {
+            await pairPage
+              .locator("#go", { hasText: "Set up Life…" })
+              .waitFor();
+          }
+        } finally {
+          await pairPage.close();
+        }
       }
     } finally {
       await page.close();

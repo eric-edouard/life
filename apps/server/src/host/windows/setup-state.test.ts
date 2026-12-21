@@ -962,6 +962,9 @@ describe("D3 simplified YouStep and always-on power choice", () => {
     S.name = "Sam Rivera";
     S.ai = "claude";
     S.keepsAwake = true;
+    S.youConfirmed = false;
+    expect(aiCommand()).toBeNull();
+    S.youConfirmed = true;
     expect(aiCommand()).toContain("--never-sleep");
     expect(aiCommand()).toEqual([
       "init",

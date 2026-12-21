@@ -206,7 +206,7 @@ export function stepNow() {
     const at = all.indexOf(S.current);
     candidate = at !== -1 ? S.current : (all[0] ?? "pair");
   }
-  if (S.app?.started === false && !S.youConfirmed && candidate === "ai") {
+  if (!started() && !S.youConfirmed && candidate === "ai") {
     return "you";
   }
   return candidate;
@@ -273,6 +273,9 @@ export function aiCommand() {
   }
   if (started()) {
     return ["ai", S.ai];
+  }
+  if (!S.youConfirmed) {
+    return null;
   }
   const email = S.email.trim();
   const cleaned = cleanPhone(S.phone);
