@@ -387,6 +387,12 @@ const V0_14_0_HOST_CONTRACT: Record<
  * Explicitly acknowledged `<tool>.<arg>` compatibility gaps between current iPhone `LifeAPI.swift` and `v0.14.0` hosts.
  * Any NEW argument added to any `LifeAPI.swift` call fails the gate unless accepted by `v0.14.0` or explicitly recorded here.
  */
+/** iPhone LifeAPI tools v0.14.0 never had, each with why an older host is acceptable. */
+const KNOWN_V0_14_0_TOOL_GAPS: Record<string, string> = {
+  sleep_host:
+    "added in #4277 (Settings' Sleep now); an older host answers an unknown tool and the phone shows the failure.",
+};
+
 const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
   "answer_request_for_owner.ownerVerified":
     "v0.14.0 did not accept ownerVerified; sent only on verifiesOwner cards from host >= 0.14.x (omitted when nil).",
@@ -489,7 +495,8 @@ describe("bidirectional cross-version iPhone <-> host MCP compatibility gate", (
         `iPhone LifeAPI tool ${toolName} must be registered on current host`
       ).toBe(true);
       expect(
-        Object.hasOwn(V0_14_0_HOST_CONTRACT, toolName),
+        Object.hasOwn(V0_14_0_HOST_CONTRACT, toolName) ||
+          Object.hasOwn(KNOWN_V0_14_0_TOOL_GAPS, toolName),
         `iPhone LifeAPI tool ${toolName} must be accounted for in V0_14_0_HOST_CONTRACT`
       ).toBe(true);
     }
@@ -505,6 +512,10 @@ describe("bidirectional cross-version iPhone <-> host MCP compatibility gate", (
         `${payload.tool} (${payload.source}) sent args rejected by current host`
       ).toStrictEqual([]);
 
+      // A tool v0.14.0 never had has no v0.14.0 args to match; its gap is recorded whole.
+      if (Object.hasOwn(KNOWN_V0_14_0_TOOL_GAPS, payload.tool)) {
+        continue;
+      }
       const v0140Args = V0_14_0_HOST_CONTRACT[payload.tool]?.args ?? [];
       expect(
         findUnsupportedArgs(

@@ -65,7 +65,7 @@ export const unavailable = (request: ReadRequest): ObserverReadResult => ({
 });
 
 const FETCH_MISSING =
-  /^\((?:not found|nothing found|no words:|no conversation|no unit)/m;
+  /^\((?:not found|nothing found|no words:|no conversation|no unit|\S+ is hidden: )/m;
 
 /** A unit's lines by their refs: a recording's turns (`spokenLines`), a chat's or mail's messages; none when gone. */
 async function unitLinesNow(unitId: string) {
