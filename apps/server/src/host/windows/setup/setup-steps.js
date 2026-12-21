@@ -1062,11 +1062,11 @@ export function createStepsUI(ctx) {
       const { web } = state;
       const title = `${mark()}<h2 class="q">Your web address</h2>`;
       if (web === null || web === undefined) {
-        return (
-          title +
-          '<p class="lead">You can continue and choose an address later from setup.</p>' +
-          whyLine(state.webMessage)
-        );
+        return `${
+          title
+        }<p class="lead">You can continue and choose an address later from setup.</p>${whyLine(
+          state.webMessage
+        )}`;
       }
       /** @param {...(string | null | undefined)} values */
       const firstNonEmpty = (...values) =>

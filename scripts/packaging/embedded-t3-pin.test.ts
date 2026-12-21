@@ -117,7 +117,7 @@ describe("digests", () => {
       { path: "a.mjs", sha256: SHA_A },
     ];
     const one = treeDigestOf(files, sha256Hex);
-    expect(treeDigestOf([...files].reverse(), sha256Hex)).toBe(one);
+    expect(treeDigestOf([...files].toReversed(), sha256Hex)).toBe(one);
     const changed = [
       { path: "b.mjs", sha256: SHA_A },
       { path: "a.mjs", sha256: SHA_A },

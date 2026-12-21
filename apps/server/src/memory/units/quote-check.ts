@@ -86,7 +86,7 @@ export function folded(s: string) {
       : (FOLD[c] ?? c.normalize("NFKD").replace(MARKS, "").toLowerCase());
     if (!(f === " " && (out === "" || out.endsWith(" ")))) {
       out += f;
-      from.push(...new Array<number>(f.length).fill(i));
+      from.push(...Array.from<number>({ length: f.length }).fill(i));
     }
     i += c.length;
   }

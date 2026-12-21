@@ -543,7 +543,7 @@ describe("Mac ChatGPT login", () => {
     });
   });
   for (const prior of [".codex", "voice-quiet/codex", "codex"]) {
-    it("preserves " + prior + " until explicit linking", async () => {
+    it(`preserves ${prior} until explicit linking`, async () => {
       await withTempDir("codex-existing-", async (root) => {
         const dir = join(root, prior);
         await mkdir(dir, { recursive: true });

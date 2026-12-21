@@ -145,7 +145,7 @@ const indexedOf = (units: Unit[], people: People, verdicts: Verdicts) =>
 /** `insert or ignore` into `db`'s `table` of `n` columns. */
 const insertInto = (db: Database, table: string, n: number) =>
   db.prepare(
-    `insert or ignore into ${table} values (${new Array(n).fill("?").join(", ")})`
+    `insert or ignore into ${table} values (${Array.from({ length: n }, () => "?").join(", ")})`
   );
 
 /** The units' rows: titles, a chapter's or repo-day's summary, the topics of their verdicts, their people. */

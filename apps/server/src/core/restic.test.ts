@@ -90,7 +90,7 @@ test("restic tag reports the replacement before the summary and keeps an unchang
     '{"message_type":"changed","old_snapshot_id":"old","new_snapshot_id":"new"}';
   expect(
     parseResticTaggedSnapshotId(
-      changed + '\r\n{"message_type":"summary","changed_snapshots":1}',
+      `${changed}\r\n{"message_type":"summary","changed_snapshots":1}`,
       "old"
     )
   ).toBe("new");

@@ -177,8 +177,9 @@ export function fragmentAudio(
   if (stretches.length === 0) {
     return null;
   }
-  const separator = new Array<Uint8Array>(SEPARATOR_MS / PACKET_MS).fill(
-    SILENCE
+  const separator = Array.from(
+    { length: SEPARATOR_MS / PACKET_MS },
+    () => SILENCE
   );
   const packets = stretches.flatMap((s, i) =>
     i === 0 ? s.packets : [...separator, ...s.packets]

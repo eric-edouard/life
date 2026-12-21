@@ -275,7 +275,11 @@ test("a story's digest holds the months through the newest month's year, at most
 
 test("a night takes the newest months first, within its calls; a failed source reads nothing", async () => {
   const pending = (month: string, calls: number) => ({
-    m: { calls: new Array(calls).fill({}), inputs: month, month },
+    m: {
+      calls: Array.from({ length: calls }, () => ({})),
+      inputs: month,
+      month,
+    },
   });
   const byMonth = {
     at: (p: ReturnType<typeof pending>) => p.m.month,

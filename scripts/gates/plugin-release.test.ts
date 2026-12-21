@@ -87,7 +87,7 @@ it("gates-ii-ratchets: payload edits, additions, deletions and version changes i
     [".mcp.json", "{}"],
   ];
   const release = { digest: payloadDigestOf(files), version: "1.0.0" };
-  expect(releaseMatches("1.0.0", [...files].reverse(), release)).toBe(true);
+  expect(releaseMatches("1.0.0", [...files].toReversed(), release)).toBe(true);
   for (const changed of [
     files.slice(1),
     [...files, ["skills/example.md", "new"] as [string, string]],

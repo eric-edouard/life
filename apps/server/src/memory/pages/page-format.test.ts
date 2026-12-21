@@ -393,7 +393,7 @@ test("the word budget: Earlier goes first, oldest line first, then Now's oldest"
   expect(fitted.earlier.length).toBeGreaterThan(0);
   expect(fitted.earlier.length).toBeLessThanOrEqual(30);
   const days = fitted.earlier.map((l) => l.date ?? "");
-  expect(days).toEqual([...days].sort().reverse());
+  expect(days).toEqual([...days].sort().toReversed());
 });
 
 test("Often talk about is the topics that repeat, most first", () => {

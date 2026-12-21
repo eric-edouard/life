@@ -1199,7 +1199,7 @@ if (import.meta.main) {
     if (claim !== null) {
       const result = await runTestFlightDelivery(io);
       await runExternalDelivery(io, result);
-      process.stdout.write(JSON.stringify(result) + "\n");
+      process.stdout.write(`${JSON.stringify(result)}\n`);
     }
   } else {
     throw new Error(

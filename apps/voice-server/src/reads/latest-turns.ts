@@ -49,7 +49,7 @@ function newestPassages(db: Db) {
     db,
     [new Date(now.getTime() - DAY), now],
     RECENT_TURNS
-  ).reverse();
+  ).toReversed();
   const quiet = quietForTurns(db, rows);
   const byJob = Map.groupBy(rows, (t) => t.jobId);
   // The oldest job may have turns past the limit.

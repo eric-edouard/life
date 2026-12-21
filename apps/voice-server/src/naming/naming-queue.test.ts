@@ -402,7 +402,7 @@ test("a voice that sounds like a stranger is never asked about", () => {
 
 // A voice at cosine `c` to the owner's (one axis).
 function alike(c: number) {
-  const v = new Array<number>(192).fill(0);
+  const v = Array.from({ length: 192 }, () => 0);
   v[7] = c;
   v[8] = Math.sqrt(1 - c * c);
   return v;

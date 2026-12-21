@@ -686,7 +686,7 @@ export function emlxPath(
     return null;
   }
   const thousands = Math.floor(rowid / 1000);
-  const digits = thousands ? [...String(thousands)].reverse() : [];
+  const digits = thousands ? [...String(thousands)].toReversed() : [];
   const dir = join(mbox, store, "Data", ...digits, "Messages");
   return (
     [`${rowid}.emlx`, `${rowid}.partial.emlx`]

@@ -64,7 +64,9 @@ test("card-acts-page-never-short-past-deleted: the newest deleted are skipped an
   const ids = await sentCards(30, (i) => at(HOUR + i * MIN));
   const newest = ids.slice(10);
   const page = readCardActs({ limit: 5 }, gone(newest), NOW);
-  expect(page.acts.map((a) => a.card.id)).toEqual(ids.slice(5, 10).reverse());
+  expect(page.acts.map((a) => a.card.id)).toEqual(
+    ids.slice(5, 10).toReversed()
+  );
   expect(page.acts.every((a) => a.act === "sent")).toBe(true);
   expect(page.more).toBe(true);
 });

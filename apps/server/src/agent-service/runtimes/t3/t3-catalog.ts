@@ -219,11 +219,9 @@ function setupRefusalOf(
     !subscription ||
     account.auth.endpoint !== undefined
   ) {
-    return (
-      "Life needs one signed-in " +
-      (picked === "codex" ? "ChatGPT" : "Claude Pro or Max") +
-      ` subscription in ${accountMenu}. To choose an account and model yourself, open Settings › Agents.`
-    );
+    return `Life needs one signed-in ${
+      picked === "codex" ? "ChatGPT" : "Claude Pro or Max"
+    } subscription in ${accountMenu}. To choose an account and model yourself, open Settings › Agents.`;
   }
   return undefined;
 }

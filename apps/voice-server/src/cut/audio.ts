@@ -54,7 +54,7 @@ function oggPage(
   flags: number
 ) {
   const lacing = packets.flatMap((p) => [
-    ...new Array<number>(Math.floor(p.length / 255)).fill(255),
+    ...Array.from({ length: Math.floor(p.length / 255) }, () => 255),
     p.length % 255,
   ]);
   const page = concatTypedArrays(

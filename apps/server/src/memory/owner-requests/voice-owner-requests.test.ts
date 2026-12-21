@@ -383,7 +383,7 @@ test("clips[].before requires jobId and turnIndex, resolves by in Life from pers
   try {
     writeFileSync(
       unitFile,
-      [
+      `${[
         JSON.stringify({
           date: convDay,
           end: "2026-10-14T10:05:00.000Z",
@@ -414,11 +414,11 @@ test("clips[].before requires jobId and turnIndex, resolves by in Life from pers
           summary: "Chapter 2 summary",
           title: "Chapter 2",
         }),
-      ].join("\n") + "\n"
+      ].join("\n")}\n`
     );
     writeFileSync(
       episodeFile,
-      [
+      `${[
         JSON.stringify({
           copies: [],
           day: convDay,
@@ -459,7 +459,7 @@ test("clips[].before requires jobId and turnIndex, resolves by in Life from pers
           what: "Episode 2 summary",
           within: null,
         }),
-      ].join("\n") + "\n"
+      ].join("\n")}\n`
     );
 
     // Deleting Chapter 1 hides `before` (10:04:55), while the clip in Chapter 2 (10:05:05) stays.

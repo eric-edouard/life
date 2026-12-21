@@ -162,7 +162,9 @@ test("`now` holds under PART_CHARS with hundreds of open matters, the top-ranked
   const details = [
     { from: "truth", kind: "handles", text: "Signal: ana" } as const,
   ];
-  const checks = new Array(8).fill({ context: "x".repeat(2000) });
+  const checks = Array.from({ length: 8 }, () =>
+    stubAsk("dec_000000000001", { context: "x".repeat(2000) })
+  );
   const crowded = personNowOf({
     ...inputsOf(now),
     details,
@@ -327,15 +329,16 @@ test("`now` of a person and of an organization: their row, reach and open matter
   });
 });
 
+const stubAsk = (ref: string, over: object = {}) =>
+  ({ likelyPeople: [], matter: null, ref, subject: null, ...over }) as never;
+
 test("his open checks about someone on no matter: at the top of their `now`, and their row needs him; one on a matter stays with its matter", async () => {
   await indexed([]);
-  const ask = (ref: string, over: object = {}) =>
-    ({ likelyPeople: [], matter: null, ref, subject: null, ...over }) as never;
-  const guessed = ask("name:ana", {
+  const guessed = stubAsk("name:ana", {
     likelyPeople: [party("person:test-ana", "Test Ana")],
   });
-  const at = ask("at:person:test-bakery~person:test-ana~0000beef");
-  const onMatter = ask("person:test-ana", {
+  const at = stubAsk("at:person:test-bakery~person:test-ana~0000beef");
+  const onMatter = stubAsk("person:test-ana", {
     matter: { id: "matter_000000000001", name: "Bread" },
   });
   const open = () =>

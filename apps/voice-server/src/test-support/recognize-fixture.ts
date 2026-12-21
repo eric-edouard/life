@@ -60,7 +60,7 @@ export const auth = { Authorization: `Bearer ${OWNER_TOKEN}` };
 
 // A unit vector from sparse (axis, value) pairs.
 export function v(...entries: [number, number][]) {
-  const out = new Array<number>(192).fill(0);
+  const out = Array.from({ length: 192 }, () => 0);
   for (const [axis, value] of entries) {
     out[axis] = value;
   }

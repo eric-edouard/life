@@ -569,6 +569,6 @@ export function readSystemResourceSamples(now = clock(), dir = LOG_DIR) {
       }
     }
   }
-  const hour = back.reverse();
+  const hour = back.toReversed();
   return { hour, latest: hour.at(-1) ?? null, observedAt };
 }

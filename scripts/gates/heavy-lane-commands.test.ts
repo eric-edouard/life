@@ -9,7 +9,7 @@ test("heavy-history-bounded-across-lanes: trim keeps concurrent completions", as
   using state = testWorkspace();
   writeFileSync(
     join(state.path, "history.jsonl"),
-    `${new Array(2201).fill('{"at":0}').join("\n")}\n`
+    `${Array.from({ length: 2201 }, () => '{"at":0}').join("\n")}\n`
   );
   const jobs = ["light", "sim", "release"].map((lane) =>
     Bun.spawn(["bash", "tools/heavy.sh", "true"], {

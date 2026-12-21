@@ -142,7 +142,7 @@ function copyTree(from: string, to: string) {
       try {
         backup(src, dest);
       } catch (error) {
-        if (!dest.startsWith(join(snapshot, "data/docs") + "/")) throw error;
+        if (!dest.startsWith(`${join(snapshot, "data/docs")}/`)) throw error;
         rmSync(dest, { force: true });
         skipped += 1;
       }
@@ -278,8 +278,8 @@ async function run(kind: string) {
     const route = routes[i % routes.length];
     if (!route) throw new Error("Missing route");
     const [local, path, status] = route;
-    const res = await fetch("http://127.0.0.1:" + (port + local) + path, {
-      headers: local ? { authorization: "Bearer " + key } : {},
+    const res = await fetch(`http://127.0.0.1:${port + local}${path}`, {
+      headers: local ? { authorization: `Bearer ${key}` } : {},
       method: path === "/mcp" ? "POST" : "GET",
       redirect: "error",
       signal: AbortSignal.timeout(30_000),
@@ -289,7 +289,7 @@ async function run(kind: string) {
     const missingBody =
       parsed === null || parsed === false || parsed === 0 || parsed === "";
     if (res.status !== status || (status === 200 && missingBody)) {
-      throw new Error(path + " " + res.status);
+      throw new Error(`${path} ${res.status}`);
     }
   }
   await request(0);
@@ -361,7 +361,7 @@ try {
       error instanceof Error && "code" in error
         ? String(error.code)
         : "snapshot failed";
-    throw new Error("Cannot snapshot local Life databases: " + code, {
+    throw new Error(`Cannot snapshot local Life databases: ${code}`, {
       cause: error,
     });
   }

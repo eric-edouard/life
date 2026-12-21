@@ -67,7 +67,7 @@ describe("owner action-log window", () => {
         expect(result.refs).toStrictEqual(
           rowsOfCount(count)
             .slice(-2 * PAGE_SIZE)
-            .reverse()
+            .toReversed()
             .map((row) => row.ref)
         );
       }

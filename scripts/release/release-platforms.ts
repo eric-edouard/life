@@ -105,7 +105,7 @@ export function windowsBaseline(names: string[]) {
   );
   if (versions.length !== 1)
     throw new Error("Expected one previous Windows release");
-  return "v" + versions[0];
+  return `v${versions[0]}`;
 }
 
 if (import.meta.main) {
@@ -123,7 +123,7 @@ if (import.meta.main) {
     if (tag === undefined || GITHUB_EVENT_NAME !== "push")
       throw new Error("Missing verified release baseline");
     previous = tag;
-    mac = changedPlatforms("refs/tags/" + tag, GITHUB_SHA).mac;
+    mac = changedPlatforms(`refs/tags/${tag}`, GITHUB_SHA).mac;
     // GitHub receives the previous public tag only, using the existing release read.
     const names = output([
       "gh",
@@ -138,7 +138,7 @@ if (import.meta.main) {
     const baseline = windowsBaseline(names.split("\n"));
     windows =
       WINDOWS_ENABLED === "enabled" &&
-      changedPlatforms("refs/tags/" + baseline, GITHUB_SHA).windows;
+      changedPlatforms(`refs/tags/${baseline}`, GITHUB_SHA).windows;
   }
   const plan = `previous=${previous}\nmac=${mac}\nwindows=${windows}\n`;
   appendFileSync(GITHUB_OUTPUT, plan);

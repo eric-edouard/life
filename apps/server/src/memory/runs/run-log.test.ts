@@ -148,7 +148,7 @@ test("runs page back through the log days, newest first, none lost or repeated, 
       break;
     }
   }
-  expect(seen).toEqual([...starts].sort().reverse());
+  expect(seen).toEqual([...starts].sort().toReversed());
   const first = await runs({ limit: 1 }, dir);
   expect(first.items[0]?.startedAt).toBe("2026-10-15T08:00:00.000Z");
   expect(first.items[0]?.outcome).toBe("unfinished");

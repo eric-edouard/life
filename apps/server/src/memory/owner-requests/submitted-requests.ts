@@ -141,7 +141,7 @@ function settleCards(
   matterNow: ReturnType<typeof readMergedInto>,
   now: Date
 ) {
-  const own: SubmittedRequestForOwner[] = new Array(stored.length);
+  const own = Array.from<SubmittedRequestForOwner>({ length: stored.length });
   const moving: number[] = [];
   for (let i = 0; i < stored.length; i += 1) {
     const kept = settledReads.get(stored[i] as object);

@@ -138,7 +138,9 @@ test("only sleep and workouts round trip; invalid unions, bounds and oversized b
   for (const res of refused) {
     expect(res.status).toBe(400);
   }
-  expect((await send(new Array(1001).fill(measurements[0]))).status).toBe(400);
+  expect(
+    (await send(Array.from({ length: 1001 }, () => measurements[0]))).status
+  ).toBe(400);
 });
 
 test("reader tokens cannot read or upload Apple Health", async () => {

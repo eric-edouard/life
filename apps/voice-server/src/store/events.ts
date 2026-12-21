@@ -140,7 +140,7 @@ export function listEvents(
     .orderBy(desc(events.at), desc(sql`${events}.rowid`))
     .limit(limit)
     .all();
-  return rows.reverse().map((r) => ({
+  return rows.toReversed().map((r) => ({
     ...r,
     at: r.at.toISOString(),
     fields: r.fields as Fields,

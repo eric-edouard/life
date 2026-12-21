@@ -802,7 +802,7 @@ export function conversationAroundOf(db: Database, entry: number) {
     AROUND
   )
     .filter((e) => !isGoneOf(gone, e))
-    .reverse()
+    .toReversed()
     .map((e) => ({
       answer: e.answer,
       at: e.asked_at,

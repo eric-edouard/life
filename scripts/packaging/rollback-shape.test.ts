@@ -12,7 +12,7 @@ import {
 test("the two hosts agree across checkout line endings and reject individual store or pin changes", () => {
   using dir = testWorkspace();
   const root = join(import.meta.dir, "../..");
-  for (const path of rollbackInputs(root).reverse()) {
+  for (const path of rollbackInputs(root).toReversed()) {
     const file = join(dir.path, path);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(

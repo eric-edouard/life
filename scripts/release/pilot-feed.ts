@@ -174,7 +174,7 @@ export async function syncPilotFeed(
       parent === undefined ||
       parent === "" ||
       !/^[a-f0-9]{40}$/u.test(parent) ||
-      remote !== parent + "\t" + ref
+      remote !== `${parent}\t${ref}`
     )
       throw new Error("Unexpected pilot ref");
     await git([
@@ -191,18 +191,15 @@ export async function syncPilotFeed(
       )
     )
       throw new Error("Unexpected pilot tree");
-    current = await git(["show", parent + ":" + file]);
+    current = await git(["show", `${parent}:${file}`]);
   }
   const candidate = JSON.stringify(await read(), null, 2);
   if (candidate === current) return "unchanged";
   if (candidate !== JSON.stringify(await read(), null, 2))
     throw new Error("Apple availability changed during check");
   if (!publish) return candidate;
-  const blob = await git(["hash-object", "-w", "--stdin"], candidate + "\n");
-  const tree = await git(
-    ["mktree"],
-    "100644 blob " + blob + "\t" + file + "\n"
-  );
+  const blob = await git(["hash-object", "-w", "--stdin"], `${candidate}\n`);
+  const tree = await git(["mktree"], `100644 blob ${blob}\t${file}\n`);
   const head = await git([
     "commit-tree",
     tree,
@@ -210,7 +207,7 @@ export async function syncPilotFeed(
     "-m",
     "Sync external iPhone availability",
   ]);
-  await git(["push", "origin", head + ":" + ref]);
+  await git(["push", "origin", `${head}:${ref}`]);
   return head;
 }
 

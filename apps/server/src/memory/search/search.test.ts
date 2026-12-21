@@ -480,9 +480,9 @@ test("search: a conversation summary is found by a word of it and listed with th
     const found = await searchPlain("gutter");
     expect(found).toContain("Conversation summaries (");
     expect(found).toContain(
-      "Gutter repair: They priced the gutter repair. (`fetch person:me/conversation/job-search:0@" +
-        at +
-        "`)"
+      `Gutter repair: They priced the gutter repair. (\`fetch person:me/conversation/job-search:0@${
+        at
+      }\`)`
     );
     // Stored summaries remain searchable without a voice store; this read never creates it.
     const { file } = storeFiles();

@@ -264,7 +264,9 @@ function shownInLogFile(
 async function shownDays(date: string) {
   const days = new Map<string, Set<string>>();
   const zonesStamp = readChangeStamp([ZONES]);
-  const files = (await logDays(LOG_DIR)).slice(0, OVERDUE_DAYS + 2).reverse();
+  const files = (await logDays(LOG_DIR))
+    .slice(0, OVERDUE_DAYS + 2)
+    .toReversed();
   for (const name of files) {
     for (const [id, onDays] of shownInLogFile(name, zonesStamp)) {
       for (const on of onDays) {

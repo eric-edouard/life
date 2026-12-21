@@ -104,7 +104,7 @@ export interface Call {
 
 /** derived/log's files, newest first (named by UTC day). */
 export const logDays = async (dir = LOG_DIR) =>
-  (await filesIn(dir)).filter((n) => LOG_FILE.test(n)).reverse();
+  (await filesIn(dir)).filter((n) => LOG_FILE.test(n)).toReversed();
 
 /**
  * One day's events whose kind starts with `kind` (`run.`, `email.sent`). A line that does not parse is skipped: a bad
@@ -135,7 +135,7 @@ export const recentEvents = async <T = LogEvent>(
 ) =>
   (await logDays(dir))
     .slice(0, days)
-    .reverse()
+    .toReversed()
     .flatMap((n) => logEvents<T>(n, kind, dir));
 
 /** The log file an instant's lines go to: one per UTC day. */

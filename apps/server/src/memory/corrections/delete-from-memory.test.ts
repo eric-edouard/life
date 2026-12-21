@@ -75,7 +75,7 @@ it("the digest of a set holds what the second call must repeat: whole ids, cuts 
   });
   expect(deletionDigestOf(plan())).toMatch(DIGEST);
   expect(deletionDigestOf(plan())).toBe(
-    deletionDigestOf({ ...plan(), refs: [...plan().refs].reverse() })
+    deletionDigestOf({ ...plan(), refs: [...plan().refs].toReversed() })
   );
   expect(deletionDigestOf(plan({ refs: [...plan().refs, cut.ref] }))).not.toBe(
     deletionDigestOf(plan())

@@ -18,7 +18,7 @@ const server = Bun.serve({
     inputs.push(...input);
     return Response.json({
       data: input.map((_, index) => ({
-        embedding: new Array(dimensions).fill(0.1),
+        embedding: Array.from({ length: dimensions }, () => 0.1),
         index,
       })),
     });

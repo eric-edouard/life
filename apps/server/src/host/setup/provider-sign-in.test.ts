@@ -128,13 +128,13 @@ test("the page Claude Code opens is handed on; its paste-a-code page and anythin
 
 test("windows-claude-link: only a Claude authorization URL can reach setup", () => {
   const code = "a".repeat(45);
-  const url = "https://claude.ai/oauth/authorize?" + code;
-  expect(windowsClaudePageOf(url + "\r")).toBe(url);
+  const url = `https://claude.ai/oauth/authorize?${code}`;
+  expect(windowsClaudePageOf(`${url}\r`)).toBe(url);
   for (const bad of [
-    url + "&next=other",
+    `${url}&next=other`,
     url.replace("claude.ai", "claude.ai.example.test"),
     url.replace("https:", "http:"),
-    "secret " + url,
+    `secret ${url}`,
     url.replace("/oauth/", "/other/"),
   ]) {
     expect(windowsClaudePageOf(bad)).toBeUndefined();

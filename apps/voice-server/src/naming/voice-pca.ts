@@ -100,12 +100,9 @@ export function pcaOf(
   project = vectors
 ): [number, number, number][] {
   const n = vectors[0]?.length ?? 0;
-  const mean = new Array<number>(n)
-    .fill(0)
-    .map(
-      (_, i) =>
-        vectors.reduce((sum, v) => sum + (v[i] ?? 0), 0) / vectors.length
-    );
+  const mean = Array.from({ length: n }, () => 0).map(
+    (_, i) => vectors.reduce((sum, v) => sum + (v[i] ?? 0), 0) / vectors.length
+  );
   const rows = vectors.map((v) => v.map((x, i) => x - (mean[i] ?? 0)));
   const matrix = covariance(rows, n);
   const top = axesOf(matrix, n);

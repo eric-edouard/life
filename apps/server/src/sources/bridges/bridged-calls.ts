@@ -235,5 +235,5 @@ export function earlierCallNotices(
     }
     edge = lower;
   }
-  return earlier.reverse();
+  return earlier.toReversed();
 }

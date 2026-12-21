@@ -282,7 +282,7 @@ export async function readInstructionsView(
   const successor = instructionHistoryOf(all, d);
   const history = all
     .filter((i) => !(inForce.has(i.id) || isGone(i.id, d)) && isFound(i))
-    .reverse();
+    .toReversed();
   const { items, next } = collectionPageOf(history, page);
   return {
     defaults,

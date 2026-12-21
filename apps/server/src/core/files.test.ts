@@ -453,7 +453,7 @@ test("readLinesReverse matches linesOf reversed across chunk boundaries, UTF-8, 
   for (const content of cases) {
     const path = tempFile();
     writeFileSync(path, content);
-    const expected = content.split("\n").slice(0, -1).reverse();
+    const expected = content.split("\n").slice(0, -1).toReversed();
     for (const chunkSize of [1, 2, 5, 16, 65_536]) {
       expect([...readLinesReverse(path, chunkSize)]).toEqual(expected);
     }

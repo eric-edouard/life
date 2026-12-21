@@ -101,7 +101,7 @@ function sourceKeyOf(address: string) {
   const right = tail ? tail.split(":") : [];
   const groups = [
     ...left,
-    ...new Array<string>(8 - left.length - right.length).fill("0"),
+    ...Array.from({ length: 8 - left.length - right.length }, () => "0"),
     ...right,
   ];
   return `${groups

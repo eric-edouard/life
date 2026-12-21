@@ -54,7 +54,7 @@ const axis = (i: number) =>
 function fakeEmbedder(fixed: Record<string, number[]> = {}) {
   const inputs: string[] = [];
   const bagOfWords = (text: string) => {
-    const v = new Array<number>(EMBEDDER_DIMENSIONS).fill(0);
+    const v = Array.from({ length: EMBEDDER_DIMENSIONS }, () => 0);
     for (const word of text.toLowerCase().match(/\p{L}+/gu) ?? []) {
       const h = [...word].reduce(
         (a, ch) => (a * 31 + ch.charCodeAt(0)) % 1_000_003,

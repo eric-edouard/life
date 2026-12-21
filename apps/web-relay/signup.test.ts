@@ -456,7 +456,7 @@ test("relay-alias-cap: an alias cannot bypass the weekly cap", async () => {
   const original = "abcdef2345";
   store.add(original, mac, account);
   for (let i = 1; i < 10; i++) {
-    store.add("seed" + i, "host" + i, account);
+    store.add(`seed${i}`, `host${i}`, account);
   }
   expect(
     await desk.answer({ op: "alias", original, name: "garden-path" }, mac)

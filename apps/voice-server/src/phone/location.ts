@@ -347,7 +347,7 @@ export function visitsTo(
     circles ? visitsIn(points, circles) : stays(points).filter(isStay)
   )
     .filter((r) => r.to >= from && r.from < to)
-    .reverse()
+    .toReversed()
     .slice(0, MAX_VISITS);
   return found.map((r) =>
     visitOf(db, r.from, r.to, r.best, isUnderWay(heard, r, now))

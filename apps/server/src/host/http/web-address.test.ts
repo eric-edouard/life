@@ -691,7 +691,7 @@ test("web-address-change: replay a lost reservation, repair a healthy single-nam
           "-subj",
           `/CN=${original}`,
           "-addext",
-          `subjectAltName=${names.map((n) => "DNS:" + n).join(",")}`,
+          `subjectAltName=${names.map((n) => `DNS:${n}`).join(",")}`,
         ],
         { stderr: "pipe" }
       );
