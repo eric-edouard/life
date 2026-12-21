@@ -5,7 +5,7 @@
 // every pending `release-tags` deployment of that run as each job reaches it. Any other environment, run or ref is
 // refused, and every wait is bounded: a refusal or timeout leaves the run pending for approval on GitHub.
 // `isPrepareSucceeded` is the signing Mac's trigger for internal Pilots delivery at the approved tag (`release-cut.ts`).
-import { HOUR, MIN } from "@life/server/src/core/clock";
+import { clock, HOUR, MIN } from "@life/server/src/core/clock";
 import { z } from "zod";
 
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
@@ -325,7 +325,7 @@ const realApprovalIo = (cwd: string): ApprovalIo => ({
   log: (line: string): void => {
     process.stdout.write(`${line}\n`);
   },
-  now: (): number => Date.now(),
+  now: (): number => clock().getTime(),
   readPendingDeployments: (runId: number): PendingDeployment[] =>
     z
       .array(PendingDeploymentSchema)
