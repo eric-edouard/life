@@ -89,6 +89,7 @@ export const drawnAs: Record<string, RegExp> = {
   "answer block: settings": /\bSettingsAnswerBlock\(/,
   "answer block: table": /\bTableBlock\(/,
   "answer block: timeline": /\bTimelineBlock\(/u,
+  "answer block: visual": /\bRichVisualView\(/,
   "answer block: which_person": /\bWhichPersonBlock\(/,
   // Kit folds it with `handEditedAt` into `RequestForOwner.isHandEdited`, the draft's "Your own words".
   "card change: edit:hand": /\.editHand\b|\.isHandEdited\b/,

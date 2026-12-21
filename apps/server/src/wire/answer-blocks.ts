@@ -298,8 +298,8 @@ export const BLOCKS = {
       })
       .strict(),
     example: {
-      fallback: "Coffee 90 THB, Lunch 240 THB (Total 330 THB).",
-      html: '<div class="card stack"><div class="row"><span>Coffee</span><span class="num">90 THB</span></div><div class="row"><span>Lunch</span><span class="num">240 THB</span></div><div class="row"><strong>Total</strong><strong class="num">330 THB</strong></div></div>',
+      fallback: "Coffee 90 THB, Lunch 240 THB (Sum 330 THB).",
+      html: '<div class="card stack"><div class="row"><span>Coffee</span><span class="num">90 THB</span></div><div class="row"><span>Lunch</span><span class="num">240 THB</span></div><div class="row"><strong>Sum</strong><strong class="num">330 THB</strong></div></div>',
       title: "Today's spending",
     },
     guide:
