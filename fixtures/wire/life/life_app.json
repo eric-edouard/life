@@ -11,7 +11,8 @@
     },
     "at": "2026-11-18T10:00:00.000Z",
     "memory": {
-      "provider": "Claude"
+      "provider": "Claude",
+      "status": "Remaining allowance unknown"
     }
   },
   "connectorAddress": "https://life.example.test/mcp",
@@ -47,8 +48,8 @@
         "fig": "$5 to $20",
         "figSmall": "a month, by use",
         "id": "openrouter",
-        "line": "Your words go through OpenRouter to DeepSeek with zero data retention.",
-        "name": "DeepSeek"
+        "line": "Recommended for low-cost memory. OpenRouter bills you separately and sends your words to DeepSeek with zero data retention.",
+        "name": "DeepSeek Flash"
       },
       {
         "fig": "",

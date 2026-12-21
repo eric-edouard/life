@@ -1,6 +1,9 @@
 import { z } from "zod";
 
-import type { UsageWindow } from "../../../agent-service-reads/agent-choices";
+import {
+  modelLabelerOf,
+  type UsageWindow,
+} from "../../../agent-service-reads/agent-choices";
 import { clock, MIN, realTime } from "../../../core/clock";
 import {
   providerDiagnosticOf,
@@ -344,6 +347,7 @@ export function providerRowsOf(
       limits.set(a.instanceId, limit);
     }
   }
+  const modelLabel = modelLabelerOf();
   const catalogById = new Map(catalog.map((c) => [c.instanceId, c]));
   return parsed.providers.map((p) => {
     const catalogModels = catalogById.get(p.instanceId)?.models;
@@ -352,7 +356,7 @@ export function providerRowsOf(
         ? catalogModels.map((m) => ({
             id: m.slug,
             ...(m.isDefault ? { isDefault: true } : {}),
-            name: m.name,
+            name: modelLabel(p.driver, m.slug, m.name),
           }))
         : undefined;
     return providerRowOf(p, installs[p.instanceId], {

@@ -2025,7 +2025,7 @@
       "default": "claude",
       "info": {
         "default": "Claude, matching Life's primary setup.",
-        "effect": "OpenRouter is recommended for memory to protect your subscription. It uses separately billed credits and is optional. Ask Life and other agents keep their own accounts.",
+        "effect": "We recommend DeepSeek Flash on OpenRouter for low-cost memory. It uses optional, separately billed credits and saves your subscription for questions. Ask Life and other agents keep their own accounts.",
         "note": "Your selected provider reads the content from your enabled sources.",
         "title": "Memory provider",
         "what": "The AI service Life uses to build your memory from the sources you turn on."
@@ -2124,7 +2124,7 @@
       "info": {
         "default": "Balanced (fp8).",
         "effect": "Balanced prefers fp8 hosts for accuracy and price; Cheapest picks the lowest-cost ZDR hosts; Fastest prioritizes speed.",
-        "note": "Interactive Ask Life sessions automatically use the fastest ZDR hosts available for the chosen model.",
+        "note": "Ask Life uses its own routing. On OpenRouter it uses DeepSeek Flash on hosts that keep no data.",
         "title": "OpenRouter routing",
         "what": "How Life picks zero-retention hosts on OpenRouter for background memory work."
       },
@@ -2947,7 +2947,7 @@
       "default": true,
       "info": {
         "default": "On, chosen during setup, because Life works best as an always-on host.",
-        "effect": "When on, your computer acts like a small server: the screen still turns off, but the computer never sleeps. It sleeps again on its own when the battery drops to 10% or it gets too hot, and comes back once it's charging or cool. A laptop running with its lid closed in a bag can get hot. When off, your computer sleeps as usual and Life pauses until it wakes.",
+        "effect": "When on, your computer acts like a small server: the screen still turns off, but the computer never sleeps. It sleeps again on its own when the battery drops to 10%, and on a Mac if it gets too hot, then comes back once charging or cool. A laptop running with its lid closed in a bag can get hot. When off, your computer sleeps as usual and Life pauses until it wakes.",
         "note": "On a Mac, this needs your password once, on the Mac.",
         "title": "Never sleep",
         "what": "Keeps your computer awake all the time, even with its lid closed, so your phone and your agents always reach Life."

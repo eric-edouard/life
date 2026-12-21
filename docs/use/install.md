@@ -15,8 +15,9 @@ Then continue [on your iPhone](#on-your-iphone).
 3. Life appears in the menu bar as an **L**. Its setup window opens. Answer it step by step: it asks only for what
    your computer and your choices need.
 
-Choose **Claude** or **ChatGPT (Codex)** and finish signing in through your browser. For DeepSeek, open
-**More options**. A new ChatGPT setup uses one Life sign-in for memory, voice summaries and the default Codex agent.
+For low-cost memory, we recommend **DeepSeek Flash**. OpenRouter bills it separately, leaving your subscription for questions.
+You can also use **Claude** or **ChatGPT (Codex)** without OpenRouter. Finish signing in through your browser.
+A new ChatGPT setup uses one Life sign-in for memory, voice summaries and the default Codex agent.
 If you already have accounts, open **L** → **AI accounts…** to keep them separate or link them to the account
 you use for Life’s memory. Linking moves your primary Codex agents to Life’s private folder. They stop using
 your personal Codex instructions, skills and settings. Existing chats continue in new sessions with context

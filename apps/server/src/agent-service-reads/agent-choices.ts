@@ -7,6 +7,7 @@ import { InstanceId, PI_FLASH, ModelSelection } from "../core/model-selection";
 import { AGENT_CHOICES } from "../core/paths";
 import { isPricedOn, listUsdOf } from "../core/prices";
 import { UsageWindow } from "../core/usage-window";
+import { dayNow } from "../memory/time/zone-store";
 
 // What the owner can pick his agents to run on: T3's ready, signed-in instances as its catalog lists them now
 // (`agentChoicesOf`, `agent-service/runtimes/t3/t3-catalog.ts`), written by the agent service, read by his settings and
@@ -132,6 +133,32 @@ export function selectionLabelOf(
     .join(" · ");
 }
 
+/** Relative list price for the same uncached mix in setup and Settings. T3 alone decides eligibility. */
+export function modelLabelerOf() {
+  const day = dayNow();
+  const cost = (item: string) =>
+    isPricedOn(item, day)
+      ? listUsdOf(item, day, { input: 3000, cached: 0, output: 1000 })
+      : undefined;
+  const economy = cost("claude:haiku");
+  const frontier = cost("claude:opus");
+  return (driver: string, id: string, name: string) => {
+    const rate =
+      id === "default" || (driver !== "claudeAgent" && driver !== "codex")
+        ? undefined
+        : cost(`${driver}:${id}`);
+    const band =
+      rate === undefined || economy === undefined || frontier === undefined
+        ? undefined
+        : rate <= economy
+          ? "Low"
+          : rate >= frontier
+            ? "High"
+            : "Mid";
+    return band ? `${name} · ${band} list price` : name;
+  };
+}
+
 /**
  * Keep T3’s display names separate for the phone’s dependent pickers. Each model offers each
  * value of its reasoning option when it has one (`role: "reasoning"`), labelled in T3's words.
@@ -148,30 +175,10 @@ export function selectionChoicesOf(choices: AgentChoices | undefined): {
   value: { instanceId: string; model: string; options?: SelectionOption[] };
 }[] {
   if (!choices) return [];
-  // Compare published rates on the same uncached mix. T3 alone decides eligibility.
-  const day = choices.at.slice(0, 10);
-  const cost = (item: string) =>
-    isPricedOn(item, day)
-      ? listUsdOf(item, day, { input: 3000, cached: 0, output: 1000 })
-      : undefined;
-  const economy = cost("claude:haiku");
-  const frontier = cost("claude:opus");
+  const modelLabel = modelLabelerOf();
   return choices.instances.flatMap((i) =>
     i.models.flatMap((m) => {
-      const rate =
-        m.id === "default" ||
-        (i.driver !== "claudeAgent" && i.driver !== "codex")
-          ? undefined
-          : cost(`${i.driver}:${m.id}`);
-      const band =
-        rate === undefined || economy === undefined || frontier === undefined
-          ? undefined
-          : rate <= economy
-            ? "Low"
-            : rate >= frontier
-              ? "High"
-              : "Mid";
-      const name = band ? `${m.name} · ${band} list price` : m.name;
+      const name = modelLabel(i.driver, m.id, m.name);
       const label = `${i.label} · ${name}`;
       const reasoning = m.options.find(
         (o) => o.role === "reasoning" && o.type === "select"

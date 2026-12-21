@@ -408,14 +408,7 @@ export function createStepsUI(ctx) {
           text: pick.line,
           title: pick.name,
         });
-      const primary = picks.slice(0, 2);
-      const secondary = picks.slice(2);
-      const primaryCards = primary.map(cardOf).join("");
-      const secondarySelected = secondary.some((pick) => selected === pick.id);
-      const more =
-        secondary.length > 0
-          ? `<details class="more-opts"${secondarySelected ? " open" : ""}><summary>More options</summary><div class="opts">${secondary.map(cardOf).join("")}</div></details>`
-          : "";
+      const cards = picks.map(cardOf).join("");
       const flow = S.flows.ai
         ? `<div class="tile">${flowLines(S, "ai")}</div>`
         : "";
@@ -432,7 +425,7 @@ export function createStepsUI(ctx) {
         selected === "openrouter"
           ? `<div class="priv">OpenRouter keeps no copy, and Life only uses providers that promise to keep nothing (zero data retention). Life caps your key at $20; change it on OpenRouter any time.</div>`
           : "";
-      return `${mark()}<h2 class="q">Which AI should Life use for memory?</h2><p class="lead">Your agents send work and context to the ChatGPT or Claude subscription you choose here unless you’ve already picked an agent account. DeepSeek alone is for memory only.</p><div class="opts">${primaryCards}</div>${more}${flow}${later}${codex}${privacy}`;
+      return `${mark()}<h2 class="q">Which AI should Life use for memory?</h2><p class="lead">Your agents send work and context to the ChatGPT or Claude subscription you choose here unless you’ve already picked an agent account. DeepSeek alone is for memory only.</p><div class="opts">${cards}</div>${flow}${later}${codex}${privacy}`;
     },
     backup() {
       if (S.backupKey) {

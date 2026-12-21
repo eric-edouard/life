@@ -125,7 +125,7 @@ const unmetRequirementHealthOf = (
   f: IntegrationFacts
 ): IntegrationHealth | undefined => {
   // A device is no step of its own to wait on: the voice server's own `missing` and the phone's silence judge it. An
-  // optional key (a fallback router's) never blocks.
+  // optional key never blocks.
   const unmet = f.requirements.find(
     (r): r is MetRequirement & StepRequirement =>
       r.kind !== "device" && !(r.kind === "key" && r.optional) && !r.done

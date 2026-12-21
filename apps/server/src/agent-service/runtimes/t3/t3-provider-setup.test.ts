@@ -603,6 +603,28 @@ describe("usage limits and confirmed backup controls", () => {
     },
   });
 
+  test("setup shows list prices for priced subscription models without changing the catalog or picks", async () => {
+    const config = readyConfig();
+    Object.assign(config.providers[0]!, {
+      driver: "claudeAgent",
+      models: [
+        { isDefault: true, name: "Small", slug: "claude-haiku-5-5" },
+        { name: "New release", slug: "unknown-model" },
+      ],
+    });
+    const t3 = fakeT3({ "server.getConfig": config });
+    const rows = await runProviderSetup(t3.client, { op: "list" });
+    if (!Array.isArray(rows)) throw new Error("expected account rows");
+    expect(rows[0]?.backupModels).toEqual([
+      {
+        id: "claude-haiku-5-5",
+        isDefault: true,
+        name: "Small · Low list price",
+      },
+      { id: "unknown-model", name: "New release" },
+    ]);
+  });
+
   test("annotates rows with verified limits, current backup, and exact available catalog models while keeping signed-in state separate", async () => {
     const t3 = fakeT3({
       "server.getConfig": readyConfig(),

@@ -6,7 +6,7 @@ import SwiftUI
 /// Reusable AI provider choices, setup flow lines, explicit ChatGPT linking, and Codex advanced controls.
 /// Never wraps a `SetupPage`, so both onboarding (`AIStep`) and standalone AI accounts (`AgentsStep`) can embed it.
 internal struct AIMemoryControls: View {
-    private static let primaryChoiceLimit: Int = 2
+    private static let primaryChoiceLimit: Int = 3
 
     internal let setup: Setup
     internal let showsLinkControls: Bool

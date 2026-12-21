@@ -434,7 +434,7 @@ test("the Pendant before the phone's first heartbeat is not red: the voice serve
   expect(integrationHealthOf(facts).tone).not.toBe("bad");
 });
 
-test("the AI on OpenRouter alone is working: allmodels' key is an optional fallback, listed but never waited on", () => {
+test("OpenRouter works with its own key even when a separate optional key is missing", () => {
   const facts = aiFactsOf(
     {
       credits: 5,

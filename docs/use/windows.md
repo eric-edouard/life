@@ -19,6 +19,9 @@ and **Quit Life**. While something needs you, the **L** carries a flag.
 
 ## Sign in with Claude
 
+For low-cost memory, we recommend **DeepSeek Flash**. OpenRouter bills it separately, leaving your subscription for questions.
+You can also use **Claude** or **ChatGPT (Codex)** without OpenRouter.
+
 Choose **Claude** to use your Pro or Max plan for memory and Ask Life. Life checks for the native Claude Code installation, installs it if
 needed and opens your browser. Finish sign-in on this PC. Choose **Open it again** if the tab is missing.
 If sign-in stalls, choose **Cancel** and **Try again**. After a failed attempt you can choose

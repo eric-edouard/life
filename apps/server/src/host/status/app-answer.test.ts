@@ -63,6 +63,12 @@ describe("codex parity", () => {
         "openrouter",
         "both",
       ]);
+      expect(
+        appAnswer().setup.aiPicks.find((p) => p.id === "openrouter")
+      ).toMatchObject({
+        line: expect.stringContaining("Recommended for low-cost memory"),
+        name: "DeepSeek Flash",
+      });
       expect(appAnswer().setup.aiPicks.map((p) => p.id)).toContain("codex");
     } finally {
       Bun.env.PATH = prevPath;

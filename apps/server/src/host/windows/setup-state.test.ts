@@ -401,7 +401,10 @@ describe("windows-setup-claude", (): void => {
     expect(html).toContain('data-ai="claude" aria-checked="true"');
     expect(html).toContain("Claude Pro or Max");
     expect(html).toContain("ChatGPT");
-    expect(html).toContain("DeepSeek");
+    expect(html).toContain("DeepSeek Flash");
+    expect(html).toContain("Recommended for low-cost memory");
+    expect(html).toContain('data-ai="openrouter" aria-checked="false"');
+    expect(html).not.toContain("More options");
     expect(html).not.toContain('data-ai="both"');
     expect(html).toContain("agents send work and context");
     expect(html).toContain("DeepSeek alone is for memory only");

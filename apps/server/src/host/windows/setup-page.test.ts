@@ -476,7 +476,7 @@ test.skipIf(!browser)(
 );
 
 test.skipIf(!browser)(
-  "U2 Windows parity: provider marks, More options fold, Codex controls gate, persistent Skip, backup refresh, and AI accounts",
+  "U2 Windows parity: provider marks, visible memory choices, Codex controls gate, persistent Skip, backup refresh, and AI accounts",
   async () => {
     if (!browser) {
       return;
@@ -564,11 +564,15 @@ test.skipIf(!browser)(
         await route.fulfill({ body: "{}\nexit: 0" });
       });
 
-      // 2. AI step: Claude & ChatGPT visible with marks, secondary folded under "More options", failed Codex hides controls, successful Codex collapses under Advanced settings.
+      // 2. AI step: standalone memory providers visible, failed Codex hides controls, successful Codex collapses under Advanced settings.
       await page.goto(setupPageUrlOf(setup.url, "ai"));
       await page.locator('[data-ai="claude"] .opt-mark').waitFor();
       await page.locator('[data-ai="codex"] .opt-mark').waitFor();
-      expect(await page.locator(".more-opts").getAttribute("open")).toBeNull();
+      const flash = page.locator('[data-ai="openrouter"]');
+      expect(await flash.isVisible()).toBe(true);
+      expect(await flash.textContent()).toContain(
+        "Recommended for low-cost memory"
+      );
       await page.locator('[data-ai="codex"]').click();
       await page.locator(".steps li.bad").waitFor();
       expect(await page.locator(".codex-advanced").count()).toBe(0);
