@@ -542,6 +542,49 @@ const reusedGroupsOf = (
   );
 };
 
+const writeDigestsOutput = async (
+  outputPath: string,
+  effectiveScopeBase: string,
+  keyPlan: ProofKeyPlan
+): Promise<void> => {
+  if (!outputPath) {
+    return;
+  }
+  const keys = keyPlan.save;
+  await appendFile(
+    outputPath,
+    `${[
+      `scope_base=${effectiveScopeBase}`,
+      `voice_key=${keys.voice ?? ""}`,
+      `voice_full_key=${keyPlan.full.voice ?? ""}`,
+      `application_key=${keys.application ?? ""}`,
+      `application_full_key=${keyPlan.full.application ?? ""}`,
+      `apple_key=${keys.apple ?? ""}`,
+      `apple_full_key=${keyPlan.full.apple ?? ""}`,
+    ].join("\n")}\n`
+  );
+};
+
+const writePlanOutput = async (
+  outputPath: string,
+  planInput: HostedPlanInput,
+  matrix: HostedMatrixEntry[]
+): Promise<void> => {
+  if (!outputPath) {
+    return;
+  }
+  const macPackaged = isMacPackagedPlanned(planInput);
+  const macPackagedConcurrency = macConcurrencyGroupOf({
+    ref: planInput.ref,
+    runId: planInput.runId,
+    runner: "macos-15",
+  });
+  await appendFile(
+    outputPath,
+    `matrix=${JSON.stringify(matrix)}\nhas_jobs=${matrix.length > 0 ? "true" : "false"}\nwindows=${isWindowsCheckPlanned(planInput)}\nmac_packaged=${macPackaged}\nmac_packaged_concurrency=${macPackagedConcurrency}\n`
+  );
+};
+
 const runCli = async (): Promise<void> => {
   const { values } = parseScriptArgs(CLI_OPTIONS);
   const eventName = values.event?.trim() ?? "";
@@ -573,23 +616,9 @@ const runCli = async (): Promise<void> => {
       title: values.title,
     }
   );
-  const keys = keyPlan.save;
 
   if (values.mode?.trim() === "digests") {
-    if (outputPath) {
-      await appendFile(
-        outputPath,
-        `${[
-          `scope_base=${effectiveScopeBase}`,
-          `voice_key=${keys.voice ?? ""}`,
-          `voice_full_key=${keyPlan.full.voice ?? ""}`,
-          `application_key=${keys.application ?? ""}`,
-          `application_full_key=${keyPlan.full.application ?? ""}`,
-          `apple_key=${keys.apple ?? ""}`,
-          `apple_full_key=${keyPlan.full.apple ?? ""}`,
-        ].join("\n")}\n`
-      );
-    }
+    await writeDigestsOutput(outputPath, effectiveScopeBase, keyPlan);
     return;
   }
 
@@ -602,25 +631,14 @@ const runCli = async (): Promise<void> => {
     dispatchGroup: values.group,
     eventName,
     filter: values.filter,
-    proofKeys: keys,
+    proofKeys: keyPlan.save,
     ref: values.ref,
     runId: values["run-id"],
     skipGroups,
     title: values.title,
   };
   const matrix = planHostedMatrix(planInput);
-  const macPackaged = isMacPackagedPlanned(planInput);
-  const macPackagedConcurrency = macConcurrencyGroupOf({
-    ref: values.ref,
-    runId: values["run-id"],
-    runner: "macos-15",
-  });
-  if (outputPath) {
-    await appendFile(
-      outputPath,
-      `matrix=${JSON.stringify(matrix)}\nhas_jobs=${matrix.length > 0 ? "true" : "false"}\nwindows=${isWindowsCheckPlanned(planInput)}\nmac_packaged=${macPackaged}\nmac_packaged_concurrency=${macPackagedConcurrency}\n`
-    );
-  }
+  await writePlanOutput(outputPath, planInput, matrix);
   const reusedGroups = reusedGroupsOf(planInput, matrix);
   const reusedNote =
     reusedGroups.length > 0 ? ` (reused: ${reusedGroups.join(", ")})` : "";
