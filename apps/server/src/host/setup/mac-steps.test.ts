@@ -151,7 +151,7 @@ test("a paused backup remains set up without reading its password", async () => 
 });
 
 describe("transcription Mac step", () => {
-  it("setup-speech-readiness: an existing key cannot stand in for authorization", (): void => {
+  it("setup-speech-readiness: requires voice in sources and an existing key cannot stand in for authorization", (): void => {
     const prev = Bun.env.OPENROUTER_API_KEY;
     try {
       Bun.env.OPENROUTER_API_KEY = "sk-or-test";
@@ -162,44 +162,139 @@ describe("transcription Mac step", () => {
         "local",
         "hybrid",
       ]) {
-        const current = Settings.parse({ voice: { transcriber } });
-        expect(transcriptionStepStatus(current, false)).toBe("needed");
-        expect(transcriptionStepStatus(current, true)).toBe("done");
+        // Without "voice" in sources, even a capable Mac is needed.
+        const withoutVoice = Settings.parse({ voice: { transcriber } });
+        expect(
+          transcriptionStepStatus(withoutVoice, true, {
+            hasLanguages: false,
+            windows: false,
+          })
+        ).toBe("needed");
+        // With "voice" in sources: incapable host is always needed; capable Mac local works with empty languages.
+        const withVoice = Settings.parse({
+          sources: ["voice"],
+          voice: { transcriber },
+        });
+        expect(
+          transcriptionStepStatus(withVoice, false, {
+            hasLanguages: true,
+            windows: false,
+          })
+        ).toBe("needed");
+        expect(
+          transcriptionStepStatus(withVoice, true, {
+            hasLanguages: false,
+            windows: false,
+          })
+        ).toBe(transcriber === "hybrid" ? "needed" : "done");
       }
     } finally {
       Bun.env.OPENROUTER_API_KEY = prev;
     }
   });
-  it("hybrid requires a key and a reset on capable hardware stays local", (): void => {
+  it("hybrid and Windows local require languages in truth, while capable-Mac local works without them", (): void => {
     const prev = Bun.env.OPENROUTER_API_KEY;
     try {
       Bun.env.OPENROUTER_API_KEY = "";
       expect(
         transcriptionStepStatus(
-          Settings.parse({ voice: { transcriber: "hybrid" } }),
-          true
+          Settings.parse({
+            sources: ["voice"],
+            voice: { transcriber: "hybrid" },
+          }),
+          true,
+          { hasLanguages: true, windows: false }
         )
       ).toBe("needed");
-      expect(transcriptionStepStatus(Settings.parse({}), true)).toBe("done");
+      Bun.env.OPENROUTER_API_KEY = "sk-or-test";
+      expect(
+        transcriptionStepStatus(
+          Settings.parse({
+            sources: ["voice"],
+            voice: { transcriber: "hybrid" },
+          }),
+          true,
+          { hasLanguages: false, windows: false }
+        )
+      ).toBe("needed");
+      expect(
+        transcriptionStepStatus(
+          Settings.parse({
+            sources: ["voice"],
+            voice: { transcriber: "hybrid" },
+          }),
+          true,
+          { hasLanguages: true, windows: false }
+        )
+      ).toBe("done");
+      // Capable Mac with seeded local voice is done even with zero languages written to truth/.
+      expect(
+        transcriptionStepStatus(
+          Settings.parse({
+            sources: ["voice"],
+            voice: { transcriber: "local" },
+          }),
+          true,
+          { hasLanguages: false, windows: false }
+        )
+      ).toBe("done");
+      // Windows requires explicit languages even when local speech is installed.
+      expect(
+        transcriptionStepStatus(
+          Settings.parse({
+            sources: ["voice"],
+            voice: { transcriber: "local" },
+          }),
+          true,
+          { hasLanguages: false, windows: true }
+        )
+      ).toBe("needed");
+      expect(
+        transcriptionStepStatus(
+          Settings.parse({
+            sources: ["voice"],
+            voice: { transcriber: "local" },
+          }),
+          true,
+          { hasLanguages: true, windows: true }
+        )
+      ).toBe("done");
     } finally {
       Bun.env.OPENROUTER_API_KEY = prev;
     }
   });
-  test("replaces retired elevenlabs step and reflects OpenRouter key", async () => {
+  test("replaces retired elevenlabs step and reflects OpenRouter key and languages", async () => {
     const step = macStepsOf().find((s) => s.id === "transcription");
     const prev = Bun.env.OPENROUTER_API_KEY;
-    const mai = Settings.parse({ voice: { transcriber: "mai" } });
+    const mai = Settings.parse({
+      sources: ["voice"],
+      voice: { transcriber: "mai" },
+    });
     try {
       Bun.env.OPENROUTER_API_KEY = "";
-      const needed = await readMacStepStatuses(step ? [step] : [], 0, mai);
+      expect(
+        transcriptionStepStatus(mai, false, {
+          hasLanguages: true,
+          windows: false,
+        })
+      ).toBe("needed");
       Bun.env.OPENROUTER_API_KEY = "sk-or-test";
-      const done = await readMacStepStatuses(step ? [step] : [], 0, mai);
+      expect(
+        transcriptionStepStatus(mai, false, {
+          hasLanguages: false,
+          windows: false,
+        })
+      ).toBe("needed");
+      expect(
+        transcriptionStepStatus(mai, false, {
+          hasLanguages: true,
+          windows: false,
+        })
+      ).toBe("done");
       expect([
         macStepsOf().some((s) => s.id === "elevenlabs"),
         step?.page,
-        needed.get("transcription"),
-        done.get("transcription"),
-      ]).toEqual([false, "langs", "needed", "done"]);
+      ]).toEqual([false, "langs"]);
     } finally {
       Bun.env.OPENROUTER_API_KEY = prev;
     }

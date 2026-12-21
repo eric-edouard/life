@@ -134,3 +134,8 @@ test("Windows address commands admit only status, random pick and single valid l
     expect(isSetupCommand(["web-address", ...args])).toBe(false);
   }
 });
+
+test("Windows backup check command is allowlisted with zero extra arguments", () => {
+  expect(isSetupCommand(["backup", "check"])).toBe(true);
+  expect(isSetupCommand(["backup", "check", "extra"])).toBe(false);
+});

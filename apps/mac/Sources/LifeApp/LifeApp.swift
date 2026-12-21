@@ -42,8 +42,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         supervisor.onUpdateChecks = { [weak self] on in self?.updates?.apply(automatic: on) }
         let returning = UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
         if returning {
+            let kept = UserDefaults.standard.string(forKey: Setup.keptStep)
             UserDefaults.standard.removeObject(forKey: Setup.returningFromSettings)
-            SetupWindow.show(supervisor: supervisor)
+            SetupWindow.show(supervisor: supervisor, step: kept)
         }
         supervisor.onFirstInfo = { [weak self] info in
             guard let self, !returning, Setup.needsSetup(info) else { return }

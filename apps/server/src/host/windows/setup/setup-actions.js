@@ -342,6 +342,17 @@ export function createSetupActions(rawCtx) {
     draw();
   }
 
+  /** Verified backup readiness (`backup check`): requires a readable key and openable repository, never settings presence alone. */
+  async function readBackupCheck() {
+    const out = await command(["backup", "check"]);
+    const parsed = out.code === 0 ? json(out.out) : null;
+    S.hasBackup =
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "ready" in parsed &&
+      parsed.ready === true;
+  }
+
   /** "Back up here": the helper mints the key and prints it once; that key is the page's whole body until he saved it. */
   async function startBackup() {
     if (S.folder === null) {
@@ -357,7 +368,7 @@ export function createSetupActions(rawCtx) {
     }
     S.saveWhy = "";
     S.backupKey = made.out.trim();
-    S.hasBackup = true;
+    await readBackupCheck();
     draw();
   }
 
@@ -784,6 +795,7 @@ export function createSetupActions(rawCtx) {
     hideCode,
     leaveAddress,
     pickAi,
+    readBackupCheck,
     readFolders,
     readFrom,
     readVoiceKey,

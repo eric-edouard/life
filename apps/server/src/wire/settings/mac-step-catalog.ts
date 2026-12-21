@@ -33,23 +33,24 @@ export const SETUP_PAGES = [
 export type SetupPage = (typeof SETUP_PAGES)[number];
 
 /** Setup's first-run pages in the order he meets them (Life.app's `SetupStep`; Windows' page draws those it has).
- * `address`, `power`, `agents`, and `unlock` are outside-only (`SETUP_PAGES`). */
+ * Optional connections (`langs`, `sources`, `messaging`, `backup`, `address`, `power`, `agents`, `unlock`) are outside
+ * first-run (`SETUP_PAGES`), and `far` stays inline inside the source-connection flow. */
 const FIRST_RUN_PAGES = [
   "computer",
   "full_disk_access",
   "you",
   "ai",
   "pair",
+] as const satisfies readonly string[];
+
+/** Every setup page id across first-run, inline-only (`far`), and outside-only pages (used by reporting enums and parity gates). */
+export const ALL_SETUP_PAGES = [
+  ...FIRST_RUN_PAGES,
   "langs",
   "sources",
   "messaging",
   "far",
   "backup",
-] as const satisfies readonly string[];
-
-/** Every setup page id across first-run and outside-only pages (used by reporting enums and parity gates). */
-export const ALL_SETUP_PAGES = [
-  ...FIRST_RUN_PAGES,
   "address",
   "power",
   "agents",

@@ -17,9 +17,10 @@ const LOCAL_CODES = new Set<string>(
 );
 
 /**
- * The effective voice transcriber switch from his explicit stored `transcriber` choice alone: never inferred from
- * languages, credentials, or legacy `speech`/`scribe` values. `hybrid` applies only on a capable computer; on an
- * incapable computer it never silently widens to `mai`. Pure.
+ * The effective voice transcriber switch from stored `transcriber`: capable-Mac `init` seeds `local` automatically
+ * (which sends nothing to the cloud), while cloud modes (`hybrid`, `mai`) require explicit authorization and are never
+ * inferred from languages, credentials, or legacy `speech`/`scribe` values. `hybrid` applies only on a capable
+ * computer; on an incapable computer it never silently widens to `mai`. Pure.
  */
 export function effectiveVoiceTranscriberOf(
   transcriber: VoiceTranscriber | undefined,

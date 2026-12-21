@@ -85,18 +85,7 @@
       }
     ],
     "farAnswers": ["Read 3 months", "Read the last year", "Read everything"],
-    "firstRunPages": [
-      "computer",
-      "full_disk_access",
-      "you",
-      "ai",
-      "pair",
-      "langs",
-      "sources",
-      "messaging",
-      "far",
-      "backup"
-    ],
+    "firstRunPages": ["computer", "full_disk_access", "you", "ai", "pair"],
     "languages": [
       {
         "code": "en",

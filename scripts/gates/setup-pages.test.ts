@@ -38,24 +38,36 @@ const swift = readFileSync(
 test("setup-page-parity: the catalog's pages are exactly Swift's SetupStep cases; Windows targets are exactly its supported pages", (): void => {
   const cases = swiftCasesOf(swift);
   expect(cases.length).toBeGreaterThan(0);
-  const catalogUnion = [
-    ...new Set([...SETUP_CATALOG.firstRunPages, ...SETUP_CATALOG.outsidePages]),
-  ];
-  expect(pageMismatchOf(catalogUnion, cases)).toStrictEqual({
-    notInCatalog: [],
-    notInSwift: [],
-  });
   expect(pageMismatchOf(ALL_SETUP_PAGES, cases)).toStrictEqual({
     notInCatalog: [],
     notInSwift: [],
   });
-  // Pair immediately follows AI in first-run; address, power, agents, unlock stay outside-only.
+  // First-run is the minimal five-page catalog flow (plus the closing screen); optional connections are outside first-run,
+  // and `far` stays inline inside the source-connection flow (neither first-run nor a direct outside target).
   const firstRun: readonly string[] = SETUP_CATALOG.firstRunPages;
-  expect(firstRun.indexOf("pair")).toBe(firstRun.indexOf("ai") + 1);
-  for (const outsideOnly of ["address", "power", "agents", "unlock"]) {
+  expect(firstRun).toStrictEqual([
+    "computer",
+    "full_disk_access",
+    "you",
+    "ai",
+    "pair",
+  ]);
+  for (const outsideOnly of [
+    "langs",
+    "sources",
+    "messaging",
+    "backup",
+    "address",
+    "power",
+    "agents",
+    "unlock",
+  ]) {
     expect(firstRun).not.toContain(outsideOnly);
     expect(SETUP_CATALOG.outsidePages).toContain(outsideOnly);
   }
+  expect(firstRun).not.toContain("far");
+  expect(SETUP_CATALOG.outsidePages).not.toContain("far");
+  expect(ALL_SETUP_PAGES).toContain("far");
   expect(
     SETUP_PAGES.filter((p) => hostPlatformFor(true).setupPage(p)).toSorted()
   ).toStrictEqual(SETUP_PAGES.filter((p) => STEPS.includes(p)).toSorted());

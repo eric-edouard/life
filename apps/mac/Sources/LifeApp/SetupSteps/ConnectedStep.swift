@@ -35,6 +35,22 @@ struct ConnectedStep: View {
                             "Life stays in your menu bar. Click the L icon any time for status, sources or settings."
                         )
                     }
+                    if isConnected {
+                        let featured = setup.nextUsefulAction?.step
+                        Part(at: 6) {
+                            HStack(spacing: Brand.Spacing.s) {
+                                if featured != .agents {
+                                    QuietChip(words: "AI accounts") { setup.openFromClosing(.agents) }
+                                }
+                                if featured != .langs {
+                                    QuietChip(words: "Voice & languages") { setup.openFromClosing(.langs) }
+                                }
+                                if featured != .address {
+                                    QuietChip(words: "Web address") { setup.openFromClosing(.address) }
+                                }
+                            }
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, Brand.Spacing.m)

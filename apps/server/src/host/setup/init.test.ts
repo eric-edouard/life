@@ -10,8 +10,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { dataGitOut } from "../../core/git";
+import { readOwnerEntry } from "../../memory/identity/read-truth";
 import { commitMemory } from "../../memory/store/commit-memory";
 import { readDataHead } from "../backups/export";
+import { shouldStartVoiceOnRefreshOf } from "../commands/voice-command";
 import { init, initialChangesOf } from "./init";
 
 it("life ai initializes the agent service once; later engine choices preserve its runtime", async () => {
@@ -254,3 +256,78 @@ it("init --never-sleep persists explicit true or false, preserves absent-means-o
     code: 2,
   });
 }, 60_000);
+
+it("D6 capable-Mac init seeds local voice without writing inferred languages to truth/people.yaml, and voice --refresh auto-starts it", async () => {
+  const capableChanges = initialChangesOf(
+    "claude",
+    { sources: [] },
+    "English",
+    true,
+    { capableLocalVoice: true }
+  );
+  expect(capableChanges).toContainEqual({
+    key: "voice.transcriber",
+    value: "local",
+  });
+  const capableSources = capableChanges.find((c) => c.key === "sources")
+    ?.value as string[] | undefined;
+  expect(capableSources).toContain("voice");
+
+  // Incapable Macs and Windows do NOT seed voice or voice.transcriber.
+  const incapableChanges = initialChangesOf(
+    "claude",
+    { sources: [] },
+    "English",
+    true,
+    { capableLocalVoice: false }
+  );
+  expect(incapableChanges.some((c) => c.key === "voice.transcriber")).toBe(
+    false
+  );
+  const incapableSources = incapableChanges.find((c) => c.key === "sources")
+    ?.value as string[] | undefined;
+  expect(incapableSources).not.toContain("voice");
+
+  // `init` never writes inferred `languages` to `truth/people.yaml`.
+  const dir = mkdtempSync(join(tmpdir(), "life-init-truth-langs-"));
+  onTestFinished((): void => rmSync(dir, { force: true, recursive: true }));
+  const data = join(dir, "data");
+  await init({ email: [], name: "Taylor Example", phone: [] }, data);
+  const me = readOwnerEntry(data);
+  expect(me?.name).toBe("Taylor Example");
+  expect(me?.languages).toBeUndefined();
+
+  // `voice start --refresh` auto-starts local voice on a capable Mac once seeded, and stays inert otherwise.
+  const localVoiceSettings = {
+    sources: ["voice"],
+    voice: { transcriber: "local" as const },
+  };
+  expect(
+    shouldStartVoiceOnRefreshOf(localVoiceSettings, true, false, false)
+  ).toBe(true);
+  expect(
+    shouldStartVoiceOnRefreshOf(localVoiceSettings, false, false, false)
+  ).toBe(false);
+  expect(
+    shouldStartVoiceOnRefreshOf(localVoiceSettings, true, true, false)
+  ).toBe(false);
+  expect(
+    shouldStartVoiceOnRefreshOf(
+      { sources: [], voice: { transcriber: "local" } },
+      true,
+      false,
+      false
+    )
+  ).toBe(false);
+  expect(
+    shouldStartVoiceOnRefreshOf(
+      { sources: ["voice"], voice: { transcriber: "mai" } },
+      true,
+      false,
+      false
+    )
+  ).toBe(false);
+  expect(shouldStartVoiceOnRefreshOf({ sources: [] }, false, false, true)).toBe(
+    true
+  );
+});

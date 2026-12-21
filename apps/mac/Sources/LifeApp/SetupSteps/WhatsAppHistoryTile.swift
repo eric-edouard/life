@@ -14,47 +14,59 @@ struct WhatsAppHistoryTile: View {
 
     var body: some View {
         Tile {
-            Text("Older WhatsApp chats").font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
-            switch status?.phase {
-            case .copying:
-                HStack {
-                    Spinner()
-                    Sentence("Added \(status?.added ?? 0) messages so far. You can continue setup.")
+            if status?.phase == .ready, !needsInstall {
+                HStack(alignment: .center, spacing: Brand.Spacing.row) {
+                    VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
+                        Text("Older WhatsApp chats").font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                        Sentence("Optional. Add chats from before you linked Life using WhatsApp on this Mac.")
+                    }
+                    Spacer(minLength: Brand.Spacing.row)
+                    importButton("Import older chats")
                 }
-            case .done:
-                let count = status?.added ?? 0
-                Sentence(count == 0 ? "No more messages to add from this Mac." : "Added \(count) older messages.")
-                importButton("Check again")
-            case .access:
-                Sentence(
-                    "To import older chats, allow Life Full Disk Access, then return here. Your WhatsApp link works without it."
-                )
-                Chip(words: "Open System Settings") { setup.openFullDiskAccess() }
-                importButton("Try again")
-            case .missing, .unverified:
-                Sentence(
-                    status?.phase == .missing
-                        ? "Open WhatsApp on this Mac and link the same account. Wait for chats to appear."
-                        : "Life couldn’t match the accounts. Check that both have synced a direct message you sent.")
-                Chip(words: "Open WhatsApp") { openDesktop() }
-                importButton("Try again")
-            case .disconnected:
-                Sentence("Wait for WhatsApp to finish linking. If it’s disconnected, reconnect in Messaging.")
-                importButton("Try again")
-            case .failed, .none:
-                if busy {
-                    Spinner()
-                } else {
-                    Sentence("Life couldn’t check the import. Your existing chats are safe.")
+            } else {
+                Text("Older WhatsApp chats").font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                switch status?.phase {
+                case .copying:
+                    HStack {
+                        Spinner()
+                        Sentence("Added \(status?.added ?? 0) messages so far. You can continue setup.")
+                    }
+                case .done:
+                    let count = status?.added ?? 0
+                    Sentence(count == 0 ? "No more messages to add from this Mac." : "Added \(count) older messages.")
+                    importButton("Check again")
+                case .access:
+                    Sentence(
+                        "To import older chats, allow Life Full Disk Access, then return here. Your WhatsApp link works without it."
+                    )
+                    Chip(words: "Open System Settings") { setup.openFullDiskAccess() }
                     importButton("Try again")
-                }
-            case .ready:
-                Sentence("Optional. Add chats from before you linked Life using WhatsApp on this Mac.")
-                if needsInstall {
+                case .missing, .unverified:
+                    Sentence(
+                        status?.phase == .missing
+                            ? "Open WhatsApp on this Mac and link the same account. Wait for chats to appear."
+                            : "Life couldn’t match the accounts. Check that both have synced a direct message you sent."
+                    )
+                    Chip(words: "Open WhatsApp") { openDesktop() }
+                    importButton("Try again")
+                case .disconnected:
+                    Sentence("Wait for WhatsApp to finish linking. If it’s disconnected, reconnect in Messaging.")
+                    importButton("Try again")
+                case .failed, .none:
+                    if busy {
+                        Spinner()
+                    } else {
+                        Sentence("Life couldn’t check the import. Your existing chats are safe.")
+                        importButton("Try again")
+                    }
+                case .ready:
+                    Sentence("Optional. Add chats from before you linked Life using WhatsApp on this Mac.")
                     Sentence("Install WhatsApp from the Mac App Store, link the same account, then try again.")
-                    Chip(words: "Open App Store") { openDesktop() }
+                    HStack(spacing: Brand.Spacing.s) {
+                        Chip(words: "Open App Store") { openDesktop() }
+                        importButton("Try again")
+                    }
                 }
-                importButton(needsInstall ? "Try again" : "Import older chats")
             }
         }
         .task(id: request) {

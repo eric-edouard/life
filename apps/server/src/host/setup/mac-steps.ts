@@ -15,6 +15,7 @@ import type { Settings } from "../../core/settings";
 import { isBackupOn, settings } from "../../core/settings";
 import type { AccessStatuses } from "../../memory/asks/access";
 import { readAccessStatuses } from "../../memory/asks/access";
+import { readOwnerEntry } from "../../memory/identity/read-truth";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import { NETWORKS } from "../../sources/shared/networks";
 import type {
@@ -69,16 +70,34 @@ export const macStepStatusOf = (
   return state === "broken" ? "broken" : "needed";
 };
 
-/** A key alone does not authorize transcription on a cloud-only computer. */
+const hasOwnerLanguages = (): boolean =>
+  (readOwnerEntry()?.languages?.length ?? 0) > 0;
+
+/**
+ * Transcription step readiness: requires `"voice"` in `sources` plus a satisfied transcriber.
+ * Capable Macs seed local voice automatically without writing `languages` to `truth/people.yaml`, so local mode on a
+ * capable Mac is `done` even with empty `languages`; cloud modes and incapable/Windows hosts require explicit
+ * `languages` in `truth/` and (for cloud) an OpenRouter key.
+ */
 export const transcriptionStepStatus = (
   current: Settings,
-  capable = hostPlatform.isCapableHere()
+  capable = hostPlatform.isCapableHere(),
+  {
+    hasLanguages = hasOwnerLanguages(),
+    windows = hostPlatform.windows,
+  }: { hasLanguages?: boolean; windows?: boolean } = {}
 ): MacStepStatus => {
+  if (!current.sources.includes("voice")) {
+    return "needed";
+  }
   const mode = effectiveVoiceTranscriberOf(current.voice?.transcriber, capable);
   if (mode === "local") {
-    return capable ? "done" : "needed";
+    if (!capable) {
+      return "needed";
+    }
+    return windows && !hasLanguages ? "needed" : "done";
   }
-  return readOpenRouterKey() === undefined ? "needed" : "done";
+  return readOpenRouterKey() !== undefined && hasLanguages ? "done" : "needed";
 };
 
 /** The Mac's access statuses: read now through the permissions helper, else as last read (Life.app not running it). */

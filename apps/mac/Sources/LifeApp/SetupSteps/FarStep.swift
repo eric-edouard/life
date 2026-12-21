@@ -10,8 +10,14 @@ struct FarStep: View {
 
     private func submit() { Task { await setup.submitFar() } }
 
+    private var authorizationNote: String? {
+        guard setup.hasEnabledSources, setup.aiIntegration?.howFarBack != nil else { return nil }
+        return
+            "Read by \(setup.aiIntegration?.name ?? "the AI you chose"), on your account. Your pick is your OK: Life never asks again for this."
+    }
+
     var body: some View {
-        SetupPage(setup: setup, answer: setup.farAnswer, act: { submit() }) {
+        SetupPage(setup: setup, answer: setup.farAnswer, footerNote: authorizationNote, act: { submit() }) {
             Part(at: 0) { Question("How far back should Life read?") }
             if !setup.hasEnabledSources {
                 Part(at: 1) {
@@ -19,35 +25,36 @@ struct FarStep: View {
                 }
             } else {
                 Part(at: 1) { Lead("Life reads in the background, newest first. You can use it from tonight.") }
-                if setup.canImportWhatsApp {
-                    Part(at: 2) { WhatsAppHistoryTile(setup: setup) }
-                }
                 if let far = setup.aiIntegration?.howFarBack {
                     Part(at: 2) {
-                        if !setup.holdingSources.isEmpty {
-                            Tile {
-                                ForEach(setup.holdingSources) { integration in
-                                    LabeledValue(value: integration.holds ?? "") {
-                                        HStack(spacing: Brand.Spacing.s) {
-                                            Integration.icon(integration.icon, size: Brand.Size.compactIntegrationIcon)
-                                            Text(integration.name)
+                        VStack(alignment: .leading, spacing: Brand.Spacing.s) {
+                            if !setup.holdingSources.isEmpty {
+                                Tile {
+                                    ForEach(setup.holdingSources) { integration in
+                                        LabeledValue(value: integration.holds ?? "") {
+                                            HStack(spacing: Brand.Spacing.s) {
+                                                Integration.icon(
+                                                    integration.icon, size: Brand.Size.compactIntegrationIcon)
+                                                Text(integration.name)
+                                            }
                                         }
                                     }
                                 }
                             }
+                            ranges(far)
+                            if setup.canImportWhatsApp {
+                                WhatsAppHistoryTile(setup: setup)
+                            }
                         }
                     }
-                    Part(at: 3) { ranges(far) }
-                    Part(at: 4) {
-                        PrivacyLine(
-                            "Read by \(setup.aiIntegration?.name ?? "the AI you chose"), on your account. Your pick is your OK: Life never asks again for this."
-                        )
-                    }
                     if let why = setup.saveWhy {
-                        Part(at: 5) { Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag) }
+                        Part(at: 3) { Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag) }
                     }
                 } else {
-                    Part(at: 2) {
+                    if setup.canImportWhatsApp {
+                        Part(at: 2) { WhatsAppHistoryTile(setup: setup) }
+                    }
+                    Part(at: 3) {
                         HStack(spacing: Brand.Spacing.row) {
                             Spinner()
                             Text("Reading what your sources hold…").font(Brand.sans(Brand.TextSize.line))

@@ -78,14 +78,18 @@ internal enum RenderedSetupHarness {
         defaults: UserDefaults,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         stream: @escaping @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32 = { _, _ in 0 },
+        computer: @escaping @MainActor () async -> Result<Computer, HelperReadFailure> = { .failure(.unreachable) },
+        languageMode: @escaping @MainActor ([String], Bool) async -> Result<LanguageMode, HelperReadFailure> = { _, _ in
+            .failure(.unreachable)
+        },
         run: @escaping @MainActor ([String], String?) async -> SetupHost.Ran
     ) -> SetupHost {
         SetupHost(
             progress: SetupProgress { _ in (0, "", "") },
             run: run,
             stream: stream,
-            computer: { .failure(.unreachable) },
-            languageMode: { _, _ in .failure(.unreachable) },
+            computer: computer,
+            languageMode: languageMode,
             icloudAccounts: { "" },
             open: { _ in
                 // no browser opened in tests

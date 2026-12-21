@@ -150,6 +150,7 @@ const NO_ARGUMENT_COMMANDS = new Set(["computer"]);
 const WHOLE_COMMANDS = new Set([
   ...ENGINES.map((engine) => `ai ${engine}`),
   "agent-service providers",
+  "backup check",
   "backup folders",
   "pair --link",
   "sign-in codex",
@@ -329,6 +330,7 @@ function fileOf(pathname: string): Response | null {
  * T3's own (`agent-service providers`), which the supervisor doesn't run. */
 const READ_ONLY_COMMANDS = new Set([
   "agent-service providers",
+  "backup check",
   "backup folders",
   "computer",
   "pair --link",
