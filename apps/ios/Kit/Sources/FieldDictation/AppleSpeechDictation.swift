@@ -3,15 +3,27 @@ import Foundation
 #if !os(watchOS)
     /// On-device dictation backed by Apple's `SpeechAnalyzer` (`SpeechTranscriber`, with on-device
     /// `DictationTranscriber` fallback for older devices or on-device-only locales). Each preview window and the full
-    /// recording get a separate on-device result. No audio leaves the phone.
+    /// recording get a separate on-device result. No audio leaves the phone here; `AppleThenHost` decides when his
+    /// paired computer hears it instead.
     public struct AppleSpeechDictation: Sendable {
+        /// Apple's final words and its mean per-word confidence (0 to 1; nil when Apple gave none). Spoken in another
+        /// language than the locale, Apple doesn't fail: it writes sound-alike words with a low confidence.
+        public struct Heard: Equatable, Sendable {
+            public let text: String
+            public let confidence: Double?
+
+            public init(text: String, confidence: Double?) {
+                (self.text, self.confidence) = (text, confidence)
+            }
+        }
+
         internal protocol Backend: Sendable {
             var isSpeechTranscriberAvailable: Bool { get }
             func speechTranscriberLocale(equivalentTo locale: Locale) async -> Locale?
             func dictationTranscriberLocale(equivalentTo locale: Locale) async -> Locale?
             func hasAnyDictationLocale() async -> Bool
-            func transcribeWithSpeechTranscriber(pcm16kMono: Data, locale: Locale) async throws -> String
-            func transcribeWithDictationTranscriber(pcm16kMono: Data, locale: Locale) async throws -> String
+            func transcribeWithSpeechTranscriber(pcm16kMono: Data, locale: Locale) async throws -> Heard
+            func transcribeWithDictationTranscriber(pcm16kMono: Data, locale: Locale) async throws -> Heard
         }
 
         private enum Choice: Equatable {
@@ -47,9 +59,14 @@ import Foundation
 
         /// Transcribes a finished 16 kHz mono little-endian Int16 PCM buffer on-device and returns final text only.
         public func transcribe(pcm16kMono: Data, locale: Locale = Self.preferredLocale) async throws -> String {
+            try await hear(pcm16kMono: pcm16kMono, locale: locale).text
+        }
+
+        /// Transcribes a finished 16 kHz mono PCM buffer on-device: its final words and Apple's confidence in them.
+        public func hear(pcm16kMono: Data, locale: Locale = Self.preferredLocale) async throws -> Heard {
             try Task.checkCancellation()
             let choice: Choice = try await resolveModule(for: locale)
-            guard pcm16kMono.count >= MemoryLayout<Int16>.size else { return "" }
+            guard pcm16kMono.count >= MemoryLayout<Int16>.size else { return Heard(text: "", confidence: nil) }
             switch choice {
             case .speech(let resolved):
                 do {

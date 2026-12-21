@@ -165,6 +165,7 @@ extension DictationField {
                 [
                     Dictation.Problem.refused, .busy, .notStarted, .unsupportedDevice, .unsupportedLanguage,
                     .notWritten, .notWrittenRetry(Data()), .localUnavailable(Data()), .notReached(Data()),
+                    .hostFailed(reason: "the speech service is busy or off", audio: Data()),
                 ].enumerated()),
             id: \.offset
         ) { _, problem in

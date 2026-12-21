@@ -466,7 +466,7 @@
       "default": "apple",
       "info": {
         "default": "Apple on-device, keeping dictation fast and private on your iPhone.",
-        "effect": "Apple on-device transcribes locally on your iPhone after you stop without streaming or sending audio to your Mac. Mac streams live composer dictation to Parakeet Ultra on your Mac with full voice-pipeline priority. Remote (MAI) streams composer dictation through your Mac to Microsoft MAI on Azure via OpenRouter with zero data retention.",
+        "effect": "Apple on-device transcribes locally on your iPhone after you stop, without streaming. When it can't hear you (another language, a missing model), the recording goes once to your paired Mac instead. Mac streams live composer dictation to Parakeet Ultra on your Mac with full voice-pipeline priority. Remote (MAI) streams composer dictation through your Mac to Microsoft MAI on Azure via OpenRouter with zero data retention.",
         "note": "With Mac or Remote (MAI) selected, the composer streams words as you speak and sends the full recording when you stop. Other fields send audio only when you stop. Remote (MAI) requires an OpenRouter key on your Mac.",
         "title": "Dictation",
         "what": "Choose where Life transcribes your speech."
@@ -2229,7 +2229,7 @@
       "default": true,
       "info": {
         "default": "On.",
-        "effect": "Closing a laptop lid still sleeps it. Turning this off lets normal system sleep interrupt running turns after the next restart.",
+        "effect": "Closing a laptop lid still sleeps it. Turning this off lets normal system sleep interrupt running turns.",
         "title": "Keep awake while agents work",
         "what": "Prevents your computer from idling to sleep while an embedded agent turn is active."
       },
@@ -2238,6 +2238,43 @@
       "label": "Keep awake while agents work",
       "section": "agents",
       "value": true
+    },
+    {
+      "caption": "Compact Codex thread context beside active turns",
+      "control": {
+        "kind": "switch"
+      },
+      "default": true,
+      "info": {
+        "default": "On.",
+        "effect": "Applies to Codex turns only so Claude sessions keep their tool hooks intact. Takes effect on the next turn.",
+        "title": "Background compaction",
+        "what": "Compacts long Codex thread context asynchronously beside active turns instead of stalling mid-turn."
+      },
+      "isChanged": false,
+      "key": "agentService.backgroundCompaction",
+      "label": "Background compaction",
+      "section": "agents",
+      "value": true
+    },
+    {
+      "caption": "Let T3 update installed provider CLIs automatically when idle",
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off.",
+        "effect": "Updates your native provider CLI installs in the background without prompting.",
+        "title": "Auto-update agent CLIs",
+        "what": "Allows the embedded T3 server to install newer versions of your provider CLIs (such as Codex or Claude Code) automatically when idle."
+      },
+      "isChanged": false,
+      "key": "agentService.autoUpdateProviders",
+      "label": "Auto-update agent CLIs",
+      "rules": ["leaves"],
+      "section": "agents",
+      "value": false
     },
     {
       "choices": [

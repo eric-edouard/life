@@ -76,7 +76,7 @@
       "default": "apple",
       "info": {
         "default": "Apple on-device, keeping dictation fast and private on your iPhone.",
-        "effect": "Apple on-device transcribes locally on your iPhone without sending audio to your Mac. Mac sends recorded dictation to your Mac's transcription pipeline instead.",
+        "effect": "Apple on-device transcribes locally on your iPhone; when it can't hear you, the recording goes once to your Mac. Mac sends recorded dictation to your Mac's transcription pipeline instead.",
         "note": "Switching to Mac sends field dictation audio to your Mac after you stop speaking.",
         "title": "Dictation",
         "what": "Chooses how Life turns spoken field dictation into text after you stop speaking."

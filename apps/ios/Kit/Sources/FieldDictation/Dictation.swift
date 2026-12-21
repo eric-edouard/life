@@ -89,7 +89,7 @@ public final class Dictation {
     public var words: @Sendable (Data) async throws -> String
     /// Transcribes streaming preview windows/chunks; defaults to `words`.
     public var previewWords: (@Sendable (Data) async throws -> String)?
-    /// True when `words` runs on-device Apple Speech (never surfaces host reachability errors).
+    /// True when `words` runs on-device Apple Speech first (its host fallback reports as `AppleThenHost.HostFailure`).
     public var isLocal: Bool = false
     /// Optional crash-safe on-disk recovery store; called only on confirmed insertion or explicit discard.
     public var recoveryStore: DictationRecoveryStore?
@@ -263,7 +263,8 @@ public final class Dictation {
     /// The problem line's link.
     public func fix(openSettings: () -> Void) {
         switch problem {
-        case .notReached(let audio), .localUnavailable(let audio), .notWrittenRetry(let audio):
+        case .notReached(let audio), .hostFailed(_, let audio), .localUnavailable(let audio),
+            .notWrittenRetry(let audio):
             guard phase == .rest else { return }
             run += 1
             let current = run

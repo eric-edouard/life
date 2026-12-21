@@ -20,19 +20,22 @@ import Foundation
                 }
             }
 
-            internal func collectFinalText() async throws -> String {
+            internal func collectFinal() async throws -> AppleSpeechDictation.Heard {
                 var parts: [String] = []
+                var confidences: [Double] = []
+                func keep(_ text: AttributedString) {
+                    parts.append(String(text.characters))
+                    for run in text.runs { if let value = run.transcriptionConfidence { confidences.append(value) } }
+                }
                 switch self {
                 case .dictation(let transcriber):
-                    for try await result in transcriber.results where result.isFinal {
-                        parts.append(String(result.text.characters))
-                    }
+                    for try await result in transcriber.results where result.isFinal { keep(result.text) }
                 case .speech(let transcriber):
-                    for try await result in transcriber.results where result.isFinal {
-                        parts.append(String(result.text.characters))
-                    }
+                    for try await result in transcriber.results where result.isFinal { keep(result.text) }
                 }
-                return AppleSpeechDictation.joinFinalParts(parts)
+                return AppleSpeechDictation.Heard(
+                    text: AppleSpeechDictation.joinFinalParts(parts),
+                    confidence: confidences.isEmpty ? nil : confidences.reduce(0, +) / Double(confidences.count))
             }
         }
 
@@ -129,14 +132,26 @@ import Foundation
             !(await DictationTranscriber.supportedLocales).isEmpty
         }
 
-        internal func transcribeWithSpeechTranscriber(pcm16kMono: Data, locale: Locale) async throws -> String {
-            let transcriber: SpeechTranscriber = .init(locale: locale, preset: .transcription)
+        internal func transcribeWithSpeechTranscriber(
+            pcm16kMono: Data, locale: Locale
+        ) async throws -> AppleSpeechDictation.Heard {
+            let preset: SpeechTranscriber.Preset = .transcription
+            let transcriber: SpeechTranscriber = .init(
+                locale: locale, transcriptionOptions: preset.transcriptionOptions,
+                reportingOptions: preset.reportingOptions,
+                attributeOptions: preset.attributeOptions.union([.transcriptionConfidence]))
             try await ensureAssetsInstalled(for: [transcriber], locale: locale)
             return try await runAnalyzer(module: .speech(transcriber), pcm16kMono: pcm16kMono)
         }
 
-        internal func transcribeWithDictationTranscriber(pcm16kMono: Data, locale: Locale) async throws -> String {
-            let transcriber: DictationTranscriber = .init(locale: locale, preset: .longDictation)
+        internal func transcribeWithDictationTranscriber(
+            pcm16kMono: Data, locale: Locale
+        ) async throws -> AppleSpeechDictation.Heard {
+            let preset: DictationTranscriber.Preset = .longDictation
+            let transcriber: DictationTranscriber = .init(
+                locale: locale, contentHints: preset.contentHints, transcriptionOptions: preset.transcriptionOptions,
+                reportingOptions: preset.reportingOptions,
+                attributeOptions: preset.attributeOptions.union([.transcriptionConfidence]))
             try await ensureAssetsInstalled(for: [transcriber], locale: locale)
             return try await runAnalyzer(module: .dictation(transcriber), pcm16kMono: pcm16kMono)
         }
@@ -188,7 +203,7 @@ import Foundation
             }
         }
 
-        private func runAnalyzer(module: Module, pcm16kMono: Data) async throws -> String {
+        private func runAnalyzer(module: Module, pcm16kMono: Data) async throws -> AppleSpeechDictation.Heard {
             try Task.checkCancellation()
             guard
                 let analyzerFormat: AVAudioFormat = await SpeechAnalyzer.bestAvailableAudioFormat(
@@ -212,7 +227,7 @@ import Foundation
             }
 
             let analyzer: SpeechAnalyzer = .init(modules: [module.raw])
-            let collect: Task<String, any Error> = Task { try await module.collectFinalText() }
+            let collect: Task<AppleSpeechDictation.Heard, any Error> = Task { try await module.collectFinal() }
             do {
                 return try await withTaskCancellationHandler {
                     let lastTime: CMTime? = try await analyzer.analyzeSequence(inputSequence)

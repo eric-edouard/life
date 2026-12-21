@@ -206,6 +206,10 @@ reverse it, change its entry here in the same commit.
 - **Dictation after stop (14 Dec 2026).** Apple on-device speech is the default. In host mode the composer
   stays local and other fields use the same language boundary as blocks with interactive priority.
   No automatic second paid attempt on a lost response.
+- **Apple dictation falls back to the paired computer (21 Dec 2026, the owner's ruling).** When Apple can't hear a
+  recording (its error, nothing, or mean confidence below 0.5: a language other than the phone's comes back as
+  sound-alikes, not an error), that recording goes once to `/dictation/transcript`, so the host's own `transcriber`
+  switch decides how it is heard. It replaces "fail explicitly, no host fallback". No fallback to Apple's servers.
 
 ## People, places and search
 

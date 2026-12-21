@@ -45,22 +45,26 @@ internal struct AppleSpeechDictationTests {
             return state.withLock { !$0.dictationLocales.isEmpty }
         }
 
-        internal func transcribeWithSpeechTranscriber(pcm16kMono: Data, locale: Locale) async throws -> String {
+        internal func transcribeWithSpeechTranscriber(
+            pcm16kMono: Data, locale: Locale
+        ) async throws -> AppleSpeechDictation.Heard {
             await Task.yield()
             let result: Result<String, any Error> = state.withLock { current -> Result<String, any Error> in
                 current.speechCalls.append((pcm16kMono, locale.identifier(.bcp47)))
                 return current.speechResult
             }
-            return try result.get()
+            return AppleSpeechDictation.Heard(text: try result.get(), confidence: 0.9)
         }
 
-        internal func transcribeWithDictationTranscriber(pcm16kMono: Data, locale: Locale) async throws -> String {
+        internal func transcribeWithDictationTranscriber(
+            pcm16kMono: Data, locale: Locale
+        ) async throws -> AppleSpeechDictation.Heard {
             await Task.yield()
             let result: Result<String, any Error> = state.withLock { current -> Result<String, any Error> in
                 current.dictationCalls.append((pcm16kMono, locale.identifier(.bcp47)))
                 return current.dictationResult
             }
-            return try result.get()
+            return AppleSpeechDictation.Heard(text: try result.get(), confidence: 0.9)
         }
 
         deinit { _ = () }
