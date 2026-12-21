@@ -143,11 +143,16 @@ await timedStep("app build", () =>
   withScratchDir("life-google-", async (googleDir) => {
     const googleFile = join(googleDir, "google-client.json");
     await writeFile(googleFile, googleClient, { mode: 0o600 });
-    await execOk(["bun", join(ROOT, "scripts", "packaging", "app.ts"), out], {
-      cwd: ROOT,
-      env: { ...env, LIFE_GOOGLE_CLIENT: googleFile },
-      timeout: HOUR,
-    });
+    // app.ts's own per-part times, printed once it ends (execOk keeps a child's output).
+    const buildLog = await execOk(
+      ["bun", join(ROOT, "scripts", "packaging", "app.ts"), out],
+      {
+        cwd: ROOT,
+        env: { ...env, LIFE_GOOGLE_CLIENT: googleFile },
+        timeout: HOUR,
+      }
+    );
+    process.stdout.write(buildLog);
   })
 );
 const app = join(out, "Life.app");
