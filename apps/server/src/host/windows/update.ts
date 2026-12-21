@@ -15,7 +15,7 @@ import {
   mayOffer,
   outcome,
   publishWindows,
-  readDecision,
+  readHostUpdateDecision,
 } from "./windows-recovery";
 
 // Velopack's updates, without its SDK: the installed app reads the release's feed (`releases.win.json`), offers any
@@ -287,7 +287,7 @@ export interface UpdateMachine {
     eligible: typeof mayOffer;
     result: typeof outcome;
     publish: typeof publishWindows;
-    take: typeof readDecision;
+    take: typeof readHostUpdateDecision;
     arm: typeof armRecovery;
     refused: typeof markRefused;
   };
@@ -383,7 +383,7 @@ export function updateLoopOf(
       eligible: mayOffer,
       result: outcome,
       publish: publishWindows,
-      take: readDecision,
+      take: readHostUpdateDecision,
       arm: armRecovery,
       refused: markRefused,
     },

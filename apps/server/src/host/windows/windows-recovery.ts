@@ -220,7 +220,7 @@ export function publishWindows(status: object) {
   });
 }
 
-export function readDecision(id: string) {
+export function readHostUpdateDecision(id: string) {
   return takeDecision(dir, id, realTime());
 }
 
