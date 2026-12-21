@@ -1,449 +1,58 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 
-import { sha256Hex } from "@life/server/src/core/hash";
 import {
   conversations,
   events,
   quietRanges,
-  sources,
   speechFragments,
   transcriptionJobs,
 } from "@voice/db/schema";
 import type { PageRanges } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
-import { z } from "zod";
 
-import { createApp } from "../app";
 import { applyMacEvent } from "../mac/mac-transitions";
-import { services } from "../services";
-import { memoryAudioStore } from "../store/audio-store";
 import { admit, QUIET_RANGES_FROM } from "../store/jobs";
 import { quietIn, touchesQuiet } from "../store/quiet-ranges";
-import { setSwitches } from "../store/switches";
 import {
-  fakeMai,
-  maiTranscript,
-  OWNER_TOKEN,
-  testConfig,
-  testDb,
-} from "../test-support/testing";
+  CUTTER_AUTH as auth,
+  CUTTER_SOURCE as SOURCE,
+  createCutterHarness,
+  fragmentDir as dir,
+  fragmentFixture as fixture,
+  type FragmentPiece as Piece,
+  lastEndOf as lastEnd,
+  pieceA as a,
+  pieceB as b,
+  pieceC as c,
+} from "../test-support/cutter-harness";
 import { priceAdmission } from "../transcribe/mai-pricing";
 import { joinOggOpus, oggOpusSeconds } from "./audio";
-import type { Span } from "./cutter";
-import { blockFrom, cut } from "./cutter";
+import { cut } from "./cutter";
 
-const fake = fakeMai();
-const audioStore = memoryAudioStore();
-let env: Awaited<ReturnType<typeof testDb>>;
+const h = createCutterHarness();
+const {
+  appWith,
+  fragments,
+  heard,
+  held,
+  jobs,
+  putFragment,
+  report,
+  sentAudio,
+  stored,
+  uploads,
+} = h;
+let env: ReturnType<typeof h.env.db extends never ? never : () => typeof h.env>;
 beforeAll(() => {
-  env = testDb();
+  h.init();
+  env = h.env;
 });
 afterAll(() => {
-  env.drop();
-  fake.server.stop(true);
+  h.drop();
 });
 beforeEach(() => {
-  env.reset();
-  setSwitches(env.db, { transcriber: "mai" });
-  audioStore.objects.clear();
-  audioStore.writes = 0;
-  fake.calls.length = 0;
-  fake.respond = () => Response.json(maiTranscript);
-});
-
-const SOURCE = "pendant-1";
-const auth = { Authorization: `Bearer ${OWNER_TOKEN}` };
-const build = () => {
-  const s = services(
-    testConfig(`http://localhost:${fake.server.port}`, {
-      LIFE_CLOUD_SPEECH_SCOPE: "mai",
-    }),
-    env.db,
-    { audio: audioStore }
-  );
-  return Object.assign(createApp(s), { audio: audioStore, s });
-};
-type App = ReturnType<typeof build>;
-let built: App | undefined;
-const appWith = () => {
-  built ??= build();
-  return built;
-};
-
-const dir = new URL("../../../../fixtures/fragments/", import.meta.url);
-const fixture = z
-  .object({
-    fragments: z.array(
-      z.object({
-        file: z.string(),
-        segments: z.array(z.tuple([z.number(), z.number()])),
-      })
-    ),
-    joined: z.object({ seconds: z.number(), starts: z.array(z.number()) }),
-    separatorMs: z.number(),
-  })
-  .parse(await Bun.file(new URL("fragments.json", dir)).json());
-const SHIFT = [0, -30_000, -30_000];
-interface Piece {
-  audio: Uint8Array<ArrayBuffer>;
-  map: { segments: [number, number][]; separatorMs: number };
-  pages: [number, number][];
-}
-const pieces: Piece[] = await Promise.all(
-  fixture.fragments.map(
-    async (
-      f: { file: string; segments: [number, number][] },
-      i: number
-    ): Promise<Piece> => ({
-      audio: await Bun.file(new URL(f.file, dir)).bytes(),
-      map: {
-        segments: f.segments.map(([from, to]) => [
-          from + (SHIFT[i] ?? 0),
-          to + (SHIFT[i] ?? 0),
-        ]),
-        separatorMs: fixture.separatorMs,
-      },
-      pages: [[1 + 10 * i, 10 + 10 * i]],
-    })
-  )
-);
-const pieceAt = (i: number): Piece => {
-  const piece = pieces[i];
-  if (piece === undefined) {
-    throw new Error(`fragments.json has no fragment ${i}`);
-  }
-  return piece;
-};
-const [a, b, c] = [pieceAt(0), pieceAt(1), pieceAt(2)];
-const lastEnd = (p: Piece) => p.map.segments.at(-1)?.[1] ?? 0;
-
-function putFragment(
-  app: App,
-  piece: Piece,
-  pages = piece.pages,
-  durationSeconds = oggOpusSeconds(piece.audio)
-) {
-  const form = new FormData();
-  form.append("audio", new File([piece.audio], "f.ogg"));
-  form.append(
-    "metadata",
-    JSON.stringify({
-      audioSha256: sha256Hex(piece.audio),
-      durationSeconds,
-      map: piece.map,
-      pages,
-    })
-  );
-  return app.request(`/sources/${SOURCE}/speech/${pages[0]?.[0]}`, {
-    body: form,
-    headers: auth,
-    method: "PUT",
-  });
-}
-
-const report = (app: App, at: number, sent = at) =>
-  app.request(`/sources/${SOURCE}/timeline`, {
-    body: JSON.stringify({
-      heardThrough: new Date(at).toISOString(),
-      sentThrough: new Date(sent).toISOString(),
-      spans: [],
-    }),
-    headers: { ...auth, "Content-Type": "application/json" },
-    method: "PUT",
-  });
-
-const heard = (at: number) =>
-  env.db
-    .insert(sources)
-    .values({
-      heardThrough: new Date(at),
-      id: SOURCE,
-      sentThrough: new Date(at),
-    })
-    .onConflictDoUpdate({
-      set: { heardThrough: new Date(at), sentThrough: new Date(at) },
-      target: sources.id,
-    })
-    .run();
-
-const jobs = () => env.db.select().from(transcriptionJobs).all();
-const fragments = () => env.db.select().from(speechFragments).all();
-const uploads = () =>
-  fake.calls.filter(
-    (call) =>
-      call.method === "POST" && call.path.endsWith("/audio/transcriptions")
-  );
-const held = async (app: App): Promise<unknown> =>
-  (
-    await (
-      await app.request(`/sources/${SOURCE}/blocks`, { headers: auth })
-    ).json()
-  ).blocks.map((x: { pages: unknown }) => x.pages);
-const stored = (app: App): unknown[] => [...app.audio.objects.keys()];
-const sentAudio = (): Promise<unknown> => {
-  const data = uploads().at(-1)?.body?.input_audio?.data;
-  return Promise.resolve(
-    data ? new Uint8Array(Buffer.from(data, "base64")) : null
-  );
-};
-
-const span = (start: number, kept: number, end = start + kept): Span => ({
-  end: end * 1000,
-  kept: kept * 1000,
-  start: start * 1000,
-});
-
-const firstBlock = (
-  open: Span[],
-  sent: number | null,
-  heardAt: number | null,
-  now: number
-) => blockFrom(open, 0, sent, heardAt, now);
-
-test("a wake needs a proven pause after the greeting, even when the phone stops reporting", () => {
-  const close = (
-    sent: number,
-    greeting: { end: number; start: number },
-    open = [span(0, 4)]
-  ) => blockFrom(open, 0, sent, sent, 8000, [], greeting);
-  expect(close(4000, { end: 1500, start: 1000 }).last).toBeNull();
-  expect(close(5999, { end: 1500, start: 1000 }).last).toBeNull();
-  expect(close(6000, { end: 1500, start: 1000 })).toEqual({
-    last: 0,
-    onSilence: false,
-    wakeAt: null,
-  });
-  expect(close(6000, { end: 5000, start: 4500 }).last).toBeNull();
-  expect(
-    close(8000, { end: 1500, start: 1000 }, [span(0, 4), span(5, 1)]).last
-  ).toBe(1);
-  // Regression: detector start 19ms before VAD opens the fragment still matches when [start, end] overlaps.
-  expect(close(6000, { end: 600, start: -19 })).toEqual({
-    last: 0,
-    onSilence: false,
-    wakeAt: null,
-  });
-  // Regression: a nonzero mark ending right as an unrelated segment starts must NOT match it.
-  expect(close(6000, { end: 0, start: -500 }).last).toBeNull();
-  // Point marks (start === end) still match when contained in the fragment.
-  expect(close(6000, { end: 1000, start: 1000 })).toEqual({
-    last: 0,
-    onSilence: false,
-    wakeAt: null,
-  });
-  // Pre-wake fragments wait until the wake pause completes, then close separately so the wake block stays small.
-  expect(
-    close(8000, { end: 6200, start: 5500 }, [span(0, 4), span(5, 3)]).last
-  ).toBeNull();
-  expect(
-    close(12_000, { end: 6200, start: 5500 }, [span(0, 4), span(5, 3)])
-  ).toEqual({
-    last: 0,
-    onSilence: false,
-    wakeAt: null,
-  });
-  expect(
-    close(123_000, { end: 120_000, start: 119_000 }, [
-      span(0, 118),
-      span(119, 5),
-    ])
-  ).toEqual({
-    last: 0,
-    onSilence: false,
-    wakeAt: null,
-  });
-  // Regression: a greeting spanning two fragments stays in one wake job (never split across the seam).
-  expect(
-    close(11_000, { end: 5300, start: 3800 }, [span(0, 4), span(4.5, 4.5)])
-  ).toEqual({
-    last: 1,
-    onSilence: false,
-    wakeAt: null,
-  });
-});
-
-test("a wake on a later fragment splits pre-wake fragments into their own job", async () => {
-  setSwitches(env.db, { heyLife: true });
-  const app = build();
-  const greeting = (b.map.segments[0]?.[0] ?? 0) + 100;
-  try {
-    expect((await putFragment(app, a)).status).toBe(200);
-    expect((await putFragment(app, b)).status).toBe(200);
-    expect(
-      await (await postWake(app, SOURCE, greeting, greeting + 800)).json()
-    ).toEqual({ accepted: true });
-    // Before the 2 s pause (phone still hearing speech), neither fragment closes so pre-wake won't clog the worker.
-    await report(app, lastEnd(b) + 1000, lastEnd(b));
-    await app.s.worker.work();
-    expect(jobs()).toHaveLength(0);
-    // Once the 2 s pause is proven, pre-wake (`a`) and wake (`b`) close as two separate jobs.
-    await report(app, lastEnd(b) + 3000, lastEnd(b) + 2000);
-    await app.s.worker.work();
-    expect(jobs().map((j) => j.pages)).toEqual([a.pages, b.pages]);
-    const wakeJob = jobs().find(
-      (j) => JSON.stringify(j.pages) === JSON.stringify(b.pages)
-    );
-    // Both jobs run at once, so which finishes first is a race: compare the set.
-    const completed = env.db
-      .select()
-      .from(events)
-      .where(eq(events.name, "mai.completed"))
-      .all()
-      .map((e) => z.object({ job: z.string() }).parse(e.fields).job);
-    expect(completed).toHaveLength(2);
-    for (const job of jobs()) {
-      expect(completed.filter((id) => id === job.id)).toHaveLength(1);
-    }
-    expect(
-      env.db
-        .select()
-        .from(events)
-        .where(eq(events.name, "wake.clip"))
-        .all()
-        .map((e) => e.fields)
-    ).toEqual([
-      { end: wakeJob?.preparedDurationSeconds, job: wakeJob?.id, start: 0.1 },
-    ]);
-  } finally {
-    await app.s.worker.stop();
-  }
-});
-
-const postWake = (app: App, source: string, start: number, end: number) =>
-  app.request(`/sources/${source}/wakes`, {
-    body: JSON.stringify({
-      end: new Date(end).toISOString(),
-      start: new Date(start).toISOString(),
-    }),
-    headers: { ...auth, "Content-Type": "application/json" },
-    method: "POST",
-  });
-
-test("a wake mark needs its end 0 to 5 s after its start", async () => {
-  setSwitches(env.db, { heyLife: true });
-  const app = appWith();
-  expect((await postWake(app, SOURCE, 10_000, 9999)).status).toBe(400);
-  expect((await postWake(app, SOURCE, 10_000, 15_001)).status).toBe(400);
-  expect(await (await postWake(app, SOURCE, 10_000, 15_000)).json()).toEqual({
-    accepted: true,
-  });
-});
-
-test("a live wake hint only accelerates its own source when the switch is on, without a press, and records its clip", async () => {
-  // The greeting starts 500 ms into `a`'s second kept stretch: its first stretch is speech before it.
-  const greeting = (a.map.segments[1]?.[0] ?? 0) + 500;
-  const hint = async (app: App, source = SOURCE) =>
-    await (await postWake(app, source, greeting, greeting + 1000)).json();
-  setSwitches(env.db, { heyLife: false });
-  expect(await hint(appWith())).toEqual({ accepted: false });
-  setSwitches(env.db, { heyLife: true });
-  const app = build();
-  try {
-    expect((await putFragment(app, a)).status).toBe(200);
-    expect(await hint(app, "other")).toEqual({ accepted: true });
-    await report(app, lastEnd(a) + 3000, lastEnd(a) + 2000);
-    await app.s.worker.work();
-    expect(jobs()).toHaveLength(0);
-    expect(await hint(app)).toEqual({ accepted: true });
-    expect(await hint(app)).toEqual({ accepted: true });
-    await app.s.worker.work();
-    expect(jobs()).toMatchObject([{ endedOnSilence: false }]);
-    expect(uploads()).toHaveLength(1);
-    const [job] = jobs();
-    expect(job?.state).toBe("completed");
-    // In the block's seconds: the first stretch (1 s) and its separator (0.4 s), then 0.5 s.
-    expect(
-      env.db
-        .select()
-        .from(events)
-        .where(eq(events.name, "wake.clip"))
-        .all()
-        .map((e) => e.fields)
-    ).toEqual([
-      { end: job?.preparedDurationSeconds, job: job?.id, start: 1.9 },
-    ]);
-    const changes = z
-      .object({
-        jobs: z.array(
-          z.object({
-            id: z.string(),
-            wakeRange: z
-              .object({ end: z.string(), start: z.string() })
-              .nullable(),
-          })
-        ),
-        presses: z.array(z.unknown()),
-      })
-      .parse(
-        await (
-          await app.request("/changes?since=0&wait=0", { headers: auth })
-        ).json()
-      );
-    expect(changes.presses).toEqual([]);
-    expect(changes.jobs.find((j) => j.id === job?.id)?.wakeRange).toEqual({
-      end: new Date(greeting + 1000).toISOString(),
-      start: new Date(greeting).toISOString(),
-    });
-  } finally {
-    await app.s.worker.stop();
-  }
-});
-
-test("close rules: a pause the phone saw closes a block of a minute at 5 s, any block at 30 s", () => {
-  const now = 10_000_000;
-  expect(firstBlock([span(0, 70)], 76_000, 90_000, now)).toMatchObject({
-    last: 0,
-    onSilence: false,
-  });
-  expect(firstBlock([span(0, 40)], 46_000, 90_000, now).last).toBeNull();
-  expect(firstBlock([span(0, 40)], 70_000, 90_000, now)).toMatchObject({
-    last: 0,
-    onSilence: true,
-  });
-  expect(
-    firstBlock([span(0, 70), span(76, 10)], 86_000, 90_000, now).last
-  ).toBe(0);
-  expect(firstBlock([span(0, 70)], 71_000, 90_000, now).last).toBeNull();
-  const late = [span(0, 10), span(5000, 10)];
-  expect(firstBlock(late, 5_010_000, 5_020_000, 5_015_000).last).toBe(0);
-});
-
-test("close rules: the server's clock closes 30 s after the last speech once the phone had nothing left", () => {
-  const end = 40_000;
-  // Nothing left on the phone (sent reached heard-through): 30 s later by the server's clock.
-  expect(firstBlock([span(0, 40)], end, end, end + 29_000)).toEqual({
-    last: null,
-    onSilence: false,
-    wakeAt: end + 30_000,
-  });
-  expect(firstBlock([span(0, 40)], end, end, end + 30_000).last).toBe(0);
-  // Speech the phone hasn't sent yet: no clock, the phone's next word decides.
-  expect(firstBlock([span(0, 40)], end, end + 5000, end + 60_000)).toEqual({
-    last: null,
-    onSilence: false,
-    wakeAt: null,
-  });
-  // Talk resumed 30 s or more later: it starts the next block.
-  const resumed = [span(0, 40), span(75, 5)];
-  expect(firstBlock(resumed, 80_000, 80_000, 90_000).last).toBe(0);
-  // Nothing said by the phone yet: only the cap.
-  expect(firstBlock([span(0, 40)], null, null, end + 60_000).last).toBeNull();
-});
-
-test("close rules: 2 minutes cap a block at its widest gap after 1.5; a seam only without a pause", () => {
-  const now = 10_000_000;
-  // 50 + 50 s, a 4 s pause, 10 s, a seam (gap 0), 20 s: the pause, past 1.5 min, wins.
-  const talk = [span(0, 50), span(50, 50), span(104, 10), span(114, 20)];
-  expect(firstBlock(talk, 120_000, 200_000, now).last).toBe(1);
-  // Talk with no pause: cut at the first seam past 1.5 minutes.
-  const seams = [span(0, 60), span(60, 40), span(100, 40)];
-  expect(firstBlock(seams, 130_000, 200_000, now).last).toBe(1);
-  // One fragment over 2 minutes is a block of its own; the cap says nothing of what followed.
-  expect(firstBlock([span(0, 130)], 130_000, 200_000, now)).toMatchObject({
-    last: 0,
-    onSilence: false,
-  });
+  h.reset();
 });
 
 test("fragments close into one job: joined exactly, the map's starts from packets, the fragments' audio gone", async () => {
