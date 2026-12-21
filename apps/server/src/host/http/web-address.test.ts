@@ -124,7 +124,7 @@ test("a valid phone proof immediately auto-provisions a random address with zero
       JSON.stringify({ accountUri: "https://example.invalid/account" })
     );
     const first = z
-      .object({ done: z.string().optional() })
+      .strictObject({ done: z.string() })
       .parse(await (await send()).json());
     expect(first.done).toMatch(/^https:\/\/[a-z2-7]{10}\.hostedbyme\.app$/);
     expect(readWebAddressState().isRandomPick).toBe(true);
@@ -137,7 +137,7 @@ test("a valid phone proof immediately auto-provisions a random address with zero
     ]).toStrictEqual([1, 1, 1, 1]);
     // Resending proof once provisioned returns done immediately without calling the relay again.
     const second = z
-      .object({ done: z.string().optional() })
+      .strictObject({ done: z.string() })
       .parse(await (await send()).json());
     expect(second).toStrictEqual(first);
     expect(relay.mock.calls.length).toBe(1);
