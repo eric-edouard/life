@@ -374,4 +374,14 @@ test("check-windows-update.ps1 preserves full real-UI consent proof and captures
   ]) {
     expect(script).toContain(token);
   }
+  const waitUpdaterExit = script.indexOf(
+    "Update.exe to exit and flush its log"
+  );
+  const checkNewApply = script.indexOf(
+    "Update.exe exited without recording a new Command: Apply in velopack_LifeApp.log"
+  );
+  const splitApply = script.indexOf("-split 'Command: Apply'");
+  expect(waitUpdaterExit).toBeGreaterThan(-1);
+  expect(checkNewApply).toBeGreaterThan(waitUpdaterExit);
+  expect(splitApply).toBeGreaterThan(checkNewApply);
 });

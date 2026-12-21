@@ -534,6 +534,11 @@ $null = Invoke-Uia -Action 'click-prompt' -TrayPid $trayPid -Target 'UpdateLater
 $null = Invoke-Uia -Action 'wait-prompt-closed' -TrayPid $trayPid -Timeout 30
 if (Test-Path (Join-Path $root "packages/$($newPackage.Name)")) { throw 'Choosing Later on valid feed downloaded a package' }
 
+$velopackLog = Join-Path $env:LOCALAPPDATA 'velopack/velopack_LifeApp.log'
+$priorApplies = if (Test-Path -LiteralPath $velopackLog) {
+  ([regex]::Matches([string](Get-Content -LiteralPath $velopackLog -Raw), 'Command: Apply')).Count
+} else { 0 }
+
 $null = Invoke-Uia -Action 'open-tray-item' -TrayPid $trayPid -Target "Update Life to $offeredVersion" -WithEllipsis
 $null = Assert-PromptShown $trayPid
 $null = Invoke-Uia -Action 'click-prompt' -TrayPid $trayPid -Target 'UpdateNowButton'
@@ -541,9 +546,19 @@ Write-Host 'Accepted valid package via real tray and prompt UI'
 
 Wait-Until { (Test-Path $exe) -and (Get-FileHash -LiteralPath $exe -ErrorAction SilentlyContinue).Hash -eq $newHash } 600 'N+1 to be installed'
 Write-Host 'Update.exe installed N+1'
+# Update.exe buffers velopack_LifeApp.log until it finishes post-replace hooks, shortcuts, stub extraction and exits.
+$updater = (Resolve-Path (Join-Path $root 'Update.exe')).Path
+Wait-Until {
+  !(Get-CimInstance Win32_Process -Filter "Name='Update.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.ExecutablePath -eq $updater })
+} 120 'Update.exe to exit and flush its log'
 # Nothing of N ran while its files changed: Update.exe waited for the supervisor to exit, and before replacing the
 # folder it found nothing running from it but itself (N's children stopped before the hand-off).
-$apply = (Get-Content -LiteralPath (Join-Path $env:LOCALAPPDATA 'velopack/velopack_LifeApp.log') -Raw) -split 'Command: Apply' | Select-Object -Last 1
+$velopackText = if (Test-Path -LiteralPath $velopackLog) { [string](Get-Content -LiteralPath $velopackLog -Raw) } else { '' }
+if (([regex]::Matches($velopackText, 'Command: Apply')).Count -le $priorApplies) {
+  throw 'Update.exe exited without recording a new Command: Apply in velopack_LifeApp.log'
+}
+$apply = $velopackText -split 'Command: Apply' | Select-Object -Last 1
 if (Get-ChildItem (Join-Path $life 'state/log/*.jsonl') | Select-String -Pattern '"supervise","crash".*EPIPE') {
   throw 'N crashed writing to the closed tray pipe during the update'
 }
