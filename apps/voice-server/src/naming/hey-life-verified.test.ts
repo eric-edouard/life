@@ -201,6 +201,23 @@ describe("hey-life-verified: what the transcript alone decides", () => {
     expect(heyLifeSamplesOf(heard)).toEqual({ why: "no_clean_sample" });
   });
 
+  it("accepts outer leading/trailing syllables clipped by diarization onset/offset", () => {
+    const heard = heardOf(
+      [turn("0", 0.6, 3.0)],
+      [
+        spokenWord(0.1, "Hey"),
+        spokenWord(0.7, "Life,"),
+        spokenWord(1.2, "add"),
+        spokenWord(1.8, "milk"),
+        spokenWord(3.45, "please"),
+      ]
+    );
+    expect(heyLifeSamplesOf(heard)).toEqual({
+      ranges: [[0.6, 3.0]],
+      text: "Hey Life, add milk please",
+    });
+  });
+
   it("is not verified when a word falls in no turn, or nothing was said", () => {
     expect(
       heyLifeSamplesOf(

@@ -42,6 +42,8 @@ export type NotVerified = (typeof NOT_VERIFIED)[number];
 
 /** A word belongs to the turn its middle falls in, give or take this (seconds): turn and word times come from two models. */
 const WORD_SLACK = 0.25;
+/** Outer leading/trailing onset/offset slack (seconds) when diarization clips the opening or closing syllable with no other turn on that side. */
+const OUTER_EDGE_SLACK = 0.75;
 /** Maximum pause (seconds) between adjacent words of one anchored wake phrase ("Hey" ... "Life"). */
 const WAKE_WORD_GAP_S = 1;
 /** How far before `from` the Mac's dictation still holds the audio: the preview's own slack (`SPAN_SLACK_MS`). */
@@ -150,6 +152,14 @@ export function heyLifeSamplesOf(
   if (words.length === 0) {
     return { why: "no_speech" };
   }
+  const earliestStart = heard.turns.reduce(
+    (min, t) => Math.min(min, t.start),
+    Number.POSITIVE_INFINITY
+  );
+  const latestEnd = heard.turns.reduce(
+    (max, t) => Math.max(max, t.end),
+    Number.NEGATIVE_INFINITY
+  );
   const turnOf = (w: { end: number; start: number }) => {
     const middle = (w.start + w.end) / 2;
     // A neighbouring turn's timing slack must never absorb a different speaker's word.
@@ -158,6 +168,25 @@ export function heyLifeSamplesOf(
       let match: number | null = null;
       for (const [index, turn] of heard.turns.entries()) {
         if (middle >= turn.start - margin && middle <= turn.end + margin) {
+          if (match !== null) return null;
+          match = index;
+        }
+      }
+      if (match !== null) return match;
+    }
+    // Diarization often clips the first/last syllable by 0.3-0.7s; allow outer-edge slack only outside all turns.
+    if (middle < earliestStart || middle > latestEnd) {
+      let match: number | null = null;
+      for (const [index, turn] of heard.turns.entries()) {
+        const onLeadingEdge =
+          middle < earliestStart &&
+          turn.start === earliestStart &&
+          middle >= turn.start - OUTER_EDGE_SLACK;
+        const onTrailingEdge =
+          middle > latestEnd &&
+          turn.end === latestEnd &&
+          middle <= turn.end + OUTER_EDGE_SLACK;
+        if (onLeadingEdge || onTrailingEdge) {
           if (match !== null) return null;
           match = index;
         }
