@@ -1,4 +1,5 @@
 import Foundation
+import LifeWire
 
 /// The helper's `app` answer (`apps/server/src/host/status/app-answer.ts`): what the app knows about this Mac without reading
 /// Life's files.
@@ -36,6 +37,8 @@ public struct Info: Decodable, Sendable {
     /// Where an assistant (Claude, ChatGPT, any MCP app) adds Life, `<origin>/mcp` (`connectorAddressOf`, the phone's rule);
     /// nil while the connector is off or only this Mac reaches it.
     public let connectorAddress: String?
+    /// Timestamped AI accounts overview shared across Mac, Windows and phone (`readAIAccountsOverview`).
+    public let aiOverview: AIAccountsOverview?
 }
 
 /// What this computer is (`life computer`, `apps/server/src/host/setup/computer.ts`): its line for setup's first step, whether

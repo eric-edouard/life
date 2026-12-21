@@ -100,6 +100,8 @@ export const AGENT_SERVICE_STORE = agentServicePath("agent-service.sqlite");
 export const EMBEDDED_T3_BASE = agentServicePath("t3");
 /** The agent choices T3 offers now (`AgentChoices`, `agent-service-reads/agent-choices.ts`): its ready, signed-in instances, their models and options; written by the agent service from T3's catalog, read by the phone's settings. Rebuildable. */
 export const AGENT_CHOICES = agentServicePath("agent-choices.json");
+/** Latest memory-provider subscription quota reading written by `quota()` (`models/llm.ts`). Rebuildable. */
+export const MEMORY_QUOTA_STATE = stateFile("memory-quota.json");
 /** Why the agent service's helper last parked: the store step's error and when (`agent-service.ts`); the Agents card reads it against the helper's start. */
 export const AGENT_SERVICE_PARKED = agentServicePath("parked.json");
 /** Ephemeral predicted follow-up for the latest completed main-session reply (`{ entry, text }`). */

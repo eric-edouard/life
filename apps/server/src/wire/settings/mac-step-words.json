@@ -1,8 +1,8 @@
 {
   "steps": {
     "ai": {
-      "label": "AI sign-in",
-      "caption": "Lets Life build your memory and answer you"
+      "label": "Memory sign-in",
+      "caption": "Lets Life build your memory from your sources"
     },
     "agents": {
       "label": "Agent accounts",

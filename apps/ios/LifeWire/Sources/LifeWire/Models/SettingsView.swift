@@ -330,10 +330,63 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     }
 }
 
+/// Timestamped, sanitized AI accounts overview shared by `read_settings` (phone) and `life app` (Mac/Windows).
+public struct AIAccountsOverview: Decodable, Sendable, Equatable {
+    public enum Source: String, UnknownTolerant, Sendable {
+        case custom
+        case handOver = "hand_over"
+        case inheritedAgents = "inherited_agents"
+        case inheritedSetup = "inherited_setup"
+        case memoryOnly = "memory_only"
+        case unset
+        case unknown
+    }
+
+    public enum SwitchStatus: String, UnknownTolerant, Sendable {
+        case pending, failed, unknown
+    }
+
+    public struct Memory: Decodable, Sendable, Equatable {
+        public let provider: String
+        public let status: String?
+        public let isPausedReserve: Bool?
+    }
+
+    public struct SwitchState: Decodable, Sendable, Equatable {
+        public let status: SwitchStatus
+        public let target: String
+        public let reason: String
+    }
+
+    public struct AskLife: Decodable, Sendable, Equatable {
+        public let effective: String
+        public let configured: String
+        public let source: Source
+        public let hasNoAccount: Bool?
+        public let status: String?
+        public let `switch`: SwitchState?
+    }
+
+    public struct Agents: Decodable, Sendable, Equatable {
+        public let effective: String
+        public let configured: String
+        public let hasNoAccount: Bool?
+        public let status: String?
+    }
+
+    public let at: String
+    public let choicesAt: String?
+    public let memory: Memory
+    public let askLife: AskLife
+    public let agents: Agents
+    public let backup: String?
+}
+
 /// Life's answer to `read_settings`: the sections in the screen's order, every setting, and the parts beside them
 /// (`SettingsParts.swift`), each none when the read is narrowed to a section or key that leaves it out.
 public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesParties, VersionedRead {
     public let version: String?
+    public let aiOverview: AIAccountsOverview?
 
     public struct Section: Decodable, Hashable, Sendable, Identifiable {
         public let id: String
@@ -378,13 +431,14 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     }
 
     private enum CodingKeys: String, CodingKey {
-        case version, sections, settings, macSteps, macStepWords, pairedApps, connectorAddress, profile, hostPower,
-            hostUnlock
+        case version, aiOverview, sections, settings, macSteps, macStepWords, pairedApps, connectorAddress, profile,
+            hostPower, hostUnlock
     }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(String.self, forKey: .version)
+        aiOverview = try c.decodeIfPresent(AIAccountsOverview.self, forKey: .aiOverview)
         sections = try c.decode([Section].self, forKey: .sections)
         macSteps = try c.decodeIfPresent([MacStep].self, forKey: .macSteps) ?? []
         macStepWords = try c.decodeIfPresent(MacStepWords.self, forKey: .macStepWords)

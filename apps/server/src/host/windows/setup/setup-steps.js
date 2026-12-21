@@ -387,7 +387,7 @@ export function createStepsUI(ctx) {
   } = ctx;
   const S = ctx.S ?? ctx.state;
   return {
-    agents: () => agentsPage(),
+    agents: () => agentsPage(S),
     ai() {
       const running = S.flows.ai?.running === true;
       const picks =

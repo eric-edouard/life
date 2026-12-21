@@ -90,8 +90,11 @@ in Settings › Agents › Agents run on, or turn off Run agents there. Changing
 Choosing a backup in AI accounts allows T3 to hand Ask Life's conversation context, including earlier turns,
 to that account and use its allowance when T3 confirms the default account has reached a limit. Remove the backup
 in AI accounts to stop future switches. Signing in alone grants no switch. Setup subscriptions must pass the same
-checks on the backup. Explicit role choices, registered workers and memory retain their own selections. A failed
-request is never replayed automatically. Continue starts another turn on the same thread.
+checks on the backup. Explicit role choices, registered workers and memory retain their own selections; memory never
+falls back automatically. A failed request is never replayed automatically. Continue starts another turn on the same
+thread only for usage limits or temporary provider-check failures (`check_unavailable`), not configuration or sign-in
+refusals. The shared `aiOverview` projection on `read_settings` (`ai`/`agents`) and `life app` / `GET /app` omits
+account emails and keeps memory quota separate from agent limits.
 
 Hiding a source from memory (`memory.hiddenSources`) only leaves it out of memory's reads, for him and his agents alike: Life still reads and archives it, its model calls still see it, and the archive's reads (`search_chat_messages`, Messaging) still reach it, with agents told it is hidden.
 
@@ -412,9 +415,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   voice feed, spoken requests and pendant presses. Ask Life distinguishes failure to start, provider
   failure, lost reply stream, stopped agent host, an empty reply and other interruptions.
   Under Share error reports, fixed AI failure categories distinguish Codex, Claude or other, a
-  confirmed plan limit, a limit of unknown kind, other provider errors and failed backup
-  attempts, sign-ins and updates. No account IDs, model names, reset times, provider messages
-  or successful uses are sent under this switch. A failed
+  confirmed plan limit, a limit of unknown kind, other provider errors, failed backup
+  attempts, sign-ins and updates, and fixed pre-prompt Ask Life refusal reasons (`ask_refused_*`:
+  signed out, memory only, account mismatch, model unavailable, account unavailable, check
+  unavailable, missing host hooks). No account IDs, emails, model names, reset times, provider
+  messages or successful uses are sent under this switch. A failed
   wake can report unverified voice, no request or missing transcription. No names, voice scores,
   request identifiers, raw reasons or internal step names leave. When a phone first reports at least five minutes of unsent speech,
   it also sends a fixed category (upload failing, deferred or waiting). The heartbeat, queue length and audio stay

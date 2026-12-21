@@ -6,11 +6,15 @@ import { appAnswer, setupCatalogOf } from "./app-answer";
 
 test("`life app`'s answer, as Life.app decodes it (its LifeAppWireTests read this fixture), the local key masked", () => {
   const answer = appAnswer();
-  expectWire("life_app", {
-    ...answer,
-    setup: setupCatalogOf(),
-    status: { ...answer.status, key: "local-key" },
-  });
+  expectWire(
+    "life_app",
+    {
+      ...answer,
+      setup: setupCatalogOf(),
+      status: { ...answer.status, key: "local-key" },
+    },
+    true
+  );
 });
 
 test("update-checks-off-reaches-life-app: his `updateChecks: false` turns Sparkle's checks off, `openAtLogin: false` Life's opening at login; absent, both are on", () => {

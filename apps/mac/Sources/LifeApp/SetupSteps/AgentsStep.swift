@@ -1,5 +1,6 @@
 import LifeAppCore
 import LifeAppWire
+import LifeWire
 import SwiftUI
 
 /// Unified AI accounts, opened from the menu or a Mac step: the agent accounts T3 lists alongside the memory provider
@@ -30,7 +31,10 @@ struct AgentsStep: View {
             Part(at: 1) {
                 Lead("Manage the accounts your agents run on and the account Life uses for memory.")
             }
-            Part(at: 2) {
+            if let overview = setup.supervisor.info?.aiOverview {
+                Part(at: 2) { overviewTile(overview) }
+            }
+            Part(at: 3) {
                 VStack(alignment: .leading, spacing: Brand.Spacing.s) {
                     GroupHeading(
                         words: "Agent accounts",
@@ -41,13 +45,13 @@ struct AgentsStep: View {
                     }
                 }
             }
-            Part(at: 3) {
+            Part(at: 4) {
                 VStack(alignment: .leading, spacing: Brand.Spacing.s) {
                     GroupHeading(words: "Memory and summaries")
                     AIMemoryControls(setup: setup, showsLinkControls: true)
                 }
             }
-            Part(at: 4) { PrivacyLine("Each account signs in on its own site. Life never stores passwords.") }
+            Part(at: 5) { PrivacyLine("Each account signs in on its own site. Life never stores passwords.") }
         }
         .onChange(of: isRowActionBlocked) { _, blocked in
             if blocked {
@@ -61,6 +65,40 @@ struct AgentsStep: View {
         .task {
             await setup.readCodexScope()
             await setup.followAgents()
+        }
+    }
+
+    private func overviewTile(_ overview: AIAccountsOverview) -> some View {
+        Tile {
+            LabeledValue(value: overview.memory.provider) { Text("Memory") }
+            if let memoryStatus = overview.memory.status {
+                if overview.memory.isPausedReserve == true {
+                    Text(memoryStatus).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
+                } else {
+                    Sentence(memoryStatus)
+                }
+            }
+            LabeledValue(value: overview.askLife.effective) { Text("Ask Life now runs on") }
+            LabeledValue(value: overview.askLife.configured) { Text("Configured") }
+            if let sw = overview.askLife.switch {
+                let prefix =
+                    sw.status == .failed
+                    ? "Switch to \(sw.target) failed: "
+                    : "Pending switch to \(sw.target): "
+                Text(prefix + sw.reason)
+                    .font(Brand.sans(Brand.TextSize.line))
+                    .foregroundStyle(Brand.flag)
+            }
+            if let askStatus = overview.askLife.status {
+                Text(askStatus).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
+            }
+            LabeledValue(value: overview.agents.effective) { Text("Agents") }
+            if let agentsStatus = overview.agents.status {
+                Text(agentsStatus).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
+            }
+            if let backup = overview.backup {
+                LabeledValue(value: backup) { Text("Backup") }
+            }
         }
     }
 

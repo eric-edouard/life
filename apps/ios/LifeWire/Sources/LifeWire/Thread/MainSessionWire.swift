@@ -141,4 +141,12 @@ public enum MainSessionErrorCode: String, Codable, Sendable, UnknownTolerant {
     case wakeAlreadyAsked = "wake_already_asked"
 }
 
+/// Fixed next action for a classified Ask Life pre-prompt refusal (`FAILURE_ACTIONS`, `wire/main-session-wire.ts`).
+public enum MainSessionFailureAction: String, Codable, Sendable, UnknownTolerant {
+    case openAgentsSettings = "open_agents_settings"
+    case openAIAccounts = "open_ai_accounts"
+    case signInOnComputer = "sign_in_on_computer"
+    case unknown
+}
+
 /// The call's end: Life's thread entry and Markdown, or why it failed.

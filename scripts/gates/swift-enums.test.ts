@@ -31,6 +31,10 @@ const STATIC_LET_CATALOG_PATTERN = /static let catalog = (?<capture1>\d+)/u;
 
 const TIMELINE_STATES = /state: z\s*\.enum\(\[(?<capture1>[^\]]*)\]/u;
 const TIMELINE_STRETCHES = /stretch: z\s*\.enum\(\[(?<capture1>[^\]]*)\]/u;
+const FAILURE_ACTIONS = /FAILURE_ACTIONS = \[(?<capture1>[^\]]*)\]/u;
+const AI_OVERVIEW_SOURCES = /AI_OVERVIEW_SOURCES = \[(?<capture1>[^\]]*)\]/u;
+const AI_OVERVIEW_SWITCH_STATUSES =
+  /AI_OVERVIEW_SWITCH_STATUSES = \[(?<capture1>[^\]]*)\]/u;
 
 const SWIFT_PARITY_TEST =
   "apps/ios/Kit/Tests/LifeConnectorTests/LifesEnumsTests.swift";
@@ -396,6 +400,23 @@ describe("swift-enum-parity: computed wire 17", (): void => {
   });
 });
 
+describe("swift-enum-parity: ai accounts overview and refusal actions", (): void => {
+  it("swift-enum-parity: ai accounts overview and refusal actions", (): void => {
+    expect(quoted("wire/main-session-wire.ts", FAILURE_ACTIONS)).toStrictEqual(
+      client("MainSessionFailureAction")
+    );
+    expect(
+      quoted("host/settings/ai-accounts-overview.ts", AI_OVERVIEW_SOURCES)
+    ).toStrictEqual(client("AIAccountsOverview.Source"));
+    expect(
+      quoted(
+        "host/settings/ai-accounts-overview.ts",
+        AI_OVERVIEW_SWITCH_STATUSES
+      )
+    ).toStrictEqual(client("AIAccountsOverview.SwitchStatus"));
+  });
+});
+
 describe("swift case reader distinguishes nested scopes, raw strings and switch bodies", (): void => {
   it("swift case reader distinguishes nested scopes, raw strings and switch bodies", (): void => {
     const cases = swiftEnumCasesOf(
@@ -413,7 +434,7 @@ describe("swift parity assertions cannot change without updating the bun port", 
       "apps/ios/Kit/Tests/LifeConnectorTests/LifesEnumsTests.swift"
     );
     expect(new Bun.CryptoHasher("sha256").update(source).digest("hex")).toBe(
-      "0921d2c0e0138b814081a5cf3cc5c2c8c5aabc92e18f878a8383005256c8db1f"
+      "8b28624f539d54cd7b0975dc05239f9e6681209675526b8a3180d44ef726913f"
     );
   });
 });

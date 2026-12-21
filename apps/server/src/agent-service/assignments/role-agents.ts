@@ -16,7 +16,12 @@ import type { AgentRole } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { selectWorkerOf } from "../../memory/matters/held-matters";
 import { briefText } from "../../models/prompt-parts";
-import { NO_AGENT_CHOICE, startBlockOf } from "../runtimes/runtime-for";
+import type { PrePromptRefusal } from "../../wire/main-session-wire";
+import {
+  NO_AGENT_CHOICE,
+  startBlockOf,
+  startRefusalOf,
+} from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
 import { runAgentServiceTransaction } from "../store/agent-service-writes";
 import { insertAgent } from "../store/agent-session-writes";
@@ -161,31 +166,53 @@ export function roleAssignmentOf(
   };
 }
 
-/** The agent of `role` and its own assignment, for his words now: registered on `brief` when none stands, else why there is none. */
+/** The agent of `role` and its own assignment, for his words now: registered on `brief` when none stands, else why there is none. Checks the runtime at most once and carries any classified refusal through. */
 export async function standingPlaceOf(
   agentService: AgentService,
   role: AgentRole,
   brief: string
-): Promise<{ a: AgentRow; s: AssignmentRow } | { isHis?: true; why: string }> {
+): Promise<
+  | { a: AgentRow; isChecked?: true; s: AssignmentRow }
+  | { isHis?: true; refusal?: PrePromptRefusal; why: string }
+> {
   const { db } = agentService;
-  const blocked = await roleStartBlockOf(agentService, role, () =>
-    clock().toISOString()
-  );
+  const hadStanding = standingAgentOf(db, role) !== undefined;
+  const notStarted = hadStanding
+    ? undefined
+    : notStartedOf(
+        agentInRole(db, role),
+        () => clock().toISOString(),
+        `the ${role} agent`
+      );
+  const startRefusal =
+    hadStanding || notStarted !== undefined
+      ? undefined
+      : await startRefusalOf(agentService, { role });
+  const blocked = notStarted ?? startRefusal?.detail;
   const place = runAgentServiceTransaction(db, () =>
     roleAssignmentOf(agentService, role, brief, blocked)
   );
   if ("why" in place) {
-    // His to fix (no choice set, or his pick's own block: signed out, removed): `isHis`, shown to him as it is. A first
-    // turn that never began (`notStartedOf`, also `blocked`) is Life's own reason.
-    const isHis =
-      place.why === NO_AGENT_CHOICE ||
-      (place.why === blocked &&
-        place.why === (await startBlockOf(agentService, { role })));
-    return isHis ? { isHis: true, why: place.why } : place;
+    // His to fix (no choice set, or his pick's own block: signed out, removed): `isHis`, carrying the classified
+    // refusal from the one check above. A first turn that never began (`notStartedOf`) is Life's own reason.
+    if (place.why === NO_AGENT_CHOICE) {
+      return { isHis: true, why: place.why };
+    }
+    if (startRefusal !== undefined && place.why === startRefusal.detail) {
+      return {
+        isHis: true,
+        ...("refusal" in startRefusal ? { refusal: startRefusal.refusal } : {}),
+        why: startRefusal.detail,
+      };
+    }
+    return place;
   }
   const s = assignmentOf(db, place.assignment);
   const a = s && agentOf(db, s.agent_id);
-  return a && s ? { a, s } : { why: `the ${role} session is not registered` };
+  if (a && s) {
+    return hadStanding ? { a, s } : { a, isChecked: true, s };
+  }
+  return { why: `the ${role} session is not registered` };
 }
 
 /** The default active worker registered agent (none with a standing role). */

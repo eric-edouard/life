@@ -184,6 +184,9 @@ function wireThreadEntryOf(
     at: e.asked_at,
     canContinue: presented?.canContinue === true ? true : undefined,
     error: presented?.text ?? null,
+    ...(presented?.action !== undefined
+      ? { failureAction: presented.action }
+      : {}),
     files: e.files,
     follows: e.follows,
     handed: enrichHanded(e.handed, looks),

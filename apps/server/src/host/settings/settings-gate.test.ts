@@ -216,7 +216,7 @@ test("settings-read-no-live-status: every setting has its words, value and defau
     { isChanged: false, value: null },
   ]);
   // Its version is the tool's digest of the answer (`versioned`): pinned here, as `read_instructions`' is.
-  expectWire("read_settings", { ...whole, version: "0123456789abcdef" });
+  expectWire("read_settings", { ...whole, version: "0123456789abcdef" }, true);
 });
 
 test("connector-address-only-when-reachable: an assistant's address is the connector's /mcp on a tunnel or web address, never this Mac's loopback, none while off", (): void => {

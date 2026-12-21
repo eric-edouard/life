@@ -26,7 +26,7 @@ import {
   readProjectAreas,
 } from "../../memory/identity/read-truth";
 import { readLedger } from "../../memory/ledger/read-ledger";
-import { dayNow, zoneAt } from "../../memory/time/zone-store";
+import { dayNow } from "../../memory/time/zone-store";
 import { SOURCES } from "../../memory/units/sources";
 import {
   DEFAULT_OPENROUTER_MODEL,
@@ -46,11 +46,6 @@ import {
   reminderZone,
   readListAccess,
 } from "../../todo-list/backend";
-import {
-  formatLocalReset,
-  isActiveReset,
-  usageWindowLabelOf,
-} from "../../wire/main-session-wire";
 import { MAC_STEP_WORDS } from "../../wire/settings/mac-step-catalog";
 import type {
   SettingChange,
@@ -84,6 +79,14 @@ import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { effectiveVoiceTranscriberOf } from "../setup/computer";
 import type { EngineChoice } from "../setup/init";
 import { macStepsOf, readMacStepStatuses } from "../setup/mac-steps";
+import type { AIAccountsOverview } from "./ai-accounts-overview";
+import {
+  accountLabelOf,
+  activeAccountLimitOf,
+  backupSummaryOf,
+  limitSentenceOf,
+  readAIAccountsOverview,
+} from "./ai-accounts-overview";
 import { recordOwnerChange } from "./owner-changes";
 
 // The gate: his one way to change a setting, from every door (the screen, Ask Life, `bun life settings`, setup and a
@@ -552,69 +555,22 @@ const hasAgentChoices = (d: SettingDefinition) =>
   d.key === "agentService.defaultSelection" ||
   d.key === "agentService.roleSelections";
 
-const activeAccountLimitOf = (
-  catalog: ReturnType<typeof readAgentChoices>,
-  instanceId: string | undefined,
-  now: Date
-) => {
-  if (instanceId === undefined || instanceId === "") {
-    return undefined;
-  }
-  const limit = catalog?.accounts?.find(
-    (a) => a.instanceId === instanceId
-  )?.limit;
-  return limit && isActiveReset(limit.resetsAt, now) ? limit : undefined;
-};
-
-const accountLabelOf = (
-  catalog: ReturnType<typeof readAgentChoices>,
-  instanceId: string | undefined
-) =>
-  catalog?.instances.find((i) => i.instanceId === instanceId)?.label ??
-  instanceId ??
-  "Your account";
-
-const limitSentenceOf = (
-  label: string,
-  limit: NonNullable<ReturnType<typeof activeAccountLimitOf>>,
-  now: Date
-) => {
-  const until = formatLocalReset(limit.resetsAt, zoneAt(limit.resetsAt), now);
-  const windowLabel = usageWindowLabelOf(limit);
-  return until !== undefined
-    ? `${label} reached its ${windowLabel} until ${until}.`
-    : `${label} reached its ${windowLabel}.`;
-};
-
 const backupSentenceOf = (
   catalog: ReturnType<typeof readAgentChoices>,
   now: Date
 ) => {
-  const backup = catalog?.backup;
-  if (!backup) {
-    return undefined;
-  }
-  const backupLabel = selectionLabelOf(backup, catalog);
-  const backupLimit = activeAccountLimitOf(catalog, backup.instanceId, now);
-  if (!backupLimit) {
-    return `Backup: ${backupLabel}. Change in AI accounts on your computer.`;
-  }
-  const until = formatLocalReset(
-    backupLimit.resetsAt,
-    zoneAt(backupLimit.resetsAt),
-    now
-  );
-  const windowLabel = usageWindowLabelOf(backupLimit);
-  return until !== undefined
-    ? `Backup: ${backupLabel} (${windowLabel} until ${until}). Change in AI accounts on your computer.`
-    : `Backup: ${backupLabel} (${windowLabel}). Change in AI accounts on your computer.`;
+  const summary = backupSummaryOf(catalog, now);
+  return summary !== undefined
+    ? `Backup: ${summary}. Change in AI accounts on your computer.`
+    : undefined;
 };
 
 const overlayRowOf = (
   d: SettingDefinition,
   overlay: OpenRouterOverlay | undefined,
   service: Settings["agentService"],
-  catalog: ReturnType<typeof readAgentChoices>
+  catalog: ReturnType<typeof readAgentChoices>,
+  aiOverview: AIAccountsOverview | undefined
 ): {
   caption: string | undefined;
   choices:
@@ -680,10 +636,26 @@ const overlayRowOf = (
         ) === true
           ? selectionLabelOf(selected, catalog)
           : undefined;
-      const baseCaption =
-        model !== undefined
-          ? `Selected model: ${model}. Change it here for Ask Life only.`
-          : "Optional. Ask Life follows Agents run on unless you choose a different model here.";
+      const ask = aiOverview?.askLife;
+      const baseParts =
+        ask !== undefined && ask.effective !== "Off"
+          ? [
+              `Ask Life now runs on: ${ask.effective}.`,
+              `Configured: ${ask.configured}.`,
+              ...(ask.switch !== undefined
+                ? [
+                    ask.switch.status === "failed"
+                      ? `Switch to ${ask.switch.target} failed: ${ask.switch.reason}`
+                      : `Pending switch to ${ask.switch.target}: ${ask.switch.reason}`,
+                  ]
+                : []),
+            ]
+          : [
+              model !== undefined
+                ? `Selected model: ${model}. Change it here for Ask Life only.`
+                : "Optional. Ask Life follows Agents run on unless you choose a different model here.",
+            ];
+      const baseCaption = baseParts.join(" ");
       const roleLimit = activeAccountLimitOf(
         catalog,
         selected?.instanceId,
@@ -860,7 +832,14 @@ export async function readSettingsView(
       choicesNow.calendar + (current.appointmentsCalendar ? " " + access : ""),
     ],
   ]);
-  const catalog = defs.some(hasAgentChoices) ? readAgentChoices() : undefined;
+  const includes = (section: string) =>
+    q.key === undefined && (q.section ?? section) === section;
+  const needsAIOverview =
+    includes("ai") || includes("agents") || defs.some(hasAgentChoices);
+  const catalog = needsAIOverview ? readAgentChoices() : undefined;
+  const aiOverview = needsAIOverview
+    ? readAIAccountsOverview({ catalog, current, words })
+    : undefined;
   const rows = defs.map((d, i) => {
     const value = values[i];
     const stepStatus = d.macStep ? statuses.get(d.macStep) : undefined;
@@ -868,7 +847,8 @@ export async function readSettingsView(
       d,
       openRouterOverlay,
       current.agentService,
-      catalog
+      catalog,
+      aiOverview
     );
     const caption =
       destinationCaptions.get(d.key) ??
@@ -916,10 +896,11 @@ export async function readSettingsView(
     };
   });
   const visibleSteps = steps.filter((step) => statuses.has(step.id));
-  const includes = (section: string) =>
-    q.key === undefined && (q.section ?? section) === section;
   const hiddenFromMemory = hiddenSourcesLineOf();
   return {
+    ...((includes("ai") || includes("agents")) && aiOverview !== undefined
+      ? { aiOverview }
+      : {}),
     ...(visibleSteps.length > 0 && {
       macSteps: visibleSteps.map(({ page, permission: _, ...m }) => ({
         ...m,

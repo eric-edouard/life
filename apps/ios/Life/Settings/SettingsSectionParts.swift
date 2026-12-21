@@ -19,7 +19,14 @@ struct SettingsSectionParts: View {
             opening(title: GlanceCopy.textAndSpacing) { .textAndSpacing }
         case ("profile", true):
             if let profile = view?.profile { ProfileRows(profile: profile, path: $path) }
+        case ("ai", true):
+            if let overview = view?.aiOverview {
+                AIAccountsOverviewRows(overview: overview, section: "ai")
+            }
         case ("agents", true):
+            if let overview = view?.aiOverview {
+                AIAccountsOverviewRows(overview: overview, section: "agents")
+            }
             YourAgents(path: $path)
         case ("devicesAndPairing", true):
             // First on the page: where an assistant adds Life, the thing he comes here for most.

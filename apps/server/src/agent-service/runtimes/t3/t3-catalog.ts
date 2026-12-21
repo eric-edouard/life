@@ -8,6 +8,7 @@ import type {
   SelectionOption,
 } from "../../../core/model-selection";
 import { AGENT_CHOICES } from "../../../core/paths";
+import type { PrePromptRefusal } from "../../../wire/main-session-wire";
 import { READS_THREAD } from "../send-guard";
 import { readT3Usage } from "./t3-usage";
 
@@ -155,6 +156,81 @@ function missingHostHooksOf(p: T3CatalogInstance): string[] {
   return missing;
 }
 
+const programNameOf = (
+  p: T3CatalogInstance | undefined,
+  instanceId: string
+): string => {
+  if (p?.displayName !== undefined && p.displayName !== "") {
+    return p.displayName;
+  }
+  if (instanceId === "codex") {
+    return "Codex";
+  }
+  if (instanceId === "claudeAgent") {
+    return "Claude";
+  }
+  if (instanceId === "pi") {
+    return "Pi";
+  }
+  return instanceId;
+};
+
+/** Classified refusal for instance `instanceId` against T3's config, keeping raw detail separate from owner copy. */
+export function classifyT3Refusal(
+  config: T3Config,
+  instanceId: string
+):
+  | {
+      detail: string;
+      isSignIn?: true;
+      refusal: PrePromptRefusal;
+    }
+  | undefined {
+  const p = config.providers.find((each) => each.instanceId === instanceId);
+  const program = programNameOf(p, instanceId);
+  const settingsRefusal = settingsRefusalOf(config.settings);
+  if (settingsRefusal !== undefined) {
+    return {
+      detail: settingsRefusal,
+      refusal: { program, reason: "missing_host_hooks" },
+    };
+  }
+  if (p === undefined) {
+    return {
+      detail: `T3 lists no instance ${instanceId}`,
+      refusal: { program, reason: "account_unavailable" },
+    };
+  }
+  // An installed provider can report both error and unauthenticated. Its raw message refers to
+  // controls in another app and may include a private path. Keep both refusal paths actionable.
+  if (needsSignIn(p)) {
+    return {
+      detail: `On your computer, open Life’s menu and choose AI accounts. Sign in to ${program}, then ask again.`,
+      isSignIn: true,
+      refusal: { program, reason: "signed_out" },
+    };
+  }
+  if (p.status !== "ready") {
+    return {
+      detail: `its status is ${p.status}${p.message === undefined ? "" : `: ${p.message}`}`,
+      refusal: { program, reason: "account_unavailable" },
+    };
+  }
+  if (p.auth.status !== "authenticated") {
+    return {
+      detail: `it isn't signed in (${p.auth.status})`,
+      refusal: { program, reason: "signed_out" },
+    };
+  }
+  const missing = missingHostHooksOf(p);
+  return missing.length === 0
+    ? undefined
+    : {
+        detail: `its ${p.driver} driver lacks ${missing.join(", ")}`,
+        refusal: { program, reason: "missing_host_hooks" },
+      };
+}
+
 /**
  * Why instance `instanceId` runs no agent of Life's, in T3's own words where it has them; undefined when it may. An
  * instance may when it is ready, signed in and running the send guard as tool hooks on every call with the agent's own
@@ -165,35 +241,13 @@ export function t3RefusalOf(
   config: T3Config,
   instanceId: string
 ): string | { signIn: string } | undefined {
-  const settingsRefusal = settingsRefusalOf(config.settings);
-  if (settingsRefusal !== undefined) {
-    return settingsRefusal;
+  const classified = classifyT3Refusal(config, instanceId);
+  if (classified === undefined) {
+    return undefined;
   }
-  const p = config.providers.find((each) => each.instanceId === instanceId);
-  if (p === undefined) {
-    return `T3 lists no instance ${instanceId}`;
-  }
-  // An installed provider can report both error and unauthenticated. Its raw message refers to
-  // controls in another app and may include a private path. Keep both refusal paths actionable.
-  if (needsSignIn(p)) {
-    const name =
-      p.displayName !== undefined && p.displayName !== ""
-        ? p.displayName
-        : p.instanceId;
-    return {
-      signIn: `On your computer, open Life’s menu and choose AI accounts. Sign in to ${name}, then ask again.`,
-    };
-  }
-  if (p.status !== "ready") {
-    return `its status is ${p.status}${p.message === undefined ? "" : `: ${p.message}`}`;
-  }
-  if (p.auth.status !== "authenticated") {
-    return `it isn't signed in (${p.auth.status})`;
-  }
-  const missing = missingHostHooksOf(p);
-  return missing.length === 0
-    ? undefined
-    : `its ${p.driver} driver lacks ${missing.join(", ")}`;
+  return classified.isSignIn === true
+    ? { signIn: classified.detail }
+    : classified.detail;
 }
 
 /** Only the primary subscription named in setup. T3 reports API keys and custom endpoints separately.
@@ -248,6 +302,14 @@ export async function readT3Refusal(
   return t3RefusalOf(Config.parse(await client.config()), instanceId);
 }
 
+/** Classified refusal for instance `instanceId`, read fresh from T3's config. */
+export async function readClassifiedT3Refusal(
+  client: T3CatalogClient,
+  instanceId: string
+) {
+  return classifyT3Refusal(Config.parse(await client.config()), instanceId);
+}
+
 /**
  * T3's instances an agent can run on now (`t3RefusalOf` refuses none of them), each model with its option
  * descriptors. Read fresh on each use: an instance T3 removed never lingers in a copy of Life's.
@@ -274,7 +336,14 @@ function catalogOf(config: T3Config) {
 export type T3Catalog = Awaited<ReturnType<typeof readT3Catalog>>;
 
 /** A refusal to run on a selection T3 does not offer now: its words are shown as the start's or turn's block. */
-export class SelectionRefused extends Error {}
+export class SelectionRefused extends Error {
+  readonly refusal?: PrePromptRefusal;
+
+  constructor(message: string, refusal?: PrePromptRefusal) {
+    super(message);
+    this.refusal = refusal;
+  }
+}
 
 /** Why option `o` is not one model `m` takes; none when it is. */
 function optionRefusalOf(
@@ -306,24 +375,30 @@ function assertSetupProviderSelection(
 ): void {
   if (s.setupProvider === "none") {
     throw new SelectionRefused(
-      "DeepSeek covers memory only. Choose an account in Settings › Agents."
+      "DeepSeek covers memory only. Choose an account in Settings › Agents.",
+      { reason: "memory_only" }
     );
   }
   if (s.instanceId !== s.setupProvider) {
     throw new SelectionRefused(
-      `This session is on a different account. Check AI accounts or choose a model in Settings › Agents.`
+      `This session is on a different account. Check AI accounts or choose a model in Settings › Agents.`,
+      { reason: "account_mismatch" }
     );
   }
   const refusal = setupRefusalOf(config, s.instanceId, s.setupProvider);
   if (refusal !== undefined) {
-    throw new SelectionRefused(refusal);
+    throw new SelectionRefused(refusal, { reason: "account_mismatch" });
   }
   if (
     (s.model === undefined || s.model === null) &&
     instance.models.filter((m) => m.isDefault).length !== 1
   ) {
     throw new SelectionRefused(
-      "No single default model is available. Pick a model in Settings › Agents."
+      "No single default model is available. Pick a model in Settings › Agents.",
+      {
+        program: instance.displayName ?? instance.instanceId,
+        reason: "model_unavailable",
+      }
     );
   }
 }
@@ -341,7 +416,12 @@ function resolveCatalogModel(
     throw new SelectionRefused(
       named === null
         ? `${name} offers no model`
-        : `${name} no longer offers ${named}: pick another model in Settings › Agents`
+        : `${name} no longer offers ${named}: pick another model in Settings › Agents`,
+      {
+        ...(named !== null ? { model: named } : {}),
+        program: name,
+        reason: "model_unavailable",
+      }
     );
   }
   return model;
@@ -355,7 +435,11 @@ function assertSelectionOptions(
   for (const o of options ?? []) {
     const why = optionRefusalOf(o, model.options);
     if (why !== undefined) {
-      throw new SelectionRefused(`${name} · ${model.name} ${why}`);
+      throw new SelectionRefused(`${name} · ${model.name} ${why}`, {
+        model: model.name,
+        program: name,
+        reason: "model_unavailable",
+      });
     }
   }
 }
@@ -377,12 +461,16 @@ export async function requireT3Selection(
   const config = Config.parse(await client.config());
   const instance = catalogOf(config).find((p) => p.instanceId === s.instanceId);
   if (!instance) {
-    const why = await readT3Refusal(client, s.instanceId);
-    if (typeof why === "object") {
-      throw new SelectionRefused(why.signIn);
+    const classified = classifyT3Refusal(config, s.instanceId);
+    if (classified?.isSignIn === true) {
+      throw new SelectionRefused(classified.detail, classified.refusal);
     }
     throw new SelectionRefused(
-      `${s.instanceId} can't run agents on T3 now (${why ?? "it just left T3's list"}): pick another in Settings › Agents`
+      `${s.instanceId} can't run agents on T3 now (${classified?.detail ?? "it just left T3's list"}): pick another in Settings › Agents`,
+      classified?.refusal ?? {
+        program: programNameOf(undefined, s.instanceId),
+        reason: "account_unavailable",
+      }
     );
   }
   if (s.setupProvider) {

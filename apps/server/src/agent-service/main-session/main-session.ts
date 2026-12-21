@@ -4,6 +4,7 @@ import {
   agentOf,
   MAIN_ASK,
   runtimeOf,
+  selectionOf,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { MOVE_REASONS, moveOn } from "../../agent-service-reads/move-read";
@@ -18,14 +19,18 @@ import {
   LIFE_STATE_DIR,
 } from "../../core/paths";
 import { writePrivate } from "../../core/secret";
+import { settings } from "../../core/settings";
 import type {
   MainSessionAnswer,
   MainSessionLine,
+  PrePromptRefusal,
 } from "../../wire/main-session-wire";
 import {
   COULD_NOT_FINISH,
+  encodeStoredFailure,
   errorAnswerOf,
   hisOwnWordsOf,
+  presentPrePromptRefusal,
   WAKE_ALREADY_ASKED,
 } from "../../wire/main-session-wire";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
@@ -35,7 +40,12 @@ import { sessionAgentFor } from "../assignments/session-agent";
 import { movedLinesOf } from "../moves/moved-lines";
 import type { Runtime } from "../runtimes/contract";
 import { PrePromptCancelled } from "../runtimes/contract";
-import { blockOf, NO_AGENT_CHOICE, runtimeFor } from "../runtimes/runtime-for";
+import {
+  NO_AGENT_CHOICE,
+  programLabelOf,
+  runtimeFor,
+  runtimeRefusalOf,
+} from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   endFullSession,
@@ -64,6 +74,7 @@ import {
   askFailures,
   COULD_NOT_START,
   endOfMainTurn,
+  PRE_PROMPT_FAILURE_CATEGORY,
   STOP_WAIT,
   STOPPED,
   settleMainSessionAnswer,
@@ -142,9 +153,11 @@ export async function keepMainSession(
     return NO_AGENT_CHOICE;
   }
   const runtime = runtimeFor(agentService, id);
-  return runtime
-    ? await runtime.block("interactive")
-    : MOVE_REASONS.blocked(id);
+  if (!runtime) {
+    return MOVE_REASONS.blocked(id);
+  }
+  const blocked = await runtimeRefusalOf(agentService, id, "interactive");
+  return blocked ? presentPrePromptRefusal(blocked.refusal).text : undefined;
 }
 
 /** Resolves when `before` settles, or at once with `"aborted"` if `signal` aborts while it waits. */
@@ -302,7 +315,8 @@ const steeredEnd = (
           ? "blocked"
           : ran.code === "interrupted"
             ? "interrupted"
-            : null
+            : null,
+        ran.action
       );
 };
 
@@ -408,6 +422,23 @@ async function answerNow(
     endEntryWith(db, entry, what, isEnded);
     return failed(what);
   };
+  /** Fails on a classified pre-prompt refusal: owner sees fixed copy and action, raw reason goes to the log only. */
+  const failOnRefusal = (refusal: PrePromptRefusal, rawWhy: string) => {
+    log("agent-service.turn", { ok: false, what: "main.failed", why: rawWhy });
+    const raw = encodeStoredFailure({
+      failure: "pre_prompt_refusal",
+      ...refusal,
+    });
+    const presented = presentPrePromptRefusal(refusal);
+    handle.failureCategory = PRE_PROMPT_FAILURE_CATEGORY[refusal.reason];
+    endEntryWith(db, entry, raw, ask.spoken !== undefined);
+    return errorAnswerOf(
+      entry,
+      presented.text,
+      presented.canContinue ? "interrupted" : null,
+      presented.action
+    );
+  };
   /** Fails on a reason of Life's own: he sees the plain line, the log the reason. */
   const failOnOwnReason = (why: string) => {
     log("agent-service.turn", { ok: false, what: "main.failed", why });
@@ -416,22 +447,70 @@ async function answerNow(
   if (handle.abort.signal.aborted) {
     return failBeforeTurn(STOPPED, true);
   }
-  const main = await resolveMainAgent(agentService);
+  let main: Awaited<ReturnType<typeof resolveMainAgent>>;
+  try {
+    main = await resolveMainAgent(agentService);
+  } catch (error) {
+    return failOnOwnReason(errorOf(error).error);
+  }
   if ("why" in main) {
-    return main.why === MAIN_STOPPED || "isHis" in main
-      ? failBeforeTurn(main.why)
-      : failOnOwnReason(main.why);
+    if (main.why === MAIN_STOPPED) {
+      return failBeforeTurn(main.why);
+    }
+    const service = settings().agentService;
+    if (
+      service?.setupProvider === "none" &&
+      !service.defaultSelection &&
+      !service.roleSelections?.main &&
+      !standingAgentOf(db, "main")
+    ) {
+      return failOnRefusal({ reason: "memory_only" }, main.why);
+    }
+    if (main.why === NO_AGENT_CHOICE) {
+      return failBeforeTurn(main.why);
+    }
+    if ("isHis" in main) {
+      if (main.refusal !== undefined) {
+        return failOnRefusal(main.refusal, main.why);
+      }
+      const targetId = selectionOf({ role: "main" })?.instanceId;
+      return failOnRefusal(
+        {
+          ...(targetId !== undefined
+            ? { program: programLabelOf(targetId) }
+            : {}),
+          reason: "account_unavailable",
+        },
+        main.why
+      );
+    }
+    return failOnOwnReason(main.why);
   }
   const { s } = main;
   const { a } = main;
   // His switch of its runtime: this turn is its first there, told its move lines, as a worker's (`movedLinesOf`).
   const m = moveOn(db, s);
   const move = m?.moved_at ? m.ask : null;
-  // An instance that can't run refuses with its reason; nothing runs in its place.
+  // An instance that can't run refuses with a fixed classified reason; raw provider/host text goes to logs only.
+  // Skip re-checking when `standingPlaceOf` already verified the freshly registered runtime in this ask.
   const runtime = runtimeFor(agentService, a.runtime);
-  const why = await blockOf(agentService, a.runtime, "interactive");
-  if (why !== undefined || !runtime) {
-    return failBeforeTurn(why ?? `no runtime ${a.runtime}`);
+  let blocked: Awaited<ReturnType<typeof runtimeRefusalOf>>;
+  try {
+    blocked =
+      main.isChecked === true
+        ? undefined
+        : await runtimeRefusalOf(agentService, a.runtime, "interactive");
+  } catch (error) {
+    return failOnOwnReason(errorOf(error).error);
+  }
+  if (blocked !== undefined || !runtime) {
+    return failOnRefusal(
+      blocked?.refusal ?? {
+        program: programLabelOf(a.runtime),
+        reason: "account_unavailable",
+      },
+      blocked?.detail ?? `no runtime ${a.runtime}`
+    );
   }
   const state: TurnState = {
     acts: [],
@@ -633,11 +712,14 @@ async function answerNow(
       if (handle.abort.signal.aborted) {
         return failBeforeTurn(STOPPED, true);
       }
-      return result.reason === "cancelled"
-        ? failOnOwnReason(result.why)
-        : failBeforeTurn(
-            "Life's main session is busy or closed: send your words again."
-          );
+      if (result.reason === "cancelled") {
+        return result.refusal !== undefined
+          ? failOnRefusal(result.refusal, result.why)
+          : failOnOwnReason(result.why);
+      }
+      return failBeforeTurn(
+        "Life's main session is busy or closed: send your words again."
+      );
     }
     if (turnState.answer) {
       return turnState.answer;

@@ -37,6 +37,7 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var matter: String?
     public var why: String?
     public var code: MainSessionErrorCode?
+    public var failureAction: MainSessionFailureAction?
     /// The interrupted entry these words take up (`LifeThread.continueAsk`).
     public var continues: Int?
     /// The "Hey Life" wake whose live words these are, sent by his tap on its bubble's Send (`sendHeyLifeWords`).
@@ -516,11 +517,13 @@ public final class LifeThread {
             // The same failed ask can become resumable after a reset, or blocked again.
             // Keep its local identity and never turn it into a fresh send.
             if pending[index].phase == .failed, let error = record.error,
-                record.isBlocked == true || record.canContinue == true
+                record.isBlocked == true || record.canContinue == true || record.failureAction != nil
             {
                 pending[index].entry = record.id
                 pending[index].why = error
-                pending[index].code = record.isBlocked == true ? .blocked : .interrupted
+                pending[index].code =
+                    record.isBlocked == true ? .blocked : record.canContinue == true ? .interrupted : nil
+                pending[index].failureAction = record.failureAction
             }
             pending[index].handed = record.handed
             if let receipt = record.memoryReceipt { pending[index].memoryReceipt = receipt }
@@ -557,7 +560,8 @@ public final class LifeThread {
             entry: w.id, replyEntry: w.replyEntry, answer: w.answer, memoryReceipt: w.memoryReceipt, refs: w.refs,
             lifeReaction: w.reactions.last { $0.by == "life" }?.with,
             ownerReaction: reacted[w.id] ?? Self.ownerReaction(w), why: w.error,
-            code: w.canContinue == true ? .interrupted : w.isBlocked == true ? .blocked : nil, follows: w.follows,
+            code: w.canContinue == true ? .interrupted : w.isBlocked == true ? .blocked : nil,
+            failureAction: w.failureAction, follows: w.follows,
             handed: w.handed,
             reactions: w.reactions, progress: w.progress)
     }
@@ -1028,7 +1032,7 @@ public final class LifeThread {
                 item.lifeReaction = reaction ?? item.lifeReaction
             }
         case .success(.working), .failure(.cancelled), .failure(.unreachable), .failure(.timedOut),
-            .failure(.streamDropped), .success(.error(_, _, .agentServiceUnreachable)):
+            .failure(.streamDropped), .success(.error(_, _, .agentServiceUnreachable, _)):
             if wasStopped {
                 update(id) { $0.phase = .stopped }
             } else {
@@ -1038,13 +1042,17 @@ public final class LifeThread {
             // Already received. The network observer resumes this row with its original key.
             answer.connection = .offline
         case .failure(.offline): update(id) { $0.phase = wasStopped ? .stopped : .waiting }
-        case .success(.error(_, let number?, .wakeAlreadyAsked)) where e.wakeStart != nil:
+        case .success(.error(_, let number?, .wakeAlreadyAsked, _)) where e.wakeStart != nil:
             // Life already has this wake (its spoken ask, or an earlier tap): that entry's own row shows it, and his
             // ask follows that entry on every surface.
             pending.removeAll { $0.id == id }
             if let wake = e.wakeStart { heyLife.answering(entry: number, wakeStart: wake) }
-        case .success(.error(let what, let number, let code)):
-            update(id) { ($0.phase, $0.why, $0.code, $0.entry) = (wasStopped ? .stopped : .failed, what, code, number) }
+        case .success(.error(let what, let number, let code, let action)):
+            update(id) {
+                ($0.phase, $0.why, $0.code, $0.entry, $0.failureAction) = (
+                    wasStopped ? .stopped : .failed, what, code, number, action
+                )
+            }
         case .failure(let failure):
             // Refused arguments: the phone's own words, never Life's technical why.
             let why =
@@ -1067,7 +1075,7 @@ public final class LifeThread {
         case .failed:
             switch result {
             case .failure(let error): endTrace(ask.key, .failed, reason: .call(error))
-            case .success(.error(_, _, let code)): endTrace(ask.key, .failed, reason: .code(code))
+            case .success(.error(_, _, let code, _)): endTrace(ask.key, .failed, reason: .code(code))
             case .success: endTrace(ask.key, .failed)
             }
         case .sending, .waiting: break

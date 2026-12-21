@@ -4,10 +4,14 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
+import { z } from "zod";
+
+import { clock, DAY } from "../core/clock";
 import { CHARS_PER_TOKEN, Engine } from "../core/engine";
+import { readJson, writeJson } from "../core/files";
 import { log, timedLocalModel } from "../core/log";
 import { errorOf, fromModel } from "../core/log-line";
-import { OWNER_DATA_DIR } from "../core/paths";
+import { MEMORY_QUOTA_STATE, OWNER_DATA_DIR } from "../core/paths";
 import { isOwnLife } from "../core/platform";
 import { settings } from "../core/settings";
 import type {
@@ -109,6 +113,50 @@ export const PROVIDERS: Record<Engine, Provider> = {
   openrouter,
 };
 
+const StoredMemoryQuota = z.object({
+  at: z.iso.datetime(),
+  engine: Engine,
+  quota: z
+    .object({
+      resetsAt: z.string().nullable(),
+      used: z.number().finite(),
+    })
+    .nullable(),
+});
+
+/**
+ * Latest subscription quota reading recorded by `quota()` for `engine`, from `MEMORY_QUOTA_STATE` (O(1), no log scan,
+ * no subprocess). Unread measurements overwrite prior readings with `null`; expired resets and other engines return
+ * undefined.
+ */
+export function readLatestMemoryQuota(
+  engine: Engine,
+  now = clock(),
+  path = MEMORY_QUOTA_STATE
+): Quota | undefined {
+  if (!hasQuota(engine)) {
+    return undefined;
+  }
+  const parsed = StoredMemoryQuota.safeParse(readJson(path));
+  if (!parsed.success || parsed.data.engine !== engine) {
+    return undefined;
+  }
+  const { at, quota: stored } = parsed.data;
+  if (stored === null) {
+    return undefined;
+  }
+  if (stored.resetsAt !== null) {
+    const resetMs = Date.parse(stored.resetsAt);
+    return Number.isFinite(resetMs) && resetMs > now.getTime()
+      ? stored
+      : undefined;
+  }
+  const readAtMs = Date.parse(at);
+  return Number.isFinite(readAtMs) && readAtMs + DAY > now.getTime()
+    ? stored
+    : undefined;
+}
+
 /**
  * His selected subscription plan's usage, read by its provider (no model call, no quota spent) and logged, unread too, so the
  * last line is the last reading: undefined when this process's calls (on `engine`, his setting unless a bench says) have no subscription quota reader, its program does not answer, or the
@@ -118,13 +166,23 @@ export async function quota(engine?: Engine) {
   if (!hasQuota(engine)) {
     return;
   }
+  const resolved = llmFor("main", engine).engine;
   let q: Quota | undefined;
   try {
-    q = await PROVIDERS[llmFor("main", engine).engine].quota?.();
+    q = await PROVIDERS[resolved].quota?.();
   } catch {
     // Unread.
   }
-  log("quota.read", { ...q });
+  log("quota.read", { engine: resolved, ...q });
+  try {
+    writeJson(MEMORY_QUOTA_STATE, {
+      at: clock().toISOString(),
+      engine: resolved,
+      quota: q ?? null,
+    });
+  } catch {
+    // Best-effort cache for overview reads; never break callers.
+  }
   return q;
 }
 

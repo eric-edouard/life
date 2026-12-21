@@ -23,6 +23,7 @@ import {
 import { WINDOWS, isMac } from "../../../core/platform";
 import { settings } from "../../../core/settings";
 import { AGENT_TOOL_PORT } from "../../../host/connector/connector-http";
+import type { PrePromptRefusal } from "../../../wire/main-session-wire";
 import { holdTurnSessionInStore } from "../../store/agent-session-writes";
 import { recordTurnPlanInStore } from "../../store/turn-writes";
 import { isReadingThisLife } from "../connector-reads";
@@ -31,9 +32,10 @@ import { PrePromptCancelled, SessionLive } from "../contract";
 import { agentEnvOf, guardToolHooksOf } from "../send-guard-env";
 import { inTurnSpendingStop, runningUsdOf } from "../spending-in-turn";
 import {
-  readT3Refusal,
+  readClassifiedT3Refusal,
   refreshAgentChoices,
   requireT3Selection,
+  SelectionRefused,
 } from "./t3-catalog";
 import type { T3Client, T3Endpoint } from "./t3-client";
 import { REAL_T3_CLIENT_DEPS, T3CallFailed, t3ClientOf } from "./t3-client";
@@ -44,7 +46,11 @@ import type {
 } from "./t3-provider-setup";
 import { runProviderSetup } from "./t3-provider-setup";
 import type { T3LifeSettings, T3Server } from "./t3-server";
-import { REAL_T3_SERVER_DEPS, startT3Server } from "./t3-server";
+import {
+  REAL_T3_SERVER_DEPS,
+  startT3Server,
+  T3ServerRefused,
+} from "./t3-server";
 import { readT3With, t3BridgeSecret, t3ThreadRecordOf } from "./t3-tool-claims";
 import type { T3ToolDoor } from "./t3-tool-wire";
 import { T3_CLAIM_PATH, T3_TOOL_ENV } from "./t3-tool-wire";
@@ -236,40 +242,68 @@ const observed = (what: string) => (error: unknown) => {
 };
 
 /**
- * Why instance `id` can't run a turn now, in T3's words (`readT3Refusal`: absent, not ready, signed out, short of a host
- * hook, or T3 not on Life's settings); undefined when it may. A catalog T3 can't give refuses too.
+ * Why instance `id` can't run a turn now, classified (`readClassifiedT3Refusal`: absent, not ready, signed out, short
+ * of a host hook, or T3 not on Life's settings); undefined when it may. A catalog T3 can't give refuses as
+ * `check_unavailable`.
  */
-async function unlistedWhy(client: T3Client, id: string) {
+async function unlistedRefusal(
+  client: T3Client,
+  id: string
+): Promise<{ detail: string; refusal: PrePromptRefusal } | undefined> {
   try {
-    const why = await readT3Refusal(client, id);
-    if (typeof why === "object") {
-      return why.signIn;
+    const classified = await readClassifiedT3Refusal(client, id);
+    if (classified === undefined) {
+      return undefined;
     }
-    return why === undefined
-      ? undefined
-      : `${id} isn't ready on the embedded T3: ${why}`;
+    return {
+      detail:
+        classified.isSignIn === true
+          ? classified.detail
+          : `${id} isn't ready on the embedded T3: ${classified.detail}`,
+      refusal: classified.refusal,
+    };
   } catch (error) {
-    return `the embedded T3 server gave no provider catalog: ${whyOf(error)}`;
+    if (error instanceof T3CallFailed) {
+      return {
+        detail: `the embedded T3 server gave no provider catalog: ${whyOf(error)}`,
+        refusal: { reason: "check_unavailable" },
+      };
+    }
+    throw error;
   }
 }
 
 /**
- * Agent `agent`'s selection as T3 runs it (`requireT3Selection`), else a refusal before the prompt in words. A refused
- * selection is checked once more, its instance checked again by T3 first when still not listed (T3 lists none as ready
- * before its first check, and one may turn ready between two reads); nothing is picked in its place.
+ * Agent `agent`'s selection as T3 runs it (`requireT3Selection`), else a refusal before the prompt with a fixed
+ * classification. A refused selection is checked once more, its instance checked again by T3 first when still not
+ * listed (T3 lists none as ready before its first check, and one may turn ready between two reads); nothing is picked
+ * in its place. Only known T3 transport/catalog errors (`T3CallFailed`) map to resumable `check_unavailable`;
+ * unexpected exceptions stay generic (`PrePromptCancelled` without a refusal).
  */
 async function checkSelection(client: T3Client, agent: Agent) {
   const check = () => requireT3Selection(client, agent.selection);
   try {
-    return await check().catch(async () => {
+    return await check().catch(async (firstError: unknown) => {
+      if (!(firstError instanceof SelectionRefused)) {
+        throw firstError;
+      }
       if (
-        (await unlistedWhy(client, agent.selection.instanceId)) !== undefined
+        (await unlistedRefusal(client, agent.selection.instanceId)) !==
+        undefined
       ) {
         await client.refreshProvider(agent.selection.instanceId);
       }
       return await check();
     });
   } catch (error) {
+    if (error instanceof SelectionRefused) {
+      throw new PrePromptCancelled(whyOf(error), error.refusal);
+    }
+    if (error instanceof T3CallFailed) {
+      throw new PrePromptCancelled(whyOf(error), {
+        reason: "check_unavailable",
+      });
+    }
     throw new PrePromptCancelled(whyOf(error));
   }
 }
@@ -673,54 +707,89 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     byInstance.set(instanceId, made);
     return made;
   };
-  const runtimeOn = (instanceId: string): Runtime => ({
-    block: async (mode) => {
+  const refusalOn =
+    (instanceId: string) =>
+    async (
+      mode?: "interactive"
+    ): Promise<{ detail: string; refusal: PrePromptRefusal } | undefined> => {
+      let client: T3Client;
       try {
-        const { client } = await up();
-        const why = await unlistedWhy(client, instanceId);
+        ({ client } = await up());
+      } catch (error) {
+        // Only a known availability failure is resumable; anything else stays generic.
+        if (
+          !(error instanceof T3CallFailed || error instanceof T3ServerRefused)
+        ) {
+          throw error;
+        }
+        return {
+          detail: `the embedded T3 server couldn't check ${instanceId}: ${errorOf(error).error}`,
+          refusal: { reason: "check_unavailable" },
+        };
+      }
+      try {
+        const why = await unlistedRefusal(client, instanceId);
         // T3 may still be checking a cold provider. Only an interactive request can ask it to refresh.
         if (why !== undefined && mode === "interactive") {
           await client.refreshProvider(instanceId);
-          return await unlistedWhy(client, instanceId);
+          return await unlistedRefusal(client, instanceId);
         }
         return why;
       } catch (error) {
-        return `the embedded T3 server couldn't check ${instanceId}: ${errorOf(error).error}`;
-      }
-    },
-    cancel: (ref) => stopRun(ref),
-    // A worker's turn is a talk no one follows live but for its task list: a new thread for its first, its own thread
-    // after.
-    send: (agent, ref, message) =>
-      talk(agent, ref, message, planKeeperOf(agent.id)),
-    start: (agent, brief) =>
-      talk(agent, null, brief, planKeeperOf(agent.id), undefined, true),
-    state: async (ref) => {
-      if (active.has(ref)) {
-        return "running";
-      }
-      const r = await up();
-      try {
-        // A deleted thread keeps a tombstone T3 still answers for: never resumed.
-        return typeof (await r.client.projection(ref)).thread?.deletedAt ===
-          "string"
-          ? "gone"
-          : "idle";
-      } catch (error) {
-        if (error instanceof T3CallFailed && error.kind === "refused") {
-          return "gone";
+        if (error instanceof T3CallFailed) {
+          return {
+            detail: `the embedded T3 server couldn't check ${instanceId}: ${errorOf(error).error}`,
+            refusal: { reason: "check_unavailable" },
+          };
         }
         throw error;
       }
-    },
-    steer: (ref, text) => steerInto(ref, text),
-    stop: async (ref) => {
-      suggestionAborts.get(ref)?.();
-      await stopRun(ref).catch(observed("stop"));
-      await unloading.get(ref);
-    },
-    talk,
-  });
+    };
+  const runtimeOn = (instanceId: string): Runtime => {
+    const checkRefusal = refusalOn(instanceId);
+    return {
+      block: async (mode) => {
+        try {
+          return (await checkRefusal(mode))?.detail;
+        } catch (error) {
+          return `the embedded T3 server couldn't check ${instanceId}: ${errorOf(error).error}`;
+        }
+      },
+      refusal: checkRefusal,
+      cancel: (ref) => stopRun(ref),
+      // A worker's turn is a talk no one follows live but for its task list: a new thread for its first, its own thread
+      // after.
+      send: (agent, ref, message) =>
+        talk(agent, ref, message, planKeeperOf(agent.id)),
+      start: (agent, brief) =>
+        talk(agent, null, brief, planKeeperOf(agent.id), undefined, true),
+      state: async (ref) => {
+        if (active.has(ref)) {
+          return "running";
+        }
+        const r = await up();
+        try {
+          // A deleted thread keeps a tombstone T3 still answers for: never resumed.
+          return typeof (await r.client.projection(ref)).thread?.deletedAt ===
+            "string"
+            ? "gone"
+            : "idle";
+        } catch (error) {
+          if (error instanceof T3CallFailed && error.kind === "refused") {
+            return "gone";
+          }
+          throw error;
+        }
+      },
+      steer: (ref, text) => steerInto(ref, text),
+      stop: async (ref) => {
+        suggestionAborts.get(ref)?.();
+        await stopRun(ref).catch(observed("stop"));
+        await unloading.get(ref);
+      },
+      talk,
+    };
+  };
 
   return {
     providerSetup: async (ask) => {

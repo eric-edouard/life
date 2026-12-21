@@ -3,6 +3,7 @@ import type {
   AgentSelection,
   ModelSelection,
 } from "../../core/model-selection";
+import type { PrePromptRefusal } from "../../wire/main-session-wire";
 
 // The runtime contract: what the agent service needs from the program a registered agent's sessions run in. The embedded
 // T3 implements it for each provider instance it offers (`runtimes/t3/t3-runtime.ts`);
@@ -20,7 +21,14 @@ export const READS_SERVER = "life_connector";
 export class SessionLive extends Error {}
 
 /** Proven cancellation before a prompt was dispatched to the runtime: the turn claim rolls back cleanly. */
-export class PrePromptCancelled extends Error {}
+export class PrePromptCancelled extends Error {
+  readonly refusal?: PrePromptRefusal;
+
+  constructor(message?: string, refusal?: PrePromptRefusal) {
+    super(message);
+    this.refusal = refusal;
+  }
+}
 
 /** How a run ended: `ok` false when it failed (`why`: its stop reason or error), and what it used, failed or not (none when the runtime can't say). */
 export interface RunEnd {
@@ -138,6 +146,10 @@ export interface Agent {
 export interface Runtime {
   /** Why the runtime can't run now. Ask Life can refresh a cold instance once. Polls only read readiness. */
   block: (mode?: "interactive") => Promise<string | undefined>;
+  /** Classified pre-prompt refusal when the runtime cannot run now, keeping raw diagnostics for logs only. */
+  refusal?: (
+    mode?: "interactive"
+  ) => Promise<{ detail: string; refusal: PrePromptRefusal } | undefined>;
   /**
    * Cancels the agent service's run on session `ref` (`start`, `send` or `talk`) and keeps the session open: the run
    * ends `{ ok: false, why: "cancelled" }`. Nothing when none runs on it.

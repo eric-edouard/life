@@ -285,3 +285,75 @@ test("a wake's start goes only with his words, as an instant", () => {
       .success
   ).toBe(false);
 });
+
+test("pre-prompt refusal wire encoding maps every reason to fixed copy, action, and resumability", () => {
+  const ctx = {
+    now: new Date("2026-12-21T22:30:00Z"),
+    timeZoneOf: () => "Europe/Paris",
+  };
+  const cases = [
+    {
+      action: "sign_in_on_computer",
+      canContinue: false,
+      program: "Codex",
+      reason: "signed_out",
+      text: "On your computer, open Life’s menu and choose AI accounts. Sign in to Codex, then ask again.",
+    },
+    {
+      action: "open_agents_settings",
+      canContinue: false,
+      reason: "memory_only",
+      text: "DeepSeek covers memory only. Choose an account for Ask Life.",
+    },
+    {
+      action: "open_agents_settings",
+      canContinue: false,
+      reason: "account_mismatch",
+      text: "Ask Life is set to a different account than this session. Choose one in Settings › Agents.",
+    },
+    {
+      action: "open_agents_settings",
+      canContinue: false,
+      model: "old-model",
+      program: "Claude",
+      reason: "model_unavailable",
+      text: "Claude no longer offers old-model. Pick another model.",
+    },
+    {
+      action: "open_ai_accounts",
+      canContinue: false,
+      program: "Codex",
+      reason: "account_unavailable",
+      text: "Codex isn't available on your computer now.",
+    },
+    {
+      action: undefined,
+      canContinue: true,
+      reason: "check_unavailable",
+      text: "Life couldn't check your AI account. Try again in a moment.",
+    },
+    {
+      action: "open_ai_accounts",
+      canContinue: false,
+      program: "Claude",
+      reason: "missing_host_hooks",
+      text: "Life can't run safely on Claude right now.",
+    },
+  ] as const;
+
+  for (const c of cases) {
+    const raw = encodeStoredFailure({
+      failure: "pre_prompt_refusal",
+      ...("model" in c ? { model: c.model } : {}),
+      ...("program" in c ? { program: c.program } : {}),
+      reason: c.reason,
+    });
+    expect(isInterrupted(raw)).toBe(c.canContinue);
+    expect(presentThreadFailure(raw, ctx)).toEqual({
+      ...(c.action !== undefined ? { action: c.action } : {}),
+      canContinue: c.canContinue,
+      isBlocked: false,
+      text: c.text,
+    });
+  }
+});

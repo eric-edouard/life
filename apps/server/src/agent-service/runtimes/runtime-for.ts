@@ -7,6 +7,7 @@ import {
 import type { ParkedSession } from "../../agent-service-reads/move-read";
 import { clock } from "../../core/clock";
 import { settings } from "../../core/settings";
+import type { PrePromptRefusal } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { switchAgentSession } from "../store/agent-session-writes";
 import type { Runtime } from "./contract";
@@ -55,6 +56,26 @@ export function instanceIdsOf(agentService: AgentService) {
     .toSorted();
 }
 
+/** Human-facing program name for an instance id, from T3's cached choices or known drivers. */
+export const programLabelOf = (instanceId: string): string => {
+  const known = readAgentChoices()?.instances.find(
+    (i) => i.instanceId === instanceId
+  )?.label;
+  if (known !== undefined && known !== "") {
+    return known;
+  }
+  if (instanceId === "codex") {
+    return "Codex";
+  }
+  if (instanceId === "claudeAgent" || instanceId === "claude") {
+    return "Claude";
+  }
+  if (instanceId === "pi") {
+    return "Pi";
+  }
+  return instanceId;
+};
+
 /** Why `runtime` can't run now: its own block, or none the agent service drives by that name. */
 export const blockOf = async (
   agentService: AgentService,
@@ -67,6 +88,61 @@ export const blockOf = async (
     : `${runtime} is not an instance the agent service runs: pick another in Settings › Agents`;
 };
 
+/** Classified refusal for `runtime`, keeping raw provider or host diagnostics out of owner-facing text. */
+export async function runtimeRefusalOf(
+  agentService: AgentService,
+  runtime: string,
+  mode?: "interactive"
+): Promise<{ detail: string; refusal: PrePromptRefusal } | undefined> {
+  const r = runtimeFor(agentService, runtime);
+  if (!r) {
+    return {
+      detail: `${runtime} is not an instance the agent service runs: pick another in Settings › Agents`,
+      refusal: {
+        program: programLabelOf(runtime),
+        reason: "account_unavailable",
+      },
+    };
+  }
+  if (r.refusal) {
+    return await r.refusal(mode);
+  }
+  const why = await r.block(mode);
+  if (why === undefined) {
+    return undefined;
+  }
+  return {
+    detail: why,
+    refusal: {
+      program: programLabelOf(runtime),
+      reason: "account_unavailable",
+    },
+  };
+}
+
+/**
+ * Classified refusal for starting `start` (`selectionOf`): none while its selection can run, `{ detail: NO_AGENT_CHOICE }`
+ * when nothing is set, or the runtime's classified refusal. Runs the runtime check once.
+ */
+export async function startRefusalOf(
+  agentService: AgentService,
+  start: Parameters<typeof selectionOf>[0]
+): Promise<
+  | { detail: string; refusal: PrePromptRefusal }
+  | { detail: typeof NO_AGENT_CHOICE }
+  | undefined
+> {
+  const selection = selectionOf(start);
+  if (!selection) {
+    return { detail: NO_AGENT_CHOICE };
+  }
+  return await runtimeRefusalOf(
+    agentService,
+    selection.instanceId,
+    start.role === "main" ? "interactive" : undefined
+  );
+}
+
 /**
  * Why `start` can't run: none while the selection it takes (`selectionOf`: the one it names, else its role's, else the
  * agent service's default) runs. Every start asks here once, never naming an instance itself.
@@ -75,14 +151,7 @@ export async function startBlockOf(
   agentService: AgentService,
   start: Parameters<typeof selectionOf>[0]
 ) {
-  const selection = selectionOf(start);
-  return selection
-    ? await blockOf(
-        agentService,
-        selection.instanceId,
-        start.role === "main" ? "interactive" : undefined
-      )
-    : NO_AGENT_CHOICE;
+  return (await startRefusalOf(agentService, start))?.detail;
 }
 
 /**

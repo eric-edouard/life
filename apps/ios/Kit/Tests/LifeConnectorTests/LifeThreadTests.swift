@@ -453,7 +453,7 @@ func wireEntry(
         life.asked = { _ in answer }
         let thread = LifeThread(api: life)
         let id = try #require(thread.ask("Hello", screen: MainSessionScreen()))
-        if case .error(_, _, .agentServiceUnreachable) = MainSessionResult(answer) {
+        if case .error(_, _, .agentServiceUnreachable, _) = MainSessionResult(answer) {
             try await until { thread.live[id]?.stage == .reconnecting }
             var restored = try #require(thread.entries.first)
             restored.code = .agentServiceUnreachable
