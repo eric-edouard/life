@@ -170,7 +170,11 @@ public struct HeyLifeWords: View {
                     .foregroundStyle(Palette.fg)
                     .lineLimit(2)
                     .truncationMode(.head)
-                    .contentTransition(.opacity)
+                    // A Live Activity draws a snapshot per update, so the in-app sweep (`HeardWordsText`, a
+                    // `TimelineView` renderer) can't run here. Its closest: characters that changed blur in where
+                    // they stand while unchanged words hold, over the sweep's own length.
+                    .contentTransition(.numericText())
+                    .motion(.easeOut(duration: RevealInk.duration), value: words)
             }
             if let subline = shown.subline {
                 Text(subline)

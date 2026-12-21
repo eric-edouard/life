@@ -56,7 +56,15 @@ struct ThreadTurnQuestion: View {
 
     private var question: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            Text(showsCapture ? words : (spoken?.opening ?? words)).font(.ownerMessage).foregroundStyle(foreground)
+            Group {
+                // His live "Hey Life" words grow as the composer's do: only newly heard words fade in.
+                if heyLife?.words != nil {
+                    LiveWords(words)
+                } else {
+                    Text(showsCapture ? words : (spoken?.opening ?? words))
+                }
+            }
+            .font(.ownerMessage).foregroundStyle(foreground)
             if let heyLife { HeyLifeStatus(shown: heyLife, foreground: foreground, send: heyLifeSend) }
         }
         .padding(.horizontal, hasBackground ? catalog.number("owner.horizontalPadding") : Metrics.Spacing.zero)

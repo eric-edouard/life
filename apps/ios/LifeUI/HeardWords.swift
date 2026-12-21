@@ -1,0 +1,114 @@
+import Glance
+import SwiftUI
+
+/// A live transcript's words as last heard: Kit's `WordReveal` (which words are new) and when they arrived. Everywhere
+/// live words grow (the composer's dictation preview, a "Hey Life" bubble) draws them the same way: the steady words
+/// as they are, the newly heard ones fading in from left to right (`HeardWordsText`).
+public struct HeardWords: Equatable {
+    public let reveal: WordReveal
+    public let start = Date.now
+
+    public init(previous: Self?, current: String) {
+        reveal = WordReveal(previous: previous?.reveal, current: current)
+    }
+
+    /// The words after `prefix`, the newly heard ones marked for the ink. Lays out once; only the ink changes.
+    public func text(after prefix: Text = Text(verbatim: "")) -> Text {
+        let fresh = Text(verbatim: reveal.fresh).customAttribute(NewSpeech())
+        return Text("\(prefix)\(Text(verbatim: reveal.steady))\(fresh)")
+    }
+}
+
+/// `HeardWords` drawn: the new words sweep in left to right, glyph by glyph; still under Reduce Motion or when
+/// `isAnimated` is off.
+public struct HeardWordsText: View {
+    let heard: HeardWords
+    let prefix: Text
+    let isAnimated: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(_ heard: HeardWords, after prefix: Text = Text(verbatim: ""), isAnimated: Bool = true) {
+        (self.heard, self.prefix, self.isAnimated) = (heard, prefix, isAnimated)
+    }
+
+    public var body: some View {
+        if reduceMotion || !isAnimated || !heard.reveal.hasNewWords {
+            heard.text(after: prefix).transition(.identity)
+        } else {
+            TimelineView(RevealFrames(start: heard.start)) { frame in
+                heard.text(after: prefix).textRenderer(RevealInk(elapsed: frame.date.timeIntervalSince(heard.start)))
+            }
+            .id(heard.start)
+            .transition(.identity)
+        }
+    }
+}
+
+/// Live words that grow in place (a "Hey Life" bubble): it keeps its own `HeardWords`, so only newly heard words fade
+/// in and corrected ones change where they stand.
+public struct LiveWords: View {
+    let words: String
+    @State private var heard: HeardWords?
+
+    public init(_ words: String) { self.words = words }
+
+    public var body: some View {
+        Group {
+            if let heard { HeardWordsText(heard) } else { Text(verbatim: words) }
+        }
+        .contentTransition(.identity)
+        .onChange(of: words, initial: true) { _, current in
+            guard !current.isEmpty else { return }
+            let next = HeardWords(previous: heard, current: current)
+            Motion.animate { heard = next }
+        }
+    }
+}
+
+private struct NewSpeech: TextAttribute {}
+
+/// The ink of newly heard words: each glyph fades in over `fade`, one after another across at most `sweep`.
+struct RevealInk: TextRenderer {
+    static let fade: TimeInterval = 0.125
+    static let sweep: TimeInterval = 0.5
+    private static let glyphDelay: TimeInterval = 0.015625
+    /// From the first new glyph starting to the last one fully in.
+    static let duration: TimeInterval = sweep + fade
+    let elapsed: TimeInterval
+
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        let runs = layout.flatMap(\.self)
+        let count = runs.reduce(0) { $0 + ($1[NewSpeech.self] == nil ? 0 : $1.count) }
+        let delay = min(Self.glyphDelay, Self.sweep / Double(max(1, count - 1)))
+        var glyph = 0
+        for run in runs {
+            guard run[NewSpeech.self] != nil else {
+                context.draw(run)
+                continue
+            }
+            for slice in run {
+                var ink = context
+                ink.opacity *= min(1, max(0, (elapsed - Double(glyph) * delay) / Self.fade))
+                ink.draw(slice)
+                glyph += 1
+            }
+        }
+    }
+}
+
+/// Stop requesting frames once even the end of a long phrase has appeared.
+private struct RevealFrames: TimelineSchedule {
+    private static let interval: TimeInterval = 1.0 / 60
+    let start: Date
+
+    func entries(from date: Date, mode _: TimelineScheduleMode) -> AnyIterator<Date> {
+        let end = start.addingTimeInterval(RevealInk.duration)
+        var next: Date? = date
+        return AnyIterator {
+            guard let frame = next else { return nil }
+            next = frame < end ? min(frame.addingTimeInterval(Self.interval), end) : nil
+            return frame
+        }
+    }
+}
