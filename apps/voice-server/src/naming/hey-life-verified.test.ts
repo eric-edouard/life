@@ -263,14 +263,40 @@ describe("hey-life-verified: what the transcript alone decides", () => {
       )
     ).toEqual({ why: "words_outside_turns" });
 
-    // A word straddling two turns is ambiguous and stays on the ordinary spoken path.
+    // Disjoint trailing bystander word even 50 ms after the owner's turn must be rejected.
+    expect(
+      heyLifeSamplesOf(
+        heardOf(
+          [turn("0", 0, 3)],
+          [
+            ...said(0.1, "Hey Life, add milk"),
+            { end: 3.25, start: 3.05, text: "now" },
+          ]
+        )
+      )
+    ).toEqual({ why: "words_outside_turns" });
+
+    // A word only touching a turn boundary with zero overlap must be rejected.
+    expect(
+      heyLifeSamplesOf(
+        heardOf(
+          [turn("0", 0, 3)],
+          [
+            ...said(0.1, "Hey Life, add milk"),
+            { end: 3.3, start: 3, text: "now" },
+          ]
+        )
+      )
+    ).toEqual({ why: "words_outside_turns" });
+
+    // A word straddling two turns (even with midpoint inside one turn) is ambiguous and rejected.
     expect(
       heyLifeSamplesOf(
         heardOf(
           [turn("0", 0, 2), turn("1", 2.1, 4.5)],
           [
             ...said(0.1, "Hey Life, add"),
-            { end: 2.3, start: 1.9, text: "oat" },
+            { end: 2.32, start: 1.9, text: "oat" },
             ...said(2.5, "milk"),
           ]
         )

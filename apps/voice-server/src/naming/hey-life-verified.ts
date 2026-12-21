@@ -40,8 +40,6 @@ export const NOT_VERIFIED = [
 ] as const;
 export type NotVerified = (typeof NOT_VERIFIED)[number];
 
-/** A word belongs to the turn its middle falls in, give or take this (seconds): turn and word times come from two models. */
-const WORD_SLACK = 0.25;
 /** Maximum pause (seconds) between adjacent words of one anchored wake phrase ("Hey" ... "Life"). */
 const WAKE_WORD_GAP_S = 1;
 /** How far before `from` the Mac's dictation still holds the audio: the preview's own slack (`SPAN_SLACK_MS`). */
@@ -151,30 +149,17 @@ export function heyLifeSamplesOf(
     return { why: "no_speech" };
   }
   const turnOf = (w: { end: number; start: number }) => {
-    const middle = (w.start + w.end) / 2;
-    // A neighbouring turn's timing slack must never absorb a different speaker's word.
-    // Use slack only in a gap. Ambiguous coverage stays on the ordinary spoken path.
-    for (const margin of [0, WORD_SLACK]) {
-      let match: number | null = null;
-      for (const [index, turn] of heard.turns.entries()) {
-        if (middle >= turn.start - margin && middle <= turn.end + margin) {
-          if (match !== null) return null;
-          match = index;
-        }
-      }
-      if (match !== null) return match;
-    }
-    // A long word at a turn's onset or offset may have its midpoint past WORD_SLACK while still
-    // strictly overlapping the verified turn's audio. Accept only unambiguous strict overlap so
-    // disjoint bystander words outside the verified sample are never attached.
-    let overlap: number | null = null;
+    // A word belongs to a turn only when its own span strictly overlaps that single verified turn.
+    // Disjoint words outside verified audio and words straddling two turns stay on the ordinary
+    // spoken path so bystander speech can never be attached to the owner's turn.
+    let match: number | null = null;
     for (const [index, turn] of heard.turns.entries()) {
       if (w.end > turn.start && w.start < turn.end) {
-        if (overlap !== null) return null;
-        overlap = index;
+        if (match !== null) return null;
+        match = index;
       }
     }
-    return overlap;
+    return match;
   };
   const owned: number[] = [];
   for (const w of words) {
@@ -257,21 +242,18 @@ function outsideStatsOf(heard: Pick<Heard, "turns" | "words">): {
   let maxGapS = 0;
   for (const w of heard.words) {
     if (w.text.trim() === "") continue;
-    const middle = (w.start + w.end) / 2;
+    let overlaps = 0;
     let nearest = Number.POSITIVE_INFINITY;
     for (const t of heard.turns) {
-      const gap =
-        middle < t.start
-          ? t.start - middle
-          : middle > t.end
-            ? middle - t.end
-            : 0;
-      if (gap < nearest) nearest = gap;
+      if (w.end > t.start && w.start < t.end) {
+        overlaps += 1;
+        nearest = 0;
+      } else {
+        const gap = w.end <= t.start ? t.start - w.end : w.start - t.end;
+        if (gap < nearest) nearest = gap;
+      }
     }
-    const overlaps = heard.turns.some(
-      (t) => w.end > t.start && w.start < t.end
-    );
-    if (nearest > WORD_SLACK && !overlaps) {
+    if (overlaps !== 1) {
       outsideCount += 1;
       if (Number.isFinite(nearest) && nearest > maxGapS) maxGapS = nearest;
     }
