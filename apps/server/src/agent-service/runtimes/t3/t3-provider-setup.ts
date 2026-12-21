@@ -192,7 +192,7 @@ const InstallState = z
 type InstallState = z.infer<typeof InstallState>;
 const INSTALLING = new Set(["downloading", "extracting", "verifying"]);
 
-export type ProviderRecord = z.infer<typeof Provider>;
+type ProviderRecord = z.infer<typeof Provider>;
 
 function providerNoteOf(
   p: ProviderRecord,
