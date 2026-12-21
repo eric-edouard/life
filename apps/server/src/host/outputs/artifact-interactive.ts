@@ -39,6 +39,105 @@ type ExprToken =
 
 export type ExprValue = number | string | boolean;
 
+const TWO_CHAR_OPS = new Set(["==", "!=", "<=", ">=", "&&", "||"]);
+const ONE_CHAR_OPS = "+-*/%<>!?:(),";
+
+const isDigit = (ch: string): boolean => ch >= "0" && ch <= "9";
+const isIdentStart = (ch: string): boolean =>
+  (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || ch === "_";
+const isIdentChar = (ch: string): boolean => isIdentStart(ch) || isDigit(ch);
+const isExprSpace = (ch: string): boolean =>
+  ch === " " || ch === "\t" || ch === "\n" || ch === "\r";
+
+const readNumberToken = (
+  raw: string,
+  start: number
+): { next: number; token: ExprToken } => {
+  let i = start;
+  let dot = false;
+  while (i < raw.length) {
+    const c = raw[i] ?? "";
+    if (isDigit(c)) {
+      i += 1;
+    } else if (c === "." && !dot) {
+      dot = true;
+      i += 1;
+    } else {
+      break;
+    }
+  }
+  const num = Number(raw.slice(start, i));
+  if (!Number.isFinite(num)) {
+    throw new ArtifactRejectedError(
+      "invalid_interactive_expr",
+      "Invalid number in interactive expression."
+    );
+  }
+  return { next: i, token: { kind: "num", value: num } };
+};
+
+const readStringToken = (
+  raw: string,
+  openQuote: number
+): { next: number; token: ExprToken } => {
+  let i = openQuote + 1;
+  const start = i;
+  while (i < raw.length && raw[i] !== "'") {
+    if (raw[i] === "\\") {
+      throw new ArtifactRejectedError(
+        "invalid_interactive_expr",
+        "Backslash escapes are not supported in interactive string literals."
+      );
+    }
+    i += 1;
+  }
+  if (i >= raw.length) {
+    throw new ArtifactRejectedError(
+      "invalid_interactive_expr",
+      "Unterminated string literal in interactive expression."
+    );
+  }
+  return { next: i + 1, token: { kind: "str", value: raw.slice(start, i) } };
+};
+
+const readIdentToken = (
+  raw: string,
+  start: number
+): { next: number; token: ExprToken } => {
+  let i = start;
+  while (i < raw.length && isIdentChar(raw[i] ?? "")) {
+    i += 1;
+  }
+  return { next: i, token: { kind: "id", value: raw.slice(start, i) } };
+};
+
+const readNextToken = (
+  raw: string,
+  i: number
+): { next: number; token: ExprToken } => {
+  const ch = raw[i] ?? "";
+  if (isDigit(ch)) {
+    return readNumberToken(raw, i);
+  }
+  if (ch === "'") {
+    return readStringToken(raw, i);
+  }
+  if (isIdentStart(ch)) {
+    return readIdentToken(raw, i);
+  }
+  const two = raw.slice(i, i + 2);
+  if (TWO_CHAR_OPS.has(two)) {
+    return { next: i + 2, token: { kind: "op", value: two } };
+  }
+  if (ONE_CHAR_OPS.includes(ch)) {
+    return { next: i + 1, token: { kind: "op", value: ch } };
+  }
+  throw new ArtifactRejectedError(
+    "invalid_interactive_expr",
+    `Disallowed character "${ch}" in interactive expression.`
+  );
+};
+
 function tokenizeExpr(raw: string): ExprToken[] {
   if (raw.length === 0 || raw.length > MAX_EXPR_CHARS) {
     throw new ArtifactRejectedError(
@@ -49,97 +148,13 @@ function tokenizeExpr(raw: string): ExprToken[] {
   const tokens: ExprToken[] = [];
   let i = 0;
   while (i < raw.length) {
-    const ch = raw[i] ?? "";
-    if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r") {
+    if (isExprSpace(raw[i] ?? "")) {
       i += 1;
       continue;
     }
-    if (ch >= "0" && ch <= "9") {
-      const start = i;
-      let dot = false;
-      while (i < raw.length) {
-        const c = raw[i] ?? "";
-        if (c >= "0" && c <= "9") {
-          i += 1;
-        } else if (c === "." && !dot) {
-          dot = true;
-          i += 1;
-        } else {
-          break;
-        }
-      }
-      const num = Number(raw.slice(start, i));
-      if (!Number.isFinite(num)) {
-        throw new ArtifactRejectedError(
-          "invalid_interactive_expr",
-          "Invalid number in interactive expression."
-        );
-      }
-      tokens.push({ kind: "num", value: num });
-      continue;
-    }
-    if (ch === "'") {
-      i += 1;
-      const start = i;
-      while (i < raw.length && raw[i] !== "'") {
-        if (raw[i] === "\\") {
-          throw new ArtifactRejectedError(
-            "invalid_interactive_expr",
-            "Backslash escapes are not supported in interactive string literals."
-          );
-        }
-        i += 1;
-      }
-      if (i >= raw.length) {
-        throw new ArtifactRejectedError(
-          "invalid_interactive_expr",
-          "Unterminated string literal in interactive expression."
-        );
-      }
-      tokens.push({ kind: "str", value: raw.slice(start, i) });
-      i += 1;
-      continue;
-    }
-    if ((ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || ch === "_") {
-      const start = i;
-      while (i < raw.length) {
-        const c = raw[i] ?? "";
-        if (
-          (c >= "a" && c <= "z") ||
-          (c >= "A" && c <= "Z") ||
-          (c >= "0" && c <= "9") ||
-          c === "_"
-        ) {
-          i += 1;
-        } else {
-          break;
-        }
-      }
-      tokens.push({ kind: "id", value: raw.slice(start, i) });
-      continue;
-    }
-    const two = raw.slice(i, i + 2);
-    if (
-      two === "==" ||
-      two === "!=" ||
-      two === "<=" ||
-      two === ">=" ||
-      two === "&&" ||
-      two === "||"
-    ) {
-      tokens.push({ kind: "op", value: two });
-      i += 2;
-      continue;
-    }
-    if ("+-*/%<>!?:(),".includes(ch)) {
-      tokens.push({ kind: "op", value: ch });
-      i += 1;
-      continue;
-    }
-    throw new ArtifactRejectedError(
-      "invalid_interactive_expr",
-      `Disallowed character "${ch}" in interactive expression.`
-    );
+    const read = readNextToken(raw, i);
+    tokens.push(read.token);
+    i = read.next;
   }
   if (tokens.length === 0) {
     throw new ArtifactRejectedError(
@@ -164,54 +179,49 @@ const toNum = (v: ExprValue): number => {
 const toBool = (v: ExprValue): boolean =>
   typeof v === "number" ? Number.isFinite(v) && v !== 0 : Boolean(v);
 
+const roundMathFn = (nums: number[]): number => {
+  const [a, b] = nums;
+  if (nums.length === 1 && a !== undefined) {
+    return Math.round(a);
+  }
+  if (nums.length === 2 && a !== undefined && b !== undefined) {
+    const d = Math.min(6, Math.max(0, Math.trunc(b)));
+    const factor = 10 ** d;
+    return Math.round(a * factor) / factor;
+  }
+  return Number.NaN;
+};
+
+const MATH_FNS: Record<string, (nums: number[]) => number> = {
+  abs: ([a, ...rest]) =>
+    rest.length === 0 && a !== undefined ? Math.abs(a) : Number.NaN,
+  ceil: ([a, ...rest]) =>
+    rest.length === 0 && a !== undefined ? Math.ceil(a) : Number.NaN,
+  clamp: ([a, b, c, ...rest]) =>
+    rest.length === 0 && a !== undefined && b !== undefined && c !== undefined
+      ? Math.min(c, Math.max(b, a))
+      : Number.NaN,
+  floor: ([a, ...rest]) =>
+    rest.length === 0 && a !== undefined ? Math.floor(a) : Number.NaN,
+  max: (nums) => (nums.length >= 1 ? Math.max(...nums) : Number.NaN),
+  min: (nums) => (nums.length >= 1 ? Math.min(...nums) : Number.NaN),
+  pow: ([a, b, ...rest]) =>
+    rest.length === 0 && a !== undefined && b !== undefined
+      ? a ** b
+      : Number.NaN,
+  round: roundMathFn,
+  sqrt: ([a, ...rest]) =>
+    rest.length === 0 && a !== undefined && a >= 0 ? Math.sqrt(a) : Number.NaN,
+  sum: (nums) => nums.reduce((acc, n) => acc + n, 0),
+};
+
 function callMathFn(name: string, args: ExprValue[]): number {
   const nums = args.map(toNum);
   if (nums.some((n) => !Number.isFinite(n))) {
     return Number.NaN;
   }
-  const [a, b, c] = nums;
-  switch (name) {
-    case "abs":
-      return nums.length === 1 && a !== undefined ? Math.abs(a) : Number.NaN;
-    case "ceil":
-      return nums.length === 1 && a !== undefined ? Math.ceil(a) : Number.NaN;
-    case "floor":
-      return nums.length === 1 && a !== undefined ? Math.floor(a) : Number.NaN;
-    case "sqrt":
-      return nums.length === 1 && a !== undefined && a >= 0
-        ? Math.sqrt(a)
-        : Number.NaN;
-    case "pow":
-      return nums.length === 2 && a !== undefined && b !== undefined
-        ? a ** b
-        : Number.NaN;
-    case "min":
-      return nums.length >= 1 ? Math.min(...nums) : Number.NaN;
-    case "max":
-      return nums.length >= 1 ? Math.max(...nums) : Number.NaN;
-    case "sum":
-      return nums.reduce((acc, n) => acc + n, 0);
-    case "clamp":
-      return nums.length === 3 &&
-        a !== undefined &&
-        b !== undefined &&
-        c !== undefined
-        ? Math.min(c, Math.max(b, a))
-        : Number.NaN;
-    case "round": {
-      if (nums.length === 1 && a !== undefined) {
-        return Math.round(a);
-      }
-      if (nums.length === 2 && a !== undefined && b !== undefined) {
-        const d = Math.min(6, Math.max(0, Math.trunc(b)));
-        const factor = 10 ** d;
-        return Math.round(a * factor) / factor;
-      }
-      return Number.NaN;
-    }
-    default:
-      return Number.NaN;
-  }
+  const fn = Object.hasOwn(MATH_FNS, name) ? MATH_FNS[name] : undefined;
+  return fn ? fn(nums) : Number.NaN;
 }
 
 /**
@@ -359,6 +369,41 @@ export function evaluateInteractiveExpression(
     }
     return parsePrimary();
   };
+  const parseCallArgs = (): ExprValue[] => {
+    enter();
+    const args: ExprValue[] = [];
+    if (!eatOp(")")) {
+      do {
+        args.push(parseExpr());
+      } while (eatOp(","));
+      if (!eatOp(")")) {
+        throw new ArtifactRejectedError(
+          "invalid_interactive_expr",
+          "Expected ')' after function arguments."
+        );
+      }
+    }
+    leave();
+    return args;
+  };
+  const parseIdentPrimary = (name: string): ExprValue => {
+    if (name === "true") {
+      return true;
+    }
+    if (name === "false") {
+      return false;
+    }
+    if (eatOp("(")) {
+      if (!INTERACTIVE_FUNCTIONS.has(name)) {
+        throw new ArtifactRejectedError(
+          "invalid_interactive_expr",
+          `Disallowed function "${name}" in interactive expression.`
+        );
+      }
+      return callMathFn(name, parseCallArgs());
+    }
+    return Object.hasOwn(vars, name) ? (vars[name] ?? Number.NaN) : Number.NaN;
+  };
   const parsePrimary = (): ExprValue => {
     const t = peek();
     if (!t) {
@@ -373,38 +418,7 @@ export function evaluateInteractiveExpression(
     }
     if (t.kind === "id") {
       pos += 1;
-      if (t.value === "true") {
-        return true;
-      }
-      if (t.value === "false") {
-        return false;
-      }
-      if (eatOp("(")) {
-        if (!INTERACTIVE_FUNCTIONS.has(t.value)) {
-          throw new ArtifactRejectedError(
-            "invalid_interactive_expr",
-            `Disallowed function "${t.value}" in interactive expression.`
-          );
-        }
-        enter();
-        const args: ExprValue[] = [];
-        if (!eatOp(")")) {
-          do {
-            args.push(parseExpr());
-          } while (eatOp(","));
-          if (!eatOp(")")) {
-            throw new ArtifactRejectedError(
-              "invalid_interactive_expr",
-              "Expected ')' after function arguments."
-            );
-          }
-        }
-        leave();
-        return callMathFn(t.value, args);
-      }
-      return Object.hasOwn(vars, t.value)
-        ? (vars[t.value] ?? Number.NaN)
-        : Number.NaN;
+      return parseIdentPrimary(t.value);
     }
     if (eatOp("(")) {
       enter();
