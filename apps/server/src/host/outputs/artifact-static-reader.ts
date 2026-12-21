@@ -122,12 +122,16 @@ const isAuthorizedRecordMatch = (
 
 const serveVerifiedArtifact = (
   req: Request,
-  state: ArtifactPublicationState,
+  readState: () => ArtifactPublicationState,
   expectedHost: string,
-  now: Date
+  now: () => Date
 ): Response => {
   const { pathname } = new URL(req.url);
-  if (isBlockedArtifactPath(pathname) || state.emergencyDisabled) {
+  if (isBlockedArtifactPath(pathname)) {
+    return notFoundResponse();
+  }
+  const state = readState();
+  if (state.emergencyDisabled) {
     return notFoundResponse();
   }
   const record = state.recordsByPath[pathname];
@@ -140,7 +144,7 @@ const serveVerifiedArtifact = (
   }
   if (
     record.expiresAt !== null &&
-    now.getTime() >= Date.parse(record.expiresAt)
+    now().getTime() >= Date.parse(record.expiresAt)
   ) {
     return notFoundResponse();
   }
@@ -200,9 +204,9 @@ export function createIsolatedArtifactReader(
     try {
       return serveVerifiedArtifact(
         req,
-        options.readState(),
+        options.readState,
         expectedHost ?? "",
-        (options.now ?? clock)()
+        options.now ?? clock
       );
     } finally {
       inFlight -= 1;
