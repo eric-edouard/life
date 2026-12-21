@@ -3,13 +3,14 @@ import { spawn } from "node:child_process";
 import { access, mkdtemp, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { Readable, Writable } from "node:stream";
 
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
 import { CHROME } from "../../core/platform";
 import type { Send, SignedInPage } from "./signed-in-page";
+import type { Listen } from "./site-sign-in-cdp";
+import { pipeOf } from "./site-sign-in-cdp";
 
 // A card's site sign-in (the Vault plan, "Sign-in"; his rulings D1 and D2 of 17 Dec 2026): Chrome in a fresh profile of
 // its own, driven over a pipe (`--remote-debugging-pipe`), never a port, so no other process on the Mac can attach. It
@@ -58,11 +59,6 @@ interface SiteSignIn {
   url: string;
 }
 
-type Listen = (
-  method: string,
-  listener: (params: unknown, sessionId?: string) => void
-) => void;
-
 /** Where the browser stands on the card's origin: what it refused to send elsewhere, and the main page's last status. */
 interface Guard {
   /** Since the last submit, the first host a form, a page or a redirect was refused on (a form's `action`, a navigation, a popup, a redirect); never a third-party frame. */
@@ -85,7 +81,6 @@ interface Browser {
   session: string;
 }
 
-const CALL_MS = 15_000;
 const KILL_MS = 3000;
 const FIRST_ERROR_STATUS = 400;
 const SETTLE_MS = 8000;
@@ -93,8 +88,6 @@ const POLL_MS = 400;
 const SESSION_MS = 1_800_000;
 const HTTPS = "https:";
 const ENTER_KEY = 13;
-const DEBUG_OUT_FD = 3;
-const DEBUG_IN_FD = 4;
 
 /**
  * A one-use code field's name or id, in lower case with its camelCase split (`SNAKE_CASED_NAME`): `code` (or `code1`) alone, a
@@ -140,12 +133,6 @@ const PageState = z.object({
 });
 type PageState = z.infer<typeof PageState>;
 
-const Message = z.object({
-  error: z.object({ message: z.string() }).optional(),
-  id: z.number().optional(),
-  result: z.unknown().optional(),
-});
-type Message = z.infer<typeof Message>;
 const Evaluated = z.object({ result: z.object({ value: PageState }) });
 const NodeId = z.object({ nodeId: z.number() });
 const DocumentRoot = z.object({ root: NodeId });
@@ -171,137 +158,8 @@ const Responded = z.object({
   type: z.string(),
 });
 const Focused = z.object({ result: z.object({ value: z.boolean() }) });
-const Event = z.object({
-  method: z.string(),
-  params: z.unknown(),
-  sessionId: z.string().optional(),
-});
 
 type FieldName = "code" | "password" | "user";
-
-/** Chrome's frames in `buffer`, cut at each NUL, and what is left after the last. */
-const framesOf = (
-  buffer: Buffer,
-  frames: string[] = []
-): { frames: string[]; rest: Buffer } => {
-  const at = buffer.indexOf(0);
-  if (at === -1) {
-    return { frames, rest: buffer };
-  }
-  return framesOf(buffer.subarray(at + 1), [
-    ...frames,
-    buffer.subarray(0, at).toString("utf8"),
-  ]);
-};
-
-/** A frame read as JSON, or undefined when it is not: a bad frame is dropped, never thrown in the pipe's handler. */
-const parsedOf = (frame: string): unknown => {
-  try {
-    return JSON.parse(frame);
-  } catch {
-    return undefined;
-  }
-};
-
-/** Calls over the pipe `out`, each answered through `waiting` or refused after `CALL_MS`, refused at once when Chrome is gone. */
-const senderOf = (
-  out: Writable,
-  waiting: Map<number, (m: Message) => void>,
-  isGone: () => boolean
-): Send => {
-  let next = 0;
-  return (
-    method: string,
-    params: Record<string, unknown>,
-    sessionId?: string
-  ): Promise<unknown> =>
-    new Promise<unknown>((resolve, reject) => {
-      if (isGone()) {
-        reject(new Error("Chrome closed"));
-        return;
-      }
-      next += 1;
-      const id = next;
-      const timer = setTimeout((): void => {
-        waiting.delete(id);
-        reject(new Error(`${method} timed out`));
-      }, CALL_MS);
-      waiting.set(id, (m: Message): void => {
-        clearTimeout(timer);
-        if (m.error) {
-          reject(new Error(`${method}: ${m.error.message}`));
-        } else {
-          resolve(m.result ?? {});
-        }
-      });
-      const session = sessionId === undefined ? {} : { sessionId };
-      out.write(`${JSON.stringify({ id, method, params, ...session })}\0`);
-    });
-};
-
-/** One CDP connection over Chrome's pipe: calls (each bounded) and events, refused once Chrome is gone. */
-const pipeOf = (
-  proc: ChildProcess,
-  isGone: () => boolean
-): { listen: Listen; send: Send } => {
-  const out = proc.stdio[DEBUG_OUT_FD];
-  const inp = proc.stdio[DEBUG_IN_FD];
-  if (!(out instanceof Writable && inp instanceof Readable)) {
-    throw new Error("Chrome's pipe did not open");
-  }
-  let rest: Buffer = Buffer.alloc(0);
-  const waiting = new Map<number, (m: Message) => void>();
-  const listeners = new Map<
-    string,
-    (params: unknown, sessionId?: string) => void
-  >();
-  const closeAll = (): void => {
-    for (const settle of waiting.values()) {
-      settle({ error: { message: "Chrome closed" } });
-    }
-    waiting.clear();
-  };
-  const take = (frame: string): void => {
-    const raw = parsedOf(frame);
-    const event = Event.safeParse(raw);
-    if (event.success) {
-      try {
-        listeners.get(event.data.method)?.(
-          event.data.params,
-          event.data.sessionId
-        );
-      } catch {
-        // A listener never throws into the pipe's handler.
-      }
-      return;
-    }
-    const m = Message.safeParse(raw);
-    const id = m.success ? m.data.id : undefined;
-    if (m.success && id !== undefined) {
-      waiting.get(id)?.(m.data);
-      waiting.delete(id);
-    }
-  };
-  inp.on("data", (chunk: Buffer): void => {
-    const { frames, rest: left } = framesOf(Buffer.concat([rest, chunk]));
-    rest = left;
-    for (const frame of frames) {
-      take(frame);
-    }
-  });
-  inp.on("error", closeAll);
-  out.on("error", closeAll);
-  proc.on("exit", closeAll);
-  proc.on("error", closeAll);
-  const send = senderOf(out, waiting, isGone);
-  const listen: Listen = (
-    method: string,
-    listener: (params: unknown, sessionId?: string) => void
-  ): void => {
-    listeners.set(method, listener);
-  };
-  return { listen, send };
-};
 
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve: () => void): void => {
