@@ -56,6 +56,7 @@ const CORE_USED_BY_VOICE = [
   "sqlite",
   "thrown-error",
   "time-zone",
+  "wake-words",
 ];
 const CORE_USED_BY_VOICE_SCRIPTS = [
   "cli-env",

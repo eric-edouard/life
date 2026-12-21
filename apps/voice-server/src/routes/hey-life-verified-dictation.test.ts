@@ -119,8 +119,9 @@ describe("Hey Life verified words: the route", (): void => {
           `${JSON.stringify({ refused, verified: body }, null, 2)}\n`
         );
       }
+      const actual: unknown = { refused, verified: body };
       const fixture: unknown = await file.json();
-      expect({ refused, verified: body }).toEqual(fixture);
+      expect(actual).toEqual(fixture);
     });
   });
 

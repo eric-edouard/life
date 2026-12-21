@@ -148,7 +148,7 @@ export function ownerVoiceRoutes({
     .openapi(
       createRoute({
         description:
-          "Validate candidate turns (missed wakes joined with recent 'Maybe you' turns of the last 30 days), ranked by recency then length, capped at 2 per conversation and 8 total. With exact: true (up to 50 turns), evaluates only the requested turns with no recent-guess union or caps and also returns definitively ineligible turns in unavailable (leaving transient or budget-exhausted turns unlisted). Playable via GET /transcripts/{jobId}/audio.",
+          "Validate candidate turns (missed wakes joined with recent uncertain-owner turns of the last 30 days), ranked by recency then length, capped at 2 per conversation and 8 total. With exact: true (up to 50 turns), evaluates only the requested turns with no recent-guess union or caps and also returns definitively ineligible turns in unavailable (leaving transient or budget-exhausted turns unlisted). Playable via GET /transcripts/{jobId}/audio.",
         method: "post",
         path: "/owner-voice/candidates",
         request: {
