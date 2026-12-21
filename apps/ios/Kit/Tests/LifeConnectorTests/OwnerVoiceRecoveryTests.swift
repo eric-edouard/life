@@ -141,10 +141,10 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
     #expect(reply.candidates[0].turnIndex == 1)
     #expect(reply.unavailable == [OwnerVoiceTurnInput(jobId: secondJobId, turnIndex: 2)])
 
-    // Older hosts omitting `unavailable` decode an empty `unavailable` list.
-    let legacyReply = try OwnerVoiceExactCandidates.decode(Data(#"{"candidates":[]}"#.utf8))
-    #expect(legacyReply.isEmpty)
-    #expect(legacyReply.unavailable.isEmpty)
+    // A missing `unavailable` field means no negatives.
+    let withoutUnavailable = try OwnerVoiceExactCandidates.decode(Data(#"{"candidates":[]}"#.utf8))
+    #expect(withoutUnavailable.isEmpty)
+    #expect(withoutUnavailable.unavailable.isEmpty)
 }
 
 @MainActor
@@ -242,7 +242,7 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
     let turn2 = OwnerVoiceTurnInput(jobId: validJobId, turnIndex: 2)
     let turn3 = OwnerVoiceTurnInput(jobId: validJobId, turnIndex: 3)
 
-    // 1. Network error caches nothing; next resolve retries.
+    // 1. Network error caches nothing and cools down retries for 5 seconds so rapid reconnects don't hammer.
     let errorAttempts = Mutex(0)
     batcher.resolve(pairing: "s", turns: [turn0]) { _ in
         errorAttempts.withLock { $0 += 1 }
@@ -252,7 +252,17 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
     #expect(errorAttempts.withLock { $0 } == 1)
     #expect(batcher.cachedCount == 0)
 
-    // 2. Empty response caches nothing; next resolve retries.
+    // Within the 5-second cooldown (at +4s): immediate retry is suppressed.
+    clock.withLock { $0 = $0.addingTimeInterval(4) }
+    batcher.resolve(pairing: "s", turns: [turn0]) { _ in
+        errorAttempts.withLock { $0 += 1 }
+        return OwnerVoiceExactCandidates(candidates: [makeTestClip(0)], unavailable: [])
+    }
+    await batcher.waitForIdle()
+    #expect(errorAttempts.withLock { $0 } == 1)
+
+    // 2. Once the 5-second cooldown elapses, retry runs; an empty response also caches nothing.
+    clock.withLock { $0 = $0.addingTimeInterval(1) }
     let emptyAttempts = Mutex(0)
     batcher.resolve(pairing: "s", turns: [turn0]) { _ in
         emptyAttempts.withLock { $0 += 1 }

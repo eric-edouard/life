@@ -18,6 +18,8 @@ struct PendantScreen: View {
     var journey: SoundJourney?
     /// Local Hey Life readiness (`read_hey_life_readiness`); `nil` hides the card on older hosts.
     var readiness: HeyLifeReadiness?
+    /// Live reachability of the paired computer's voice server (`PendantView.health`).
+    var isVoiceServerReachable = true
     var isAIAccountExpired = false
     var isReadinessActionBusy = false
     var onReadinessAction: ((HeyLifeReadinessModel.Blocker) -> Void)?
@@ -69,6 +71,7 @@ struct PendantScreen: View {
                         if let latest {
                             LatestTurnsView(
                                 latest: latest,
+                                isVoiceServerReachable: isVoiceServerReachable,
                                 loadCandidates: loadCandidates,
                                 confirmOwnerVoice: confirmOwnerVoice
                             )

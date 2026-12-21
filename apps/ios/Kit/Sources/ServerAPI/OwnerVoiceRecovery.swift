@@ -51,8 +51,7 @@ public struct OwnerVoiceExactCandidates: Sendable, Equatable {
 
 extension ServerClient {
     /// Evaluates up to 50 explicit turns via `POST /owner-voice/candidates` with `exact: true`.
-    /// Older hosts omitting `unavailable` decode an empty `unavailable` list so unevaluated turns are never
-    /// permanently cached as negative.
+    /// A missing `unavailable` field decodes as empty (no negatives).
     public func ownerVoiceExactCandidates(turns: [OwnerVoiceTurnInput]) async throws -> OwnerVoiceExactCandidates {
         let slice = Array(turns.prefix(OwnerVoiceExactCandidates.maxBatchSize))
         let data = try await send(ownerVoiceCandidatesRequest(), body: try Self.encodeExactCandidatesBody(slice))
@@ -78,6 +77,7 @@ extension ServerClient {
 public final class OwnerVoiceCandidateBatcher {
     public static let defaultCapacity = 500
     public static let defaultNegativeTTL: TimeInterval = 600
+    public static let defaultFailureCooldown: TimeInterval = 5
 
     private enum CacheEntry {
         case candidate(OwnerVoiceCandidate)
@@ -94,6 +94,7 @@ public final class OwnerVoiceCandidateBatcher {
     private var cached: [OwnerVoiceTurnKey: CacheEntry] = [:]
     @ObservationIgnored private let capacity: Int
     @ObservationIgnored private let negativeTTL: TimeInterval
+    @ObservationIgnored private let failureCooldown: TimeInterval
     @ObservationIgnored private let batchLimit: Int
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var lruOrder: [OwnerVoiceTurnKey: UInt64] = [:]
@@ -103,16 +104,20 @@ public final class OwnerVoiceCandidateBatcher {
     @ObservationIgnored private var inFlightTurns: Set<OwnerVoiceTurnKey> = []
     @ObservationIgnored private var invalidatedInFlight: Set<OwnerVoiceTurnKey> = []
     @ObservationIgnored private var pending: PendingBatch?
+    @ObservationIgnored private var lastFailureByPairing: [String: Date] = [:]
+    @ObservationIgnored private var cooldownTask: Task<Void, Never>?
 
     @preconcurrency
     public init(
         capacity: Int = defaultCapacity,
         negativeTTL: TimeInterval = defaultNegativeTTL,
+        failureCooldown: TimeInterval = defaultFailureCooldown,
         batchLimit: Int = OwnerVoiceExactCandidates.maxBatchSize,
         now: @escaping @Sendable () -> Date = { .now }
     ) {
         self.capacity = max(1, capacity)
         self.negativeTTL = max(0, negativeTTL)
+        self.failureCooldown = max(0, failureCooldown)
         self.batchLimit = max(1, min(batchLimit, OwnerVoiceExactCandidates.maxBatchSize))
         self.now = now
     }
@@ -161,22 +166,80 @@ public final class OwnerVoiceCandidateBatcher {
                     OwnerVoiceTurnKey(pairing: pairing, jobId: turn.jobId, turnIndex: turn.turnIndex))
             }
             guard !queued.isEmpty else { return }
-            if var existing = pending, existing.pairing == pairing {
-                existing.turns = Self.deduplicated(existing.turns + queued)
-                pending = existing
-            } else {
-                pending = PendingBatch(pairing: pairing, turns: queued, fetch: fetch)
-            }
+            enqueuePending(pairing: pairing, turns: queued, fetch: fetch)
             return
         }
 
-        start(batch: PendingBatch(pairing: pairing, turns: uncached, fetch: fetch))
+        if let remaining = remainingCooldown(for: pairing) {
+            enqueuePending(pairing: pairing, turns: uncached, fetch: fetch)
+            scheduleCooldownRetry(after: remaining)
+            return
+        }
+
+        cooldownTask?.cancel()
+        cooldownTask = nil
+        var toStart = uncached
+        if let existing = pending, existing.pairing == pairing {
+            toStart = Self.deduplicated(existing.turns + uncached)
+            pending = nil
+        }
+        start(batch: PendingBatch(pairing: pairing, turns: toStart, fetch: fetch))
     }
 
     /// Suspends until the current in-flight batch (and any remaining chunks or coalesced follow-ups) finishes.
     public func waitForIdle() async {
         while let task = inFlight {
             await task.value
+        }
+    }
+
+    @preconcurrency
+    private func enqueuePending(
+        pairing: String,
+        turns: [OwnerVoiceTurnInput],
+        fetch: @escaping @Sendable ([OwnerVoiceTurnInput]) async throws -> OwnerVoiceExactCandidates
+    ) {
+        if let existing = pending, existing.pairing == pairing {
+            pending = PendingBatch(
+                pairing: pairing,
+                turns: Self.deduplicated(existing.turns + turns),
+                fetch: fetch
+            )
+        } else {
+            pending = PendingBatch(pairing: pairing, turns: turns, fetch: fetch)
+        }
+    }
+
+    private func remainingCooldown(for pairing: String) -> TimeInterval? {
+        guard failureCooldown > 0, let failedAt = lastFailureByPairing[pairing] else { return nil }
+        let elapsed = now().timeIntervalSince(failedAt)
+        if elapsed >= failureCooldown {
+            lastFailureByPairing.removeValue(forKey: pairing)
+            return nil
+        }
+        return max(0, failureCooldown - elapsed)
+    }
+
+    private func scheduleCooldownRetry(after delay: TimeInterval) {
+        guard cooldownTask == nil else { return }
+        cooldownTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(delay))
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.cooldownTask = nil
+            guard self.inFlight == nil, let next = self.pending else { return }
+            if let stillWaiting = self.remainingCooldown(for: next.pairing) {
+                self.scheduleCooldownRetry(after: stillWaiting)
+                return
+            }
+            self.pending = nil
+            let remaining = self.uncachedTurns(pairing: next.pairing, turns: next.turns, pruneExpired: true)
+            if !remaining.isEmpty {
+                self.start(batch: PendingBatch(pairing: next.pairing, turns: remaining, fetch: next.fetch))
+            }
         }
     }
 
@@ -199,6 +262,7 @@ public final class OwnerVoiceCandidateBatcher {
                     self.clearInFlight()
                     return
                 }
+                self.lastFailureByPairing.removeValue(forKey: batch.pairing)
                 if !reply.isEmpty {
                     let recordedAt = self.now()
                     var positiveKeys: Set<OwnerVoiceTurnKey> = []
@@ -222,7 +286,8 @@ public final class OwnerVoiceCandidateBatcher {
                     shouldContinueRemainder = true
                 }
             } catch {
-                // Network failure or server error: never cache anything so uncached turns retry on reconnect/appearance.
+                // Network failure or server error: never cache anything; cool down before retrying this pairing.
+                self.lastFailureByPairing[batch.pairing] = self.now()
             }
 
             self.clearInFlight()
@@ -242,10 +307,14 @@ public final class OwnerVoiceCandidateBatcher {
             }
 
             if let next = self.pending {
-                self.pending = nil
-                let remaining = self.uncachedTurns(pairing: next.pairing, turns: next.turns, pruneExpired: true)
-                if !remaining.isEmpty {
-                    self.start(batch: PendingBatch(pairing: next.pairing, turns: remaining, fetch: next.fetch))
+                if let waiting = self.remainingCooldown(for: next.pairing) {
+                    self.scheduleCooldownRetry(after: waiting)
+                } else {
+                    self.pending = nil
+                    let remaining = self.uncachedTurns(pairing: next.pairing, turns: next.turns, pruneExpired: true)
+                    if !remaining.isEmpty {
+                        self.start(batch: PendingBatch(pairing: next.pairing, turns: remaining, fetch: next.fetch))
+                    }
                 }
             }
         }

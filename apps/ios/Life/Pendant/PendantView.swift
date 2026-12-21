@@ -37,6 +37,7 @@ struct PendantView: View {
             capture: CaptureFacts(capture, macDictatingSince: sync.macDictatingSince, uploads: sync.uploads),
             latest: latest, journey: journey,
             readiness: readiness,
+            isVoiceServerReachable: !health.hasFailed,
             isAIAccountExpired: HeyLifeReadinessModel.isAIAccountExpired(integrations: life.integrations.value),
             isReadinessActionBusy: isReadinessActionBusy,
             onReadinessAction: { blocker in Task { await handleReadinessAction(blocker) } },

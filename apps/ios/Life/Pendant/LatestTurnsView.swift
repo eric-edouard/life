@@ -8,11 +8,14 @@ struct LatestTurnsView: View {
     /// The heading is one of the rows held still: with it in view, new speech pushes the rest down.
     private static let heading = "heading"
     let latest: LatestTurns
+    /// Live reachability of the paired computer's voice server (`PendantView.health`).
+    var isVoiceServerReachable = true
     /// Optional overrides for synthetic poses and previews; live screens use `SyncStore.client`.
     var loadCandidates: (@Sendable ([OwnerVoiceTurnInput]) async throws -> OwnerVoiceExactCandidates)?
     var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)?
 
     @Environment(SyncStore.self) private var sync
+    @Environment(LifeStore.self) private var life: LifeStore?
     @Environment(\.scenePhase) private var scenePhase
     /// Single batched candidate resolver for all visible "Maybe you" rows on this screen.
     @State private var voiceCandidates = OwnerVoiceCandidateBatcher()
@@ -46,7 +49,7 @@ struct LatestTurnsView: View {
         guard let pairing = activePairing, !guesses.isEmpty else { return }
         if let loadCandidates {
             voiceCandidates.resolve(pairing: pairing, turns: guesses, fetch: loadCandidates)
-        } else if sync.path.network != .none, let client = sync.client {
+        } else if sync.path.network != .none, isVoiceServerReachable, let client = sync.client {
             voiceCandidates.resolve(pairing: pairing, turns: guesses) { turns in
                 try await client.ownerVoiceExactCandidates(turns: turns)
             }
@@ -69,9 +72,11 @@ struct LatestTurnsView: View {
     var body: some View {
         let passages = latest.passages.filter { !$0.lines.isEmpty }
         let guesses = ownerGuessTurns(in: passages)
-        let isOnline = loadCandidates != nil || sync.path.network != .none
+        let isOnline = loadCandidates != nil || (sync.path.network != .none && isVoiceServerReachable)
+        let isSyncHealthy = !sync.pull.hasFailed
+        let isLifeReachable = life.map { !$0.isOutOfReach } ?? true
         let batchID =
-            "\(activePairing ?? ""):\(isOnline):\(scenePhase == .active):\(guesses.map { "\($0.jobId)#\($0.turnIndex)" }.joined(separator: ","))"
+            "\(activePairing ?? ""):\(isOnline):\(isSyncHealthy):\(isLifeReachable):\(scenePhase == .active):\(guesses.map { "\($0.jobId)#\($0.turnIndex)" }.joined(separator: ","))"
         LazyVStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             Text("Just heard").font(.header).accessibilityAddTraits(.isHeader).id(Self.heading)
             if latest.wordless.seconds > 0, latest.wordless.blockedBy == nil {

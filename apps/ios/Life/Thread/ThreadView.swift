@@ -142,7 +142,8 @@ struct ThreadView: View {
     private var voiceCandidateBatchID: String {
         let turns = refusedVoiceTurns.map { "\($0.jobId)#\($0.turnIndex)" }.joined(separator: ",")
         let isOnline = sync.path.network != .none && !life.isOutOfReach
-        return "\(sync.pairedServerID ?? ""):\(isOnline):\(scenePhase == .active):\(turns)"
+        let isVoiceHealthy = !sync.pull.hasFailed
+        return "\(sync.pairedServerID ?? ""):\(isOnline):\(isVoiceHealthy):\(scenePhase == .active):\(turns)"
     }
 
     private func resolveRefusedVoiceCandidates() {
