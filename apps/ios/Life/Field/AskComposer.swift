@@ -281,8 +281,32 @@ private struct PromptSuggestionPlaceholder: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private struct PillCacheKey: Hashable {
+        let text: String
+        let red: Int
+        let green: Int
+        let blue: Int
+        let alpha: Int
+        let scale: CGFloat
+        let pointSize: CGFloat
+    }
+
+    @MainActor private static var pillCache: [PillCacheKey: UIImage] = [:]
+
     private static func hintPill(text: String, color: UIColor, scale: CGFloat) -> UIImage {
         let baseFont = UIFont.preferredFont(forTextStyle: .body)
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        let key = PillCacheKey(
+            text: text,
+            red: Int((red * 255).rounded()),
+            green: Int((green * 255).rounded()),
+            blue: Int((blue * 255).rounded()),
+            alpha: Int((alpha * 255).rounded()),
+            scale: max(scale, 1),
+            pointSize: baseFont.pointSize
+        )
+        if let cached = pillCache[key] { return cached }
         let pillFont = baseFont.withSize(round(baseFont.pointSize * 0.8))
         let label = NSAttributedString(
             string: text,
@@ -295,7 +319,7 @@ private struct PromptSuggestionPlaceholder: View {
             height: ceil(textSize.height) + 2 * padding.height
         )
         let format = UIGraphicsImageRendererFormat()
-        format.scale = max(scale, 1)
+        format.scale = key.scale
         let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
             let rect = CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5)
             let outline = UIBezierPath(roundedRect: rect, cornerRadius: size.height / 2)
@@ -304,6 +328,8 @@ private struct PromptSuggestionPlaceholder: View {
             label.draw(at: CGPoint(x: padding.width, y: padding.height))
         }
         let baselineOffset = (size.height - baseFont.capHeight) / 2
-        return image.withBaselineOffset(fromBottom: baselineOffset)
+        let result = image.withBaselineOffset(fromBottom: baselineOffset)
+        pillCache[key] = result
+        return result
     }
 }

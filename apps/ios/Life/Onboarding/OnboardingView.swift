@@ -307,7 +307,7 @@ struct OnboardingView: View {
     private func airyRow(_ access: PhoneAccess, isPrimary: Bool) -> some View {
         let status = displayedStatus(access)
         let isApproved = pillStates[access] == .approved
-        let battery = capture.status.batteryPercent.map { "battery \($0.value)%" }
+        let battery = capture.shown.batteryPercent.map { "battery \($0.value)%" }
         let isFlagged = !isApproved && (status == .off || PhoneAccess.needsSettings(status))
         let subtitle = isApproved ? approvedLine(for: access) : access.shortLine(status, paired: battery)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {

@@ -644,7 +644,7 @@ struct RootView: View {
     private var hasControlsInSystemBar: Bool { sideBar != nil }
 
     private var isRecording: Bool {
-        if case .recording = capture.status.recording { true } else { false }
+        if case .recording = capture.shown.recording { true } else { false }
     }
 
     /// The thread's top bar where no vertical bar holds them: Settings and the Pendant, each its own glass circle
