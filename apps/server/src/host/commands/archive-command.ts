@@ -5,7 +5,6 @@ import { Command } from "commander";
 import { clock, DAY } from "../../core/clock";
 import { ARCHIVED, enabledSources } from "../../memory/units/sources";
 import { ARCHIVE } from "../../sources/archive/archived";
-import { whatsappHistory } from "../../sources/whatsapp/whatsapp-history";
 import { deletedIn, runArchive } from "../processes/archive";
 import type { ExitSlot } from "./cli-output";
 import { addSub, printJson } from "./cli-output";
@@ -40,10 +39,13 @@ export function buildArchiveCommand(slot: ExitSlot): Command {
   );
   addSub(cmd, "whatsapp-history <action>", slot, (action: string) => {
     if (action !== "start" && action !== "status") return 2;
-    if (!enabledSources().some((s) => s.name === "whatsapp" && s.bridge)) {
+    const historyImport = enabledSources().find(
+      (s) => s.bridge && s.store?.historyImport
+    )?.store?.historyImport;
+    if (!historyImport) {
       return printJson({ phase: "disconnected", added: 0 });
     }
-    return printJson(whatsappHistory(action));
+    return printJson(historyImport(action));
   });
   addSub(cmd, "deleted [days]", slot, (days = "7") => {
     printDeleted(Number(days));

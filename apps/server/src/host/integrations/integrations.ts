@@ -256,32 +256,36 @@ const sourceFactsOf = (
   };
   const bridge = r.bridges.get(d.name);
   const failing = r.failingStores.get(d.name);
-  const whatsapp = d.bridge?.name === "whatsapp";
-  const archiveError =
-    "Life couldn’t read your WhatsApp archive. Life will try again.";
+  const hasOwnArchive = d.bridge?.hasOwnArchive === true;
+  const archiveError = `Life couldn’t read your ${d.label} archive. Life will try again.`;
   return {
     ...base,
     bridgeDown:
       bridge && !bridge.ok && !bridge.needsKeys
         ? bridge.text
-        : whatsapp && !bridge
-          ? "Checking the WhatsApp connection."
+        : hasOwnArchive && !bridge
+          ? `Checking the ${d.label} connection.`
           : undefined,
     canReconnectFromPhone:
-      base.on || !whatsapp ? bridge?.canReconnectFromPhone : undefined,
+      base.on || !hasOwnArchive ? bridge?.canReconnectFromPhone : undefined,
     isWhatsappLinked:
-      whatsapp && bridge?.ok === true && bridge.signedIn === true,
+      hasOwnArchive && bridge?.ok === true && bridge.signedIn === true,
     imported: d.imported,
     kind: "source",
     now: r.t,
     read: read.ok
       ? { at: quietestAt(read.value), ok: true as const }
-      : { error: whatsapp ? archiveError : read.error, ok: false as const },
+      : {
+          error: hasOwnArchive ? archiveError : read.error,
+          ok: false as const,
+        },
     silentAfter: d.silentAfter,
     storeAbsent: r.storeAbsent?.get(d.name) === true,
     storeFailing:
       failing &&
-      (whatsapp ? archiveError : String(failing.error ?? "its copy fails")),
+      (hasOwnArchive
+        ? archiveError
+        : String(failing.error ?? "its copy fails")),
   };
 };
 
@@ -702,7 +706,7 @@ export const networkIntegrationsOf = (
       id: `network:${n.name}`,
       isHomeserverMissing: reads.isHomeserverMissing,
       name: n.label,
-      ...((facts.on || n.name !== "whatsapp") &&
+      ...((facts.on || !n.hasOwnArchive) &&
         b?.needsSignIn && { needsSignIn: true }),
       source: d.name,
       terms: d.integration as IntegrationTerms,

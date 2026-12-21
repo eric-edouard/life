@@ -1,9 +1,12 @@
 import { describe, expect, it, spyOn, test } from "bun:test";
+import { rmSync } from "node:fs";
 
 import { forgetCached } from "../../core/cached";
 import { Engine } from "../../core/engine";
+import { writeJson } from "../../core/files";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import { providerOf } from "../../models/llm";
+import { archiveCheckpointPath } from "../../sources/archive/archived";
 import type {
   Descriptor,
   Holding,
@@ -706,6 +709,29 @@ test("WhatsApp needs a link for both reading and sending, with phone recovery af
     ).find((i) => i.id === "network:whatsapp");
     expect(waIntegration?.canReconnectFromPhone).toBe(true);
     expect(waIntegration?.needsSignIn).toBe(true);
+
+    // When connected, a capture issue from the source's store surfaces on the bridge check.
+    const issueFile = archiveCheckpointPath("whatsapp-bridge-issue");
+    loginsSpy.mockResolvedValue([{ state: { state_event: "CONNECTED" } }]);
+    writeJson(issueFile, {
+      reason: "Link the WhatsApp account used by this archive.",
+    });
+    try {
+      expect(await readBridgeCheck(wa)).toMatchObject({
+        isAdded: true,
+        ok: false,
+        signedIn: true,
+        text: "Link the WhatsApp account used by this archive.",
+      });
+    } finally {
+      rmSync(issueFile, { force: true });
+    }
+    expect(await readBridgeCheck(wa)).toMatchObject({
+      isAdded: true,
+      ok: true,
+      signedIn: true,
+      text: "bridge running",
+    });
 
     const line = NETWORKS.find((n) => n.name === "line");
     if (!line) {

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { readJson, isThere } from "../../core/files";
 import { digitsOf } from "../../core/phone-digits";
 import type { StoreShape } from "../../core/sqlite";
-import { archiveCheckpointPath } from "../archive/archived";
+import { ARCHIVE, archiveCheckpointPath } from "../archive/archived";
 import {
   BRIDGES,
   ghostOf,
@@ -73,11 +73,17 @@ export function whatsappLogin(db: Database) {
     : undefined;
 }
 
+export const whatsappIssuePath = (dir: string) =>
+  archiveCheckpointPath("whatsapp-bridge-issue", dir);
+
+export const readWhatsappCaptureIssue = (dir = ARCHIVE) =>
+  readJson<{ reason: string }>(whatsappIssuePath(dir))?.reason;
+
 export function matchesWhatsappArchive(login: string, bridges: string) {
   const dir = join(bridges, "..", "archive");
   const path = archiveCheckpointPath("whatsapp-bridge", dir);
   return (
-    !isThere(archiveCheckpointPath("whatsapp-bridge-issue", dir)) &&
+    !isThere(whatsappIssuePath(dir)) &&
     (!isThere(path) || readJson<{ login: string }>(path)?.login === login)
   );
 }

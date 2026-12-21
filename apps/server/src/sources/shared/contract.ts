@@ -92,10 +92,17 @@ export interface Copied {
 export interface AppStore {
   /** The app that writes it, kept open; none for a bridge (the bridges' one job keeps it running). */
   app?: string;
+  /** Single implementer (WhatsApp): current capture-blocking issue on the bridge archive, if any (`host/messaging/bridge-check.ts`). */
+  captureIssue?: () => string | undefined;
   copies: string;
   /** Copies what is new into the archive (a chat's `messages` mark `MESSAGES_ARRIVED`, its `chatRows` `CHATS_CHANGED`), none for a store Life no longer copies. A copy over the network is async: the archive never waits on it to copy the other stores. */
   copy?: () => Copied | Promise<Copied>;
   deleted?: { media?: string };
+  /** Single implementer (WhatsApp): reads status or queues an explicit older-store history import (`host/commands/archive-command.ts`). */
+  historyImport?: (action: "start" | "status") => {
+    added: number;
+    phase: string;
+  };
 }
 /**
  * A card's draft as a send path takes it: `text`, `files` (in order, each its bytes, checked against the digest the card showed),

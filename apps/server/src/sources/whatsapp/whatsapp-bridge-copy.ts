@@ -42,6 +42,7 @@ import {
   WHATSAPP_BRIDGE_MESSAGE_SHAPE,
   WHATSAPP_PORTALS,
   whatsappAliases,
+  whatsappIssuePath,
   whatsappLogin,
   whatsappStanza,
 } from "./whatsapp-bridge";
@@ -128,30 +129,26 @@ const preparedSlice = z.object({
   id: z.string(),
   seenAt: z.string(),
 });
-const issuePath = (dir: string) =>
-  archiveCheckpointPath("whatsapp-bridge-issue", dir);
 interface CaptureIssue {
   reason: string;
   candidate?: Checkpoint;
 }
-export const readWhatsappCaptureIssue = (dir = ARCHIVE) =>
-  readJson<CaptureIssue>(issuePath(dir))?.reason;
 
 /** An unverified login is offered only to the explicit Desktop proof. Never use it to authorize capture or sends. */
 export function pendingWhatsappAdoption(dir: string) {
   if (isThere(archiveCheckpointPath("whatsapp-bridge", dir))) return undefined;
-  return readJson<CaptureIssue>(issuePath(dir))?.candidate;
+  return readJson<CaptureIssue>(whatsappIssuePath(dir))?.candidate;
 }
 
 function blocked(dir: string, reason: string, candidate?: Checkpoint) {
-  const prior = readJson<CaptureIssue>(issuePath(dir));
+  const prior = readJson<CaptureIssue>(whatsappIssuePath(dir));
   if (
     prior?.reason !== reason ||
     prior.candidate?.login !== candidate?.login ||
     prior.candidate?.linkedAt !== candidate?.linkedAt ||
     prior.candidate?.baseline !== candidate?.baseline
   )
-    writeJson(issuePath(dir), { reason, candidate });
+    writeJson(whatsappIssuePath(dir), { reason, candidate });
   return EMPTY;
 }
 
@@ -390,7 +387,8 @@ export function copyWhatsappBridge(
                   );
                 writeJson(path, state);
               }
-              if (isThere(issuePath(dir))) rmSync(issuePath(dir));
+              if (isThere(whatsappIssuePath(dir)))
+                rmSync(whatsappIssuePath(dir));
               const prepared = `${path}.next`;
               // The slice inserts in one transaction. Its first row proves the entire slice landed even after a crash before cursor publication.
               if (isThere(prepared)) {

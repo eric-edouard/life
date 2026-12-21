@@ -17,15 +17,12 @@ import { archiveCheckpointPath, incomingArchived } from "../archive/archived";
 import { mediaOf, OWNER } from "../matrix/matrix-homeserver";
 import { toAppleS } from "../shared/normalize";
 import {
-  whatsappEventOf,
-  whatsappRoomOf,
-  whatsappNewChatHandleOf,
-} from "./whatsapp-bridge";
-import {
-  copyWhatsappBridge,
   readWhatsappCaptureIssue,
-  whatsappCheckpoint,
-} from "./whatsapp-bridge-copy";
+  whatsappEventOf,
+  whatsappNewChatHandleOf,
+  whatsappRoomOf,
+} from "./whatsapp-bridge";
+import { copyWhatsappBridge, whatsappCheckpoint } from "./whatsapp-bridge-copy";
 import {
   whatsappHistory,
   copyRequestedWhatsappHistory,

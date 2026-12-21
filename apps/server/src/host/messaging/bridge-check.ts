@@ -2,11 +2,10 @@
 // and whether it is signed in. A check may take 10 s, so the integration read gets the last one
 // found, refreshed in the background (`latestBridgeChecks`).
 
-import { enabledSources } from "../../memory/units/sources";
+import { enabledSources, sourceOf } from "../../memory/units/sources";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
-import { readWhatsappCaptureIssue } from "../../sources/whatsapp/whatsapp-bridge-copy";
 import { needsAppKeys } from "./app-keys";
 
 /**
@@ -33,10 +32,9 @@ export async function readBridgeCheck(n: Network): Promise<BridgeCheck> {
       needsSignIn: true,
       ok: false,
       signedIn: false,
-      text:
-        n.name === "whatsapp"
-          ? "Link WhatsApp in Messaging on your Mac."
-          : "no bridge",
+      text: n.hasOwnArchive
+        ? `Link ${n.label} in Messaging on your Mac.`
+        : "no bridge",
     };
   }
   if (!matrixService.isBridgeLinked(n.name) && (await needsAppKeys(n))) {
@@ -55,7 +53,7 @@ export async function readBridgeCheck(n: Network): Promise<BridgeCheck> {
     const needsSignIn = matrixService.signInOf(logins) !== undefined;
     const why =
       matrixService.bridgeBlockOf(n.name, logins) ??
-      (n.name === "whatsapp" ? readWhatsappCaptureIssue() : undefined);
+      sourceOf(n.name).store?.captureIssue?.();
     return why
       ? {
           // An added bridge past its keys that needs signing in: every network's sign-in runs from his phone.

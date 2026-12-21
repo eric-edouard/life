@@ -263,6 +263,7 @@ export const NETWORKS = [
     appOpenUrl: "whatsapp://",
     cmd: "cmd/mautrix-whatsapp",
     fallbackLoginFlow: "phone",
+    hasOwnArchive: true,
     integration: {
       privacy:
         "Link WhatsApp once to read chats and send messages you approve. What Life reads goes to the AI you chose.",
@@ -301,6 +302,8 @@ export type Network = (typeof NETWORKS)[number] & {
   /** The exact thread in its app on his phone (`Descriptor.chatOpenOf`); none: its `appOpenUrl`. */
   chatOpenOf?: (c: ChatOpenFacts) => string | undefined;
   fallbackLoginFlow?: string;
+  /** Bridge writes a dedicated non-Matrix archive: stays quiet while its source is off, treats a linked empty archive as connected, and masks raw archive errors. */
+  hasOwnArchive?: true;
   reach?: { handles: (d: ReachHandles) => string[]; order: number };
   /** The login step whose answers Life keeps (`sources/matrix/matrix-remembered-sign-in.ts`), to sign the network back in itself. */
   remembersForm?: string;

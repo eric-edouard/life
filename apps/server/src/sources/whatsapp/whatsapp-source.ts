@@ -11,6 +11,7 @@ import {
   readWhatsappPushName,
 } from "./whatsapp";
 import {
+  readWhatsappCaptureIssue,
   whatsappEventOf,
   whatsappGhostOf,
   whatsappHandleOf,
@@ -22,7 +23,10 @@ import {
 import { copyWhatsappBridge } from "./whatsapp-bridge-copy";
 import { whatsappMessaging } from "./whatsapp-chats";
 import { importWhatsappExports, whatsappExportDoor } from "./whatsapp-export";
-import { copyRequestedWhatsappHistory } from "./whatsapp-history";
+import {
+  copyRequestedWhatsappHistory,
+  whatsappHistory,
+} from "./whatsapp-history";
 import {
   phoneOf,
   readWhatsappLidPhones,
@@ -93,6 +97,7 @@ export const whatsappSource: Descriptor = {
   },
   shownNameOf: (handle: string) => readWhatsappPushName(handle),
   store: {
+    captureIssue: () => readWhatsappCaptureIssue(),
     copies: "messages",
     copy: () => {
       const live = copyWhatsappBridge();
@@ -103,5 +108,6 @@ export const whatsappSource: Descriptor = {
       };
     },
     deleted: { media: "media" },
+    historyImport: (action) => whatsappHistory(action),
   },
 };

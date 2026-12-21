@@ -12,6 +12,7 @@ import { writePrivate } from "../../core/secret";
 import { settings } from "../../core/settings";
 import type { MatrixLogin as Login } from "../../sources/matrix/matrix-service";
 import { matrixService } from "../../sources/matrix/matrix-service";
+import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
 import type { PhonePushFailing } from "../../sources/voice-server/voice-server-push";
 import { readPhonePushFailing } from "../../sources/voice-server/voice-server-push";
@@ -182,8 +183,13 @@ export const signInsOf = (
     return state ? [{ label, name, state }] : [];
   });
 
+const ownArchiveNetworks = new Set<string>(
+  NETWORKS.filter((n: Network) => n.hasOwnArchive === true).map((n) => n.name)
+);
+
 const wantsSignIn = ({ name }: { name: string }) =>
-  name !== "whatsapp" || settings().sources.includes("whatsapp");
+  !ownArchiveNetworks.has(name) ||
+  (settings().sources as readonly string[]).includes(name);
 
 let readAt = 0;
 
