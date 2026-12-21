@@ -17,7 +17,7 @@ const card = {
       end: "2026-12-01T12:00:00+07:00",
       kind: "event",
       place: "Blue Reef",
-      reminders: [60, 1440],
+      reminders: [0, 60, 1440],
       start: "2026-12-01T08:00:00+07:00",
       title: "Dive course",
     },
@@ -36,22 +36,37 @@ test("the card's event is written once as Life's own card event: busy, popup rem
     account: "me@example.com",
     calendar: "primary",
     eventId: "gcal-1",
+    popupsConfirmed: false,
   });
   expect(create).toHaveBeenCalledWith("primary", "me@example.com");
   create.mockRestore();
   const made = spyOn(google, "googleCalendar");
   made.mockReturnValue({
-    create: (f: unknown, props: unknown) => {
+    create: (f: unknown, props: unknown, read: (event: unknown) => void) => {
       expect(f).toMatchObject({
         busy: true,
-        reminders: ["popup:60m", "popup:1440m"],
+        reminders: ["popup:0m", "popup:60m", "popup:1440m"],
         summary: "Dive course",
       });
       expect(props).toEqual({ lifeDecision: card.id, lifeOutput: "decision" });
+      read({
+        start: { dateTime: "2026-12-01T01:00:00Z" },
+        end: { dateTime: "2026-12-01T05:00:00Z" },
+        reminders: {
+          useDefault: false,
+          overrides: [60, 1440, 0].map((minutes) => ({
+            method: "popup",
+            minutes,
+          })),
+        },
+      });
       return Promise.resolve("gcal-2");
     },
   } as never);
-  expect((await addEventByHisWord(card)).eventId).toBe("gcal-2");
+  expect(await addEventByHisWord(card)).toMatchObject({
+    eventId: "gcal-2",
+    popupsConfirmed: true,
+  });
   made.mockRestore();
 });
 
@@ -136,4 +151,44 @@ test("Undo refuses a line missing its calendar, account or event id", async () =
   );
   expect(opened).not.toHaveBeenCalled();
   opened.mockRestore();
+});
+
+test("the selected calendar gets a busy popup at start, no invites. A mismatched response preserves Undo", async () => {
+  setSettings({
+    appointmentsCalendar: { account: "test@example.test", calendar: "work" },
+  });
+  const exec = spyOn(
+    await import("../../core/proc"),
+    "execOk"
+  ).mockResolvedValue(
+    JSON.stringify({
+      event: {
+        id: "ev",
+        start: { dateTime: "2026-12-01T01:00:00Z" },
+        end: { dateTime: "2026-12-01T05:00:00Z" },
+        reminders: { overrides: [{ method: "popup", minutes: 60 }] },
+      },
+    })
+  );
+  try {
+    expect(await addEventByHisWord(card)).toMatchObject({
+      calendar: "work",
+      eventId: "ev",
+      popupsConfirmed: false,
+    });
+    const args = exec.mock.calls[0]?.[0] ?? [];
+    expect(args.slice(0, 4)).toEqual(["gog", "calendar", "create", "work"]);
+    for (const arg of [
+      "--reminder=popup:0m",
+      "--transparency=busy",
+      "--send-updates=none",
+      "--account=test@example.test",
+    ])
+      expect(args).toContain(arg);
+    expect(args.join(" ")).not.toMatch(/attendee|reminder=email/);
+    exec.mockResolvedValue("{}");
+    await expect(addEventByHisWord(card)).rejects.toThrow("did not confirm");
+  } finally {
+    exec.mockRestore();
+  }
 });

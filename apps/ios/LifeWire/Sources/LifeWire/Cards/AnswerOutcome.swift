@@ -74,8 +74,9 @@ public struct AnswerOutcome: Sendable, Equatable {
         needs: [RequestForOwner.Need]?
     ) -> Self? {
         let need = { (kind: RequestForOwner.Need.Kind) in needs?.first { $0.kind == kind }?.line }
-        if let added, added.error == nil {
-            let line = ["In your calendar", need(.event)].compactMap(\.self).joined(separator: " · ")
+        if let added, added.error == nil, added.eventId != nil {
+            let alerts = added.popupsConfirmed.map { $0 ? "Popups set" : "Check popups in Calendar" }
+            let line = ["In your calendar", need(.event), alerts].compactMap(\.self).joined(separator: " · ")
             return Self(state: .settled, line: line)
         }
         guard let seen = doneSeen else { return nil }

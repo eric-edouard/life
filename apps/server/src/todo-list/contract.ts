@@ -47,6 +47,7 @@ export class UnconfirmedAdd extends Error {}
 /** What a write left: the item's id now (a move can change it), its deepLinkId (finds it again after a move), a partial's words. */
 export interface Written {
   deepLinkId?: string;
+  list?: string;
   error?: string;
   id: string;
 }
@@ -65,12 +66,15 @@ export interface TodoListBackend {
     before?: Record<string, unknown>
   ) => Promise<Written>;
   /** One item as it is now, for `before`; throws when there is none. */
-  info: (id: string) => Promise<Record<string, unknown>>;
+  info: (
+    id: string,
+    readback?: { timeout: number }
+  ) => Promise<Record<string, unknown>>;
   /** A list's top-level items: open ones, or ticked ones too. */
   items: (list: List, completed: boolean) => Promise<TodoItem[]>;
   /** What he calls it. */
   label: string;
-  lists: () => Promise<List[]>;
+  lists: (timeout?: number) => Promise<List[]>;
   /** The ledger's targets are `<prefix>:<id>`. */
   prefix: string;
   remove: (id: string) => Promise<unknown>;

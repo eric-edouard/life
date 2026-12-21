@@ -80,6 +80,7 @@ test("his `adds` pick writes the event once: the proof holds the added line", as
     account: "me@example.com",
     calendar: "Life",
     eventId: "evt_made_up",
+    popupsConfirmed: true,
   });
   const { id } = await doing("adds", {
     end: new Date(Date.now() + 3 * DAY + 3_600_000).toISOString(),

@@ -32,7 +32,17 @@ export const READ_SETTINGS = connectorTool({
     return {
       ...rest,
       ...(q.section === "profile" && profile ? { profile } : {}),
-      settings: view.settings.map(({ info: _, ...s }) => s),
+      settings: view.settings.map(({ info: _, ...s }) => {
+        // The whole reads index fits 30 KB. Destination detail stays on the section and key reads.
+        if (
+          q.section === undefined &&
+          (s.key === "todoList" || s.key === "appointmentsCalendar")
+        ) {
+          const { caption: omitted, ...row } = s;
+          return row;
+        }
+        return s;
+      }),
     };
   },
   says: [

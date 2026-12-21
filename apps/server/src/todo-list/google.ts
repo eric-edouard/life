@@ -1,4 +1,4 @@
-import { gogCall } from "../core/gog";
+import { gogCall, gogJson } from "../core/gog";
 import { execOk } from "../core/proc";
 import type { List, TodoItem, TodoListBackend } from "./contract";
 import { UnconfirmedAdd } from "./contract";
@@ -73,8 +73,9 @@ const split = (id: string): [string, string] => {
 };
 
 /** One `gog tasks` call as `account`, its JSON. */
-const gogAs = (account: string) => async (args: string[]) => {
-  const out = await execOk(...gogCall("tasks", account, args));
+const gogAs = (account: string) => async (args: string[], timeout?: number) => {
+  const [cmd, opts] = gogCall("tasks", account, args);
+  const out = await execOk(cmd, { ...opts, timeout });
   try {
     return out.trim() ? (JSON.parse(out) as unknown) : {};
   } catch (error) {
@@ -85,12 +86,26 @@ const gogAs = (account: string) => async (args: string[]) => {
   }
 };
 
+export async function readTaskListsAccess(account: string) {
+  const result = await gogJson<{ tasklists?: unknown[] }>(
+    "tasks",
+    account,
+    ["lists", "list", "--max=1", "--readonly"],
+    undefined,
+    2000
+  );
+  if (Array.isArray(result.tasklists))
+    return result.tasklists.length ? "Lists readable." : "No list found.";
+  return "Access unverified.";
+}
+
 /** The backend for `account`; `run` answers gog's calls (a test passes recorded answers). */
 export function google(
   account: string,
-  run: (args: string[]) => Promise<unknown> = gogAs(account)
+  run: (args: string[], timeout?: number) => Promise<unknown> = gogAs(account)
 ): TodoListBackend {
-  const gog = async <T>(args: string[]) => (await run(args)) as T;
+  const gog = async <T>(args: string[], timeout?: number) =>
+    (await run(args, timeout)) as T;
   const pages = async <T extends { id: string }>(
     key: string,
     args: string[]
@@ -148,7 +163,7 @@ export function google(
           }
         );
       }
-      return { error, id: `${listId}/${id}` };
+      return { error, id: `${listId}/${id}`, list: l.title };
     },
     can: new Set(["subtasks"]),
     done: async (id) => await gog(["done", ...split(id)]),
@@ -159,11 +174,20 @@ export function google(
       await gog(["update", ...split(id), ...taskArgs(f)]);
       return { id };
     },
-    async info(id) {
+    async info(id, readback) {
       const parts = split(id);
-      const { task } = await gog<{ task?: GoogleTask }>(["get", ...parts]);
+      const { task } = await gog<{ task?: GoogleTask }>(
+        ["get", ...parts],
+        readback?.timeout
+      );
       if (!task) {
         throw new Error(`Google Tasks: no task ${id}`);
+      }
+      // The write already resolved the list. Read only the saved item, never page through lists again.
+      if (readback) {
+        if (task.id !== parts[1])
+          throw new Error("Google returned a different task");
+        return { dueDate: task.due, id };
       }
       const l = (await lists()).find((x) => x.id === parts[0]) ?? {
         id: parts[0],

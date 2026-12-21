@@ -159,6 +159,20 @@ export const amountWordsOf = (value: number, currency: string) =>
     minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
   })} ${currency}`;
 
+/** Keep the proposed civil times and both offsets when a meeting crosses a clock change. */
+function eventLine({ title, start, end }: Of<"event">) {
+  const offset = (at: string) =>
+    at.endsWith("Z") ? "UTC" : "UTC" + at.slice(-6);
+  const day = (at: string) =>
+    Temporal.PlainDate.from(at.slice(0, 10)).toLocaleString("en-GB", {
+      dateStyle: "medium",
+    });
+  const time = (at: string) => at.slice(11, 16);
+  const startZone = offset(start) === offset(end) ? "" : " " + offset(start);
+  const endDay = day(start) === day(end) ? "" : day(end) + " ";
+  return `${title} · Busy ${day(start)}, ${time(start)}${startZone} to ${endDay}${time(end)} ${offset(end)}`;
+}
+
 /** Each kind: `about`, its one line in the card's rules; `line`, Life's plain words of one; `page`, what `fetch("ask/<kind>")` says. */
 const KINDS: {
   [K in Kind]: { about: string; line: (n: Of<K>) => string; page: string };
@@ -186,8 +200,8 @@ const KINDS: {
   },
   event: {
     about: "a calendar event (title, times)",
-    line: (n) => `${n.title}, ${n.start.slice(0, 16).replace("T", " ")}`,
-    page: '`{kind: "event", title, start, end, reminders, place?}`: an event he may add to his calendar. `start` and `end` RFC 3339 with an offset, `end` after `start`, ahead; `reminders` 1 to 3 popup times in minutes before the start (`[30, 1440]`); `place` where, as written somewhere. With one option marked `adds: true` ("Add to calendar"), his pick of it alone makes Life write this one event, with those reminders, into his calendar, once: never guests, never a mail; an event he deletes is never written again; the answer carries `added` (the event\'s id, or the error). The card is the ask: an agent\'s event is never one Life is sure of, so Life never adds it unasked (what Life itself reads as agreed reaches his calendar as an appointment). Give no `adds` option without this need, nor this need without it. Example: `{"kind":"event","title":"Dive course, day 1","start":"2026-12-01T08:00:00+07:00","end":"2026-12-01T12:00:00+07:00","reminders":[60,1440],"place":"Blue Reef Diving, Chalong"}`.',
+    line: eventLine,
+    page: '`{kind: "event", title, start, end, reminders, place?}`: a busy event he may add to his calendar. Never substitute it for a reminder without his choice. `start` and `end` RFC 3339 with an offset, `end` after `start`, ahead; `reminders` 1 to 3 popup times in minutes before the start (`[0]` at the start, `[30, 1440]` earlier); `place` where, as written somewhere. With one option marked `adds: true` ("Add to calendar"), his pick of it alone makes Life write this one event, with those reminders, into his calendar, once: never guests, never a mail; an event he deletes is never written again; the answer carries `added` (the event\'s id, or the error). The card is the ask: an agent\'s event is never one Life is sure of, so Life never adds it unasked (what Life itself reads as agreed reaches his calendar as an appointment). Give no `adds` option without this need, nor this need without it. Example: `{"kind":"event","title":"Dive course, day 1","start":"2026-12-01T08:00:00+07:00","end":"2026-12-01T12:00:00+07:00","reminders":[60,1440],"place":"Blue Reef Diving, Chalong"}`.',
   },
   link: {
     about: "a web page (url, vendor)",

@@ -84,6 +84,7 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
         public let error: String?
         /// The calendar event's id (`adds`).
         public let eventId: String?
+        public let popupsConfirmed: Bool?
     }
 
     /// A line his answer wrote (`done`, the proof): its kind (`answered`, `sent`, `added`, `rated`, `ended`…); a

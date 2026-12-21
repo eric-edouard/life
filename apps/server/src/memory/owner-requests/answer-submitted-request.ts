@@ -218,7 +218,10 @@ async function settleOnAnswer(
   const outcome = await run().then(
     (r) =>
       ({
-        added: r as Pick<Added, "account" | "calendar" | "eventId">,
+        added: r as Pick<
+          Added,
+          "account" | "calendar" | "eventId" | "popupsConfirmed"
+        >,
         ended: {},
       })[kind],
     (e: Error) => ({ error: e.message })

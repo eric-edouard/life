@@ -7,7 +7,12 @@ import { readObservation } from "../../../memory/reads/changes";
 import type { LedgerEntry } from "../../../records/ledger-entry";
 import { entryLine } from "../../../records/ledger-entry";
 import { ObservationId } from "../../../records/observation";
-import { openItemsAndSectionsNow, openOf } from "../../../todo-list/backend";
+import {
+  openItemsAndSectionsNow,
+  openOf,
+  reminderGuidance,
+  dueReader,
+} from "../../../todo-list/backend";
 import { Change } from "../../../todo-list/contract";
 import {
   AskedChange,
@@ -46,6 +51,7 @@ export const CHANGE_TODO_ITEM = sharedWrite({
     if (obs && said) {
       throw notDone("pass `said` or `obs`, not both.");
     }
+    const readSavedDue = dueReader();
     let done: LedgerEntry;
     if (obs) {
       const autoAdded = AutoAdded.safeParse(change);
@@ -70,14 +76,17 @@ export const CHANGE_TODO_ITEM = sharedWrite({
     }
     // A duplicate wrote nothing to his list: no receipt.
     if (done.result === "ok") {
-      caller.acted({ kind: "done", what: todoReceiptOf(done) });
+      const evidence = await readSavedDue(done);
+      const what = [todoReceiptOf(done), evidence].filter(Boolean).join(" · ");
+      caller.acted({ kind: "done", what });
+      if (evidence !== undefined) return { line: what, result: done.result };
     }
     // `result` tells a client what happened (`duplicate`: nothing changed) without reading the words.
     return { line, result: done.result };
   },
-  says: [
-    "Change the owner's to-do list (Apple Reminders or Google Tasks) for what he explicitly asked: add, edit, done, undone (ticked back open), remove or restore (back into `list`); undo one with its inverse. `target` is an item's id from `read_open_todo_items` (all but add). On the connector an add may instead cite `obs`, a to-do he said aloud (his auto-add permission). What his app cannot do is refused (Google Tasks: restore, sections, urgent, alarms). It reminds by date only. Returns `line` and `result` (`duplicate`: nothing changed).",
-  ].join(" "),
+  get says() {
+    return `Change the owner's to-do list on explicit request. Add, edit, done, undone, remove or restore into list. Except add, use target from read_open_todo_items. Connector adds may cite obs under auto-add permission. Google Tasks also lacks restore, sections and urgent. due is YYYY-MM-DD or YYYY-MM-DD HH:mm in the computer's zone (read_settings key todoList). Never drop the time. Check result and line. Duplicate means same title only, nothing changed. ${reminderGuidance()}`;
+  },
 });
 
 export const TODO_LIST_TOOLS = [

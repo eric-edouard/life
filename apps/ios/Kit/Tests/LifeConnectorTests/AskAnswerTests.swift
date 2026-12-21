@@ -71,6 +71,10 @@ private func failed(_ send: String) throws -> ActionFailure? {
     #expect(
         AnswerOutcome.of(try result(#""changed":{"added":{"eventId":"e1"}}"#), option: nil, needs: needs)
             == AnswerOutcome(state: .settled, line: "In your calendar · Fri 10:00"))
+    for (confirmed, words) in [(true, "Popups set"), (false, "Check popups in Calendar")] {
+        let saved = try result(#""changed":{"added":{"eventId":"e1","popupsConfirmed":\#(confirmed)}}"#)
+        #expect(AnswerOutcome.of(saved, option: nil, needs: needs)?.line == "In your calendar · Fri 10:00 · " + words)
+    }
     // A failed event says nothing here: the card's failure line does.
     #expect(
         AnswerOutcome.of(try result(#""changed":{"added":{"error":"no calendar"}}"#), option: nil, needs: nil) == nil)

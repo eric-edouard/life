@@ -51,8 +51,8 @@ When a default runtime is set, a worker waits for its configured runtime, model 
   before each write and its outcome after.
 - When the owner asks for a to-do item change, use `bun life change-todo-item '<json>'` (kinds, fields and `said`: `Change` in
   `apps/server/src/todo-list/contract.ts`), never `remctl` or `gog` directly: it logs what changed, from what, and why.
-- `changeTodoItem` refuses an add whose title an open item has (`duplicateOf`), for every caller. A timed `due` always alerts
-  at that time.
+- `changeTodoItem` refuses an add whose title an open item has (`duplicateOf`), for every caller. Google Tasks refuses timed due dates. Apple Reminders requests an alarm at a new timed due date in the Mac’s zone.
+  Readback can confirm the due date and alarm count. Existing alarms can have their own times. Delivery is unknown.
 - **One contract, `TodoListBackend`** (`apps/server/src/todo-list/contract.ts`): his lists (not groups) and whether one is shared, a
   list's items (open, or ticked too), the deleted ones, one item, add, edit, done, undone, remove, restore, sections,
   `checks`. Items are one shape (`Item`), their ids strings; a ledger target is `<prefix>:<id>` (`reminder:412`;

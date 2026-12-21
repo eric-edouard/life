@@ -10,7 +10,10 @@ import { OWNER_REQUESTS_VERSION } from "./submitted-request-events";
 /** Writes the event of the request `d` into his calendar (host: `addEventByHisWord`): the event's id and the calendar it went to; throws when it could not. */
 export type AddEventByHisWord = (
   d: Omit<SubmittedRequestForOwner, "state">
-) => Promise<Required<Pick<Added, "account" | "calendar" | "eventId">>>;
+) => Promise<
+  Required<Pick<Added, "account" | "calendar" | "eventId">> &
+    Pick<Added, "popupsConfirmed">
+>;
 
 /** The most an add may take: one calendar write through `gog`. */
 export const ADD_LIMIT_MS = 60_000;

@@ -232,7 +232,9 @@ export const connectorWriteOf = (
   isOffered: w.isOffered,
   name: w.name,
   run: (args, call) => w.run(args, connectorCallerOf(call)),
-  says: w.says,
+  get says() {
+    return w.says;
+  },
   surfaces: ["connector"],
   ...(w.isHisOnly ? { isHisOnly: true } : {}),
 });

@@ -5,6 +5,7 @@ import { SECOND } from "../../core/clock";
 import { notDone } from "../../core/refused";
 import { RegisteredAgentChange } from "../../host/agents/change-registered-agent";
 import { requestHostUpdate } from "../../host/status/host-update-status";
+import { reminderGuidance } from "../../todo-list/backend";
 import { answerFollowUp } from "../main-session/follow-up-answers";
 import {
   askAgent,
@@ -157,8 +158,9 @@ export function mainSessionToolsOf(
         [
           "`kind`: research, lookup, booking, reply, redraft (a change to its drafts) or other; `question` asks the agent about its work, its answer back within `wait_seconds` (60 by default) or on his thread. With no active agent, ask `change_registered_agent` to start one on his word.",
           "On an existing Matter pass its open `matter` id: the work joins it, never a second Matter. `to`: an open assignment from an earlier receipt or answered question, to add to that work (`read_matter` and `read_registered_agents` show no assignment ids). With Only what I ask for on, omit `to` for distinct new work. `reports_to`: when several assignments make one answer, the one this reports to (corrections too).",
-          "One forward per ask and destination: the same again returns the same receipt. The receipt says what happens `next` and where the `result` goes (his thread, with one push): don't poll for it. When he asks how it is going, `read_assignment` or `read_matter` shows it. If nothing could take the work, tell him.",
-          "An agent can wait for an event such as an arrival (`stay.arrived`); `change_todo_item` reminds by date only.",
+          "One forward per ask and destination: the same again returns the same receipt. The receipt says what happens `next` and where the `result` goes (his thread, with a push attempt): don't poll for it. When he asks how it is going, `read_assignment` or `read_matter` shows it. If nothing could take the work, tell him.",
+          "An agent can wait for an arrival (`stay.arrived`) or a time and follow up in Life while the host runs. Verify the wait in read_assignment. Assignment alone proves no schedule. Push depends on notifications and delivery.",
+          reminderGuidance(),
         ].join(" "),
       ],
     }),

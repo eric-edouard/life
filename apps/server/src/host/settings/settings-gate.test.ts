@@ -748,3 +748,71 @@ test("settings-switches-preserve-config: pause/resume retains every configured s
   setSettings({ backup: null });
   await expect(set("backup", true)).rejects.toThrow("Backup is set up");
 });
+
+test("list and calendar access are checked independently on both hosts, only on a targeted read", async () => {
+  const google = spyOn(await import("../../core/gog"), "gogJson");
+  const apple = spyOn(
+    (await import("../../todo-list/remctl")).reminders,
+    "lists"
+  ).mockRejectedValue(new Error("access denied"));
+  const caption = async (key: string, windows: boolean) =>
+    (
+      await readSettingsView(
+        { key },
+        () => Promise.resolve(new Map<never, never>()),
+        windows
+      )
+    ).settings[0]?.caption;
+  try {
+    setSettings({
+      todoList: { backend: "reminders" },
+      appointmentsCalendar: { calendar: "work", account: "test@example.test" },
+    });
+    expect(await caption("todoList", true)).toContain("unavailable on Windows");
+    expect(apple).not.toHaveBeenCalled();
+    expect(await caption("todoList", false)).toContain("Access denied");
+    expect(apple).toHaveBeenCalledWith(2000);
+    setSettings({
+      todoList: { backend: "google", account: "test@example.test" },
+    });
+    google.mockResolvedValue({ tasklists: [{ id: "work" }] });
+    expect(await caption("todoList", true)).toContain(
+      "dates only, without alarms. Lists readable"
+    );
+    google.mockRejectedValue(new Error("invalid_grant"));
+    expect(await caption("todoList", false)).toContain("Access denied");
+    google.mockRejectedValue(new Error("network timeout"));
+    expect(await caption("appointmentsCalendar", true)).toContain(
+      "Access unverified"
+    );
+    google.mockResolvedValue({
+      calendars: [
+        { id: "other", accessRole: "owner" },
+        { id: "work", accessRole: "reader" },
+      ],
+    });
+    expect(await caption("appointmentsCalendar", false)).toContain(
+      "No edit access"
+    );
+    google.mockResolvedValue({
+      calendars: [{ id: "work", accessRole: "writer" }],
+    });
+    expect(await caption("appointmentsCalendar", true)).toContain(
+      "Calendar allows edits"
+    );
+    expect(
+      google.mock.calls.every(
+        (c) => c[2].includes("--readonly") && c[4] === 2000
+      )
+    ).toBe(true);
+    setSettings({ todoList: null, appointmentsCalendar: null });
+    expect(await caption("todoList", false)).toBe("To-do list off.");
+    expect(await caption("appointmentsCalendar", true)).toBe(
+      "Appointments calendar off."
+    );
+    expect(google).toHaveBeenCalledTimes(5);
+  } finally {
+    google.mockRestore();
+    apple.mockRestore();
+  }
+});

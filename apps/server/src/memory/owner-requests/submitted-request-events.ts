@@ -184,6 +184,7 @@ export const Added = z
     calendar: optionalNonemptyText,
     error: optionalNonemptyText,
     eventId: optionalNonemptyText,
+    popupsConfirmed: z.boolean().optional(),
     id: SubmittedRequestId,
     kind: z.literal("added"),
     schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
@@ -440,6 +441,9 @@ export const shownOutcomeOf = <L extends { at: string; error?: string }>(
   line && {
     at: line.at,
     ...(line.error ? { error: line.error } : {}),
+    ...(made === "eventId" && "popupsConfirmed" in line
+      ? { popupsConfirmed: line.popupsConfirmed }
+      : {}),
     ...(made && made in line ? { [made]: line[made as keyof L] } : {}),
   };
 

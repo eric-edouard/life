@@ -125,6 +125,13 @@ const runMainSessionReminderAndHandOff = async (
 ) => {
   const prevSettings = settings().todoList;
   const calls: unknown[] = [];
+  const infoSpy = spyOn(reminders, "info").mockImplementation((id) =>
+    Promise.resolve({
+      dueDate: id === "rem_1" ? TIMED_DUE : REMINDER_DAY,
+      list: "Reminders",
+      alarms: 1,
+    })
+  );
   const addSpy = spyOn(reminders, "add").mockImplementation((c) => {
     calls.push(c);
     return Promise.resolve({ id: `rem_${calls.length}` });
@@ -155,6 +162,7 @@ const runMainSessionReminderAndHandOff = async (
     await answered;
     return { ...controls, calls, handedRaw };
   } finally {
+    infoSpy.mockRestore();
     addSpy.mockRestore();
     setSettings({ todoList: prevSettings });
   }
@@ -440,6 +448,7 @@ describe("generalization: same-day reminder fallback", (): void => {
           title: "Pack charger",
         },
       ]);
+      expect(m.timedRaw).toContain("alarm added");
       expect(m.timedRaw).toContain(`due ${TIMED_DUE}`);
       expect(m.dateOnlyRaw).toContain(`due ${REMINDER_DAY}`);
       expect(m.refusalRaw).toContain("Google Tasks cannot do this (no alarms)");

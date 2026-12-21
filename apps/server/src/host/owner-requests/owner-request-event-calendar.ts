@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { refuseOutwardInCopy } from "../../core/replay";
 import { settings } from "../../core/settings";
 import {
@@ -15,6 +17,19 @@ import { googleCalendar } from "../outputs/google-calendar";
 // neither the appointments' sync nor the Past calendar ever touches it again: an event he deletes stays deleted. His
 // Undo of that answer removes it from the calendar it went to, and only it (`removeEventByHisWord`).
 
+// Only the create response can confirm the saved popups. Missing evidence must never lose the id for Undo.
+const SavedEvent = z.object({
+  start: z.object({ dateTime: z.string() }),
+  end: z.object({ dateTime: z.string() }),
+  transparency: z.literal("opaque").optional(),
+  reminders: z.object({
+    useDefault: z.literal(false).optional(),
+    overrides: z.array(
+      z.object({ method: z.literal("popup"), minutes: z.number() })
+    ),
+  }),
+});
+
 /** Writes the card's event on his answer; returns its Google id and calendar, throws when it could not (recorded as `added`'s error, never retried). */
 export const addEventByHisWord: AddEventByHisWord = async (d) => {
   const { appointmentsCalendar: s } = settings();
@@ -26,6 +41,7 @@ export const addEventByHisWord: AddEventByHisWord = async (d) => {
     throw new Error("the request holds no event");
   }
   refuseOutwardInCopy("a card's calendar event");
+  let popupsConfirmed = false;
   const eventId = await googleCalendar(s.calendar, s.account).create(
     {
       allDay: false,
@@ -44,9 +60,19 @@ export const addEventByHisWord: AddEventByHisWord = async (d) => {
       to: event.end,
     },
     // Existing calendar metadata identifies the event across upgrades.
-    { lifeDecision: d.id, lifeOutput: "decision" }
+    { lifeDecision: d.id, lifeOutput: "decision" },
+    (response) => {
+      const saved = SavedEvent.safeParse(response).data;
+      if (!saved) return;
+      const minutes = saved.reminders.overrides.map((r) => r.minutes);
+      popupsConfirmed =
+        Date.parse(saved.start.dateTime) === Date.parse(event.start) &&
+        Date.parse(saved.end.dateTime) === Date.parse(event.end) &&
+        minutes.sort((a, b) => a - b).join(",") ===
+          event.reminders.toSorted((a, b) => a - b).join(",");
+    }
   );
-  return { account: s.account, calendar: s.calendar, eventId };
+  return { account: s.account, calendar: s.calendar, eventId, popupsConfirmed };
 };
 
 /** Removes the event his answer's `added` line holds from the calendar it went to, whatever his setting says now, only when it is this card's; one already gone counts as removed. */

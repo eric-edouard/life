@@ -29,9 +29,13 @@ const parse = <T>(s: string) => {
 /** Environment keys remctl needs on macOS: never passes process secrets (such as sign-in or API keys). */
 const REMCTL_ENV_KEYS = ["HOME", "LANG", "LC_ALL", "PATH", "TMPDIR", "USER"];
 
-export async function remctl<T = Record<string, unknown>>(args: string[]) {
+export async function remctl<T = Record<string, unknown>>(
+  args: string[],
+  timeout?: number
+) {
   const [command, ...rest] = args;
   const r = await exec([REMCTL, command ?? "", "--json", ...rest], {
+    timeout,
     env: allowlistEnv(REMCTL_ENV_KEYS, {
       NO_COLOR: "1",
       REMCTL_SKIP_ONBOARD: "1",
@@ -202,8 +206,8 @@ export const reminders: TodoListBackend = {
         : {};
     return { error: partial(r), id: to };
   },
-  async info(id) {
-    const r = await remctl(["info", "--", num(id)]);
+  async info(id, readback) {
+    const r = await remctl(["info", "--", num(id)], readback?.timeout);
     return Object.fromEntries(KEEP.flatMap((k) => (k in r ? [[k, r[k]]] : [])));
   },
   items: async (l, completed) =>
@@ -215,8 +219,13 @@ export const reminders: TodoListBackend = {
       ])
     ).map(itemOf),
   label: "Reminders",
-  lists: async () =>
-    (await remctl<{ id: number; isGroup: boolean; title: string }[]>(["lists"]))
+  lists: async (timeout) =>
+    (
+      await remctl<{ id: number; isGroup: boolean; title: string }[]>(
+        ["lists"],
+        timeout
+      )
+    )
       .filter((l) => !l.isGroup)
       .map((l) => ({ id: String(l.id), title: l.title })),
   prefix: "reminder",

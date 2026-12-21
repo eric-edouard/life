@@ -27,7 +27,13 @@ import { TOP_AT } from "../../records/unit";
 import { ownerSpoke } from "../../sources/voice-server/voice-server-feed";
 import { withStore } from "../../sources/voice-server/voice-store";
 import type { Done } from "../../todo-list/backend";
-import { backend, intended, lacks, write } from "../../todo-list/backend";
+import {
+  backend,
+  intended,
+  lacks,
+  write,
+  reminderZone,
+} from "../../todo-list/backend";
 import { Change, UnconfirmedAdd } from "../../todo-list/contract";
 import {
   isOpenTodoItem,
@@ -117,6 +123,23 @@ export async function changeTodoItem(
   if (no.length > 0) {
     throw new Error(`${b.label} cannot do this (no ${no.join(", ")})`);
   }
+  if (c.kind === "add" || c.kind === "edit") {
+    const zone = reminderZone();
+    for (const due of [c.due, ...(c.subtasks ?? []).map((s) => s.due)]) {
+      if (typeof due !== "string") continue;
+      try {
+        if (due.includes(":"))
+          Temporal.PlainDateTime.from(due).toZonedDateTime(zone, {
+            disambiguation: "reject",
+          });
+        else Temporal.PlainDate.from(due);
+      } catch {
+        throw new Error(
+          `Invalid or ambiguous due date or time in ${zone}. Choose another time.`
+        );
+      }
+    }
+  }
   if (c.kind !== "add" && !c.target) {
     throw new Error(
       `a ${c.kind} needs the to-do item's id (\`target\`, from read_open_todo_items)`
@@ -173,8 +196,12 @@ export async function changeTodoItem(
       appendJsonl(LEDGER, LedgerEntry, [dup]);
       return dup;
     }
+    if (backend() !== b)
+      throw new Error(
+        "The selected list changed. Check settings before trying again."
+      );
     // Recorded before the write: whatever happens next, Reminders showing this value is Life's doing, never his (#69).
-    return await attempt(line(tried, "intent"), () => write(c));
+    return await attempt(line(tried, "intent"), () => write(c, b));
   });
   if (action.result === "intent") {
     throw mayHaveHappened(

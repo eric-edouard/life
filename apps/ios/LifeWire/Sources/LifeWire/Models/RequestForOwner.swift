@@ -803,7 +803,9 @@ extension RequestForOwner {
     /// One muted line on what a tap leads to (calendar add or payment verification including a `maybe`
     /// candidate transfer); shared by the app and expanded notifications.
     public var needsFoot: String? {
-        if options.contains(where: { $0.adds == true }) { return "Add: it goes in your calendar with these reminders." }
+        if options.contains(where: { $0.adds == true }) {
+            return "Add blocks busy time with popup reminders. No guests or email."
+        }
         if doneSeenBy == .payment {
             if doneSeen?.state == .maybe, let line = doneSeen?.line { return line }
             return "I watch your bank and close this when the transfer shows."

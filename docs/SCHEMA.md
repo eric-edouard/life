@@ -348,7 +348,7 @@ outside the lock, schemaVersion 3, by `kind`:
   stopped its original). A remainder card's `asked` line has `remainderOf`, the card whose bubbles stopped, and a silent
   `delivered` line in the same append. "Someone wrote since" counts a
   message in a later second, or in that second and not seen (`sinceOf`, `isPastCursor`).
-- `added` (`answerSubmittedRequest`, when his answer was an `adds` option alone, through his app, on a card with an `event` need): `id`, `at`, and `eventId` (the calendar event written, with the `calendar` and `account` it went to: his Undo removes it there; none on older lines, which offer no Undo) or `error`. Written once, never retried; with none 2 minutes after his answer, the write never ended (worked out when read).
+- `added` (`answerSubmittedRequest`, when his answer was an `adds` option alone, through his app, on a card with an `event` need): `id`, `at`, and `eventId` (the calendar event written, with the `calendar` and `account` it went to: his Undo removes it there; none on older lines, which offer no Undo) or `error`. Optional `popupsConfirmed` records whether Google returned the requested busy interval and popup settings. It says nothing about delivery. Written once, never retried; with none 2 minutes after his answer, the write never ended (worked out when read).
 - `ended` (`answerSubmittedRequest`, when his answer was an `ends` option alone, through his app): `id`, `at`, and `error` when
   closing failed (or found nothing open on a step not ended). It closed the step or matter by his word (`endByHisWord`: its to-do items ticked,
   its observations by an `outdated` correction); nothing left open counts as ended. With none 31 minutes after his

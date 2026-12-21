@@ -94,14 +94,24 @@ export const updateArgsOf = (
 export function googleCalendar(calendar: string, account: string) {
   const run = (rest: string[]) => execOk(...gogCall("calendar", account, rest));
   return {
-    async create(f: EventFields, props: Record<string, string>) {
+    async create(
+      f: EventFields,
+      props: Record<string, string>,
+      readResult?: (event: unknown) => void
+    ) {
       const out = await run([
         "create",
         calendar,
         ...flagsOf(f, props, false),
         "--send-updates=none",
       ]);
-      return (JSON.parse(out) as { event: { id: string } }).event.id;
+      const { event } = JSON.parse(out) as { event?: { id?: string } };
+      if (typeof event?.id !== "string" || !event.id.trim())
+        throw new Error(
+          "Google did not confirm the event. Check your calendar before adding it again."
+        );
+      readResult?.(event);
+      return event.id;
     },
     /** Life's events from `from` to `to` (RFC3339): every one with private properties, or only those matching `filter` (`key=value`). */
     async list(from: string, to: string, filter?: string) {

@@ -1041,6 +1041,7 @@
       "value": "auto"
     },
     {
+      "caption": "Apple Reminders accepts dates and timed alarms. UTC. Access unverified.",
       "control": {
         "editor": {
           "kind": "union",
@@ -1088,8 +1089,8 @@
       "default": null,
       "info": {
         "default": "Off until you pick a list or connect a Google account.",
-        "effect": "Pick Reminders for Apple Reminders or Google for Google Tasks. Off stops Life from creating or ticking off tasks.",
-        "note": "Google syncs task titles with your Google account and needs Google sign-in on your Mac.",
+        "effect": "Apple Reminders can set timed alarms on macOS. Google Tasks saves a date only. Off stops Life from creating or ticking off tasks.",
+        "note": "Google syncs task titles with your Google account. For an update in Life, an agent can follow up when your computer is running. Phone alerts depend on notification settings and delivery.",
         "title": "To-do list",
         "what": "The one task app Life reads from and writes your to-dos to."
       },
@@ -1144,6 +1145,7 @@
       "value": 3
     },
     {
+      "caption": "Appointments calendar off.",
       "control": {
         "editor": {
           "fields": [
@@ -1171,7 +1173,7 @@
       "default": null,
       "info": {
         "default": "Your main Life or connected Google calendar, so events stay easy to spot.",
-        "effect": "Changing it puts future Life appointments on that calendar instead. Existing events stay where they were created.",
+        "effect": "Changing it puts future Life appointments on that calendar instead. Existing events stay where they were created. On an event card, Add blocks busy time with popup reminders. No guests or email.",
         "title": "Appointments calendar",
         "what": "The calendar where Life saves new appointments it catches from your conversations."
       },

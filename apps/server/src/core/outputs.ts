@@ -1,4 +1,4 @@
-import { permissionsHelperPath } from "./platform";
+import { permissionsHelperPath, WINDOWS } from "./platform";
 import {
   isAgentServiceOn,
   isBackupOn,
@@ -35,7 +35,13 @@ export const OUTPUTS = {
     },
   },
   /** His to-do list, one backend (Reminders or Google Tasks), acted on at his request (`apps/server/src/todo-list/`): off, nothing touches it. */
-  todoList: { label: "To-do list", on: () => Boolean(settings().todoList) },
+  todoList: {
+    label: "To-do list",
+    on: () => {
+      const list = settings().todoList;
+      return !!list && !(WINDOWS && list.backend === "reminders");
+    },
+  },
 } satisfies Record<string, { label: string; on: () => boolean }>;
 
 type Output = keyof typeof OUTPUTS;

@@ -5,6 +5,7 @@ import {
   selectionChoicesOf,
 } from "../../agent-service-reads/agent-choices";
 import { SECOND } from "../../core/clock";
+import { gogJson } from "../../core/gog";
 import { isOn, off } from "../../core/outputs";
 import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
@@ -36,6 +37,11 @@ import {
   call,
   writeVoiceServer,
 } from "../../sources/voice-server/voice-server-call";
+import {
+  reminderChoices,
+  reminderZone,
+  readListAccess,
+} from "../../todo-list/backend";
 import { MAC_STEP_WORDS } from "../../wire/settings/mac-step-catalog";
 import type {
   SettingChange,
@@ -578,6 +584,49 @@ export function connectorAddressOf(origin: string | undefined): {
     : {};
 }
 
+/** Probe only a requested destination, never all integrations when opening Settings. */
+async function readDestinationAccess(
+  key: string | undefined,
+  windows: boolean
+) {
+  const { todoList, appointmentsCalendar } = settings();
+  try {
+    if (
+      key === "todoList" &&
+      todoList &&
+      !(windows && todoList.backend === "reminders")
+    )
+      return await readListAccess();
+    if (key === "appointmentsCalendar" && appointmentsCalendar) {
+      const { calendar, account } = appointmentsCalendar;
+      const result = await gogJson<{
+        calendars?: { id: string; primary?: boolean; accessRole?: string }[];
+      }>(
+        "calendar",
+        account,
+        ["calendars", "--max=100", "--readonly"],
+        undefined,
+        2000
+      );
+      const role = result.calendars?.find((c) =>
+        calendar === "primary" ? c.primary === true : c.id === calendar
+      )?.accessRole;
+      if (role !== undefined)
+        return ["writer", "owner"].includes(role)
+          ? "Calendar allows edits."
+          : "No edit access.";
+    }
+  } catch (error) {
+    if (
+      /insufficient|invalid_grant|revoked|denied|not authorized/i.test(
+        String(error)
+      )
+    )
+      return "Access denied. Check permissions.";
+  }
+  return "Access unverified.";
+}
+
 export async function readSettingsView(
   q: z.infer<typeof SettingsQuery> = {},
   readStatuses = readMacStepStatuses,
@@ -602,10 +651,26 @@ export async function readSettingsView(
   );
   const current = settings();
   const reason = autoAddReason(defs) ?? null;
-  const [values, statuses, openRouterOverlay] = await Promise.all([
+  const choicesNow = reminderChoices(windows);
+  const [values, statuses, openRouterOverlay, access] = await Promise.all([
     readValuesNow(defs, current, reason),
     steps.length > 0 ? readStatuses(steps, undefined, current) : new Map(),
     readOpenRouterOverlay(defs, current),
+    readDestinationAccess(q.key, windows),
+  ]);
+  const listOn =
+    Boolean(current.todoList) &&
+    !(windows && current.todoList?.backend === "reminders");
+  const zone =
+    listOn && current.todoList?.backend === "reminders"
+      ? ` ${reminderZone()}.`
+      : "";
+  const destinationCaptions = new Map([
+    ["todoList", choicesNow.list + zone + (listOn ? " " + access : "")],
+    [
+      "appointmentsCalendar",
+      choicesNow.calendar + (current.appointmentsCalendar ? " " + access : ""),
+    ],
   ]);
   const rows = defs.map((d, i) => {
     const value = values[i];
@@ -615,11 +680,12 @@ export async function readSettingsView(
       openRouterOverlay
     );
     const caption =
-      d.store === "ledger" && reason === UNKNOWN_ADD
+      destinationCaptions.get(d.key) ??
+      (d.store === "ledger" && reason === UNKNOWN_ADD
         ? UNKNOWN_ADD
         : rawCaption !== undefined && rawCaption.length > 0
           ? words(rawCaption)
-          : undefined;
+          : undefined);
     const choices = rawChoices?.map((choice) => ({
       label: words(choice.label),
       value: choice.value,
