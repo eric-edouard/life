@@ -55,9 +55,9 @@ can't be signed in again through this flow.
 
 On Mac, link WhatsApp in **Messaging** with a QR code or phone number. This one link lets Life read new messages and send approved drafts. If it signs out, choose **Reconnect**. Your saved chats stay available.
 
-For older conversations, choose **Import older chats** in **How far back**. Install WhatsApp for Mac if prompted, link the same account and wait for your chats to appear. Life checks a direct message you sent on both devices before adding missing messages from before you linked Life. Coverage depends on what synced to the Mac. You can close WhatsApp when the import finishes.
+For older conversations, choose **Import older chats** in **How far back** during setup. Later, open Life’s Mac menu and choose **Imports** → **Older WhatsApp chats…**. This opens Messaging without changing your history range. Install WhatsApp for Mac if prompted, link the same account and wait for your chats to appear. Life checks a direct message you sent on both devices before adding missing messages from before you linked Life. Coverage depends on what synced to the Mac. You can close WhatsApp when the import finishes.
 
-If Life can’t verify your saved chats after linking, open **How far back** and choose **Import older chats**. WhatsApp for Mac must contain both a direct message you sent in your saved history and one you sent that’s visible on the new link. Life leaves your history untouched if either match is missing.
+If Life can’t verify your saved chats after linking, choose **Imports** → **Older WhatsApp chats…** in Life’s Mac menu, then **Import older chats**. WhatsApp for Mac must contain both a direct message you sent in your saved history and one you sent that’s visible on the new link. Life leaves your history untouched if either match is missing.
 
 Life can keep a message it received before someone deleted it. It may miss a deletion made by a group administrator because the bridge doesn’t reliably identify the administrator’s role.
 

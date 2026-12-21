@@ -1,8 +1,8 @@
-# Link WhatsApp once and import older history separately [REVIEWING]
+# Link WhatsApp once and import older history separately [DONE]
 
 Created: 2026-12-21
 Updated: 2026-12-21
-Branch: t3/whatsapp-onboarding-management
+Branches: t3/whatsapp-onboarding-management, t3/whatsapp-history-entry
 PRs: [#4429](https://github.com/eric-edouard/life/pull/4429)
 
 Work-Outcome: Connect WhatsApp inside Life, read and send approved drafts with no Desktop prerequisite, and offer earlier conversations through historical imports.
@@ -13,11 +13,16 @@ Work-Outcome: Connect WhatsApp inside Life, read and send approved drafts with n
 - [x] Capture · Read the existing linked session into the WhatsApp archive, preserving identities and deletions.
 - [x] Connection · One connection and recovery path across setup, Settings, Home and Messaging.
 - [x] History · Offer an optional Desktop import alongside the existing historical range and preserve exports.
-- [ ] Proof · Exercise fresh and existing installs, review the combined change and land.
+- [x] Proof · Exercise fresh and existing archives, review the combined change and land #4429.
+- [x] Recovery · Rendered tests show the import before and after a saved range.
 
 ## Agreed ownership
 
 The desktop onboarding plan records this split in invariant 10 and D6. Onboarding owns the shared screens, style, required Mac Full Disk Access, navigation and deferred entry points. This change owns WhatsApp health and actions, MessagingStep and SetupSources WhatsApp controls, NetworkSignInView, phone, capture, and WhatsAppHistoryTile with Setup.canImportWhatsApp under FarStep. Retain both pages after pairing. Whoever lands second rebases and checks both. Windows keeps its linked text helper and file import.
+
+## Outcome
+
+The first delivery left the import unreachable once setup skipped a saved history range. The onboarding team confirmed that D5 and D6 will preserve both the inline history tile and the Messaging entry from the Mac Imports menu. Keep the range picker inside setup. Reopening the import reads its status without changing the saved range or starting an import. The archive process still owns the copy and account checks. A file export and a live Desktop database require different readers.
 
 ## Implementation after three Neon reviews
 

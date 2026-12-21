@@ -428,7 +428,9 @@ test("an explicit Desktop import verifies disjoint history only with both indepe
   f.event("$recent", text("after"), SELF);
   f.map("$recent", "recent", true, NOW - 500);
   expect(f.copy()).toBe(0);
-  expect(readWhatsappCaptureIssue(f.dir)).toContain("How far back");
+  expect(readWhatsappCaptureIssue(f.dir)).toContain(
+    "Imports, then Older WhatsApp chats"
+  );
   expect(existsSync(f.path)).toBe(false);
   expect(whatsappRoomOf(PN, f.root)).toBeUndefined();
   desktop.wa.run("insert into ZWACHATSESSION values (2,'22@lid','Test')");

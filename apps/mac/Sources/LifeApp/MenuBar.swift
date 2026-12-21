@@ -218,6 +218,18 @@ struct MenuBar: View {
     private var actions: some View {
         VStack(alignment: .leading, spacing: Brand.Spacing.none) {
             HStack(spacing: Brand.Spacing.none) {
+                if Setup.canImportWhatsApp(supervisor.integrations) {
+                    Menu("Imports") {
+                        Button("Older WhatsApp chats…") {
+                            SetupWindow.show(supervisor: supervisor, step: SetupStep.messaging.rawValue)
+                        }
+                        Button("Voice recordings…") { Task { await archive("import") } }
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    Spacer()
+                }
                 Menu("Voice") {
                     Button("Export recordings…") { Task { await archive("export") } }
                     Button("Import recordings from an export…") { Task { await archive("import") } }
