@@ -30,21 +30,23 @@ import {
   voiceStore,
 } from "../test-data/store-fixtures";
 import {
-  backingOf,
   betweenOf,
   groupDaysOf,
-  personaBlock,
   personaLines,
-  personaPath,
   personaRecordingsOf,
   personaShownOf,
-  personas,
   personaWindowOf,
-  readingsOf,
-  readPersona,
   readSpoken,
   sampleOf,
   shownDaysOf,
+} from "./persona-sampling";
+import {
+  backingOf,
+  personaBlock,
+  personaPath,
+  personas,
+  readingsOf,
+  readPersona,
 } from "./personas";
 
 const whoOf = (e: SourceEvent) => (e.fromMe ? "me" : "Dad");
