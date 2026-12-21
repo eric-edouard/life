@@ -2190,4 +2190,83 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       heyLife.mockRestore();
     }
   });
+
+  test("fast-verified continuation stamped with its own interval deduplicates the later batch continuation", async () => {
+    const d = agentServiceOf();
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+    try {
+      const wakeStart = new Date(Date.now() - 20_000).toISOString();
+      const wakeEnd = new Date(Date.now() - 18_000).toISOString();
+      const contStart = new Date(Date.now() - 14_000).toISOString();
+      const contEnd = new Date(Date.now() - 12_000).toISOString();
+
+      // Root wake lands via fast verify.
+      const p1 = askLife(
+        d.s.agentService,
+        {
+          key: "fast-root-key",
+          wakeStart,
+          words: "Hey Life check my",
+          wroteAt: wakeEnd,
+        },
+        () => {}
+      );
+      await settle();
+
+      // Continuation lands via fast verify using its own [contStart, contEnd] bounds.
+      const p2 = askLife(
+        d.s.agentService,
+        {
+          key: "fast-cont-key",
+          speechStart: contStart,
+          wakeStart: contStart,
+          words: "calendar please",
+          wroteAt: contEnd,
+        },
+        () => {}
+      );
+      const ref = await d.toldMain(1);
+      d.s.fake.hear(ref, { kind: "words", text: "Checked your calendar." });
+      d.s.fake.exit(ref, true);
+      await Promise.all([p1, p2]);
+
+      const beforeCount = d.s.agentService.db
+        .query<{ c: number }, []>(
+          "select count(*) as c from thread_entry where deleted_at is null"
+        )
+        .get()?.c;
+      expect(beforeCount).toBe(2);
+
+      // Host batch continuation arrives later for the same interval: deduplicated cleanly!
+      n += 1;
+      ask(
+        {
+          at: contStart,
+          quote: "calendar please",
+          ref: `batch-cont-${n}`,
+        },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "high",
+          conversation: "conv-fast-cont",
+          rootWakeStart: wakeStart,
+          trigger: "continuation",
+          turns: [1],
+        },
+        "watch",
+        "continued its wake"
+      );
+      await d.receive();
+      const afterCount = d.s.agentService.db
+        .query<{ c: number }, []>(
+          "select count(*) as c from thread_entry where deleted_at is null"
+        )
+        .get()?.c;
+      expect(afterCount).toBe(beforeCount);
+    } finally {
+      pushes.mockRestore();
+      heyLife.mockRestore();
+    }
+  });
 });

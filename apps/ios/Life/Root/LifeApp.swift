@@ -573,15 +573,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// In-flight speaker verification for the active wake cut: cancelled immediately if the ask is cancelled.
     private var verifyingTask: Task<Void, Never>?
 
-    /// His speech after `wake` ended at `end`: the ask says "Transcribing", its fragment ends there, and verified
-    /// words submit only on the initial wake utterance (continuations flow through the verified pendant chain with no
-    /// resubmission or double action).
+    /// His speech after `wake` ended at `end`: moves the ask to "Transcribing", ends its fragment, and runs fast
+    /// owner-voice verification for both initial wakes and continuations.
     private func cut(ask: UUID, wake: HeyLifeState.Wake, at end: Date, isContinuation: Bool) {
         life.thread.speechEnded(wakeStart: wake.start, at: end)
         sync.speechEnded(source: CaptureStore.deviceID, wakeStart: wake.start, at: end)
-        guard !isContinuation else { return }
         verifyingTask?.cancel()
-        verifyingTask = Task { await sendVerifiedWords(ask: ask, speechEnd: end) }
+        verifyingTask = Task { await sendVerifiedWords(ask: ask, speechEnd: end, isContinuation: isContinuation) }
     }
 
     /// How long his ask waits at its speech end for the paired computer's verdict before the pendant's ask stays his
@@ -592,8 +590,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// goes once to the paired computer, which gives his words only when the wake phrase opens them and every turn
     /// is his voice (`POST /dictation/hey-life/verified`). Those words go as his ask with their exact submitted audio
     /// bounds (`LifeThread.sendHeyLifeWords(_:ask:speechEnd:audioStart:audioEnd:)`).
-    private func sendVerifiedWords(ask: UUID, speechEnd: Date) async {
-        let isContinuation = life.thread.heyLife.shown?.isContinuation == true
+    private func sendVerifiedWords(ask: UUID, speechEnd: Date, isContinuation: Bool) async {
         let why = VerdictWhy()
         let verify: HeyLifeLiveWords.Verify = { [sync] ogg, from, to in
             guard let client = sync.client else {

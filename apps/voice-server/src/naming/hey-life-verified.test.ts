@@ -357,6 +357,21 @@ describe("hey-life-verified: owner filtering and voice verdict", () => {
         )
       ).toEqual({ why: "not_his" });
     }
+    // A leading unowned or short unsampled word ("Don't") must not silently disappear in continuation mode.
+    const leadingShort = heardOf(
+      [turn("0", 0, 0.7), turn("0", 0.9, 3.2)],
+      [spokenWord(0.1, "Don't"), ...said(1.0, "send that email")]
+    );
+    expect(heyLifeCandidatesOf(leadingShort, { continuation: true })).toEqual({
+      why: "no_clean_sample",
+    });
+    const leadingUnowned = heardOf(
+      [turn("0", 1.5, 4.0)],
+      [spokenWord(0.1, "Don't"), ...said(1.6, "send that email")]
+    );
+    expect(heyLifeCandidatesOf(leadingUnowned, { continuation: true })).toEqual(
+      { why: "words_outside_turns" }
+    );
   });
 
   it("refuses a stranger-like turn, and passes his short turn at the lone-profile bar", () => {

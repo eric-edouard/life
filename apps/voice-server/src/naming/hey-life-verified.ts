@@ -276,8 +276,8 @@ export function heyLifeCandidatesOf(
     if (!LETTER_OR_DIGIT.test(joined)) {
       return { why: "no_speech" };
     }
-    const firstOrig = keptOriginalIdx[0] ?? 0;
-    for (const owner of owners.slice(firstOrig)) {
+    // Validate every word from index 0 so an unowned or unsampled leading negation ("Don't ...") never disappears.
+    for (const owner of owners) {
       if (owner === null) {
         return { why: "words_outside_turns" };
       }
@@ -359,8 +359,8 @@ export function heyLifeOwnerTextOf(
     if (!LETTER_OR_DIGIT.test(text)) {
       return { why: "no_speech" };
     }
-    const firstOrig = ownerOriginalIdx[0] ?? 0;
-    for (const owner of sampled.owners.slice(firstOrig)) {
+    // Validate every word from index 0 so an unembedded leading turn ("Don't ...") never disappears.
+    for (const owner of sampled.owners) {
       if (owner === null) {
         return { why: "words_outside_turns" };
       }

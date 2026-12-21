@@ -873,8 +873,9 @@ public final class LifeThread {
                 heyLife.sentVerifiedContinuation(
                     ask: id, words: words, speechEnd: speechEnd, audioStart: start, audioEnd: end, localKey: key)
             else { return nil }
-            // Continuation steers the active turn without reusing the root wakeStart (avoids wake_already_asked).
-            return ask(words, screen: MainSessionScreen(), at: end, key: key)
+            // Stamp the continuation interval's own `[start, end]` as `wakeStart`/`wroteAt` so it steers the active
+            // turn without colliding with the root wake AND deduplicates the host's later batch continuation span.
+            return ask(words, screen: MainSessionScreen(), wakeStart: start, speechStart: start, at: end, key: key)
         }
         guard let wake = shown.activeWakeStart else { return nil }
         let start = audioStart ?? wake
