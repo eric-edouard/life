@@ -2909,9 +2909,6 @@
   "apps/server/src/host/http/tools/agent-tools.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 2
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 4
     }
   },
   "apps/server/src/host/http/tools/appointment-tools.ts": {

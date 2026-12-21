@@ -62,7 +62,7 @@ export async function askLifeMainSession(
   isInApp = false
 ) {
   const why = off("agentService");
-  if (why) {
+  if (why !== undefined) {
     return error(why, "agent_service_off");
   }
   if (ask.files && !hasAskFiles(ask.files)) {
@@ -155,7 +155,7 @@ export const CHANGE_REGISTERED_AGENT = sharedWrite({
       { ...change, said: words },
       caller,
       WAIT_MS,
-      ref ? { ref, via: "ask-life" } : { via: "connector" }
+      ref !== undefined ? { ref, via: "ask-life" } : { via: "connector" }
     );
     if (["started", "done", "asked"].includes(done.state)) {
       caller.acted({
@@ -214,10 +214,10 @@ export const AGENT_TOOLS = [
     isHisOnly: true,
     name: "ask_life",
     run: async (ask, call) => {
-      if (ask.siri && !call.isHisPhone) {
+      if (ask.siri === true && call.isHisPhone !== true) {
         throw notDone("only his phone hands over what he asked Siri.");
       }
-      if (ask.wakeStart !== undefined && !call.isHisPhone) {
+      if (ask.wakeStart !== undefined && call.isHisPhone !== true) {
         throw notDone(
           "only his phone sends a Hey Life wake's words by his tap."
         );
@@ -232,7 +232,7 @@ export const AGENT_TOOLS = [
         call.isHisPhone === true && ask.siri !== true
       );
       if (
-        call.isHisPhone &&
+        call.isHisPhone === true &&
         isAskOf(ask) &&
         "kind" in result &&
         result.kind === "reply"
