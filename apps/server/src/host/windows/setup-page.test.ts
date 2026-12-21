@@ -967,6 +967,9 @@ test.skipIf(!browser)(
       expect(
         initCommands[0]?.[initCommands[0].indexOf("--never-sleep") + 1]
       ).toBe("false");
+      expect(
+        await page.evaluate(() => sessionStorage.getItem("keepsAwake"))
+      ).toBeNull();
     } finally {
       await page.close();
     }

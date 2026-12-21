@@ -384,7 +384,12 @@ extension Setup {
             }
             let started: SetupHost.Ran = await host.run(command)
             // A cancel can't stop `init` once it runs: when it succeeded, "Try again" must not run it a second time.
-            if started.code == 0 { needsAICommand = false }
+            if started.code == 0 {
+                needsAICommand = false
+                if command.first == "init" {
+                    host.defaults.removeObject(forKey: Self.keptNeverSleep)
+                }
+            }
             if Task.isCancelled {
                 flow.why = "Cancelled."
                 flow.running = false

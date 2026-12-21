@@ -444,6 +444,9 @@ export function createSetupActions(rawCtx) {
                 return err !== "" ? err : "Life couldn't start on this PC.";
               }
               S.needsAI = false;
+              if (args?.[0] === "init") {
+                globalThis.sessionStorage?.removeItem("keepsAwake");
+              }
               await readState();
               return "";
             }

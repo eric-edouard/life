@@ -303,9 +303,15 @@ public final class Setup {
             let target = SetupStep.opened(id, catalog)
             if supervisor.info?.started != true {
                 if !fullDiskAccess, let target, target != .computer {
-                    jump(to: .fullDiskAccess)
-                } else if target == .ai, current != .ai {
-                    jump(to: .you)
+                    closingState = nil
+                    explicit = nil
+                    inSourceFlow = false
+                    keep(.fullDiskAccess)
+                } else if (target == .ai || target == .pair), current != .ai {
+                    closingState = nil
+                    explicit = nil
+                    inSourceFlow = false
+                    keep(.you)
                 } else {
                     jump(to: target)
                 }
@@ -369,6 +375,7 @@ public final class Setup {
         }
         if fullDiskAccess {
             fullDiskAccessWhy = nil
+            if explicit == .fullDiskAccess { explicit = nil }
             if current == .fullDiskAccess {
                 let next = step
                 if next != .fullDiskAccess { keep(next) }

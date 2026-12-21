@@ -1649,7 +1649,8 @@ internal func preInitDeepLinkAndAlwaysOnPersistence() async throws {
     let liveWithFDA = SetupStep.live(firstRun: firstRun, explicit: .ai) { _ in false }
     #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, explicit: .ai, live: liveWithFDA) == .fullDiskAccess)
 
-    // 2. Opening life-setup://ai before init with Full Disk Access missing clamps to .fullDiskAccess and refuses init.
+    // 2. Opening life-setup://ai before init with Full Disk Access missing clamps to .fullDiskAccess (non-explicit),
+    // refuses init, and auto-advances cleanly to .you once Full Disk Access is granted.
     let missingFDA = try Replay(started: false, fullDiskAccess: false)
     defer { missingFDA.supervisor.stop() }
     let blockedSetup = missingFDA.setup(pageID: "ai")
@@ -1660,16 +1661,26 @@ internal func preInitDeepLinkAndAlwaysOnPersistence() async throws {
     #expect(blockedSetup.aiCommand == nil)
     await blockedSetup.pick(.claude)
     #expect(!missingFDA.ran.contains { $0.first == "init" })
+    missingFDA.info = try answer(started: false, paired: false, wanted: [], fullDiskAccess: true)
+    await blockedSetup.refresh()
+    #expect(blockedSetup.step == .you)
 
-    // 3. With Full Disk Access granted before init, life-setup://ai still lands on YouStep so Always On is disclosed.
+    // 3. With Full Disk Access granted before init, both life-setup://pair and life-setup://ai land on YouStep so Always On is disclosed.
     let withFDA = try Replay(started: false, fullDiskAccess: true)
     defer { withFDA.supervisor.stop() }
+    let pairDeepLink = withFDA.setup(pageID: "pair")
+    defer { pairDeepLink.pause() }
+    await pairDeepLink.refresh()
+    #expect(pairDeepLink.step == .you)
+    pairDeepLink.pause()
+
     let disclosedSetup = withFDA.setup(pageID: "ai")
     defer { disclosedSetup.pause() }
     await disclosedSetup.refresh()
     #expect(disclosedSetup.step == .you)
 
-    // 4. Turn Always On OFF on YouStep, advance to AI, Quit & Reopen (new Setup sharing UserDefaults): keepsAwake stays false.
+    // 4. Turn Always On OFF on YouStep, advance to AI, Quit & Reopen (new Setup sharing UserDefaults): keepsAwake stays false
+    // and the temporary keptNeverSleep default clears immediately upon successful init.
     disclosedSetup.name = "Sample Owner"
     disclosedSetup.keepsAwake = false
     disclosedSetup.advance()
@@ -1686,4 +1697,5 @@ internal func preInitDeepLinkAndAlwaysOnPersistence() async throws {
     let nsIndex = try #require(initRun.firstIndex(of: "--never-sleep"))
     #expect(initRun[nsIndex + 1] == "false")
     #expect(!withFDA.ran.contains { $0 == ["settings", "never-sleep", "grant"] })
+    #expect(withFDA.defaults.object(forKey: Setup.keptNeverSleep) == nil)
 }
