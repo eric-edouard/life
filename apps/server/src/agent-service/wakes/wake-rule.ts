@@ -347,7 +347,8 @@ const earliestDeadlineOf = (
  * When an assignment's next turn is due and why, from its own turns and events, or null while its turn runs: a failed
  * turn's retry; else the soonest of his answer (at once, or, its retries spent, the last retry's gap after the last
  * failure, and an event on someone or something he said to handle directly, `isDirect`), another event (`settleMs` after the newest, at most `eventGap` (his `eventWakeGapMinutes`) or `settleMs` after the first, and `turnGap` after its last turn) and its
- * deadline. Whether its agent's session runs another turn is the clock's to check.
+ * deadline; its retries spent, none of these before the last retry's gap after the last failure. Whether its agent's
+ * session runs another turn is the clock's to check.
  */
 export function nextWakeOf(
   s: Pick<AssignmentRow, "opened_at" | "wait_until">,
