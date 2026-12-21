@@ -190,7 +190,8 @@ test("pruneAndVerifyBundledGit strips non-CLI bloat and broken POSIX symlinks wh
       expect(existsSync(join(dir, ...rel.split("/")))).toBe(true);
     }
     expect(existsSync(join(dir, "ucrt64", "share", "doc"))).toBe(false);
-    expect(existsSync(join(dir, "ucrt64", "bin", "git-lfs.exe"))).toBe(false);
+    // Keep git-lfs.exe because Git for Windows' etc/gitconfig sets [filter "lfs"] required = true.
+    expect(existsSync(join(dir, "ucrt64", "bin", "git-lfs.exe"))).toBe(true);
     expect(existsSync(join(dir, "usr", "share", "vim"))).toBe(false);
     expect(existsSync(join(dir, "usr", "bin", "vim.exe"))).toBe(false);
     expect(existsSync(join(dir, "usr", "bin", "vi"))).toBe(false);

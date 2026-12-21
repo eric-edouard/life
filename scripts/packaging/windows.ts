@@ -143,13 +143,12 @@ export const REQUIRED_BUNDLED_GIT_FILES = [
   "usr/bin/msys-2.0.dll",
 ] as const;
 
-/** Non-CLI extras pruned from `Git-*-64-bit.tar.bz2` (HTML docs, Tcl/Tk GUIs, Vim/`vi`, Perl, `git-lfs`, locales, broken POSIX links) to keep Setup.exe lean without touching Git or Bash/MSYS2 coreutils. */
+/** Non-CLI extras pruned from `Git-*-64-bit.tar.bz2` (HTML docs, Tcl/Tk GUIs, Vim/`vi`, Perl, locales, broken POSIX links) to keep Setup.exe lean without touching Git, Git LFS, or Bash/MSYS2 coreutils. */
 const PRUNED_BUNDLED_GIT_PATHS = [
   "cmd/git-gui.exe",
   "cmd/gitk.exe",
   "dev",
   "etc/mtab",
-  "ucrt64/bin/git-lfs.exe",
   "ucrt64/bin/tcl86.dll",
   "ucrt64/bin/tclsh.exe",
   "ucrt64/bin/tk86.dll",
