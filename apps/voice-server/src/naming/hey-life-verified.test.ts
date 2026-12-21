@@ -186,14 +186,20 @@ describe("hey-life-verified: what the transcript alone decides", () => {
         why: "no_clean_sample",
       });
     }
-    for (const turns of [
-      [turn("0", 0, 4.3), guest],
-      [owner, turn("1", 4.3, 5)],
-    ]) {
-      expect(heyLifeSamplesOf(heardOf(turns, words))).toEqual({
-        why: "words_outside_turns",
-      });
-    }
+    expect(
+      heyLifeSamplesOf(heardOf([turn("0", 0, 4.3), guest], words))
+    ).toEqual({
+      maxGapMs: 0,
+      outsideWords: 1,
+      why: "words_outside_turns",
+    });
+    expect(
+      heyLifeSamplesOf(heardOf([owner, turn("1", 4.3, 5)], words))
+    ).toEqual({
+      maxGapMs: 150,
+      outsideWords: 1,
+      why: "words_outside_turns",
+    });
   });
 
   it("is not verified when a turn of his is under 1.5 s of clean speech", () => {
@@ -210,6 +216,8 @@ describe("hey-life-verified: what the transcript alone decides", () => {
         )
       )
     ).toEqual({
+      maxGapMs: 4150,
+      outsideWords: 1,
       why: "words_outside_turns",
     });
     expect(heyLifeSamplesOf(heardOf([turn("0", 0, 4)], []))).toEqual({

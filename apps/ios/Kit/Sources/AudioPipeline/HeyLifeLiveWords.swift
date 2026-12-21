@@ -190,7 +190,7 @@ public final class HeyLifeLiveWords: Sendable {
 
     /// `every`: the pace of hearings (the pendant's own pace by default); each takes everything since the wake, so a
     /// slower beat only delays words. `enabled`: whether live pages may be retained in RAM.
-    public init(every: Duration = .seconds(1), enabled: Bool = true) {
+    public init(every: Duration = .milliseconds(200), enabled: Bool = true) {
         self.every = every
         self.state = Mutex(State(isEnabled: enabled))
     }

@@ -472,7 +472,29 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         if library?.isQuietOrDictatingNow(overlapping: pageRange, at: .now) == true { return }
         let activeCut = speechEnd?.end.ended ?? life.thread.heyLife.shown?.speechCutoff
         let isBeforeCut = activeCut.flatMap { ended in pageEnd.map { $0 <= ended } } ?? false
-        if !isBeforeCut { life.thread.heardLevel(level, at: at) }
+        if !isBeforeCut {
+            let isTranscribing = life.thread.heyLife.shown?.phase == .transcribing
+            // A page straddling `activeCut` carries old speech from before the cut; only frames past the cut may re-arm.
+            // While `.transcribing`, require at least 2 loud frames (~200ms) so a brief pop never flips back to listening.
+            let liveLevel: Double
+            if let activeCut, let start, !frames.isEmpty, start < activeCut || isTranscribing {
+                let pastCut = frames.enumerated().compactMap { index, value -> Double? in
+                    let frameEnd = min(
+                        start.addingTimeInterval(Double(index + 1) * HeyLifeSpeechEnd.frame),
+                        pageEnd ?? start.addingTimeInterval(Double(index + 1) * HeyLifeSpeechEnd.frame))
+                    return frameEnd > activeCut ? value : nil
+                }
+                let peak = pastCut.max() ?? 0
+                if isTranscribing && pastCut.count(where: { $0 >= HeyLifeState.speechLevel }) < 2 {
+                    liveLevel = min(peak, HeyLifeState.speechLevel - 0.01)
+                } else {
+                    liveLevel = peak
+                }
+            } else {
+                liveLevel = level
+            }
+            life.thread.heardLevel(liveLevel, at: at)
+        }
         if let start { heardLive(start: start, frames: frames, pcm: pcm) }
     }
 

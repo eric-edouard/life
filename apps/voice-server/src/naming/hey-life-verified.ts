@@ -145,7 +145,9 @@ function anchoredWakeOf(
  */
 export function heyLifeSamplesOf(
   heard: Pick<Heard, "turns" | "words">
-): { ranges: [number, number][]; text: string } | { why: NotVerified } {
+):
+  | { ranges: [number, number][]; text: string }
+  | { why: NotVerified; outsideWords?: number; maxGapMs?: number } {
   const words = heard.words.filter((w) => w.text.trim() !== "");
   if (words.length === 0) {
     return { why: "no_speech" };
@@ -167,12 +169,32 @@ export function heyLifeSamplesOf(
     return null;
   };
   const owned: number[] = [];
+  let outsideWords = 0;
+  let maxGapMs = 0;
   for (const w of words) {
     const at = turnOf(w);
     if (at === null) {
-      return { why: "words_outside_turns" };
+      outsideWords += 1;
+      const middle = (w.start + w.end) / 2;
+      const gapS =
+        heard.turns.length === 0
+          ? 0
+          : Math.min(
+              ...heard.turns.map((turn) =>
+                middle < turn.start
+                  ? turn.start - middle
+                  : middle > turn.end
+                    ? middle - turn.end
+                    : 0
+              )
+            );
+      maxGapMs = Math.max(maxGapMs, Math.round(gapS * 1000));
+      continue;
     }
     owned.push(at);
+  }
+  if (outsideWords > 0) {
+    return { maxGapMs, outsideWords, why: "words_outside_turns" };
   }
   const anchored = anchoredWakeOf(words, owned, heard.turns);
   if (anchored === null) {
@@ -253,7 +275,8 @@ export async function hearVerifiedHeyLife(
   const start = performance.now();
   const told = (
     answer: { text: string } | { why: NotVerified } | Unanswered,
-    turns: number
+    turns: number,
+    extra?: { outsideWords?: number; maxGapMs?: number }
   ) => {
     record(db, "hey_life.verified", {
       ...("text" in answer
@@ -263,6 +286,10 @@ export async function hearVerifiedHeyLife(
           : { error: answer.error, verified: false }),
       ms: Math.round(performance.now() - start),
       turns,
+      ...(extra?.outsideWords === undefined
+        ? {}
+        : { outsideWords: extra.outsideWords }),
+      ...(extra?.maxGapMs === undefined ? {} : { maxGapMs: extra.maxGapMs }),
     });
     return answer;
   };
@@ -281,7 +308,10 @@ export async function hearVerifiedHeyLife(
   }
   const sampled = heyLifeSamplesOf(said.heard);
   if ("why" in sampled) {
-    return told(sampled, turns);
+    return told({ why: sampled.why }, turns, {
+      maxGapMs: sampled.maxGapMs,
+      outsideWords: sampled.outsideWords,
+    });
   }
   const embedded = await embedRanges(
     config,
