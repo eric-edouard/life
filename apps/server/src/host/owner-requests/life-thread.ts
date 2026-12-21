@@ -176,6 +176,7 @@ function wireThreadEntryOf(
   matchedEntryId?: number
 ) {
   const presented = presentThreadFailure(e.error, usageCtx);
+  const wakeStart = isHisPhone === true ? e.rootWakeStart : e.wakeStart;
   return {
     answer: e.answer,
     answeredAt: e.answered_at,
@@ -211,7 +212,7 @@ function wireThreadEntryOf(
       : {}),
     timeZone: readEventZone(e.asked_at),
     spoken: isHisPhone === true ? e.spoken : undefined,
-    wakeStart: e.wakeStart,
+    ...(wakeStart !== undefined ? { wakeStart } : {}),
     words: e.words,
   };
 }
@@ -302,7 +303,7 @@ function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
     const refusedTurn = isSpokenKey ? source?.refusedTurn : undefined;
     const speechStart = isSpokenKey
       ? source?.speechStart
-      : (e.wakeStart ?? undefined);
+      : (e.wakeSpeechStart ?? e.wakeStart ?? undefined);
     const rawTapEnd =
       e.wakeStart !== null ? (e.wakeSentAt ?? e.asked_at) : undefined;
     const speechEnd = isSpokenKey
@@ -315,9 +316,10 @@ function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
     return {
       ...e,
       error,
+      rootWakeStart: e.wakeStart ?? source?.rootWakeStart,
       speechEnd,
       speechStart,
-      wakeStart: e.wakeStart ?? source?.rootWakeStart,
+      wakeStart: e.wakeStart ?? source?.wakeStart,
       spoken:
         isSpokenKey && (words !== undefined || refusedTurn !== undefined)
           ? {

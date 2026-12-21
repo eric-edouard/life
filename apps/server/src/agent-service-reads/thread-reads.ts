@@ -47,9 +47,13 @@ const threadPageSql = (selection: string): string => `with page as (
       and follows is null and deleted_at is null
     group by turn_id
   )
-  select id, askKey, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts, wakeStart, wakeSentAt,
-    case when answered_at is not null and follows is null and first_id < id and coalesce(answer, '') = '' and error is null then first_id end as replyEntry
-  from page left join roots using (turn_id) order by id`;
+  select page.id, askKey, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts, wakeStart, wakeSentAt,
+    speech.value as wakeSpeechStart,
+    case when answered_at is not null and follows is null and first_id < page.id and coalesce(answer, '') = '' and error is null then first_id end as replyEntry
+  from page
+  left join roots using (turn_id)
+  left join cursor speech on speech.name = 'thread_speech_start:' || page.id
+  order by page.id`;
 
 /** A thread entry as the thread reads it. */
 export interface ThreadEntryRow {
@@ -67,6 +71,8 @@ export interface ThreadEntryRow {
   replyEntry: number | null;
   /** The submitted audio end instant for a tapped or verified "Hey Life" ask, if stored. */
   wakeSentAt: string | null;
+  /** Captured audio start of a tapped or verified "Hey Life" ask when distinct from `wakeStart` (pre-roll). */
+  wakeSpeechStart: string | null;
   /** The "Hey Life" wake whose live words his tap sent as this ask, if it was one. */
   wakeStart: string | null;
   words: string | null;

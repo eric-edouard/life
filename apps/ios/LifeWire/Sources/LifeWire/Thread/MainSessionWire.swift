@@ -66,6 +66,8 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     public var stop: Bool?
     /// His words are what he tapped (a quick edit's label, a question's answer, an offer), so a redraft on them is `edit:tap`.
     public var tap: Bool?
+    /// Captured audio start of a tapped or verified "Hey Life" ask (may precede `wakeStart` by pre-roll).
+    public var speechStart: String?
     /// The "Hey Life" wake (its mark's start, ISO) whose live words these are: his tap on Send in its bubble.
     public var wakeStart: String?
     public var words: String?
@@ -80,14 +82,16 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     public static func ask(
         _ words: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false, wroteAt: Date,
         phoneChanges: [PhoneChange] = [],
-        matter: String? = nil, continues: Int? = nil, wakeStart: Date? = nil
+        matter: String? = nil, continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil
     ) -> Self {
         Self(
             catalog: LifeBlock.catalog, continues: continues,
             files: files.isEmpty ? nil : files.map { File(id: $0.id, name: $0.name, type: $0.type) }, matter: matter,
             phoneChanges: phoneChanges.isEmpty ? nil : phoneChanges,
             screen: screen,
-            tap: tap ? true : nil, wakeStart: wakeStart.map(Self.instant), words: words.isEmpty ? nil : words,
+            tap: tap ? true : nil,
+            speechStart: wakeStart != nil ? speechStart.map(Self.instant) : nil,
+            wakeStart: wakeStart.map(Self.instant), words: words.isEmpty ? nil : words,
             wroteAt: wakeStart != nil ? Self.instant(wroteAt) : wroteAt.formatted(.iso8601))
     }
     public static func siri(_ words: String) -> Self { Self(siri: true, words: words) }

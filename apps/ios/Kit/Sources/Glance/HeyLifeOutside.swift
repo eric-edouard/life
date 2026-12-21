@@ -26,6 +26,8 @@ public struct HeyLifeOutside: Equatable, Sendable {
 
     public private(set) var mode = Mode.idle
     public private(set) var followed: UUID?
+    /// The ask whose Live Activity the owner deliberately dismissed: never revived for this ask.
+    private var dismissed: UUID?
     private var sent: HeyLifeState?
     private var sentAt: Date?
     private var endsAt: Date?
@@ -40,8 +42,12 @@ public struct HeyLifeOutside: Equatable, Sendable {
     public mutating func follow(_ ask: HeyLifeState?, now: Date) -> [Command] {
         guard let ask else { return stop() }
         guard ask.id == followed else {
-            (followed, sent, sentAt, endsAt, mode) = (ask.id, ask, now, nil, .starting)
+            (followed, dismissed, sent, sentAt, endsAt, mode) = (ask.id, nil, ask, now, nil, .starting)
             return [.endAll(except: ask.id), .start(ask)]
+        }
+        if dismissed == ask.id {
+            (sent, sentAt) = (ask, now)
+            return []
         }
         // Active speech resumed under the same wake after an earlier answer ended its activity: start a fresh one.
         if mode == .idle, ask != sent, ask.isBeforeEntry, ask.sent == nil {
@@ -59,7 +65,10 @@ public struct HeyLifeOutside: Equatable, Sendable {
             switch step {
             case .skip: return []
             case .update:
-                let at = ask.activityEndsAt(now: now)
+                let at =
+                    ask.isFinal && ask.isHearing(at: now)
+                    ? ask.joinsUntil
+                    : ask.activityEndsAt(now: now)
                 endsAt = at
                 return [.update(ask), .expireAt(at)]
             case .end(let stays):
@@ -73,7 +82,10 @@ public struct HeyLifeOutside: Equatable, Sendable {
     public mutating func started(now: Date) -> [Command] {
         mode = .activity
         guard let sent else { return [] }
-        let at = sent.activityEndsAt(now: now)
+        let at =
+            sent.isFinal && sent.isHearing(at: now)
+            ? sent.joinsUntil
+            : sent.activityEndsAt(now: now)
         endsAt = at
         return [.expireAt(at)]
     }
@@ -85,11 +97,19 @@ public struct HeyLifeOutside: Equatable, Sendable {
         return (wasNotified ? [.clearNotification] : []) + started(now: now)
     }
 
-    /// The OS ended or dismissed the currently tracked activity for `id` (e.g., an older entry's remote APNs `end`
-    /// push arrived while newer speech or a continuation is still active): if the ask is not final, recover at once by
-    /// starting a fresh activity (or falling back to a local notification if in the background).
+    /// The owner deliberately dismissed the Live Activity for `id`: stay idle and never revive it for this ask.
+    public mutating func activityDismissed(id: UUID) -> [Command] {
+        guard followed == id else { return [] }
+        dismissed = id
+        (mode, endsAt) = (.idle, nil)
+        return []
+    }
+
+    /// The OS ended (not user-dismissed) the currently tracked activity for `id`: if the ask is not final and was not
+    /// deliberately dismissed, recover at once by starting a fresh activity (or falling back to a local notification if
+    /// in the background).
     public mutating func activityEnded(id: UUID, now: Date) -> [Command] {
-        guard mode == .activity, followed == id else { return [] }
+        guard mode == .activity, followed == id, dismissed != id else { return [] }
         guard let current = sent, !current.isFinal else {
             (mode, endsAt) = (.idle, nil)
             return []
@@ -137,11 +157,16 @@ public struct HeyLifeOutside: Equatable, Sendable {
         return sent.map { [.notify($0, isFirst: true)] } ?? []
     }
 
-    /// Its time came (`expireAt`): an activity nothing moved on goes, as it shows when stale.
+    /// Its time came (`expireAt`): an answered activity whose join window closed ends with its normal Lock Screen stay;
+    /// an activity nothing moved on goes, as it shows when stale.
     public mutating func expire(now: Date) -> [Command] {
         guard mode == .activity, let endsAt, now >= endsAt, let sent else { return [] }
         (mode, self.endsAt) = (.idle, nil)
-        return [.end(sent.shown(isStale: true), stays: nil)]
+        switch sent.phase {
+        case .answered: return [.end(sent, stays: HeyLifeActivityStep.answerStays)]
+        case .entryEnded: return [.end(sent, stays: HeyLifeActivityStep.endStays)]
+        default: return [.end(sent.shown(isStale: true), stays: nil)]
+        }
     }
 
     private mutating func stop() -> [Command] {
@@ -151,7 +176,7 @@ public struct HeyLifeOutside: Equatable, Sendable {
             case .notification: [.clearNotification]
             case .idle, .starting: []
             }
-        (mode, followed, sent, sentAt, endsAt) = (.idle, nil, nil, nil, nil)
+        (mode, followed, dismissed, sent, sentAt, endsAt) = (.idle, nil, nil, nil, nil, nil)
         return commands
     }
 }

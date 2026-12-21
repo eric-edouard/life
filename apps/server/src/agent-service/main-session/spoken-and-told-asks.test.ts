@@ -1969,4 +1969,45 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       heyLife.mockRestore();
     }
   });
+
+  test("tapped/verified send preserves pre-greeting speechStart independently of wakeStart through fresh read", async () => {
+    const d = agentServiceOf();
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+    try {
+      const wakeMs = Date.now() - 10_000;
+      const wakeStart = new Date(wakeMs).toISOString();
+      const preGreeting = new Date(wakeMs - 500).toISOString();
+      const tapEnd = new Date(wakeMs + 2200).toISOString();
+      const pending = askLife(
+        d.s.agentService,
+        {
+          key: `tap-pregreeting-${(n += 1)}`,
+          speechStart: preGreeting,
+          wakeStart,
+          words: "Hey Life, check my flight",
+          wroteAt: tapEnd,
+        },
+        () => undefined
+      );
+      const ref = await d.toldMain(1);
+      d.s.fake.hear(ref, { kind: "words", text: "Flight at 9." });
+      d.s.fake.exit(ref, true);
+      const answer = await pending;
+      await settle();
+      expect(answer.kind).toBe("reply");
+      const entryId = answer.kind === "reply" ? answer.entry : -1;
+      const row = d.s.agentService.db
+        .query<{ value: string }, [string]>(
+          "select value from cursor where name = ?"
+        )
+        .get(`thread_speech_start:${entryId}`);
+      expect(row?.value).toBe(preGreeting);
+      // Wake ownership stays strictly on wakeStart, independent of pre-greeting speechStart.
+      expect(wakeEntryOf(d.s.agentService.db, wakeStart, tapEnd)).toBe(entryId);
+    } finally {
+      pushes.mockRestore();
+      heyLife.mockRestore();
+    }
+  });
 });

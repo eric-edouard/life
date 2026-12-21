@@ -32,7 +32,13 @@ export const openEntry = (db: AgentService["db"], ask: MainSessionAsk) =>
       key: ask.key ?? null,
       screen: ask.screen ? JSON.stringify(ask.screen) : null,
       ...(ask.wakeStart !== undefined && {
-        wake: { sentAt: ask.wroteAt ?? askedAt, start: ask.wakeStart },
+        wake: {
+          sentAt: ask.wroteAt ?? askedAt,
+          ...(ask.speechStart !== undefined && {
+            speechStart: ask.speechStart,
+          }),
+          start: ask.wakeStart,
+        },
       }),
       words: ask.words ?? "",
     });

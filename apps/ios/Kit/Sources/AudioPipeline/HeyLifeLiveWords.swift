@@ -133,6 +133,7 @@ public final class HeyLifeLiveWords: Sendable {
         var since: Date
         var cutoffSeconds: TimeInterval
         var isContinuation: Bool
+        var isRehearOnce: Bool
         var packets: [TimedPacket] = []
         var seenPages: Set<PageStamp> = []
         var version = 0
@@ -239,7 +240,8 @@ public final class HeyLifeLiveWords: Sendable {
     public func follow(
         listening ask: UUID?, since: Date?, isContinuation: Bool = false, rehearOnce: Bool = false,
         hear: @escaping Hear,
-        words: @escaping @Sendable (Preview) async -> Void
+        words: @escaping @Sendable (Preview) async -> Void,
+        onEmptyRehear: (@Sendable (UUID, Date) async -> Void)? = nil
     ) {
         guard let ask, let since else {
             let shouldCancel = state.withLock { state -> Bool in
@@ -255,8 +257,9 @@ public final class HeyLifeLiveWords: Sendable {
             isContinuation
             ? since.timeIntervalSince1970
             : since.timeIntervalSince1970 - Self.wakePreRollSeconds
-        let start = state.withLock { state -> Int? in
-            guard state.isEnabled else { return nil }
+        enum StartAction { case ignore, hear(Int), emptyRehear(Int) }
+        let start = state.withLock { state -> StartAction in
+            guard state.isEnabled else { return .ignore }
             if var same = state.listened, same.ask == ask {
                 let cutoffAdvanced = cutoffSeconds > same.cutoffSeconds + 0.001 || same.isContinuation != isContinuation
                 if cutoffAdvanced {
@@ -264,6 +267,7 @@ public final class HeyLifeLiveWords: Sendable {
                     same.since = since
                     same.cutoffSeconds = cutoffSeconds
                     same.isContinuation = isContinuation
+                    same.isRehearOnce = rehearOnce
                     same.isStopped = false
                     same.packets.removeAll { Double($0.endMs) / 1000.0 <= cutoffSeconds }
                     same.seenPages = Set(same.packets.compactMap(\.pageStamp))
@@ -276,24 +280,30 @@ public final class HeyLifeLiveWords: Sendable {
                     state.nextGeneration += 1
                     same.generation = state.nextGeneration
                     state.listened = same
-                    if rehearOnce && same.packets.isEmpty { return nil }
-                    return same.generation
+                    if rehearOnce && same.packets.isEmpty { return .emptyRehear(same.generation) }
+                    return .hear(same.generation)
                 }
                 if rehearOnce {
-                    guard !same.isStopped, !same.packets.isEmpty, !same.isHearing else { return nil }
+                    guard !same.isStopped, !same.isHearing else { return .ignore }
                     same.isListening = false
-                    same.lastHeardVersion = 0
-                    same.version = max(same.version, 1)
+                    same.isRehearOnce = true
                     state.nextGeneration += 1
                     same.generation = state.nextGeneration
+                    if same.packets.isEmpty {
+                        state.listened = same
+                        return .emptyRehear(same.generation)
+                    }
+                    same.lastHeardVersion = 0
+                    same.version = max(same.version, 1)
                     state.listened = same
-                    return same.generation
+                    return .hear(same.generation)
                 }
                 let wasListening = same.isListening
                 same.isListening = true
+                same.isRehearOnce = false
                 guard !wasListening, !same.isStopped else {
                     state.listened = same
-                    return nil
+                    return .ignore
                 }
                 let catchUp = state.preRoll.filter { Double($0.endMs) / 1000.0 > same.cutoffSeconds }
                 if Self.mergeSeed(catchUp, into: &same.packets, seenPages: &same.seenPages) > 0 {
@@ -303,27 +313,42 @@ public final class HeyLifeLiveWords: Sendable {
                 same.isHearing = false
                 same.generation = state.nextGeneration
                 state.listened = same
-                return same.generation
+                return .hear(same.generation)
             }
             state.nextGeneration += 1
             let generation = state.nextGeneration
             var next = Listened(
                 ask: ask, since: since, cutoffSeconds: cutoffSeconds, isContinuation: isContinuation,
-                isListening: !rehearOnce, generation: generation)
+                isRehearOnce: rehearOnce, isListening: !rehearOnce, generation: generation)
             let seed = state.preRoll.filter { Double($0.endMs) / 1000.0 > cutoffSeconds }
             if Self.mergeSeed(seed, into: &next.packets, seenPages: &next.seenPages) > 0 {
                 next.version = 1
             }
             state.listened = next
-            if rehearOnce && next.packets.isEmpty { return nil }
-            return generation
+            if rehearOnce && next.packets.isEmpty { return .emptyRehear(generation) }
+            return .hear(generation)
         }
-        guard let start else { return }
-        if !rehearOnce { cancelVerification() }
-        run.withLock { old in
-            old?.cancel()
-            old = Task { [weak self] in
-                await self?.hear(ask, generation: start, hear: hear, words: words)
+        switch start {
+        case .ignore: return
+        case .emptyRehear(let generation):
+            run.withLock { old in
+                old?.cancel()
+                old = Task { [weak self] in
+                    guard let self, !Task.isCancelled,
+                        self.state.withLock({ $0.listened?.ask == ask && $0.listened?.generation == generation })
+                    else { return }
+                    await onEmptyRehear?(ask, since)
+                }
+            }
+        case .hear(let generation):
+            if !rehearOnce { cancelVerification() }
+            run.withLock { old in
+                old?.cancel()
+                old = Task { [weak self] in
+                    await self?.hear(
+                        ask, since: since, generation: generation, hear: hear, words: words,
+                        onEmptyRehear: onEmptyRehear)
+                }
             }
         }
     }
@@ -477,7 +502,9 @@ public final class HeyLifeLiveWords: Sendable {
     }
 
     private func hear(
-        _ ask: UUID, generation: Int, hear: Hear, words: @escaping @Sendable (Preview) async -> Void
+        _ ask: UUID, since: Date, generation: Int, hear: Hear,
+        words: @escaping @Sendable (Preview) async -> Void,
+        onEmptyRehear: (@Sendable (UUID, Date) async -> Void)?
     ) async {
         var isFirst = true
         while !Task.isCancelled {
@@ -489,7 +516,12 @@ public final class HeyLifeLiveWords: Sendable {
             guard let snapshot = nextHearingSnapshot(ask: ask, generation: generation), !Task.isCancelled else {
                 return
             }
-            if await runOneHearing(snapshot, ask: ask, generation: generation, hear: hear, words: words) { return }
+            if await runOneHearing(
+                snapshot, ask: ask, since: since, generation: generation, hear: hear, words: words,
+                onEmptyRehear: onEmptyRehear)
+            {
+                return
+            }
             guard shouldContinueHearing(ask: ask, generation: generation) else { return }
         }
     }
@@ -520,28 +552,39 @@ public final class HeyLifeLiveWords: Sendable {
 
     /// Runs one hearing; returns true when the loop should stop immediately.
     private func runOneHearing(
-        _ snapshot: HearingSnapshot, ask: UUID, generation: Int, hear: Hear,
-        words: @escaping @Sendable (Preview) async -> Void
+        _ snapshot: HearingSnapshot, ask: UUID, since: Date, generation: Int, hear: Hear,
+        words: @escaping @Sendable (Preview) async -> Void,
+        onEmptyRehear: (@Sendable (UUID, Date) async -> Void)?
     ) async -> Bool {
         guard !snapshot.packets.isEmpty, let ogg = Self.oggOf(snapshot.packets) else {
-            state.withLock {
-                if $0.listened?.ask == ask, $0.listened?.generation == generation { $0.listened?.isHearing = false }
+            let wasEmptyRehear = state.withLock { state -> Bool in
+                guard state.listened?.ask == ask, state.listened?.generation == generation else { return false }
+                state.listened?.isHearing = false
+                return state.listened?.isRehearOnce == true && state.listened?.isListening == false
             }
+            if wasEmptyRehear, !Task.isCancelled { await onEmptyRehear?(ask, since) }
             return false
         }
         let heard = await hear(ogg, snapshot.from, snapshot.to, snapshot.isContinuation)
-        state.withLock {
-            if $0.listened?.ask == ask, $0.listened?.generation == generation { $0.listened?.isHearing = false }
+        let isCurrentRehear = state.withLock { state -> Bool in
+            guard state.listened?.ask == ask, state.listened?.generation == generation else { return false }
+            state.listened?.isHearing = false
+            return state.listened?.isRehearOnce == true && state.listened?.isListening == false
         }
         switch heard {
         case .words(let text):
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty, !Task.isCancelled,
-                state.withLock({ $0.listened?.ask == ask && $0.listened?.generation == generation })
-            {
-                await words(
-                    Preview(
-                        ask: ask, words: trimmed, audioStart: snapshot.audioStart, audioEnd: snapshot.audioEnd))
+            if !trimmed.isEmpty {
+                if !Task.isCancelled,
+                    state.withLock({ $0.listened?.ask == ask && $0.listened?.generation == generation })
+                {
+                    await words(
+                        Preview(
+                            ask: ask, words: trimmed, audioStart: snapshot.audioStart, audioEnd: snapshot.audioEnd))
+                }
+            } else if isCurrentRehear, !Task.isCancelled {
+                // Silent re-hear confirmed no speech past the covered interval.
+                await onEmptyRehear?(ask, since)
             }
             return false
         case .held:
@@ -550,6 +593,7 @@ public final class HeyLifeLiveWords: Sendable {
             state.withLock {
                 if $0.listened?.ask == ask, $0.listened?.generation == generation { $0.listened?.isStopped = true }
             }
+            if isCurrentRehear, !Task.isCancelled { await onEmptyRehear?(ask, since) }
             return true
         }
     }

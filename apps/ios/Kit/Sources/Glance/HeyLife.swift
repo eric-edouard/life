@@ -73,6 +73,9 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
     public var acceptsContinuation: Bool?
     /// Start instant of the active uncovered speech interval, if any. Phone-local (omitted from push payloads).
     public var activeStartedAt: Date?
+    /// Wake start owning the active uncovered speech interval, if woken (nil for un-woken continuations).
+    /// Phone-local (omitted from push payloads).
+    public var activeWakeStart: Date?
     /// Capture start cutoff for live preview hearing (`uncoveredAfter` for a continuation, else first wake start).
     /// Phone-local (omitted from push payloads).
     public var previewSince: Date?
@@ -252,10 +255,19 @@ public enum HeyLifeActivityStep: Equatable, Sendable {
 
 extension HeyLifeState {
     /// What the activity showing `last` (sent `lastAt`) does now with this state: a phase change always updates, a
-    /// level at most every `levelEvery`; an answer or a final end ends it; a delay (`HeyLifeEnd.isFinal` false) only
-    /// updates it, so a later entry still moves it on.
+    /// level at most every `levelEvery`; an answer or ended entry stays nonterminal while follow-up speech can still
+    /// join (`isHearing(at: now)`) and ends once that window closes; a delay (`HeyLifeEnd.isFinal` false) only updates
+    /// it, so a later entry still moves it on.
     public func activityStep(after last: HeyLifeState?, at lastAt: Date?, now: Date) -> HeyLifeActivityStep {
-        if let last {
+        let hearingNow = isHearing(at: now)
+        let isFinalClosing: Bool =
+            switch phase {
+            case .answered, .entryEnded:
+                !hearingNow && (lastAt.map { last?.isHearing(at: $0) == true } ?? false)
+            default:
+                false
+            }
+        if let last, !isFinalClosing {
             if last == self { return .skip }
             if last.phase == phase, last.words == words, last.sent == sent, last.sendHeld == sendHeld,
                 last.isContinuation == isContinuation, last.acceptsContinuation == acceptsContinuation,
@@ -267,8 +279,8 @@ extension HeyLifeState {
         }
         switch phase {
         case .listening, .transcribing, .answering: return .update
-        case .answered: return .end(stays: HeyLifeActivityStep.answerStays)
-        case .entryEnded: return .end(stays: HeyLifeActivityStep.endStays)
+        case .answered: return hearingNow ? .update : .end(stays: HeyLifeActivityStep.answerStays)
+        case .entryEnded: return hearingNow ? .update : .end(stays: HeyLifeActivityStep.endStays)
         case .ended(let end): return end.isFinal ? .end(stays: HeyLifeActivityStep.endStays) : .update
         }
     }

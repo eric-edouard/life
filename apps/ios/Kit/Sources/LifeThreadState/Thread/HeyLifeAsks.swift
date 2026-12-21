@@ -33,6 +33,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
     private struct TrackedEntry: Equatable, Sendable {
         var entryId: Int?
         var localKey: String?
+        var wakeStart: Date?
         var phase: HeyLifeState.Phase
         var words: String?
         var coverage: SpeechInterval?
@@ -48,6 +49,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
 
     private struct ActiveSpeech: Equatable, Sendable {
         var kind: ActiveKind
+        var wakeStart: Date?
         var startedAt: Date
         var lastSpeechAt: Date?
         var activeSpeechEnd: Date?
@@ -113,7 +115,8 @@ public struct HeyLifeAsks: Equatable, Sendable {
                 state.isContinuation = active.isContinuation ? true : nil
                 state.acceptsContinuation = accepts
                 state.activeStartedAt = active.startedAt
-                state.previewSince = active.uncoveredAfter ?? wakes.first?.start
+                state.activeWakeStart = active.wakeStart
+                state.previewSince = active.wakeStart ?? active.uncoveredAfter ?? wakes.first?.start
                 state.needsPreviewRehear = active.needsPreviewRehear ? true : nil
                 state.speechCutoff = cutoff
                 return state
@@ -162,11 +165,14 @@ public struct HeyLifeAsks: Equatable, Sendable {
 
     public init(asks: [HeyLifeState] = []) {
         self.tracked = asks.map { state in
+            let activeWake =
+                state.isContinuation == true ? nil : (state.activeWakeStart ?? state.wakes.first?.start)
             let active: ActiveSpeech? =
                 switch state.phase {
                 case .listening where state.sent == nil:
                     ActiveSpeech(
                         kind: .listening,
+                        wakeStart: activeWake,
                         startedAt: state.activeStartedAt ?? state.wakes.first?.start ?? state.joinsUntil,
                         lastSpeechAt: nil, activeSpeechEnd: nil, level: state.level,
                         preview: state.words.map {
@@ -179,6 +185,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
                 case .transcribing where state.sent == nil:
                     ActiveSpeech(
                         kind: .transcribing,
+                        wakeStart: activeWake,
                         startedAt: state.activeStartedAt ?? state.wakes.first?.start ?? state.joinsUntil,
                         lastSpeechAt: nil, activeSpeechEnd: nil, level: nil,
                         preview: state.words.map {
@@ -191,6 +198,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
                 case .ended(let end):
                     ActiveSpeech(
                         kind: .ended(end),
+                        wakeStart: activeWake,
                         startedAt: state.activeStartedAt ?? state.wakes.first?.start ?? state.joinsUntil,
                         lastSpeechAt: nil, activeSpeechEnd: nil, level: nil, preview: nil,
                         isContinuation: state.isContinuation == true, uncoveredAfter: state.previewSince,
@@ -202,13 +210,16 @@ public struct HeyLifeAsks: Equatable, Sendable {
                 if let sent = state.sent {
                     [
                         TrackedEntry(
-                            entryId: nil, localKey: nil, phase: .transcribing, words: sent, coverage: nil,
+                            entryId: nil, localKey: nil,
+                            wakeStart: state.activeWakeStart ?? state.wakes.first?.start,
+                            phase: .transcribing, words: sent, coverage: nil,
                             isTapOrVerified: true, sendHeld: state.sendHeld)
                     ]
                 } else if state.hasEntry {
                     [
                         TrackedEntry(
-                            entryId: Self.entryID(of: state.phase), localKey: nil, phase: state.phase,
+                            entryId: Self.entryID(of: state.phase), localKey: nil,
+                            wakeStart: state.wakes.first?.start, phase: state.phase,
                             words: state.asked, coverage: nil, isTapOrVerified: false, sendHeld: nil)
                     ]
                 } else {
@@ -224,15 +235,18 @@ public struct HeyLifeAsks: Equatable, Sendable {
     /// The ask every surface shows: the newest.
     public var shown: HeyLifeState? { asks.last }
 
-    /// The active preview snapshot's exact captured bounds for `ask`, if sendable (`canSend`).
-    public func sendablePreviewBounds(for ask: UUID) -> (words: String, start: Date, end: Date)? {
+    /// The active preview snapshot's exact captured bounds and owning wake key for `ask`, if sendable (`canSend`).
+    public func sendablePreviewBounds(for ask: UUID) -> (words: String, wakeStart: Date, start: Date, end: Date)? {
         guard let item = tracked.first(where: { $0.id == ask }),
             let active = item.active, !active.isContinuation,
+            let activeWake = active.wakeStart,
             active.kind == .listening || active.kind == .transcribing,
-            !item.entries.contains(where: { $0.isTapOrVerified }),
+            !item.entries.contains(where: {
+                $0.isTapOrVerified && $0.wakeStart.map { Self.isSame($0, activeWake) } == true
+            }),
             let preview = active.preview
         else { return nil }
-        return (preview.words, preview.audioStart, preview.audioEnd)
+        return (preview.words, activeWake, preview.audioStart, preview.audioEnd)
     }
 
     /// A wake this phone posted. Inside the newest ask's join gap with no prior submission or entry, it extends that
@@ -257,8 +271,9 @@ public struct HeyLifeAsks: Equatable, Sendable {
         let ask = TrackedAsk(
             id: HeyLifeState.id(wakeStart: wake.start), wakes: [wake], joinsUntil: joinsUntil, entries: [],
             active: ActiveSpeech(
-                kind: .listening, startedAt: wake.start, lastSpeechAt: nil, activeSpeechEnd: nil, level: nil,
-                preview: nil, isContinuation: false, uncoveredAfter: nil, needsPreviewRehear: false),
+                kind: .listening, wakeStart: wake.start, startedAt: wake.start, lastSpeechAt: nil,
+                activeSpeechEnd: nil, level: nil, preview: nil, isContinuation: false, uncoveredAfter: nil,
+                needsPreviewRehear: false),
             lastWords: nil)
         tracked.append(ask)
         tracked = Array(tracked.suffix(Self.kept))
@@ -295,8 +310,8 @@ public struct HeyLifeAsks: Equatable, Sendable {
         } else {
             tracked[index].entries.append(
                 TrackedEntry(
-                    entryId: entry, localKey: localKey, phase: targetPhase, words: nil, coverage: nil,
-                    isTapOrVerified: false, sendHeld: nil))
+                    entryId: entry, localKey: localKey, wakeStart: wakeStart, phase: targetPhase, words: nil,
+                    coverage: nil, isTapOrVerified: false, sendHeld: nil))
             if let active = tracked[index].active,
                 !active.isContinuation && active.preview == nil && tracked[index].wakes.count == 1
                     && active.lastSpeechAt == nil && tracked[index].entries.count == 1
@@ -386,8 +401,8 @@ public struct HeyLifeAsks: Equatable, Sendable {
             if let cutoff, at <= cutoff { return }
             last.joinsUntil = min(max(last.joinsUntil, at.addingTimeInterval(joinGap)), last.listensUntilAtMost)
             last.active = ActiveSpeech(
-                kind: .listening, startedAt: at, lastSpeechAt: at, activeSpeechEnd: nil, level: clamped, preview: nil,
-                isContinuation: true, uncoveredAfter: cutoff, needsPreviewRehear: false)
+                kind: .listening, wakeStart: nil, startedAt: at, lastSpeechAt: at, activeSpeechEnd: nil,
+                level: clamped, preview: nil, isContinuation: true, uncoveredAfter: cutoff, needsPreviewRehear: false)
         }
         tracked[tracked.count - 1] = last
         rebuildProjected()
@@ -399,10 +414,36 @@ public struct HeyLifeAsks: Equatable, Sendable {
         guard let index = tracked.lastIndex(where: { $0.wakes.contains { Self.isSame($0.start, wakeStart) } }),
             var active = tracked[index].active, active.kind == .listening
         else { return }
+        if let end, let covered = tracked[index].maxCoveredEnd, end <= covered { return }
+        if active.uncoveredAfter != nil, let activeWake = active.wakeStart, !Self.isSame(activeWake, wakeStart) {
+            return
+        }
         active.kind = .transcribing
         active.level = nil
         active.activeSpeechEnd = end
         tracked[index].active = active
+        rebuildProjected()
+    }
+
+    /// A silent preview re-hear confirmed there is no uncovered speech past `since`: drop the pending transcribing
+    /// tail so the already-covered host entry shows immediately instead of waiting `noNewsAfter`.
+    public mutating func rehearFoundNoSpeech(ask: UUID, since: Date?) {
+        guard let index = tracked.firstIndex(where: { $0.id == ask }),
+            let active = tracked[index].active,
+            active.needsPreviewRehear,
+            active.kind == .transcribing,
+            active.preview == nil,
+            !tracked[index].entries.isEmpty
+        else { return }
+        let coveredEnd = tracked[index].maxCoveredEnd ?? .distantPast
+        let hasUncoveredWake = tracked[index].wakes.contains {
+            $0.start > coveredEnd.addingTimeInterval(Self.matchTolerance)
+        }
+        guard !hasUncoveredWake else { return }
+        if let since, let expected = active.wakeStart ?? active.uncoveredAfter, !Self.isSame(since, expected) {
+            return
+        }
+        tracked[index].active = nil
         rebuildProjected()
     }
 
@@ -435,24 +476,30 @@ public struct HeyLifeAsks: Equatable, Sendable {
         rebuildProjected()
     }
 
-    /// His tap sent the initial wake utterance of `ask` as `words`: records its exact preview audio bounds `[start, end]`
-    /// as submitted without stopping follow-up hearing within `joinsUntil`. Retains any speech already heard after
-    /// `end` as a fresh continuation interval. Returns the submitted bounds, or nil when not sendable.
+    /// His tap sent the active woken utterance of `ask` as `words`: records its owning wake key and exact preview audio
+    /// bounds `[start, end]` as submitted without stopping follow-up hearing within `joinsUntil`. Retains any speech
+    /// already heard after `end` (or a later joined wake) as the next active interval. Returns the submitted wake key
+    /// and bounds, or nil when not sendable.
     @discardableResult
-    public mutating func sent(ask: UUID, words: String, localKey: String? = nil) -> (start: Date, end: Date)? {
+    public mutating func sent(
+        ask: UUID, words: String, localKey: String? = nil
+    ) -> (wakeStart: Date, start: Date, end: Date)? {
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty,
             let index = tracked.firstIndex(where: { $0.id == ask }),
             let active = tracked[index].active, !active.isContinuation,
+            let activeWake = active.wakeStart,
             active.kind == .listening || active.kind == .transcribing,
-            !tracked[index].entries.contains(where: { $0.isTapOrVerified }),
+            !tracked[index].entries.contains(where: {
+                $0.isTapOrVerified && $0.wakeStart.map { Self.isSame($0, activeWake) } == true
+            }),
             let preview = active.preview
         else { return nil }
         let coverage = SpeechInterval(start: preview.audioStart, end: preview.audioEnd)
         tracked[index].entries.append(
             TrackedEntry(
-                entryId: nil, localKey: localKey, phase: .transcribing, words: words, coverage: coverage,
-                isTapOrVerified: true, sendHeld: nil))
+                entryId: nil, localKey: localKey, wakeStart: activeWake, phase: .transcribing, words: words,
+                coverage: coverage, isTapOrVerified: true, sendHeld: nil))
         tracked[index].lastWords = words
         let uncoveredWake = tracked[index].wakes.first {
             $0.start > coverage.end.addingTimeInterval(Self.matchTolerance)
@@ -464,6 +511,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
             var next = active
             next.preview = nil
             next.activeSpeechEnd = nil
+            next.wakeStart = uncoveredWake?.start
             next.startedAt = max(active.startedAt, uncoveredWake?.start ?? coverage.end)
             next.uncoveredAfter = coverage.end
             next.isContinuation = uncoveredWake == nil
@@ -473,12 +521,12 @@ public struct HeyLifeAsks: Equatable, Sendable {
             tracked[index].active = nil
         }
         rebuildProjected()
-        return (coverage.start, coverage.end)
+        return (activeWake, coverage.start, coverage.end)
     }
 
     /// The paired computer verified `words` as his at `speechEnd` with exact submitted audio bounds `[audioStart, audioEnd]`:
-    /// allowed even before live preview words arrive, only once per wake on the matching active speech end. Keeps
-    /// hearing armed through `joinsUntil` for any follow-up speech.
+    /// allowed even before live preview words arrive, only once per active wake on the matching active speech end. Keeps
+    /// hearing armed through `joinsUntil` for any follow-up speech or later joined wake.
     @discardableResult
     public mutating func sentVerified(
         ask: UUID, words: String, speechEnd: Date, audioStart: Date? = nil, audioEnd: Date? = nil,
@@ -488,18 +536,39 @@ public struct HeyLifeAsks: Equatable, Sendable {
         guard !words.isEmpty,
             let index = tracked.firstIndex(where: { $0.id == ask }),
             let active = tracked[index].active, !active.isContinuation,
+            let activeWake = active.wakeStart,
             active.kind == .transcribing,
             active.activeSpeechEnd == speechEnd,
-            !tracked[index].entries.contains(where: { $0.isTapOrVerified })
+            !tracked[index].entries.contains(where: {
+                $0.isTapOrVerified && $0.wakeStart.map { Self.isSame($0, activeWake) } == true
+            })
         else { return false }
-        let start = audioStart ?? tracked[index].wakes.first?.start ?? speechEnd
+        let start = audioStart ?? activeWake
         let end = max(start, audioEnd ?? speechEnd)
         tracked[index].entries.append(
             TrackedEntry(
-                entryId: nil, localKey: localKey, phase: .transcribing, words: words,
+                entryId: nil, localKey: localKey, wakeStart: activeWake, phase: .transcribing, words: words,
                 coverage: SpeechInterval(start: start, end: end), isTapOrVerified: true, sendHeld: nil))
         tracked[index].lastWords = words
-        tracked[index].active = nil
+        let uncoveredWake = tracked[index].wakes.first {
+            $0.start > end.addingTimeInterval(Self.matchTolerance)
+        }
+        let hasLaterSpeech =
+            (active.lastSpeechAt ?? .distantPast) > end.addingTimeInterval(Self.matchTolerance)
+            || uncoveredWake != nil
+        if hasLaterSpeech {
+            var next = active
+            next.preview = nil
+            next.activeSpeechEnd = nil
+            next.wakeStart = uncoveredWake?.start
+            next.startedAt = max(active.startedAt, uncoveredWake?.start ?? end)
+            next.uncoveredAfter = end
+            next.isContinuation = uncoveredWake == nil
+            next.needsPreviewRehear = true
+            tracked[index].active = next
+        } else {
+            tracked[index].active = nil
+        }
         rebuildProjected()
         return true
     }
@@ -650,8 +719,8 @@ public struct HeyLifeAsks: Equatable, Sendable {
         } else {
             ask.entries.append(
                 TrackedEntry(
-                    entryId: entry.id, localKey: entry.askKey, phase: nextPhase, words: entryWords,
-                    coverage: incomingCoverage, isTapOrVerified: false, sendHeld: nil))
+                    entryId: entry.id, localKey: entry.askKey, wakeStart: entry.wakeStart, phase: nextPhase,
+                    words: entryWords, coverage: incomingCoverage, isTapOrVerified: false, sendHeld: nil))
         }
 
         guard var active = ask.active else { return }
@@ -668,16 +737,27 @@ public struct HeyLifeAsks: Equatable, Sendable {
         }
 
         let tolerance = Self.matchTolerance
-        let uncoveredWake = ask.wakes.first { $0.start > coverage.end.addingTimeInterval(tolerance) }
-        // If active speech started strictly after this entry's covered end, retain it untouched.
-        if active.startedAt > coverage.end.addingTimeInterval(tolerance) {
+        let coveredEnd = ask.maxCoveredEnd ?? coverage.end
+        let uncoveredWake = ask.wakes.first { $0.start > coveredEnd.addingTimeInterval(tolerance) }
+        // If active speech started strictly after the covered end, retain it untouched.
+        if active.startedAt > coveredEnd.addingTimeInterval(tolerance) {
             return
         }
 
-        let activeEnd = max(
-            active.preview?.audioEnd ?? active.startedAt,
-            max(active.lastSpeechAt ?? active.startedAt, active.activeSpeechEnd ?? active.startedAt))
-        let hasUncoveredTail = activeEnd > coverage.end.addingTimeInterval(tolerance) || uncoveredWake != nil
+        // Use actual speech evidence (loudness, speech end, uncovered wake, or words transcribed strictly after
+        // `coveredEnd`), never trailing silence folded into a straddling preview snapshot's `audioEnd`.
+        let speechEvidenceEnd = max(
+            active.lastSpeechAt ?? .distantPast,
+            active.activeSpeechEnd ?? .distantPast)
+        let hasPostCoveragePreview =
+            active.preview.map {
+                $0.audioStart >= coveredEnd.addingTimeInterval(-tolerance)
+                    && $0.audioEnd > coveredEnd.addingTimeInterval(tolerance)
+            } ?? false
+        let hasUncoveredTail =
+            speechEvidenceEnd > coveredEnd.addingTimeInterval(tolerance)
+            || hasPostCoveragePreview
+            || uncoveredWake != nil
 
         if !hasUncoveredTail {
             ask.active = nil
@@ -686,9 +766,9 @@ public struct HeyLifeAsks: Equatable, Sendable {
 
         // Partial coverage: retain strictly newer preview words, or clear straddling preview and request re-hear.
         if let preview = active.preview {
-            if preview.audioStart >= coverage.end.addingTimeInterval(-tolerance) {
+            if preview.audioStart >= coveredEnd.addingTimeInterval(-tolerance) {
                 // Strictly after covered interval: retain tentative words in place.
-            } else if preview.audioEnd > coverage.end.addingTimeInterval(tolerance) {
+            } else if preview.audioEnd > coveredEnd.addingTimeInterval(tolerance) {
                 // Straddling snapshot: drop duplicated prefix and re-hear only uncovered audio.
                 active.preview = nil
                 active.needsPreviewRehear = true
@@ -696,10 +776,11 @@ public struct HeyLifeAsks: Equatable, Sendable {
                 active.preview = nil
             }
         }
-        active.startedAt = max(active.startedAt, uncoveredWake?.start ?? coverage.end)
-        active.uncoveredAfter = max(active.uncoveredAfter ?? .distantPast, coverage.end)
+        active.wakeStart = uncoveredWake?.start
+        active.startedAt = max(active.startedAt, uncoveredWake?.start ?? coveredEnd)
+        active.uncoveredAfter = max(active.uncoveredAfter ?? .distantPast, coveredEnd)
         active.isContinuation = uncoveredWake == nil
-        if let speechEnd = active.activeSpeechEnd, speechEnd <= coverage.end.addingTimeInterval(tolerance) {
+        if let speechEnd = active.activeSpeechEnd, speechEnd <= coveredEnd.addingTimeInterval(tolerance) {
             active.activeSpeechEnd = nil
         }
         ask.active = active

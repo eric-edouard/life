@@ -544,13 +544,15 @@ export const isFinalPhase = (phase: Phase) =>
   "answered" in phase || "entryEnded" in phase;
 
 /**
- * The push for a wake's state: `start` for its first, `end` for an outcome or an end, `update` between. `joinsUntil`
+ * The push for a wake's state: `start` for its first, `end` when `isTerminal` (defaults to `isFinalPhase(phase)`),
+ * `update` otherwise so an answered activity can stay alive while follow-up speech may still arrive. `joinsUntil`
  * defaults to the wake's end (Life no longer knows the join window once the entry exists).
  */
 export function heyLifeActivityPushOf({
   asked,
   id,
   isStart = false,
+  isTerminal,
   joinsUntil,
   now,
   phase,
@@ -560,6 +562,8 @@ export function heyLifeActivityPushOf({
   /** The ask's id: the phone's, which names it from its first wake (`activityIdOf` of `wake.start` by default). */
   id?: string;
   isStart?: boolean;
+  /** Explicitly controls whether a final phase sends a terminal APNs `end` or a nonterminal `update`. */
+  isTerminal?: boolean;
   joinsUntil?: number;
   now: number;
   phase: Phase;
@@ -567,9 +571,10 @@ export function heyLifeActivityPushOf({
 }): HeyLifeActivityPush {
   const until = joinsUntil ?? wake.end;
   const words = activityWordsOf(asked);
+  const terminal = !isStart && (isTerminal ?? isFinalPhase(phase));
   const staleAt = staleAtOf(phase, until, now);
   return {
-    event: isStart ? "start" : isFinalPhase(phase) ? "end" : "update",
+    event: isStart ? "start" : terminal ? "end" : "update",
     kind: "heyLife.activity",
     state: {
       ...(words === undefined ? {} : { asked: words }),

@@ -271,11 +271,23 @@ test("provider usage limits format local reset day/time across midnight and dist
   );
 });
 
-test("a wake's start goes only with his words, as an instant", () => {
+test("a wake's start goes only with his words, as an instant, and speechStart goes only with wakeStart", () => {
   const at = "2026-12-21T10:00:00.000Z";
+  const preRoll = "2026-12-21T09:59:59.500Z";
   expect(
     MainSessionAsk.safeParse({ wakeStart: at, words: "made-up ask" }).success
   ).toBe(true);
+  expect(
+    MainSessionAsk.safeParse({
+      speechStart: preRoll,
+      wakeStart: at,
+      words: "made-up ask",
+    }).success
+  ).toBe(true);
+  expect(
+    MainSessionAsk.safeParse({ speechStart: preRoll, words: "made-up ask" })
+      .success
+  ).toBe(false);
   expect(MainSessionAsk.safeParse({ wakeStart: at }).success).toBe(false);
   expect(MainSessionAsk.safeParse({ stop: true, wakeStart: at }).success).toBe(
     false

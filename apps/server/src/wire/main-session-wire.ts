@@ -654,6 +654,11 @@ export const MainSessionAskFields = z
       .optional(),
     screen: MainSessionScreen.optional(),
     siri: z.literal(true).optional(),
+    /** Captured audio start of a tapped or verified "Hey Life" ask (may precede `wakeStart` by pre-roll); only with `wakeStart`. */
+    speechStart: z.iso
+      .datetime({ offset: true })
+      .transform((at) => new Date(at).toISOString())
+      .optional(),
     stop: z.literal(true).optional(),
     tap: z.literal(true).optional(),
     /** The "Hey Life" wake (its phone mark's `start`) whose live words these are, sent by his tap in its bubble. */
@@ -691,6 +696,9 @@ export const MainSessionAsk = MainSessionAskFields.refine(
   )
   .refine((a) => a.wakeStart === undefined || a.words !== undefined, {
     message: "`wakeStart` goes only with `words`",
+  })
+  .refine((a) => a.speechStart === undefined || a.wakeStart !== undefined, {
+    message: "`speechStart` goes only with `wakeStart`",
   });
 export type MainSessionAsk = z.infer<typeof MainSessionAsk>;
 

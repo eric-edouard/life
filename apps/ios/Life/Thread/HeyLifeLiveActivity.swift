@@ -121,13 +121,22 @@ final class HeyLifeLiveActivity {
                 self.run(self.outside.pushed(content.state, now: .now))
             }
         }
-        // If an older entry's remote APNs `end` kills this activity while newer speech is still active, recover at once.
+        // Distinguish deliberate user dismissal (never revive) from an unexpected remote end.
         Task { [weak self] in
             for await state in activity.activityStateUpdates {
-                guard let self, self.activity == id, state == .ended || state == .dismissed else { continue }
-                self.activity = nil
-                appEvent("hey_life.activity", ["outcome": "ended_remotely", "state": "\(state)"])
-                self.run(self.outside.activityEnded(id: ask, now: .now))
+                guard let self, self.activity == id else { continue }
+                switch state {
+                case .dismissed:
+                    self.activity = nil
+                    appEvent("hey_life.activity", ["outcome": "dismissed_by_user"])
+                    self.run(self.outside.activityDismissed(id: ask))
+                case .ended:
+                    self.activity = nil
+                    appEvent("hey_life.activity", ["outcome": "ended_remotely"])
+                    self.run(self.outside.activityEnded(id: ask, now: .now))
+                default:
+                    break
+                }
             }
         }
     }

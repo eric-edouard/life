@@ -42,6 +42,8 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var continues: Int?
     /// The "Hey Life" wake whose live words these are, sent by his tap on its bubble's Send (`sendHeyLifeWords`).
     public var wakeStart: Date?
+    /// Actual captured audio start of a tapped or verified "Hey Life" send (may precede `wakeStart` by pre-roll).
+    public var speechStart: Date?
     /// Interrupted while Life worked on it: Continue takes it up, and its words are never sent again.
     public var isInterrupted: Bool { phase == .failed && code == .interrupted && entry != nil }
     /// Interrupted during an active provider block with no alternative: never raw-retried as a fresh ask.
@@ -659,6 +661,11 @@ public final class LifeThread {
         heyLife.heard(words: words, start: start, end: end, ask: ask)
     }
 
+    /// A silent preview re-hear found no uncovered speech past `since` (`HeyLifeAsks.rehearFoundNoSpeech`).
+    public func rehearFoundNoSpeech(ask: UUID, since: Date?) {
+        heyLife.rehearFoundNoSpeech(ask: ask, since: since)
+    }
+
     /// His speech after the wake at `wakeStart` ended (`HeyLifeAsks.speechEnded`).
     public func speechEnded(wakeStart: Date, at end: Date? = nil) {
         heyLife.speechEnded(wakeStart: wakeStart, at: end)
@@ -788,7 +795,7 @@ public final class LifeThread {
     /// Submit words or files and preserve the screen for retries.
     @discardableResult public func ask(
         _ text: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false, matter: String? = nil,
-        continues: Int? = nil, wakeStart: Date? = nil, at: Date? = nil, key: String? = nil
+        continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil, at: Date? = nil, key: String? = nil
     ) -> UUID? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !files.isEmpty else { return nil }
@@ -796,7 +803,7 @@ public final class LifeThread {
             id: UUID(), at: at ?? now(), timeZone: TimeZone.current.identifier, words: text,
             files: files.isEmpty ? nil : files,
             key: key ?? UUID().uuidString, phase: .sending, tap: tap ? true : nil, matter: matter, continues: continues,
-            wakeStart: wakeStart, screen: screen)
+            wakeStart: wakeStart, speechStart: speechStart, screen: screen)
         promptSuggestion = nil
         keepsBottomOnGrowth = true
         scroll.go(.bottom)
@@ -809,37 +816,41 @@ public final class LifeThread {
     }
 
     /// His tap on Send in the "Hey Life" bubble: the live words he sees, verbatim, go to Life as his ask now, keyed by
-    /// the wake and stamped with the actual submitted preview audio bounds (`wroteAt = audioEnd`), so any speech after
-    /// that snapshot remains uncovered and continues seamlessly.
+    /// the active wake and stamped with the actual submitted preview audio bounds (`speechStart = audioStart`,
+    /// `wroteAt = audioEnd`), so any speech after that snapshot remains uncovered and continues seamlessly.
     @discardableResult public func sendHeyLifeWords(screen: MainSessionScreen) -> UUID? {
         guard let shown = heyLife.shown, shown.canSend,
-            let wake = shown.wakes.first?.start,
             let preview = heyLife.sendablePreviewBounds(for: shown.id)
         else { return nil }
         let key = UUID().uuidString
         guard let bounds = heyLife.sent(ask: shown.id, words: preview.words, localKey: key) else { return nil }
-        return ask(preview.words, screen: screen, wakeStart: wake, at: bounds.end, key: key)
+        return ask(
+            preview.words, screen: screen, wakeStart: bounds.wakeStart, speechStart: bounds.start, at: bounds.end,
+            key: key)
     }
 
     /// His speech for the ask `ask` ended at `speechEnd` and the paired computer verified `words` as his
     /// (`HeyLifeLiveWords.verifiedWords`): those words, never the bubble's live ones, go as his ask even if live
-    /// preview words never arrived, carrying the actual submitted audio bounds (`audioStart`..`audioEnd`, defaulting to
-    /// `speechEnd`). Hearing stays armed through `joinsUntil` so follow-up speech opens a continuation without
-    /// resubmitting or double-acting on this ask.
+    /// preview words never arrived, keyed by the active wake and carrying the actual submitted audio bounds
+    /// (`speechStart = audioStart`, `wroteAt = audioEnd`, defaulting to wake/speechEnd). Hearing stays armed through
+    /// `joinsUntil` so follow-up speech opens a continuation without resubmitting or double-acting on this ask.
     @discardableResult public func sendHeyLifeWords(
         _ words: String, ask id: UUID, speechEnd: Date, audioStart: Date? = nil, audioEnd: Date? = nil
     ) -> UUID? {
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let shown = heyLife.shown, shown.id == id, !words.isEmpty, let wake = shown.wakes.first?.start else {
+        guard let shown = heyLife.shown, shown.id == id, !words.isEmpty, let wake = shown.activeWakeStart else {
             return nil
         }
+        let start = audioStart ?? wake
+        let end = max(start, audioEnd ?? speechEnd)
         let key = UUID().uuidString
         guard
             heyLife.sentVerified(
-                ask: id, words: words, speechEnd: speechEnd, audioStart: audioStart, audioEnd: audioEnd,
+                ask: id, words: words, speechEnd: speechEnd, audioStart: start, audioEnd: end,
                 localKey: key)
         else { return nil }
-        return ask(words, screen: MainSessionScreen(), wakeStart: wake, at: audioEnd ?? speechEnd, key: key)
+        return ask(
+            words, screen: MainSessionScreen(), wakeStart: wake, speechStart: start, at: end, key: key)
     }
 
     /// Ask about the open item or matter.
@@ -1037,7 +1048,8 @@ public final class LifeThread {
             let text = try await api.askLife(
                 .ask(
                     e.words, files: e.files ?? [], screen: e.screen ?? screen, tap: e.tap == true, wroteAt: e.at,
-                    phoneChanges: sent, matter: e.matter, continues: e.continues, wakeStart: e.wakeStart),
+                    phoneChanges: sent, matter: e.matter, continues: e.continues, wakeStart: e.wakeStart,
+                    speechStart: e.speechStart),
                 answerKey: e.key
             ) { feed.yield($0) }
             outcome = .success(MainSessionResult(text))

@@ -318,7 +318,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             hear: { [sync] ogg, from, to, continuation in
                 await Self.hearLiveWords(sync, ogg, from: from, to: to, isContinuation: continuation)
             },
-            words: { [weak self] preview in await self?.heardLiveWords(preview) })
+            words: { [weak self] preview in await self?.heardLiveWords(preview) },
+            onEmptyRehear: { [weak self] ask, since in
+                await self?.life.thread.rehearFoundNoSpeech(ask: ask, since: since)
+            })
         guard let ask, ask.isHearing(at: .now) else {
             capture.heyLifeShadow.setOnLevel(nil)
             speechEnd = nil
@@ -366,8 +369,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// retained tail (`retainedChunks(since: wake.start)`), including the triggering page. Loud speech from
     /// `wake.start` counts toward the plain 2 s cut only; Smart Turn's early 1 s cut requires `spoken` (0.5 s) of loud
     /// speech after `wake.end`.
+    private static func activeWake(of ask: HeyLifeState) -> HeyLifeState.Wake? {
+        if ask.speechCutoff != nil, let activeStart = ask.activeWakeStart,
+            let matched = ask.wakes.first(where: { abs($0.start.timeIntervalSince(activeStart)) <= 0.5 })
+        {
+            return matched
+        }
+        return ask.wakes.last
+    }
+
     private func seedSpeechEndIfNeeded(for ask: HeyLifeState) {
-        guard let wake = ask.wakes.last else { return }
+        guard let wake = Self.activeWake(of: ask) else { return }
         if speechEnd?.wake == wake {
             // After a tap or earlier covered interval before any cut fired, advance turn-end past covered audio.
             if let cutoff = ask.speechCutoff, speechEnd?.end.ended == nil,
@@ -417,7 +429,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// plain quiet, `HeyLifeSpeechEnd`), the ask says "Transcribing" and his words go at once (`SyncStore.speechEnded`).
     /// Listening again after an end, tap, verified send, or earlier answer re-arms Smart Turn for the continuation.
     private func heardLive(start: Date, frames: [Double], pcm: [Int16]) {
-        guard let ask = life.thread.heyLife.shown, ask.isHearing(at: start), let wake = ask.wakes.last else { return }
+        guard let ask = life.thread.heyLife.shown, ask.isHearing(at: start), let wake = Self.activeWake(of: ask)
+        else { return }
         let duration = Double(pcm.count) / Double(PendantAudio.sampleRate)
         if speechEnd?.wake != wake {
             seedSpeechEndIfNeeded(for: ask)

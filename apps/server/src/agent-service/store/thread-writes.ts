@@ -31,8 +31,8 @@ export function insertThreadEntryWithFiles(
     files?: readonly { id: string; name: string; type: string }[];
     key: string | null;
     screen: string | null;
-    /** His tap on a "Hey Life" bubble's Send: its wake's start, and when he tapped (his phone's clock). */
-    wake?: { sentAt: string; start: string };
+    /** His tap on a "Hey Life" bubble's Send: its wake's start, optional captured audio start, and when he tapped (his phone's clock). */
+    wake?: { sentAt: string; speechStart?: string; start: string };
     words: string;
   }
 ) {
@@ -50,6 +50,12 @@ export function insertThreadEntryWithFiles(
       ]
     ).lastInsertRowid
   );
+  if (e.wake?.speechStart !== undefined) {
+    runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
+      `thread_speech_start:${id}`,
+      e.wake.speechStart,
+    ]);
+  }
   for (const [position, f] of (e.files ?? []).entries()) {
     runWrite(
       db,
@@ -221,6 +227,7 @@ export function blankThreadEntries(
     }
     return ids.reduce((n, id) => {
       clearProgress.run(`thread_progress:${id}`);
+      clearProgress.run(`thread_speech_start:${id}`);
       question.run(id);
       unowe.run(`work:${id}`);
       unname.run(id);

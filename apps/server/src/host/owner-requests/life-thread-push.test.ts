@@ -864,10 +864,11 @@ describe("a spoken ask's wake", (): void => {
     }
   });
 
-  it("paired phone thread reads return root wakeStart and speechStart/speechEnd for root, continuation, refused, and tapped entries while non-phone reads omit speech bounds", async (): Promise<void> => {
+  it("paired phone thread reads return root wakeStart and preserved pre-greeting speechStart/speechEnd while non-phone reads omit inherited root and speech bounds", async (): Promise<void> => {
     const { cleanup, db } = await setupThreadPushFixture();
     try {
       const rootWake = "2026-10-19T10:02:00.500Z";
+      const preGreetingStart = "2026-10-19T10:02:00.000Z";
       const tapEnd = "2026-10-19T10:02:02.400Z";
       const contStart = "2026-10-19T10:02:05.000Z";
       const contEnd = "2026-10-19T10:02:07.200Z";
@@ -909,7 +910,7 @@ describe("a spoken ask's wake", (): void => {
       const now = clock().toISOString();
       const ago = (s: number) =>
         new Date(clock().getTime() - s * 1000).toISOString();
-      // 1. Tapped / verified send entry carrying wake_start and wake_sent_at.
+      // 1. Tapped / verified send entry carrying wakeStart independently of pre-greeting captured speechStart.
       db.run(
         "insert into thread_entry (ask_key, asked_at, words, answer, refs, answered_at, wake_start, wake_sent_at) values (?, ?, ?, ?, '[]', ?, ?, ?)",
         [
@@ -922,6 +923,10 @@ describe("a spoken ask's wake", (): void => {
           tapEnd,
         ]
       );
+      db.run("insert or replace into cursor (name, value) values (?, ?)", [
+        "thread_speech_start:1",
+        preGreetingStart,
+      ]);
       // 2. Verified continuation entry linked by rootWakeStart.
       db.run(
         "insert into thread_entry (ask_key, asked_at, words, answer, refs, answered_at) values (?, ?, ?, ?, '[]', ?)",
@@ -943,23 +948,24 @@ describe("a spoken ask's wake", (): void => {
           now,
         ]
       );
-      const phoneRead = z
-        .object({
-          items: z.array(
-            z.object({
-              id: z.number(),
-              speechEnd: z.string().optional(),
-              speechStart: z.string().optional(),
-              wakeStart: z.string().optional(),
-            })
-          ),
-        })
-        .parse(await readLifeConversation({ isHisPhone: true }));
+      const EntryBounds = z.object({
+        items: z.array(
+          z.object({
+            id: z.number(),
+            speechEnd: z.string().optional(),
+            speechStart: z.string().optional(),
+            wakeStart: z.string().optional(),
+          })
+        ),
+      });
+      const phoneRead = EntryBounds.parse(
+        await readLifeConversation({ isHisPhone: true })
+      );
       expect(phoneRead.items).toStrictEqual([
         {
           id: 1,
           speechEnd: tapEnd,
-          speechStart: rootWake,
+          speechStart: preGreetingStart,
           wakeStart: rootWake,
         },
         {
@@ -975,10 +981,18 @@ describe("a spoken ask's wake", (): void => {
           wakeStart: rootWake,
         },
       ]);
-      // Non-phone reads omit speechStart / speechEnd.
-      const nonPhoneJson = JSON.stringify(await readLifeConversation());
-      expect(nonPhoneJson).not.toContain('"speechStart":');
-      expect(nonPhoneJson).not.toContain('"speechEnd":');
+      // Non-phone reads omit speechStart, speechEnd, and inherited rootWakeStart on continuations/refusals.
+      const nonPhoneRead = EntryBounds.parse(await readLifeConversation());
+      expect(nonPhoneRead.items).toStrictEqual([
+        { id: 1, wakeStart: rootWake },
+        { id: 2 },
+        { id: 3 },
+      ]);
+      // PushId read without isHisPhone also omits inherited rootWakeStart and speech bounds on continuations.
+      const nonPhonePush = EntryBounds.parse(
+        await readLifeConversation({ pushId: pushIdOf("thread:2") })
+      );
+      expect(nonPhonePush.items).toStrictEqual([{ id: 2 }]);
     } finally {
       cleanup();
     }

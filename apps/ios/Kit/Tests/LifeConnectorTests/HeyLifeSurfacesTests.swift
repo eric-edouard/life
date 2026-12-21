@@ -1,5 +1,6 @@
 import Foundation
 import Glance
+import LifeCache
 import Synchronization
 import LifeNavigation
 import ServerAPI
@@ -156,6 +157,10 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(
         ask(.answered(entry: 1, firstLine: nil)).activityStep(after: nil, at: nil, now: now)
             == .end(stays: HeyLifeActivityStep.answerStays))
+    // While still inside joinsUntil (t0 + 16), an answered state stays nonterminal (.update) so continuations stay live.
+    #expect(
+        ask(.answered(entry: 1, firstLine: nil)).activityStep(after: nil, at: nil, now: t0.addingTimeInterval(5))
+            == .update)
     #expect(
         ask(.entryEnded(entry: 1, line: "Stopped.", canContinue: true)).activityStep(after: nil, at: nil, now: now)
             == .end(stays: HeyLifeActivityStep.endStays))
@@ -632,4 +637,93 @@ private func opens(_ url: URL) -> ScreenLink? {
         ]))
     offlineThread.adopt([recovered])
     #expect(offlineThread.heyLife.shown?.phase == .answered(entry: 30, firstLine: "No new mail."))
+}
+
+@MainActor @Test func joinedWakesSubmitSecondWakeToOutboxUnderSecondWakeKeyAfterFirstAnswer() async throws {
+    // 1. Tap submission after first answer on two joined wakes [t=0, t=5].
+    let tapLife = FakeLife()
+    tapLife.asked = { _ in #"{"kind":"reply","entry":42,"text":"Hotel confirmed.","refs":[],"acts":[]}"# }
+    let tapThread = LifeThread(api: tapLife, cache: nil, now: { t0.addingTimeInterval(7) })
+    tapThread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    tapThread.noteSpokenWake(start: t0.addingTimeInterval(5), end: t0.addingTimeInterval(6))
+    let askId = try #require(tapThread.heyLife.shown?.id)
+    let firstAnswer = try JSONDecoder.json().decode(
+        ThreadWireEntry.self,
+        from: JSONSerialization.data(withJSONObject: [
+            "id": 41, "at": t0.addingTimeInterval(3).timeIntervalSinceReferenceDate,
+            "words": "check my flight", "answer": "Flight at 9.",
+            "wakeStart": t0.timeIntervalSinceReferenceDate,
+            "speechStart": t0.timeIntervalSinceReferenceDate,
+            "speechEnd": t0.addingTimeInterval(2).timeIntervalSinceReferenceDate,
+            "handed": [], "reactions": [], "refs": [],
+        ]))
+    tapThread.adopt([firstAnswer])
+    let preGreeting2 = t0.addingTimeInterval(4.5)
+    let end2 = t0.addingTimeInterval(7)
+    tapThread.heardWords("check the hotel", start: preGreeting2, end: end2, ask: askId)
+    #expect(tapThread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    try await until { tapLife.askedRequests.withLock { $0.count == 1 } }
+    let tapReq = try #require(tapLife.askedRequests.withLock { $0.last })
+    #expect(tapReq.wakeStart == MainSessionRequest.instant(t0.addingTimeInterval(5)))
+    #expect(tapReq.speechStart == MainSessionRequest.instant(preGreeting2))
+    #expect(tapReq.wroteAt == MainSessionRequest.instant(end2))
+
+    // 2. Verified submission after first answer on two joined wakes [t=0, t=5].
+    let verifiedLife = FakeLife()
+    verifiedLife.asked = { _ in #"{"kind":"reply","entry":44,"text":"Hotel confirmed.","refs":[],"acts":[]}"# }
+    let verifiedThread = LifeThread(api: verifiedLife, cache: nil, now: { t0.addingTimeInterval(7) })
+    verifiedThread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    verifiedThread.noteSpokenWake(start: t0.addingTimeInterval(5), end: t0.addingTimeInterval(6))
+    let vAskId = try #require(verifiedThread.heyLife.shown?.id)
+    verifiedThread.adopt([firstAnswer])
+    verifiedThread.speechEnded(wakeStart: t0.addingTimeInterval(5), at: end2)
+    #expect(
+        verifiedThread.sendHeyLifeWords(
+            "Hey Life, check the hotel", ask: vAskId, speechEnd: end2,
+            audioStart: preGreeting2, audioEnd: end2) != nil)
+    try await until { verifiedLife.askedRequests.withLock { $0.count == 1 } }
+    let vReq = try #require(verifiedLife.askedRequests.withLock { $0.last })
+    #expect(vReq.wakeStart == MainSessionRequest.instant(t0.addingTimeInterval(5)))
+    #expect(vReq.speechStart == MainSessionRequest.instant(preGreeting2))
+    #expect(vReq.wroteAt == MainSessionRequest.instant(end2))
+}
+
+@MainActor @Test func preGreetingCapturedSpeechStartSurvivesOutboxFreshPairedReadAndLocalCache() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("life-thread-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let cache = ReadCache(directory: dir)
+    let life = FakeLife()
+    life.asked = { _ in #"{"kind":"reply","entry":50,"text":"Flight at 9.","refs":[],"acts":[]}"# }
+    let thread = LifeThread(api: life, cache: cache, now: { t0.addingTimeInterval(3) })
+    let preGreeting = t0.addingTimeInterval(-0.5)
+    let audioEnd = t0.addingTimeInterval(2.2)
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(0.8))
+    let askId = try #require(thread.heyLife.shown?.id)
+    thread.speechEnded(wakeStart: t0, at: audioEnd)
+    #expect(
+        thread.sendHeyLifeWords(
+            "Hey Life, check my flight", ask: askId, speechEnd: audioEnd,
+            audioStart: preGreeting, audioEnd: audioEnd) != nil)
+    try await until { life.askedRequests.withLock { $0.count == 1 } }
+    let req = try #require(life.askedRequests.withLock { $0.last })
+    #expect(req.wakeStart == MainSessionRequest.instant(t0))
+    #expect(req.speechStart == MainSessionRequest.instant(preGreeting))
+    #expect(req.wroteAt == MainSessionRequest.instant(audioEnd))
+
+    // Fresh paired host read returns pre-greeting speechStart independently of wakeStart; reload from cache keeps both.
+    let wireJson = """
+        {"askJoinGapMs":15000,"items":[{"kind":"entry","id":50,"at":"\(MainSessionRequest.instant(t0.addingTimeInterval(2.5)))","words":"Hey Life, check my flight","answer":"Flight at 9.","wakeStart":"\(MainSessionRequest.instant(t0))","speechStart":"\(MainSessionRequest.instant(preGreeting))","speechEnd":"\(MainSessionRequest.instant(audioEnd))","handed":[],"reactions":[],"refs":[]}]}
+        """
+    let read = try ThreadRead.parsed(wireJson)
+    let freshEntry = try #require(read.entries.first)
+    #expect(freshEntry.wakeStart == t0)
+    #expect(freshEntry.speechStart == preGreeting)
+    #expect(freshEntry.speechEnd == audioEnd)
+    thread.adopt(read.entries)
+    await thread.savesWritten()
+
+    let reloaded = LifeThread(api: life, cache: cache, now: { t0.addingTimeInterval(4) })
+    reloaded.noteSpokenWake(start: t0, end: t0.addingTimeInterval(0.8))
+    #expect(reloaded.heyLife.shown?.phase == .answered(entry: 50, firstLine: "Flight at 9."))
+    #expect(reloaded.heyLife.shown?.speechCutoff == audioEnd)
 }

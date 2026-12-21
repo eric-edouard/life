@@ -12,6 +12,7 @@
 import type { Pusher, Wake } from "@life/push-relay/apns-request";
 import {
   activityIdOf,
+  activityWordsOf,
   heyLifeActivityPushOf,
   isFinalPhase,
 } from "@life/push-relay/apns-request";
@@ -23,6 +24,7 @@ import {
   askIdOfWake,
   deleteStartToken,
   dropHeyLifeToken,
+  followUpPendingOf,
   heyLifeJoinsUntilOf,
   heyLifeNow,
   keepHeyLifeState,
@@ -31,6 +33,7 @@ import {
   markHeyLifeSent,
   markHeyLifeWake,
   owedTokensOf,
+  pendingHeyLifeAskIds,
   pruneHeyLifeAsks,
   readHeyLifeAsk,
   record,
@@ -56,6 +59,8 @@ const NOTHING_OWED: HeyLifeTold = { held: false, sent: false, taken: true };
 /** When a state owed to a token that just came goes again after Apple couldn't take it: no one else retries it. */
 const TOKEN_RETRY_MS = [2000, 10_000, 60_000, 300_000];
 const PRUNE_EVERY_MS = 5 * 60 * 1000;
+/** Re-check interval while an active transcription job holds an answered Live Activity nonterminal. */
+const PENDING_JOB_CHECK_MS = 5000;
 
 const phaseName = (phase: Phase) => Object.keys(phase)[0] ?? "unknown";
 const entryIdOf = (phase: Phase): number | undefined => {
@@ -79,11 +84,16 @@ export function heyLifeActivities(
     retryMs = TOKEN_RETRY_MS,
   }: { now?: () => number; retryMs?: readonly number[] } = {}
 ) {
-  pruneHeyLifeAsks(db);
-  setInterval(() => pruneHeyLifeAsks(db), PRUNE_EVERY_MS).unref();
-
   // One chain per ask: its pushes reach Apple in the order they were composed.
   const chains = new Map<string, Promise<unknown>>();
+  const finalizeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const cancelFinalize = (askId: string) => {
+    const existing = finalizeTimers.get(askId);
+    if (existing !== undefined) {
+      clearTimeout(existing);
+      finalizeTimers.delete(askId);
+    }
+  };
   const inOrder = <T>(askId: string, work: () => Promise<T>): Promise<T> => {
     const next = (chains.get(askId) ?? Promise.resolve()).then(work, work);
     const cleanup = () => {
@@ -168,7 +178,9 @@ export function heyLifeActivities(
       })
     );
     const taken = !outcomes.includes("failed");
-    if (taken && isFinalPhase(push.state.phase)) {
+    // Only an actually sent terminal `end` closes the activity permanently; nonterminal `answered` updates keep it alive.
+    if (taken && sent.event === "end") {
+      cancelFinalize(askId);
       markHeyLifeOver(db, askId);
     }
     return { held: false, sent: outcomes.includes("sent"), taken };
@@ -185,19 +197,88 @@ export function heyLifeActivities(
   };
 
   /**
-   * Keeps `phase` as the ask's latest state, unless a newer entry already owns the ask, or the same entry is already
-   * over/final and this is not a final update for it. A newer continuation entry (`nextEntry > prevEntry`) reopens
-   * the ask so follow-up speech updates the Live Activity cleanly.
+   * Returns how long (ms) to keep `phase` nonterminal while follow-up speech or an in-flight transcription job can
+   * still extend `askId`, or 0 when a bounded terminal `end` is due now.
+   */
+  const followUpWaitMsOf = (
+    askId: string,
+    phase: Phase,
+    nowMs: number,
+    fallbackWakeEnd: number
+  ): number => {
+    if (!isFinalPhase(phase)) {
+      return 0;
+    }
+    const pending = followUpPendingOf(db, askId);
+    const joinsUntil =
+      pending.joinsUntil > 0
+        ? pending.joinsUntil
+        : heyLifeJoinsUntilOf(fallbackWakeEnd);
+    const hardEndAt =
+      pending.hardEndAt > 0 ? pending.hardEndAt : fallbackWakeEnd + 180 * 1000;
+    if (nowMs >= hardEndAt) {
+      return 0;
+    }
+    if ("answered" in phase) {
+      if (nowMs < joinsUntil) {
+        return Math.min(joinsUntil - nowMs, hardEndAt - nowMs);
+      }
+      if (pending.hasPendingJob) {
+        return Math.min(PENDING_JOB_CHECK_MS, hardEndAt - nowMs);
+      }
+      return 0;
+    }
+    // `entryEnded` stops accepting new un-woken continuations, and only stays nonterminal while a job is already in flight.
+    if (pending.hasPendingJob) {
+      return Math.min(PENDING_JOB_CHECK_MS, hardEndAt - nowMs);
+    }
+    return 0;
+  };
+
+  const scheduleFinalize = (askId: string, delayMs: number) => {
+    cancelFinalize(askId);
+    const timer = setTimeout(
+      () => {
+        finalizeTimers.delete(askId);
+        void finalizeAsk(askId).catch((error: unknown) =>
+          record(db, "apns.failed", { about: "heyLife", error: String(error) })
+        );
+      },
+      Math.max(1, delayMs)
+    );
+    timer.unref();
+    finalizeTimers.set(askId, timer);
+  };
+
+  /**
+   * Keeps `phase` as the ask's latest state. Once a terminal APNs `end` has been delivered (`isOver`) or queued for a
+   * different entry, further updates are refused — ActivityKit permanently ends on `end` and cannot be revived by SQL.
+   * While follow-up speech can still be pending, final phases are sent as nonterminal `update`s with a bounded timer.
    */
   const keep = (
     askId: string,
     phase: Phase,
-    { asked, wake }: { asked?: string | null; wake: Wake }
+    {
+      asked,
+      forceTerminal = false,
+      wake,
+    }: { asked?: string | null; forceTerminal?: boolean; wake: Wake }
   ) => {
     const ask = readHeyLifeAsk(db, askId);
     const latest = latestPushOf(ask?.latest);
+    if (ask?.isOver === true) {
+      return false;
+    }
     const prevEntry = latest ? entryIdOf(latest.state.phase) : undefined;
     const nextEntry = entryIdOf(phase);
+    if (latest?.event === "end") {
+      // Allow retrying an undelivered terminal `end` for the same entry, never a newer or nonterminal update after `end`.
+      return (
+        isFinalPhase(phase) &&
+        prevEntry !== undefined &&
+        nextEntry === prevEntry
+      );
+    }
     if (
       prevEntry !== undefined &&
       nextEntry !== undefined &&
@@ -211,35 +292,124 @@ export function heyLifeActivities(
       nextEntry > prevEntry;
     if (
       !isNewerEntry &&
-      (ask?.isOver === true ||
-        (latest && isFinalPhase(latest.state.phase) && !isFinalPhase(phase)))
+      latest &&
+      isFinalPhase(latest.state.phase) &&
+      !isFinalPhase(phase)
     ) {
       return false;
     }
     const first = ask
       ? { end: ask.wakeEnd.getTime(), start: ask.wakeStart.getTime() }
       : wake;
+    const nowMs = now();
+    const waitMs = forceTerminal
+      ? 0
+      : followUpWaitMsOf(askId, phase, nowMs, first.end);
+    const isTerminal = isFinalPhase(phase) && waitMs === 0;
+    const nextAsked = isNewerEntry ? asked : (asked ?? latest?.state.asked);
+    if (
+      !isNewerEntry &&
+      !isTerminal &&
+      latest &&
+      latest.event === "update" &&
+      JSON.stringify(latest.state.phase) === JSON.stringify(phase) &&
+      latest.state.asked === activityWordsOf(nextAsked)
+    ) {
+      if (waitMs > 0) {
+        scheduleFinalize(askId, waitMs);
+      }
+      return true;
+    }
     keepHeyLifeState(
       db,
       askId,
       heyLifeActivityPushOf({
-        asked: isNewerEntry ? asked : (asked ?? latest?.state.asked),
+        asked: nextAsked,
         id: askId,
+        isTerminal,
         joinsUntil: heyLifeJoinsUntilOf(first.end),
-        now: now(),
+        now: nowMs,
         phase,
         wake: first,
       }),
-      { reopen: isNewerEntry, wake: first }
+      { wake: first }
     );
+    if (waitMs > 0) {
+      scheduleFinalize(askId, waitMs);
+    } else {
+      cancelFinalize(askId);
+    }
     return true;
   };
+
+  /** Promotes a nonterminal final phase to terminal `end` once no follow-up can still be pending (or the hard cap hits). */
+  const finalizeAsk = (askId: string): Promise<HeyLifeTold> =>
+    inOrder(askId, async () => {
+      const ask = readHeyLifeAsk(db, askId);
+      const latest = latestPushOf(ask?.latest);
+      if (
+        !ask ||
+        ask.isOver ||
+        !latest ||
+        latest.event === "end" ||
+        !isFinalPhase(latest.state.phase)
+      ) {
+        cancelFinalize(askId);
+        return NOTHING_OWED;
+      }
+      const wake = {
+        end: ask.wakeEnd.getTime(),
+        start: ask.wakeStart.getTime(),
+      };
+      const waitMs = followUpWaitMsOf(
+        askId,
+        latest.state.phase,
+        now(),
+        wake.end
+      );
+      if (waitMs > 0) {
+        scheduleFinalize(askId, waitMs);
+        return NOTHING_OWED;
+      }
+      keep(askId, latest.state.phase, {
+        asked: latest.state.asked,
+        forceTerminal: true,
+        wake,
+      });
+      const told = await flush(askId);
+      if (!told.taken) {
+        void flushUntilTaken(askId).catch((error: unknown) =>
+          record(db, "apns.failed", { about: "heyLife", error: String(error) })
+        );
+      }
+      return told;
+    });
+
+  /** Checks all non-over asks with a held final phase, sending terminal `end` when due or scheduling their timer. */
+  const finalizeDue = async () => {
+    for (const askId of pendingHeyLifeAskIds(db)) {
+      await finalizeAsk(askId);
+    }
+  };
+
+  pruneHeyLifeAsks(db);
+  void finalizeDue().catch((error: unknown) =>
+    record(db, "apns.failed", { about: "heyLife", error: String(error) })
+  );
+  setInterval(() => {
+    pruneHeyLifeAsks(db);
+    void finalizeDue().catch((error: unknown) =>
+      record(db, "apns.failed", { about: "heyLife", error: String(error) })
+    );
+  }, PRUNE_EVERY_MS).unref();
 
   /** The ask a wake belongs to: the phone's, as its wake post named it, else one of its own. */
   const askOf = (wakeStart: number) =>
     askIdOfWake(db, wakeStart) ?? activityIdOf(wakeStart);
 
   return {
+    /** Bounded terminal finalization sweep for asks whose follow-up window closed without a new entry. */
+    finalizeDue,
     /**
      * The phone marked a wake of `sourceId` for ask `askId` (the phone's; its own when the phone named none). On the
      * wake opening the ask, a push-to-start of "Listening" to every phone, unless the phone shows the activity

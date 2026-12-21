@@ -576,3 +576,66 @@ private func entry(
     let roundTripped = try JSONDecoder().decode(ThreadWireEntry.self, from: JSONEncoder().encode(decoded))
     #expect(roundTripped == decoded)
 }
+
+@Test func trailingSilenceInPreviewDoesNotHideAnswerAndSilentRehearClearsWhileRealSpeechStays() throws {
+    // 1. Speech ended at t=5, preview audioEnd is t=7 (incl. 2 s trailing silence), host covers [0, 5]:
+    // answer shows immediately without triggering a re-hear or hiding the answer for 180 s.
+    var trailing = HeyLifeAsks()
+    trailing.heard(wake(0), joinGap: 15)
+    let ask1 = try #require(trailing.shown?.id)
+    trailing.heard(level: 0.85, at: t0.addingTimeInterval(5), joinGap: 15)
+    trailing.heard(words: "check my flight", start: t0, end: t0.addingTimeInterval(7), ask: ask1)
+    trailing.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(5))
+    trailing.received([try entry(10, at: 6, wakeStart: 0, speechStart: 0, speechEnd: 5, answer: "Flight at 9.")])
+    #expect(trailing.shown?.phase == .answered(entry: 10, firstLine: "Flight at 9."))
+    #expect(trailing.shown?.needsPreviewRehear == nil)
+
+    // 2. Loud noise at t=6.5 triggers needsPreviewRehear after host covers [0, 5], then silent re-hear returns no speech:
+    // rehearFoundNoSpeech clears the pending transcribing tail immediately so the answer is not hidden 180 s.
+    var noisy = HeyLifeAsks()
+    noisy.heard(wake(0), joinGap: 15)
+    let ask2 = try #require(noisy.shown?.id)
+    noisy.heard(level: 0.85, at: t0.addingTimeInterval(6.5), joinGap: 15)
+    noisy.heard(words: "check my flight", start: t0, end: t0.addingTimeInterval(7), ask: ask2)
+    noisy.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(6.5))
+    noisy.received([try entry(11, at: 6, wakeStart: 0, speechStart: 0, speechEnd: 5, answer: "Flight at 9.")])
+    #expect(noisy.shown?.phase == .transcribing)
+    #expect(noisy.shown?.needsPreviewRehear == true)
+    noisy.rehearFoundNoSpeech(ask: ask2, since: t0.addingTimeInterval(5))
+    #expect(noisy.shown?.phase == .answered(entry: 11, firstLine: "Flight at 9."))
+
+    // 3. Real speech after t=5: re-hear returns real words and retains the continuation (answer does not clobber it).
+    var real = HeyLifeAsks()
+    real.heard(wake(0), joinGap: 15)
+    let ask3 = try #require(real.shown?.id)
+    real.heard(level: 0.85, at: t0.addingTimeInterval(6.5), joinGap: 15)
+    real.heard(words: "check my flight and hotel", start: t0, end: t0.addingTimeInterval(7), ask: ask3)
+    real.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(6.5))
+    real.received([try entry(12, at: 6, wakeStart: 0, speechStart: 0, speechEnd: 5, answer: "Flight at 9.")])
+    #expect(real.shown?.needsPreviewRehear == true)
+    real.heard(words: "and hotel", start: t0.addingTimeInterval(5), end: t0.addingTimeInterval(7), ask: ask3)
+    #expect(real.shown?.phase == .transcribing)
+    #expect(real.shown?.words == "and hotel")
+    #expect(real.shown?.needsPreviewRehear == nil)
+}
+
+@Test func joinedWakeAdvancesActiveWakeKeyAndPreviewSeedAfterFirstAnswer() throws {
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    asks.heard(wake(5), joinGap: 15)
+    let ask = try #require(asks.shown?.id)
+    asks.received([try entry(1, at: 3, wakeStart: 0, speechStart: 0, speechEnd: 2, answer: "Done 1.")])
+    // Active wake key and preview seed advance to wake 5, never staying on wakes.first (t=0) or coverage end (t=2).
+    #expect(asks.shown?.activeWakeStart == t0.addingTimeInterval(5))
+    #expect(asks.shown?.previewSince == t0.addingTimeInterval(5))
+    #expect(asks.shown?.isContinuation == nil)
+    // Stale speechEnded for covered wake 0 is ignored; speechEnded for wake 5 works.
+    asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(2))
+    #expect(asks.shown?.phase == .listening)
+    asks.heard(
+        words: "check hotel", start: t0.addingTimeInterval(4.5), end: t0.addingTimeInterval(7), ask: ask)
+    let bounds = try #require(asks.sendablePreviewBounds(for: ask))
+    #expect(bounds.wakeStart == t0.addingTimeInterval(5))
+    #expect(bounds.start == t0.addingTimeInterval(4.5))
+    #expect(bounds.end == t0.addingTimeInterval(7))
+}

@@ -9,6 +9,9 @@ import {
   heyLifeAsk,
   heyLifeWake,
   liveActivityStartToken,
+  timelineSpans,
+  transcriptionJobs,
+  unfinishedJobStates,
 } from "@voice/db/schema";
 import {
   and,
@@ -16,14 +19,24 @@ import {
   between,
   desc,
   eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
   lt,
   ne,
   notInArray,
+  or,
   sql,
 } from "drizzle-orm";
 
 /** An ask's rows are kept this long after its first wake: past it, nothing of it is pushed any more. */
 export const ASK_KEPT_MS = 24 * 60 * 60 * 1000;
+/** Longest an ask listens past its latest wake end (matches iOS `HeyLifeState.longestListening`). */
+export const HEY_LIFE_LONGEST_LISTENING_MS = 120 * 1000;
+/** Bounded upper limit for holding an answered Live Activity nonterminal while follow-up speech may arrive. */
+export const HEY_LIFE_MAX_FOLLOW_UP_HOLD_MS =
+  HEY_LIFE_LONGEST_LISTENING_MS + 60 * 1000;
 /** End of the window during which speech after `wakeEndMs` still joins the ask (`core/quiet.ts`). */
 export const heyLifeJoinsUntilOf = (wakeEndMs: number) =>
   wakeEndMs + ASK_JOIN_GAP_MS;
@@ -87,7 +100,7 @@ export function markHeyLifeWake(
   const now = clock();
   return db.transaction((tx) => {
     const existing = tx
-      .select({ wakeEnd: heyLifeAsk.wakeEnd })
+      .select({ isOver: heyLifeAsk.isOver, wakeEnd: heyLifeAsk.wakeEnd })
       .from(heyLifeAsk)
       .where(eq(heyLifeAsk.askId, askId))
       .get();
@@ -102,12 +115,12 @@ export function markHeyLifeWake(
       .onConflictDoNothing()
       .run();
     if (isOpen) {
-      if (existing) {
+      if (existing && !existing.isOver) {
         const nextEnd = new Date(
           Math.max(existing.wakeEnd.getTime(), wake.end)
         );
         tx.update(heyLifeAsk)
-          .set({ isOver: false, updatedAt: now, wakeEnd: nextEnd })
+          .set({ updatedAt: now, wakeEnd: nextEnd })
           .where(eq(heyLifeAsk.askId, askId))
           .run();
       }
@@ -152,11 +165,7 @@ export function keepHeyLifeState(
   db: Db,
   askId: string,
   push: unknown,
-  {
-    isShown = false,
-    reopen = false,
-    wake,
-  }: { isShown?: boolean; reopen?: boolean; wake: Wake }
+  { isShown = false, wake }: { isShown?: boolean; wake: Wake }
 ): number {
   const now = clock();
   return db.transaction((tx) => {
@@ -177,7 +186,6 @@ export function keepHeyLifeState(
         .get()?.latestSeq ?? 0) + 1;
     tx.update(heyLifeAsk)
       .set({
-        ...(reopen ? { isOver: false } : {}),
         latest: push,
         latestSeq: seq,
         updatedAt: now,
@@ -188,6 +196,88 @@ export function keepHeyLifeState(
     return seq;
   });
 }
+
+/**
+ * Whether follow-up speech or an in-flight transcription job can still extend ask `askId`: checks the ask's join window
+ * (extended by any recorded speech spans since `wakeStart`, capped at `HEY_LIFE_LONGEST_LISTENING_MS`), any non-terminal
+ * transcription job for its source(s) covering `wakeStart` onward, and the bounded `hardEndAt` upper limit.
+ */
+export function followUpPendingOf(
+  db: Db,
+  askId: string
+): { hardEndAt: number; hasPendingJob: boolean; joinsUntil: number } {
+  const ask = readHeyLifeAsk(db, askId);
+  if (!ask) {
+    return { hardEndAt: 0, hasPendingJob: false, joinsUntil: 0 };
+  }
+  const wakeStartMs = ask.wakeStart.getTime();
+  const wakeEndMs = ask.wakeEnd.getTime();
+  const maxListenAt = wakeEndMs + HEY_LIFE_LONGEST_LISTENING_MS;
+  const hardEndAt = wakeEndMs + HEY_LIFE_MAX_FOLLOW_UP_HOLD_MS;
+  let joinsUntil = Math.min(heyLifeJoinsUntilOf(wakeEndMs), maxListenAt);
+  const sources = [
+    ...new Set(
+      db
+        .select({ sourceId: heyLifeWake.sourceId })
+        .from(heyLifeWake)
+        .where(eq(heyLifeWake.askId, askId))
+        .all()
+        .map((r) => r.sourceId)
+    ),
+  ];
+  if (sources.length === 0) {
+    return { hardEndAt, hasPendingJob: false, joinsUntil };
+  }
+  const hasPendingJob =
+    db
+      .select({ id: transcriptionJobs.id })
+      .from(transcriptionJobs)
+      .where(
+        and(
+          inArray(transcriptionJobs.sourceId, sources),
+          inArray(transcriptionJobs.state, [...unfinishedJobStates]),
+          or(
+            gte(transcriptionJobs.captureEnd, ask.wakeStart),
+            and(
+              isNull(transcriptionJobs.captureEnd),
+              gte(transcriptionJobs.createdAt, ask.wakeStart)
+            )
+          )
+        )
+      )
+      .get() !== undefined;
+  const spans = db
+    .select({ facts: timelineSpans.facts })
+    .from(timelineSpans)
+    .where(
+      and(
+        inArray(timelineSpans.sourceId, sources),
+        gte(timelineSpans.endAt, ask.wakeStart)
+      )
+    )
+    .all();
+  for (const span of spans) {
+    for (const [, endIso] of span.facts.speech) {
+      const endMs = Date.parse(endIso);
+      if (Number.isFinite(endMs) && endMs >= wakeStartMs) {
+        joinsUntil = Math.min(
+          Math.max(joinsUntil, endMs + ASK_JOIN_GAP_MS),
+          maxListenAt
+        );
+      }
+    }
+  }
+  return { hardEndAt, hasPendingJob, joinsUntil };
+}
+
+/** Non-over asks that still hold a latest state, for bounded terminal finalization across ticks and restarts. */
+export const pendingHeyLifeAskIds = (db: Db): string[] =>
+  db
+    .select({ askId: heyLifeAsk.askId })
+    .from(heyLifeAsk)
+    .where(and(eq(heyLifeAsk.isOver, false), isNotNull(heyLifeAsk.latest)))
+    .all()
+    .map((r) => r.askId);
 
 /** Ask `askId`'s activities still owed state `seq`: their tokens. */
 export const owedTokensOf = (db: Db, askId: string, seq: number): string[] =>

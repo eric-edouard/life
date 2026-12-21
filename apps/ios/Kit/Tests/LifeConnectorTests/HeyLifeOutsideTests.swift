@@ -51,7 +51,7 @@ private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? 
     #expect(outside.follow(answering, now: endsAt) == [])
 }
 
-@Test func aDelayKeepsTheActivityAndAnAnswerEndsIt() {
+@Test func aDelayKeepsTheActivityAndAnAnswerEndsOnceJoinWindowCloses() {
     var outside = HeyLifeOutside()
     let id = UUID()
     _ = outside.follow(ask(id: id, .listening), now: t0)
@@ -61,8 +61,13 @@ private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? 
     #expect(
         outside.follow(dropped, now: now)
             == [.update(dropped), .expireAt(now.addingTimeInterval(HeyLifeActivityStep.endStays))])
+    // Answering while joinsUntil (t0 + 16) is still open keeps the local activity alive as a nonterminal update.
     let answered = ask(id: id, .answered(entry: 4, firstLine: "Done."))
-    #expect(outside.follow(answered, now: now) == [.end(answered, stays: HeyLifeActivityStep.answerStays)])
+    #expect(outside.follow(answered, now: now) == [.update(answered), .expireAt(answered.joinsUntil)])
+    #expect(outside.mode == .activity)
+    // Once joinsUntil passes, expiring ends the activity cleanly with answerStays.
+    #expect(outside.expire(now: answered.joinsUntil) == [.end(answered, stays: HeyLifeActivityStep.answerStays)])
+    #expect(outside.mode == .idle)
     #expect(outside.expire(now: now.addingTimeInterval(3600)) == [])
 }
 
@@ -123,20 +128,48 @@ private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? 
     // If the app is in background and Activity.request is refused, local notification carries the active speech.
     #expect(outside.refused() == [.notify(listening, isFirst: true)])
     #expect(outside.mode == .notification)
-    // Once a newer continuation entry answers and ends, resuming speech again restarts cleanly from idle.
+    // Once a newer continuation entry answers and its join window closes, it ends cleanly.
     _ = outside.adopted(now: t0.addingTimeInterval(3))
     let answered2 = ask(id: id, .answered(entry: 2, firstLine: "Hotel booked."))
     #expect(
-        outside.follow(answered2, now: t0.addingTimeInterval(4)) == [
+        outside.follow(answered2, now: t0.addingTimeInterval(4))
+            == [.update(answered2), .expireAt(answered2.joinsUntil)])
+    #expect(
+        outside.follow(answered2, now: answered2.joinsUntil) == [
             .end(answered2, stays: HeyLifeActivityStep.answerStays)
         ])
     #expect(outside.mode == .idle)
     // Remote end for an already-final ask stays idle and starts nothing.
-    #expect(outside.activityEnded(id: id, now: t0.addingTimeInterval(5)) == [])
-    // Speaking again within joinsUntil re-opens an activity under the same wake identity.
+    #expect(outside.activityEnded(id: id, now: answered2.joinsUntil.addingTimeInterval(1)) == [])
+    // Speaking again within a reopened window restarts cleanly from idle.
     var listening3 = ask(id: id, .listening)
     listening3.isContinuation = true
     #expect(outside.follow(listening3, now: t0.addingTimeInterval(6)) == [.endAll(except: nil), .start(listening3)])
+    #expect(outside.mode == .starting)
+}
+
+@Test func deliberateUserDismissalIsNeverRevivedForThatAsk() {
+    var outside = HeyLifeOutside()
+    let id = UUID()
+    let listening = ask(id: id, .listening)
+    _ = outside.follow(listening, now: t0)
+    _ = outside.started(now: t0)
+    // User deliberately swipes away the Live Activity.
+    #expect(outside.activityDismissed(id: id) == [])
+    #expect(outside.mode == .idle)
+    // Later level updates, transcribing, or continuation speech for the same ask MUST NOT revive it!
+    var louder = listening
+    louder.level = 0.9
+    #expect(outside.follow(louder, now: t0.addingTimeInterval(2)) == [])
+    var continuation = ask(id: id, .listening)
+    continuation.isContinuation = true
+    continuation.words = "and check the hotel"
+    #expect(outside.follow(continuation, now: t0.addingTimeInterval(4)) == [])
+    #expect(outside.activityEnded(id: id, now: t0.addingTimeInterval(5)) == [])
+    #expect(outside.mode == .idle)
+    // A genuinely new ask starts fresh.
+    let nextAsk = ask(.listening)
+    #expect(outside.follow(nextAsk, now: t0.addingTimeInterval(20)) == [.endAll(except: nextAsk.id), .start(nextAsk)])
     #expect(outside.mode == .starting)
 }
 

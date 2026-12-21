@@ -5,6 +5,8 @@ import { activityIdOf } from "@life/push-relay/apns-request";
 import type { RelayPush } from "@life/push-relay/push";
 import { HeyLifeActivityPush } from "@life/push-relay/push";
 import { sha256Hex } from "@life/server/src/core/hash";
+import { ASK_JOIN_GAP_MS } from "@life/server/src/core/quiet";
+import { timelineSpans, transcriptionJobs } from "@voice/db/schema";
 
 import { createApp } from "../app";
 import { services } from "../services";
@@ -24,6 +26,7 @@ const OTHER_PHONE = "cc".repeat(32);
 const ACTIVITY = "bb".repeat(32);
 const OTHER_ACTIVITY = "dd".repeat(32);
 const WAKE = { end: 1_798_000_002_000, start: 1_798_000_000_000 };
+const AFTER_WINDOW = WAKE.end + ASK_JOIN_GAP_MS + 1000;
 const ASK = activityIdOf(WAKE.start);
 
 const env = testDb();
@@ -31,13 +34,16 @@ afterAll(env.drop);
 
 let sent: { push: RelayPush; token: string }[] = [];
 let answer = { body: "", status: 200 };
+let clockMs = AFTER_WINDOW;
 const pusher: Pusher = (token, push) => {
   sent.push({ push, token });
   return Promise.resolve(answer);
 };
 const SOURCE = "pendant-test";
-const activities = (retryMs: number[] = []) =>
-  heyLifeActivities(env.db, pusher, { now: () => WAKE.start + 1500, retryMs });
+const activities = (
+  retryMs: number[] = [],
+  nowFn: () => number = () => clockMs
+) => heyLifeActivities(env.db, pusher, { now: nowFn, retryMs });
 const mark = (
   a: ReturnType<typeof activities>,
   wake: { end: number; start: number },
@@ -55,9 +61,11 @@ beforeEach(() => {
   env.reset();
   sent = [];
   answer = { body: "", status: 200 };
+  clockMs = AFTER_WINDOW;
 });
 
 test("a marked wake starts the activity on every phone, and each later state goes to its own token once the phone hands it over", async () => {
+  clockMs = WAKE.start + 1500;
   const a = activities();
   await a.tokenStored(PHONE);
   await a.tokenStored(OTHER_PHONE);
@@ -77,6 +85,7 @@ test("a marked wake starts the activity on every phone, and each later state goe
     { answering: { entry: 12, step: "Reading the calendar" } },
     "What is on tomorrow"
   );
+  clockMs = AFTER_WINDOW;
   await a.told(WAKE.start, {
     answered: { entry: 12, firstLine: "Lunch with Sam at noon." },
   });
@@ -103,11 +112,14 @@ test("a marked wake starts the activity on every phone, and each later state goe
     .map((e) => e.fields);
   expect(timings).toHaveLength(5);
   expect(
-    timings.every((f) => f.about === "heyLife" && f.msSinceWake === 1500)
+    timings
+      .slice(0, 4)
+      .every((f) => f.about === "heyLife" && f.msSinceWake === 1500)
   ).toBe(true);
 });
 
 test("a wake that joined the phone's ask starts nothing, and Life's state for it reaches that ask's activity, a millisecond off or not", async () => {
+  clockMs = WAKE.start + 1500;
   const a = activities();
   await a.tokenStored(PHONE);
   await mark(a, WAKE, true, ASK);
@@ -115,7 +127,8 @@ test("a wake that joined the phone's ask starts nothing, and Life's state for it
   const joined = { end: WAKE.start + 9000, start: WAKE.start + 7000 };
   await mark(a, joined, false, ASK);
   expect(sent).toEqual([]);
-  // Life names the joined wake's start, its ISO coding a millisecond short.
+  // Life names the joined wake's start after the joined window closed, its ISO coding a millisecond short.
+  clockMs = joined.end + ASK_JOIN_GAP_MS + 1000;
   expect(
     await a.told(joined.start - 1, {
       answered: { entry: 3, firstLine: "Done." },
@@ -219,7 +232,7 @@ test("two phones: each activity gets every state and the end; one Apple calls go
         : { body: "", status: 200 }
     );
   };
-  const b = heyLifeActivities(env.db, twoPhones, { now: () => WAKE.start });
+  const b = heyLifeActivities(env.db, twoPhones, { now: () => AFTER_WINDOW });
   expect(
     await b.told(WAKE.start, { answered: { entry: 2, firstLine: "Booked." } })
   ).toEqual({ held: false, sent: true, taken: true });
@@ -286,10 +299,19 @@ test("hey-life-final-pushed (route): Life is told `stored: false` while Apple re
     env.db,
     { apns: pusher, intelligence: null, search: null }
   );
-  await s.heyLife.marked(WAKE, true, { askId: ASK, sourceId: SOURCE });
+  // Wake whose join window already closed so `answered` sends terminal `end`.
+  const settledWake = {
+    end: Date.now() - ASK_JOIN_GAP_MS - 5000,
+    start: Date.now() - ASK_JOIN_GAP_MS - 7000,
+  };
+  const settledAsk = activityIdOf(settledWake.start);
+  await s.heyLife.marked(settledWake, true, {
+    askId: settledAsk,
+    sourceId: SOURCE,
+  });
   const app = createApp(s);
   const put = await app.request("/notifications/live-activity-token", {
-    body: JSON.stringify({ askId: ASK, token: ACTIVITY }),
+    body: JSON.stringify({ askId: settledAsk, token: ACTIVITY }),
     headers: {
       Authorization: `Bearer ${OWNER_TOKEN}`,
       "Content-Type": "application/json",
@@ -301,7 +323,7 @@ test("hey-life-final-pushed (route): Life is told `stored: false` while Apple re
     const res = await app.request("/notifications/hey-life", {
       body: JSON.stringify({
         phase: { answered: { entry: 9, firstLine: "Yes." } },
-        wakeStart: new Date(WAKE.start).toISOString(),
+        wakeStart: new Date(settledWake.start).toISOString(),
       }),
       headers: {
         Authorization: "Bearer test-life-token",
@@ -320,43 +342,141 @@ test("hey-life-final-pushed (route): Life is told `stored: false` while Apple re
   expect(pushed()).toEqual(["end:answered@bb", "end:answered@bb"]);
 });
 
-test("newer continuation entry reopens the ask and an older entry can never overwrite or remotely end a newer entry", async () => {
+test("entry 10 answering during follow-up window stays nonterminal (no early end to new tokens), accepts entry 11, then ends once bounded window closes and refuses later updates", async () => {
+  clockMs = WAKE.start + 4000;
   const a = activities();
   await mark(a, WAKE, true, ASK);
   await a.tokenStored(ACTIVITY, ASK);
-  // Entry 1 finishes and ends.
+  // Entry 10 finishes while user can still be speaking (before Entry 11 exists): MUST send nonterminal `update`!
   await a.told(
     WAKE.start,
     { answered: { entry: 10, firstLine: "Flight at 9." } },
     "check my flight"
   );
-  expect(readHeyLifeAsk(env.db, ASK)?.isOver).toBe(true);
-  // Continuation Entry 11 arrives for the same root wake: reopens ask and pushes Entry 11!
+  expect(readHeyLifeAsk(env.db, ASK)?.isOver).toBe(false);
+  expect(pushed()).toEqual(["update:answered@bb"]);
+
+  // A second phone's token arrives while follow-up is still possible: receives nonterminal `update`, NEVER early `end`!
+  await a.tokenStored(OTHER_ACTIVITY, ASK);
+  expect(readHeyLifeAsk(env.db, ASK)?.isOver).toBe(false);
+  expect(pushed()).toEqual(["update:answered@bb", "update:answered@dd"]);
+
+  // Continuation Entry 11 arrives: updates BOTH live activities cleanly without reopening SQL.
+  clockMs = WAKE.start + 8000;
   await a.told(
     WAKE.start,
     { answering: { entry: 11, step: "Checking hotels" } },
     "also check the hotel"
   );
-  expect(readHeyLifeAsk(env.db, ASK)?.isOver).toBe(false);
-  // Stale retry/end for older Entry 10 is ignored and never kills Entry 11!
+  // Stale retry/end for older Entry 10 is ignored and never overwrites Entry 11.
   expect(
     await a.told(WAKE.start, {
       answered: { entry: 10, firstLine: "Flight at 9." },
     })
   ).toEqual({ held: false, sent: false, taken: true });
-  // Entry 11 finishes cleanly.
+
+  // Entry 11 answers inside the window: nonterminal update first.
+  clockMs = WAKE.start + 10_000;
   await a.told(
     WAKE.start,
     { answered: { entry: 11, firstLine: "Hotel confirmed." } },
     "also check the hotel"
   );
+  expect(readHeyLifeAsk(env.db, ASK)?.isOver).toBe(false);
+
+  // Bounded terminal finalization: once past joinsUntil with no pending speech, finalizeDue sends terminal `end` once.
+  clockMs = AFTER_WINDOW;
+  await a.finalizeDue();
+  expect(readHeyLifeAsk(env.db, ASK)?.isOver).toBe(true);
   expect(pushed()).toEqual([
-    "end:answered@bb",
+    "update:answered@bb",
+    "update:answered@dd",
     "update:answering@bb",
+    "update:answering@dd",
+    "update:answered@bb",
+    "update:answered@dd",
     "end:answered@bb",
+    "end:answered@dd",
   ]);
   const last = sent.at(-1)?.push;
   expect(last?.kind === "heyLife.activity" && last.state.asked).toBe(
     "also check the hotel"
   );
+
+  // Once terminal `end` was sent (`isOver === true`), sender REFUSES all subsequent updates (even a newer entry 12!).
+  sent = [];
+  expect(
+    await a.told(
+      WAKE.start,
+      { answering: { entry: 12, step: "Too late" } },
+      "late continuation"
+    )
+  ).toEqual({ held: false, sent: false, taken: true });
+  expect(sent).toEqual([]);
+  expect(readHeyLifeAsk(env.db, ASK)?.isOver).toBe(true);
+});
+
+test("pending speech span or in-flight transcription job holds answered activity nonterminal past initial joinsUntil until settled", async () => {
+  clockMs = AFTER_WINDOW;
+  const a = activities();
+  await mark(a, WAKE, true, ASK);
+  await a.tokenStored(ACTIVITY, ASK);
+  // Speech span extended up to +25 s -> extends effective joinsUntil to +40 s.
+  env.db
+    .insert(timelineSpans)
+    .values({
+      endAt: new Date(WAKE.start + 25_000),
+      facts: {
+        audible: [],
+        breaks: [],
+        pauses: [],
+        speech: [
+          [
+            new Date(WAKE.start + 20_000).toISOString(),
+            new Date(WAKE.start + 25_000).toISOString(),
+          ],
+        ],
+        unanalyzed: [],
+      },
+      firstPage: 1,
+      sourceId: SOURCE,
+      startAt: new Date(WAKE.start),
+    })
+    .run();
+  // Plus an in-flight transcription job covering speech after wakeStart.
+  env.db
+    .insert(transcriptionJobs)
+    .values({
+      audioSha256: "deadbeef",
+      billableSeconds: 5,
+      captureEnd: new Date(WAKE.start + 25_000),
+      captureStart: new Date(WAKE.start + 20_000),
+      preparedDurationSeconds: 5,
+      settings: { keyterms: [], languageCode: "en", numSpeakers: null },
+      settingsHash: "h1",
+      sourceId: SOURCE,
+      state: "queued",
+    })
+    .run();
+
+  // Entry 10 answers at +18 s (past initial joinsUntil of +17 s): held nonterminal because speech & job are pending!
+  await a.told(
+    WAKE.start,
+    { answered: { entry: 10, firstLine: "Flight at 9." } },
+    "check my flight"
+  );
+  expect(pushed()).toEqual(["update:answered@bb"]);
+  expect(readHeyLifeAsk(env.db, ASK)?.isOver).toBe(false);
+
+  // Even past the extended speech span (+41 s), the still-queued job keeps it nonterminal.
+  clockMs = WAKE.start + 45_000;
+  await a.finalizeDue();
+  expect(pushed()).toEqual(["update:answered@bb"]);
+  expect(readHeyLifeAsk(env.db, ASK)?.isOver).toBe(false);
+
+  // Once the job finishes (or hard cap hits), finalizeDue sends terminal `end` cleanly.
+  env.db.update(transcriptionJobs).set({ state: "completed" }).run();
+  await a.finalizeDue();
+  expect(pushed()).toEqual(["update:answered@bb", "end:answered@bb"]);
+  expect(readHeyLifeAsk(env.db, ASK)?.isOver).toBe(true);
 });

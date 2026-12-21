@@ -588,6 +588,60 @@ private func page(
     #expect(verdicts.asked.withLock { $0.isEmpty })
 }
 
+@Test func silentRehearNotifiesEmptyWhileRealWordsDoNotAndSecondWakeReseedsFromPreRoll() async throws {
+    // 1. Silent re-hear (empty words returned) calls onEmptyRehear once; real words do not.
+    let live = HeyLifeLiveWords(every: .milliseconds(10))
+    let hearings = Hearings()
+    let emptyRehears = Mutex<[(UUID, Date)]>([])
+    let ask = UUID()
+    live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    page(live, at: 1, pageIndex: 210)
+    page(live, at: 3, pageIndex: 211)
+    await hearings.reach(1)
+    hearings.answer.withLock { $0 = .words("   ") }
+    let cutoff = wakeAt.addingTimeInterval(2)
+    live.follow(
+        listening: ask, since: cutoff, isContinuation: true, rehearOnce: true,
+        hear: hearings.hear, words: hearings.said,
+        onEmptyRehear: { id, since in emptyRehears.withLock { $0.append((id, since)) } })
+    await live.settled()
+    #expect(emptyRehears.withLock { $0.count } == 1)
+    #expect(emptyRehears.withLock { $0.first?.0 } == ask)
+    #expect(emptyRehears.withLock { $0.first?.1 } == cutoff)
+
+    // 2. Re-hear with no retained packets past cutoff also reports empty immediately.
+    let cutoffPastAll = wakeAt.addingTimeInterval(10)
+    live.follow(
+        listening: ask, since: cutoffPastAll, isContinuation: true, rehearOnce: true,
+        hear: hearings.hear, words: hearings.said,
+        onEmptyRehear: { id, since in emptyRehears.withLock { $0.append((id, since)) } })
+    await live.settled()
+    #expect(emptyRehears.withLock { $0.count } == 2)
+    #expect(emptyRehears.withLock { $0.last?.1 } == cutoffPastAll)
+
+    // 3. Advancing to a second joined wake at t=5 (isContinuation: false) re-seeds from t=4.5 (0.5 s pre-roll),
+    // dropping earlier wake audio while allowing verified submission for the second wake.
+    let joinedLive = HeyLifeLiveWords(every: .seconds(60))
+    let joinedHearings = Hearings()
+    let joinedAsk = UUID()
+    joinedLive.follow(listening: joinedAsk, since: wakeAt, hear: joinedHearings.hear, words: joinedHearings.said)
+    for sec in 1...7 {
+        page(joinedLive, at: Double(sec), pageIndex: UInt64(300 + sec))
+    }
+    let wake2Start = wakeAt.addingTimeInterval(5)
+    joinedLive.follow(
+        listening: joinedAsk, since: wake2Start, isContinuation: false,
+        hear: joinedHearings.hear, words: joinedHearings.said)
+    let retained = try #require(joinedLive.retainedAudio(for: joinedAsk))
+    #expect(retained.audioStart == wakeAt.addingTimeInterval(4.5))
+    #expect(retained.audioEnd == wakeAt.addingTimeInterval(7))
+    let verdicts = Verdicts("Hey Life, check the hotel")
+    let verified = await joinedLive.verifiedWords(ask: joinedAsk, within: .seconds(5), verify: verdicts.verify)
+    #expect(verified?.text == "Hey Life, check the hotel")
+    #expect(verified?.audioStart == wakeAt.addingTimeInterval(4.5))
+    #expect(verified?.audioEnd == wakeAt.addingTimeInterval(7))
+}
+
 @Test func withNothingKeptNothingIsVerified() async throws {
     let live = HeyLifeLiveWords(every: .milliseconds(10))
     let hearings = Hearings()

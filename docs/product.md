@@ -128,8 +128,10 @@ full. One mark
 carries it, changing form: level bars, one writing line, Life's L breathing, a calm tick, or the flag. The whole
 activity is one tap: the answer's entry, the reason's screen (the pendant, transcription), or the thread. A reason
 that only delays the ask (the pendant dropped, offline, the computer not answering or behind, an upload failing)
-keeps it, and Life's entry moves it on once his words get through; an answer stays 5 minutes, a final reason 15, or
-until he swipes it away. With no news it says so (before an entry after 3 minutes, while answering after 10).
+keeps it, and Life's entry moves it on once his words get through; an answer stays nonterminal while follow-up speech
+can still join (bounded by the join window and any in-flight transcription), then ends and stays 5 minutes, a final
+reason 15, or until he swipes it away (a deliberate dismissal is never revived for that ask). With no news it says so
+(before an entry after 3 minutes, while answering after 10).
 In the background (iOS refuses the phone a start there) one notification says the same at once, replaced in place,
 gone by itself 15 minutes after its last change, or as soon as the Mac's activity shows and the app is awake to see
 it; asleep, both stay until the app next runs. Offline, the Mac hears nothing: the notification stays and says why. In

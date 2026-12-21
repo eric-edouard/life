@@ -3,7 +3,12 @@ import { generateKeyPairSync } from "node:crypto";
 
 import { z } from "zod";
 
-import { activityIdOf, activityWordsOf, apnsPusher } from "./apns-request";
+import {
+  activityIdOf,
+  activityWordsOf,
+  apnsPusher,
+  heyLifeActivityPushOf,
+} from "./apns-request";
 
 const APP_TOPIC = "com.example.app";
 
@@ -200,6 +205,53 @@ test("a Hey Life activity push goes as a Live Activity: its own push type and to
       ? undefined
       : end.aps["dismissal-date"] - end.aps.timestamp
   ).toBe(300);
+});
+
+test("nonterminal answered push stays an APNs update with no dismissal-date and no new outbound fields", async () => {
+  const sent: {
+    body: string;
+    headers: Record<string, string>;
+    path: string;
+  }[] = [];
+  const pusher = pusherOn("production", (_origin, request) => {
+    sent.push(request);
+    return Promise.resolve({ body: "", status: 200 });
+  });
+  const wake = { end: 1_798_000_002_000, start: 1_798_000_000_000 };
+  const push = heyLifeActivityPushOf({
+    asked: "Check my flight",
+    isTerminal: false,
+    joinsUntil: wake.end + 15_000,
+    now: wake.start + 4000,
+    phase: { answered: { entry: 10, firstLine: "Flight at 9." } },
+    wake,
+  });
+  expect(push.event).toBe("update");
+  expect(Object.keys(push).toSorted()).toStrictEqual([
+    "event",
+    "kind",
+    "state",
+  ]);
+  expect(Object.keys(push.state).toSorted()).toStrictEqual([
+    "asked",
+    "id",
+    "joinsUntil",
+    "phase",
+    "wakes",
+  ]);
+  await pusher(TOKEN, push);
+  const parsed = z
+    .object({
+      aps: z
+        .object({
+          "dismissal-date": z.number().optional(),
+          event: z.string(),
+        })
+        .loose(),
+    })
+    .parse(JSON.parse(sent[0]?.body ?? "{}"));
+  expect(parsed.aps.event).toBe("update");
+  expect(parsed.aps["dismissal-date"]).toBeUndefined();
 });
 
 test("words are cut on a grapheme, never inside an emoji, within the schema's 300 units", () => {
