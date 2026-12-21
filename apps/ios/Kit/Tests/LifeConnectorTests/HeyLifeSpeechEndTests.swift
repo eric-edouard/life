@@ -121,3 +121,57 @@ private let allQuiet = page { _ in false }
     #expect(levels[1] == 0)
     #expect(levels[2] == levels[0])
 }
+
+// Smart Turn's quick end: his ask from 1.5 s to 4.3 s, then quiet; the asks start at 1 s of quiet (5.3 s).
+
+private func hisAskThenQuiet() -> HeyLifeSpeechEnd {
+    var end = HeyLifeSpeechEnd(after: t0.addingTimeInterval(1.5))
+    _ = hear(&end, [allLoud, allLoud, page { $0 < 13 }])
+    #expect(end.heard(start: t0.addingTimeInterval(4.5), levels: allQuiet) == nil)
+    return end
+}
+
+@Test func eachQuietFrameFromOneSecondAsksSmartTurnWhetherHisTurnIsComplete() {
+    let end = hisAskThenQuiet()
+    // Quiet from 0.3 s to 1.7 s on this page: only 1 s to 1.7 s ask.
+    #expect(end.asks.count == 8)
+    #expect(end.asks.first.map { isNear($0.at, 5.3) && isNear($0.speechEnd, 4.3) } == true)
+    #expect(end.asks.allSatisfy { $0.quiet >= HeyLifeSpeechEnd.quickQuiet - 0.001 && $0.quiet < 2 })
+}
+
+@Test func smartTurnSayingCompleteEndsHisSpeechAfterOneSecondNotTwo() throws {
+    var end = hisAskThenQuiet()
+    let ask = try #require(end.asks.first)
+    #expect(isNear(end.decided(ask, probability: 0.8), 4.3))
+    #expect(end.endedBySmartTurn)
+    // Said once: neither the model nor the quiet says it again; his next words re-arm after it.
+    #expect(end.decided(ask, probability: 0.9) == nil)
+    #expect(end.heard(start: t0.addingTimeInterval(6), levels: allQuiet) == nil)
+    #expect(end.next.map { isNear($0.after, 4.3) } == true)
+}
+
+@Test func smartTurnUnsureLeavesHisSpeechToTheTwoSecondQuiet() throws {
+    var end = hisAskThenQuiet()
+    for ask in end.asks { #expect(end.decided(ask, probability: HeyLifeSpeechEnd.complete - 0.01) == nil) }
+    #expect(isNear(end.heard(start: t0.addingTimeInterval(6), levels: allQuiet), 4.3))
+    #expect(!end.endedBySmartTurn)
+}
+
+@Test func anAnswerAfterHeSpokeAgainEndsNothing() throws {
+    var end = hisAskThenQuiet()
+    let ask = try #require(end.asks.first)
+    // He spoke on at 6.5 s before the model's answer came back.
+    _ = end.heard(start: t0.addingTimeInterval(6), levels: page { $0 >= 5 })
+    #expect(end.decided(ask, probability: 0.99) == nil)
+    #expect(end.ended == nil)
+}
+
+@Test func aPauseUnderOneSecondOrABareGreetingAsksNothing() {
+    var end = HeyLifeSpeechEnd(after: t0.addingTimeInterval(1.5))
+    // "remind me to…" to 3.5 s, then 0.9 s of quiet, then more words.
+    _ = hear(&end, [allLoud, allLoud, page { $0 < 5 || $0 >= 14 }])
+    #expect(end.asks.isEmpty)
+    var greeting = HeyLifeSpeechEnd(after: t0.addingTimeInterval(1.5))
+    _ = hear(&greeting, [allLoud, page { $0 < 3 }, allQuiet])
+    #expect(greeting.asks.isEmpty)
+}

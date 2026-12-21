@@ -311,12 +311,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             words: { [weak self] words, ask in await self?.heardLiveWords(words, ask: ask) })
         guard ask?.isHearing(at: .now) == true else {
             capture.heyLifeShadow.setOnLevel(nil)
+            logTurnRecord()
+            Task { [smartTurn = capture.smartTurn] in await smartTurn.forget() }
             return
         }
-        let heard: LiveLevel = { [weak self] level, at, start, frames in
+        let heard: LiveLevel = { [weak self] level, at, start, frames, pcm in
             Task { @MainActor in
                 thread.heardLevel(level, at: at)
-                if let start { self?.heardLive(start: start, frames: frames) }
+                if let start { self?.heardLive(start: start, frames: frames, pcm: pcm) }
             }
         }
         capture.heyLifeShadow.setOnLevel(heard)
@@ -324,23 +326,64 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     /// Where the listening ask's speech ends, from its newest wake on: a new wake joining the ask starts it over.
     private var speechEnd: (wake: HeyLifeState.Wake, end: HeyLifeSpeechEnd)?
+    /// How the newest wake's ask ended, logged once as `hey_life.turn_end`, and the wake it was logged for.
+    private var turnRecord: HeyLifeTurnRecord?
+    private var turnLogged: Date?
 
-    /// One live page while an ask listens: once his speech after its newest wake ends, the ask says "Transcribing" and
-    /// his words go at once (`SyncStore.speechEnded`). Listening again after an end (he spoke on), the next end is
-    /// heard from that one.
-    private func heardLive(start: Date, frames: [Double]) {
+    /// One live page while an ask is heard: once his speech after its newest wake ends (Smart Turn's quick end or the
+    /// plain quiet, `HeyLifeSpeechEnd`), the ask says "Transcribing" and his words go at once (`SyncStore.speechEnded`).
+    /// Listening again after an end (he spoke on), the next end is heard from that one.
+    private func heardLive(start: Date, frames: [Double], pcm: [Int16]) {
         // A tapped ask is done: no end of his speech cuts or posts it again.
-        guard let ask = life.thread.heyLife.shown, ask.phase == .listening, ask.sent == nil, let wake = ask.wakes.last
-        else { return }
+        guard let ask = life.thread.heyLife.shown, ask.sent == nil, let wake = ask.wakes.last else { return }
+        // Each page's audio reaches Smart Turn in order, before any of its asks.
+        let smartTurn = capture.smartTurn
+        Task { await smartTurn.keep(pcm, from: start) }
+        record(start: start, frames: frames, wake: wake)
+        guard ask.phase == .listening else { return }
         if speechEnd?.wake != wake {
             speechEnd = (wake, HeyLifeSpeechEnd(after: wake.end))
         } else if let next = speechEnd?.end.next {
             speechEnd = (wake, next)
         }
-        guard let end = speechEnd?.end.heard(start: start, levels: frames) else { return }
+        if let end = speechEnd?.end.heard(start: start, levels: frames) {
+            turnRecord?.ended(
+                speechEnd: end, decidedAt: end.addingTimeInterval(HeyLifeSpeechEnd.quiet), bySmartTurn: false)
+            cut(ask: ask.id, wake: wake, at: end)
+            return
+        }
+        guard let asks = speechEnd?.end.asks, !asks.isEmpty else { return }
+        Task { await askSmartTurn(asks, askId: ask.id, wake: wake) }
+    }
+
+    /// Asks Smart Turn, one quiet frame after another, whether his turn was complete; its first yes ends his speech.
+    /// Not loaded or failing, it never answers yes and the plain quiet ends it.
+    private func askSmartTurn(_ asks: [HeyLifeSpeechEnd.Ask], askId: UUID, wake: HeyLifeState.Wake) async {
+        for ask in asks {
+            // A newer wake, an end already said, or his speech since: these asks are moot.
+            guard speechEnd?.wake == wake, speechEnd?.end.ended == nil, speechEnd?.end.lastLoud == ask.speechEnd
+            else { return }
+            let answer = await capture.smartTurn.probability(from: wake.end, to: ask.at)
+            guard speechEnd?.wake == wake, var arm = speechEnd?.end,
+                let shown = life.thread.heyLife.shown, shown.id == askId, shown.phase == .listening, shown.sent == nil
+            else { return }
+            let end = answer.probability.flatMap { arm.decided(ask, probability: $0) }
+            speechEnd = (wake, arm)
+            if turnRecord?.after == wake.end {
+                turnRecord?.answered(ask, probability: answer.probability, latency: answer.latency, ended: end != nil)
+            }
+            guard let end else { continue }
+            cut(ask: askId, wake: wake, at: end)
+            return
+        }
+    }
+
+    /// His speech after `wake` ended at `end`: the ask says "Transcribing", its fragment ends there, and verified
+    /// words submit when the paired computer confirms them as his.
+    private func cut(ask: UUID, wake: HeyLifeState.Wake, at end: Date) {
         life.thread.speechEnded(wakeStart: wake.start, at: end)
         sync.speechEnded(source: CaptureStore.deviceID, wakeStart: wake.start, at: end)
-        Task { await sendVerifiedWords(ask: ask.id, speechEnd: end) }
+        Task { await sendVerifiedWords(ask: ask, speechEnd: end) }
     }
 
     /// How long his ask waits at its speech end for the paired computer's verdict before the pendant's ask stays his
@@ -383,6 +426,24 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             return
         }
         appEvent("hey_life.auto_sent", ["sinceSpeechEndS": since])
+    }
+
+    /// Feeds the page to its wake's record: a new wake logs the last one's first.
+    private func record(start: Date, frames: [Double], wake: HeyLifeState.Wake) {
+        guard turnLogged != wake.end else { return }
+        if turnRecord?.after != wake.end {
+            logTurnRecord()
+            turnRecord = HeyLifeTurnRecord(after: wake.end)
+        }
+        turnRecord?.heard(start: start, levels: frames)
+        if turnRecord?.isDone == true { logTurnRecord() }
+    }
+
+    private func logTurnRecord() {
+        guard let turnRecord else { return }
+        appEvent("hey_life.turn_end", turnRecord.fields)
+        turnLogged = turnRecord.after
+        self.turnRecord = nil
     }
 
     /// One hearing of a "Hey Life" ask's live words by the paired computer: `held` (it may be his dictation to the
