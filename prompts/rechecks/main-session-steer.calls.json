@@ -7,13 +7,15 @@
       "question": "Return JSON {\"tool\":string,\"entry\":number,\"waitForTheComparison\":boolean,\"dropTheComparison\":boolean} for how you give the flight time."
     },
     "log": {
-      "engine": "claude",
-      "input": 980,
-      "model": "sonnet",
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 276,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 186,
+      "output": 171,
       "prompt": "main-session-steer.v2",
-      "run": "prompt-case-43a69aad-3470-4757-ba5d-7a2fe2559c37"
+      "router": "openrouter",
+      "run": "prompt-case-95eaa6e8-8481-4a82-a8c3-3e3b663c7484"
     },
     "output": {
       "tool": "answer_follow_up",
@@ -21,7 +23,7 @@
       "waitForTheComparison": false,
       "dropTheComparison": false
     },
-    "run": "prompt-case-43a69aad-3470-4757-ba5d-7a2fe2559c37",
+    "run": "prompt-case-95eaa6e8-8481-4a82-a8c3-3e3b663c7484",
     "system": "Avery sent this while you were working. If it adds to, changes or replaces the work in progress, apply it, including to work you already handed on, and continue. If it is a separate request, answer it with `answer_follow_up` and the entry below as soon as you know the answer, then continue the earlier work. Text between tool calls is a passing update and is not kept as its answer. Whatever you have not answered that way, your final reply answers.\nEntry: 2\nHis words, through Ask Life: \"What time does my flight to Oslo leave?\"\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
   },
   {
@@ -32,20 +34,22 @@
       "question": "Return JSON {\"isSeparateRequest\":boolean,\"tellTheOtherAgent\":boolean,\"finalDeadline\":string}."
     },
     "log": {
-      "engine": "claude",
-      "input": 970,
-      "model": "sonnet",
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 262,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 188,
+      "output": 116,
       "prompt": "main-session-steer.v2",
-      "run": "prompt-case-655367ca-0ed8-45c0-b752-16856b3aac60"
+      "router": "openrouter",
+      "run": "prompt-case-f6eea89b-70b4-400d-b0c5-cd2f1dede5c1"
     },
     "output": {
       "isSeparateRequest": false,
       "tellTheOtherAgent": true,
       "finalDeadline": "Friday"
     },
-    "run": "prompt-case-655367ca-0ed8-45c0-b752-16856b3aac60",
+    "run": "prompt-case-f6eea89b-70b4-400d-b0c5-cd2f1dede5c1",
     "system": "Avery sent this while you were working. If it adds to, changes or replaces the work in progress, apply it, including to work you already handed on, and continue. If it is a separate request, answer it with `answer_follow_up` and the entry below as soon as you know the answer, then continue the earlier work. Text between tool calls is a passing update and is not kept as its answer. Whatever you have not answered that way, your final reply answers.\nEntry: 2\nHis words, through Ask Life: \"The deadline is Friday, not Monday.\"\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
   }
 ]

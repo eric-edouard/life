@@ -9,18 +9,18 @@
       "engine": "openrouter",
       "host": "DeepInfra",
       "input": 386,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 35,
+      "output": 39,
       "prompt": "ask-access-page.v3",
       "router": "openrouter",
-      "run": "prompt-case-86cf679b-b731-4f06-ac68-bb4927ad5152"
+      "run": "prompt-case-bcc4b37a-2f13-4e4a-be22-26ac1ac9bd4d"
     },
     "output": {
       "doneSeenBy": "access",
       "manualDone": false
     },
-    "run": "prompt-case-86cf679b-b731-4f06-ac68-bb4927ad5152",
+    "run": "prompt-case-bcc4b37a-2f13-4e4a-be22-26ac1ac9bd4d",
     "system": "`{kind: \"access\", steps: [{text, check, freeGb?}]}`: everything missing on Avery's Mac in one card, 1 to 8 plain steps in order. `text` the step in Avery's words (\"Allow Life to see your photos\"); `check` what Life checks silently: `photos`, `contacts`, `calendars` (Life's permission prompts), `automation` (Life controlling Messages), `accessibility`, `full_disk_access` (toggles in System Settings), or `disk_free` with `freeGb`, the free space needed. Life ticks each step itself as it sees it done; Avery never says \"done\". Give it with `doneSeenBy: \"access\"` and one option marked `looks: true` (\"I'm at my Mac\"): Avery's pick of it makes Life show the next missing step on Avery's Mac (its prompt, or the right System Settings pane), and the card stays open until every step is done; then `requestForOwner.answered` carries `doneSeen`. A step Avery refuses or ignores leaves the card open until its deadline (`requestForOwner.lapsed`): then go on without it, or offer another way. Example: `{\"kind\":\"access\",\"steps\":[{\"text\":\"Allow Life to see your photos\",\"check\":\"photos\"},{\"text\":\"Free 20 GB for the originals\",\"check\":\"disk_free\",\"freeGb\":20}]}`."
   },
   {
@@ -33,17 +33,17 @@
       "engine": "openrouter",
       "host": "DeepInfra",
       "input": 367,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 72,
+      "output": 40,
       "prompt": "ask-access-page.v3",
       "router": "openrouter",
-      "run": "prompt-case-f1e504a4-92b9-47d8-b476-75142eab036b"
+      "run": "prompt-case-2a2226fc-4e78-4e2c-9d60-de4e35d7e092"
     },
     "output": {
       "granted": false
     },
-    "run": "prompt-case-f1e504a4-92b9-47d8-b476-75142eab036b",
+    "run": "prompt-case-2a2226fc-4e78-4e2c-9d60-de4e35d7e092",
     "system": "`{kind: \"access\", steps: [{text, check, freeGb?}]}`: everything missing on Avery's Mac in one card, 1 to 8 plain steps in order. `text` the step in Avery's words (\"Allow Life to see your photos\"); `check` what Life checks silently: `photos`, `contacts`, `calendars` (Life's permission prompts), `automation` (Life controlling Messages), `accessibility`, `full_disk_access` (toggles in System Settings), or `disk_free` with `freeGb`, the free space needed. Life ticks each step itself as it sees it done; Avery never says \"done\". Give it with `doneSeenBy: \"access\"` and one option marked `looks: true` (\"I'm at my Mac\"): Avery's pick of it makes Life show the next missing step on Avery's Mac (its prompt, or the right System Settings pane), and the card stays open until every step is done; then `requestForOwner.answered` carries `doneSeen`. A step Avery refuses or ignores leaves the card open until its deadline (`requestForOwner.lapsed`): then go on without it, or offer another way. Example: `{\"kind\":\"access\",\"steps\":[{\"text\":\"Allow Life to see your photos\",\"check\":\"photos\"},{\"text\":\"Free 20 GB for the originals\",\"check\":\"disk_free\",\"freeGb\":20}]}`."
   }
 ]

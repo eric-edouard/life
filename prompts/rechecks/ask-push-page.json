@@ -1,9 +1,9 @@
 {
-  "codeSha256": "b64f60c1ec2131015e44af652f135731204cbfd57e05129a0f597b9fcd90129e",
+  "codeSha256": "dd80c86f7d1f43db598806cad9d00680dcb89d4dfbc31117ec8807e0e44a102f",
   "engine": "openrouter",
   "file": "ask-push-page.v1.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
   "outcomes": [
     {
       "id": "ask-push-page-push-now",
@@ -28,7 +28,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-push-page.calls.json",
-  "outputsSha256": "fe9a33e67441875acf0cc56b3b67be335def5b7072e0f700c70bed755f0e7c13",
+  "outputsSha256": "ef35f6ebd01f129224f9ccb8b9546878b1c2e1d03d9b4ba4931bd1f57b0f8801",
   "promptSha256": "ceb4cde705a72844f410e39c49c9e9244f088bb027280c4c1e232e322b68f9e8",
   "realCalls": 3,
   "routes": ["openrouter:DeepInfra"]

@@ -1,9 +1,9 @@
 {
-  "codeSha256": "03b69477c8bb6daa06b8fd58e31fd19ff8bd61ab7b63964cc412c615eb143ac2",
+  "codeSha256": "9e318456f2dcb9dd8eeb79cfa249d7ecf0c9f7eb4ca9db286252266b383e4025",
   "engine": "openrouter",
   "file": "memory-appointments.v3.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
   "outcomes": [
     {
       "id": "appointment-infers-contextual-meal-time",
@@ -28,7 +28,7 @@
     }
   ],
   "outputs": "prompts/rechecks/memory-appointments.calls.json",
-  "outputsSha256": "57dc119e56f38aeb12064d3f1f4b2e035d79ab709fa184ca754ccf1f6e7284d1",
+  "outputsSha256": "ec68cfb48324ef572ea1dd05870e602ec99d453c7d4044be981d898897b9e655",
   "promptSha256": "43ca64cf0d28daec7420e3f6508d12382c051917e88f360bb42defc23d037345",
   "realCalls": 3,
   "routes": ["openrouter:DeepInfra"]

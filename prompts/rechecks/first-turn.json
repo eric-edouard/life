@@ -1,9 +1,9 @@
 {
-  "codeSha256": "bbe89c2c4ceb6ecf6e6784fe2e263fe40c72dfa1a8675edbdcc70e03484772cd",
+  "codeSha256": "054d2aa72eeec35bea94251cecf0c48e6529f2e3a1d03a67a1f72670ad528f50",
   "engine": "openrouter",
   "file": "first-turn.v8.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
   "outcomes": [
     {
       "id": "first-turn-slots-compose",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/first-turn.calls.json",
-  "outputsSha256": "d4896b5800ac47aa50728f3f2aae62c5d53a4866a54d7ff374f1ab07722d1593",
+  "outputsSha256": "2ee6be35f7e70c6fb9f8e983a74790799598f00468dc81157b0a0c1a9d0fef6b",
   "promptSha256": "f594364d401492043b1c875f9a388d8f66416e4e47c6bf435f19f074b88e4ec1",
   "realCalls": 2,
   "routes": ["openrouter:DeepInfra"]

@@ -1,9 +1,9 @@
 {
-  "codeSha256": "3c40fd523bfe9a8fd38b22e9799acee013d5c6a99002646b31bc3e0f82d30adb",
+  "codeSha256": "ae46cad059273286bb74b27b55dfd9597fcf503671727d8df88709ad1d8381f3",
   "engine": "openrouter",
   "file": "memory-matter-observer.v16.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
   "outcomes": [
     {
       "id": "namesake-relative",
@@ -22,7 +22,7 @@
     {
       "id": "casual-question-reply-owed",
       "inputSha256": "3e849cbfb457b84e13bf9cbb99e667882a5bb4897f230eb6aafcf01876e4c378",
-      "outputSha256": "c2b424e1fee1ef385ed69e1dbb0065de5bbb46846fb2992f47c31f84e64293ef",
+      "outputSha256": "c06030b50dcf0e04d473dc196d4ee8b9f2302614ebeeb8098c428c853a12c791",
       "passed": true,
       "systemSha256": "30739e3cf64a7e6c62b11f7417a092c77a5581085b2dfbc208ba320ef84f75c1"
     },
@@ -50,14 +50,14 @@
     {
       "id": "group-question-to-owner-reply-owed",
       "inputSha256": "080aee679657f3822de04aefd7e98301968eed017c2cf91bf2759fcdf40ac2f3",
-      "outputSha256": "e2c96be7514b41b0831a05e7aaaa08dcf98219919bb67e3f1861e2be9f4aac5c",
+      "outputSha256": "d4696e8a49c84775fb3125b120953be85fe2690cdc4246426c91d67a987a70e4",
       "passed": true,
       "systemSha256": "30739e3cf64a7e6c62b11f7417a092c77a5581085b2dfbc208ba320ef84f75c1"
     },
     {
       "id": "stranger-met-at-festival-reply-owed",
       "inputSha256": "c0e169851e9b33370f2bf34efd73a65bddc08b7b28c7fedc7de1f166d97f3504",
-      "outputSha256": "c52ced58f5faae4ae85f43a4cbc69f590a5f42544e923e23160e66d65fcafbe6",
+      "outputSha256": "c4add4fa355344cc46142dbdf01fa82065b2618df9074cfec36cadd02c15f0ef",
       "passed": true,
       "systemSha256": "30739e3cf64a7e6c62b11f7417a092c77a5581085b2dfbc208ba320ef84f75c1"
     },
@@ -78,34 +78,34 @@
     {
       "id": "muted-chat-instruction-overrides",
       "inputSha256": "a2e0af46d2dbe555f1f4b2a57ee934b1489651b2a0bdcf546f5632e970af6120",
-      "outputSha256": "9d20e936769abd4b6b755f5690cd61a5f4bbcca3bd9b2fff53d84fb10d16a2d7",
+      "outputSha256": "5a5163be16bb609198e858006724bbf003661cc85295019d08ae95f9bc28419f",
       "passed": true,
       "systemSha256": "30739e3cf64a7e6c62b11f7417a092c77a5581085b2dfbc208ba320ef84f75c1"
     },
     {
       "id": "instruction-phone-ending-in-3-reply-owed",
       "inputSha256": "47354bee521596b21fc1eb868f976dfa4e7e21bbfcd6f978dfb084b7a1d999ad",
-      "outputSha256": "7c6b27388629b1eb0ded9f8ef581ee7d2c20f87a0739d8cd167933d7750f44ef",
+      "outputSha256": "96a4ad3354cbd6388d8be1b84ec85a37c26f564df33c79fb73fb3d06671b6cd8",
       "passed": true,
       "systemSha256": "30739e3cf64a7e6c62b11f7417a092c77a5581085b2dfbc208ba320ef84f75c1"
     },
     {
       "id": "open-matter-question-also-owes-a-reply",
       "inputSha256": "b4d4cc84fd467355d7fbb63e8d52bbbd75553e471e15c435756e5b83ee45f441",
-      "outputSha256": "4de593b7da3bc837eb86c1a951b38eb1a56edda6b99e08cc7a8a39e852f533d8",
+      "outputSha256": "07a3602c16a3a58eef1c901f3bcd60ff4870c25476d8780b9c5e014390df8e7d",
       "passed": true,
       "systemSha256": "30739e3cf64a7e6c62b11f7417a092c77a5581085b2dfbc208ba320ef84f75c1"
     },
     {
       "id": "french-invoice-step-pays",
       "inputSha256": "f646767d44b8c94c185d58bea4bd8c7920b4e2c651cf982fab20c7720955e7c2",
-      "outputSha256": "1aae22dccc416cc19afd1405fbb2d4fe114afc8981d454b5f0115343a24267e6",
+      "outputSha256": "1709b3d289b464f0170c6468b839bfc2209670df70b82c04837384414efa48e6",
       "passed": true,
       "systemSha256": "30739e3cf64a7e6c62b11f7417a092c77a5581085b2dfbc208ba320ef84f75c1"
     }
   ],
   "outputs": "prompts/rechecks/memory-matter-observer.calls.json",
-  "outputsSha256": "171cea3725a73ac29046ee6a58e96c0b5dec976ad06b0ad57993b463116c8c3d",
+  "outputsSha256": "829c4ebbb00f07ef2e9e36fd4da22912ef92b19e49bd320d08234c19d704ebcf",
   "promptSha256": "c27da5fe1bf46dbc7ea1259f9d4957ce1a7370552e800a6e0c87f8f987d3b9a9",
   "realCalls": 14,
   "routes": ["openrouter:DeepInfra"]

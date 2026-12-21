@@ -1,9 +1,9 @@
 {
-  "codeSha256": "8050b1bcff6de02865b59496f4e0e85d3cfaed45dbf2779c28804cc7f66d0025",
+  "codeSha256": "8e0e1cabe22cab5639de981898556558db05ab53fd3c235246c7730763860126",
   "engine": "openrouter",
   "file": "connector-instructions.v4.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
   "outcomes": [
     {
       "id": "connector-instructions-owner-contract",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/connector-instructions.calls.json",
-  "outputsSha256": "c1d291e673c4f81a7b80216144610ca380a18a846453977648988428e4d3c875",
+  "outputsSha256": "5cc63ed200c4ecf0ae2984ae9b3fa31253d0cf6ce151886d70a1c8046c944f74",
   "promptSha256": "ee84daa1a729bea3787cb1ad84398aee454068daef24ead3c78aeb8fc4e075e2",
   "realCalls": 2,
   "routes": ["openrouter:DeepInfra"]

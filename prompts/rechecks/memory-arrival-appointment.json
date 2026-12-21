@@ -1,28 +1,28 @@
 {
-  "codeSha256": "09dc384ebe4521b68de30dfd4c26fda90fa7192ee5eea1f825ae946a966fd7da",
+  "codeSha256": "20ed70ac4bdff49d32735bb4c414db28bba8454ef03bc39f361aa7da7c888817",
   "engine": "openrouter",
   "file": "memory-arrival-appointment.v3.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
   "outcomes": [
     {
       "id": "arrival-appointment-infers-imminent-lunch-time",
       "inputSha256": "45be9854d66c98f3202ad3bc449231a07263bc703c14a56c250a14199f253371",
-      "outputSha256": "c760c68c30ca62d92e8d2861b3622611af1e355a14df02042cddb000b2908b45",
+      "outputSha256": "db2c18b25f2e3e703a8e673637101731522181661bd701004ba4e029bcb69939",
       "passed": true,
       "systemSha256": "1d4a88653b86c53fd620f2121a4db9a0d7002846e427b6a1735fc0b13f698cda"
     },
     {
       "id": "arrival-appointment-keeps-zone",
       "inputSha256": "d53bb5f3c04913f68419b3779cdbc9f0f37cd353776695c6d16ae1b9213c7eb7",
-      "outputSha256": "a9b09c1f5f61852790caa7c02271380ac25b668b729253d5a4a86b73e80da644",
+      "outputSha256": "bcc54a4c955b9af310c8afbdf251ea055579fc140f6760ad4014441ca7b9c1fe",
       "passed": true,
       "systemSha256": "1d4a88653b86c53fd620f2121a4db9a0d7002846e427b6a1735fc0b13f698cda"
     },
     {
       "id": "arrival-appointment-keeps-multiday-all-day",
       "inputSha256": "514c8e206fa4c9b922d2e046140f784d2f21dfaac13b544ac4a31a626a1a6724",
-      "outputSha256": "b39c0941d5a574abcd3771edab05fed8e8a1754966cbf6665a72e8ff98aab49b",
+      "outputSha256": "dc760c595c387f03f55ca31b8d9958e22627e1a852fa752e2182ca53ed45054d",
       "passed": true,
       "systemSha256": "1d4a88653b86c53fd620f2121a4db9a0d7002846e427b6a1735fc0b13f698cda"
     },
@@ -35,7 +35,7 @@
     }
   ],
   "outputs": "prompts/rechecks/memory-arrival-appointment.calls.json",
-  "outputsSha256": "ddab4785c5616824b5eb9b3197d9c597305e1bc0843886e0bbf9fb13e1cc3185",
+  "outputsSha256": "adab8b77e3adf7e184319b34edb93a5633d9fddb370a7eefaf1e081a2217ae83",
   "promptSha256": "cb4d54505dc5e64f72aa22948f4079a0374e6d8e1ee492a9dc5d1a2179e07b57",
   "realCalls": 4,
   "routes": ["openrouter:DeepInfra"]

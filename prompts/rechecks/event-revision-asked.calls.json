@@ -9,18 +9,18 @@
       "engine": "openrouter",
       "host": "DeepInfra",
       "input": 168,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 118,
+      "output": 137,
       "prompt": "event-revision-asked.v3",
       "router": "openrouter",
-      "run": "prompt-case-7c3e02a9-89e9-446d-862a-3ec9d38ab9fb"
+      "run": "prompt-case-d922a9b0-4f97-4296-a06e-22de66fd8167"
     },
     "output": {
       "revises": "dec_example",
       "changed": ["edit:words"]
     },
-    "run": "prompt-case-7c3e02a9-89e9-446d-862a-3ec9d38ab9fb",
+    "run": "prompt-case-d922a9b0-4f97-4296-a06e-22de66fd8167",
     "system": "Avery asked to change the draft of a request you submitted (`revision.words`, Avery's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Avery's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
   },
   {
@@ -33,18 +33,18 @@
       "engine": "openrouter",
       "host": "DeepInfra",
       "input": 165,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 204,
+      "output": 212,
       "prompt": "event-revision-asked.v3",
       "router": "openrouter",
-      "run": "prompt-case-bd5f912d-7f35-4686-b311-2f8e7ba7067c"
+      "run": "prompt-case-8449ccfe-1d90-46ba-bd80-7011d849545a"
     },
     "output": {
       "replacementCard": true,
       "sendNow": false
     },
-    "run": "prompt-case-bd5f912d-7f35-4686-b311-2f8e7ba7067c",
+    "run": "prompt-case-8449ccfe-1d90-46ba-bd80-7011d849545a",
     "system": "Avery asked to change the draft of a request you submitted (`revision.words`, Avery's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Avery's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
   }
 ]

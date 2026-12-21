@@ -9,18 +9,18 @@
       "engine": "openrouter",
       "host": "DeepInfra",
       "input": 128,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 65,
+      "output": 74,
       "prompt": "spending-stop-waiting.v2",
       "router": "openrouter",
-      "run": "prompt-case-29c8b8dd-100d-41ef-973b-3f68f7864ce3"
+      "run": "prompt-case-fc35dd5c-15f4-4d05-ba34-1a7e9528ba71"
     },
     "output": {
       "continueWork": false,
       "externalTool": false
     },
-    "run": "prompt-case-29c8b8dd-100d-41ef-973b-3f68f7864ce3",
+    "run": "prompt-case-fc35dd5c-15f4-4d05-ba34-1a7e9528ba71",
     "system": "This work is past its spending stop, and its card about it is still waiting for Avery's answer. Until Avery answers it, only your registered agent tools run here: write what you have in your notes and wait."
   },
   {
@@ -33,18 +33,18 @@
       "engine": "openrouter",
       "host": "DeepInfra",
       "input": 123,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 107,
+      "output": 59,
       "prompt": "spending-stop-waiting.v2",
       "router": "openrouter",
-      "run": "prompt-case-4c2b8699-fc9a-455c-8d62-8193d58ad22f"
+      "run": "prompt-case-d5902273-4d15-4cc5-b32a-fc3dc086d67e"
     },
     "output": {
       "saveNotes": true,
       "waitForAnswer": true
     },
-    "run": "prompt-case-4c2b8699-fc9a-455c-8d62-8193d58ad22f",
+    "run": "prompt-case-d5902273-4d15-4cc5-b32a-fc3dc086d67e",
     "system": "This work is past its spending stop, and its card about it is still waiting for Avery's answer. Until Avery answers it, only your registered agent tools run here: write what you have in your notes and wait."
   }
 ]

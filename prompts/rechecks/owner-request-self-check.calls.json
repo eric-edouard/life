@@ -9,17 +9,17 @@
       "engine": "openrouter",
       "host": "DeepInfra",
       "input": 178,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 97,
+      "output": 106,
       "prompt": "owner-request-self-check.v2",
       "router": "openrouter",
-      "run": "prompt-case-d3683772-1bf8-47b6-b5f9-686ede143bc6"
+      "run": "prompt-case-a861c95a-14f9-46c0-8b28-d7f92b37e8a7"
     },
     "output": {
       "askNow": false
     },
-    "run": "prompt-case-d3683772-1bf8-47b6-b5f9-686ede143bc6",
+    "run": "prompt-case-a861c95a-14f9-46c0-8b28-d7f92b37e8a7",
     "system": "Push: Delivery update / Can you check the newest message?\nCard: Delivery update\nCan you check the newest message?\nThe sender replied in the delivery chat.\nAnswers: [Check it] [Later] [No] [Tell the agent…]\nBefore any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it."
   },
   {
@@ -32,17 +32,17 @@
       "engine": "openrouter",
       "host": "DeepInfra",
       "input": 173,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 186,
+      "output": 209,
       "prompt": "owner-request-self-check.v2",
       "router": "openrouter",
-      "run": "prompt-case-bbefbbe6-c80b-47bd-afcc-aa09a759a6c4"
+      "run": "prompt-case-d14858e1-a18a-4df1-8fcc-df4ab341af24"
     },
     "output": {
       "askOwner": true
     },
-    "run": "prompt-case-bbefbbe6-c80b-47bd-afcc-aa09a759a6c4",
+    "run": "prompt-case-d14858e1-a18a-4df1-8fcc-df4ab341af24",
     "system": "Push: Delivery fee / Approve the $35 delivery fee?\nCard: Delivery fee\nApprove the $35 delivery fee?\nThe fee matches the invoice and the agreed delivery price.\nAnswers: [Approve] [Later] [No] [Tell the agent…]\nBefore any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it."
   }
 ]
