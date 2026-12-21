@@ -192,7 +192,7 @@ export const STALLED = "Life did not answer.";
  * Each spoken entry's matched on-device wake start (`wakeStart` on its ask, `hear-wake-words.ts`): the key his phone
  * ends that wake's "Listening…" by, so an older entry landing after a newer wake never clears it.
  */
-function spokenAsksOf(rows: readonly ThreadEntryRow[]) {
+export function spokenAsksOf(rows: readonly Pick<ThreadEntryRow, "askKey">[]) {
   const keys = rows.flatMap((e) =>
     e.askKey !== null && SPOKEN_KEY.test(e.askKey) ? [e.askKey] : []
   );

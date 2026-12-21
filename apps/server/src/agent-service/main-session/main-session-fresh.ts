@@ -9,7 +9,7 @@ import {
 import { asDataOf } from "../../core/data-tag";
 import { sha256Hex } from "../../core/hash";
 import { wakePartsOf } from "../../core/wake-words";
-import { isGoneOf } from "../../host/owner-requests/life-thread";
+import { isGoneOf, spokenAsksOf } from "../../host/owner-requests/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { isPending } from "../../memory/owner-requests/draft-contest";
 import { isHiddenByDeletion } from "../../memory/owner-requests/submitted-request-state";
@@ -33,7 +33,26 @@ const ANSWER_CHARS = 3000;
 /** How many exchanges back are looked at, whatever their size. */
 const EXCHANGES_READ = 200;
 
-const exchangeLineOf = (e: Exchange, isAnswered: boolean): string => {
+/** Excerpts are for confirmed wake captures only. A quoted wake in a press or follow-up stays plain speech. */
+export const historyWordsOf = (
+  e: Pick<Exchange, "askKey" | "words">,
+  spoken: ReturnType<typeof spokenAsksOf>
+) => {
+  if (e.askKey === null || !SPOKEN_KEY.test(e.askKey))
+    return { asked: e.words };
+  return {
+    capturedSpeech:
+      e.words !== null && spoken.get(e.askKey)?.wake === true
+        ? (wakePartsOf(e.words) ?? e.words)
+        : e.words,
+  };
+};
+
+const exchangeLineOf = (
+  e: Exchange,
+  isAnswered: boolean,
+  spoken: ReturnType<typeof spokenAsksOf>
+): string => {
   const answer = e.answer ?? "";
   const changed = confirmedChangesOf(e.acts);
   if (e.words === null) {
@@ -48,9 +67,7 @@ const exchangeLineOf = (e: Exchange, isAnswered: boolean): string => {
       ? { answered: answer.slice(0, ANSWER_CHARS) }
       : {}),
     ...(isAnswered && answer.length > ANSWER_CHARS ? { answerCut: true } : {}),
-    ...(e.askKey !== null && SPOKEN_KEY.test(e.askKey)
-      ? { capturedSpeech: wakePartsOf(e.words) ?? e.words }
-      : { asked: e.words }),
+    ...historyWordsOf(e, spoken),
     ...(changed !== undefined && changed.length > 0 ? { changed } : {}),
     ...(e.error === null ? {} : { ended: e.error }),
     entry: e.id,
@@ -61,9 +78,11 @@ const exchangeLineOf = (e: Exchange, isAnswered: boolean): string => {
 /** His exchanges before entry `entry` that fit `CARRIED_CHARS`, oldest first; none he deleted or whose answer cites what he did. */
 const carriedExchanges = (db: AgentService["db"], entry: number): string[] => {
   const gone = deletionsNow().refs;
-  const lines = exchangesBefore(db, entry, EXCHANGES_READ)
-    .filter((e) => !isGoneOf(gone, e))
-    .map((e, i) => exchangeLineOf(e, i < ANSWERED));
+  const visible = exchangesBefore(db, entry, EXCHANGES_READ).filter(
+    (e) => !isGoneOf(gone, e)
+  );
+  const spoken = spokenAsksOf(visible);
+  const lines = visible.map((e, i) => exchangeLineOf(e, i < ANSWERED, spoken));
   let left = CARRIED_CHARS;
   const cut = lines.findIndex((line) => {
     left -= line.length;

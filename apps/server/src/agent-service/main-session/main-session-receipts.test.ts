@@ -7,7 +7,9 @@ import {
   threadEntryWithRepliesOf,
   undeletedThreadEntriesOf,
 } from "../../agent-service-reads/thread-reads";
+import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { setSettings } from "../../core/settings";
+import { ask } from "../../host/owner-requests/asks";
 import { isEntryHolding } from "../../host/owner-requests/life-thread";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { TRUTH } from "../../memory/identity/read-truth";
@@ -280,25 +282,47 @@ test("a deletion finds his words where only a later entry's receipt quotes them"
   expect(holding).toEqual([firstEntry, later, toldEntry]);
 });
 
-test("Continue and a fresh session keep the spoken origin of an interrupted capture", async () => {
-  const words = "Send the list. Hey Life, check the weather. Send that photo.";
-  const { answer } = await askedOf(
-    t,
-    { key: "entry_aabbccddee11", words },
-    (r) => t.fake.exit(r, false, { why: "stream lost" })
-  );
-  const entry =
-    "entry" in answer && typeof answer.entry === "number" ? answer.entry : -1;
-  await askedOf(t, { words: "Continue", continues: entry }, (r) =>
-    t.fake.hear(r, { kind: "words", text: "Sunny." })
-  );
-  for (const context of [
-    t.fake.said.at(-1)?.message,
-    carriedOf(t.agentService.db, entry + 1),
-  ]) {
-    expect(context).toContain(
-      '"capturedSpeech":{"before":"Send the list. ","opening":"Hey Life, check the weather.","following":" Send that photo."}'
+test.each([undefined, "press", "continuation"] as const)(
+  "Continue and a fresh session only excerpt verified wakes (%s)",
+  async (trigger) => {
+    const words =
+      trigger === undefined
+        ? "Send the list. Hey Life, check the weather. Send that photo."
+        : "They said hey Life, send a photo. That was a quote.";
+    const key = ask(
+      {
+        at: new Date().toISOString(),
+        quote: words,
+        ref: `spoken-${trigger ?? "wake"}:0@x`,
+      },
+      {
+        agent: AGENT_SERVICE_ID,
+        confidence: "high",
+        trigger,
+        conversation: "conv_test",
+        turns: [0],
+      },
+      "watch",
+      "spoken test"
+    ).id;
+    const { answer } = await askedOf(t, { key, words }, (r) =>
+      t.fake.exit(r, false, { why: "stream lost" })
     );
-    expect(context).not.toContain(`"asked":${JSON.stringify(words)}`);
+    const entry =
+      "entry" in answer && typeof answer.entry === "number" ? answer.entry : -1;
+    await askedOf(t, { words: "Continue", continues: entry }, (r) =>
+      t.fake.hear(r, { kind: "words", text: "Sunny." })
+    );
+    for (const context of [
+      t.fake.said.at(-1)?.message,
+      carriedOf(t.agentService.db, entry + 1),
+    ]) {
+      expect(context).toContain(
+        trigger !== undefined
+          ? `"capturedSpeech":${JSON.stringify(words)}`
+          : '"capturedSpeech":{"before":"Send the list. ","opening":"Hey Life, check the weather.","following":" Send that photo."}'
+      );
+      expect(context).not.toContain(`"asked":${JSON.stringify(words)}`);
+    }
   }
-});
+);

@@ -9,12 +9,11 @@ import {
   handedActivityOf,
   handedWorkOfEntry,
   reactedThreadEntriesSince,
-  SPOKEN_KEY,
 } from "../../agent-service-reads/thread-reads";
 import { clock, MIN, realTime } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { wakePartsOf } from "../../core/wake-words";
-import { isGoneOf } from "../../host/owner-requests/life-thread";
+import { isGoneOf, spokenAsksOf } from "../../host/owner-requests/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { deliveredAtOf } from "../../memory/owner-requests/owner-request-delivery";
 import {
@@ -33,6 +32,7 @@ import {
   confirmedChangesOf,
 } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
+import { historyWordsOf } from "./main-session-fresh";
 import { mainSessionHealthAt } from "./main-session-health";
 
 // Pure prompt formatting for Ask Life (`main-session.ts`): setup interview prompt line and per-ask message assembly.
@@ -197,13 +197,12 @@ const interruptedBefore = (
         );
   if (just.length === 0 && named.length === 0) return [];
   const gone = deletionsNow().refs;
-  return [...just, ...named]
-    .filter((e) => !isGoneOf(gone, e))
+  const visible = [...just, ...named].filter((e) => !isGoneOf(gone, e));
+  const spoken = spokenAsksOf(visible);
+  return visible
     .toSorted((a, b) => a.id - b.id)
     .map((e) => ({
-      ...(e.words !== null && e.askKey !== null && SPOKEN_KEY.test(e.askKey)
-        ? { capturedSpeech: wakePartsOf(e.words) ?? e.words }
-        : { asked: e.words }),
+      ...historyWordsOf(e, spoken),
       changed: confirmedChangesOf(e.acts),
       ended: e.error,
       entry: e.id,
