@@ -689,6 +689,10 @@ export function createStepsUI(ctx) {
       const agentUnready =
         readiness?.agents?.kind === "memory_only" ||
         readiness?.agents?.kind === "not_ready";
+      const transcriptionNeeded =
+        S.app?.transcriptionStatus !== undefined
+          ? S.app.transcriptionStatus !== "done"
+          : !voice;
       const nextAction = !isPaired
         ? null
         : agentUnready
@@ -707,7 +711,7 @@ export function createStepsUI(ctx) {
                 step: "sources",
                 title: "Connect your sources",
               }
-            : !voice
+            : transcriptionNeeded
               ? {
                   actionLabel: "Set up voice",
                   detail:
@@ -738,7 +742,10 @@ export function createStepsUI(ctx) {
       const phoneRow = isPaired
         ? ""
         : '<div class="kv"><span>iPhone</span><b class="flag">Not paired yet</b></div>';
-      const voiceNote = voice ? `<div class="say">${voiceWhere}</div>` : "";
+      const voiceNote =
+        voice && !transcriptionNeeded
+          ? `<div class="say">${voiceWhere}</div>`
+          : "";
       const nextChipClass = isPaired ? "chip sm" : "chip sm primary";
       const nextTile = nextAction
         ? `<div class="tile"><div class="kv"><b>${esc(nextAction.title)}</b><button type="button" class="${nextChipClass}" data-open-step="${esc(nextAction.step)}">${esc(nextAction.actionLabel)}</button></div><div class="say">${esc(nextAction.detail)}</div></div>`
@@ -747,19 +754,27 @@ export function createStepsUI(ctx) {
         ? ""
         : '<button type="button" class="chip sm quiet" data-close-page>Close for now</button>';
       const featuredStep = nextAction?.step;
-      const accountsChip =
-        featuredStep === "agents"
+      const sourcesChip =
+        featuredStep === "sources"
           ? ""
-          : '<button type="button" class="chip sm quiet" data-accounts>AI accounts</button>';
+          : '<button type="button" class="chip sm quiet" data-open-step="sources">Sources</button>';
       const langsChip =
         featuredStep === "langs"
           ? ""
           : '<button type="button" class="chip sm quiet" data-open-step="langs">Voice &amp; languages</button>';
+      const backupChip =
+        featuredStep === "backup"
+          ? ""
+          : '<button type="button" class="chip sm quiet" data-open-step="backup">Backup</button>';
+      const accountsChip =
+        featuredStep === "agents"
+          ? ""
+          : '<button type="button" class="chip sm quiet" data-accounts>AI accounts</button>';
       const addressChip =
         featuredStep === "address"
           ? ""
           : '<button type="button" class="chip sm quiet" data-web="open">Web address</button>';
-      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p><div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : phoneRow}${voiceNote}</div>${nextTile}<div class="tile"><h3 class="grp">Where Life lives</h3><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b> and <b>Quit Life</b>.</div></div><div class="chips">${closeChip}${accountsChip}${langsChip}${addressChip}<button type="button" class="chip sm quiet" data-review>Review setup</button></div><div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
+      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p><div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : phoneRow}${voiceNote}</div>${nextTile}<div class="tile"><h3 class="grp">Where Life lives</h3><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b> and <b>Quit Life</b>.</div></div><div class="chips">${closeChip}${sourcesChip}${langsChip}${backupChip}${accountsChip}${addressChip}<button type="button" class="chip sm quiet" data-review>Review setup</button></div><div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
     },
     sources() {
       const list = sources();

@@ -2,6 +2,7 @@ import CaptureTypes
 import Capture
 import Incidents
 import LifeUI
+import LifeWire
 import PendantProtocol
 import SwiftUI
 
@@ -114,6 +115,7 @@ struct PairPendantSheet: View {
                 }
             case .paired:
                 RowGroup(surface: .sheet) { checks(failedAt: nil) }
+                PendantTranscriptionPrompt()
             case .failed(let reason):
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                     if failure?.missedScan != true, failure?.needsBluetoothSettings != true,
@@ -213,5 +215,30 @@ extension View {
             default: hasGivenUp.wrappedValue = true
             }
         }
+    }
+}
+
+/// Post-pair pendant prompt shown only when the paired computer still needs transcription setup (`langs`), e.g.
+/// incapable Macs, Windows PCs, or incomplete cloud voice settings. Silent on capable Macs where `init` already seeded
+/// local voice.
+struct PendantTranscriptionPrompt: View {
+    @Environment(LifeStore.self) private var life: LifeStore?
+
+    var body: some View {
+        Group {
+            if let view = life?.settings.value,
+                let words = view.macStepWords,
+                let transcription = view.macSteps(in: "pendant").first(where: {
+                    $0.id == "transcription" && $0.status.needsHim
+                })
+            {
+                RowGroup(surface: .sheet) {
+                    MacStepRows(steps: [transcription], words: words)
+                        .padding(Metrics.Spacing.l)
+                }
+                .accessibilityIdentifier("pendant.pair.transcriptionPrompt")
+            }
+        }
+        .task { await life?.refreshSettings() }
     }
 }

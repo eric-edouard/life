@@ -1003,7 +1003,8 @@ internal struct SetupRenderedUITests {
                 "memory": ["provider": "Claude"],
                 "agents": ["configured": "Claude", "effective": "Claude"],
                 "askLife": ["configured": "Claude", "effective": "Claude", "source": "configured"],
-            ])
+            ],
+            transcriptionStatus: "needed")
         let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(
             info: info, integrations: [aiWorking, notes, google, whatsapp, telegram])
         defer { supervisor.stop() }
@@ -1065,11 +1066,14 @@ internal struct SetupRenderedUITests {
             }
         }
 
-        // 1. ConnectedStep with "Set up voice transcription" featured (suppresses duplicate quiet "Voice & languages" chip).
+        // 1. ConnectedStep with "Set up voice transcription" featured (suppresses duplicate quiet "Voice & languages" chip,
+        // while keeping persistent Sources and Backup chips reachable).
         await RenderedSetupHarness.pump(hosting)
         let connectedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(connectedText.contains("Set up voice transcription"))
         #expect(RenderedSetupHarness.findButton(named: "Set up voice", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Sources", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Backup", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Voice & languages", in: hosting) == nil)
         try await capture("mac-connected-d6.png")
 

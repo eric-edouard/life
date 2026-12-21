@@ -41,6 +41,8 @@ public struct Info: Decodable, Sendable {
     public let aiOverview: AIAccountsOverview?
     /// Read-only bootstrap Full Disk Access probe on macOS (`nil` on Windows or when unavailable).
     public let fullDiskAccess: Bool?
+    /// Server-verified transcription setup readiness (`transcriptionStepStatus`: `"done"` or `"needed"`).
+    public let transcriptionStatus: String?
 }
 
 /// What this computer is (`life computer`, `apps/server/src/host/setup/computer.ts`): its line for setup's first step, whether

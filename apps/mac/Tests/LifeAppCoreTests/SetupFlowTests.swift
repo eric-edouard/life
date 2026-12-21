@@ -515,24 +515,36 @@ func farKeepsCapturedNextStep() async throws {
 }
 
 @MainActor
-@Test("d6-next-useful-action-voice-trigger: incapable Mac without voice source surfaces Set up voice transcription")
+@Test(
+    "d6-next-useful-action-voice-trigger: server transcriptionStatus drives Set up voice transcription even when voice is in sources"
+)
 func closingStateSurfacesLangsWhenVoiceAbsent() async throws {
     let replay = try Replay(started: true, paired: true)
     defer { replay.supervisor.stop() }
     replay.integrations = [
         try fixtureIntegration("source:notes", ["id": "source:notes", "state": "working"])
     ]
+    let raw = try Data(
+        contentsOf: URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../../fixtures/wire/life/life_app.json").standardized)
+    var obj = try #require(JSONSerialization.jsonObject(with: raw) as? [String: Any])
+    obj["started"] = true
+    obj["phonePaired"] = true
+    obj["transcriptionStatus"] = "needed"
+    replay.info = try JSONDecoder().decode(Info.self, from: JSONSerialization.data(withJSONObject: obj))
     await replay.supervisor.refresh()
     let setup = replay.setup()
-    replay.replies["settings"] = (0, "{\"sources\":[\"notes\"]}", "")
+    // Even with "voice" in sources, server transcriptionStatus == "needed" -> surfaces `.langs`.
+    replay.replies["settings"] = (0, "{\"sources\":[\"notes\",\"voice\"]}", "")
     replay.replies["backup check"] = (0, "{\"ready\":false}", "")
     await setup.readSettings(refreshVoice: false)
     #expect(setup.nextUsefulAction?.step == .langs)
     #expect(setup.nextUsefulAction?.title == "Set up voice transcription")
 
-    // Capable Mac with seeded "voice" skips the voice prompt and moves to backup.
-    replay.replies["settings"] = (0, "{\"sources\":[\"notes\",\"voice\"]}", "")
-    await setup.readSettings(refreshVoice: false)
+    // Once server reports transcriptionStatus == "done", closing state skips `.langs` and moves to `.backup`.
+    obj["transcriptionStatus"] = "done"
+    replay.info = try JSONDecoder().decode(Info.self, from: JSONSerialization.data(withJSONObject: obj))
+    await setup.refresh()
     #expect(setup.nextUsefulAction?.step == .backup)
 }
 

@@ -22,7 +22,8 @@ internal enum RenderedSetupHarness {
     }
 
     internal static func makeInfo(
-        started: Bool, paired: Bool, aiOverview: [String: Any]? = nil, fullDiskAccess: Bool? = true
+        started: Bool, paired: Bool, aiOverview: [String: Any]? = nil, fullDiskAccess: Bool? = true,
+        transcriptionStatus: String? = nil
     ) throws -> Info {
         let raw: Data = try Data(contentsOf: wireFixturesDir.appending(path: "life_app.json"))
         var obj: [String: Any] = try #require(JSONSerialization.jsonObject(with: raw) as? [String: Any])
@@ -33,6 +34,7 @@ internal enum RenderedSetupHarness {
         } else {
             obj["fullDiskAccess"] = NSNull()
         }
+        if let transcriptionStatus { obj["transcriptionStatus"] = transcriptionStatus }
         obj["supervised"] = []
         obj["status"] = ["key": "made-up", "url": "http://invalid.test/"]
         if let aiOverview { obj["aiOverview"] = aiOverview }

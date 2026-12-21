@@ -207,6 +207,15 @@ public final class Setup {
             || supervisor.integrations.contains { $0.group == .sources && $0.isSwitchedOn }
     }
 
+    /// Whether host voice transcription still requires setup (`transcriptionStepStatus` from `life app`, falling back to
+    /// missing `"voice"` source when older/minimal fixtures omit the field).
+    public var needsTranscriptionSetup: Bool {
+        if let status = supervisor.info?.transcriptionStatus {
+            return status != "done"
+        }
+        return !sources.contains("voice")
+    }
+
     /// Deterministic next useful action over verified host state for the `"You're connected"` closing screen.
     public var nextUsefulAction: NextUsefulAction? {
         if let readiness = aiReadiness {
@@ -230,7 +239,7 @@ public final class Setup {
                 button: "Connect sources"
             )
         }
-        if !sources.contains("voice") {
+        if needsTranscriptionSetup {
             return NextUsefulAction(
                 step: .langs,
                 title: "Set up voice transcription",

@@ -1318,16 +1318,17 @@ test.skipIf(!browser)(
             owner: { name: "Sam Example" },
             phonePaired: true,
             started: true,
+            transcriptionStatus: "needed",
           },
         })
       );
-      // Settings already has a backup entry, simulating a restore whose key/repo is missing.
+      // Settings already has a backup entry and "voice" source, simulating an incomplete restore/voice config.
       await page.route("**/settings", (route) =>
         route.fulfill({
           json: {
             backup: { repository: "C:\\Users\\demo\\OneDrive\\Life" },
             engine: "claude",
-            sources: ["gmail"],
+            sources: ["gmail", "voice"],
           },
         })
       );
@@ -1453,13 +1454,28 @@ test.skipIf(!browser)(
         await route.fulfill({ body: "{}\nexit: 0" });
       });
 
-      // 1. Closing screen checks `backup check` (never trusting settings.backup alone) and surfaces Voice & languages.
+      // 1. Tray landing screen (`You're connected`) checks `backup check` (never trusting settings.backup alone),
+      // surfaces `Set up voice transcription` from server `transcriptionStatus: "needed"` even when "voice" is in sources,
+      // and keeps persistent Sources and Backup chips visible without bypassing discovery via direct URLs.
       await page.goto(setup.url);
       await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
       expect(backupChecks).toBeGreaterThan(0);
       await page.getByText("Set up voice transcription").waitFor();
+      await page
+        .locator('[data-open-step="sources"]', { hasText: "Sources" })
+        .waitFor();
+      await page
+        .locator('[data-open-step="backup"]', { hasText: "Backup" })
+        .waitFor();
+      if (captureDir) {
+        await page.waitForTimeout(750);
+        await page.screenshot({
+          fullPage: true,
+          path: `${captureDir}/windows-connected-d6.png`,
+        });
+      }
 
-      // 2. Open deferred `langs` directly from closing screen.
+      // 2. Open deferred `langs` directly from the tray landing screen, then skip back to `You're connected`.
       await page.locator('[data-open-step="langs"]').first().click();
       await page
         .locator("h2.q", { hasText: "Which languages are spoken around you?" })
@@ -1471,9 +1487,14 @@ test.skipIf(!browser)(
           path: `${captureDir}/windows-langs.png`,
         });
       }
+      await page.locator("[data-skip]").click();
+      await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
 
-      // 3. Open deferred `sources`: shows Google unverified/Workspace disclosure, chains inline into `far`, Back returns to `sources`, saving `far` returns to `You're connected`.
-      await page.goto(setupPageUrlOf(setup.url, "sources"));
+      // 3. Open deferred `sources` via its persistent chip on `You're connected` (even though Google is already working):
+      // shows Google unverified/Workspace disclosure, chains inline into `far`, Back returns to `sources`, saving `far` returns to `You're connected`.
+      await page
+        .locator('[data-open-step="sources"]', { hasText: "Sources" })
+        .click();
       await page
         .locator("h2.q", { hasText: "What should Life read?" })
         .waitFor();
@@ -1514,8 +1535,11 @@ test.skipIf(!browser)(
       await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
       expect(savedBackfillFrom).toBe("2025-12-21");
 
-      // 4. Open deferred `backup` directly: renders OneDrive folder cleanly; verified backupCheck=true removes backup action.
-      await page.goto(setupPageUrlOf(setup.url, "backup"));
+      // 4. Open deferred `backup` via its persistent chip on `You're connected` (even while voice is still skipped):
+      // renders OneDrive folder cleanly; verified backupCheck=true removes backup action.
+      await page
+        .locator('[data-open-step="backup"]', { hasText: "Backup" })
+        .click();
       await page
         .locator("h2.q", { hasText: "Where should Life keep a copy?" })
         .waitFor();

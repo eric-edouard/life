@@ -768,12 +768,16 @@ test("D6 Windows sources disclose Google unverified/Workspace warning and closin
   expect(extraGoogle).toContain("Google may warn that Life isn’t verified");
   expect(extraGoogle).toContain("Google Workspace");
 
-  // Paired Windows closing screen offers Set up voice transcription when "voice" is not in sources.
-  S.app = { phonePaired: true, started: true };
-  S.settings = { sources: [] };
+  // Paired Windows closing screen offers Set up voice transcription when transcriptionStatus is "needed"
+  // even if "voice" is already in sources, AND keeps persistent Sources & Backup chips reachable.
+  S.app = { phonePaired: true, started: true, transcriptionStatus: "needed" };
+  S.settings = { sources: ["voice"] };
   const closingHtml = ui.done();
   expect(closingHtml).toContain("Set up voice transcription");
   expect(closingHtml).toContain('data-open-step="langs"');
+  expect(closingHtml).toContain('data-open-step="sources">Sources');
+  expect(closingHtml).toContain('data-open-step="backup">Backup');
+  expect(closingHtml).not.toContain('data-open-step="langs">Voice');
 });
 
 test("choosing local stops cloud first and stays local if activation fails", async () => {

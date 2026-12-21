@@ -114,6 +114,7 @@ test("the app's answer and the settings come back as JSON, with the key", async 
     "started",
     "status",
     "supervised",
+    "transcriptionStatus",
     "updateChecks",
   ]);
   expect(typeof app.started).toBe("boolean");
