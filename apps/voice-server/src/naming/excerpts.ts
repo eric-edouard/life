@@ -37,6 +37,12 @@ import {
 } from "../store/index";
 import type { Embedding, IdentityConfig } from "../transcribe/index";
 import { embedRanges, speechServiceSet } from "../transcribe/index";
+import type {
+  CutOutcome,
+  ExcerptPriority,
+  ExcerptSamplerOptions,
+} from "./excerpt-queue";
+import { excerptQueue } from "./excerpt-queue";
 
 type Embedded = Embedding | null;
 
@@ -99,25 +105,26 @@ function audioToCut(db: Db, jobId: string) {
     row === undefined ||
     row.objectKey === null ||
     row.objectKey === "" ||
-    (row.cutAt !== null && row.cutAt !== "")
+    row.cutAt !== null
   ) {
     return null;
   }
   return mayHear(db, row) ? { ...row, objectKey: row.objectKey } : "never";
 }
 
-// ponytail: in-process, one replica, like the other loops; `busy` keeps a webhook and the tick
-// from cutting one job twice.
+export type { ExcerptSamplerOptions } from "./excerpt-queue";
+
+// ponytail: in-process, one replica, like the other loops; `excerptQueue` keeps a webhook and the tick
+// from cutting one job twice and drains busy skips on release or bounded retry.
 export function excerptSampler(
   db: Db,
   config: IdentityConfig,
   audio: AudioStore,
   // What the Mac vouches for: nothing past it is heard.
-  vouched: () => Date = () => macSocket(db).vouchedThrough()
+  vouched: () => Date = () => macSocket(db).vouchedThrough(),
+  options: ExcerptSamplerOptions = {}
 ) {
-  const busy = new Set<string>();
   let draining = false;
-  let wakeJob: string | undefined;
   // How the speech service last answered, for `GET /status/live`: no probe per poll.
   let lastOkAt: string | null = null;
   let lastError: string | null = null;
@@ -129,10 +136,10 @@ export function excerptSampler(
   const early = new Map<string, Promise<Map<string, Embedded> | null>>();
 
   // Nothing more to cut from this job: marked, so the tick leaves it.
-  const done = (jobId: string) => {
+  const done = (jobId: string): CutOutcome => {
     early.delete(jobId);
     keepServerSamples(db, jobId, []);
-    return 0;
+    return { kind: "done", stored: 0 };
   };
 
   const rangeKey = ([start, end]: [number, number]) => `${start}:${end}`;
@@ -142,14 +149,15 @@ export function excerptSampler(
     jobId: string,
     ranges: [number, number][],
     ogg: Uint8Array,
-    isHeld: () => boolean
+    isHeld: () => boolean,
+    priority: ExcerptPriority
   ): Promise<Awaited<ReturnType<typeof embedRanges>>> {
     const ready = await early.get(jobId);
     early.delete(jobId);
     const missing = ranges.filter(
-      (r) => ready === undefined || !ready.has(rangeKey(r))
+      (r) => ready === undefined || ready === null || !ready.has(rangeKey(r))
     );
-    if (ready !== undefined && isHeld()) {
+    if (ready !== undefined && ready !== null && isHeld()) {
       return null;
     }
     const result =
@@ -159,7 +167,7 @@ export function excerptSampler(
             ogg,
             missing,
             isHeld,
-            jobId === wakeJob ? "interactive" : "ordinary"
+            priority === "ordinary" ? "ordinary" : "interactive"
           )
         : { embeddings: [] };
     if (!result || !("embeddings" in result) || !ready) {
@@ -187,30 +195,35 @@ export function excerptSampler(
     conversationId: string,
     wanted: Wanted,
     ogg: Uint8Array,
-    isHeld: () => boolean
-  ) {
+    isHeld: () => boolean,
+    priority: ExcerptPriority
+  ): Promise<CutOutcome> {
     const result = await embedWanted(
       jobId,
       wanted.map(({ range }) => excerptRange(range)),
       ogg,
-      isHeld
+      isHeld,
+      priority
     );
     // Held back as it left: the next try finds whether it may ever go.
     if (result === null) {
-      return null;
+      return { kind: "retry_later" };
     }
     if (!("embeddings" in result)) {
+      if (result.error === "identity_busy") {
+        return { kind: "identity_busy", priority };
+      }
       if (result.error === "identity_unavailable") {
         lastError = result.message;
       }
-      if (result.error !== "identity_busy") {
-        record(db, "excerpts.failed", {
-          error: result.error,
-          job: jobId,
-        });
-      }
+      record(db, "excerpts.failed", {
+        error: result.error,
+        job: jobId,
+      });
       // The same bytes fail every time: the job is left as it is.
-      return result.error === "invalid_audio" ? done(jobId) : null;
+      return result.error === "invalid_audio"
+        ? done(jobId)
+        : { kind: "retry_later" };
     }
     lastOkAt = clock().toISOString();
     lastError = null;
@@ -233,32 +246,27 @@ export function excerptSampler(
     });
     keepServerSamples(db, jobId, samples);
     recognize(db, jobId);
-    // A later clean reference can resolve the earlier voice through the existing nearby match.
-    // Speaker labels alone never carry identity between jobs.
-    if (
-      wakeJob !== undefined &&
-      wakeJob !== "" &&
-      wakeJob !== jobId &&
-      samples.length > 0 &&
-      holdingConversations(db, wakeJob).includes(conversationId)
-    ) {
-      recognize(db, wakeJob);
+    if (samples.length > 0) {
+      queue.reRecognizeNearby(jobId, conversationId);
     }
     record(db, "excerpts.cut", {
       job: jobId,
       stored: samples.length,
       turns: wanted.length,
     });
-    return samples.length;
+    return { kind: "done", stored: samples.length };
   }
 
-  // Cuts one job's clean turns. The number of samples stored, or null when it must be tried
-  // again (the speech service busy or down, the audio store unreachable, no conversation holds the job yet).
-  async function cut(jobId: string): Promise<number | null> {
+  // Cuts one job's clean turns. Returns done, identity_busy, or retry_later (outage, held, ungrouped).
+  async function cut(
+    jobId: string,
+    priority: ExcerptPriority
+  ): Promise<CutOutcome> {
+    markExcerptAttempted(db, jobId);
     const cuttable = audioToCut(db, jobId);
     if (cuttable === null) {
       early.delete(jobId);
-      return 0;
+      return { kind: "done", stored: 0 };
     }
     if (cuttable === "never") {
       return done(jobId);
@@ -270,7 +278,7 @@ export function excerptSampler(
       conversationId === undefined ||
       conversationId === ""
     ) {
-      return null;
+      return { kind: "retry_later" };
     }
     const wanted = wantedTurns(db, jobId, transcript.parsed);
     if (wanted.length === 0) {
@@ -284,7 +292,7 @@ export function excerptSampler(
         error: String(error),
         job: jobId,
       });
-      return null;
+      return { kind: "retry_later" };
     }
     if (ogg === null) {
       record(db, "excerpts.skipped", { job: jobId, reason: "no_audio" });
@@ -296,7 +304,8 @@ export function excerptSampler(
       conversationId,
       wanted,
       ogg,
-      () => heldBack(db, cuttable, vouched) !== null
+      () => heldBack(db, cuttable, vouched) !== null,
+      priority
     );
   }
 
@@ -343,25 +352,14 @@ export function excerptSampler(
       : null;
   }
 
-  const job = async (jobId: string, isWake = false) => {
-    if (isWake) {
-      wakeJob = jobId;
-    }
-    if (
-      !(speechServiceSet(config) && switches().transcription) ||
-      busy.has(jobId) ||
-      (busy.size > 0 && (jobId !== wakeJob || busy.size > 1))
-    ) {
-      return null;
-    }
-    busy.add(jobId);
-    try {
-      markExcerptAttempted(db, jobId);
-      return await cut(jobId);
-    } finally {
-      busy.delete(jobId);
-    }
-  };
+  const queue = excerptQueue(
+    db,
+    {
+      isEnabled: () => speechServiceSet(config) && switches().transcription,
+      runCut: cut,
+    },
+    options
+  );
 
   return {
     // Speaker recognition: off without IDENTITY_URL and IDENTITY_SECRET, else the service's last answer.
@@ -371,11 +369,11 @@ export function excerptSampler(
       lastOkAt,
     }),
     // Whether this job's voices are being listened to now.
-    isListeningTo: (jobId: string) => busy.has(jobId),
+    isListeningTo: queue.isListeningTo,
     // Whether voices are listened to at all.
     isOn: () => speechServiceSet(config),
     // After a transcript is stored.
-    job,
+    job: (jobId: string, isWake = false) => queue.enqueue(jobId, isWake, false),
     // The wake job heard locally, before MAI: its voices start now (`ahead`).
     ahead(jobId: string, predicted: ParsedTranscript) {
       // A requeued wake job (MAI busy) keeps what it already has: nothing is embedded twice.
@@ -404,7 +402,7 @@ export function excerptSampler(
       try {
         const rows = readPendingJobExcerpts(db, EXCERPTS.jobsPerPass);
         for (const { id } of rows) {
-          await job(id);
+          await queue.enqueue(id, false, true);
           await setImmediate();
         }
       } finally {

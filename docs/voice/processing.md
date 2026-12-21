@@ -61,8 +61,11 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    The transcription mode and its permissions stay the same. The local speaker check uses the
    speech helper's interactive queue, and it starts beside the MAI send, not after it: the clean turns the local
    words draw are embedded as soon as local speech answers, and the stored transcript reuses each embedding whose range
-   it wants exactly (the same range gives the same vector), embedding only ranges MAI's words moved. Later clean samples in the same conversation trigger another
-   match of the latest marked job using the existing recognition rules.
+   it wants exactly (the same range gives the same vector), embedding only ranges MAI's words moved. An unmarked job
+   in the same source and conversation whose capture starts within Life's join gap (15 s) of a marked job's speech end
+   shares that interactive scheduling priority (behind a marked wake and dictation, ahead of ordinary work), including
+   when it completes before the marked job. Scheduling carries no identity authority. Later clean samples in the same
+   conversation trigger another match between a marked job and its sampled peers using the existing recognition rules.
 
    The wake clip is the marked job's audio from the greeting's `start` to the block's end, in the
    block's seconds (`wakeClipOf`, through the job's map); speech before the greeting is outside it.
@@ -287,7 +290,11 @@ go to `apps/voice-identity` once (`POST /embed-ranges`), which returns one embed
 samples of source `server`, and the server recognizes. Identity gets the whole Ogg, so a block whose map touches a
 quiet range (dictation, playback) is never cut, nor is an old job's audio the phone sent again in the Dec 2026 backfill:
 it may hold dictation from before the Mac kept quiet ranges. A turn the phone sampled before the rebuild keeps that
-sample. The 5-minute tick retries unfinished jobs held by a live conversation, with no age limit. Each job keeps its
+sample. When local excerpt capacity is full (`job_busy`) or `apps/voice-identity` answers busy (`identity_busy`), the
+sampler records `excerpts.skipped` once per job and reason for that busy spell and keeps the job in a bounded
+in-memory pending set (keyed by job ID, draining on slot release or bounded retry backoff, marked wakes first, then
+nearby continuations, then ordinary jobs, expiring stale work after 2 minutes). The 5-minute tick still retries
+unfinished jobs held by a live conversation, with no age limit. Each job keeps its
 last attempt time; least recently attempted goes first, so an identity outage on one job cannot starve the rest.
 Only one pending pass runs at a time. A one-time database migration reopens every conversation-held job with stored
 audio, including jobs whose samples expired; the same sampler decides which clean turns still need samples.

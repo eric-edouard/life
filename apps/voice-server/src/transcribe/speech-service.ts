@@ -81,14 +81,18 @@ export const isDictationPriorityActive = (): boolean =>
   dictationInFlight > 0 || performance.now() < dictationHoldUntil;
 
 export const withDictationPriority = async <T>(
-  work: () => Promise<T>
+  work: () => Promise<T>,
+  tailMs = DICTATION_PRIORITY_TAIL_MS
 ): Promise<T> => {
   dictationInFlight += 1;
   try {
     return await work();
   } finally {
     dictationInFlight -= 1;
-    dictationHoldUntil = performance.now() + DICTATION_PRIORITY_TAIL_MS;
+    dictationHoldUntil = Math.max(
+      dictationHoldUntil,
+      performance.now() + tailMs
+    );
   }
 };
 
