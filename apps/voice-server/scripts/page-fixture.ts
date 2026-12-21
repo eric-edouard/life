@@ -15,7 +15,7 @@ const out = resolve(import.meta.dir, "../../../fixtures/pages");
 const RATE = 16_000;
 // 2026-10-12T10:00:00Z: the first span's first sample, after the first quiet range (cutter.ts).
 const T0 = 1_791_799_200_000;
-const GAP_MS = 40_000;
+const PAGE_GAP_MS = 40_000;
 
 const dir = await mkdtemp(join(tmpdir(), "page-fixture-"));
 // A sentence spoken by `say`, as 16 kHz mono floats.
@@ -124,7 +124,7 @@ for (const parts of spans) {
     }
     records.push(record);
   }
-  start += packets.length * 20 + GAP_MS;
+  start += packets.length * 20 + PAGE_GAP_MS;
 }
 await rm(dir, { recursive: true });
 const bytes = new Uint8Array(records.length * 444);

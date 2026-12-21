@@ -107,14 +107,18 @@ function joinWakes(db: Db, passages: JobPassage[]) {
       passages.map((p) => p.jobId)
     ).map((j) => [j.id, j])
   );
-  const joined: (JobPassage & {
+  type Joined = JobPassage & {
     jobIds: string[];
     shown: { index: number; turn: TurnRow }[];
-  })[] = [];
+  };
+  const joined: Joined[] = [];
+  // Each source's latest passage: a recording joins only its own source's wake.
+  const latestOf = new Map<string, Joined>();
   for (const p of passages.toSorted((a, b) => startOf(a) - startOf(b))) {
-    const head = joined.at(-1);
-    const headJob = head && jobs.get(head.jobId);
     const job = jobs.get(p.jobId);
+    const source = job?.sourceId;
+    const head = typeof source === "string" ? latestOf.get(source) : undefined;
+    const headJob = head && jobs.get(head.jobId);
     const lastWord = Math.max(
       0,
       ...(head?.all.map((t) => t.endAt.getTime()) ?? [])
@@ -123,8 +127,6 @@ function joinWakes(db: Db, passages: JobPassage[]) {
       head &&
       headJob?.settings.wake !== undefined &&
       job?.settings.wake === undefined &&
-      typeof job?.sourceId === "string" &&
-      job.sourceId === headJob.sourceId &&
       startOf(p) - lastWord <= ASK_JOIN_GAP_MS
     ) {
       const after =
@@ -137,13 +139,15 @@ function joinWakes(db: Db, passages: JobPassage[]) {
       );
       continue;
     }
-    joined.push({
+    const own: Joined = {
       ...p,
       all: [...p.all],
       jobIds: [p.jobId],
       shown: p.turns.map(({ turn }) => ({ index: turn.turnIndex, turn })),
       turns: [...p.turns],
-    });
+    };
+    joined.push(own);
+    if (typeof source === "string") latestOf.set(source, own);
   }
   return joined;
 }
@@ -225,7 +229,7 @@ export function latestPassages(
           p.turns.flatMap(
             ({ row, turn }) =>
               row?.personId ??
-              likeOf(p.jobId, turn.speakerLabel)?.personId ??
+              likeOf(turn.jobId, turn.speakerLabel)?.personId ??
               []
           )
         )

@@ -166,6 +166,38 @@ test("a wake and the recording joining it within Life's gap are one passage, eve
   expect(read()).toHaveLength(1);
 });
 
+test("another source's recording between a wake and its rest leaves them one passage", () => {
+  const first = recording(120, "Hey Life, remind me", { wake: true });
+  const other = recording(117, "Made-up words.", { source: "pendant-b" });
+  recording(111, "to water the fern tomorrow");
+  expect(shown()).toStrictEqual([
+    { jobId: other.jobId, turns: [[0, "Made-up words."]] },
+    {
+      jobId: first.jobId,
+      turns: [
+        [0, "Hey Life, remind me"],
+        [1, "to water the fern tomorrow"],
+      ],
+    },
+  ]);
+});
+
+test("a joined recording keeps its own voice's guess", () => {
+  const known = passage(60 * 30);
+  listen(known, ANA);
+  say(known.jobId, { kind: "person", personId: person("Ana") });
+  const first = recording(120, "Hey Life, remind me", { wake: true });
+  listen(first, NOBODY);
+  const rest = recording(111, "to water the fern tomorrow");
+  listen(rest, NEAR_ANA);
+  const joined = read().find((p) => p.jobId === first.jobId);
+  expect(joined?.turns.map((t) => t.speaker.state)).toEqual([
+    "too_short",
+    "guess",
+  ]);
+  expect(joined?.turns[1]?.speaker.name).toBe("Ana");
+});
+
 test("only a marked wake joins: an unmarked recording, a later wake, another source or a pause past the gap stay apart", () => {
   const plain = recording(300, "Made-up words.");
   const plainNext = recording(294, "More made-up words.");

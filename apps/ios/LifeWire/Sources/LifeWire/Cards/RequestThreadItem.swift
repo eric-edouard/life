@@ -344,7 +344,7 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
     public let deleted: [Deleted]
     public let matchedEntryId: Int?
     public let promptSuggestion: PromptSuggestion?
-    /// Life's join gap for a spoken ask (`GAP_MS`): more of his speech within it joins the same ask.
+    /// Life's join gap for a spoken ask (`ASK_JOIN_GAP_MS`): more of his speech within it joins the same ask.
     public let askJoinGapMs: Int?
     private let byRef: [String: RequestThreadItem]
 

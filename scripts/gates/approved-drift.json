@@ -30,6 +30,12 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
+    "after": ["15000"],
+    "before": ["40000"],
+    "key": "const:ASK_JOIN_GAP_MS",
+    "ruling": "split, no behaviour change (PR #4281): the frozen GAP_MS key held two constants; 15000 is ASK_JOIN_GAP_MS (core/quiet.ts), 40000 is PAGE_GAP_MS (apps/voice-server/scripts/page-fixture.ts), both unchanged"
+  },
+  {
     "after": null,
     "before": ["[\"openrouter\",\"allmodels\"]"],
     "key": "const:BILLED_ENGINES",
