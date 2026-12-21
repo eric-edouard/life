@@ -16,8 +16,6 @@ import {
   isFinalPhase,
 } from "@life/push-relay/apns-request";
 import { HeyLifeActivityPush } from "@life/push-relay/push";
-import { clock } from "@life/server/src/core/clock";
-import { ASK_JOIN_GAP_MS } from "@life/server/src/core/quiet";
 import type { Db } from "@voice/db";
 
 import {
@@ -25,6 +23,8 @@ import {
   askIdOfWake,
   deleteStartToken,
   dropHeyLifeToken,
+  heyLifeJoinsUntilOf,
+  heyLifeNow,
   keepHeyLifeState,
   listStartTokens,
   markHeyLifeOver,
@@ -69,7 +69,7 @@ export function heyLifeActivities(
   db: Db,
   pusher: Pusher,
   {
-    now = () => clock().getTime(),
+    now = heyLifeNow,
     retryMs = TOKEN_RETRY_MS,
   }: { now?: () => number; retryMs?: readonly number[] } = {}
 ) {
@@ -201,7 +201,7 @@ export function heyLifeActivities(
       heyLifeActivityPushOf({
         asked: asked ?? latest?.state.asked,
         id: askId,
-        joinsUntil: first.end + ASK_JOIN_GAP_MS,
+        joinsUntil: heyLifeJoinsUntilOf(first.end),
         now: now(),
         phase,
         wake: first,
@@ -235,7 +235,7 @@ export function heyLifeActivities(
       const push = heyLifeActivityPushOf({
         id: askId,
         isStart: !hasActivity,
-        joinsUntil: wake.end + ASK_JOIN_GAP_MS,
+        joinsUntil: heyLifeJoinsUntilOf(wake.end),
         now: now(),
         phase: { listening: {} },
         wake,
