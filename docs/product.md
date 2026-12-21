@@ -117,14 +117,19 @@ that safe.
 
 ### A "Hey Life" ask outside Life
 
-From the wake on, one Live Activity follows his newest ask on the Lock Screen (and the Dynamic Island where the
-phone has one): "Life is listening…" (after the owner's "Hey Life request heard" alert; the pendant's live level; "You can keep talking." only while Life would still join his
-speech), Transcribing…, Life is answering (its latest step), Life answered you (the answer's first line), or ended with
-the reason in full and its one action. One mark carries it, changing form: level bars, one writing line, Life's L
-breathing, a calm tick, or the flag. A tap opens the answer's entry, the action's screen, or the thread. An answer
-stays 5 minutes, a reason 15, or until he swipes it away. Where iOS refuses the app a Live Activity, one notification
-says the same, replaced in place. In the app the thread's bubble, and the toast away from the thread, draw the same
-words and mark (`HeyLifePresentation`, `HeyLifeMark`).
+While Life is in front, one Live Activity follows his newest ask on the Lock Screen (and the Dynamic Island where
+the phone has one): "Life is listening…" (after the owner's "Hey Life request heard" alert; the pendant's live level;
+"You can keep talking." only while Life would still join his speech, two minutes at most), Transcribing…, Life is
+answering (its latest step), Life answered you (the answer's first line), or ended with the reason in full. One mark
+carries it, changing form: level bars, one writing line, Life's L breathing, a calm tick, or the flag. The whole
+activity is one tap: the answer's entry, the reason's screen (the pendant, transcription), or the thread. A reason
+that only delays the ask (the pendant dropped, offline, the computer not answering or behind, an upload failing)
+keeps it, and Life's entry moves it on once his words get through; an answer stays 5 minutes, a final reason 15, or
+until he swipes it away. With no news it says so (before an entry after 3 minutes, while answering after 10).
+Elsewhere (iOS refuses a start in the background) one notification says the same, replaced in place, gone by itself
+15 minutes after its last change. In the app the thread's bubble, and the toast away from the thread (a reason at
+reading weight, its action as the bubble's pill), draw the same words and mark (`HeyLifePresentation`,
+`HeyLifeMark`).
 
 ### iPhone updates
 

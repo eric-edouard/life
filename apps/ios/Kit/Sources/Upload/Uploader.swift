@@ -612,6 +612,10 @@ public actor Uploader {
 
 /// Where uploads stand (`Uploader.status`).
 public struct UploadStatus: Sendable, Equatable {
+    /// Whether this status is a failure the status `old` (none read yet: nil) wasn't: the one moment a "Hey Life" ask
+    /// waiting on its words hears of it, not every read while it lasts.
+    public func startedFailing(after old: UploadStatus?) -> Bool { lastError != nil && old?.lastError == nil }
+
     /// Kept speech stored here the server doesn't have yet.
     public var unsent: Duration
     /// Why speech isn't going, other than the network: the last fragment's failure, or what stopped the last run. The

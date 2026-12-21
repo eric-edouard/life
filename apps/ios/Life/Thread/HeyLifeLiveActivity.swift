@@ -6,25 +6,41 @@ import UIKit
 /// Dynamic Island when iOS lets the app start one, else the one local notification replaced in place
 /// (`HeyLifeLocalFeedback`). Both say only what `HeyLifePresentation` says, the thread's bubble's words.
 ///
-/// - Started here alone, locally, in the wake's callback, with no push token: nothing about it leaves the phone. iOS
-///   may refuse a start while the app runs in the background (`hey_life.activity` `refused`): the notification then
-///   carries the ask to its end.
-/// - One at a time: a newer ask ends the older one at once.
-/// - A state with no news by `HeyLifeState.staleAt` turns stale, which its views show as no news (`noNews`), with no
-///   timer of the app's.
-/// - An end stays a while after it: an answer 5 minutes, a reason 15, or until he swipes it away.
+/// - Started here alone, locally, with no push token: nothing about it leaves the phone. iOS starts one only while Life
+///   is in front (`Activity.request` throws `visibility` in the background, `hey_life.activity` `refused`): the
+///   notification then carries the ask to its end.
+/// - One at a time: a newer ask ends the older one at once, and a launch ends any an earlier run left.
+/// - What it does with each state is `HeyLifeState.activityStep`: a delay (`HeyLifeEnd.isFinal` false) only updates
+///   it, so a later entry moves it on; an answer or a final end ends it, kept a while on the Lock Screen.
+/// - A state with no news by `HeyLifeState.staleAt(now:)` turns stale, which its views show as no news, with no timer
+///   of the app's.
+/// - Changes reach ActivityKit in order, one at a time (`changes`).
 @MainActor
 final class HeyLifeLiveActivity {
-    static let answerStays: TimeInterval = 5 * 60
-    static let endStays: TimeInterval = 15 * 60
-    /// The least time between two updates of one state that only its level or window moved: about the pendant's pace.
-    static let levelEvery: TimeInterval = 0.8
-
-    /// The running activity's id: `Activity` isn't `Sendable`, so each update finds it again off the main actor.
+    /// The running activity's id: `Activity` isn't `Sendable`, so each change finds it again off the main actor.
     private var activity: String?
     private var followed: UUID?
     private var sent: (state: HeyLifeState, at: Date)?
     private var isByNotification = false
+    /// Ends an activity left on a delay that nothing moved on (`HeyLifeActivityStep.endStays`).
+    private var delayEnds: Task<Void, Never>?
+    private let changes: AsyncStream<Job>.Continuation
+
+    fileprivate struct Job: Sendable {
+        let change: Change
+        let id: String
+    }
+
+    init() {
+        let (stream, changes) = AsyncStream<Job>.makeStream()
+        self.changes = changes
+        Task.detached {
+            for await job in stream { await job.change.apply(to: job.id) }
+        }
+        // A run before this one may have left an ask outside Life that no one follows now.
+        endAll()
+        HeyLifeLocalFeedback.clear()
+    }
 
     func follow(_ ask: HeyLifeState?) {
         guard let ask else {
@@ -35,11 +51,10 @@ final class HeyLifeLiveActivity {
     }
 
     private func start(_ ask: HeyLifeState) {
-        // Every one still running goes, this launch's or an earlier one's (the app relaunched, or crashed).
+        delayEnds?.cancel()
         activity = nil
-        for id in Activity<HeyLifeActivityAttributes>.activities.map(\.id) {
-            Self.apply(.end(nil, .immediate), to: id)
-        }
+        // Every one still running goes, whatever started it: by id, read now, so the new one is never among them.
+        endAll()
         followed = ask.id
         sent = (ask, .now)
         if UIApplication.shared.applicationState == .active {
@@ -55,10 +70,8 @@ final class HeyLifeLiveActivity {
             let alert = AlertConfiguration(
                 title: LocalizedStringResource(stringLiteral: HeyLifePresentation.heard),
                 body: LocalizedStringResource(stringLiteral: HeyLifePresentation(ask).title), sound: .default)
-            let first = content(ask)
-            Self.apply(.update(first, alert: alert), to: started.id)
+            changes.yield(Job(change: .update(content(ask), alert: alert), id: started.id))
         } catch {
-            // `visibility`: started in the background. The spike's question, answered on his phone.
             activity = nil
             isByNotification = true
             appEvent("hey_life.activity", ["outcome": "refused", "error": "\(error)"])
@@ -67,59 +80,61 @@ final class HeyLifeLiveActivity {
     }
 
     private func update(_ ask: HeyLifeState) {
-        guard let last = sent, last.state != ask else { return }
-        let isSamePhase = last.state.phase == ask.phase
-        if isSamePhase, Date.now.timeIntervalSince(last.at) < Self.levelEvery { return }
+        let step = ask.activityStep(after: sent?.state, at: sent?.at, now: .now)
+        guard step != .skip else { return }
+        let isNewPhase = sent?.state.phase != ask.phase
         sent = (ask, .now)
         if isByNotification {
-            if !isSamePhase { HeyLifeLocalFeedback.show(ask, isFirst: false) }
+            if isNewPhase { HeyLifeLocalFeedback.show(ask, isFirst: false) }
             return
         }
         guard let activity else { return }
-        switch ask.phase {
-        case .listening, .transcribing, .answering:
-            let next = content(ask)
-            Self.apply(.update(next, alert: nil), to: activity)
-        case .answered:
-            end(activity, with: ask, stays: Self.answerStays)
-        case .entryEnded, .ended:
-            end(activity, with: ask, stays: Self.endStays)
+        delayEnds?.cancel()
+        switch step {
+        case .skip: return
+        case .update:
+            changes.yield(Job(change: .update(content(ask), alert: nil), id: activity))
+            if case .ended = ask.phase { endLater(activity, with: ask) }
+        case .end(let stays):
+            self.activity = nil
+            let until = Date.now.addingTimeInterval(stays)
+            changes.yield(Job(change: .end(content(ask), .after(until)), id: activity))
         }
-        if !isSamePhase { appEvent("hey_life.activity", ["outcome": "updated", "state": Self.name(ask)]) }
+        if isNewPhase { appEvent("hey_life.activity", ["outcome": "updated", "state": Self.name(ask)]) }
     }
 
-    private func end(_ activity: String, with ask: HeyLifeState, stays: TimeInterval) {
-        self.activity = nil
-        let (last, until) = (content(ask), Date.now.addingTimeInterval(stays))
-        Self.apply(.end(last, .after(until)), to: activity)
+    /// A delay nothing moved on in `endStays` ends: late if the app was suspended, on its next wake.
+    private func endLater(_ activity: String, with ask: HeyLifeState) {
+        delayEnds = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(HeyLifeActivityStep.endStays))
+            guard !Task.isCancelled, let self, self.activity == activity else { return }
+            self.activity = nil
+            self.changes.yield(Job(change: .end(self.content(ask), .immediate), id: activity))
+        }
+    }
+
+    private func endAll() {
+        for id in Activity<HeyLifeActivityAttributes>.activities.map(\.id) {
+            changes.yield(Job(change: .end(nil, .immediate), id: id))
+        }
     }
 
     /// The thread started over (another pairing): nothing of the old one stays.
     private func stop() {
-        endActivity(dismissal: .immediate)
+        delayEnds?.cancel()
+        if let activity { changes.yield(Job(change: .end(nil, .immediate), id: activity)) }
         if isByNotification { HeyLifeLocalFeedback.clear() }
-        (followed, sent, isByNotification) = (nil, nil, false)
+        (activity, followed, sent, isByNotification) = (nil, nil, nil, false)
     }
 
-    private func endActivity(dismissal: ActivityUIDismissalPolicy) {
-        guard let activity else { return }
-        self.activity = nil
-        Self.apply(.end(nil, dismissal), to: activity)
-    }
-
-    /// What the app does to its activity, off the main actor (`Activity` isn't `Sendable`).
+    /// What the app does to an activity, off the main actor (`Activity` isn't `Sendable`).
     fileprivate enum Change: Sendable {
         case update(ActivityContent<HeyLifeState>, alert: AlertConfiguration?)
         case end(ActivityContent<HeyLifeState>?, ActivityUIDismissalPolicy)
     }
 
-    /// Applies `change` to the activity with this id, if it still runs.
-    private static func apply(_ change: Change, to id: String) {
-        Task.detached { await change.apply(to: id) }
-    }
-
     private func content(_ ask: HeyLifeState) -> ActivityContent<HeyLifeState> {
-        ActivityContent(state: ask, staleDate: ask.staleAt)
+        ActivityContent(state: ask, staleDate: ask.staleAt(now: .now))
     }
 
     /// The state's name for the event log: no words.
@@ -136,13 +151,13 @@ final class HeyLifeLiveActivity {
 }
 
 extension HeyLifeLiveActivity.Change {
+    /// Applies it to the activity with this id, if it still runs.
     nonisolated fileprivate func apply(to id: String) async {
-        guard let activity = Activity<HeyLifeActivityAttributes>.activities.first(where: { $0.id == id }) else {
-            return
-        }
-        switch self {
-        case .update(let content, let alert): await activity.update(content, alertConfiguration: alert)
-        case .end(let content, let dismissal): await activity.end(content, dismissalPolicy: dismissal)
+        for activity in Activity<HeyLifeActivityAttributes>.activities where activity.id == id {
+            switch self {
+            case .update(let content, let alert): await activity.update(content, alertConfiguration: alert)
+            case .end(let content, let dismissal): await activity.end(content, dismissalPolicy: dismissal)
+            }
         }
     }
 }

@@ -589,6 +589,16 @@ public final class LifeThread {
         heyLife.ended(end, wakeStart: wakeStart)
     }
 
+    /// The phone's uploads started failing (`HeyLifeAsks.uploadsFailing`).
+    public func uploadsFailing(sentThrough: Date?) {
+        heyLife.uploadsFailing(sentThrough: sentThrough)
+    }
+
+    /// Life out of reach since `since` (`HeyLifeAsks.outOfReach`).
+    public func outOfReach(isOffline: Bool, since: Date, now: Date = .now) {
+        heyLife.outOfReach(isOffline: isOffline, since: since, now: now)
+    }
+
     /// What carried his words stopped while the newest ask listened (`HeyLifeAsks.interrupted`).
     public func interruptSpokenWake(_ end: HeyLifeEnd) {
         heyLife.interrupted(end)

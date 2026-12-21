@@ -11,7 +11,9 @@
         static var isSelected: Bool { CommandLine.arguments.contains("-heyLifeStates") }
 
         private static let start = Date.now
-        private let outside = HeyLifeLiveActivity()
+        /// One for the page: a launch ends what an earlier one left, and a view is made again and again.
+        private static let outside = HeyLifeLiveActivity()
+        private var outside: HeyLifeLiveActivity { Self.outside }
 
         static let samples: [(name: String, phase: HeyLifeState.Phase, level: Double?)] =
             [

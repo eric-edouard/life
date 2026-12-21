@@ -1,4 +1,5 @@
 import Foundation
+import Glance
 import Wire
 
 /// What the voice server heard last, for the Pendant's page (`GET /turns/latest`): the newest passages, newest first, who
@@ -139,5 +140,18 @@ public struct LatestTurns: Sendable, Equatable, Decodable {
 
     public init(passages: [Passage], wordless: Wordless) {
         (self.passages, self.wordless) = (passages, wordless)
+    }
+}
+
+extension LatestTurns.Wordless.Blocker {
+    /// How a "Hey Life" ask just posted ends while this holds its words: transcription off ends it for good; the Mac
+    /// holding speech back (a capture event it refused blocks the server's watermark, `mac_away`) only delays it, so a
+    /// later entry still moves the ask on. Nil when nothing holds them.
+    public var heyLifeEnd: HeyLifeEnd? {
+        switch self {
+        case .transcriptionOff: .transcriptionOff
+        case .macAway: .macBehind
+        case .unknown: nil
+        }
     }
 }

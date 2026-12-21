@@ -69,7 +69,7 @@ Known to the phone today:
 | `liveLost` | Live listening stopped. Life will hear it once your pendant syncs. | | `failOmiLive` during Listening |
 | `offline` | You're offline. Life will hear this when you're back. | | `isOffline` |
 | `macNotAnswering` | Your Mac isn't answering. Life will hear this when it's back. | | `isOutOfReach` |
-| `macAsleep` | Your Mac is asleep. Life will hear this when it wakes. | | `blockedBy = mac_away` |
+| `macBehind` | Your Mac is asleep. Life will hear this when it wakes. | | `blockedBy = mac_away` |
 | `uploadFailed` | This phone couldn't send your words. It will try again. | | `uploads.lastError` |
 | `transcriptionOff` | Transcription is off, so Life can't hear requests. | Turn on | `transcription_off` |
 | `notSure` | Life wasn't sure you were talking to it. Say it again. | | entry error (NOT_SURE) |

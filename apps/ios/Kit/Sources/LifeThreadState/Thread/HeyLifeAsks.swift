@@ -31,7 +31,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
         let joinsUntil = wake.end.addingTimeInterval(joinGap)
         if var last = asks.last, last.isBeforeEntry, wake.start <= last.joinsUntil {
             if !last.wakes.contains(where: { Self.isSame($0.start, wake.start) }) { last.wakes.append(wake) }
-            last.joinsUntil = max(last.joinsUntil, joinsUntil)
+            last.joinsUntil = min(max(last.joinsUntil, joinsUntil), last.listensUntilAtMost)
             last.phase = .listening
             asks[asks.count - 1] = last
             return
@@ -74,11 +74,14 @@ public struct HeyLifeAsks: Equatable, Sendable {
     }
 
     /// The pendant's live level at `at` (0 to 1), heard while the newest ask listens: the mark draws it, and from
-    /// `HeyLifeState.speechLevel` on it counts as his speech, which keeps Life's join window open `joinGap` past it.
+    /// `HeyLifeState.speechLevel` on it counts as his speech, which keeps Life's join window open `joinGap` past it,
+    /// never past `HeyLifeState.listensUntilAtMost`.
     public mutating func heard(level: Double, at: Date, joinGap: TimeInterval) {
         guard var last = asks.last, last.phase == .listening, at < last.joinsUntil else { return }
         last.level = min(max(level, 0), 1)
-        if level >= HeyLifeState.speechLevel { last.joinsUntil = max(last.joinsUntil, at.addingTimeInterval(joinGap)) }
+        if level >= HeyLifeState.speechLevel {
+            last.joinsUntil = min(max(last.joinsUntil, at.addingTimeInterval(joinGap)), last.listensUntilAtMost)
+        }
         asks[asks.count - 1] = last
     }
 
@@ -89,6 +92,24 @@ public struct HeyLifeAsks: Equatable, Sendable {
         guard let last = asks.indices.last, asks[last].phase == .listening else { return }
         asks[last].phase = .ended(end)
     }
+
+    /// The phone's uploads started failing, sent only before `sentThrough`: the newest ask with no entry ends in
+    /// `uploadFailed` only when some of its words are among those not sent (`HeyLifeState.isUnsent`).
+    public mutating func uploadsFailing(sentThrough: Date?) {
+        guard let last = asks.indices.last, asks[last].isBeforeEntry, asks[last].isUnsent(sentThrough: sentThrough)
+        else { return }
+        asks[last].phase = .ended(.uploadFailed)
+    }
+
+    /// Life has been out of reach `since` (`now`): once that lasted `outOfReachHolds`, the newest ask with no entry
+    /// ends offline or with the Mac not answering. One failed read is not enough.
+    public mutating func outOfReach(isOffline: Bool, since: Date, now: Date) {
+        guard now.timeIntervalSince(since) >= Self.outOfReachHolds else { return }
+        ended(isOffline ? .offline : .macNotAnswering)
+    }
+
+    /// How long Life must stay out of reach before an ask waiting on it says so.
+    public static let outOfReachHolds: TimeInterval = 20
 
     /// Time passed: a closed join gap ends "Listening", and an ask with no news `HeyLifeState.noNewsAfter` past its
     /// join window ends in `noNews`.

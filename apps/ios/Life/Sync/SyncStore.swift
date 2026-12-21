@@ -51,8 +51,9 @@ final class SyncStore {
     /// Called whenever `feed.switches?.heyLife`, `heyLifeThreshold`, or `heyLifeModelSha` syncs so the shadow detector
     /// loads, hot-swaps, updates its threshold, or releases its model.
     @ObservationIgnored var onHeyLifeSwitch: ((Bool, Float?, String?, ServerClient?) -> Void)?
-    /// Uploads began failing: a "Hey Life" ask still waiting on its words ends (`uploadFailed`).
-    @ObservationIgnored var onUploadFailed: (() -> Void)?
+    /// Uploads began failing, sent only before this instant: a "Hey Life" ask whose words are among those not sent
+    /// ends (`HeyLifeAsks.uploadsFailing`).
+    @ObservationIgnored var onUploadFailed: ((Date?) -> Void)?
     /// Called on server forget or pairing change so any cached wake model is cleared.
     @ObservationIgnored var onHeyLifePairingReset: (() -> Void)?
     /// Live conversations waiting, by the feed's reason.
@@ -149,7 +150,7 @@ final class SyncStore {
     /// Best-effort live wake hint from the on-phone detector: accelerates uploads while the request finishes and posts
     /// `POST /sources/{sourceId}/wakes` so the voice server cuts on a short pause. Fallback transcript still catches misses.
     /// `ended`: no ask comes of this wake, as the voice server says: it turned the mark down (Hey Life is off on the
-    /// Mac, `wakeRefused`), or its words wait on something only he can change (`transcriptionOff`, `macAsleep`).
+    /// Mac, `wakeRefused`), or its words wait on something only he can change (`transcriptionOff`, `macBehind`).
     func wakeTriggered(
         source: String, start: Date, end: Date, ended: @escaping @MainActor (HeyLifeEnd) -> Void
     ) {
@@ -162,7 +163,12 @@ final class SyncStore {
                 do {
                     if try await !client.postWake(source: source, start: start, end: end) {
                         ended(.wakeRefused)
-                    } else if let end = Self.end(of: try await client.latestTurns().wordless.blockedBy) {
+                    } else if let end = try await client.latestTurns().wordless.blockedBy?.heyLifeEnd {
+                        // A delay counts only if it still holds a while later: the Mac may be catching up already.
+                        if !end.isFinal {
+                            try await Task.sleep(for: .seconds(Self.delayHolds))
+                            guard try await client.latestTurns().wordless.blockedBy?.heyLifeEnd == end else { return }
+                        }
                         ended(end)
                     }
                 } catch {
@@ -175,14 +181,8 @@ final class SyncStore {
         }
     }
 
-    /// What holds the voice server's words, as the end of a "Hey Life" ask: only what he must change ends it.
-    static func end(of blocker: LatestTurns.Wordless.Blocker?) -> HeyLifeEnd? {
-        switch blocker {
-        case .transcriptionOff: .transcriptionOff
-        case .macAway: .macAsleep
-        case .unknown, nil: nil
-        }
-    }
+    /// How long a delay the voice server reports (`macBehind`) must hold before an ask says so.
+    static let delayHolds: TimeInterval = 20
 
     /// New audio was saved, the server pushed, the owner edited or came back: run now, or once more after the run going
     /// on. A long poll going on stops for it. `audio`: a Bluetooth sync saved pages; in the background that waits out
@@ -527,9 +527,9 @@ final class SyncStore {
             feed.switches?.heyLife ?? false, feed.switches?.heyLifeThreshold, feed.switches?.heyLifeModelSha, client)
         waiting = (try? await library.waiting()) ?? waiting
         if let uploader = driver?.uploader {
-            let wasFailing = uploads?.lastError != nil
+            let wasFailing = uploads
             uploads = (try? await uploader.status()) ?? uploads
-            if !wasFailing, uploads?.lastError != nil { onUploadFailed?() }
+            if let uploads, uploads.startedFailing(after: wasFailing) { onUploadFailed?(uploads.sentThrough) }
             backup = (try? await uploader.backupStatus()) ?? backup
             if let uploads {
                 var failedJobs = 0

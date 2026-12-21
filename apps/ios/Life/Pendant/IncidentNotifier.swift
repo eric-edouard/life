@@ -402,10 +402,12 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
 /// A "Hey Life" ask as one local notification, replaced in place as it moves on, when iOS refused the app a Live
 /// Activity (`HeyLifeLiveActivity`): the same words as the bubble (`HeyLifePresentation`). The first sounds; the
 /// next ones replace it quietly. Once Life has an answer or an ended entry, Life's own `thread.*` push says it, so this
-/// one goes (and goes when that push is shown, `willPresent`).
+/// one goes (and goes when that push is shown, `willPresent`). Each one goes by itself `HeyLifeActivityStep.endStays`
+/// after the last change it showed, so a false wake never leaves one for good.
 @MainActor
 enum HeyLifeLocalFeedback {
     nonisolated static let id = ThreadNotification.localWakeId
+    private static var clearing: Task<Void, Never>?
 
     static func show(_ ask: HeyLifeState, isFirst: Bool) {
         switch ask.phase {
@@ -431,9 +433,17 @@ enum HeyLifeLocalFeedback {
         UNUserNotificationCenter.current().add(request) { _ in
             // A local ask that could not be shown has no one else to tell.
         }
+        clearing?.cancel()
+        // Runs late if the app is suspended: on its next wake, which is the soonest anything of the app's can.
+        clearing = Task {
+            try? await Task.sleep(for: .seconds(HeyLifeActivityStep.endStays))
+            if !Task.isCancelled { clear() }
+        }
     }
 
     static func clear() {
+        clearing?.cancel()
+        clearing = nil
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [id])
     }
 }

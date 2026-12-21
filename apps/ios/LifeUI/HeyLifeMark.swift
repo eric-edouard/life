@@ -73,7 +73,7 @@ public struct HeyLifeMark: View {
     private func barHeight(_ index: Int, width: CGFloat) -> CGFloat {
         switch form {
         case .listening: max(width, size * (0.18 + 0.72 * (level ?? 0) * Self.profile[index]))
-        default: width
+        case .transcribing, .answering, .answered, .ended: width
         }
     }
 
@@ -137,7 +137,9 @@ public struct HeyLifeLockScreen: View {
 }
 
 /// The state's line and what follows it: a reason in full (the owner: "show anyways, human readable, extensive"),
-/// the answer's first line, Life's latest step, or "You can keep talking." only while that is true.
+/// the answer's first line, Life's latest step, or "You can keep talking." only while that is true. No action: the
+/// whole activity is one link (`HeyLifePresentation.link`), so nothing here looks tappable on its own. The thread's
+/// type: a state strong, a reason at reading weight.
 public struct HeyLifeWords: View {
     let shown: HeyLifePresentation
 
@@ -146,19 +148,16 @@ public struct HeyLifeWords: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
             Text(shown.title)
-                .font(.headline)
+                .font(shown.glyph == .ended ? TypeStep.threadSecondary : TypeStep.threadStrong)
                 .foregroundStyle(Palette.fg)
                 .lineLimit(shown.glyph == .ended ? 4 : 2)
                 .contentTransition(.opacity)
             if let subline = shown.subline {
                 Text(subline)
-                    .font(.subheadline)
+                    .font(.threadCaption)
                     .foregroundStyle(Palette.muted)
                     .lineLimit(2)
                     .contentTransition(.opacity)
-            }
-            if let action = shown.action {
-                Text(action.label).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.fg)
             }
         }
         .fixedSize(horizontal: false, vertical: true)

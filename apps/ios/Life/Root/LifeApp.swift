@@ -243,7 +243,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             }
         }
         capture.onLiveWordsLost = { [weak self] reason in self?.life.thread.interruptSpokenWake(reason) }
-        sync.onUploadFailed = { [weak self] in self?.life.thread.endSpokenWake(.uploadFailed) }
+        sync.onUploadFailed = { [weak self] sentThrough in self?.life.thread.uploadsFailing(sentThrough: sentThrough) }
         followThreadCached()
         capture.start(client: { [sync] in sync.client })
         appEvent("app.launch", launch)

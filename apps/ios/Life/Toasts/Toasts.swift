@@ -42,6 +42,8 @@ struct Toast: Equatable {
     var more: String?
     /// Optional trailing inline action button (e.g. Undo).
     var action: Action?
+    /// The action drawn as the thread's quiet pill, as the same action is there (a "Hey Life" ask's).
+    var isActionPill = false
     var accessibilityID = ""
 
     /// The title and its detail, as VoiceOver says them.

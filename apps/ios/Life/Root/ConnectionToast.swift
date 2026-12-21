@@ -118,6 +118,7 @@ private struct SpokenListeningToast: ViewModifier {
     @Environment(LifeStore.self) private var life
     @Environment(Toasts.self) private var toasts
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(\.openURL) private var openURL
 
     private var isAwayFromThread: Bool {
         door?.isTopLayer(nil, in: .life) == false
@@ -153,13 +154,18 @@ private struct SpokenListeningToast: ViewModifier {
         case .idle:
             toasts.withdraw(.spokenListening)
         case .heyLife(let shown):
+            // Its own action does what the bubble's does, by the same link; with none, Open goes to the thread.
+            let action =
+                shown.action.map { action in Toast.Action(label: action.label) { openURL(shown.link) } }
+                ?? Toast.Action(label: "Open") { door?.closeAll(in: .life) }
             var toast = Toast(
                 mark: .wave,
                 title: shown.title,
-                detail: shown.subline ?? "Hey Life",
-                action: Toast.Action(label: "Open") { door?.closeAll(in: .life) },
+                detail: shown.glyph == .ended ? nil : shown.subline ?? "Hey Life",
+                action: action,
                 accessibilityID: "toast.spokenListening")
             toast.heyLife = shown
+            toast.isActionPill = shown.action != nil
             // An end is news: said, then gone; the thread's bubble keeps it.
             toasts.post(toast, about: .spokenListening, stay: shown.glyph == .ended ? .seconds(8) : .untilWithdrawn)
         case .working(let detail):

@@ -35,6 +35,12 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
     /// How long an ask waits with no entry for it, once its join window closed, before the phone says it heard nothing
     /// back (`noNews`).
     public static let noNewsAfter: TimeInterval = 180
+    /// How long "Life is answering" holds with no newer step before a surface with no clock of its own (a suspended
+    /// app's Live Activity) stops claiming it: a step pushes it on again.
+    public static let answeringStaleAfter: TimeInterval = 10 * 60
+    /// The longest one ask listens past its first wake's end, however long the pendant keeps hearing sound: noise
+    /// never holds "Listening" open.
+    public static let longestListening: TimeInterval = 120
 
     public let id: UUID
     /// This ask's wakes, oldest first: a wake inside Life's join gap extends the ask instead of starting another.
@@ -76,16 +82,47 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
         }
     }
 
-    /// When a surface with no clock of its own (the Live Activity's `staleDate`) should say no news came: the same
-    /// bound as the reducer's `noNews`. Nil once it has news or an end.
-    public var staleAt: Date? { isBeforeEntry ? joinsUntil.addingTimeInterval(Self.noNewsAfter) : nil }
+    /// The latest instant `joinsUntil` may reach: `longestListening` past the first wake's end.
+    public var listensUntilAtMost: Date {
+        (wakes.first?.end ?? joinsUntil).addingTimeInterval(Self.longestListening)
+    }
 
-    /// As a surface shows it once that bound passed with no news it heard of (ActivityKit's `isStale`): ended in
-    /// `noNews`. A state with news or an end shows as it is.
+    /// Whether nothing Life or the phone may still learn changes it: an answer, an ended entry, or a final end.
+    public var isFinal: Bool {
+        switch phase {
+        case .answered, .entryEnded: true
+        case .ended(let end): end.isFinal
+        case .listening, .transcribing, .answering: false
+        }
+    }
+
+    /// Whether some of the words this ask joins may not have reached the Mac yet: the phone's uploads went through
+    /// only before `sentThrough` (none yet: nil), short of this ask's join window.
+    public func isUnsent(sentThrough: Date?) -> Bool { (sentThrough ?? .distantPast) < joinsUntil }
+
+    /// When a surface with no clock of its own (the Live Activity's `staleDate`, set `now`) stops trusting it: before
+    /// an entry the reducer's `noNews` bound, while answering `answeringStaleAfter` past the latest step heard. Nil for
+    /// an outcome or an end.
+    public func staleAt(now: Date) -> Date? {
+        switch phase {
+        case .listening, .transcribing: joinsUntil.addingTimeInterval(Self.noNewsAfter)
+        case .answering: now.addingTimeInterval(Self.answeringStaleAfter)
+        case .answered, .entryEnded, .ended: nil
+        }
+    }
+
+    /// As a surface shows it once that bound passed with no news it heard of (ActivityKit's `isStale`): an ask with
+    /// no entry ended in `noNews`; one answering says the phone heard nothing more, still opening its entry. Anything
+    /// else shows as it is.
     public func shown(isStale: Bool) -> HeyLifeState {
-        guard isStale, isBeforeEntry else { return self }
+        guard isStale else { return self }
         var shown = self
-        shown.phase = .ended(.noNews)
+        switch phase {
+        case .listening, .transcribing: shown.phase = .ended(.noNews)
+        case .answering(let entry, _):
+            shown.phase = .entryEnded(entry: entry, line: HeyLifePresentation.line(.noNews), canContinue: false)
+        case .answered, .entryEnded, .ended: return self
+        }
         return shown
     }
 }
@@ -97,11 +134,55 @@ public enum HeyLifeEnd: Codable, Hashable, Sendable, CaseIterable {
     case liveLost
     case offline
     case macNotAnswering
-    case macAsleep
+    case macBehind
     case uploadFailed
     case transcriptionOff
     case wakeRefused
     case noNews
+
+    /// Whether no answer can come of the wake any more. The others only delay it: his words reach Life once the
+    /// pendant syncs, the phone is back online or the Mac catches up, so an entry may still move the ask on.
+    public var isFinal: Bool {
+        switch self {
+        case .transcriptionOff, .wakeRefused, .noNews: true
+        case .pendantDropped, .liveLost, .offline, .macNotAnswering, .macBehind, .uploadFailed: false
+        }
+    }
+}
+
+/// What the Live Activity does with an ask's newest state (`HeyLifeState.activityStep`).
+public enum HeyLifeActivityStep: Equatable, Sendable {
+    /// Nothing worth an update: the same state, or only its level moved within `levelEvery`.
+    case skip
+    case update
+    /// Its last state, kept on the Lock Screen `stays` or until he swipes it away.
+    case end(stays: TimeInterval)
+
+    /// How long an answer stays on the Lock Screen, and a final end.
+    public static let answerStays: TimeInterval = 5 * 60
+    public static let endStays: TimeInterval = 15 * 60
+    /// The least time between two updates of one phase that only its level or window moved: about the pendant's pace.
+    public static let levelEvery: TimeInterval = 0.8
+}
+
+extension HeyLifeState {
+    /// What the activity showing `last` (sent `lastAt`) does now with this state: a phase change always updates, a
+    /// level at most every `levelEvery`; an answer or a final end ends it; a delay (`HeyLifeEnd.isFinal` false) only
+    /// updates it, so a later entry still moves it on.
+    public func activityStep(after last: HeyLifeState?, at lastAt: Date?, now: Date) -> HeyLifeActivityStep {
+        if let last {
+            if last == self { return .skip }
+            if last.phase == phase, let lastAt, now.timeIntervalSince(lastAt) < HeyLifeActivityStep.levelEvery {
+                return .skip
+            }
+        }
+        switch phase {
+        case .listening, .transcribing, .answering: return .update
+        case .answered: return .end(stays: HeyLifeActivityStep.answerStays)
+        case .entryEnded: return .end(stays: HeyLifeActivityStep.endStays)
+        case .ended(let end): return end.isFinal ? .end(stays: HeyLifeActivityStep.endStays) : .update
+        }
+    }
 }
 
 /// What every surface draws for a `HeyLifeState`: one exhaustive mapping, so a new state fails to compile until each
@@ -197,7 +278,7 @@ public struct HeyLifePresentation: Hashable, Sendable {
         case .liveLost: "Live listening stopped. Life will hear it once your pendant syncs."
         case .offline: "You’re offline. Life will hear this when you’re back."
         case .macNotAnswering: "Your computer isn’t answering. Life will hear this when it’s back."
-        case .macAsleep: "Your computer is asleep. Life will hear this when it wakes."
+        case .macBehind: "Your computer hasn’t caught up with your words yet. Life will hear this once it does."
         case .uploadFailed: "This phone couldn’t send your words. It will try again."
         case .transcriptionOff: "Transcription is off, so Life can’t hear requests."
         case .wakeRefused: "Hey Life is off on your computer."
@@ -209,7 +290,7 @@ public struct HeyLifePresentation: Hashable, Sendable {
         switch end {
         case .pendantDropped: .openPendant
         case .transcriptionOff: .turnOnTranscription
-        case .liveLost, .offline, .macNotAnswering, .macAsleep, .uploadFailed, .wakeRefused, .noNews: nil
+        case .liveLost, .offline, .macNotAnswering, .macBehind, .uploadFailed, .wakeRefused, .noNews: nil
         }
     }
 }

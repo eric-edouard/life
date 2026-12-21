@@ -548,9 +548,10 @@ final class LifeStore {
         if lost != connection.lost {
             lost = connection.lost
             lostSince = lost == nil ? nil : lostSince ?? asked
-            // Life out of reach while a "Hey Life" ask waits on it: no answer comes of it until Life is back.
-            if isOutOfReach { thread.endSpokenWake(isOffline ? .offline : .macNotAnswering) }
         }
+        // Life out of reach a while (`HeyLifeAsks.outOfReachHolds`, each settled read checks) while a "Hey Life" ask
+        // waits on it: its words reach Life only once Life is back.
+        if isOutOfReach, let since = outOfReachSince { thread.outOfReach(isOffline: isOffline, since: since) }
     }
 
     /// The count of cards waiting on him, once a read says it.
