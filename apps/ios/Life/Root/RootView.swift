@@ -508,7 +508,7 @@ struct RootView: View {
         return AskField(
             owner: ComposerOwner.current(door: door, life: life),
             text: fieldText,
-            attachments: $attachments, canAttach: !isNaming, isWorking: thread.isWorking && !isNaming,
+            attachments: $attachments, canAttach: !isNaming, isWorking: thread.canStop && !isNaming,
             isFocused: $isAsking,
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
             promptSuggestion: thread.offeredPromptSuggestion,

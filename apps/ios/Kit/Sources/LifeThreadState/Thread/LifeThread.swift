@@ -598,6 +598,12 @@ public final class LifeThread {
     /// Whether an ask is active or reconnecting.
     public var isWorking: Bool { entries.contains { $0.phase == .sending } }
 
+    /// Whether the active turn has a stoppable key (`pending` or a `wire` turn carrying an `askKey`).
+    public var canStop: Bool {
+        pending.contains { $0.phase == .sending && !stopped.contains($0.id) }
+            || wire.contains { $0.answer == nil && $0.error == nil && $0.askKey != nil }
+    }
+
     /// One working line while follow-ups are in transit (including recent server-originated spoken asks). Only the server can join their answers.
     public var activityID: UUID? {
         let current = now()

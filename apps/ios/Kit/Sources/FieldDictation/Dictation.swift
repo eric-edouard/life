@@ -253,15 +253,10 @@ public final class Dictation {
 
     /// Called by the field ONLY after `landed.words` has actually been inserted into the destination draft.
     public func confirmLanded(_ recoveryID: UUID?) {
-        if let recoveryID {
-            recoveryStore?.delete(id: recoveryID)
-            if activeRecoveryID == recoveryID {
-                activeRecoveryID = nil
-            }
-        }
-        if let recoveryTarget {
-            recoveryStore?.deleteAll(
-                forTarget: recoveryTarget, matchingMode: recoveryMode, pairingScope: recoveryPairingScope)
+        guard let recoveryID else { return }
+        recoveryStore?.delete(id: recoveryID)
+        if activeRecoveryID == recoveryID {
+            activeRecoveryID = nil
         }
     }
 
