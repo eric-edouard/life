@@ -234,8 +234,11 @@ struct AskActionsSection: View {
             }
         }
         let hasGuess = look.guess != nil
+        let recommendsSignIn: Bool = requestForOwner.options.contains { option in
+            option.id == requestForOwner.recommended && option.signsIn == true
+        }
         let suppressesSignInPick: Bool =
-            showsOuterSignInPicks
+            showsOuterSignInPicks && recommendsSignIn
             && SiteSignIn.Flow.suppressesCardRecommendation(pickCount: signInPicks.count)
         let pick: String? =
             !allowRecommendation || suppressesSignInPick

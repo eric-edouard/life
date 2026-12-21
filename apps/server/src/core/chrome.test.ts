@@ -120,7 +120,7 @@ describe("chromeEnvOf", () => {
 });
 
 describe("verifyChrome", () => {
-  test("rejects an unsigned substitute and a non-Google binary on macOS", () => {
+  test("rejects an unsigned substitute and a non-Google binary on macOS", async () => {
     if (WINDOWS) {
       return;
     }
@@ -129,39 +129,44 @@ describe("verifyChrome", () => {
     writeFileSync(fake, "#!/bin/sh\nexit 0\n");
     chmodSync(fake, 0o755);
 
-    expect(() => verifyChrome(fake, { windows: false })).toThrow(
+    await expect(verifyChrome(fake, { windows: false })).rejects.toThrow(
       "Chrome failed publisher verification"
     );
-    expect(() => verifyChrome("/bin/sh", { windows: false })).toThrow(
+    await expect(verifyChrome("/bin/sh", { windows: false })).rejects.toThrow(
       "Chrome failed publisher verification"
     );
   });
 
-  test("Windows verifier passes path via env (no shell interpolation) and rejects non-zero status", () => {
+  test("Windows verifier uses absolute PowerShell path, passes Chrome path via env, and rejects non-zero status", async () => {
     const calls: {
       args: readonly string[];
       env?: Record<string, string>;
       file: string;
     }[] = [];
-    verifyChrome("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", {
-      run: (file, args, env) => {
-        calls.push({ args, env, file });
-        return 0;
-      },
-      windows: true,
-    });
+    await verifyChrome(
+      "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+      {
+        run: (file, args, env) => {
+          calls.push({ args, env, file });
+          return 0;
+        },
+        windows: true,
+      }
+    );
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.file).toBe("powershell.exe");
+    expect(calls[0]?.file).toBe(
+      "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+    );
     expect(calls[0]?.env?.LIFE_CHROME_PATH).toBe(
       "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
     );
     expect(calls[0]?.args.join(" ")).not.toContain("Program Files");
 
-    expect(() =>
+    await expect(
       verifyChrome("C:\\fake\\chrome.exe", {
         run: () => 1,
         windows: true,
       })
-    ).toThrow("Chrome failed publisher verification");
+    ).rejects.toThrow("Chrome failed publisher verification");
   });
 });

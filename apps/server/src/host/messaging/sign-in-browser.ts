@@ -158,13 +158,16 @@ export const openingCalls = (
 export async function signInWithChrome(
   step: CookieStep,
   signal: AbortSignal,
-  options: { chromePath?: string; verify?: (path: string) => void } = {}
+  options: {
+    chromePath?: string;
+    verify?: (path: string) => Promise<void> | void;
+  } = {}
 ): Promise<Map<string, string>> {
   const chromePath = options.chromePath ?? findChrome();
   if (chromePath === undefined) {
     throw new Error("Chrome is not installed on this computer");
   }
-  (options.verify ?? verifyChrome)(chromePath);
+  await (options.verify ?? verifyChrome)(chromePath);
   const profile = mkdtempSync(join(tmpdir(), "life-signin-"));
   const chrome = Bun.spawn(
     [

@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { posix, win32 } from "node:path";
@@ -7,7 +6,7 @@ import { HOME, WINDOWS } from "./platform";
 
 // Verified Google Chrome discovery and minimal spawn environment for credential-bearing sign-in browsers
 // (`host/owner-requests/site-sign-in.ts` and `host/messaging/sign-in-browser.ts`). Never resolves unsigned
-// caches such as `~/.playwriter/browsers/`, and verifies Google's publisher signature before launch.
+// caches such as `~/.playwriter/browsers/`, and verifies Google's publisher signature asynchronously before launch.
 
 const MAC_CHROME_REQUIREMENT =
   '=anchor apple generic and identifier "com.google.Chrome" and certificate leaf[subject.OU] = EQHXZ8M8AV';
@@ -112,39 +111,63 @@ export interface VerifyChromeOptions {
     file: string,
     args: readonly string[],
     env?: Record<string, string>
-  ) => number | null;
+  ) => Promise<number | null> | number | null;
   windows?: boolean;
 }
 
-const defaultRun = (
+const defaultRun = async (
   file: string,
   args: readonly string[],
   env?: Record<string, string>
-): number | null =>
-  spawnSync(file, args, {
-    ...(env ? { env } : {}),
-    stdio: "ignore",
-    timeout: VERIFY_TIMEOUT_MS,
-    windowsHide: true,
-  }).status;
+): Promise<number | null> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const proc = Bun.spawn([file, ...args], {
+      ...(env ? { env } : {}),
+      stderr: "ignore",
+      stdin: "ignore",
+      stdout: "ignore",
+      windowsHide: true,
+    });
+    const timedOut = new Promise<null>((resolve) => {
+      timer = setTimeout(() => {
+        proc.kill();
+        resolve(null);
+      }, VERIFY_TIMEOUT_MS);
+    });
+    return await Promise.race([proc.exited, timedOut]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 /**
  * Verifies `chromePath` is signed by Google before handing over credentials or cookies.
- * Throws on any unsigned, tampered, or non-Google binary.
+ * Runs asynchronously without blocking the event loop; throws on unsigned, tampered, or non-Google binaries.
  */
-export function verifyChrome(
+export async function verifyChrome(
   chromePath: string,
   options: VerifyChromeOptions = {}
-): void {
+): Promise<void> {
   const windows = options.windows ?? WINDOWS;
   const run = options.run ?? defaultRun;
   if (windows) {
-    const env = {
-      ...chromeEnvOf({ windows: true }),
+    const winEnv = chromeEnvOf({ windows: true });
+    const env: Record<string, string> = {
+      ...winEnv,
       LIFE_CHROME_PATH: chromePath,
     };
-    const status = run(
-      "powershell.exe",
+    const powershell = win32.join(
+      winEnv.SystemRoot ?? "C:\\Windows",
+      "System32",
+      "WindowsPowerShell",
+      "v1.0",
+      "powershell.exe"
+    );
+    const status = await run(
+      powershell,
       ["-NoProfile", "-NonInteractive", "-Command", WIN_VERIFY_SCRIPT],
       env
     );
@@ -153,7 +176,7 @@ export function verifyChrome(
     }
     return;
   }
-  const status = run("/usr/bin/codesign", [
+  const status = await run("/usr/bin/codesign", [
     "--verify",
     "-R",
     MAC_CHROME_REQUIREMENT,

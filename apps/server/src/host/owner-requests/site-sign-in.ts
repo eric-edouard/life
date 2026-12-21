@@ -61,7 +61,7 @@ interface SiteSignIn {
   sessionMs?: number;
   url: string;
   /** Publisher verification hook (defaults to `verifyChrome`). */
-  verify?: (chromePath: string) => void;
+  verify?: (chromePath: string) => Promise<void> | void;
   /** Override platform check in tests (defaults to `WINDOWS`). */
   windows?: boolean;
 }
@@ -516,7 +516,7 @@ const launch = async (
   onClosed: () => void,
   options: {
     chromePath?: string | undefined;
-    verify: (path: string) => void;
+    verify: (path: string) => Promise<void> | void;
     windows: boolean;
   }
 ): Promise<Browser> => {
@@ -527,7 +527,7 @@ const launch = async (
   if (chrome === undefined || !(await isThere(chrome))) {
     throw new Error("Chrome is not installed on this computer");
   }
-  options.verify(chrome);
+  await options.verify(chrome);
   const profile = await mkdtemp(join(tmpdir(), "life-sign-in-"));
   let isGone = false;
   let closing: Promise<void> | undefined;
@@ -631,7 +631,7 @@ const signInOnSite = async ({
   password,
   sessionMs = SESSION_MS,
   url,
-  verify = (p: string): void => verifyChrome(p, { windows: WINDOWS }),
+  verify = (p: string): Promise<void> => verifyChrome(p, { windows: WINDOWS }),
   windows = WINDOWS,
 }: SiteSignIn): Promise<SiteSignInResult & { session?: SiteSession }> => {
   if (new URL(url).protocol !== HTTPS) {
