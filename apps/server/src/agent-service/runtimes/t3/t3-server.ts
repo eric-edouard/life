@@ -412,6 +412,69 @@ async function answered<T, U>(work: Promise<T>, otherwise: U): Promise<T | U> {
   }
 }
 
+function writeBootstrapFd(fd: number | undefined, bootstrap: string): void {
+  if (fd === undefined) {
+    return;
+  }
+  try {
+    writeSync(fd, bootstrap);
+  } catch {
+    // A child that died before reading: the wait below reports its exit.
+  } finally {
+    closeSync(fd);
+  }
+}
+
+async function waitUntilT3Ready(
+  deps: T3ServerDeps,
+  opts: {
+    deadline: number;
+    endedOf: () => number | null | "running";
+    readinessSecret: string;
+    stop: () => Promise<void>;
+    url: string;
+  }
+): Promise<void> {
+  while (true) {
+    const challenge = randomBytes(16).toString("hex");
+    const answer = await answered(
+      deps.askReadiness(opts.url, challenge),
+      undefined
+    );
+    const ended = opts.endedOf();
+    if (ended !== "running") {
+      await opts.stop();
+      throw new Error(
+        `the embedded T3 server exited (${ended}) before it was ready`
+      );
+    }
+    if (
+      answer !== undefined &&
+      isReadinessProof(opts.readinessSecret, challenge, answer)
+    ) {
+      return;
+    }
+    if (deps.now() >= opts.deadline) {
+      await opts.stop();
+      throw new Error("the embedded T3 server never proved it was this launch");
+    }
+    await deps.sleep(READY_EVERY_MS);
+  }
+}
+
+function resolveEmbeddedT3Files(
+  provided: EmbeddedT3Files | undefined
+): EmbeddedT3Files {
+  const dir = embeddedT3Dir();
+  const files = provided ?? (dir ? embeddedT3FilesOf(dir) : undefined);
+  if (!files) {
+    throw new T3ServerRefused(
+      "no embedded T3 server in this build: bun scripts/packaging/embedded-t3-build.ts --out <folder>, then LIFE_EMBEDDED_T3_DIR=<folder>"
+    );
+  }
+  return files;
+}
+
 /**
  * Starts the embedded T3 server and waits, bounded, until it proves it is this launch. Refused, with nothing started,
  * when another launcher holds the base folder or anything listens on the port (a stale server, whoever's it is: never
@@ -434,13 +497,7 @@ export async function startT3Server(
 ): Promise<T3Server> {
   const base = o.base ?? EMBEDDED_T3_BASE;
   const port = o.port ?? EMBEDDED_T3_PORT;
-  const dir = embeddedT3Dir();
-  const files = o.files ?? (dir ? embeddedT3FilesOf(dir) : undefined);
-  if (!files) {
-    throw new T3ServerRefused(
-      "no embedded T3 server in this build: bun scripts/packaging/embedded-t3-build.ts --out <folder>, then LIFE_EMBEDDED_T3_DIR=<folder>"
-    );
-  }
+  const files = resolveEmbeddedT3Files(o.files);
   for (const sub of ["home", "tmp", "work", "userdata"]) {
     mkdirSync(join(base, sub), { mode: 0o700, recursive: true });
   }
@@ -513,38 +570,15 @@ export async function startT3Server(
     })();
     return stopping;
   };
-  if (child.bootstrapFd !== undefined) {
-    try {
-      writeSync(child.bootstrapFd, launch.bootstrap);
-    } catch {
-      // A child that died before reading: the wait below reports its exit.
-    } finally {
-      closeSync(child.bootstrapFd);
-    }
-  }
+  writeBootstrapFd(child.bootstrapFd, launch.bootstrap);
   const url = `http://127.0.0.1:${port}`;
-  const deadline = deps.now() + (o.readyTimeoutMs ?? T3_READY_TIMEOUT_MS);
-  while (true) {
-    const challenge = randomBytes(16).toString("hex");
-    const answer = await answered(deps.askReadiness(url, challenge), undefined);
-    if (ended !== "running") {
-      await stop();
-      throw new Error(
-        `the embedded T3 server exited (${ended}) before it was ready`
-      );
-    }
-    if (
-      answer !== undefined &&
-      isReadinessProof(secrets.readinessSecret, challenge, answer)
-    ) {
-      break;
-    }
-    if (deps.now() >= deadline) {
-      await stop();
-      throw new Error("the embedded T3 server never proved it was this launch");
-    }
-    await deps.sleep(READY_EVERY_MS);
-  }
+  await waitUntilT3Ready(deps, {
+    deadline: deps.now() + (o.readyTimeoutMs ?? T3_READY_TIMEOUT_MS),
+    endedOf: () => ended,
+    readinessSecret: secrets.readinessSecret,
+    stop,
+    url,
+  });
   return {
     bootstrapSecret: secrets.bootstrapSecret,
     exited: child.exited,

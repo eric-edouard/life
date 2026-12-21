@@ -321,6 +321,90 @@ export function t3ClientOf(
     );
   };
 
+  const onChunk = (
+    s: T3Socket,
+    frame: Extract<z.infer<typeof T3Frame>, { _tag: "Chunk" }>
+  ) => {
+    s.send(JSON.stringify({ _tag: "Ack", requestId: frame.requestId }));
+    const first = calls.get(frame.requestId);
+    if (first?.isStream === true && frame.values.length > 0) {
+      calls.delete(frame.requestId);
+      clearTimeout(first.timer);
+      s.send(JSON.stringify({ _tag: "Interrupt", requestId: frame.requestId }));
+      first.resolve(frame.values[0]);
+      return;
+    }
+    const watcher = promptWatchers.get(frame.requestId);
+    if (watcher) {
+      for (const v of frame.values) {
+        const suggestion = T3PromptSuggestionSchema.safeParse(v);
+        if (suggestion.success) {
+          watcher.hear({ kind: "suggestion", suggestion: suggestion.data });
+        }
+      }
+      return;
+    }
+    const follow = following.get(frame.requestId);
+    if (!follow) {
+      return;
+    }
+    for (const v of frame.values) {
+      const item = streamItemOf(v);
+      if (item.kind === "other") {
+        continue;
+      }
+      // Never heard twice: a resumed stream may repeat what came before its gap.
+      if (
+        follow.afterSequence !== undefined &&
+        item.sequence <= follow.afterSequence
+      ) {
+        continue;
+      }
+      follow.afterSequence = item.sequence;
+      follow.hear(item);
+    }
+  };
+
+  const onExit = (
+    frame: Extract<z.infer<typeof T3Frame>, { _tag: "Exit" }>
+  ) => {
+    const endedWatcher = promptWatchers.get(frame.requestId);
+    if (endedWatcher) {
+      promptWatchers.delete(frame.requestId);
+      endedWatcher.hear({
+        kind: "ended",
+        why: JSON.stringify(frame.exit).slice(0, 600),
+      });
+      return;
+    }
+    const ended = following.get(frame.requestId);
+    if (ended) {
+      // The server ended the stream (a thread it doesn't know, a refusal): it is not followed again.
+      following.delete(frame.requestId);
+      ended.hear({
+        kind: "ended",
+        why: JSON.stringify(frame.exit).slice(0, 600),
+      });
+      return;
+    }
+    const call = calls.get(frame.requestId);
+    if (!call) {
+      return;
+    }
+    calls.delete(frame.requestId);
+    clearTimeout(call.timer);
+    if (frame.exit._tag === "Success") {
+      call.resolve(frame.exit.value);
+    } else {
+      call.reject(
+        new T3CallFailed(
+          JSON.stringify(frame.exit.cause).slice(0, 600),
+          "refused"
+        )
+      );
+    }
+  };
+
   const onFrame = (s: T3Socket, raw: unknown) => {
     let parsed: unknown;
     try {
@@ -335,84 +419,10 @@ export function t3ClientOf(
     const frame = f.data;
     if (frame._tag === "Ping") {
       s.send(JSON.stringify({ _tag: "Pong" }));
-      return;
-    }
-    if (frame._tag === "Chunk") {
-      s.send(JSON.stringify({ _tag: "Ack", requestId: frame.requestId }));
-      const first = calls.get(frame.requestId);
-      if (first?.isStream === true && frame.values.length > 0) {
-        calls.delete(frame.requestId);
-        clearTimeout(first.timer);
-        s.send(
-          JSON.stringify({ _tag: "Interrupt", requestId: frame.requestId })
-        );
-        first.resolve(frame.values[0]);
-        return;
-      }
-      const watcher = promptWatchers.get(frame.requestId);
-      if (watcher) {
-        for (const v of frame.values) {
-          const suggestion = T3PromptSuggestionSchema.safeParse(v);
-          if (suggestion.success) {
-            watcher.hear({ kind: "suggestion", suggestion: suggestion.data });
-          }
-        }
-        return;
-      }
-      const follow = following.get(frame.requestId);
-      for (const v of frame.values) {
-        const item = streamItemOf(v);
-        if (!(follow && item.kind !== "other")) {
-          continue;
-        }
-        // Never heard twice: a resumed stream may repeat what came before its gap.
-        if (
-          follow.afterSequence !== undefined &&
-          item.sequence <= follow.afterSequence
-        ) {
-          continue;
-        }
-        follow.afterSequence = item.sequence;
-        follow.hear(item);
-      }
-      return;
-    }
-    if (frame._tag === "Exit") {
-      const endedWatcher = promptWatchers.get(frame.requestId);
-      if (endedWatcher) {
-        promptWatchers.delete(frame.requestId);
-        endedWatcher.hear({
-          kind: "ended",
-          why: JSON.stringify(frame.exit).slice(0, 600),
-        });
-        return;
-      }
-      const ended = following.get(frame.requestId);
-      if (ended) {
-        // The server ended the stream (a thread it doesn't know, a refusal): it is not followed again.
-        following.delete(frame.requestId);
-        ended.hear({
-          kind: "ended",
-          why: JSON.stringify(frame.exit).slice(0, 600),
-        });
-        return;
-      }
-      const call = calls.get(frame.requestId);
-      if (!call) {
-        return;
-      }
-      calls.delete(frame.requestId);
-      clearTimeout(call.timer);
-      if (frame.exit._tag === "Success") {
-        call.resolve(frame.exit.value);
-      } else {
-        call.reject(
-          new T3CallFailed(
-            JSON.stringify(frame.exit.cause).slice(0, 600),
-            "refused"
-          )
-        );
-      }
+    } else if (frame._tag === "Chunk") {
+      onChunk(s, frame);
+    } else if (frame._tag === "Exit") {
+      onExit(frame);
     }
   };
 

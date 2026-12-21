@@ -153,6 +153,34 @@ export function runFollowerOf(
     }
   };
 
+  const onToolItem = (i: T3TurnItem) => {
+    const title = toolTitleOf(i);
+    // A provider turn's own items only: T3's workspace preparation runs before the model and is no call of its.
+    if (
+      title === undefined ||
+      title === "" ||
+      typeof i.providerTurnId !== "string" ||
+      i.providerTurnId === ""
+    ) {
+      return;
+    }
+    const state = stateOf(i.status);
+    if (tools.get(i.id) === state) {
+      return;
+    }
+    if (!tools.has(i.id)) {
+      on.toolStarted();
+    }
+    tools.set(i.id, state);
+    on.update({
+      ...(i.input === undefined ? {} : { args: i.input }),
+      id: i.id,
+      kind: "working",
+      state,
+      title,
+    });
+  };
+
   const onItem = (i: T3TurnItem) => {
     if (!run || i.runId !== run.id) {
       return;
@@ -184,26 +212,7 @@ export function runFollowerOf(
         lastError;
       return;
     }
-    const title = toolTitleOf(i);
-    // A provider turn's own items only: T3's workspace preparation runs before the model and is no call of its.
-    if (!(title && i.providerTurnId)) {
-      return;
-    }
-    const state = stateOf(i.status);
-    if (tools.get(i.id) === state) {
-      return;
-    }
-    if (!tools.has(i.id)) {
-      on.toolStarted();
-    }
-    tools.set(i.id, state);
-    on.update({
-      ...(i.input === undefined ? {} : { args: i.input }),
-      id: i.id,
-      kind: "working",
-      state,
-      title,
-    });
+    onToolItem(i);
   };
 
   const onTurn = (t: T3ProviderTurn) => {
