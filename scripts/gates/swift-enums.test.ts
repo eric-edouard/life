@@ -268,11 +268,9 @@ const constant = (file: string, pattern: RegExp): string => {
 };
 describe("swift-enum-parity: computed wire 1", (): void => {
   it("swift-enum-parity: computed wire 1", (): void => {
-    expect(
-      states("host/owner-requests/answer-result.ts").difference(
-        new Set(["open"])
-      )
-    ).toStrictEqual(client("AnswerResult.SendState"));
+    expect(states("host/owner-requests/answer-result-view.ts")).toStrictEqual(
+      client("AnswerResult.SendState")
+    );
   });
 });
 describe("swift-enum-parity: computed wire 2", (): void => {
@@ -434,7 +432,7 @@ describe("swift parity assertions cannot change without updating the bun port", 
       "apps/ios/Kit/Tests/LifeConnectorTests/LifesEnumsTests.swift"
     );
     expect(new Bun.CryptoHasher("sha256").update(source).digest("hex")).toBe(
-      "8b28624f539d54cd7b0975dc05239f9e6681209675526b8a3180d44ef726913f"
+      "a7cfe913760b01ae207adf78f9870b811066c0d9e82dcc22ce2e8c7750b93073"
     );
   });
 });
