@@ -1,17 +1,27 @@
-import { afterAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeEach, expect, setSystemTime, test } from "bun:test";
 
 import type { Pusher } from "@life/push-relay/apns-request";
 import { activityIdOf } from "@life/push-relay/apns-request";
 import type { RelayPush } from "@life/push-relay/push";
+import { sha256Hex } from "@life/server/src/core/hash";
 
-import { listEvents, listStartTokens, readHeyLifeAsk } from "../store/index";
-import { testDb } from "../test-support/testing";
+import { createApp } from "../app";
+import { services } from "../services";
+import {
+  listEvents,
+  listStartTokens,
+  owedTokensOf,
+  pruneHeyLifeAsks,
+  readHeyLifeAsk,
+} from "../store/index";
+import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
 import { heyLifeActivities } from "./hey-life-activity";
 
 // Made-up tokens and instants.
 const PHONE = "aa".repeat(32);
 const OTHER_PHONE = "cc".repeat(32);
 const ACTIVITY = "bb".repeat(32);
+const OTHER_ACTIVITY = "dd".repeat(32);
 const WAKE = { end: 1_798_000_002_000, start: 1_798_000_000_000 };
 const ASK = activityIdOf(WAKE.start);
 
@@ -24,8 +34,15 @@ const pusher: Pusher = (token, push) => {
   sent.push({ push, token });
   return Promise.resolve(answer);
 };
-const activities = () =>
-  heyLifeActivities(env.db, pusher, () => WAKE.start + 1500);
+const SOURCE = "pendant-test";
+const activities = (retryMs: number[] = []) =>
+  heyLifeActivities(env.db, pusher, { now: () => WAKE.start + 1500, retryMs });
+const mark = (
+  a: ReturnType<typeof activities>,
+  wake: { end: number; start: number },
+  hasActivity: boolean,
+  askId?: string
+) => a.marked(wake, hasActivity, { askId, sourceId: SOURCE });
 const pushed = () =>
   sent.map(({ push, token }) =>
     push.kind === "heyLife.activity"
@@ -46,7 +63,7 @@ test("a marked wake starts the activity on every phone, and each later state goe
   expect(listStartTokens(env.db).toSorted()).toEqual(
     [PHONE, OTHER_PHONE].toSorted()
   );
-  await a.marked(WAKE, false, ASK);
+  await mark(a, WAKE, false, ASK);
   // Before the phone hands over the activity's token, a state is kept, never lost.
   expect(await a.transcribing(WAKE.start)).toEqual({
     held: true,
@@ -92,10 +109,10 @@ test("a marked wake starts the activity on every phone, and each later state goe
 test("a wake that joined the phone's ask starts nothing, and Life's state for it reaches that ask's activity, a millisecond off or not", async () => {
   const a = activities();
   await a.tokenStored(PHONE);
-  await a.marked(WAKE, true, ASK);
+  await mark(a, WAKE, true, ASK);
   await a.tokenStored(ACTIVITY, ASK);
   const joined = { end: WAKE.start + 9000, start: WAKE.start + 7000 };
-  await a.marked(joined, false, ASK);
+  await mark(a, joined, false, ASK);
   expect(sent).toEqual([]);
   // Life names the joined wake's start, its ISO coding a millisecond short.
   expect(
@@ -115,7 +132,7 @@ test("a wake that joined the phone's ask starts nothing, and Life's state for it
 
 test("a final state Apple couldn't take now stays owed, and goes on Life's retry; a step after it never reopens it", async () => {
   const a = activities();
-  await a.marked(WAKE, true, ASK);
+  await mark(a, WAKE, true, ASK);
   await a.tokenStored(ACTIVITY, ASK);
   answer = { body: '{"reason":"TooManyProviderTokenUpdates"}', status: 429 };
   const final = { answered: { entry: 5, firstLine: "Ten." } };
@@ -139,7 +156,7 @@ test("a final state Apple couldn't take now stays owed, and goes on Life's retry
 });
 
 test("a state kept for the token survives a restart, and pushes for one ask go in order", async () => {
-  await activities().marked(WAKE, true, ASK);
+  await mark(activities(), WAKE, true, ASK);
   await activities().told(
     WAKE.start,
     { answering: { entry: 8 } },
@@ -165,16 +182,136 @@ test("a state kept for the token survives a restart, and pushes for one ask go i
 test("a token Apple calls gone is dropped, and nothing more is owed to it", async () => {
   const a = activities();
   await a.tokenStored(PHONE);
-  await a.marked(WAKE, true, ASK);
+  await mark(a, WAKE, true, ASK);
   await a.tokenStored(ACTIVITY, ASK);
   answer = { body: '{"reason":"ExpiredToken"}', status: 410 };
   expect(await a.told(WAKE.start, { answered: { entry: 3 } })).toMatchObject({
     taken: true,
   });
-  expect(readHeyLifeAsk(env.db, ASK)?.token).toBeNull();
-  await a.marked(
+  expect(owedTokensOf(env.db, ASK, 99)).toEqual([]);
+  await mark(
+    a,
     { end: WAKE.end + 600_000, start: WAKE.start + 600_000 },
     false
   );
   expect(listStartTokens(env.db)).toEqual([]);
+});
+
+test("two phones: each activity gets every state and the end; one Apple calls gone goes alone", async () => {
+  const a = activities();
+  await mark(a, WAKE, false, ASK);
+  await a.tokenStored(ACTIVITY, ASK);
+  await a.tokenStored(OTHER_ACTIVITY, ASK);
+  await a.told(WAKE.start, { answering: { entry: 2 } }, "Call the plumber");
+  expect(pushed().toSorted()).toEqual([
+    "update:answering@bb",
+    "update:answering@dd",
+  ]);
+  sent = [];
+  const twoPhones: Pusher = (token, push) => {
+    sent.push({ push, token });
+    return Promise.resolve(
+      token === OTHER_ACTIVITY
+        ? { body: '{"reason":"Unregistered"}', status: 410 }
+        : { body: "", status: 200 }
+    );
+  };
+  const b = heyLifeActivities(env.db, twoPhones, { now: () => WAKE.start });
+  expect(
+    await b.told(WAKE.start, { answered: { entry: 2, firstLine: "Booked." } })
+  ).toEqual({ held: false, sent: true, taken: true });
+  expect(pushed().toSorted()).toEqual(["end:answered@bb", "end:answered@dd"]);
+  expect(owedTokensOf(env.db, ASK, 99)).toEqual([ACTIVITY]);
+});
+
+test("an activity token that comes before the phone's wake post still lets the wake open the ask: its start and transcribing go", async () => {
+  const a = activities();
+  await a.tokenStored(PHONE);
+  await a.tokenStored(ACTIVITY, ASK);
+  await mark(a, WAKE, false, ASK);
+  expect(await a.transcribing(WAKE.start)).toEqual({
+    held: false,
+    sent: true,
+    taken: true,
+  });
+  expect(pushed()).toEqual(["start:listening@aa", "update:transcribing@bb"]);
+  expect(readHeyLifeAsk(env.db, ASK)?.wakeStart.getTime()).toBe(WAKE.start);
+});
+
+test("a held state Apple couldn't take when its token came is tried again by the voice server itself", async () => {
+  const a = activities([1, 1]);
+  await mark(a, WAKE, true, ASK);
+  expect(
+    await a.told(WAKE.start, { answered: { entry: 4, firstLine: "Done." } })
+  ).toMatchObject({ held: true, taken: true });
+  answer = { body: '{"reason":"TooManyRequests"}', status: 429 };
+  await a.tokenStored(ACTIVITY, ASK);
+  answer = { body: "", status: 200 };
+  await Bun.sleep(20);
+  expect(pushed()).toEqual(["end:answered@bb", "end:answered@bb"]);
+  expect(
+    owedTokensOf(env.db, ASK, readHeyLifeAsk(env.db, ASK)?.latestSeq ?? 0)
+  ).toEqual([]);
+});
+
+test("an outcome that reached every activity ends the ask: a late phone still gets it, its words go 15 minutes later", async () => {
+  const at = Date.now();
+  try {
+    const a = activities();
+    await mark(a, WAKE, false, ASK);
+    await a.tokenStored(ACTIVITY, ASK);
+    await a.told(WAKE.start, { answered: { entry: 6, firstLine: "Noon." } });
+    expect(readHeyLifeAsk(env.db, ASK)?.isOver).toBe(true);
+    expect(
+      await a.told(WAKE.start, { answering: { entry: 6, step: "Late" } })
+    ).toEqual({ held: false, sent: false, taken: true });
+    await a.tokenStored(OTHER_ACTIVITY, ASK);
+    expect(pushed()).toEqual(["end:answered@bb", "end:answered@dd"]);
+    setSystemTime(new Date(at + 16 * 60 * 1000));
+    pruneHeyLifeAsks(env.db);
+    expect(readHeyLifeAsk(env.db, ASK)?.latest).toBeNull();
+  } finally {
+    setSystemTime();
+  }
+});
+
+test("hey-life-final-pushed (route): Life is told `stored: false` while Apple refuses the final, so it tries again", async () => {
+  const s = services(
+    testConfig("http://localhost:1", {
+      LIFE_TOKEN_HASH: sha256Hex("test-life-token"),
+    }),
+    env.db,
+    { apns: pusher, intelligence: null, search: null }
+  );
+  await s.heyLife?.marked(WAKE, true, { askId: ASK, sourceId: SOURCE });
+  const app = createApp(s);
+  const put = await app.request("/notifications/live-activity-token", {
+    body: JSON.stringify({ askId: ASK, token: ACTIVITY }),
+    headers: {
+      Authorization: `Bearer ${OWNER_TOKEN}`,
+      "Content-Type": "application/json",
+    },
+    method: "PUT",
+  });
+  expect(put.status).toBe(200);
+  const tell = async () => {
+    const res = await app.request("/notifications/hey-life", {
+      body: JSON.stringify({
+        phase: { answered: { entry: 9, firstLine: "Yes." } },
+        wakeStart: new Date(WAKE.start).toISOString(),
+      }),
+      headers: {
+        Authorization: "Bearer test-life-token",
+        "Content-Type": "application/json",
+      },
+      method: "POST",
+    });
+    expect(res.status).toBe(200);
+    return (await res.json()) as Record<string, unknown>;
+  };
+  answer = { body: '{"reason":"TooManyRequests"}', status: 429 };
+  expect(await tell()).toEqual({ held: false, sent: false, stored: false });
+  answer = { body: "", status: 200 };
+  expect(await tell()).toEqual({ held: false, sent: true, stored: true });
+  expect(pushed()).toEqual(["end:answered@bb", "end:answered@bb"]);
 });

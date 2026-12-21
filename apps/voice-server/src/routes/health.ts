@@ -242,7 +242,10 @@ export function healthRoutes(
           phase,
           asked
         );
-        return c.json({ ...answer, stored: true }, 200);
+        return c.json(
+          { held: answer.held, sent: answer.sent, stored: answer.taken },
+          200
+        );
       }
     )
     .openapi(

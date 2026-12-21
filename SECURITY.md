@@ -587,8 +587,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   instants and entry id. Only on a change of state (listening, transcribing, answering and each step, the outcome),
   never his words as he speaks, never the pendant's level. The relay forwards them and keeps none, and its log line
   has the kind and the token's first 8 characters, never a word; Apple sees them as it delivers them. Beside them go
-  the phone's Live Activity tokens: each phone's push-to-start token, kept until iOS replaces it or Apple refuses it,
-  and each activity's, kept a day with the ask's latest state until it is sent.
+  the phone's Live Activity tokens: each phone's push-to-start token (the newest ten), kept until Apple refuses it,
+  and each activity's (one per phone showing the ask), kept until Apple refuses it or a day after the ask's first wake.
+  On the Mac, in the voice server's archive, the ask's latest state (with those words) is kept until its outcome
+  has reached every activity, then 15 minutes more for a phone whose activity token comes late, and never past a day
+  after the ask's first wake.
   Off with the iOS switch for Life's Live Activities (Settings, Life, Live Activities): iOS then starts no activity,
   so no activity's token reaches the Mac and none of these words leave; only the wordless start push still goes, and
   iOS drops it.

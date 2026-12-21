@@ -1,6 +1,10 @@
 import { expect, spyOn, test } from "bun:test";
 
-import { notifyPhone, readPhonePushFailing } from "./voice-server-push";
+import {
+  notifyHeyLife,
+  notifyPhone,
+  readPhonePushFailing,
+} from "./voice-server-push";
 
 // 5-8 Dec 2026: the voice server took every card's push and sent none (no phone token); Life logged each as accepted.
 test("phone-push-state-write-never-throws: a push the voice server took but couldn't send is no push: kept as failing from its first, cleared by one sent", async () => {
@@ -44,6 +48,29 @@ test("phone-push-state-write-never-throws: a push the voice server took but coul
     } finally {
       persist.mockRestore();
     }
+  } finally {
+    missing.mockRestore();
+    write.mockRestore();
+  }
+});
+
+// hey-life-final-pushed (route): the voice server's answer while Apple refuses the final is not taken, so the outcome
+// queue keeps it owed; its answer once Apple takes it is.
+test("hey-life-final-pushed: the voice server's `stored: false` is no state taken", async () => {
+  const call = await import("./voice-server-call");
+  const missing = spyOn(call, "voiceServerMissing").mockReturnValue(undefined);
+  const write = spyOn(call, "writeVoiceServer");
+  const state = {
+    phase: { answered: { entry: 9, firstLine: "Yes." } },
+    wakeStart: "2026-10-19T10:00:00.000Z",
+  };
+  try {
+    write.mockResolvedValue({ held: false, sent: false, stored: false });
+    expect(await notifyHeyLife(state)).toBe(false);
+    write.mockResolvedValue({ held: false, sent: true, stored: true });
+    expect(await notifyHeyLife(state)).toBe(true);
+    write.mockResolvedValue({ held: true, sent: false, stored: true });
+    expect(await notifyHeyLife(state)).toBe(true);
   } finally {
     missing.mockRestore();
     write.mockRestore();

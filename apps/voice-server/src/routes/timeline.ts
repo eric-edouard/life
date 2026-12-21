@@ -121,7 +121,7 @@ export function timelineRoutes({
           worker.poke();
           // Not waited for: the push-to-start goes beside the cut, never ahead of the answer.
           heyLife
-            .marked(wake, hasActivity, ask)
+            .marked(wake, hasActivity, { askId: ask, sourceId })
             .catch((error: unknown) => reportError(db, "heyLife", error));
         }
         return c.json({ accepted }, 200);

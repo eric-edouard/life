@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "f92988eb-5455-4d06-86bb-c0d44dfaa9f9",
+  "id": "c9b23199-dfb6-4689-92f2-ed7fd8930c44",
   "prevId": "41aea817-2d18-41ca-9503-bc1c392330fc",
   "tables": {
     "apple_health": {
@@ -1270,6 +1270,50 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "hey_life_activity_token": {
+      "name": "hey_life_activity_token",
+      "columns": {
+        "ask_id": {
+          "name": "ask_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sent_seq": {
+          "name": "sent_seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "token": {
+          "name": "token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "hey_life_activity_token_ask_id_token_pk": {
+          "columns": ["ask_id", "token"],
+          "name": "hey_life_activity_token_ask_id_token_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "hey_life_ask": {
       "name": "hey_life_ask",
       "columns": {
@@ -1279,6 +1323,14 @@
           "primaryKey": true,
           "notNull": true,
           "autoincrement": false
+        },
+        "is_over": {
+          "name": "is_over",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         },
         "latest": {
           "name": "latest",
@@ -1302,13 +1354,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": 0
-        },
-        "token": {
-          "name": "token",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         },
         "updated_at": {
           "name": "updated_at",
@@ -1348,10 +1393,17 @@
           "notNull": true,
           "autoincrement": false
         },
+        "source_id": {
+          "name": "source_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "wake_start": {
           "name": "wake_start",
           "type": "integer",
-          "primaryKey": true,
+          "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         }
@@ -1361,10 +1413,20 @@
           "name": "hey_life_wake_ask",
           "columns": ["ask_id"],
           "isUnique": false
+        },
+        "hey_life_wake_start": {
+          "name": "hey_life_wake_start",
+          "columns": ["wake_start"],
+          "isUnique": false
         }
       },
       "foreignKeys": {},
-      "compositePrimaryKeys": {},
+      "compositePrimaryKeys": {
+        "hey_life_wake_source_id_wake_start_pk": {
+          "columns": ["source_id", "wake_start"],
+          "name": "hey_life_wake_source_id_wake_start_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },

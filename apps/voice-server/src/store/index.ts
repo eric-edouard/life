@@ -273,14 +273,17 @@ export {
   strangerRows,
 } from "./profiles";
 export {
+  activityCountOf,
   askIdOfWake,
   deleteStartToken,
   dropHeyLifeToken,
-  type HeyLifeAskRow,
   keepHeyLifeState,
   listStartTokens,
+  markHeyLifeOver,
   markHeyLifeSent,
   markHeyLifeWake,
+  owedTokensOf,
+  pruneHeyLifeAsks,
   readHeyLifeAsk,
   storeHeyLifeToken,
   storeStartToken,

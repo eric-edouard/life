@@ -1,17 +1,19 @@
-// The Hey Life Live Activity's rows (`push/hey-life-activity.ts`): each ask's activity token and latest state, the wakes
-// that belong to it, and each phone's push-to-start token. Kept in the archive so a restart loses no state still owed.
+// The Hey Life Live Activity's rows (`push/hey-life-activity.ts`): each ask's latest state, its activities (one per
+// phone, each with its token and the last state sent to it), the wakes that belong to it, and each phone's
+// push-to-start token. Kept in the archive so a restart loses no state still owed.
 import type { HeyLifeActivityPush } from "@life/push-relay/push";
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import {
+  heyLifeActivityToken,
   heyLifeAsk,
   heyLifeWake,
   liveActivityStartToken,
 } from "@voice/db/schema";
-import { asc, between, desc, eq, lt, notInArray, sql } from "drizzle-orm";
+import { and, asc, between, desc, eq, lt, notInArray, sql } from "drizzle-orm";
 
 /** An ask's rows are kept this long after its first wake: past it, nothing of it is pushed any more. */
-const ASK_KEPT_MS = 24 * 60 * 60 * 1000;
+export const ASK_KEPT_MS = 24 * 60 * 60 * 1000;
 /** How far a wake start Life names may sit from the one the phone posted: its ISO coding drops below a millisecond. */
 const WAKE_MATCH_MS = 1000;
 /** Phones that start an activity: one per paired iPhone, with room for a rotated token or two. */
@@ -21,40 +23,78 @@ export type HeyLifeAskRow = typeof heyLifeAsk.$inferSelect & {
   latest: HeyLifeActivityPush | null;
 };
 
+type Wake = { end: number; start: number };
+
+/** An outcome's words stay this long after it reached every activity: a second phone's token may come late. */
+export const OVER_KEPT_MS = 15 * 60 * 1000;
+
 /**
- * Records a wake the phone marked as one of ask `askId`'s, and the ask itself on its first wake: true when this wake
- * opened the ask. Asks past a day go.
+ * Clears the words of every ask over for `OVER_KEPT_MS`, and deletes every ask whose first wake is past a day old,
+ * with its activities and wakes.
+ */
+export function pruneHeyLifeAsks(db: Db) {
+  const now = clock().getTime();
+  const old = new Date(now - ASK_KEPT_MS);
+  db.transaction((tx) => {
+    tx.update(heyLifeAsk)
+      .set({ latest: null })
+      .where(
+        and(
+          eq(heyLifeAsk.isOver, true),
+          lt(heyLifeAsk.updatedAt, new Date(now - OVER_KEPT_MS))
+        )
+      )
+      .run();
+    const gone = tx
+      .select({ askId: heyLifeAsk.askId })
+      .from(heyLifeAsk)
+      .where(lt(heyLifeAsk.wakeStart, old));
+    tx.delete(heyLifeActivityToken)
+      .where(sql`${heyLifeActivityToken.askId} in ${gone}`)
+      .run();
+    tx.delete(heyLifeAsk).where(lt(heyLifeAsk.wakeStart, old)).run();
+    tx.delete(heyLifeWake).where(lt(heyLifeWake.wakeStart, old)).run();
+    tx.delete(heyLifeActivityToken)
+      .where(lt(heyLifeActivityToken.updatedAt, old))
+      .run();
+  });
+}
+
+/**
+ * Records a wake of `sourceId` the phone marked as one of ask `askId`'s: true when it opened the ask (no wake of it was
+ * marked before, whatever arrived for it first), which then starts from this wake.
  */
 export function markHeyLifeWake(
   db: Db,
   askId: string,
-  wake: { end: number; start: number }
+  sourceId: string,
+  wake: Wake
 ): boolean {
   const now = clock();
   return db.transaction((tx) => {
-    const old = new Date(now.getTime() - ASK_KEPT_MS);
-    tx.delete(heyLifeAsk).where(lt(heyLifeAsk.wakeStart, old)).run();
-    tx.delete(heyLifeWake).where(lt(heyLifeWake.wakeStart, old)).run();
-    tx.insert(heyLifeWake)
-      .values({ askId, wakeStart: new Date(wake.start) })
-      .onConflictDoNothing()
-      .run();
     const isOpen =
       tx
-        .select({ askId: heyLifeAsk.askId })
-        .from(heyLifeAsk)
-        .where(eq(heyLifeAsk.askId, askId))
+        .select({ askId: heyLifeWake.askId })
+        .from(heyLifeWake)
+        .where(eq(heyLifeWake.askId, askId))
         .get() !== undefined;
-    tx.insert(heyLifeAsk)
-      .values({
-        askId,
-        updatedAt: now,
-        wakeEnd: new Date(wake.end),
-        wakeStart: new Date(wake.start),
-      })
+    tx.insert(heyLifeWake)
+      .values({ askId, sourceId, wakeStart: new Date(wake.start) })
       .onConflictDoNothing()
       .run();
-    return !isOpen;
+    if (isOpen) {
+      return false;
+    }
+    const first = {
+      updatedAt: now,
+      wakeEnd: new Date(wake.end),
+      wakeStart: new Date(wake.start),
+    };
+    tx.insert(heyLifeAsk)
+      .values({ askId, ...first })
+      .onConflictDoUpdate({ set: first, target: heyLifeAsk.askId })
+      .run();
+    return true;
   });
 }
 
@@ -79,16 +119,13 @@ export const readHeyLifeAsk = (db: Db, askId: string) =>
 
 /**
  * Keeps `push` as ask `askId`'s latest state (opening the ask, with `wake`, if no wake of it was marked): the number
- * it was kept under. `isShown`: the phone shows it already, so nothing is owed.
+ * it was kept under. `isShown`: every activity shows it from its start, so none is owed it.
  */
 export function keepHeyLifeState(
   db: Db,
   askId: string,
   push: HeyLifeActivityPush,
-  {
-    isShown = false,
-    wake,
-  }: { isShown?: boolean; wake: { end: number; start: number } }
+  { isShown = false, wake }: { isShown?: boolean; wake: Wake }
 ): number {
   const now = clock();
   return db.transaction((tx) => {
@@ -120,32 +157,88 @@ export function keepHeyLifeState(
   });
 }
 
-/** State `seq` of ask `askId` reached its activity (or needs no sending any more): a later one stays owed. */
-export const markHeyLifeSent = (db: Db, askId: string, seq: number) =>
+/** Ask `askId`'s activities still owed state `seq`: their tokens. */
+export const owedTokensOf = (db: Db, askId: string, seq: number): string[] =>
+  db
+    .select({ token: heyLifeActivityToken.token })
+    .from(heyLifeActivityToken)
+    .where(
+      and(
+        eq(heyLifeActivityToken.askId, askId),
+        lt(heyLifeActivityToken.sentSeq, seq)
+      )
+    )
+    .all()
+    .map((r) => r.token);
+
+/** How many activities ask `askId` has. */
+export const activityCountOf = (db: Db, askId: string): number =>
+  db
+    .select({ n: sql<number>`count(*)` })
+    .from(heyLifeActivityToken)
+    .where(eq(heyLifeActivityToken.askId, askId))
+    .get()?.n ?? 0;
+
+/** State `seq` of ask `askId` reached the activity of `token`: a later one stays owed. */
+export const markHeyLifeSent = (
+  db: Db,
+  askId: string,
+  token: string,
+  seq: number
+) =>
+  db
+    .update(heyLifeActivityToken)
+    .set({ sentSeq: sql`max(${heyLifeActivityToken.sentSeq}, ${seq})` })
+    .where(
+      and(
+        eq(heyLifeActivityToken.askId, askId),
+        eq(heyLifeActivityToken.token, token)
+      )
+    )
+    .run();
+
+/**
+ * Ask `askId`'s outcome reached every activity of it: nothing of it is pushed any more but that outcome, to a phone
+ * whose activity token comes late, until `pruneHeyLifeAsks` clears its words `OVER_KEPT_MS` later.
+ */
+export const markHeyLifeOver = (db: Db, askId: string) =>
   db
     .update(heyLifeAsk)
-    .set({ sentSeq: sql`max(${heyLifeAsk.sentSeq}, ${seq})` })
+    .set({ isOver: true, updatedAt: clock() })
     .where(eq(heyLifeAsk.askId, askId))
     .run();
 
-/** Ask `askId`'s activity token, as iOS rotates it (opening the ask, from now, if no wake of it was marked). */
+/**
+ * An activity of ask `askId` and its token, as iOS hands it over or rotates it: owed every state past what it shows
+ * from its start. A phone's rotated token replaces none of the others; the old one goes when Apple refuses it.
+ */
 export function storeHeyLifeToken(db: Db, askId: string, token: string) {
   const now = clock();
-  db.insert(heyLifeAsk)
-    .values({ askId, token, updatedAt: now, wakeEnd: now, wakeStart: now })
+  const shown =
+    db
+      .select({ sentSeq: heyLifeAsk.sentSeq })
+      .from(heyLifeAsk)
+      .where(eq(heyLifeAsk.askId, askId))
+      .get()?.sentSeq ?? 0;
+  db.insert(heyLifeActivityToken)
+    .values({ askId, sentSeq: shown, token, updatedAt: now })
     .onConflictDoUpdate({
-      set: { token, updatedAt: now },
-      target: heyLifeAsk.askId,
+      set: { updatedAt: now },
+      target: [heyLifeActivityToken.askId, heyLifeActivityToken.token],
     })
     .run();
 }
 
 /** A token Apple refused: no state goes to it any more. */
-export const dropHeyLifeToken = (db: Db, token: string) =>
+export const dropHeyLifeToken = (db: Db, askId: string, token: string) =>
   db
-    .update(heyLifeAsk)
-    .set({ token: null })
-    .where(eq(heyLifeAsk.token, token))
+    .delete(heyLifeActivityToken)
+    .where(
+      and(
+        eq(heyLifeActivityToken.askId, askId),
+        eq(heyLifeActivityToken.token, token)
+      )
+    )
     .run();
 
 /** A phone's push-to-start token; the newest `MAX_START_TOKENS` are kept. */
