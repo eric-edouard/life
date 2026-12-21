@@ -155,6 +155,15 @@ const ADMIN_PROMPT_MS = 300_000;
 const appleScriptStringOf = (text: string) =>
   `"${text.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 
+/**
+ * What his admin prompt's run means (pure): done, or not, and whether he declined it (osascript's "User canceled.
+ * (-128)") rather than the root script failing (the helper refusing to change the lock screen's right).
+ */
+export const adminOutcomeOf = (r: { code: number; stderr: string }) => ({
+  done: r.code === 0,
+  isDeclined: r.code !== 0 && r.stderr.includes("(-128)"),
+});
+
 const asAdmin = (script: string, prompt: string) =>
   run(
     [
@@ -164,7 +173,7 @@ const asAdmin = (script: string, prompt: string) =>
     ],
     undefined,
     ADMIN_PROMPT_MS
-  ).then((r) => r.code === 0);
+  ).then(adminOutcomeOf);
 
 /** The phone's key waiting for his admin prompt: anyone running as him could write it, so his short code checks it. */
 const PENDING_FILE = () => join(LIFE_STATE_DIR, "unlock-pending-key.json");
@@ -225,7 +234,7 @@ const appHelpers = () => {
   return helper === undefined ? undefined : dirname(helper);
 };
 
-/** His Mac step: one admin prompt shows the pending key's short code, then trusts it. False when he declined. */
+/** His Mac step: one admin prompt shows the pending key's short code, then trusts it; says whether he declined it. */
 export function installUnlock() {
   const key = readPendingKey();
   const helpers = appHelpers();

@@ -183,8 +183,9 @@ public struct AgentSignIn: Decodable, Sendable, Equatable {
 /// `life settings never-sleep grant`'s answer: whether macOS' admin rule for never sleep is in place.
 public struct NeverSleepGranted: Decodable, Sendable { public let granted: Bool }
 
-/// `life settings unlock install|remove`'s answer: whether his admin prompt went through.
+/// `life settings unlock install|remove`'s answer: whether his admin prompt went through, and whether he declined it.
 public struct UnlockAnswer: Decodable, Sendable {
     public let installed: Bool?
     public let removed: Bool?
+    public let declined: Bool?
 }

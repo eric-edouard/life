@@ -11,15 +11,19 @@ extension Setup {
     }
 
     /// His tap: macOS' own admin prompt installs (or removes) the plug-in, its helper and his phone's key
-    /// (`settings unlock install|remove`); a declined prompt keeps the step with its words.
+    /// (`settings unlock install|remove`); a declined prompt or a refused change keeps the step with words saying which.
     public func submitUnlock() async {
         changingUnlock = true
         let ran = await host.run(["settings", "unlock", unlockWanted ? "install" : "remove"])
         changingUnlock = false
-        guard case .success(let answer) = HelperRead.parse(UnlockAnswer.self, code: ran.code, out: ran.out),
-            (answer.installed ?? answer.removed) == true
-        else {
-            saveWhy = "macOS needs your password to change this. Try again when you're at your Mac."
+        let answer = try? HelperRead.parse(UnlockAnswer.self, code: ran.code, out: ran.out).get()
+        guard (answer?.installed ?? answer?.removed) == true else {
+            saveWhy =
+                answer?.declined == true
+                ? "macOS needs your password to change this. Try again when you’re at your Mac."
+                : unlockWanted
+                    ? "Life couldn’t add itself to this Mac’s lock screen, so unlock from iPhone stays off."
+                    : "Life couldn’t take itself off this Mac’s lock screen, so unlock from iPhone stays on."
             return
         }
         saveWhy = nil

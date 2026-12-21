@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import {
+  adminOutcomeOf,
   grantAnswerOf,
   hasOurRuleOf,
   installScriptOf,
@@ -152,6 +153,17 @@ test("unlock-reads: the lock state and our rule from macOS' own words", () => {
   expect(
     hasOurRuleOf("<array><string>use-login-window-ui</string></array>")
   ).toBe(false);
+  // Beside another app's plug-in, ours last.
+  expect(
+    hasOurRuleOf(
+      "<array><string>com.example.other.AuthorizationPlugin.remote</string><string>use-login-window-ui</string><string>app.life.unlock</string></array>"
+    )
+  ).toBe(true);
+  expect(
+    hasOurRuleOf(
+      "<array><string>com.example.other.AuthorizationPlugin.remote</string><string>use-login-window-ui</string></array>"
+    )
+  ).toBe(false);
 });
 
 test("unlock-grant-already-unlocked: a grant refused because the screen isn't locked reads as unlocked, so a lost card answer can be retried", () => {
@@ -164,4 +176,24 @@ test("unlock-grant-already-unlocked: a grant refused because the screen isn't lo
   expect(() => grantAnswerOf({ refused: "not a signature" })).toThrow(
     "not unlocked: not a signature."
   );
+});
+
+test("unlock-admin-outcome: a declined prompt reads apart from a refused change", () => {
+  expect(adminOutcomeOf({ code: 0, stderr: "" })).toEqual({
+    done: true,
+    isDeclined: false,
+  });
+  expect(
+    adminOutcomeOf({
+      code: 1,
+      stderr: "0:180: execution error: User canceled. (-128)\n",
+    })
+  ).toEqual({ done: false, isDeclined: true });
+  expect(
+    adminOutcomeOf({
+      code: 1,
+      stderr:
+        "0:180: execution error: The command exited with a non-zero status. (1)\n",
+    })
+  ).toEqual({ done: false, isDeclined: false });
 });

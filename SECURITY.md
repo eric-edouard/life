@@ -676,8 +676,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - Unlock from iPhone (`host.unlockFromPhone`, off by default, his yes of 21 Dec 2026) adds a root helper
   (`/Library/PrivilegedHelperTools/app.life.unlock`, verbs `challenge`, `grant`, `repair` only, each a literal sudoers
   line in `/etc/sudoers.d/life-unlock`) and an authorization plug-in (`/Library/Security/SecurityAgentPlugins/LifeUnlock.bundle`)
-  appended to the lock screen's right (`system.login.screensaver`), all installed by one admin prompt showing the
-  phone key's short code. The plug-in allows only a DER signature by the one trusted key (root-owned
+  appended last to the lock screen's right (`system.login.screensaver`), all installed by one admin prompt showing the
+  phone key's short code. Ours goes in only where it loosens nothing: a stock right (Apple's password rule alone, then
+  `k-of-n` 1) or one already in "any one rule allows" mode (`k-of-n` 1, another app's plug-in beside the password rule,
+  every rule and its order kept); a right that needs all of several rules, or has no password rule, is refused
+  (`UnlockRules.rightWithOurs`), and removal restores the right as it was. The plug-in allows only a DER signature by the one trusted key (root-owned
   `/var/db/LifeUnlock/trusted.pub`) over `"life-unlock/2"`, this Mac's host id and a challenge at most 120 s old,
   burned before it is checked, and only while the console user is the owner's uid; the password stays the other way in.
   Security rests on his phone's Face ID key and those root-owned files alone: an agent running as him can burn a

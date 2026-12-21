@@ -51,6 +51,39 @@ import UnlockRules
         #expect(back?["k-of-n"] == nil)
     }
 
+    /// A right another app's plug-in already put in "any one rule allows" mode, as found on a real Mac.
+    static var beside: [String: Any] {
+        [
+            "class": "rule", "comment": "The owner as well as any admin can unlock.", "k-of-n": 1, "shared": true,
+            "rule": ["com.example.other.AuthorizationPlugin.remote", "use-login-window-ui"],
+        ]
+    }
+
+    @Test func installGoesLastBesideAnotherPlugin() throws {
+        let once = try #require(UnlockRules.rightWithOurs(Self.beside))
+        #expect(
+            once["rule"] as? [String]
+                == ["com.example.other.AuthorizationPlugin.remote", "use-login-window-ui", "app.life.unlock"])
+        #expect(once["k-of-n"] as? Int == 1)
+        #expect(once["comment"] as? String == Self.beside["comment"] as? String)
+        let twice = try #require(UnlockRules.rightWithOurs(once))
+        #expect(twice["rule"] as? [String] == once["rule"] as? [String])
+        let back = try #require(UnlockRules.rightWithoutOurs(twice))
+        #expect(NSDictionary(dictionary: back).isEqual(to: Self.beside))
+    }
+
+    @Test func installRefusesAllMustPassOrNoPassword() {
+        // All-must-pass with a foreign rule: `k-of-n` 1 would loosen it.
+        #expect(UnlockRules.rightWithOurs(["rule": ["com.example.other.plugin", "use-login-window-ui"]]) == nil)
+        #expect(
+            UnlockRules.rightWithOurs(["k-of-n": 2, "rule": ["com.example.other.plugin", "use-login-window-ui"]])
+                == nil)
+        // Any-one mode without Apple's password rule.
+        #expect(UnlockRules.rightWithOurs(["k-of-n": 1, "rule": ["com.example.other.plugin"]]) == nil)
+        #expect(
+            UnlockRules.rightWithOurs(["k-of-n": 1, "rule": ["com.example.other.plugin", "app.life.unlock"]]) == nil)
+    }
+
     @Test func dangerousOnlyWithOurRuleAndABrokenBundle() {
         let ours: [String: Any] = ["rule": ["use-login-window-ui", "app.life.unlock"]]
         #expect(UnlockRules.isDangerous(right: ours, isBundleSound: false))

@@ -192,8 +192,9 @@ Pieces (all in the Life.app bundle, copied to root-owned places by one admin pro
 - Admin install (one `osascript … with administrator privileges`): validates the pending key first in Life (exactly 65
   bytes, `0x04`, passed as hex), shows its short code in the prompt ("Your iPhone shows 4821-77"), then as root: helper,
   bundle, trusted key and owner uid (`/var/db/LifeUnlock`, root 0755, files 0644), sudoers, then the right: append
-  `app.life.unlock` after Apple's `use-login-window-ui` if absent and set `k-of-n` 1 (Apple's password rule first: a crash
-  or hang of ours can never block the password, proved). No saved original. Removal (admin prompt): delete our entry,
+  `app.life.unlock` last, after Apple's `use-login-window-ui`, if absent and set `k-of-n` 1 (Apple's password rule first: a crash
+  or hang of ours can never block the password, proved); only on a stock right or one already at `k-of-n` 1 with the
+  password rule (another app's plug-in beside it, kept in its order), never on an all-must-pass right. No saved original. Removal (admin prompt): delete our entry,
   drop `k-of-n` when one rule remains, read the right back, then delete the rule definition, bundle, helper, sudoers and
   `/var/db/LifeUnlock`, all under `set -e`. Re-running install is idempotent.
 - Start check (watcher, every tick, from system state whatever the switch says): our entry in the right with the bundle

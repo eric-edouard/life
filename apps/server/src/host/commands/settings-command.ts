@@ -87,10 +87,12 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
     refusingCommand(async () => {
       // His Mac step: macOS' own admin prompt, on the Mac (`host/platform/unlock-mac.ts`).
       if (act === "install") {
-        return printJson({ installed: await installUnlock() });
+        const o = await installUnlock();
+        return printJson({ declined: o.isDeclined, installed: o.done });
       }
       if (act === "remove") {
-        return printJson({ removed: await removeUnlock() });
+        const o = await removeUnlock();
+        return printJson({ declined: o.isDeclined, removed: o.done });
       }
       throw notDone("unlock takes install or remove.");
     })
