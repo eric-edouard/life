@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { queuedEvents } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, HOUR, MIN, SECOND } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
+import * as sqlite from "../../core/sqlite";
 import { callFilterOf, readEndedCalls } from "../../events/ended-calls";
 import { readPeople } from "../../memory/people/read-people";
 import type { SourceEvent } from "../../records/source";
@@ -150,7 +151,7 @@ test("explicit WhatsApp call history queues a 26-hour call once while default re
     setSettings({ sources: ["whatsapp"] });
     const explicitWhatsapp = [
       {
-        name: "whatsapp",
+        ...chatSource([]),
         readEnded: (since: Date, through: Date) =>
           readEndedWhatsappCalls(since, through, ARCHIVE, WHATSAPP),
       },
@@ -220,9 +221,16 @@ test("explicit WhatsApp call history queues a 26-hour call once while default re
       until: new Date(end).toISOString(),
       video: true,
     };
-    // #4429: routine default polling never touches WhatsApp Desktop CallHistory.sqlite.
-    expect(readEndedCalls(people, undefined, clock().getTime())).toEqual([]);
-    expect(candidates()).toMatchObject([span]);
+    // #4429: routine default polling never opens WhatsApp Desktop CallHistory.sqlite.
+    const openNative = spyOn(sqlite, "openNativeStore");
+    try {
+      expect(readEndedCalls(people, undefined, clock().getTime())).toEqual([]);
+      expect(openNative).not.toHaveBeenCalled();
+      expect(candidates()).toMatchObject([span]);
+      expect(openNative).toHaveBeenCalled();
+    } finally {
+      openNative.mockRestore();
+    }
     expect(candidates(end - 1)).toEqual([]);
     expect(candidates(end)).toMatchObject([span]); // Native end is half a second later.
     expect(candidates(end + 7 * DAY)).toMatchObject([span]);
