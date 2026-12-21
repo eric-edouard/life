@@ -32,7 +32,9 @@ const Ranges = z.object({
   modelRevision: z.string().min(1),
 });
 
-type Embedding = NonNullable<z.infer<typeof Ranges>["embeddings"][number]> &
+export type Embedding = NonNullable<
+  z.infer<typeof Ranges>["embeddings"][number]
+> &
   Omit<z.infer<typeof Ranges>, "embeddings">;
 
 // A block as the speech service heard it, in seconds of its audio: Nemotron's speaker turns (in

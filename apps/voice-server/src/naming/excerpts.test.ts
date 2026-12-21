@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import type { Turn, Word } from "@voice/db/schema";
 import {
   conversations,
+  events,
   quietRanges,
   speakerAssignments,
   transcriptionJobs,
@@ -576,10 +577,32 @@ test("a wake's voices embedded ahead of its transcript are kept as the sequentia
   ]);
   expect(speech.rangePriorities).toEqual(["interactive"]);
   expect(cutAt(wake)).toBeNull();
+  // A requeued wake (MAI busy) is heard locally again: nothing is embedded twice.
+  await sampler.ahead(wake, predictedOf(conversation));
+  expect(speech.ranges).toHaveLength(1);
   expect(await sampler.job(wake, true)).toBe(3);
   expect(speech.ranges).toHaveLength(1);
   expect(samplesBy(wake)).toEqual(samplesBy(sequential));
+  expect(aheadEvents()).toEqual([{ embedded: 0, job: wake, reused: 3 }]);
 });
+
+test("only the latest wake's early embeddings are kept: one that never completes leaves nothing behind", async () => {
+  const failed = job(conversation);
+  await sampler.ahead(failed, predictedOf(conversation));
+  const wake = job(conversation);
+  await sampler.ahead(wake, predictedOf(conversation));
+  expect(speech.ranges).toHaveLength(2);
+  expect(await sampler.job(failed, true)).toBe(3);
+  expect(speech.ranges).toHaveLength(3);
+});
+
+const aheadEvents = () =>
+  env.db
+    .select()
+    .from(events)
+    .where(eq(events.name, "excerpts.ahead"))
+    .all()
+    .map((e) => e.fields);
 
 test("a wake's stored turns that moved from its local ones are embedded again, only those", async () => {
   const wake = job(conversation);
@@ -595,6 +618,7 @@ test("a wake's stored turns that moved from its local ones are embedded again, o
     [[0, 5]],
   ]);
   expect(samplesOf(wake).map((s) => s.durationSeconds)).toEqual([5, 30, 5]);
+  expect(aheadEvents()).toEqual([{ embedded: 1, job: wake, reused: 2 }]);
 });
 
 test("a quiet range keeps a wake's audio from identity ahead too", async () => {

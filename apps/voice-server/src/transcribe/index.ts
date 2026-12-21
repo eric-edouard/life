@@ -8,7 +8,11 @@ export {
 } from "./field-dictation";
 export { type JobWorker, jobWorker } from "./jobs";
 export { safeJson, textOf } from "./mai";
-export { embedRanges, speechServiceSet } from "./speech-service";
+export {
+  type Embedding,
+  embedRanges,
+  speechServiceSet,
+} from "./speech-service";
 export {
   captureWordsOfJob,
   keptAt,

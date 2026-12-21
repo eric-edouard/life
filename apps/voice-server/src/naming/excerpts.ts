@@ -35,15 +35,10 @@ import {
   switches,
   touchesQuiet,
 } from "../store/index";
-import type { IdentityConfig } from "../transcribe/index";
+import type { Embedding, IdentityConfig } from "../transcribe/index";
 import { embedRanges, speechServiceSet } from "../transcribe/index";
 
-type Embedded = NonNullable<
-  Extract<
-    Awaited<ReturnType<typeof embedRanges>>,
-    { embeddings: unknown }
-  >["embeddings"][number]
-> | null;
+type Embedded = Embedding | null;
 
 const EXCERPTS = {
   jobsPerPass: 4,
@@ -122,7 +117,8 @@ export function excerptSampler(
 
   // A wake job's embeddings asked for while MAI still hears it (`ahead`), by range: reused only where the stored
   // transcript wants exactly that range (the service embeds each range alone, so the same range gives the same
-  // vector), the rest embedded as usual.
+  // vector), the rest embedded as usual. Only the latest wake's: a wake job that never completes (failed for good)
+  // leaves nothing behind once the next wake comes.
   const early = new Map<string, Promise<Map<string, Embedded> | null>>();
 
   // Nothing more to cut from this job: marked, so the tick leaves it.
@@ -160,6 +156,11 @@ export function excerptSampler(
     if (!result || !("embeddings" in result) || !ready) {
       return result;
     }
+    record(db, "excerpts.ahead", {
+      embedded: missing.length,
+      job: jobId,
+      reused: ranges.length - missing.length,
+    });
     const fresh = new Map(
       missing.map((r, i) => [rangeKey(r), result.embeddings[i] ?? null])
     );
@@ -348,6 +349,12 @@ export function excerptSampler(
     job,
     // The wake job heard locally, before MAI: its voices start now (`ahead`).
     ahead(jobId: string, predicted: ParsedTranscript) {
+      // A requeued wake job (MAI busy) keeps what it already has: nothing is embedded twice.
+      const already = early.get(jobId);
+      if (already) {
+        return already.then(() => undefined);
+      }
+      early.clear();
       const embedded = ahead(jobId, predicted).catch((error: unknown) => {
         record(db, "excerpts.ahead_failed", {
           error: String(error),
