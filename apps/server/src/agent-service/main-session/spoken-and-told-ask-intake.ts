@@ -17,7 +17,7 @@ import {
   localTime,
   time,
 } from "../../memory/time/zone-store";
-import type { LedgerEntry } from "../../records/ledger-entry";
+import type { LedgerEntry, MarkedWakeEnd } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import {
@@ -141,6 +141,17 @@ export const AMBIGUOUS_TIMING =
 export const TRANSCRIPT_UNAVAILABLE =
   "Life couldn't fetch the recording for your Pendant press: say it again if you still want it.";
 
+/** What he sees when a wake his phone marked ended with no ask of his words (`markedWakeEnd`): never anyone's words. */
+export const MARKED_WAKE_ENDS: Record<MarkedWakeEnd, string> = {
+  noRequest: 'Life heard "Hey Life" but no request after it.',
+  notYou: "That didn't sound like you, so Life didn't act on it.",
+  wordsFailed: "Your words couldn't be written down. Say it again.",
+};
+
+const MARKED_WAKE_LINES = new Map<unknown, string>(
+  Object.entries(MARKED_WAKE_ENDS)
+);
+
 const SPOKEN_REJECTIONS: readonly [string, string][] = [
   ["transcriptUnavailable", TRANSCRIPT_UNAVAILABLE],
   ["ambiguousTiming", AMBIGUOUS_TIMING],
@@ -149,6 +160,10 @@ const SPOKEN_REJECTIONS: readonly [string, string][] = [
 
 /** Why spoken ask `a` should end without starting a turn, or undefined when ready for the main session. */
 const spokenRejectionOf = (a: LedgerEntry): string | undefined => {
+  const ended = MARKED_WAKE_LINES.get(a.after.markedWakeEnd);
+  if (ended !== undefined) {
+    return ended;
+  }
   for (const [flag, message] of SPOKEN_REJECTIONS) {
     if (a.after[flag] === true) {
       return message;

@@ -1,0 +1,183 @@
+import { afterEach, expect, test } from "bun:test";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+
+import { SECOND } from "../../core/clock";
+import { AGENT_SERVICE_ID } from "../../core/life-names";
+import { LEDGER } from "../../memory/store/memory-paths";
+import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
+import { apply } from "../../sources/voice-server/voice-server-feed";
+import { turnRef } from "../../sources/voice-server/voice-turns";
+import {
+  conversation,
+  turnFixture as fed,
+  pageFixture,
+  voiceServer,
+  voiceStore,
+} from "../../test-data/store-fixtures";
+import { ask, readAskForRef } from "../owner-requests/asks";
+import { hear } from "./hear-wake-words";
+import type { Pending } from "./hearing-queue";
+import { endSilentMarkedWakes } from "./marked-wake-ends";
+
+// A wake his phone marked ("On it") that the hearing made no ask of ends as an ask with no words and its reason, once.
+// Made-up people and words.
+
+afterEach(() => rmSync(LEDGER, { force: true }));
+
+const NONE: null = null;
+let n = 0;
+const T0 = Date.now() - 10 * 60 * SECOND;
+const iso = (s: number) => new Date(T0 + s * SECOND).toISOString();
+/** Long after every wait of the hearing. */
+const LATER = T0 + 5 * 60 * SECOND;
+
+/** One recording with a matched wake at 10 s, in `state`, holding `turns` (`who`: whose; all in one conversation). */
+const marked = (
+  state: string,
+  turns: ("me" | "other" | "unknown")[] = [],
+  wake = true
+) => {
+  n += 1;
+  const job = `job-mw-${n}`;
+  const conv = `c-mw-${n}`;
+  const store = voiceStore();
+  apply(
+    store,
+    pageFixture({
+      conversations: turns.length > 0 ? [conversation(conv)] : [],
+      jobs: [
+        {
+          captureEnd: iso(20),
+          captureStart: iso(0),
+          endedOnSilence: true,
+          id: job,
+          state,
+          wakeRange: wake ? { end: iso(11), start: iso(10) } : NONE,
+        },
+      ],
+      turns: turns.map((who, i) => ({
+        ...fed(
+          i,
+          iso(10 + i * 3),
+          who === "other" ? "p-ana" : who === "me" ? "p-me" : NONE,
+          who === "other" ? "Ana" : who === "me" ? "Me" : NONE,
+          conv,
+          who === "me"
+        ),
+        endAt: iso(12 + i * 3),
+        jobId: job,
+      })),
+    }),
+    iso(15)
+  );
+  return { conv, job, store };
+};
+
+const linesOf = (ref: string) => {
+  const id = readAskForRef(ref)?.id;
+  return id === undefined || !existsSync(LEDGER)
+    ? 0
+    : readFileSync(LEDGER, "utf-8")
+        .split("\n")
+        .filter((l) => l.includes(id)).length;
+};
+
+test("case marked-wake-words-failed: a marked recording whose words failed ends as wordsFailed: one wordless ask the intake reads, once across passes", () => {
+  const { job, store } = marked("failed");
+  endSilentMarkedWakes(store, new Map(), LATER);
+  endSilentMarkedWakes(store, new Map(), LATER + SECOND);
+  const a = readAskForRef(`wake:${job}`);
+  expect(a?.after).toMatchObject({
+    agent: AGENT_SERVICE_ID,
+    markedWakeEnd: "wordsFailed",
+    wakeMarked: true,
+    wakeStart: iso(10),
+  });
+  expect(a?.instruction).toMatchObject({ at: iso(10), quote: "" });
+  expect(a && isSpokenOrForwardedOwnerAsk(a)).toBe(true);
+  expect(linesOf(`wake:${job}`)).toBe(1);
+});
+
+test("case marked-wake-not-you: someone else's voice on a marked wake ends as notYou, and its ask holds none of their words or their name", () => {
+  const { job, store } = marked("completed", ["other"]);
+  endSilentMarkedWakes(store, new Map(), LATER);
+  const a = readAskForRef(`wake:${job}`);
+  expect(a?.after.markedWakeEnd).toBe("notYou");
+  expect(a?.instruction?.quote).toBe("");
+  expect(JSON.stringify(a)).not.toMatch(/Ana|p-ana|c-mw/u);
+});
+
+test("case marked-wake-no-request: his voice on a marked wake that the hearing made no ask of ends as noRequest", () => {
+  const { job, store } = marked("completed", ["me"]);
+  endSilentMarkedWakes(store, new Map(), LATER);
+  expect(readAskForRef(`wake:${job}`)?.after.markedWakeEnd).toBe("noRequest");
+});
+
+test("nothing ends while the recording is unsettled, its conversation is still being heard, or an ask already covers it", () => {
+  const queued = marked("submitted", ["me"]);
+  endSilentMarkedWakes(queued.store, new Map(), LATER);
+  expect(readAskForRef(`wake:${queued.job}`)).toBeUndefined();
+
+  const early = marked("completed", ["me"]);
+  endSilentMarkedWakes(early.store, new Map(), T0 + 30 * SECOND);
+  expect(readAskForRef(`wake:${early.job}`)).toBeUndefined();
+
+  const heard = marked("completed", ["me"]);
+  const pending: Pending = new Map([
+    [heard.conv, { at: LATER, from: iso(10), tries: 0 }],
+  ]);
+  endSilentMarkedWakes(heard.store, pending, LATER);
+  expect(readAskForRef(`wake:${heard.job}`)).toBeUndefined();
+
+  const asked = marked("completed", ["me"]);
+  ask(
+    {
+      at: iso(10),
+      quote: "hey Life, water the fern",
+      ref: turnRef(asked.job, 0, iso(10)),
+    },
+    { agent: AGENT_SERVICE_ID, confidence: "high", conversation: asked.conv },
+    "watch",
+    "heard its wake",
+    LATER
+  );
+  endSilentMarkedWakes(asked.store, new Map(), LATER);
+  expect(readAskForRef(`wake:${asked.job}`)).toBeUndefined();
+});
+
+test("an unmarked recording stays silent as today, whatever happened to it", () => {
+  const { job, store } = marked("failed", ["other"], false);
+  endSilentMarkedWakes(store, new Map(), LATER);
+  expect(readAskForRef(`wake:${job}`)).toBeUndefined();
+});
+
+// Through the hearing: the words it heard are someone else's "hey Life", or his greeting with a misheard name. The hearing
+// asks nothing; the pass then ends each wake, never with the words.
+test("after the hearing drops a marked wake (another voice, a misheard name), the pass ends it without their words", async () => {
+  const other = marked("completed", ["other"]);
+  const mine = marked("completed", ["me"]);
+  const server = voiceServer({
+    [`/transcription-jobs/${other.job}/transcript`]: () => ({
+      turns: [{ speakerId: "p-ana", text: "Hey Life, buy the red car" }],
+    }),
+    [`/transcription-jobs/${mine.job}/transcript`]: () => ({
+      turns: [{ speakerId: "p-me", text: "Hey Lyft, call the plumber" }],
+    }),
+  });
+  try {
+    for (const c of [other, mine]) {
+      const out = await hear(c.store, c.conv, iso(0), LATER);
+      expect(out.heard).toBe(true);
+      expect(readAskForRef(turnRef(c.job, 0, iso(10)))).toBeUndefined();
+      endSilentMarkedWakes(c.store, new Map(), LATER);
+    }
+  } finally {
+    server.close();
+  }
+  const ended = readAskForRef(`wake:${other.job}`);
+  expect(ended?.after.markedWakeEnd).toBe("notYou");
+  expect(JSON.stringify(ended)).not.toMatch(/red car|Ana/u);
+  expect(readAskForRef(`wake:${mine.job}`)?.after.markedWakeEnd).toBe(
+    "noRequest"
+  );
+});

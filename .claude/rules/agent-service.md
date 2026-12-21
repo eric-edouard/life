@@ -268,7 +268,8 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 ## Every spoken ask ends with something he sees
 
 His thread entry, a receipt and a separate outcome push (opaque IDs only), then the answer or why
-not. One already received never runs again; however old, it runs, told when it was said (`askLife`, `spoken-and-told-asks.test.ts`).
+not. A wake his phone marked that the hearing dropped (another voice, no request, its words never written down) still
+ends as an entry with its reason and no turn (`markedWakeEnd`, `host/watcher/marked-wake-ends.ts`), never anyone's words. One already received never runs again; however old, it runs, told when it was said (`askLife`, `spoken-and-told-asks.test.ts`).
 
 Before device delivery, `nightly-qa.ts release-check` runs `spoken-and-told-asks.test.ts` (feed to outcome)
 and `host/watcher/watch.test.ts` (outage recovery) in separate Bun processes. A failure stops delivery.

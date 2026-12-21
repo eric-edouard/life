@@ -56,6 +56,7 @@ import { askLife } from "./main-session";
 import { COULD_NOT_START } from "./main-turn-end";
 import {
   AMBIGUOUS_TIMING,
+  MARKED_WAKE_ENDS,
   NOT_SURE,
   receiveSpokenAndForwardedOwnerAsks,
   TRANSCRIPT_UNAVAILABLE,
@@ -328,6 +329,50 @@ test("words heard with low confidence run no turn: they end with a line asking h
       error: NOT_SURE,
     });
     expect(pushes).toHaveBeenCalledTimes(1);
+  } finally {
+    pushes.mockRestore();
+  }
+});
+
+test("a marked wake the hearing ended (not his voice, no request, words not written down) runs no turn: its entry holds no words and ends with its line, pushed once", async () => {
+  const d = agentServiceOf();
+  const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+  try {
+    const ids = (["notYou", "noRequest", "wordsFailed"] as const).map((why) => {
+      n += 1;
+      return [
+        why,
+        ask(
+          { at: new Date().toISOString(), quote: "", ref: `wake:job-mw${n}` },
+          {
+            agent: AGENT_SERVICE_ID,
+            confidence: "none",
+            markedWakeEnd: why,
+            wakeMarked: true,
+            wakeStart: new Date().toISOString(),
+          },
+          "watch",
+          `marked wake ended: ${why}`
+        ).id,
+      ] as const;
+    });
+    await d.receive();
+    await settle();
+    await d.receive();
+    await settle();
+    expect(d.s.fake.said).toEqual([]);
+    for (const [why, id] of ids) {
+      expect(d.entryOf(id)).toMatchObject({
+        error: MARKED_WAKE_ENDS[why],
+        words: "",
+      });
+      expect(d.entryOf(id)?.answered_at).toBeString();
+    }
+    expect(pushes.mock.calls.map(([p]) => p.kind)).toEqual([
+      "thread.failed",
+      "thread.failed",
+      "thread.failed",
+    ]);
   } finally {
     pushes.mockRestore();
   }

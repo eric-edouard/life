@@ -65,6 +65,7 @@ import {
   TRIES,
 } from "./hearing-queue";
 import { supervisedJob } from "./job-status";
+import { endSilentMarkedWakes } from "./marked-wake-ends";
 import { startTodoListRead } from "./todo-list-read";
 import { earliest, publishToday, syncVoiceIndex } from "./watch-index";
 import { appointmentsEvery, WATCH_JOBS } from "./watch-jobs";
@@ -419,6 +420,7 @@ export async function hearPage(
   if (due.length) {
     saveHearings(store, pending);
   }
+  endSilentMarkedWakes(store, pending, clock().getTime());
   return nextOwed;
 }
 
