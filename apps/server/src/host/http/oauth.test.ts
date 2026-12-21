@@ -34,25 +34,28 @@ const DOC = "https://claude.ai/oauth/life-client.json";
 /** A desktop app's document: a loopback return address without a port. */
 const DESKTOP_DOC = "https://claude.ai/oauth/desktop-client.json";
 
-const oauthFetchDoc: typeof fetch = async (input) => {
-  const url = new URL(
-    typeof input === "string"
-      ? input
-      : input instanceof Request
-        ? input.url
-        : String(input)
-  );
-  if (String(url) === DOC || String(url) === DESKTOP_DOC) {
-    return Response.json({
-      client_id: String(url),
-      client_name: "Claude",
-      redirect_uris: [
-        String(url) === DOC ? CALLBACK : "http://localhost/callback",
-      ],
-    });
-  }
-  return new Response("no", { status: 404 });
-};
+const oauthFetchDoc: typeof fetch = Object.assign(
+  async (input: string | URL | Request) => {
+    const url = new URL(
+      typeof input === "string"
+        ? input
+        : input instanceof Request
+          ? input.url
+          : String(input)
+    );
+    if (String(url) === DOC || String(url) === DESKTOP_DOC) {
+      return Response.json({
+        client_id: String(url),
+        client_name: "Claude",
+        redirect_uris: [
+          String(url) === DOC ? CALLBACK : "http://localhost/callback",
+        ],
+      });
+    }
+    return new Response("no", { status: 404 });
+  },
+  { preconnect: fetch.preconnect }
+);
 const life = createIssuer(ORIGIN, RESOURCE, {
   fetchDoc: oauthFetchDoc,
 });
