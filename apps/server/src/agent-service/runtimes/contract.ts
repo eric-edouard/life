@@ -1,4 +1,4 @@
-import type { UsageWindow } from "../../agent-service-reads/agent-choices";
+import type { UsageWindow } from "../../core/usage-window";
 import type {
   AgentSelection,
   ModelSelection,
