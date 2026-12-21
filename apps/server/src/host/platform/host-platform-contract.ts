@@ -55,8 +55,14 @@ export interface HostPlatform {
         capable: boolean;
         line: string;
         localLanguages: string[];
+        suggestedName?: string;
       }
-    | Promise<{ capable: boolean; line: string; localLanguages: string[] }>;
+    | Promise<{
+        capable: boolean;
+        line: string;
+        localLanguages: string[];
+        suggestedName?: string;
+      }>;
   resources: (helpers: string) => string;
   resticPlatform: "win32" | "darwin";
   runChild: (

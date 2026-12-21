@@ -11,6 +11,10 @@ import {
   macComputerOf,
 } from "../platform/computer-facts";
 import {
+  readWindowsDisplayName,
+  trustedDisplayNameOf,
+} from "../windows/computer-windows";
+import {
   effectiveVoiceTranscriberOf,
   isCloudVoiceAuthorized,
   setupLanguageModeOf,
@@ -132,4 +136,78 @@ test("setup-language-mode-server-authority: the lightweight CLI takes names and 
   } finally {
     output.mockRestore();
   }
+});
+
+describe("Windows local display-name suggestion", () => {
+  test("trustedDisplayNameOf accepts human local, domain, and non-Latin names and rejects raw machine/account identifiers", () => {
+    const ctx = {
+      hostname: "DESKTOP-9K2M4AB",
+      profileDirName: "jsmith",
+      username: "jsmith",
+    };
+    expect(trustedDisplayNameOf("Sam Rivera", ctx)).toBe("Sam Rivera");
+    expect(trustedDisplayNameOf("  Élodie   Moreau  ", ctx)).toBe(
+      "Élodie Moreau"
+    );
+    expect(trustedDisplayNameOf("田中 太郎", ctx)).toBe("田中 太郎");
+    expect(trustedDisplayNameOf("สมชาย ใจดี", ctx)).toBe("สมชาย ใจดี");
+    expect(trustedDisplayNameOf("محمد علي", ctx)).toBe("محمد علي");
+
+    for (const untrusted of [
+      "",
+      "   ",
+      undefined,
+      null,
+      "DESKTOP-9K2M4AB",
+      "desktop-9k2m4ab",
+      "LAPTOP-A1B2C3D4",
+      "jsmith",
+      "JSMITH",
+      "CORP\\jsmith",
+      "sam@example.com",
+      "S-1-5-21-3623811015-3361044348-30300820-1013",
+      "{12345678-1234-1234-1234-1234567890ab}",
+      "Administrator",
+      "DefaultAccount",
+      "Guest",
+      "user",
+      "owner",
+      "12345",
+      "Sam\u0007Rivera",
+    ]) {
+      expect(trustedDisplayNameOf(untrusted, ctx)).toBeUndefined();
+    }
+  });
+
+  test("readWindowsDisplayName sanitizes command output and handles failures cleanly", async () => {
+    const ctx = {
+      hostname: "DESKTOP-9K2M4AB",
+      profileDirName: "samr",
+      username: "samr",
+    };
+    expect(
+      await readWindowsDisplayName(
+        () => Promise.resolve({ code: 0, stdout: "Sam Rivera\r\n" }),
+        ctx
+      )
+    ).toBe("Sam Rivera");
+    expect(
+      await readWindowsDisplayName(
+        () => Promise.resolve({ code: 0, stdout: "DESKTOP-9K2M4AB\r\n" }),
+        ctx
+      )
+    ).toBeUndefined();
+    expect(
+      await readWindowsDisplayName(
+        () => Promise.resolve({ code: 1, stdout: "Sam Rivera" }),
+        ctx
+      )
+    ).toBeUndefined();
+    expect(
+      await readWindowsDisplayName(
+        () => Promise.reject(new Error("powershell missing")),
+        ctx
+      )
+    ).toBeUndefined();
+  });
 });

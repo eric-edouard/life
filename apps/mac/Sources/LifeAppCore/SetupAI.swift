@@ -49,14 +49,17 @@ extension Setup {
     public var hasInvalidPhone: Bool { PhoneNumber.isInvalid(phone) }
 
     /// The command a pick runs, from what the helper says now: `ai` once Life runs, else `init` with his name,
-    /// his email, optional phone and the Mac's language.
+    /// his email, optional phone, explicit always-on choice and the Mac's language.
     public var aiCommand: [String]? {
         guard let ai else { return nil }
         if supervisor.info?.started == true { return ["ai", ai.rawValue] }
         guard let memoryLanguage else { return nil }
         let normalized = PhoneNumber.cleaned(phone)
         let phoneArgs = !normalized.isEmpty && !hasInvalidPhone ? ["--phone", normalized] : []
-        return ["init", "--name", name, "--engine", ai.rawValue, "--language", memoryLanguage]
+        return [
+            "init", "--name", name, "--engine", ai.rawValue, "--language", memoryLanguage,
+            "--never-sleep", keepsAwake ? "true" : "false",
+        ]
             + (email.trimmed.isEmpty ? [] : ["--email", email.trimmed])
             + phoneArgs
     }
@@ -236,6 +239,14 @@ extension Setup {
                 return
             }
             needsAICommand = false
+            if command.first == "init" {
+                await applyInitialNeverSleepGrant()
+                if Task.isCancelled {
+                    flow.why = "Cancelled."
+                    flow.running = false
+                    return
+                }
+            }
             await supervisor.restart()
             await refresh()
         }
@@ -265,5 +276,26 @@ extension Setup {
         if key == "ai", ai != .codexCLI, agents != nil {
             await readAgents()
         }
+    }
+
+    private func applyInitialNeverSleepGrant() async {
+        guard keepsAwake else {
+            neverSleepNote = nil
+            return
+        }
+        grantingNeverSleep = true
+        let ran = await host.run(["settings", "never-sleep", "grant"])
+        grantingNeverSleep = false
+        guard !Task.isCancelled else { return }
+        if case .success(let answer) = HelperRead.parse(NeverSleepGranted.self, code: ran.code, out: ran.out),
+            answer.granted
+        {
+            neverSleepNote = nil
+            return
+        }
+        // Admin password prompt declined or failed: fall back cleanly to sleep as usual without blocking AI sign-in.
+        keepsAwake = false
+        _ = await writeSetting("host.neverSleep", false)
+        neverSleepNote = "Your Mac will sleep as usual for now. Turn on Always on any time in Settings."
     }
 }

@@ -77,11 +77,12 @@ export function engineChangesOf(
   ];
 }
 
-/** What `life init` changes once: the engine's, the zero-setup sources and the memory language. */
+/** What `life init` changes once: the engine's, the zero-setup sources, the memory language, and an explicit always-on choice when given. */
 export function initialChangesOf(
   choice: EngineChoice,
   before: Pick<Settings, "agentService" | "budget" | "sources">,
-  language?: string
+  language?: string,
+  neverSleep?: boolean
 ): SettingChange[] {
   const sources = [
     ...before.sources,
@@ -90,6 +91,9 @@ export function initialChangesOf(
   return [
     ...engineChangesOf(choice, before),
     ...(language ? [{ key: "memoryLanguage", value: language }] : []),
+    ...(neverSleep === undefined
+      ? []
+      : [{ key: "host.neverSleep", value: neverSleep }]),
     { key: "sources", value: sources },
   ];
 }

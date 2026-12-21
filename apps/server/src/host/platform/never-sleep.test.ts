@@ -174,3 +174,16 @@ test("never-sleep-quit: his Quit lifts Life's own hold and leaves his own", asyn
   expect(await liftNeverSleep(his.power)).toBe(true);
   expect(his.acts).toEqual([]);
 });
+
+test("never-sleep-absent-means-on-vs-explicit-false: existing installs keep always-on while explicit false never holds", async () => {
+  const absent = readSettings();
+  writeSettings(SETTINGS, { ...absent, host: undefined });
+  const existingHost = fakeHost(at());
+  expect(await reconcileNeverSleep(existingHost.power)).toBe("on");
+  expect(existingHost.acts).toEqual(["hold"]);
+
+  writeSettings(SETTINGS, { ...absent, host: { neverSleep: false } });
+  const declinedHost = fakeHost(at());
+  expect(await reconcileNeverSleep(declinedHost.power)).toBe("off");
+  expect(declinedHost.acts).toEqual([]);
+});

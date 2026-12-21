@@ -672,10 +672,18 @@ export function createStepsUI(ctx) {
       return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${anotherGoogle}${skip}`;
     },
     you() {
-      const phoneHint = invalidPhone(S.phone)
-        ? `<div class="why">Use international format, like +33612345678, or leave blank.</div>`
-        : "";
-      return `${mark()}<h2 class="q">Is this you?</h2><p class="lead">Read from this PC. Life calls you by your first name.</p><div class="field"><label for="name">Name</label><input id="name" value="${esc(S.name)}" autocomplete="off"></div><div class="field"><label for="email">Email</label><input id="email" value="${esc(S.email)}" autocomplete="off"></div><div class="field"><label for="phone">Phone (optional)</label><input id="phone" placeholder="+33612345678" value="${esc(S.phone)}" autocomplete="off"></div>${phoneHint}<div class="priv">Life uses your name and phone to know which messages are yours. You can change the Google address when you connect.</div>`;
+      const hasSuggested =
+        typeof S.computer?.suggestedName === "string" &&
+        S.computer.suggestedName.trim() !== "";
+      const lead = hasSuggested
+        ? "We found this name on your PC. Life calls you by your first name."
+        : "Life calls you by your first name.";
+      const badPhone = invalidPhone(S.phone);
+      const phoneHint = `<div class="why" id="phone-why"${badPhone ? "" : " hidden"}>Use international format, like +33612345678, or leave blank.</div>`;
+      const detailsOpen = Boolean(S.email || S.phone || badPhone);
+      const details = `<details class="more-opts"${detailsOpen ? " open" : ""}><summary>Add email or phone (optional)</summary><div class="more-fields"><div class="field"><label for="email">Email</label><input id="email" value="${esc(S.email)}" autocomplete="off"></div><div class="field"><label for="phone">Phone</label><input id="phone" placeholder="+33612345678" value="${esc(S.phone)}" autocomplete="off"></div>${phoneHint}<div class="priv">Life uses your name, email and phone to know which messages and mail are yours. You can change the Google address when you connect.</div></div></details>`;
+      const power = `<div class="tile"><label class="toggle-row"><input type="checkbox" data-never-sleep${S.keepsAwake === false ? "" : " checked"}><span><b>Keep this PC always on</b></span></label><div class="toggle-note">The screen still turns off. Your PC stays awake with the lid closed, and sleeps on its own at 10% battery. Your power plan is restored if you turn this off or quit Life.</div></div>`;
+      return `${mark()}<h2 class="q">Is this you?</h2><p class="lead">${lead}</p><div class="field"><label for="name">Name</label><input id="name" value="${esc(S.name)}" autocomplete="off"></div>${details}${power}`;
     },
   };
 }

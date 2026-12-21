@@ -16,6 +16,14 @@ struct AIStep: View {
                 )
             }
             Part(at: Self.controlsPartIndex) { AIMemoryControls(setup: setup, showsLinkControls: false) }
+            if let note = setup.neverSleepNote {
+                Part(at: Self.controlsPartIndex + 1) {
+                    Text(note)
+                        .font(Brand.sans(Brand.FontSize.small))
+                        .foregroundStyle(Brand.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
         .task {
             if setup.showsCodexControls { await setup.readCodexScope() }

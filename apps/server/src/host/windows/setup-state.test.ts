@@ -867,3 +867,49 @@ describe("windows-ai-accounts-limits-and-backup", () => {
     }
   });
 });
+
+describe("D3 simplified YouStep and always-on power choice", () => {
+  test("aiCommand passes explicit --never-sleep true/false to init and YouStep omits thermal claims on Windows", () => {
+    S.app = { started: false };
+    S.name = "Sam Rivera";
+    S.ai = "claude";
+    S.keepsAwake = true;
+    expect(aiCommand()).toContain("--never-sleep");
+    expect(aiCommand()).toEqual([
+      "init",
+      "--name",
+      "Sam Rivera",
+      "--engine",
+      "claude",
+      "--language",
+      "English",
+      "--never-sleep",
+      "true",
+    ]);
+    S.keepsAwake = false;
+    expect(aiCommand()).toEqual([
+      "init",
+      "--name",
+      "Sam Rivera",
+      "--engine",
+      "claude",
+      "--language",
+      "English",
+      "--never-sleep",
+      "false",
+    ]);
+
+    const ui = createStepsUI({ S });
+    S.computer = { suggestedName: "Sam Rivera" };
+    const withSuggestion = ui.you();
+    expect(withSuggestion).toContain("We found this name on your PC.");
+    expect(withSuggestion).toContain("Add email or phone (optional)");
+    expect(withSuggestion).toContain("Keep this PC always on");
+    expect(withSuggestion).toContain("10% battery");
+    expect(withSuggestion).not.toContain("too hot");
+    expect(withSuggestion).not.toContain("—");
+
+    S.computer = {};
+    expect(ui.you()).not.toContain("We found this name on your PC.");
+  });
+});

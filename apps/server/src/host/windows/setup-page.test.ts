@@ -844,3 +844,77 @@ test.skipIf(!browser)(
   },
   15_000
 );
+
+test.skipIf(!browser)(
+  "D3 Windows YouStep prefills trusted suggested name, folds optional email/phone, and forwards --never-sleep false to init",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const page = await browser.newPage();
+    const initCommands: string[][] = [];
+    try {
+      page.setDefaultTimeout(4000);
+      await page.route("**/app", (route) =>
+        route.fulfill({ json: { started: false, phonePaired: false } })
+      );
+      await page.route("**/settings", (route) => route.fulfill({ json: {} }));
+      await page.route("**/integrations", (route) =>
+        route.fulfill({ json: [] })
+      );
+      await page.route("**/run", async (route) => {
+        const body = runBodyOf(route.request().postDataJSON());
+        const args = body?.args ?? [];
+        if (args[0] === "computer") {
+          await route.fulfill({
+            body: `${JSON.stringify({
+              capable: false,
+              line: "PC · x64 · 16 GB · 120 GB free",
+              localLanguages: [],
+              suggestedName: "Sam Rivera",
+            })}\nexit: 0`,
+          });
+          return;
+        }
+        if (args[0] === "init") {
+          initCommands.push(args);
+        }
+        await route.fulfill({ body: "{}\nexit: 0" });
+      });
+
+      await page.goto(setup.url);
+      await page.locator("#go", { hasText: "Start" }).click();
+      await page.locator("h2.q", { hasText: "Is this you?" }).waitFor();
+      expect(await page.locator("#name").inputValue()).toBe("Sam Rivera");
+      // Optional email/phone start folded; Always On defaults checked with honest Windows copy (no thermal claim).
+      expect(await page.locator(".more-opts").getAttribute("open")).toBeNull();
+      const bodyText = (await page.locator("body").textContent()) ?? "";
+      expect(bodyText).toContain("Keep this PC always on");
+      expect(bodyText).toContain("10% battery");
+      expect(bodyText).not.toContain("too hot");
+      expect(await page.locator("[data-never-sleep]").isChecked()).toBe(true);
+
+      // Expand optional contact details, confirm invalid phone blocks continuing, then clear it.
+      await page.locator(".more-opts > summary").click();
+      await page.locator("#phone").fill("0612345678");
+      await page.locator("#phone-why").waitFor({ state: "visible" });
+      expect(await page.locator("#go").isHidden()).toBe(true);
+      await page.locator("#phone").fill("");
+      await page.locator("#go", { hasText: "That’s me" }).waitFor();
+
+      // Turn Always On off and verify init receives --never-sleep false.
+      await page.locator("[data-never-sleep]").uncheck();
+      await page.locator("#go").click();
+      await page.locator('[data-ai="claude"]').click();
+      await page.locator("#go", { hasText: "Continue" }).waitFor();
+      expect(initCommands).toHaveLength(1);
+      expect(initCommands[0]).toContain("--never-sleep");
+      expect(
+        initCommands[0]?.[initCommands[0].indexOf("--never-sleep") + 1]
+      ).toBe("false");
+    } finally {
+      await page.close();
+    }
+  },
+  20_000
+);

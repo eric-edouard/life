@@ -118,6 +118,7 @@ button:focus-visible {
 }
 
 .status[hidden],
+.why[hidden],
 #cancel[hidden],
 [data-show-after][hidden] {
   display: none;
@@ -607,7 +608,10 @@ h2.q {
 .more-opts > summary::before,
 .codex-advanced > summary::before {
   display: inline-block;
-  margin-right: 6px;
+  margin-right: 7px;
+  font-size: 1.15em;
+  line-height: 1;
+  vertical-align: -0.04em;
   content: "▸";
   transition: transform 0.18s ease;
 }
@@ -615,6 +619,37 @@ h2.q {
 .more-opts[open] > summary::before,
 .codex-advanced[open] > summary::before {
   transform: rotate(90deg);
+}
+
+.more-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.toggle-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: var(--text-line);
+  color: var(--fg);
+  cursor: pointer;
+  user-select: none;
+}
+
+.toggle-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--fg);
+  cursor: pointer;
+}
+
+.toggle-note {
+  font-size: var(--text-small, 13.5px);
+  line-height: 1.45;
+  color: var(--muted);
 }
 
 /* an integration row: tick, its name, what it is good for, what leaves, its state */

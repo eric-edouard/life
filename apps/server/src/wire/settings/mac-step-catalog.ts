@@ -42,13 +42,12 @@ const SETUP_ORDER = [
   "sources",
   "messaging",
   "far",
-  "power",
   "backup",
   "address",
   "pair",
-  // Only opened from outside (a Mac step, the menu): his agents' accounts on the embedded T3, once agents are on.
+  // Only opened from outside (a Mac step, the menu): power settings, agents' accounts on the embedded T3, and Unlock from iPhone.
+  "power",
   "agents",
-  // Only opened from outside: Unlock from iPhone's admin prompt, once he turns it on (or off) on his phone.
   "unlock",
 ] as const satisfies readonly string[];
 

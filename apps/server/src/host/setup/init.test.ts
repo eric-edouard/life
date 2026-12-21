@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { dataGitOut } from "../../core/git";
 import { commitMemory } from "../../memory/store/commit-memory";
 import { readDataHead } from "../backups/export";
-import { init } from "./init";
+import { init, initialChangesOf } from "./init";
 
 it("life ai initializes the agent service once; later engine choices preserve its runtime", async () => {
   const install = mkdtempSync(join(tmpdir(), "life-engine-"));
@@ -181,3 +181,75 @@ it("init, commitMemory, and readDataHead ignore hostile git env/config/hooks and
     commitMemory(["memory"], "Should refuse remote", data)
   ).rejects.toThrow("never pushed");
 });
+
+it("init --never-sleep persists explicit true or false, preserves absent-means-on when omitted, and rejects bogus values", async () => {
+  expect(
+    initialChangesOf("claude", { sources: [] }, "English", false)
+  ).toContainEqual({ key: "host.neverSleep", value: false });
+  expect(
+    initialChangesOf("claude", { sources: [] }, "English", true)
+  ).toContainEqual({ key: "host.neverSleep", value: true });
+  expect(
+    initialChangesOf("claude", { sources: [] }, "English").some(
+      (c) => c.key === "host.neverSleep"
+    )
+  ).toBe(false);
+
+  const runInitCase = async (extraArgs: string[]) => {
+    const dir = mkdtempSync(join(tmpdir(), "life-init-power-"));
+    onTestFinished((): void => rmSync(dir, { force: true, recursive: true }));
+    const state = join(dir, "state");
+    const env = {
+      ...process.env,
+      HOME: dir,
+      LIFE_MACHINE_DIR: join(dir, "machine"),
+      LIFE_OWNER_DATA_DIR: join(dir, "data"),
+      LIFE_STATE_DIR: state,
+      NODE_ENV: "",
+    };
+    const res = Bun.spawnSync(
+      [
+        "bun",
+        "-e",
+        `
+      import { runCli } from "./cli.ts";
+      import { isNeverSleepWanted } from "./platform/never-sleep.ts";
+      const code = await runCli(JSON.parse(process.argv[1]));
+      const settingsFile = Bun.file(process.env.LIFE_STATE_DIR + "/settings.json");
+      const raw = (await settingsFile.exists()) ? await settingsFile.json() : null;
+      await Bun.write(process.env.LIFE_STATE_DIR + "/out.json", JSON.stringify({ code, host: raw?.host ?? null, wanted: isNeverSleepWanted() }));
+    `,
+        JSON.stringify([
+          "init",
+          "--name",
+          "Sam Example",
+          "--engine",
+          "claude",
+          ...extraArgs,
+        ]),
+      ],
+      { cwd: join(import.meta.dir, ".."), env }
+    );
+    expect(res.exitCode, res.stderr.toString()).toBe(0);
+    return await Bun.file(join(state, "out.json")).json();
+  };
+
+  expect(await runInitCase(["--never-sleep", "false"])).toMatchObject({
+    code: 0,
+    host: { neverSleep: false },
+    wanted: false,
+  });
+  expect(await runInitCase(["--never-sleep", "true"])).toMatchObject({
+    code: 0,
+    host: { neverSleep: true },
+    wanted: true,
+  });
+  // Existing-style init without --never-sleep keeps absent-means-on behavior.
+  expect(await runInitCase([])).toMatchObject({
+    code: 0,
+    wanted: true,
+  });
+  expect(await runInitCase(["--never-sleep", "maybe"])).toMatchObject({
+    code: 2,
+  });
+}, 60_000);

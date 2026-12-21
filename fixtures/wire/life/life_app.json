@@ -138,10 +138,10 @@
       "sources",
       "messaging",
       "far",
-      "power",
       "backup",
       "address",
       "pair",
+      "power",
       "agents",
       "unlock"
     ]

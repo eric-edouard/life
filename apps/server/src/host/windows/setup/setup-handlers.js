@@ -14,7 +14,7 @@ import {
   stepAt,
   stepNow,
 } from "./setup-state.js";
-import { elapsedOf, pageNow, progressOf } from "./setup-steps.js";
+import { elapsedOf, invalidPhone, pageNow, progressOf } from "./setup-steps.js";
 
 /**
  * @typedef {{
@@ -32,6 +32,7 @@ import { elapsedOf, pageNow, progressOf } from "./setup-steps.js";
  *   flows: Record<string, { at?: number, lines?: { controller?: AbortController }[] } | undefined>,
  *   folder: { path: string } | null,
  *   folders: { path: string }[],
+ *   keepsAwake: boolean,
  *   langs: Record<string, boolean>,
  *   name: string,
  *   origin: string,
@@ -630,10 +631,22 @@ export function createSetupHandlers(rawCtx) {
       };
     }
     /** @type {HTMLInputElement | null} */
+    const neverSleep = body.querySelector("[data-never-sleep]");
+    if (neverSleep !== null) {
+      neverSleep.onchange = () => {
+        S.keepsAwake = neverSleep.checked;
+      };
+    }
+    /** @type {HTMLInputElement | null} */
     const phone = body.querySelector("#phone");
     if (phone !== null) {
       phone.oninput = () => {
         S.phone = phone.value;
+        /** @type {HTMLElement | null} */
+        const why = body.querySelector("#phone-why");
+        if (why !== null) {
+          why.hidden = !invalidPhone(S.phone);
+        }
         syncGo();
       };
     }

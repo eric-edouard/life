@@ -4,6 +4,7 @@ import SwiftUI
 struct Field: View {
     let label: String
     @Binding var text: String
+    var placeholder = ""
     var secure = false
 
     var body: some View {
@@ -11,9 +12,9 @@ struct Field: View {
             Text(label).font(Brand.sans(Brand.TextSize.heading, Brand.Weight.semibold)).foregroundStyle(Brand.muted)
             Group {
                 if secure {
-                    SecureField("", text: $text)
+                    SecureField(placeholder, text: $text)
                 } else {
-                    TextField("", text: $text)
+                    TextField(placeholder, text: $text)
                 }
             }
             .textFieldStyle(.plain)

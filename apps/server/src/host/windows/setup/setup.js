@@ -55,7 +55,7 @@ import { whatsappPanel, whatsappSetup } from "./setup-whatsapp.js";
  * @typedef {{ abort: AbortController | null, label: string, since: number }} SetupBusy
  * @typedef {{ running?: boolean, at?: number, lines?: { controller?: AbortController }[], cancellable?: boolean, done?: boolean, why?: string }} SetupFlow
  * @typedef {{ speechJob?: {id:string, model:string, state:string, since:number, line:string}, owner?: { name?: string, email?: string, phone?: string }, phonePaired?: boolean, phonePairProblem?: string, started?: boolean, setup?: { aiPicks?: { id: string }[] } }} SetupApp
- * @typedef {{ speech?: boolean | { model?: string, recheck?: string }, model?: string, recheck?: string }} SetupComputer
+ * @typedef {{ speech?: boolean | { model?: string, recheck?: string }, model?: string, recheck?: string, suggestedName?: string }} SetupComputer
  * @typedef {{ id: string, state?: string, group?: string, isHiddenInSetup?: boolean }} SetupIntegration
  * @typedef {{ sources?: string[], backup?: unknown, voice?: { transcriber?: string }, connector?: { origin?: string } }} SetupSettings
  * @typedef {{ address?: string | null, name?: string | null, canChange?: boolean, pendingName?: string | null, refused?: string | null, customPick?: string | boolean | null, renewFailed?: string | null }} SetupWeb
@@ -86,6 +86,7 @@ import { whatsappPanel, whatsappSetup } from "./setup-whatsapp.js";
  * @property {SetupFolder[]} folders
  * @property {boolean} hasBackup
  * @property {SetupIntegration[]} ints
+ * @property {boolean} keepsAwake
  * @property {string} key
  * @property {Record<string, boolean>} langs
  * @property {string} link
@@ -699,6 +700,15 @@ async function start() {
   ]);
   S.markSvg = drawnMark;
   S.computer = computer.code === 0 ? (json(computer.out) ?? false) : false;
+  if (
+    !S.name &&
+    S.computer !== false &&
+    S.computer !== null &&
+    typeof S.computer.suggestedName === "string" &&
+    S.computer.suggestedName.trim() !== ""
+  ) {
+    S.name = S.computer.suggestedName.trim();
+  }
   draw();
   reportStep(stepNow());
   if (!pairing && !accounts) {
