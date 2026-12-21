@@ -39,39 +39,6 @@
   >
 </p>
 
-<!-- codebase-health:start -->
-<p align="center">
-  <a
-    href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md"
-    ><img
-      src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/health.svg"
-      alt="Health"
-    ></a
-  >
-  <a
-    href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md#latest-matrix"
-    ><img
-      src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/grade.svg"
-      alt="Grade"
-    ></a
-  >
-  <a
-    href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md#systemic-risks"
-    ><img
-      src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/risks.svg"
-      alt="Risks"
-    ></a
-  >
-  <a
-    href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md"
-    ><img
-      src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/audited.svg"
-      alt="Audited"
-    ></a
-  >
-</p>
-<!-- codebase-health:end -->
-
 <p align="center">
   <a href="#install">Install</a>
   &nbsp;·&nbsp;
