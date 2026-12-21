@@ -138,6 +138,7 @@ describe("the launch", () => {
       ...T3_ENV_KEYS,
       "DO_NOT_TRACK",
       "HOME",
+      "MCP_CONNECTION_NONBLOCKING",
       "PATH",
       "T3CODE_LAN",
       "T3CODE_TELEMETRY_ENABLED",
@@ -147,6 +148,8 @@ describe("the launch", () => {
     expect(launch.env.HOME).toBe("/state/t3/home");
     expect(launch.env.T3CODE_TELEMETRY_ENABLED).toBe("false");
     expect(launch.env.T3CODE_LAN).toBe("false");
+    // A resumed Claude session boots without waiting on his own MCP servers (T3 blocks on them unless told).
+    expect(launch.env.MCP_CONNECTION_NONBLOCKING).toBe("1");
     expect(JSON.stringify(launch.env)).not.toContain(secrets.readinessSecret);
     const bootstrap = JSON.parse(launch.bootstrap);
     expect(bootstrap).toMatchObject({

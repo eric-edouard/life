@@ -278,7 +278,11 @@ export interface T3Launch {
  * - `--no-browser`: no window; no `--auto-bootstrap-project-from-cwd`: no project opened on its own;
  * - `desktopAppUpdate: false`: no update handed to a desktop app; no telemetry pipes or OTLP addresses given;
  * - `T3CODE_TELEMETRY_ENABLED=false` and `DO_NOT_TRACK=1`: no product analytics;
- * - `shellEnvironmentPrepared: true`: it doesn't read his login shell's environment.
+ * - `shellEnvironmentPrepared: true`: it doesn't read his login shell's environment;
+ * - `MCP_CONNECTION_NONBLOCKING=1`: a resumed Claude session answers at once, as a fresh one does, and his own MCP
+ *   servers (his claude.ai connectors) join as they connect. T3 otherwise blocks a resume on all of them
+ *   (`claudeQueryEnvironment`, `ClaudeAdapter.ts` at the pin; an explicit value wins), 2 to 6 s before every turn
+ *   after a session's first. Life's tool bridges are untouched: T3 registers them after the boot and waits for them.
  */
 export function t3LaunchOf(
   input: {
@@ -330,6 +334,7 @@ export function t3LaunchOf(
       ...agentEnv,
       DO_NOT_TRACK: "1",
       HOME: agentEnv.HOME ?? home,
+      MCP_CONNECTION_NONBLOCKING: "1",
       PATH: windows
         ? [
             path.join(files.dir, "bin"),
