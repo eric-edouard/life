@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 
 import { z } from "zod";
@@ -55,6 +55,7 @@ const ToolCallRpcResult = z.object({
 type ToolCallRpcResult = z.infer<typeof ToolCallRpcResult>;
 
 const clean = () => {
+  setSystemTime();
   for (const f of [OWNER_REQUESTS, CORRECTIONS]) {
     rmSync(f, { force: true });
   }
@@ -452,9 +453,11 @@ describe("request_owner_face_id wait loop, outcomes, ref resume, undo, and unava
   test("bounded wait returns pending with ref, resumes on ref, and settles on phone Face ID; undo revokes verified", async () => {
     const caller = ownerConnectorCaller();
     let nowMs = Date.parse("2026-12-21T10:00:00.000Z");
+    setSystemTime(new Date(nowMs));
     const fakeNow = () => new Date(nowMs);
     const fakeSleep = (ms: number): Promise<void> => {
       nowMs += ms;
+      setSystemTime(new Date(nowMs));
       return Promise.resolve();
     };
 
@@ -501,6 +504,7 @@ describe("request_owner_face_id wait loop, outcomes, ref resume, undo, and unava
       pollMs: 50,
       sleep: async (ms: number) => {
         nowMs += ms;
+        setSystemTime(new Date(nowMs));
         if (!answeredInPoll) {
           answeredInPoll = true;
           await answerWithResult(
