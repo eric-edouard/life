@@ -38,7 +38,8 @@ public enum UnlockRules {
 
     /// A grant read from stdin as hex: a DER signature's plausible size, else nil.
     public static func grantOf(_ input: Data) -> Data? {
-        let hex = String(decoding: input, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let text = String(data: input, encoding: .utf8) else { return nil }
+        let hex = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard hex.count.isMultiple(of: 2), hex.allSatisfy(\.isHexDigit) else { return nil }
         var bytes = [UInt8]()
         var index = hex.startIndex
