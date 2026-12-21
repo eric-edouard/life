@@ -201,8 +201,8 @@ const interruptedBefore = (
     .filter((e) => !isGoneOf(gone, e))
     .toSorted((a, b) => a.id - b.id)
     .map((e) => ({
-      ...(e.askKey !== null && SPOKEN_KEY.test(e.askKey)
-        ? { capturedSpeech: e.words }
+      ...(e.words !== null && e.askKey !== null && SPOKEN_KEY.test(e.askKey)
+        ? { capturedSpeech: wakePartsOf(e.words) ?? e.words }
         : { asked: e.words }),
       changed: confirmedChangesOf(e.acts),
       ended: e.error,

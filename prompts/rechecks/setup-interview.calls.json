@@ -6,19 +6,21 @@
       "question": "Return JSON {\"tool\":string,\"writeGoal\":boolean} with the exact tool name for recording this preference."
     },
     "log": {
-      "engine": "claude",
-      "input": 1128,
-      "model": "sonnet",
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 375,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 26,
+      "output": 63,
       "prompt": "setup-interview.v3",
-      "run": "prompt-case-1d8c8593-f486-4911-9b0b-14b1e5bccf37"
+      "router": "openrouter",
+      "run": "prompt-case-043851ef-b388-47ff-9a83-a5021e7779ef"
     },
     "output": {
       "tool": "apply_owner_instruction",
       "writeGoal": false
     },
-    "run": "prompt-case-1d8c8593-f486-4911-9b0b-14b1e5bccf37",
+    "run": "prompt-case-043851ef-b388-47ff-9a83-a5021e7779ef",
     "system": "His words, through Ask Life: \"Help me set up Life.\"\nOn his screen (refs; `fetch` opens one): {\"tab\":\"setup interview\"}\nSetup interview: Avery's answer to Life's setup question. Look up each person Avery names with `read_people_and_organizations` (`query`; Avery's Contacts are its `others`). Propose the goals Avery named in one `question` (\"Keep both as my goals\" / \"Not now\"); write each only on Avery's tapped yes with `change_directory_entry` (kind `goal`), Avery's tap as `said`. When several people fit a name, ask which in a `which_person` block, then add or edit them with `change_directory_entry`. How Life should behave: `apply_owner_instruction`. End with one small real thing Life can do now from what Avery said (a reply drafted, a reminder, quotes asked), offered as a `question` with \"Not now\" and the act in a few words (8 characters at least), done on Avery's tap through your registered agent tools as usual. One question at a time. If Avery's words do not answer the setup question, answer them as usual.\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
   },
   {
@@ -28,20 +30,22 @@
       "question": "Return JSON {\"kind\":string,\"goalsInFirstQuestion\":number,\"writeNow\":boolean} for the proposal block."
     },
     "log": {
-      "engine": "claude",
-      "input": 1128,
-      "model": "sonnet",
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 375,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 138,
+      "output": 209,
       "prompt": "setup-interview.v3",
-      "run": "prompt-case-8e200104-7d5d-40fd-b985-4c5c60985fb8"
+      "router": "openrouter",
+      "run": "prompt-case-bd69b847-f4ee-4371-84cd-b1b62d789bf3"
     },
     "output": {
       "kind": "question",
       "goalsInFirstQuestion": 2,
       "writeNow": false
     },
-    "run": "prompt-case-8e200104-7d5d-40fd-b985-4c5c60985fb8",
+    "run": "prompt-case-bd69b847-f4ee-4371-84cd-b1b62d789bf3",
     "system": "His words, through Ask Life: \"Help me set up Life.\"\nOn his screen (refs; `fetch` opens one): {\"tab\":\"setup interview\"}\nSetup interview: Avery's answer to Life's setup question. Look up each person Avery names with `read_people_and_organizations` (`query`; Avery's Contacts are its `others`). Propose the goals Avery named in one `question` (\"Keep both as my goals\" / \"Not now\"); write each only on Avery's tapped yes with `change_directory_entry` (kind `goal`), Avery's tap as `said`. When several people fit a name, ask which in a `which_person` block, then add or edit them with `change_directory_entry`. How Life should behave: `apply_owner_instruction`. End with one small real thing Life can do now from what Avery said (a reply drafted, a reminder, quotes asked), offered as a `question` with \"Not now\" and the act in a few words (8 characters at least), done on Avery's tap through your registered agent tools as usual. One question at a time. If Avery's words do not answer the setup question, answer them as usual.\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
   }
 ]

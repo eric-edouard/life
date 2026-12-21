@@ -210,7 +210,9 @@ struct PendantScreen: View {
     }
 
     @ViewBuilder private func boxes(_ reading: PendantReading) -> some View {
-        let omi = capture.pairedKind == .omi && OmiFirmware.freesOnDelivery(capture.status.firmwareRevision)
+        let omi =
+            capture.pairedKind == .omi && reading.isReceivingAudio
+            && OmiFirmware.freesOnDelivery(capture.status.firmwareRevision)
         if omi || !capture.incidents.isEmpty {
             VStack(spacing: Metrics.Spacing.m) {
                 if omi {

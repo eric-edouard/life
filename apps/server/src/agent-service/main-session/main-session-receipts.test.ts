@@ -296,7 +296,9 @@ test("Continue and a fresh session keep the spoken origin of an interrupted capt
     t.fake.said.at(-1)?.message,
     carriedOf(t.agentService.db, entry + 1),
   ]) {
-    expect(context).toContain(`"capturedSpeech":${JSON.stringify(words)}`);
+    expect(context).toContain(
+      '"capturedSpeech":{"before":"Send the list. ","opening":"Hey Life, check the weather.","following":" Send that photo."}'
+    );
     expect(context).not.toContain(`"asked":${JSON.stringify(words)}`);
   }
 });

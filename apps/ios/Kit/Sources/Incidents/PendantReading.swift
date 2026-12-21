@@ -29,6 +29,8 @@ public struct PendantReading: Sendable, Equatable {
 
     /// Includes small downloads below the progress bar threshold. Live audio can continue after this ends.
     public var isSavingBacklog: Bool
+    /// Live frames can be in flight even when there is no backlog.
+    public var isReceivingAudio: Bool
     /// A cached empty queue must not reassure after a failed save or a lost link.
     public var canReportNoBacklog: Bool {
         !isSavingBacklog && conditions.isEmpty && [.recording, .syncing, .notRecording].contains(state)
@@ -67,6 +69,8 @@ public struct PendantReading: Sendable, Equatable {
         default:
             isSavingBacklog = false
         }
+        let live = status.isSyncingOmi(at: now)
+        isReceivingAudio = isSavingBacklog || live
         state =
             if noneFound {
                 .noPendant
@@ -76,7 +80,7 @@ public struct PendantReading: Sendable, Equatable {
                 .notConnected
             } else if has(isOutOfReach) {
                 .outOfRange
-            } else if status.isSyncingOmi(at: now) {
+            } else if live {
                 .syncing
             } else if has(isChecking) {
                 .checking

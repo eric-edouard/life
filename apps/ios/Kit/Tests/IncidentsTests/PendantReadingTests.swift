@@ -84,6 +84,30 @@ private func reading(
         #expect(reading(status).state != .syncing)
     }
 
+    @Test func onlyAnActiveTransferNeedsTheOmiWarning() {
+        var status = healthy()
+        status.deviceKind = .omi
+        status.firmwareRevision = "3.0.21"
+        #expect(!reading(status).isReceivingAudio)
+        status.sync = .downloading(DrainProgress(expected: 2, received: 1, settled: 0))
+        #expect(reading(status).isReceivingAudio)
+        status.sync = .persisting(DrainProgress(expected: 2, received: 2, settled: 1))
+        #expect(reading(status).isReceivingAudio)
+        status.sync = .caughtUp(at: now)
+        #expect(!reading(status).isReceivingAudio)
+        status.isOmiLive = true
+        status.lastOmiAudioAt = now
+        #expect(reading(status).isReceivingAudio)
+        status.connection = .bluetoothOff
+        #expect(!reading(status).isReceivingAudio)
+        status.connection = .ready(pendant)
+        status.lastOmiAudioAt = now - 60
+        #expect(!reading(status).isReceivingAudio)
+        status.lastOmiAudioAt = now
+        status.sync = .failed(.noReply)
+        #expect(!reading(status).isReceivingAudio)
+    }
+
     @Test func onlyRecentAudioFromThisLiveOmiLinkCounts() {
         var status = healthy()
         status.deviceKind = .omi

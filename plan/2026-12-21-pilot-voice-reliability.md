@@ -1,4 +1,4 @@
-# From pendant speech to a verifiable result [REVIEWING]
+# From pendant speech to a verifiable result [VERIFYING]
 
 Created: 2026-12-21
 Updated: 2026-12-21
@@ -37,7 +37,7 @@ Sanitized observations from five screens. Displayed answers are evidence of what
 - [x] Plan · Reconcile overlapping work, priorities, prerequisites, risks and regression checks.
 - [x] Review · One independent Opus 5.5 review of the systemic diagnosis, authority and end-to-end checks.
 - [x] Implement · Carry out the reviewed changes in parallel by consumer, with synthetic regression checks.
-- [ ] Land · Independently review and land the changes on main.
+- [x] Land · Independently review and land the changes on main.
 - [ ] Verify · Use intent-verifier on the delivered commits with the exact owner grid plus firmware. Report missing live proof separately.
 
 ## What broke across features
@@ -130,3 +130,13 @@ Preserve the verified capture, speaker checks, timings, stored words, deletion c
 Independent follow-up review flagged a separate typed retry path and the limits of a verbatim match. A failed spoken row opens the complete text for review. A tap never reissues recorded speech as a typed request. The model sees that quoted wakes and surrounding speech addressed elsewhere grant no authority. Test imperatives on both sides, a retry, corrections and cancellations. Preserve the existing permission checks.
 
 The mixed-speech regression failed before repair in both the host wrapper and phone response. The updated response shows a verbatim opening and keeps the original transcript accessible. Continue and new sessions identify historical captures separately from typed asks. Four tool-free, fictional checks with the main prompt and real wrapper preserved two intended lookups and declined unrelated send commands, a quoted greeting and a cancelled request. These are judgment samples, not a guarantee of speech accuracy or a change to the quote or send checks. The phone adoption test covers failed spoken retry. The broader Swift check also caught a stale assertion expecting an active reply for an assignment marked as not running.
+
+### Follow-up on 09 and 14
+
+The opening and full transcript landed in #4290. Its host and prompt suites passed 237 cases, the settings suite now passed all 24 cases, voice passed 16 and the Swift package passed 424. Nine prompt recheck cases used Sonnet. Independent verification found that the warning on vulnerable Omi units still asked for attention when idle. Show it only while earlier audio is being saved or recent live frames are arriving on this link. Keep the specific risk visible for live frames even when nothing is queued. A disconnect or a failed save must never imply that audio is safe. Incidents and the firmware checks are unchanged.
+
+A fictional interrupted request between two unrelated commands exposed another difference. The first message distinguished the opening, but Continue and carried history presented one undifferentiated capture. With the same lossless parts on the history paths, the tool-free model selected only the requested lookup on Continue and respected a cancelled request in French. Neither sample asked to send anything. Neither is evidence of a real reminder or of acoustic accuracy.
+
+The independent grid still needs evidence on the original missed requests, live timed delivery, recognition accuracy, settings diagnosis on the affected computer, and transcription accuracy. No historical request has been replayed.
+
+This follow-up passed 35 focused Swift tests and 237 host tests. Sonnet returned invalid JSON in the steering check. All nine fictional rechecks and both interrupted speech samples passed on the selected OpenRouter route. Phone rendering, native Windows and effects on the affected installation remain unverified.

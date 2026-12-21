@@ -8,6 +8,7 @@ import {
 } from "../../agent-service-reads/thread-reads";
 import { asDataOf } from "../../core/data-tag";
 import { sha256Hex } from "../../core/hash";
+import { wakePartsOf } from "../../core/wake-words";
 import { isGoneOf } from "../../host/owner-requests/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { isPending } from "../../memory/owner-requests/draft-contest";
@@ -48,7 +49,7 @@ const exchangeLineOf = (e: Exchange, isAnswered: boolean): string => {
       : {}),
     ...(isAnswered && answer.length > ANSWER_CHARS ? { answerCut: true } : {}),
     ...(e.askKey !== null && SPOKEN_KEY.test(e.askKey)
-      ? { capturedSpeech: e.words }
+      ? { capturedSpeech: wakePartsOf(e.words) ?? e.words }
       : { asked: e.words }),
     ...(changed !== undefined && changed.length > 0 ? { changed } : {}),
     ...(e.error === null ? {} : { ended: e.error }),

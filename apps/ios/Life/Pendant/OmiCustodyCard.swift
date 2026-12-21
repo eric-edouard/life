@@ -14,8 +14,8 @@ struct OmiCustodyCard: View {
         } label: {
             Text(
                 isSaving
-                    ? "Keep Life open while saving earlier audio or receiving live audio."
-                    : "Keep Life open while receiving live audio."
+                    ? "Keep Life open until earlier audio is saved."
+                    : "If you close Life now, some live audio may be lost."
             )
             .font(.line).foregroundStyle(isSaving ? Palette.flag : Palette.muted)
             .frame(minHeight: Metrics.tapTarget)
