@@ -21,8 +21,9 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { hearPress } from "./hear-press";
 import type { Turn } from "./hear-wake-words";
-import { hear, hearPress, spansIn, speechIn, wakes } from "./hear-wake-words";
+import { hear, spansIn, speechIn, wakes } from "./hear-wake-words";
 import { fold, resumed } from "./hearing-queue";
 import type { Pending } from "./hearing-queue";
 

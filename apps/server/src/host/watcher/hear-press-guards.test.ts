@@ -18,7 +18,8 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
-import { boundedTurnText, hear, hearPress } from "./hear-wake-words";
+import { boundedTurnText, hearPress } from "./hear-press";
+import { hear } from "./hear-wake-words";
 import { drainPendingPresses } from "./watch";
 
 const NOW = Date.parse("2026-10-19T10:05:00.000Z");

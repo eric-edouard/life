@@ -48,12 +48,8 @@ import {
 } from "../owner-requests/owner-request-push";
 import { readRunning, untilNewCode } from "../processes/running-code";
 import { mintReportingConsents } from "../settings/reporting-consents";
-import {
-  hear,
-  hearPress,
-  recordTranscriptUnavailablePress,
-  speechIn,
-} from "./hear-wake-words";
+import { hearPress, recordTranscriptUnavailablePress } from "./hear-press";
+import { hear, speechIn } from "./hear-wake-words";
 import type { Pending, Speech } from "./hearing-queue";
 import {
   fold,

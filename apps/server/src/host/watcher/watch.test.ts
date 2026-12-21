@@ -31,11 +31,8 @@ import {
 } from "../../test-data/store-fixtures";
 import * as report from "../outputs/report";
 import * as runningCode from "../processes/running-code";
-import {
-  hear,
-  hearPress,
-  recordTranscriptUnavailablePress,
-} from "./hear-wake-words";
+import { hearPress, recordTranscriptUnavailablePress } from "./hear-press";
+import { hear } from "./hear-wake-words";
 import type { Pending } from "./hearing-queue";
 import { hearings, holdFor, readHearingOutage, resumed } from "./hearing-queue";
 import {
