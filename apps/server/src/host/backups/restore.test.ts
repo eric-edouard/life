@@ -531,25 +531,32 @@ async function rehearsedRestore() {
   return { root, to };
 }
 
-test("disposable restore rehearsal: export -> restore to new root -> v8 store survives", async () => {
-  const { root, to } = await rehearsedRestore();
-  const restoredAgentService = new Database(
-    join(to.state, "agent-service", "agent-service.sqlite"),
-    {
-      readonly: true,
+// Full `AGENT_SERVICE_STORE` `stage()` + `restore()` exercises real SQLite `VACUUM INTO`, `integrity_check`, and multi-file copies (1.1-3.3 s normally on Windows runners, >5 s under I/O spikes).
+const SERVICE_RESTORE_TIMEOUT = 30_000;
+
+test(
+  "disposable restore rehearsal: export -> restore to new root -> v8 store survives",
+  async () => {
+    const { root, to } = await rehearsedRestore();
+    const restoredAgentService = new Database(
+      join(to.state, "agent-service", "agent-service.sqlite"),
+      {
+        readonly: true,
+      }
+    );
+    try {
+      expect(
+        restoredAgentService
+          .query<{ id: string }, []>("select id from assignment order by id")
+          .all()
+      ).toEqual([{ id: "asg_ext_0001" }, { id: "asg_state_0001" }]);
+    } finally {
+      restoredAgentService.close();
     }
-  );
-  try {
-    expect(
-      restoredAgentService
-        .query<{ id: string }, []>("select id from assignment order by id")
-        .all()
-    ).toEqual([{ id: "asg_ext_0001" }, { id: "asg_state_0001" }]);
-  } finally {
-    restoredAgentService.close();
-  }
-  rmSync(root, { force: true, recursive: true });
-});
+    rmSync(root, { force: true, recursive: true });
+  },
+  SERVICE_RESTORE_TIMEOUT
+);
 
 // Its fake restic is a shell script, so not on Windows, where `backup-round-trip.test.ts` backs up and restores with the
 // packaged restic (a backup after a restore is not run there).
@@ -676,16 +683,20 @@ describe("current service restore", (): void => {
     "create table decision_owner(id text)",
     "drop table assignment",
   ]) {
-    it(`refuses an incompatible current store before publication: ${statement}`, async (): Promise<void> => {
-      const to = install();
-      const dir = await serviceExport(statement);
-      await expect(restore(dir, to)).rejects.toThrow(
-        "Unsupported restored service store"
-      );
-      expect(
-        [to.state, to.archive, to.data].some((path) => existsSync(path))
-      ).toBe(false);
-    });
+    it(
+      `refuses an incompatible current store before publication: ${statement}`,
+      async (): Promise<void> => {
+        const to = install();
+        const dir = await serviceExport(statement);
+        await expect(restore(dir, to)).rejects.toThrow(
+          "Unsupported restored service store"
+        );
+        expect(
+          [to.state, to.archive, to.data].some((path) => existsSync(path))
+        ).toBe(false);
+      },
+      SERVICE_RESTORE_TIMEOUT
+    );
   }
 });
 const serviceExport = async (statement: string): Promise<string> => {
@@ -734,29 +745,33 @@ test("an older export holding the embedded T3 server's folder restores without i
   expect(rowsIn(join(to.archive, "whatsapp.sqlite"))).toEqual({ messages: 2 });
 });
 
-test("an interrupted restore accepts only its own relocated service store", async () => {
-  const dir =
-    await serviceExport(String.raw`insert into agent (id,name,brief,runtime,role,status,folder,created_at)
+test(
+  "an interrupted restore accepts only its own relocated service store",
+  async () => {
+    const dir =
+      await serviceExport(String.raw`insert into agent (id,name,brief,runtime,role,status,folder,created_at)
  values ('agt_000000000001','Test','Test','pi',null,'active','C:\old\state\agent-service\agents\test','2026-12-01T00:00:00Z')`);
-  const to = install();
-  await restore(dir, to);
-  const file = join(to.state, "agent-service", "agent-service.sqlite");
-  const relocated = await sha256Of(file);
-  {
-    using db = new Database(file, { readonly: true });
-    expect(db.query("select folder from agent").get()).toEqual({
-      folder: join(to.state, "agent-service", "agents", "test"),
-    });
-  }
-  // Recreate the boundary after state was installed but before data was moved.
-  await rm(to.data, { recursive: true });
-  await restore(dir, to);
-  expect(await sha256Of(file)).toEqual(relocated);
-  expect(isSetUp(to.data)).toBe(true);
-  await rm(to.data, { recursive: true });
-  appendFileSync(file, "unrelated");
-  const other = await sha256Of(file);
-  await expect(restore(dir, to)).rejects.toThrow("holds another file");
-  expect(await sha256Of(file)).toBe(other);
-  expect(existsSync(to.data)).toBe(false);
-});
+    const to = install();
+    await restore(dir, to);
+    const file = join(to.state, "agent-service", "agent-service.sqlite");
+    const relocated = await sha256Of(file);
+    {
+      using db = new Database(file, { readonly: true });
+      expect(db.query("select folder from agent").get()).toEqual({
+        folder: join(to.state, "agent-service", "agents", "test"),
+      });
+    }
+    // Recreate the boundary after state was installed but before data was moved.
+    await rm(to.data, { recursive: true });
+    await restore(dir, to);
+    expect(await sha256Of(file)).toEqual(relocated);
+    expect(isSetUp(to.data)).toBe(true);
+    await rm(to.data, { recursive: true });
+    appendFileSync(file, "unrelated");
+    const other = await sha256Of(file);
+    await expect(restore(dir, to)).rejects.toThrow("holds another file");
+    expect(await sha256Of(file)).toBe(other);
+    expect(existsSync(to.data)).toBe(false);
+  },
+  SERVICE_RESTORE_TIMEOUT
+);
