@@ -7,15 +7,32 @@ struct DictationPreview: View {
 
     internal let draft: String
     let words: String
+    var tentative: String = ""
     let isWriting: Bool
 
     @State private var heard: HeardWords?
 
     private var prefix: Text { Text(verbatim: draft.isEmpty ? "" : draft + "\n") }
 
+    private var liveTail: Text {
+        guard !isWriting, !tentative.isEmpty else { return Text(verbatim: "") }
+        let lead = words.isEmpty ? "" : " "
+        return Text(verbatim: lead + tentative).foregroundStyle(Palette.muted)
+    }
+
     private var placeholder: Text {
         let prompt = Text(isWriting ? PhoneCopy.writing : "Listening…").foregroundStyle(Palette.muted)
         return Text("\(prefix)\(prompt)")
+    }
+
+    private var measured: Text {
+        if let heard {
+            heard.text(after: prefix, suffix: liveTail)
+        } else if !isWriting, !tentative.isEmpty {
+            Text("\(prefix)\(liveTail)")
+        } else {
+            placeholder
+        }
     }
 
     var body: some View {
@@ -23,7 +40,7 @@ struct DictationPreview: View {
         // Only the hidden measuring text has a line cap. The scroll view keeps every word.
         ZStack(alignment: .topLeading) {
             Text(verbatim: "M\nM")
-            (heard?.text(after: prefix) ?? placeholder).lineLimit(Self.maximumLines)
+            measured.lineLimit(Self.maximumLines)
         }
         .hidden()
         .fixedSize(horizontal: false, vertical: true)
@@ -50,7 +67,9 @@ struct DictationPreview: View {
 
     @ViewBuilder private var preview: some View {
         if let heard {
-            HeardWordsText(heard, after: prefix, isAnimated: !isWriting && !words.isEmpty)
+            HeardWordsText(heard, after: prefix, suffix: liveTail, isAnimated: !isWriting && !words.isEmpty)
+        } else if !isWriting, !tentative.isEmpty {
+            Text("\(prefix)\(liveTail)")
         } else {
             placeholder
         }

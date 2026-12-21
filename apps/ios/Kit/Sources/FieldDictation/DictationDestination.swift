@@ -40,7 +40,7 @@ extension Dictation {
                 true, false, apple.begin, apple.words, nil
             )
         case .pairedHost:
-            let hostPreviewIntervalMs: Int = 450
+            let hostPreviewIntervalMs: Int = 200
             let isComposer: Bool = target == .composer
             (isLocal, hasLivePreview, previewEvery, begin, words, previewWords) = (
                 false, isComposer,

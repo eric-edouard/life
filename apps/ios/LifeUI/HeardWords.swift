@@ -12,10 +12,11 @@ public struct HeardWords {
         reveal = WordReveal(previous: previous?.reveal, current: current)
     }
 
-    /// The words after `prefix`, the newly heard ones marked for the ink. Lays out once; only the ink changes.
-    public func text(after prefix: Text = Text(verbatim: "")) -> Text {
+    /// The words after `prefix`, the newly heard ones marked for the ink, followed by optional unconfirmed `suffix`.
+    /// Lays out once; only the ink changes.
+    public func text(after prefix: Text = Text(verbatim: ""), suffix: Text = Text(verbatim: "")) -> Text {
         let fresh = Text(verbatim: reveal.fresh).customAttribute(NewSpeech())
-        return Text("\(prefix)\(Text(verbatim: reveal.steady))\(fresh)")
+        return Text("\(prefix)\(Text(verbatim: reveal.steady))\(fresh)\(suffix)")
     }
 }
 
@@ -24,16 +25,20 @@ public struct HeardWords {
 public struct HeardWordsText: View {
     let heard: HeardWords
     let prefix: Text
+    let suffix: Text
     let isAnimated: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init(_ heard: HeardWords, after prefix: Text = Text(verbatim: ""), isAnimated: Bool = true) {
-        (self.heard, self.prefix, self.isAnimated) = (heard, prefix, isAnimated)
+    public init(
+        _ heard: HeardWords, after prefix: Text = Text(verbatim: ""), suffix: Text = Text(verbatim: ""),
+        isAnimated: Bool = true
+    ) {
+        (self.heard, self.prefix, self.suffix, self.isAnimated) = (heard, prefix, suffix, isAnimated)
     }
 
     public var body: some View {
-        let text = heard.text(after: prefix)
+        let text = heard.text(after: prefix, suffix: suffix)
         if reduceMotion || !isAnimated || !heard.reveal.hasNewWords {
             text.transition(.identity)
         } else {

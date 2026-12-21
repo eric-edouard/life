@@ -64,6 +64,8 @@ public final class Dictation {
     public private(set) var landed: Landed?
     /// Display only. The draft, selection, typing indicators and Send never read provisional words.
     public internal(set) var preview = ""
+    /// Unconfirmed tail from the latest preview hypothesis so the first word appears before LocalAgreement-2 commits.
+    public internal(set) var tentative = ""
     /// Whether the active dictation mode and target provide live streaming preview text.
     public var hasLivePreview: Bool = false
     var previewEvery: Duration = .milliseconds(450)
@@ -129,6 +131,7 @@ public final class Dictation {
         let current = run
         (problem, levels, runStarted, sampledAt, isRefused, isSending) = (nil, [], .now, .now, refused(), false)
         preview = ""
+        tentative = ""
         guard !isRefused else {
             problem = .refused
             return
@@ -232,6 +235,7 @@ public final class Dictation {
         previewing = nil
         hearingPreview = false
         preview = ""
+        tentative = ""
         guard phase != .rest else { return }
         run += 1
         sampling?.cancel()
@@ -311,6 +315,7 @@ public final class Dictation {
             return
         }
         preview = ""
+        tentative = ""
         let recoveryID: UUID? = activeRecoveryID
         (phase, landed, isSending) = (
             .rest, Landed(words: words, sends: isSending, recoveryID: recoveryID), false
@@ -319,6 +324,7 @@ public final class Dictation {
 
     func fail(_ problem: Problem) {
         preview = ""
+        tentative = ""
         (self.problem, phase, isSending) = (problem, .rest, false)
     }
 }

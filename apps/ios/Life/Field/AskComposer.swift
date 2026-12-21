@@ -91,7 +91,7 @@ struct AskComposer<Plus: View>: View {
                     if showsDictationPreview {
                         DictationPreview(
                             draft: run.keptCaret?.text ?? "", words: dictation.preview,
-                            isWriting: dictation.phase == .writing
+                            tentative: dictation.tentative, isWriting: dictation.phase == .writing
                         )
                         .id(dictation.runStarted)
                         .transition(.asymmetric(insertion: Motion.replaces, removal: .identity))
