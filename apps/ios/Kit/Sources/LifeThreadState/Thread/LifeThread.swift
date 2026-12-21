@@ -176,7 +176,10 @@ public final class LifeThread {
     public private(set) var promptSuggestion: ThreadRead.PromptSuggestion?
     /// The predicted follow-up offered to the composer while idle on the matching settled reply entry.
     public var offeredPromptSuggestion: String? {
-        guard !isWorking, pending.isEmpty, let suggestion = promptSuggestion else { return nil }
+        guard !isWorking,
+            !pending.contains(where: { $0.phase == .sending || $0.phase == .waiting }),
+            let suggestion = promptSuggestion
+        else { return nil }
         guard let latest = entries.last, latest.phase == .answered else { return nil }
         let effectiveReplyEntry = latest.replyEntry ?? latest.entry
         guard effectiveReplyEntry == suggestion.entry else { return nil }

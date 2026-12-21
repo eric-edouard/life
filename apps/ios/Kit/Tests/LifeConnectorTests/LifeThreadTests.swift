@@ -839,3 +839,30 @@ func wireEntry(
     await thread.savesWritten()
     #expect(LifeThread(api: FakeLife(), cache: cache).entries.count == 1)
 }
+
+/// Regression: historical failed local asks stay in `pending` and must not suppress a prompt suggestion for a newer
+/// answered reply, while active/waiting asks or a latest failed ask still suppress it.
+@MainActor @Test func promptSuggestionSurvivesOlderFailedPendingAsk() async throws {
+    let life = FakeLife()
+    let now = Mutex(Date(timeIntervalSince1970: 1_700_000_000))
+    let thread = LifeThread(api: life, now: { now.withLock { $0 } })
+
+    // 1. An older ask fails and stays in `pending`.
+    life.asked = { _ in #"{"kind":"error","what":"Life gave no answer.","entry":1}"# }
+    thread.ask("First try", screen: MainSessionScreen())
+    try await until { thread.entries.last?.phase == .failed }
+    thread.setPromptSuggestion(.init(entry: 2, text: "Send the draft"))
+    #expect(thread.offeredPromptSuggestion == nil)
+
+    // 2. A newer answered entry arrives from Life and matches the suggestion.
+    let answeredAt = Date(timeIntervalSince1970: 1_700_000_060)
+    thread.adopt([try wireEntry(2, words: "Second try", answer: "Ready.", at: answeredAt)])
+    #expect(thread.offeredPromptSuggestion == "Send the draft")
+
+    // 3. A queued offline ask suppresses the suggestion even if an answered entry exists.
+    now.withLock { $0 = Date(timeIntervalSince1970: 1_700_000_120) }
+    life.asked = { _ in throw MCPError.offline }
+    thread.ask("Offline follow-up", screen: MainSessionScreen())
+    try await until { thread.entries.last?.phase == .waiting }
+    #expect(thread.offeredPromptSuggestion == nil)
+}
