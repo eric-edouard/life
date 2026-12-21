@@ -18,6 +18,7 @@ struct OwnerVoiceConfirmControl: View {
     var topPadding: CGFloat = Metrics.Spacing.zero
     var accessibilityPrefix: String
     var confirmAction: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)?
+    var onConfirmFinished: ((OwnerVoiceRecovery.ConfirmState) -> Void)?
 
     @Environment(SyncStore.self) private var sync
     @Environment(PlaybackStore.self) private var playback
@@ -32,7 +33,8 @@ struct OwnerVoiceConfirmControl: View {
         topPadding: CGFloat = Metrics.Spacing.zero,
         accessibilityPrefix: String,
         initialState: OwnerVoiceRecovery.ConfirmState = .ready,
-        confirmAction: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)? = nil
+        confirmAction: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)? = nil,
+        onConfirmFinished: ((OwnerVoiceRecovery.ConfirmState) -> Void)? = nil
     ) {
         self.candidate = candidate
         self.actionLabel = actionLabel
@@ -40,6 +42,7 @@ struct OwnerVoiceConfirmControl: View {
         self.topPadding = topPadding
         self.accessibilityPrefix = accessibilityPrefix
         self.confirmAction = confirmAction
+        self.onConfirmFinished = onConfirmFinished
         _state = State(initialValue: initialState)
     }
 
@@ -64,18 +67,7 @@ struct OwnerVoiceConfirmControl: View {
                 playerCard(isConfirming: true)
                     .padding(.top, topPadding)
             case .added:
-                HStack(alignment: .top, spacing: Metrics.Spacing.s) {
-                    Glyph(.tick, size: Metrics.Spacing.l)
-                        .foregroundStyle(Palette.ok)
-                        .accessibilityHidden(true)
-                    Text(OwnerVoiceRecovery.addedMessage)
-                        .font(.line)
-                        .foregroundStyle(Palette.fg)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.top, topPadding)
-                .accessibilityIdentifier("\(accessibilityPrefix).added")
-                .appears(Motion.fade)
+                OwnerVoiceAddedLine(topPadding: topPadding, accessibilityPrefix: accessibilityPrefix)
             }
         }
         .motion(Motion.standard, value: state)
@@ -150,14 +142,20 @@ struct OwnerVoiceConfirmControl: View {
             runConfirm = nil
         }
         guard let runConfirm else {
-            Motion.animate(Motion.standard) { state = .hidden }
+            Motion.animate(Motion.standard) {
+                state = .hidden
+                onConfirmFinished?(.hidden)
+            }
             return
         }
         confirmTask?.cancel()
         confirmTask = Task {
             let outcome = await OwnerVoiceRecovery.confirmWithSingleRetry(runConfirm)
             guard !Task.isCancelled else { return }
-            Motion.animate(Motion.standard) { state = outcome }
+            Motion.animate(Motion.standard) {
+                state = outcome
+                onConfirmFinished?(outcome)
+            }
         }
     }
 
@@ -168,5 +166,27 @@ struct OwnerVoiceConfirmControl: View {
         Motion.animate(Motion.standard) {
             state = .ready
         }
+    }
+}
+
+/// Shared inline success row shown after a clip is confirmed as the owner's voice, keeping feedback visible even
+/// after the parent invalidates the turn's candidate cache entry.
+struct OwnerVoiceAddedLine: View {
+    var topPadding: CGFloat = Metrics.Spacing.zero
+    var accessibilityPrefix: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Metrics.Spacing.s) {
+            Glyph(.tick, size: Metrics.Spacing.l)
+                .foregroundStyle(Palette.ok)
+                .accessibilityHidden(true)
+            Text(OwnerVoiceRecovery.addedMessage)
+                .font(.line)
+                .foregroundStyle(Palette.fg)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, topPadding)
+        .accessibilityIdentifier("\(accessibilityPrefix).added")
+        .appears(Motion.fade)
     }
 }

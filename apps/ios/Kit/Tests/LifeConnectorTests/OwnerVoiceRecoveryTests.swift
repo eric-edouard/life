@@ -10,6 +10,17 @@ import Wire
 private let validJobId = "00000000-0000-4000-8000-000000000099"
 private let secondJobId = "00000000-0000-4000-8000-000000000100"
 
+private func makeTestClip(_ turnIndex: Int) -> OwnerVoiceCandidate {
+    OwnerVoiceCandidate(
+        jobId: validJobId,
+        turnIndex: turnIndex,
+        start: 1.0,
+        end: 4.0,
+        day: "2026-12-21",
+        words: [.init(text: "Hey", start: 1.0, end: 1.4), .init(text: "Life", start: 1.5, end: 1.9)]
+    )
+}
+
 private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_sourceLocation) {
     #expect(!text.isEmpty, sourceLocation: sourceLocation)
     #expect(!text.contains("—"), sourceLocation: sourceLocation)
@@ -74,8 +85,70 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
     #expect(!OwnerVoiceRecovery.canConfirm(speaker: tooShort))
 }
 
+@Test func exactCandidatesRequestSendsExactTrueCapsAt50AndDecodesUnavailable() async throws {
+    let host = newHost()
+    let capturedBody = Mutex<Data?>(nil)
+    let capturedMethod = Mutex<String?>(nil)
+    let capturedPath = Mutex<String?>(nil)
+    let responseJSON = #"""
+        {
+          "candidates": [
+            {
+              "jobId": "\#(validJobId)",
+              "turnIndex": 1,
+              "start": 10.0,
+              "end": 13.5,
+              "day": "2026-12-21",
+              "words": [{"text": "Hey", "start": 10.0, "end": 10.3}, {"text": "Life", "start": 10.35, "end": 10.7}]
+            },
+            {
+              "jobId": "\#(secondJobId)",
+              "turnIndex": 0,
+              "start": 0.0,
+              "end": 3.0,
+              "day": "2026-12-21",
+              "words": []
+            }
+          ],
+          "unavailable": [
+            {"jobId": "\#(secondJobId)", "turnIndex": 2}
+          ]
+        }
+        """#
+    let session = Stub.session(host: host) { seen in
+        capturedMethod.withLock { $0 = seen.method }
+        capturedPath.withLock { $0 = seen.url.path }
+        capturedBody.withLock { $0 = seen.body }
+        return .json(responseJSON)
+    }
+    let client = ServerClient(server: { URL(string: "https://\(host)") }, session: session, token: { "tok" })
+
+    // Passing > 50 turns slices to 50 so the server's 50-turn exact cap never returns 400.
+    let turns = (0..<65).map { OwnerVoiceTurnInput(jobId: validJobId, turnIndex: $0) }
+    let reply = try await client.ownerVoiceExactCandidates(turns: turns)
+
+    #expect(capturedMethod.withLock { $0 } == "POST")
+    #expect(capturedPath.withLock { $0 } == "/owner-voice/candidates")
+    struct SentBody: Decodable {
+        let exact: Bool
+        let turns: [OwnerVoiceTurnInput]
+    }
+    let body = try JSONDecoder().decode(SentBody.self, from: try #require(capturedBody.withLock { $0 }))
+    #expect(body.exact == true)
+    #expect(body.turns.count == OwnerVoiceExactCandidates.maxBatchSize)
+    #expect(reply.candidates.count == 1)
+    #expect(reply.candidates[0].jobId == validJobId)
+    #expect(reply.candidates[0].turnIndex == 1)
+    #expect(reply.unavailable == [OwnerVoiceTurnInput(jobId: secondJobId, turnIndex: 2)])
+
+    // Older hosts omitting `unavailable` decode an empty `unavailable` list.
+    let legacyReply = try OwnerVoiceExactCandidates.decode(Data(#"{"candidates":[]}"#.utf8))
+    #expect(legacyReply.isEmpty)
+    #expect(legacyReply.unavailable.isEmpty)
+}
+
 @MainActor
-@Test func candidateBatcherSendsOneBatchedRequestCachesByPairingAndLimitsInFlightToOne() async throws {
+@Test func candidateBatcherChunksTo50CachesOnlyPositivesAndExplicitUnavailableAndRetriesOmittedTurns() async throws {
     let batcher = OwnerVoiceCandidateBatcher()
     let calls = Mutex<[[OwnerVoiceTurnInput]]>([])
     let activeCount = Mutex(0)
@@ -92,16 +165,10 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
             .init(text: "Life", start: 10.35, end: 10.7),
         ]
     )
-    let wordlessClip = OwnerVoiceCandidate(
-        jobId: secondJobId,
-        turnIndex: 0,
-        start: 0.0,
-        end: 4.0,
-        day: "2026-12-21",
-        words: []
-    )
+    let unavailableTurn = OwnerVoiceTurnInput(jobId: secondJobId, turnIndex: 0)
+    let omittedTurn = OwnerVoiceTurnInput(jobId: secondJobId, turnIndex: 3)
 
-    let fetch: @Sendable ([OwnerVoiceTurnInput]) async throws -> [OwnerVoiceCandidate] = { turns in
+    let fetch: @Sendable ([OwnerVoiceTurnInput]) async throws -> OwnerVoiceExactCandidates = { turns in
         let active = activeCount.withLock {
             $0 += 1
             return $0
@@ -109,53 +176,143 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
         maxActiveCount.withLock { $0 = max($0, active) }
         defer { activeCount.withLock { $0 -= 1 } }
         calls.withLock { $0.append(turns) }
-        try? await Task.sleep(for: .milliseconds(25))
-        return [validClip, wordlessClip]
+        try? await Task.sleep(for: .milliseconds(20))
+        let matched = turns.contains(where: { $0.jobId == validJobId && $0.turnIndex == 1 }) ? [validClip] : []
+        let rejected = turns.contains(unavailableTurn) ? [unavailableTurn] : []
+        return OwnerVoiceExactCandidates(candidates: matched, unavailable: rejected)
     }
 
     let firstTurns = [
         OwnerVoiceTurnInput(jobId: validJobId, turnIndex: 1),
-        OwnerVoiceTurnInput(jobId: secondJobId, turnIndex: 0),
+        unavailableTurn,
         OwnerVoiceTurnInput(jobId: validJobId, turnIndex: 1),  // duplicate
     ]
 
-    // First call sends one batched request with deduplicated turns.
+    // First call sends one batched request with deduplicated turns; duplicate in-flight call is ignored;
+    // newly arrived turn coalesces into one follow-up batch with max 1 request in flight.
     batcher.resolve(pairing: "server-a", turns: firstTurns, fetch: fetch)
-    // A second call arriving while the first is in flight coalesces rather than starting a concurrent request.
-    batcher.resolve(
-        pairing: "server-a",
-        turns: [OwnerVoiceTurnInput(jobId: secondJobId, turnIndex: 3)],
-        fetch: fetch
-    )
+    batcher.resolve(pairing: "server-a", turns: firstTurns, fetch: fetch)
+    batcher.resolve(pairing: "server-a", turns: [omittedTurn], fetch: fetch)
     await batcher.waitForIdle()
 
     #expect(maxActiveCount.withLock { $0 } == 1)
     let recorded = calls.withLock { $0 }
     #expect(recorded.count == 2)
     #expect(recorded[0].count == 2)
-    #expect(recorded[1] == [OwnerVoiceTurnInput(jobId: secondJobId, turnIndex: 3)])
+    #expect(recorded[1] == [omittedTurn])
 
-    // Playable candidate is cached; wordless clip and missing turn are negatively cached.
+    // Playable candidate is cached; explicit `unavailable` is negatively cached; omitted turn is NOT cached.
     let resolved = try #require(batcher.candidate(pairing: "server-a", jobId: validJobId, turnIndex: 1))
     #expect(resolved.id == validClip.id)
     #expect(batcher.candidate(pairing: "server-a", jobId: secondJobId, turnIndex: 0) == nil)
     #expect(batcher.candidate(pairing: "server-a", jobId: secondJobId, turnIndex: 3) == nil)
 
-    // Re-requesting already-cached turns (both positive and negative) fires zero network calls.
-    batcher.resolve(
-        pairing: "server-a",
-        turns: firstTurns + [OwnerVoiceTurnInput(jobId: secondJobId, turnIndex: 3)],
-        fetch: fetch
-    )
+    // Re-requesting all three skips cached positive + cached unavailable, and retries ONLY the omitted turn.
+    batcher.resolve(pairing: "server-a", turns: firstTurns + [omittedTurn], fetch: fetch)
     await batcher.waitForIdle()
-    #expect(calls.withLock { $0 }.count == 2)
+    #expect(calls.withLock { $0 }.count == 3)
+    #expect(calls.withLock { $0 }[2] == [omittedTurn])
 
-    // Switching pairing is isolated by `(pairing, jobId, turnIndex)` and issues one fresh batch.
+    // Switching pairing is isolated by `(pairing, jobId, turnIndex)`.
     #expect(batcher.candidate(pairing: "server-b", jobId: validJobId, turnIndex: 1) == nil)
     batcher.resolve(pairing: "server-b", turns: [OwnerVoiceTurnInput(jobId: validJobId, turnIndex: 1)], fetch: fetch)
     await batcher.waitForIdle()
-    #expect(calls.withLock { $0 }.count == 3)
+    #expect(calls.withLock { $0 }.count == 4)
     #expect(batcher.candidate(pairing: "server-b", jobId: validJobId, turnIndex: 1)?.id == validClip.id)
+
+    // Batches > 50 turns chunk into <= 50 sequentially with max 1 request in flight.
+    let chunkCalls = Mutex<[Int]>([])
+    let chunkBatcher = OwnerVoiceCandidateBatcher()
+    let sixtyFiveTurns = (0..<65).map { OwnerVoiceTurnInput(jobId: validJobId, turnIndex: $0) }
+    chunkBatcher.resolve(pairing: "server-c", turns: sixtyFiveTurns) { turns in
+        chunkCalls.withLock { $0.append(turns.count) }
+        return OwnerVoiceExactCandidates(candidates: [], unavailable: turns)
+    }
+    await chunkBatcher.waitForIdle()
+    #expect(chunkCalls.withLock { $0 } == [50, 15])
+    #expect(chunkBatcher.cachedCount == 65)
+}
+
+@MainActor
+@Test func candidateBatcherNeverCachesErrorsOrEmptyExpiresNegativesInvalidatesAndBoundsLRU() async throws {
+    let clock = Mutex(Date(timeIntervalSince1970: 1_797_862_620))
+    let batcher = OwnerVoiceCandidateBatcher(capacity: 3, negativeTTL: 600, now: { clock.withLock { $0 } })
+    let turn0 = OwnerVoiceTurnInput(jobId: validJobId, turnIndex: 0)
+    let turn1 = OwnerVoiceTurnInput(jobId: validJobId, turnIndex: 1)
+    let turn2 = OwnerVoiceTurnInput(jobId: validJobId, turnIndex: 2)
+    let turn3 = OwnerVoiceTurnInput(jobId: validJobId, turnIndex: 3)
+
+    // 1. Network error caches nothing; next resolve retries.
+    let errorAttempts = Mutex(0)
+    batcher.resolve(pairing: "s", turns: [turn0]) { _ in
+        errorAttempts.withLock { $0 += 1 }
+        throw URLError(.notConnectedToInternet)
+    }
+    await batcher.waitForIdle()
+    #expect(errorAttempts.withLock { $0 } == 1)
+    #expect(batcher.cachedCount == 0)
+
+    // 2. Empty response caches nothing; next resolve retries.
+    let emptyAttempts = Mutex(0)
+    batcher.resolve(pairing: "s", turns: [turn0]) { _ in
+        emptyAttempts.withLock { $0 += 1 }
+        return OwnerVoiceExactCandidates(candidates: [], unavailable: [])
+    }
+    await batcher.waitForIdle()
+    #expect(emptyAttempts.withLock { $0 } == 1)
+    #expect(batcher.cachedCount == 0)
+
+    // 3. Explicit `unavailable` caches negative and expires after 10 minutes (600s).
+    let ttlAttempts = Mutex(0)
+    let fetchUnavailable: @Sendable ([OwnerVoiceTurnInput]) async throws -> OwnerVoiceExactCandidates = { turns in
+        ttlAttempts.withLock { $0 += 1 }
+        return OwnerVoiceExactCandidates(candidates: [], unavailable: turns)
+    }
+    batcher.resolve(pairing: "s", turns: [turn0], fetch: fetchUnavailable)
+    await batcher.waitForIdle()
+    #expect(ttlAttempts.withLock { $0 } == 1)
+    #expect(batcher.cachedCount == 1)
+
+    // At 599s: still cached (0 new requests).
+    clock.withLock { $0 = $0.addingTimeInterval(599) }
+    batcher.resolve(pairing: "s", turns: [turn0], fetch: fetchUnavailable)
+    await batcher.waitForIdle()
+    #expect(ttlAttempts.withLock { $0 } == 1)
+
+    // At 600s: expired -> re-fetched.
+    clock.withLock { $0 = $0.addingTimeInterval(1) }
+    batcher.resolve(pairing: "s", turns: [turn0]) { _ in
+        ttlAttempts.withLock { $0 += 1 }
+        return OwnerVoiceExactCandidates(candidates: [makeTestClip(0)], unavailable: [])
+    }
+    await batcher.waitForIdle()
+    #expect(ttlAttempts.withLock { $0 } == 2)
+    #expect(batcher.candidate(pairing: "s", jobId: validJobId, turnIndex: 0)?.turnIndex == 0)
+
+    // 4. `invalidate` clears a turn after confirm so it is no longer cached and can be re-queried.
+    batcher.invalidate(pairing: "s", jobId: validJobId, turnIndex: 0)
+    #expect(batcher.candidate(pairing: "s", jobId: validJobId, turnIndex: 0) == nil)
+    #expect(batcher.cachedCount == 0)
+
+    // 5. LRU bound (capacity: 3): touching turn0 keeps it alive when turn3 overflows and evicts turn1.
+    batcher.resolve(pairing: "s", turns: [turn0, turn1, turn2]) { _ in
+        OwnerVoiceExactCandidates(candidates: [makeTestClip(0), makeTestClip(1), makeTestClip(2)], unavailable: [])
+    }
+    await batcher.waitForIdle()
+    #expect(batcher.cachedCount == 3)
+
+    // Touch turn0 via candidate read so turn1 becomes least-recently-used.
+    #expect(batcher.candidate(pairing: "s", jobId: validJobId, turnIndex: 0) != nil)
+
+    batcher.resolve(pairing: "s", turns: [turn3]) { _ in
+        OwnerVoiceExactCandidates(candidates: [makeTestClip(3)], unavailable: [])
+    }
+    await batcher.waitForIdle()
+    #expect(batcher.cachedCount == 3)
+    #expect(batcher.candidate(pairing: "s", jobId: validJobId, turnIndex: 0) != nil)
+    #expect(batcher.candidate(pairing: "s", jobId: validJobId, turnIndex: 1) == nil)
+    #expect(batcher.candidate(pairing: "s", jobId: validJobId, turnIndex: 2) != nil)
+    #expect(batcher.candidate(pairing: "s", jobId: validJobId, turnIndex: 3) != nil)
 }
 
 @Test func confirmCopyMatchesDesignReviewAndRetriesOnceBeforeHidingQuietly() async {

@@ -158,8 +158,10 @@
                 LatestTurnsView(
                     latest: latest,
                     loadCandidates: { turns in
-                        turns.contains(where: { $0.jobId == demoJob && $0.turnIndex == 0 })
-                            ? [clip] : []
+                        OwnerVoiceExactCandidates(
+                            candidates: turns.contains(where: { $0.jobId == demoJob && $0.turnIndex == 0 })
+                                ? [clip] : []
+                        )
                     },
                     confirmOwnerVoice: { _ in OwnerVoiceConfirmation(state: .added) }
                 )

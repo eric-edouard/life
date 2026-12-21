@@ -22,7 +22,7 @@ struct PendantScreen: View {
     var isReadinessActionBusy = false
     var onReadinessAction: ((HeyLifeReadinessModel.Blocker) -> Void)?
     /// Optional overrides for synthetic poses and previews; live screens use `SyncStore.client`.
-    var loadCandidates: (@Sendable ([OwnerVoiceTurnInput]) async throws -> [OwnerVoiceCandidate])?
+    var loadCandidates: (@Sendable ([OwnerVoiceTurnInput]) async throws -> OwnerVoiceExactCandidates)?
     var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)?
     let actions: PendantActions
     var offersVoiceSetup = false

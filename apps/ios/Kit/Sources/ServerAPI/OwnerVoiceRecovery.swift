@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import Wire
 
 /// Cache key scoping a validated recovery candidate to one paired server and turn.
 public struct OwnerVoiceTurnKey: Hashable, Sendable {
@@ -14,54 +15,157 @@ public struct OwnerVoiceTurnKey: Hashable, Sendable {
     }
 }
 
-/// Batches `POST /owner-voice/candidates` lookups for a screen (thread refusals or Pendant "Maybe you" rows),
-/// caches positive and negative results by `(pairing, jobId, turnIndex)`, and keeps at most one request in flight.
+/// Exact-mode response for `POST /owner-voice/candidates` with `{ turns, exact: true }` (max 50 turns per request).
+/// `candidates` carries playable clips with words; `unavailable` carries explicitly rejected turns.
+/// Any requested turn missing from both lists was not evaluated and must be retried later.
+public struct OwnerVoiceExactCandidates: Sendable, Equatable {
+    public static let maxBatchSize = 50
+
+    public let candidates: [OwnerVoiceCandidate]
+    public let unavailable: [OwnerVoiceTurnInput]
+
+    public var isEmpty: Bool { candidates.isEmpty && unavailable.isEmpty }
+
+    public init(
+        candidates: [OwnerVoiceCandidate] = [],
+        unavailable: [OwnerVoiceTurnInput] = []
+    ) {
+        self.candidates = candidates
+        self.unavailable = unavailable
+    }
+
+    private struct WireReply: Decodable {
+        let candidates: [OwnerVoiceCandidate]?
+        let unavailable: [OwnerVoiceTurnInput]?
+    }
+
+    public static func decode(_ data: Data) throws -> OwnerVoiceExactCandidates {
+        let wire = try JSONDecoder.wire.decode(WireReply.self, from: data)
+        let playable = (wire.candidates ?? []).filter { $0.isPlayableWithWords && $0.jobUUID != nil }
+        return OwnerVoiceExactCandidates(
+            candidates: playable,
+            unavailable: wire.unavailable ?? []
+        )
+    }
+}
+
+extension ServerClient {
+    /// Evaluates up to 50 explicit turns via `POST /owner-voice/candidates` with `exact: true`.
+    /// Older hosts omitting `unavailable` decode an empty `unavailable` list so unevaluated turns are never
+    /// permanently cached as negative.
+    public func ownerVoiceExactCandidates(turns: [OwnerVoiceTurnInput]) async throws -> OwnerVoiceExactCandidates {
+        let slice = Array(turns.prefix(OwnerVoiceExactCandidates.maxBatchSize))
+        let data = try await send(ownerVoiceCandidatesRequest(), body: try Self.encodeExactCandidatesBody(slice))
+        return try OwnerVoiceExactCandidates.decode(data)
+    }
+
+    static func encodeExactCandidatesBody(_ turns: [OwnerVoiceTurnInput]) throws -> Data {
+        struct Body: Encodable, Sendable {
+            let turns: [OwnerVoiceTurnInput]
+            let exact: Bool
+        }
+        return try encode(Body(turns: turns, exact: true))
+    }
+}
+
+/// Batches `POST /owner-voice/candidates` (`exact: true`) lookups in chunks of `<= 50` turns for a screen
+/// (thread refusals or Pendant "Maybe you" rows), keeps at most one request in flight, caches playable positives
+/// and explicit `unavailable` negatives (with a 10-minute TTL) in a bounded LRU cache keyed by
+/// `(pairing, jobId, turnIndex)`, and never caches network failures, empty responses, or unevaluated omitted turns.
 @preconcurrency
 @MainActor
 @Observable
 public final class OwnerVoiceCandidateBatcher {
+    public static let defaultCapacity = 500
+    public static let defaultNegativeTTL: TimeInterval = 600
+
+    private enum CacheEntry {
+        case candidate(OwnerVoiceCandidate)
+        case unavailable(at: Date)
+    }
+
     @preconcurrency
     private struct PendingBatch {
         let pairing: String
         var turns: [OwnerVoiceTurnInput]
-        let fetch: @Sendable ([OwnerVoiceTurnInput]) async throws -> [OwnerVoiceCandidate]
+        let fetch: @Sendable ([OwnerVoiceTurnInput]) async throws -> OwnerVoiceExactCandidates
     }
 
-    private var cached: [OwnerVoiceTurnKey: OwnerVoiceCandidate?] = [:]
+    private var cached: [OwnerVoiceTurnKey: CacheEntry] = [:]
+    @ObservationIgnored private let capacity: Int
+    @ObservationIgnored private let negativeTTL: TimeInterval
+    @ObservationIgnored private let batchLimit: Int
+    @ObservationIgnored private let now: @Sendable () -> Date
+    @ObservationIgnored private var lruOrder: [OwnerVoiceTurnKey: UInt64] = [:]
+    @ObservationIgnored private var lruClock: UInt64 = 0
     @ObservationIgnored private var inFlight: Task<Void, Never>?
+    @ObservationIgnored private var inFlightPairing: String?
+    @ObservationIgnored private var inFlightTurns: Set<OwnerVoiceTurnKey> = []
+    @ObservationIgnored private var invalidatedInFlight: Set<OwnerVoiceTurnKey> = []
     @ObservationIgnored private var pending: PendingBatch?
 
-    public init() {
-        // Starts empty with no request in flight.
+    @preconcurrency
+    public init(
+        capacity: Int = defaultCapacity,
+        negativeTTL: TimeInterval = defaultNegativeTTL,
+        batchLimit: Int = OwnerVoiceExactCandidates.maxBatchSize,
+        now: @escaping @Sendable () -> Date = { .now }
+    ) {
+        self.capacity = max(1, capacity)
+        self.negativeTTL = max(0, negativeTTL)
+        self.batchLimit = max(1, min(batchLimit, OwnerVoiceExactCandidates.maxBatchSize))
+        self.now = now
     }
 
+    /// Number of currently cached entries (positives + unexpired negatives); bounded by `capacity`.
+    public var cachedCount: Int { cached.count }
+
     /// Returns the cached playable candidate for `(pairing, jobId, turnIndex)`, or `nil` if absent or not yet resolved.
+    /// Touches only `@ObservationIgnored` LRU metadata so calling from SwiftUI `body` never triggers view-update writes.
     public func candidate(pairing: String, jobId: String, turnIndex: Int) -> OwnerVoiceCandidate? {
-        guard let entry = cached[OwnerVoiceTurnKey(pairing: pairing, jobId: jobId, turnIndex: turnIndex)],
-            let clip = entry,
+        let key = OwnerVoiceTurnKey(pairing: pairing, jobId: jobId, turnIndex: turnIndex)
+        guard case .candidate(let clip) = cached[key],
             clip.isPlayableWithWords,
             clip.jobUUID != nil
         else { return nil }
+        touch(key)
         return clip
     }
 
-    /// Resolves any uncached valid turns in one batched `POST /owner-voice/candidates` call.
-    /// Re-entering while a call is in flight coalesces newly arrived turns into one follow-up batch.
+    /// Removes one turn from the cache (for example, right after `POST /owner-voice/confirm` completes).
+    public func invalidate(pairing: String, jobId: String, turnIndex: Int) {
+        let key = OwnerVoiceTurnKey(pairing: pairing, jobId: jobId, turnIndex: turnIndex)
+        cached.removeValue(forKey: key)
+        lruOrder.removeValue(forKey: key)
+        if inFlight != nil {
+            invalidatedInFlight.insert(key)
+        }
+    }
+
+    /// Resolves any uncached (or negatively expired) valid turns in sequential chunks of at most `batchLimit` (50) turns.
+    /// Re-entering while a call is in flight skips already-in-flight turns and coalesces newly arrived turns into one
+    /// follow-up batch.
     @preconcurrency
     public func resolve(
         pairing: String,
         turns: [OwnerVoiceTurnInput],
-        fetch: @escaping @Sendable ([OwnerVoiceTurnInput]) async throws -> [OwnerVoiceCandidate]
+        fetch: @escaping @Sendable ([OwnerVoiceTurnInput]) async throws -> OwnerVoiceExactCandidates
     ) {
-        let uncached = uncachedTurns(pairing: pairing, turns: turns)
+        let uncached = uncachedTurns(pairing: pairing, turns: turns, pruneExpired: true)
         guard !uncached.isEmpty else { return }
 
         if inFlight != nil {
+            let queued = uncached.filter { turn in
+                guard pairing == inFlightPairing else { return true }
+                return !inFlightTurns.contains(
+                    OwnerVoiceTurnKey(pairing: pairing, jobId: turn.jobId, turnIndex: turn.turnIndex))
+            }
+            guard !queued.isEmpty else { return }
             if var existing = pending, existing.pairing == pairing {
-                existing.turns = Self.deduplicated(existing.turns + uncached)
+                existing.turns = Self.deduplicated(existing.turns + queued)
                 pending = existing
             } else {
-                pending = PendingBatch(pairing: pairing, turns: uncached, fetch: fetch)
+                pending = PendingBatch(pairing: pairing, turns: queued, fetch: fetch)
             }
             return
         }
@@ -69,7 +173,7 @@ public final class OwnerVoiceCandidateBatcher {
         start(batch: PendingBatch(pairing: pairing, turns: uncached, fetch: fetch))
     }
 
-    /// Suspends until the current in-flight batch (and any coalesced follow-up) finishes.
+    /// Suspends until the current in-flight batch (and any remaining chunks or coalesced follow-ups) finishes.
     public func waitForIdle() async {
         while let task = inFlight {
             await task.value
@@ -77,27 +181,69 @@ public final class OwnerVoiceCandidateBatcher {
     }
 
     private func start(batch: PendingBatch) {
+        let chunk = Array(batch.turns.prefix(batchLimit))
+        let remainder = Array(batch.turns.dropFirst(batchLimit))
+        let chunkKeys = Set(
+            chunk.map { OwnerVoiceTurnKey(pairing: batch.pairing, jobId: $0.jobId, turnIndex: $0.turnIndex) })
+
+        inFlightPairing = batch.pairing
+        inFlightTurns = chunkKeys
+        invalidatedInFlight.removeAll()
+
         inFlight = Task { [weak self] in
             guard let self else { return }
-            let result = try? await batch.fetch(batch.turns)
-            guard !Task.isCancelled else {
-                self.inFlight = nil
-                return
+            var shouldContinueRemainder = false
+            do {
+                let reply = try await batch.fetch(chunk)
+                guard !Task.isCancelled else {
+                    self.clearInFlight()
+                    return
+                }
+                if !reply.isEmpty {
+                    let recordedAt = self.now()
+                    var positiveKeys: Set<OwnerVoiceTurnKey> = []
+                    for clip in reply.candidates where clip.isPlayableWithWords && clip.jobUUID != nil {
+                        let key = OwnerVoiceTurnKey(
+                            pairing: batch.pairing, jobId: clip.jobId, turnIndex: clip.turnIndex)
+                        guard !self.invalidatedInFlight.contains(key) else { continue }
+                        positiveKeys.insert(key)
+                        self.store(.candidate(clip), for: key)
+                    }
+                    for turn in reply.unavailable {
+                        let key = OwnerVoiceTurnKey(
+                            pairing: batch.pairing, jobId: turn.jobId, turnIndex: turn.turnIndex)
+                        guard chunkKeys.contains(key),
+                            !positiveKeys.contains(key),
+                            !self.invalidatedInFlight.contains(key)
+                        else { continue }
+                        self.store(.unavailable(at: recordedAt), for: key)
+                    }
+                    self.evictIfNeeded()
+                    shouldContinueRemainder = true
+                }
+            } catch {
+                // Network failure or server error: never cache anything so uncached turns retry on reconnect/appearance.
             }
-            var byKey: [OwnerVoiceTurnKey: OwnerVoiceCandidate] = [:]
-            for clip in result ?? [] where clip.isPlayableWithWords && clip.jobUUID != nil {
-                let key = OwnerVoiceTurnKey(pairing: batch.pairing, jobId: clip.jobId, turnIndex: clip.turnIndex)
-                byKey[key] = clip
+
+            self.clearInFlight()
+            guard !Task.isCancelled else { return }
+
+            if shouldContinueRemainder, !remainder.isEmpty {
+                var nextTurns = remainder
+                if let existing = self.pending, existing.pairing == batch.pairing {
+                    nextTurns = Self.deduplicated(nextTurns + existing.turns)
+                    self.pending = nil
+                }
+                let remaining = self.uncachedTurns(pairing: batch.pairing, turns: nextTurns, pruneExpired: true)
+                if !remaining.isEmpty {
+                    self.start(batch: PendingBatch(pairing: batch.pairing, turns: remaining, fetch: batch.fetch))
+                    return
+                }
             }
-            for turn in batch.turns {
-                let key = OwnerVoiceTurnKey(pairing: batch.pairing, jobId: turn.jobId, turnIndex: turn.turnIndex)
-                self.cached[key] = byKey[key]
-            }
-            self.inFlight = nil
 
             if let next = self.pending {
                 self.pending = nil
-                let remaining = self.uncachedTurns(pairing: next.pairing, turns: next.turns)
+                let remaining = self.uncachedTurns(pairing: next.pairing, turns: next.turns, pruneExpired: true)
                 if !remaining.isEmpty {
                     self.start(batch: PendingBatch(pairing: next.pairing, turns: remaining, fetch: next.fetch))
                 }
@@ -105,10 +251,55 @@ public final class OwnerVoiceCandidateBatcher {
         }
     }
 
-    private func uncachedTurns(pairing: String, turns: [OwnerVoiceTurnInput]) -> [OwnerVoiceTurnInput] {
-        Self.deduplicated(turns).filter { turn in
-            OwnerVoiceRecovery.canConfirmTurn(jobId: turn.jobId, turnIndex: turn.turnIndex)
-                && cached[OwnerVoiceTurnKey(pairing: pairing, jobId: turn.jobId, turnIndex: turn.turnIndex)] == nil
+    private func clearInFlight() {
+        inFlight = nil
+        inFlightPairing = nil
+        inFlightTurns.removeAll()
+        invalidatedInFlight.removeAll()
+    }
+
+    private func touch(_ key: OwnerVoiceTurnKey) {
+        lruClock &+= 1
+        lruOrder[key] = lruClock
+    }
+
+    private func store(_ entry: CacheEntry, for key: OwnerVoiceTurnKey) {
+        cached[key] = entry
+        touch(key)
+    }
+
+    private func evictIfNeeded() {
+        while cached.count > capacity {
+            guard let oldest = cached.keys.min(by: { (lruOrder[$0] ?? 0) < (lruOrder[$1] ?? 0) }) else { break }
+            cached.removeValue(forKey: oldest)
+            lruOrder.removeValue(forKey: oldest)
+        }
+    }
+
+    private func isExpired(_ entry: CacheEntry, at date: Date) -> Bool {
+        guard case .unavailable(let recordedAt) = entry else { return false }
+        return date.timeIntervalSince(recordedAt) >= negativeTTL
+    }
+
+    private func uncachedTurns(
+        pairing: String, turns: [OwnerVoiceTurnInput], pruneExpired: Bool
+    ) -> [OwnerVoiceTurnInput] {
+        let currentTime = now()
+        return Self.deduplicated(turns).filter { turn in
+            guard OwnerVoiceRecovery.canConfirmTurn(jobId: turn.jobId, turnIndex: turn.turnIndex) else {
+                return false
+            }
+            let key = OwnerVoiceTurnKey(pairing: pairing, jobId: turn.jobId, turnIndex: turn.turnIndex)
+            guard let entry = cached[key] else { return true }
+            if isExpired(entry, at: currentTime) {
+                if pruneExpired {
+                    cached.removeValue(forKey: key)
+                    lruOrder.removeValue(forKey: key)
+                }
+                return true
+            }
+            touch(key)
+            return false
         }
     }
 

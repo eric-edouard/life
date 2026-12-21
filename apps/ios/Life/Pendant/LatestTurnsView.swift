@@ -9,12 +9,15 @@ struct LatestTurnsView: View {
     private static let heading = "heading"
     let latest: LatestTurns
     /// Optional overrides for synthetic poses and previews; live screens use `SyncStore.client`.
-    var loadCandidates: (@Sendable ([OwnerVoiceTurnInput]) async throws -> [OwnerVoiceCandidate])?
+    var loadCandidates: (@Sendable ([OwnerVoiceTurnInput]) async throws -> OwnerVoiceExactCandidates)?
     var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)?
 
     @Environment(SyncStore.self) private var sync
+    @Environment(\.scenePhase) private var scenePhase
     /// Single batched candidate resolver for all visible "Maybe you" rows on this screen.
     @State private var voiceCandidates = OwnerVoiceCandidateBatcher()
+    /// Confirmed "Maybe you" turns kept locally so the success line stays visible after cache invalidation.
+    @State private var confirmedTurns: Set<OwnerVoiceTurnKey> = []
 
     private var activePairing: String? {
         if loadCandidates != nil { return sync.pairedServerID ?? "preview" }
@@ -22,20 +25,53 @@ struct LatestTurnsView: View {
     }
 
     private func ownerGuessTurns(in passages: [LatestTurns.Passage]) -> [OwnerVoiceTurnInput] {
-        passages.flatMap { passage in
+        let pairing = activePairing
+        return passages.flatMap { passage in
             passage.lines.compactMap { line in
                 guard OwnerVoiceRecovery.canConfirm(speaker: line.speaker),
                     OwnerVoiceRecovery.canConfirmTurn(jobId: passage.jobId, turnIndex: line.turnIndex)
                 else { return nil }
+                if let pairing,
+                    confirmedTurns.contains(
+                        OwnerVoiceTurnKey(pairing: pairing, jobId: passage.jobId, turnIndex: line.turnIndex))
+                {
+                    return nil
+                }
                 return OwnerVoiceTurnInput(jobId: passage.jobId, turnIndex: line.turnIndex)
             }
         }
     }
 
+    private func resolveCandidates(for guesses: [OwnerVoiceTurnInput]) {
+        guard let pairing = activePairing, !guesses.isEmpty else { return }
+        if let loadCandidates {
+            voiceCandidates.resolve(pairing: pairing, turns: guesses, fetch: loadCandidates)
+        } else if sync.path.network != .none, let client = sync.client {
+            voiceCandidates.resolve(pairing: pairing, turns: guesses) { turns in
+                try await client.ownerVoiceExactCandidates(turns: turns)
+            }
+        }
+    }
+
+    private func isConfirmed(jobId: String, turnIndex: Int) -> Bool {
+        guard let pairing = activePairing else { return false }
+        return confirmedTurns.contains(OwnerVoiceTurnKey(pairing: pairing, jobId: jobId, turnIndex: turnIndex))
+    }
+
+    private func finishConfirm(jobId: String, turnIndex: Int, outcome: OwnerVoiceRecovery.ConfirmState) {
+        guard let pairing = activePairing else { return }
+        if outcome == .added {
+            confirmedTurns.insert(OwnerVoiceTurnKey(pairing: pairing, jobId: jobId, turnIndex: turnIndex))
+        }
+        voiceCandidates.invalidate(pairing: pairing, jobId: jobId, turnIndex: turnIndex)
+    }
+
     var body: some View {
         let passages = latest.passages.filter { !$0.lines.isEmpty }
         let guesses = ownerGuessTurns(in: passages)
-        let batchID = "\(activePairing ?? ""):\(guesses.map { "\($0.jobId)#\($0.turnIndex)" }.joined(separator: ","))"
+        let isOnline = loadCandidates != nil || sync.path.network != .none
+        let batchID =
+            "\(activePairing ?? ""):\(isOnline):\(scenePhase == .active):\(guesses.map { "\($0.jobId)#\($0.turnIndex)" }.joined(separator: ","))"
         LazyVStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             Text("Just heard").font(.header).accessibilityAddTraits(.isHeader).id(Self.heading)
             if latest.wordless.seconds > 0, latest.wordless.blockedBy == nil {
@@ -48,6 +84,12 @@ struct LatestTurnsView: View {
                         guard let pairing = activePairing else { return nil }
                         return voiceCandidates.candidate(
                             pairing: pairing, jobId: passage.jobId, turnIndex: turnIndex)
+                    },
+                    isConfirmedFor: { turnIndex in
+                        isConfirmed(jobId: passage.jobId, turnIndex: turnIndex)
+                    },
+                    onConfirmFinished: { turnIndex, outcome in
+                        finishConfirm(jobId: passage.jobId, turnIndex: turnIndex, outcome: outcome)
                     },
                     confirmOwnerVoice: confirmOwnerVoice
                 )
@@ -65,14 +107,10 @@ struct LatestTurnsView: View {
         .motion(Motion.rise, value: latest.passages.map(\.id))
         .motion(Motion.rise, value: latest.wordless.seconds > 0)
         .task(id: batchID) {
-            guard let pairing = activePairing, !guesses.isEmpty else { return }
-            if let loadCandidates {
-                voiceCandidates.resolve(pairing: pairing, turns: guesses, fetch: loadCandidates)
-            } else if let client = sync.client {
-                voiceCandidates.resolve(pairing: pairing, turns: guesses) { turns in
-                    try await client.ownerVoiceCandidates(turns: turns)
-                }
-            }
+            resolveCandidates(for: guesses)
+        }
+        .onAppear {
+            resolveCandidates(for: guesses)
         }
     }
 }
@@ -105,6 +143,8 @@ private struct WordlessRow: View {
 private struct PassageView: View {
     let passage: LatestTurns.Passage
     let candidateFor: (Int) -> OwnerVoiceCandidate?
+    let isConfirmedFor: (Int) -> Bool
+    let onConfirmFinished: (Int, OwnerVoiceRecovery.ConfirmState) -> Void
     var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)?
 
     var body: some View {
@@ -118,12 +158,14 @@ private struct PassageView: View {
             // Over every voice, so one getting its name never recolours the others.
             let hues = Face.distinctHues(of: passage.turns.map(\.speaker.voice))
             ForEach(passage.lines) { line in
+                let isOwnerGuess = OwnerVoiceRecovery.canConfirm(speaker: line.speaker)
                 LineView(
                     line: line,
                     hue: hues[line.speaker.voice] ?? Palette.muted,
-                    candidate: OwnerVoiceRecovery.canConfirm(speaker: line.speaker)
-                        ? candidateFor(line.turnIndex) : nil,
-                    confirmOwnerVoice: confirmOwnerVoice
+                    candidate: isOwnerGuess ? candidateFor(line.turnIndex) : nil,
+                    isConfirmed: isOwnerGuess && isConfirmedFor(line.turnIndex),
+                    confirmOwnerVoice: confirmOwnerVoice,
+                    onConfirmFinished: { outcome in onConfirmFinished(line.turnIndex, outcome) }
                 )
             }
         }
@@ -149,7 +191,9 @@ private struct LineView: View {
     /// Its voice's own in this passage, for a voice without a name.
     let hue: Color
     let candidate: OwnerVoiceCandidate?
+    let isConfirmed: Bool
     var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)?
+    var onConfirmFinished: ((OwnerVoiceRecovery.ConfirmState) -> Void)?
     @State private var isOpen = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -178,13 +222,19 @@ private struct LineView: View {
                             .frame(minHeight: Metrics.tapTarget).contentShape(.rect).padding(.vertical, -reach)
                     }
                 }
-                if let candidate {
+                if isConfirmed {
+                    OwnerVoiceAddedLine(
+                        topPadding: Metrics.Spacing.s,
+                        accessibilityPrefix: "pendant.maybeYou.\(line.turnIndex)"
+                    )
+                } else if let candidate {
                     OwnerVoiceConfirmControl(
                         candidate: candidate,
                         actionLabel: OwnerVoiceRecovery.actionLabel,
                         topPadding: Metrics.Spacing.s,
                         accessibilityPrefix: "pendant.maybeYou.\(line.turnIndex)",
-                        confirmAction: confirmOwnerVoice
+                        confirmAction: confirmOwnerVoice,
+                        onConfirmFinished: onConfirmFinished
                     )
                 }
             }
