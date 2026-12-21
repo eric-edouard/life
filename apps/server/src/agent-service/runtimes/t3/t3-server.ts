@@ -261,7 +261,9 @@ export function t3LaunchOf(
       ...(windows
         ? {
             APPDATA: agentEnv.APPDATA ?? path.join(home, "AppData", "Roaming"),
-            ...(winGitBash ? { CLAUDE_CODE_GIT_BASH_PATH: winGitBash } : {}),
+            ...(winGitBash !== undefined && winGitBash.length > 0
+              ? { CLAUDE_CODE_GIT_BASH_PATH: winGitBash }
+              : {}),
             COMSPEC: path.join(system, "System32", "cmd.exe"),
             LOCALAPPDATA:
               agentEnv.LOCALAPPDATA ?? path.join(home, "AppData", "Local"),
