@@ -283,7 +283,7 @@ test("hey-life-final-pushed (route): Life is told `stored: false` while Apple re
     env.db,
     { apns: pusher, intelligence: null, search: null }
   );
-  await s.heyLife?.marked(WAKE, true, { askId: ASK, sourceId: SOURCE });
+  await s.heyLife.marked(WAKE, true, { askId: ASK, sourceId: SOURCE });
   const app = createApp(s);
   const put = await app.request("/notifications/live-activity-token", {
     body: JSON.stringify({ askId: ASK, token: ACTIVITY }),
@@ -307,7 +307,8 @@ test("hey-life-final-pushed (route): Life is told `stored: false` while Apple re
       method: "POST",
     });
     expect(res.status).toBe(200);
-    return (await res.json()) as Record<string, unknown>;
+    const body: unknown = await res.json();
+    return body;
   };
   answer = { body: '{"reason":"TooManyRequests"}', status: 429 };
   expect(await tell()).toEqual({ held: false, sent: false, stored: false });

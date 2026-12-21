@@ -87,7 +87,13 @@ export async function notifyHeyLife(state: {
     method: "POST",
     path: "/notifications/hey-life",
   })
-    .then((answer) => (answer as { stored?: boolean } | null)?.stored === true)
+    .then(
+      (answer) =>
+        typeof answer === "object" &&
+        answer !== null &&
+        "stored" in answer &&
+        answer.stored === true
+    )
     .catch((e: unknown) => {
       log("voice.write", { ...errorOf(e), phase: "failed", what: "heyLife" });
       return false;

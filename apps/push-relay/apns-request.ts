@@ -4,7 +4,7 @@
 // imports nothing outside this folder (`imports.test.ts` checks).
 
 import type { KeyObject } from "node:crypto";
-import { createHash, createPrivateKey, sign } from "node:crypto";
+import { createPrivateKey, sign } from "node:crypto";
 import type { ClientHttp2Session } from "node:http2";
 import { connect } from "node:http2";
 
@@ -477,14 +477,17 @@ export const referenceSecondsOf = (ms: number) =>
 
 /** One id per wake, the same from either sender: a UUID drawn from its start. */
 export const activityIdOf = (wakeStartMs: number) => {
-  const hex = createHash("sha256")
+  const hex = new Bun.CryptoHasher("sha256")
     .update(`hey-life:${wakeStartMs}`)
     .digest("hex");
+  const variant = (8 + (Number.parseInt(hex.slice(16, 17), 16) % 4)).toString(
+    16
+  );
   return [
     hex.slice(0, 8),
     hex.slice(8, 12),
     `4${hex.slice(13, 16)}`,
-    `${((Number.parseInt(hex.slice(16, 17), 16) & 0x3) | 0x8).toString(16)}${hex.slice(17, 20)}`,
+    `${variant}${hex.slice(17, 20)}`,
     hex.slice(20, 32),
   ].join("-");
 };
@@ -504,14 +507,18 @@ export const activityWordsOf = (text: string | null | undefined) => {
     return words;
   }
   let cut = "";
+  let atSpace = "";
   for (const { segment } of GRAPHEMES.segment(words)) {
     if (cut.length + segment.length > MAX_WORDS - 1) {
       break;
     }
+    if (segment === " ") {
+      atSpace = cut;
+    }
     cut += segment;
   }
-  const space = cut.lastIndexOf(" ");
-  return `${space >= MAX_WORDS / 2 ? cut.slice(0, space) : cut}…`;
+  const head = atSpace.length >= MAX_WORDS / 2 ? atSpace : cut;
+  return `${head}…`;
 };
 
 export interface Wake {

@@ -1,7 +1,7 @@
 // The Hey Life Live Activity's rows (`push/hey-life-activity.ts`): each ask's latest state, its activities (one per
 // phone, each with its token and the last state sent to it), the wakes that belong to it, and each phone's
 // push-to-start token. Kept in the archive so a restart loses no state still owed.
-import type { HeyLifeActivityPush } from "@life/push-relay/push";
+import { HeyLifeActivityPush } from "@life/push-relay/push";
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import {
@@ -23,7 +23,10 @@ export type HeyLifeAskRow = typeof heyLifeAsk.$inferSelect & {
   latest: HeyLifeActivityPush | null;
 };
 
-type Wake = { end: number; start: number };
+interface Wake {
+  end: number;
+  start: number;
+}
 
 /** An outcome's words stay this long after it reached every activity: a second phone's token may come late. */
 export const OVER_KEPT_MS = 15 * 60 * 1000;
@@ -113,9 +116,18 @@ export const askIdOfWake = (db: Db, wakeStart: number): string | null =>
     .orderBy(asc(sql`abs(${heyLifeWake.wakeStart} - ${wakeStart})`))
     .get()?.askId ?? null;
 
-export const readHeyLifeAsk = (db: Db, askId: string) =>
-  (db.select().from(heyLifeAsk).where(eq(heyLifeAsk.askId, askId)).get() ??
-    null) as HeyLifeAskRow | null;
+export const readHeyLifeAsk = (db: Db, askId: string): HeyLifeAskRow | null => {
+  const row = db
+    .select()
+    .from(heyLifeAsk)
+    .where(eq(heyLifeAsk.askId, askId))
+    .get();
+  if (!row) {
+    return null;
+  }
+  const parsed = HeyLifeActivityPush.safeParse(row.latest);
+  return { ...row, latest: parsed.success ? parsed.data : null };
+};
 
 /**
  * Keeps `push` as ask `askId`'s latest state (opening the ask, with `wake`, if no wake of it was marked): the number

@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 
-import { apnsPusher } from "./apns-request";
+import { z } from "zod";
+
+import { activityIdOf, activityWordsOf, apnsPusher } from "./apns-request";
 
 const APP_TOPIC = "com.example.app";
 
@@ -159,10 +161,23 @@ test("a Hey Life activity push goes as a Live Activity: its own push type and to
       phase: { answered: { entry: 7, firstLine: "Lunch with Sam at noon." } },
     },
   });
-  const [start, end] = sent.map((request) => ({
-    aps: JSON.parse(request.body).aps,
-    headers: request.headers,
-  }));
+  const LiveActivityBody = z.object({
+    aps: z
+      .object({
+        alert: z.unknown().optional(),
+        "dismissal-date": z.number().optional(),
+        event: z.string(),
+        timestamp: z.number(),
+      })
+      .loose(),
+  });
+  const [start, end] = sent.map((request) => {
+    const parsed: unknown = JSON.parse(request.body);
+    return {
+      aps: LiveActivityBody.parse(parsed).aps,
+      headers: request.headers,
+    };
+  });
   for (const request of [start, end]) {
     expect(request?.headers["apns-push-type"]).toBe("liveactivity");
     expect(request?.headers["apns-topic"]).toBe(
@@ -180,11 +195,17 @@ test("a Hey Life activity push goes as a Live Activity: its own push type and to
   });
   expect(end?.aps.alert).toBeUndefined();
   expect(end?.aps.event).toBe("end");
-  expect(end?.aps["dismissal-date"] - end?.aps.timestamp).toBe(300);
+  expect(
+    end?.aps["dismissal-date"] === undefined
+      ? undefined
+      : end.aps["dismissal-date"] - end.aps.timestamp
+  ).toBe(300);
 });
 
-test("words are cut on a grapheme, never inside an emoji, within the schema's 300 units", async () => {
-  const { activityWordsOf } = await import("./apns-request");
+test("words are cut on a grapheme, never inside an emoji, within the schema's 300 units", () => {
+  expect(activityIdOf(1_798_000_000_000)).toBe(
+    "59357cc1-6eb5-438d-88c2-85fc9484d6c0"
+  );
   const words = activityWordsOf("👋🏽".repeat(200));
   expect(words?.length).toBeLessThanOrEqual(300);
   expect(words?.endsWith("👋🏽…")).toBe(true);
