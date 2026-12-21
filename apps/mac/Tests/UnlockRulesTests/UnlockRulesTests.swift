@@ -85,9 +85,30 @@ import UnlockRules
     }
 
     @Test func dangerousOnlyWithOurRuleAndABrokenBundle() {
-        let ours: [String: Any] = ["rule": ["use-login-window-ui", "app.life.unlock"]]
+        let ours: [String: Any] = ["k-of-n": 1, "rule": ["use-login-window-ui", "app.life.unlock"]]
         #expect(UnlockRules.isDangerous(right: ours, isBundleSound: false))
         #expect(!UnlockRules.isDangerous(right: ours, isBundleSound: true))
         #expect(!UnlockRules.isDangerous(right: ["rule": ["use-login-window-ui"]], isBundleSound: false))
+    }
+
+    @Test func dangerousWhenAllMustPassWithOurs() throws {
+        let alone: [String: Any] = ["rule": ["use-login-window-ui", "app.life.unlock"]]
+        #expect(UnlockRules.isDangerous(right: alone, isBundleSound: true))
+        #expect(UnlockRules.rightWithoutOurs(alone)?["rule"] as? [String] == ["use-login-window-ui"])
+        let allMustPass: [String: Any] = [
+            "k-of-n": 2, "rule": ["com.example.other.plugin", "use-login-window-ui", "app.life.unlock"],
+        ]
+        #expect(UnlockRules.isDangerous(right: allMustPass, isBundleSound: true))
+        var missing = allMustPass
+        missing.removeValue(forKey: "k-of-n")
+        #expect(UnlockRules.isDangerous(right: missing, isBundleSound: true))
+        let fixed = try #require(UnlockRules.rightWithoutOurs(missing))
+        #expect(fixed["rule"] as? [String] == ["com.example.other.plugin", "use-login-window-ui"])
+        #expect(fixed["k-of-n"] == nil)
+        // The installed shapes are not dangerous.
+        let stock = try #require(UnlockRules.rightWithOurs(["rule": ["use-login-window-ui"]]))
+        #expect(!UnlockRules.isDangerous(right: stock, isBundleSound: true))
+        let installed = try #require(UnlockRules.rightWithOurs(Self.beside))
+        #expect(!UnlockRules.isDangerous(right: installed, isBundleSound: true))
     }
 }

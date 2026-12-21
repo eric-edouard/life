@@ -66,10 +66,13 @@ public enum UnlockRules {
         return out
     }
 
-    /// Whether the dangerous state holds: our rule is in the right while its plug-in can't load (a missing or broken
-    /// bundle makes macOS run a no-op that lets an empty password in).
+    /// Whether a dangerous state holds with our rule in the right: its plug-in can't load (a missing or broken bundle
+    /// makes macOS run a no-op that lets an empty password in), or the right beside other rules is no longer `k-of-n` 1
+    /// (another app rewrote it), so every rule must pass and his password alone would no longer unlock.
     public static func isDangerous(right: [String: Any], isBundleSound: Bool) -> Bool {
-        ((right["rule"] as? [String]) ?? []).contains(rule) && !isBundleSound
+        let rules = (right["rule"] as? [String]) ?? []
+        guard rules.contains(rule) else { return false }
+        return !isBundleSound || (rules.count > 1 && right["k-of-n"] as? Int != 1)
     }
 
     /// Bytes as lower-case hex.

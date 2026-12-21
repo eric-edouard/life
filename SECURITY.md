@@ -684,8 +684,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   `/var/db/LifeUnlock/trusted.pub`) over `"life-unlock/2"`, this Mac's host id and a challenge at most 120 s old,
   burned before it is checked, and only while the console user is the owner's uid; the password stays the other way in.
   Security rests on his phone's Face ID key and those root-owned files alone: an agent running as him can burn a
-  challenge or make the helper `repair`, which acts only on the dangerous state (our rule in the right with the plug-in
-  missing or unsigned, which could let an empty password in), checked by the watcher every tick whatever the switch
+  challenge or make the helper `repair`, which acts only on the dangerous states (our rule in the right with the plug-in
+  missing or unsigned, which could let an empty password in; or our rule beside others in a right no longer at
+  `k-of-n` 1, which would lock the password out), taking only our rule out, checked by the watcher every tick whatever the switch
   says. Life.app is writable by him, so an agent that tampers with the bundle or fakes a password prompt gets root on
   his next password entry (never sleep has the same exposure); the short code on both screens is the check he sees.
   Each unlock may count one failed password attempt. `bun life settings unlock remove` takes every piece out.

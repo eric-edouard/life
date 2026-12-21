@@ -22,8 +22,8 @@ extension Setup {
                 answer?.declined == true
                 ? "macOS needs your password to change this. Try again when you’re at your Mac."
                 : unlockWanted
-                    ? "Life couldn’t add itself to this Mac’s lock screen, so unlock from iPhone stays off."
-                    : "Life couldn’t take itself off this Mac’s lock screen, so unlock from iPhone stays on."
+                    ? "Life couldn’t add itself to this Mac’s lock screen."
+                    : "Life couldn’t take itself off this Mac’s lock screen."
             return
         }
         saveWhy = nil
