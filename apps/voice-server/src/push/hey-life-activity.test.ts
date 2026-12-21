@@ -703,3 +703,23 @@ test("push-to-start retries with a fresh pairing check when Life is temporarily 
   expect(pushed()).toEqual(["start:listening@cc"]);
   expect(listStartTokens(env.db).map((r) => r.token)).toEqual([OTHER_PHONE]);
 });
+
+test("stale push-to-start retry for revoked client A never deletes the same token re-registered under new client B", async () => {
+  const a = activities([15, 50]);
+  await a.tokenStored(PHONE, undefined, CLIENT_A);
+
+  pairStatus = () => "unavailable";
+  await mark(a, WAKE, false, ASK);
+  expect(pushed()).toEqual([]);
+
+  // While retry for CLIENT_A is pending, phone re-pairs as CLIENT_B with the same start token.
+  await a.tokenStored(PHONE, undefined, CLIENT_B);
+  pairStatus = (clientId) => (clientId === CLIENT_A ? "revoked" : "paired");
+  await Bun.sleep(40);
+
+  // Stale retry saw CLIENT_A revoked and did not send, and did NOT delete CLIENT_B's registration.
+  expect(pushed()).toEqual([]);
+  expect(listStartTokens(env.db)).toEqual([
+    { clientId: CLIENT_B, token: PHONE },
+  ]);
+});

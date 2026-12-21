@@ -256,7 +256,7 @@ export function heyLifeActivities(
       wakeStart
     );
     if (auth === "revoked") {
-      deleteStartToken(db, token);
+      deleteStartToken(db, token, clientId);
       return "done";
     }
     if (auth === "unavailable") {
@@ -343,7 +343,7 @@ export function heyLifeActivities(
           wakeStart
         );
         if (auth === "revoked") {
-          dropHeyLifeToken(db, askId, token);
+          dropHeyLifeToken(db, askId, token, clientId);
           return "gone" as const;
         }
         if (auth === "unavailable") {

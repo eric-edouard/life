@@ -368,15 +368,35 @@ export function storeHeyLifeToken(
     .run();
 }
 
-/** A token Apple refused or whose phone was revoked: no state goes to it any more. */
-export const dropHeyLifeToken = (db: Db, askId: string, token: string) =>
+/**
+ * A token Apple refused (no `expectedClientId`) or whose owning client was revoked (`expectedClientId` matched so a
+ * stale retry never deletes a token re-registered under a newer pairing).
+ */
+export const dropHeyLifeToken = (
+  db: Db,
+  askId: string,
+  token: string,
+  expectedClientId?: string | null
+) =>
   db
     .delete(heyLifeActivityToken)
     .where(
-      and(
-        eq(heyLifeActivityToken.askId, askId),
-        eq(heyLifeActivityToken.token, token)
-      )
+      expectedClientId === undefined
+        ? and(
+            eq(heyLifeActivityToken.askId, askId),
+            eq(heyLifeActivityToken.token, token)
+          )
+        : expectedClientId === null
+          ? and(
+              eq(heyLifeActivityToken.askId, askId),
+              eq(heyLifeActivityToken.token, token),
+              isNull(heyLifeActivityToken.clientId)
+            )
+          : and(
+              eq(heyLifeActivityToken.askId, askId),
+              eq(heyLifeActivityToken.token, token),
+              eq(heyLifeActivityToken.clientId, expectedClientId)
+            )
     )
     .run();
 
@@ -415,10 +435,26 @@ export const listStartTokens = (db: Db): AttributedToken[] =>
     .limit(MAX_START_TOKENS)
     .all();
 
-export const deleteStartToken = (db: Db, token: string) =>
+export const deleteStartToken = (
+  db: Db,
+  token: string,
+  expectedClientId?: string | null
+) =>
   db
     .delete(liveActivityStartToken)
-    .where(eq(liveActivityStartToken.token, token))
+    .where(
+      expectedClientId === undefined
+        ? eq(liveActivityStartToken.token, token)
+        : expectedClientId === null
+          ? and(
+              eq(liveActivityStartToken.token, token),
+              isNull(liveActivityStartToken.clientId)
+            )
+          : and(
+              eq(liveActivityStartToken.token, token),
+              eq(liveActivityStartToken.clientId, expectedClientId)
+            )
+    )
     .run();
 
 /**
