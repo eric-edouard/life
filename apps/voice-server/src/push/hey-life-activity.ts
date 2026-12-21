@@ -22,6 +22,7 @@ import type { Db } from "@voice/db";
 import {
   activityCountOf,
   askIdOfWake,
+  clearHeyLifeTokens,
   deleteStartToken,
   dropHeyLifeToken,
   followUpPendingOf,
@@ -76,13 +77,67 @@ const latestPushOf = (raw: unknown): HeyLifeActivityPush | null => {
   return parsed.success ? parsed.data : null;
 };
 
+/** Result of verifying whether a token's owning OAuth phone client is still paired with Life. */
+export type ClientPairStatus = "paired" | "revoked" | "unavailable";
+export type PairedClientCheck = (clientId: string) => Promise<ClientPairStatus>;
+
+const PAIRED_CHECK_TIMEOUT_MS = 2000;
+
+/**
+ * Queries Life's loopback-only `GET /paired-phones/:clientId` endpoint behind its dedicated token.
+ * Fails closed (`"unavailable"`) when unconfigured, unreachable, timed out, or malformed.
+ */
+export function lifePairedClientCheck({
+  token,
+  url,
+}: {
+  token?: string;
+  url?: string;
+}): PairedClientCheck {
+  if (url === undefined || url === "" || token === undefined || token === "") {
+    return () => Promise.resolve("unavailable");
+  }
+  const base = url.replace(/\/+$/, "");
+  return async (clientId: string): Promise<ClientPairStatus> => {
+    try {
+      const res = await fetch(
+        `${base}/paired-phones/${encodeURIComponent(clientId)}`,
+        {
+          headers: { authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(PAIRED_CHECK_TIMEOUT_MS),
+        }
+      );
+      if (res.status !== 200) {
+        return "unavailable";
+      }
+      const body: unknown = await res.json();
+      if (
+        typeof body === "object" &&
+        body !== null &&
+        "paired" in body &&
+        typeof body.paired === "boolean"
+      ) {
+        return body.paired ? "paired" : "revoked";
+      }
+      return "unavailable";
+    } catch {
+      return "unavailable";
+    }
+  };
+}
+
 export function heyLifeActivities(
   db: Db,
   pusher: Pusher,
   {
+    isClientPaired = () => Promise.resolve("unavailable"),
     now = heyLifeNow,
     retryMs = TOKEN_RETRY_MS,
-  }: { now?: () => number; retryMs?: readonly number[] } = {}
+  }: {
+    isClientPaired?: PairedClientCheck;
+    now?: () => number;
+    retryMs?: readonly number[];
+  } = {}
 ) {
   // One chain per ask: its pushes reach Apple in the order they were composed.
   const chains = new Map<string, Promise<unknown>>();
@@ -93,6 +148,12 @@ export function heyLifeActivities(
       clearTimeout(existing);
       finalizeTimers.delete(askId);
     }
+  };
+  const cancelAllFinalize = () => {
+    for (const timer of finalizeTimers.values()) {
+      clearTimeout(timer);
+    }
+    finalizeTimers.clear();
   };
   const inOrder = <T>(askId: string, work: () => Promise<T>): Promise<T> => {
     const next = (chains.get(askId) ?? Promise.resolve()).then(work, work);
@@ -140,6 +201,47 @@ export function heyLifeActivities(
     }
   };
 
+  /**
+   * Authorizes `clientId` live against Life before any APNs send (start, update, finalize, startup sweep, retry, or
+   * completed-ask replay). Unattributed or revoked tokens are dropped immediately; an unreachable check fails closed.
+   */
+  const authorizeToken = async (
+    clientId: string | null,
+    token: string,
+    phase: Phase,
+    wakeStart: number
+  ): Promise<ClientPairStatus> => {
+    if (clientId === null || clientId === "") {
+      record(db, "apns.token_dropped", {
+        about: "heyLife",
+        msSinceWake: now() - wakeStart,
+        phase: phaseName(phase),
+        reason: "unattributed_client",
+        token: tokenPrefix(token),
+      });
+      return "revoked";
+    }
+    const status = await isClientPaired(clientId);
+    if (status === "revoked") {
+      record(db, "apns.token_dropped", {
+        about: "heyLife",
+        msSinceWake: now() - wakeStart,
+        phase: phaseName(phase),
+        reason: "client_revoked",
+        token: tokenPrefix(token),
+      });
+    } else if (status === "unavailable") {
+      record(db, "apns.skipped", {
+        about: "heyLife",
+        msSinceWake: now() - wakeStart,
+        phase: phaseName(phase),
+        reason: "auth_check_unavailable",
+        token: tokenPrefix(token),
+      });
+    }
+    return status;
+  };
+
   /** Sends ask `askId`'s latest state to each activity still owed it, or holds it for the first activity's token. */
   const flush = async (askId: string): Promise<HeyLifeTold> => {
     const ask = readHeyLifeAsk(db, askId);
@@ -166,7 +268,20 @@ export function heyLifeActivities(
     const sent =
       push.event === "start" ? { ...push, event: "update" as const } : push;
     const outcomes = await Promise.all(
-      owed.map(async (token) => {
+      owed.map(async ({ clientId, token }) => {
+        const auth = await authorizeToken(
+          clientId,
+          token,
+          sent.state.phase,
+          wakeStart
+        );
+        if (auth === "revoked") {
+          dropHeyLifeToken(db, askId, token);
+          return "gone" as const;
+        }
+        if (auth === "unavailable") {
+          return "failed" as const;
+        }
         const outcome = await sendTo(token, sent, wakeStart);
         if (outcome === "gone") {
           dropHeyLifeToken(db, askId, token);
@@ -347,15 +462,22 @@ export function heyLifeActivities(
     inOrder(askId, async () => {
       const ask = readHeyLifeAsk(db, askId);
       const latest = latestPushOf(ask?.latest);
-      if (
-        !ask ||
-        ask.isOver ||
-        !latest ||
-        latest.event === "end" ||
-        !isFinalPhase(latest.state.phase)
-      ) {
+      if (!ask || ask.isOver || !latest || !isFinalPhase(latest.state.phase)) {
         cancelFinalize(askId);
         return NOTHING_OWED;
+      }
+      if (latest.event === "end") {
+        cancelFinalize(askId);
+        const told = await flush(askId);
+        if (!told.taken) {
+          void flushUntilTaken(askId).catch((error: unknown) =>
+            record(db, "apns.failed", {
+              about: "heyLife",
+              error: String(error),
+            })
+          );
+        }
+        return told;
       }
       const wake = {
         end: ask.wakeEnd.getTime(),
@@ -450,7 +572,20 @@ export function heyLifeActivities(
         return;
       }
       await Promise.all(
-        tokens.map(async (token) => {
+        tokens.map(async ({ clientId, token }) => {
+          const auth = await authorizeToken(
+            clientId,
+            token,
+            push.state.phase,
+            wake.start
+          );
+          if (auth === "revoked") {
+            deleteStartToken(db, token);
+            return;
+          }
+          if (auth === "unavailable") {
+            return;
+          }
           if ((await sendTo(token, push, wake.start)) === "gone") {
             deleteStartToken(db, token);
           }
@@ -490,20 +625,40 @@ export function heyLifeActivities(
       );
     },
     /**
-     * A phone's token: its push-to-start one (no `askId`), or an activity's of an ask, which gets the ask's owed
-     * state, tried again here while Apple can't take it (no one else would: its sender was told it was held). Resolves
-     * after the first try.
+     * Clears Live Activity tokens for one revoked phone client (or all when `clientId` is omitted). Clears held
+     * `latest` words and pending finalization timers only when `clearAsks` is true or `clientId` is omitted.
      */
-    async tokenStored(token: string, askId?: string) {
+    clearTokens(opts: { clearAsks?: boolean; clientId?: string } = {}): {
+      activityTokens: number;
+      asksCleared: number;
+      startTokens: number;
+    } {
+      const counts = clearHeyLifeTokens(db, opts);
+      if (opts.clearAsks === true || opts.clientId === undefined) {
+        cancelAllFinalize();
+      }
+      record(db, "apns.live_activity_tokens_cleared", counts);
+      return counts;
+    },
+    /**
+     * A phone's token, bound to its verified OAuth `clientId`: its push-to-start one (no `askId`), or an activity's of
+     * an ask, which gets the ask's owed state, tried again here while Apple can't take it (no one else would: its
+     * sender was told it was held). Resolves after the first try.
+     */
+    async tokenStored(
+      token: string,
+      askId: string | undefined,
+      clientId: string
+    ) {
       record(db, "apns.token_stored", {
         kind: askId === undefined ? "liveActivityStart" : "liveActivity",
         token: tokenPrefix(token),
       });
       if (askId === undefined) {
-        storeStartToken(db, token);
+        storeStartToken(db, token, clientId);
         return;
       }
-      storeHeyLifeToken(db, askId, token);
+      storeHeyLifeToken(db, askId, token, clientId);
       const first = await inOrder(askId, () => flush(askId));
       if (!first.taken) {
         void flushUntilTaken(askId).catch((error: unknown) =>

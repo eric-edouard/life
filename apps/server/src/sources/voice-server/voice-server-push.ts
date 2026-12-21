@@ -100,6 +100,72 @@ export async function notifyHeyLife(state: {
     });
 }
 
+/**
+ * Registers one verified paired phone's Live Activity push token with the voice server (`PUT /notifications/live-activity-token`).
+ * Throws when the voice server is missing or refuses the write so the phone knows to retry.
+ */
+export async function registerVoiceLiveActivityToken(input: {
+  askId?: string;
+  clientId: string;
+  token: string;
+}): Promise<boolean> {
+  if (voiceServerMissing() !== undefined) {
+    return false;
+  }
+  const answer = await writeVoiceServer({
+    body: input,
+    method: "PUT",
+    path: "/notifications/live-activity-token",
+  });
+  return (
+    typeof answer === "object" &&
+    answer !== null &&
+    "stored" in answer &&
+    answer.stored === true
+  );
+}
+
+/**
+ * Clears stored Live Activity push tokens on the voice server (`DELETE /notifications/live-activity-tokens`) for one
+ * revoked phone `clientId` (or all when omitted). Never throws: revocation has already ended the phone's OAuth client,
+ * and fail-closed delivery blocks pushes if the voice server was unreachable.
+ */
+export async function clearVoiceLiveActivityTokens(
+  clientId?: string,
+  { clearAsks = false }: { clearAsks?: boolean } = {}
+): Promise<boolean> {
+  if (voiceServerMissing() !== undefined) {
+    return false;
+  }
+  const params = new URLSearchParams();
+  if (clientId !== undefined) {
+    params.set("clientId", clientId);
+  }
+  if (clearAsks) {
+    params.set("clearAsks", "1");
+  }
+  const query = params.toString();
+  return await writeVoiceServer({
+    method: "DELETE",
+    path: `/notifications/live-activity-tokens${query === "" ? "" : `?${query}`}`,
+  })
+    .then(
+      (answer) =>
+        typeof answer === "object" &&
+        answer !== null &&
+        "cleared" in answer &&
+        answer.cleared === true
+    )
+    .catch((e: unknown) => {
+      log("voice.write", {
+        ...errorOf(e),
+        phase: "failed",
+        what: "clearLiveActivityTokens",
+      });
+      return false;
+    });
+}
+
 /** The relay limits a removal to 100 ids to fit Apple's payload. Send every batch in order and return any ids whose batch failed. */
 const REMOVED_MAX = 100;
 export const notifyRemovals = async (

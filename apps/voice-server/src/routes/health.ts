@@ -170,9 +170,9 @@ export function healthRoutes(
     .openapi(
       createRoute({
         description:
-          "A Live Activity push token of the app's: with no `askId`, its push-to-start token (one per phone); with " +
-          "one, the token of the activity showing that ask (the id the phone named it by on its wake), which gets " +
-          "the ask's owed state at once. Sent whenever iOS hands the app a new one.",
+          "A Live Activity push token registered by Life on behalf of a verified paired phone OAuth `clientId`: " +
+          "with no `askId`, its push-to-start token (one per phone); with one, the token of the activity showing " +
+          "that ask (the id the phone named it by on its wake), which gets the ask's owed state at once. LIFE token only.",
         method: "put",
         path: "/notifications/live-activity-token",
         request: {
@@ -182,6 +182,7 @@ export function healthRoutes(
                 schema: z
                   .object({
                     askId: z.uuid().optional(),
+                    clientId: z.string().min(1).max(500),
                     token: z.string().regex(PUSH_TOKEN),
                   })
                   .strict(),
@@ -193,9 +194,46 @@ export function healthRoutes(
         responses: { 200: json(Stored, "Stored") },
       }),
       async (c) => {
-        const { askId, token } = c.req.valid("json");
-        await s.heyLife.tokenStored(token, askId);
+        const { askId, clientId, token } = c.req.valid("json");
+        await s.heyLife.tokenStored(token, askId, clientId);
         return c.json({ stored: true }, 200);
+      }
+    )
+    .openapi(
+      createRoute({
+        description:
+          "Clears stored Live Activity push tokens for one revoked paired phone (`clientId`), or all tokens when " +
+          "omitted. When `clearAsks` is true (no paired phones remain) or `clientId` is omitted, also clears held " +
+          "active and completed ask words and cancels pending finalization timers. LIFE token only.",
+        method: "delete",
+        path: "/notifications/live-activity-tokens",
+        request: {
+          query: z
+            .object({
+              clearAsks: z.enum(["1", "true", "0", "false"]).optional(),
+              clientId: z.string().min(1).max(500).optional(),
+            })
+            .strict(),
+        },
+        responses: {
+          200: json(
+            z.object({
+              activityTokens: z.number().int().nonnegative(),
+              asksCleared: z.number().int().nonnegative(),
+              cleared: z.boolean(),
+              startTokens: z.number().int().nonnegative(),
+            }),
+            "Cleared"
+          ),
+        },
+      }),
+      (c) => {
+        const { clearAsks, clientId } = c.req.valid("query");
+        const counts = s.heyLife.clearTokens({
+          clearAsks: clearAsks === "1" || clearAsks === "true",
+          clientId,
+        });
+        return c.json({ ...counts, cleared: true }, 200);
       }
     )
     .openapi(

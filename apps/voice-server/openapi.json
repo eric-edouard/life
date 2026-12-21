@@ -4104,7 +4104,7 @@
     },
     "/notifications/live-activity-token": {
       "put": {
-        "description": "A Live Activity push token of the app's: with no `askId`, its push-to-start token (one per phone); with one, the token of the activity showing that ask (the id the phone named it by on its wake), which gets the ask's owed state at once. Sent whenever iOS hands the app a new one.",
+        "description": "A Live Activity push token registered by Life on behalf of a verified paired phone OAuth `clientId`: with no `askId`, its push-to-start token (one per phone); with one, the token of the activity showing that ask (the id the phone named it by on its wake), which gets the ask's owed state at once. LIFE token only.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4116,12 +4116,17 @@
                     "type": "string",
                     "format": "uuid"
                   },
+                  "clientId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
                   "token": {
                     "type": "string",
                     "pattern": "^[0-9a-f]{16,512}$"
                   }
                 },
-                "required": ["token"],
+                "required": ["clientId", "token"],
                 "additionalProperties": false
               }
             }
@@ -4145,7 +4150,69 @@
             }
           }
         },
-        "x-scope": "device"
+        "x-scope": "life"
+      }
+    },
+    "/notifications/live-activity-tokens": {
+      "delete": {
+        "description": "Clears stored Live Activity push tokens for one revoked paired phone (`clientId`), or all tokens when omitted. When `clearAsks` is true (no paired phones remain) or `clientId` is omitted, also clears held active and completed ask words and cancels pending finalization timers. LIFE token only.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["0", "1", "true", "false"]
+            },
+            "required": false,
+            "name": "clearAsks",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "required": false,
+            "name": "clientId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cleared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "activityTokens": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "asksCleared": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "cleared": {
+                      "type": "boolean"
+                    },
+                    "startTokens": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "activityTokens",
+                    "asksCleared",
+                    "cleared",
+                    "startTokens"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "life"
       }
     },
     "/notifications/hey-life": {

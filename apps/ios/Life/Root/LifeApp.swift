@@ -318,8 +318,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             appleHealth.start { [sync] in sync.client }
         }
         application.registerForRemoteNotifications()
-        // The Mac drives the Hey Life Live Activity by push: it needs the activities' tokens.
-        heyLifeOutside.sendToken = { [sync] hex, askId in await sync.setLiveActivityToken(hex, askId: askId) }
+        // The Mac drives the Hey Life Live Activity by push: register tokens over OAuth so revocation invalidates them.
+        heyLifeOutside.sendToken = { [life] hex, askId in await life.setLiveActivityToken(hex, askId: askId) }
         // Back online, the pendant's run goes at once; Life's reads are made again when the app comes forward.
         Task { [path, sync] in await path.follow { sync.run() } }
         // Handlers must be registered before launch ends. `.main` delivers the task on the main actor.

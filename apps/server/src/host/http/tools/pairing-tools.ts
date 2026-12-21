@@ -1,7 +1,12 @@
 import { z } from "zod";
 
 import { notDone } from "../../../core/refused";
-import { revokePairedApp } from "../../connector/oauth-store";
+import { clearVoiceLiveActivityTokens } from "../../../sources/voice-server/voice-server-push";
+import {
+  hasPairedPhone,
+  isPairedPhoneClient,
+  revokePairedApp,
+} from "../../connector/oauth-store";
 import type { Caller } from "../../connector/tool-call";
 import { recordOwnerChange } from "../../settings/owner-changes";
 import type { ConnectorTool, LifeServer } from "../mcp-tool";
@@ -74,7 +79,7 @@ export const REVOKE_PAIRED_APP = sharedWrite({
   }),
   isHisOnly: true,
   name: "revoke_paired_app",
-  run: ({ client, confirmed, said }, caller) => {
+  run: async ({ client, confirmed, said }, caller) => {
     const authorization = writeAuthorizationOf(caller, said, confirmed);
     if (caller.needsTapConfirm && !authorization.confirmed) {
       throw notDone(
@@ -88,13 +93,19 @@ export const REVOKE_PAIRED_APP = sharedWrite({
         "an app is revoked only on typed words or a tap; ask him to type it or revoke it in Settings."
       );
     }
+    const wasPhone = isPairedPhoneClient(client);
     const revoked = revokePairedApp(
       client,
       words ?? "his tap in his app",
       words === undefined ? "tap" : "typed"
     );
+    if (wasPhone) {
+      await clearVoiceLiveActivityTokens(client, {
+        clearAsks: !hasPairedPhone(),
+      });
+    }
     caller.acted({ kind: "done", what: `Revoked ${revoked.name}` });
-    return Promise.resolve(revoked);
+    return revoked;
   },
   says: [
     'After his "Are you sure?": revoke a paired app.',

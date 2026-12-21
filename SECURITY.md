@@ -608,11 +608,19 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   instants and entry id. Only on a change of state (listening, transcribing, answering and each step, the outcome),
   never his words as he speaks, never the pendant's level. The relay forwards them and keeps none, and its log line
   has the kind and the token's first 8 characters, never a word; Apple sees them as it delivers them. Beside them go
-  the phone's Live Activity tokens: each phone's push-to-start token (the newest ten), kept until Apple refuses it,
-  and each activity's (one per phone showing the ask), kept until Apple refuses it or a day after the ask's first wake.
+  the phone's Live Activity tokens: each phone registers its push-to-start token (the newest ten) and each activity's
+  token through Life's OAuth gateway (`PUT /live-activity-token`, his phone's app only), bound to that phone's
+  revocable OAuth client id; the voice server accepts Live Activity token writes and clears only from Life's own token
+  (`LIFE`), never the shared phone `DEVICE` token. Revoking a paired phone (`revoke_paired_app` or `bun life pair
+  revoke`) immediately deletes that phone's stored Live Activity tokens (and clears held ask words when no paired phone
+  remains), and before every push delivery (start, update, finalization, retry, startup sweep, or completed-ask replay)
+  the voice server checks Life's loopback-only `GET /paired-phones/:clientId` behind a dedicated read-only token,
+  dropping revoked or unattributed tokens and failing closed if Life is unreachable. Pushes already handed to APNs
+  before revocation cannot be recalled; if the voice server was unreachable at revoke time, cleanup stays pending and
+  delivery remains blocked fail-closed until reachable.
   On the Mac, in the voice server's archive, the ask's latest state (with those words) is kept until its outcome
-  has reached every activity, then 15 minutes more for a phone whose activity token comes late, and never past a day
-  after the ask's first wake.
+  has reached every activity, then 15 minutes more for a still-paired phone whose activity token comes late, and never
+  past a day after the ask's first wake.
   Off with the iOS switch for Life's Live Activities (Settings, Life, Live Activities): iOS then starts no activity,
   so no activity's token reaches the Mac and none of these words leave; only the wordless start push still goes, and
   iOS drops it.

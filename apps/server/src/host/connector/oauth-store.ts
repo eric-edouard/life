@@ -146,6 +146,15 @@ export function readPairedApps(now = clock().getTime()) {
 export const isPairedClient = (client: string, now = clock().getTime()) =>
   isPairedIn(readOAuthState(), client, now);
 
+/** Whether `client` is a currently paired phone OAuth client (not revoked, not an ordinary app). */
+export function isPairedPhoneClient(
+  client: string,
+  now = clock().getTime()
+): boolean {
+  const s = readOAuthState();
+  return isPairedIn(s, client, now) && isPhoneClient(s, client);
+}
+
 /**
  * His revoke of one paired app, the one writer of it: the app, its refresh tokens and the Mac-link ids its pairing
  * bound go at once, so its access tokens are refused from the next call (`isPairedClient`) and its phone's link from

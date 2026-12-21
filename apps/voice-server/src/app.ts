@@ -96,7 +96,6 @@ export const DEVICE = [
   "PUT /backup/packs/{sourceId}/{name}",
   "PUT /backup/source-db/{sourceId}",
   "PUT /conversations/{id}/title",
-  "PUT /notifications/live-activity-token",
   "PUT /notifications/push-token",
   "PUT /sources/{sourceId}/pages/{firstPage}",
   "PUT /sources/{sourceId}/speech/{firstPage}",
@@ -136,6 +135,7 @@ const MAP = [
 // What Life's own token opens: its reads and explicit writes, never phone uploads, heartbeats, dictation or backups.
 export const LIFE = [
   ...CORRECTIONS,
+  "DELETE /notifications/live-activity-tokens",
   "GET /apple-health",
   "GET /naming-queue",
   "GET /switches",
@@ -144,6 +144,7 @@ export const LIFE = [
   "POST /naming-queue/answer",
   "POST /notifications",
   "POST /notifications/hey-life",
+  "PUT /notifications/live-activity-token",
   "PUT /switches",
   "PUT /vocabulary",
 ];
@@ -164,6 +165,7 @@ const UNSEARCHED = new Set([
   "/diagnostics",
   "/notifications/hey-life",
   "/notifications/live-activity-token",
+  "/notifications/live-activity-tokens",
   // Nothing of it is kept.
   "/dictation/composer",
   "/dictation/composer/remote",

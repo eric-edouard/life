@@ -143,6 +143,8 @@ public protocol LifeAPI: Sendable {
     func disconnectOnePassword() async throws -> VaultOnePassword.Status
     /// One onboarding or pendant pairing step for Life's developer (`POST /reporting/phone`).
     func reportToDeveloper(_ report: PhoneReport) async throws
+    /// A Hey Life Live Activity push token (hex): push-to-start when `askId` is nil, else one ask's (`PUT /live-activity-token`).
+    func setLiveActivityToken(_ hex: String, askId: UUID?) async throws
     /// His phone's unlock key, kept pending until his Mac's admin prompt trusts it (`POST /unlock/key`).
     func sendUnlockKey(_ key: HostUnlock.Key) async throws -> HostUnlock.KeyKept
     /// A fresh challenge from the locked Mac (`POST /unlock/challenge`).
@@ -484,6 +486,10 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func reportToDeveloper(_ report: PhoneReport) async throws {
         try await client.reportToDeveloper(report)
+    }
+
+    public func setLiveActivityToken(_ hex: String, askId: UUID?) async throws {
+        try await client.setLiveActivityToken(hex, askId: askId)
     }
 
     public func submitOwnerComposedMessage(_ card: OwnerComposedMessage, for target: PairingTarget) async throws

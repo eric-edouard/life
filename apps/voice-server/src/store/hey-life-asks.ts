@@ -279,10 +279,22 @@ export const pendingHeyLifeAskIds = (db: Db): string[] =>
     .all()
     .map((r) => r.askId);
 
-/** Ask `askId`'s activities still owed state `seq`: their tokens. */
-export const owedTokensOf = (db: Db, askId: string, seq: number): string[] =>
+export interface AttributedToken {
+  clientId: string | null;
+  token: string;
+}
+
+/** Ask `askId`'s activities still owed state `seq`: their tokens and owning OAuth client id. */
+export const owedTokensOf = (
+  db: Db,
+  askId: string,
+  seq: number
+): AttributedToken[] =>
   db
-    .select({ token: heyLifeActivityToken.token })
+    .select({
+      clientId: heyLifeActivityToken.clientId,
+      token: heyLifeActivityToken.token,
+    })
     .from(heyLifeActivityToken)
     .where(
       and(
@@ -290,8 +302,7 @@ export const owedTokensOf = (db: Db, askId: string, seq: number): string[] =>
         lt(heyLifeActivityToken.sentSeq, seq)
       )
     )
-    .all()
-    .map((r) => r.token);
+    .all();
 
 /** How many activities ask `askId` has. */
 export const activityCountOf = (db: Db, askId: string): number =>
@@ -331,10 +342,16 @@ export const markHeyLifeOver = (db: Db, askId: string) =>
     .run();
 
 /**
- * An activity of ask `askId` and its token, as iOS hands it over or rotates it: owed every state past what it shows
- * from its start. A phone's rotated token replaces none of the others; the old one goes when Apple refuses it.
+ * An activity of ask `askId` and its token, bound to its paired phone OAuth `clientId`: owed every state past what it
+ * shows from its start. A phone's rotated token replaces none of the others; the old one goes when Apple refuses it or
+ * when its client is revoked.
  */
-export function storeHeyLifeToken(db: Db, askId: string, token: string) {
+export function storeHeyLifeToken(
+  db: Db,
+  askId: string,
+  token: string,
+  clientId: string
+) {
   const now = clock();
   const shown =
     db
@@ -343,15 +360,15 @@ export function storeHeyLifeToken(db: Db, askId: string, token: string) {
       .where(eq(heyLifeAsk.askId, askId))
       .get()?.sentSeq ?? 0;
   db.insert(heyLifeActivityToken)
-    .values({ askId, sentSeq: shown, token, updatedAt: now })
+    .values({ askId, clientId, sentSeq: shown, token, updatedAt: now })
     .onConflictDoUpdate({
-      set: { updatedAt: now },
+      set: { clientId, updatedAt: now },
       target: [heyLifeActivityToken.askId, heyLifeActivityToken.token],
     })
     .run();
 }
 
-/** A token Apple refused: no state goes to it any more. */
+/** A token Apple refused or whose phone was revoked: no state goes to it any more. */
 export const dropHeyLifeToken = (db: Db, askId: string, token: string) =>
   db
     .delete(heyLifeActivityToken)
@@ -363,14 +380,14 @@ export const dropHeyLifeToken = (db: Db, askId: string, token: string) =>
     )
     .run();
 
-/** A phone's push-to-start token; the newest `MAX_START_TOKENS` are kept. */
-export function storeStartToken(db: Db, token: string) {
+/** A phone's push-to-start token, bound to its paired phone OAuth `clientId`; the newest `MAX_START_TOKENS` are kept. */
+export function storeStartToken(db: Db, token: string, clientId: string) {
   const now = clock();
   db.transaction((tx) => {
     tx.insert(liveActivityStartToken)
-      .values({ token, updatedAt: now })
+      .values({ clientId, token, updatedAt: now })
       .onConflictDoUpdate({
-        set: { updatedAt: now },
+        set: { clientId, updatedAt: now },
         target: liveActivityStartToken.token,
       })
       .run();
@@ -385,19 +402,85 @@ export function storeStartToken(db: Db, token: string) {
   });
 }
 
-/** Every phone's push-to-start token, newest first, up to `MAX_START_TOKENS`. */
-export const listStartTokens = (db: Db): string[] =>
+/** Every phone's push-to-start token and owning client id, newest first, up to `MAX_START_TOKENS`. */
+export const listStartTokens = (db: Db): AttributedToken[] =>
   db
-    .select({ token: liveActivityStartToken.token })
+    .select({
+      clientId: liveActivityStartToken.clientId,
+      token: liveActivityStartToken.token,
+    })
     .from(liveActivityStartToken)
     .where(ne(liveActivityStartToken.token, ""))
     .orderBy(desc(liveActivityStartToken.updatedAt))
     .limit(MAX_START_TOKENS)
-    .all()
-    .map((r) => r.token);
+    .all();
 
 export const deleteStartToken = (db: Db, token: string) =>
   db
     .delete(liveActivityStartToken)
     .where(eq(liveActivityStartToken.token, token))
     .run();
+
+/**
+ * Clears Live Activity push tokens for one revoked OAuth `clientId` (plus any unattributed legacy rows), or all tokens
+ * when `clientId` is omitted. Clears held `latest` words on all asks (active and `isOver`) when `clearAsks` is true or
+ * `clientId` is omitted; preserves bounded replay when another paired phone still exists.
+ */
+export function clearHeyLifeTokens(
+  db: Db,
+  {
+    clearAsks = false,
+    clientId,
+  }: { clearAsks?: boolean; clientId?: string } = {}
+): { activityTokens: number; asksCleared: number; startTokens: number } {
+  const shouldClearAsks = clearAsks || clientId === undefined;
+  return db.transaction((tx) => {
+    const activityTokens = (
+      clientId === undefined
+        ? tx
+            .delete(heyLifeActivityToken)
+            .returning({ token: heyLifeActivityToken.token })
+            .all()
+        : tx
+            .delete(heyLifeActivityToken)
+            .where(
+              or(
+                eq(heyLifeActivityToken.clientId, clientId),
+                isNull(heyLifeActivityToken.clientId)
+              )
+            )
+            .returning({ token: heyLifeActivityToken.token })
+            .all()
+    ).length;
+    const startTokens = (
+      clientId === undefined
+        ? tx
+            .delete(liveActivityStartToken)
+            .returning({ token: liveActivityStartToken.token })
+            .all()
+        : tx
+            .delete(liveActivityStartToken)
+            .where(
+              or(
+                eq(liveActivityStartToken.clientId, clientId),
+                isNull(liveActivityStartToken.clientId)
+              )
+            )
+            .returning({ token: liveActivityStartToken.token })
+            .all()
+    ).length;
+    const asksCleared = shouldClearAsks
+      ? tx
+          .update(heyLifeAsk)
+          .set({ isOver: true, latest: null, updatedAt: clock() })
+          .where(isNotNull(heyLifeAsk.latest))
+          .returning({ askId: heyLifeAsk.askId })
+          .all().length
+      : 0;
+    return {
+      activityTokens,
+      asksCleared,
+      startTokens,
+    };
+  });
+}

@@ -28,7 +28,7 @@ final class HeyLifeLiveActivity {
     /// The last state the event log named: a level's update is no event.
     private var logged: String?
     private let changes: AsyncStream<Job>.Continuation
-    /// Sends a Live Activity token to the voice server (`SyncStore.setLiveActivityToken`): nil until the app wires it,
+    /// Sends a Live Activity token through Life's OAuth gateway (`LifeStore.setLiveActivityToken`): nil until the app wires it,
     /// then whatever came before goes.
     var sendToken: (@MainActor (String, UUID?) async -> Void)? {
         didSet {

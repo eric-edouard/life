@@ -95,6 +95,8 @@ export const VOICE_SERVER_WRITES = [
   "POST /naming-queue/answer",
   "POST /notifications",
   "POST /notifications/hey-life",
+  "PUT /notifications/live-activity-token",
+  "DELETE /notifications/live-activity-tokens",
   "PUT /switches",
   "PUT /vocabulary",
 ];

@@ -306,6 +306,17 @@ public struct MCPClient: Sendable {
             timeout: 10)
     }
 
+    /// A Hey Life Live Activity push token (`PUT /live-activity-token`), bound to this phone's OAuth client.
+    internal func setLiveActivityToken(_ hex: String, askId: UUID?) async throws {
+        struct Body: Encodable {
+            internal var askId: UUID?
+            internal var token: String
+        }
+        _ = try await files(
+            method: "PUT", path: "live-activity-token",
+            body: try JSONEncoder().encode(Body(askId: askId, token: hex)), type: "application/json")
+    }
+
     /// One exchange with Life's file door, with the pairing's bearer, again once with a fresh one after a 401.
     private func files(
         method: String, path: String, query: [URLQueryItem] = [], body: Data?, type: String?,

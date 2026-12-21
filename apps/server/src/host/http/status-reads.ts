@@ -3,8 +3,14 @@ import { z } from "zod";
 
 import { isAbortError } from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
+import { same } from "../../core/secret";
+import {
+  readVoiceSecrets,
+  secretOf,
+} from "../../sources/voice-server/voice-server-call";
 import { HEADERS, LOCAL_PORT, text } from "../connector/connector-http";
 import { localAdmission } from "../connector/local-key";
+import { isPairedPhoneClient } from "../connector/oauth-store";
 import { integrationsNow } from "../integrations/integrations";
 import { NetworkSignIn, signInToNetwork } from "../messaging/network-sign-in";
 import { readSignedInSite } from "../owner-requests/sign-in-by-his-word";
@@ -35,6 +41,21 @@ const EmbedderToggleBody = z.object({ enabled: z.boolean() }).strict();
 //   the card is checked again before each use.
 // Every route is admitted by `localAdmission` first: the loopback `Host`, no browser `Origin`, and the local key. Sign-in answers are never echoed in errors or logged.
 
+const BEARER = /^Bearer /;
+
+/** Constant-time bearer check against voice's dedicated `pairedPhoneCheckToken` (never `localKey`). */
+function defaultPairedPhoneCheckRefusal(
+  req: Request
+): Promise<Response | null> {
+  const expected = secretOf(readVoiceSecrets(), "pairedPhoneCheckToken");
+  const given = req.headers.get("authorization")?.replace(BEARER, "") ?? "";
+  return Promise.resolve(
+    expected !== undefined && expected !== "" && same(given, expected)
+      ? null
+      : text("local only", 401)
+  );
+}
+
 /** The Mac app's local routes behind `refusal` (`keyRefusal`: the local key the app holds). */
 export function createStatusReads(
   refusal: (req: Request) => Promise<Response | null>,
@@ -56,14 +77,34 @@ export function createStatusReads(
       "tap",
       { by: "tap" }
     );
-  }
+  },
+  pairedPhoneCheck: {
+    isPaired?: (clientId: string) => boolean;
+    refusal?: (req: Request) => Promise<Response | null>;
+  } = {}
 ) {
   const admit = localAdmission(port, refusal);
+  const pairedAdmit = localAdmission(
+    port,
+    pairedPhoneCheck.refusal ?? defaultPairedPhoneCheckRefusal
+  );
+  const isPairedPhone = pairedPhoneCheck.isPaired ?? isPairedPhoneClient;
   const readHandoffs = handoffOps.read ?? readComputerHandoffsReply;
   const ackHandoffs = handoffOps.ack ?? acknowledgeComputerHandoffs;
   const openHandoff = handoffOps.open ?? openComputerHandoffAction;
   const clearHandoff = handoffOps.clear ?? clearComputerHandoff;
-  return new Hono()
+  const pairedPhones = new Hono()
+    .use(
+      "*",
+      async (c, next) => (await pairedAdmit(c.req.raw)) ?? (await next())
+    )
+    .get("/:clientId", (c) =>
+      Response.json(
+        { paired: isPairedPhone(c.req.param("clientId")) },
+        { headers: HEADERS }
+      )
+    );
+  const localRoutes = new Hono()
     .use("*", async (c, next) => (await admit(c.req.raw)) ?? (await next()))
     .get("/status/integrations", async () =>
       Response.json(await readIntegrations(), { headers: HEADERS })
@@ -244,6 +285,9 @@ export function createStatusReads(
         );
       }
     });
+  return new Hono()
+    .route("/paired-phones", pairedPhones)
+    .route("/", localRoutes);
 }
 
 /**

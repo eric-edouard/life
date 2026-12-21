@@ -699,6 +699,21 @@ final class LifeStore {
         return ask?.isAnswerable == true ? ask?.requestForOwner : nil
     }
 
+    /// Registers a Hey Life Live Activity token through Life's OAuth gateway (`PUT /live-activity-token`), bound to
+    /// this phone's revocable OAuth client. A short background wake is enough.
+    internal func setLiveActivityToken(_ hex: String, askId: UUID?) async {
+        guard pairedOrigin != nil else { return }
+        let taskID = Awake()
+        taskID.id = UIApplication.shared.beginBackgroundTask(withName: "live-activity-token") { taskID.end() }
+        defer { taskID.end() }
+        do {
+            try await api.setLiveActivityToken(hex, askId: askId)
+            appEvent("hey_life.token_sent", ["kind": askId == nil ? "start" : "activity"])
+        } catch {
+            appEvent("hey_life.token_failed", ["error": "\(error)"])
+        }
+    }
+
     internal func refreshAfterNetworkReconnect() async {
         async let refreshedCards: Void = refreshItems()
         async let refreshedIntegrations: Void = refreshIntegrations()

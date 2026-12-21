@@ -258,7 +258,12 @@ it("minting fills only the missing secrets, keeps every key voice doesn't own, a
     expect(secrets.macToken).toBe("kept");
     expect(secrets.claudeToken).toBe("claude");
     expect(secrets.future).toBe(1);
-    for (const k of ["deviceToken", "lifeToken", "identitySecret"]) {
+    for (const k of [
+      "deviceToken",
+      "lifeToken",
+      "identitySecret",
+      "pairedPhoneCheckToken",
+    ]) {
       expect(String(secrets[k])).toMatch(TOKEN);
     }
     // Life's own secret (`SECRETS.backupKey`), never voice's.

@@ -278,6 +278,7 @@ export {
 export {
   activityCountOf,
   askIdOfWake,
+  clearHeyLifeTokens,
   deleteStartToken,
   dropHeyLifeToken,
   followUpPendingOf,

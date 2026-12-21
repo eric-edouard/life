@@ -381,3 +381,37 @@ describe("mint_pairing_code lifetime", () => {
     expect(await late.text()).toContain("did not match, or it expired");
   });
 });
+
+test("revoking a phone clears its Live Activity tokens (clearAsks true only when last phone); revoking a non-phone app does not", async () => {
+  const pushMod =
+    await import("../../../sources/voice-server/voice-server-push");
+  const { spyOn } = await import("bun:test");
+  const cleared: [string | undefined, { clearAsks?: boolean } | undefined][] =
+    [];
+  const spy = spyOn(pushMod, "clearVoiceLiveActivityTokens").mockImplementation(
+    (clientId, opts) => {
+      cleared.push([clientId, opts]);
+      return Promise.resolve(true);
+    }
+  );
+  try {
+    pairTwo();
+    // Revoking non-phone app does not call clearVoiceLiveActivityTokens.
+    const nonPhone = await call(await his(), "revoke_paired_app", {
+      client: "chat-app",
+      confirmed: true,
+    });
+    expect(nonPhone.isError).toBe(false);
+    expect(cleared).toEqual([]);
+
+    // Revoking the last paired phone calls clearVoiceLiveActivityTokens with clearAsks: true.
+    const phone = await call(await his(), "revoke_paired_app", {
+      client: "old-phone",
+      confirmed: true,
+    });
+    expect(phone.isError).toBe(false);
+    expect(cleared).toEqual([["old-phone", { clearAsks: true }]]);
+  } finally {
+    spy.mockRestore();
+  }
+});

@@ -38,7 +38,7 @@ import {
 } from "../../sources/voice-server/voice-server-call";
 import { readBackupTarget } from "../backups/backup";
 import type { MacLinkAddress } from "../connector/connector-http";
-import { connectorOrigin } from "../connector/connector-http";
+import { connectorOrigin, LOCAL_PORT } from "../connector/connector-http";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import {
   effectiveVoiceTranscriberOf,
@@ -69,8 +69,14 @@ export const VOICE_CHILDREN = [
   "embedder",
 ] as const;
 export type VoiceChild = (typeof VOICE_CHILDREN)[number];
-/** The secrets voice mints when missing: the phone's token, Life's own token, the helper's, and speaker recognition's. */
-const MINTED = ["deviceToken", "lifeToken", "macToken", "identitySecret"];
+/** The secrets voice mints when missing: the phone's token, Life's own token, the helper's, speaker recognition's, and the loopback paired-phone check token. */
+const MINTED = [
+  "deviceToken",
+  "lifeToken",
+  "macToken",
+  "identitySecret",
+  "pairedPhoneCheckToken",
+];
 /** What a child is given of the environment it is started in; the rest is its own (`CLI.environment`). */
 const PASSED = [
   "HOME",
@@ -224,6 +230,11 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
     IDENTITY_RECOGNITION: v.capable && !v.speakers ? "off" : undefined,
     IDENTITY_SECRET: v.capable ? s("identitySecret") : undefined,
     IDENTITY_URL: v.capable ? `http://127.0.0.1:${IDENTITY_PORT}` : undefined,
+    LIFE_PAIRED_CHECK_TOKEN: s("pairedPhoneCheckToken"),
+    LIFE_PAIRED_CHECK_URL:
+      s("pairedPhoneCheckToken") === undefined
+        ? undefined
+        : `http://127.0.0.1:${LOCAL_PORT}`,
     LIFE_TOKEN_HASH: hash("lifeToken"),
     LISTEN_HOST: "127.0.0.1",
     MAC_TOKEN_HASH: hash("macToken"),

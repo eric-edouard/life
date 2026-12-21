@@ -17,6 +17,7 @@ import type { Notice, Nudge, HeyLifeActivities } from "./push/index";
 import {
   APP_TOPIC,
   heyLifeActivities,
+  lifePairedClientCheck,
   phoneNotice,
   phoneNudger,
   pusherFor,
@@ -65,8 +66,14 @@ export function services(
     queue = queueCache(db, VOICE_MAP_WORKER_URL),
     // A push another app of the owner's asks for (Life: each voice ask it heard, its cards).
     notice = phoneNotice(db, apns),
-    // The Hey Life Live Activity's pushes: its start at the wake mark, then each change of state.
-    heyLife = heyLifeActivities(db, apns),
+    // The Hey Life Live Activity's pushes: its start at the wake mark, then each change of state; each send verifies
+    // live phone pairing against Life and fails closed when unreachable.
+    heyLife = heyLifeActivities(db, apns, {
+      isClientPaired: lifePairedClientCheck({
+        token: config.LIFE_PAIRED_CHECK_TOKEN,
+        url: config.LIFE_PAIRED_CHECK_URL,
+      }),
+    }),
     // The voices read, window by window as conversations go on, on the Mac.
     rolling = rollingVoices(db, { mac: intelligence, nudge }),
     // At voice's embedder, which index.ts passes; none for tests, so none calls it.
@@ -225,6 +232,9 @@ const Env = z.object({
   // Explicit cloud speech grant passed by the host beside OPENROUTER_API_KEY; acts as a hard ceiling
   // that must match the DB transcriber switch (`hybrid` or `mai`). Absent or mismatched: no cloud sends.
   LIFE_CLOUD_SPEECH_SCOPE: z.enum(["hybrid", "mai"]).optional(),
+  // Loopback-only paired-phone check on Life's local port (dedicated read-only token, never localKey).
+  LIFE_PAIRED_CHECK_TOKEN: z.string().min(16).optional(),
+  LIFE_PAIRED_CHECK_URL: z.url().optional(),
   // Life's own token (minted by `host/voice.ts`, or `bun run mint-token life`): opens only the
   // reads and writes Life needs (`LIFE` in app.ts), never phone upload/backup/heartbeat routes.
   LIFE_TOKEN_HASH: Hex64.optional(),

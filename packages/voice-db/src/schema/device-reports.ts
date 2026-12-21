@@ -202,12 +202,14 @@ export const heyLifeAsk = sqliteTable("hey_life_ask", {
   wakeStart: instant("wake_start").notNull(),
 });
 
-// Each activity of an ask, one per phone showing it: its push token as iOS hands it over, and the last state sent to
-// it. Dropped when Apple refuses the token, or with its ask.
+// Each activity of an ask, one per phone showing it: its push token as iOS hands it over, the paired phone OAuth
+// client id that registered it (`clientId`; null on pre-migration rows, which are dropped without delivery), and the
+// last state sent to it. Dropped when Apple refuses the token, when the client is revoked, or with its ask.
 export const heyLifeActivityToken = sqliteTable(
   "hey_life_activity_token",
   {
     askId: text("ask_id").notNull(),
+    clientId: text("client_id"),
     sentSeq: integer("sent_seq").notNull().default(0),
     token: text("token").notNull(),
     updatedAt,
@@ -231,9 +233,11 @@ export const heyLifeWake = sqliteTable(
   ]
 );
 
-// Each phone's Live Activity push-to-start token: every one gets a wake's start, like alerts. Replaced when iOS rotates
-// it, dropped when Apple refuses it.
+// Each phone's Live Activity push-to-start token: every authorized one gets a wake's start, like alerts. Bound to its
+// paired phone OAuth `clientId` (null on pre-migration rows, dropped without delivery); dropped when Apple refuses it
+// or when the client is revoked.
 export const liveActivityStartToken = sqliteTable("live_activity_start_token", {
+  clientId: text("client_id"),
   token: text("token").primaryKey(),
   updatedAt,
 });

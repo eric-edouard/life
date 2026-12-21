@@ -1,11 +1,17 @@
 import { Command } from "commander";
 
+import { clearVoiceLiveActivityTokens } from "../../sources/voice-server/voice-server-push";
 import {
   changeRegisteredAgent,
   RegisteredAgentChange,
 } from "../agents/change-registered-agent";
 import { readRegisteredAgents } from "../agents/registered-agents";
-import { readPairedApps, revokePairedApp } from "../connector/oauth-store";
+import {
+  hasPairedPhone,
+  isPairedPhoneClient,
+  readPairedApps,
+  revokePairedApp,
+} from "../connector/oauth-store";
 import type { ExitSlot } from "./cli-output";
 import { addSub, printJson, refusingCommand } from "./cli-output";
 
@@ -49,9 +55,16 @@ export function addPairedAppsSubcommands(parent: Command, slot: ExitSlot) {
     "revoke <client>",
     slot,
     (client: string, opts: { said: string }) =>
-      refusingCommand(() =>
-        printJson(revokePairedApp(client, opts.said, "terminal"))
-      ),
+      refusingCommand(async () => {
+        const wasPhone = isPairedPhoneClient(client);
+        const revoked = revokePairedApp(client, opts.said, "terminal");
+        if (wasPhone) {
+          await clearVoiceLiveActivityTokens(client, {
+            clearAsks: !hasPairedPhone(),
+          });
+        }
+        return printJson(revoked);
+      }),
     { required: ["--said <words>", "--yes"] }
   );
   return parent;

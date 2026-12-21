@@ -28,6 +28,7 @@ import type { Admitted } from "./auth";
 import { admittedPort, ownerTokens } from "./auth";
 import { chatFileRoutes } from "./chat-files-routes";
 import { hostUpdateRoutes, watchServingConnector } from "./host-update-routes";
+import { liveActivityRoutes } from "./live-activity-routes";
 import { startMacLinkOnceKeyed } from "./mac-link";
 import { createMcp } from "./mcp";
 import { createIssuer } from "./oauth";
@@ -247,6 +248,7 @@ export function publicPortRoutes(
     .route("/", vaultRoutes())
     .route("/", vaultConnectRoute())
     .route("/", phoneReportingRoute())
+    .route("/", liveActivityRoutes())
     .route("/", hostUpdateRoutes())
     .use(bodyLimit({ maxSize: BODY }))
     .route("/", life.app)
