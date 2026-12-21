@@ -200,7 +200,9 @@ private func threadNotificationRead(answer: String = "null", error: String = "nu
     #expect(words("a", at: origin) == nil)
 }
 
-// Pure chat timeline emits chronological turns with day marks only (no sitting/clock visit markers).
+// Regression case: empty-opening-clocks
+// The first exchange carries its day and no clock stacks before it: the pure chat timeline emits chronological
+// turns with day marks only (no sitting/clock visit markers).
 @Test internal func timelineShowsChronologicalTurnsWithDayMarksOnly() throws {
     let minute: TimeInterval = 60
     let calendar: Calendar = .init(identifier: .gregorian)
