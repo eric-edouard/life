@@ -723,3 +723,98 @@ test("voice arrivals keep commitments and can recover every older source by Matt
   });
   expect(result.readInRun.has(target.primary.ref)).toBe(false);
 });
+
+test("followed-for-stored: an open keeps its reason, opens unjudged without one, and opens nothing for `none`", async () => {
+  const open = (over: object) => ({
+    action: "open",
+    evidence: "strong",
+    goal: "Pay invoice 42819",
+    impact: "medium",
+    matterKey: "invoice-42819",
+    sources: [
+      {
+        at: "2026-12-02T09:00:00Z",
+        channel: "whatsapp",
+        quote: "Can you pay invoice 42819 (250 EUR) by Friday?",
+        ref: "msg:whatsapp|m1",
+      },
+    ],
+    steps: [{ kind: "to_do", ref: "msg:whatsapp|m1" }],
+    title: "Pay invoice 42819",
+    ...over,
+  });
+  const opened = async (over: object) =>
+    (
+      await observeMatter(
+        { items: [item()], matters: [] },
+        {
+          ask: () => Promise.resolve({ actions: [open(over)] }),
+          now: NOW,
+          readers: stubReaders(),
+        }
+      )
+    ).applied;
+  expect((await opened({ followedFor: "money" }))[0]?.followedFor).toBe(
+    "money"
+  );
+  const unjudged = await opened({});
+  expect(unjudged).toHaveLength(1);
+  expect(unjudged[0]?.followedFor).toBeUndefined();
+  expect(ObserverAction.safeParse(open({ followedFor: "none" })).success).toBe(
+    false
+  );
+});
+
+test("followed-for-never-lowered & todo-note-read-before-close: a revise keeps one of the four with the rest of its reading, and a to-do step shows its own note", async () => {
+  const ITEM = "entry_000000000b01";
+  const matter = matterNowFixture({
+    at: "2026-12-01T09:00:00Z",
+    followedFor: "promise",
+    goal: "The shelf is fixed",
+    id: "matter_000000000b01",
+    origin: "inferred",
+    primary: { at: "2026-12-01T09:00:00Z", ref: "msg:whatsapp|b1" },
+    steps: [{ kind: "todo_item", ref: ITEM }],
+  });
+  const shown: unknown[] = [];
+  const res = await observeMatter(
+    {
+      items: [item({ ref: "msg:whatsapp|b2", text: "The brackets came" })],
+      matters: [matter],
+    },
+    {
+      ask: (payload) => {
+        shown.push(payload);
+        return Promise.resolve({
+          actions: [
+            {
+              action: "revise",
+              followedFor: "none",
+              id: matter.id,
+              sources: [
+                {
+                  at: "2026-12-02T09:00:00Z",
+                  channel: "whatsapp",
+                  quote: "The brackets came",
+                  ref: "msg:whatsapp|b2",
+                },
+              ],
+              title: "Fix the shelf with the new brackets",
+            },
+          ],
+        });
+      },
+      now: NOW,
+      readers: stubReaders({
+        todoNote: (ref) =>
+          ref === ITEM ? "Hang it on the kitchen wall" : undefined,
+      }),
+    }
+  );
+  expect(res.rejected).toStrictEqual([]);
+  expect(res.applied[0]).toMatchObject({
+    followedFor: "promise",
+    title: "Fix the shelf with the new brackets",
+  });
+  expect(JSON.stringify(shown)).toContain("Hang it on the kitchen wall");
+});

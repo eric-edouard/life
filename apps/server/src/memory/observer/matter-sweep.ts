@@ -4,7 +4,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { readPreferences } from "../../core/settings";
 import type { MatterNow } from "../../records/matter-event";
-import { sourcesOfMatter } from "../../records/matter-event";
+import { isProtectedMatter, sourcesOfMatter } from "../../records/matter-event";
 import { deletionsNow } from "../corrections/corrections";
 import {
   instructionsNow,
@@ -107,7 +107,7 @@ export function dueMatters(
     .map((x) => x.m);
 }
 
-/** Close stepless open matters quiet past their newest source/event and deadline for `QUIET_DAYS`, excluding watches and owner-held matters. */
+/** Close stepless open matters quiet past their newest source/event and deadline for `QUIET_DAYS`, excluding watches, owner-held matters and protected ones (`isProtectedMatter`: silence proves nothing there). */
 export function quietSteplessClosuresOf(
   matters: readonly MatterNow[],
   now: Date
@@ -116,7 +116,12 @@ export function quietSteplessClosuresOf(
   const today = localDate(at);
   const out: MatterEventDraft[] = [];
   for (const m of matters) {
-    if (!isOpenMatter(m) || m.watch || m.control === "owner") {
+    if (
+      !isOpenMatter(m) ||
+      m.watch ||
+      m.control === "owner" ||
+      isProtectedMatter(m)
+    ) {
       continue;
     }
     if (m.steps.some((s) => !s.ending && isActionableStepKind(s.kind))) {

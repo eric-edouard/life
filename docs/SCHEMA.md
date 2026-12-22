@@ -403,6 +403,10 @@ splits change it through the same fold (`memory/matters/matter-events.ts`). The 
 `matter-index-reads.ts` serves indexed `MatterNow` records; there is no snapshot carry or version writer.
 His event on a field beats Life's later events until he hands it back. Life's close needs fresh raw evidence;
 after his reopen it needs evidence newer than that reopen. Deletion previews name individual log event ids.
+`opened` and `revised` may carry `followedFor` (`asked`, `instruction`, `money`, `legal`, `health`, `promise`, `none`): why
+Life follows the matter. Absent means not judged yet, true of every line written before it. For `money`, `legal`,
+`health`, `promise` or absent, the writer refuses Life's drop without his word or proof (`protected`,
+`memory/matters/matter-protection.ts`); the fold does not, so a rebuild keeps past closures.
 
 ## matter-versions.jsonl
 

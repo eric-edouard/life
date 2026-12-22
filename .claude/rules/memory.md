@@ -76,7 +76,7 @@ What each writer is for, and a line is never rewritten:
   writers and `recordHisCorrection`); single-line synchronous appends of narrow `MatterEvent`s, read through the SQLite
   matter index (`matter-index-reads.ts`, backed by `projectMatterEvents`: his event on a field beats Life's later ones
   on it; Life never closes on the raising line alone; after his reopen, a close of Life's needs a raw ref newer than
-  it). A model's event rests on its run's reads (`evidence`: a raw read, no made-up long number). Delivery marks live
+  it). The writer alone, never the fold, refuses Life's drop of a protected matter without his word or proof, and lowering its `followedFor` (`isLettingGoProtected`). A model's event rests on its run's reads (`evidence`: a raw read, no made-up long number). Delivery marks live
   outside memory in `LIFE_STATE_DIR/memory/matter-deliveries.json` (`recordMatterDelivered`, `matter-delivery.ts`; missing file
   baselines open matters as delivered now). The gate reads
   indexed `MatterNow` (`readGateMatters`: arrivals, inbox marks, requests and automatic assignment), adding the hidden closure's

@@ -15,7 +15,7 @@ import { isDerivedRefOf } from "../refs/refs";
 import { MATTER_LOG } from "../store/memory-paths";
 import type { InstructionMatterOps } from "./apply-instruction";
 import { recordMatterDelivered } from "./matter-delivery";
-import { isOpenMatter, stepOfRef } from "./matter-events";
+import { isActionableStepKind, isOpenMatter, stepOfRef } from "./matter-events";
 import {
   readMatterById,
   readMatterWithEvents,
@@ -229,6 +229,29 @@ const stepEndingsOf = (
 };
 
 /**
+ * Code's close of `m` when his tick or removal (`proofRef`) is of the item that raised it, no step holds that item and
+ * none is left to do: the fold closes a matter only on a step's ending (case typed-item-ticked-closes).
+ */
+const raisingItemCloseOf = (
+  m: MatterNow,
+  ended: readonly RecordEnded[]
+): Draft[] => {
+  const r = ended.find((x) => x.proofRef && x.ref === m.primary.ref);
+  return r?.proofRef &&
+    isOpenMatter(m) &&
+    !m.steps.some((s) => !s.ending && isActionableStepKind(s.kind))
+    ? [
+        {
+          by: "code",
+          ending: r.dropped ? "dropped" : "done",
+          kind: "closed",
+          refs: [{ at: r.at, ref: r.proofRef }],
+        },
+      ]
+    : [];
+};
+
+/**
  * The minute records end (his to-do items ticked or removed, his `outdated`, or extraction supersessions), their steps
  * end in the log: `step_ended` on each open matter (`readOpenMatters`) holding one of them, by code or by his
  * word (`by`), case step-ending-written-same-minute. Fold-close in `matter-events.ts` closes the matter once its last
@@ -244,7 +267,11 @@ export function endStepsOnRecords(
   const file = o.file ?? MATTER_LOG;
   const at = (o.now ?? clock()).toISOString();
   return readOpenMatters(undefined, file, o.index).flatMap((m) => {
-    const drafts = stepEndingsOf(m, ended, o.by);
+    const steps = stepEndingsOf(m, ended, o.by);
+    const drafts =
+      steps.length === 0 && o.by === "code"
+        ? raisingItemCloseOf(m, ended)
+        : steps;
     try {
       return drafts.length > 0 && appendHis(m.id, drafts, { at, file }).matter
         ? [m.id]

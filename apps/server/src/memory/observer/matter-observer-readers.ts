@@ -4,7 +4,11 @@ import { paymentLineOf, sanitizePaymentAccount } from "../../payments/contract";
 import type { MatterStepKind, RawRef } from "../../records/matter-event";
 import type { ProjectShown } from "../../records/project";
 import { projectsShownOf } from "../../records/project";
+import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { readStoredAppointments } from "../appointments/appointments";
+import { deletionsNow } from "../corrections/corrections";
+import { deletedWordsOf } from "../corrections/deletions";
+import { readLedger } from "../ledger/read-ledger";
 import type { ChatState, MatterBatchItem } from "../matters/matter-candidates";
 import type { FreshRead } from "../matters/matter-support";
 import type { MatterView } from "../matters/matters";
@@ -23,9 +27,13 @@ import {
 // The matter observer's read-only lookups (`matter-observer.ts`): answered from Life's deletion-aware readers
 // by default (offline-safe, no network).
 
+const MOST_NOTE = 2000;
+
 export interface ShownStep {
   due?: string;
   kind: MatterStepKind;
+  /** The to-do item's own note (`todoNote`): what the step is really about, read before it ends. */
+  note?: string;
   ref: string;
   text: string;
 }
@@ -48,10 +56,30 @@ export interface ObserverReaders {
   ) => Promise<ObserverReadResult>;
   /** One record a model cites, read again now, before a write may rest on it. */
   source: (cited: Pick<RawRef, "at" | "ref">) => Promise<FreshRead | undefined>;
+  /** The note a to-do item holds now, by its ledger key; none for any other ref. */
+  todoNote?: (ref: string) => string | undefined;
   unit: (
     req: Extract<ReadRequest, { kind: "unit" }>
   ) => Promise<ObserverReadResult>;
 }
+
+/** Each to-do item's own note by its key, words he deleted left out; the ledger is read once, at the first ask. */
+const todoNoteReader = () => {
+  let notes: Map<string, string> | undefined;
+  return (ref: string) => {
+    if (!notes) {
+      const d = deletionsNow();
+      notes = new Map(
+        [...todoItemsOf(readLedger()).values()].flatMap((it) =>
+          typeof it.fields.notes === "string"
+            ? [[it.key, deletedWordsOf(it.key, it.fields.notes, d)] as const]
+            : []
+        )
+      );
+    }
+    return notes.get(ref)?.slice(0, MOST_NOTE);
+  };
+};
 
 const openStepsOf = (book: readonly MatterView[]) =>
   new Map(
@@ -155,6 +183,7 @@ export function defaultObserverReaders(
       }
     },
     source: readSourceAgain,
+    todoNote: todoNoteReader(),
     unit: readUnitForObserver,
   };
 }

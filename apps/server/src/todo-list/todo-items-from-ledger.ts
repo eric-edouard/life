@@ -143,6 +143,12 @@ export function todoItemsOf(
   return items;
 }
 
+/** Whether ledger line `l` ticked or removed an item (one that stands): his act on it, never a list that lost it. */
+export const isTickOrRemoval = (l: LedgerEntry) =>
+  stands(l) &&
+  l.target.includes(":") &&
+  Boolean(norm(l.after.completed) || norm(l.after.deleted));
+
 /** Whether an item is still open: not ticked, not removed, not lost. */
 export const isOpenTodoItem = ({ fields: f }: Pick<LedgerTodoItem, "fields">) =>
   !(f.completed || f.deleted || f.lost);

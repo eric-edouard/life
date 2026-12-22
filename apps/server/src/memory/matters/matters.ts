@@ -47,6 +47,7 @@ import {
 import { localDate } from "../time/zone-store";
 import { isAgentReport, isMailerHandle, UNKNOWN } from "../units/units";
 import { matterOverridesNow } from "./instructions";
+import { asleepUntilOf } from "./matter-asleep";
 import type { GateMatter, MatterOverrides } from "./matter-delivery";
 import { matterGateOf, withOverridesOf } from "./matter-delivery";
 import { isClosingMatter, isOpenMatter } from "./matter-events";
@@ -79,6 +80,8 @@ import {
 export interface MatterView extends MatterReading {
   /** Model-chosen return time for when Life should ask again on this matter, when set. */
   askAgainAt?: string | null;
+  /** Until when it may sleep (`asleepUntilOf`): out of the running list while that is ahead (`isAsleepUntil`). */
+  asleepUntil?: string;
   /** When a matter closed (its stored `closed.at`): its end when no step is left to tell it (`matterEndOf`). */
   closedAt?: string;
   /** The records its latest direction cites as showing it over (a "looks over" draft has no `nextStep`); within the links step's reach (`isOutOfReach`). */
@@ -470,6 +473,7 @@ function projectMatter(
     today
   );
   const effective = withOverridesOf(m, overrides);
+  const asleepUntil = asleepUntilOf(m);
   // Roles from the steps as they end on his card (`resolveSteps`), never the book's view, which never saw the endings
   // (case card-contradicts-itself). A step with no record is Life's own, made from the matter's source: his only when
   // that source is his own record (his ask, a payment, a to-do item); one made from anything else (a message, a voice
@@ -491,6 +495,7 @@ function projectMatter(
   return {
     areas: uniq([...(m.areas ?? []), ...(resolved?.areas ?? [])]),
     ...(m.askAgainAt === undefined ? {} : { askAgainAt: m.askAgainAt }),
+    ...(asleepUntil && { asleepUntil }),
     ...(open ? {} : { closedAt: m.closed?.at ?? m.lastEventAt }),
     ...(isClosingMatter(m) && m.closingRefs?.length
       ? { endingRecords: m.closingRefs.map((r) => r.ref) }

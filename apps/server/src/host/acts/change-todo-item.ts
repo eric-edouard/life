@@ -35,6 +35,7 @@ import {
 import { Change, UnconfirmedAdd } from "../../todo-list/contract";
 import {
   isOpenTodoItem,
+  isTickOrRemoval,
   openTodoItemsOf,
   todoItemsOf,
 } from "../../todo-list/todo-items-from-ledger";
@@ -252,6 +253,9 @@ export function endStepsOfTodoLines(lines: readonly LedgerEntry[]) {
               {
                 at: it.closedAt ?? l.at,
                 dropped: Boolean(it.fields.deleted && !it.fields.completed),
+                // The tick or removal itself: it proves a matter over that the item's own line raised.
+                ...(isTickOrRemoval(l) &&
+                  l.id !== it.key && { proofRef: l.id }),
                 ref: it.key,
               },
             ]

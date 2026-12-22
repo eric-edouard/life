@@ -6,10 +6,12 @@ import { isoDate, isoDateTime, PersonRef, slug } from "../../records/fields";
 import { isAnswerWord, NextStep } from "../../records/matter";
 import type { MatterNow } from "../../records/matter-event";
 import {
+  isOneOfTheFour,
   MaterialChange,
   MatterDelivery,
   MatterEnding,
   MatterEvidence,
+  MatterFollowedFor,
   MatterImpact,
   MatterStepKind,
   MatterWatch,
@@ -134,6 +136,7 @@ const sharedFields = {
   delayCost: str(240).nullable().optional(),
   delivery: MatterDelivery.optional(),
   evidence: MatterEvidence.optional(),
+  followedFor: MatterFollowedFor.optional(),
   goal: goalStr.optional(),
   impact: MatterImpact.optional(),
   materialChange: MaterialChange.optional(),
@@ -156,6 +159,8 @@ export const ObserverAction = z.preprocess(
       ...sharedFields,
       action: z.literal("open"),
       evidence: MatterEvidence,
+      // `none` opens nothing; left out, the matter opens unjudged, so protected, rather than being lost.
+      followedFor: MatterFollowedFor.exclude(["none"]).optional(),
       goal: goalStr,
       impact: MatterImpact,
       matterKey: str(120),
@@ -541,12 +546,18 @@ function buildMutateDrafts(
     unknowns: a.unknowns,
   });
   const goal = a.goal ?? existing?.goal ?? "";
+  // Never lowered from one of the four: left out, so the rest of the reading isn't refused with it.
+  const followedFor =
+    isOneOfTheFour(existing?.followedFor) && !isOneOfTheFour(a.followedFor)
+      ? undefined
+      : a.followedFor;
   if (a.action === "open" && !existing) {
     drafts.push({
       ...timing,
       ...base,
       ...(a.body ? { body: a.body } : {}),
       evidence: a.evidence,
+      ...(a.followedFor && { followedFor: a.followedFor }),
       goal: a.goal,
       impact: a.impact,
       kind: "opened",
@@ -580,6 +591,7 @@ function buildMutateDrafts(
       ...defined({
         body: a.body,
         evidence: a.evidence,
+        followedFor,
         impact: a.impact,
         matterKey: a.matterKey,
         title: a.title,

@@ -48,7 +48,7 @@ import { ReadRequest } from "./matter-reread";
 
 // The v12 observer has no native tools: at most 3 rounds / 12 reads, writing MatterNow events.
 
-export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v17";
+export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v18";
 export const MAX_OBSERVER_ROUNDS = 3;
 export const MAX_READS = 12;
 export const MAX_LOOKED_UP_MATTERS = 8;
@@ -109,6 +109,7 @@ const matterViewOf = (
   delivery: m.delivery ?? "offer",
   evidence: m.evidence ?? "strong",
   feedback: m.feedback ?? null,
+  followedFor: m.followedFor ?? null,
   goal: m.goal,
   id: m.id,
   impact: m.impact ?? "medium",
@@ -152,7 +153,7 @@ function arrivalViewOf(view: ReturnType<typeof matterViewOf>, since: number) {
 
 async function readMatterViews(
   matters: readonly MatterNow[],
-  readers: Pick<ObserverReaders, "openSteps">,
+  readers: Pick<ObserverReaders, "openSteps" | "todoNote">,
   roundNotes?: ReadonlyMap<string, { benefit?: string; delayCost?: string }>,
   items: readonly MatterBatchItem[] = []
 ) {
@@ -160,14 +161,19 @@ async function readMatterViews(
     return [];
   }
   const shown = await readers.openSteps();
+  const withNote = (s: ShownStep): ShownStep => {
+    const note = readers.todoNote?.(s.ref);
+    return note ? { ...s, note } : s;
+  };
   const touches = touchOf(items);
   const since = Math.min(...items.map((item) => Date.parse(item.at)));
   return matters.map((m) => {
     const view = matterViewOf(
       m,
-      isClosingMatter(m)
+      (isClosingMatter(m)
         ? stepSummary(m, false)
-        : (shown.get(m.id) ?? stepSummary(m, true)),
+        : (shown.get(m.id) ?? stepSummary(m, true))
+      ).map(withNote),
       roundNotes?.get(m.id)
     );
     return items.length &&
@@ -183,7 +189,7 @@ async function lookUpMatters(
   req: Extract<ReadRequest, { kind: "matter" }>,
   lookup: readonly MatterNow[],
   byId: Map<string, MatterNow>,
-  readers: Pick<ObserverReaders, "openSteps">,
+  readers: Pick<ObserverReaders, "openSteps" | "todoNote">,
   roundNotes?: ReadonlyMap<string, { benefit?: string; delayCost?: string }>
 ): Promise<ObserverReadResult> {
   const { person } = req;
