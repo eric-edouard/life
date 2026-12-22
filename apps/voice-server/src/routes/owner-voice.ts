@@ -31,6 +31,10 @@ const result = json(
     .object({
       exemplars: z.int().min(0),
       state: z.enum(["ready", "needed", "unavailable", "retry", "busy"]),
+      takesRecordings: z.literal(false).optional().openapi({
+        description:
+          "false where the voice can't be learned from a recording, only from turns already heard",
+      }),
     })
     .openapi("OwnerVoice"),
   "Owner evidence for the current local speaker model"
@@ -117,7 +121,13 @@ export function ownerVoiceRoutes({
   queue,
   speakerUpkeep,
 }: Services) {
-  const setup = ownerVoiceSetup(db, config, () => speakerUpkeep.soon());
+  const enroll = ownerVoiceSetup(db, config, () => speakerUpkeep.soon());
+  const setup = async (...args: Parameters<typeof enroll>) => ({
+    ...(await enroll(...args)),
+    ...(config.IDENTITY_TRANSCRIPTION === "off" && {
+      takesRecordings: false as const,
+    }),
+  });
   return router()
     .openapi(
       createRoute({

@@ -138,6 +138,15 @@ export function speechToRecheck(at = speechPaths()) {
     : undefined;
 }
 
+/** Once installed, uv's own copies of the packages serve nothing (`UV_LINK_MODE`): 0.9 GB. */
+function removePackageCache(at: Paths) {
+  try {
+    rmSync(join(at.home, "cache"), { recursive: true, force: true });
+  } catch {
+    // A file still held open. The install stands, and the next one tries again.
+  }
+}
+
 function removeSupersededEnvironments(at: Paths) {
   try {
     for (const entry of readdirSync(at.home, { withFileTypes: true })) {
@@ -494,4 +503,5 @@ async function installLocked(
   }
   writeJson(receipt, { build: at.build, files, model: choice });
   removeSupersededEnvironments(at);
+  removePackageCache(at);
 }
