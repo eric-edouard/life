@@ -202,8 +202,9 @@ the wait. No protocols. `LifeApp` still ends the voice check on a cancel, throug
 
 **1b. The confirmed bugs.** A failing test first for each.
 - Follow-up (8): send the root wake as `wakeStart` and the follow-up's own start as `speechStart`. Both are already
-  stored; nothing new is. An entry whose `speechStart` is after its `wakeStart` is a follow-up; any other is the first
-  send. `wakeEntryOf` and `tappedEntryHolding` match a first send by `wakeStart` as today, and a follow-up only by its
+  stored; nothing new is. An entry whose `speechStart` is more than `WAKE_TOLERANCE_MS` after its `wakeStart` is a follow-up; any
+  other is the first send, also one whose first packet starts a few milliseconds late. Deleting an entry keeps its
+  `thread_speech_start`, so a deleted follow-up never reads as a cancelled first send. `wakeEntryOf` and `tappedEntryHolding` match a first send by `wakeStart` as today, and a follow-up only by its
   `speechStart` and its own span. So a cancel still finds the first send, a follow-up is not refused as
   `wake_already_asked`, and words said between two sends are not counted as sent. A retry of one send is one ask.
 - One wake phrase rule (9) in `core/wake-words.ts`: "ey Life" counts, the first greeting anchors, a repeat is part of
@@ -214,20 +215,23 @@ the wait. No protocols. `LifeApp` still ends the voice check on a cancel, throug
   gap, so a slow "Hey" is not clipped.
 - The 120 s limit counts from the first wake on both sides (12), and each side has one "same wake" value (3).
 - One ending per wake: the phone logs `hey_life.ended` once for each wake when its ask first reaches a final state, when
-  the wake joins an open ask, or when it is posted without one (Hey Life not known to be on yet, unpaired). A suspended
+  the wake joins an open ask, when a cancel, a held dictation or eviction removes an ask that has none, or when it is
+  posted without one (Hey Life not known to be on yet, unpaired). A suspended
   or killed app can still miss one. Whether a silent wake was false or refused stays the Mac's to say.
 
 **1c. The voice check's refusals.** Fixed from the replays above, with the counts and the fixes in one change.
 The speaker label is only a guess, so each rule asks the voice as well:
 - A word within `BOUNDARY_SLACK` of two turns of the same speaker is theirs when both turns pass the voice rule, and the
   voice sample covers it. Longer gaps, or two speakers, still refuse.
-- A short greeting may join the same speaker's next turn when the pause is within `WAKE_WORD_GAP_S` and nobody speaks
-  between. The greeting is also sampled alone, and refused when it is under 0.5 s or sounds like someone else.
+- A greeting too short to sample (under 1.5 s, on its own) still refuses, and the recording decides. Joining it to the
+  next turn would let a stranger's "Hey Life" ride on his voice, and 8 replays are too few to set a safe bar. Counted as
+  its own reason, `short_greeting`, to see if it is worth solving.
 - `language`: judged on the request's own turns only. A Thai guess, or Thai scoring above English and French, still
-  refuses. Another guess on a short turn passes only beside a turn that is verified as his in a language we hear.
+  refuses. Another guess on a turn under `shortTurnSeconds` passes only beside a turn that is verified as his in a language we hear.
 - A turn after the greeting that is clearly someone else is cut out, as the owner ruled on 21 Dec 2026. One that is
   neither clearly his nor clearly someone else's refuses the whole ask, and the recording decides about 12 s later: a
-  lost "Don't" would hide there. The bar for "clearly someone else" is set from replays.
+  lost "Don't" would hide there. Clearly someone else, for a turn long enough to sample: his likeness is at most `notThem`; or it matches
+  another known person at `matchThreshold` with `margin`; or it is more like the strangers, at `candidateThreshold`.
 - A wrong send is worse than a refusal. These must still give no words, or never his words without their negation: a
   bystander's "Hey Life"; a bystander speaking right after his; "Don't" in a short turn of its own; a word between two
   speakers; a request cut in the middle.
