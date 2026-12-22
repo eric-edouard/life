@@ -150,7 +150,16 @@ async function readHoldings() {
     readMemoryHoldings,
     undefined,
     RECOUNT_MS
-  );
+  ).catch((error: unknown) => {
+    // Its own sources go uncounted; every archive is still counted.
+    log("source.read", {
+      ...errorOf(error),
+      ok: false,
+      source: "memory",
+      what: "overview: saved",
+    });
+    return null;
+  });
   // A new Life has no index yet, and holds nothing.
   const isMemoryUncounted = memory === null && existsSync(INDEX);
   for (const d of SOURCES.filter((s) => s.integration !== undefined)) {

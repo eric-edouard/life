@@ -185,17 +185,10 @@ const button = (words: string, does: OverviewAction) => ({ does, words });
 const page = (words: string, name: string) =>
   button(words, { kind: "page", page: name });
 
-/** The bridges Windows runs, by source, and the supervisor's name for each. */
-const WINDOWS_BRIDGES: Record<string, string | undefined> = {
-  whatsapp: "whatsapp",
-};
 /** The supervisor's name of the part that reads each kind of source; none where this computer runs no such part. */
 export const PARTS = {
-  /** On Windows a chat source that stopped is its own bridge's to start again. */
-  archive: (isWindows: boolean, id: string) =>
-    (isWindows ? WINDOWS_BRIDGES[id] : undefined) ?? "archive",
-  bridges: (isWindows: boolean, id: string) =>
-    isWindows ? WINDOWS_BRIDGES[id] : "chat-sync",
+  archive: () => "archive",
+  bridges: (isWindows: boolean) => (isWindows ? undefined : "chat-sync"),
   speech: (isWindows: boolean) =>
     isWindows ? "voice run server" : "voiceRefresh",
   watcher: () => "watch",
@@ -409,9 +402,7 @@ function brokenStateOf({ r, s }: One): State {
   }
   const isBridge = r.bridges.down.includes(s.id);
   return {
-    action: tryAgain(
-      (isBridge ? PARTS.bridges : PARTS.archive)(r.isWindows, s.id)
-    ),
+    action: tryAgain(isBridge ? PARTS.bridges(r.isWindows) : PARTS.archive()),
     health: "broken",
     line: "Stopped",
     status: isBridge
@@ -501,12 +492,12 @@ function workingStateOf({ i, r, s }: One): State {
             "Life can’t read this file yet. It goes on by itself after an update.",
         };
   }
-  const own: Record<string, State["action"]> = {
-    ...(r.isWindows
-      ? {}
-      : { voice: button("Import recordings", { kind: "import_recordings" }) }),
-    whatsapp: button("Import older chats", { kind: "older_chats" }),
-  };
+  const own: Record<string, State["action"]> = r.isWindows
+    ? {}
+    : {
+        voice: button("Import recordings", { kind: "import_recordings" }),
+        whatsapp: button("Import older chats", { kind: "older_chats" }),
+      };
   const amount = amountOf(r, s);
   return {
     action: own[s.id] ?? null,
@@ -536,6 +527,10 @@ function importStateOf(s: MapSource, now: UnfinishedImportNow): State {
 
 function stateOf(one: One, speech: Integration | undefined): State {
   const { i, r, s } = one;
+  const unfinished = r.imports?.get(s.id);
+  if (unfinished) {
+    return importStateOf(s, unfinished);
+  }
   if (i.state !== "off" && r.hidden.includes(s.id)) {
     return {
       action: null,
@@ -546,10 +541,6 @@ function stateOf(one: One, speech: Integration | undefined): State {
   }
   if (s.id === "voice") {
     return pendantStateOf(one, speech);
-  }
-  const unfinished = r.imports?.get(s.id);
-  if (unfinished) {
-    return importStateOf(s, unfinished);
   }
   if (i.state === "off") {
     return offStateOf(one);

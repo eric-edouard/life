@@ -228,6 +228,17 @@ test.each<[string, Integration, Partial<SourcesRead>, (string | null)[]]>([
     ["ok", "Paused", "continue_import"],
   ],
   [
+    "a newer export stopped partway, hidden from memory",
+    integration("chatgpt", "working"),
+    {
+      hidden: ["chatgpt"],
+      imports: new Map([
+        ["chatgpt", { done: 120, state: "paused", total: 212 }],
+      ]),
+    },
+    ["ok", "Paused", "continue_import"],
+  ],
+  [
     "an export Life can't read yet",
     integration("claude", "working", { backfill: "paused" }),
     {},
@@ -379,7 +390,7 @@ test("integrations that can't be read leave every source of this computer unchec
 test("on Windows: a PC, and no button it can't do", () => {
   const own = { isWindows: true };
   const nodes = [
-    nodeFor(integration("voice", "working"), own),
+    nodeFor(integration("whatsapp", "working"), own),
     nodeFor(integration("notes", "waiting_on_user", FDA), {
       ...own,
       holdings: held("notes"),
@@ -394,11 +405,5 @@ test("on Windows: a PC, and no button it can't do", () => {
     ),
   ].map((n) => nodeOnThisComputer(n, true));
   expect(nodes.map((n) => n.action)).toEqual([null, null, null, null]);
-  expect(
-    [
-      nodeFor(integration("whatsapp", "working"), own),
-      nodeFor(integration("whatsapp", "broken"), own),
-    ].map((n) => n.action?.does)
-  ).toEqual([{ kind: "older_chats" }, { kind: "retry", part: "whatsapp" }]);
   expect(JSON.stringify(nodes)).not.toMatch(/\bMac\b/);
 });
