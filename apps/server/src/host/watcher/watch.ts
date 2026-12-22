@@ -260,6 +260,12 @@ const startVoiceNaming = supervisedJob({
       }));
   },
 }).start;
+const requestsPush = supervisedJob({
+  every: MIN,
+  name: "watch.requests_for_owner",
+  run: pushNewRequestsIfChanged,
+});
+
 const startIconPicks = supervisedJob({
   every: TODAY_EVERY,
   name: "watch.icons",
@@ -325,8 +331,10 @@ export async function watch(
       debounceMs: OWNER_REQUESTS_SETTLE_MS,
       ...OWNER_REQUESTS_TRIGGER,
       fallbackMs: MIN,
-      job: "watch.requests_for_owner",
-      run: pushNewRequestsIfChanged,
+      job: requestsPush.name,
+      run: async () => {
+        await requestsPush.run();
+      },
     }),
     stopTodoListRead,
     ...watchMessagesArrived(),

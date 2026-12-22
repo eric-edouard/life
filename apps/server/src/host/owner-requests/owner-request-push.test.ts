@@ -317,6 +317,7 @@ test("while a run holds the lock a new request still pushes, from its own lines 
       group: "agent question",
       kind: "agent question",
       pushId: pushIdOf(id),
+      ref: id,
     },
   ] as checks.InboxRequestForOwner[];
   held.mockReturnValue(false);

@@ -5,6 +5,7 @@ import { readJson, writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import type { SourceName } from "../../core/source-name";
 import { SOURCE_NAMES } from "../../core/source-name";
 
 const JOB_FAILURE_LOOP = 3;
@@ -14,45 +15,60 @@ const POLL_GRACE_MINUTES = 5;
 
 const JOB_STATUS = join(LIFE_STATE_DIR, "jobs");
 
+// Every job is declared here: a name that isn't does not compile (`JobName`), so no job runs outside the health read.
 // Only current declarations are read; retired files cannot keep a warning alive.
-const JOB_TIMEOUTS: Record<string, number | undefined> = {
+const NAMED_JOB_TIMEOUTS = {
   backfill: NIGHT_MAX_HOURS * HOUR,
   backup: BACKUP_MAX_HOURS * HOUR,
+  "chat-sync.changed": undefined,
+  "chat-sync.imessage-typing": undefined,
+  "chat-sync.index": undefined,
+  "chat-sync.reach": undefined,
+  "chat-sync.sync": 2 * MIN,
+  "chat-sync.typing": undefined,
   "gateway.start": POLL_GRACE_MINUTES * MIN,
   nightly: NIGHT_MAX_HOURS * HOUR,
   "voice.start": 2 * HOUR,
-  "watch.poll": POLL_GRACE_MINUTES * MIN,
-  "watch.style-refresh": HOUR / 2,
+  "watch.access-seen": undefined,
+  "watch.apple-health": undefined,
+  "watch.appointments": undefined,
+  // Up to four chunks of model calls a pass, each up to 9 min on the live log (22 Dec 2026).
+  "watch.arrivals": HOUR,
   "watch.chat-filters": HOUR / 2,
   "watch.describe": HOUR / 2,
+  "watch.done-seen": undefined,
+  "watch.draft-files": undefined,
   "watch.embed": HOUR / 2,
-  "chat-sync.sync": 2 * MIN,
-  ...Object.fromEntries(
-    [
-      "watch.files",
-      "watch.arrivals",
-      "watch.voice-naming",
-      "watch.icons",
-      "watch.appointments",
-      "watch.apple-health",
-      "watch.todo-list",
-      "watch.lock",
-      "watch.done-seen",
-      "watch.access-seen",
-      "watch.matter-waits",
-      "watch.sign-back-in",
-      "watch.sign-ins",
-      "watch.process-logs",
-      "watch.resources",
-      "watch.pictures",
-      "watch.draft-files",
-      "chat-sync.index",
-      "chat-sync.changed",
-      "chat-sync.typing",
-      "chat-sync.imessage-typing",
-      "chat-sync.reach",
-    ].map((name) => [name, undefined])
-  ),
+  // Its first run downloads the model.
+  "watch.embedder-model": 2 * HOUR,
+  "watch.exact-alerts": undefined,
+  "watch.files": undefined,
+  "watch.host-update": undefined,
+  "watch.icons": undefined,
+  "watch.lock": undefined,
+  "watch.matter-waits": undefined,
+  "watch.never-sleep": undefined,
+  "watch.paused-imports": undefined,
+  "watch.pictures": undefined,
+  "watch.poll": POLL_GRACE_MINUTES * MIN,
+  "watch.process-logs": undefined,
+  "watch.requests_for_owner": undefined,
+  "watch.resources": undefined,
+  "watch.sign-back-in": undefined,
+  "watch.sign-ins": undefined,
+  "watch.style-refresh": HOUR / 2,
+  "watch.todo-list": undefined,
+  "watch.unlock-repair": undefined,
+  "watch.voice-naming": undefined,
+} satisfies Record<string, number | undefined>;
+
+type JobName =
+  | keyof typeof NAMED_JOB_TIMEOUTS
+  | `archive.${SourceName}`
+  | `chat-sync.in-place.${SourceName}`;
+
+const JOB_TIMEOUTS: Record<string, number | undefined> = {
+  ...NAMED_JOB_TIMEOUTS,
   ...Object.fromEntries(
     SOURCE_NAMES.flatMap((name) => [
       [`archive.${name}`, POLL_GRACE_MINUTES * MIN],
@@ -99,7 +115,7 @@ interface JobDefinition<T, A extends unknown[]> {
   isOn?: () => boolean;
   /** Logs only an outage's first failure, as the watcher's poll does: a retry every 30 s is not a line each time. */
   isQuietWhileFailing?: boolean;
-  name: string;
+  name: JobName;
   onFailure?: (error: unknown) => void;
   persistRuns?: boolean;
   run: (...args: A) => T | Promise<T>;
@@ -291,6 +307,6 @@ const jobStateOf = (
   return "ok";
 };
 
-export type { JobStatus };
+export type { JobName, JobStatus };
 
 export { JOB_FAILURE_LOOP, jobStateOf, readJobStatuses, supervisedJob };
