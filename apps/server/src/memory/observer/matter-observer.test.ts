@@ -57,6 +57,21 @@ test("observer-pays: the observer's `pays: true` on a next step is kept; anythin
   expect(open(false).nextStep?.pays).toBeUndefined();
 });
 
+test("observer-wait-by-step-word: a wait named by a step's word is read as one, never a refused answer", () => {
+  expect(
+    ObserverAction.parse({
+      action: "revise",
+      id: "matter_0123456789ab",
+      nextStep: {
+        kind: "waiting_on_someone",
+        text: "Wait for P One's answer",
+        waitsOn: "person:p-one",
+      },
+      sources: [{ at: "2026-12-02T09:00:00Z", ref: "msg:whatsapp|m1" }],
+    })
+  ).toMatchObject({ nextStep: { kind: "wait_event" } });
+});
+
 test("observer-writes-events, observer-null-waits-on, observer-steps-owed-only, reply-owed-admission & benefit/delayCost round-trip", async () => {
   // observer-null-waits-on: `waitsOn: null` on a `do` nextStep parses cleanly.
   expect(

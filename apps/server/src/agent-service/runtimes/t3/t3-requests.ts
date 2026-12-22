@@ -3,11 +3,14 @@ import { z } from "zod";
 import { agentToolUrlsOf } from "../../../core/agent-tool-wire";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
+import { Refused, refusalWordsOf } from "../../../core/refused";
 import { text } from "../../../host/connector/connector-http";
+import { UNSURE_STATUS } from "../../../host/connector/provider-setup-call";
 import type { AgentService } from "../../store/agent-service-writes";
 import { admissionOf, portBodyOf } from "../agent-tool-port-requests";
 import { issueChildTurnCredential } from "../session-tool-credentials";
-import { ProviderSetupAsk, t3RefusalDetailOf } from "./t3-provider-setup";
+import { SelectionRefused } from "./t3-catalog";
+import { ProviderActUnsure, ProviderSetupAsk } from "./t3-provider-setup";
 import { T3_RUNTIMES } from "./t3-runtime";
 import { claimT3Tools } from "./t3-tool-claims";
 
@@ -15,6 +18,10 @@ import { claimT3Tools } from "./t3-tool-claims";
 // his own apps' pairing and provider setup. Each handler holds its own admission.
 
 const HTTP_UNAUTHORIZED = 401;
+/** What a person reads when T3 failed an ask in words of its own. */
+const UNCONFIRMED =
+  "Life couldn't confirm that. Check the account, then try again.";
+const EMAIL = /[^\s"'<>@]+@[^\s"'<>@]+/gu;
 
 /** A bridge's claim, as it asks. */
 const T3_CLAIM = z.object({
@@ -77,8 +84,10 @@ export async function t3OwnerPairingFetch(req: Request) {
 }
 
 /**
- * His provider setup on the embedded T3 (`T3_PROVIDER_SETUP_PATH`): one ask of setup's pages (`ProviderSetupAsk`), by
- * the local key, on loopback. Starts the server if it isn't running. 422 with T3's words when T3 refuses it.
+ * His provider setup on the embedded T3 (`PROVIDER_SETUP_PATH`): one ask of setup's pages (`ProviderSetupAsk`), by
+ * the local key, on loopback. Starts the server if it isn't running. 422 with Life's own words when
+ * nothing was done or it can't be confirmed, `UNSURE_STATUS` when an account act may have happened. What T3 said goes to
+ * the log alone.
  */
 export async function t3ProviderSetupFetch(req: Request) {
   const refused = await admissionOf()(req);
@@ -95,6 +104,20 @@ export async function t3ProviderSetupFetch(req: Request) {
   try {
     return Response.json(await T3_RUNTIMES.providerSetup(ask.data));
   } catch (error) {
-    return text(t3RefusalDetailOf(errorOf(error).error), 422);
+    if (error instanceof ProviderActUnsure) {
+      return text(error.message, UNSURE_STATUS);
+    }
+    if (error instanceof Refused || error instanceof SelectionRefused) {
+      return text(refusalWordsOf(error, "not_done"), 422);
+    }
+    const failed = errorOf(error);
+    log("agent-service.runtime", {
+      op: ask.data.op,
+      runtime: "t3",
+      what: "t3.provider_setup_failed",
+      ...failed,
+      error: failed.error.replaceAll(EMAIL, "[email]"),
+    });
+    return text(UNCONFIRMED, 422);
   }
 }

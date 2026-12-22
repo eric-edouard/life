@@ -800,10 +800,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:615cae22c79414cf"],
+    "after": ["sha256:707341a853a68c85"],
     "before": ["sha256:88bc5c0f596c069f"],
     "key": "const:CONNECTOR_WRITES",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); the owner's yes to mint_pairing_code and reconnect_messaging_network, 2026-12-17; the owner's request for request_owner_face_id, 2026-12-21 Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): `sleep_host`, his phone's tap alone with its confirm. Then the owner's \"remote unlock, yes\" and \"go ahead, build it\" of 21 Dec 2026: `ask_owner_to_unlock_host`, an agent's ask whose card only his Face ID tap answers."
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); the owner's yes to mint_pairing_code and reconnect_messaging_network, 2026-12-17; the owner's request for request_owner_face_id, 2026-12-21 Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): `sleep_host`, his phone's tap alone with its confirm. Then the owner's \"remote unlock, yes\" and \"go ahead, build it\" of 21 Dec 2026: `ask_owner_to_unlock_host`, an agent's ask whose card only his Face ID tap answers. Then the owner's yes of 22 Dec 2026 to his phone using a saved limit reset and allowing usage access, asking \"Are you sure?\" each time: `change_ai_account`, his phone's tap alone with its confirm."
   },
   {
     "after": [
@@ -891,10 +891,10 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change."
   },
   {
-    "after": ["sha256:e9b6951b2f42c4bc"],
+    "after": ["sha256:bfc529e4b4365895"],
     "before": ["sha256:d317b64fa64b8c2f"],
     "key": "tool:read_instructions",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): lines carry `understood`."
   },
   {
     "after": null,
@@ -903,10 +903,10 @@
     "ruling": "Clean v8 replacement (2026-12-15): retired worker-count agentCoverageOf and its REASONS table in favor of obligationsMissingNextStepOf."
   },
   {
-    "after": ["sha256:565bc21bed537b1f"],
+    "after": ["sha256:af1545f8a7406dba"],
     "before": ["sha256:733d26b1dbb9681b"],
     "key": "tool:apply_owner_instruction",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): the help says `direct` is also \"get on it whenever they ask\"."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): the help says `direct` is also \"get on it whenever they ask\". The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): `understood`, how the model read his words, for him to check; `quiet` says it covers Life's notifications only."
   },
   {
     "after": ["sha256:31f345ce44056f02"],
@@ -1489,10 +1489,10 @@
     "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
   },
   {
-    "after": ["\"memory-matter-observer.v19\""],
+    "after": ["\"memory-matter-observer.v20\""],
     "before": ["\"memory-matter-observer.v12\""],
     "key": "const:MATTER_OBSERVER_PROMPT",
-    "ruling": "Owner approved 17 Dec 2026 (plan/2026-12-16-unhobbled-replies-and-preferences.md): observer prompt v15 (groups, strangers, mute context, standing instructions). Owner approved 19 Dec 2026 in chat (relayed in #3612): bump v15 to v16, the observer marks his payment step (nextStep.pays) instead of an English verb regex; re-observing open matters was not approved. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): v17, a request to him is also work on the open matter it serves; prospective only. Owner approved 22 Dec 2026 (plan/2026-12-22-quiet-attention.md, PR 2): v18, a matter opens only for his ask, his standing instruction, money, legal, health or a promise, stored as followedFor; prospective only. Same plan, PR 3: v19, the night's look judges an absent followedFor and asks only about money, legal, health or a promise."
+    "ruling": "Owner approved 17 Dec 2026 (plan/2026-12-16-unhobbled-replies-and-preferences.md): observer prompt v15 (groups, strangers, mute context, standing instructions). Owner approved 19 Dec 2026 in chat (relayed in #3612): bump v15 to v16, the observer marks his payment step (nextStep.pays) instead of an English verb regex; re-observing open matters was not approved. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): v17, a request to him is also work on the open matter it serves; prospective only. v18: owner request 22 Dec 2026 (\"fix the stale matter titles too\"): a title, goal or next step that is no longer true is rewritten. Owner approved 22 Dec 2026 (plan/2026-12-22-quiet-attention.md, PR 2): v19, a matter opens only for his ask, his standing instruction, money, legal, health or a promise, stored as followedFor; prospective only. Same plan, PR 3: v20, the night's look judges an absent followedFor and asks only about money, legal, health or a promise."
   },
   {
     "after": null,
@@ -1842,10 +1842,10 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner's direction of 19 Dec 2026 (Life writes no instance; agents run on T3's own provider instances and his picks from T3's catalog, no fallback; hard one-time migrations, no compatibility aliases; .claude/rules/agent-service.md, #3705): the tool's text names an agent's T3 selection, not a runtime. Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired."
   },
   {
-    "after": ["sha256:1da61c74fd64188b"],
+    "after": ["sha256:4aa701e1341675e5"],
     "before": ["sha256:ad19158e459a0daa"],
     "key": "tool:submit_request_for_owner",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change; its sign-in need page states a Drop closes the whole site for the task (ask-sign-in-page v2, owner-approved 19 Dec 2026) Then the owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\"; the description no longer lists a paid web run. Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): the card hold names his `cardMaxHoldHours` preference (#3704), worded within 600 characters (#3718). Then the owner's agent choices by scope (19 Dec 2026: \"anything that relates to work, should be through Claude, anything that relates to personal should be through Codex\"): its settings block lists the new `agentService.scopes` key. 22 Dec 2026, plan/2026-12-22-asked-messages-and-standing-asks.md A (\"make plan for all, neon review, full send\"): a message he asks for is the main session's own card, waiting on no other. The eight pacing numbers are constants of their rules: the owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6)."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change; its sign-in need page states a Drop closes the whole site for the task (ask-sign-in-page v2, owner-approved 19 Dec 2026) Then the owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\"; the description no longer lists a paid web run. Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): the card hold names his `cardMaxHoldHours` preference (#3704), worded within 600 characters (#3718). Then the owner's agent choices by scope (19 Dec 2026: \"anything that relates to work, should be through Claude, anything that relates to personal should be through Codex\"): its settings block lists the new `agentService.scopes` key. 22 Dec 2026, plan/2026-12-22-asked-messages-and-standing-asks.md A (\"make plan for all, neon review, full send\"): a message he asks for is the main session's own card, waiting on no other. The eight pacing numbers are constants of their rules: the owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6). The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): an agent's card names its `push`; to ask once something happens, wait for it first, then ask."
   },
   {
     "after": null,

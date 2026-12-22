@@ -3,13 +3,13 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Unit } from "../../records/unit";
-import * as voiceSpeakers from "../../sources/voice-server/voice-server-speakers";
 import {
   inputs,
   line,
   nameRow,
   stepsOf,
 } from "../../test-data/owner-requests-test-inputs";
+import * as voiceSpeakers from "../../voice-server/voice-server-speakers";
 import { cutOf } from "../corrections/deletions";
 import { holdsName } from "../identity/unit-names";
 import type { People } from "../people/read-people";

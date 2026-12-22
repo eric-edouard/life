@@ -12,6 +12,11 @@ struct AgentWorkPage: View {
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var zoomScope = UUID()
 
+    /// Why its first read failed: stays through the poll's next tries, until one succeeds.
+    @State private var failure: String?
+
+    private var isWaiting: Bool { life.agentWork.value == nil }
+
     private enum Line: Identifiable, Equatable {
         case work(AgentWork)
         case finishedHeading
@@ -34,7 +39,7 @@ struct AgentWorkPage: View {
     }
 
     var body: some View {
-        PageShell {
+        PageShell(isLoading: isWaiting && failure == nil && !life.isOutOfReach) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 Text("Working on")
                     .font(.largeTitle)
@@ -42,19 +47,40 @@ struct AgentWorkPage: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier(AID.agentWorkPage)
                     .padding(.bottom, Metrics.Spacing.m)
-                TimelineView(.periodic(from: .now, by: 30)) { context in
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                        ForEach(lines) { line in
-                            row(line, at: context.date)
-                                .appears()
+                if !isWaiting {
+                    TimelineView(.periodic(from: .now, by: 30)) { context in
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                            ForEach(lines) { line in
+                                row(line, at: context.date)
+                                    .appears()
+                            }
                         }
                     }
+                    .arrivesAfterLoading(1)
+                } else if life.isOutOfReach {
+                    PageLoadNotice.unreachable { refresh() }
+                } else if let failure {
+                    PageLoadNotice.failed(failure) { refresh() }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .animation(Motion.toast, value: lines.map(\.id))
         }
         .task { await life.refreshAgentWork() }
+        .onChange(of: life.agentWork.phase, initial: true) { _, phase in
+            switch phase {
+            case .failed(let why): failure = why
+            case .unreachable, .notPaired: failure = GlanceCopy.canTReachYourComputer
+            case .loaded: failure = nil
+            case .idle, .loading: break
+            }
+        }
+    }
+
+    /// His "Try again": back under the spinner, unlike the poll's own tries.
+    private func refresh() {
+        failure = nil
+        Task { await life.refreshAgentWork() }
     }
 
     @ViewBuilder private func row(_ line: Line, at now: Date) -> some View {

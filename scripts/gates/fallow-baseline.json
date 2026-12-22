@@ -12,5 +12,5 @@
   "apps/server/src/records:shallow-directory": 1,
   "apps/server/src/sources/archive:shallow-directory": 1,
   "apps/server/src/sources/shared:shallow-directory": 1,
-  "apps/server/src/sources/voice-server:shallow-directory": 1
+  "apps/server/src/voice-server:shallow-directory": 1
 }

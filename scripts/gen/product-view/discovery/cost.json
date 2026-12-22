@@ -288,7 +288,7 @@
         "apps/voice-server/src/transcribe/job-results.ts:121",
         "apps/voice-server/src/transcribe/voice-notes.ts:54",
         "apps/voice-server/src/reads/spending.ts:63",
-        "apps/server/src/sources/voice-server/voice-server-spending.ts:1",
+        "apps/server/src/voice-server/voice-server-spending.ts:1",
         "apps/server/src/memory/runs/spends.ts:320"
       ],
       "tests": ["apps/voice-server/src/reads/spending.test.ts:1"],

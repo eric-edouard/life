@@ -20,7 +20,6 @@ import type { MatterStepNow } from "../../memory/matters/matter-steps";
 import type { OwnerAnswer } from "../../memory/needs-owner/answer-owner-request";
 import { LATER } from "../../memory/needs-owner/answer-owner-request";
 import { readSubmittedRequestVersion } from "../../memory/needs-owner/submitted-request-version-reads";
-import { sendStepsOf } from "../../memory/owner-requests/draft-send-parts";
 import { notSentOf } from "../../memory/owner-requests/owner-request-after-answer";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import type {
@@ -36,6 +35,7 @@ import {
 } from "../../memory/owner-requests/submitted-request-events";
 import type { actOf } from "../../memory/owner-requests/submitted-request-state";
 import {
+  ACT_RULES,
   actDueOf,
   actOutcomeOf,
   draftReplyOutcomeOf,
@@ -350,13 +350,10 @@ export function planOf(
   if (known !== undefined) {
     return [
       "recorded",
-      ...(act === "send" ? sendStepsOf(known.draft) : []),
       ...(act === "end" && closing.some((s) => s.kind === "todo_item")
         ? [closedStepOf(isDropped)]
         : []),
-      ...(act === "end" ? (["ended"] as const) : []),
-      ...(act === "look" ? (["looking", "done_seen"] as const) : []),
-      ...(act === "add" ? (["added"] as const) : []),
+      ...(act === undefined ? [] : ACT_RULES[act].steps(known)),
     ];
   }
   if (starts) {

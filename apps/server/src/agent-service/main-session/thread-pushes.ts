@@ -10,12 +10,9 @@ import { pushIdOf } from "../../core/push-id";
 import { WAKE_TOLERANCE_MS } from "../../core/quiet";
 import { isGoneOf, spokenAsksOf } from "../../host/life-thread/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
-import type { HeyLifePhaseInput } from "../../sources/voice-server/hey-life-state";
-import { heyLifeStateOf } from "../../sources/voice-server/hey-life-state";
-import {
-  notifyHeyLife,
-  notifyPhone,
-} from "../../sources/voice-server/voice-server-push";
+import type { HeyLifePhaseInput } from "../../phone-push/hey-life-state";
+import { heyLifeStateOf } from "../../phone-push/hey-life-state";
+import { notifyHeyLife, notifyPhone } from "../../phone-push/voice-server-push";
 import { presentThreadFailure } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import type { UnsentThreadPush } from "../store/thread-push-queue";

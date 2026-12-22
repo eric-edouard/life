@@ -469,6 +469,7 @@ targets:
       - Watch/Shared
       # The design library's shared words (`UICopy`): the Watch links no LifeUI.
       - LifeUI/UICopy.swift
+      - Life/DesignSystem/Spinner.swift
       - Shared/AppGroup.swift
       - Shared/AccessoryTypography.swift
       - Shared/Metrics.swift

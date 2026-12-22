@@ -1,0 +1,341 @@
+import Foundation
+import LifeTransport
+import LifeWire
+import Synchronization
+import Testing
+
+/// His computer in tests: each view it was asked for, and every batch it took.
+final class FakeComputer: Sendable {
+    private struct State {
+        var views: [AsyncStream<ComputerScreen.Heard>.Continuation] = []
+        var batches: [[String: any Sendable]] = []
+        /// Answers for the next batches, one each; none left is a plain yes.
+        var failures: [MCPError?] = []
+        var waiters: [(Int, CheckedContinuation<Void, Never>)] = []
+        var viewWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
+        var isHeld = false
+        var held: [CheckedContinuation<Void, Never>] = []
+        var closed = 0
+    }
+    private let state = Mutex(State())
+
+    var batches: [[String: any Sendable]] { state.withLock { $0.batches } }
+    var viewCount: Int { state.withLock { $0.views.count } }
+
+    func view(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws {
+        let (heard, say) = AsyncStream<ComputerScreen.Heard>.makeStream()
+        let ready = state.withLock { state in
+            state.views.append(say)
+            let ready = state.viewWaiters.filter { $0.0 <= state.views.count }
+            state.viewWaiters.removeAll { $0.0 <= state.views.count }
+            return ready
+        }
+        for (_, waiter) in ready { waiter.resume() }
+        for await one in heard { hear(one) }
+    }
+
+    func take(_ batch: ComputerScreen.Batch) async throws {
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(batch)) as? [String: any Sendable] ?? [:]
+        let (failure, ready) = state.withLock { state in
+            state.batches.append(json)
+            let ready = state.waiters.filter { $0.0 <= state.batches.count }
+            state.waiters.removeAll { $0.0 <= state.batches.count }
+            return (state.failures.isEmpty ? nil : state.failures.removeFirst(), ready)
+        }
+        for (_, waiter) in ready { waiter.resume() }
+        await withCheckedContinuation { waiter in
+            let isHeld = state.withLock { state in
+                if state.isHeld { state.held.append(waiter) }
+                return state.isHeld
+            }
+            if !isHeld { waiter.resume() }
+        }
+        if let failure { throw failure }
+    }
+
+    /// The newest view says `heard`; nil ends its stream with no word.
+    func say(_ heard: ComputerScreen.Heard?) {
+        let view = state.withLock { $0.views.last }
+        if let heard { view?.yield(heard) } else { view?.finish() }
+    }
+    func fail(_ failures: [MCPError?]) { state.withLock { $0.failures = failures } }
+    func hold(_ isHeld: Bool) {
+        let held = state.withLock { state in
+            state.isHeld = isHeld
+            defer { if !isHeld { state.held = [] } }
+            return isHeld ? [] : state.held
+        }
+        for waiter in held { waiter.resume() }
+    }
+
+    func took(_ count: Int) async {
+        await withCheckedContinuation { waiter in
+            let isThere = state.withLock { state in
+                if state.batches.count < count { state.waiters.append((count, waiter)) }
+                return state.batches.count >= count
+            }
+            if isThere { waiter.resume() }
+        }
+    }
+    func opened(_ count: Int) async {
+        await withCheckedContinuation { waiter in
+            let isThere = state.withLock { state in
+                if state.views.count < count { state.viewWaiters.append((count, waiter)) }
+                return state.views.count >= count
+            }
+            if isThere { waiter.resume() }
+        }
+    }
+}
+
+private func frame(_ kind: UInt8, _ content: Data) -> Data {
+    let length = UInt32(content.count + 1)
+    return withUnsafeBytes(of: length.bigEndian) { Data($0) } + [kind] + content
+}
+private func shown(_ display: UInt32 = 1, canControl: Bool = true) throws -> ComputerScreen.Heard {
+    var parser = ComputerScreen.Parser()
+    let json = """
+        {"display":\(display),"displays":[{"id":1,"name":"Built-in"},{"id":2,"name":"Desk"}],"width":1920,"height":1200,
+        "canControl":\(canControl)}
+        """
+    return try #require(try parser.take(frame(1, Data(json.utf8))).first)
+}
+private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard {
+    var parser = ComputerScreen.Parser()
+    let content = withUnsafeBytes(of: seq.bigEndian) { Data($0) } + [1, 2]
+    // A made-up frame always parses.
+    return (try? parser.take(frame(isKey ? 3 : 4, content)).first) ?? .ended(.failed)
+}
+
+@Test func framesAreReadHoweverTheirBytesArrive() throws {
+    let bytes =
+        frame(2, Data(#"{"sets":["AQI="]}"#.utf8)) + frame(3, Data([0, 0, 1, 2, 9, 8])) + frame(9, Data([1]))
+        + frame(5, Data(#"{"why":"no-display"}"#.utf8)) + frame(5, Data(#"{"why":"a later word"}"#.utf8))
+    for size in [1, 3, 7, bytes.count] {
+        var parser = ComputerScreen.Parser()
+        var heard: [ComputerScreen.Heard] = []
+        for start in stride(from: 0, to: bytes.count, by: size) {
+            heard += try parser.take(Data(bytes[start..<min(start + size, bytes.count)]))
+        }
+        #expect(heard.count == 4)
+        #expect(heard.first == .format([Data([1, 2])]))
+        guard case .picture(let picture) = heard[1] else { Issue.record("no picture"); return }
+        #expect((picture.seq, picture.isKey, picture.data) == (258, true, Data([9, 8])))
+        #expect(Array(heard.suffix(2)) == [.ended(.noDisplay), .ended(.failed)])
+    }
+    var parser = ComputerScreen.Parser()
+    #expect(throws: MCPError.self) { try parser.take(Data([255, 255, 255, 255, 1])) }
+}
+
+@Test func afterAFlushOnlyAWholePictureIsDrawn() {
+    var order = ComputerScreen.PictureOrder()
+    let pictures = [(true, false), (false, false), (false, true), (false, false), (true, false), (false, false)]
+    let steps = pictures.map { isKey, wasFlushed in order.step(isKey: isKey, wasFlushed: wasFlushed) }
+    #expect(steps == [.draw, .draw, .askWhole, .skip, .draw, .draw])
+    // A whole one needs nothing before it.
+    let whole = order.step(isKey: true, wasFlushed: true)
+    #expect(whole == .draw)
+    order.lost()
+    let afterLost = order.step(isKey: false, wasFlushed: false)
+    #expect(afterLost == .skip)
+}
+
+/// One view of a made-up computer, its waits over at once.
+@MainActor private struct Look {
+    let api = FakeLife()
+    let view: ComputerScreenView
+    var computer: FakeComputer { api.computer }
+
+    init() {
+        view = ComputerScreenView(api: api) { _ in await Task.yield() }
+        view.draw = { _ in true }
+    }
+
+    /// Opened, and its first screen shown.
+    func live(_ heard: ComputerScreen.Heard? = nil) async throws {
+        view.open()
+        await computer.opened(1)
+        computer.say(.opened("view-1"))
+        computer.say(try heard ?? shown())
+        await until { view.phase == .live }
+    }
+    func until(_ isDone: () -> Bool) async { while !isDone() { await Task.yield() } }
+}
+
+@MainActor @Suite(.timeLimit(.minutes(1))) struct ComputerScreenViewTests {
+    @Test func hisHandsGoInNumberedBatchesOneAtATimeAndMovesGather() async throws {
+        let look = Look()
+        try await look.live()
+        look.computer.hold(true)
+        look.view.act([.button(.left, isDown: true, 0.1, 0.1)])
+        await look.computer.took(1)
+        for step in 2...9 { look.view.act([.move(Double(step) / 10, 0.5)]) }
+        look.view.act([.button(.left, isDown: false, 0.9, 0.5), .scroll(1, 2, 0, 0), .scroll(3, 4, 0, 0)])
+        look.computer.hold(false)
+        await look.computer.took(2)
+        let batches = look.computer.batches
+        #expect(batches.map { $0["batch"] as? Int } == [1, 2])
+        #expect(batches.allSatisfy { $0["view"] as? String == "view-1" && $0["display"] as? Int == 1 })
+        let second = try #require(batches[1]["inputs"] as? [[String: any Sendable]])
+        #expect(second.map { $0["kind"] as? String } == ["move", "button", "scroll"])
+        #expect(second[0]["x"] as? Double == 0.9)
+        #expect((second[2]["dx"] as? Int, second[2]["dy"] as? Int) == (4, 6))
+    }
+
+    @Test func aLostAnswerIsAskedAgainAsTheSameBatch() async throws {
+        let look = Look()
+        try await look.live()
+        look.computer.fail([.unreachable, .streamDropped, nil])
+        look.view.act([.key("return")])
+        await look.computer.took(3)
+        #expect(look.computer.batches.map { $0["batch"] as? Int } == [1, 1, 1])
+        #expect(look.view.phase == .live)
+    }
+
+    @Test func aLinkThatStaysDeadEndsTheView() async throws {
+        let look = Look()
+        try await look.live()
+        look.computer.fail([.unreachable, .unreachable, .unreachable])
+        look.view.act([.key("return")])
+        await look.until { look.view.phase != .live }
+        #expect(look.view.phase == .lost(MCPError.unreachable.reason))
+    }
+
+    @Test func eachPictureDrawnIsAcknowledgedAndOneThatCannotBeAsksForAWholeOne() async throws {
+        let look = Look()
+        look.view.draw = { if case .picture(let picture) = $0 { picture.isKey } else { true } }
+        try await look.live()
+        look.computer.say(picture(7, isKey: true))
+        await look.computer.took(1)
+        #expect(look.computer.batches[0]["ack"] as? Int == 7)
+        #expect(look.computer.batches[0]["refresh"] == nil)
+        look.computer.say(picture(8))
+        await look.computer.took(2)
+        #expect(look.computer.batches[1]["ack"] as? Int == 8)
+        #expect(look.computer.batches[1]["refresh"] as? Bool == true)
+    }
+
+    @Test func aViewOpensAgainByItselfOnlyWhenHisTokenRanOut() async throws {
+        let look = Look()
+        try await look.live()
+        look.computer.say(picture(1, isKey: true))
+        look.computer.say(.ended(.expired))
+        await look.computer.opened(2)
+        #expect(look.view.phase == .connecting)
+        look.computer.say(.opened("view-2"))
+        look.computer.say(try shown())
+        await look.until { look.view.phase == .live }
+        for why in [ComputerScreen.Ending.stopped, .another, .locked, .revoked] {
+            look.computer.say(.ended(why))
+            await look.until { look.view.phase != .live }
+            #expect(look.view.phase == .ended(why))
+            let count = look.computer.viewCount
+            look.view.open()
+            await look.computer.opened(count + 1)
+            look.computer.say(.opened("again"))
+            look.computer.say(try shown())
+            await look.until { look.view.phase == .live }
+        }
+    }
+
+    @Test func aStreamThatStopsWithNoWordIsLost() async throws {
+        let look = Look()
+        try await look.live()
+        look.computer.say(nil)
+        await look.until { look.view.phase != .live }
+        #expect(look.view.phase == .lost("The connection to your computer dropped."))
+    }
+
+    @Test func closingTellsTheComputerEvenBehindABatchStillOnItsWay() async throws {
+        let look = Look()
+        try await look.live()
+        look.computer.hold(true)
+        look.view.act([.button(.left, isDown: true, 0, 0)])
+        await look.computer.took(1)
+        async let closed: Void = look.view.close()
+        await look.computer.took(2)
+        look.computer.hold(false)
+        await closed
+        #expect(look.computer.batches[1]["end"] as? Bool == true)
+        #expect(look.view.phase == .ended(.closed))
+        look.view.act([.key("return")])
+        #expect(look.computer.batches.count == 2)
+    }
+
+    @Test func withoutAccessibilityHisHandsSendNothing() async throws {
+        let look = Look()
+        try await look.live(try shown(canControl: false))
+        look.view.act([.move(0.5, 0.5)])
+        look.computer.say(picture(1, isKey: true))
+        await look.computer.took(1)
+        #expect(look.computer.batches[0]["inputs"] == nil)
+    }
+
+    @Test func anotherDisplayIsAskedForByName() async throws {
+        let look = Look()
+        try await look.live()
+        look.view.show(display: 2)
+        await look.computer.took(1)
+        #expect(look.computer.batches[0]["showDisplay"] as? Int == 2)
+        look.computer.say(try shown(2))
+        await look.until { look.view.screen?.display == 2 }
+        look.view.act([.move(0.5, 0.5)])
+        await look.computer.took(2)
+        #expect(look.computer.batches[1]["display"] as? Int == 2)
+    }
+
+    @Test func aButtonLetGoIsSentEvenWhenTheScreenChangesFirst() async throws {
+        let look = Look()
+        try await look.live()
+        look.computer.hold(true)
+        look.view.act([.button(.left, isDown: true, 0.1, 0.1)])
+        await look.computer.took(1)
+        look.view.act([
+            .move(0.5, 0.5), .button(.left, isDown: false, 0.5, 0.5), .button(.right, isDown: true, 0, 0),
+        ])
+        look.computer.say(try shown(2))
+        await look.until { look.view.screen?.display == 2 }
+        look.computer.hold(false)
+        await look.computer.took(2)
+        #expect(look.computer.batches[1]["display"] as? Int == 2)
+        let inputs = try #require(look.computer.batches[1]["inputs"] as? [[String: any Sendable]])
+        #expect(inputs.count == 1)
+        #expect(inputs[0]["button"] as? String == "left")
+        #expect(inputs[0]["isDown"] as? Bool == false)
+    }
+
+    /// The server takes one UTF-16 unit as a key, and ends the view on anything else.
+    @Test(arguments: [("C", "c"), ("é", "é"), ("hello", nil), ("👍", nil), ("İ", nil)] as [(String, String?)])
+    func onlyOneKeyWithAModifierIsAShortcut(typed: String, key: String?) async throws {
+        let look = Look()
+        try await look.live()
+        look.view.type(typed, holding: [.command])
+        await look.computer.took(1)
+        let input = try #require((look.computer.batches[0]["inputs"] as? [[String: any Sendable]])?.first)
+        #expect(input["kind"] as? String == (key == nil ? "text" : "key"))
+        #expect(input["key"] as? String == key)
+        #expect(input["text"] as? String == (key == nil ? typed : nil))
+        #expect((input["modifiers"] as? [String]) == (key == nil ? nil : ["command"]))
+    }
+
+    @Test func aLongPasteGoesInPiecesTheServerTakes() async throws {
+        let look = Look()
+        try await look.live()
+        let words = String(repeating: "👩‍👩‍👧‍👦a", count: 1500)
+        look.view.type(words)
+        var typed = ""
+        var seen = 0
+        while typed.utf16.count < words.utf16.count {
+            await look.computer.took(seen + 1)
+            let batch = look.computer.batches[seen]
+            #expect(try JSONSerialization.data(withJSONObject: batch).count < 64 * 1024)
+            for input in try #require(batch["inputs"] as? [[String: any Sendable]]) {
+                let text = try #require(input["text"] as? String)
+                #expect(text.utf16.count <= 2000)
+                typed += text
+            }
+            seen += 1
+        }
+        #expect(typed == words)
+    }
+}

@@ -10,7 +10,6 @@ import {
   isMacRunner,
   isPromotionDispatch,
   isScopedBranchDispatch,
-  MAC_BRANCH_SLOT_GROUPS,
   MAC_MAIN_SLOT_GROUP,
   MAC_PROMOTE_SLOT_GROUP,
   macConcurrencyGroupOf,
@@ -210,7 +209,7 @@ describe("hosted CI dispatch proof reuse", () => {
       "has_jobs=false",
       "windows=false",
       "mac_packaged=false",
-      "mac_packaged_concurrency=mac-slot-branch-0",
+      "mac_packaged_concurrency=",
     ]);
     expect(skipped.stdout).toContain("reused: apple");
 
@@ -599,23 +598,21 @@ describe("branch dispatch scoping and proof isolation", () => {
 });
 
 describe("hosted macOS runner concurrency slot allocation", () => {
-  it("partitions Mac runners into bounded groups while keeping Linux unbounded", () => {
+  it("gives promotions and main their own group and never holds a branch back", () => {
     expect(isMacRunner("xcode-27")).toBe(true);
     expect(isMacRunner("macos-15")).toBe(true);
     expect(isMacRunner("ubuntu-24.04")).toBe(false);
 
-    // Promote refs always get their own group, independent of runId.
+    // Promote refs always get their own group.
     expect(
       macConcurrencyGroupOf({
         ref: "refs/heads/promote/v0.10.3",
-        runId: "50111744443",
         runner: "xcode-27",
       })
     ).toBe(MAC_PROMOTE_SLOT_GROUP);
     expect(
       macConcurrencyGroupOf({
         ref: "promote/v0.10.3",
-        runId: "50121256638",
         runner: "xcode-27",
       })
     ).toBe(MAC_PROMOTE_SLOT_GROUP);
@@ -624,44 +621,24 @@ describe("hosted macOS runner concurrency slot allocation", () => {
     expect(
       macConcurrencyGroupOf({
         ref: "refs/heads/main",
-        runId: "50130772923",
         runner: "xcode-27",
       })
     ).toBe(MAC_MAIN_SLOT_GROUP);
     expect(
       macConcurrencyGroupOf({
         ref: "refs/heads/production",
-        runId: "50130772924",
         runner: "xcode-27",
       })
     ).toBe(MAC_MAIN_SLOT_GROUP);
 
-    // Feature branches spread over the five branch groups by runId.
-    for (const [runId, slot] of [
-      ["50130772920", 0],
-      ["50130772921", 1],
-      ["50130772922", 2],
-      ["50130772923", 3],
-      ["50130772924", 4],
-    ] as const) {
-      expect(
-        macConcurrencyGroupOf({
-          ref: "refs/heads/t3/feature",
-          runId,
-          runner: "xcode-27",
-        })
-      ).toBe(MAC_BRANCH_SLOT_GROUPS[slot]);
-    }
-
-    // Unknown, empty, tag, or non-numeric runId fail closed into branch bucket 0.
-    for (const ref of ["refs/tags/v0.10.0", "", undefined]) {
-      expect(
-        macConcurrencyGroupOf({
-          ref,
-          runId: "not-a-number",
-          runner: "xcode-27",
-        })
-      ).toBe(MAC_BRANCH_SLOT_GROUPS[0]);
+    // A branch, tag or unknown ref waits behind no other branch: GitHub gives it the next free Mac.
+    for (const ref of [
+      "refs/heads/t3/feature",
+      "refs/tags/v0.10.0",
+      "",
+      undefined,
+    ]) {
+      expect(macConcurrencyGroupOf({ ref, runner: "xcode-27" })).toBe("");
     }
 
     // Linux runners stay unbounded regardless of ref.
@@ -673,23 +650,21 @@ describe("hosted macOS runner concurrency slot allocation", () => {
       expect(
         macConcurrencyGroupOf({
           ref,
-          runId: "50130772925",
           runner: "ubuntu-24.04",
         })
       ).toBe("");
     }
   });
 
-  it("propagates concurrencyGroup only on Mac rows in planned matrices and CLI output", async () => {
+  it("sets concurrencyGroup only on a promotion's Mac rows, never on a branch", async () => {
     const branchAll = planHostedMatrix({
       dispatchGroup: "all",
       eventName: "workflow_dispatch",
       ref: "refs/heads/t3/feature",
-      runId: "101",
     });
     expect(
       branchAll.find((entry) => entry.group === "apple")?.concurrencyGroup
-    ).toBe("mac-slot-branch-1");
+    ).toBeUndefined();
     for (const group of ["static", "voice", "application"]) {
       expect(
         branchAll.find((entry) => entry.group === group)?.concurrencyGroup
@@ -703,8 +678,6 @@ describe("hosted macOS runner concurrency slot allocation", () => {
       "apple",
       "--ref",
       "refs/heads/promote/v0.10.3",
-      "--run-id",
-      "50131693607",
     ]);
     expect(cli.code).toBe(0);
     const matrixLine = cli.output

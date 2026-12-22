@@ -1,5 +1,5 @@
 // Two versions of the matter observer's prompt on one private sample: what each misses and what noise each opens
-// (plan 2026-12-22-quiet-attention, PR 2). The sample stays outside the repo and is given by path. Its reads are cut at
+// (plan 2026-12-22-quiet-attention, PR 2: v18 against v19). The sample stays outside the repo and is given by path. Its reads are cut at
 // each item's arrival. Run it on a scratch owner folder (`LIFE_OWNER_DATA_DIR`, whose `truth/people.yaml` names the
 // owner, and `LIFE_STATE_DIR`): `askOnce` refuses a composed prompt on his own data.
 import {

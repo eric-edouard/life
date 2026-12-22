@@ -220,6 +220,38 @@ test("agent-service-tick-step-throws: a step that throws is logged once and the 
   expect(woken).toEqual([]);
 });
 
+test("agent-service-freezes-on-matter-reads: a step over a second is logged once by name, with how much of it froze the process", async () => {
+  const spans = () =>
+    logEvents<{ lateMs: number; ms: number; ok: boolean; op: string }>(
+      logFileOf(lifeClock().toISOString()),
+      "perf.span"
+    )
+      .filter((e) => e.op.startsWith(`${TICK_STEP}test_phase_`))
+      .map(({ lateMs, ms, ok, op }) => ({ lateMs, ms, ok, op }));
+  const before = spans().length;
+  let at = 0;
+  spyOn(performance, "now").mockImplementation(() => at);
+  const phaseOf = (name: string, ms: number, error?: Error) => ({
+    after: [],
+    name,
+    run: () => {
+      at += ms;
+      if (error) {
+        throw error;
+      }
+    },
+  });
+  await runAlone([
+    phaseOf("test_phase_frozen", 8800),
+    phaseOf("test_phase_quick", 900),
+    phaseOf("test_phase_failed", 1200, new Error("the store is busy")),
+  ]);
+  expect(spans().slice(before)).toEqual([
+    { lateMs: 8700, ms: 8800, ok: true, op: `${TICK_STEP}test_phase_frozen` },
+    { lateMs: 1100, ms: 1200, ok: false, op: `${TICK_STEP}test_phase_failed` },
+  ]);
+});
+
 test("agent-service-tick-step-fails-past-midnight: a step failing with the same error past UTC midnight logs once more, in the new day's log", async () => {
   const errorsOn = (day: string) =>
     logEvents<{ step: string }>(logFileOf(day), "run.error").filter(
