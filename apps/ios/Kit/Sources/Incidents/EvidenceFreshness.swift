@@ -45,13 +45,13 @@ public enum ChargeReading: Sendable, Equatable {
     case notCharging
     case unknown
 
-    /// Suffix for a live battery reading: `", charging"`, `", charge unknown"`, or an optional time-left estimate when
-    /// confirmed not charging. Never shows a drain estimate while charging or unknown.
+    /// Suffix for a live battery reading: `", charging"`, an optional time-left estimate when confirmed not charging,
+    /// or empty when charging state is unknown. Never shows a drain estimate while charging or unknown.
     public func liveSuffix(timeLeft: String? = nil) -> String {
         switch self {
         case .charging: ", charging"
         case .notCharging: timeLeft.map { ", about \($0) left" } ?? ""
-        case .unknown: ", charge unknown"
+        case .unknown: ""
         }
     }
 }

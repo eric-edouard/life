@@ -16,13 +16,13 @@ struct SoundJourneyView: View {
     }
 
     var body: some View {
-        VStack(spacing: Metrics.Spacing.l) {
+        VStack(spacing: Metrics.Spacing.m) {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: Metrics.Spacing.zero) {
                     stop(.pendant)
-                    SoundPath(isMoving: journey.isMoving(from: .pendant)).frame(height: Metrics.disc)
+                    SoundPath(isMoving: journey.isMoving(from: .pendant)).frame(height: Metrics.chip)
                     stop(.phone)
-                    SoundPath(isMoving: journey.isMoving(from: .phone)).frame(height: Metrics.disc)
+                    SoundPath(isMoving: journey.isMoving(from: .phone)).frame(height: Metrics.chip)
                     stop(.computer)
                 }
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
@@ -46,28 +46,32 @@ struct SoundJourneyView: View {
     private func stop(_ place: SoundJourney.Place) -> some View {
         let holding = journey.holding(place)
         let isLit = if case .some = holding { true } else { false }
-        return VStack(spacing: Metrics.Spacing.s) {
-            Circle().fill(isLit ? Palette.fg : Palette.tint).frame(width: Metrics.disc, height: Metrics.disc)
+        return VStack(spacing: Metrics.Spacing.xs) {
+            Circle().fill(isLit ? Palette.fg : Palette.tint).frame(width: Metrics.chip, height: Metrics.chip)
                 .overlay {
                     Group {
                         switch place {
                         case .pendant: Circle().frame(width: Metrics.dot, height: Metrics.dot)
-                        case .phone: Glyph(.phone)
-                        case .computer: Glyph(.mac)
+                        case .phone: Glyph(.phone, size: 15)
+                        case .computer: Glyph(.mac, size: 15)
                         }
                     }
                     .foregroundStyle(isLit ? Palette.bg : holding == .unknown ? Palette.faint : Palette.fg)
                 }
-            // What it holds takes its name's line and its width, so nothing moves as sound comes and goes.
-            ZStack {
-                Text(place.name).hidden()
-                Text(holding.words ?? place.name).foregroundStyle(Palette.fg).monospacedDigit()
-                    .contentTransition(.numericText())
-            }
-            .font(.lineStrong).fixedSize()
+            Text(place.name)
+                .font(.metaStrong)
+                .foregroundStyle(Palette.fg)
+                .fixedSize()
+            Text(holding.words ?? "Clear")
+                .font(.meta)
+                .foregroundStyle(isLit ? Palette.fg.opacity(Metrics.Opacity.notSent) : Palette.muted)
+                .monospacedDigit()
+                .contentTransition(.numericText())
+                .fixedSize()
         }
+        .frame(minWidth: 56)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(place.name).accessibilityValue(holding.words ?? "")
+        .accessibilityLabel(place.name).accessibilityValue(holding.words ?? "Clear")
     }
 }
 
@@ -103,7 +107,7 @@ extension SoundJourney.Place {
     fileprivate var name: String {
         switch self {
         case .pendant: "Pendant"
-        case .phone: "This phone"
+        case .phone: "Phone"
         case .computer: "Computer"
         }
     }
@@ -113,7 +117,7 @@ extension SoundJourney.Holding {
     fileprivate var words: String? {
         switch self {
         case .some(let duration?): duration.heldWords
-        case .some(nil): "Some audio"
+        case .some(nil): "Syncing"
         case .nothing, .unknown: nil
         }
     }
@@ -130,25 +134,25 @@ extension Duration {
 extension SoundJourney.Standing {
     fileprivate var words: String {
         switch self {
-        case .caughtUp: "No audio backlog"
-        case .gaveUp(let duration): "\(duration.heldWords) couldn’t be turned into words"
-        case .leavingPendant: "Saving earlier audio on this phone"
-        case .cooling: "Waiting for your iPhone to cool before sending audio."
-        case .leavingPhone: "Audio waiting to upload to your computer"
-        case .gettingWords: "Turning audio into words"
+        case .caughtUp: "All caught up"
+        case .gaveUp(let duration): "\(duration.heldWords) failed to transcribe"
+        case .leavingPendant: "Syncing from pendant"
+        case .cooling: "Waiting for your iPhone to cool down"
+        case .leavingPhone: "Uploading to your computer"
+        case .gettingWords: "Transcribing"
         case .wordsLate(let since?):
-            "Words are late. The oldest audio arrived at \(since.formatted(date: .omitted, time: .shortened))."
-        case .wordsLate(nil): "Words are late"
-        case .waitsForMac: "Words wait until your computer is awake"
-        case .transcriptionOff: "Transcription is off. Your audio is kept."
-        case .computerAway: "Your computer isn’t answering. Uploads will wait."
-        case .notPaired: "Not connected to a computer. Uploads are off."
-        case .betweenSyncs: "Life checks for new audio automatically while this screen is open."
-        case .preparingUpload: "Waiting to upload audio to your computer."
-        case .uploadFailed: "This phone couldn’t send audio. Life will try again."
-        case .waitingForSync: "Waiting for the next sync"
-        case .pendantAway: "Waiting for a reading from your pendant"
-        case .checking: "Checking"
+            "Transcription delayed · oldest from \(since.formatted(date: .omitted, time: .shortened))"
+        case .wordsLate(nil): "Transcription delayed"
+        case .waitsForMac: "Waiting for your computer"
+        case .transcriptionOff: "Transcription is off. Audio is saved."
+        case .computerAway: "Computer offline · uploads paused"
+        case .notPaired: "No computer connected"
+        case .betweenSyncs: "Syncs automatically while open"
+        case .preparingUpload: "Preparing upload"
+        case .uploadFailed: "Upload failed · retrying"
+        case .waitingForSync: "Waiting for next sync"
+        case .pendantAway: "Waiting for pendant"
+        case .checking: "Checking…"
         }
     }
 }

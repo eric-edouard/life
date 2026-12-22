@@ -202,7 +202,7 @@ private func reading(
         // Fresh battery + stale charging reading: unknown charge state, never charging or drain estimate.
         status.charging = Observed(.charging, at: now - 400)
         #expect(status.liveChargeReading(now: now) == .unknown)
-        #expect(status.liveChargeReading(now: now).liveSuffix(timeLeft: "14 hr") == ", charge unknown")
+        #expect(status.liveChargeReading(now: now).liveSuffix(timeLeft: "14 hr") == "")
         #expect(!status.isChargingCurrent(now: now))
         #expect(reading(status).lowBattery == 1)
         #expect(PendantSnapshot(status, previous: nil).liveChargeReading(now: now) == .unknown)
@@ -227,7 +227,7 @@ private func reading(
         // Unverified (Limitless raw non-charging enum) stays unknown and never shows a drain estimate.
         status.charging = Observed(.unverified(0), at: now - 6)
         #expect(status.liveChargeReading(now: now) == .unknown)
-        #expect(status.liveChargeReading(now: now).liveSuffix(timeLeft: "14 hr") == ", charge unknown")
+        #expect(status.liveChargeReading(now: now).liveSuffix(timeLeft: "14 hr") == "")
         #expect(!status.isChargingCurrent(now: now))
         let unverifiedSnapshot = PendantSnapshot(status, previous: nil)
         #expect(unverifiedSnapshot.charging == nil)

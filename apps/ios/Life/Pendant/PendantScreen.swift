@@ -46,29 +46,30 @@ struct PendantScreen: View {
             let reading = PendantReading(
                 status: capture.status, context: capture.context, recordingSince: capture.recordingSince,
                 lowBatteryPercent: settings.lowBattery ? settings.lowBatteryPercent : nil, now: now)
+            let isOmiResting = if case .resting = capture.status.connection { true } else { false }
+            let isPendantDisconnected =
+                (reading.state == .notConnected && !isOmiResting) || reading.state == .outOfRange
+            let readinessModel = HeyLifeReadinessModel(
+                readiness: readiness,
+                isPendantDisconnected: isPendantDisconnected,
+                isAIAccountExpired: isAIAccountExpired
+            )
             ScrollView {
                 VStack(alignment: .leading, spacing: Metrics.gutter) {
-                    status(reading, now: now)
+                    status(reading, readinessModel: readinessModel, now: now)
                     if reading.state != .noPendant {
                         boxes(reading)
-                        if let journey { SoundJourneyView(journey: journey, reading: reading) }
-                        let isOmiResting = if case .resting = capture.status.connection { true } else { false }
-                        let isPendantDisconnected =
-                            (reading.state == .notConnected && !isOmiResting) || reading.state == .outOfRange
-                        if let readinessModel = HeyLifeReadinessModel(
-                            readiness: readiness,
-                            isPendantDisconnected: isPendantDisconnected,
-                            isAIAccountExpired: isAIAccountExpired
-                        ) {
+                        if let readinessModel, !readinessModel.isReady {
                             HeyLifeReadinessCard(
                                 model: readinessModel,
                                 isActionBusy: isReadinessActionBusy,
                                 onAction: onReadinessAction
                             )
                         }
+                        if offersVoiceSetup && !firmwareBusy { OwnerVoiceInvitation() }
+                        if let journey { SoundJourneyView(journey: journey, reading: reading) }
                         if capture.pairedKind == .omi { firmware }
                         OmiUpdateSection(startsFolded: !isLetGo)
-                        if offersVoiceSetup && !firmwareBusy { OwnerVoiceInvitation() }
                         if let latest {
                             LatestTurnsView(
                                 latest: latest,
@@ -90,9 +91,6 @@ struct PendantScreen: View {
             .safeAreaBar(edge: .bottom) { if reading.state == .noPendant { pairButton } }
             .background(Palette.bg)
             .toolbar {
-                if reading.state != .noPendant {
-                    ToolbarItem(placement: .topBarLeading) { more }
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         door?.open(.settings(nil), zoomFrom: "toolbar.settings")
@@ -120,7 +118,7 @@ struct PendantScreen: View {
 
     /// The pendant's page, like a profile (the lab's D): its light as a round face, its name, one line; pause at the
     /// end while it is fine; when it needs him, only the fix: why, and the answer that does it.
-    private func status(_ reading: PendantReading, now: Date) -> some View {
+    private func status(_ reading: PendantReading, readinessModel: HeyLifeReadinessModel?, now: Date) -> some View {
         VStack(spacing: Metrics.Spacing.m) {
             let isOn = (reading.state == .recording || reading.state == .syncing) && !reading.isFlag
             Circle().fill(Palette.tint).frame(width: Metrics.Tile.light, height: Metrics.Tile.light)
@@ -149,16 +147,59 @@ struct PendantScreen: View {
             if reading.state != .noPendant, let battery = capture.battery(now: now) {
                 BatteryLine(battery: battery)
             }
+            if reading.state != .noPendant {
+                Button {
+                    door?.open(.settingsPage(.section("pendant")))
+                } label: {
+                    HStack(spacing: Metrics.Spacing.xs) {
+                        Glyph(.settings, size: 13)
+                        Text("Pendant settings").font(.metaStrong)
+                    }
+                    .foregroundStyle(Palette.fg.opacity(Metrics.Opacity.notSent))
+                    .padding(.horizontal, Metrics.Spacing.m)
+                    .frame(minHeight: Metrics.chip)
+                    .glassEffect(.bar.interactive(), in: .rect(cornerRadius: Metrics.Radius.pill))
+                    .frame(minHeight: Metrics.tapTarget)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("pendant.settings.section")
+            }
             if capture.pairedKind == .omi, capture.status.completedBatchAt != nil, !reading.isFlag, !firmwareBusy {
                 Text("A steady red light is normal between syncs off the charger.")
                     .font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
                 QuietChip(title: "Sync now") { Task { await actions.refresh() } }
             }
             if reading.lowBattery != nil { Text("Charge it soon.").font(.bodyStrong).foregroundStyle(Palette.flag) }
-            if reading.conditions.isEmpty, reading.state == .recording || reading.pausedAt != nil {
+            let showsRecordSwitch =
+                reading.conditions.isEmpty && (reading.state == .recording || reading.pausedAt != nil)
+            let showsHeyLifeReady = reading.state != .noPendant && readinessModel?.isReady == true
+            if showsRecordSwitch || showsHeyLifeReady {
                 SettingsBlock {
-                    SettingSwitchRow(title: "Pendant records", isOn: reading.pausedAt == nil) { records in
-                        Task { await actions.setPaused(!records) }
+                    VStack(spacing: Metrics.Spacing.zero) {
+                        if showsRecordSwitch {
+                            SettingSwitchRow(title: "Recording", isOn: reading.pausedAt == nil) { records in
+                                Task { await actions.setPaused(!records) }
+                            }
+                        }
+                        if showsRecordSwitch && showsHeyLifeReady {
+                            Hairline()
+                        }
+                        if showsHeyLifeReady {
+                            Button {
+                                door?.open(.settings(.ownerVoice))
+                            } label: {
+                                Row(title: "“Hey Life”") {
+                                    HStack(spacing: Metrics.Spacing.xs) {
+                                        Circle().fill(Palette.ok).frame(width: 7, height: 7)
+                                        Text("Ready").font(.line).foregroundStyle(Palette.muted)
+                                        RowValue()
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("heyLife.readiness.headline")
+                        }
                     }
                 }
                 .padding(.top, Metrics.Spacing.s)
@@ -207,9 +248,9 @@ struct PendantScreen: View {
         if capture.pairedKind == .omi, reading.isSavingBacklog, !reading.isFlag {
             if case .catchingUp(let progress) = SyncSummary(capture.status.sync, lastCaughtUp: capture.lastCaughtUp) {
                 let percent = min(99, Int(Double(progress.settled) * 100 / Double(progress.expected)))
-                return "Saving earlier audio · \(percent)%"
+                return "Syncing · \(percent)%"
             }
-            return "Saving earlier audio"
+            return "Syncing"
         }
         if case .resting = capture.status.connection, reading.state == .notConnected {
             if case .failed = capture.status.sync { return "Sync paused" }
@@ -275,17 +316,5 @@ struct PendantScreen: View {
         Button("Pair a pendant") { door?.open(.pendantPair) }.buttonStyle(.pill(.filled))
             .accessibilityIdentifier("pendant.pair")
             .padding(.horizontal, Metrics.gutter).padding(.bottom, Metrics.Spacing.l)
-    }
-
-    /// What he needs once in a long while, out of the way of the page.
-    private var more: some View {
-        Menu {
-            Button("Replace this pendant") { door?.open(.pendantReplace) }
-                .accessibilityIdentifier("pendant.replace")
-        } label: {
-            Glyph(.more)
-        }
-        .accessibilityLabel("More")
-        .accessibilityIdentifier("pendant.more")
     }
 }

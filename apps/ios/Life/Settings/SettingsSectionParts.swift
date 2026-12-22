@@ -9,6 +9,7 @@ struct SettingsSectionParts: View {
     @Binding var path: [SettingsPath]
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(CaptureStore.self) private var capture
 
     var body: some View {
         let view = life.settings.value
@@ -33,14 +34,28 @@ struct SettingsSectionParts: View {
             if let view { ConnectorAddress(address: view.connectorAddress) }
         case ("pendant", false):
             // Choose the model when none is paired: the guide helps before pairing too.
-            Button {
-                door.open(.pendantLightGuide)
-            } label: {
-                Row(title: "Light guide", detail: "What its light means", isInList: true) { RowValue() }
+            VStack(spacing: Metrics.Spacing.zero) {
+                Button {
+                    door.open(.pendantLightGuide)
+                } label: {
+                    Row(title: "Light guide", detail: "What its light means", isInList: true) { RowValue() }
+                }
+                .buttonStyle(.groupedRow())
+                .accessibilityIdentifier("pendant.settings.lightGuide")
+                if capture.hasKnownPendant {
+                    Hairline().padding(.leading, Metrics.gutter)
+                    Button {
+                        door.open(.pendantReplace)
+                    } label: {
+                        Row(title: "Replace this pendant", detail: "Pair a different pendant", isInList: true) {
+                            RowValue()
+                        }
+                    }
+                    .buttonStyle(.groupedRow())
+                    .accessibilityIdentifier("pendant.replace")
+                }
             }
-            .buttonStyle(.groupedRow())
             .padding(.horizontal, -Metrics.gutter)
-            .accessibilityIdentifier("pendant.settings.lightGuide")
         case ("sources", true):
             // First on the page: what Life holds from each source, read or once read.
             YourDataRows()
