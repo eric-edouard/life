@@ -134,6 +134,9 @@ public final class ChatSends {
     /// His change to a draft on its way (a quick edit or "Change something…"), his words by the card's ref, until Life
     /// answers it; then the page's `revision` says where it stands.
     public private(set) var revising: [String: String] = [:]
+    /// The `LifeThread` entry of the "Draft a reply" ask started on this page, until its draft lands, a newer message
+    /// arrives or the pairing changes. Also the drafting bubble's identity.
+    public var draftAskID: UUID?
     private let answerSend: AnswerSend
     private let now: @Sendable () -> Date
     private let newest: @MainActor (ChatRef) -> MessageRef?

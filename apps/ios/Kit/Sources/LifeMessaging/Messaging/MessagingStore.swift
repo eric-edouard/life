@@ -33,8 +33,6 @@ public final class MessagingStore {
     public let versionReads: ReadStore<MessageVersions>
     public let forwardReads: ReadStore<[ChatMessage]>
     public let search: ChatSearchStore
-    /// Group chats' own pictures, held in memory only (S1); people's faces keep the app's `PictureCache`.
-    public let chatPictures: PictureCache
     /// Report read results to the shared reachability check.
     @ObservationIgnored public var noteRead: (Result<Void, MCPError>, Date) -> Void {
         get { reads.noteRead }
@@ -97,7 +95,6 @@ public final class MessagingStore {
             marks: marks)
         archived = ChatListStore(
             isArchived: true, rows: rows, api: api, reads: reads, calendar: calendar, sleep: sleep, marks: marks)
-        chatPictures = PictureCache(directory: nil, api: api)
         search = ChatSearchStore(list: list, api: api, reads: reads, sleep: sleep)
         list.isUnpairedToSend = { [weak self] in self?.isUnpairedToSend == true }
         archived.isUnpairedToSend = { [weak self] in self?.isUnpairedToSend == true }
@@ -150,6 +147,11 @@ public final class MessagingStore {
                 page.seed(value)
             }
         }
+    }
+
+    /// The chat's row in a list he holds: what its page shows before its first read.
+    public func heldRow(_ target: ChatPageTarget) -> ChatRow? {
+        list.rows.first { $0.target == target } ?? archived.rows.first { $0.target == target }
     }
 
     public func page(_ target: ChatPageTarget) -> ChatPageStore {
@@ -489,7 +491,6 @@ public final class MessagingStore {
         recentChats = []
         chatSends = [:]
         search.empty()
-        chatPictures.forgetAsked()
         follow(isActive: front.isActive, tab: front.tab)
     }
 

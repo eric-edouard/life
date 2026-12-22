@@ -59,7 +59,8 @@ struct ChatPage: View {
             .background(Palette.bg.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
-            .chatPageHead(head, pictures: headPictures)
+            .modifier(ChatPageHeading(target: presentation.target, name: presentation.name))
+            .modifier(FollowsDraftReply(target: presentation.target))
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { composer }
             .task {
                 // Back from Life, or back from another page of this chat: the store is still open.
@@ -69,50 +70,12 @@ struct ChatPage: View {
                 if let around = presentation.around { await land(on: around) }
             }
             .task(id: pictureIDs) {
-                async let people: Void = life.parties.pictures.want(pictureIDs.people)
-                async let chats: Void = life.messaging.chatPictures.want(pictureIDs.chats)
-                _ = await (people, chats)
+                await life.parties.pictures.want(pictureIDs)
             }
             // A tab switch hides the page without closing it; it closes once no page of this chat is left on the path.
             .onDisappear { life.messaging.closePages(notIn: shownTargets) }
             .timesFirstRender("chatPage", ready: chat != nil, rows: page.shown.count)
             .accessibilityIdentifier(AID.chatPage)
-    }
-
-    // MARK: Head
-
-    /// A group's own picture is the chat's, held in memory only; any other head face is a person's. The head only:
-    /// senders in the page stay people's.
-    private var headPictures: PictureCache {
-        let (isGroup, picture) =
-            chat.map { ($0.isGroup, $0.picture) } ?? heldRow.map { ($0.isGroup, $0.picture) }
-            ?? (false, nil)
-        let isOwnPicture = isGroup && { if case .one = picture { true } else { false } }()
-        return isOwnPicture ? life.messaging.chatPictures : life.parties.pictures
-    }
-
-    private var head: ChatPageHead {
-        guard let chat else {
-            // Not read yet (or out of reach): the head its row showed, so it never loses its face and network.
-            guard let row = heldRow else {
-                return ChatPageHead(
-                    faces: [], name: presentation.name ?? "", subline: "",
-                    openInfo: { door.open(.chatInfo(presentation.target)) })
-            }
-            let (faces, more) = ChatFace.of(row.picture, name: row.name)
-            return ChatPageHead(
-                faces: faces, name: row.name,
-                subline: chatSublineOf(networks: row.networks, isGroup: row.isGroup, members: row.members),
-                networks: row.networks.count > 1 ? row.networks : [], more: more,
-                openInfo: { door.open(.chatInfo(presentation.target)) })
-        }
-        let (faces, more) = ChatFace.of(chat.picture, name: chat.name)
-        return ChatPageHead(
-            faces: faces, name: chat.name, subline: chat.subline,
-            networks: chat.networks.count > 1 ? chat.networks : [], more: more, isTyping: !page.typing.isEmpty,
-            typingNames: chat.isGroup ? page.typing : [],
-            open: chat.open,
-            openInfo: { door.open(.chatInfo(presentation.target)) })
     }
 
     // MARK: Content
@@ -135,10 +98,7 @@ struct ChatPage: View {
         }
     }
 
-    /// This chat's row in a list he holds: what the page shows before its first read.
-    private var heldRow: ChatRow? {
-        (life.messaging.list.rows + life.messaging.archived.rows).first { $0.target == presentation.target }
-    }
+    private var heldRow: ChatRow? { life.messaging.heldRow(presentation.target) }
 
     /// Out of reach with nothing read: the mark, then what is already known, its row's last message at the foot as its
     /// bubble, and when it opens. Never a blank page.
@@ -231,6 +191,11 @@ struct ChatPage: View {
             leftAt = nil
             isAtBottom = true
             position.scrollTo(edge: .bottom)
+        }
+        .onChange(of: page.footAsks) {
+            leftAt = nil
+            isAtBottom = true
+            Motion.animate(Motion.standard) { position.scrollTo(edge: .bottom) }
         }
         .onScrollPhaseChange { _, phase in
             isScrolling = phase.isScrolling
@@ -354,52 +319,21 @@ struct ChatPage: View {
     private static let earlierAt = 40
 
     /// The pictures the page shows: the chat's own or its people's, and each group sender's.
-    private var pictureIDs: PictureIDs {
-        guard let chat else { return PictureIDs(people: [], chats: []) }
+    private var pictureIDs: [String] {
+        guard let chat else { return [] }
         let senders = page.messages.compactMap { message -> String? in
             if case .one(let id)? = message.sender?.picture { return id }
             return nil
         }
-        let own: [String] = if case .one(let id)? = chat.picture { [id] } else { [] }
-        let stacked: [String] = if case .stack(let ids, _)? = chat.picture { ids } else { [] }
-        return chat.isGroup
-            ? PictureIDs(people: Array(Set(senders + stacked)).sorted(), chats: own)
-            : PictureIDs(people: own + stacked, chats: [])
-    }
-
-    private struct PictureIDs: Equatable {
-        let people: [String]
-        let chats: [String]
+        let shown: [String] =
+            switch chat.picture {
+            case .one(let id)?: [id]
+            case .stack(let ids, _)?: ids
+            case nil: []
+            }
+        return Set(shown + (chat.isGroup ? senders : [])).sorted()
     }
 
     typealias Item = ChatDisplayItem
 
 }
-
-/// A day's pill as a section's header: in its place between days always; pinned at the top, only while the page moves,
-/// fading once it rests, so it never sits on the message under it (as WhatsApp's floats).
-private struct DayPill: View {
-    let day: String
-    /// The visible top: a header held there is pinned.
-    let visibleTop: VisibleTop
-    let isScrolling: Bool
-    /// Its top in the content's space (`content`, the chat's content).
-    @State private var top: CGFloat = .infinity
-    static let content = "chatContent"
-
-    private var isPinned: Bool { top <= visibleTop.minY + 1 }
-
-    var body: some View {
-        DateSeparator(day: day)
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                proxy.frame(in: .named(Self.content)).minY
-            } action: { minY in
-                top = minY
-            }
-            .opacity(isPinned && !isScrolling ? 0 : 1)
-            .animation(Motion.standard.delay(isScrolling ? 0 : 0.8), value: isPinned && !isScrolling)
-    }
-}
-
-/// The chat's visible top in its content's space, new every scroll frame: only day pills read it, not the page.
-@Observable private final class VisibleTop { var minY: CGFloat = 0 }

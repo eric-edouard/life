@@ -39,9 +39,7 @@ struct ChatListScreen: View {
         // Each time the page shows: `ifNot` the version held, so the archived list (no poll keeps it) is never stale.
         .task { await list.refresh() }
         .task(id: pictureIDs) {
-            async let people: Void = life.parties.pictures.want(pictureIDs.people)
-            async let chats: Void = life.messaging.chatPictures.want(pictureIDs.chats)
-            _ = await (people, chats)
+            await life.parties.pictures.want(pictureIDs)
         }
         .onAppear { if !list.isArchived { filter = Set(list.sources ?? []) } }
         .timesFirstRender(list.isArchived ? "archivedChats" : "chatList", ready: held != nil, rows: list.rows.count)
@@ -127,15 +125,9 @@ struct ChatListScreen: View {
         return ("No chats here yet", "Chats from these networks show here")
     }
 
-    /// The pictures the rows show: people's, and groups' own (held in memory only).
-    private var pictureIDs: PictureIDs {
-        PictureIDs(
-            people: list.rows.flatMap(\.pictureIDs.people), chats: list.rows.flatMap(\.pictureIDs.chat))
-    }
-
-    private struct PictureIDs: Equatable {
-        let people: [String]
-        let chats: [String]
+    /// The pictures the rows show: people's, and groups' own.
+    private var pictureIDs: [String] {
+        list.rows.flatMap { $0.pictureIDs.people + $0.pictureIDs.chat }
     }
 
     private func changeFilter(_ picked: Set<String>) {

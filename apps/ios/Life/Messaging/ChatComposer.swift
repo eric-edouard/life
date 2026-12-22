@@ -114,7 +114,7 @@ struct ChatComposer: View {
         .padding(.vertical, Metrics.Spacing.s)
         .motion(Motion.standard, value: sends.movedBy)
         .motion(Motion.standard, value: slot.isEmpty)
-        .motion(Motion.standard, value: isDraftingReply)
+        .motion(Motion.standard, value: reply.isDrafting)
         .motion(Motion.standard, value: revisableDraft?.requestForOwner)
         .task(id: translationKey) { await translate() }
         .downloadsTranslation(download) {
@@ -146,7 +146,6 @@ struct ChatComposer: View {
             }
         }
         .onChange(of: draftRevision) {
-            if !page.drafts.isEmpty { page.draftAskID = nil }
             sends.redrafted(page.drafts)
             guard page.read.value != nil,
                 let submission = life.cards.captureDraftEditSubmission(in: target),
@@ -172,9 +171,6 @@ struct ChatComposer: View {
                     [ReturnedSend(bubbles: submission.words.map { ComposerBubble(words: $0) })],
                     file: AskAttachment.init(returned:))
             }
-        }
-        .onChange(of: page.messages.last?.id) {
-            if !isDraftingReply { page.draftAskID = nil }
         }
         .onDisappear {
             typing?.stop()
@@ -233,14 +229,14 @@ struct ChatComposer: View {
                 dismiss: { sends.clearRefusal() }
             )
         }
-        if let failure = draftAskFailure {
+        if let failure = reply.failure {
             let copy = ChatSends.humanizeRefusal(failure, recipient: nil)
             return PendantNotice(
                 id: Self.draftAskNoticeID,
                 tone: .warning,
                 title: copy.title,
                 subtitle: copy.subtitle,
-                dismiss: { page.draftAskID = nil }
+                dismiss: { reply.forget() }
             )
         }
         return nil
@@ -300,42 +296,13 @@ struct ChatComposer: View {
         }
     }
 
-    private var draftReplyChat: ChatRef? {
-        DraftReplyAsk.chatRef(
-            target: target, newest: page.messages.last, hasLater: page.hasLater,
-            hasDraft: !page.drafts.isEmpty, hasOutgoing: !sends.outgoing.isEmpty)
-    }
-
-    private var draftAskEntry: ThreadEntry? {
-        guard let chat = draftReplyChat else { return nil }
-        if let id = page.draftAskID, let entry = life.thread.entries.first(where: { $0.id == id }) {
-            return entry
-        }
-        let openRef = chat.description
-        return life.thread.entries.last { entry in
-            entry.words == DraftReplyAsk.words
-                && entry.screen?.tab == DraftReplyAsk.tab
-                && entry.screen?.open == openRef
-                && (entry.phase == .sending || entry.phase == .waiting)
-        }
-    }
-
-    private var isDraftingReply: Bool {
-        guard let entry = draftAskEntry else { return false }
-        if entry.phase == .sending || entry.phase == .waiting { return true }
-        return entry.handed?.contains { $0.running == true } == true
-    }
-
-    private var draftAskFailure: String? {
-        guard let entry = draftAskEntry, entry.phase == .failed else { return nil }
-        return entry.failure
-    }
+    private var reply: DraftReply { DraftReply(life: life, target: target) }
 
     /// One quiet control over the composer when no agent draft is open, whoever wrote last:
     /// taps send an ordinary Ask Life turn for this chat and show live ask progress while under way.
     @ViewBuilder private var draftReplyRow: some View {
-        if draftEdit == nil, slot.isEmpty, !isFocused, !isMenuOpen, let chat = draftReplyChat {
-            if isDraftingReply, let entry = draftAskEntry {
+        if draftEdit == nil, slot.isEmpty, !isFocused, !isMenuOpen, reply.chat != nil {
+            if reply.isDrafting, let entry = reply.entry {
                 draftReplyProgress(for: entry)
                     .padding(.horizontal, Metrics.Spacing.m)
                     .frame(minHeight: Metrics.chip)
@@ -345,7 +312,7 @@ struct ChatComposer: View {
                     .transition(Motion.appears)
             } else {
                 Button {
-                    draftReply(for: chat)
+                    reply.start()
                 } label: {
                     Text(DraftReplyAsk.words)
                         .font(.heading)
@@ -383,11 +350,6 @@ struct ChatComposer: View {
         } else {
             StepsLine(stage: .thinking)
         }
-    }
-
-    private func draftReply(for chat: ChatRef) {
-        guard !isDraftingReply else { return }
-        page.draftAskID = life.thread.ask(DraftReplyAsk.words, screen: DraftReplyAsk.screen(for: chat))
     }
 
     /// In the composer's glass, tinted with the page so what scrolls under it never shows through as a blob.

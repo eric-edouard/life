@@ -65,3 +65,28 @@ private func folder() -> URL { URL.temporaryDirectory.appending(path: "pictures-
     #expect(Set(cache.shown.keys) == [a, kept])
     #expect(life.pictureCalls.withLock { $0 } == [[kept], [kept]])
 }
+
+@MainActor @Test func anotherLifePairedLeavesNoPictureAndAReadUnderWayKeepsNone() async throws {
+    let life = FakeLife()
+    let directory = folder()
+    let cache = PictureCache(directory: directory, api: life)
+    await cache.want([kept])
+    let file = directory.appending(path: kept + ".jpg")
+    #expect(FileManager.default.fileExists(atPath: file.path))
+
+    cache.clear()
+    #expect(cache.shown.isEmpty && cache.images.isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: file.path))
+
+    // Paired again while the answer is on its way: it lands on nothing.
+    let (wait, open) = gate()
+    life.picturesHeld = wait
+    let asked = life.pictureCalls.withLock { $0.count }
+    let wanting = Task { await cache.want([kept]) }
+    while life.pictureCalls.withLock({ $0.count }) == asked { await Task.yield() }
+    cache.clear()
+    open()
+    await wanting.value
+    #expect(cache.shown.isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: file.path))
+}

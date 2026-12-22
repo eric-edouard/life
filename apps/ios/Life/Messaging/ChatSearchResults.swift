@@ -28,9 +28,7 @@ struct ChatSearchResults: View {
         .background(Palette.bg.ignoresSafeArea())
         .motion(Motion.standard, value: search.hits.map(\.message.id))
         .motion(Motion.standard, value: life.isOutOfReach)
-        .task(id: pictureIDs) { await life.messaging.chatPictures.want(pictureIDs) }
-        // Faces here may be a group's own picture: held in memory only, as every chat picture is.
-        .environment(\.facePictures, (life.messaging.chatPictures).images)
+        .task(id: pictureIDs) { await life.parties.pictures.want(pictureIDs) }
         .accessibilityIdentifier(AID.chatSearch)
     }
 

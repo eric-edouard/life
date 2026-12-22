@@ -74,8 +74,6 @@ struct ChatRowCell: View {
             typing: typing, draft: row.draft?.preview, isPinned: marks.pinned != nil, isMuted: list.isMuted(row),
             failure: failure, more: more
         )
-        // A group's own picture is the chat's, held in memory only; everyone else's face is a person's.
-        .environment(\.facePictures, (isOwnPicture ? life.messaging.chatPictures : life.parties.pictures).images)
     }
 
     private static func isRead(_ act: ChatRowActs.Act) -> Bool { act == .tap(.read) || act == .tap(.unread) }
@@ -139,8 +137,6 @@ struct ChatRowCell: View {
     }
 
     private func tap(_ mark: ChatMarkTap) { Task { await list.mark(row, mark) } }
-
-    private var isOwnPicture: Bool { !row.pictureIDs.chat.isEmpty }
 
     /// Its faces, and a group's members past them.
     private var faces: [ChatFace] { ChatFace.of(row.picture, name: row.name).faces }

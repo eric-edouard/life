@@ -50,9 +50,6 @@ public final class ChatPageStore {
     public var showsHidden = false { didSet { rebuildDisplay() } }
     public private(set) var isReadingEarlier = false
     public private(set) var isReadingLater = false
-    /// The `LifeThread` entry id of the "Draft a reply" ask started from this page, kept across tab/page navigation
-    /// until a draft card lands, a newer message arrives, or the pairing changes.
-    public var draftAskID: UUID?
     private var loops: [LoopKey: URL] = [:]
     private var unreadLoops: Set<LoopKey> = []
     private struct LoopKey: Hashable {
@@ -173,6 +170,17 @@ public final class ChatPageStore {
     public func scrolled() {
         if later == nil, !keepsBottomOnGrowth { keepsBottomOnGrowth = true }
     }
+
+    /// Asks to show the foot (he started something there): the view scrolls down on each.
+    public private(set) var footAsks = 0
+    public func goToFoot() {
+        (isAtNewest, keepsBottomOnGrowth) = (true, true)
+        footAsks += 1
+    }
+
+    /// Called before anything at the foot grows (a draft being written): at the newest it stays in view, above it nothing
+    /// he reads moves.
+    public func footWillGrow() { keepsBottomOnGrowth = isAtNewest }
 
     /// Count messages below the visible anchor for the new messages pill. A missing anchor counts as zero.
     public func shownCount(after id: MessageRef) -> Int {
@@ -557,8 +565,8 @@ public final class ChatPageStore {
     func empty() {
         close()
         seeded = nil
-        (pages, later, read, mineAtOpen, advancedThrough, theirs, delivered, marked, draftAskID) = (
-            [], nil, ReadState(), [:], nil, [:], [:], nil, nil
+        (pages, later, read, mineAtOpen, advancedThrough, theirs, delivered, marked) = (
+            [], nil, ReadState(), [:], nil, [:], [:], nil
         )
     }
 
