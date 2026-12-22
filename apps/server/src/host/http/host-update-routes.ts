@@ -7,9 +7,9 @@ import { z } from "zod";
 import { MIN, realTime, SECOND } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { WINDOWS } from "../../core/platform";
 import { HEADERS, text } from "../connector/connector-http";
 import { isPhoneClient, readOAuthState } from "../connector/oauth-store";
+import { hostPlatform } from "../platform/host-platform";
 import type { HostUpdateStatus } from "../status/host-update-status";
 import { OFFER, readHostUpdateStatus } from "../status/host-update-status";
 import { pilotBuild } from "../status/pilot-build";
@@ -118,7 +118,7 @@ function fallbackMigrationStatus(
   if (!active) {
     return undefined;
   }
-  const platform = WINDOWS ? "windows" : "mac";
+  const platform = hostPlatform.windows ? "windows" : "mac";
   const attemptId = OFFER.safeParse(active.id).success ? active.id : undefined;
   if (active.phase === "repairNeeded" || active.phase === "manual") {
     return {
