@@ -97,6 +97,8 @@ export const S = {
   langs: {},
   // The pills started from his saved languages, or from this PC's when none are saved.
   langsRead: false,
+  // His choice to send the languages this PC doesn't cover to the cloud, beside `speechChoice`'s model.
+  isCloudForOthers: false,
   link: "",
   loadingCode: false,
   lost: false,

@@ -188,7 +188,57 @@ const backupAnswerOf = (S) => {
   return "Back up here";
 };
 
+/** The ticked languages this PC's own speech doesn't cover.
+ * @param {unknown} rawState */
+const cloudOnlyLanguagesOf = (rawState) => {
+  const { computer, langs } =
+    /** @type {{ computer?: { localLanguages?: string[] } | false | null, langs: Record<string, boolean | undefined> }} */ (
+      rawState
+    );
+  const local = (computer || undefined)?.localLanguages ?? [];
+  return Object.keys(langs).filter(
+    (name) => langs[name] === true && !local.includes(name)
+  );
+};
+
+/** Where recordings are transcribed on the choice shown. The mixed one is his own tap, and only while a language he
+ * ticked needs it: this PC alone never becomes the cloud.
+ * @param {unknown} rawState
+ * @returns {"local" | "hybrid" | "mai"} */
+export const speechScopeOf = (rawState) => {
+  const { computer, isCloudForOthers, speechChoice } =
+    /** @type {{ computer?: { speech?: unknown } | false | null, isCloudForOthers?: boolean, speechChoice: string }} */ (
+      rawState
+    );
+  if (!(computer || undefined)?.speech || speechChoice === "mai") {
+    return "mai";
+  }
+  return isCloudForOthers === true && cloudOnlyLanguagesOf(rawState).length > 0
+    ? "hybrid"
+    : "local";
+};
+
+/** The mixed choice's words: which languages leave this PC, and which stay.
+ * @param {unknown} rawState */
+const mixedSpeechHtml = (rawState) => {
+  const { computer } =
+    /** @type {{ computer: { localLanguages: string[] } }} */ (rawState);
+  const list = new Intl.ListFormat("en");
+  const named = cloudOnlyLanguagesOf(rawState).filter((l) => l !== "Other");
+  const cloud =
+    named.length === 0
+      ? "Unsupported languages"
+      : `${list.format(named)} and other unsupported languages`;
+  return `<div class="say"><b>${esc(cloud)}</b> use cloud transcription, even if not selected. <b>${esc(list.format(computer.localLanguages))}</b> stay on this PC.</div><div class="priv">Sent to Microsoft Azure via OpenRouter with zero retention required, charged by use. Vocabulary hints may include names.</div>`;
+};
+
 const langsAnswerOf = (S) => {
+  if (speechScopeOf(S) === "hybrid") {
+    if (!S.voiceKeySet) {
+      return null;
+    }
+    return S.saveWhy ? "Try again" : "Use local and cloud transcription";
+  }
   if (S.computer?.speech && S.speechChoice !== "mai") {
     if (S.saveWhy) {
       return "Try again";
@@ -711,13 +761,17 @@ export function createStepsUI(ctx) {
       if (S.computer?.speech) {
         const selected = S.speechChoice || "ultra";
         const isLocal = selected !== "mai";
+        const scope = speechScopeOf({ ...S, speechChoice: selected });
         const topOptions = [
-          [isLocal ? selected : "ultra", "On this PC", isLocal],
-          ["mai", "Cloud", !isLocal],
+          [isLocal ? selected : "ultra", "On this PC", "local"],
+          ...(cloudOnlyLanguagesOf(S).length > 0
+            ? [["hybrid", "On this PC and cloud", "hybrid"]]
+            : []),
+          ["mai", "Cloud", "mai"],
         ]
           .map(
-            ([value, label, pressed]) =>
-              `<button type="button" class="val" data-speech="${value}" aria-pressed="${Boolean(pressed)}">${label}</button>`
+            ([value, label, of]) =>
+              `<button type="button" class="val" data-speech="${value}"${of === "local" ? " data-only-here" : ""} aria-pressed="${scope === of}">${label}</button>`
           )
           .join("");
         const modelPicker = isLocal
@@ -736,8 +790,9 @@ export function createStepsUI(ctx) {
             ? '<div class="tile"><div class="why">Transcription is paused. Life needs to check your saved model again. If files are missing, Life will download them.</div></div>'
             : "";
         const local = `<div class="say">Transcribe on this PC in ${esc(S.computer.localLanguages.join(", "))}. Other languages stay on this PC too.</div>${modelPicker}<div class="priv">${selected === S.computer.speech.model ? "Installed on this PC." : "Keep 12 GB free for setup. Life installs speech in the background. You can continue or close setup."}</div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`;
+        const mixed = `${mixedSpeechHtml(S)}${modelPicker}${selected === S.computer.speech.model ? "" : '<div class="priv">Keep 12 GB free for setup. Life installs speech in the background. You can continue or close setup.</div>'}${key}`;
         const cloud = `<div class="say">Life sends whole recordings to Microsoft Azure via OpenRouter.</div><div class="priv">Zero retention required. Charged by use. Vocabulary hints may include names.</div>${key}`;
-        return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><div class="vals">${pills}</div>${notice}<p class="lead">Choose how Life transcribes recordings.</p><div class="vals">${topOptions}</div><div class="tile">${selected === "mai" ? cloud : local}</div>${whyLine(S.saveWhy)}`;
+        return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><div class="vals">${pills}</div>${notice}<p class="lead">Choose how Life transcribes recordings.</p><div class="vals">${topOptions}</div><div class="tile">${{ hybrid: mixed, local, mai: cloud }[scope]}</div>${whyLine(S.saveWhy)}`;
       }
       return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">${pills}</div><div class="tile"><div class="say">This build offers cloud transcription only. If you choose it, Life sends whole recordings.</div>${key}<div class="priv">Sent to Microsoft Azure via OpenRouter with zero retention required, charged by use. Vocabulary hints may include names.</div></div>${whyLine(S.saveWhy)}`;
     },
@@ -903,7 +958,9 @@ export function createStepsUI(ctx) {
           ? "Voice notes are transcribed here on this PC."
           : transcriber === "mai"
             ? "Voice notes are transcribed in the cloud, as you chose."
-            : "Voice notes are transcribed as you chose in setup.";
+            : transcriber === "hybrid"
+              ? "Voice notes are transcribed here on this PC, and other languages in the cloud, as you chose."
+              : "Voice notes are transcribed as you chose in setup.";
       const webReadyAddress =
         typeof state.web?.address === "string" &&
         state.web.address !== "" &&

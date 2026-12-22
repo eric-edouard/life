@@ -24,6 +24,7 @@ import {
   createClaudeLines,
   createStepsUI,
   runFlowSteps,
+  speechScopeOf,
   stepAnswerOf,
 } from "./setup/setup-steps.js";
 
@@ -252,7 +253,7 @@ const startVoiceBody = (() => {
 const startVoice: StartVoiceFn = vmValueOf(
   `async function startVoice(S, command, draw, writeSetting, go) { ${startVoiceBody} }
   startVoice;`,
-  { AbortSignal },
+  { AbortSignal, speechScopeOf },
   isStartVoiceFn
 );
 
@@ -296,6 +297,7 @@ test("windows-setup-languages-limit: a language save that hangs gives the page b
           return AbortSignal.abort();
         },
       },
+      speechScopeOf,
     },
     isStartVoiceFn
   );
@@ -900,6 +902,75 @@ test("choosing local stops cloud first and stays local if activation fails", asy
   state.speechChoice = "mai";
   await start(false);
   expect(calls.at(-1)).toEqual(["setup-languages", '["English"]', "mai"]);
+});
+
+describe("languages this PC doesn't cover", () => {
+  const covered = ["English", "French"];
+  const over = (o: Record<string, unknown>) =>
+    Object.assign(S, {
+      computer: { localLanguages: covered, speech: { model: "ultra" } },
+      isCloudForOthers: false,
+      langs: { English: true, Other: false, Thai: true },
+      settings: { sources: ["voice"] },
+      speechChoice: "ultra",
+      voiceKeySet: false,
+      ...o,
+    });
+  const ui = createStepsUI({ LANGS, S });
+  const askedOf = async () => {
+    const calls: string[][] = [];
+    await startVoice(
+      S,
+      (args) => {
+        calls.push(args);
+        return { code: 0 };
+      },
+      () => undefined,
+      () => {
+        throw new Error("unexpected write");
+      },
+      () => undefined
+    );
+    return calls;
+  };
+
+  test("windows-local-never-cloud: On this PC stays local with a language it doesn't cover, key or not", async () => {
+    over({ voiceKeySet: true });
+    expect(speechScopeOf(S)).toBe("local");
+    expect(ui.langs()).toMatch(/data-only-here aria-pressed="true"/u);
+    expect(ui.langs()).not.toContain("use cloud transcription");
+    expect(await askedOf()).toEqual([
+      ["setup-languages", '["English","Thai"]', "local"],
+      ["install-speech", "ultra"],
+    ]);
+  });
+
+  test("the mixed choice names what leaves, waits for OpenRouter, then installs local speech too", async () => {
+    over({ isCloudForOthers: true });
+    const page = ui.langs();
+    expect(page).toContain(
+      "<b>Thai and other unsupported languages</b> use cloud transcription, even if not selected. <b>English and French</b> stay on this PC."
+    );
+    expect(page).toContain("Microsoft Azure via OpenRouter");
+    expect(page).toContain("data-voice-openrouter");
+    expect(stepAnswerOf("langs", { S })).toBeNull();
+    S.voiceKeySet = true;
+    expect(stepAnswerOf("langs", { S })).toBe(
+      "Use local and cloud transcription"
+    );
+    expect(await askedOf()).toEqual([
+      ["setup-languages", '["English","Thai"]', "hybrid"],
+      ["install-speech", "ultra"],
+    ]);
+    S.langs = { Other: true };
+    expect(ui.langs()).toContain("<b>Unsupported languages</b> use cloud");
+  });
+
+  test("with every ticked language covered, there is no mixed choice and a saved one is local", () => {
+    over({ isCloudForOthers: true, langs: { English: true } });
+    expect(speechScopeOf(S)).toBe("local");
+    expect(ui.langs()).not.toContain('data-speech="hybrid"');
+  });
 });
 
 describe("windows-ai-accounts-limits-and-backup", () => {

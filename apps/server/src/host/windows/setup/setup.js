@@ -52,6 +52,7 @@ import {
   invalidPhone,
   isBackupSet,
   pageNow,
+  speechScopeOf,
   speechStatusOf,
   stepAnswerOf,
 } from "./setup-steps.js";
@@ -112,6 +113,7 @@ import { whatsappPanel, whatsappSetup } from "./setup-whatsapp.js";
  * @property {Record<string, string | undefined>} rowWhy
  * @property {string} saveWhy
  * @property {SetupSettings} settings
+ * @property {boolean} isCloudForOthers
  * @property {string} speechChoice
  * @property {string} speechProgress
  * @property {boolean} voiceKeySet
@@ -623,11 +625,7 @@ const { writeSetting } = actions;
 
 async function startVoice() {
   S.saveWhy = "";
-  const local =
-    S.computer !== null &&
-    S.computer !== false &&
-    Boolean(S.computer.speech) &&
-    S.speechChoice !== "mai";
+  const scope = speechScopeOf(S);
   const model = S.speechChoice || "ultra";
   const names = JSON.stringify(
     Object.keys(S.langs).filter((name) => S.langs[name])
@@ -635,7 +633,7 @@ async function startVoice() {
   // Nothing on the page can stop it, so one that hangs ends by itself (its twin in `setup-server.ts` ends the helper).
   const limit = AbortSignal.timeout(120_000);
   const saved = await command(
-    ["setup-languages", names, local ? "local" : "mai"],
+    ["setup-languages", names, scope],
     undefined,
     undefined,
     limit
@@ -657,7 +655,7 @@ async function startVoice() {
     draw();
     return;
   }
-  if (local) {
+  if (scope !== "mai") {
     const install = await command(["install-speech", model]);
     if (install.code !== 0) {
       S.saveWhy = install.error || "Life could not start speech setup.";
@@ -870,6 +868,7 @@ function initSpeechChoice() {
   ) {
     return;
   }
+  S.isCloudForOthers = S.settings.voice?.transcriber === "hybrid";
   S.speechChoice =
     S.settings.voice?.transcriber === "mai"
       ? "mai"

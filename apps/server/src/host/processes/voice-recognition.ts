@@ -1,5 +1,6 @@
 import { MIN, realTime } from "../../core/clock";
 import { isOwnLife } from "../../core/platform";
+import { usesLocalSpeech } from "../../core/settings";
 import { readVoiceSecrets } from "../../sources/voice-server/voice-server-call";
 import { speechModeOf } from "../platform/computer-facts";
 import type { SpeechServiceRecord } from "../platform/speech-install";
@@ -75,7 +76,7 @@ export async function voiceRecognitionOf(
 ): Promise<VoiceRecognition | null> {
   // Windows can transcribe only once its speech is installed: until then, choosing it is what recognition waits for.
   const isInstallingLocal =
-    v.windows && v.recognizes && !v.capable && v.transcriber === "local";
+    v.windows && v.recognizes && !v.capable && usesLocalSpeech(v.transcriber);
   const isUsed =
     isInstallingLocal ||
     (canRunVoiceServerOf(v) &&

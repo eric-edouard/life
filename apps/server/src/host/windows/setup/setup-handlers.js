@@ -54,6 +54,7 @@ import {
  *   rowWhy: Record<string, string | undefined>,
  *   saveWhy: string,
  *   settings: { reporting?: { setup?: boolean } },
+ *   isCloudForOthers: boolean,
  *   speechChoice: string,
  *   speechProgress: string,
  *   web: { address?: string | null, customPick?: string | boolean | null } | null,
@@ -482,7 +483,16 @@ export function createSetupHandlers(rawCtx) {
       return true;
     }
     if (data.speech !== undefined && data.speech !== "") {
-      S.speechChoice = data.speech;
+      if (data.speech === "hybrid") {
+        S.isCloudForOthers = true;
+        S.speechChoice =
+          S.speechChoice === "mai" ? "ultra" : S.speechChoice || "ultra";
+      } else {
+        S.speechChoice = data.speech;
+        if (data.onlyHere !== undefined) {
+          S.isCloudForOthers = false;
+        }
+      }
       S.saveWhy = "";
       draw();
       return true;

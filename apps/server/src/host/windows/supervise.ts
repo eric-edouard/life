@@ -17,7 +17,7 @@ import {
   SETUP_PAGE_FILE,
   WINDOWS,
 } from "../../core/platform";
-import { settings } from "../../core/settings";
+import { settings, usesLocalSpeech } from "../../core/settings";
 import {
   computerHandoffsVersionOf,
   readComputerHandoff,
@@ -207,7 +207,7 @@ export function readStartupSetupState(): StartupSetupState {
   const phonePaired = hasPairedPhone();
   const needsSpeechRecheck =
     started &&
-    settings().voice?.transcriber === "local" &&
+    usesLocalSpeech(settings().voice?.transcriber) &&
     speechToRecheck() !== undefined;
   return {
     isBackupKeyUnsaved: isBackupKeyUnsaved(),
@@ -298,7 +298,7 @@ export function startupSetupOpenerOf(deps: {
         try {
           needsSpeechRecheck =
             deps.readSpeechRecheck?.() ??
-            (settings().voice?.transcriber === "local" &&
+            (usesLocalSpeech(settings().voice?.transcriber) &&
               speechToRecheck() !== undefined);
         } catch {
           needsSpeechRecheck = false;
