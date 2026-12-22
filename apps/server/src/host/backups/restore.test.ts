@@ -15,6 +15,8 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { STORE_VERSION } from "../../agent-service-reads/agent-service-shape";
 import { sha256Of } from "../../core/hash";
@@ -772,6 +774,125 @@ test(
     await expect(restore(dir, to)).rejects.toThrow("holds another file");
     expect(await sha256Of(file)).toBe(other);
     expect(existsSync(to.data)).toBe(false);
+  },
+  SERVICE_RESTORE_TIMEOUT
+);
+
+test(
+  "restore migrates Format-1 older v8 agent-service.sqlite + legacy Flash settings before rehoming, and never restores stray host-update decisions",
+  async () => {
+    const dir = await exported();
+    const manifestFile = join(dir, "manifest.json");
+    const m = z
+      .looseObject({
+        counts: z.looseObject({
+          head: z.string().nullable(),
+          lines: z.record(z.string(), z.number()),
+          rows: z.record(z.string(), z.record(z.string(), z.number())),
+        }),
+        files: z.array(
+          z.object({
+            mtime: z.number(),
+            path: z.string(),
+            sha256: z.string(),
+            size: z.number(),
+          })
+        ),
+      })
+      .parse(JSON.parse(readFileSync(manifestFile, "utf8")));
+
+    // 1. Place frozen v8 agent-service.sqlite with an internal agent folder needing rehome into the export.
+    const serviceRel = "state/agent-service/agent-service.sqlite";
+    const serviceExportFile = join(dir, serviceRel);
+    mkdirSync(dirname(serviceExportFile), { recursive: true });
+    const v8Sql = readFileSync(
+      join(
+        import.meta.dir,
+        "../../../../../fixtures/migrations/v0.14/agent-service-v8.sql"
+      ),
+      "utf8"
+    );
+    const seed = new Database(serviceExportFile);
+    seed.run(v8Sql);
+    seed.run(
+      "update agent set folder = '/old/state/agent-service/agents/made-up-1' where id = 'agt_made_up_1'"
+    );
+    seed.close();
+    const serviceSha = await sha256Of(serviceExportFile);
+    const serviceSize = readFileSync(serviceExportFile).byteLength;
+    m.files = m.files.filter((f) => f.path !== serviceRel);
+    m.files.push({
+      mtime: 0,
+      path: serviceRel,
+      sha256: serviceSha,
+      size: serviceSize,
+    });
+    m.counts.rows[serviceRel] = rowsIn(serviceExportFile);
+
+    // 2. Replace exported settings.json with legacy Flash OpenRouter format.
+    const settingsRel = "state/settings.json";
+    const settingsExportFile = join(dir, settingsRel);
+    writeFileSync(
+      settingsExportFile,
+      JSON.stringify({
+        openrouter: {
+          model: "~deepseek/deepseek-pro-latest",
+          speed: "balanced",
+        },
+      })
+    );
+    const settingsSha = await sha256Of(settingsExportFile);
+    const settingsSize = readFileSync(settingsExportFile).byteLength;
+    m.files = m.files.filter((f) => f.path !== settingsRel);
+    m.files.push({
+      mtime: 0,
+      path: settingsRel,
+      sha256: settingsSha,
+      size: settingsSize,
+    });
+
+    // 3. Inject a stray host-update decision file (as an older export might have captured) — must NEVER be restored!
+    const strayRel =
+      "state/host-update/decision-f57d44f6-5520-4556-b03b-b9f21cfe2b93.json";
+    const strayFile = join(dir, strayRel);
+    mkdirSync(dirname(strayFile), { recursive: true });
+    writeFileSync(strayFile, JSON.stringify({ action: "update" }));
+    m.files.push({
+      mtime: 0,
+      path: strayRel,
+      sha256: await sha256Of(strayFile),
+      size: readFileSync(strayFile).byteLength,
+    });
+    writeFileSync(manifestFile, JSON.stringify(m));
+
+    const to = install();
+    await restore(dir, to);
+
+    // Stray host-update file was never restored.
+    expect(existsSync(join(to.state, "host-update"))).toBe(false);
+    // Settings migrated cleanly before publication.
+    expect(readSettings(join(to.state, "settings.json")).openrouter).toEqual({
+      speed: "balanced",
+    });
+    // Agent-service DB migrated from v8 -> STORE_VERSION AND rehomed its agent folder!
+    const restoredDbPath = join(
+      to.state,
+      "agent-service",
+      "agent-service.sqlite"
+    );
+    const db = new Database(restoredDbPath, { readonly: true });
+    try {
+      expect(db.query("pragma user_version").values()[0]?.[0]).toBe(
+        STORE_VERSION
+      );
+      expect(
+        db.query("select folder from agent where id = 'agt_made_up_1'").get()
+      ).toEqual({
+        folder: join(to.state, "agent-service", "agents", "made-up-1"),
+      });
+    } finally {
+      db.close();
+    }
   },
   SERVICE_RESTORE_TIMEOUT
 );

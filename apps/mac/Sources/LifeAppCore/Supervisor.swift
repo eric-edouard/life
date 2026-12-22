@@ -67,6 +67,8 @@ public final class Supervisor {
     private var isAsleep = false
     private var lastTick: Date?
 
+    private let admitStartup: @MainActor () async -> Int32
+    private let startGatewayBeforeAdmission: Bool
     private let readInfo: @MainActor () async -> Result<Info, HelperReadFailure>
     private let process: @MainActor ([String]) -> Process
     private let runProcess: @MainActor (Process) throws -> Void
@@ -90,6 +92,7 @@ public final class Supervisor {
     private var hasPendingRefresh = false
     private var refreshWaiters: [CheckedContinuation<Void, Never>] = []
     private var isStopped = false
+    private var admitted = false
     private var generation = 0
     private var integrationRead = 0
     private var voiceRefresh: Task<Void, Never>?
@@ -137,6 +140,8 @@ public final class Supervisor {
     }
 
     public init(
+        admitStartup: @escaping @MainActor () async -> Int32 = { 0 },
+        startGatewayBeforeAdmission: Bool = false,
         readInfo: @escaping @MainActor () async -> Result<Info, HelperReadFailure>,
         process: @escaping @MainActor ([String]) -> Process,
         refreshVoice: @escaping @MainActor () async -> Int32,
@@ -171,6 +176,7 @@ public final class Supervisor {
             Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in Task { @MainActor in fire() } }
         }
     ) {
+        self.admitStartup = admitStartup; self.startGatewayBeforeAdmission = startGatewayBeforeAdmission
         self.readInfo = readInfo; self.process = process; self.refreshVoice = refreshVoice
         self.delay = delay; self.readIntegrations = readIntegrations; self.readEmbedderModel = readEmbedderModel
         self.setSemanticModelAction = setSemanticModelAction; self.readHandoffs = readHandoffs
@@ -201,6 +207,26 @@ public final class Supervisor {
             hasPendingRefresh = false
             guard !isStopped, !isAsleep else { return }
             let current = generation
+            if !admitted {
+                if startGatewayBeforeAdmission {
+                    let gatewayName = "gateway"
+                    if commands[gatewayName] == nil { commands[gatewayName] = Command() }
+                    if commands[gatewayName]?.process == nil && commands[gatewayName]?.retry == nil {
+                        keep([gatewayName])
+                    }
+                }
+                let code = await admitStartup()
+                guard !isStopped, !isAsleep else { return }
+                if hasPendingRefresh { continue }
+                guard generation == current else { return }
+                if code != 0 {
+                    helperFailure = HelperRead.failure(code: code)
+                    scheduleRecovery(after: readRetrySeconds)
+                    readRetrySeconds = min(readRetrySeconds * 2, 60)
+                    return
+                }
+                admitted = true
+            }
             let result = await readInfo()
             guard !isStopped, !isAsleep else { return }
             if hasPendingRefresh { continue }

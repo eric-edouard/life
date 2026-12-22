@@ -1,0 +1,251 @@
+import { Database } from "bun:sqlite";
+import { afterEach, describe, expect, test } from "bun:test";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
+  STORE_VERSION,
+  storeVersionOf,
+} from "../../agent-service-reads/agent-service-shape";
+import { PI_FLASH } from "../../core/model-selection";
+import { LIFE_CODE_DIR } from "../../core/paths";
+import { readSettings } from "../../core/settings";
+import { OwnerInstruction } from "../../memory/ledger/instructions";
+import type { Child } from "../windows/children";
+import { supervisorOf } from "../windows/supervisor-loop";
+import { readMigrationProgress } from "./recovery-handshake";
+import { runStartupAdmission } from "./startup-admission";
+import {
+  readConnectorOriginPolicy,
+  readUpdateChecksPermission,
+} from "./update-checks-policy";
+
+const dirs: string[] = [];
+const mk = () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-admit-"));
+  dirs.push(dir);
+  return dir;
+};
+
+afterEach(() => {
+  for (const dir of dirs.splice(0)) {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+describe("layer-clean host startup admission", () => {
+  test("coordinates write-boundary ack before first durable write, migrates settings + instructions + agent-service in order, and publishes verifying", async () => {
+    const root = mk();
+    const stateDir = join(root, "state");
+    const dataDir = join(root, "data");
+    const attemptId = crypto.randomUUID();
+    mkdirSync(join(stateDir, "host-update", attemptId), { recursive: true });
+    mkdirSync(join(stateDir, "agent-service"), { recursive: true });
+    mkdirSync(join(dataDir, "memory"), { recursive: true });
+
+    writeFileSync(
+      join(stateDir, "host-update", "transaction.json"),
+      JSON.stringify({
+        id: attemptId,
+        old: "0.14.0",
+        phase: "preflight",
+        recoveryProtocol: 2,
+        target: "0.15.0",
+      })
+    );
+    // Legacy Flash settings + external connector origin + updateChecks: false
+    writeFileSync(
+      join(stateDir, "settings.json"),
+      JSON.stringify({
+        agentService: {
+          defaultSelection: {
+            instanceId: "pi",
+            model: "openrouter/anthropic/claude-sonnet-4",
+          },
+        },
+        connector: { origin: "https://life.example.test" },
+        openrouter: {
+          model: "~deepseek/deepseek-pro-latest",
+          speed: "balanced",
+        },
+        updateChecks: false,
+      })
+    );
+    // Instructions v1 inside a real local git data repo (no remote, matching ~/Life invariant)
+    writeFileSync(
+      join(dataDir, "memory", "instructions.jsonl"),
+      `${JSON.stringify({
+        at: "2026-12-10T09:00:00Z",
+        effect: "tell",
+        id: "ins_000000000001",
+        said: "just tell me about travel",
+        schemaVersion: 1,
+        scope: "all",
+        text: "About travel.",
+      })}\n`
+    );
+    Bun.spawnSync(["git", "init", "-q"], { cwd: dataDir });
+    Bun.spawnSync(["git", "config", "user.name", "Test"], { cwd: dataDir });
+    Bun.spawnSync(["git", "config", "user.email", "test@example.com"], {
+      cwd: dataDir,
+    });
+    Bun.spawnSync(["git", "add", "."], { cwd: dataDir });
+    Bun.spawnSync(["git", "commit", "-q", "-m", "seed"], { cwd: dataDir });
+    // Frozen v8 agent-service.sqlite
+    const storePath = join(stateDir, "agent-service", "agent-service.sqlite");
+    const v8Sql = readFileSync(
+      join(LIFE_CODE_DIR, "fixtures/migrations/v0.14/agent-service-v8.sql"),
+      "utf8"
+    );
+    const seed = new Database(storePath);
+    seed.run(v8Sql);
+    seed.close();
+
+    // Simulate watcher acknowledging shortly after requestWriteBoundary writes migration.json.
+    setTimeout(() => {
+      writeFileSync(
+        join(stateDir, "host-update", attemptId, "write-boundary.ack"),
+        JSON.stringify(attemptId)
+      );
+    }, 30);
+
+    const events: string[] = [];
+    const res = await runStartupAdmission({
+      dataDir,
+      runAgentServiceMigrate: ({ storePath: p }) => {
+        events.push("agent-service");
+        const db = new Database(p);
+        db.run(`pragma user_version = ${STORE_VERSION}`);
+        db.close();
+        return Promise.resolve(true);
+      },
+      stateDir,
+      version: "0.15.0",
+    });
+
+    expect(res).toEqual({
+      agentServiceMigrated: true,
+      instructionsMigrated: true,
+      settingsMigrated: true,
+      writeBoundaryCoordinated: true,
+    });
+    expect(events).toEqual(["agent-service"]);
+
+    // Verify converged settings + independent mirrors.
+    const settings = readSettings(join(stateDir, "settings.json"));
+    expect(settings.openrouter).toEqual({ speed: "balanced" });
+    expect(settings.agentService?.defaultSelection?.model).toBe(PI_FLASH);
+    expect(readUpdateChecksPermission(stateDir)).toBe("disabled");
+    expect(readConnectorOriginPolicy(stateDir)).toEqual({
+      off: false,
+      origin: "https://life.example.test",
+    });
+
+    // Verify converted instructions v2.
+    const rawLine = readFileSync(
+      join(dataDir, "memory", "instructions.jsonl"),
+      "utf8"
+    ).trim();
+    expect(OwnerInstruction.parse(JSON.parse(rawLine)).schemaVersion).toBe(2);
+
+    // Verify agent-service store version updated and migration progress reached verifying.
+    const checkDb = new Database(storePath, { readonly: true });
+    expect(storeVersionOf(checkDb)).toBe(STORE_VERSION);
+    checkDb.close();
+    expect(readMigrationProgress(stateDir).progress?.stage).toBe("verifying");
+  });
+
+  test("records stage=failed when a migration step fails without starting further steps", async () => {
+    const root = mk();
+    const stateDir = join(root, "state");
+    const dataDir = join(root, "data");
+    const attemptId = crypto.randomUUID();
+    mkdirSync(join(stateDir, "host-update", attemptId), { recursive: true });
+    writeFileSync(
+      join(stateDir, "host-update", "transaction.json"),
+      JSON.stringify({
+        id: attemptId,
+        old: "0.14.0",
+        phase: "preflight",
+        recoveryProtocol: 2,
+        target: "0.15.0",
+      })
+    );
+    writeFileSync(join(stateDir, "settings.json"), "{corrupt-settings");
+
+    await expect(
+      runStartupAdmission({ dataDir, stateDir, version: "0.15.0" })
+    ).rejects.toThrow();
+
+    const progress = readMigrationProgress(stateDir).progress;
+    expect(progress?.stage).toBe("failed");
+    expect(progress?.requestWriteBoundary).toBe(false);
+    expect(progress?.error).toBeDefined();
+  });
+
+  test("Windows supervisorOf starts ONLY gateway during admission, blocks app()/workers on failure, and keeps same gateway on recovery", async () => {
+    let allowAdmit = false;
+    let appReads = 0;
+    const started: string[] = [];
+    const stopped: string[] = [];
+    const killers = new Map<number, () => void>();
+    const makeChild = (name: string): Child => {
+      let resolveExit!: () => void;
+      const exited = new Promise<number | null>((resolve) => {
+        resolveExit = () => resolve(0);
+      });
+      const pid = started.length + 100;
+      killers.set(pid, () => {
+        stopped.push(name);
+        resolveExit();
+      });
+      return { exited, pid };
+    };
+
+    const sup = supervisorOf({
+      admit: () =>
+        allowAdmit
+          ? Promise.resolve()
+          : Promise.reject(new Error("migration failed")),
+      app: () => {
+        appReads += 1;
+        return Promise.resolve({
+          nightlyEveryMinutes: 60,
+          phonePaired: true,
+          restartAfterSeconds: 5,
+          started: true,
+          supervised: [["gateway"], ["archive"], ["watch"]],
+        });
+      },
+      menu: () => Promise.resolve({ broken: false, rows: [] }),
+      now: () => 1000,
+      start: (name) => {
+        started.push(name);
+        return makeChild(name);
+      },
+      stop: (child) => {
+        killers.get(child.pid)?.();
+      },
+      wait: () => Promise.resolve(),
+    });
+
+    await expect(sup.reconcile()).rejects.toThrow("migration failed");
+    expect(started).toEqual(["gateway"]);
+    expect(appReads).toBe(0);
+
+    // Once admission succeeds, gateway is kept in place (not restarted!) and remaining workers launch.
+    allowAdmit = true;
+    await sup.reconcile();
+    expect(appReads).toBe(1);
+    expect(started).toEqual(["gateway", "archive", "watch"]);
+    expect(stopped).toEqual([]);
+    await sup.stop();
+  });
+});

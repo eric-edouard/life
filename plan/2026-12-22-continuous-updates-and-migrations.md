@@ -289,7 +289,7 @@ Extend existing suites with small synthetic fixtures per materially different st
 - [x] Architecture & UX design review Round 1 with Astra · M01
 - [x] Final Astra sign-off (`Plan: passes`) on Revision 4 · M02
 - [x] Phase 1: Policy, unified data-shape gate & golden fixtures (PR #4536 merged `0cbc34ca86`) · M03
-- [ ] Phase 2: Write-boundary recovery & continuous minimal gateway · M04
+- [x] Phase 2: Write-boundary recovery & continuous minimal gateway (PR #4543 merged `e3ab3ba0d7`) · M04
 - [ ] Phase 3: Layer-clean startup admission & staged restore migrations · M05
 - [ ] Phase 4: `/host-update` wire refinements & phone-first update UX · M06
 - [ ] Phase 5: Recovery proofs, regression matrix & final Astra review · M07

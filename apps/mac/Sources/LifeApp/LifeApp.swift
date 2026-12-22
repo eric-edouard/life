@@ -16,6 +16,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     override init() {
         supervisor = Supervisor(
+            admitStartup: { await Helper.run(["admit"]).code },
+            startGatewayBeforeAdmission: true,
             readInfo: { await Helper.info() }, process: Helper.supervisedProcess,
             refreshVoice: { await Helper.run(["voice", "start", "--refresh"]).code },
             readEmbedderModel: { await $0.status.embedderModel() },

@@ -95,6 +95,7 @@ import {
 import { setupLanguages } from "./setup/setup-languages";
 import { appAnswer } from "./status/app-answer";
 import { lifeStatus } from "./status/life";
+import { runStartupAdmission } from "./status/startup-admission";
 import { superviseCommand } from "./windows/supervise";
 
 class OwnerWriteRefusedError extends Error {
@@ -283,6 +284,19 @@ export function buildProgram(
   ]) {
     program.addCommand(builder(slot));
   }
+
+  addSub(
+    program,
+    "admit",
+    slot,
+    () =>
+      refusingCommand(async () => {
+        const result = await runStartupAdmission();
+        process.stdout.write(`${JSON.stringify(result)}\n`);
+        return 0;
+      }),
+    { cmd: { hidden: true } }
+  );
 
   addSub(program, "ai <choice>", slot, async (arg: string) => {
     const choice = ENGINE_CHOICES.find((c) => c === arg);

@@ -10,6 +10,11 @@ import { setExit } from "./cli-output";
 export function buildAgentServiceCommand(
   slot: ExitSlot,
   actions: {
+    migrate: (opts: {
+      staged?: boolean;
+      state?: string;
+      store?: string;
+    }) => number;
     providers: () => Promise<number>;
     run: () => Promise<number>;
     reportLine: (json: string) => number;
@@ -23,6 +28,19 @@ export function buildAgentServiceCommand(
     .command("run", { hidden: true, isDefault: true })
     .description("Run the agent service helper loop")
     .action(setExit(slot, actions.run));
+  cmd
+    .command("migrate", { hidden: true })
+    .description("Migrate and verify the agent service SQLite store")
+    .option("--store <path>", "Explicit store file path (for staged restore)")
+    .option("--state <dir>", "Explicit state directory")
+    .option("--staged", "Migrate a staged restore copy without WAL side files")
+    .action(
+      setExit(
+        slot,
+        (opts: { staged?: boolean; state?: string; store?: string }) =>
+          actions.migrate(opts)
+      )
+    );
   cmd
     .command("report-line")
     .description("Post a line for the nightly report's Agents section")

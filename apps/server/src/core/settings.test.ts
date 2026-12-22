@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { PI_FLASH } from "./model-selection";
 import { Preferences } from "./preferences";
 import {
+  migrateSettingsFile,
   readBackfillEngine,
   readMessagingSignals,
   readSettings,
@@ -248,10 +249,16 @@ test("convert saved OpenRouter pins just once, keep other accounts and reject un
     const bad = JSON.stringify({ ...old, subscriptionReservePercent: 101 });
     writeFileSync(file, bad);
     expect(() => readSettings(file)).toThrow();
+    expect(() => migrateSettingsFile(file, dir)).toThrow();
     expect(readFileSync(file, "utf8")).toBe(bad);
     expect(readdirSync(dir)).toEqual(["settings.json"]);
     writeFileSync(file, JSON.stringify(old));
-    const converted = readSettings(file);
+    // Pure readSettings never mutates unmigrated settings.json on disk.
+    expect(() => readSettings(file)).toThrow();
+    expect(readdirSync(dir)).toEqual(["settings.json"]);
+    const migrated = migrateSettingsFile(file, dir);
+    expect(migrated.changed).toBe(true);
+    const converted = migrated.settings;
     expect(converted.openrouter).toEqual({ speed: "balanced" });
     const next = { ...pin, model: PI_FLASH };
     expect(converted.agentService).toMatchObject({

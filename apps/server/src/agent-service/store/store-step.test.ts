@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -14,7 +20,12 @@ import {
 import { openWritable } from "../../core/sqlite";
 import { openAgentServiceStore } from "./agent-service-writes";
 import type { StoreStep } from "./store-step";
-import { applyStoreStep, runStoreSteps, STORE_STEPS } from "./store-step";
+import {
+  applyStoreStep,
+  migrateAgentServiceStore,
+  runStoreSteps,
+  STORE_STEPS,
+} from "./store-step";
 
 const COPY_OF_FIRST = /^agent-service-before-first-.*\.sqlite$/;
 const COPY_OF_SECOND = /^agent-service-before-second-.*\.sqlite$/;
@@ -775,4 +786,47 @@ it("frozen v0.14 agent-service-v8.sql fixture upgrades to exact current schema p
     upgraded.close();
     clean.close();
   }
+});
+
+it("migrateAgentServiceStore upgrades v8 with staged rollback-journal cleanup and explicitly refuses pre-v8 or future stores", () => {
+  const dir = mkdtempSync(join(tmpdir(), "agent-service-migrate-cmd-"));
+  dirs.push(dir);
+  const path = join(dir, "agent-service.sqlite");
+  const sql = readFileSync(
+    join(
+      import.meta.dir,
+      "../../../../../fixtures/migrations/v0.14/agent-service-v8.sql"
+    ),
+    "utf8"
+  );
+  const seed = openWritable(path, WAIT_MS, { strict: true });
+  seed.run(sql);
+  seed.close();
+
+  const res = migrateAgentServiceStore(path, dir, { staged: true });
+  expect(res).toEqual({
+    fromVersion: 8,
+    migrated: true,
+    version: STORE_VERSION,
+  });
+  expect(existsSync(`${path}-wal`)).toBe(false);
+  expect(existsSync(`${path}-shm`)).toBe(false);
+
+  // Pre-v8 store MUST fail explicitly instead of silently returning.
+  const preV8Path = join(dir, "pre-v8.sqlite");
+  const pre = openWritable(preV8Path, WAIT_MS, { strict: true });
+  pre.run("pragma user_version = 5");
+  pre.close();
+  expect(() => migrateAgentServiceStore(preV8Path, dir)).toThrow(
+    "Unsupported agent-service store version 5"
+  );
+
+  // Future store MUST fail explicitly.
+  const futurePath = join(dir, "future.sqlite");
+  const fut = openWritable(futurePath, WAIT_MS, { strict: true });
+  fut.run(`pragma user_version = ${STORE_VERSION + 5}`);
+  fut.close();
+  expect(() => migrateAgentServiceStore(futurePath, dir)).toThrow(
+    `Newer agent-service store version ${STORE_VERSION + 5}`
+  );
 });

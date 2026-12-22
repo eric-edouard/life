@@ -24,6 +24,8 @@ export interface SupervisorAnswer {
 
 /** What the supervisor does to this computer, and what it starts: a test gives its own, with its own clock. */
 export interface SupervisorMachine {
+  /** Optional exclusive startup admission barrier run before any `app()` read or non-gateway worker launch. */
+  admit?: () => Promise<void>;
   /** `life app`'s answer, read in process (`appAnswer`). */
   app: () => Promise<SupervisorAnswer>;
   applyOpenAtLogin?: (on: boolean) => boolean | void;
@@ -97,6 +99,7 @@ export function supervisorOf(machine: SupervisorMachine) {
   let queue: Promise<unknown> = Promise.resolve();
   /** Quit began: no read of `life app` starts anything again. */
   let isQuitting = false;
+  let admitted = false;
   let appliedLogin: boolean | undefined;
 
   const applyLogin = (on: boolean) => {
@@ -159,6 +162,17 @@ export function supervisorOf(machine: SupervisorMachine) {
 
   /** The set of children as `life app` answers it now: what went is stopped, what changed config is restarted, what came is started. */
   async function reconcileNow(): Promise<SupervisorAnswer> {
+    if (machine.admit && !admitted) {
+      // Keep authenticated minimal gateway alive throughout preflight, migration, and diagnostic failure recovery.
+      if (!wanted.has("gateway")) {
+        wanted.set("gateway", ["gateway"]);
+      }
+      if (!children.has("gateway") && !backingOff.has("gateway")) {
+        keep("gateway", ["gateway"]);
+      }
+      await machine.admit();
+      admitted = true;
+    }
     const next = await machine.app();
     const nextFingerprints = await readSupervisorFingerprints(next);
     // A read that was under way when Quit began: what it answers is no longer wanted.

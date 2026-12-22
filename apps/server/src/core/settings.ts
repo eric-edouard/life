@@ -18,7 +18,7 @@ import {
   SettingSelection,
 } from "./model-selection";
 import { LIFE_STATE_DIR } from "./paths";
-import { HOME } from "./platform";
+import { HOME, isAppState } from "./platform";
 import { PREFERENCE_DEFAULTS, Preferences } from "./preferences";
 import { SourceName } from "./source-name";
 
@@ -512,28 +512,59 @@ function convertFlash(raw: unknown) {
 const rawSettings = (path: string): unknown =>
   existsSync(path) ? JSON.parse(readFileSync(path, "utf-8")) : {};
 
-/** A missing file is every default. A corrupt file stops the reader. */
-export function readSettings(path = SETTINGS): Settings {
-  const raw = rawSettings(path);
-  if (!convertFlash(raw)) return Settings.parse(raw);
-  return withSyncLock(join(dirname(path), "settings.lock"), () =>
-    readLockedSettings(path)
-  );
+/** Pure check: whether `path` currently contains legacy settings fields requiring `migrateSettingsFile`. */
+export function needsSettingsMigration(path = SETTINGS): boolean {
+  if (!existsSync(path)) {
+    return false;
+  }
+  try {
+    const copy: unknown = JSON.parse(readFileSync(path, "utf-8"));
+    return convertFlash(copy);
+  } catch {
+    return false;
+  }
 }
 
-function readLockedSettings(path: string) {
-  const raw = rawSettings(path);
-  const changed = convertFlash(raw);
-  const parsed = Settings.parse(raw);
-  if (changed) {
-    copyFileSync(
-      path,
-      `${path}.before-flash-${crypto.randomUUID()}`,
-      constants.COPYFILE_EXCL
-    );
-    writeSettings(path, raw);
+/**
+ * Explicit settings owner migration (called by host startup admission and staged restore, never inside `readSettings`).
+ * Holds `settings.lock`, refuses checkout writes to Life.app's live state (`isAppState`), validates before writing,
+ * and saves a backup before replacing `settings.json`.
+ */
+export function migrateSettingsFile(
+  path = SETTINGS,
+  stateDir = dirname(path),
+  options: { staged?: boolean } = {}
+): { changed: boolean; settings: Settings } {
+  if (!existsSync(path)) {
+    return { changed: false, settings: Settings.parse({}) };
   }
-  return parsed;
+  if (options.staged !== true && isAppState(stateDir)) {
+    if (needsSettingsMigration(path)) {
+      throw new Error(
+        "settings.json needs migration: only Life.app converts its own state"
+      );
+    }
+    return { changed: false, settings: readSettings(path) };
+  }
+  return withSyncLock(join(dirname(path), "settings.lock"), () => {
+    const raw = rawSettings(path);
+    const changed = convertFlash(raw);
+    const parsed = Settings.parse(raw);
+    if (changed) {
+      copyFileSync(
+        path,
+        `${path}.before-flash-${crypto.randomUUID()}`,
+        constants.COPYFILE_EXCL
+      );
+      writeSettings(path, raw);
+    }
+    return { changed, settings: parsed };
+  });
+}
+
+/** Pure settings reader: missing file is every default; unmigrated or corrupt file stops the reader without mutating disk. */
+export function readSettings(path = SETTINGS): Settings {
+  return Settings.parse(rawSettings(path));
 }
 
 /** Whole or not at all: a reader never parses half a file (a bad one stops the watcher and the nightly). */
@@ -589,7 +620,7 @@ export function setSettings(
     join(LIFE_STATE_DIR, "settings.lock"),
     () => {
       // Read afresh under the write lock, independently of this process's cache.
-      const now = readLockedSettings(SETTINGS);
+      const now = readSettings(SETTINGS);
       const next = Settings.parse(
         Object.fromEntries(
           Object.entries({

@@ -26,12 +26,15 @@ import { ARCHIVED } from "../../memory/units/sources";
 import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
 import { storeFiles } from "../../sources/voice-server/voice-store";
 import { isEmpty } from "../setup/init";
+import { migrateStagedRestore } from "../status/startup-admission";
 import type { Manifest } from "./export";
 import {
   EMBEDDED_T3_IN_EXPORT,
   FORMAT,
   isInProject,
+  isMigrationBackupFile,
   linesIn,
+  NEVER_RESTORED_PREFIXES,
   pathIn,
   readDataHead,
   rowsIn,
@@ -397,9 +400,10 @@ async function recount(m: Manifest, at: Install, kept: boolean) {
   }
 }
 
-/** Compare with the verified bytes we actually install, including relocated internal paths. */
+/** Compare with the verified bytes we actually install, including migrated and relocated internal paths. */
 async function putState(m: Manifest, staged: string, state: string) {
   const service = pathIn(LIFE_STATE_DIR, AGENT_SERVICE_STORE);
+  const settingsRel = pathIn(LIFE_STATE_DIR, SETTINGS);
   rehomeRestoredAgentServiceNotes(join(staged, service), state);
   const files = [];
   for (const f of m.files) {
@@ -410,7 +414,10 @@ async function putState(m: Manifest, staged: string, state: string) {
     const from = join(staged, path);
     const to = join(state, path);
     if (existsSync(to)) {
-      const expected = path === service ? await sha256Of(from) : f.sha256;
+      const expected =
+        path === service || path === settingsRel
+          ? await sha256Of(from)
+          : f.sha256;
       if ((await sha256Of(to)) !== expected) {
         throw new Error(`${to} holds another file: nothing was changed`);
       }
@@ -428,9 +435,16 @@ async function putState(m: Manifest, staged: string, state: string) {
   }
 }
 
-/** Whether a manifest path is in the embedded T3 server's base folder: an older export may hold it, it is never restored. */
+/**
+ * Paths never restored even from older Format-1 exports: embedded T3 secrets/journals, `host-update/` decisions or
+ * recovery state, migration backups, and startup locks.
+ */
 const isNeverRestored = (p: string) =>
-  p === EMBEDDED_T3_IN_EXPORT || p.startsWith(`${EMBEDDED_T3_IN_EXPORT}/`);
+  p === "state/host-migrations.lock" ||
+  isMigrationBackupFile(p) ||
+  NEVER_RESTORED_PREFIXES.some(
+    (prefix) => p === prefix || p.startsWith(`${prefix}/`)
+  );
 
 /** `m` without what is never restored: its files are neither checked, copied nor counted. */
 const restorableOf = (m: Manifest): Manifest => ({
@@ -449,7 +463,15 @@ const restorableOf = (m: Manifest): Manifest => ({
  * secrets, for the owner to give by hand (a project's files that could not be copied are its `projectFilesLeftOut`,
  * named at export and not returned here), and the embedded T3 server's folder an older export held, skipped (`notRestored`).
  */
-export async function restore(dir: string, to: Install = HERE) {
+export async function restore(
+  dir: string,
+  to: Install = HERE,
+  options: {
+    runAgentServiceMigrate?: Parameters<
+      typeof migrateStagedRestore
+    >[0]["runAgentServiceMigrate"];
+  } = {}
+) {
   const read = JSON.parse(
     readFileSync(join(dir, "manifest.json"), "utf-8")
   ) as Manifest;
@@ -481,6 +503,12 @@ export async function restore(dir: string, to: Install = HERE) {
     }
   }
   await recount(m, side, kept);
+  // Run supported forward migrations on isolated staged copies BEFORE rehoming agent-service notes or publishing.
+  await migrateStagedRestore({
+    dataDir: side.data,
+    runAgentServiceMigrate: options.runAgentServiceMigrate,
+    stateDir: side.state,
+  });
   await putState(m, side.state, to.state);
   for (const p of kept
     ? ["data" as const]

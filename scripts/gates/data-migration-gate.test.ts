@@ -6,7 +6,11 @@ import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { PI_FLASH } from "@life/server/src/core/model-selection";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { readSettings, Settings } from "@life/server/src/core/settings";
+import {
+  migrateSettingsFile,
+  readSettings,
+  Settings,
+} from "@life/server/src/core/settings";
 import {
   HOST_UPDATE_PHASES,
   readHostUpdateStatus,
@@ -242,6 +246,9 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       legacyPath,
       JSON.stringify(fixture.settings.legacyFlashOpenRouter, null, 2)
     );
+    expect(() => readSettings(legacyPath)).toThrow();
+    const migratedSettings = migrateSettingsFile(legacyPath, dir.path);
+    expect(migratedSettings.changed).toBe(true);
     const convertedSettings = readSettings(legacyPath);
     expect(convertedSettings.openrouter).toBeUndefined();
     expect(convertedSettings.agentService?.defaultSelection?.model).toBe(

@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import { basename, join, relative } from "node:path";
 
+import { STORE_VERSION } from "../../agent-service-reads/agent-service-shape";
 import { CHAT_FILES } from "../../core/chat-file-token";
 import { clock } from "../../core/clock";
 import { isThere, writeJson } from "../../core/files";
@@ -61,6 +62,14 @@ export const pathIn = (dir: string, p: string) => slashed(relative(dir, p));
  * In Life's state but never exported: rebuilt (every store memory derives, `DERIVED_STORES`, the chat files' cache, `chat-sync`'s changes and their stamp, what his chat filters made of each chat, open-chat leases, `imessage-cli`), the watcher's store (copied whole on its own), the
  * secrets and the embedded T3 server's whole base folder (its settings, sign-ins, provider homes, journals; named in `leftOut`).
  */
+/** Ephemeral updater, recovery, and migration-backup folders inside Life's state: never exported or restored. */
+const HOST_UPDATE_STATE = join(LIFE_STATE_DIR, "host-update");
+const MIGRATIONS_BACKUP_STATE = join(LIFE_STATE_DIR, "migrations-backup");
+const INSTRUCTIONS_V1_BACKUP_STATE = join(
+  LIFE_STATE_DIR,
+  "instructions-v1-backup"
+);
+
 const KEPT_OUT = [
   WATCH,
   ...DERIVED_STORES.flatMap((s) => s.paths),
@@ -73,13 +82,29 @@ const KEPT_OUT = [
   IMESSAGE_CLI_DIR,
   VISUALS_STATE_DIR,
   EMBEDDED_T3_BASE,
+  HOST_UPDATE_STATE,
+  MIGRATIONS_BACKUP_STATE,
+  INSTRUCTIONS_V1_BACKUP_STATE,
   ...Object.values(SECRETS),
   ...Object.values(SECRET_DIRS),
 ].map((p) => pathIn(LIFE_STATE_DIR, p));
 /** The embedded T3 server's base folder as an export names it: never copied, never restored from any export. */
 export const EMBEDDED_T3_IN_EXPORT = `state/${pathIn(LIFE_STATE_DIR, EMBEDDED_T3_BASE)}`;
+/** State prefixes never restored even from older Format-1 exports (so old update decisions or recovery state never replay). */
+export const NEVER_RESTORED_PREFIXES = [
+  EMBEDDED_T3_IN_EXPORT,
+  `state/${pathIn(LIFE_STATE_DIR, HOST_UPDATE_STATE)}`,
+  `state/${pathIn(LIFE_STATE_DIR, MIGRATIONS_BACKUP_STATE)}`,
+  `state/${pathIn(LIFE_STATE_DIR, INSTRUCTIONS_V1_BACKUP_STATE)}`,
+] as const;
+/** Temporary migration backup files beside live stores: never exported or restored. */
+export const isMigrationBackupFile = (p: string): boolean =>
+  /(?:^|\/)(?:settings\.json\.before-flash-[^/]+|agent-service-before-[^/]+)$/u.test(
+    p
+  );
 /** Whether `p`, a path in Life's state, is kept out or inside a kept-out folder. */
 const isKeptOut = (p: string) =>
+  isMigrationBackupFile(p) ||
   KEPT_OUT.some((k) => p === k || p.startsWith(`${k}/`));
 /** One-off projects' work folders (`projects/<id>/`), inside Life's state. */
 const PROJECTS_IN_STATE = pathIn(LIFE_STATE_DIR, PROJECT_WORK_FOLDERS);
@@ -544,9 +569,13 @@ export async function stage(
     createdAt: clock().toISOString(),
     files,
     format: FORMAT,
+    ...(process.env.LIFE_VERSION === undefined
+      ? {}
+      : { hostVersion: process.env.LIFE_VERSION }),
     leftOut: givenByHand(),
     /** A project's files that could not be copied (a socket, an unreadable file, a store that won't open or count). */
     projectFilesLeftOut,
+    storeVersions: { agentService: STORE_VERSION },
   };
   writeFileSync(
     join(dir, "manifest.json"),

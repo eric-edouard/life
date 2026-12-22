@@ -9,6 +9,7 @@ import {
   runAgentService,
   runProviderSetupAsk,
 } from "./agent-service";
+import { migrateAgentServiceStore } from "./store/store-step";
 
 // Velopack's installer and updater start the app with a `--veloapp-` hook: it runs that hook only and ends at once,
 // before Life's own start (the Windows host among them): the imports above, paths.ts' re-run included, have run.
@@ -22,6 +23,13 @@ if (await runVelopackHook(process.argv.slice(2))) {
 await main([
   (slot) =>
     buildAgentServiceCommand(slot, {
+      migrate: ({ staged, state, store }) => {
+        const result = migrateAgentServiceStore(store, state, {
+          staged: Boolean(staged),
+        });
+        process.stdout.write(`${JSON.stringify(result)}\n`);
+        return 0;
+      },
       providers: runProviderSetupAsk,
       reportLine: postAgentServiceReportLine,
       run: runAgentService,
