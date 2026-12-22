@@ -112,17 +112,20 @@ private final class TracklessSegmentedControl: UISegmentedControl {
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         let previous = indexAtTouchDown
         super.touchesEnded(touches, with: event)
-        guard let touch = touches.first, bounds.contains(touch.location(in: self)),
-            previous != UISegmentedControl.noSegment, selectedSegmentIndex == previous
-        else { return }
-        let tapped = segment(at: touch.location(in: self).x)
-        if tapped == previous {
+        if let touch = touches.first, bounds.contains(touch.location(in: self)),
+            previous != UISegmentedControl.noSegment, selectedSegmentIndex == previous,
+            segment(at: touch.location(in: self).x) == previous
+        {
             onReselect?()
-        } else {
-            // The control ignores a tap shorter than about a tenth of a second.
-            selectedSegmentIndex = tapped
-            sendActions(for: .valueChanged)
         }
+    }
+
+    /// The control itself drops a tap shorter than about a tenth of a second.
+    @objc func quickTapped(_ tap: UITapGestureRecognizer) {
+        let tapped = segment(at: tap.location(in: self).x)
+        guard selectedSegmentIndex != tapped else { return }
+        selectedSegmentIndex = tapped
+        sendActions(for: .valueChanged)
     }
 
     private func segment(at x: CGFloat) -> Int {
@@ -155,6 +158,9 @@ private struct CompactTabSegment: UIViewRepresentable {
             action: #selector(Coordinator.tabSelected(_:)),
             for: .valueChanged
         )
+        let tap = UITapGestureRecognizer(target: control, action: #selector(TracklessSegmentedControl.quickTapped(_:)))
+        tap.cancelsTouchesInView = false
+        control.addGestureRecognizer(tap)
         return control
     }
 
