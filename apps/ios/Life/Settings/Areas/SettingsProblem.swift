@@ -29,7 +29,8 @@ struct SettingsProblem {
             return SettingsProblem(
                 kind: .backup, title: isBroken ? "Backup stopped" : "No backup yet",
                 why: isBroken
-                    ? "Nothing new in Life is being backed up." : "If your computer breaks, everything in Life is lost.",
+                    ? "Nothing new in Life is being backed up."
+                    : "If your computer breaks, everything in Life is lost.",
                 fix: .onComputer(step: "backup", button: isBroken ? "Fix backup" : "Set up backup"))
         }
         if let signedOut = life.integrations.value?.phoneSignIns.first(where: { $0.needsSignIn == true }),

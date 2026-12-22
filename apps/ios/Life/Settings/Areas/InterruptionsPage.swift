@@ -76,7 +76,8 @@ struct InterruptionsPage: View {
     }
 
     private func choose(_ level: InterruptionLevel) {
-        guard let setting = InterruptionLevel.setting(in: life.settings.value), level != pending ?? .now(in: life.settings.value)
+        guard let setting = InterruptionLevel.setting(in: life.settings.value),
+            level != pending ?? .now(in: life.settings.value)
         else { return }
         (pending, failure) = (level, nil)
         Task {

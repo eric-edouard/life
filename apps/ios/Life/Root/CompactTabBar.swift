@@ -1,11 +1,10 @@
 import LifeNavigation
 import LifeUI
 import SwiftUI
-import UIKit
 
 /// Life's compact tabs (owner, 9, 18, and 21 Dec 2026): wherever the system has no vertical bar on the side (a standard
 /// iPhone, or the Duo open upright), the three tabs (Life, Inbox, Messaging) sit in a compact Liquid Glass capsule
-/// backed by a trackless `UISegmentedControl` (adapted from MIT-licensed `union-tab-view`), giving native iOS Liquid
+/// backed by `GlassSegments`, giving native iOS Liquid
 /// Glass lensing, drag-to-scrub across tabs, and spring physics in a sleeker footprint. Tapping the chosen tab again
 /// closes its overlays, as the system's bar does.
 struct CompactTabBar: View {
@@ -38,14 +37,9 @@ struct CompactTabBar: View {
                 accessibilityID: AID.messagingTab)
         }
         .background {
-            GeometryReader { geometry in
-                CompactTabSegment(
-                    size: geometry.size,
-                    tabs: Self.tabs,
-                    selection: $selection,
-                    reselected: reselected
-                )
-            }
+            GlassSegments(
+                count: Self.tabs.count, selection: Self.tabs.firstIndex(of: selection),
+                choose: { selection = Self.tabs[$0] }, reselected: reselected)
         }
         .padding(Metrics.Spacing.xs)
         .glassEffect(.bar.interactive(), in: .capsule)
@@ -86,105 +80,6 @@ struct CompactTabBar: View {
             CountBadge(count: count, color: color)
                 .offset(x: Metrics.countBadge / 2, y: -Metrics.Spacing.xs)
                 .appears(.scale.combined(with: .opacity))
-        }
-    }
-}
-
-/// Hides `UISegmentedControl`'s default track so only the native Liquid Glass selection lens renders inside the
-/// capsule, while preserving tap, drag-scrub, and reselect-active-tab behavior.
-private final class TracklessSegmentedControl: UISegmentedControl {
-    var onReselect: (() -> Void)?
-    private var indexAtTouchDown: Int = UISegmentedControl.noSegment
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        let indicator = subviews.last
-        for subview in subviews where subview is UIImageView && subview !== indicator {
-            subview.alpha = 0
-        }
-    }
-
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        indexAtTouchDown = selectedSegmentIndex
-        super.touchesBegan(touches, with: event)
-    }
-
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        let previous = indexAtTouchDown
-        super.touchesEnded(touches, with: event)
-        if let touch = touches.first, bounds.contains(touch.location(in: self)),
-            previous != UISegmentedControl.noSegment, selectedSegmentIndex == previous,
-            segment(at: touch.location(in: self).x) == previous
-        {
-            onReselect?()
-        }
-    }
-
-    /// The control itself drops a tap shorter than about a tenth of a second.
-    @objc func quickTapped(_ tap: UITapGestureRecognizer) {
-        let tapped = segment(at: tap.location(in: self).x)
-        guard selectedSegmentIndex != tapped else { return }
-        selectedSegmentIndex = tapped
-        sendActions(for: .valueChanged)
-    }
-
-    private func segment(at x: CGFloat) -> Int {
-        let fromLeft = min(Int(x / bounds.width * CGFloat(numberOfSegments)), numberOfSegments - 1)
-        return effectiveUserInterfaceLayoutDirection == .rightToLeft ? numberOfSegments - 1 - fromLeft : fromLeft
-    }
-}
-
-@MainActor
-private struct CompactTabSegment: UIViewRepresentable {
-    let size: CGSize
-    let tabs: [AppTab]
-    @Binding var selection: AppTab
-    let reselected: () -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
-
-    func makeUIView(context: Context) -> TracklessSegmentedControl {
-        let control = TracklessSegmentedControl(items: tabs.map { _ in "" })
-        control.selectedSegmentIndex = tabs.firstIndex(of: selection) ?? 0
-        control.selectedSegmentTintColor = UIColor(Palette.fg.opacity(0.14))
-        control.backgroundColor = .clear
-        control.isAccessibilityElement = false
-        control.accessibilityElementsHidden = true
-        control.onReselect = { [weak coordinator = context.coordinator] in
-            coordinator?.parent.reselected()
-        }
-        control.addTarget(
-            context.coordinator,
-            action: #selector(Coordinator.tabSelected(_:)),
-            for: .valueChanged
-        )
-        let tap = UITapGestureRecognizer(target: control, action: #selector(TracklessSegmentedControl.quickTapped(_:)))
-        tap.cancelsTouchesInView = false
-        control.addGestureRecognizer(tap)
-        return control
-    }
-
-    func updateUIView(_ uiView: TracklessSegmentedControl, context: Context) {
-        context.coordinator.parent = self
-        let index = tabs.firstIndex(of: selection) ?? 0
-        if uiView.selectedSegmentIndex != index {
-            uiView.selectedSegmentIndex = index
-        }
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: TracklessSegmentedControl, context: Context) -> CGSize? {
-        size
-    }
-
-    final class Coordinator: NSObject {
-        var parent: CompactTabSegment
-
-        init(parent: CompactTabSegment) { self.parent = parent }
-
-        @MainActor @objc func tabSelected(_ control: UISegmentedControl) {
-            let index = control.selectedSegmentIndex
-            guard parent.tabs.indices.contains(index) else { return }
-            parent.selection = parent.tabs[index]
         }
     }
 }

@@ -101,3 +101,46 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
     #expect(setting.matches("to-dos i mention"))
     #expect(setting.matches("autoadd"))
 }
+
+private func overview(memory: String, agents: String) throws -> AIAccountsOverview {
+    let accounts = """
+        [{"instanceId":"a","driver":"x","label":"Claude","checkedAt":"2026-12-21T22:20:00Z","windows":[
+          {"id":"w","kind":"weekly","label":"Week","usedPercent":38},
+          {"id":"m","kind":"weekly","label":"Other model","modelIds":["tiny"],"usedPercent":100},
+          {"id":"s","kind":"session","label":"Session"}]}]
+        """
+    let text = """
+        {"at":"2026-12-21T22:30:00Z","memory":\(memory),
+         "askLife":{"effective":"Claude · big","configured":"","source":"custom","instanceId":"a"},
+         "agents":{"effective":"Claude · big","configured":"","instanceId":"\(agents)"},"accounts":\(accounts)}
+        """
+    return try JSONDecoder.wire.decode(AIAccountsOverview.self, from: Data(text.utf8))
+}
+
+private func spent(_ month: Double, left: Double?) -> ModelSpending {
+    let zero = ModelSpending.Amount(amount: 0, currency: "USD")
+    return ModelSpending(
+        openRouter: .init(
+            agents: .init(estimatedListPriceCost: zero, meteredUsageCost: nil, hasCompleteCostData: true, tokens: 0),
+            creditLeft: left.map { .init(amount: $0, currency: "USD") },
+            memoryAndVoice: .init(
+                meteredUsageCost: .init(amount: month, currency: "USD"), monthEnd: nil, hasCompleteCostData: true)))
+}
+
+@Test func eachAccountShowsItsOwnShareAndUnknownIsNeverFull() throws {
+    let router = try overview(memory: #"{"provider":"OpenRouter"}"#, agents: "a")
+    let shares = AccountShare.of(router, spending: spent(5, left: 15))
+    #expect(shares.map(\.name) == ["OpenRouter", "Claude"])
+    #expect(shares.map(\.jobs) == [[.memory], [.askLife, .agents]])
+    // A window for a model nobody runs on, and one with no reading, count for nothing.
+    #expect(shares.map(\.left) == [0.75, 0.62])
+    #expect(AccountShare.line(shares) == "Plenty left")
+
+    #expect(AccountShare.line(AccountShare.of(router, spending: nil)) == "Partly unknown")
+    #expect(AccountShare.line(AccountShare.of(router, spending: spent(5, left: 0))) == "OpenRouter is used up")
+    #expect(AccountShare.line(AccountShare.of(router, spending: spent(19, left: 1))) == "Almost used up")
+
+    let own = try overview(memory: #"{"provider":"Claude","usage":{"usedPercent":90}}"#, agents: "b")
+    let apart = AccountShare.of(own, spending: nil)
+    #expect(apart.count == 3 && apart[2].left == nil, "an account T3 has no reading of stays unknown")
+}

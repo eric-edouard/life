@@ -89,7 +89,8 @@ struct OwnWordsSheet: View {
         }
         if let line = own.line, line.effect != nil {
             // Its effect was read from the old words, so only Life can say what the new ones do.
-            let screen = MainSessionScreen(open: "settings/\(line.isException ? "interruptions" : "automation")", tab: "settings")
+            let screen = MainSessionScreen(
+                open: "settings/\(line.isException ? "interruptions" : "automation")", tab: "settings")
             guard life.thread.ask("Change “\(line.ownWords)” to “\(said)”", screen: screen) != nil else { return }
             life.thread.scroll.go(.bottom)
             door.closeAll(in: .life)
@@ -155,24 +156,13 @@ struct OwnWordsList: View {
     var body: some View {
         let isLong = lines.count > Self.shown + 1
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-            let head = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+            let head =
+                size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
             head {
                 Text(title).font(.rowTitle).foregroundStyle(Palette.fg).accessibilityAddTraits(.isHeader)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button(action: add) {
-                    HStack(spacing: Metrics.Spacing.s) {
-                        Glyph(.plus, size: 16)
-                        Text(addTitle).font(.rowTitle)
-                    }
-                    .foregroundStyle(Palette.fg)
-                    .padding(.horizontal, Metrics.Spacing.l)
-                    .frame(minHeight: Metrics.tapTarget)
-                    .contentShape(.capsule)
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.control.interactive(), in: .capsule)
-                .disabled(life.isOutOfReach)
-                .accessibilityIdentifier(addID)
+                GlassKey(title: addTitle, mark: .plus, isDisabled: life.isOutOfReach, action: add)
+                    .accessibilityIdentifier(addID)
             }
             if lines.isEmpty {
                 Text(empty).font(.line).foregroundStyle(Palette.muted).padding(.vertical, Metrics.Spacing.m)

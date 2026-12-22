@@ -130,7 +130,7 @@ struct SettingsDefaultsPage: View {
                     Text(setting.label).font(.rowTitle).foregroundStyle(Palette.fg)
                     Text("Now \(setting.now). Default \(setting.words(setting.default) ?? SettingRow.notSet).")
                         .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-                    QuietChip("Use default") { reset(setting) }.disabled(life.isOutOfReach)
+                    GlassKey(title: "Use default", isDisabled: life.isOutOfReach) { reset(setting) }
                         .accessibilityLabel("Use default for \(setting.label)")
                 }
                 .padding(.vertical, Metrics.Spacing.m)

@@ -52,7 +52,7 @@ public struct TypeStep: Equatable {
     public static let settingsState = TypeStep(size: 44, weight: 600, style: .largeTitle, isDisplay: true)
     /// A Settings page's title, and a sheet's or a figure's inside it.
     public static let settingsTitle = TypeStep(size: 30, weight: 600, style: .title1, isDisplay: true)
-    public static let settingsFigure = TypeStep(size: 24, weight: 600, style: .title2, isDisplay: true)
+    public static let settingsFigure = TypeStep(size: 26, weight: 600, style: .title2, isDisplay: true)
     /// Full-screen onboarding headline and supporting lead copy.
     public static let onboardingTitle = TypeStep(
         size: 30, weight: 650, style: .largeTitle, isDisplay: true, lineSpacing: 2)

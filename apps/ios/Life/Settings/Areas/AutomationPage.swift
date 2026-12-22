@@ -33,7 +33,7 @@ struct AutomationPage: View {
                                 + (level == .custom ? [(.custom, "Custom")] : []),
                             selection: level, choose: { choose($0, in: automation) }
                         )
-                        .disabled(life.isOutOfReach || pending != nil)
+                        .disabled(life.isOutOfReach)
                     } else {
                         ReadWait(state: life.settings)
                     }
@@ -45,7 +45,8 @@ struct AutomationPage: View {
                             Text(change.words).font(.line).foregroundStyle(Palette.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                            QuietChip("Undo") { undo(change) }.accessibilityIdentifier(AID.settingsUndo)
+                            GlassKey(title: "Undo", isDisabled: pending != nil) { undo(change) }
+                                .accessibilityIdentifier(AID.settingsUndo)
                         }
                         .appears()
                     }
@@ -94,7 +95,8 @@ struct AutomationPage: View {
     }
 
     private func choose(_ level: Automation.Level, in automation: Automation) {
-        guard level != automation.level, let choice = automation.levels.first(where: { $0.id == level }) else {
+        guard pending == nil, level != automation.level, let choice = automation.levels.first(where: { $0.id == level })
+        else {
             return
         }
         guard choice.needsConfirm else {

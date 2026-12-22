@@ -99,7 +99,8 @@ public enum SettingsMap {
     private static let developer: [Group] = [
         Group(
             title: "Agents and AI",
-            entries: ["agentService.claudeLogin", "openrouter.speed", "agentService.backgroundCompaction"].map(Entry.one)
+            entries: ["agentService.claudeLogin", "openrouter.speed", "agentService.backgroundCompaction"].map(
+                Entry.one)
         ),
         Group(
             title: "Pendant and voice",

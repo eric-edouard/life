@@ -4,7 +4,10 @@
 enum SettingNames {
     static let all: [String: (name: String, also: [String])] = [
         "phone.notificationWording": ("Notification wording", ["Notification previews"]),
-        "reporting.diagnostics": ("Error reports", ["Help improve Life", "Life’s maker", "Share diagnostics", "Usage and diagnostics", "Send a report"]),
+        "reporting.diagnostics": (
+            "Error reports",
+            ["Help improve Life", "Life’s maker", "Share diagnostics", "Usage and diagnostics", "Send a report"]
+        ),
         "reporting.analytics": ("Feature use", []),
         "reporting.setup": ("Setup progress", []),
         "preferences.minInterruptImpact": ("Interruptions", ["When may Life interrupt you?"]),
@@ -45,7 +48,9 @@ enum SettingNames {
         "agentService": ("Automatic work", ["Starts by itself"]),
         "agentService.requestedWorkSince": ("Only when asked", []),
         "agentService.autoUpdateProviders": ("Agent program updates", []),
-        "agentService.defaultSelection": ("Agent AI", ["Who runs Ask Life and agents?", "Who answers and works for you?"]),
+        "agentService.defaultSelection": (
+            "Agent AI", ["Who runs Ask Life and agents?", "Who answers and works for you?"]
+        ),
         "agentService.roleSelections": ("Ask Life AI", []),
         "agentService.scopes": ("AI by project", ["Agent AI by project"]),
         "personal.aboutMe": ("Sensitive topics", ["My views and health"]),

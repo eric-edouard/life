@@ -40,6 +40,14 @@ extension LifeStore {
         return try? await api.readYesterdayNotifications()
     }
 
+    /// What is left on each AI account Life runs on; nil when it can't be read.
+    func readAccountShares() async -> [AccountShare]? {
+        guard whyOutOfReach == nil else { return nil }
+        async let spending = try? api.readModelSpending()
+        guard let overview = (try? await api.readAIAccounts()) ?? nil else { return nil }
+        return AccountShare.of(overview, spending: await spending)
+    }
+
     func enableHeyLife() async -> String? {
         await write({ try await $0.changeSetting(.enableHeyLife) }) { await self.refreshSettings() }
     }

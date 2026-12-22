@@ -207,8 +207,7 @@ public enum Metrics {
 
     /// Settings' pages and what they draw.
     public enum Settings {
-        /// The one choice: its track, and the sliding choice inside it.
-        public static let selector: CGFloat = 56
+        /// The one choice inside its glass track.
         public static let choice: CGFloat = 48
         public static let row: CGFloat = 58
         /// The field for his own words: three lines.
@@ -240,6 +239,9 @@ public enum Metrics {
         /// A task's bar, on its page and in the tile.
         public static let bar: CGFloat = 14
         public static let tileBar: CGFloat = 18
+        /// An AI account's bar, on its page and in the tile.
+        public static let usageBar: CGFloat = 16
+        public static let usageTileBar: CGFloat = 14
         /// The broken link between two things.
         public static let link: CGFloat = 96
         public static let linkHeight: CGFloat = 10

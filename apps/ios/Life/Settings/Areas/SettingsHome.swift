@@ -9,6 +9,7 @@ struct SettingsHome: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.dynamicTypeSize) private var size
     @State private var scope = UUID()
+    @State private var accounts: [AccountShare]?
 
     var body: some View {
         let problem = SettingsProblem.first(in: life)
@@ -22,19 +23,14 @@ struct SettingsHome: View {
                 if let problem, let fix = problem.fix { SettingsProblemCard(problem: problem, fix: fix) }
                 things(view)
                 let columns = Array(
-                    repeating: GridItem(.flexible(), spacing: Metrics.Spacing.row), count: size.isAccessibilitySize ? 1 : 2)
+                    repeating: GridItem(.flexible(), spacing: Metrics.Spacing.row),
+                    count: size.isAccessibilitySize ? 1 : 2)
                 LazyVGrid(columns: columns, spacing: Metrics.Spacing.row) {
                     tile(.interruptions, InterruptionLevel.now(in: view)?.title) {
                         InterruptionsPicture(level: .now(in: view))
                     }
                     tile(.automation, automationTitle(view)) { AutomationPicture(parts: view?.automationParts) }
-                    tile(.aiUsage, aiAccounts(view)) {
-                        VStack(spacing: Metrics.Spacing.m) {
-                            UsageBar(left: nil, color: Palette.fg, height: Metrics.Settings.tileBar)
-                            UsageBar(left: nil, height: Metrics.Settings.tileBar)
-                        }
-                        .frame(maxHeight: .infinity)
-                    }
+                    tile(.aiUsage, accounts.flatMap(AccountShare.line)) { UsagePicture(accounts: accounts ?? []) }
                     tile(.privacy, sources(view)) { SharingPicture().frame(maxWidth: .infinity) }
                 }
             }
@@ -43,6 +39,8 @@ struct SettingsHome: View {
         .task {
             async let settings: Void = life.refreshSettings()
             async let integrations: Void = life.refreshIntegrations()
+            async let shares = life.readAccountShares()
+            if let read = await shares { Motion.animate { accounts = read } }
             _ = await (settings, integrations)
         }
     }
@@ -61,8 +59,7 @@ struct SettingsHome: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func thing<Picture: View>(_ area: SettingsArea, @ViewBuilder picture: () -> Picture) -> some View
-    {
+    private func thing<Picture: View>(_ area: SettingsArea, @ViewBuilder picture: () -> Picture) -> some View {
         let id = zoomID(scope, area.rawValue)
         return Button {
             door.openSettings(.area(area), zoomFrom: id)
@@ -120,24 +117,10 @@ struct SettingsHome: View {
             ? "Custom" : automation.levels.first { $0.id == automation.level }?.label
     }
 
-    /// Whose AI Life runs on, its memory's first.
-    private func aiAccounts(_ view: SettingsView?) -> String? {
-        guard let overview = view?.aiOverview else { return nil }
-        let labels = (overview.accounts ?? []).map(\.label)
-        return ([overview.memory.provider] + labels).uniqued().joined(separator: ", ")
-    }
-
     private func sources(_ view: SettingsView?) -> String? {
         guard let setting = view?.setting("sources"), !setting.isUnavailable else { return nil }
         let count = setting.value.items.count
         return count == 1 ? "1 source on" : "\(count) sources on"
-    }
-}
-
-extension [String] {
-    fileprivate func uniqued() -> [String] {
-        var seen: Set<String> = []
-        return filter { seen.insert($0).inserted }
     }
 }
 
@@ -180,6 +163,24 @@ private struct AutomationPicture: View {
                     RoundedRectangle(cornerRadius: Metrics.Settings.tileBar / 2, style: .continuous)
                         .fill(Palette.line).frame(height: Metrics.Settings.tileBar)
                 }
+            }
+        }
+        .frame(maxHeight: .infinity)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Each AI account's bar, filled by what is left: the memory's in ink, the agents' in their colour.
+private struct UsagePicture: View {
+    let accounts: [AccountShare]
+
+    var body: some View {
+        VStack(spacing: Metrics.Spacing.m) {
+            if accounts.isEmpty { UsageBar(left: nil, height: Metrics.Settings.usageTileBar) }
+            ForEach(accounts) { account in
+                UsageBar(
+                    left: account.left, color: account.jobs.contains(.memory) ? Palette.fg : Palette.ai,
+                    height: Metrics.Settings.usageTileBar)
             }
         }
         .frame(maxHeight: .infinity)

@@ -30,6 +30,9 @@ public protocol LifeAPI: Sendable {
     func readSettings(ifNot: String?) async throws -> VersionedReadResponse<SettingsView>
     /// What Life asked or told him yesterday: `read_settings` gives it with its notifications section alone.
     func readYesterdayNotifications() async throws -> YesterdayNotifications?
+    /// The AI accounts with each one's plan usage: `read_settings` gives the usage with its AI section alone.
+    func readAIAccounts() async throws -> AIAccountsOverview?
+    func readModelSpending() async throws -> ModelSpending
     /// His tap on a setting (`change_setting`): each as it now stands.
     func changeSetting(_ request: SettingChangeRequest) async throws -> String
     /// His instructions (`read_instructions`), with the lines replaced or ended when `history`.
@@ -227,6 +230,12 @@ public struct MCPLifeAPI: LifeAPI {
     }
     public func readYesterdayNotifications() async throws -> YesterdayNotifications? {
         try SettingsView.parsed(try await client.call("read_settings", ["section": "notifications"])).yesterday
+    }
+    public func readAIAccounts() async throws -> AIAccountsOverview? {
+        try SettingsView.parsed(try await client.call("read_settings", ["section": "ai"])).aiOverview
+    }
+    public func readModelSpending() async throws -> ModelSpending {
+        try ModelSpending.parsed(try await client.call("read_model_spending"))
     }
     public func changeSetting(_ request: SettingChangeRequest) async throws -> String {
         try await client.call("change_setting", request)
