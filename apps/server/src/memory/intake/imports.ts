@@ -169,9 +169,34 @@ function planOf(folder: string) {
   };
 }
 
+/** The UTC days of a conversation's kept messages. */
+const utcDaysOf = (
+  c: ExportConversation | undefined,
+  isKept: (text: string) => boolean
+) =>
+  (c?.messages ?? []).flatMap((m) =>
+    isKept(m.text) ? [wall(m.at, "UTC").day] : []
+  );
+
+/** The days to collect once an import's judging is over: those of the conversations it changes or judges, in order. */
+const daysToCollectOf = (
+  { changed, isKept }: Pick<ReturnType<typeof planOf>, "changed" | "isKept">,
+  due: ExportConversation[]
+) =>
+  [
+    ...new Set([
+      ...changed.flatMap((c) => [
+        ...utcDaysOf(c.before, isKept),
+        ...utcDaysOf(c.now, isKept),
+      ]),
+      ...due.flatMap((c) => utcDaysOf(c, isKept)),
+    ]),
+  ].sort();
+
 /**
  * What importing `folder` would bring, before anything is kept or read by a model: the conversations new or changed in
- * it (`new`), the ones Life already has (`known`), the ones to judge (`due`) and how much text judging them reads.
+ * it (`new`), the ones Life already has (`known`), the ones to judge (`due`), how much text judging them reads and the
+ * first and last day to collect after it (`days`).
  */
 export function readImportCounts(folder: string) {
   const plan = planOf(folder);
@@ -180,8 +205,10 @@ export function readImportCounts(folder: string) {
   const fresh = new Set([...changed, ...due].map((c) => c.id));
   const added = plan.merged.filter((c) => fresh.has(c.id)).length;
   const { calls, gistChars } = summaryOf(plan.after.size, due, plan.isKept);
+  const days = daysToCollectOf(plan, due);
   return {
     calls,
+    days: { from: days[0], to: days.at(-1) },
     due: due.length,
     gistChars,
     known: plan.merged.length - added,
@@ -192,15 +219,6 @@ export function readImportCounts(folder: string) {
 /** Keeps the export in `folder` as a copy of its own, unjudged, unless these very bytes are kept already. */
 export const keepJudgeableExport = (folder: string) =>
   judgeableDoorOf(folder).judgeable.plan(folder).keep();
-
-/** The UTC days of a conversation's kept messages. */
-const utcDaysOf = (
-  c: ExportConversation | undefined,
-  isKept: (text: string) => boolean
-) =>
-  (c?.messages ?? []).flatMap((m) =>
-    isKept(m.text) ? [wall(m.at, "UTC").day] : []
-  );
 
 /**
  * Keeps the export as a copy of its own (unless these very bytes are kept already) and judges each conversation due.
@@ -277,15 +295,7 @@ async function importJudged(
   );
   // Model eligibility counts kept conversations; search collects every pruned owner message.
   const keptKeys = readKeptConversations();
-  const days = [
-    ...new Set([
-      ...plan.changed.flatMap((c) => [
-        ...utcDaysOf(c.before, isKept),
-        ...utcDaysOf(c.now, isKept),
-      ]),
-      ...due.flatMap((c) => utcDaysOf(c, isKept)),
-    ]),
-  ].sort();
+  const days = daysToCollectOf(plan, due);
   return step.end({
     asked: due.length,
     invalid,

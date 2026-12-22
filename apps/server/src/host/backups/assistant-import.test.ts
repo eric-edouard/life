@@ -18,6 +18,7 @@ import { releasePath, takeOwned } from "../../core/lock";
 import { TEST_SHARES_COPY } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { ShapeReport } from "../../core/shape-report";
+import * as historical from "../../memory/historical-collection";
 import { LOCK } from "../../memory/store/memory-lock";
 import { IMPORTED } from "../../memory/store/memory-paths";
 import * as models from "../../models/llm";
@@ -440,17 +441,64 @@ test("a conversation the model never answers for ends the import at the next Con
   ).toMatchObject({ asked: 2, isOver: true });
 });
 
-test("a call that always fails is tried by one Continue more, then the import ends with what it couldn't read", async () => {
-  ask.mockImplementation(() => Promise.reject(new Error("no answer")));
-  const path = claudeZip("a.zip");
-  expect(await importAssistantExport(path, "claude")).toMatchObject({
-    isOver: false,
-  });
+test("offline, Continue leaves it paused however often he presses it, and works once back online", async () => {
+  ask.mockImplementation(() => Promise.reject(new Error("no connection")));
+  expect(
+    await importAssistantExport(claudeZip("a.zip"), "claude")
+  ).toMatchObject({ isOver: false });
+  const paused = { done: 0, state: "paused", total: 3 } as const;
+  const stopped = { isOver: false, note: undefined };
+  expect(await continueAssistantImport("claude")).toMatchObject(stopped);
+  expect(assistantImportNow("claude")).toEqual(paused);
+  expect(await continueAssistantImport("claude")).toMatchObject(stopped);
+  expect(assistantImportNow("claude")).toEqual(paused);
+  answerAllBut();
   expect(await continueAssistantImport("claude")).toMatchObject({
-    note: "Life couldn’t read 3 conversations. Everything else is imported.",
+    asked: 3,
+    isOver: true,
   });
   expect(assistantImportNow("claude")).toBeNull();
 });
+
+// Regression case: import-replaced-days-collected.
+test("the days a replaced import judged and never collected are collected by the one that takes its place", async () => {
+  const on = (at: string, prefix: string) =>
+    claudeChats(1, prefix).map((c) => ({
+      ...c,
+      chat_messages: c.chat_messages.map((m) => ({ ...m, created_at: at })),
+    }));
+  const old = on("2026-01-05T09:15:00.000Z", "old");
+  const recent = on("2026-03-02T09:15:00.000Z", "recent");
+  const collect = spyOn(historical, "collectHistorical");
+  try {
+    // The old conversation is judged, the recent one is not: it pauses, with nothing collected.
+    answerAllBut("recent0");
+    expect(
+      await importAssistantExport(
+        claudeZip("a.zip", [...old, ...recent]),
+        "claude"
+      )
+    ).toMatchObject({ isOver: false, unjudged: 1 });
+    expect(collect).not.toHaveBeenCalled();
+    answerAllBut();
+    const newer = on("2026-03-04T09:15:00.000Z", "newer");
+    expect(
+      await importAssistantExport(
+        claudeZip("b.zip", [...old, ...recent, ...newer]),
+        "claude"
+      )
+    ).toMatchObject({
+      asked: 2,
+      isOver: true,
+      units: { from: "2026-03-02", to: "2026-03-04" },
+    });
+    expect(collect.mock.calls).toEqual([
+      [{ from: "2026-01-04", to: "2026-03-05" }],
+    ]);
+  } finally {
+    collect.mockRestore();
+  }
+}, 30_000);
 
 test("a newer file takes the place of a paused import, whose copy is kept first when it stopped before that", async () => {
   // Its quota ran out before anything was kept.
