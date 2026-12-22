@@ -27,6 +27,42 @@ private enum RichVisualDigest {
     }
 }
 
+/// Measures visuals ahead of scrolling, so each row is first drawn at its real height.
+@MainActor
+enum RichVisualHeights {
+    static func textScale(for size: DynamicTypeSize) -> Double {
+        switch size {
+        case .xSmall: 0.85
+        case .small: 0.9
+        case .medium: 0.95
+        case .large: 1.0
+        case .xLarge: 1.1
+        case .xxLarge: 1.2
+        case .xxxLarge: 1.3
+        default: 1.4
+        }
+    }
+
+    /// One at a time, in the order given, skipping every visual already measured at this width and text size.
+    static func measure(_ visuals: [LifeBlock.Visual], width: CGFloat, dynamicTypeSize: DynamicTypeSize) async {
+        let store = RichVisualHeightStore.shared
+        for visual in visuals {
+            let digest = RichVisualDigest.of(visual.html)
+            let key = RichVisualHeightStore.key(
+                digest: digest, width: width, dynamicTypeName: String(describing: dynamicTypeSize))
+            guard store.exactHeight(for: key) == nil else { continue }
+            guard !Task.isCancelled, let ruleList = await RichVisualRuleCache.resolve() else { return }
+            let height = await RichVisualMeasurement.height(
+                document: RichVisualWebKit.wrappedHTML(
+                    fragment: visual.html, isDark: false, textScale: textScale(for: dynamicTypeSize),
+                    fontFaceCSS: RichVisualFont.css),
+                width: width, viewportHeight: VisualLoadingCanvas.defaultHeight, ruleList: ruleList)
+            // A row drawn meanwhile has measured itself.
+            if let height, store.exactHeight(for: key) == nil { store.store(height, for: key, digest: digest) }
+        }
+    }
+}
+
 /// In-memory `NSCache` of rendered visual snapshots (auto-evicts under memory pressure, zero disk writes).
 /// Keyed by `(digest, widthBucket, isDark)` so folding/unfolding (e.g. iPhone Duo) never reuses a wide snapshot
 /// in a narrow column, and shown only while WebKit is painting/reloading so interactive visuals never ghost.
@@ -203,18 +239,7 @@ struct RichVisualView: View {
         return RichVisualSnapshotCache.image(digest: digest, width: containerWidth, isDark: colorScheme == .dark)
     }
 
-    private var textScale: Double {
-        switch dynamicTypeSize {
-        case .xSmall: 0.85
-        case .small: 0.9
-        case .medium: 0.95
-        case .large: 1.0
-        case .xLarge: 1.1
-        case .xxLarge: 1.2
-        case .xxxLarge: 1.3
-        default: 1.4
-        }
-    }
+    private var textScale: Double { RichVisualHeights.textScale(for: dynamicTypeSize) }
 
     var body: some View {
         Group {

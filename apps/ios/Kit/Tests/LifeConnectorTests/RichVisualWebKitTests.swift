@@ -527,6 +527,27 @@ import Testing
     }
 
     @MainActor
+    @Test internal func richVisualMeasurementReturnsHeightAtItsWidthAndGivesUpOnAHungScript() async throws {
+        let ruleList = try #require(
+            await RichVisualWebKit.compileBlockingRules(identifier: "life-rich-visual-measure-\(UUID().uuidString)")
+        )
+        func height(_ fragment: String, width: CGFloat, timeout: Duration = .seconds(10)) async -> CGFloat? {
+            await RichVisualMeasurement.height(
+                document: RichVisualWebKit.wrappedHTML(fragment: fragment, isDark: false),
+                width: width, viewportHeight: 460, ruleList: ruleList, timeout: timeout)
+        }
+        // Two 200 pt tiles stack in a narrow column and share a row in a wide one; content a script adds counts too.
+        let tile = "<div style='display:inline-block;vertical-align:top;width:200px;height:100px'></div>"
+        let wrapping = "<div style='font-size:0;line-height:0'>\(tile)\(tile)</div>"
+        #expect(await height(wrapping, width: 320) == 200)
+        #expect(await height(wrapping, width: 700) == 100)
+        let scripted =
+            "<div id='s'></div><script>document.getElementById('s').style.height='730px'</script>"
+        #expect(await height(scripted, width: 320) == 730)
+        #expect(await height("<script>while (true) {}</script>", width: 320, timeout: .seconds(1)) == nil)
+    }
+
+    @MainActor
     @Test internal func richVisualWebKitDeliversGenuineTrustedClickOnValidatedRef() async throws {
         let ruleList = try #require(
             await RichVisualWebKit.compileBlockingRules(identifier: "life-rich-visual-click-\(UUID().uuidString)")

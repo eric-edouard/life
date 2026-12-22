@@ -470,6 +470,85 @@
         }
     }
 
+    /// Lays one visual out in an offscreen `WKWebView`, with the on-screen renderer's document and lockdown, and returns
+    /// its settled height, so a row can take its real height before it is ever drawn.
+    @preconcurrency @MainActor
+    public final class RichVisualMeasurement: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+        private static let settledHeightScript = """
+            const root = document.getElementById("life-visual-root");
+            root.getBoundingClientRect();
+            await document.fonts.ready;
+            return Math.ceil(root.getBoundingClientRect().height);
+            """
+        private var continuation: CheckedContinuation<CGFloat?, Never>?
+
+        /// Nil when WebKit fails or takes longer than `timeout`: a visual's own script can hang.
+        public static func height(
+            document: String, width: CGFloat, viewportHeight: CGFloat, ruleList: WKContentRuleList,
+            timeout: Duration = .seconds(6)
+        ) async -> CGFloat? {
+            let run = RichVisualMeasurement()
+            let webView = WKWebView(
+                frame: CGRect(x: 0, y: 0, width: width, height: viewportHeight),
+                configuration: RichVisualWebKit.makeConfiguration(
+                    contentRuleList: ruleList, heightHandler: run, linkHandler: run))
+            webView.navigationDelegate = run
+            let watchdog = Task {
+                do { try await Task.sleep(for: timeout) } catch { return }
+                run.finish(nil)
+            }
+            let height = await withCheckedContinuation { continuation in
+                run.continuation = continuation
+                webView.loadHTMLString(document, baseURL: nil)
+            }
+            watchdog.cancel()
+            webView.stopLoading()
+            // The content controller holds its handlers strongly.
+            webView.configuration.userContentController.removeAllScriptMessageHandlers()
+            return height
+        }
+
+        private func finish(_ height: CGFloat?) {
+            continuation?.resume(returning: height)
+            continuation = nil
+        }
+
+        public func webView(_ webView: WKWebView, didFinish _: WKNavigation?) {
+            Task {
+                do {
+                    let body = try await webView.callAsyncJavaScript(
+                        Self.settledHeightScript, arguments: [:], in: nil, contentWorld: .defaultClient)
+                    finish(body.flatMap(RichVisualWebKit.validatedHeight(from:)))
+                } catch {
+                    finish(nil)
+                }
+            }
+        }
+
+        public func webView(
+            _: WKWebView, decidePolicyFor navigationAction: WKNavigationAction
+        ) async -> WKNavigationActionPolicy {
+            await Task.yield()
+            return RichVisualWebKit.decidePolicy(for: navigationAction)
+        }
+
+        public func webView(_: WKWebView, didFail _: WKNavigation?, withError _: any Error) { finish(nil) }
+
+        public func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation?, withError _: any Error) {
+            finish(nil)
+        }
+
+        public func webViewWebContentProcessDidTerminate(_: WKWebView) { finish(nil) }
+
+        public func userContentController(_: WKUserContentController, didReceive _: WKScriptMessage) {
+            // The bridge's early heights and links are ignored: only the settled height counts.
+        }
+
+        deinit {
+            // Explicit deinitializer for SwiftLint `required_deinit`.
+        }
+    }
+
     /// Persisted bounded LRU store of measured visual heights keyed by `(digest, widthBucket, dynamicType)`.
     /// Stores only truncated SHA-256 hashes and numeric heights in `Caches/` (never HTML or PII), enabling
     /// deterministic frame-1 heights across scroll recycling, app relaunches, and iPhone Duo posture changes.
