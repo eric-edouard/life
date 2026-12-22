@@ -31,6 +31,7 @@ import { askFileRoutes } from "./ask-files-routes";
 import type { Admitted } from "./auth";
 import { admittedPort, ownerTokens } from "./auth";
 import { chatFileRoutes } from "./chat-files-routes";
+import { computerScreenRoutes } from "./computer-screen-routes";
 import { hostUpdateRoutes, watchServingConnector } from "./host-update-routes";
 import { liveActivityRoutes } from "./live-activity-routes";
 import { startMacLinkOnceKeyed } from "./mac-link";
@@ -435,6 +436,7 @@ export function publicPortRoutes(
     .route("/", webAddressRoutes())
     .route("/", signInRoutes())
     .route("/", unlockRoutes())
+    .route("/", computerScreenRoutes())
     .route("/", vaultRoutes())
     .route("/", vaultConnectRoute())
     .route("/", phoneReportingRoute())
