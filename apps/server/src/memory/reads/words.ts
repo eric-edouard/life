@@ -56,6 +56,7 @@ import {
   sourceOf,
   tables,
 } from "../units/sources";
+import { unitId } from "../units/unit-ids";
 import { asData, unitLines } from "../units/unit-lines";
 import { transcripts, turnsOnUnitDay, voiceLines } from "../units/unit-words";
 import { clip, UNKNOWN } from "../units/units";
@@ -134,7 +135,7 @@ const importedSourceOf = (id: string) =>
 /**
  * A page of an imported conversation (`<source>:<id>`) whole, from its export copy: every turn of its latest version,
  * him as the owner and the assistant under its name, and whether the import kept it. The assistant's words are recorded
- * content, never his. None when `id` is not an imported source's.
+ * content, never his. A day he deleted is left out. None when `id` is not an imported source's.
  */
 function wholeConversation(id: string, from: number, limit: number) {
   const source = importedSourceOf(id);
@@ -150,7 +151,27 @@ function wholeConversation(id: string, from: number, limit: number) {
   if (line) {
     verdict = line.keep ? "kept" : `not kept: ${line.why}`;
   }
-  const turns = whole.messages.filter((m) => m.text || m.tags?.length);
+  // He deletes an imported conversation a day at a time (its unit): everything said that day goes, and a reply goes
+  // with the deleted words it answers when midnight falls between them.
+  const deletions = deletionsNow();
+  const isDayGone = (at: string) =>
+    isGone(unitId(source.name, id, localDate(at)), deletions);
+  let isAskGone = false;
+  const turns = whole.messages.filter((m) => {
+    // An empty turn of his asks nothing: the reply after it still answers the words before.
+    if (!(m.text || m.tags?.length)) {
+      return false;
+    }
+    const isOwnDayGone = isDayGone(m.at);
+    if (m.fromMe) {
+      isAskGone = isOwnDayGone;
+    }
+    return !(isOwnDayGone || isAskGone);
+  });
+  // Its title says what it was about: with every day deleted, nothing of it is left to name.
+  if (turns.length === 0) {
+    return asData([`(no conversation ${id})`]);
+  }
   return pageOf(
     {
       head: `Conversation with ${source.label}: "${whole.title}" (${id}), ${verdict}`,

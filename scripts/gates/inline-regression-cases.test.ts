@@ -27,7 +27,6 @@ test("inline-regression-cases: every active inline case id stays named in a test
       LIFE_CODE_DIR
     ),
     ...new Glob("apps/mac/Tests/**/*.swift").scanSync(LIFE_CODE_DIR),
-    ...new Glob("apps/voice-quiet/Tests/**/*.swift").scanSync(LIFE_CODE_DIR),
   ]
     .filter((f) => !(f.includes("node_modules/") || f.includes("/dist/")))
     .map((f) => readFileSync(join(LIFE_CODE_DIR, f), "utf8"));

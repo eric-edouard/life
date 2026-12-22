@@ -50,7 +50,14 @@ export interface MatterWake {
   eventId: string;
   fallbackReason?: string;
   matter: string;
-  source?: { at: string; channel?: string; sourceRef: string };
+  source?: {
+    at: string;
+    channel?: string;
+    /** The message's chat and its known sender, stamped by code on observer news (`withWakingSenders`); absent: none to go by. */
+    chat?: string;
+    sender?: string;
+    sourceRef: string;
+  };
   until?: string;
   waitId?: string;
   why: "news" | "until" | "watch";

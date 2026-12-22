@@ -189,6 +189,29 @@ describe("life-thread pushId lookup", (): void => {
     }
   });
 
+  it("the push for a notice of Life's own, answering no words of his, opens that notice", async (): Promise<void> => {
+    const { cleanup, db } = await setupThreadPushFixture();
+    try {
+      seedHeardAndOldExchanges(db);
+      const { id } = db
+        .query<{ id: number }, [string]>(
+          "insert into thread_entry (asked_at, answer, answered_at) values (?1, 'Life couldn’t finish “Call the lawyer”.', ?1) returning id"
+        )
+        .get(clock().toISOString()) ?? { id: 0 };
+      const page = await readThreadPage(pushIdOf(`thread:${id}`), true);
+      expect(page.matchedEntryId).toBe(id);
+      expect(page.items).toMatchObject([
+        {
+          answer: "Life couldn’t finish “Call the lawyer”.",
+          follows: null,
+          id,
+        },
+      ]);
+    } finally {
+      cleanup();
+    }
+  });
+
   it("phone pushId lookup includes shared replyEntry for steered asks and excludes failed steered entries", async (): Promise<void> => {
     const { cleanup, db } = await setupThreadPushFixture();
     try {

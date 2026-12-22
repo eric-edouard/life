@@ -1,6 +1,7 @@
 import LifeThreadState
 import LifeWire
 import LifeUI
+import Sharing
 import SwiftUI
 
 extension EnvironmentValues {
@@ -72,6 +73,8 @@ struct AskField: View {
     @Binding var attachments: [AskAttachment]
     /// Whether this send takes files: not his words into a matter's conversation, which takes words only.
     var canAttach = true
+    /// The main chat's field, in front of everything: it takes what he shared from another app.
+    var canTakeShares = false
     let isWorking: Bool
     var isFocused: FocusState<Bool>.Binding
     /// Context-aware placeholder when an Ask, Matter, or Profile overlay is open.
@@ -98,6 +101,7 @@ struct AskField: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
     @Environment(\.isTopLayer) private var isTopLayer
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var dictationResetToken = 0
     private var isAttaching: Bool { canAttach && draftEdit == nil }
@@ -178,6 +182,8 @@ struct AskField: View {
         .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
         .motion(Motion.standard, value: attachments)
         .motion(Motion.standard, value: pendantNotice?.id)
+        // Anew when the tray changes: a share that had no room comes in once it has.
+        .task(id: isTakingShares ? attachments.count : nil) { await takeShares() }
         .onChange(of: draftEdit?.ref) { _, ref in focusDraftEdit(ref) }
         .onChange(of: owner) { old, new in
             if old != new, !old.resolvedInto(new) {
@@ -301,15 +307,48 @@ struct AskField: View {
     /// captured pairing or live composer owner has already expired so an earlier pairing's or dismissed/loading card's
     /// photo never lands in the main chat tray or uploads to a new Mac. A chat's owner never changes: what he picked
     /// there lands in that chat's slot, even once he left its page.
-    private func add(_ picked: [AskAttachment], pairing: Int, owner startOwner: ComposerOwner, target: PairedLife?) {
+    /// False when it took nothing: that pairing or composer is gone.
+    @discardableResult
+    private func add(
+        _ picked: [AskAttachment], pairing: Int, owner startOwner: ComposerOwner, target: PairedLife?
+    ) -> Bool {
         let currentOwner: ComposerOwner =
             if case .chat = startOwner { startOwner } else { ComposerOwner.current(door: door, life: life) }
         guard pairing == life.cards.pairing, startOwner == currentOwner || startOwner.resolvedInto(currentOwner) else {
-            return
+            return false
         }
         let taken = picked.prefix(AskAttachment.most - attachments.count)
         attachments.append(contentsOf: taken)
         taken.forEach { upload($0.id, target: target) }
+        return true
+    }
+
+    private var isTakingShares: Bool {
+        canTakeShares && scenePhase == .active && owner == .thread && draftEdit == nil && life.isPaired
+    }
+
+    /// Takes the waiting shares, oldest first, each whole: it is deleted only once its files are in the tray and its
+    /// words after his.
+    private func takeShares() async {
+        guard isTakingShares else { return }
+        let inbox = SharedInbox(folder: AppGroup.shares)
+        inbox.removeAbandoned(now: .now)
+        for share in inbox.waiting() {
+            guard attachments.count + share.files.count <= AskAttachment.most else {
+                sayOfShare("What you shared waits until these are sent")
+                return
+            }
+            let (pairing, target) = (life.cards.pairing, life.pairedLife)
+            let files = await AskAttachment.shared(at: share.files)
+            guard !Task.isCancelled, add(files, pairing: pairing, owner: .thread, target: target) else { return }
+            if let words = share.words { text = text.isEmpty ? words : "\(text)\n\(words)" }
+            inbox.remove(share)
+            if files.count < share.files.count { sayOfShare("Couldn’t read all of what you shared") }
+        }
+    }
+
+    private func sayOfShare(_ title: String) {
+        life.toasts.post(Toast(mark: .clip, title: title), about: .notice("share"), stay: .seconds(5))
     }
 
     /// Sends one to Life's Mac; its tile shows how that went.

@@ -308,4 +308,71 @@ import Testing
         #expect(session.status.progress == nil)
         #expect(session.status.capabilities == ["check"])
     }
+
+    @Test("mac-updates-local-progress: an install accepted on the Mac shows its bytes, waits for the click, never sticks")
+    func localInstallIsFollowed() throws {
+        let root = try isolated()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = UpdateSession(root: root)
+        let driver = MacUpdates(session: session)
+        let window = SparkleWindow()
+        driver.standard = window
+        func accept() {
+            let id = session.offer(target: "1.2.3", notes: nil, eligible: false) { _ in
+                Issue.record("unexpected reply")
+            }
+            _ = session.take(id)
+            session.status.phase = "downloading"
+        }
+        accept()
+        driver.showDownloadInitiated { Issue.record("nothing cancels") }
+        driver.showDownloadDidReceiveData(ofLength: 40)
+        #expect(session.status.progress?.total == nil)
+        driver.showDownloadDidReceiveExpectedContentLength(100)
+        driver.showDownloadDidReceiveData(ofLength: 90)
+        #expect(session.status.progress?.completed == 100 && session.status.progress?.total == 100)
+        driver.showDownloadDidStartExtractingUpdate()
+        #expect(session.status.phase == "waiting" && session.status.progress == nil)
+        #expect(session.status.attemptId == nil)
+        driver.dismissUpdateInstallation()
+        #expect(session.status.phase == "desktop" && session.status.deferred == true)
+
+        accept()
+        var chosen: SPUUserUpdateChoice?
+        driver.showReady { chosen = $0 }
+        #expect(session.status.phase == "waiting" && chosen == nil)
+        window.click?(.install)
+        #expect(session.status.phase == "installing" && chosen == .install)
+        driver.dismissUpdateInstallation()
+        #expect(session.status.phase == "installing")
+    }
+}
+
+/// Sparkle's own window, without the window: the test clicks its button.
+@MainActor private final class SparkleWindow: NSObject, SPUUserDriver {
+    var click: ((SPUUserUpdateChoice) -> Void)?
+
+    func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) { click = reply }
+    func show(_: SPUUpdatePermissionRequest, reply _: @escaping (SUUpdatePermissionResponse) -> Void) {
+        Issue.record("no permission is asked")
+    }
+    func showUpdateFound(
+        with _: SUAppcastItem, state _: SPUUserUpdateState, reply _: @escaping (SPUUserUpdateChoice) -> Void
+    ) { Issue.record("no offer is shown") }
+    func showUserInitiatedUpdateCheck(cancellation _: @escaping () -> Void) { click = nil }
+    func showUpdateReleaseNotes(with _: SPUDownloadData) { click = nil }
+    func showUpdateReleaseNotesFailedToDownloadWithError(_: any Error) { click = nil }
+    func showUpdateNotFoundWithError(_: any Error, acknowledgement: @escaping () -> Void) { acknowledgement() }
+    func showUpdaterError(_: any Error, acknowledgement: @escaping () -> Void) { acknowledgement() }
+    func showDownloadInitiated(cancellation _: @escaping () -> Void) { click = nil }
+    func showDownloadDidReceiveExpectedContentLength(_: UInt64) { click = nil }
+    func showDownloadDidReceiveData(ofLength _: UInt64) { click = nil }
+    func showDownloadDidStartExtractingUpdate() { click = nil }
+    func showExtractionReceivedProgress(_: Double) { click = nil }
+    func showInstallingUpdate(
+        withApplicationTerminated _: Bool, retryTerminatingApplication _: @escaping () -> Void
+    ) { click = nil }
+    func showUpdateInstalledAndRelaunched(_: Bool, acknowledgement: @escaping () -> Void) { acknowledgement() }
+    func dismissUpdateInstallation() { click = nil }
+    func showUpdateInFocus() { click = nil }
 }

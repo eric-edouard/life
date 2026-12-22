@@ -9,7 +9,8 @@ public struct QRImage: View {
     public init(text: String) { self.text = text }
 
     public var body: some View {
-        Group {
+        // A stack, not a `Group`: an empty `Group` has no view to run the task on, so the code never drew.
+        ZStack {
             if let image {
                 Image(decorative: image, scale: 1).interpolation(.none).resizable().scaledToFit()
                     .padding(Metrics.Spacing.s).background(

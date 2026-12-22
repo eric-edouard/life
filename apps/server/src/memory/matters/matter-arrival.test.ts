@@ -4,12 +4,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import * as logs from "../../core/log";
 import type { MatterSeed } from "../../test-data/test-matters";
 import {
   matterNowFixture,
   seedMatterEvents,
 } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
+import * as runs from "../runs/run";
 import type { Built } from "../units/units";
 import {
   MAX_CHUNKS_PER_TICK,
@@ -38,6 +40,7 @@ afterEach(() => {
   }
 });
 
+const anytime = () => Promise.resolve(true);
 const PEOPLE_NAMES: Record<string, string> = {
   "person:p-one": "P One",
   "person:p-two": "P Two",
@@ -85,6 +88,7 @@ describe("runMatterArrival (appointment shell)", () => {
         { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
         people,
         {
+          mayStart: anytime,
           appointments: (ready) => {
             read.push(ready.length);
             return Promise.resolve({ failed: [], stored: ready.length });
@@ -126,6 +130,7 @@ describe("runMatterArrival (appointment shell)", () => {
         { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
         people,
         {
+          mayStart: anytime,
           appointments: (ready) => {
             read.push(ready.length);
             return Promise.resolve(
@@ -173,6 +178,7 @@ describe("runMatterArrival (appointment shell)", () => {
         { built: [group], fileEvents: [], fileLines: new Map() },
         people,
         {
+          mayStart: anytime,
           appointments: false,
           file: join(dir, "matter-log.jsonl"),
           night,
@@ -194,6 +200,7 @@ describe("runMatterArrival (appointment shell)", () => {
       { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
       people,
       {
+        mayStart: anytime,
         appointments: false,
         file,
         now: new Date("2026-12-02T10:20:00.000Z"),
@@ -257,6 +264,7 @@ describe("runMatterArrival (appointment shell)", () => {
       { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
       people,
       {
+        mayStart: anytime,
         appointments: false,
         file,
         observerAsk: () =>
@@ -315,6 +323,7 @@ describe("arrival ticks (findings 1, 2, 11a)", () => {
       { built: [manyBuilt(SIX_CHUNKS)], fileEvents: [], fileLines: new Map() },
       people,
       {
+        mayStart: anytime,
         appointments: false,
         file: join(dir, "matter-log.jsonl"),
         now: new Date("2026-12-02T12:20:00.000Z"),
@@ -330,6 +339,28 @@ describe("arrival ticks (findings 1, 2, 11a)", () => {
     expect(calls).toBe(MAX_CHUNKS_PER_TICK);
     const seen: object = await Bun.file(seenPath).json();
     expect(Object.keys(seen)).toHaveLength(MAX_CHUNKS_PER_TICK * CHUNK_ITEMS);
+  });
+
+  it("arrival-held-at-reserve: a no before a chunk runs no more calls and leaves the rest unseen", async () => {
+    const seen: number[] = [];
+    let asked = 0;
+    let calls = 0;
+    await screenChunks(
+      [[], [], []],
+      () => {
+        calls += 1;
+        return Promise.resolve({ applied: 0, isSeen: true, reviewed: true });
+      },
+      () => {
+        seen.push(calls);
+      },
+      () => {
+        asked += 1;
+        return Promise.resolve(asked === 1);
+      }
+    );
+    expect(calls).toBe(1);
+    expect(seen).toStrictEqual([1]);
   });
 
   it("matter-arrival-chunk-error-logged: a throwing chunk is logged as matter.arrival and stops the run", async () => {
@@ -375,6 +406,7 @@ describe("arrival crashes (finding 2)", () => {
           },
           people,
           {
+            mayStart: anytime,
             appointments: (ready) => {
               read.push(ready.length);
               return Promise.resolve({ failed: [], stored: ready.length });
@@ -420,6 +452,7 @@ describe("arrival crashes (finding 2)", () => {
       },
       people,
       {
+        mayStart: anytime,
         appointments: false,
         file: join(tempDir(), "matter-log.jsonl"),
         now: new Date("2026-12-02T12:20:00.000Z"),
@@ -585,6 +618,115 @@ describe("matter-arrival-busy-not-stamped-seen", () => {
   });
 });
 
+// activity-chain: from the log alone, a unit leads to the matters it is cited in, and to no other of its chunk.
+describe("activity-chain", () => {
+  const [askUnit, otherUnit] = ["unit_0000000000a1", "unit_0000000000a2"];
+  const chunk: MatterBatchItem[] = [
+    { ...askItem, unitId: askUnit },
+    ...Array.from({ length: 39 }, (_, n) => ({
+      ...askItem,
+      ref: `msg:whatsapp|+33199000${100 + n}`,
+      text: "Good morning",
+      unitId: otherUnit,
+    })),
+  ];
+  const written = (log: { mock: { calls: unknown[][] } }) =>
+    log.mock.calls.filter(([kind]) => kind === "matter.written");
+  const screen = (file: string) =>
+    screenChunk(chunk, file, (r) => r, {
+      now: NOW,
+      observerAsk: contractAsk,
+      readers: stubReaders,
+    });
+
+  it("a matter names the unit it cites, never the 39 items only read, nor their refs", async () => {
+    const file = join(tempDir(), "matter-log.jsonl");
+    const log = spyOn(logs, "log");
+    try {
+      await screen(file);
+      const [matter] = readOpenMatters(NO_DELETIONS, file);
+      expect(written(log)).toStrictEqual([
+        ["matter.written", { matter: matter?.id, units: [askUnit] }],
+      ]);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  const [turn, turnAt] = [
+    "pendant-1:3",
+    "pendant-1:3@2026-12-02T09:00:00.000Z",
+  ];
+  it.each([
+    [turnAt, turn],
+    [turnAt, turnAt],
+  ])(
+    "a voice turn shown as %s and cited as %s names its unit",
+    async (shown, cited) => {
+      const log = spyOn(logs, "log");
+      const voice = { ...askItem, channel: "voice", unitId: askUnit };
+      const answer = JSON.stringify(await contractAsk())
+        .replaceAll(askItem.ref, cited)
+        .replaceAll('"whatsapp"', '"voice"');
+      try {
+        await screenChunk(
+          [
+            { ...voice, ref: shown },
+            { ...voice, ref: "pendant-1:4", unitId: otherUnit },
+          ],
+          join(tempDir(), "matter-log.jsonl"),
+          (r) => r,
+          {
+            now: NOW,
+            observerAsk: () => Promise.resolve(JSON.parse(answer)),
+            readers: stubReaders,
+          }
+        );
+        expect(written(log)).toMatchObject([
+          ["matter.written", { units: [askUnit] }],
+        ]);
+      } finally {
+        log.mockRestore();
+      }
+    }
+  );
+
+  it("a write refused as busy names nothing", async () => {
+    const locks = await import("../../core/lock");
+    const lock = spyOn(locks, "withSyncLock").mockImplementation(() => {
+      throw new locks.SyncLockTimeout("held");
+    });
+    const log = spyOn(logs, "log");
+    try {
+      await screen(join(tempDir(), "matter-log.jsonl"));
+      expect(written(log)).toStrictEqual([]);
+    } finally {
+      lock.mockRestore();
+      log.mockRestore();
+    }
+  });
+
+  it("the observer's run says which units it was shown, each once", async () => {
+    const begin = spyOn(runs, "begin").mockRejectedValue(
+      new Error("no model here")
+    );
+    try {
+      await expect(
+        screenChunk(chunk, join(tempDir(), "matter-log.jsonl"), (r) => r, {
+          now: NOW,
+          readers: stubReaders,
+        })
+      ).rejects.toThrow("no model here");
+      expect(begin.mock.calls[0]?.[2]).toMatchObject({
+        items: 40,
+        units: [askUnit, otherUnit],
+      });
+    } finally {
+      begin.mockRestore();
+    }
+  });
+});
+
 // Regression case: held-matter-missed-on-arrival: with Stage 1 matter-filter retired, arrivals reach the observer
 // directly and an owner-held open Matter sharing a person and keyword stays in relevantMattersOf.
 describe("held-matter-missed-on-arrival", () => {
@@ -664,4 +806,79 @@ test("an accepted sibling survives a rejected action and new evidence on retry",
   expect(readOpenMatters(NO_DELETIONS, file)).toMatchObject([
     { id, sources: [{ ref: next.ref, quote: next.text }] },
   ]);
+});
+
+describe("the reserve's gate over a whole pass", () => {
+  /** One pass over 60 chat lines and 2 spoken ones, letting `chunks` through. */
+  const passOf = async (chunks: number) => {
+    const dir = tempDir();
+    const seenPath = join(dir, "matter-seen.json");
+    const spokenUnit = sampleBuilt();
+    spokenUnit.unit = {
+      ...spokenUnit.unit,
+      id: "unit_222222222222",
+      key: "conv-1",
+      source: "voice",
+      stats: { chars: 30, fromMe: 1, items: 2 },
+    };
+    let calls = 0;
+    let asked = 0;
+    await runMatterArrival(
+      {
+        built: [manyBuilt(60)],
+        fileEvents: [],
+        fileLines: new Map(),
+        voice: {
+          built: [spokenUnit],
+          closed: new Set(["conv-1"]),
+          turns: new Map(),
+        },
+      },
+      people,
+      {
+        appointments: false,
+        file: join(dir, "matter-log.jsonl"),
+        mayStart: () => {
+          asked += 1;
+          return Promise.resolve(asked <= chunks);
+        },
+        now: new Date("2026-12-02T12:00:00.000Z"),
+        observerAsk: () => {
+          calls += 1;
+          return Promise.resolve({ actions: [] });
+        },
+        online: anytime,
+        readers: stubReaders,
+        seenPath,
+        spoken: () =>
+          Promise.resolve(
+            new Map([
+              [
+                "unit_222222222222",
+                ["voice:a", "voice:b"].map((ref) => ({
+                  at: "2026-12-02T10:00:00.000Z",
+                  ref,
+                  speaker: "person:p-one",
+                  text: "I will send the deposit tomorrow",
+                })),
+              ],
+            ])
+          ),
+      }
+    );
+    return { calls, seen: readFileSync(seenPath, "utf8") };
+  };
+
+  it("arrival-reserve-stops-calls: a no makes no model call and marks nothing seen", async () => {
+    const { calls, seen } = await passOf(0);
+    expect(calls).toBe(0);
+    expect(JSON.parse(seen)).toEqual({});
+  });
+
+  it("voice-before-held-chats: the one chunk let through carries his voice, which the night never reads", async () => {
+    const { seen } = await passOf(1);
+    expect(seen).toContain("voice:a");
+    expect(seen).toContain("voice:b");
+    expect(seen.match(/^ {2}"/gmu)).toHaveLength(CHUNK_ITEMS);
+  });
 });

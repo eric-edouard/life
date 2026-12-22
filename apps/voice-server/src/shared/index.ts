@@ -11,7 +11,6 @@ export {
 } from "./device-reports";
 export { type Interval, subtracting, unioned } from "./intervals";
 export { captureRange, startsOf } from "./job-map";
-export type { MacView } from "./mac-watch";
 export { oggOpusSeconds, readOggOpus } from "./ogg-opus";
 export { singleFlight } from "./single-flight";
 export { type SpanFacts, TimelineSpan } from "./timeline-span";

@@ -111,6 +111,8 @@ export const Push = z.discriminatedUnion("kind", [
   alertSchemaOf("thread.heard"),
   alertSchemaOf("thread.answered"),
   alertSchemaOf("thread.failed"),
+  // A new Life for his computer is ready. No push id on purpose: a phone that doesn't know the kind reads one as a card.
+  z.object({ kind: z.literal("hostUpdate.available") }).strict(),
   // An alert about nothing to name: the Pendant's audio waits for the app.
   z.object({ kind: z.literal("voice.waiting") }).strict(),
   // Background: the app reads its inbox at once (its badge follows from what it reads), or collects what is ready. Apple

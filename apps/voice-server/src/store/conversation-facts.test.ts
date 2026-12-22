@@ -70,7 +70,7 @@ interface JobFacts {
   sent: number;
 }
 const factsOf = (ids: string[]) =>
-  readConversationFacts<JobFacts>(env.db, 0, null, ids);
+  readConversationFacts<JobFacts>(env.db, 0, ids);
 
 describe("the jobs a conversation waits on", () => {
   test("voice-conversation-facts-jobs: only its own source's jobs that overlap it, by their state", () => {

@@ -37,6 +37,14 @@
     "line": "In Grab"
   },
   {
+    "kind": "call",
+    "name": "Kit Rowan",
+    "number": "+33199001234",
+    "role": "Notary",
+    "source": "Kit's mail of 20 Nov",
+    "line": "Call Kit Rowan, +33 1 99 00 12 34"
+  },
+  {
     "end": "2036-12-01T12:00:00+07:00",
     "kind": "event",
     "reminders": [60],

@@ -40,8 +40,11 @@ import {
 import { rotateProcessLogs } from "../processes/process-logs";
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
 import { isSetUp } from "../setup/init";
+import { announceHostUpdate } from "../status/host-update-push";
+import { reportHostUpdate } from "../status/host-update-report";
 import { chatFilterReader } from "./chat-filter-reader";
 import { describePhotos } from "./describe-photos";
+import type { JobName } from "./job-status";
 import { supervisedJob } from "./job-status";
 import { sampleResources } from "./resource-sample";
 import { STYLE_REFRESH_EVERY, styleRefresher } from "./style-refresh";
@@ -302,7 +305,7 @@ async function syncEmbedderModelOnce(deps: {
 /** Named jobs retain their original startup order and individual cadence. */
 const WATCH_JOB_DEFINITIONS: {
   every: number;
-  name: string;
+  name: JobName;
   run: () => unknown;
   timeout?: number;
 }[] = [
@@ -361,6 +364,16 @@ const WATCH_JOB_DEFINITIONS: {
   },
   { every: DESCRIBE_EVERY, name: "watch.describe", run: describeNew },
   { every: HOUR, name: "watch.pictures", run: writePersonPictures },
+  {
+    every: MIN,
+    name: "watch.host-update",
+    run: async () => {
+      if (isOwnLife() && !TEST) {
+        reportHostUpdate();
+        await announceHostUpdate();
+      }
+    },
+  },
   appointments,
   { every: HOUR, name: "watch.draft-files", run: sweepDraftFiles },
   {

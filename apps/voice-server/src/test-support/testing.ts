@@ -625,16 +625,3 @@ export async function roll(
   logChange(db, "conversation", id);
   await rolling.drain();
 }
-
-// The Mac helper's hello: its engines, the calls it still runs, and its ordered proof (now, and the last event it sent).
-export const macHello = (
-  engines: string[],
-  { lastSeq = 0, running = [] as string[] } = {}
-) =>
-  JSON.stringify({
-    at: clock().toISOString(),
-    engines,
-    lastSeq,
-    running,
-    type: "hello",
-  });

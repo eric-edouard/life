@@ -34,12 +34,44 @@ import Sparkle
         return ["current", "desktop", "available", "updated", "rolledBack", "failed"].contains(status.phase)
     }
 
+    func expect(_ length: UInt64) {
+        guard length > 0, length <= UInt64(Int.max) else { return }
+        expectedBytes = Int(length)
+        showBytes()
+    }
+
+    func receive(_ length: UInt64) {
+        guard length <= UInt64(Int.max) else { return }
+        downloadedBytes += Int(length)
+        showBytes()
+    }
+
+    /// Never past the total: a feed's length can run short of the bytes that come.
+    private func showBytes() {
+        status.progress = UpdateProgress(
+            completed: min(downloadedBytes, expectedBytes ?? downloadedBytes), total: expectedBytes, unit: "bytes")
+    }
+
+    /// Accepted on this Mac: downloaded, and Sparkle waits for "Install and Relaunch". `endDownload` takes it back to
+    /// `desktop` when the prompt is closed instead.
+    func awaitRelaunch() {
+        status.progress = nil
+        status.phase = "waiting"
+        publish()
+    }
+
+    func beginLocalInstall() {
+        status.phase = "installing"
+        publish()
+    }
+
     func endDownload() {
         guard ["downloading", "waiting"].contains(status.phase) else { return }
         if remote != nil {
             fail()
         } else {
             status.phase = "desktop"
+            status.progress = nil
             status.deferred = true
         }
     }

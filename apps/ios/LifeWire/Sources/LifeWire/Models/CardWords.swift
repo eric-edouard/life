@@ -12,13 +12,14 @@ public enum CardWord: Sendable, Equatable {
     case said(RequestForOwner.Said)
 }
 
-/// A card's needs as the body draws them, in order: the pay code and its other rows; else each link, event and paid
-/// run, then the amounts, then the other rows.
+/// A card's needs as the body draws them, in order: the pay code and its other rows; else each link, event, call and
+/// paid run, then the amounts, then the other rows.
 public enum NeedPart: Sendable, Equatable {
     case payCode(PayCode, rows: [NeedRow])
     case code(text: String, label: String?, canCopy: Bool)
     case link(RequestForOwner.Need)
     case event([NeedRow])
+    case call(Call)
     case amount(NeedRow)
     case rows([NeedRow])
 }
@@ -57,6 +58,12 @@ extension RequestForOwner {
         draft == nil ? contextBeyond([title, question]) : context?.wordsOrNil
     }
 
+    /// The option drawn as the card's one filled pill in the app: Life's recommendation, but none beside a call's
+    /// button, which comes first ("I called" waits quietly under it).
+    public var filledPick: String? {
+        needParts.contains { if case .call = $0 { true } else { false } } ? nil : recommended
+    }
+
     public var needParts: [NeedPart] {
         if let code = payCode { return [.payCode(code, rows: shownNeedRows)] }
         let needs = self.needs ?? []
@@ -64,13 +71,14 @@ extension RequestForOwner {
             switch $0.kind {
             case .link: NeedPart.link($0)
             case .event: NeedPart.event($0.rows)
+            case .call: $0.call.map(NeedPart.call)
             case .text where group == .fix:
                 $0.codeNeed.map { NeedPart.code(text: $0.text, label: $0.label, canCopy: $0.canCopy) }
             default: nil
             }
         }
         let rows = needs.filter {
-            ![.link, .event].contains($0.kind) && !(group == .fix && $0.codeNeed != nil)
+            ![.link, .event].contains($0.kind) && $0.call == nil && !(group == .fix && $0.codeNeed != nil)
         }.flatMap(\.rows)
         let others = rows.filter { $0.glyph != .amount }
         let amounts = rows.filter { $0.glyph == .amount }.map(NeedPart.amount)

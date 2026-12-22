@@ -23,7 +23,7 @@ var cpuMillis: Int64 { Int64(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) / 1
 /// 2. **The push token**, until the paired server has it (`PushToken`): the server wakes the phone only with it, so
 ///    it never waits on the feed.
 /// 3. **Derived audio**: playback files and speech labels for new pages.
-/// 4. **The feed**, pulled into the cache: the newest quiet ranges, so fragments leave the Mac's dictation out, and
+/// 4. **The feed**, pulled into the cache: the newest quiet ranges, so fragments leave them out, and
 ///    the fragments the server withdrew, whose pages go again.
 /// 5. **The uploader**: speech fragments, then timeline facts.
 /// 6. **Eviction**, once a day: playback files whose audio ended over a week ago go (playing one rebuilds it). After

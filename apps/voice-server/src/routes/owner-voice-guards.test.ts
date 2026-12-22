@@ -785,7 +785,6 @@ test("candidates stops embedding at the shared deadline and returns already-prep
       config: cfg,
       db: env.db,
       embedBudgetMs: 120,
-      mac: { vouchedThrough: () => new Date(NOW + DAY) },
     },
     [
       { jobId: fast.jobId, turnIndex: 0 },

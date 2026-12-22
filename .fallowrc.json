@@ -105,6 +105,10 @@
         "patterns": ["apps/push-relay/**"]
       },
       {
+        "name": "voice-model-call",
+        "patterns": ["apps/server/src/models/voice-model-call*.ts"]
+      },
+      {
         "name": "models",
         "patterns": ["apps/server/src/models/**"]
       },
@@ -530,6 +534,10 @@
       {
         "from": "push-relay",
         "allow": []
+      },
+      {
+        "from": "voice-model-call",
+        "allow": ["core-pure", "core-clock", "core-io", "models"]
       },
       {
         "from": "models",
@@ -3744,6 +3752,7 @@
           "core-pure",
           "core-clock",
           "core-io",
+          "voice-model-call",
           "voice-backup",
           "voice-cut",
           "voice-db",

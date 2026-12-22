@@ -125,13 +125,10 @@ extension LifeStore {
 
     // MARK: Asks
 
-    /// Instant synchronous lookup for a notification card (cached inbox, held push, or notification payload).
-    func cachedNotifiedAsk(
-        pushId: String, kept: String?, origin: String?, client: String? = nil, clearNaming: Bool = true
-    ) -> RequestThreadItem? {
+    /// Opens a notification's card without a read (cached inbox, held push, or notification payload) and holds it.
+    func holdNotifiedAsk(pushId: String, kept: String?, origin: String?, client: String?) -> RequestThreadItem? {
         cards.notifiedAsk(
-            pushId: pushId, kept: kept, origin: origin, client: client,
-            pairedWith: pairedTarget, at: now(), clearNaming: clearNaming)
+            pushId: pushId, kept: kept, origin: origin, client: client, pairedWith: pairedTarget, at: now())
     }
 
     /// Resolves a notification card from Life when not yet cached, refreshing the inbox and falling back to direct

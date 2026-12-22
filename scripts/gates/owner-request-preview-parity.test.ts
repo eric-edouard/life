@@ -19,6 +19,7 @@ const requestForOwnerSwift = readFileSync(
 );
 const ios = "apps/ios";
 const cardBody = readFileSync(`${ios}/LifeUI/RequestCard.swift`, "utf8");
+const callBox = readFileSync(`${ios}/LifeUI/CallBox.swift`, "utf8");
 const cardBlocks = readFileSync(`${ios}/LifeUI/PlanSentence.swift`, "utf8");
 const cardWords = readFileSync(
   `${ios}/LifeWire/Sources/LifeWire/Models/CardWords.swift`,
@@ -152,13 +153,17 @@ test("the preview's order and words are the phone's: its body, its needs, its pl
   ].map((part) => cardBody.indexOf(part));
   expect(order.every((at) => at >= 0)).toBe(true);
   expect(order).toEqual(order.toSorted((a, b) => a - b));
-  // The needs' order (`needParts`): the pay code, else links and events, then amounts, then the rest.
+  // The needs' order (`needParts`): the pay code, else links, events and calls, then amounts, then the rest.
   expect(cardWords).toContain(
     "if let code = payCode { return [.payCode(code, rows: shownNeedRows)] }"
   );
   expect(cardWords).toContain(
     "return specials + amounts + (others.isEmpty ? [] : [.rows(others)])"
   );
+  expect(cardWords).toContain("case .call: $0.call.map(NeedPart.call)");
+  expect(callBox).toContain("[call.role, call.source]");
+  // Only the app dials: the notification's box has no button.
+  expect(cardBody).toContain("canCall = false");
   // The plan's sentence and the push's clip.
   expect(cardBlocks).toContain(
     'step.by == .owner ? "Your part: \\(text)\\(when)." : "I \\(text)\\(when)."'

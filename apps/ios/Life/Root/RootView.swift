@@ -5,6 +5,7 @@ import LifeThreadState
 import LifeWire
 import LifeUI
 import OwnerSettings
+import Sharing
 import SwiftUI
 import UIKit
 
@@ -152,6 +153,7 @@ struct RootView: View {
                 door.wentAway(at: life.now())
             } else if phase == .active {
                 door.cameBack(at: life.now())
+                showShare()
             }
         }
         // Focus the single persistent AskField when entering draft-edit mode, and dismiss keyboard when leaving it.
@@ -206,6 +208,8 @@ struct RootView: View {
         .onChange(of: capture.shown.connection) { onboarding.reporter.connection(capture.shown.connection) }
         .onChange(of: capture.shown.firmwareRevision) { onboarding.reporter.firmware(capture.shown.firmwareRevision) }
         .onChange(of: capture.lastCaughtUp) { onboarding.reporter.caughtUp() }
+        // His ask went, from whichever page he sent it.
+        .haptic(.impact(weight: .light), trigger: thread.asksSent) { _, _ in scenePhase == .active }
         .onChange(of: capture.cardPushes) {
             cardPushed()
         }
@@ -226,6 +230,11 @@ struct RootView: View {
         .onChange(of: scenePhase == .active && door.isTopLayer(nil, in: .life), initial: true) { _, onThread in
             capture.notifier.isOnMainThread = onThread
             thread.isOnMainThread = onThread
+        }
+        // His "Hey Life" ask as soon as Life hears it, then its steps, whatever became of its bubble.
+        .task(id: scenePhase == .active && life.isPaired) {
+            guard scenePhase == .active, life.isPaired else { return }
+            await life.followThread()
         }
         // What his workers are doing, for the agents' pill: read while the app is in front, never in the background.
         .task(id: scenePhase == .active && life.isPaired) {
@@ -451,6 +460,7 @@ struct RootView: View {
         GlassEffectContainer {
             if isShown {
                 Button {
+                    Haptics.play(.selection)
                     thread.scroll.go(.bottom)
                 } label: {
                     Glyph(.arrowDown, size: 18)
@@ -529,7 +539,8 @@ struct RootView: View {
         return AskField(
             owner: ComposerOwner.current(door: door, life: life),
             text: fieldText,
-            attachments: $attachments, canAttach: !isNaming, isWorking: thread.canStop && !isNaming,
+            attachments: $attachments, canAttach: !isNaming,
+            canTakeShares: door.isTopLayer(nil, in: .life), isWorking: thread.canStop && !isNaming,
             isFocused: $isAsking,
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
             promptSuggestion: thread.offeredPromptSuggestion,
@@ -583,8 +594,6 @@ struct RootView: View {
                     (.info, "You’re offline", "Life will hear your pendant when you’re back.")
                 case .macNotAnswering:
                     (.warning, "Your computer isn’t answering", "Life will hear your pendant once it’s back.")
-                case .macBehind:
-                    (.info, "Your computer is catching up", "Life will hear your pendant shortly.")
                 case .pendantDropped:
                     (.warning, "Pendant disconnected", "Life will hear your request once it syncs.")
                 case .liveLost:
@@ -724,6 +733,7 @@ struct RootView: View {
         case .thread:
             toThread(animated: false)
             thread.scroll.go(.bottom)
+        case .share: showShare()
         case .pendant:
             door.replace(with: .pendant)
         case .voices:
@@ -740,6 +750,23 @@ struct RootView: View {
             thread.focusExchange(entryId: id, calendar: Calendar.current)
             readForTap(entryId: id)
         }
+    }
+
+    /// Something shared from another app waits: the main chat comes forward, where its field takes it
+    /// (`AskField.takeShares`). A draft being edited or a name being typed keeps its page, on whichever tab and under
+    /// whatever page it is, and the share waits for it.
+    private func showShare() {
+        guard !showsDedicatedOnboarding, !door.isTopLayer(nil, in: .life),
+            !SharedInbox(folder: AppGroup.shares).waiting().isEmpty
+        else { return }
+        guard life.cards.draftEdit() == nil, life.cards.naming == nil else {
+            life.toasts.post(
+                Toast(mark: .clip, title: "What you shared waits in the Life chat"), about: .notice("share"),
+                stay: .seconds(5))
+            return
+        }
+        toThread(animated: false)
+        thread.scroll.go(.bottom)
     }
 
     private func send(_ words: String) {
@@ -931,6 +958,8 @@ struct RootView: View {
             }
         case .pendant:
             door.replace(with: .pendant)
+        case .hostUpdate:
+            door.replace(with: .settingsPage(.updates))
         case let .thread(pushId, entryId, origin, client):
             let trustedEntryId: Int? =
                 PairingStamp(life: origin, client: client).isMismatched(life.pairedLife) ? nil : entryId

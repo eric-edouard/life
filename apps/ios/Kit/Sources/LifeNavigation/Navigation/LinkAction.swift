@@ -4,6 +4,8 @@ import Foundation
 /// screen link never closes the owner's open screens.
 public enum ScreenLink: Equatable, Sendable {
     case thread
+    /// The main chat, for what he shared from another app; an open draft edit or name keeps its page.
+    case share
     case pendant
     case voices
     /// The Messaging tab's list.
@@ -16,6 +18,7 @@ public enum ScreenLink: Equatable, Sendable {
     public init?(_ raw: String) {
         switch raw {
         case "thread": self = .thread
+        case "share": self = .share
         case "pendant": self = .pendant
         case "voices": self = .voices
         case "messaging": self = .messaging

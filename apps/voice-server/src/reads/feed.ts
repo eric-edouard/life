@@ -9,16 +9,13 @@ import type { Db } from "@voice/db";
 import { isSettled, ownerEdits, people } from "@voice/db/schema";
 
 import { latestSummary, latestValid, rendererFor } from "../intelligence/index";
-import { macView } from "../mac/index";
 import { placeName } from "../phone/index";
-import type { MacView } from "../shared/index";
 import { personRow } from "../speakers/index";
 import type { ChangeKind } from "../store/index";
 import {
   assignmentsByJob,
   changePage,
   conversationsByIds,
-  feedMacRows,
   feedOwner,
   feedTurns,
   holdersAroundInstants,
@@ -78,11 +75,10 @@ export async function waitForChange(
   }
 }
 
-// The page after `since`. `live` is the Mac's view while its socket is open (else the stored one).
+// The page after `since`.
 export function feed(
   db: Db,
   since: number,
-  live: MacView | null = null,
   page = PAGE,
   began: number | null = null
 ) {
@@ -114,7 +110,6 @@ export function feed(
   const pressRows = pressesByIds(db, refs("press"));
   const quiet = quietRangesByIds(db, refs("quietRange"));
   const edits = loadAll(db, ownerEdits, refs("edit"));
-  const [stored] = live ? [] : feedMacRows(db);
   const gone = (kind: ChangeKind, found: { id: string }[]) =>
     refs(kind)
       .filter((ref) => !found.some((r) => r.id === ref))
@@ -182,7 +177,6 @@ export function feed(
     ],
     turns: turnRows.turns,
     vocabulary: vocabularyTerms(db),
-    watch: live ?? (stored ? macView(stored) : null),
   };
 }
 

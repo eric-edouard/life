@@ -19,8 +19,6 @@ struct CaptureFacts: Equatable {
     /// When the recording going on now began, if the Pendant confirmed it (`CaptureStatus.recordingSince`).
     var recordingSince: Date?
     var batteryLife = BatteryLife()
-    /// The owner dictating to the Mac since then (the feed's `mac.dictatingSince`), shown beside capture's facts.
-    var macDictatingSince: Date?
     /// The paired pendant's kind, kept from before this launch (`CaptureStore.pairedKind`).
     var pairedKind: DeviceKind?
     /// Where the uploader stands, `nil` until it said (`SyncStore.uploads`).
@@ -29,7 +27,7 @@ struct CaptureFacts: Equatable {
 }
 
 extension CaptureFacts {
-    init(_ capture: CaptureStore, macDictatingSince: Date?, uploads: UploadStatus? = nil) {
+    init(_ capture: CaptureStore, uploads: UploadStatus? = nil) {
         self.init(
             status: capture.shown, context: capture.context, lastCaughtUp: capture.lastCaughtUp,
             lastSaved: capture.lastSavedCapture, phoneFreeBytes: capture.phoneFreeBytes,
@@ -37,7 +35,7 @@ extension CaptureFacts {
             incidents: capture.openIncidents.map { IncidentItem($0, audioAt: capture.incidentAudioTimes[$0.id]) }
                 .grouped(),
             recordingSince: capture.shown.recordingSince(capture.recordingChanges), batteryLife: capture.batteryLife,
-            macDictatingSince: macDictatingSince, pairedKind: capture.guidanceKind, uploads: uploads,
+            pairedKind: capture.guidanceKind, uploads: uploads,
             catchUp: capture.catchUp)
     }
 

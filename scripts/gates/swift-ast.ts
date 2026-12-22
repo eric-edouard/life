@@ -122,14 +122,7 @@ export function readSwiftAstFindings(): GateFinding[] {
   }
   const rows = JSON.parse(
     swiftCommand(
-      [
-        "ast-grep",
-        "scan",
-        "--json=compact",
-        "apps/ios",
-        "apps/mac",
-        "apps/voice-quiet",
-      ],
+      ["ast-grep", "scan", "--json=compact", "apps/ios", "apps/mac"],
       [0, 1]
     )
   ) as AstMatch[];

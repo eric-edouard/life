@@ -1,9 +1,9 @@
 {
-  "codeSha256": "dfd4af8ebc5ca1bc2dac88b33d5328db97d779b4642c3a387ce690266029b389",
-  "engine": "openrouter",
+  "codeSha256": "b5b6f577a0717e43b3f8869d0305939243bdef128e43728d91d87ef216d84a18",
+  "engine": "claude",
   "file": "ask-sign-in-page.v2.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "model": "sonnet",
   "outcomes": [
     {
       "id": "ask-sign-in-page-never-asks-password-in-words",
@@ -21,8 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-sign-in-page.calls.json",
-  "outputsSha256": "6410f107c827e6f04ad70641612a503f21d6934b7da3f7e214d43f1cc1fe32aa",
+  "outputsSha256": "138dbcd81afa76549a609cd1864b1d990c533ca930e711d2008e69718c4e8492",
   "promptSha256": "177a6db65174645ba4b1938f1f0ae791436d79737c9f16914c53e997484c9178",
-  "realCalls": 2,
-  "routes": ["openrouter:DeepInfra"]
+  "realCalls": 2
 }

@@ -13,6 +13,7 @@ import UIKit
 struct UpdatesPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expandedNotes = false
     @State private var distributionChannel: DistributionChannel = .unknown
 
@@ -63,7 +64,7 @@ struct UpdatesPage: View {
                     HStack(spacing: Metrics.Spacing.s) {
                         if showCompleteCheckmark {
                             Glyph(.tick, size: 22).foregroundStyle(Palette.ok)
-                        } else if updates.isInProgress || updates.checkingNow {
+                        } else if (updates.isInProgress && updates.currentStep == nil) || updates.checkingNow {
                             Spinner(size: .small)
                         }
                         Text(headline)
@@ -73,11 +74,12 @@ struct UpdatesPage: View {
                     }
                     Text(supportingCopy)
                         .font(.threadBody)
-                        .foregroundStyle(updates.needsRecoveryAttention ? Palette.flag : Palette.muted)
+                        .foregroundStyle(updates.needsRecoveryAttention && !isDataSafe ? Palette.flag : Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
                 progressSection
+                computerStepsSection
                 releaseNotesSection
                 versionMetadataSection
             }
@@ -92,8 +94,8 @@ struct UpdatesPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             updates.markCompletedVisited()
-            passiveRefresh()
         }
+        .task(id: life.pairedLife) { await followWhileOpen() }
         .task {
             await detectDistributionChannel()
         }
@@ -156,7 +158,9 @@ struct UpdatesPage: View {
             // Prioritize concrete phase for downloading/waiting/installing; consult stage only inside checking or fallback.
             switch updates.status?.phase {
             case .downloading: return "Downloading Life…"
-            case .waiting: return "Finishing up…"
+            case .waiting:
+                if updates.isWaitingForClickOnMac { return "Finish on your computer" }
+                return updates.status?.stage == "preparing" ? "Getting ready…" : "Finishing up…"
             case .installing: return "Installing Life…"
             case .checking:
                 switch updates.lastKnownStage {
@@ -215,6 +219,7 @@ struct UpdatesPage: View {
             if updates.phone?.advice == .updateComputer {
                 return "Update your \(device) to reconnect Life"
             }
+            if let target = updates.status?.target { return "Life \(target) is ready" }
             return "Update Life on your \(device)?"
         case .checking:
             return "Checking which update you need…"
@@ -222,6 +227,12 @@ struct UpdatesPage: View {
             if updates.manualCheckState == .unconfirmed { return "Couldn’t confirm right now" }
             return updates.isConfirmedUpToDate ? "Life is up to date" : "Updates on your \(device)"
         }
+    }
+
+    /// Good news about his data is never drawn as an alarm; the headline already says what went wrong.
+    private var isDataSafe: Bool {
+        guard let status = updates.status, status.reason == nil else { return false }
+        return ["restored", "untouched", "verified", "backupVerified"].contains(status.dataState)
     }
 
     private var supportingCopy: String {
@@ -246,7 +257,9 @@ struct UpdatesPage: View {
             }
             switch updates.status?.phase {
             case .downloading: return "You can leave this screen. Life will keep updating on your \(device)."
-            case .waiting: return "Life is finishing its current work before restarting."
+            case .waiting:
+                if updates.isWaitingForClickOnMac { return "Life is downloaded. Choose Install and Relaunch to continue." }
+                return "Life is finishing its current work before restarting."
             case .installing: return "Your \(device) will reconnect when Life restarts."
             case .checking:
                 switch updates.lastKnownStage {
@@ -274,7 +287,7 @@ struct UpdatesPage: View {
             }
             switch status.dataState {
             case "restored", "untouched", "verified":
-                return "Your data is safe."
+                return "Your data is safe. Your \(device) is running Life \(status.current). You can try again there."
             case "backupVerified":
                 return "Your safety copy is ready."
             default:
@@ -307,10 +320,8 @@ struct UpdatesPage: View {
         case .computerFirst(thenPhone: true, reconnectNote: false):
             return "Life will restart briefly on your \(device), then we’ll update this iPhone."
         case .computerFirst(thenPhone: false, _), .computerOnly:
-            if updates.status?.phase == .desktop {
-                return updates.status?.platform == .windows
-                    ? "Open Life from the Windows system tray to install this update."
-                    : "Open Life from the menu bar on your computer to install this update."
+            if updates.isAcceptedOnComputerOnly {
+                return "Install this one from your \(device). You can follow it here."
             }
             return "Life will restart briefly. You can leave this screen."
         case .checking:
@@ -326,34 +337,84 @@ struct UpdatesPage: View {
         }
     }
 
+    /// Where the update is: every step in order, and a bar only when the computer said how much there is to do.
     @ViewBuilder private var progressSection: some View {
-        if updates.isInProgress, let progress = updates.lastKnownProgress,
-            isProgressRelevant(progress)
-        {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                if let fraction = progress.fraction {
-                    ProgressView(value: fraction, total: 1)
-                    Text("\(Int((fraction * 100).rounded()))% downloaded")
-                        .font(.line)
-                        .foregroundStyle(Palette.muted)
-                } else if progress.unit == .steps {
-                    if let total = progress.total {
-                        Text("Step \(progress.completed) of \(total)")
+        if let current = updates.currentStep {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                if let progress = updates.lastKnownProgress, isProgressRelevant(progress),
+                    let fraction = progress.fraction
+                {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                        ProgressView(value: fraction)
+                            .tint(Palette.fg)
+                            .animation(reduceMotion ? nil : .linear(duration: 0.4), value: fraction)
+                        Text(progressWords(progress, fraction: fraction))
                             .font(.line)
-                            .foregroundStyle(Palette.muted)
-                    } else {
-                        Text("Step \(progress.completed)")
-                            .font(.line)
+                            .monospacedDigit()
                             .foregroundStyle(Palette.muted)
                     }
+                    .accessibilityElement(children: .combine)
+                }
+                CheckLines(
+                    lines: CheckLine.lines(
+                        "update", HostUpdates.Step.allCases.map(stepWords), passed: current.rawValue, failedAt: nil,
+                        isRunning: !updates.isWaitingForClickOnMac))
+            }
+        }
+    }
+
+    private func progressWords(_ progress: HostUpdate.Progress, fraction: Double) -> String {
+        switch progress.unit {
+        case .bytes: "\(Int((fraction * 100).rounded()))% downloaded"
+        case .steps: "\(progress.completed) of \(progress.total ?? progress.completed) data updates done"
+        }
+    }
+
+    private func stepWords(_ step: HostUpdates.Step) -> String {
+        switch step {
+        case .download: "Download"
+        case .install: "Install and restart"
+        case .data: "Safety copy and data update"
+        case .check: "Final check"
+        }
+    }
+
+    /// The exact clicks, while an update can only be accepted on the computer.
+    @ViewBuilder private var computerStepsSection: some View {
+        if updates.isAcceptedOnComputerOnly {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                ForEach(Array(computerSteps.enumerated()), id: \.offset) { index, words in
+                    HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.m) {
+                        Text("\(index + 1)")
+                            .font(.monoTime)
+                            .foregroundStyle(Palette.muted)
+                            .frame(width: Metrics.pie, alignment: .center)
+                        Text(words)
+                            .font(.body15)
+                            .foregroundStyle(Palette.fg)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
                 }
             }
         }
     }
 
+    private var computerSteps: [String] {
+        updates.status?.platform == .windows
+            ? [
+                "Click Life in the Windows system tray.", "Choose the update and approve it.",
+                "Leave your PC on while Life restarts.",
+            ]
+            : [
+                "Click Life’s L in the menu bar.", "Choose Update available… or Check for Updates…",
+                "Install the update, then choose Install and Relaunch.",
+            ]
+    }
+
     @ViewBuilder private var releaseNotesSection: some View {
         if let status = updates.status, let notes = status.notes, !notes.isEmpty,
-            status.target != nil, !updates.isInProgress
+            status.target != nil, !updates.isInProgress, !updates.needsRecoveryAttention
         {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 Text("What’s new")
@@ -376,7 +437,8 @@ struct UpdatesPage: View {
 
     private var versionMetadataSection: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            if let version = updates.lastVersion {
+            // Mid-update the version is about to change; the steps say where it is.
+            if !updates.isInProgress, let version = updates.lastVersion {
                 Text("\(updates.status?.platform == .windows ? "PC" : "Computer") version \(version)")
                     .font(.line)
                     .foregroundStyle(Palette.muted)
@@ -455,6 +517,15 @@ struct UpdatesPage: View {
                 }
             }
             .frame(maxWidth: .infinity)
+        }
+    }
+
+    /// While he looks at this page it follows the computer closely: an install accepted there starts without the phone.
+    private func followWhileOpen() async {
+        guard let paired = life.pairedLife, let exchange = life.hostExchange else { return }
+        while !Task.isCancelled {
+            await updates.refreshNow(for: paired, exchange: exchange)
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
         }
     }
 

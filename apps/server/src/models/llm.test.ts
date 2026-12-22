@@ -590,6 +590,7 @@ test("only Life's providers and voice start the model CLIs", async () => {
     "apps/server/src/models/providers/claude.ts",
     "apps/server/src/models/providers/codex-component.ts",
     "apps/server/src/models/providers/codex.ts",
+    "apps/server/src/models/voice-model-call.ts",
   ]);
 });
 
@@ -760,7 +761,7 @@ test("piRouteOf runs on OpenRouter's zero-retention cheap hosts", () => {
   expect(piRouteOf().hosts).toEqual(["deepinfra/fp8", "morph/fp8"]);
 });
 
-test("subscription overrides change ordinary memory only and Automatic restores the task choice", () => {
+test("subscription memory runs on the cheapest level unless he picks another, which changes ordinary memory only", () => {
   const before = settings().memoryTier;
   try {
     setSettings({ memoryTier: null });
@@ -780,7 +781,10 @@ test("subscription overrides change ordinary memory only and Automatic restores 
       expect(llmFor("deep", "openrouter")).toEqual(flash);
     }
     setSettings({ memoryTier: null });
-    expect(llmFor("fast", "claude").model).toBe("haiku");
+    for (const tier of ["fast", "main", "deep"] as const) {
+      expect(llmFor(tier, "claude").model).toBe("haiku");
+      expect(llmFor(tier, "codex").effort).toBe("low");
+    }
   } finally {
     setSettings({ memoryTier: before ?? null });
   }

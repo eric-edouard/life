@@ -297,6 +297,26 @@ test("gates-ii-ratchets: Swift rules count literal sleeps and block radii withou
   ).toEqual({ blockRadius: 1, sleep: 1 });
 });
 
+// `LifeUI/Haptics.swift` alone asks iOS for a haptic, so the owner's `phone.haptics` stops every one. The Watch has its own.
+const HAPTICS_DOOR = `${IOS}/LifeUI/Haptics.swift`;
+const RAW_HAPTIC =
+  /\bsensoryFeedback\b|FeedbackGenerator\b|\bCHHaptic|kSystemSoundID_Vibrate|\bAudioServicesPlayAlertSound/;
+const rawHapticIn = (text: string) => RAW_HAPTIC.test(swiftCodeOf(text));
+
+test("phone-haptics: every haptic of the phone goes through LifeUI's Haptics", () => {
+  expect(rawHapticIn(".sensoryFeedback(.success, trigger: done)")).toBe(true);
+  expect(rawHapticIn("UIImpactFeedbackGenerator(style: .light)")).toBe(true);
+  expect(rawHapticIn("AudioServicesPlayAlertSound(id)")).toBe(true);
+  expect(rawHapticIn("AudioServicesPlaySystemSound(id)")).toBe(false);
+  expect(rawHapticIn(".haptic(.success, trigger: done)")).toBe(false);
+  const raw = repoFiles(LIFE_CODE_DIR, [IOS], [".swift"]).filter(
+    (path) =>
+      !path.startsWith(`${IOS}/Watch/`) &&
+      rawHapticIn(readFileSync(join(LIFE_CODE_DIR, path), "utf8"))
+  );
+  expect(raw).toEqual([HAPTICS_DOOR]);
+});
+
 // The design system's parts, one file each. A part is shared by several screens; a piece one screen uses belongs in its
 // feature folder. Adding one is the builder's call, made here in the diff; its gallery sample is checked by
 // catalog-gallery.test.ts.

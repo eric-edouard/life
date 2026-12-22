@@ -31,7 +31,6 @@ import {
 import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
 import { phoneNotice, phoneNudger, pusherFor } from "./apns";
 
-const MAC_TOKEN = "mac-test-token";
 const PUSH_TOKEN = "ab".repeat(80);
 const TOPIC = "com.example.app";
 const PUSH_ID = "9f2c41d07ab35e68";
@@ -51,7 +50,6 @@ const config = testConfig("http://localhost:1", {
   APNS_TEAM_ID: "TEAM123456",
   APNS_TOPIC: TOPIC,
   LIFE_TOKEN_HASH: sha256Hex("test-life-token"),
-  MAC_TOKEN_HASH: sha256Hex(MAC_TOKEN),
 });
 // The direct path, its request kept instead of sent.
 const pusher = (status = 200, body = "") =>
@@ -275,7 +273,7 @@ test("an install without the app's own key sends through the push relay, and rec
 test("only the device token stores a push token, and only hex", async () => {
   const app = appWith(pusher());
   expect((await putToken(app, "not hex")).status).toBe(400);
-  expect((await putToken(app, PUSH_TOKEN, MAC_TOKEN)).status).toBe(401);
+  expect((await putToken(app, PUSH_TOKEN, "not-a-token")).status).toBe(401);
 });
 
 test("an event with content-sized fields is refused", async () => {
@@ -407,6 +405,18 @@ test("every kind's push: the words, the category, and no id or word of ours besi
     },
     kind: "exactAlert.matched",
     pushId: PUSH_ID,
+  });
+  // No id: a phone that doesn't know this kind would open one as a card.
+  expect(payload({ kind: "hostUpdate.available" })).toEqual({
+    aps: {
+      alert: {
+        body: "Tap to see what's new and update your computer.",
+        title: "Life update ready",
+      },
+      "mutable-content": 1,
+      sound: "default",
+    },
+    kind: "hostUpdate.available",
   });
   // Local wording needs the kind, never an id for this alert.
   expect(payload({ kind: "voice.waiting" })).toEqual({

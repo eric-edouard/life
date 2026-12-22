@@ -124,9 +124,6 @@ const ESCAPES: Record<string, number> = {
   "apps/ios/NotificationService/NotificationService.swift": 1,
   "apps/ios/Shared/AppGroup.swift": 1,
   "apps/ios/Watch/App/PhoneLink.swift": 2,
-  "apps/voice-quiet/Sources/QuietCore/Helper.swift": 1,
-  "apps/voice-quiet/Sources/voice-quiet/StayAwake.swift": 1,
-  "apps/voice-quiet/Tests/QuietCoreTests/HelperTests.swift": 1,
 };
 
 /** The escapes of one file with no reason: no `//` on its line, nor in the comment right above it (lines holding an
@@ -372,7 +369,12 @@ const forbiddenPresentationImports = (files: Record<string, string>) =>
 test("accessory and shared UI targets cannot reach capture or connector runtime", () => {
   const files = repoFiles(
     LIFE_CODE_DIR,
-    ["apps/ios/LifeUI", "apps/ios/Widgets", "apps/ios/NotificationContent"],
+    [
+      "apps/ios/LifeUI",
+      "apps/ios/Widgets",
+      "apps/ios/NotificationContent",
+      "apps/ios/Share",
+    ],
     [".swift"]
   );
   expect(
@@ -392,7 +394,12 @@ test("accessory and shared UI targets cannot reach capture or connector runtime"
     })
   ).toEqual(["LifeUI/bad.swift", "Widgets/bad.swift"]);
   const yaml = readFileSync(`${LIFE_CODE_DIR}/apps/ios/project.yml`, "utf8");
-  for (const target of ["LifeUI", "LifeNotificationContent", "LifeWidgets"]) {
+  for (const target of [
+    "LifeUI",
+    "LifeNotificationContent",
+    "LifeWidgets",
+    "LifeShare",
+  ]) {
     const body =
       yaml.split(`  ${target}:`)[1]?.split(YAML_TARGET_BOUNDARY)[0] ?? "";
     expect(body.length).toBeGreaterThan(0);

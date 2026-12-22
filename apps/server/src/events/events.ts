@@ -92,6 +92,8 @@ export interface ArrivalFacts {
   chat: string;
   id: string;
   people: string[];
+  /** The message or turn as `fetch` opens it: a message's `msg:<source>|<id>`, a recorded turn with its instant. */
+  ref: string;
   source: Unit["source"];
 }
 /** A call of his that ended, once the voice server holds its words (`ended-calls.ts`). */

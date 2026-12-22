@@ -98,12 +98,12 @@ export function deliverHandedWork(
         result: { at, isFailure, readAt: null, text },
       });
     }
-    const entry = rows.at(-1)?.entry;
+    const last = rows.at(-1);
     queue(db, WORK_REPORTED, [
       {
         assignment: to,
-        eventId: `result:${entry}:${assignment}`,
-        payload: { at, entry, from: assignment },
+        eventId: `result:${last?.record.ask}:${assignment}`,
+        payload: { at, entry: last?.entry, from: assignment },
       },
     ]);
   }

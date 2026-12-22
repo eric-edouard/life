@@ -155,6 +155,43 @@ public final class HostUpdates {
         return [.downloading, .waiting, .installing, .checking].contains(status.phase)
     }
 
+    /// The steps a computer update goes through, in order, as the Updates page lists them.
+    public enum Step: Int, CaseIterable, Sendable {
+        case download, install, data, check
+    }
+
+    /// The step under way, from the phase and stage the computer last reported. None when that says nothing sure: an
+    /// update not confirmed as started, a recovery, or a restart the phone only infers.
+    public var currentStep: Step? {
+        guard isInProgress, let status else { return nil }
+        switch status.phase {
+        case .downloading: return .download
+        // Before the download the computer readies its recovery (`preparing`); after it, it waits to restart.
+        case .waiting: return status.stage == "preparing" ? .download : .install
+        case .installing: return .install
+        case .checking:
+            switch status.stage {
+            case "preparing", "backingUp", "migrating": return .data
+            case "restarting", "recovering": return nil
+            default: return .check
+            }
+        default: return nil
+        }
+    }
+
+    /// An update accepted on the Mac itself is downloaded and waits there for "Install and Relaunch". One accepted here
+    /// carries its attempt and restarts by itself.
+    public var isWaitingForClickOnMac: Bool {
+        guard let status else { return false }
+        return status.phase == .waiting && status.platform == .mac && status.attemptId == nil && attempt == nil
+    }
+
+    /// The offer can only be accepted on the computer: no id for this phone to answer.
+    public var isAcceptedOnComputerOnly: Bool {
+        guard let status, status.target != nil, !isInProgress else { return false }
+        return status.phase == .desktop
+    }
+
     public var hasComputerUpdateAvailable: Bool {
         guard let status else { return false }
         return [.available, .desktop].contains(status.phase) && status.deferred != true
@@ -381,7 +418,8 @@ public final class HostUpdates {
             if (0..<600).contains(now.timeIntervalSince(attempt.began)) { return 5 }
             notice = unconfirmed
         }
-        return 60
+        // One accepted on the computer has no attempt here; the computer rewrites its progress every five seconds.
+        return isInProgress ? 5 : 60
     }
 
     private var unconfirmed: String { "We can’t confirm the update yet. We’ll keep checking." }

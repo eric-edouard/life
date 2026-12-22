@@ -1,0 +1,20 @@
+{
+  "name": "Settings unread at launch, readable by the time a pendant is paired",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "wire/life/read_life_conversation_draft.json"
+      }
+    },
+    {
+      "reads": {
+        "read_settings": "wire/life/read_settings.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": []
+}

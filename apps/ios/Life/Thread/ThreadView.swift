@@ -18,6 +18,8 @@ struct ThreadView: View {
     @State private var scrollOffset = ScrollOffset()
     @State private var sentBubbleID: UUID?
     @State private var viewportHeight: CGFloat = 0
+    /// The column an answer fills, which its visuals are measured at.
+    @State private var columnWidth: CGFloat = 0
     /// Single batched candidate resolver for every voice-refused spoken entry in this thread.
     @State private var voiceCandidates = OwnerVoiceCandidateBatcher()
     /// Refused turns confirmed in this view so the success line stays visible after cache invalidation.
@@ -25,6 +27,7 @@ struct ThreadView: View {
     @Environment(\.designCatalog) private var catalog
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.calendar) private var calendar
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
     @Environment(LifeStore.self) private var life
     @Environment(SyncStore.self) private var sync
@@ -122,6 +125,34 @@ struct ThreadView: View {
                         finishVoiceConfirm(for: response, outcome: outcome)
                     }
                 )
+            }
+        }
+    }
+
+    /// What decides the heights still to measure: the answers loaded, the column and the text size.
+    private struct VisualMeasure: Equatable {
+        let answers: Int
+        let width: CGFloat
+        let textSize: DynamicTypeSize
+        let isActive: Bool
+    }
+
+    private var visualMeasure: VisualMeasure {
+        VisualMeasure(
+            answers: answeredEntries.count, width: columnWidth, textSize: dynamicTypeSize,
+            isActive: scenePhase == .active)
+    }
+
+    private var answeredEntries: [ThreadEntry] {
+        thread.entries.flatMap { [$0] + ($0.entry.map(thread.lateReplies(to:)) ?? []) }.filter { $0.answer != nil }
+    }
+
+    /// Every loaded answer's visuals, newest first: the ones he scrolls to next.
+    private var answeredVisuals: [LifeBlock.Visual] {
+        answeredEntries.reversed().flatMap { entry in
+            thread.parts(of: entry).compactMap { part in
+                if case .block(.visual(let visual)) = part { return visual }
+                return nil
             }
         }
     }
@@ -328,9 +359,12 @@ struct ThreadView: View {
             .scrollTargetLayout()
             .coordinateSpace(name: "threadStack")
             .frame(maxWidth: Metrics.cardReadingWidth, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.width
+            } action: {
+                columnWidth = $0
+            }
             .frame(maxWidth: .infinity, alignment: .center)
-            .padding(.leading, catalog.number("thread.gutter"))
-            .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : catalog.number("thread.gutter"))
             .padding(.vertical, catalog.number("thread.gutter"))
             .contentShape(.rect)
             // A tap beside the turns puts the keyboard away (the field's focus follows).
@@ -339,6 +373,11 @@ struct ThreadView: View {
                     #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             }
         }
+        // Margins, not padding: a scroll to a turn centers it across too, and uneven padding would shift the thread sideways.
+        .contentMargins(.leading, catalog.number("thread.gutter"), for: .scrollContent)
+        .contentMargins(
+            .trailing, hasTrailingSideBar ? Metrics.Spacing.xs : catalog.number("thread.gutter"), for: .scrollContent
+        )
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollBounceBehavior(.always, axes: .vertical)
         .scrollDismissesKeyboard(.interactively)
@@ -403,11 +442,22 @@ struct ThreadView: View {
                 jumpToEntry(id, token: jump.token)
             }
         }
+        // Felt only with the thread in front of him.
+        .haptic(.impact(weight: .light), trigger: thread.answersBegun) { _, _ in thread.isOnMainThread }
+        .haptic(.error, trigger: thread.asksFailed) { _, _ in thread.isOnMainThread }
         .task(id: voiceCandidateBatchID) {
             resolveRefusedVoiceCandidates()
         }
         .onAppear {
             resolveRefusedVoiceCandidates()
+        }
+        .task(id: visualMeasure) {
+            guard columnWidth > 0, scenePhase == .active else { return }
+            // A fold passes through many widths; only the one it settles on is measured.
+            let settles: Duration = .milliseconds(250)
+            do { try await Task.sleep(for: settles) } catch { return }
+            await RichVisualHeights.measure(
+                answeredVisuals, width: columnWidth, dynamicTypeSize: dynamicTypeSize)
         }
         .timesFirstRender("thread", ready: life.cards.read.value != nil, rows: thread.entries.count)
     }
@@ -577,7 +627,9 @@ private struct EntryView: View {
                 switch part {
                 case .words(let text):
                     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    return trimmed.isEmpty ? nil : .markdown(text, isLive: true)
+                    // Words something follows are finished: drawn as they settle, so what is under them never moves again.
+                    return trimmed.isEmpty
+                        ? nil : .markdown(trimmed, isLive: offset == live.parts.count - 1)
                 case .visualLoading:
                     return .visual(.loading, isCurrentGeneration: isCurrentGeneration)
                 case .block(.visual(let visual)):

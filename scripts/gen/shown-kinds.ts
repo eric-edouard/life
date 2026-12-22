@@ -124,6 +124,7 @@ export const drawnAs: Record<string, RegExp> = {
   "need kind: account": /\bNeedRows\(/,
   "need kind: amount": /\bNeedRows\(/,
   "need kind: app": /\bNeedRows\(/,
+  "need kind: call": /\bCallBox\(/,
   "need kind: event": /\bEventBox\(|\.event\)/,
   "need kind: link": /\bLinkCard\(/,
   "need kind: place": /\bNeedRows\(/,

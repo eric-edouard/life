@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { agentInRole } from "../../agent-service-reads/agent-service-read";
+import * as threadReads from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import * as outputs from "../../core/outputs";
 import * as platform from "../../core/platform";
@@ -46,6 +47,17 @@ const agent = (brief = "Test brief: a made-up bakery's order"): string => {
   return id;
 };
 
+/** The one agent of a standing role (`one_agent_per_role`), made once. */
+const ofRole = (role: "main") => {
+  const held = agentInRole(service.db, role)?.id;
+  if (held !== undefined && held !== "") {
+    return held;
+  }
+  const id = agent(`Test brief: a made-up ${role}`);
+  seeding(service.db).run("update agent set role = ? where id = ?", [role, id]);
+  return id;
+};
+
 /** What the agent tool server of an agent of each role lists, every tool offered: his own Life, his to-do list and `told-life` on. */
 async function everyRoleToolServer() {
   const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
@@ -53,19 +65,6 @@ async function everyRoleToolServer() {
   const wasSources = settings().sources;
   setSettings({ sources: [...new Set([...wasSources, "told-life" as const])] });
   try {
-    // One agent per standing role (`one_agent_per_role`), made once.
-    const ofRole = (role: "main") => {
-      const held = agentInRole(service.db, role)?.id;
-      if (held !== undefined && held !== "") {
-        return held;
-      }
-      const id = agent(`Test brief: a made-up ${role}`);
-      seeding(service.db).run("update agent set role = ? where id = ?", [
-        role,
-        id,
-      ]);
-      return id;
-    };
     return {
       main: await listAgentTools(service, ofRole("main")),
       worker: await listAgentTools(service, agent()),
@@ -263,24 +262,27 @@ const ROLE_TOOL_SERVERS: Record<
       "change_setting",
       "change_todo_item",
       "correct_memory",
-      "create_artifact_draft",
       "create_matter",
+      "create_web_page_draft",
       "delete_from_memory",
       "forward_owner_ask_to_agent",
       "open_mac_setup_step",
-      "read_artifact_context",
+      "publish_web_page",
       "read_assignment",
+      "read_web_pages",
       "remove_or_restore_life_appointment",
       "request_host_update",
       "request_owner_face_id",
       "revoke_paired_app",
       "save_owner_words_to_memory",
       "submit_request_for_owner",
-      "update_artifact_preferences",
+      "take_down_web_page",
+      "update_web_page_preferences",
     ],
     // Each tool as its short line, its tool page beside the agent tool server (`readsServerOf`); +150 for
-    // `request_owner_face_id` (#4269, Face ID checks on his ask).
-    total: 8450,
+    // `request_owner_face_id` (#4269, Face ID checks on his ask); +150 for
+    // `publish_web_page` and `take_down_web_page`.
+    total: 8600,
   },
   worker: {
     longest: 850,
@@ -288,22 +290,24 @@ const ROLE_TOOL_SERVERS: Record<
       "answer_assignment_question",
       "ask_owner_to_unlock_host",
       "change_setting",
-      "create_artifact_draft",
       "create_matter",
+      "create_web_page_draft",
       "end_matter_steps",
       "finish_assignment",
+      "publish_web_page",
       "read_agent_turn_context",
-      "read_artifact_context",
       "read_assignment_origin_conversation",
       "read_assignment_question",
       "read_contested_request",
       "read_forwarded_owner_ask",
+      "read_web_pages",
       "read_work_result",
       "replace_matter_work_notes",
       "report_work_result",
       "request_owner_face_id",
       "set_assignment_wake_conditions",
       "submit_request_for_owner",
+      "take_down_web_page",
     ],
     total: 7600,
   },
@@ -328,5 +332,41 @@ test("each role's agent tool server lists its own tools alone, within its descri
     const sizes = tools.map((t) => t.description.length);
     expect(Math.max(...sizes)).toBeLessThanOrEqual(longest);
     expect(sizes.reduce((n, size) => n + size, 0)).toBeLessThanOrEqual(total);
+  }
+});
+
+test("thread-visual-his-alone: a drawn Ask Life answer opens for his app and his main session, never for a paired agent or a worker", async () => {
+  const read = spyOn(threadReads, "readThreadVisualFromStore").mockReturnValue({
+    fallback: "A made-up chart of the bakery's orders",
+    html: "<p>chart</p>",
+  });
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  const asked = async (agentClaim?: string) => {
+    const answer = await rpc(await token({ agent: agentClaim }), "tools/call", {
+      arguments: { id: "visual:7" },
+      name: "fetch",
+    });
+    return JSON.stringify(answer.json);
+  };
+  try {
+    const main = ofRole("main");
+    expect(await asked()).toContain("made-up chart");
+    expect(await fetchAtReadsOf(service, main, "visual:7")).toContain(
+      "made-up chart"
+    );
+    read.mockClear();
+    const refused = [
+      await asked("agt_paired"),
+      await fetchAtReadsOf(service, agent(), "visual:7"),
+      await fetchAtReadsOf(service, agent(), "visual:7", "reads"),
+    ];
+    for (const answer of refused) {
+      expect(answer).toContain("not found");
+      expect(answer).not.toContain("made-up chart");
+    }
+    expect(read).not.toHaveBeenCalled();
+  } finally {
+    own.mockRestore();
+    read.mockRestore();
   }
 });

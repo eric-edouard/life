@@ -26,6 +26,26 @@ import { parseScriptArgs } from "../shared/script-cli";
 /** Programs git runs as separate files that we keep: the rest of its install is scripts, extra tools and the manual. */
 const GIT_KEPT = ["git", "git-remote-http", "git-http-fetch"];
 
+/** The oldest macOS Life.app opens on (`LSMinimumSystemVersion`). */
+export const MACOS_MINIMUM = "14.0";
+/** Without a target, a C or Go program needs the build machine's own macOS. Go's flags replace its defaults, so they keep `-O2 -g`. */
+const CGO_FLAGS = `-O2 -g -mmacosx-version-min=${MACOS_MINIMUM}`;
+const MACOS_TARGET = {
+  CGO_CFLAGS: CGO_FLAGS,
+  CGO_LDFLAGS: CGO_FLAGS,
+  MACOSX_DEPLOYMENT_TARGET: MACOS_MINIMUM,
+};
+
+/** Throws when the program `file` needs a newer macOS than `MACOS_MINIMUM`, or does not say which it needs. */
+async function checkMacOSMinimum(file: string) {
+  const needs = /\bminos (\S+)/.exec(await execOk(["otool", "-l", file]))?.[1];
+  if (!needs || Number.parseFloat(needs) > Number(MACOS_MINIMUM)) {
+    throw new Error(
+      `${file} needs macOS ${needs ?? "(unknown)"}, Life.app opens on ${MACOS_MINIMUM}`
+    );
+  }
+}
+
 /** `file` is the program of this name in `dir`, signed by `sign`. */
 type Sign = (file: string) => Promise<unknown>;
 
@@ -40,14 +60,20 @@ const GIT_MAKE = [
 ];
 
 /**
- * git's install, built from its pinned source once per source, make line, chip and compiler, and kept in `cache`
+ * git's install, built from its pinned source once per source, make line, macOS target, chip and compiler, and kept in `cache`
  * (unsigned: a build signs its own copy). It lands whole or not at all.
  */
 async function builtGit(cache: string) {
   const compiler = await execOk(["cc", "--version"]);
   const key = digest(
     "sha256",
-    JSON.stringify([GIT_SOURCE.sha256, GIT_MAKE, process.arch, compiler]),
+    JSON.stringify([
+      GIT_SOURCE.sha256,
+      GIT_MAKE,
+      MACOS_TARGET,
+      process.arch,
+      compiler,
+    ]),
     16
   );
   const built = join(cache, `git-${GIT_VERSION}-${key}`);
@@ -65,8 +91,10 @@ async function builtGit(cache: string) {
   ]);
   await execOk([...GIT_MAKE, `DESTDIR=${stage}`, "install"], {
     cwd: src,
+    env: { ...process.env, ...MACOS_TARGET },
     timeout: 1_800_000,
   });
+  await checkMacOSMinimum(join(stage, "usr/bin/git"));
   await rename(stage, built);
   await rm(partial, { force: true, recursive: true });
   return built;
@@ -191,8 +219,10 @@ const buildUncachedBridges = async (
     await rm(partial, { force: true });
     await execOk([...BRIDGE_GO_BUILD, "-o", partial, `./${cmd}`], {
       cwd: src,
+      env: { ...process.env, ...MACOS_TARGET },
       timeout: 1_800_000,
     });
+    await checkMacOSMinimum(partial);
     await rename(partial, cachedBin);
   }
 };
@@ -200,7 +230,7 @@ const buildUncachedBridges = async (
 /**
  * Every network's bridge, built from its pinned ref's source (Go, on this machine) into `dest/<network>`.
  * Source clones live in `<cache>/bridges-src` and compiled unsigned binaries in `<cache>/bridges-bin`
- * keyed by repo, ref, command, flags, chip, Go version and C compiler (matching `builtGit`).
+ * keyed by repo, ref, command, flags, macOS target, chip, Go version and C compiler (matching `builtGit`).
  */
 export async function bundleBridges(dest: string, cache: string, sign?: Sign) {
   await mkdir(dest, { recursive: true });
@@ -218,6 +248,7 @@ export async function bundleBridges(dest: string, cache: string, sign?: Sign) {
         n.ref,
         n.cmd,
         BRIDGE_GO_BUILD,
+        MACOS_TARGET,
         process.arch,
         goVersion.trim(),
         compiler.trim(),

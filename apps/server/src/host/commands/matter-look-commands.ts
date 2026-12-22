@@ -19,6 +19,9 @@ import { sweepMatters } from "../../memory/matters/matter-sweep";
 // The memory CLI's matter looks (`bun life memory look-at`, `sweep-matters`): the sweep run by hand, on his Mac or a
 // measured copy.
 
+/** Looks he or a bench asked for never wait on the subscription's reserve. */
+const asked = () => Promise.resolve(true);
+
 /** Measured-copy wait check dump (`sweep-matters <out> --only <ids> [--defer <ids>]`). */
 export async function writeWaitChecks(
   out: string,
@@ -32,7 +35,7 @@ export async function writeWaitChecks(
   for (const id of defer) {
     recordMatterControl(id, { kind: "defer" });
   }
-  const res = await sweepMatters({ only, readers });
+  const res = await sweepMatters({ mayStart: asked, only, readers });
   const now = clock();
   const live = readGateMatters();
   const open = live.filter(isOpenMatter);
@@ -81,7 +84,11 @@ export async function lookAt(
   const lanes = Math.min(Math.max(1, opts.parallel ?? 4), only.length);
   const results = await Promise.all(
     Array.from({ length: lanes }, (_, l) =>
-      sweepMatters({ only: only.filter((_m, i) => i % lanes === l), readers })
+      sweepMatters({
+        mayStart: asked,
+        only: only.filter((_m, i) => i % lanes === l),
+        readers,
+      })
     )
   );
   const applied = results.flatMap((r) => r.applied);

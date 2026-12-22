@@ -13,7 +13,7 @@ export { speakerRoutes } from "./speakers";
 export { speechRoutes } from "./speech";
 export { spendingRoutes } from "./spending";
 export { switchRoutes } from "./switches";
-export { MAC_SOCKET_PATH, syncRoutes } from "./sync";
+export { syncRoutes } from "./sync";
 export { timelineRoutes } from "./timeline";
 export { transcriptionRoutes } from "./transcription";
 export { voiceNoteRoutes } from "./voice-notes";

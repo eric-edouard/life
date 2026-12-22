@@ -131,9 +131,6 @@ final class SyncStore {
     /// piece of work: a client kept past a new pairing refuses.
     nonisolated var client: ServerClient? { fence.client(DeviceToken.app.pinned, session: Self.session) }
 
-    /// Since when the owner has been dictating to the Mac, as the feed last said.
-    var macDictatingSince: Date? { feed.mac?.dictatingSince }
-
     // MARK: Triggers
 
     /// In the background, a run that only new audio asked for starts at least this long after the previous one started:
@@ -160,8 +157,7 @@ final class SyncStore {
     /// Best-effort live wake hint from the on-phone detector: accelerates uploads while the request finishes and posts
     /// `POST /sources/{sourceId}/wakes` so the voice server cuts on a short pause. Fallback transcript still catches misses.
     /// `ended`: no ask comes of this wake, as the voice server says: it turned the mark down (Hey Life is off on the
-    /// Mac, `wakeRefused`), its words wait on something only he can change (`transcriptionOff`), or the Mac is behind
-    /// on them (`macBehind`, a delay, said only if it still holds `HeyLifeEnd.holds` later).
+    /// Mac, `wakeRefused`), or its words wait on something only he can change (`transcriptionOff`).
     /// `ask`: the phone's ask this wake opened or joined; `hasActivity`: its Live Activity shows already, so the Mac
     /// starts none by push.
     func wakeTriggered(
@@ -198,10 +194,7 @@ final class SyncStore {
                 run(audio: false)
                 guard isAccepted else { return ended(.wakeRefused) }
                 do {
-                    let end = try await HeyLifeEnd.confirmed(
-                        read: { try await client.latestTurns().wordless.blockedBy },
-                        wait: { try await Task.sleep(for: .seconds($0)) })
-                    if let end { ended(end) }
+                    if let end = try await client.latestTurns().wordless.blockedBy?.heyLifeEnd { ended(end) }
                 } catch {
                     appEvent("wake.blocker_read_failed", ["error": "\(error)"])
                 }

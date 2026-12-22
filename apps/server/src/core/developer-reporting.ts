@@ -67,6 +67,10 @@ const Failures = z
     "host_crash",
     "run_error",
     "host_setup_failed",
+    "host_migration_failed",
+    "host_update_failed",
+    "host_update_rolled_back",
+    "host_update_needs_help",
     "account_check_failed",
     "voice_service_failed",
     "voice_feed_failed",
@@ -103,6 +107,8 @@ const runFailureOf = (step: unknown): z.infer<typeof Failures> => {
     case "supervisor":
     case "embedder.model":
       return "host_setup_failed";
+    case "startup-admission":
+      return "host_migration_failed";
     case "sign-in.claude":
       return "account_check_failed";
     case "voice.secrets":
@@ -118,6 +124,14 @@ const runFailureOf = (step: unknown): z.infer<typeof Failures> => {
   }
 };
 const Features = z.enum(["life_asked", "messages_searched"]);
+const HostVersion = z.string().regex(/^\d{1,4}\.\d{1,4}\.\d{1,4}$/u);
+// The computer's own update, each step once per version: the versions alone, never a reason or a path.
+const HostUpdateEvent = z.strictObject({
+  event: z.literal("host_update_step"),
+  from: HostVersion.optional(),
+  step: z.enum(["offered", "downloading", "installing", "started"]),
+  to: HostVersion,
+});
 // Paired phone setup, pairing, voice training and sync via POST /reporting/phone.
 // Only fixed categories, numeric versions and whole seconds in the prior step or since the visit began.
 const THIRTY_DAYS_IN_SECONDS = 2_592_000;
@@ -287,7 +301,11 @@ const PhoneEvent = z.union([
     .strict(),
 ]);
 type PhoneEvent = z.infer<typeof PhoneEvent>;
-type Event = z.infer<typeof Failures> | z.infer<typeof Features> | PhoneEvent;
+type Event =
+  | z.infer<typeof Failures>
+  | z.infer<typeof Features>
+  | z.infer<typeof HostUpdateEvent>
+  | PhoneEvent;
 const projectKey = Object.fromEntries([["api_key", PROJECT]]);
 const MAX_PENDING = 8;
 const DEADLINE = 1500;
@@ -312,7 +330,7 @@ const captureOf = (
 ): { event: string; properties: Record<string, unknown> } | undefined => {
   const isDiagnostic = Failures.safeParse(report).success;
   const consent = isDiagnostic ? reporting?.diagnostics : reporting?.analytics;
-  const phone = PhoneEvent.safeParse(report);
+  const phone = PhoneEvent.or(HostUpdateEvent).safeParse(report);
   if (
     !(
       consent &&

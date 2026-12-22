@@ -7,14 +7,12 @@ import type { JobState } from "@voice/db/schema";
 import {
   conversations,
   intelligenceRuns,
-  macWatch,
   speechFragments,
   transcriptionJobs,
 } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
 
 import { createApp } from "../app";
-import { idle } from "../mac/quiet-dictation";
 import { services } from "../services";
 import { storeDiagnostic } from "../store/diagnostics";
 import { storeServerError } from "../store/error-reporting";
@@ -33,7 +31,7 @@ afterAll(() => {
   env?.drop();
 });
 
-test("status gives the Pendant, the phone, the Mac, the chain's steps and the day's problems", async () => {
+test("status gives the Pendant, the phone, the model calls, the chain's steps and the day's problems", async () => {
   const app = createApp(
     services(testConfig("http://localhost:1"), env.db, { intelligence: null })
   );
@@ -65,13 +63,6 @@ test("status gives the Pendant, the phone, the Mac, the chain's steps and the da
       pagesSaved24h: 0,
     },
   });
-  env.db
-    .insert(macWatch)
-    .values({
-      heardAt: new Date(observedAt),
-      state: { ...idle, asleep: true },
-    })
-    .run();
   storeServerError(env.db, new Error("boom"), {
     method: "GET",
     route: "/x",
@@ -107,12 +98,7 @@ test("status gives the Pendant, the phone, the Mac, the chain's steps and the da
     recordingKnownAt: "2026-10-01T02:29:00.000Z",
   });
   expect(status.phoneHeartbeat.sync).toBe("caught_up");
-  expect(status.mac).toMatchObject({
-    asleep: true,
-    connected: false,
-    dictatingSince: null,
-    state: "asleep",
-  });
+  expect(status.mac).toEqual({ llm: { able: false, reason: null } });
   expect(status.problemsLast24h.server_error).toBeGreaterThanOrEqual(1);
   // An app error stands for its repeats.
   expect(status.problemsLast24h.app_error).toBeGreaterThanOrEqual(5);
@@ -123,7 +109,7 @@ test("status's pipeline: blocks waiting and submitted for transcription, open sp
   const s = services(testConfig("http://localhost:1"), env.db, {
     intelligence: null,
   });
-  // Summaries on (off by default), so they wait for the Mac.
+  // Summaries on (off by default), so they wait for its engine.
   setSwitches(env.db, { ai: true });
   const now = Date.now();
   const job = (state: JobState, seconds: number, at: Partial<Job> = {}) => ({
@@ -214,7 +200,7 @@ test("status's pipeline: blocks waiting and submitted for transcription, open sp
     waiting: { blocks: 2, forCredits: 0, seconds: 90 },
   });
   expect(pipeline.ai).toMatchObject({
-    // No Mac connected.
+    // No engine runs in tests.
     blockedBy: "macAway",
     running: [
       {
@@ -227,7 +213,7 @@ test("status's pipeline: blocks waiting and submitted for transcription, open sp
   });
   expect(pipeline.ai.lastSummaryAt).not.toBeNull();
 
-  // Summaries off: none is due, so nothing waits for the Mac.
+  // Summaries off: none is due, so nothing waits for the engine.
   setSwitches(env.db, { ai: false });
   await s.rolling.drain();
   const off = await (

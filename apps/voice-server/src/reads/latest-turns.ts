@@ -292,20 +292,10 @@ export function latestPassages(
 }
 
 // Speech held without words yet, what holds it, and what of the last day will never have any.
-export function wordless(
-  db: Db,
-  { isTranscribing, macStuckSince }: WordlessInputs
-) {
+export function wordless(db: Db, { isTranscribing }: WordlessInputs) {
   const held = heldSpeech(db, clock().getTime() - DAY);
-  const isHeld = held.gathering + held.queued + held.writing > 0;
-  let blockedBy: (typeof wordlessBlockers)[number] | null = null;
-  if (!isTranscribing()) {
-    blockedBy = "transcription_off";
-  } else if (isHeld && macStuckSince()) {
-    blockedBy = "mac_away";
-  }
   return {
-    blockedBy,
+    blockedBy: isTranscribing() ? null : ("transcription_off" as const),
     gatheringSeconds: held.gathering,
     gaveUpSeconds: held.gaveUp,
     queuedSeconds: held.queued,
@@ -314,8 +304,7 @@ export function wordless(
     writingSeconds: held.writing,
   };
 }
-export const wordlessBlockers = ["mac_away", "transcription_off"] as const;
+export const wordlessBlockers = ["transcription_off"] as const;
 interface WordlessInputs {
   isTranscribing: () => boolean;
-  macStuckSince: () => Date | null;
 }

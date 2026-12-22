@@ -131,7 +131,7 @@ async function leaveOutStrangers<
     return [...told];
   }
   const powers = await Promise.all(
-    told.map(async ({ events, s }) => await readAssignmentPower(s, events))
+    told.map(async ({ events, s }) => await readAssignmentPower(db, s, events))
   );
   return told.filter((_, i) => powers[i] === "full");
 }

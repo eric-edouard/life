@@ -222,22 +222,21 @@ public enum HeyLifeEnd: Codable, Hashable, Sendable, CaseIterable {
     case liveLost
     case offline
     case macNotAnswering
-    case macBehind
     case uploadFailed
     case transcriptionOff
     case wakeRefused
     case noNews
 
-    /// How long a delay the phone sees (Life out of reach, uploads failing, the Mac behind) must last before an ask
+    /// How long a delay the phone sees (Life out of reach, uploads failing) must last before an ask
     /// says so: one failed read or fragment is not a delay.
     public static let holds: TimeInterval = 20
 
     /// Whether no answer can come of the wake any more. The others only delay it: his words reach Life once the
-    /// pendant syncs, the phone is back online or the Mac catches up, so an entry may still move the ask on.
+    /// pendant syncs or the phone is back online, so an entry may still move the ask on.
     public var isFinal: Bool {
         switch self {
         case .transcriptionOff, .wakeRefused, .noNews: true
-        case .pendantDropped, .liveLost, .offline, .macNotAnswering, .macBehind, .uploadFailed: false
+        case .pendantDropped, .liveLost, .offline, .macNotAnswering, .uploadFailed: false
         }
     }
 }
@@ -405,7 +404,6 @@ public struct HeyLifePresentation: Hashable, Sendable {
         case .liveLost: "Live listening stopped. Life will hear it once your pendant syncs."
         case .offline: "You’re offline. Life will hear this when you’re back."
         case .macNotAnswering: "Your computer isn’t answering. Life will hear this when it’s back."
-        case .macBehind: "Your computer hasn’t caught up with your words yet. Life will hear this once it does."
         case .uploadFailed: "This phone couldn’t send your words. It will try again."
         case .transcriptionOff: "Transcription is off, so Life can’t hear requests."
         case .wakeRefused: "Hey Life is off on your computer."
@@ -417,7 +415,7 @@ public struct HeyLifePresentation: Hashable, Sendable {
         switch end {
         case .pendantDropped: .openPendant
         case .transcriptionOff: .turnOnTranscription
-        case .liveLost, .offline, .macNotAnswering, .macBehind, .uploadFailed, .wakeRefused, .noNews: nil
+        case .liveLost, .offline, .macNotAnswering, .uploadFailed, .wakeRefused, .noNews: nil
         }
     }
 }

@@ -23,6 +23,7 @@ import {
   READS_SESSION,
 } from "../../agent-service-reads/agent-service-turn-reads";
 import { handedRecordName } from "../../agent-service-reads/handed-work-reads";
+import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { clock } from "../../core/clock";
 import type { Embedder } from "../../core/embedder";
 import { log } from "../../core/log";
@@ -32,6 +33,7 @@ import { openWritable } from "../../core/sqlite";
 import type { EventChannel } from "../../events/event-channels";
 import type { ListenedSource } from "../../events/events";
 import { ASK_TOLD, requestAnswerEventMatchOf } from "../../events/events";
+import type { MatterRow } from "../../memory/matters/matter-list";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import type { AgentWait, QuietLine } from "../../records/registered-agent";
 import type { Runtime } from "../runtimes/contract";
@@ -39,6 +41,12 @@ import type { Runtime } from "../runtimes/contract";
 // The agent service's writes to its store (schema: `agent-service-reads/agent-service-schema.ts`), and its one opener: only the store writes it.
 // The connection `openAgentServiceStore` hands out is query-only (`pragma query_only`): a write anywhere but inside `writing` throws
 // "attempt to write a readonly database", so no caller holds a writable handle.
+
+/** What the main session is told of a running matter. */
+export type RunningMatter = Pick<
+  MatterRow,
+  "id" | "lastStep" | "lastStepAt" | "name" | "nextStep" | "status"
+> & { needsYou: boolean };
 
 /** The agent service: its store, the runtimes it drives by name, and the message sources it polls (all that are on, unless a test gives its own). */
 export interface AgentService {
@@ -55,6 +63,8 @@ export interface AgentService {
     refreshChoices: () => Promise<unknown>;
     runtime: (instanceId: string) => Runtime;
   };
+  /** The running matters the main session is told of; none given: the matter rows (`running-matters-digest.ts`). */
+  runningMatters?: () => Promise<{ matters: RunningMatter[] }>;
   /** Runtimes by instance id that answer before `instances` (a test's fakes). */
   runtimes: Record<string, Runtime>;
   sources?: ListenedSource[];
@@ -378,7 +388,12 @@ export const endWhenIdle = (
     [status, clock().toISOString(), outcome, agent]
   );
 
-/** Work handed on from his thread entry `entry` to assignment `assignment` (`handed_work`), its `kind`, at `at`: once per entry and assignment. The one writer of `handed_work`. */
+/**
+ * Work handed on from his thread entry `entry` to assignment `assignment` (`handed_work`), its `kind`, at `at`. One row
+ * per entry and assignment while its result is owed or waits unread: the same words handed again after that (delivered,
+ * or left on an earlier subject) take a new row, so a new result is owed. An older handoff replayed changes nothing. The
+ * one writer of `handed_work`.
+ */
 export const recordHandedWork = (
   db: Database,
   entry: number,
@@ -388,8 +403,19 @@ export const recordHandedWork = (
 ) =>
   runWrite(
     db,
-    "insert or ignore into handed_work (entry_id, assignment_id, kind, handed_at) values (?, ?, ?, ?)",
-    [entry, assignment, kind, at]
+    `insert or replace into handed_work (entry_id, assignment_id, kind, handed_at) select ?1, ?2, ?3, ?4
+      where not exists (select 1 from handed_work h left join cursor c on c.name = ?5
+        where h.entry_id = ?1 and h.assignment_id = ?2
+        and (h.handed_at >= ?4 or (h.rowid > ?6 and json_extract(c.value, '$.deliveredAt') is null)
+          or (json_extract(c.value, '$.result') is not null and json_extract(c.value, '$.result.readAt') is null)))`,
+    [
+      entry,
+      assignment,
+      kind,
+      at,
+      handedRecordName(entry, assignment),
+      currentSubjectOf(db, assignment)?.handed ?? 0,
+    ]
   );
 
 /**
@@ -401,17 +427,19 @@ export function recordToldWork(db: Database, a: LedgerEntry) {
   const { entry, kind, to } = a.after;
   if (typeof entry === "number" && typeof to === "string") {
     const k = HANDED_KINDS.find((x) => x === kind) ?? "other";
-    if (recordHandedWork(db, entry, to, k, a.at).changes > 0) {
-      const { reportsTo } = a.after;
-      saveCursor(
-        db,
-        handedRecordName(entry, to),
-        JSON.stringify({
-          ask: a.id,
-          ...(typeof reportsTo === "string" && { reportsTo }),
-        })
-      );
-    }
+    const { reportsTo } = a.after;
+    writing(db, () => {
+      if (recordHandedWork(db, entry, to, k, a.at).changes > 0) {
+        saveCursor(
+          db,
+          handedRecordName(entry, to),
+          JSON.stringify({
+            ask: a.id,
+            ...(typeof reportsTo === "string" && { reportsTo }),
+          })
+        );
+      }
+    });
   }
 }
 

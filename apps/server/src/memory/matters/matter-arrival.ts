@@ -8,6 +8,7 @@ import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isModelProviderReachable } from "../../models/llm";
+import type { MatterEvent } from "../../records/matter-event";
 import { ARRIVAL_APPOINTMENT_READ } from "../../records/model-analysis-result";
 import { eventKey } from "../../records/source";
 import type { VoiceTurn } from "../../sources/voice-server/voice-turns";
@@ -37,7 +38,11 @@ import { messageLine } from "../units/unit-lines";
 import { chatLines, turnLines } from "../units/unit-words";
 import type { Built, Resolve } from "../units/units";
 import type { MatterBatchItem } from "./matter-candidates";
-import { CANDIDATE_LIMIT, openIndexOfMatters } from "./matter-candidates";
+import {
+  CANDIDATE_LIMIT,
+  openIndexOfMatters,
+  unitsOf,
+} from "./matter-candidates";
 import {
   readArrivalMatters,
   readArrivalPrefix,
@@ -286,6 +291,7 @@ async function runAppointmentReads(
   });
   const step = await begin("arrival-appointments", "fast", {
     reads: asked.length,
+    units: [...new Set(candidates.map((c) => c.unitId))],
   });
   try {
     const written = await makeReplies(asked, step, where);
@@ -357,6 +363,33 @@ function isOutOfTries(chunk: readonly MatterBatchItem[]): boolean {
   return isOut;
 }
 
+/** The records one event cites, each as written and in its canonical key (a voice turn with or without its instant). */
+const refsOfEvent = (e: MatterEvent): string[] =>
+  [
+    ...("primary" in e ? [e.primary] : []),
+    ...("refs" in e ? e.refs : []),
+  ].flatMap((r) => [r.ref, sourceRefOf(r.channel, r.ref)]);
+
+/** One line per matter written, with the units of this chunk its new events cite: never the ones the observer only read. */
+function logWritten(
+  events: readonly MatterEvent[],
+  chunk: readonly MatterBatchItem[]
+): void {
+  for (const [matter, own] of Map.groupBy(events, (e) => e.matterId)) {
+    const cited = new Set(own.flatMap(refsOfEvent));
+    log("matter.written", {
+      matter,
+      units: unitsOf(
+        chunk.filter((i) =>
+          [i.ref, sourceRefOf(i.channel, i.ref), i.unitId ?? ""].some((ref) =>
+            cited.has(ref)
+          )
+        )
+      ),
+    });
+  }
+}
+
 /** Screens one chunk directly through the Attention observer (`observeMatter`) and appends validated events via `appendMatterEvents`. */
 export async function screenChunk(
   chunk: MatterBatchItem[],
@@ -406,6 +439,7 @@ export async function screenChunk(
     expectedRevisions: expected,
     file,
   });
+  logWritten(written.events, chunk);
   const stale = new Set(
     written.refused
       // Busy wrote nothing either: retried, never seen (case matter-arrival-busy-not-stamped-seen).
@@ -431,18 +465,23 @@ export async function screenChunk(
 
 /**
  * Screens `chunks` in order, each seeing the last one's writes; `onSeen` runs after each chunk whose items are seen (the
- * caller stamps them at once, so a crash mid-pass never screens them again). A throwing chunk is logged and stops the run.
+ * caller stamps them at once, so a crash mid-pass never screens them again). A throwing chunk is logged and stops the run;
+ * so does `mayStart`'s no, which leaves the rest unseen for a later pass.
  */
 export async function screenChunks(
   chunks: readonly MatterBatchItem[][],
   screen: (
     chunk: MatterBatchItem[]
   ) => Promise<{ applied: number; isSeen: boolean; reviewed: boolean }>,
-  onSeen: (chunk: readonly MatterBatchItem[]) => void = () => undefined
+  onSeen: (chunk: readonly MatterBatchItem[]) => void = () => undefined,
+  mayStart: () => Promise<boolean> = () => Promise.resolve(true)
 ) {
   let applied = 0;
   let reviewed = false;
   for (const chunk of chunks) {
+    if (!(await mayStart())) {
+      break;
+    }
     try {
       const res = await screen(chunk);
       applied += res.applied;
@@ -480,6 +519,8 @@ export async function runMatterArrival(
       | false
       | ((ready: AppointmentCandidate[]) => Promise<AppointmentReads>);
     file?: string;
+    /** Asked before each chunk: the subscription's reserve (`arrivalsGate`, the night's `readHeadroom`). */
+    mayStart: () => Promise<boolean>;
     night?: boolean;
     now?: Date;
     observerAsk?: ObserverAsk;
@@ -491,7 +532,7 @@ export async function runMatterArrival(
       conversations: string[]
     ) => Promise<ReadonlyMap<string, SourceLine[]>>;
     where?: string;
-  } = {}
+  }
 ): Promise<ArrivalMatterResult> {
   const now = opts.now ?? clock();
   const online = opts.online ?? isModelProviderReachable;
@@ -516,7 +557,8 @@ export async function runMatterArrival(
     dayNow(now),
     opts.spoken ?? ((turns, convs) => turnLines(turns, convs, people.resolve))
   );
-  const items = [...chatItems, ...voiceItems];
+  // Voice first: it is read for two days only, chats have the night for a month (case voice-before-held-chats).
+  const items = [...voiceItems, ...chatItems];
   if (items.length === 0 && candidates.length === 0) {
     return { applied: 0, appointmentReads: 0, items: 0, reviewed: false };
   }
@@ -547,7 +589,8 @@ export async function runMatterArrival(
         nextSeen[item.ref] = stamp;
       }
       writeSeen();
-    }
+    },
+    opts.mayStart
   );
   // A unit's appointment read runs once all its items are seen (case matter-appointment-seen-after-screening); its
   // keys are then seen too. A read that failed is not done: its keys stay unseen (case appointment-failed-not-stamped).

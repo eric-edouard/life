@@ -118,13 +118,35 @@ import Testing
         phone
             == PhoneSettingValues(
                 appearance: .dark, dictation: .appleOnDevice, messagingRows: .person, pendantLight: 35,
-                pendantBatteryWarning: 20, pendantStorageWarning: 80, hasNoPendant: false))
+                pendantBatteryWarning: 20, pendantStorageWarning: 80, hasNoPendant: false, isHapticsOn: true))
     let none = try SettingsView.parsed(#"{"sections":[],"settings":[]}"#)
     #expect(none.phone == PhoneSettingValues())
     let partial: SettingsView = try SettingsView.parsed(
         #"{"sections":[],"settings":[{"key":"phone.appearance","label":"Theme","section":"appearance","control":{"kind":"pills"},"default":"auto","value":"dark","isChanged":true,"rules":[]}]}"#
     )
     #expect(partial.phone.appearance == .dark && partial.phone.dictation == nil)
+}
+
+/// `phone.haptics` is on in Life's own read; off, no haptic passes the phone's one gate, from the first tap after a
+/// launch, and a Life without the setting changes nothing.
+@Test func hapticsOffLetsNoHapticThrough() throws {
+    let wire = try SettingsView.parsed(wireText("life/read_settings.json"))
+    #expect(wire.setting("phone.haptics")?.control == .switch && wire.phone.isHapticsOn == true)
+    let off = try SettingsView.parsed(
+        #"{"sections":[],"settings":[{"key":"phone.haptics","label":"Haptics","section":"appearance","control":{"kind":"switch"},"default":true,"value":false,"isChanged":true,"rules":[]}]}"#
+    ).phone
+    #expect(off.isHapticsOn == false)
+
+    let suite = "haptics-\(UUID().uuidString)"
+    let kept = try #require(UserDefaults(suiteName: suite))
+    defer { kept.removePersistentDomain(forName: suite) }
+    #expect(PhoneHaptics.allowed("tap", in: kept) == "tap")
+    PhoneHaptics.keep(off.isHapticsOn, in: kept)
+    #expect(PhoneHaptics.allowed("tap", in: kept) == nil)
+    PhoneHaptics.keep(PhoneSettingValues().isHapticsOn, in: kept)
+    #expect(PhoneHaptics.allowed("tap", in: kept) == nil)
+    PhoneHaptics.keep(true, in: kept)
+    #expect(PhoneHaptics.allowed("tap", in: kept) == "tap")
 }
 
 /// His picks made on the phone go up to Life: once, only where Life still has its default; after, any that differs.

@@ -73,6 +73,7 @@ export function readsServerOf(
   const server = buildServer("reads");
   const role = agentToolRoleOf(agentOf(agentService.db, id), grant?.power);
   if (role === "main") {
+    server.isMainSession = true;
     server.spokenEvidence = (conversation, refs) =>
       readSpokenEvidence(agentService.db, conversation, refs);
     server.pages.set(

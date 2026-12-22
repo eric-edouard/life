@@ -13,6 +13,5 @@ files:
   - apps/ios/LifeWire/Sources/**
   - apps/mac/Sources/LifeAppCore/**
   - apps/mac/Sources/LifeAppWire/**
-  - apps/voice-quiet/Sources/QuietCore/**
 rule:
   pattern: FileManager.default

@@ -200,12 +200,8 @@ const comparePendingPresses = (
   return 0;
 };
 
-/** Marks pending presses ready once Mac ordered proof and phone audio cover `pressedAt`, then logs to `change_log`. */
-const settlePendingPresses = (
-  db: Db,
-  vouchedAt: Date,
-  now = clock()
-): ButtonPressRow[] => {
+/** Marks pending presses ready once the phone's audio covers `pressedAt`, then logs to `change_log`. */
+const settlePendingPresses = (db: Db, now = clock()): ButtonPressRow[] => {
   const pending = db
     .select()
     .from(buttonPresses)
@@ -215,7 +211,6 @@ const settlePendingPresses = (
   if (pending.length === 0) {
     return [];
   }
-  const vouchedMs = vouchedAt.getTime();
   const nowMs = now.getTime();
   const settled: ButtonPressRow[] = [];
 
@@ -224,8 +219,7 @@ const settlePendingPresses = (
       const pressedMs = press.pressedAt.getTime();
       const isExpired = nowMs - press.receivedAt.getTime() >= PRESS_EXPIRE_MS;
       return (
-        vouchedMs >= pressedMs &&
-        (isExpired || isPressCoveredAndComplete(tx, press.sourceId, pressedMs))
+        isExpired || isPressCoveredAndComplete(tx, press.sourceId, pressedMs)
       );
     });
     for (const press of ready) {

@@ -44,7 +44,7 @@ export interface OnboardingTimingMetrics {
 export interface PackagedOnboardingOptions {
   /** Base command to invoke the helper (e.g. `["/path/to/Contents/Helpers/life"]` or `["bun", "apps/server/src/agent-service/life-entry.ts"]`). */
   cmd: string[];
-  /** Optional LIFE_CODE_DIR required by compiled Mac helper. */
+  /** Optional LIFE_CODE_DIR required by the compiled life helper. */
   lifeCodeDir?: string;
   /** Also run the marker-verified synthetic provider shim proof through Life's own sign-in command. */
   syntheticProviders?: boolean;
@@ -185,7 +185,7 @@ export function macBundleEnvOf(
     resolve(requestedCodeDir) !== resourcesLife
   ) {
     throw new Error(
-      `packaged Mac helper requires LIFE_CODE_DIR=${resourcesLife}, got ${requestedCodeDir}`
+      `the packaged life helper requires LIFE_CODE_DIR=${resourcesLife}, got ${requestedCodeDir}`
     );
   }
   const toolsBin = join(helpersDir, "tools", "bin");

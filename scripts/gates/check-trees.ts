@@ -163,22 +163,13 @@ export const swiftSkipReason = ({
   return "runs on the landing push (or --full)";
 };
 
-/** The Mac's Swift targets (Life.app and the voice's Mac helper): a branch push builds and tests those its diff touches,
- * as a push touching the phone compiles it; the rest of Swift waits for the landing push. */
-const MAC_TARGETS = ["swift test life", "swift test mac"] as const;
-
-/** The Mac Swift targets a push runs although Swift is skipped: those `changedFiles` touch, on macOS. Pure. */
-export const macPushTargetsOf = (
+/** Whether a push builds and tests Life.app although Swift is skipped: `changedFiles` touch it, on macOS, as a push
+ * touching the phone compiles it; the rest of Swift waits for the landing push. Pure. */
+export const isMacPushTested = (
   changedFiles: string[],
-  targets: Record<(typeof MAC_TARGETS)[number], (file: string) => boolean>,
+  isLife: (file: string) => boolean,
   platform: NodeJS.Platform = process.platform
-): ("swift test mac" | "swift test life")[] =>
-  platform === "darwin"
-    ? MAC_TARGETS.filter(
-        (name: "swift test mac" | "swift test life"): boolean =>
-          changedFiles.some(targets[name])
-      )
-    : [];
+): boolean => platform === "darwin" && changedFiles.some(isLife);
 
 export const hasPassed = (
   cwd: string,

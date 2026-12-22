@@ -675,6 +675,27 @@ const windowsProof = (
       Promise.resolve({ code, stderr: "chain", stdout, timedOut: isTimedOut }),
   });
 
+// A bare cmdlet name makes PowerShell scan every installed module: 20 to 45 s, up to the check's own time limit.
+describe("codex-windows-signature-cmdlets: the signature check never scans modules", (): void => {
+  it("names the module of every cmdlet outside PowerShell's core", async (): Promise<void> => {
+    let script = "";
+    await verifyOsPublisherSignature("C:\\staged\\codex.exe", "win32", {
+      runExec: (cmd) => {
+        script = Buffer.from(cmd.at(-1) ?? "", "base64").toString("utf16le");
+        return Promise.resolve({ code: 0, stderr: "", stdout: "verified" });
+      },
+    });
+    const core = new Set(["ForEach-Object", "Where-Object"]);
+    const bare = [
+      ...script.matchAll(/(?<![\w\\.-])[A-Z][a-z]+(?:[A-Z][a-z]+)*-[A-Z]\w+/gu),
+    ]
+      .map(([name]) => name)
+      .filter((name) => !core.has(name));
+    expect(script).toContain("Microsoft.PowerShell.Utility\\New-Object");
+    expect(bare).toStrictEqual([]);
+  });
+});
+
 describe("codex-windows-trust: Windows publisher evidence", (): void => {
   const notTimeValid = 1;
   const revoked = 4;

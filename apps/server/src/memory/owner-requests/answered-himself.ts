@@ -7,12 +7,13 @@ import { recordMatterControl } from "../matters/matter-controls";
 import { enabledSources } from "../units/sources";
 import type { HisMail } from "./draft-ask";
 import { readHisMailTo } from "./draft-ask";
-import { ownIdsOf } from "./draft-contest";
+import { isSameChat, ownIdsOf } from "./draft-contest";
 import { wroteSince } from "./draft-send";
 import { sinceOf } from "./owner-request-send";
 import { inOwnerRequestsTurn } from "./owner-requests-lock";
 import { appendWithdrawals } from "./submit-owner-request";
 import { withdrawnOf } from "./submitted-request-events";
+import { isSendingOf } from "./submitted-request-state";
 import { readOpenSubmittedRequestsWithClosure } from "./submitted-requests";
 
 // His own send answers a card: in its draft's chat, or by mail on its thread. Life withdraws it, by code, and the
@@ -91,11 +92,12 @@ export async function withdrawDraftsAnsweredInChat(
       return { draft, ownIds: ownIdsOf(all, d, since), since };
     })
   );
-  const his = new Map<string, string>();
+  // Every message of his found, by id: in the turn below, one Life sent meanwhile is told from his own.
+  const his = new Map<string, { at: string; id?: string }[]>();
   for (const [i, { d }] of inChats.entries()) {
-    const at = found[i]?.find((e) => e.fromMe)?.at;
-    if (at) {
-      his.set(d.id, at);
+    const mine = (found[i] ?? []).filter((e) => e.fromMe);
+    if (mine.length > 0) {
+      his.set(d.id, mine);
     }
   }
   for (const d of candidates) {
@@ -107,23 +109,31 @@ export async function withdrawDraftsAnsweredInChat(
           new Date(sinceOf(d).at)
         );
     if (mail) {
-      his.set(d.id, mail.at);
+      his.set(d.id, [{ at: mail.at }]);
     }
   }
   // The chats were read outside the turn; in it, each card read again: one answered, withdrawn or sent since stays as it is.
+  // A message a card's send put there since is no answer of his; while a send runs there, its message can't be told yet.
   const lines = await inOwnerRequestsTurn(() => {
-    const still = new Set(
-      readOpenSubmittedRequestsWithClosure(now, {
-        includeOwnerComposedMessages: true,
-      }).all.flatMap((d) =>
-        d.state === "open" || d.state === "held" ? [d.id] : []
-      )
-    );
-    const withdrawn = [...his]
-      .filter(([id]) => still.has(id))
-      .map(([id, at]) =>
-        withdrawnOf(id, now, ANSWERED_IN_CHAT, { answeredInChatAt: at })
-      );
+    const cards = readOpenSubmittedRequestsWithClosure(now, {
+      includeOwnerComposedMessages: true,
+    }).all;
+    const sending = cards.filter(isSendingOf);
+    const withdrawn = cards.flatMap((d) => {
+      const mine = his.get(d.id);
+      if (
+        !mine ||
+        !(d.state === "open" || d.state === "held") ||
+        sending.some((x) => isSameChat(x, d))
+      ) {
+        return [];
+      }
+      const byLife = ownIdsOf(cards, d, sinceOf(d));
+      const at = mine.find((e) => e.id === undefined || !byLife.has(e.id))?.at;
+      return at !== undefined
+        ? [withdrawnOf(d.id, now, ANSWERED_IN_CHAT, { answeredInChatAt: at })]
+        : [];
+    });
     appendWithdrawals(withdrawn, "life");
     return withdrawn;
   });

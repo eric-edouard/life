@@ -1,33 +1,21 @@
-// What a model call's run on the Mac means: the helper sends the CLI's raw output (mac-socket.ts
-// `llm.output`), and this reads it into an answer or a failure. Pure; tested in mac-llm.test.ts.
+// What a model call's run means: the program's raw output (`runVoiceModelCall`) read into an answer or a failure. Pure;
+// tested in mac-llm-answer.test.ts.
 
 import type { MacEngine } from "@voice/db/schema";
 
-import type { ModelReply } from "./mac-types";
+import type { ModelOutput, ModelReply } from "./mac-types";
 
-// The Mac kills a call after this; the server waits a little longer for its word (mac-socket.ts).
-export const MAC_KILL_MS = 170_000;
+// A call is killed after this.
+export const CALL_TIMEOUT_MS = 170_000;
 
-// "auth" (the CLI is signed out) and "limit" (the subscription's limit) keep that engine off the
-// Mac for a while; the others fail the call alone.
+// "auth" (signed out, or not installed) and "limit" (the subscription's limit) keep that engine from being asked
+// for a while; the others fail the call alone.
 export type MacFailure =
   | "auth"
   | "limit"
   | "model_unavailable"
   | "timeout"
   | "failed";
-
-// What the helper reports of one run: the CLI's stdout and stderr, Codex's final answer file, its
-// exit status, and whether it was killed at `timeoutMs`. Or, when it could not run, why.
-export type MacOutput =
-  | {
-      final?: string | undefined;
-      status: number;
-      stderr: string;
-      stdout: string;
-      timedOut: boolean;
-    }
-  | { signedOut: boolean; unrun: string };
 
 export type MacAnswer =
   | ({ ok: true } & ModelReply)
@@ -59,6 +47,8 @@ function reason(
   const text = message.toLowerCase();
   if (
     status === 401 ||
+    // The plan ended or its payment is past due: the owner's to fix, like a sign-in.
+    status === 403 ||
     ["authenticat", "oauth", "/login", "api key"].some((w) => text.includes(w))
   ) {
     return "auth";
@@ -174,17 +164,17 @@ function codex(
   return failure(detail);
 }
 
-export function macAnswer(engine: MacEngine, output: MacOutput): MacAnswer {
+export function macAnswer(engine: MacEngine, output: ModelOutput): MacAnswer {
   if ("unrun" in output) {
     return {
       detail: short(output.unrun),
       ok: false,
-      reason: output.signedOut ? "auth" : "failed",
+      reason: output.canRetryLater ? "auth" : "failed",
     };
   }
   if (output.timedOut) {
     return {
-      detail: `${engine} ran over ${MAC_KILL_MS / 1000} s`,
+      detail: `${engine} ran over ${CALL_TIMEOUT_MS / 1000} s`,
       ok: false,
       reason: "timeout",
     };

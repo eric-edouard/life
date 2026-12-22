@@ -24,6 +24,9 @@ import Testing
         LinkAction(url: URL(string: "life://open?screen=thread")!, isPairLink: false, isPairing: false)
             == .screen(.thread))
     #expect(
+        LinkAction(url: URL(string: "life://open?screen=share")!, isPairLink: false, isPairing: false)
+            == .screen(.share))
+    #expect(
         LinkAction(url: URL(string: "life://open?screen=pendant")!, isPairLink: false, isPairing: false)
             == .screen(.pendant))
     #expect(

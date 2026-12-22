@@ -62,11 +62,31 @@ const writtenLinesOfMatter = (m: {
     ...(m.steps ?? []).map((s) => s.text),
   ].filter((x): x is string => x !== undefined && x.length > 0);
 
+/** A line without its heading marks, bold, case or spacing, to tell the same words. Pure. */
+const plainLineOf = (line: string): string =>
+  line
+    .replace(/^#+\s*/, "")
+    .replaceAll("**", "")
+    .replaceAll(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+
+/** `body` without the lines it opens with that repeat `printed`, the title and goal above it. Pure. */
+const bodyBeyond = (body: string, printed: readonly string[]): string => {
+  const said = new Set(["", ...printed.map(plainLineOf)]);
+  const lines = body.split("\n");
+  const first = lines.findIndex((line) => !said.has(plainLineOf(line)));
+  return first === -1 ? "" : lines.slice(first).join("\n");
+};
+
 /** Renders the durable working Markdown document for `m` (deletion-safe; shared by `read_matter` and fresh turns). Pure. */
 const renderMatterDocument = (m: MatterNow): string => {
   const sections: string[] = [`# ${titleOfMatter(m)}`, `Goal: ${m.goal}`];
   if (m.body !== undefined && m.body.length > 0 && m.bodySuppressed !== true) {
-    sections.push(m.body);
+    const body = bodyBeyond(m.body, [...sections, m.goal]);
+    if (body.length > 0) {
+      sections.push(body);
+    }
   }
   if (m.ownerNotes !== undefined && m.ownerNotes.length > 0) {
     sections.push(

@@ -25,8 +25,6 @@ public struct SoundJourney: Sendable, Equatable {
         case gettingWords
         /// The oldest has waited past `lateAfter`, whatever holds it; `nil` when the hold has no name here.
         case wordsLate(since: Date?)
-        /// What the Mac is asked first, before anything is written down.
-        case waitsForMac
         case transcriptionOff
         /// The computer does not answer: the sound waits on the phone.
         case computerAway
@@ -90,8 +88,6 @@ public struct SoundJourney: Sendable, Equatable {
                 .computerAway
             } else if wordless?.blockedBy == .transcriptionOff {
                 .transcriptionOff
-            } else if wordless?.blockedBy == .macAway {
-                .waitsForMac
             } else if wordless?.blockedBy == .unknown {
                 .wordsLate(since: wordless?.waitingSince)
             } else if let since = wordless?.waitingSince, now.timeIntervalSince(since) > Self.lateAfter {

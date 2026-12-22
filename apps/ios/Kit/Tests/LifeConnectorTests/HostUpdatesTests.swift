@@ -445,3 +445,51 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
     _ = await reopened.refresh(paired) { _, _ in .status(try snapshot("downloading")) }
     #expect(reopened.lastKnownStage == nil)
 }
+
+/// Every phase and stage the computer publishes: its step, or none when nothing sure can be said.
+@MainActor @Test(arguments: [
+    ("downloading", nil, HostUpdates.Step.download), ("waiting", "preparing", .download), ("waiting", nil, .install),
+    ("installing", nil, .install), ("checking", "preparing", .data), ("checking", "backingUp", .data),
+    ("checking", "migrating", .data), ("checking", "verifying", .check), ("checking", nil, .check),
+    ("checking", "restarting", nil), ("checking", "recovering", nil), ("current", nil, nil), ("available", nil, nil),
+    ("desktop", nil, nil), ("updated", nil, nil), ("failed", nil, nil), ("rolledBack", nil, nil), ("manual", nil, nil),
+] as [(String, String?, HostUpdates.Step?)])
+func anUpdatesStepFollowsWhatTheComputerSaid(phase: String, stage: String?, step: HostUpdates.Step?) async throws {
+    let name = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let updates = HostUpdates(defaults: defaults)
+    let stageField = stage.map { ",\"stage\":\"\($0)\"" } ?? ""
+    let json = """
+        {"platform":"mac","phase":"\(phase)","current":"1.0.0","target":"2.0.0"\(stageField)}
+        """
+    let status = try JSONDecoder().decode(HostUpdate.self, from: Data(json.utf8))
+    _ = await updates.refresh(PairedLife(origin: testURL("https://example.invalid"), generation: 1)) { _, _ in
+        .status(status)
+    }
+    #expect(updates.currentStep == step)
+    // Accepted on the Mac: only a wait with no attempt of this phone's asks for the click there.
+    #expect(updates.isWaitingForClickOnMac == (phase == "waiting"))
+    #expect(updates.isAcceptedOnComputerOnly == (phase == "desktop"))
+}
+
+@Test func aBarNeedsAKnownTotal() {
+    #expect(HostUpdate.Progress(completed: 5, unit: .bytes).fraction == nil)
+    #expect(HostUpdate.Progress(completed: 1, unit: .steps).fraction == nil)
+    #expect(HostUpdate.Progress(completed: 1, total: 4, unit: .steps).fraction == 0.25)
+    #expect(HostUpdate.Progress(completed: 9, total: 4, unit: .bytes).fraction == 1)
+}
+
+@MainActor @Test func anInstallAcceptedOnTheComputerIsReadEveryFiveSeconds() async throws {
+    let name = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let paired = PairedLife(origin: testURL("https://example.invalid"), clientID: "phone-1", generation: 1)
+    let updates = HostUpdates(defaults: defaults)
+    for phase in ["downloading", "waiting", "installing", "checking"] {
+        #expect(await updates.refresh(paired) { _, _ in .status(try snapshot(phase)) } == 5, "\(phase)")
+    }
+    for phase in ["desktop", "current", "updated"] {
+        #expect(await updates.refresh(paired) { _, _ in .status(try snapshot(phase)) } == 60, "\(phase)")
+    }
+}

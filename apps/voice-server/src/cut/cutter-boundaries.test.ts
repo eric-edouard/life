@@ -86,13 +86,7 @@ describe("cutter boundary decisions", () => {
     async ({ spans }: (typeof boundaries)[number]): Promise<void> => {
       const env = await seed(spans);
       try {
-        await cut(
-          env.db,
-          env.audio,
-          () => new Date(timing.base + timing.idle),
-          timing.base + timing.idle,
-          priceAdmission
-        );
+        await cut(env.db, env.audio, timing.base + timing.idle, priceAdmission);
         expect(
           env.db
             .select({

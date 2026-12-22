@@ -24,6 +24,8 @@ import { dayNow } from "../time/zone-store";
 import { readHisMailTo, resolveDraft } from "./draft-ask";
 import {
   contestOfAskIn,
+  contestOfMainSessionAsk,
+  hisOpenCardsOf,
   isSameAsker,
   isSameChat,
   mergeWithdrawalsOf,
@@ -171,7 +173,8 @@ function withdrawRequestForOwner(asker: string, request: object, now: Date) {
 /**
  * Records a request `asker` (an agent's pairing, or `agent_service`) asks, or its withdrawal by that same asker, or its keep
  * (`keepDraft`). A draft's chat is resolved now (`readChat`), so his card names it and nothing is sent to a chat he
- * didn't see; into a chat another asker's open card holds, the card waits on it (`waits`). `held`, the agent service's for an
+ * didn't see; into a chat another asker's open card holds, the card waits on it (`waits`), but the main session's
+ * (`held.mainSession`), which the others there give way to. `held`, the agent service's for an
  * assignment's card: its `claim`, `prefer` (its matter, taken on a tie) and `checkAgent` for its instructions and evidence.
  */
 export function submitOwnerRequest(
@@ -184,6 +187,10 @@ export function submitOwnerRequest(
 ): Promise<{
   id: string;
   shown?: string;
+  /** The main session's other cards still open in that chat. */
+  alsoOpen?: { id: string; says: string }[];
+  /** This draft was already asked in this turn (`Held.mainSession`): `id` is that card, and nothing was written. */
+  isAlreadyAsked?: true;
   waits?: { on: string; until: string; why: string };
 }> {
   if (request.withdraw) {
@@ -210,6 +217,12 @@ interface Held {
   /** Bind agent permissions and evidence to the actual destination before submission. */
   checkAgent: (draft?: StoredDraft) => Promise<AgentChecks>;
   claim: Claim;
+  /**
+   * The main session's submit alone (`agentToolCallerOf`, never told by `asker`: his other apps ask as `owner` too): what
+   * its turn already asked, each draft (`draftVersionOf`) with its card, so a retry is no second message. Its card
+   * contests nothing, and every other asker's draft into its chat gives way (`contestOfMainSessionAsk`).
+   */
+  mainSession: { cards: Map<string, string> };
   prefer?: string;
   /** The cards as its asker first read them, before any await (`cardsSeenNow`): a card it withdraws or replaces that changed since is refused in its write's turn. Taken at the submit's start when not given. */
   seen: CardsSeen;
@@ -386,6 +399,7 @@ async function submitRequestForOwner(
     claim = (_subject, _matter, _id, _replacing, write) => write({}),
     checkAgent = async (): Promise<AgentChecks> => ({}),
     faceIdHeldUntil,
+    mainSession,
     prefer,
     seen = cardsSeenNow(),
     seenUpTo,
@@ -446,6 +460,21 @@ async function submitRequestForOwner(
       since = cursor;
     }
   });
+  const version = mainSession && draft ? draftVersionOf(draft) : undefined;
+  const first =
+    version === undefined ? undefined : mainSession?.cards.get(version);
+  // The same draft again, or the same replacement: a retry. Naming another card in `revises` is a new act.
+  if (
+    first !== undefined &&
+    (ask.revises === undefined || readAll().get(first)?.revises === ask.revises)
+  ) {
+    return {
+      id: first,
+      isAlreadyAsked: true as const,
+      // As it stands: he may have edited its draft by hand since.
+      shown: requestShownOf(ask, readAll().get(first)?.draft ?? draft),
+    };
+  }
   // Read once for his sign-in decline and the contest; the decline before the agent's own checks, so its words reach the asker.
   // His typed card contests nothing.
   const readCards = () =>
@@ -466,32 +495,34 @@ async function submitRequestForOwner(
   return await inOwnerRequestsTurn(() => {
     const cardsNow = readCards();
     // Its own card into the same chat that changed since its read (his hand edit stays on it) is read again first,
-    // never a contest's "already asks": its asker answers the card he changed, not a stale one.
-    refuseChangedSince(
-      seen,
-      cardsNow
-        .filter(
-          (d) =>
-            isSameAsker(d, { agent: ask.agent, asker }) &&
-            isSameChat(d, { draft })
-        )
-        .map((d) => d.id)
-    );
-    const { at, claims, contests, merged, replacing, revised } = askContestOf(
-      ask,
-      asker,
-      draft,
-      typed,
-      now,
-      cardsNow
-    );
+    // never a contest's "already asks": its asker answers the card he changed, not a stale one. The main session's other
+    // cards there are messages of their own: none refuses this one.
+    if (!mainSession) {
+      refuseChangedSince(
+        seen,
+        cardsNow
+          .filter(
+            (d) =>
+              isSameAsker(d, { agent: ask.agent, asker }) &&
+              isSameChat(d, { draft })
+          )
+          .map((d) => d.id)
+      );
+    }
+    const hisAsk = mainSession
+      ? contestOfMainSessionAsk(cardsNow, ask, draft, isSendingOf, now)
+      : undefined;
+    const { at, claims, contests, merged, replacing, revised } =
+      hisAsk ?? askContestOf(ask, asker, draft, typed, now, cardsNow);
     refuseChangedSince(seen, [
+      ...(hisAsk?.others ?? []),
       ...(merged ? [merged.held.id] : []),
       ...(replacing ?? []).map((x) => x.id),
     ]);
     const write = (stamps: Pick<SubmittedRequestDetails, "assignment">) =>
       appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
-        ...mergeWithdrawalsOf(merged, id, now, replacing), // In the same append as its card.
+        // In the same append as its card.
+        ...mergeWithdrawalsOf(merged, id, now, replacing, hisAsk?.yielding),
         {
           ...given,
           ...stamps,
@@ -512,7 +543,6 @@ async function submitRequestForOwner(
           kind: "asked",
           schemaVersion: OWNER_REQUESTS_VERSION,
         },
-        ...revisionDeliveryOf(revised, id, now),
         // His typed card is never pushed nor in his inbox: delivered silently in its own append, so no reader ever sees it undelivered.
         // So is the main session's card it sends at once on his ask (`silent`): he is in the conversation.
         // A Face ID check (`verifiesOwner`) delivers immediately (not silent) so it pushes while the caller waits in-turn.
@@ -520,13 +550,29 @@ async function submitRequestForOwner(
           ? [silentDeliveryOf(id, at)]
           : verifiesOwner
             ? [faceIdDeliveryOf(id, at, faceIdHeldUntil)]
-            : []),
+            : revisionDeliveryOf(revised, id, now)),
       ]);
     claim(subject, matter?.id, id, claims, write);
+    if (version !== undefined) {
+      mainSession?.cards.set(version, id);
+    }
     logAsked(ask, asker, id, draft !== undefined, [
       ...(merged ? [merged.held, merged.waiting] : (replacing ?? [])),
+      ...(hisAsk?.yielding ?? []),
     ]);
-    return { id, ...shown, ...waitsOf(contests, draft, now) };
+    return {
+      id,
+      ...shown,
+      ...(hisAsk && hisAsk.alsoOpen.length > 0
+        ? { alsoOpen: hisAsk.alsoOpen }
+        : {}),
+      ...waitsOf(
+        contests,
+        draft,
+        now,
+        hisOpenCardsOf(cardsNow, { asker, draft }, contests, now)
+      ),
+    };
   });
 }
 
@@ -581,7 +627,7 @@ const faceIdDeliveryOf = (
 /** The rule of a Face ID check held while his phone's Ask Life confirms it inline. */
 export const FACE_ID_INLINE = "face id inline";
 
-/** A card's `requestForOwner.asked` line, after the `requestForOwner.withdrawn` lines of the cards a merge or a redraft withdraws. */
+/** A card's `requestForOwner.asked` line, after the `requestForOwner.withdrawn` lines of the cards it takes the place of. */
 function logAsked(
   ask: z.infer<typeof Ask>,
   asker: string,

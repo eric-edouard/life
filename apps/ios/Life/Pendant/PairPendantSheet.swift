@@ -11,6 +11,7 @@ import SwiftUI
 /// so a neighbour's is never read. The first sync carries on in the background once paired.
 struct PairPendantSheet: View {
     @Environment(CaptureStore.self) private var capture
+    @Environment(LifeStore.self) private var life: LifeStore?
     @Environment(\.dismiss) private var dismiss
 
     @State private var startedAt: Date?
@@ -115,6 +116,8 @@ struct PairPendantSheet: View {
                 }
             case .paired:
                 RowGroup(surface: .sheet) { checks(failedAt: nil) }
+                    // Here, not on the prompt: a prompt with nothing to show is no view, and its task would never run.
+                    .task { await life?.refreshSettings() }
                 PendantTranscriptionPrompt()
             case .failed(let reason):
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
@@ -220,7 +223,7 @@ extension View {
 
 /// Post-pair pendant prompt shown only when the paired computer still needs transcription setup (`langs`), e.g.
 /// incapable Macs, Windows PCs, or incomplete cloud voice settings. Silent on capable Macs where `init` already seeded
-/// local voice.
+/// local voice. Whoever shows it reads the settings.
 struct PendantTranscriptionPrompt: View {
     @Environment(LifeStore.self) private var life: LifeStore?
 
@@ -239,6 +242,5 @@ struct PendantTranscriptionPrompt: View {
                 }
             }
         }
-        .task { await life?.refreshSettings() }
     }
 }

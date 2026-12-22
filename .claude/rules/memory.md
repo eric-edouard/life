@@ -100,8 +100,9 @@ What each writer is for, and a line is never rewritten:
   connector's flag, never from a request's body) with its silent `delivered` line in the same append; a remainder card's
   `asked` line its `remainderOf` and `since`, in the same append as its silent `delivered`; his hand edit a `draft-edited`
   line on the same card, with a silent `delivered` when the gate had not delivered it;
-  a send blocked by a message its `SendFailed.wrote.id` and `sameSecond`. No new `withdrawn` reason: his Send's
-  preemption keeps "he sent a newer draft into its chat instead", for new-message drafts only. No `sends.jsonl`.
+  a send blocked by a message its `SendFailed.wrote.id` and `sameSecond`. His Send's
+  preemption keeps the `withdrawn` reason "he sent a newer draft into its chat instead", for new-message drafts only; a
+  card that gives way to one he asked the main session for has its own (`ASKED_LIFE_INSTEAD`, 22 Dec 2026), so its asker hears it. No `sends.jsonl`.
 
 Code rewrites only `units/`, `episodes/<day>.jsonl`, `situations/`, `project-situations/`,
 `personas/`, `communication-styles/`, `histories/` (a month or story only by its re-read), `appointments.json` (whole),

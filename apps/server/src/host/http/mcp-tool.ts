@@ -507,6 +507,8 @@ export const compiledToolOf = <S extends z.ZodObject>({
  * its description, so a client loads it only for a tool it uses.
  */
 export interface LifeServer {
+  /** Serves the main session, whose own conversation his Ask Life thread is. */
+  isMainSession?: true;
   spokenEvidence?: FetchOptions["spokenEvidence"];
   mcp: McpServer;
   mode: "connector" | "registered-agent-tools" | "reads";

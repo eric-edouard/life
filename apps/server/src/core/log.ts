@@ -21,7 +21,7 @@ import { WINDOWS } from "./platform";
 
 export const LOG_DIR = join(LIFE_STATE_DIR, "log");
 
-type LogKind =
+export type LogKind =
   | "matter.carry"
   | "matter.catch"
   | "matter.stale_write"
@@ -60,8 +60,10 @@ type LogKind =
   | "file.read"
   | "matter.icons"
   | "matter.wait_matched"
+  | "matter.written"
   | "mcp.call"
   | "memory.deleted"
+  | "memory.units"
   | "model.local"
   | "model.retry"
   | "model.run"

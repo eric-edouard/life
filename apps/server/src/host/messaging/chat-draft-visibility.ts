@@ -98,6 +98,8 @@ const cardsByRef = (
 
 const cardTransitionsOf = (c: Card): number[] => {
   const transitions = deliveryTransitionsOf(c);
+  // An agent's card waits behind one he asked for until that one's deadline.
+  transitions.push(Date.parse(c.deadline));
   if (c.contests && c.at) {
     transitions.push(Date.parse(c.at) + CONTEST_WAIT);
   }

@@ -248,6 +248,49 @@ private func entry(
     #expect(thread.heyLife.shown == nil)
 }
 
+/// Regression case: hey-life-dismissed-shows-nothing (22 Dec 2026): he dismissed a delay notice, and
+/// the open thread was not read again until Life had answered.
+@MainActor @Test func aDismissedWakesEntryIsStillLookedForUntilItLands() throws {
+    let clock = Mutex(t0)
+    let thread = LifeThread(api: FakeLife(), cache: nil, now: { clock.withLock { $0 } })
+    #expect(thread.rereadsEvery == nil)
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    thread.endSpokenWake(.macNotAnswering)
+    thread.cancelHeyLife(ask: try #require(thread.heyLife.shown?.id))
+    #expect(thread.heyLife.shown == nil)
+    #expect(thread.rereadsEvery == 2)
+
+    // Another ask's entry is not this wake's, whatever the computer's clock says.
+    thread.adopt([try entry(1, at: 3, answer: "Another.")])
+    #expect(thread.rereadsEvery == 2)
+    // Its own is, on a computer whose clock runs behind; then its steps are followed until its answer.
+    thread.adopt([try entry(2, at: -4, wakeStart: 0)])
+    #expect(thread.activityID != nil)
+    #expect(thread.rereadsEvery == 10)
+    thread.adopt([try entry(2, at: -4, wakeStart: 0, answer: "Done.")])
+    #expect(thread.rereadsEvery == nil)
+}
+
+@MainActor @Test func rereadingTheThreadEndsAndStartsAgainWithTheNextWake() throws {
+    let clock = Mutex(t0)
+    let thread = LifeThread(api: FakeLife(), cache: nil, now: { clock.withLock { $0 } })
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    clock.withLock { $0 = t0.addingTimeInterval(301) }
+    #expect(thread.rereadsEvery == nil)
+    thread.noteSpokenWake(start: t0.addingTimeInterval(310), end: t0.addingTimeInterval(311))
+    // An older wake's end says nothing of the newer one.
+    thread.endSpokenWake(.wakeRefused, wakeStart: t0)
+    #expect(thread.rereadsEvery == 2)
+    thread.startOver()
+    #expect(thread.rereadsEvery == nil)
+
+    // A step that never moved on is not followed for ever.
+    thread.adopt([try entry(1, at: 300, step: ("Searching", "the web"))])
+    #expect(thread.rereadsEvery == 10)
+    clock.withLock { $0 = t0.addingTimeInterval(5000) }
+    #expect(thread.rereadsEvery == nil)
+}
+
 @MainActor @Test func aRestoredWakeWhoseEntryIsCachedSettlesAtOnce() throws {
     let thread = LifeThread(api: FakeLife(), cache: nil, now: { t0.addingTimeInterval(40) })
     thread.adopt([try entry(4, at: 20, wakeStart: 0, answer: "Done.")])

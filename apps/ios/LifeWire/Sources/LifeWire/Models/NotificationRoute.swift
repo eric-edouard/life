@@ -12,6 +12,9 @@ public enum NotificationRoute: Sendable, Equatable {
     /// A local exact alert rule matched an incoming message (`kind` `exactAlert.matched`): its opaque `pushId`,
     /// resolved via `fetch` to open the matching message.
     case exactAlert(pushId: String, life: String? = nil, client: String? = nil)
+    /// A new Life for the paired computer (`kind` `hostUpdate.available`, no id): a tap opens Updates, which reads the
+    /// computer's live offer.
+    case hostUpdate
     /// A Pendant alert the phone posted itself (`IncidentNotifier`, `route` `pendant`): a tap opens the Pendant.
     case pendant
     /// Cards that left Life's inbox (answered anywhere, withdrawn, lapsed): their `pushId`s, a background push never
@@ -40,6 +43,8 @@ public enum NotificationRoute: Sendable, Equatable {
             self = .removed(Set(removed))
         } else if userInfo["route"] as? String == Self.pendantRoute {
             self = .pendant
+        } else if kind == "hostUpdate.available" {
+            self = .hostUpdate
         } else if kind == "calendar.added", let id = userInfo["pushId"] as? String {
             self = .appointment(
                 id,

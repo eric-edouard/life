@@ -322,6 +322,10 @@ const ALERTS: Record<
     body: "Open Life to see what matched.",
     title: "Life alert",
   },
+  "hostUpdate.available": {
+    body: "Tap to see what's new and update your computer.",
+    title: "Life update ready",
+  },
   "requestForOwner.new": {
     body: "Tap to see what it asks.",
     category: "life.requestForOwner",

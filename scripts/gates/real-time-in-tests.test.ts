@@ -89,7 +89,7 @@ const CAPS: Record<string, number> = {
   "apps/voice-server/src/intelligence/intelligence.test.ts": 2,
   "apps/voice-server/src/intelligence/rolling.test.ts": 5,
   "apps/voice-server/src/intelligence/titles.test.ts": 3,
-  "apps/voice-server/src/mac/mac-llm.test.ts": 4,
+  "apps/voice-server/src/mac/model-calls.test.ts": 2,
   "apps/voice-server/src/naming/naming-cache.test.ts": 2,
   "apps/voice-server/src/naming/voice-map-cache.test.ts": 2,
   "apps/voice-server/src/push/apns.test.ts": 6,

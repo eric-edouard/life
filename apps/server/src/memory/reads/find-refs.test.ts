@@ -396,7 +396,26 @@ it("a card's context is required Markdown, at most 20,000 characters, and its li
   });
   await expect(
     submitOwnerRequest("planner", qr("unit_0000000000ff"), now)
-  ).rejects.toThrow("the qr need's `ref` unit_0000000000ff opens nothing");
+  ).rejects.toThrow("the need's `ref` unit_0000000000ff opens nothing");
+  // Where a call's number was found must open too.
+  await expect(
+    submitOwnerRequest(
+      "planner",
+      {
+        ...ask("Reef only takes calls."),
+        needs: [
+          {
+            kind: "call",
+            name: "Reef",
+            number: "+33199001234",
+            ref: "unit_0000000000ff",
+            source: "Reef's WhatsApp of Tue",
+          },
+        ],
+      },
+      now
+    )
+  ).rejects.toThrow("the need's `ref` unit_0000000000ff opens nothing");
   await expect(
     submitOwnerRequest("planner", qr("ask/draft"), now)
   ).rejects.toThrow("is not a message, file, unit or observation ref");

@@ -134,16 +134,15 @@
     "id": "quiet",
     "group": "audio",
     "title": "Keep dictation and playback out of memory",
-    "outcome": "The Mac helper marks dictation intervals. Playback can also register quiet ranges so Life avoids transcribing its own output.",
-    "limit": "If the helper loses its ordered connection, processing can wait for trustworthy timing again. A quiet interval does not erase the original recording.",
+    "outcome": "The phone leaves out what the pendant hears while the owner dictates on it. Playback registers quiet ranges so Life avoids transcribing its own output.",
+    "limit": "Dictation to the computer is transcribed like other speech. A quiet interval does not erase the original recording.",
     "journeys": ["J019"],
     "sources": [
-      "apps/voice-server/src/mac/quiet-dictation.ts",
+      "apps/voice-server/src/store/quiet-ranges.ts",
       "apps/ios/Kit/Sources/AudioPipeline/PlaybackQuiet.swift",
       "apps/voice-server/src/cut/grouping.ts"
     ],
     "tests": [
-      "apps/voice-server/src/mac/quiet-dictation.test.ts",
       "apps/voice-server/src/store/quiet-ranges.test.ts",
       "apps/ios/Kit/Tests/AudioPipelineTests/PlaybackQuietTests.swift"
     ],

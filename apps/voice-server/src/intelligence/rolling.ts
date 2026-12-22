@@ -31,7 +31,7 @@ import { requestRoll } from "./intelligence";
 
 // What a roll reads: about 20 minutes of talk, some 6k tokens.
 const WINDOW_CHARS = 24_000;
-// Conversations a drain rolls at once. Their calls share the Mac's MAC_SLOTS (mac-socket.ts); this
+// Conversations a drain rolls at once. Their calls share CALLS_AT_ONCE (model-calls.ts); this
 // only keeps a backlog from starting every run at once. ponytail: fixed.
 const AT_ONCE = 3;
 

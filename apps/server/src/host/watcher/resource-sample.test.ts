@@ -36,7 +36,6 @@ const PS = `
   405   100   1.0  10240 /Applications/Life.app/Contents/Helpers/life example
   406   100   3.0  30720 /Applications/Life.app/Contents/Helpers/life chat-sync
   500     1   2.0  20480 /Applications/Life.app/Contents/Helpers/life --config=/Applications/Life.app/Contents/Resources/voice-server/bunfig.toml --no-env-file --no-install /Applications/Life.app/Contents/Resources/voice-server/index.js
-  501     1   1.0  10240 /Applications/Life.app/Contents/Helpers/voice-quiet
   502     1  10.0 102400 /Applications/Life.app/Contents/Helpers/llama/llama-server --embedding --port 47615
 `;
 const procs = parsePs(PS);
@@ -58,7 +57,6 @@ test("a process counts under its nearest named program, every agent's runtime an
     "life.other": [1, 10],
     "life.watch": [15, 120],
     "voice.identity": [6, 80],
-    "voice.quiet": [1, 10],
     "voice.server": [2, 20],
   });
 });

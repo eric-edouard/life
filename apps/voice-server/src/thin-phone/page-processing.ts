@@ -101,16 +101,13 @@ export function pageProcessor(
     now = () => clock().getTime(),
     // Silero's worker; services.ts passes the one it holds.
     vad,
-    // The Mac's watermark: nothing after it is labeled (mac-socket.ts `vouchedThrough`).
-    vouched = () => Number.POSITIVE_INFINITY,
   }: {
     batchPages?: number;
     now?: () => number;
     vad: VadWorker;
-    vouched?: () => number;
   }
 ) {
-  const labelBatch = pageLabeler(db, audio, { batchPages, now, vad, vouched });
+  const labelBatch = pageLabeler(db, audio, { batchPages, now, vad });
   let afterRegroup: () => void = () => undefined;
 
   // A piece's runs placed again (its pages play from its start as their stamps say) and their
