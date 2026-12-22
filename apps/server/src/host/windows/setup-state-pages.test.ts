@@ -412,6 +412,13 @@ test("D7 Windows progressSteps tracks deferred sources -> far flow and hides dot
   S.ints = [{ id: "ai", state: "working" }];
   S.current = "sources";
   S.explicitStep = "sources";
+  // With zero enabled sources, far is omitted from progress dots.
+  expect(progressSteps()).toEqual(["sources"]);
+  // Once a source is enabled and no range is saved, progress dots track sources -> far.
+  S.ints = [
+    { id: "ai", state: "working" },
+    { group: "sources", id: "google", state: "working" },
+  ];
   expect(progressSteps()).toEqual(["sources", "far"]);
   S.current = "far";
   S.explicitStep = "far";

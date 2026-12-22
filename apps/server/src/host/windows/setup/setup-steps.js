@@ -147,6 +147,9 @@ export function sourcesAnswerOf(list, picked) {
   ) {
     return null;
   }
+  if (on.length === 1 && on[0]?.id === "google") {
+    return "Connect Google";
+  }
   if (on.length > 0) {
     return `Connect ${on.length}`;
   }
@@ -547,7 +550,7 @@ export function createStepsUI(ctx) {
           folderState.checkedFolders !== true
             ? '<div class="tile"><div class="num"><span class="spin"></span>Looking for cloud folders…</div></div>'
             : `<div class="tile">${folderState.backupWhy !== undefined && folderState.backupWhy !== "" ? whyLine(folderState.backupWhy) : '<div class="say">Life hasn’t found a cloud folder on this PC yet.</div>'}<div class="say">Open OneDrive or Google Drive and sign in, then check again. You can also skip for now and add a backup later.</div><div class="chips"><button type="button" class="chip" data-refresh-folders>Check again</button></div></div>`;
-        return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Every night, encrypted, so a lost PC loses nothing.</p>${body}${whyLine(S.saveWhy)}`;
+        return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Every night, encrypted, so your memory stays safe if this PC is lost.</p>${body}${whyLine(S.saveWhy)}`;
       }
       const cards = S.folders
         .map((folder) =>
@@ -589,8 +592,8 @@ export function createStepsUI(ctx) {
       }
       if (!far) {
         S.farSince ??= pageNow();
-        const slow = `<div class="say" hidden data-show-after="${S.farSince + 90_000}">This is taking longer than usual. You can skip it and Life starts from today.</div>`;
-        return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first. You can use it from tonight.</p><div class="num"><span class="spin"></span>Reading what your sources hold…${clock(S.farSince)}</div>${slow}<div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`;
+        const slow = `<div class="say" hidden data-show-after="${S.farSince + 90_000}">This is taking longer than usual.</div>`;
+        return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first.</p><div class="num"><span class="spin"></span>Reading what your sources hold…${clock(S.farSince)}</div>${slow}<div class="say">Or skip now so Life starts from today. You can add older history later.</div><div class="chips chips-start"><button type="button" class="chip" data-skip>Skip to start from today</button></div>`;
       }
       const held = S.ints.filter(
         (x) => x.group === "sources" && x.state !== "off" && x.holds
@@ -625,7 +628,7 @@ export function createStepsUI(ctx) {
           })
         )
         .join("");
-      return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first. You can use it from tonight.</p>${holding}<div class="opts">${cards}</div><div class="priv">Read by ${esc(aiIntegration()?.name ?? "the AI you chose")}, on your own account. Your pick is your OK: Life never asks again for this.</div>${whyLine(S.saveWhy)}`;
+      return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first.</p>${holding}<div class="opts">${cards}</div><div class="priv">Read by ${esc(aiIntegration()?.name ?? "the AI you chose")}, on your own account. Your pick is your OK: Life never asks again for this.</div>${whyLine(S.saveWhy)}`;
     },
     langs() {
       const pills = LANGS.map(
@@ -639,23 +642,34 @@ export function createStepsUI(ctx) {
           : `<div class="chips"><button type="button" class="chip" data-voice-openrouter>Connect OpenRouter</button><button type="button" class="chip" data-skip>Skip for now</button></div>`;
       if (S.computer?.speech) {
         const selected = S.speechChoice || "ultra";
-        const options = [
-          ["ultra", "Parakeet Ultra"],
-          ["v3", "Parakeet v3"],
-          ["mai", "Cloud"],
+        const isLocal = selected !== "mai";
+        const topOptions = [
+          [isLocal ? selected : "ultra", "On this PC", isLocal],
+          ["mai", "Cloud", !isLocal],
         ]
           .map(
-            ([value, label]) =>
-              `<button type="button" class="val" data-speech="${value}" aria-pressed="${selected === value}">${label}</button>`
+            ([value, label, pressed]) =>
+              `<button type="button" class="val" data-speech="${value}" aria-pressed="${Boolean(pressed)}">${label}</button>`
           )
           .join("");
+        const modelPicker = isLocal
+          ? `<details class="more-opts"><summary>Change model (${selected === "v3" ? "Parakeet v3" : "Parakeet Ultra"})</summary><div class="vals">${[
+              ["ultra", "Parakeet Ultra"],
+              ["v3", "Parakeet v3"],
+            ]
+              .map(
+                ([value, label]) =>
+                  `<button type="button" class="val" data-speech="${value}" aria-pressed="${selected === value}">${label}</button>`
+              )
+              .join("")}</div></details>`
+          : "";
         const notice =
           selected === S.computer.speech.recheck
-            ? '<div class="say">Transcription is paused. Life needs to check your saved model again. If files are missing, Life will download them.</div>'
+            ? '<div class="tile"><div class="why">Transcription is paused. Life needs to check your saved model again. If files are missing, Life will download them.</div></div>'
             : "";
-        const local = `${notice}<div class="say">Transcribe on this PC in ${esc(S.computer.localLanguages.join(", "))}. Other languages stay on this PC too.</div><div class="priv">${selected === S.computer.speech.model ? "Installed on this PC." : "Keep 12 GB free for setup. Life installs speech in the background. You can continue or close setup."}</div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`;
+        const local = `<div class="say">Transcribe on this PC in ${esc(S.computer.localLanguages.join(", "))}. Other languages stay on this PC too.</div>${modelPicker}<div class="priv">${selected === S.computer.speech.model ? "Installed on this PC." : "Keep 12 GB free for setup. Life installs speech in the background. You can continue or close setup."}</div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`;
         const cloud = `<div class="say">Life sends whole recordings to Microsoft Azure via OpenRouter.</div><div class="priv">Zero retention required. Charged by use. Vocabulary hints may include names.</div>${key}`;
-        return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><div class="vals">${pills}</div><p class="lead">Choose how Life transcribes recordings.</p><div class="vals">${options}</div><div class="tile">${selected === "mai" ? cloud : local}</div>${whyLine(S.saveWhy)}`;
+        return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><div class="vals">${pills}</div>${notice}<p class="lead">Choose how Life transcribes recordings.</p><div class="vals">${topOptions}</div><div class="tile">${selected === "mai" ? cloud : local}</div>${whyLine(S.saveWhy)}`;
       }
       return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">${pills}</div><div class="tile"><div class="say">This build offers cloud transcription only. If you choose it, Life sends whole recordings.</div>${key}<div class="priv">Sent to Microsoft Azure via OpenRouter with zero retention required, charged by use. Vocabulary hints may include names.</div></div>${whyLine(S.saveWhy)}`;
     },
@@ -682,6 +696,14 @@ export function createStepsUI(ctx) {
       const hasAddress = Boolean(web.address);
       const hasPending = Boolean(web.pendingName);
       const current = firstNonEmpty(web.address, web.name, "A random name");
+      const currentLabel = hasPending
+        ? "Setting up"
+        : hasAddress
+          ? "Current address"
+          : "Proposed address";
+      const copyCurrent = hasAddress
+        ? `<button type="button" class="chip sm" data-copy-text="${esc(web.address)}">Copy</button>`
+        : "";
       const details = hasAddress
         ? web.canChange === true
           ? "You can change this random address once. The old address stays active. Changing the sign-in address may require connected apps to sign in again."
@@ -699,10 +721,14 @@ export function createStepsUI(ctx) {
         !hasAddress && state.app?.phonePaired !== true
           ? '<button type="button" class="chip" data-web="save">Save for pairing</button>'
           : '<button type="button" class="chip" data-web="check">Check availability</button>';
+      const keepCurrent =
+        hasAddress && (state.webName ?? "") !== ""
+          ? '<button type="button" class="chip quiet" data-web="keep">Keep current address</button>'
+          : "";
       const field = choose
-        ? `<div class="field"><label for="web-name">Choose a name before .hostedbyme.app</label><input id="web-name" maxlength="30" placeholder="your-name" autocomplete="off" spellcheck="false" value="${esc(state.webName ?? "")}"></div><div class="chips">${action}${checked ? `<button type="button" class="chip" data-web="use">${hasAddress ? "Change address once" : "Use this name"}</button>` : ""}${web.customPick === true || (typeof web.customPick === "string" && web.customPick !== "") ? '<button type="button" class="chip" data-web="random">Use a random name</button>' : ""}</div>`
+        ? `<div class="field"><label for="web-name">Choose a name before .hostedbyme.app</label><input id="web-name" maxlength="30" placeholder="your-name" autocomplete="off" spellcheck="false" value="${esc(state.webName ?? "")}"></div><div class="chips chips-start">${action}${checked ? `<button type="button" class="chip" data-web="use">${hasAddress ? "Change address once" : "Use this name"}</button>` : ""}${keepCurrent}${web.customPick === true || (typeof web.customPick === "string" && web.customPick !== "") ? '<button type="button" class="chip" data-web="random">Use a random name</button>' : ""}</div>`
         : "";
-      return `${title}<p class="lead">${esc(current)}</p><div class="tile"><div class="say">${details}</div><div class="priv">Names appear in public certificate logs. Checking sends the name to Life’s relay. A separate connector address stays unchanged.</div>${field}<div role="status" class="say">${esc(firstNonEmpty(state.webMessage, notice, web.renewFailed))}</div></div>`;
+      return `${title}<div class="tile"><div class="kv"><span>${currentLabel}</span><span class="web-val"><b class="addr-inline">${esc(current)}</b>${copyCurrent}</span></div><div class="say">${details}</div><div class="priv">Names appear in public certificate logs. Checking sends the name to Life’s relay. A separate connector address stays unchanged.</div>${field}<div role="status" class="say">${esc(firstNonEmpty(state.webMessage, notice, web.renewFailed))}</div></div>`;
     },
     pair() {
       if (S.app?.started !== true) {
@@ -935,6 +961,18 @@ export function createStepsUI(ctx) {
       } = /** @type {{ busy?: unknown, email?: string, extraGoogle?: string, picked: Record<string, boolean | undefined>, rowWhy?: Record<string, string | null | undefined> }} */ (
         /** @type {unknown} */ (S)
       );
+      const google = integrationWithId("google")?.state;
+      const googleConnected = google === "working";
+      const retryGoogle = google === "broken" || google === "waiting_on_user";
+      const googleDisclosure =
+        '<div class="priv">Life reads Gmail and requests permission to send mail, plus Google Calendar, Tasks and Contacts. It uses Google Calendar and Tasks if you haven’t chosen others. Connecting sends nothing. If you use Google Workspace, your admin may need to allow Life.</div>';
+      const googleControls = googleConnected
+        ? `<details class="more-opts"><summary>Add another Google account</summary><div class="tile"><div class="field"><label for="extra-google">Google email</label><input id="extra-google" placeholder="work@example.com" value="${esc(extraGoogle)}" autocomplete="off"></div>${googleDisclosure}<div class="chips chips-start"><button type="button" class="chip" data-add-google>Connect account</button></div></div></details>`
+        : retryGoogle
+          ? `<div class="tile"><div class="field"><label for="extra-google">Reconnect Google</label><input id="extra-google" placeholder="work@example.com" value="${esc(extraGoogle)}" autocomplete="off"></div>${googleDisclosure}<div class="chips chips-start"><button type="button" class="chip" data-add-google>Connect account</button></div></div>`
+          : pickedSources.google === true
+            ? `<div class="tile"><div class="field"><label for="email">Google email</label><input id="email" type="email" value="${esc(email)}" autocomplete="email"></div>${googleDisclosure}</div>`
+            : "";
       const rows = sourceRows
         .map((x) => {
           const ticked = pickedSources[x.id] === true || x.state !== "off";
@@ -953,27 +991,17 @@ export function createStepsUI(ctx) {
             iconUrl !== ""
               ? `<img class="net-mark" src="${iconUrl}" alt="" aria-hidden="true">`
               : "";
-          return `<button type="button" class="irow" role="checkbox" data-src="${esc(x.id)}" aria-checked="${ticked}"><span class="tk"></span>${icon}<span class="tx"><b>${esc(x.name)}</b>${value}${why}</span><span class="st">${state}</span></button>`;
+          const rowHtml = `<button type="button" class="irow" role="checkbox" data-src="${esc(x.id)}" aria-checked="${ticked}"><span class="tk"></span>${icon}<span class="tx"><b>${esc(x.name)}</b>${value}${why}</span><span class="st">${state}</span></button>`;
+          return x.id === "google" ? `${rowHtml}${googleControls}` : rowHtml;
         })
         .join("");
-      const google = integrationWithId("google")?.state;
-      const googleConnected = google === "working";
-      const retryGoogle = google === "broken" || google === "waiting_on_user";
-      const googleDisclosure =
-        '<div class="priv">Life reads Gmail and requests permission to send mail, plus Google Calendar, Tasks and Contacts. It uses Google Calendar and Tasks if you haven’t chosen others. Connecting sends nothing. If you use Google Workspace, your admin may need to allow Life.</div>';
-      const anotherGoogle =
-        googleConnected || retryGoogle
-          ? `<div class="tile"><div class="field"><label for="extra-google">${retryGoogle ? "Reconnect Google" : "Add another Google account"}</label><input id="extra-google" placeholder="work@example.com" value="${esc(extraGoogle)}" autocomplete="off"></div>${googleDisclosure}<div class="chips"><button type="button" class="chip" data-add-google>Connect account</button></div>${whyLine(rowWhy?.google)}</div>`
-          : pickedSources.google === true
-            ? `<div class="tile"><div class="field"><label for="email">Google email</label><input id="email" type="email" value="${esc(email)}" autocomplete="email"></div>${googleDisclosure}</div>`
-            : "";
       const hasTicked = sourceRows.some(
         (x) => pickedSources[x.id] === true && x.state === "off"
       );
       const skip = hasTicked
         ? `<div class="chips"><button type="button" class="chip" data-skip-sources${busy !== null && busy !== undefined ? " disabled" : ""}>Skip for now</button></div>`
         : "";
-      return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${anotherGoogle}${skip}`;
+      return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${skip}`;
     },
     you() {
       const { computer, email, keepsAwake, phone } =

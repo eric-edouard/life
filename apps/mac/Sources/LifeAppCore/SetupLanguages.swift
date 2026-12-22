@@ -37,7 +37,7 @@ extension Setup {
     }
 
     public var langsAnswer: String? {
-        if languageReadFailure != nil { return "Continue" }
+        if languageReadFailure != nil { return "Try again" }
         guard !isStartingVoice, modeLanguages == langs, let mode = languageMode else { return nil }
         switch mode {
         case .local: return "Continue"
@@ -47,7 +47,7 @@ extension Setup {
     }
 
     public func submitLangs() async {
-        if languageReadFailure != nil { advance() } else { await startVoice() }
+        if languageReadFailure != nil { await retryLanguages() } else { await startVoice() }
     }
 
     public func retryLanguages() async {

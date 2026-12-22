@@ -127,6 +127,7 @@ public final class Setup {
     public var askedFullDiskAccess = false
     // Step 7: how far back.
     public internal(set) var far: String?
+    public internal(set) var savingFar = false
     /// What the helper said when it refused a settings write: the step that asked shows it.
     public internal(set) var saveWhy: String?
     /// Never sleep: his answer once given (`host.neverSleep` in the settings), and whether the pick shows on.
@@ -532,7 +533,7 @@ public final class Setup {
     /// (`sources -> messaging -> far`) inside deferred source setup, and empty on standalone outside pages.
     public var progressSteps: [SetupStep] {
         if inSourceFlow, step == .sources || step == .messaging || step == .far {
-            return isKnown(.far) ? [.sources, .messaging] : [.sources, .messaging, .far]
+            return (isKnown(.far) || !hasEnabledSources) ? [.sources, .messaging] : [.sources, .messaging, .far]
         }
         let firstRun = catalog.map(SetupStep.firstRun) ?? []
         if explicit != nil, !firstRun.contains(step) {

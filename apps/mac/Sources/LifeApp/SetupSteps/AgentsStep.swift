@@ -97,7 +97,7 @@ struct AgentsStep: View {
                 Text(agentsStatus).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
             }
             if let backup = overview.backup {
-                LabeledValue(value: backup) { Text("Backup") }
+                LabeledValue(value: backup) { Text("Backup agent") }
             }
         }
     }

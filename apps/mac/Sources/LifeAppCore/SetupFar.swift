@@ -18,11 +18,17 @@ extension Setup {
     }
 
     /// A range tapped: it shows chosen at once, and the answer names it.
-    public func select(far day: String) { far = day }
+    public func select(far day: String) {
+        guard !savingFar else { return }
+        far = day
+    }
 
     /// "How far back" answered: the day he picked goes into the settings, which the night reads from there on. A write the
     /// helper refused keeps the step, with its words.
     public func read(from day: String) async {
+        guard !savingFar else { return }
+        savingFar = true
+        defer { savingFar = false }
         far = day
         let liveNow = live
         let isLast = step == liveNow.last
@@ -39,6 +45,7 @@ extension Setup {
 
     /// The answer names the range he picked, or Continue when no sources are turned on yet.
     public var farAnswer: String? {
+        if savingFar { return "Saving your choice…" }
         if !hasEnabledSources { return "Continue" }
         guard let choices = aiIntegration?.howFarBack?.choices, let chosen = farPicked,
             let at = choices.firstIndex(where: { $0.from == chosen.from }),
@@ -48,6 +55,7 @@ extension Setup {
     }
 
     public func submitFar() async {
+        guard !savingFar else { return }
         if !hasEnabledSources {
             advance()
             return

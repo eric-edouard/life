@@ -18,13 +18,6 @@ struct MenuBar: View {
             ForEach(supervisor.handoffs) { handoff in
                 handoffRow(handoff)
             }
-            if let model = supervisor.embedderModel,
-                model.state == .downloading
-                    || (supervisor.embedderPausedInMenu && model.state == .disabled)
-                    || (supervisor.embedderResumedInMenu && model.state == .pending)
-            {
-                embedderRow(model)
-            }
             if supervisor.loginItemNeedsApproval {
                 VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
                     Text("Allow Life to open at login so it stays running after a restart.")
@@ -37,7 +30,9 @@ struct MenuBar: View {
             }
             ForEach(supervisor.failures) { failure in
                 VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
-                    Text(failure.reason).foregroundStyle(Brand.flag)
+                    Text(failure.reason)
+                        .foregroundStyle(Brand.flag)
+                        .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: Brand.Spacing.s) {
                         if failure.canRetry { Chip(words: "Try again") { retry(failure.id) } }
                         if failure.canDismiss { QuietChip(words: "Dismiss") { supervisor.dismiss(failure.id) } }
@@ -52,26 +47,21 @@ struct MenuBar: View {
                         .foregroundStyle(Brand.muted)
                 }
                 .menuRow()
-            } else {
-                ForEach(rows) { integration in
-                    IntegrationRow(
-                        integration: integration,
-                        onSignIn: integration.menuShowsSignIn
-                            ? {
-                                if let network = integration.network {
-                                    NetworkSignInWindow.show(
-                                        network: network, title: integration.name, supervisor: supervisor)
-                                }
-                            } : nil,
-                        openDiskAccess: {
-                            if let url = URL(
-                                string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
-                            {
-                                NSWorkspace.shared.open(url)
-                            }
-                        }
-                    )
+            } else if rows.count > 5 {
+                ScrollView {
+                    integrationRowsList
                 }
+                .scrollIndicators(.automatic)
+                .frame(maxHeight: Brand.Size.menuListMaxHeight)
+            } else {
+                integrationRowsList
+            }
+            if let model = supervisor.embedderModel,
+                model.state == .downloading
+                    || (supervisor.embedderPausedInMenu && model.state == .disabled)
+                    || (supervisor.embedderResumedInMenu && model.state == .pending)
+            {
+                embedderRow(model)
             }
             Color.clear.frame(height: Brand.Spacing.compact)
             actions
@@ -214,6 +204,30 @@ struct MenuBar: View {
         i.state == .broken || i.state == .waitingOnUser
     }
 
+    private var integrationRowsList: some View {
+        VStack(alignment: .leading, spacing: Brand.Spacing.none) {
+            ForEach(rows) { integration in
+                IntegrationRow(
+                    integration: integration,
+                    onSignIn: integration.menuShowsSignIn
+                        ? {
+                            if let network = integration.network {
+                                NetworkSignInWindow.show(
+                                    network: network, title: integration.name, supervisor: supervisor)
+                            }
+                        } : nil,
+                    openDiskAccess: {
+                        if let url = URL(
+                            string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
+                        {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                )
+            }
+        }
+    }
+
     private var actions: some View {
         VStack(alignment: .leading, spacing: Brand.Spacing.none) {
             HStack(spacing: Brand.Spacing.none) {
@@ -226,14 +240,12 @@ struct MenuBar: View {
                     Button("Voice recordings…") { Task { await archive("import") } }
                 }
                 .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
                 .fixedSize()
                 Spacer()
                 Menu("Voice") {
                     Button("Export recordings…") { Task { await archive("export") } }
                 }
                 .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
                 .fixedSize()
                 Spacer(minLength: Brand.Size.none)
             }
@@ -242,7 +254,7 @@ struct MenuBar: View {
             setupButton("Set up Life…", step: supervisor.info?.started == true ? .sources : nil)
             setupButton("Pair an app…", step: .pair)
             if let updates { UpdateRow(updates: updates) }
-            Button("Copy diagnostics…") { exportDiagnostics() }
+            Button("Save diagnostics") { exportDiagnostics() }
                 .buttonStyle(.plain)
                 .menuRow()
             Button("Quit Life") {

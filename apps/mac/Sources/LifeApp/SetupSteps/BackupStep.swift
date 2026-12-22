@@ -24,7 +24,7 @@ struct BackupStep: View {
             act: { Task { await setup.submitBackup() } }
         ) {
             Part(at: 0) { Question("Where should Life keep a copy?") }
-            Part(at: 1) { Lead("Every night, encrypted, so a lost Mac loses nothing.") }
+            Part(at: 1) { Lead("Every night, encrypted, so your memory stays safe if this Mac is lost.") }
             if setup.folders.isEmpty {
                 Part(at: 2) {
                     Tile {
@@ -32,8 +32,12 @@ struct BackupStep: View {
                             HStack {
                                 Spinner(); Sentence("Looking for cloud folders…")
                             }
+                        } else if setup.backupWhy != nil {
+                            Sentence(
+                                "Life couldn’t check your cloud folders. Allow access if macOS asks, then try again.")
+                            Chip(words: "Check again") { Task { await setup.readFolders() } }
                         } else {
-                            if setup.backupWhy == nil { Sentence("Life hasn’t found a cloud folder yet.") }
+                            Sentence("Life hasn’t found a cloud folder yet.")
                             Sentence(
                                 "Open iCloud Drive in Finder. If it’s missing, open System Settings, choose your name, then iCloud, Drive and Sync this Mac."
                             )
@@ -63,7 +67,16 @@ struct BackupStep: View {
                                 .font(Brand.sans(Brand.TextSize.line))
                                 .foregroundStyle(Brand.muted)
                             Spacer(minLength: Brand.Size.none)
-                            Chip(words: "Cancel", small: true) { setup.cancelBackup() }
+                            Chip(words: "Stop waiting", small: true) { setup.cancelBackup() }
+                        }
+                    } else if setup.isBackupInFlight {
+                        HStack(spacing: Brand.Spacing.row) {
+                            Text("Backup setup is still running in the background.")
+                                .font(Brand.sans(Brand.TextSize.line))
+                                .foregroundStyle(Brand.muted)
+                            Spacer(minLength: Brand.Size.none)
+                            Chip(words: "View progress", small: true) { Task { await setup.startBackup() } }
+                            QuietChip(words: "Skip for now") { setup.advance() }
                         }
                     } else {
                         Chip(words: "Skip for now") { setup.advance() }
@@ -100,10 +113,7 @@ struct BackupStep: View {
             Part(at: 3) {
                 HStack {
                     Spacer()
-                    Chip(words: "Copy") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(key, forType: .string)
-                    }
+                    CopyChip(text: key)
                     Spacer()
                 }
             }

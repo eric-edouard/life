@@ -19,13 +19,21 @@ struct IntegrationRow: View {
                 expanded.toggle()
             } label: {
                 HStack(alignment: .top, spacing: Brand.Spacing.row) {
-                    Circle().fill(dot).frame(width: Brand.Size.statusDot, height: Brand.Size.statusDot)
-                        .padding(.top, Brand.Spacing.compact)
+                    ZStack(alignment: .topTrailing) {
+                        Integration.icon(integration.icon, size: Brand.Size.compactIntegrationIcon)
+                        if let badgeColor {
+                            Circle()
+                                .fill(badgeColor)
+                                .frame(width: Brand.Size.flagDot, height: Brand.Size.flagDot)
+                        }
+                    }
+                    .padding(.top, Brand.Spacing.optical)
                     VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
                         Text(integration.name)
                         Text(integration.menuStatus)
                             .font(Brand.sans(Brand.FontSize.caption))
                             .foregroundStyle(integration.state == .broken ? Brand.flag : Brand.muted)
+                            .fixedSize(horizontal: false, vertical: true)
                         if integration.menuOpensDiskAccess {
                             if expanded {
                                 Text(
@@ -62,11 +70,11 @@ struct IntegrationRow: View {
         }
     }
 
-    private var dot: Color {
+    private var badgeColor: Color? {
         switch integration.state {
         case .connecting: Brand.ai
         case .broken, .waitingOnUser: Brand.flag
-        default: Brand.faint
+        default: nil
         }
     }
 }

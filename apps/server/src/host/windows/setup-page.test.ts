@@ -338,6 +338,9 @@ test.skipIf(!browser)(
       await tick.waitFor({ state: "detached" });
       connected = true;
       await page.goto(sources);
+      await page
+        .getByText("Add another Google account", { exact: true })
+        .click();
       await page.locator("#extra-google").fill("second@example.com");
       await page.locator("[data-add-google]").click();
       await page.locator("#cancel").waitFor();
@@ -345,6 +348,9 @@ test.skipIf(!browser)(
       await tick.waitFor({ state: "detached" });
       finish.resolve();
       await page.goto(sources);
+      await page
+        .getByText("Add another Google account", { exact: true })
+        .click();
       await page.locator("#extra-google").waitFor();
       expect(await tick.getAttribute("aria-checked")).toBe("true");
       expect(attempts).toBe(3);

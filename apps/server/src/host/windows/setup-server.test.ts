@@ -709,6 +709,11 @@ test("Windows setup flow sets flow.done on completion and unlocks AI Continue, v
   );
   expect(
     sourcesAnswerOf([{ id: "google", state: "off" }], { google: true })
+  ).toBe("Connect Google");
+  expect(
+    sourcesAnswerOf([{ id: "source:notes", state: "off" }], {
+      "source:notes": true,
+    })
   ).toBe("Connect 1");
   expect(
     sourcesAnswerOf([{ id: "google", state: "working" }], { google: true })

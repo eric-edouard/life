@@ -42,8 +42,9 @@ struct LangsStep: View {
         let cloudAll = setup.languageMode == .mai
         Tile {
             if setup.languageReadFailure != nil {
+                Sentence("Life couldn’t check local speech support on this Mac yet.")
                 HStack(spacing: Brand.Spacing.row) {
-                    Chip(words: "Try again") { Task { await setup.retryLanguages() } }
+                    Chip(words: "Set up later") { setup.advance() }
                     QuietChip(words: "Skip, I don't have a pendant") { setup.advance() }
                 }
             } else if setup.languageMode == nil || setup.modeLanguages != setup.langs {
@@ -56,12 +57,18 @@ struct LangsStep: View {
                     )
                     .font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
                 } else if !cloudAll {
+                    let localSet = Set(setup.localLanguages)
+                    let cloudSelected = setup.langs.filter { !localSet.contains($0) }.sorted()
+                    let cloudPrefix =
+                        cloudSelected.isEmpty
+                        ? "Unsupported languages"
+                        : "\(cloudSelected.formatted(.list(type: .and))) and other unsupported languages"
                     let languages: String = setup.localLanguages.formatted(.list(type: .and))
                     Sentence(
-                        Text(languages).font(Brand.sans(Brand.TextSize.body, Brand.Weight.bold))
-                            + Text(
-                                " stay on this Mac. Other detected languages use cloud transcription, even if you didn't select them."
-                            )
+                        Text(cloudPrefix).font(Brand.sans(Brand.TextSize.body, Brand.Weight.bold))
+                            + Text(" use cloud transcription, even if not selected. ")
+                            + Text(languages).font(Brand.sans(Brand.TextSize.body, Brand.Weight.bold))
+                            + Text(" stay on this Mac.")
                     )
                 } else {
                     Sentence(

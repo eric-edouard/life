@@ -145,8 +145,9 @@ extension Setup {
     public var sourcesAnswer: String? {
         let on = tickedSources
         if on.isEmpty { return "Skip for now" }
-        let fresh = pendingSources.count
-        if fresh > 0 { return "Connect \(fresh)" }
+        let fresh = pendingSources
+        if fresh.count == 1, fresh[0].id == "google" { return "Connect Google" }
+        if !fresh.isEmpty { return "Connect \(fresh.count)" }
         let pending = on.filter { $0.state == .broken || $0.state == .connecting || $0.state == .waitingOnUser }.count
         return pending > 0 ? "Continue, finish \(pending) later" : "Continue"
     }

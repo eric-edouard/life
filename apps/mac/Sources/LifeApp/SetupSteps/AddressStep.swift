@@ -85,19 +85,30 @@ struct AddressStep: View {
     }
 
     @ViewBuilder private var statusRow: some View {
-        HStack(spacing: Brand.Spacing.row) {
-            if let why = picker.refused {
-                StatusLine(.bad, "Couldn’t claim that name: \(why). Pick another.")
-                if !picker.isOwn {
+        VStack(alignment: .leading, spacing: Brand.Spacing.s) {
+            HStack(spacing: Brand.Spacing.row) {
+                if let why = picker.refused {
+                    StatusLine(.bad, "Couldn’t claim that name: \(why). Pick another.")
+                    if !picker.isOwn {
+                        Spacer()
+                        Chip(words: "Pick my own") { picker.pickOwn() }
+                    }
+                } else if !picker.isOwn {
+                    StatusLine(
+                        .ok, picker.currentAddress != nil ? "Current address. Nothing to do." : "Ready. Nothing to do.")
                     Spacer()
+                    if let current = picker.readyAddress ?? picker.currentAddress {
+                        CopyChip(text: current)
+                    }
                     Chip(words: "Pick my own") { picker.pickOwn() }
+                } else {
+                    own
                 }
-            } else if !picker.isOwn {
-                StatusLine(.ok, "Ready. Nothing to do.")
-                Spacer()
-                Chip(words: "Pick my own") { picker.pickOwn() }
-            } else {
-                own
+            }
+            if picker.isOwn, case .answered(.taken(let suggestions)) = picker.check, !suggestions.isEmpty {
+                WrapLayout(spacing: Brand.Spacing.s) {
+                    ForEach(suggestions.prefix(3), id: \.self) { s in Chip(words: s, small: true) { picker.type(s) } }
+                }
             }
         }
     }
@@ -108,16 +119,20 @@ struct AddressStep: View {
         case .none:
             StatusLine(.quiet, "3 to 30 letters, numbers or hyphens.")
             Spacer()
-            QuietChip(words: "Use random name") { picker.keepShown() }
+            QuietChip(words: picker.currentAddress != nil ? "Keep current address" : "Use random name") {
+                picker.keepShown()
+            }
         case .checking:
             Spinner().foregroundStyle(Brand.muted)
             StatusLine(.quiet, "Checking…")
             Spacer()
         case .answered(.free): StatusLine(.ok, "\(name) is free.")
-        case .answered(.taken(let suggestions)):
+        case .answered(.taken):
             StatusLine(.bad, "Someone has \(name).")
             Spacer()
-            ForEach(suggestions.prefix(3), id: \.self) { s in Chip(words: s) { picker.type(s) } }
+            QuietChip(words: picker.currentAddress != nil ? "Keep current address" : "Use random name") {
+                picker.keepShown()
+            }
         case .answered(.retired): StatusLine(.bad, "\(name) was used before, so it stays retired.")
         case .answered(.blocked(let reason)): StatusLine(.bad, "Not allowed: \(Self.words(reason)).")
         case .answered(.malformed):
@@ -144,7 +159,7 @@ struct AddressStep: View {
                     HStack {
                         StatusLine(.ok, "Secure and reachable.")
                         Spacer()
-                        Chip(words: picker.copied ? "Copied" : "Copy") { copy(address) }
+                        CopyChip(text: address)
                     }
                 }
             }
@@ -192,7 +207,7 @@ struct AddressStep: View {
                         HStack {
                             StatusLine(.ok, "Secure and reachable.")
                             Spacer()
-                            Chip(words: picker.copied ? "Copied" : "Copy") { copy(address) }
+                            CopyChip(text: address)
                         }
                     }
                 }
@@ -232,11 +247,5 @@ struct AddressStep: View {
         case .company: "it names another company"
         case .reserved, .unknown: "Life keeps this name"
         }
-    }
-
-    private func copy(_ address: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(address, forType: .string)
-        picker.showCopied()
     }
 }

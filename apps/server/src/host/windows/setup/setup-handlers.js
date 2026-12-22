@@ -662,6 +662,13 @@ export function createSetupHandlers(rawCtx) {
       openExplicitStep(data.web === "open" ? "address" : "agents");
       return;
     }
+    if (data.web === "keep") {
+      S.webName = "";
+      S.checkedName = "";
+      S.webMessage = "";
+      draw();
+      return;
+    }
     if (data.web !== undefined && data.web !== "") {
       const webAct = data.web;
       void busy("Checking the address…", () => actions.webAction(webAct));

@@ -867,6 +867,16 @@ async function poll() {
   } else {
     await readState(shownStep() === "pair");
     if (
+      shownStep() === "address" &&
+      typeof S.web?.pendingName === "string" &&
+      S.web.pendingName !== ""
+    ) {
+      void actions
+        .readWebStatus()
+        .then(draw)
+        .catch(() => undefined);
+    }
+    if (
       shownStep() === "done" &&
       S.app?.phonePaired === true &&
       !(

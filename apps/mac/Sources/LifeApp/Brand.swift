@@ -108,6 +108,7 @@ enum Brand {
         static let fieldHeight: CGFloat = 46
         static let qr: CGFloat = 148
         static let actionMinWidth: CGFloat = 150
+        static let menuListMaxHeight: CGFloat = 280
         static let menuWidth: CGFloat = 300
         static let signInCompactWidth: CGFloat = 480
         static let signInStandard: CGFloat = 540
@@ -137,6 +138,7 @@ enum Brand {
         static let opaque: CGFloat = 1
         static let hidden: CGFloat = 0
         static let selectedOption: CGFloat = 0.09
+        static let selectedPill: CGFloat = 0.18
         static let selectedSecondary: CGFloat = 0.76
         static let disabled: CGFloat = 0.45
         static let running: CGFloat = 0.5

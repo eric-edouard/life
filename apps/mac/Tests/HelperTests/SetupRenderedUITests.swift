@@ -1269,36 +1269,39 @@ internal struct SetupRenderedUITests {
         await RenderedSetupHarness.pump(hosting)
         #expect(bridgeRestarts == 1)
 
-        // 6. FarStep offers Skip for now + Check again while howFarBack is nil.
+        // 6. FarStep offers Skip to start from today + Check again while howFarBack is nil.
         setup.jump(to: .far)
         await RenderedSetupHarness.pump(hosting)
-        #expect(RenderedSetupHarness.findButton(named: "Skip for now", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Skip to start from today", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Check again", in: hosting) != nil)
 
-        // 7. LangsStep keeps "Skip, I don't have a pendant" visible on capability read failure.
+        // 7. LangsStep makes Try again primary and keeps Set up later + Skip visible on capability read failure.
         setup.openFromClosing(.langs)
         await setup.readLanguageMode()
         await RenderedSetupHarness.pump(hosting)
         #expect(setup.languageReadFailure != nil)
         #expect(RenderedSetupHarness.findButton(named: "Try again", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Set up later", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Skip, I don't have a pendant", in: hosting) != nil)
 
-        // 8. BackupStep offers Cancel while startingBackup is in flight, blocks overlapping retries, and preserves a late recovery key.
+        // 8. BackupStep offers Stop waiting while startingBackup is in flight, View progress afterward, blocks overlapping retries, and preserves a late recovery key.
         setup.openFromClosing(.backup)
         await setup.readFolders()
         let startTask: Task<Void, Never> = Task { await setup.startBackup() }
         try? await Task.sleep(for: .milliseconds(50))
         await RenderedSetupHarness.pump(hosting)
         #expect(setup.startingBackup)
-        #expect(RenderedSetupHarness.findButton(named: "Cancel", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Stop waiting", in: hosting) != nil)
         setup.cancelBackup()
+        await RenderedSetupHarness.pump(hosting)
         #expect(!setup.startingBackup)
-        #expect(setup.backupWhy?.contains("Backup setup was cancelled") == true)
+        #expect(setup.backupWhy?.contains("Stopped waiting") == true)
+        #expect(RenderedSetupHarness.findButton(named: "View progress", in: hosting) != nil)
         // Retrying while the first helper run is still active re-attaches instead of launching a second `backup start`.
         let retryTask: Task<Void, Never> = Task { await setup.startBackup() }
         try? await Task.sleep(for: .milliseconds(30))
         #expect(backupStartCalls == 1)
-        // Cancel -> Skip for now (lands on closing screen) -> late success MUST clear closingState and show recovery key.
+        // Stop waiting -> Skip for now (lands on closing screen) -> late success MUST clear closingState and show recovery key.
         setup.cancelBackup()
         await RenderedSetupHarness.pump(hosting)
         let skipBackup: AnyObject = try #require(RenderedSetupHarness.findButton(named: "Skip for now", in: hosting))

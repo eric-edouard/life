@@ -817,7 +817,7 @@ const overviewTileOf = (overview) => {
       : "";
   const backupRow =
     overview.backup !== undefined && overview.backup !== ""
-      ? `<div class="kv"><span>Backup</span><b>${esc(overview.backup)}</b></div>`
+      ? `<div class="kv"><span>Backup agent</span><b>${esc(overview.backup)}</b></div>`
       : "";
   return `<div class="tile"><div class="kv"><span>Memory</span><b>${esc(overview.memory.provider)}</b></div>${memoryStatus}<div class="kv"><span>Ask Life now runs on</span><b>${esc(overview.askLife.effective)}</b></div><div class="kv"><span>Configured</span><b>${esc(overview.askLife.configured)}</b></div>${switchLine}${askStatus}<div class="kv"><span>Agents</span><b>${esc(overview.agents.effective)}</b></div>${agentsStatus}${backupRow}</div>`;
 };

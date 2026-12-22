@@ -21,14 +21,17 @@ struct FarStep: View {
     }
 
     var body: some View {
-        SetupPage(setup: setup, answer: setup.farAnswer, footerNote: authorizationNote, act: { submit() }) {
+        SetupPage(
+            setup: setup, answer: setup.farAnswer, isAnswerOn: !setup.savingFar,
+            footerNote: authorizationNote, act: { submit() }
+        ) {
             Part(at: 0) { Question("How far back should Life read?") }
             if !setup.hasEnabledSources {
                 Part(at: 1) {
                     Lead("No sources connected yet. Life starts from today, and you can add sources any time.")
                 }
             } else {
-                Part(at: 1) { Lead("Life reads in the background, newest first. You can use it from tonight.") }
+                Part(at: 1) { Lead("Life reads in the background, newest first.") }
                 if let far = setup.aiIntegration?.howFarBack {
                     Part(at: 2) {
                         VStack(alignment: .leading, spacing: Brand.Spacing.s) {
@@ -81,10 +84,11 @@ struct FarStep: View {
                     }
                 }
                 if elapsed >= Self.slowThresholdSeconds {
-                    Sentence("This is taking longer than usual. You can skip for now and Life will start from today.")
+                    Sentence("This is taking longer than usual.")
                 }
+                Sentence("Or skip now so Life starts from today. You can add older history later.")
                 HStack(spacing: Brand.Spacing.s) {
-                    Chip(words: "Skip for now") { setup.advance() }
+                    Chip(words: "Skip to start from today") { setup.advance() }
                     QuietChip(words: isRechecking ? "Checking…" : "Check again") {
                         Task {
                             isRechecking = true
@@ -116,6 +120,8 @@ struct FarStep: View {
                 ) { setup.select(far: choice.from) }
             }
         }
+        .disabled(setup.savingFar)
+        .opacity(setup.savingFar ? Brand.Opacity.disabled : Brand.Opacity.opaque)
     }
 
 }

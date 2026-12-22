@@ -553,7 +553,9 @@ func closingStateSurfacesLangsWhenVoiceAbsent() async throws {
 }
 
 @MainActor
-@Test("setup-language-mode-failure-visible: retry reads actual capability and Continue leaves voice unchanged")
+@Test(
+    "setup-language-mode-failure-visible: failed capability read retries on primary CTA and explicit skip leaves voice unchanged"
+)
 func languageFailureHasBothExits() async throws {
     let replay = try Replay()
     let setup = replay.setup(step: .langs)
@@ -561,18 +563,21 @@ func languageFailureHasBothExits() async throws {
     await setup.refresh()
     replay.languageResult = .failure(.decode)
     await setup.readLanguageMode()
-    #expect(setup.languageMode == nil && setup.languageWhy != nil && setup.langsAnswer == "Continue")
+    // WP4: failed capability check NEVER offers Continue as primary; primary CTA is Try again.
+    #expect(setup.languageMode == nil && setup.languageWhy != nil && setup.langsAnswer == "Try again")
     let file = URL(filePath: #filePath).deletingLastPathComponent()
         .appending(path: "../../../../fixtures/wire/life/life_computer.json").standardized
     replay.computerResult = .success(try JSONDecoder().decode(Computer.self, from: Data(contentsOf: file)))
-    await setup.retryLanguages()
-    #expect(setup.languageMode == nil && setup.languageWhy != nil)
-    let before = replay.ran
+    // Primary submit retries capability check instead of advancing without saving.
     await setup.submitLangs()
+    #expect(setup.step == .langs && setup.closingState == nil && setup.languageMode == nil && setup.languageWhy != nil)
+    // Explicit "Set up later" / skip leaves voice unchanged and closes.
+    let before = replay.ran
+    setup.advance()
     #expect(setup.closingState == .pairLater && replay.ran == before)
     setup.jump(to: .langs)
     replay.languageResult = .success(.local)
-    await setup.retryLanguages()
+    await setup.submitLangs()
     #expect(setup.languageMode == .local && setup.languageWhy == nil && setup.langsAnswer == "Continue")
     let command = ["setup-languages", try HelperRead.json(setup.langs.sorted()), "local"].joined(separator: " ")
     replay.replies[command] = (1, "", "Could not save")

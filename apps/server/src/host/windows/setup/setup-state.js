@@ -283,7 +283,9 @@ export function progressSteps() {
     !FIRST_RUN_STEPS.some((id) => id === "sources") &&
     (current === "sources" || current === "far")
   ) {
-    return isKnown("far") ? ["sources"] : ["sources", "far"];
+    return isKnown("far") || !hasEnabledSources()
+      ? ["sources"]
+      : ["sources", "far"];
   }
   const { explicitStep } = /** @type {{ explicitStep: string }} */ (
     /** @type {unknown} */ (S)
