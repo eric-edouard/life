@@ -42,9 +42,6 @@ import { Correction as CorrectionSchema } from "../../records/correction";
 import { Observation } from "../../records/observation";
 import type { SourceEvent } from "../../records/source";
 import type { Descriptor } from "../../sources/shared/contract";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { openStore, WATCH } from "../../sources/voice-server/voice-store";
-import { turnRef } from "../../sources/voice-server/voice-turns";
 import { unit } from "../../test-data/record-fixtures";
 import {
   conversation,
@@ -52,7 +49,11 @@ import {
   turnFixture,
   voiceServer,
 } from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { writePassages } from "../../test-data/write-passages";
+import { apply } from "../../voice-server/voice-server-feed";
+import { openStore, WATCH } from "../../voice-server/voice-store";
+import { turnRef } from "../../voice-server/voice-turns";
 import { deletionThreadReads } from "../life-thread/life-thread";
 import { deleteFromMemoryAndTodoItems } from "./deletion-door";
 
@@ -120,8 +121,8 @@ function recorded() {
       ],
     })
   );
-  store.db.run("update feed_state set refolding = 0 where id = 1");
-  store.db.close();
+  voiceDbOf(store).run("update feed_state set refolding = 0 where id = 1");
+  store.close();
 }
 
 /** One fact read from the turn's words, as extraction writes it. */

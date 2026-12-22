@@ -35,7 +35,7 @@ export const hasExportCopy = (source: Assistant, dir = exportsDir(source)) =>
   existsSync(dir) && readdirSync(dir).some((f) => COPY.test(f));
 
 /** An export folder's conversation files: its `conversations.json`, else a large ChatGPT export's parts by their number; none for anything else. */
-function exportFilesOf(folder: string) {
+export function exportFilesOf(folder: string) {
   if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) {
     return [];
   }
@@ -47,7 +47,8 @@ function exportFilesOf(folder: string) {
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 }
 
-const firstFormat = (folder: string): Assistant | undefined => {
+/** Whose export a folder holds, from its first conversation; none for anything else. */
+export const firstFormat = (folder: string): Assistant | undefined => {
   for (const file of exportFilesOf(folder)) {
     const records = readAssistantRecords(join(folder, file));
     for (const record of records) {
@@ -191,6 +192,7 @@ function planAssistantExport(
   return {
     after,
     changed,
+    isHeld: have !== undefined,
     merged,
     source,
     keep(): void {
@@ -210,7 +212,7 @@ export const assistantExportDoor = (name: Assistant): ExportDoor => ({
     try {
       return firstFormat(folder) === name;
     } catch (error) {
-      if (error instanceof ShapeReport) {
+      if (error instanceof ShapeReport || error instanceof SyntaxError) {
         return false;
       }
       throw error;
@@ -299,11 +301,12 @@ const IO_ERROR_CODES = new Set([
   "EMFILE",
   "ENFILE",
   "ENOENT",
+  "ENOSPC",
   "EPERM",
   "EROFS",
 ]);
 
-const isIoError = (error: unknown): boolean =>
+export const isIoError = (error: unknown): boolean =>
   error instanceof Error &&
   "code" in error &&
   typeof error.code === "string" &&

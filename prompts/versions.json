@@ -24,10 +24,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "adf0cfbe7450d4fdf2581696d3446b7d8d74a91f900460ce7f02d93084fe94cd"
   },
-  "ask-push-page.v1.md": {
+  "ask-push-page.v2.md": {
     "receipt": "prompts/rechecks/ask-push-page.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-push-page: ask-push-page-push-now, ask-push-page-push-good-moment, ask-push-page-push-none; 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
-    "sha256": "ceb4cde705a72844f410e39c49c9e9244f088bb027280c4c1e232e322b68f9e8"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-push-page: 4/4 passed (live claude/haiku, fabricated inputs). v2: the owner's yes of 22 Dec 2026 to correcting this one outdated sentence, an agent always says which push",
+    "sha256": "2eab402da8716f87df32ca8308426b873dbcefd10b5b05188edbb15ec7e7bc16"
   },
   "ask-qr-page.v3.md": {
     "receipt": "prompts/rechecks/ask-qr-page.json",
@@ -157,10 +157,15 @@
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "61eb467b9f493977ab5052cb64f543751a21f5eeb0fe5ea027551d09195d3f8f"
   },
-  "memory-matter-observer.v17.md": {
+  "memory-matter-observer.v18.md": {
     "receipt": "prompts/rechecks/memory-matter-observer.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: 22/22 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
-    "sha256": "919767cf19934c71ada8a762118921545be1551a488144639784dd2f4491d3ce"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: 25/25 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
+    "sha256": "9efa62857f6fed1b0544c57b5e881020bdd67baed78180d1451c593aa6868c92"
+  },
+  "memory-matters-behind.v1.md": {
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-matters-behind: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
+    "sha256": "13293fd95bac9e22904ad014edea964333bd55da5bc869466f98f8fd6504d0dc",
+    "receipt": "prompts/rechecks/memory-matters-behind.json"
   },
   "memory-mentions.v2.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",

@@ -1,0 +1,182 @@
+import Foundation
+import LifeWire
+
+/// His computer's screen and his hands on it, over the Mac link alone (`GET /computer-screen`,
+/// `POST /computer-screen/input`, `computer-screen-routes.ts`): the frames `life-screen` writes (`ScreenFrame`,
+/// apps/mac) and the batches the server takes in order (`ScreenBatch`).
+public enum ComputerScreen {
+    public struct Display: Decodable, Equatable, Sendable, Identifiable {
+        public let id: UInt32
+        public let name: String
+    }
+
+    /// The display shown, those he can switch to, the pictures' size, and whether his hands reach it (Accessibility).
+    public struct Screen: Decodable, Equatable, Sendable {
+        public let display: UInt32
+        public let displays: [Display]
+        public let width: Int
+        public let height: Int
+        public let canControl: Bool
+    }
+
+    /// One HEVC picture, whole or a change from the last, as `AVSampleBufferDisplayLayer` takes it.
+    public struct Picture: Equatable, Sendable {
+        public let seq: UInt32
+        public let isKey: Bool
+        public let data: Data
+    }
+
+    /// Why a view ended, the server's words (`VIEW_ENDS`); one it says later reads as a failure.
+    public enum Ending: String, Sendable {
+        case another, closed, expired, failed, locked, permission, revoked, stopped, unsupported
+        case noDisplay = "no-display"
+    }
+
+    public enum Heard: Equatable, Sendable {
+        /// The view began, under the id its input names.
+        case opened(String)
+        case screen(Screen)
+        /// The parameter sets every picture after it needs.
+        case format([Data])
+        case picture(Picture)
+        case ended(Ending)
+    }
+
+    /// Which pictures can be drawn: once one is lost, only a whole one starts it again.
+    public struct PictureOrder: Sendable {
+        /// `askWhole` is said once: those between are skipped until a whole one comes.
+        public enum Step: Sendable { case draw, skip, askWhole }
+        private var needsWhole = false
+
+        public init() { /* The first picture is whole. */  }
+
+        /// `wasFlushed`: the decoder just lost what a partial picture builds on.
+        public mutating func step(isKey: Bool, wasFlushed: Bool) -> Step {
+            if isKey {
+                needsWhole = false
+                return .draw
+            }
+            if needsWhole { return .skip }
+            guard wasFlushed else { return .draw }
+            needsWhole = true
+            return .askWhole
+        }
+
+        /// The picture it said to draw could not be.
+        public mutating func lost() { needsWhole = true }
+    }
+
+    /// Frames from bytes as they arrive: a length (4 bytes, big endian), a kind and a content.
+    public struct Parser: Sendable {
+        /// Past the server's own cap on one frame: no frame of Life's.
+        static let longest = 8 * 1024 * 1024
+        private var bytes = Data()
+
+        public init() { /* Starts between two frames. */  }
+
+        public mutating func take(_ data: Data) throws -> [Heard] {
+            bytes.append(data)
+            var heard: [Heard] = []
+            while bytes.count >= 4 {
+                let length = Int(Self.number(bytes))
+                guard (1...Self.longest).contains(length) else { throw MCPError.failed("Not a frame of the screen.") }
+                guard bytes.count >= 4 + length else { break }
+                let frame = bytes.dropFirst(4).prefix(length)
+                if let one = try Self.heard(frame.first, Data(frame.dropFirst())) { heard.append(one) }
+                bytes = Data(bytes.dropFirst(4 + length))
+            }
+            return heard
+        }
+
+        private struct Format: Decodable { let sets: [Data] }
+        private struct Ended: Decodable { let why: String }
+
+        /// A kind of a later Life is skipped.
+        private static func heard(_ kind: UInt8?, _ content: Data) throws -> Heard? {
+            let json = JSONDecoder()
+            switch kind {
+            case 1: return .screen(try json.decode(Screen.self, from: content))
+            case 2: return .format(try json.decode(Format.self, from: content).sets)
+            case 3, 4:
+                guard content.count > 4 else { return nil }
+                return .picture(
+                    Picture(seq: number(content), isKey: kind == 3, data: Data(content.dropFirst(4))))
+            case 5: return .ended(Ending(rawValue: try json.decode(Ended.self, from: content).why) ?? .failed)
+            default: return nil
+            }
+        }
+
+        private static func number(_ data: Data) -> UInt32 { data.prefix(4).reduce(0) { $0 << 8 | UInt32($1) } }
+    }
+
+    public enum Button: String, Encodable, Sendable { case left, right }
+    public enum Modifier: String, Encodable, Sendable, CaseIterable { case command, control, option, shift }
+
+    /// One thing his hand did, its place in fractions of the display.
+    public struct Input: Encodable, Equatable, Sendable {
+        enum Kind: String, Encodable { case button, key, move, scroll, text }
+        let kind: Kind
+        var x: Double?
+        var y: Double?
+        var button: Button?
+        var isDown: Bool?
+        var clicks: Int?
+        var dx: Int?
+        var dy: Int?
+        var text: String?
+        var key: String?
+        var modifiers: [Modifier]?
+
+        public static func move(_ x: Double, _ y: Double) -> Self { .init(kind: .move, x: x, y: y) }
+        public static func button(
+            _ button: Button, isDown: Bool, clicks: Int = 1, _ x: Double, _ y: Double, _ modifiers: [Modifier] = []
+        ) -> Self {
+            .init(
+                kind: .button, x: x, y: y, button: button, isDown: isDown, clicks: clicks,
+                modifiers: modifiers.isEmpty ? nil : modifiers)
+        }
+        public static func scroll(_ dx: Int, _ dy: Int, _ x: Double, _ y: Double) -> Self {
+            .init(kind: .scroll, x: x, y: y, dx: dx, dy: dy)
+        }
+        public static func text(_ text: String) -> Self { .init(kind: .text, text: text) }
+        /// A named key (`return`, `escape`, `left`…) or one character, held with `modifiers`.
+        public static func key(_ key: String, _ modifiers: [Modifier] = []) -> Self {
+            .init(kind: .key, key: key, modifiers: modifiers.isEmpty ? nil : modifiers)
+        }
+
+        /// Words with modifiers held: a shortcut when they are one key the server takes (one UTF-16 unit), else nil.
+        static func shortcut(_ text: String, _ modifiers: [Modifier]) -> Self? {
+            let key = text.lowercased()
+            return modifiers.isEmpty || key.utf16.count != 1 ? nil : .key(key, modifiers)
+        }
+
+        private static let farthest = 4000
+
+        /// This and `next` as one, when only where they end matters: two moves, two turns of one scroll.
+        func joined(by next: Self) -> Self? {
+            guard kind == next.kind else { return nil }
+            switch kind {
+            case .move: return next
+            case .scroll:
+                let (dx, dy) = ((dx ?? 0) + (next.dx ?? 0), (dy ?? 0) + (next.dy ?? 0))
+                guard max(abs(dx), abs(dy)) <= Self.farthest else { return nil }
+                return .init(kind: .scroll, x: next.x, y: next.y, dx: dx, dy: dy)
+            default: return nil
+            }
+        }
+    }
+
+    /// One numbered call of a view: Life acts on each number once and in order, so a lost answer is asked again as is.
+    public struct Batch: Encodable, Equatable, Sendable {
+        let view: String
+        let batch: Int
+        /// The newest picture drawn: what is still on its way is Life's measure of the link.
+        var ack: UInt32?
+        /// The display `inputs` were made on.
+        var display: UInt32?
+        var showDisplay: UInt32?
+        var refresh: Bool?
+        var end: Bool?
+        var inputs: [Input]?
+    }
+}

@@ -1,0 +1,172 @@
+import CoreGraphics
+import Foundation
+import Testing
+
+@testable import ScreenRules
+
+private func inputs(_ json: String) throws -> [ScreenInput] {
+    try JSONDecoder().decode(ScreenLine.self, from: Data(#"{"inputs":\#(json)}"#.utf8)).inputs ?? []
+}
+
+struct ScreenHandTests {
+    /// The second display, left of the first and higher: its own origin, never the main display's.
+    private let display = CGRect(x: -1000, y: -200, width: 1000, height: 500)
+
+    @Test func aDragCutShortLetsGoOfTheButton() throws {
+        var hand = ScreenHand()
+        let start = CGPoint(x: -750, y: 50)
+        let end = CGPoint(x: -500, y: 175)
+        let acts = try inputs(
+            #"""
+            [{"kind":"button","button":"left","isDown":true,"clicks":1,"x":0.25,"y":0.5},
+             {"kind":"move","x":0.5,"y":0.75}]
+            """#
+        ).flatMap { hand.acts($0, on: display) }
+        #expect(
+            acts == [
+                .moved(start), .button(.left, isDown: true, start, clicks: 1, []), .dragged(.left, end),
+            ])
+        #expect(hand.letGo() == [.button(.left, isDown: false, end, clicks: 1, [])])
+        #expect(hand.letGo().isEmpty)
+    }
+
+    @Test func aButtonLetGoTwiceOrNeverPressedDoesNothing() throws {
+        var hand = ScreenHand()
+        let up = try inputs(#"[{"kind":"button","button":"right","isDown":false,"clicks":1,"x":0,"y":0}]"#)[0]
+        #expect(hand.acts(up, on: display).isEmpty)
+    }
+
+    @Test func theFarEdgeStaysOnTheDisplay() throws {
+        var hand = ScreenHand()
+        let far = try inputs(#"[{"kind":"move","x":1,"y":1}]"#)[0]
+        #expect(hand.acts(far, on: display) == [.moved(CGPoint(x: -1, y: 299))])
+    }
+
+    @Test func wordsKeysAndScrollsAreWhole() throws {
+        var hand = ScreenHand()
+        let acts = try inputs(
+            #"""
+            [{"kind":"text","text":"héllo"},{"kind":"key","key":"c","modifiers":["command"]},
+             {"kind":"scroll","dx":0,"dy":-30,"x":0,"y":0}]
+            """#
+        ).flatMap { hand.acts($0, on: display) }
+        #expect(
+            acts == [
+                .typed("héllo"), .pressed("c", [.command]), .moved(CGPoint(x: -1000, y: -200)),
+                .scrolled(dx: 0, dy: -30),
+            ])
+        #expect(hand.letGo().isEmpty)
+    }
+}
+
+struct ScreenFrameTests {
+    @Test func aPictureIsItsLengthKindNumberAndBytes() {
+        #expect(
+            ScreenFrame.picture(258, isKey: true, Data([9, 8])) == Data([0, 0, 0, 7, 3, 0, 0, 1, 2, 9, 8]))
+        #expect(ScreenFrame.end(.noDisplay) == Data([0, 0, 0, 21, 5]) + Data(#"{"why":"no-display"}"#.utf8))
+    }
+
+    @Test func aDisplayFitsWithEvenSides() {
+        #expect(ScreenFrame.fitted(width: 3024, height: 1964) == (1920, 1246))
+        #expect(ScreenFrame.fitted(width: 1279, height: 801) == (1278, 800))
+        #expect(ScreenFrame.fitted(width: 1080, height: 3840) == (540, 1920))
+    }
+}
+
+struct PictureTurnTests {
+    @Test func aDroppedPictureIsStillOwedAndStillWhole() {
+        var turn = PictureTurn()
+        turn.owe()
+        #expect(turn.isReady)
+        let isFirstWhole = turn.start()
+        #expect(isFirstWhole)
+        #expect(!turn.isReady)
+        turn.dropped()
+        #expect(turn.isReady)
+        let isAgainWhole = turn.start()
+        #expect(isAgainWhole)
+        turn.encoded()
+        #expect(!turn.isReady)
+        turn.owe()
+        let isNextWhole = turn.start()
+        #expect(!isNextWhole)
+        turn.dropped()
+        let isStillPartial = turn.start()
+        #expect(!isStillPartial)
+        // Asked for while one is being encoded: the next is whole.
+        turn.wantWhole()
+        turn.encoded()
+        turn.owe()
+        let isAsked = turn.start()
+        #expect(isAsked)
+    }
+
+    @Test func anotherSizeLeavesNothingOfTheEncodingBefore() {
+        var turn = PictureTurn()
+        turn.owe()
+        _ = turn.start()
+        turn.restart()
+        turn.owe()
+        #expect(turn.isReady)
+        let isWhole = turn.start()
+        #expect(isWhole)
+    }
+}
+
+struct PictureFlowTests {
+    /// A moving screen for `seconds` over a link of `bitsPerSecond` and `delay` each way: the oldest picture he saw past the
+    /// first `settling` seconds, and the bytes most ever on their way.
+    private func played(_ bitsPerSecond: Double, delay: Double, seconds: Double = 40, settling: Double = 10) -> (
+        age: Double, onItsWay: Int, shown: Int
+    ) {
+        var flow = PictureFlow()
+        var seq: UInt32 = 0
+        var linkFreeAt = 0.0
+        var acks: [(at: Double, seq: UInt32, bytes: Int)] = []
+        var (oldest, onItsWay, most, shown) = (0.0, 0, 0, 0)
+        for tick in 0..<Int(seconds * 30) {
+            let now = Double(tick) / 30
+            while let ack = acks.first, ack.at <= now {
+                acks.removeFirst()
+                onItsWay -= ack.bytes
+                flow.acknowledged(ack.seq, at: ack.at)
+            }
+            guard flow.hasRoom() else { continue }
+            seq += 1
+            // The encoder gives a second's bits over a second's pictures, the first one whole and large.
+            let bytes = seq == 1 ? 120_000 : flow.bitsPerSecond / 8 / 30
+            flow.sent(seq, bytes: bytes, at: now)
+            onItsWay += bytes
+            most = max(most, onItsWay)
+            linkFreeAt = max(linkFreeAt, now) + Double(bytes) * 8 / bitsPerSecond
+            let seen = linkFreeAt + delay
+            if now > settling {
+                oldest = max(oldest, seen - now)
+                shown += 1
+            }
+            acks.append((seen + delay, seq, bytes))
+        }
+        return (oldest, most, shown)
+    }
+
+    @Test(arguments: [(500_000.0, 0.08), (1_000_000, 0.15), (2_000_000, 0.05), (20_000_000, 0.03)])
+    func aPictureStaysUnderASecondOldOnAnyLink(link: (bits: Double, delay: Double)) {
+        let result = played(link.bits, delay: link.delay)
+        #expect(result.age < 1)
+        #expect(result.onItsWay <= 2 * PictureFlow.most)
+        #expect(result.shown > 100)
+    }
+
+    @Test func aPhoneThatStopsAnsweringStopsThePictures() {
+        var flow = PictureFlow()
+        var sent = 0
+        for seq in 1...1000 where flow.hasRoom() {
+            flow.sent(UInt32(seq), bytes: 16_000, at: Double(seq) / 30)
+            sent += 1
+        }
+        #expect(sent < 20)
+        flow.acknowledged(UInt32(sent), at: 40)
+        let hasRoom = flow.hasRoom()
+        #expect(hasRoom)
+    }
+}

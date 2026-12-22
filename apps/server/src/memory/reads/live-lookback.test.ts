@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { appendJsonl } from "../../core/jsonl";
 import { setSettings, settings } from "../../core/settings";
 import { Unit } from "../../records/unit";
-import { apply } from "../../sources/voice-server/voice-server-feed";
 import { buildIndex } from "../../test-data/build-index";
 import { unit as voiceUnit } from "../../test-data/record-fixtures";
 import {
@@ -15,6 +14,7 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
 import { findRef, readsOnce } from "../lookups/find-refs";
 import { readFetch } from "../lookups/words";
 import { parseRef } from "../refs/refs";

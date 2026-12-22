@@ -210,7 +210,7 @@
       "action": {
         "does": {
           "kind": "retry",
-          "part": "whatsapp"
+          "part": "chat-sync"
         },
         "words": "Try again"
       },
@@ -398,7 +398,7 @@
       "accounts": [],
       "action": {
         "does": {
-          "integration": "source:telegram",
+          "integration": "network:telegram",
           "kind": "turn_on"
         },
         "words": "Turn on"
@@ -520,7 +520,7 @@
       "action": {
         "does": {
           "kind": "retry",
-          "part": "voice"
+          "part": "voiceRefresh"
         },
         "words": "Try again"
       },

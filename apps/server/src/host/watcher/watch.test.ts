@@ -21,17 +21,15 @@ import * as sources from "../../memory/units/sources";
 import * as unitWriter from "../../memory/units/unit-writer";
 import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
 import {
-  apply,
-  markPressHandled,
-} from "../../sources/voice-server/voice-server-feed";
-import {
   conversation as conversationFixture,
   turnFixture as fed,
   pageFixture,
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import * as todoList from "../../todo-list/backend";
+import { apply, markPressHandled } from "../../voice-server/voice-server-feed";
 import { readJobStatuses } from "../health/job-status";
 import type { WatcherHealth } from "../health/watcher-health";
 import * as report from "../outputs/report";
@@ -169,7 +167,7 @@ test("the watcher recovers one wake after six failed fetches and a restart beyon
   } finally {
     setSystemTime();
     server.close();
-    store.db.close();
+    store.close();
     rmSync(LEDGER, { force: true });
   }
 });
@@ -219,7 +217,7 @@ test("each poll's hearing ends a marked wake whose words failed as one wordless 
     expect(asks[0]?.after.markedWakeEnd).toBe("wordsFailed");
   } finally {
     setSystemTime();
-    store.db.close();
+    store.close();
     rmSync(LEDGER, { force: true });
   }
 });
@@ -708,16 +706,17 @@ describe("a spoken request is marked before its button press retires", (): void 
       });
       const pending: Parameters<typeof drainPendingPresses>[1] = new Map();
       const marks = (): number =>
-        store.db.query("select refs from marks").all().length;
+        voiceDbOf(store).query("select refs from marks").all().length;
       const later = new Date("2026-10-19T10:01:00Z");
       try {
-        store.db.run(`create temp trigger interrupted before insert on ${table}
+        voiceDbOf(store)
+          .run(`create temp trigger interrupted before insert on ${table}
           begin select raise(abort, 'simulated interruption'); end`);
         await drainPendingPresses(store, pending, [press], later);
         expect(pending.has(press.id)).toBe(true);
         expect(readTasks()).toHaveLength(1);
         expect(marks()).toBe(0);
-        store.db.run("drop trigger interrupted");
+        voiceDbOf(store).run("drop trigger interrupted");
         const owed = await drainPendingPresses(store, pending, [], later);
         expect(marks()).toBe(1);
         expect(owed?.toISOString()).toBe(finalStart);

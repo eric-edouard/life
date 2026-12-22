@@ -108,7 +108,11 @@ export default {
     },
     ...lifeRule(
       "archive-write-uses-tx-helper",
-      ["apps/server/src/sources/**"],
+      [
+        "apps/server/src/sources/**",
+        "apps/server/src/voice-server/**",
+        "apps/server/src/phone-push/**",
+      ],
       ["apps/server/src/sources/archive/**", TESTS]
     ),
     ...lifeRule(

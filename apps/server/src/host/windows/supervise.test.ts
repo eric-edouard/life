@@ -1,10 +1,12 @@
 import { describe, expect, it, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { clock } from "../../core/clock";
+import { releasePath, takeOwned } from "../../core/lock";
 import { logEvents, logFileOf } from "../../core/log";
+import { IMPORT_LOCK, IMPORTS_DIR } from "../integrations/unfinished-imports";
 import {
   activateExistingSupervisor,
   quitOf,
@@ -995,4 +997,22 @@ describe("D2 instant Windows startup setup open and recovery", () => {
       rmSync(dir, { force: true, recursive: true });
     }
   });
+});
+
+test("an update waits for a running import, as for the nightly", async () => {
+  const { children, machine } = fakeMachine(answerOf({ supervised: [] }));
+  const supervisor = supervisorOf(machine);
+  expect(supervisor.isIdle()).toBe(false);
+  await supervisor.reconcile();
+  expect(supervisor.isIdle()).toBe(true);
+  mkdirSync(IMPORTS_DIR, { recursive: true });
+  const importing = takeOwned(IMPORT_LOCK, "chatgpt");
+  expect(supervisor.isIdle()).toBe(false);
+  releasePath(IMPORT_LOCK, importing ?? undefined);
+  expect(supervisor.isIdle()).toBe(true);
+  supervisor.nightly();
+  expect(supervisor.isIdle()).toBe(false);
+  children.at(-1)?.ended();
+  await later();
+  expect(supervisor.isIdle()).toBe(true);
 });

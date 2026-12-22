@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 
-import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
+import type { NamingQueueItem } from "../../voice-server/voice-server-speakers";
 import { isLaterOptions } from "../owner-requests/owner-request-version";
 import type { RequestForOwner } from "../owner-requests/requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "../owner-requests/requests-for-owner";
@@ -12,8 +12,7 @@ import type { OwnerAnswer } from "./answer-owner-request";
 import { answerRequestForOwner as answerWith } from "./answer-owner-request";
 import { NO_SAID } from "./owner-request-context";
 
-const speakers =
-  await import("../../sources/voice-server/voice-server-speakers");
+const speakers = await import("../../voice-server/voice-server-speakers");
 const readPeopleModule = await import("../people/read-people");
 const VER = "0000000000000000";
 const DANA_ID = "00000000-0000-4000-8000-000000000001";

@@ -239,9 +239,8 @@ async function readOpenRouterSpending(
   };
 }
 
-/** `read_model_spending`: his month (default the current one), each day held, today always; billed and equivalent apart. A read that fails throws. */
-export async function readModelSpending(month = dayNow().slice(0, 7)) {
-  const today = dayNow();
+/** Each day held of `month` (today always, live), and the month's last day so far. A read that fails throws. */
+async function readHeldDays(month: string, today: string) {
   const isCurrent = month === today.slice(0, 7);
   // A past month ends the day before the next month's first.
   const end = isCurrent ? today : daysBefore(monthAfter(month), 1);
@@ -252,6 +251,50 @@ export async function readModelSpending(month = dayNow().slice(0, 7)) {
   const held = (
     await Promise.all(days.map((d) => readModelSpendingDayLive(d, isCurrent)))
   ).flatMap((d) => (d ? [d] : []));
+  return { end, held, isCurrent };
+}
+
+/**
+ * What was really charged this month by kind, for Life's window: no matter book, no ranking. Voice stays its own line,
+ * an estimate: it never enters `paidUsd` or `paidTodayUsd`. A floor: some work has no charge known yet.
+ */
+export async function readPaidThisMonth(today = dayNow()) {
+  const { held } = await readHeldDays(today.slice(0, 7), today);
+  const billed = (days: DaySpending[], isVoice: boolean) =>
+    days
+      .flatMap((d) => d.byKind)
+      .filter((k) => (k.kind === "voice") === isVoice)
+      .reduce((n, k) => n + k.billedUsd, 0);
+  const kinds = merged(
+    held.flatMap((d) => d.byKind),
+    (k) => k.kind
+  );
+  const usdOf = (...of: string[]) =>
+    kinds
+      .filter((k) => of.includes(k.kind))
+      .reduce((n, k) => n + k.billedUsd, 0);
+  return {
+    agentsUsd: usdOf("agents"),
+    isFloor: held
+      .flatMap((d) => d.byProvider)
+      .some((p) => p.basis === "meteredUsageCost" && !p.hasCompleteCostData),
+    // Only voice work settles late.
+    isSpeechFloor: held.some((d) => d.unsettled > 0),
+    memoryUsd: usdOf("night", "daytime"),
+    paidTodayUsd: billed(
+      held.filter((d) => d.day === today),
+      false
+    ),
+    paidUsd: billed(held, false),
+    speechUsd: billed(held, true),
+    webSearchUsd: usdOf("web_search"),
+  };
+}
+
+/** `read_model_spending`: his month (default the current one), each day held, today always; billed and equivalent apart. A read that fails throws. */
+export async function readModelSpending(month = dayNow().slice(0, 7)) {
+  const today = dayNow();
+  const { end, held, isCurrent } = await readHeldDays(month, today);
   const todays = isCurrent
     ? held.find((d) => d.day === today)
     : await readModelSpendingDayLive(today, true);

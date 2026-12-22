@@ -68,7 +68,7 @@ iOS examples: `testNamingAVoice`.
 
 Include visits, sleep and workouts
 
-Evidence: [apple-health.ts](../../../apps/voice-server/src/routes/apple-health.ts), [AppleHealthReader.swift](../../../apps/ios/Life/Health/AppleHealthReader.swift), [LocationRecorder.swift](../../../apps/ios/Life/Pendant/LocationRecorder.swift), [voice-server-places.ts](../../../apps/server/src/sources/voice-server/voice-server-places.ts)
+Evidence: [apple-health.ts](../../../apps/voice-server/src/routes/apple-health.ts), [AppleHealthReader.swift](../../../apps/ios/Life/Health/AppleHealthReader.swift), [LocationRecorder.swift](../../../apps/ios/Life/Pendant/LocationRecorder.swift), [voice-server-places.ts](../../../apps/server/src/voice-server/voice-server-places.ts)
 
 Related tests: [apple-health.test.ts](../../../apps/server/src/sources/health/apple-health.test.ts)
 
@@ -84,7 +84,7 @@ Related tests: [activity-days.test.ts](../../../apps/server/src/memory/units/act
 
 Select sources and how far back to read
 
-Evidence: [FarStep.swift](../../../apps/mac/Sources/LifeApp/SetupSteps/FarStep.swift), [source-registry.ts](../../../apps/server/src/memory/units/source-registry.ts), [voice-server-feed.ts](../../../apps/server/src/sources/voice-server/voice-server-feed.ts), [github.ts](../../../apps/server/src/sources/github/github.ts), [backfill.ts](../../../apps/server/src/host/night/backfill.ts)
+Evidence: [FarStep.swift](../../../apps/mac/Sources/LifeApp/SetupSteps/FarStep.swift), [source-registry.ts](../../../apps/server/src/memory/units/source-registry.ts), [voice-server-feed.ts](../../../apps/server/src/voice-server/voice-server-feed.ts), [github.ts](../../../apps/server/src/sources/github/github.ts), [backfill.ts](../../../apps/server/src/host/night/backfill.ts)
 
 Related tests: [source-registry.test.ts](../../../apps/server/src/memory/units/source-registry.test.ts)
 

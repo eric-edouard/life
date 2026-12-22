@@ -8,7 +8,7 @@ import { z } from "zod";
 
 import { chromeEnvOf, findChrome, verifyChrome } from "../../core/chrome";
 import { clock } from "../../core/clock";
-import { hostPlatform } from "../platform/host-platform";
+import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import type { Send, SignedInPage } from "./signed-in-page";
 import type { Listen } from "./site-sign-in-cdp";
 import { pipeOf } from "./site-sign-in-cdp";
@@ -520,7 +520,7 @@ const launch = async (
     windows: boolean;
   }
 ): Promise<Browser> => {
-  if (options.windows) {
+  if (!hostPlatformFor(options.windows).signsInToSites) {
     throw new Error("Life can't sign in to websites on Windows yet");
   }
   const chrome = options.chromePath ?? findChrome({ windows: options.windows });
