@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -9,6 +10,7 @@ struct PreferenceEditor: View {
     var fixed: InstructionScope?
     let done: () -> Void
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<InstructionsView>.self) private var instructions
     @Environment(OutsideThreadDoor.self) private var door
     @State private var effect: String?
     @State private var text = ""
@@ -47,7 +49,7 @@ struct PreferenceEditor: View {
             + Until.allCases.map { ($0, $0.rawValue) }
     }
 
-    private var effects: [InstructionsView.Effect] { life.instructions.value?.effects ?? [] }
+    private var effects: [InstructionsView.Effect] { instructions.value?.effects ?? [] }
     private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
@@ -91,7 +93,7 @@ struct PreferenceEditor: View {
             if fixed == nil, line?.effect == nil, effect == Instruction.noEffect {
                 DictationField(prompt: "Applies to everyone unless specified", text: $scope, axis: .vertical)
             }
-            if let view = life.instructions.value,
+            if let view = instructions.value,
                 fixed != nil || line?.effect != nil || Instruction.isGlobalScope(scope)
             {
                 let choices = view.effectChoices(selected: effect, shown: .max).labels
