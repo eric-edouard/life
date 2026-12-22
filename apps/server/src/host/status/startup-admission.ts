@@ -51,7 +51,9 @@ export interface AdmissionResult {
 }
 
 export interface AdmissionOptions {
+  ackTimeoutMs?: number;
   dataDir?: string;
+  heartbeatMs?: number;
   now?: () => number;
   runAgentServiceMigrate?: (args: {
     staged: boolean;
@@ -207,6 +209,12 @@ async function runAdmissionSteps(
 
     if (!staged && pendingCount > 0) {
       const boundary = await requestWriteBoundary({
+        ...(options.ackTimeoutMs === undefined
+          ? {}
+          : {
+              pollMs: Math.min(20, options.ackTimeoutMs),
+              timeoutMs: options.ackTimeoutMs,
+            }),
         now,
         stateDir,
         step: 1,
@@ -224,7 +232,13 @@ async function runAdmissionSteps(
             total: pendingCount,
             version: effectiveVersion,
           },
-          { now, stateDir }
+          {
+            ...(options.heartbeatMs === undefined
+              ? {}
+              : { intervalMs: options.heartbeatMs }),
+            now,
+            stateDir,
+          }
         );
       }
     }

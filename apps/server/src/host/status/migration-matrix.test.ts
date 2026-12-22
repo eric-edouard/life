@@ -1,0 +1,564 @@
+import { Database } from "bun:sqlite";
+import { afterEach, describe, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { Hono } from "hono";
+import { importJWK, SignJWT } from "jose";
+import { z } from "zod";
+
+import {
+  STORE_VERSION,
+  storeVersionOf,
+} from "../../agent-service-reads/agent-service-shape";
+import { realTime } from "../../core/clock";
+import { LIFE_CODE_DIR, selfCommandOf } from "../../core/paths";
+import { readSettings } from "../../core/settings";
+import { readOAuthState } from "../connector/oauth-store";
+import { bootGateway } from "../gateway";
+import { admittedPort, SCOPE } from "../http/auth";
+import type { Verify } from "../http/auth";
+import { hostUpdateRoutes } from "../http/host-update-routes";
+import { createIssuer } from "../http/oauth";
+import { readMigrationProgress } from "./recovery-handshake";
+import { runStartupAdmission } from "./startup-admission";
+import {
+  writeConnectorOriginPolicy,
+  writeUpdateChecksPolicy,
+} from "./update-checks-policy";
+
+const dirs: string[] = [];
+const mk = () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-matrix-"));
+  dirs.push(dir);
+  return dir;
+};
+
+afterEach(() => {
+  for (const dir of dirs.splice(0)) {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+const seedLegacyInstall = (root: string, attemptId: string) => {
+  const stateDir = join(root, "state");
+  const dataDir = join(root, "data");
+  mkdirSync(join(stateDir, "host-update", attemptId), { recursive: true });
+  mkdirSync(join(stateDir, "agent-service"), { recursive: true });
+  mkdirSync(join(dataDir, "memory"), { recursive: true });
+
+  writeFileSync(
+    join(stateDir, "host-update", "transaction.json"),
+    JSON.stringify({
+      id: attemptId,
+      old: "0.14.0",
+      phase: "preflight",
+      recoveryProtocol: 2,
+      target: "0.15.0",
+    })
+  );
+  const legacySettings = JSON.stringify({
+    agentService: {
+      defaultSelection: {
+        instanceId: "pi",
+        model: "openrouter/anthropic/claude-sonnet-4",
+      },
+    },
+    openrouter: {
+      model: "~deepseek/deepseek-pro-latest",
+      speed: "balanced",
+    },
+  });
+  writeFileSync(join(stateDir, "settings.json"), legacySettings);
+
+  const v1Instruction = `${JSON.stringify({
+    at: "2026-12-10T09:00:00Z",
+    effect: "tell",
+    id: "ins_000000000001",
+    said: "keep travel notes brief",
+    schemaVersion: 1,
+    scope: "all",
+    text: "Keep travel notes brief.",
+  })}\n`;
+  writeFileSync(join(dataDir, "memory", "instructions.jsonl"), v1Instruction);
+  Bun.spawnSync(["git", "init", "-q"], { cwd: dataDir });
+  Bun.spawnSync(["git", "config", "user.name", "Matrix"], { cwd: dataDir });
+  Bun.spawnSync(["git", "config", "user.email", "matrix@example.test"], {
+    cwd: dataDir,
+  });
+  Bun.spawnSync(["git", "add", "."], { cwd: dataDir });
+  Bun.spawnSync(["git", "commit", "-q", "-m", "seed"], { cwd: dataDir });
+
+  const storePath = join(stateDir, "agent-service", "agent-service.sqlite");
+  const v8Sql = readFileSync(
+    join(LIFE_CODE_DIR, "fixtures/migrations/v0.14/agent-service-v8.sql"),
+    "utf8"
+  );
+  const db = new Database(storePath);
+  db.run(v8Sql);
+  db.close();
+
+  return { dataDir, legacySettings, stateDir, storePath, v1Instruction };
+};
+
+async function signPairedPhoneToken(
+  origin: string,
+  clientId = "phone-matrix-client"
+): Promise<string> {
+  const issuer = createIssuer(origin, `${origin}/mcp`);
+  await issuer.app.request("/auth/jwks");
+  const oauth = readOAuthState();
+  const rawKey = z
+    .looseObject({
+      crv: z.string(),
+      d: z.string(),
+      kid: z.string().optional(),
+      kty: z.string(),
+      x: z.string(),
+    })
+    .parse(oauth.key);
+  const key = await importJWK(rawKey, "EdDSA");
+  return await new SignJWT({
+    client_id: clientId,
+    phone: true,
+    scope: SCOPE,
+  })
+    .setProtectedHeader({
+      alg: "EdDSA",
+      ...(rawKey.kid === undefined ? {} : { kid: rawKey.kid }),
+    })
+    .setIssuer(issuer.issuer)
+    .setSubject(issuer.owner)
+    .setAudience(`${origin}/mcp`)
+    .setIssuedAt()
+    .setExpirationTime("1h")
+    .sign(key);
+}
+
+describe("Phase 5 continuous migration proof & verification matrix", () => {
+  test("1. crash before write-boundary ack leaves durable stores untouched; failure after ack flags forward repair with backups preserved", async () => {
+    // Case A: watcher never acknowledges write-boundary -> timeout before first durable write.
+    const rootBefore = mk();
+    const attemptBefore = crypto.randomUUID();
+    const before = seedLegacyInstall(rootBefore, attemptBefore);
+
+    await expect(
+      runStartupAdmission({
+        ackTimeoutMs: 60,
+        dataDir: before.dataDir,
+        stateDir: before.stateDir,
+        version: "0.15.0",
+      })
+    ).rejects.toThrow("Recovery watcher did not acknowledge write boundary");
+
+    const beforeProgress = readMigrationProgress(before.stateDir).progress;
+    expect(beforeProgress?.stage).toBe("failed");
+    // Durable files remain completely untouched so rollback is 100% safe.
+    expect(readFileSync(join(before.stateDir, "settings.json"), "utf8")).toBe(
+      before.legacySettings
+    );
+    expect(
+      readFileSync(join(before.dataDir, "memory", "instructions.jsonl"), "utf8")
+    ).toBe(before.v1Instruction);
+
+    // Case B: watcher emits durable write-boundary.ack, settings+instructions migrate, then agent-service fails mid-step.
+    const rootAfter = mk();
+    const attemptAfter = crypto.randomUUID();
+    const after = seedLegacyInstall(rootAfter, attemptAfter);
+    setTimeout(() => {
+      writeFileSync(
+        join(after.stateDir, "host-update", attemptAfter, "write-boundary.ack"),
+        JSON.stringify(attemptAfter)
+      );
+    }, 15);
+
+    await expect(
+      runStartupAdmission({
+        ackTimeoutMs: 500,
+        dataDir: after.dataDir,
+        runAgentServiceMigrate: () =>
+          Promise.reject(new Error("simulated disk full during store step")),
+        stateDir: after.stateDir,
+        version: "0.15.0",
+      })
+    ).rejects.toThrow("simulated disk full during store step");
+
+    const afterProgress = readMigrationProgress(after.stateDir).progress;
+    expect(afterProgress?.stage).toBe("failed");
+    expect(afterProgress?.requestWriteBoundary).toBe(true);
+    // Pre-migration backups were saved before writing.
+    const stateEntries = readdirSync(after.stateDir);
+    expect(
+      stateEntries.some((f) => f.startsWith("settings.json.before-flash-"))
+    ).toBe(true);
+    expect(existsSync(join(after.stateDir, "instructions-v1-backup"))).toBe(
+      true
+    );
+  });
+
+  test("2. slow migration advances live heartbeat through migrating -> verifying, and a second admission run is a strict idempotent no-op", async () => {
+    const root = mk();
+    const attemptId = crypto.randomUUID();
+    const seeded = seedLegacyInstall(root, attemptId);
+    setTimeout(() => {
+      writeFileSync(
+        join(seeded.stateDir, "host-update", attemptId, "write-boundary.ack"),
+        JSON.stringify(attemptId)
+      );
+    }, 15);
+
+    const observedBeats: number[] = [];
+    const first = await runStartupAdmission({
+      ackTimeoutMs: 500,
+      dataDir: seeded.dataDir,
+      heartbeatMs: 20,
+      runAgentServiceMigrate: async ({ stateDir, storePath }) => {
+        for (let i = 0; i < 4; i += 1) {
+          await Bun.sleep(25);
+          const beat = readMigrationProgress(seeded.stateDir).progress;
+          if (beat?.stage === "migrating") {
+            observedBeats.push(beat.at);
+          }
+        }
+        const proc = Bun.spawn(
+          selfCommandOf([
+            "agent-service",
+            "migrate",
+            "--store",
+            storePath,
+            "--state",
+            stateDir,
+          ]),
+          { cwd: LIFE_CODE_DIR, stderr: "pipe", stdout: "pipe" }
+        );
+        const exitCode = await proc.exited;
+        expect(exitCode).toBe(0);
+        return true;
+      },
+      stateDir: seeded.stateDir,
+      version: "0.15.0",
+    });
+
+    expect(first).toEqual({
+      agentServiceMigrated: true,
+      instructionsMigrated: true,
+      settingsMigrated: true,
+      writeBoundaryCoordinated: true,
+    });
+    expect(observedBeats.length).toBeGreaterThanOrEqual(2);
+    expect(Math.max(...observedBeats)).toBeGreaterThan(
+      Math.min(...observedBeats)
+    );
+    expect(readMigrationProgress(seeded.stateDir).progress?.stage).toBe(
+      "verifying"
+    );
+
+    const backupsBeforeSecondRun = readdirSync(seeded.stateDir).filter((f) =>
+      f.startsWith("settings.json.before-flash-")
+    );
+    const second = await runStartupAdmission({
+      dataDir: seeded.dataDir,
+      stateDir: seeded.stateDir,
+      version: "0.15.0",
+    });
+    expect(second).toEqual({
+      agentServiceMigrated: false,
+      instructionsMigrated: false,
+      settingsMigrated: false,
+      writeBoundaryCoordinated: false,
+    });
+    expect(
+      readdirSync(seeded.stateDir).filter((f) =>
+        f.startsWith("settings.json.before-flash-")
+      )
+    ).toEqual(backupsBeforeSecondRun);
+    expect(
+      readSettings(join(seeded.stateDir, "settings.json")).openrouter
+    ).toEqual({ speed: "balanced" });
+    const verifyDb = new Database(seeded.storePath, { readonly: true });
+    try {
+      expect(storeVersionOf(verifyDb)).toBe(STORE_VERSION);
+    } finally {
+      verifyDb.close();
+    }
+  });
+
+  test("3. diagnostic gateway preserves external-origin phone auth, live progress overlay, single-winner competing taps, and promotes seamlessly on repair", async () => {
+    const root = mk();
+    const stateDir = join(root, "state");
+    const hostUpdateDir = join(stateDir, "host-update");
+    const attemptId = crypto.randomUUID();
+    const offerId = crypto.randomUUID();
+    mkdirSync(join(hostUpdateDir, attemptId), { recursive: true });
+
+    const externalOrigin = "https://life.example.test";
+    writeConnectorOriginPolicy(
+      { off: false, origin: externalOrigin },
+      stateDir,
+      1000
+    );
+    writeUpdateChecksPolicy(true, stateDir, 1000);
+    writeFileSync(join(stateDir, "settings.json"), "{corrupt-settings");
+
+    const now = realTime();
+    writeFileSync(
+      join(hostUpdateDir, "transaction.json"),
+      JSON.stringify({
+        id: attemptId,
+        phase: "migrating",
+        recoveryProtocol: 2,
+        target: "0.15.0",
+      })
+    );
+    writeFileSync(
+      join(hostUpdateDir, attemptId, "migration.json"),
+      JSON.stringify({
+        at: now - 200,
+        attempt: attemptId,
+        requestWriteBoundary: true,
+        stage: "migrating",
+        step: 2,
+        total: 3,
+        version: "0.15.0",
+      })
+    );
+    writeFileSync(
+      join(hostUpdateDir, "status.json"),
+      JSON.stringify({
+        at: now,
+        capabilities: ["check", "skip"],
+        current: "0.14.0",
+        phase: "checking",
+        platform: "mac",
+        stage: "preparing",
+        target: "0.15.0",
+      })
+    );
+
+    const token = await signPairedPhoneToken(externalOrigin);
+    let canPromote = false;
+    const booted = await bootGateway(
+      () => undefined,
+      {
+        buildFullRoutes: () => {
+          if (!canPromote) {
+            throw new Error("settings.json corrupt");
+          }
+          return new Hono().get("/full-health", (c) => c.text("promoted-ok"));
+        },
+        localPort: 0,
+        minimalOptions: {
+          hostUpdateDir,
+          isPaired: (id) => id === "phone-matrix-client",
+          stateDir,
+        },
+        publicPort: 0,
+        startBackground: false,
+        stateDir,
+      },
+      () => Promise.resolve([])
+    );
+    expect(booted).toBeDefined();
+    if (!booted) {
+      return;
+    }
+
+    try {
+      expect(await booted.promoted).toBe(false);
+      const baseUrl = `http://127.0.0.1:${booted.publicPort}`;
+
+      // External-origin phone JWT authenticates in diagnostic mode and receives live migration.json overlay!
+      const diagRes = await fetch(`${baseUrl}/host-update`, {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(diagRes.status).toBe(200);
+      expect(await diagRes.json()).toMatchObject({
+        attemptId,
+        phase: "checking",
+        progress: { completed: 2, total: 3, unit: "steps" },
+        stage: "migrating",
+      });
+
+      // Publish an offer and fire competing phone decisions -> exactly one 202 winner and one 409 loser!
+      writeFileSync(
+        join(hostUpdateDir, "status.json"),
+        JSON.stringify({
+          at: realTime(),
+          capabilities: ["check", "skip"],
+          current: "0.14.0",
+          offerId,
+          phase: "available",
+          platform: "mac",
+          target: "0.15.0",
+        })
+      );
+      const [firstTap, secondTap] = await Promise.all([
+        fetch(`${baseUrl}/host-update`, {
+          body: JSON.stringify({ action: "update", offerId }),
+          headers: {
+            authorization: `Bearer ${token}`,
+            "content-type": "application/json",
+          },
+          method: "POST",
+        }),
+        fetch(`${baseUrl}/host-update`, {
+          body: JSON.stringify({ action: "later", offerId }),
+          headers: {
+            authorization: `Bearer ${token}`,
+            "content-type": "application/json",
+          },
+          method: "POST",
+        }),
+      ]);
+      expect(
+        [firstTap.status, secondTap.status].toSorted((a, b) => a - b)
+      ).toEqual([202, 409]);
+
+      // Stale / unknown offerId rejected cleanly with 409.
+      const stale = await fetch(`${baseUrl}/host-update`, {
+        body: JSON.stringify({
+          action: "update",
+          offerId: crypto.randomUUID(),
+        }),
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        method: "POST",
+      });
+      expect(stale.status).toBe(409);
+
+      // Repair settings and retry promotion -> SAME port promotes seamlessly without restart!
+      writeFileSync(
+        join(stateDir, "settings.json"),
+        JSON.stringify({ connector: { origin: externalOrigin } })
+      );
+      canPromote = true;
+      expect(await booted.retryPromotion()).toBe(true);
+      const promoted = await fetch(`${baseUrl}/full-health`);
+      expect(promoted.status).toBe(200);
+      expect(await promoted.text()).toBe("promoted-ok");
+    } finally {
+      booted.stop();
+    }
+  });
+
+  test("4. true bidirectional /host-update wire compatibility: shipped v0.14 phone decodes rich Phase-4 host payloads AND current host serves all frozen v0.14 fixtures", async () => {
+    const dir = mk();
+    const at = realTime();
+    const verify: Verify = (token) =>
+      Promise.resolve(
+        token === "phone"
+          ? { clientId: "phone", extra: { phone: true }, scopes: ["life:read"] }
+          : { refusal: "invalid", why: "no token" }
+      );
+    const app = admittedPort(
+      hostUpdateRoutes({
+        dir,
+        enabled: () => true,
+        now: () => at,
+        paired: (id) => id === "phone",
+        pilot: () => "20261222.1200",
+      }),
+      verify
+    );
+
+    // Shipped v0.14 closed-phase phone decoder (ignores unknown additive keys like Swift Codable, strict on v0.14 fields).
+    const V014PhoneSchema = z.object({
+      current: z.string().min(1),
+      deferred: z.boolean().optional(),
+      notes: z.string().optional(),
+      offerId: z.string().optional(),
+      phase: z.enum([
+        "current",
+        "available",
+        "desktop",
+        "downloading",
+        "waiting",
+        "installing",
+        "checking",
+        "updated",
+        "rolledBack",
+        "failed",
+        "manual",
+      ]),
+      platform: z.enum(["mac", "windows"]),
+      target: z.string().optional(),
+    });
+
+    // Direction 1: Rich Phase-4 host payload (all 13 additive refinement fields) -> decodes cleanly on v0.14 phone!
+    const offerId = crypto.randomUUID();
+    const attemptId = crypto.randomUUID();
+    writeFileSync(
+      join(dir, "status.json"),
+      JSON.stringify({
+        at,
+        attemptId,
+        capabilities: ["check", "skip"],
+        current: "0.14.0",
+        dataState: "untouched",
+        deferred: false,
+        lastCheckedAt: at - 500,
+        notes: "Continuous updates and migrations.",
+        offerId,
+        phase: "available",
+        platform: "mac",
+        progress: { completed: 1, total: 3, unit: "steps" },
+        reason: "busy",
+        requiredBytes: 1_500_000_000,
+        stage: "preparing",
+        stageAt: at - 100,
+        startedAt: at - 1000,
+        target: "0.15.0",
+        targetPhoneProtocolRange: "1-2",
+        targetProtocolRange: "1-2",
+      })
+    );
+    const richRes = await app.request("/host-update", {
+      headers: { authorization: "Bearer phone" },
+    });
+    expect(richRes.status).toBe(200);
+    const richBody: unknown = await richRes.json();
+    expect(V014PhoneSchema.parse(richBody)).toEqual({
+      current: "0.14.0",
+      deferred: false,
+      notes: "Continuous updates and migrations.",
+      offerId,
+      phase: "available",
+      platform: "mac",
+      target: "0.15.0",
+    });
+
+    // Direction 2: Every frozen v0.14 status fixture serves cleanly through current hostUpdateRoutes!
+    const frozen = z
+      .object({ statuses: z.array(z.record(z.string(), z.unknown())) })
+      .parse(
+        JSON.parse(
+          readFileSync(
+            join(LIFE_CODE_DIR, "fixtures/migrations/v0.14/host-update.json"),
+            "utf8"
+          )
+        )
+      );
+    for (const status of frozen.statuses) {
+      writeFileSync(
+        join(dir, "status.json"),
+        JSON.stringify({ ...status, at })
+      );
+      const res = await app.request("/host-update", {
+        headers: { authorization: "Bearer phone" },
+      });
+      expect(res.status).toBe(200);
+      expect(V014PhoneSchema.parse(await res.json()).phase).toBe(status.phase);
+    }
+  });
+});

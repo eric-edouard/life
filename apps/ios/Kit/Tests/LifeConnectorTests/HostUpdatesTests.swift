@@ -362,6 +362,53 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
     #expect(updates.lastKnownProgress == nil)
 }
 
+@MainActor @Test func bidirectionalWireDecodingMatchesFrozenV014AndFutureRichHostPayloads() async throws {
+    // 1. New phone <-> old v0.14 host: load the real frozen v0.14 fixture and decode all 11 phases cleanly.
+    let fixtureURL = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()  // LifeConnectorTests
+        .deletingLastPathComponent()  // Tests
+        .deletingLastPathComponent()  // Kit
+        .deletingLastPathComponent()  // ios
+        .deletingLastPathComponent()  // apps
+        .deletingLastPathComponent()  // repo root
+        .appendingPathComponent("fixtures/migrations/v0.14/host-update.json")
+    struct FrozenHostUpdateFixture: Decodable {
+        let closedPhases: [String]
+        let statuses: [HostUpdate]
+    }
+    let frozenData = try Data(contentsOf: fixtureURL)
+    let frozen = try JSONDecoder().decode(FrozenHostUpdateFixture.self, from: frozenData)
+    #expect(frozen.closedPhases.count == 11)
+    #expect(frozen.statuses.count == 11)
+
+    let paired = PairedLife(origin: testURL("https://example.invalid"), clientID: "phone-1", generation: 1)
+    let updates = HostUpdates()
+    for status in frozen.statuses {
+        _ = await updates.refresh(paired) { _, _ in .status(status) }
+        #expect(updates.status?.phase == status.phase)
+    }
+
+    // 2. Current phone <-> future richer host: all 13 additive refinements + unknown future keys/stages decode cleanly.
+    let futureJson = """
+        {"platform":"mac","phase":"checking","current":"0.15.0","target":"0.16.0",
+        "attemptId":"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+        "stage":"futureCustomStage","stageAt":1797948000100,"startedAt":1797948000000,
+        "progress":{"completed":2,"total":5,"unit":"steps"},
+        "reason":"futureReason","requiredBytes":2048000000,"dataState":"futureDataState",
+        "lastCheckedAt":1797948000200,"capabilities":["check","retry","skip","futureCap"],
+        "targetProtocolRange":"1-3","targetPhoneProtocolRange":"1-3",
+        "brandNewFutureKey":{"nested":true}}
+        """
+    let decoded = try JSONDecoder().decode(HostUpdate.self, from: Data(futureJson.utf8))
+    #expect(decoded.phase == .checking)
+    #expect(decoded.stage == "futureCustomStage")
+    #expect(decoded.progress?.completed == 2)
+    #expect(decoded.progress?.total == 5)
+    #expect(decoded.supports("check"))
+    #expect(decoded.targetProtocolRange == "1-3")
+    #expect(decoded.targetPhoneProtocolRange == "1-3")
+}
+
 @MainActor @Test func coordinatedTwoDeviceStepTwoPersistsAndNeverPromptsPhoneForUpdateComputer() async throws {
     let name = UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: name))

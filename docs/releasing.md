@@ -271,20 +271,11 @@ the DMG and the appcast; `app.ts` for each concurrently built part (their times 
 
 ### Updates from a paired iPhone
 
-Both hosts currently require confirmation at the computer. The phone can show a pending
-release in Inbox and Settings. Keep the Windows recovery flag off and the Mac list of
-rehearsed version pairs empty until the relevant installed recovery proof passes.
+Both hosts currently require confirmation at the computer until their live installed recovery rehearsals pass. The phone can show a pending release in Inbox and Settings, guide two-device update ordering, stream live migration/restart progress, and surface recovery status. Keep the Windows `recoveryProven` flag off (`apps/server/src/host/windows/windows-recovery.ts`) and the Mac `rehearsed` allowlist empty (`apps/mac/Sources/MacRecovery/Transaction.swift`) until the live signed-installer rehearsal checklist below passes on both platforms:
 
-* Run both Windows update jobs. The desktop job uses the production settings. Only
-  the recovery job changes its disposable checkout before building both versions.
-  Verify login recovery, a late crash, preservation of pairing and data, a corrupt
-  backup refusal and an uninterrupted successful upgrade. Verify that endpoint
-  protection allows recovery without a user prompt.
-* For Mac, stage both signed versions before shipping the older one. The running
-  app and its recovery helper must already allow the exact source version, target
-  version and storage fingerprint. Rehearse a stapled install in /Applications on a
-  disposable Mac. Force a failed launch, verify launchd restores the working app,
-  and check helper access, Keychain and privacy grants without any user action.
+* **Write-boundary recovery protocol (v2) & signed release metadata:** Both Mac (`LifeRecovery`) and Windows (`recover-update.ps1`) enforce the `preflight -> migrating -> validating -> updated | repairNeeded` state machine (`write-boundary.ack` before the first durable storage write so rollback never restores an older binary over newly migrated data) and verify Ed25519-signed release metadata (`sparkle:releaseMetadataSignature` on Mac, `ReleaseMetadataSignature` on Windows) covering `version`, `sha256`, `size`, `rollbackShape`, `recoveryProtocol`, `targetProtocolRange`, and `targetPhoneProtocolRange`.
+* **Windows live rehearsal:** Run both Windows update jobs on a real Windows runner. The desktop job uses production settings. Only the recovery job flips `recoveryProven` in its disposable checkout before building both versions. Verify login recovery, pre-write-boundary rollback, post-write-boundary `repairNeeded` (no rollback after `write-boundary.ack`), a late crash, preservation of pairing and data, a corrupt backup refusal, and an uninterrupted successful upgrade. Verify that endpoint protection allows recovery without a user prompt.
+* **macOS live rehearsal:** Stage both signed versions before shipping the older one. Rehearse a stapled install in `/Applications` on a disposable Mac (both pre-write-boundary forced launch failure -> launchd restores working app, and post-write-boundary migration failure -> parks in `repairNeeded` with diagnostic minimal gateway reachable from the paired phone). Verify helper access, Keychain, and privacy grants without any user action.
 * A pin covers fresh installs. Existing Synapse installations keep their version.
   Review installed version differences and any required security upgrade separately
   before enabling phone approval. Keep the host desktop-only if compatibility with
