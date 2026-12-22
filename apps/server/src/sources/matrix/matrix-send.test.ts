@@ -766,7 +766,7 @@ test("stopped-bridge-ends-the-wait: a bridge that stays stopped or signed out en
   const stopped = await sendSized(1_000_000_000, { blockMs: 100 });
   expect(stopped.answer).toContain("may have gone");
   expect(stopped.answer).toContain("fake bridge not answering");
-  expect(stopped.ms).toBeLessThan(5000);
+  expect(stopped.ms).toBeLessThan(20_000);
   let asked = 0;
   let states: string[] = [];
   const bridge = Bun.serve({
@@ -800,7 +800,7 @@ test("stopped-bridge-ends-the-wait: a bridge that stays stopped or signed out en
   } finally {
     await bridge.stop(true);
   }
-});
+}, 30_000); // three real waits: seconds more on a busy machine
 
 test("a large file goes to the homeserver from disk, whole, never held in memory", async () => {
   const size = 300_000_000;

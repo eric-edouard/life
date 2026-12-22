@@ -217,6 +217,65 @@ test("a message in the chat since the card (theirs or his own) sends nothing; on
   ).toEqual(["$ev"]);
 });
 
+test.each(["before the first check", "between two bubbles"] as const)(
+  "own-file-lands-mid-send: his earlier file, known by its network id at the start, lands in the chat %s: it is still his own, and every bubble goes; someone else's message there still stops the send",
+  async (when) => {
+    const run = async (lands: SourceEvent) => {
+      const events: SourceEvent[] = [];
+      const sent: string[] = [];
+      const land = () => {
+        if (events.length === 0) {
+          events.push(lands);
+        }
+      };
+      const net = source(
+        "sendnet",
+        events,
+        false,
+        () => {
+          if (when === "before the first check") {
+            land();
+          }
+          return Promise.resolve(undefined);
+        },
+        (d, txn, handed) => {
+          handed?.([txn], true);
+          sent.push(d.text ?? "");
+          land();
+          return Promise.resolve([txn]);
+        }
+      );
+      // The bridge names the file's message only once it is uploaded.
+      Object.assign(net.send ?? {}, {
+        messageIdOf: (_chat: string, id: string) =>
+          id === "$film" && events.length > 0 ? "sendnet:film" : id,
+      });
+      const stored = await resolveDraft(
+        { bubbles: ["One", "Two"], channel: "sendnet", to: "Test Ana" },
+        NOW,
+        [source("sendnet", [ana()])]
+      );
+      const done = await sendDraft(
+        stored,
+        "t1",
+        { isTyped: true, ownIds: new Set(["$film"]), since: SINCE },
+        [net]
+      ).catch(String);
+      return { done, sent };
+    };
+    const late = { ...ana(), at: "2026-11-18T10:00:00.000Z" };
+    expect(await run({ ...late, fromMe: true, id: "sendnet:film" })).toEqual({
+      done: ["t1.b0", "t1.b1"],
+      sent: ["One", "Two"],
+    });
+    const theirs = await run({ ...late, fromMe: false, id: "sendnet:other" });
+    expect(theirs.done).toContain("not sent");
+    expect(theirs.done).toContain("Test Ana");
+    expect(theirs.sent).toEqual(when === "between two bubbles" ? ["One"] : []);
+  },
+  20_000
+);
+
 test("a send that can never go says so: the file gone, the chat's refusal, a channel that is off", async () => {
   const net = source("sendnet", [ana()], false, async () => undefined);
   const stored = await resolveDraft(

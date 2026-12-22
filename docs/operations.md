@@ -94,7 +94,7 @@ A checkout runs no service on its own: run `bun life <command>` by hand, on a co
 exits (at start it hears again the turns first seen in the 10 minutes before the newest, `resumed`: harmless, as `ask`
 records a ref and title once), the archive after its pass, and the app restarts each on the new code.
 
-The Mac’s **Older WhatsApp chats** action uses `bun life archive whatsapp-history start` and `status`. Leave the archive running. Only it reads Desktop, verifies a matching sent direct message and adds missing pre-link rows. When the archive predates the bridge, the same Desktop snapshot must also match a sent direct message in the archive. An unverified account stops the import. The bridge checkpoint’s `skipped` counter counts unresolved events after a final mapping lookup at 60 seconds. It can include failed outbound sends. Reconnect the original account and let both devices sync before retrying.
+The Mac’s **Older WhatsApp chats** action uses `bun life archive whatsapp-history start` and `status`. Leave the archive running. Only it reads Desktop, verifies a matching sent direct message and adds missing pre-link rows. When the archive predates the bridge, the same Desktop snapshot must also match a sent direct message in the archive. An unverified account stops the import. The bridge checkpoint’s `skipped` counter counts unresolved events after a final mapping lookup at 60 seconds, or, for a file the owner sent through Life, 2 minutes plus its upload time at 2 Mbit/s (the bridge records it only once uploaded). It can include failed outbound sends. Reconnect the original account and let both devices sync before retrying.
 
 ## The check
 

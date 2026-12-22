@@ -6,7 +6,7 @@ import { redact } from "../../core/redact";
 import { notSent, refusalKindOf } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
 import type { SourceEvent } from "../../records/source";
-import type { Descriptor, SendPath } from "../../sources/shared/contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import type { Cursor, StoredDraft } from "../asks/draft";
 import {
   isChatCheckedOf,
@@ -129,7 +129,15 @@ async function refuseIfWroteSince(
   s: Descriptor,
   { isTyped, ownIds, since }: Omit<SendSteps, "onStep">
 ) {
-  const [read] = wroteSince([{ draft, ownIds, since }], [s]);
+  const [all] = wroteSince([{ draft, since }], [s]);
+  // His sends' ids as the chat names them now, after the read: a large file's changes once its bridge records it.
+  const own = new Set(
+    Array.from(
+      ownIds ?? [],
+      (id) => s.send?.messageIdOf?.(draft.chat ?? "", id) ?? id
+    )
+  );
+  const read = all?.filter((e) => !own.has(e.id));
   const to = shownRecipientOf(draft);
   if (!read) {
     throw notSent(
@@ -206,16 +214,13 @@ async function readySend(
 /** Before each bubble after the first: nobody wrote since, the bubbles `sent` so far his own. */
 const checkNextBubble = (
   draft: StoredDraft,
-  s: Descriptor & { send: SendPath },
+  s: Descriptor,
   { isTyped, ownIds, since }: SendSteps,
   sent: readonly string[]
 ) =>
   refuseIfWroteSince(draft, s, {
     isTyped,
-    ownIds: new Set([
-      ...(ownIds ?? []),
-      ...sent.map((id) => s.send.messageIdOf?.(draft.chat ?? "", id) ?? id),
-    ]),
+    ownIds: new Set([...(ownIds ?? []), ...sent]),
     since,
   });
 

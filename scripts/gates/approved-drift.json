@@ -3362,6 +3362,6 @@
     "after": null,
     "before": ["60000"],
     "key": "const:UPLOAD_MS",
-    "ruling": "Owner ruling 22 Dec 2026 (\"We shouldn't we shouldn't have no say about like deterministic arbitrary values\", plan/2026-12-22-any-size-files.md): the fixed 60 s to hand a file to a bridge now grows with the file's size (uploadWaitOf), so a large file is not cut."
+    "ruling": "Owner ruling 22 Dec 2026 (\"We shouldn't we shouldn't have no say about like deterministic arbitrary values\", plan/2026-12-22-any-size-files.md): the fixed 60 s to upload a file to the chat server now grows with the file's size (uploadWaitOf), so a large file is not cut."
   }
 ]

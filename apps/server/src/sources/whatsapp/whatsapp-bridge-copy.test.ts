@@ -400,6 +400,46 @@ test("a redaction waits for its pending original and uses a real mapping that ar
   expect(f.state().skipped).toBe(0);
 });
 
+test("slow-own-file: his own large file is waited for as long as its send, holds nothing else back, survives a restart, and keeps a deletion made meanwhile", () => {
+  const f = fixture();
+  const file = (name: string, size?: number) => ({
+    body: name,
+    info: { mimetype: "video/mp4", size },
+    msgtype: "m.video",
+    url: "mxc://life.local/made-up",
+  });
+  // 100 MB takes 400 s at 2 Mbit/s.
+  f.event("$film", file("film.mp4", 100_000_000), OWNER);
+  f.event("$gone", file("gone.mp4", 100_000_000), OWNER);
+  f.event("$never", file("never.mp4", 100_000_000), OWNER);
+  f.event("$small", file("small.mp4", 1000), OWNER);
+  f.event("$theirs", file("theirs.mp4", 100_000_000));
+  f.event("$unsaid", file("unsaid.mp4"), OWNER);
+  expect(f.copy()).toBe(0);
+  f.event("$text", text("meanwhile"));
+  f.map("$text", "TEXT");
+  f.event("$r", { redacts: "$gone" }, OWNER, "!dm", NOW, "m.room.redaction");
+  expect(f.copy(NOW + 1000)).toBe(1);
+  // The pass reads its pending events back from disk each time, as a restarted process does.
+  expect(f.copy(NOW + 200_000)).toBe(0);
+  expect(f.state().pending).toHaveLength(4);
+  expect(f.state().skipped).toBe(3);
+  f.map("$film", "FILM", true);
+  f.map("$gone", "GONE", true);
+  expect(f.copy(NOW + 400_000)).toBe(3);
+  expect(f.rows().map((r) => r.id)).toEqual([
+    "TEXT",
+    "FILM",
+    "GONE",
+    "bridge-delete:GONE",
+  ]);
+  // Past the send's own wait (460 s) and its margin, a file that never went is let go.
+  expect(f.copy(NOW + 519_000)).toBe(0);
+  expect(f.state().pending).toHaveLength(1);
+  expect(f.copy(NOW + 520_000)).toBe(0);
+  expect(f.state()).toMatchObject({ pending: [], skipped: 4 });
+});
+
 test("capture reads one bounded fresh slice per tick", () => {
   const f = fixture();
   f.hs.transaction(() => {
