@@ -27,7 +27,7 @@ import {
 } from "../../commands/grants-command";
 import { readOAuthState, readPairedApps } from "../../connector/oauth-store";
 import { designBasics } from "../../design/design-basics";
-import { OWNER_CHANGES } from "../../settings/owner-changes";
+import { OWNER_CHANGES } from "../../health/owner-changes";
 import { createIssuer, provePairing } from "../oauth";
 
 // Settings' writes outside the gate through the connector (his token only) and the terminal: a paired app revoked, a

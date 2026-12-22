@@ -12,7 +12,7 @@ import {
   rpc,
   token,
 } from "../../../test-data/connector/mcp-test-harness";
-import { OWNER_CHANGES } from "../../settings/owner-changes";
+import { OWNER_CHANGES } from "../../health/owner-changes";
 import { buildServer } from "../mcp";
 
 // His settings through the connector (`read_settings`, `change_setting`): his tap, his words, his "Are you sure?", and

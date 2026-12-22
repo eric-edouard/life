@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { exportContextNow } from "../../memory/intake/imports";
 import { SOURCES } from "../../memory/units/sources";
-import { enableWhatsapp } from "../setup/connect-whatsapp";
+import { enableWhatsapp } from "./connect-whatsapp";
 
 const LIMIT = 8 * 1024 * 1024;
 const DEVICE =

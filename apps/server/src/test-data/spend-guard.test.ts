@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { LOG_DIR } from "../core/log";
 import { setSettings, settings } from "../core/settings";
-import { monthBudgetOf, spendGuard } from "../host/status/spending";
+import { monthBudgetOf, spendGuard } from "../host/health/spending";
 
 test("month-budget-counts-live-spend: today's bill stops heavy work without changing public closed-day projections", async () => {
   const before = settings().budget;

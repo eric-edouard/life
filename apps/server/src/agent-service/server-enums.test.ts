@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+import { AccountPlanUsage } from "../agent-service-reads/agent-choices";
 import type { AgentServiceRead } from "../agent-service-reads/agent-service-read";
 import type { HandedKind } from "../agent-service-reads/agent-service-turn-reads";
 import type { MatterWorkLease } from "../agent-service-reads/move-read";
@@ -19,6 +20,7 @@ import type { ChatRow } from "../host/messaging/chat-list";
 import type { NetworkReach } from "../host/messaging/network-reach";
 import type { removeAppointment } from "../host/outputs/appointments-calendar";
 import type { readOwnerRequestResult } from "../host/owner-requests/answer-result-view";
+import type { YesterdayNotification } from "../host/owner-requests/yesterday-notifications";
 import {
   AI_OVERVIEW_SOURCES,
   AI_OVERVIEW_SWITCH_STATUSES,
@@ -66,6 +68,7 @@ import {
   MAIN_SESSION_ACT_KINDS,
   MAIN_SESSION_LINE_KINDS,
 } from "../wire/main-session-wire";
+import type { automationLevelOf } from "../wire/settings/automation-level";
 import { MAC_STEP_STATUSES } from "../wire/settings/mac-step-catalog";
 import type {
   controlOf,
@@ -95,6 +98,10 @@ type TimelineItem = TimelineBody["items"][number];
 const ENUMS: Record<string, readonly string[]> = {
   "AIAccountsOverview.Source": AI_OVERVIEW_SOURCES,
   "AIAccountsOverview.SwitchStatus": AI_OVERVIEW_SWITCH_STATUSES,
+  "AccountPlanUsage.Unavailable":
+    AccountPlanUsage.shape.unavailable.unwrap().options,
+  "AccountPlanUsage.Window.Kind":
+    AccountPlanUsage.shape.windows.element.shape.kind.options,
   "AgentChangeResult.State": valuesOf<AgentChangeState>({
     asked: true,
     done: true,
@@ -120,6 +127,12 @@ const ENUMS: Record<string, readonly string[]> = {
     Awaited<ReturnType<typeof removeAppointment>>["result"]
   >({ failed: true, removed: true, restored: true }),
   Author: valuesOf<NonNullable<MatterView["goal"]>["by"]>({ life: true }),
+  "Automation.Level": valuesOf<ReturnType<typeof automationLevelOf>>({
+    ask: true,
+    custom: true,
+    small: true,
+    wait: true,
+  }),
   "ChatChanged.Change": valuesOf<ChatChange>({
     draft: true,
     edit: true,
@@ -322,6 +335,9 @@ const ENUMS: Record<string, readonly string[]> = {
   "WakeLine.Broken": valuesOf<
     NonNullable<Extract<WakeLine, { broken?: unknown }>["broken"]>
   >({ unknown_person: true }),
+  "YesterdayNotifications.Notification.Result": valuesOf<
+    YesterdayNotification["result"]
+  >({ held: true, pushed: true, silent: true }),
 };
 
 test("the words his phone decodes are the server's", () => {

@@ -156,9 +156,9 @@
         "prompts/event-revision-asked.v3.md:1"
       ],
       "tests": [
-        "apps/server/src/host/owner-requests/owner-request-revision-flow.test.ts:65",
-        "apps/server/src/host/owner-requests/owner-request-revision-flow.test.ts:119",
-        "apps/server/src/host/owner-requests/owner-request-revision-flow.test.ts:137",
+        "apps/server/src/host/inbox/owner-request-revision-flow.test.ts:65",
+        "apps/server/src/host/inbox/owner-request-revision-flow.test.ts:119",
+        "apps/server/src/host/inbox/owner-request-revision-flow.test.ts:137",
         "apps/server/src/memory/owner-requests/draft-contest.test.ts:269"
       ],
       "proof": "Inspected tests verify revision-asked isolation, 10-minute Send lock expiry, late-answer rejection, and merged-card routing; quick edit chip routing through DraftChangeSection is only verified by source inspection.",
@@ -342,7 +342,7 @@
       "tests": [
         "apps/server/src/memory/owner-requests/owner-request-delivery.test.ts:121",
         "apps/server/src/agent-service/assignments/marks-lines.test.ts:23",
-        "apps/server/src/host/owner-requests/life-thread.test.ts:428"
+        "apps/server/src/host/life-thread/life-thread.test.ts:428"
       ],
       "proof": "Inspected tests verify 1-per-day sampling, un-rating (null), and single-delivery worker marks; Swift rating interaction is only verified in source and behaviors.json summary.",
       "behaviors": ["rate"],

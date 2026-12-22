@@ -15,8 +15,8 @@ import { dirname, join } from "node:path";
 import { realTime, SECOND } from "../../core/clock";
 import { readJson, writeJson, writeWhole } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { reportParkedUpdate } from "../status/host-update-report";
-import { isParkedPhase } from "../status/recovery-handshake";
+import { reportParkedUpdate } from "../updates/host-update-report";
+import { isParkedPhase } from "../updates/recovery-handshake";
 import type { FeedAsset } from "./feed-asset";
 import recovery from "./recover-update.ps1" with { type: "file" };
 

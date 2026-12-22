@@ -45,12 +45,15 @@ private struct ServerEnums: Decodable {
     let phone: [String: Set<String>] = [
         "AIAccountsOverview.Source": words(AIAccountsOverview.Source.self),
         "AIAccountsOverview.SwitchStatus": words(AIAccountsOverview.SwitchStatus.self),
+        "AccountPlanUsage.Unavailable": words(AccountPlanUsage.Unavailable.self),
+        "AccountPlanUsage.Window.Kind": words(AccountPlanUsage.Window.Kind.self),
         "AgentChangeResult.State": words(AgentChangeResult.State.self),
         "AgentStatus": words(AgentStatus.self),
         "AnswerIcon": words(AnswerIcon.self),
         "AnswerResult.SendState": words(AnswerResult.SendState.self),
         "AppointmentChange.Result": words(AppointmentChange.Result.self),
         "Author": words(Author.self),
+        "Automation.Level": words(Automation.Level.self),
         "ChatChanged.Change": words(ChatChanged.Change.self),
         "ChatDraftBy": words(ChatDraftBy.self),
         "ChatFile.Kind": words(ChatFile.Kind.self),
@@ -98,6 +101,7 @@ private struct ServerEnums: Decodable {
         "ThreadWireEntry.Handed.Kind": words(ThreadWireEntry.Handed.Kind.self),
         "UnreadFrom": words(UnreadFrom.self),
         "WakeLine.Broken": words(WakeLine.Broken.self),
+        "YesterdayNotifications.Notification.Result": words(YesterdayNotifications.Notification.Result.self),
     ]
     // The phone's own values: `looking` while `answer_request_for_owner` runs, and `owner` until `by` goes.
     let phoneOnly: [String: Set<String>] = ["RequestForOwner.DoneSeen.State": ["looking"], "Author": ["owner"]]

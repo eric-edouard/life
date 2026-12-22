@@ -25,32 +25,33 @@ import {
 } from "../../memory/asks/computer-handoff";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { integrationsNow } from "../integrations/integrations";
-import { liftNeverSleep } from "../platform/never-sleep";
-import { readVoiceFingerprint } from "../processes/voice";
-import { reconcileVoiceSwitches } from "../processes/voice-switches";
-import {
-  acknowledgeComputerHandoffs,
-  clearComputerHandoffs,
-} from "../setup/computer-handoffs";
-import { enableWhatsapp } from "../setup/connect-whatsapp";
-import { isSetUp } from "../setup/init";
-import { openComputerHandoffAction } from "../setup/open-computer-handoff";
-import type { SetupReporter, SupervisorStage } from "../setup/setup-reporting";
-import { createSetupReporter } from "../setup/setup-reporting";
-import { appAnswer } from "../status/app-answer";
-import { runStartupAdmission } from "../status/startup-admission";
-import { publishLinkFailure } from "../status/whatsapp-link-health";
 import {
   onLines,
   openInBrowser,
   runHelper,
   startChild,
   stopChild,
-} from "./children";
-import { supervisorJob } from "./job-object";
+} from "../platform/children";
+import {
+  acknowledgeComputerHandoffs,
+  clearComputerHandoffs,
+} from "../platform/computer-handoffs";
+import { supervisorJob } from "../platform/job-object";
+import { liftNeverSleep } from "../platform/never-sleep";
+import { speechPaths, speechToRecheck } from "../platform/speech-windows";
+import { publishLinkFailure } from "../platform/whatsapp-link-health";
+import { whatsappLive } from "../platform/whatsapp-live";
+import { readVoiceFingerprint } from "../processes/voice";
+import { reconcileVoiceSwitches } from "../processes/voice-switches";
+import { isSetUp } from "../setup/init";
+import { openComputerHandoffAction } from "../setup/open-computer-handoff";
+import type { SetupReporter, SupervisorStage } from "../setup/setup-reporting";
+import { createSetupReporter } from "../setup/setup-reporting";
+import { appAnswer } from "../status/app-answer";
+import { runStartupAdmission } from "../updates/startup-admission";
+import { enableWhatsapp } from "./connect-whatsapp";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
 import { serveSetup } from "./setup-server";
-import { speechPaths, speechToRecheck } from "./speech-windows";
 import { answerWithin, MENU_READ_MS, supervisorOf } from "./supervisor-loop";
 import type { TrayClick, TrayMenu, TrayUpdate, TrayUpdateAction } from "./tray";
 import {
@@ -66,7 +67,6 @@ import trayBrokenIcon from "./tray-broken.ico" with { type: "file" };
 import trayIcon from "./tray.ico" with { type: "file" };
 import trayScript from "./tray.ps1" with { type: "file" };
 import { updateLoopOf } from "./update";
-import { whatsappLive } from "./whatsapp-live";
 import {
   clearParkedUpdate,
   outcome,

@@ -105,6 +105,30 @@
     "currency": "USD"
   },
   "unsettled": 1,
+  "openRouter": {
+    "agents": {
+      "meteredUsageCost": {
+        "amount": 0.01,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      },
+      "estimatedListPriceCost": {
+        "amount": 0,
+        "basis": "estimatedListPriceCost",
+        "currency": "USD"
+      },
+      "hasCompleteCostData": true,
+      "tokens": 1000
+    },
+    "memoryAndVoice": {
+      "hasCompleteCostData": true,
+      "meteredUsageCost": {
+        "amount": 0.25,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    }
+  },
   "topMatters": [
     {
       "matter": "Test shop fit-out",

@@ -211,7 +211,7 @@ jobs:
           $env:PATH = "$PWD\dist\windows\app\tools\bin;$env:PATH"
           if (!(Get-Command restic -ErrorAction SilentlyContinue)) { throw 'No packaged restic' }
           Set-Location apps/server
-          bun test src/host/windows src/core/lock.test.ts src/host/backups/backup-round-trip.test.ts src/host/backups/restore.test.ts
+          bun test src/host/windows src/host/platform/children.test.ts src/host/platform/job-object.test.ts src/host/platform/power-windows.test.ts src/host/platform/speech-windows.test.ts src/host/platform/whatsapp-live.test.ts src/core/lock.test.ts src/host/backups/backup-round-trip.test.ts src/host/backups/restore.test.ts
           if ($LASTEXITCODE -ne 0) { throw 'Unit tests failed' }
       - name: Install silently and compare the installed files
         if: "!cancelled() && steps.package.outcome == 'success'"

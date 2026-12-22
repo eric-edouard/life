@@ -17,7 +17,8 @@ import {
   readOwnerVoiceClip,
   readOwnerVoiceState,
 } from "../../sources/voice-server/teach-owner-voice";
-import { readBackupTarget } from "../backups/backup";
+import { readBackupTarget } from "../platform/backup-target";
+import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform } from "../platform/host-platform";
 import {
   hasVoiceJobs,
@@ -32,7 +33,6 @@ import {
 import { readVoiceRecognition } from "../processes/voice-recognition";
 import { exportRecordings } from "../processes/voice-recordings-export";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
-import { effectiveVoiceTranscriberOf } from "../setup/computer";
 import type { ExitSlot } from "./cli-output";
 import {
   printJson,

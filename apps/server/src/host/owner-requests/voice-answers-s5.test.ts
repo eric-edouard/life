@@ -9,8 +9,8 @@ import {
   readSpeakerVoices,
 } from "../../sources/voice-server/voice-server-speakers";
 import { voiceServer } from "../../test-data/store-fixtures";
+import { readPendingOwnerRequests } from "../inbox/inbox";
 import { answerWithResult } from "./answer-result";
-import { readPendingOwnerRequests } from "./inbox";
 
 // Consumer-level regression proof for vertical 1 S5:
 // "A stranger", "TV or video", and "Don't ask again" surface with Rule 10 wording, stay distinct through

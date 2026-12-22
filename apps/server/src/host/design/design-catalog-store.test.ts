@@ -7,7 +7,7 @@ import { rowsOf } from "../../core/jsonl";
 import { OwnerChange } from "../../records/owner-change";
 import { runCommander } from "../commands/cli-output";
 import { buildDesignCommand } from "../commands/design-command";
-import { OWNER_CHANGES } from "../settings/owner-changes";
+import { OWNER_CHANGES } from "../health/owner-changes";
 import { defaultBasics } from "./design-basics";
 import { designCatalogAt } from "./design-catalog-store";
 

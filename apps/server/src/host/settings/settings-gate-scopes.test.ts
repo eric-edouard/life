@@ -11,8 +11,9 @@ import {
 } from "../../core/settings";
 import { TRUTH } from "../../memory/identity/read-truth";
 import type { MacStepStatus } from "../../wire/settings/mac-step-catalog";
+import { readSettingsView } from "../setup/settings-view";
 import { mintReportingConsents } from "./reporting-consents";
-import { changeSetting, readSettingsView } from "./settings-gate";
+import { changeSetting } from "./settings-gate";
 
 const BEFORE: Settings = readSettings();
 const NOT_DONE = /^Not done:/u;

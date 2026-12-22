@@ -376,7 +376,7 @@
       "sources": [
         "apps/mac/Sources/LifeApp/MenuBar.swift:14",
         "apps/mac/Sources/LifeApp/SetupSteps/PairStep.swift:7",
-        "apps/server/src/host/windows/host-platform-windows.ts:12",
+        "apps/server/src/host/platform/host-platform-windows.ts:12",
         "apps/server/src/host/windows/setup-server.ts:33",
         "apps/server/src/host/windows/tray.ts:65",
         "apps/server/src/host/windows/update.ts:76",

@@ -5,8 +5,8 @@ import { basename, dirname, join, win32 } from "node:path";
 import { sliceWellFormedOf } from "../../core/clip-words";
 import { HOUR, MIN, realTime, SECOND } from "../../core/clock";
 import { sha256Of } from "../../core/hash";
-import { takeHostUpdateCheck } from "../status/host-update-status";
-import { isUpdateChecksAllowed } from "../status/update-checks-policy";
+import { isUpdateChecksAllowed } from "../health/update-checks-policy";
+import { takeHostUpdateCheck } from "../updates/host-update-status";
 import type { FeedAsset } from "./feed-asset";
 import type { TrayUpdate } from "./tray";
 import {

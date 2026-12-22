@@ -7,8 +7,8 @@ import { execOk } from "../../core/proc";
 import { notDone } from "../../core/refused";
 import { isConnectorOn, setSettings, settings } from "../../core/settings";
 import { OWN_PORT, PUBLIC_PORT } from "../connector/connector-http";
-import { recordOwnerChange } from "../settings/owner-changes";
-import { writeConnectorOriginPolicy } from "../status/update-checks-policy";
+import { recordOwnerChange } from "../health/owner-changes";
+import { writeConnectorOriginPolicy } from "../health/update-checks-policy";
 import { originToWriteOf } from "./web-address-rules";
 
 // How the connector is reached with no domain of his own: Tailscale. `serve` puts Life's server on his tailnet, for

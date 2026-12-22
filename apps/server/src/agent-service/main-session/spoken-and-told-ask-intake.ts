@@ -10,7 +10,7 @@ import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { ownerWorkSince } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
-import { readAskForRef } from "../../host/owner-requests/asks";
+import { readAskForRef } from "../../host/acts/asks";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { parseLedgerEntry } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";

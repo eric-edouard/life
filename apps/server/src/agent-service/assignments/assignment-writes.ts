@@ -31,7 +31,7 @@ import {
   waitChannelsOf,
 } from "../../events/events";
 import { filterRefusalOf } from "../../events/wait-filters";
-import { ask as recordAsk } from "../../host/owner-requests/asks";
+import { ask as recordAsk } from "../../host/acts/asks";
 import { isOpenableRef } from "../../memory/lookups/find-refs";
 import { matterWatchOf } from "../../memory/matters/matter-document";
 import {

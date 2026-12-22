@@ -8,7 +8,7 @@ import {
 import {
   clearComputerHandoffs,
   putComputerHandoff,
-} from "../setup/computer-handoffs";
+} from "../platform/computer-handoffs";
 import { removeRunKey } from "./launch-at-login";
 import { trayHandoffWritesOf, trayStepOf } from "./supervise";
 import { answerWithin } from "./supervisor-loop";

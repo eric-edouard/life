@@ -4,7 +4,7 @@ import { importFolder } from "../../memory/intake/imports";
 import { reindex } from "../../memory/search/index-writer";
 import { dayNow } from "../../memory/time/zone-store";
 import { DAYS } from "../../memory/units/gather";
-import { spendGuard } from "../status/spending";
+import { spendGuard } from "../health/spending";
 
 /** Imports one memory export, collecting only its days older than the nightly window. Caller owns the memory lock. */
 export const importData = async (

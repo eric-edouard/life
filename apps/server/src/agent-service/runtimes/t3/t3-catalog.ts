@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { AgentChoices } from "../../../agent-service-reads/agent-choices";
+import { AccountPlanUsage } from "../../../agent-service-reads/agent-choices";
 import { clock, MIN, realTime } from "../../../core/clock";
 import { writeJson } from "../../../core/files";
 import { isOtherOpenRouterModel } from "../../../core/model-selection";
@@ -75,6 +76,8 @@ const Instance = z
     message: z.string().optional(),
     models: z.array(Model),
     status: z.string(),
+    /** T3's reading of its plan, read part by part (`accountPlanUsagesOf`): a shape Life doesn't know never drops the catalog. */
+    usageLimits: z.unknown().optional(),
   })
   .loose();
 export type T3CatalogInstance = z.infer<typeof Instance>;
@@ -534,6 +537,84 @@ export const agentChoicesOf = (catalog: T3Catalog): AgentChoices => ({
   })),
 });
 
+const Window = AccountPlanUsage.shape.windows.element;
+const SavedResets = z.object({
+  availableCount: z.number().int().nonnegative(),
+  nextCreditId: z.string().optional(),
+  nextExpiresAt: z.iso.datetime({ offset: true }).optional(),
+  options: z.array(z.unknown()).optional(),
+});
+const SavedReset = z.object({
+  availableCount: z.number().int().nonnegative(),
+  creditId: z.string(),
+  description: z.string(),
+  expiresAt: z.iso.datetime({ offset: true }).optional(),
+  label: z.string(),
+});
+const UsageLimits = z.object({
+  checkedAt: z.iso.datetime({ offset: true }),
+  needsUsageAccess: z.literal(true).optional().catch(undefined),
+  resetCredits: SavedResets.optional().catch(undefined),
+  unavailable: z
+    .object({ reason: AccountPlanUsage.shape.unavailable })
+    .optional()
+    .catch(undefined),
+  windows: z.array(z.unknown()),
+});
+
+/** A provider's own words are shown only while they can't hold an email. */
+const isShowable = (...words: string[]) => !words.some((w) => w.includes("@"));
+
+/**
+ * Each signed-in account's plan usage from T3's config, by its own instance id, from named parts alone. A window or a
+ * saved reset of a shape Life doesn't know is left out, as T3's own readers do. Pure.
+ */
+export const accountPlanUsagesOf = (
+  providers: readonly T3CatalogInstance[]
+): AccountPlanUsage[] =>
+  providers.flatMap((p) => {
+    const read = UsageLimits.safeParse(p.usageLimits);
+    if (
+      !read.success ||
+      p.auth.status !== "authenticated" ||
+      p.enabled === false
+    ) {
+      return [];
+    }
+    const { checkedAt, needsUsageAccess, resetCredits, unavailable, windows } =
+      read.data;
+    const options = resetCredits?.options?.flatMap((o) => {
+      const reset = SavedReset.safeParse(o).data;
+      if (!reset || !isShowable(reset.label, reset.description)) return [];
+      const { availableCount: count, ...rest } = reset;
+      return [{ ...rest, count }];
+    });
+    const label = p.displayName ?? p.instanceId;
+    const usage = AccountPlanUsage.safeParse({
+      checkedAt,
+      driver: p.driver,
+      instanceId: p.instanceId,
+      label: isShowable(label) ? label : undefined,
+      needsUsageAccess,
+      savedResets: resetCredits && {
+        count: resetCredits.availableCount,
+        nextCreditId: resetCredits.nextCreditId,
+        nextExpiresAt: resetCredits.nextExpiresAt,
+        options: options && options.length > 0 ? options : undefined,
+      },
+      unavailable: unavailable?.reason,
+      windows: windows.flatMap((w) => {
+        const window = Window.safeParse(w).data;
+        return window && isShowable(window.label, window.id) ? [window] : [];
+      }),
+    });
+    return usage.success ? [usage.data] : [];
+  });
+
+/** `accountPlanUsagesOf` a config as T3 answers it. */
+export const planUsagesOf = (config: unknown) =>
+  accountPlanUsagesOf(Config.parse(config).providers);
+
 /** Reads T3's catalog and keeps it as the owner's choices (`AGENT_CHOICES`), for his settings and agents' pages. */
 export async function refreshAgentChoices(
   client: T3CatalogClient,
@@ -552,6 +633,7 @@ export async function refreshAgentChoices(
     );
   signIns = { at: realTime(), providers: [...new Set(providers)] };
   const choices = agentChoicesOf(catalogOf(config));
+  choices.planUsages = accountPlanUsagesOf(config.providers);
   const reservePercent = settings().subscriptionReservePercent ?? 75;
   const usage = await readT3Usage(client, { reservePercent });
   if (usage) {

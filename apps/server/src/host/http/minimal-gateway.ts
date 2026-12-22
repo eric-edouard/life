@@ -12,7 +12,7 @@ import { isPairedClient } from "../connector/oauth-store";
 import {
   isUpdateChecksAllowed,
   readConnectorOriginPolicy,
-} from "../status/update-checks-policy";
+} from "../health/update-checks-policy";
 import type { Admitted } from "./auth";
 import { admittedPort, ownerTokens } from "./auth";
 import { hostUpdateRoutes } from "./host-update-routes";

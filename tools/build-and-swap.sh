@@ -28,9 +28,15 @@ if [[ -e "$D" ]] && pgrep -f "Life.app/Contents/Helpers/life agent-service([[:sp
 fi
 [[ "$n" = 0 ]] || { echo DRAIN_BUSY; exit 1; }
 echo "open turns: $n"
+# A hold placed during the build stops it here. The mark comes before the read: `release-main.sh hold mac` writes its
+# hold, then waits out a live mark, so one of the two always sees the other.
+R=${LIFE_RELEASE_STATE:-$HOME/.local/state/life-release}; mkdir -p "$R"
+print $$ >"$R/mac.swapping"; trap 'rm -f "${R:?}/mac.swapping"' EXIT
+[[ -s "$R/hold" || -s "$R/mac.hold" ]] && { echo SWAP_HELD; exit 1; }
+date +%s >"$R/mac.swap-at"
 swap_rc=0
 zsh "$SP/swap-life.sh" "$S/life-build/Life.app" 2>&1 | tail -5 || swap_rc=$?
-[ "$swap_rc" = "0" ] || sleep 20
+if [ "$swap_rc" = "0" ]; then print -r -- "${EXPECTED:0:9} at $(date '+%F %T')" >"$R/mac.swapped"; else sleep 20; fi
 pgrep -fl "Life.app/Contents/Helpers/life" | awk '{print $1,$3}' || true
 git log --oneline -1
 exit "$swap_rc"

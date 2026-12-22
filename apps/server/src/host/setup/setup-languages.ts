@@ -5,11 +5,14 @@ import { readOpenRouterKey } from "../../core/secret";
 import { settings } from "../../core/settings";
 import { ME } from "../../records/people-file";
 import { changeDirectoryEntry } from "../acts/change-directory-entry";
+import {
+  setupLanguageCodesOf,
+  setupLanguageModeOf,
+} from "../platform/computer";
 import { hostPlatform } from "../platform/host-platform";
 import { stopVoiceServer } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { changeSetting } from "../settings/settings-gate";
-import { setupLanguageCodesOf, setupLanguageModeOf } from "./computer";
 
 const writeLanguages = async (names: string[], said: string): Promise<void> => {
   const languages = [

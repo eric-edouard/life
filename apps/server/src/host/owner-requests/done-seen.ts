@@ -30,12 +30,12 @@ import {
   clearComputerHandoffs,
   placeComputerHandoff,
   updateComputerHandoff,
-} from "../setup/computer-handoffs";
+} from "../platform/computer-handoffs";
 import {
   messagesAutomationDetailOf,
   messagesAutomationStepsOf,
   readAccessNow,
-} from "../setup/mac-access";
+} from "../platform/mac-access";
 
 // Life seeing a card's step done itself (`doneSeenBy`, the asks contract): the card's filter, built from its needs, is
 // tested by the one matcher (`matcherOf`) over the payments channel's events, never a second matcher (amendment 1). Two

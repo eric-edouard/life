@@ -126,7 +126,7 @@
           ],
           "tests": [
             "apps/server/src/agent-service/main-session/ask-files.test.ts",
-            "apps/server/src/host/owner-requests/owner-request-revision-flow.test.ts"
+            "apps/server/src/host/inbox/owner-request-revision-flow.test.ts"
           ]
         }
       ]

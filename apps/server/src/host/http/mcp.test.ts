@@ -36,7 +36,7 @@ import {
   turnFixture,
   voiceStore,
 } from "../../test-data/store-fixtures";
-import { requestsForReaderOf } from "../owner-requests/inbox";
+import { requestsForReaderOf } from "../inbox/inbox";
 import { acceptsGzip, buildServer, maybeGzipMcpResponse } from "./mcp";
 import { capabilitiesAtConnector, notHis, withinBudgetOf } from "./mcp-tool";
 

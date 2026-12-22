@@ -40,10 +40,10 @@ import {
 import { LedgerEntry } from "../../records/ledger-entry";
 import { action } from "../../test-data/record-fixtures";
 import { seedMatterEvents } from "../../test-data/test-matters";
+import { readPendingOwnerRequests } from "../inbox/inbox";
 import { readVisibleCards } from "../messaging/chat-draft-visibility";
 import { answerWithResult } from "./answer-result";
 import { undoOf } from "./answer-undo";
-import { readPendingOwnerRequests } from "./inbox";
 
 const must = <T>(value: T | undefined): T => {
   if (value === undefined) {

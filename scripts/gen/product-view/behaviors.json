@@ -1045,7 +1045,7 @@
       "apps/server/src/agent-service/main-session/main-session.ts",
       "apps/server/src/agent-service/main-session/main-session-handed-work.ts",
       "apps/server/src/agent-service/main-session/main-session-prompt.ts",
-      "apps/server/src/host/owner-requests/life-thread.ts"
+      "apps/server/src/host/life-thread/life-thread.ts"
     ],
     "tests": [
       "apps/server/src/agent-service/main-session/main-session.test.ts",
@@ -1399,12 +1399,12 @@
     "journeys": [],
     "sources": [
       "apps/server/src/host/messaging/chat-sync.ts",
-      "apps/server/src/host/messaging/portal-joins.ts",
-      "apps/server/src/host/messaging/bridges.ts"
+      "apps/server/src/host/bridges/portal-joins.ts",
+      "apps/server/src/host/bridges/bridges.ts"
     ],
     "tests": [
       "apps/server/src/host/messaging/chat-sync.test.ts",
-      "apps/server/src/host/messaging/bridges.test.ts"
+      "apps/server/src/host/bridges/bridges.test.ts"
     ],
     "evidence": "Invitations, network scope and disabled joins on simulated rooms.",
     "related": ["bridges", "networks"]
@@ -1455,7 +1455,7 @@
       "apps/server/src/memory/needs-owner/answered-himself.ts"
     ],
     "tests": [
-      "apps/server/src/host/owner-requests/owner-request-revision-flow.test.ts",
+      "apps/server/src/host/inbox/owner-request-revision-flow.test.ts",
       "apps/server/src/memory/needs-owner/answered-himself.test.ts"
     ],
     "evidence": "Version changes and withdrawal after an outside reply.",
@@ -1916,11 +1916,11 @@
     "journeys": ["J011"],
     "sources": [
       "apps/mac/Sources/LifeApp/NetworkSignInView.swift",
-      "apps/server/src/host/messaging/network-sign-in.ts",
+      "apps/server/src/host/bridges/network-sign-in.ts",
       "apps/server/src/host/integrations/integration-health.ts"
     ],
     "tests": [
-      "apps/server/src/host/messaging/network-sign-in.test.ts",
+      "apps/server/src/host/bridges/network-sign-in.test.ts",
       "apps/server/src/host/integrations/integration-health.test.ts"
     ],
     "evidence": "Sign-in states and health checks without live accounts.",
@@ -1969,12 +1969,12 @@
     "limit": "Estimated subscription value differs from an invoice. A pending run can leave the total incomplete. Approval for one job need not raise the monthly limit.",
     "journeys": ["J052"],
     "sources": [
-      "apps/server/src/host/status/spending.ts",
+      "apps/server/src/host/health/spending.ts",
       "apps/server/src/agent-service/owner-requests/spending-stop.ts",
       "apps/server/src/host/http/tools/money-tools.ts"
     ],
     "tests": [
-      "apps/server/src/host/status/spending.test.ts",
+      "apps/server/src/host/health/spending.test.ts",
       "apps/server/src/agent-service/owner-requests/spending-stop.test.ts"
     ],
     "evidence": "Cost calculations and spending pauses with sample usage.",

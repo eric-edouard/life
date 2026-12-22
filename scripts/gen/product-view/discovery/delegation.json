@@ -319,15 +319,15 @@
       "outcome": "Monthly spending caps and quota reserves pause backfills, evals, and new automatic matter assignments. Agent turns check per-matter budget instructions (or 2 percent of the monthly cap, tripled for important work) before starting and after tool calls, halting non-tool work to ask via a keep-going or stop-here card; owner asks and answers are exempt.",
       "limits": "Budget instructions parse the first number as USD regardless of currency words, and OpenRouter OAuth defaults to a $20 limit without runtime Life re-enforcement on subscription plans.",
       "sources": [
-        "apps/server/src/host/status/spending.ts:279",
-        "apps/server/src/host/status/spending.ts:347",
+        "apps/server/src/host/health/spending.ts:279",
+        "apps/server/src/host/health/spending.ts:347",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:245",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:265"
       ],
       "tests": [
         "apps/server/src/agent-service/owner-requests/spending-stop.test.ts:27",
         "apps/server/src/host/owner-requests/answer-result-doing.test.ts:96",
-        "apps/server/src/host/status/spending.test.ts:1"
+        "apps/server/src/host/health/spending.test.ts:1"
       ],
       "proof": "Inspected tests verify owner-ask budget exemptions, and in-turn spending stops. Live OpenRouter billing is unverified.",
       "behaviors": ["budget"],
@@ -342,7 +342,7 @@
       "sources": [
         "apps/server/src/host/settings/settings-gate.ts:243",
         "apps/server/src/host/http/tools/setting-tools.ts:52",
-        "apps/server/src/host/messaging/portal-joins.ts:1",
+        "apps/server/src/host/bridges/portal-joins.ts:1",
         "apps/server/src/host/windows/setup-server.ts:33"
       ],
       "tests": [

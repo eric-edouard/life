@@ -38,7 +38,7 @@ import { Correction } from "../../records/correction";
 import { isListed, LedgerEntry, stands } from "../../records/ledger-entry";
 import { OwnerChange } from "../../records/owner-change";
 import { AgentChange } from "../../records/registered-agent";
-import { OWNER_CHANGES } from "../settings/owner-changes";
+import { OWNER_CHANGES } from "../health/owner-changes";
 
 // The action log (after Nod's `usage_get`): what Life did on the owner's word, each act with the words of his that
 // allowed it, newest first. Read from the records each act already keeps, never stored again: append-only logs

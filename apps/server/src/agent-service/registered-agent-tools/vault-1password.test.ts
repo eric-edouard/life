@@ -5,14 +5,14 @@ import { z } from "zod";
 
 import { clock } from "../../core/clock";
 import { SECRETS } from "../../core/secret";
-import { readPendingOwnerRequests } from "../../host/owner-requests/inbox";
-import type { OpExecResult } from "../../host/owner-requests/one-password-op";
+import { readPendingOwnerRequests } from "../../host/inbox/inbox";
+import { readSettingsView } from "../../host/setup/settings-view";
+import type { OpExecResult } from "../../host/site-sign-in/one-password-op";
 import {
   clearOnePasswordCache,
   readOnePasswordConnection,
-} from "../../host/owner-requests/one-password-vault";
-import { closeOnePasswordSessions } from "../../host/owner-requests/sign-in-by-his-word";
-import { readSettingsView } from "../../host/settings/settings-gate";
+} from "../../host/site-sign-in/one-password-vault";
+import { closeOnePasswordSessions } from "../../host/site-sign-in/sign-in-by-his-word";
 import { withMatters } from "../test-support/test-agent-service";
 import {
   makeVaultFakeOp as makeFakeOp,

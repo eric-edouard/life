@@ -13,14 +13,16 @@ import { readySources, SOURCES } from "../../memory/units/sources";
 import { isModelProviderReachable } from "../../models/llm";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
+import { afterLinked } from "../bridges/bridges";
 import { hasPairedPhone } from "../connector/oauth-store";
+import type { JobName } from "../health/job-status";
+import { supervisedJob } from "../health/job-status";
 import { offerPausedImportReports } from "../integrations/paused-import-requests";
 import {
   deliverExactAlertPush,
   pollExactAlerts,
 } from "../matters/exact-alerts";
 import { lookForMatterWaits } from "../matters/matter-waits";
-import { afterLinked } from "../messaging/bridges";
 import { syncAppointments } from "../outputs/appointments-calendar";
 import { lockReport, sendReport } from "../outputs/report";
 import {
@@ -40,12 +42,10 @@ import {
 import { rotateProcessLogs } from "../processes/process-logs";
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
 import { isSetUp } from "../setup/init";
-import { announceHostUpdate } from "../status/host-update-push";
-import { reportHostUpdate } from "../status/host-update-report";
+import { announceHostUpdate } from "../updates/host-update-push";
+import { reportHostUpdate } from "../updates/host-update-report";
 import { chatFilterReader } from "./chat-filter-reader";
 import { describePhotos } from "./describe-photos";
-import type { JobName } from "./job-status";
-import { supervisedJob } from "./job-status";
 import { sampleResources } from "./resource-sample";
 import { STYLE_REFRESH_EVERY, styleRefresher } from "./style-refresh";
 import { readTodoListEachMinute } from "./todo-list-read";

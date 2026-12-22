@@ -20,7 +20,7 @@ import { matterWorkOf } from "../../agent-service-reads/move-read";
 import { clock, DAY, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import type { ListenedSource } from "../../events/events";
-import { asksFor } from "../../host/owner-requests/asks";
+import { asksFor } from "../../host/acts/asks";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
 import {
   readMatterById,

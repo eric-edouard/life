@@ -325,7 +325,7 @@ test("a summaries read that fails says so in the answer, never an answer silentl
   }
 });
 
-test("a search opens with his situation when it names no one, then others' lines on the episodes it shows", async () => {
+test("a search opens with the situation of who it names, then everyone's lines, his own too, on the episodes it shows", async () => {
   const [ep, other] = ["ep_00000000000a", "ep_00000000000b"];
   const ANA = "person:test-ana";
   const write = (
@@ -338,7 +338,7 @@ test("a search opens with his situation when it names no one, then others' lines
       madeBy: {
         engine: "claude",
         model: "m",
-        prompt: promptNameOf("memory-situation.v5"),
+        prompt: promptNameOf("memory-situation.v6"),
         run: "r",
       },
       parts,
@@ -357,30 +357,18 @@ test("a search opens with his situation when it names no one, then others' lines
   const header = `(Life's reading, written to Test as "you"):`;
   try {
     await expect(
-      readSituations(
-        "what bothers me lately",
-        live,
-        new Set([ep]),
-        true,
-        NO_EXTRA
-      )
+      readSituations("what bothers me lately", live, new Set([ep]), NO_EXTRA)
     ).resolves.toEqual([
-      `Test's situation ${header}`,
+      `Test's situation, on the episodes below ${header}`,
       `He argues with his father about the house. [${ep}]`,
       "",
       `Situation with Test Ana, on the episodes below ${header}`,
       `Ana helps with the house. [${ep}]`,
       "",
     ]);
-    // A search into given days is not about now: his own shows only where it cites what was found, like anyone's.
+    // His own shows only where it cites what was found, like anyone's.
     await expect(
-      readSituations(
-        "what bothers me lately",
-        live,
-        new Set([other]),
-        false,
-        NO_EXTRA
-      )
+      readSituations("what bothers me lately", live, new Set([other]), NO_EXTRA)
     ).resolves.toEqual([
       `Situation with Test Ana, on the episodes below ${header}`,
       `Ana moved flats. [${other}]`,
@@ -388,7 +376,7 @@ test("a search opens with his situation when it names no one, then others' lines
     ]);
     // A person named shows whole; his own then shows only where it cites what was found.
     await expect(
-      readSituations("how is test ana", live, new Set([ep]), true, NO_EXTRA)
+      readSituations("how is test ana", live, new Set([ep]), NO_EXTRA)
     ).resolves.toEqual([
       `Situation with Test Ana ${header}`,
       `Ana helps with the house. [${ep}]`,
@@ -407,7 +395,6 @@ test("a search opens with his situation when it names no one, then others' lines
         return live.filter((m) => cited.includes(m.id));
       },
       new Set([ep]),
-      true,
       NO_EXTRA
     );
     expect(asked).toEqual([[ep]]);

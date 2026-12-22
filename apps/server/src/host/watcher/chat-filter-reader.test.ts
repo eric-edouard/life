@@ -10,6 +10,7 @@ import { chatRefOf } from "../../memory/refs/refs";
 import { FilterReadingsFile } from "../../records/chat-filter-reading";
 import { OwnerChange } from "../../records/owner-change";
 import { fakeMessaging, fakePeople } from "../../test-data/messaging-fake";
+import { OWNER_CHANGES } from "../health/owner-changes";
 import type { ChatReadDeps } from "../messaging/chat-fold";
 import { chatFoldReader } from "../messaging/chat-fold";
 import type { ChatListRequest } from "../messaging/chat-list";
@@ -22,7 +23,6 @@ import {
   readMarksFile,
 } from "../messaging/chat-marks";
 import { chatPageReader } from "../messaging/chat-page";
-import { OWNER_CHANGES } from "../settings/owner-changes";
 import type { ChatFilterDeps, filterInputOf } from "./chat-filter-reader";
 import { chatFilterReader } from "./chat-filter-reader";
 

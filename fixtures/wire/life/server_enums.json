@@ -14,6 +14,8 @@
       "unset"
     ],
     "AIAccountsOverview.SwitchStatus": ["failed", "pending"],
+    "AccountPlanUsage.Unavailable": ["probeFailed", "unsupported"],
+    "AccountPlanUsage.Window.Kind": ["monthly", "other", "session", "weekly"],
     "AgentChangeResult.State": [
       "asked",
       "done",
@@ -43,6 +45,7 @@
     "AnswerResult.SendState": ["may_have_gone", "not_sent", "pending", "sent"],
     "AppointmentChange.Result": ["failed", "removed", "restored"],
     "Author": ["life"],
+    "Automation.Level": ["ask", "custom", "small", "wait"],
     "ChatChanged.Change": [
       "draft",
       "edit",
@@ -215,7 +218,8 @@
       "research"
     ],
     "UnreadFrom": ["his reply", "life", "network"],
-    "WakeLine.Broken": ["unknown_person"]
+    "WakeLine.Broken": ["unknown_person"],
+    "YesterdayNotifications.Notification.Result": ["held", "pushed", "silent"]
   },
   "sessionKinds": [
     "agent",

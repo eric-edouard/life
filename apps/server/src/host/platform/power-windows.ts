@@ -1,0 +1,155 @@
+// Windows' never sleep: the active power plan's lid action set to "do nothing" and its sleep timeout to never, on power and
+// on battery. His values before Life changed them are kept and put back when never sleep is lifted or Life is uninstalled.
+
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+
+import { readJson, writeJson } from "../../core/files";
+import { LIFE_STATE_DIR } from "../../core/paths";
+import { exec } from "../../core/proc";
+import { notDone } from "../../core/refused";
+import type { HostPower, PowerNow } from "./host-platform-contract";
+
+/** The plan values Life changes: `powercfg` subgroup and setting aliases. */
+const VALUES = [
+  ["SUB_BUTTONS", "LIDACTION"],
+  ["SUB_SLEEP", "STANDBYIDLE"],
+] as const;
+type Kept = Record<string, { ac: number; dc: number }>;
+
+const PRIOR_FILE = () => join(LIFE_STATE_DIR, "never-sleep-windows.json");
+const HEX = /0x([0-9a-f]+)/gi;
+
+/**
+ * One `powercfg /q` answer's AC and DC values (pure): its last two `0x` numbers, the current AC then DC index, whatever
+ * the system's language labels them; null when it holds fewer.
+ */
+export const indexesOf = (text: string) => {
+  const hex = [...text.matchAll(HEX)].map((m) =>
+    Number.parseInt(m[1] ?? "", 16)
+  );
+  const [ac, dc] = hex.slice(-2);
+  return hex.length < 2 || ac === undefined || dc === undefined
+    ? null
+    : { ac, dc };
+};
+
+/** Held: every value Life changes reads 0 (lid: do nothing; sleep: never) on both power sources (pure). */
+export const isPlanHeldOf = (values: ReturnType<typeof indexesOf>[]) =>
+  values.every((v) => v !== null && v.ac === 0 && v.dc === 0);
+
+/** `Win32_Battery` as `"<percent> <status>"` (status 1, 4 low, 5 critical: discharging) (pure); no battery reads null. */
+export const batteryOf = (text: string | null) => {
+  const [percent, status] = (text ?? "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(Number);
+  return percent === undefined || Number.isNaN(percent)
+    ? null
+    : { isOnBattery: status === 1 || status === 4 || status === 5, percent };
+};
+
+const run = (args: string[]) => exec(args, { timeout: 20_000 });
+const powercfg = (...args: string[]) => run(["powercfg", ...args]);
+const readValues = () =>
+  Promise.all(
+    VALUES.map(([sub, name]) =>
+      powercfg("/q", "SCHEME_CURRENT", sub, name).then((r) =>
+        r.code === 0 ? indexesOf(r.stdout) : null
+      )
+    )
+  );
+
+const setAll = async (
+  kept: Kept | ((key: string) => { ac: number; dc: number })
+) => {
+  for (const [sub, name] of VALUES) {
+    const v = typeof kept === "function" ? kept(name) : kept[name];
+    if (v === undefined) {
+      continue;
+    }
+    const ac = await powercfg(
+      "/setacvalueindex",
+      "SCHEME_CURRENT",
+      sub,
+      name,
+      String(v.ac)
+    );
+    const dc = await powercfg(
+      "/setdcvalueindex",
+      "SCHEME_CURRENT",
+      sub,
+      name,
+      String(v.dc)
+    );
+    if (ac.code !== 0 || dc.code !== 0) {
+      return false;
+    }
+  }
+  return (await powercfg("/setactive", "SCHEME_CURRENT")).code === 0;
+};
+
+export const WINDOWS_POWER: HostPower = {
+  stayAwake: () => undefined,
+  grant: () => Promise.resolve(true),
+  hold: async (isOn) => {
+    if (isOn) {
+      const values = await readValues();
+      // His values are kept before anything changes; one Life can't read is never made up, so nothing is held.
+      if (values.some((v) => v === null)) {
+        return false;
+      }
+      if (readJson<Kept>(PRIOR_FILE()) === undefined && !isPlanHeldOf(values)) {
+        writeJson(
+          PRIOR_FILE(),
+          Object.fromEntries(VALUES.map(([, name], i) => [name, values[i]]))
+        );
+      }
+      return setAll(() => ({ ac: 0, dc: 0 }));
+    }
+    const prior = readJson<Kept>(PRIOR_FILE());
+    if (prior === undefined) {
+      return true;
+    }
+    const ok = await setAll(prior);
+    if (ok) {
+      rmSync(PRIOR_FILE(), { force: true });
+    }
+    return ok;
+  },
+  read: async (): Promise<PowerNow> => {
+    const [values, battery] = await Promise.all([
+      readValues(),
+      run([
+        "powershell",
+        "-NoProfile",
+        "-Command",
+        '$b = Get-CimInstance Win32_Battery | Select-Object -First 1; if ($b) { "$($b.EstimatedChargeRemaining) $($b.BatteryStatus)" }',
+      ]).then((r) => (r.code === 0 ? batteryOf(r.stdout) : null)),
+    ]);
+    return {
+      battery: battery?.percent ?? null,
+      isGranted: true,
+      idleSeconds: null,
+      isHeld: isPlanHeldOf(values),
+      isHot: false,
+      isOnBattery: battery?.isOnBattery ?? false,
+    };
+  },
+  revoke: async () => {
+    await WINDOWS_POWER.hold(false);
+  },
+  sleepNow: async () => {
+    // rundll32's SetSuspendState ignores its arguments and hibernates when hibernation is on: suspend through .NET instead.
+    const r = await run([
+      "powershell",
+      "-NoProfile",
+      "-Command",
+      "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)",
+    ]);
+    if (r.code !== 0) {
+      throw notDone("Windows refused to sleep now.");
+    }
+  },
+};

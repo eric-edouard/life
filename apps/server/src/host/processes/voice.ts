@@ -33,21 +33,25 @@ import {
   secretOf,
   VOICE_URL,
 } from "../../sources/voice-server/voice-server-call";
-import { readBackupTarget } from "../backups/backup";
 import type { MacLinkAddress } from "../connector/connector-http";
 import { connectorOrigin, LOCAL_PORT } from "../connector/connector-http";
-import { speechModeOf } from "../platform/computer-facts";
-import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
+import { supervisedJob } from "../health/job-status";
+import { readBackupTarget } from "../platform/backup-target";
 import {
   effectiveVoiceTranscriberOf,
   isCloudVoiceAuthorized,
-} from "../setup/computer";
-import { supervisedJob } from "../watcher/job-status";
+} from "../platform/computer";
+import { speechModeOf } from "../platform/computer-facts";
+import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
+import {
+  IDENTITY_URL,
+  identityEnvOf,
+  recordStarting,
+} from "../platform/speech-install";
 import {
   isEmbedderModelDisabled,
   readVerifiedEmbedderModelPath,
 } from "./embedder-model";
-import { IDENTITY_URL, identityEnvOf, recordStarting } from "./speech-install";
 import { installSpeechOnMac } from "./speech-install-mac";
 
 const { isLoaded, keepRunning, logOf, plistOf, stopRunning } =

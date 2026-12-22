@@ -26,7 +26,7 @@ export const SECRETS = {
   /** The key a chat file token is sealed with (`chatFileTokenOf`, `core/chat-file-token.ts`); it never leaves the Mac. */
   chatFileKey: join(LIFE_STATE_DIR, "chat-file.key"),
   /**
-   * The homeserver's double-puppet registration (`host/messaging/bridges.ts`, `doublePuppetTokenOf`): its `as_token` sends as him on
+   * The homeserver's double-puppet registration (`host/bridges/bridges.ts`, `doublePuppetTokenOf`): its `as_token` sends as him on
    * every network double puppeting is on for, so it lives here and in those bridges' configs only, each written 0600.
    */
   doublePuppet: join(
@@ -49,7 +49,7 @@ export const SECRETS = {
   networkForms: join(MACHINE_DIR, "bridges", "sign-in-forms.json"),
   /** Life's own sign-in: its key, the apps and their tokens. */
   oauth: join(LIFE_STATE_DIR, "oauth", "state.json"),
-  /** Connected 1Password service account (`{token, vaultId, vaultName}`, `host/owner-requests/one-password-vault.ts`): never exported or backed up. */
+  /** Connected 1Password service account (`{token, vaultId, vaultName}`, `host/site-sign-in/one-password-vault.ts`): never exported or backed up. */
   onePassword: join(LIFE_STATE_DIR, "1password.json"),
   /** The key a card's push id is made with (`pushIdOf`, `core/push-id.ts`); it never leaves the Mac. */
   pushIdKey: join(LIFE_STATE_DIR, "push-id.key"),

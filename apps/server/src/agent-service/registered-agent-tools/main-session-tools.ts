@@ -4,7 +4,7 @@ import { HANDED_KINDS } from "../../agent-service-reads/agent-service-turn-reads
 import { SECOND } from "../../core/clock";
 import { notDone } from "../../core/refused";
 import { RegisteredAgentChange } from "../../host/agents/change-registered-agent";
-import { requestHostUpdate } from "../../host/status/host-update-status";
+import { requestHostUpdate } from "../../host/updates/host-update-status";
 import { reminderGuidance } from "../../todo-list/backend";
 import { answerFollowUp } from "../main-session/follow-up-answers";
 import {

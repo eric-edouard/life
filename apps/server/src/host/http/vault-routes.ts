@@ -2,10 +2,10 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 
 import { HEADERS, text } from "../connector/connector-http";
-import type { OpRunner } from "../owner-requests/one-password-op";
-import { defaultOpRunner } from "../owner-requests/one-password-op";
-import { readOnePasswordStatus } from "../owner-requests/one-password-vault";
-import { disconnectOnePasswordByHisWord } from "../owner-requests/sign-in-by-his-word";
+import type { OpRunner } from "../site-sign-in/one-password-op";
+import { defaultOpRunner } from "../site-sign-in/one-password-op";
+import { readOnePasswordStatus } from "../site-sign-in/one-password-vault";
+import { disconnectOnePasswordByHisWord } from "../site-sign-in/sign-in-by-his-word";
 import type { Admitted } from "./auth";
 import { isHisPhone, signInBodyLimit, signInRefusalOf } from "./sign-in-routes";
 

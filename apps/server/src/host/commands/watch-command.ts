@@ -2,8 +2,8 @@ import { Command } from "commander";
 
 import { clock, SECOND } from "../../core/clock";
 import { listening } from "../../memory/units/sources";
+import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import { watch } from "../watcher/watch";
-import { isWatcherPolling, readWatcherHealth } from "../watcher/watcher-health";
 import type { ExitSlot } from "./cli-output";
 import { addSub } from "./cli-output";
 

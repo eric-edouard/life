@@ -123,7 +123,7 @@ const checks: Record<string, () => void> = {
     expect(linkRow).not.toContain("Circle()");
     expect(app("Items/ItemRow")).toContain("face: face");
     const lifeThreadItems = read(
-      "apps/server/src/host/owner-requests/life-thread-items.ts"
+      "apps/server/src/host/life-thread/life-thread-items.ts"
     );
     expect(lifeThreadItems).toContain('greeting: "Hi"');
     expect(lifeThreadItems).toContain('subtitle: "Nothing\'s waiting on you."');
@@ -415,7 +415,7 @@ const checks: Record<string, () => void> = {
   },
   "home-done-or-still-on": () => {
     expect(
-      read("apps/server/src/host/owner-requests/life-thread-items.ts")
+      read("apps/server/src/host/life-thread/life-thread-items.ts")
     ).toContain('says: "Done, or still on?"');
     expect(read("apps/server/src/memory/asks/opening-part.ts")).toContain(
       'return c[HOW_ASKED]?.isBlocking ? "now" : "done";'

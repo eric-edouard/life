@@ -8,12 +8,8 @@ import {
   PollParams,
 } from "../../../events/events";
 import { MAX_PAGE } from "../../../memory/store/page-cursor";
-import {
-  listEvents,
-  pollEvents,
-  pollEventsHeld,
-} from "../../connector/event-poll";
-import { StreamParams, streamEvents } from "../../connector/event-stream";
+import { listEvents, pollEvents, pollEventsHeld } from "../event-poll";
+import { StreamParams, streamEvents } from "../event-stream";
 import type { LifeServer } from "../mcp-tool";
 import { connectorTool, requestHandler } from "../mcp-tool";
 

@@ -3,7 +3,7 @@ import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { agentInRole } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY } from "../../core/clock";
 import { setSettings } from "../../core/settings";
-import * as inbox from "../../host/owner-requests/inbox";
+import * as inbox from "../../host/inbox/inbox";
 import { readCorrections } from "../../memory/corrections/corrections";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
