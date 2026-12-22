@@ -53,15 +53,47 @@
     "withOptionalFields": {
       "agentReportSenders": ["alerts@agents.example.test"],
       "agentService": {
+        "agentsRepo": "/tmp/made-up-agents-repo",
         "autoUpdateProviders": false,
         "backgroundCompaction": true,
+        "claudeLogin": {
+          "configDir": "/tmp/made-up-claude",
+          "email": "owner@example.test"
+        },
         "defaultSelection": {
           "instanceId": "codex",
-          "model": "gpt-5"
+          "model": "gpt-5",
+          "options": [{ "id": "reasoningEffort", "value": "medium" }]
+        },
+        "initiative": {
+          "requestedSince": "2026-10-09T10:00:00.000Z",
+          "since": "2026-10-09T09:00:00.000Z"
+        },
+        "instanceDefaults": {
+          "codex": {
+            "model": "gpt-5",
+            "options": [{ "id": "reasoningEffort", "value": "medium" }]
+          }
         },
         "keepAwake": true,
         "off": false,
         "promptSuggestions": true,
+        "requestedWorkSince": "2026-10-09T10:00:00.000Z",
+        "roleSelections": {
+          "main": {
+            "instanceId": "codex",
+            "model": "gpt-5"
+          }
+        },
+        "scopes": {
+          "area:work": {
+            "allowed": ["codex"],
+            "selection": {
+              "instanceId": "codex",
+              "model": "gpt-5"
+            }
+          }
+        },
         "setupProvider": "codex"
       },
       "appointmentsCalendar": {
@@ -72,6 +104,7 @@
       "backfillFrom": "2026-10-01",
       "backup": {
         "off": false,
+        "password": "echo made-up",
         "repository": "~/made-up-backup"
       },
       "budget": {
@@ -117,6 +150,7 @@
         "speed": "balanced"
       },
       "pastCalendar": {
+        "account": "owner@example.test",
         "calendar": "Life"
       },
       "payments": {
@@ -151,8 +185,32 @@
             "body": "{original}",
             "title": "Answer"
           },
+          "calendar": {
+            "body": "{original}",
+            "title": "Calendar"
+          },
           "draftReady": {
             "title": "Draft ready"
+          },
+          "exactAlert": {
+            "body": "{original}",
+            "title": "Alert"
+          },
+          "failure": {
+            "body": "{original}",
+            "title": "Failed"
+          },
+          "heard": {
+            "body": "{original}",
+            "title": "Heard"
+          },
+          "requestPreviewUnavailable": {
+            "body": "{original}",
+            "title": "New request"
+          },
+          "voiceWaiting": {
+            "body": "{original}",
+            "title": "Voice waiting"
           }
         },
         "pendantBatteryWarning": 20,
@@ -165,12 +223,18 @@
         "askWithinDays": 3,
         "autoAddDaily": 5,
         "calendarReminderMinutes": 10,
+        "callsPastSpendingStop": 2,
         "cardDeadlineMarginHours": 4,
         "cardMaxHoldHours": 24,
+        "eventWakeGapMinutes": 15,
+        "importantWorkStopTimes": 2,
         "minInterruptImpact": "medium",
         "notNowHoldHours": 6,
         "ownPromiseWaitHours": 12,
-        "urgentWithinHours": 24
+        "pastMonthWakeDelayMinutes": 30,
+        "urgentWithinHours": 24,
+        "wakeSettleSeconds": 10,
+        "workSpendingStopPercent": 20
       },
       "reporting": {
         "analytics": false,
