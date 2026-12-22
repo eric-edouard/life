@@ -3,7 +3,10 @@ import { clock, HOUR } from "../../core/clock";
 import { WAKE_TOLERANCE_MS } from "../../core/quiet";
 import { REPLY_REACTED } from "../../events/events";
 import { spokenAsksOf } from "../../host/life-thread/life-thread";
-import { hasClosedWakeAt } from "../../sources/voice-server/voice-server-speech";
+import {
+  hasClosedInRecordingFrom,
+  hasClosedWakeAt,
+} from "../../sources/voice-server/voice-server-speech";
 import type { MainSessionAsk } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import {
@@ -220,21 +223,24 @@ export function wakeEntryOf(
 
 /**
  * Whether his request in entry `id` closed for good because he turned to something else: his phone said so with the
- * words it sent, or the voice server did on the recording of its wake. Read at each use: the mark can land late.
+ * words it sent, or the voice server did on the recording of its wake or on the one it was said in. Read at each use:
+ * the mark can land late. Throws when that can't be told (no such entry, a store not readable now).
  */
 export function isRequestClosed(db: AgentService["db"], id: number): boolean {
   const entry = requestCloseOf(db, id);
   if (!entry) {
-    return false;
+    throw new Error(`no thread entry ${id}`);
   }
-  const wakeStart =
-    entry.wakeStart ??
-    (entry.askKey === null
-      ? undefined
-      : spokenAsksOf([entry]).get(entry.askKey)?.rootWakeStart);
+  if (entry.isMarked === 1) {
+    return true;
+  }
+  const said =
+    entry.askKey === null ? undefined : spokenAsksOf([entry]).get(entry.askKey);
+  const wakeStart = entry.wakeStart ?? said?.rootWakeStart;
   return (
-    entry.isMarked === 1 ||
-    (wakeStart !== undefined && hasClosedWakeAt(wakeStart))
+    (wakeStart !== undefined && hasClosedWakeAt(wakeStart)) ||
+    (said?.jobId !== undefined &&
+      hasClosedInRecordingFrom(said.jobId, said.saidAt))
   );
 }
 

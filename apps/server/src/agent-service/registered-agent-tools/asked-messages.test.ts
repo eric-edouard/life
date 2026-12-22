@@ -21,6 +21,7 @@ import { editDraftByHand } from "../../memory/needs-owner/hand-edit";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { CONTEST_WAIT } from "../../memory/owner-requests/draft-contest";
 import { wroteSince } from "../../memory/owner-requests/draft-send";
+import { TURNED_AWAY } from "../../memory/owner-requests/owner-request-send";
 import { typedRequestOf } from "../../memory/owner-requests/request-submission";
 import {
   Delivered,
@@ -31,7 +32,7 @@ import { settledBetween } from "../../memory/owner-requests/submitted-request-wi
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import * as sourcesModule from "../../memory/units/sources";
 import type { SourceEvent } from "../../records/source";
-import { openStore } from "../../sources/voice-server/voice-store";
+import * as voiceStore from "../../sources/voice-server/voice-store";
 import { storedCardVersionNow } from "../../test-data/card-version";
 import { source } from "../../test-data/draft-sources";
 import { register } from "../assignments/assignment-writes";
@@ -161,13 +162,14 @@ function world() {
       [main, on(agentService, main).id, clock().toISOString()]
     ).lastInsertRowid
   );
+  openEntry(agentService.db, { key: "asked", words: SAID });
   const newState = (): TurnState => ({
     acts: [],
     entry: turn,
     followUps: new Map(),
     isTap: false,
     say: () => undefined,
-    words: [{ ask: "asked", isSpoken: true, screen: "null", text: SAID }],
+    words: [{ ask: "ask:asked", isSpoken: true, screen: "null", text: SAID }],
   });
   const nextTurn = () => {
     const state = newState();
@@ -194,9 +196,11 @@ function world() {
           )
         )
       );
+  let asks = 0;
   /** His "Hey Life" ask as Life keeps it, the words of a turn: its entry. */
   const heard = (state: TurnState, text: string, isClosed: boolean) => {
-    const key = `wake:${text}`;
+    asks += 1;
+    const key = `wake:${asks}`;
     const id = openEntry(agentService.db, {
       ...(isClosed ? { closed: true as const } : {}),
       key,
@@ -680,7 +684,7 @@ const heardWorld = (isClosed: boolean) => {
   w.state.words = [];
   return { ...w, entry: w.heard(w.state, SAID, isClosed) };
 };
-const TURNED = "he turned to something else";
+const TURNED = "turned to something else right after he asked";
 
 test("a request that closed because he turned to something else leaves its message card for his Send", async () => {
   const { his } = heardWorld(true);
@@ -705,7 +709,7 @@ test("a closed mark that lands while its card is asked holds the send, from his 
   meanwhile = () => Promise.resolve();
   advance(HOUR);
   const recording = heardWorld(false);
-  const store = openStore();
+  const store = voiceStore.openStore();
   try {
     const at = clock().toISOString();
     meanwhile = () =>
@@ -731,7 +735,7 @@ test("a closed mark that lands once its send is answered, before it goes, still 
     }
   };
   const card = await his("We land at six", NOW);
-  expect(JSON.stringify(card)).toContain(`not sent: ${TURNED}`);
+  expect(JSON.stringify(card)).toContain(`not sent: ${TURNED_AWAY}`);
   expect([sent, stateNow(card.id)]).toEqual([[], "open"]);
   await hisSend(card.id);
   expect(sent).toEqual(["We land at six"]);
@@ -763,5 +767,71 @@ test("a new Hey Life in a later turn sends what a closed request left", async ()
     revises: left.id,
     said: "please send that",
   });
+  expect(sent).toEqual(["We land at six"]);
+});
+
+test("two requests that share the quoted words: the closed one holds the send, whichever came first", async () => {
+  const marc = "write Marc that I'm late and send it";
+  const kit = "tell Kit we land at six and send it";
+  for (const isClosedLast of [true, false]) {
+    const { heard, his, state } = world();
+    state.words = [];
+    heard(state, marc, !isClosedLast);
+    heard(state, kit, isClosedLast);
+    const card = await his("We land at six", { ...NOW, said: "and send it" });
+    expect(card.why).toContain(TURNED);
+    advance(HOUR);
+  }
+  expect(sent).toEqual([]);
+});
+
+test("the same request said again counts by the newest: it frees a closed one, and closing holds it", async () => {
+  const again = heardWorld(true);
+  again.heard(again.state, SAID, false);
+  expect((await again.his("We land at six", NOW)).answered).toBe(true);
+  expect(sent).toEqual(["We land at six"]);
+  advance(HOUR);
+  const closed = heardWorld(false);
+  closed.heard(closed.state, SAID, true);
+  expect((await closed.his("Bring coats", NOW)).why).toContain(TURNED);
+  expect(sent).toEqual(["We land at six"]);
+});
+
+test("an ask that can't be found, or whose mark can't be read, holds the send", async () => {
+  const lost = world();
+  lost.state.words = [
+    { ask: "ask:gone", isSpoken: false, screen: "null", text: SAID },
+  ];
+  expect((await lost.his("We land at six", NOW)).why).toContain(TURNED);
+  advance(HOUR);
+  const unread = heardWorld(false);
+  voiceStore.openStore().db.close();
+  const busy = spyOn(voiceStore, "readStore").mockImplementation(() => {
+    throw new Error("database is locked");
+  });
+  try {
+    expect((await unread.his("Bring coats", NOW)).why).toContain(TURNED);
+  } finally {
+    busy.mockRestore();
+  }
+  expect(sent).toEqual([]);
+});
+
+test("a new Hey Life in the same turn sends, once, a card held as its send was about to start", async () => {
+  const { db, entry, heard, his, state } = heardWorld(false);
+  onReport = (line) => {
+    if (line.step === "recorded") {
+      markRequestClosed(db, entry);
+    }
+  };
+  const card = await his("We land at six", NOW);
+  expect([sent, stateNow(card.id)]).toEqual([[], "open"]);
+  heard(state, "Hey Life, yes, send it", false);
+  const again = { ...NOW, said: "yes, send it" };
+  expect(await his("We land at six", again)).toMatchObject({
+    answered: true,
+    id: card.id,
+  });
+  await his("We land at six", again);
   expect(sent).toEqual(["We land at six"]);
 });

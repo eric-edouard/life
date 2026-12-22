@@ -3,6 +3,7 @@ import { recentOwnerAsksBefore } from "../../agent-service-reads/thread-reads";
 import { digest } from "../../core/hash";
 import { oneAtATimePer } from "../../core/lock";
 import { notDone } from "../../core/refused";
+import { TURNED_AWAY } from "../../memory/owner-requests/owner-request-send";
 import type { CHANGES } from "../../memory/owner-requests/request-submission";
 import { isRedraftOf } from "../../memory/owner-requests/request-submission";
 import { folded, locate } from "../../memory/units/quote-check";
@@ -198,9 +199,10 @@ const entryOfScope = (db: AgentService["db"], scope: string) =>
     : askEntryOf(db, scope.slice("ask:".length))?.id;
 
 /**
- * Why a send on his words `said` waits for his own Send now, asked again until it goes: each ask of this turn that holds
- * them closed because he turned to something else, so a "don't" he said after it never reached Life. The same words in a
- * new ask of his free it.
+ * Why a send on his words `said` waits for his own Send now, asked again until it goes: an ask of this turn that holds
+ * them closed because he turned to something else, so a "don't" he said after it never reached Life. The same words
+ * asked again count by the newest ask, which frees them; asks with other words around them could each be the one meant,
+ * so any of them holds. An ask that can't be found or read holds too.
  */
 export function sendHoldOf(
   agentService: AgentService,
@@ -209,17 +211,21 @@ export function sendHoldOf(
 ): () => string | undefined {
   const { db } = agentService;
   const state = turn === undefined ? undefined : turnsIn(db).get(turn);
-  const entries =
-    state === undefined
-      ? []
-      : (hisWordMatchOf(state, said)?.holding ?? []).map((w) =>
-          entryOfScope(db, w.ask)
-        );
-  return () =>
-    entries.length > 0 &&
-    entries.every((id) => id !== undefined && isRequestClosed(db, id))
-      ? "he turned to something else right after he asked, so Life may have missed a change of mind: he confirms on the card."
-      : undefined;
+  const holding = (state && hisWordMatchOf(state, said)?.holding) ?? [];
+  const isOneRequest = new Set(holding.map((w) => foldedOf(w.text))).size === 1;
+  const entries = (isOneRequest ? holding.slice(-1) : holding).map((w) =>
+    entryOfScope(db, w.ask)
+  );
+  return () => {
+    try {
+      return entries.length > 0 &&
+        entries.every((id) => id !== undefined && !isRequestClosed(db, id))
+        ? undefined
+        : TURNED_AWAY;
+    } catch {
+      return TURNED_AWAY;
+    }
+  };
 }
 
 /** A message's words as `said` is matched against them whole: no accents, case or outer spaces. */

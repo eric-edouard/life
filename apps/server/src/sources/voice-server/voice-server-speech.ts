@@ -50,42 +50,61 @@ export const wakeRangeOf = (
   };
 };
 
-/** Whether a recording whose request ended for good matches `where`. */
+/** Whether a recording whose request ended for good matches `where`. Throws when the store can't be read. */
 function hasClosedRequest(where: string, args: string[]): boolean {
   if (!existsSync(storeFiles().file)) {
     return false;
   }
+  const { db } = readStore();
   try {
-    const { db } = readStore();
-    try {
-      return (
-        db
-          .query(
-            `select 1 from transcription_jobs where wake_closed = 1 and ${where} limit 1`
-          )
-          .get(...args) !== null
-      );
-    } finally {
-      db.close();
-    }
-  } catch {
-    // A store not readable now (busy, half made) never stalls its caller: not closed, as without a mark.
-    return false;
+    return (
+      db
+        .query(
+          `select 1 from transcription_jobs where wake_closed = 1 and ${where} limit 1`
+        )
+        .get(...args) !== null
+    );
+  } finally {
+    db.close();
   }
 }
 
 /** Whether a request of his ended for good from `from` until before `to` (ISO): what he said at `to` is no more of it. */
-export const hasRequestClosedBetween = (from: string, to: string) =>
-  hasClosedRequest("wake_speech_end_at >= ? and wake_speech_end_at < ?", [
-    iso(Date.parse(from)),
-    iso(Date.parse(to)),
-  ]);
+export function hasRequestClosedBetween(from: string, to: string): boolean {
+  try {
+    return hasClosedRequest(
+      "wake_speech_end_at >= ? and wake_speech_end_at < ?",
+      [iso(Date.parse(from)), iso(Date.parse(to))]
+    );
+  } catch {
+    // A store not readable now (busy, half made) never stalls the intake: not closed, as without a mark.
+    return false;
+  }
+}
 
-/** Whether the request of the "Hey Life" wake that started at `wakeStart` (ISO, within `WAKE_TOLERANCE_MS`) ended for good. */
+/**
+ * Whether the request of the "Hey Life" wake that started at `wakeStart` (ISO, within `WAKE_TOLERANCE_MS`) ended for
+ * good. Throws when the store can't be read: a send never takes that for "not closed".
+ */
 export const hasClosedWakeAt = (wakeStart: string) =>
-  hasClosedRequest("wake_start_at between ? and ?", [
-    iso(Date.parse(wakeStart) - WAKE_TOLERANCE_MS),
-    iso(Date.parse(wakeStart) + WAKE_TOLERANCE_MS),
+  hasClosedRequest(
+    "wake_start_at between ? and ? and wake_speech_end_at >= ?",
+    [
+      iso(Date.parse(wakeStart) - WAKE_TOLERANCE_MS),
+      iso(Date.parse(wakeStart) + WAKE_TOLERANCE_MS),
+      iso(Date.parse(wakeStart)),
+    ]
+  );
+
+/**
+ * Whether a request ended for good in recording `jobId` at or after `saidAt` (ISO), where an ask of it starts. A
+ * recording of two "Hey Life" keeps only the first one's start, so the second ask matches no wake. Throws as
+ * `hasClosedWakeAt`.
+ */
+export const hasClosedInRecordingFrom = (jobId: string, saidAt: string) =>
+  hasClosedRequest("id = ? and wake_speech_end_at >= ?", [
+    jobId,
+    iso(Date.parse(saidAt)),
   ]);
 
 /**

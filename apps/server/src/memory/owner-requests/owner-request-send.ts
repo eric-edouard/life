@@ -85,6 +85,10 @@ const running = new Map<string, number>();
  */
 const TURN_AFTER_HANDED_MS = 5.5 * MIN;
 
+/** Why the message of a "Hey Life" request that closed, or may have, waits for his own Send (`sendHoldOf`). */
+export const TURNED_AWAY =
+  "he may have turned to something else right after he asked, so Life may have missed a change of mind: he confirms on the card.";
+
 /** Why a send on his ask waits for his own Send after all, else undefined. */
 export type HeldNow = () => string | undefined;
 
