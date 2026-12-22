@@ -8,7 +8,7 @@ extension ServerClient {
     /// closure read out of a `Mutex` comes back wrapped once more on each read, until calling it overflows the stack.
     public struct ReportClientProvider: Sendable {
         public let client: @Sendable () -> ServerClient?
-        public init(client: @escaping @Sendable () -> ServerClient?) { self.client = client }
+        @preconcurrency public init(client: @escaping @Sendable () -> ServerClient?) { self.client = client }
     }
 
     /// Resolve the current pairing off the reporting task: the Keychain read blocks. Never reuse a client across
