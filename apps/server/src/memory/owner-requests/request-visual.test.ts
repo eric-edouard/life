@@ -3,10 +3,20 @@ import { describe, expect, test } from "bun:test";
 import { readRequestRefsProblem, readsOnce } from "../reads/find-refs";
 import { readAskPage } from "./owner-request-pages";
 import { pageHintOf } from "./owner-request-problems";
-import { cardVersionOf } from "./owner-request-version";
 import { Ask } from "./request-submission";
-import type { SubmittedRequestForOwner } from "./submitted-request-events";
-import { submittedRequestOf } from "./submitted-request-summary";
+import {
+  SubmittedRequestDetails,
+  type SubmittedRequestForOwner,
+} from "./submitted-request-events";
+import {
+  agentQuestionVersionOf,
+  submittedRequestOf,
+} from "./submitted-request-summary";
+
+const parseErrorOf = (result: ReturnType<typeof Ask.safeParse>) => {
+  if (result.success) throw new Error("expected parse to fail");
+  return result.error;
+};
 
 const baseAsk = {
   ask: "Review the bonus form",
@@ -23,7 +33,7 @@ const baseAsk = {
 
 describe("Ask.visual (Phase 2)", () => {
   test("accepts valid visual, normalizes refs, refuses oversized payloads with ask/visual hint", () => {
-    const ok = Ask.safeParse({
+    const ok = Ask.parse({
       ...baseAsk,
       visual: {
         fallback: "4 x €150 = €600. SIRET mislabelled as SIREN.",
@@ -32,13 +42,10 @@ describe("Ask.visual (Phase 2)", () => {
         title: "Bonus check",
       },
     });
-    expect(ok.success).toBe(true);
-    if (ok.success) {
-      expect(ok.data.visual?.refs).toEqual([
-        "life:msg:whatsapp|ok",
-        "life:matter_aaaaaaaaaaaa",
-      ]);
-    }
+    expect(ok.visual?.refs).toEqual([
+      "life:msg:whatsapp|ok",
+      "life:matter_aaaaaaaaaaaa",
+    ]);
 
     const tooBig = Ask.safeParse({
       ...baseAsk,
@@ -48,9 +55,9 @@ describe("Ask.visual (Phase 2)", () => {
       },
     });
     expect(tooBig.success).toBe(false);
-    if (!tooBig.success) {
-      expect(pageHintOf({}, tooBig.error)).toBe(' Read fetch("ask/visual").');
-    }
+    expect(pageHintOf({}, parseErrorOf(tooBig))).toBe(
+      ' Read fetch("ask/visual").'
+    );
   });
 
   test("refuses unverified visual.refs via readRequestRefsProblem", async () => {
@@ -68,28 +75,27 @@ describe("Ask.visual (Phase 2)", () => {
   });
 
   test("surfaces visual on submittedRequestOf and excludes it from cardVersionOf", () => {
-    const stored: Omit<SubmittedRequestForOwner, "state"> = {
-      ...Ask.parse({
+    const stored: Omit<SubmittedRequestForOwner, "state"> =
+      SubmittedRequestDetails.parse({
         ...baseAsk,
         visual: {
           fallback: "4 x €150 = €600.",
           html: '<div class="card">€600</div>',
         },
-      }),
-      asker: "agent",
-      at: "2026-12-21T10:00:00.000Z",
-      id: "dec_aaaaaaaaaaaa",
-      kind: "asked",
-      schemaVersion: 3,
-    };
+        asker: "agent",
+        at: "2026-12-21T10:00:00.000Z",
+        id: "dec_aaaaaaaaaaaa",
+        kind: "asked",
+        schemaVersion: 3,
+      });
     const withoutVisual: Omit<SubmittedRequestForOwner, "state"> = {
       ...stored,
       visual: undefined,
     };
     expect(submittedRequestOf(stored).visual).toEqual(stored.visual ?? null);
     expect(submittedRequestOf(withoutVisual).visual).toBeNull();
-    expect(cardVersionOf({ options: stored.options })).toBe(
-      cardVersionOf({ options: withoutVisual.options })
+    expect(agentQuestionVersionOf(stored)).toBe(
+      agentQuestionVersionOf(withoutVisual)
     );
   });
 
