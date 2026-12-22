@@ -186,9 +186,14 @@ const page = (words: string, name: string) =>
   button(words, { kind: "page", page: name });
 
 /** The supervisor's name of the part that reads each kind of source; none where this computer runs no such part. */
+/** The bridges Windows runs, by source, and the supervisor's name for each. */
+const WINDOWS_BRIDGES: Record<string, string | undefined> = {
+  whatsapp: "whatsapp",
+};
 export const PARTS = {
   archive: () => "archive",
-  bridges: (isWindows: boolean) => (isWindows ? undefined : "chat-sync"),
+  bridges: (isWindows: boolean, id: string) =>
+    isWindows ? WINDOWS_BRIDGES[id] : "chat-sync",
   speech: (isWindows: boolean) =>
     isWindows ? "voice run server" : "voiceRefresh",
   watcher: () => "watch",
@@ -402,7 +407,9 @@ function brokenStateOf({ r, s }: One): State {
   }
   const isBridge = r.bridges.down.includes(s.id);
   return {
-    action: tryAgain(isBridge ? PARTS.bridges(r.isWindows) : PARTS.archive()),
+    action: tryAgain(
+      isBridge ? PARTS.bridges(r.isWindows, s.id) : PARTS.archive()
+    ),
     health: "broken",
     line: "Stopped",
     status: isBridge
@@ -492,12 +499,12 @@ function workingStateOf({ i, r, s }: One): State {
             "Life can’t read this file yet. It goes on by itself after an update.",
         };
   }
-  const own: Record<string, State["action"]> = r.isWindows
-    ? {}
-    : {
-        voice: button("Import recordings", { kind: "import_recordings" }),
-        whatsapp: button("Import older chats", { kind: "older_chats" }),
-      };
+  const own: Record<string, State["action"]> = {
+    ...(r.isWindows
+      ? {}
+      : { voice: button("Import recordings", { kind: "import_recordings" }) }),
+    whatsapp: button("Import older chats", { kind: "older_chats" }),
+  };
   const amount = amountOf(r, s);
   return {
     action: own[s.id] ?? null,
