@@ -190,7 +190,7 @@ export function useText(u: Use | null) {
 
 /**
  * What the runs started since `since` spent, oldest first, in words: a line per run, a processing run's steps each under it
- * (every row, no cap). `night` is the run whose quota ends at the reading just made for the email.
+ * (every row, no cap), the day's passes together on one line. `night` is the run whose quota ends at the reading just made for the email.
  */
 export function spendLines(
   recent: Run[],
@@ -201,8 +201,17 @@ export function spendLines(
     .filter((r) => (r.startedAt ?? "") >= since && r.use)
     .toSorted((a, b) => (a.startedAt ?? "").localeCompare(b.startedAt ?? ""));
   const name = (r: Run) => r.step.replace("memory.", "");
-  return used.flatMap((r) =>
-    r.processingRun
+  const passes = used.filter((r) => r.step === "memory.day");
+  const inPasses = passes
+    .flatMap((r) => r.use ?? [])
+    .reduce<Calls>(addCalls, NO_CALLS);
+  return used.flatMap((r) => {
+    if (r === passes[0]) {
+      return [
+        `Model use, ${passes.length} passes through the day: ${useText({ ...inPasses, quota: null })}`,
+      ];
+    }
+    return r.processingRun || r.step === "memory.day"
       ? []
       : [
           r.id === night.id && r.use
@@ -211,8 +220,8 @@ export function spendLines(
           ...used
             .filter((c) => c.processingRun === r.id)
             .map((c) => `  ${name(c)}: ${useText(c.use ?? null)}`),
-        ]
-  );
+        ];
+  });
 }
 
 /**

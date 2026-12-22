@@ -674,9 +674,10 @@ const DAY_STEPS = [
   "units",
   "episodes",
   "extract",
+  // Before the situations: a reader shows a part once the episodes it cites are in the index.
+  "index",
   "project-situations",
   "situations",
-  "index",
 ] as const satisfies readonly ProcessingStepName[];
 
 /**

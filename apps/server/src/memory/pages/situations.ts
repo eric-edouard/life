@@ -78,6 +78,31 @@ export type FactsByEpisode = ReadonlyMap<
   readonly (ShownFact & { id: string })[]
 >;
 
+/** Whether only an episode's frame is left: its words were told from some he deleted since (`withoutDeletedWords`). */
+const isWithoutWords = (m: Episode) => m.title === "";
+
+/**
+ * The episodes a situation may be told of: one told from words he deleted since loses its own words, and stands on the
+ * facts still held of it (each hidden by its own deletion), or goes with none. Its day may never be read again.
+ */
+export const withoutDeletedWords = (
+  episodes: Episode[],
+  facts: FactsByEpisode,
+  deleted: Parameters<typeof isHiddenUntilRedone>[2]
+) =>
+  episodes.flatMap((m) => {
+    if (
+      !isHiddenUntilRedone(
+        shownKeyOf.episode(m.id),
+        runAt(m.madeBy.run),
+        deleted
+      )
+    ) {
+      return [m];
+    }
+    return facts.has(m.id) ? [{ ...m, place: null, title: "", what: "" }] : [];
+  });
+
 /** An episode as the situation call is shown it, names as of now. */
 const episodeInput = (
   m: Episode,
@@ -88,8 +113,7 @@ const episodeInput = (
   id: m.id,
   people: m.people.map((p) => nameOf(p.ref)),
   place: m.place,
-  title: m.title,
-  what: m.what,
+  ...(isWithoutWords(m) ? {} : { title: m.title, what: m.what }),
   ...(facts.has(m.id)
     ? { facts: facts.get(m.id)?.map(({ id: _, ...fact }) => fact) }
     : {}),
@@ -106,8 +130,12 @@ export const situationInputOf = (
   persona: PersonaReading[] = [],
   facts: FactsByEpisode = new Map()
 ) => {
+  // One left without its own words has only its facts to say, however old.
   const withFacts = new Set(
-    endingAtNewest(episodes, (m) => daysOf(m)[1], FACT_DAYS).map((m) => m.id)
+    [
+      ...endingAtNewest(episodes, (m) => daysOf(m)[1], FACT_DAYS),
+      ...episodes.filter(isWithoutWords),
+    ].map((m) => m.id)
   );
   const shown = new Map([...facts].filter(([id]) => withFacts.has(id)));
   return {
@@ -214,22 +242,15 @@ async function situationTargets() {
     ...(await pagedNow(people)),
     ...people.truth.organizations.map((o) => `person:${o.id}`),
   ];
-  const deleted = deletionsNow();
-  // An episode told from words he deleted since waits for its day to be read again.
-  const all = readRecentEpisodesForPeople(
+  const recent = readRecentEpisodesForPeople(
     [OWNER, ...subjects],
     DAYS,
     people
-  ).filter(
-    (m) =>
-      !isHiddenUntilRedone(
-        shownKeyOf.episode(m.id),
-        runAt(m.madeBy.run),
-        deleted
-      )
   );
+  const facts = await readFactsOf(recent, people);
+  const all = withoutDeletedWords(recent, facts, deletionsNow());
   return {
-    facts: await readFactsOf(all, people),
+    facts,
     levels: levelsWith(people),
     people,
     ...targetsOf(subjects, all, people.refOf),
@@ -325,6 +346,8 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
           story: t.ref === OWNER ? undefined : storyOf(t.ref),
           today: step.today,
         });
+        // Before the call too: one refused after it is paid for nothing.
+        refuseIfDeletedSince(step.now);
         const reply = await step.ask({
           context: refs.context,
           dir,

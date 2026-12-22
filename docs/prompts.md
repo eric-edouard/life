@@ -1810,7 +1810,7 @@ figure its cites don't hold.
 | [matter-visual](#matter-visual) | v1 | On host startup and watcher ticks for eligible open Matters without a current briefing (`backfillOpenMatterVisuals`, `memory/matters/matter-visual-backfill.ts`). |
 | [memory-appointments](#memory-appointments) | v3 | Night step `appointments`, while `appointmentsCalendar` is on; also `life memory appointments`. |
 | [memory-icons](#memory-icons) | v1 | Night step `icons`; by day by the watcher for open matters and asks with none (`pickIconsOnArrival`). |
-| [memory-project-situation](#memory-project-situation) | v2 | Night step `project situations`; also `life memory project-situations`. |
+| [memory-project-situation](#memory-project-situation) | v3 | Day pass and night step `project situations`; also `life memory project-situations`. |
 | [memory-rule-matches](#memory-rule-matches) | v2 | When the owner records a rule (`apply_owner_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/matters/apply-instruction.ts`); also `life memory rule-matches` on a copy. |
 
 #### matter-visual

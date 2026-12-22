@@ -572,9 +572,9 @@ describe("dayPass", (): void => {
     "units",
     "episodes",
     "extract",
+    "index",
     "project-situations",
     "situations",
-    "index",
   ];
 
   it("runs what says what is true now over the night's week, after a good night only", async (): Promise<void> => {

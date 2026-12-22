@@ -222,6 +222,7 @@ export async function projectSituations<V extends SituationMatter>(
           })),
           today: step.today,
         };
+        refuseIfDeletedSince(step.now);
         const reply = await step.ask({
           context: meContext(people.truth),
           dir,

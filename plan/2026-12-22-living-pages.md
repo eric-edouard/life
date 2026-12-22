@@ -45,7 +45,7 @@ matters, what a session would have; the first two got everything there was.
 ## Decisions
 
 1. **The day pass.** On each half-hourly tick when no night is due, `runNightly` runs the existing steps `units`,
-   `episodes`, `extract`, `project-situations`, `situations` and `index` over the night's own seven days, no file described (`files: false`). No new step, store, record,
+   `episodes`, `extract`, `index`, `project-situations` and `situations` over the night's own seven days, no file described (`files: false`). No new step, store, record,
    seen file or job: every step already does nothing when its inputs did not move. The night keeps its hour (05:00, so
    a night out is read whole), its report and its commit.
    - It runs before the backfill's turn, only when the last night succeeded, only online and within the reserve
@@ -83,7 +83,7 @@ when they only received the message. Fixed here: a situation's `shown` also hold
 facts, and `readShownSituations` reads `situations/` like `project-situations/`; the guess through `unit.people` stays beside it, and the owner's own page is always reached. A deletion during a build refuses the write. A hidden page is rebuilt by
 the next pass, not the next night.
 
-Also from the second review: an episode told from deleted words is hidden (`episode:<id>`) until its day is read again;
+Also from the second review: an episode told from deleted words (`episode:<id>`) loses its own words and stands on the facts still held of it (the PR review: hiding it whole lost them for good, since its day may never be read again);
 the directory page is given without lines resting on deleted, hidden or outdated facts; superseded facts are left out and
 corrected ones carry the owner's word; units and facts in `shown` are never citable.
 

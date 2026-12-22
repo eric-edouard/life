@@ -8,6 +8,8 @@ import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { MAY_KEEP, promptNameOf, promptText } from "../../models/prompt-parts";
 import type { Episode } from "../../records/episode";
+import { deletionsNow } from "../corrections/corrections";
+import { shownKeyOf } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
 import { inputsOf } from "../runs/run";
 import { situationPath } from "../store/memory-paths";
@@ -18,6 +20,7 @@ import {
   situationEpisodesOf,
   situationInputOf,
   targetsOf,
+  withoutDeletedWords,
 } from "./situations";
 
 const MARKERS = /<!-- \/?part(:\w+)? -->/g;
@@ -169,6 +172,38 @@ test("each episode of the last ten days comes with its facts, an older one witho
     undefined,
     [{ at: fact.at, by: "Ana", text: "Paid." }],
   ]);
+});
+
+test("one fact deleted alone takes its episode's own words, never the other facts read from it, however old", () => {
+  const madeBy = {
+    engine: "claude" as const,
+    model: "m",
+    prompt: "p",
+    run: "2026-11-11T05-00-00.000Z",
+  };
+  const [old, bare, untouched] = [
+    { ...ep(1, "2026-10-20", "person:ana"), madeBy },
+    { ...ep(2, "2026-10-21", "person:ana"), madeBy },
+    { ...ep(3, "2026-11-10", "person:ana"), madeBy },
+  ] as const;
+  const at = "2099-01-01T00:00:00.000Z";
+  const deleted = {
+    ...deletionsNow(),
+    hidden: new Map([old, bare].map((m) => [shownKeyOf.episode(m.id), at])),
+  };
+  const fact = { at: "2026-10-20 09:00", by: "Ana", id: "obs_1", text: "Off." };
+  const facts = new Map([[old.id, [fact]]]);
+  const left = withoutDeletedWords([old, bare, untouched], facts, deleted);
+  expect(left.map((m) => m.id)).toEqual([old.id, untouched.id]);
+  const { episodes } = situationInputOf(left, (r) => r, "", [], facts);
+  expect(episodes[0]).toEqual({
+    day: old.start ?? old.day,
+    facts: [{ at: fact.at, by: "Ana", text: "Off." }],
+    id: old.id,
+    people: old.people.map((p) => p.ref),
+    place: null,
+  });
+  expect(episodes[1]).toHaveProperty("title", untouched.title);
 });
 
 test("a fact he corrected comes with his word; a superseded, deleted or unimportant one is not shown", () => {

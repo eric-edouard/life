@@ -1,7 +1,7 @@
 import { rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { clock, DAY, daysBefore, iso } from "../../core/clock";
+import { clock, DAY, daysBefore, iso, SECOND } from "../../core/clock";
 import { filesIn } from "../../core/files";
 import { holder, isOtherLife } from "../../core/lock";
 import { LOG_DIR, log, logDays, recentEvents } from "../../core/log";
@@ -31,7 +31,7 @@ import {
   scheduleAt,
 } from "../../memory/runs/schedule";
 import { commitMemory } from "../../memory/store/commit-memory";
-import { locked, nightLocked } from "../../memory/store/memory-lock";
+import { isLocked, locked, nightLocked } from "../../memory/store/memory-lock";
 import { OUT } from "../../memory/store/memory-paths";
 import { noteZone } from "../../memory/time/note-zones";
 import {
@@ -186,6 +186,9 @@ export const isBackfillTurn = (
 ): boolean =>
   tick.hour >= FIRST_HOUR && night?.date === tick.date && night.status === "ok";
 
+/** How long the day pass waits for memory to be free before leaving it to the next tick. */
+const BUSY_WAIT_S = 60;
+
 /**
  * The day pass (docs/glossary.md): the steps that say what is true now (`runDayProcessing`) over the night's own window,
  * each asking nothing when its inputs did not move. It holds the night's lock throughout, and memory's only between
@@ -198,6 +201,14 @@ export async function dayPass(
 ) {
   // Once the last night is good: over the reserve, today waits for the next one.
   if (readState(tick)?.status !== "ok" || (await readHeadroom()) === "over") {
+    return;
+  }
+  // The watcher holds memory a few seconds at a time: waiting it out beats losing half an hour.
+  for (let waited = 0; isLocked() && waited < BUSY_WAIT_S; waited += 1) {
+    await Bun.sleep(SECOND);
+  }
+  if (isLocked()) {
+    log("run.error", { error: "memory busy", step: "memory.day" });
     return;
   }
   const { now } = tick;
