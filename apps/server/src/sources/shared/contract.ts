@@ -159,7 +159,7 @@ export interface SendPath {
   limitMs: (draft: Outgoing) => number;
   /** Sends his read receipt up to message `id` (a chat act, `host/messaging/chat-acts.ts`). Throws `not done: …` or `may have happened: …`. */
   markRead?: (chat: string, id: string) => Promise<void>;
-  /** The id `read` gives a message it sent into `chat`, from the id `send` returned (Matrix: a bare `$event` once the homeserver holds it); none where they are the same. */
+  /** The id `read` gives a message it sent into `chat`, from the id `send` returned (Matrix: a bare `$event` once the homeserver holds it); an id already as `read` gives it comes back as it is; none where they are the same. */
   messageIdOf?: (chat: string, id: string) => string;
   /** For a chat it can open (a new 1:1 chat, a new issue): its name there, none when it has no such chat. */
   opens?: (chat: string) => Promise<string | undefined>;
