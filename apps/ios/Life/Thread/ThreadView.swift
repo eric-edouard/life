@@ -401,12 +401,13 @@ struct ThreadView: View {
             thread.keepsBottomOnGrowth = true
             scrollToSentTurn(id)
         }
-        .onChange(of: thread.scroll.jump, initial: true) { _, jump in
+        .onChange(of: thread.scroll.jump, initial: true) { old, jump in
             guard let jump else { return }
             switch jump.target {
             case .bottom:
+                pinnedTurnID = nil
                 thread.keepsBottomOnGrowth = true
-                Motion.animate(Motion.standard) { position.scrollTo(edge: .bottom) }
+                scrollToBottom(lastID: timeline.lines.last?.turnID, animated: old != nil && viewportHeight > 0)
                 thread.scroll.clear(jump.token)
             case .entry(let id):
                 pinnedTurnID = nil
@@ -430,6 +431,26 @@ struct ThreadView: View {
         Task { @MainActor in
             await Task.yield()
             Motion.animate(Motion.standard) { position.scrollTo(id: id, anchor: .top) }
+        }
+    }
+
+    private func scrollToBottom(lastID: UUID?, animated: Bool) {
+        Task { @MainActor in
+            // Yield one frame so LazyVStack finishes materializing rows after cold launch or background resume
+            // (avoids SwiftUI scrolling into unmeasured empty space when tapping a notification or Live Activity).
+            await Task.yield()
+            let scroll = {
+                if let lastID {
+                    position.scrollTo(id: lastID, anchor: .bottom)
+                } else {
+                    position.scrollTo(edge: .bottom)
+                }
+            }
+            if animated {
+                Motion.animate(Motion.standard, scroll)
+            } else {
+                scroll()
+            }
         }
     }
 

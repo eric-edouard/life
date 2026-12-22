@@ -144,6 +144,18 @@ public struct HeyLifeSpeechEnd: Sendable, Equatable {
         return ask.speechEnd
     }
 
+    /// Advances silence to `at` when the pendant's firmware VAD pauses BLE page streaming after speech ends.
+    /// Returns `lastLoud` once `quiet` (1.6 s) has elapsed past `lastLoud`, without marking `heardSpans` so any late
+    /// arriving BLE page for that span still merges cleanly.
+    public mutating func silenceElapsed(to at: Date) -> Date? {
+        guard ended == nil, loudFor >= Self.spoken - Self.slack, let lastLoud,
+            at.timeIntervalSince(lastLoud) >= Self.quiet - Self.slack
+        else { return nil }
+        ended = lastLoud
+        asks = []
+        return lastLoud
+    }
+
     private func isSpanCovered(start: Date, end: Date) -> Bool {
         heardSpans.contains {
             start >= $0.start.addingTimeInterval(-Self.slack) && end <= $0.end.addingTimeInterval(Self.slack)

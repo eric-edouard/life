@@ -322,3 +322,15 @@ private func hisAskThenQuiet() -> HeyLifeSpeechEnd {
     #expect(rearmed.decided(staleAsk, probability: 0.99) == nil)
     #expect(rearmed.ended == nil)
 }
+
+@Test func silenceElapsedEndsWhenPendantStopsSendingPages() {
+    var end = HeyLifeSpeechEnd(after: t0, quickAfter: t0.addingTimeInterval(1.5))
+    #expect(end.heard(start: t0, levels: allLoud) == nil)
+    #expect(end.heard(start: t0.addingTimeInterval(1.5), levels: allLoud) == nil)
+    // Pendant firmware VAD stops streaming pages at t=3.0 s.
+    #expect(end.silenceElapsed(to: t0.addingTimeInterval(4.0)) == nil)
+    #expect(isNear(end.silenceElapsed(to: t0.addingTimeInterval(4.6)), 3.0))
+    #expect(!end.endedBySmartTurn)
+    // Calling again after already ended returns nil.
+    #expect(end.silenceElapsed(to: t0.addingTimeInterval(6.0)) == nil)
+}
