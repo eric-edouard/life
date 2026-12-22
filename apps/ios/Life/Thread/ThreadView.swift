@@ -603,22 +603,24 @@ private struct EntryView: View {
                 WriteReceiptRow(receipt: receipt)
             }
             if !items.isEmpty {
-                AnswerView(
-                    items: items,
-                    actions: live == nil ? actions : BlockActions(),
-                    arrives: live == nil && wasLive && !wasStreamed,
-                    allowsVisual: true
-                )
-                // A long press selects his words in place; his reaction is in the selection's menu.
-                .selectionMenu { _ in
-                    guard live == nil else { return [] }
-                    return [
-                        UIMenu(
-                            title: "React", options: .displayInline,
-                            children: Self.reactions.map { e in
-                                UIAction(title: e) { _ in react(e) }
-                            })
-                    ]
+                AnswerWithActions(entry: live == nil ? entry : nil) {
+                    AnswerView(
+                        items: items,
+                        actions: live == nil ? actions : BlockActions(),
+                        arrives: live == nil && wasLive && !wasStreamed,
+                        allowsVisual: true
+                    )
+                    // A long press selects his words in place; his reaction is in the selection's menu.
+                    .selectionMenu { _ in
+                        guard live == nil else { return [] }
+                        return [
+                            UIMenu(
+                                title: "React", options: .displayInline,
+                                children: Self.reactions.map { e in
+                                    UIAction(title: e) { _ in react(e) }
+                                })
+                        ]
+                    }
                 }
             }
             if let live {
@@ -762,7 +764,9 @@ private struct LateReplyView: View {
             }
             .buttonStyle(.plain)
             if let text = late.answer {
-                AnswerView(parts: AnswerPart.parts(of: text), actions: actions, allowsVisual: true)
+                AnswerWithActions(entry: late) {
+                    AnswerView(parts: AnswerPart.parts(of: text), actions: actions, allowsVisual: true)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

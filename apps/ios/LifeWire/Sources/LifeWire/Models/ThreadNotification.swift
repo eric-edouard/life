@@ -18,14 +18,19 @@ public struct ThreadNotification: Sendable, Equatable {
     }
 
     public static func replyScreen(for entry: ThreadWireEntry) -> MainSessionScreen {
+        let result = entry.answer?.wordsOrNil ?? entry.error?.wordsOrNil ?? entry.handed.first?.title
+        return MainSessionScreen(tab: "thread", title: replyTitle(entry: entry.id, words: entry.words, result: result))
+    }
+
+    /// Names the entry his words reply to, from its notification or its Reply button.
+    public static func replyTitle(entry: Int, words: String?, result: String?) -> String {
         // The screen title is context, separate from his words. Leave room for both sides in 500 UTF-16 units.
         func excerpt(_ text: String) -> String {
             String(decoding: text.utf16.prefix(220), as: UTF16.self)
         }
-        let question = entry.words?.wordsOrNil.map { "Ask: " + excerpt($0) }
-        let result = entry.answer?.wordsOrNil ?? entry.error?.wordsOrNil ?? entry.handed.first?.title
+        let question = words?.wordsOrNil.map { "Ask: " + excerpt($0) }
         let context = [question, result.map { "Life: " + excerpt($0) }].compactMap { $0 }.joined(separator: " · ")
-        return MainSessionScreen(tab: "thread", title: "Reply to #\(entry.id) · \(context)")
+        return "Reply to #\(entry) · \(context)"
     }
 
     /// Where the service extension stores the matched `thread_entry.id` for immediate reveal on tap.

@@ -1,0 +1,17 @@
+{
+  "name": "Copy and Reply under an answer",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "wire/life/read_life_conversation.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "text": "Here is a first look at your week. Monday is light, with one call in the morning.",
+  "pace": 1
+}

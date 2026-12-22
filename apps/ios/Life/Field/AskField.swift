@@ -5,12 +5,14 @@ import SwiftUI
 
 extension EnvironmentValues {
     /// Puts words in the persistent `AskField` and focuses it: his question to edit and send again, or the words he
-    /// selected to ask about (set by `RootView`).
+    /// selected to ask about; or opens the field's reply bar on an answer (set by `RootView`).
     @Entry var fillAsk: FillAsk?
 }
 
 struct FillAsk {
     let fill: @MainActor (String) -> Void
+    /// His next words reply to this answer; the words already in the field stay.
+    let reply: @MainActor (ThreadEntry) -> Void
     @MainActor func callAsFunction(_ words: String) { fill(words) }
 }
 
@@ -89,7 +91,7 @@ struct AskField: View {
     let send: (String) -> Void
     let stop: () -> Void
     var cancelDraftEdit: () -> Void = {}
-    /// On a chat page: the message his Send replies to or edits (a draft edit takes the bar first).
+    /// The message or answer his Send replies to or edits (a draft edit takes the bar first).
     var messageTarget: FieldBar.Kind?
     var cancelMessageTarget: () -> Void = {}
     /// False while what Send would send may not go yet (a chat's bubble still translating, too many bubbles): muted.
@@ -115,7 +117,7 @@ struct AskField: View {
     }
 
     private var canOfferPromptSuggestion: Bool {
-        owner == .thread && draftEdit == nil && contextPrompt == nil && !isWorking
+        owner == .thread && draftEdit == nil && messageTarget == nil && contextPrompt == nil && !isWorking
     }
 
     private var isDraftEditBusy: Bool {

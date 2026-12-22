@@ -233,3 +233,13 @@ func aQuoteKeepsItsSourceLineWhereverItIsWritten(markdown: String) throws {
         ]
     )
 }
+
+@Test func copiedWordsCarryNoMarkdownMarks() {
+    let copied = ContextMarkdown.plainText(
+        "# Friday works\n\nAsk **Lena** about [the flat](life:card/a).\n\n1. Call\n2. Pay\n   - Cash\n\n> See you there\n\n*Lena, chat, 4 Nov*\n\n| Day | Time |\n|---|---|\n| Fri | 10:00 |"
+    )
+    #expect(
+        copied
+            == "Friday works\n\nAsk Lena about the flat.\n\n1. Call\n2. Pay\n  • Cash\n\nSee you there\nLena, chat, 4 Nov\n\nDay\tTime\nFri\t10:00"
+    )
+}

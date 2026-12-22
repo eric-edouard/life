@@ -243,6 +243,21 @@ public final class LifeThread {
         guard effectiveReplyEntry == suggestion.entry else { return nil }
         return suggestion.text
     }
+    /// The answer his next words reply to, shown in the bar over the field until he sends or drops it.
+    public var replyTarget: ReplyTarget?
+    public struct ReplyTarget: Equatable, Sendable {
+        public let entry: ThreadEntry
+        /// The answer's words as the bar shows them, read once.
+        public let quote: String
+        public init(entry: ThreadEntry, quote: String) { (self.entry, self.quote) = (entry, quote) }
+    }
+    /// `screen` naming the answer he replies to, as a notification's Reply does.
+    public func replying(on screen: MainSessionScreen) -> MainSessionScreen {
+        guard let target = replyTarget?.entry, let entry = target.entry else { return screen }
+        var screen = screen
+        screen.title = ThreadNotification.replyTitle(entry: entry, words: target.words, result: target.answer)
+        return screen
+    }
     /// Stream state per local row.
     public private(set) var live: [UUID: LiveAnswer] = [:]
     /// Every completed local ask, including one recovered by key. Unrelated history never triggers this.
@@ -347,6 +362,7 @@ public final class LifeThread {
         ) = (nil, nil, [], false, false, true, true)
         historyCursorGeneration &+= 1
         scroll = ThreadScroll()
+        replyTarget = nil
         cache?.clear()
     }
 

@@ -1,6 +1,6 @@
 # Life Thread & Composer — Scroll & Motion Acceptance Criteria
 
-Reference grid for any change touching `ThreadView`, `LifeThread` scroll/pinning, `AskComposer`, `ChatComposer`, or `RootView`'s bottom bar. Call out items by number (`#1`–`#14`) when reporting regressions or verifying builds.
+Reference grid for any change touching `ThreadView`, `LifeThread` scroll/pinning, `AskComposer`, `ChatComposer`, or `RootView`'s bottom bar. Call out items by number (`#1`–`#15`) when reporting regressions or verifying builds.
 
 | # | Scenario | Expected Behavior |
 |---|---|---|
@@ -18,6 +18,7 @@ Reference grid for any change touching `ThreadView`, `LifeThread` scroll/pinning
 | **#12** | **Inside-composer banner transitions** | Notices (`ComposerErrorCard` / `PendantNoticeLine`) and `FieldBar` expand/collapse smoothly inside the unified Liquid Glass composer shell — buttons (`+`, `🎤`, `↑`) never fly in from outside or jump frames. |
 | **#13** | **Chat composer open-draft safeguard** | When a Life draft is waiting on a chat page, the direct composer placeholder explicitly says `Message <Name> on <Network> directly…`, a 1-tap `Revise draft with Life` pill carries any typed/dictated text into `FieldBar` (`Revising draft · only tells Life`), and internal `Not asked:` schema jargon never leaks to the UI. |
 | **#14** | **Unified Liquid Glass chrome** | All floating controls (composer, toasts, `↓`, pendant/settings discs, Duo tab bar) share the global `Glass.bar` tint — no mismatched opacity islands. |
+| **#15** | **Copy & Reply under answers** | Every settled answer (late replies too) ends with a quiet `.meta` `Copy` · `Reply` row, part of the answer block: hidden while Life still writes, it adds its own height and changes no gap (`speakerGap`, `turnGap`, snug consecutive owner bubbles). Copy puts the words without Markdown marks on the pasteboard and ticks in place. Reply opens the composer's own `FieldBar` (`Replying to Life`), keeps words already typed, and names that answer to Life on send. |
 
 ## Invariants
 - **Single scroll owner:** `ThreadScrollState` (`LifeThreadState`) wired into `ThreadView` is the sole owner of scroll intent and `.defaultScrollAnchor(..., for: .sizeChanges)`.

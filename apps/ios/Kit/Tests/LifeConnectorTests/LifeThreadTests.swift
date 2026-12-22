@@ -139,6 +139,26 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     #expect(life.askedKeys.withLock { $0.count } == 2)
 }
 
+@MainActor @Test func aReplyNamesItsAnswerAndLeavesHisWordsAlone() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"kind":"reply","entry":4,"text":"Friday works.","refs":[],"acts":[]}"# }
+    let thread = LifeThread(api: life)
+    let plain = MainSessionScreen(tab: "thread")
+    #expect(thread.replying(on: plain) == plain)
+    thread.ask("Does Friday work?", screen: plain)
+    try await until { thread.entries.first?.phase == .answered }
+    let answered = try #require(thread.entries.first)
+    thread.replyTarget = .init(entry: answered, quote: "Friday works.")
+    thread.ask("Book it", screen: thread.replying(on: plain))
+    try await until { life.askedRequests.withLock { $0.count } == 2 }
+    let sent = try #require(life.askedRequests.withLock { $0.last })
+    #expect(sent.words == "Book it" && sent.screen?.tab == "thread")
+    #expect(sent.screen?.title == "Reply to #4 · Ask: Does Friday work? · Life: Friday works.")
+    // Another Life never gets a reply to this one's answer.
+    thread.startOver()
+    #expect(thread.replyTarget == nil)
+}
+
 @MainActor @Test func filesGoWithAnAskEvenAloneAndIntoAMattersConversation() async throws {
     let life = FakeLife()
     life.asked = { _ in #"{"kind":"reply","entry":9,"text":"A receipt.","refs":[],"acts":[]}"# }

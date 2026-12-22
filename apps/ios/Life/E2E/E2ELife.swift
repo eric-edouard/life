@@ -704,7 +704,8 @@ import LifeTransport
                 guard let words = arguments["words"] as? String else {
                     return ended(#"{"kind":"reply","entry":0,"text":"","refs":[],"acts":[]}"#)
                 }
-                log(["tool": tool, "words": words])
+                let about = (arguments["screen"] as? [String: Any])?["title"] as? String
+                log(["tool": tool, "words": words].merging(about.map { ["about": $0] } ?? [:]) { $1 })
                 if held.scenario.isInterrupted == true, arguments["continues"] == nil {
                     return ended(
                         #"{"kind":"error","entry":3,"what":"Life restarted before it finished this.","code":"interrupted"}"#,
