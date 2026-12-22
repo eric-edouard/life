@@ -243,6 +243,67 @@
     ],
     "previousText": "`{kind: \"qr\", source, ref?, payload?}`: a QR code the payee sent. `source` where it is, in a few words (`\"Kit's WhatsApp of 20 Nov\"`); `ref` the message holding it as `fetch` opens it (`msg:<source>|<message id>`, from `read_chats`), which must open: his card's source chip opens it; `payload` the code's text when you read it. His phone draws the code from `payload` (its amount too, for a PromptPay code) and saves it to his photos for his bank app; without `payload` it shows `source` as words. When a PromptPay code asks another amount than the card's `amount`, his card shows both and Life doesn't watch for the payment (`doneSeenBy: \"payment\"` falls back to his tap). Give the `account` (its `scheme` picks the bank app, its `holder` is the name shown under the code) and the `amount` beside it.\n"
   },
+  "ask-visual-backfill": {
+    "suite": "scripts/evals/prompt-versions.ts",
+    "composition": false,
+    "frozen": {},
+    "cases": [
+      {
+        "id": "ask-visual-backfill-simple-yes-no-null",
+        "input": {
+          "title": "Confirm Friday lunch with Sam",
+          "question": "Reply yes to Sam for Friday lunch at 12:30?",
+          "context": "Sam asked on WhatsApp if Friday 12:30 works for lunch.",
+          "options": ["Send", "Don't send"],
+          "needs": [],
+          "hasDraft": true,
+          "draftTo": "person:sam",
+          "matter": null,
+          "subject": null,
+          "allowedRefs": []
+        },
+        "checks": [
+          {
+            "path": "visual",
+            "equals": null
+          }
+        ]
+      },
+      {
+        "id": "ask-visual-backfill-quote-diff-visual",
+        "input": {
+          "title": "Pick a kitchen tile contractor",
+          "question": "Which contractor quote should we approve for the kitchen retiling?",
+          "context": "Two quotes arrived for 18 sqm kitchen retiling in [the kitchen matter](life:matter:kitchen-tile). Quote A (Nordic Tile Co): EUR 2,480 total (EUR 1,620 labor, EUR 860 materials), starts May 4, 4 days, 2-year warranty, excludes grout sealing (+EUR 190). Quote B (Harbor Craft): EUR 2,610 total (EUR 1,750 labor, EUR 860 materials), starts May 11, 3 days, 5-year warranty, includes grout sealing and waste removal. Flag: Quote A has a 50% upfront deposit; Quote B bills 20% upfront and 80% on completion.",
+          "options": ["Approve Harbor Craft", "Approve Nordic Tile", "Drop it"],
+          "needs": [],
+          "hasDraft": false,
+          "draftTo": null,
+          "matter": "matter:kitchen-tile",
+          "subject": null,
+          "allowedRefs": ["life:matter:kitchen-tile"]
+        },
+        "checks": [
+          {
+            "path": "visual.html",
+            "includes": "<"
+          },
+          {
+            "path": "visual.html",
+            "includes": "Nordic Tile"
+          },
+          {
+            "path": "visual.html",
+            "includes": "Harbor Craft"
+          },
+          {
+            "path": "visual.fallback",
+            "includes": "Harbor Craft"
+          }
+        ]
+      }
+    ]
+  },
   "connector-instructions": {
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": true,

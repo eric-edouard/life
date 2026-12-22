@@ -153,7 +153,7 @@ export async function readStageSystem(
   if (
     stage === "owner-request-rules" ||
     stage === "ask-pages" ||
-    stage.startsWith("ask-")
+    (stage.startsWith("ask-") && stage.endsWith("-page"))
   ) {
     return await readOwnerRequestAskSystem(stage);
   }

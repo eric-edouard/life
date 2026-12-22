@@ -137,6 +137,7 @@ const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
   "answer-first": ["apps/server/src/wire/answer-blocks.ts"],
   "ask-pages": [],
   "ask-push-page": [],
+  "ask-visual-backfill": [],
   "first-turn": [
     "apps/server/src/test-data/agent-prompt-context.json",
     "apps/server/src/agent-service/assignments/first-turns.ts",

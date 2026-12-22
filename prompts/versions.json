@@ -39,6 +39,11 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-sign-in-page: ask-sign-in-page-never-asks-password-in-words, ask-sign-in-page-decline-ends-routes; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash on DeepInfra, fabricated inputs; also passed on the allmodels fallback)",
     "sha256": "177a6db65174645ba4b1938f1f0ae791436d79737c9f16914c53e997484c9178"
   },
+  "ask-visual-backfill.v1.md": {
+    "receipt": "prompts/rechecks/ask-visual-backfill.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-visual-backfill: ask-visual-backfill-simple-yes-no-null, ask-visual-backfill-quote-diff-visual; 2/2 passed (live openrouter/deepseek-v4.1-flash, fabricated inputs)",
+    "sha256": "cb277c5c8047e1366cd46040f1a0c63f961946ec6c86621a665a91700c31bf05"
+  },
   "connector-instructions.v4.md": {
     "receipt": "prompts/rechecks/connector-instructions.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage connector-instructions: connector-instructions-owner-contract, connector-instructions-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
@@ -73,7 +78,7 @@
   },
   "main-session-carried.v2.md": {
     "receipt": "prompts/rechecks/main-session-carried.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-carried: main-session-carried-slots-compose, main-session-carried-standing-contract-kept; 2/2 passed (live claude/sonnet, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-carried: main-session-carried-slots-compose, main-session-carried-standing-contract-kept; 2/2 passed (live openrouter/deepseek-v4.1-flash, fabricated inputs)",
     "sha256": "03ec3d1c7bd7da8ee1c659b73d1523357ce09819e56311584c931a5dd3c8e83c"
   },
   "main-session-health.v1.md": {

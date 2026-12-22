@@ -1,0 +1,28 @@
+{
+  "codeSha256": "462ece095a9f8d78f4217fc37bb0b7f7baa066bc4b95665ec8a4c0512f08f710",
+  "engine": "openrouter",
+  "file": "ask-visual-backfill.v1.md",
+  "mode": "live",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "outcomes": [
+    {
+      "id": "ask-visual-backfill-simple-yes-no-null",
+      "inputSha256": "02a592d2de463f493170c9d49890ba1f86da7f4e443f5547527d7d7731d46b59",
+      "outputSha256": "429685ccf363fc22a8293757a99119c2c9329fab6420785e77c3d967238d8319",
+      "passed": true,
+      "systemSha256": "968c000a9eb05210eed713843d2661431c028c175965bd1ff661cb4716afeb23"
+    },
+    {
+      "id": "ask-visual-backfill-quote-diff-visual",
+      "inputSha256": "492b073770bfdc66f962f89a5315d7c695d78475fe91b3098350b544fe60ef49",
+      "outputSha256": "8896061b7717b02c838d395578711007ea6204af5450ce2d22855153ad507517",
+      "passed": true,
+      "systemSha256": "968c000a9eb05210eed713843d2661431c028c175965bd1ff661cb4716afeb23"
+    }
+  ],
+  "outputs": "prompts/rechecks/ask-visual-backfill.calls.json",
+  "outputsSha256": "05c87623c32b786ac3d69bc88556170938e098e168d641b43bbd1aa074856138",
+  "promptSha256": "cb277c5c8047e1366cd46040f1a0c63f961946ec6c86621a665a91700c31bf05",
+  "realCalls": 2,
+  "routes": ["openrouter:DeepInfra"]
+}

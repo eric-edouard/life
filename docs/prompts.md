@@ -29,7 +29,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 | Memory · Imports | [import-keep](#import-keep) |
 | Memory · Evals | [eval-judge](#eval-judge) |
 | Agents · Briefs | [agent-service-brief](#agent-service-brief), [answer-first](#answer-first), [connector-instructions](#connector-instructions), [event-message](#event-message), [first-turn](#first-turn), [life-voice](#life-voice), [main-session](#main-session), [main-session-carried](#main-session-carried), [main-session-health](#main-session-health), [main-session-steer](#main-session-steer), [move-lines](#move-lines), [owner-rule](#owner-rule), [send-guard-t3-refusal](#send-guard-t3-refusal), [setup-interview](#setup-interview), [spending-stop](#spending-stop), [spending-stop-waiting](#spending-stop-waiting), [worker-brief](#worker-brief) |
-| Agents · Cards | [ask-access-page](#ask-access-page), [ask-account-page](#ask-account-page), [ask-pages](#ask-pages), [ask-push-page](#ask-push-page), [ask-qr-page](#ask-qr-page), [ask-sign-in-page](#ask-sign-in-page), [event-revision-asked](#event-revision-asked), [owner-request-rules](#owner-request-rules), [owner-request-self-check](#owner-request-self-check) |
+| Agents · Cards | [ask-access-page](#ask-access-page), [ask-account-page](#ask-account-page), [ask-pages](#ask-pages), [ask-push-page](#ask-push-page), [ask-qr-page](#ask-qr-page), [ask-sign-in-page](#ask-sign-in-page), [ask-visual-backfill](#ask-visual-backfill), [event-revision-asked](#event-revision-asked), [owner-request-rules](#owner-request-rules), [owner-request-self-check](#owner-request-self-check) |
 | Messaging · Replies | [messaging-translate](#messaging-translate) |
 | Messaging · Chat filters | [messaging-chat-filters](#messaging-chat-filters) |
 
@@ -2450,7 +2450,7 @@ Follow {{owner}}'s language preference, otherwise the language of the current di
 |---|---|
 | File | [prompts/main-session-carried.v2.md](../prompts/main-session-carried.v2.md), v2 |
 | Used when | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-carried: main-session-carried-slots-compose, main-session-carried-standing-contract-kept; 2/2 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-carried: main-session-carried-slots-compose, main-session-carried-standing-contract-kept; 2/2 passed (live openrouter/deepseek-v4.1-flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/main-session/main-session-fresh.ts](../apps/server/src/agent-service/main-session/main-session-fresh.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Fills: what was said before this session (`exchanges`, oldest first, as much as fits): per entry `asked`, the newest ones' `answered`, what it `changed`, how it `ended` without an answer, `files`, or what an agent posted; and what is `open`: handed work owed, cards waiting on him. |
@@ -2661,10 +2661,11 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 |---|---|---|
 | [ask-access-page](#ask-access-page) | v3 | An agent opens the `access` need's page with `fetch("ask/access")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-account-page](#ask-account-page) | v2 | An agent opens the `account` need's page with `fetch("ask/account")` (`needPageOf`, `memory/asks/needs.ts`). |
-| [ask-pages](#ask-pages) | v8 | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
+| [ask-pages](#ask-pages) | v9 | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
 | [ask-push-page](#ask-push-page) | v1 | An agent opens the card's `push` page with `fetch("ask/push")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
 | [ask-qr-page](#ask-qr-page) | v3 | An agent opens the `qr` need's page with `fetch("ask/qr")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-sign-in-page](#ask-sign-in-page) | v2 | An agent opens the `signin` need's page with `fetch("ask/signin")` (`needPageOf`, `memory/asks/needs.ts`). |
+| [ask-visual-backfill](#ask-visual-backfill) | v1 | On host startup and watcher ticks for open agent requests without a visual (`backfillOpenAskVisuals`, `memory/owner-requests/ask-visual-backfill.ts`). |
 | [event-revision-asked](#event-revision-asked) | v3 | An agent's card he asked to change: the `requestForOwner.revision_asked` event's line (`OWNER_REQUEST_EVENT_OF`, `events/events.ts`). |
 | [owner-request-rules](#owner-request-rules) | v7 | Every tool that asks a card shows it: the connector's and the door's `submit_request_for_owner`, and `fetch("ask/owner_request")` (`OWNER_REQUEST_RULES`, `memory/owner-requests/owner-request-pages.ts`). |
 | [owner-request-self-check](#owner-request-self-check) | v2 | First in the card's rules, and in the preview of a card an agent asks (`OWNER_REQUEST_SELF_CHECK`, `memory/owner-requests/owner-request-pages.ts`; `memory/owner-requests/owner-request-preview.ts`). |
@@ -2713,9 +2714,9 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 
 | | |
 |---|---|
-| File | [prompts/ask-pages.v8.md](../prompts/ask-pages.v8.md), v8 |
+| File | [prompts/ask-pages.v9.md](../prompts/ask-pages.v9.md), v9 |
 | Used when | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 2/2 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 2/2 passed (live openrouter/deepseek-v4.1-flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/owner-requests/owner-request-pages.ts](../apps/server/src/memory/owner-requests/owner-request-pages.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | One page for each heading: `draft`, `options`, `payment`, `plan`. Fills: the `recipientRule`, the `answerIcons`, the `lifeActIcons`. |
@@ -2736,6 +2737,13 @@ A payment {{owner}} makes (a transfer, a bill paid online): `needs` with the `ac
 
 ## plan
 `plan`, what happens after {{owner}}'s yes, on any card that presents one, never a numbered list in `context`: its steps in order, 1 to 12, each `{text, by, when?, channel?}`: `text` one line; `by` `agent` (you do it) or `owner` ({{owner}} does); `when` the muted second line (`"once Kit answers, by Thu"`); `channel` its icon, a source (`whatsapp`, `imessage`, `mail`, `phone`, as a draft's `channel`) or `payment`, `place`, `file`. `gathered` `{text}`, one line on what the plan rests on (`"From Kit's quote and two others"`), which opens the `context` (still required: what you found, as a few bullets, never the steps again); `gathered` goes only with `plan`. A plan never asks leave to read, research or draft: do those without a card.
+
+## visual
+`visual`, optional `{html, fallback, title?, refs?}` rendered in Life's isolated offline WebKit sandbox in place of dense `context` prose so {{owner}} can understand the situation and decide in 5 seconds.
+- **Restraint rule:** omit `visual` on simple one-sentence asks (a quick confirmation, a straightforward yes/no). Use `visual` whenever metrics, quote diffs, audit flags, timelines, checklists, or multi-message excerpts would otherwise become a wall of prose.
+- **Separation of powers:** never duplicate `draft` wording or draw fake decision buttons inside `html` — the exact draft, recipient warning, sign-in/payment needs, and native answer buttons stay in Life's SwiftUI controls below/beside your visual.
+- **HTML contract:** fragment-only HTML/CSS/SVG/local-JS (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs or network calls). Phone-first (`340–390pt`), zero borders/shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).
+- **Links & fallback:** list every tappable `life:<ref>` used in `<a href="life:...">` inside `refs` (max 20, every ref must open via `fetch`). Always supply a concise plain-text `fallback` (`<= 1,000` UTF-8 bytes, no Markdown links) and keep `context` populated as the record's plain-text summary.
 ````
 
 </details>
@@ -2798,6 +2806,36 @@ A payment {{owner}} makes (a transfer, a bill paid online): `needs` with the `ac
 
 ````md
 `{kind: "signin", url, account?}`: a website sign-in the task needs, which Life does on the Mac in its own clean browser. `url` the `https` sign-in page; its origin exactly (scheme, host, port) is the only place Life fills. `account` which of {{owner}}'s accounts there, as {{owner}} knows it ("work", an email), never a password. Goes with exactly one option marked `signsIn: true` ("Sign in"): {{owner}} answers it on the card's own sign-in form (typed, pasted or AutoFilled, and a one-time code if the site asks for one), never in words. Life signs in once and wakes you with the outcome only: you never get the password, and you never ask {{owner}} for one in words or a `note`. Any other answer, {{owner}}'s Drop included, declines: Life then refuses every sign-in to that site for this task (another account, a code or a reset), whoever asks, until {{owner}} undoes that answer. The site is the whole domain, every subdomain included: a Drop on `sso.example.org` also closes `example.org` and `www.example.org`. A Drop is {{owner}}'s no to signing in for this task, not to that one card, so a new sign-in card there is refused too. Evidence you already have stays usable. Example: `{"kind":"signin","url":"https://accounts.example.com/login","account":"work"}`.
+````
+
+</details>
+
+#### ask-visual-backfill
+
+| | |
+|---|---|
+| File | [prompts/ask-visual-backfill.v1.md](../prompts/ask-visual-backfill.v1.md), v1 |
+| Used when | On host startup and watcher ticks for open agent requests without a visual (`backfillOpenAskVisuals`, `memory/owner-requests/ask-visual-backfill.ts`). |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-visual-backfill: ask-visual-backfill-simple-yes-no-null, ask-visual-backfill-quote-diff-visual; 2/2 passed (live openrouter/deepseek-v4.1-flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Called from | [apps/server/src/memory/owner-requests/ask-visual-cache.ts](../apps/server/src/memory/owner-requests/ask-visual-cache.ts) |
+| Frame | [A model call](#ask-frame) |
+| Shown | Input: the open request's `title`, `question`, `context`, `options`, `needs`, `hasDraft`, `draftTo`, `matter`, `subject`, and `allowedRefs`. |
+| Parts | none |
+| Params | `{{owner}}` |
+
+<details><summary>Full text</summary>
+
+````md
+You design a compact, calm HTML visual card for one pending request waiting on {{owner}} in Life's iPhone app so {{owner}} can understand the situation and decide in 5 seconds.
+
+Return JSON only: `{"visual": {"html": "...", "fallback": "...", "title": "...", "refs": ["life:..."]}}` or `{"visual": null}`.
+
+Rules:
+- **Restraint:** Return `{"visual": null}` when the request is already short and obvious in 1–2 plain sentences (a quick confirmation, a simple yes/no, or a single short question). Return a visual whenever numbers, counts, quote diffs, audit flags, checklists, timelines, or multi-message context would otherwise read as a wall of prose.
+- **Separation of powers:** Never duplicate the outgoing `draft` text or draw fake decision buttons inside `html`. The exact draft, recipient warning, sign-in/payment needs, and native answer buttons are drawn separately by Life.
+- **No invented facts or refs:** Use only facts present in the input. Every `<a href="life:...">` in `html` must appear in `refs` and must come strictly from `allowedRefs` in the input. Never invent URLs or refs.
+- **HTML contract:** Fragment-only HTML/CSS/SVG (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs, no network calls). Phone-first (`340–390pt`), zero borders or drop shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).
+- **Fallback:** Always provide a concise plain-text `fallback` (`<= 1,000` UTF-8 bytes, no Markdown links) summarizing the key facts for {{owner}}.
 ````
 
 </details>

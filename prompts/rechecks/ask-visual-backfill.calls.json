@@ -1,0 +1,69 @@
+[
+  {
+    "id": "ask-visual-backfill-simple-yes-no-null",
+    "input": {
+      "title": "Confirm Friday lunch with Sam",
+      "question": "Reply yes to Sam for Friday lunch at 12:30?",
+      "context": "Sam asked on WhatsApp if Friday 12:30 works for lunch.",
+      "options": ["Send", "Don't send"],
+      "needs": [],
+      "hasDraft": true,
+      "draftTo": "person:sam",
+      "matter": null,
+      "subject": null,
+      "allowedRefs": []
+    },
+    "log": {
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 777,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+      "ok": true,
+      "output": 33,
+      "prompt": "ask-visual-backfill.v1",
+      "router": "openrouter",
+      "run": "prompt-case-91b7a9db-4ffc-4ca2-905a-79cef85b655f"
+    },
+    "output": {
+      "visual": null
+    },
+    "run": "prompt-case-91b7a9db-4ffc-4ca2-905a-79cef85b655f",
+    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nYou design a compact, calm HTML visual card for one pending request waiting on Avery in Life's iPhone app so Avery can understand the situation and decide in 5 seconds.\n\nReturn JSON only: `{\"visual\": {\"html\": \"...\", \"fallback\": \"...\", \"title\": \"...\", \"refs\": [\"life:...\"]}}` or `{\"visual\": null}`.\n\nRules:\n- **Restraint:** Return `{\"visual\": null}` when the request is already short and obvious in 1–2 plain sentences (a quick confirmation, a simple yes/no, or a single short question). Return a visual whenever numbers, counts, quote diffs, audit flags, checklists, timelines, or multi-message context would otherwise read as a wall of prose.\n- **Separation of powers:** Never duplicate the outgoing `draft` text or draw fake decision buttons inside `html`. The exact draft, recipient warning, sign-in/payment needs, and native answer buttons are drawn separately by Life.\n- **No invented facts or refs:** Use only facts present in the input. Every `<a href=\"life:...\">` in `html` must appear in `refs` and must come strictly from `allowedRefs` in the input. Never invent URLs or refs.\n- **HTML contract:** Fragment-only HTML/CSS/SVG (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs, no network calls). Phone-first (`340–390pt`), zero borders or drop shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).\n- **Fallback:** Always provide a concise plain-text `fallback` (`<= 1,000` UTF-8 bytes, no Markdown links) summarizing the key facts for Avery.\n"
+  },
+  {
+    "id": "ask-visual-backfill-quote-diff-visual",
+    "input": {
+      "title": "Pick a kitchen tile contractor",
+      "question": "Which contractor quote should we approve for the kitchen retiling?",
+      "context": "Two quotes arrived for 18 sqm kitchen retiling in [the kitchen matter](life:matter:kitchen-tile). Quote A (Nordic Tile Co): EUR 2,480 total (EUR 1,620 labor, EUR 860 materials), starts May 4, 4 days, 2-year warranty, excludes grout sealing (+EUR 190). Quote B (Harbor Craft): EUR 2,610 total (EUR 1,750 labor, EUR 860 materials), starts May 11, 3 days, 5-year warranty, includes grout sealing and waste removal. Flag: Quote A has a 50% upfront deposit; Quote B bills 20% upfront and 80% on completion.",
+      "options": ["Approve Harbor Craft", "Approve Nordic Tile", "Drop it"],
+      "needs": [],
+      "hasDraft": false,
+      "draftTo": null,
+      "matter": "matter:kitchen-tile",
+      "subject": null,
+      "allowedRefs": ["life:matter:kitchen-tile"]
+    },
+    "log": {
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 933,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+      "ok": true,
+      "output": 4820,
+      "prompt": "ask-visual-backfill.v1",
+      "router": "openrouter",
+      "run": "prompt-case-a04e7812-8630-47ca-91f2-763ac4733fd9"
+    },
+    "output": {
+      "visual": {
+        "html": "<div class='stack' style='gap:10px;font-family:var(--sans);color:var(--fg);'><div class='row' style='justify-content:space-between;align-items:flex-start;gap:8px;'><div><div style='font-size:19px;font-weight:650;letter-spacing:-0.02em;line-height:1.15;'>Kitchen retiling quotes</div><div class='meta' style='margin-top:3px;'>18 sqm · 2 contractors</div></div><a href='life:matter:kitchen-tile' style='font-size:12px;color:var(--ai);text-decoration:none;white-space:nowrap;padding-top:2px;'>Kitchen matter</a></div><div class='card' style='padding:12px;border-radius:14px;background:var(--card);'><div style='display:grid;grid-template-columns:1.05fr 1fr 1fr;column-gap:8px;row-gap:7px;align-items:baseline;'><div></div><div style='font-size:12px;font-weight:650;line-height:1.15;'>Nordic Tile Co</div><div style='font-size:12px;font-weight:650;line-height:1.15;'>Harbor Craft</div><div class='meta'>Total</div><div class='num' style='font-size:15px;font-weight:700;'>€2,480</div><div class='num' style='font-size:15px;font-weight:700;'>€2,610</div><div class='meta'>Labor</div><div class='num' style='font-size:12px;'>€1,620</div><div class='num' style='font-size:12px;'>€1,750</div><div class='meta'>Materials</div><div class='num' style='font-size:12px;'>€860</div><div class='num' style='font-size:12px;'>€860</div><div class='meta'>Start</div><div style='font-size:12px;'>May 4</div><div style='font-size:12px;'>May 11</div><div class='meta'>Duration</div><div style='font-size:12px;'>4 days</div><div style='font-size:12px;'>3 days</div><div class='meta'>Warranty</div><div style='font-size:12px;'>2 years</div><div style='font-size:12px;'>5 years</div><div class='meta' style='align-self:start;'>Grout sealing</div><div style='font-size:12px;line-height:1.3;'>Excluded<br><span class='muted'>+€190</span></div><div style='font-size:12px;line-height:1.3;'>Included</div><div class='meta' style='align-self:start;'>Waste removal</div><div style='font-size:12px;color:var(--muted);'>Not listed</div><div style='font-size:12px;'>Included</div></div></div><div class='grid-2' style='gap:8px;'><div class='tile' style='padding:10px 11px;border-radius:12px;background:var(--tile);'><div class='meta' style='margin-bottom:4px;'>Nordic Tile Co deposit</div><div style='font-size:13px;font-weight:650;color:var(--flag);'>50% upfront</div></div><div class='tile' style='padding:10px 11px;border-radius:12px;background:var(--tile);'><div class='meta' style='margin-bottom:4px;'>Harbor Craft deposit</div><div style='font-size:13px;font-weight:650;'>20% upfront</div><div class='meta' style='margin-top:1px;'>80% on completion</div></div></div><div class='tile' style='padding:10px 11px;border-radius:12px;background:var(--tile);'><div class='meta' style='margin-bottom:3px;'>Trade-off</div><div style='font-size:12px;line-height:1.35;color:var(--fg);'>Harbor Craft costs €130 more and starts 7 days later, but is 1 day shorter, has a 5-year warranty instead of 2, and includes grout sealing and waste removal.</div></div></div>",
+        "fallback": "Kitchen retiling (18 sqm): Nordic Tile Co total €2,480 (labor €1,620, materials €860), starts May 4, 4 days, 2-year warranty, grout sealing excluded (+€190), 50% upfront deposit. Harbor Craft total €2,610 (labor €1,750, materials €860), starts May 11, 3 days, 5-year warranty, includes grout sealing and waste removal, 20% upfront and 80% on completion. Harbor Craft costs €130 more and starts 7 days later.",
+        "title": "Kitchen retiling quotes",
+        "refs": ["life:matter:kitchen-tile"]
+      }
+    },
+    "run": "prompt-case-a04e7812-8630-47ca-91f2-763ac4733fd9",
+    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nYou design a compact, calm HTML visual card for one pending request waiting on Avery in Life's iPhone app so Avery can understand the situation and decide in 5 seconds.\n\nReturn JSON only: `{\"visual\": {\"html\": \"...\", \"fallback\": \"...\", \"title\": \"...\", \"refs\": [\"life:...\"]}}` or `{\"visual\": null}`.\n\nRules:\n- **Restraint:** Return `{\"visual\": null}` when the request is already short and obvious in 1–2 plain sentences (a quick confirmation, a simple yes/no, or a single short question). Return a visual whenever numbers, counts, quote diffs, audit flags, checklists, timelines, or multi-message context would otherwise read as a wall of prose.\n- **Separation of powers:** Never duplicate the outgoing `draft` text or draw fake decision buttons inside `html`. The exact draft, recipient warning, sign-in/payment needs, and native answer buttons are drawn separately by Life.\n- **No invented facts or refs:** Use only facts present in the input. Every `<a href=\"life:...\">` in `html` must appear in `refs` and must come strictly from `allowedRefs` in the input. Never invent URLs or refs.\n- **HTML contract:** Fragment-only HTML/CSS/SVG (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs, no network calls). Phone-first (`340–390pt`), zero borders or drop shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).\n- **Fallback:** Always provide a concise plain-text `fallback` (`<= 1,000` UTF-8 bytes, no Markdown links) summarizing the key facts for Avery.\n"
+  }
+]

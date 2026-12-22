@@ -117,6 +117,12 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Cards",
     when: 'An agent opens the `signin` need\'s page with `fetch("ask/signin")` (`needPageOf`, `memory/asks/needs.ts`).',
   },
+  "ask-visual-backfill": {
+    input:
+      "Input: the open request's `title`, `question`, `context`, `options`, `needs`, `hasDraft`, `draftTo`, `matter`, `subject`, and `allowedRefs`.",
+    subgroup: "Cards",
+    when: "On host startup and watcher ticks for open agent requests without a visual (`backfillOpenAskVisuals`, `memory/owner-requests/ask-visual-backfill.ts`).",
+  },
   "connector-instructions": {
     frame: "brief",
     subgroup: "Briefs",
