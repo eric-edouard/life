@@ -63,10 +63,14 @@ function typed(key = KEY, words = "Get the bike fixed") {
         [assignment, startedAt, startedAt, endedAt ?? null]
       ).lastInsertRowid
     );
-  const hand = (assignment: string, handedAt: string) =>
+  const hand = (
+    assignment: string,
+    handedAt: string,
+    ask = `ask_${assignment}`
+  ) =>
     seed.run(
       "insert into handed_work (ask, entry_id, assignment_id, kind, handed_at) values (?, ?, ?, 'research', ?)",
-      [`ask_${assignment}`, entry, assignment, handedAt]
+      [ask, entry, assignment, handedAt]
     );
   const rows = () => liveActivityRowsOf(db, "live_activity:");
   return {
@@ -202,6 +206,17 @@ test("work still queued two minutes after the hand-over holds nothing open, nor 
     around: { agentCount: 0, agents: [] },
     isEnd: true,
   });
+});
+
+test("a second ask handed to the same assignment holds it open, though the first one's turn is over", async () => {
+  const t = typed();
+  t.hand("asg_a", at(0), "ask_first");
+  t.turn("asg_a", at(0), at(MINUTE));
+  t.hand("asg_a", at(2 * MINUTE), "ask_second");
+  answerEntry(t.db, t.entry, { refs: [], text: "On it." });
+  later(3 * MINUTE);
+  await t.post();
+  expect(told.at(-1)?.isEnd).toBe(false);
 });
 
 test("an activity ends after eight hours whatever still runs", async () => {

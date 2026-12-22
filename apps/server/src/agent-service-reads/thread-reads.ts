@@ -345,7 +345,7 @@ export const isHandedWorkRunning = (
   db
     .query(
       `select 1 from handed_work h ${HANDED_END_JOINS} where h.entry_id = ?1
-        group by h.entry_id, h.assignment_id
+        group by h.ask
         having (h.handed_at >= ?2 and ${HANDED_END} is null)
           or exists (select 1 from turn o where o.assignment_id = h.assignment_id and o.ended_at is null and o.${AGENT_SERVICE_RUN})`
     )

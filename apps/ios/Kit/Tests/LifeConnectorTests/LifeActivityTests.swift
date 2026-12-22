@@ -221,28 +221,67 @@ private func state(_ phase: AskedState.Phase) -> AskedState { AskedState(asked: 
     #expect(late.expire(now: t0.addingTimeInterval(9000)) == [])
 }
 
-@Test func awayFromLifeAStateHisComputerPushedIsHisComputersToEnd() {
-    let away = HeyLifeOutside.Sight(isWorkRunning: nil, isInFront: false)
-    let later = t0.addingTimeInterval(30)
-    var asking = HeyLifeState(wakes: [.init(start: t0, end: t0)], phase: .transcribing, joinsUntil: t0)
+/// The activity of a wake his computer has pushed "On it." for, and that state.
+private func held() -> (outside: HeyLifeOutside, asking: HeyLifeState, pushed: HeyLifeState) {
+    let asking = HeyLifeState(wakes: [.init(start: t0, end: t0)], phase: .transcribing, joinsUntil: t0)
+    var outside = HeyLifeOutside()
+    _ = outside.follow(asking, now: t0)
+    _ = outside.started(now: t0)
     var pushed = asking
     pushed.phase = .answered(entry: 4, firstLine: "On it.")
-    // What the phone alone makes of it: the answer it streamed, and no news of an entry it never read.
-    for phase in [HeyLifeState.Phase.answered(entry: 4, firstLine: "On it."), .ended(.noNews)] {
-        var outside = HeyLifeOutside()
-        asking.phase = .transcribing
-        _ = outside.follow(asking, now: t0)
-        _ = outside.started(now: t0)
-        var unheard = outside
-        _ = outside.pushed(pushed, now: t0)
-        asking.phase = phase
-        #expect(outside.follow(asking, sight: away, now: later) == [])
-        #expect(outside.expire(sight: away, now: t0.addingTimeInterval(9000)) == [])
-        // In front, with a read that shows no work left, the phone ends it.
-        #expect(outside.follow(asking, now: later).isEnd)
-        // His computer never spoke of it: the phone's end is the only one.
-        #expect(unheard.follow(asking, sight: away, now: later).isEnd)
+    _ = outside.pushed(pushed, now: t0)
+    return (outside, asking, pushed)
+}
+private let away = HeyLifeOutside.Sight(isWorkRunning: nil, isInFront: false)
+
+@Test func awayFromLifeAnAnswerHisComputerPushedIsHisComputersToEnd() {
+    var (outside, asking, _) = held()
+    asking.phase = .answered(entry: 4, firstLine: "On it.")
+    let later = t0.addingTimeInterval(30)
+    #expect(outside.follow(asking, sight: away, now: later) == [])
+    #expect(outside.expire(sight: away, now: t0.addingTimeInterval(9000)) == [])
+    // In front, with a read that shows no work left, the phone ends it.
+    #expect(outside.follow(asking, now: later).isEnd)
+
+    // His computer never spoke of it: the phone's end is the only one.
+    var unheard = HeyLifeOutside()
+    _ = unheard.follow(asking, sight: away, now: t0)
+    _ = unheard.started(now: t0)
+    asking.phase = .ended(.noNews)
+    #expect(unheard.follow(asking, sight: away, now: later).isEnd)
+}
+
+@Test(arguments: [HeyLifeEnd.noNews, .pendantDropped]) func whatThePhoneAloneCallsOverNeverStandsOverAnAnswer(
+    _ end: HeyLifeEnd
+) {
+    for sight in [away, .init()] {
+        // The ask itself, its entry never read here.
+        var (outside, asking, pushed) = held()
+        asking.phase = .ended(end)
+        #expect(!outside.follow(asking, sight: sight, now: t0.addingTimeInterval(200)).isEnd)
+
+        // Speech after it that comes to nothing: the answer shows again, and his computer still moves it on.
+        (outside, asking, pushed) = held()
+        asking.isContinuation = true
+        asking.words = "and call the garage"
+        #expect(outside.follow(asking, sight: sight, now: t0.addingTimeInterval(5)).first == .update(asking))
+        asking.phase = .ended(end)
+        #expect(outside.follow(asking, sight: sight, now: t0.addingTimeInterval(200)) == [.update(pushed)])
+        pushed.phase = .answered(entry: 5, firstLine: "Called.")
+        #expect(outside.pushed(pushed, now: t0.addingTimeInterval(210)) == [])
+        #expect(!outside.expire(sight: sight, now: t0.addingTimeInterval(9000)).isEnd)
     }
+}
+
+@Test func speechPushedAsItsOwnEntryWhileHeIsAwayShowsThatEntry() {
+    var (outside, asking, pushed) = held()
+    asking.isContinuation = true
+    _ = outside.follow(asking, sight: away, now: t0.addingTimeInterval(5))
+    pushed.phase = .answering(entry: 5, step: "Calling the garage")
+    // Still being heard here: the phone's words stay until they end.
+    #expect(outside.pushed(pushed, now: t0.addingTimeInterval(20)) == [.update(asking)])
+    asking.phase = .ended(.noNews)
+    #expect(outside.follow(asking, sight: away, now: t0.addingTimeInterval(200)) == [.update(pushed)])
 }
 
 extension [HeyLifeOutside.Command] {

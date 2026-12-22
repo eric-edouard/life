@@ -31,8 +31,8 @@ public struct HeyLifeOutside: Equatable, Sendable {
     private var sent: HeyLifeState?
     private var sentAt: Date?
     private var endsAt: Date?
-    /// The newest entry his computer pushed a state of, for the followed ask.
-    private var pushedEntry: Int?
+    /// The newest state his computer pushed of an entry of the followed ask.
+    private var computers: HeyLifeState?
 
     public init() {}
 
@@ -47,13 +47,22 @@ public struct HeyLifeOutside: Equatable, Sendable {
         }
     }
 
-    /// Whether his computer ends the activity, never the phone: work goes on, or his computer has the ask and the phone,
-    /// away or without a read of it, can't know whether any does.
+    /// Whether his computer ends the activity of an answered ask, never the phone: its work goes on, or his computer has
+    /// the entry and the phone, away or without a read of it, can't know whether any does.
     private func isComputersToEnd(_ ask: HeyLifeState, _ sight: Sight) -> Bool {
-        if sight.isWorkRunning == true { return ask.hasEntry }
-        guard !sight.isInFront || sight.isWorkRunning == nil, let pushedEntry else { return false }
-        // Follow-up speech is the phone's own until its entry is pushed too.
-        return ask.entry.map { $0 <= pushedEntry } ?? (ask.isContinuation != true)
+        guard let entry = ask.entry else { return false }
+        if sight.isWorkRunning == true { return true }
+        guard !sight.isInFront || sight.isWorkRunning == nil, let known = computers?.entry else { return false }
+        return entry <= known
+    }
+
+    /// His computer's last state shows again, and leads from here: what the phone alone made of speech that came to
+    /// nothing never stands over an answer, nor ends it.
+    private mutating func handBack(to state: HeyLifeState, now: Date) -> [Command] {
+        endsAt = nil
+        guard sent != state else { return [] }
+        (sent, sentAt) = (state, now)
+        return [.update(state)]
     }
 
     /// The newest ask moved (nil: the thread started over).
@@ -61,7 +70,7 @@ public struct HeyLifeOutside: Equatable, Sendable {
         guard let ask else { return stop() }
         guard ask.id == followed else {
             (followed, dismissed, revived, sent, sentAt, endsAt, mode) = (ask.id, nil, nil, ask, now, nil, .starting)
-            pushedEntry = nil
+            computers = nil
             return [.endAll(except: ask.id), .start(ask)]
         }
         if dismissed == ask.id {
@@ -75,6 +84,7 @@ public struct HeyLifeOutside: Equatable, Sendable {
         }
         let step = ask.activityStep(after: sent, at: sentAt, now: now)
         guard step != .skip else { return [] }
+        if case .ended = ask.phase, mode == .activity, let computers { return handBack(to: computers, now: now) }
         // Away, his computer's state stands: an end the phone alone sees neither shows over it nor closes it.
         if case .end = step, mode == .activity, sight.isWorkRunning != true, isComputersToEnd(ask, sight) {
             endsAt = nil
@@ -156,7 +166,7 @@ public struct HeyLifeOutside: Equatable, Sendable {
     /// words are merged back in so they never blank.
     public mutating func pushed(_ state: HeyLifeState, now: Date) -> [Command] {
         guard mode == .activity, state.id == followed, let current = sent else { return [] }
-        pushedEntry = [pushedEntry, state.entry].compactMap(\.self).max()
+        if let entry = state.entry, entry >= computers?.entry ?? 0 { computers = state }
         // Never let a push for an earlier entry overwrite active listening, an active continuation, or a newer entry.
         let isActiveContinuation = current.isContinuation == true && current.isBeforeEntry
         let isActivelyListening = current.phase == .listening && current.sent == nil
@@ -192,6 +202,7 @@ public struct HeyLifeOutside: Equatable, Sendable {
             self.endsAt = nil
             return []
         }
+        if !sent.hasEntry, let computers { return handBack(to: computers, now: now) }
         (mode, self.endsAt) = (.idle, nil)
         switch sent.phase {
         case .answered: return [.end(sent, stays: HeyLifeActivityStep.answerStays)]
@@ -208,7 +219,7 @@ public struct HeyLifeOutside: Equatable, Sendable {
             case .idle, .starting: []
             }
         (mode, followed, dismissed, sent, sentAt, endsAt) = (.idle, nil, nil, nil, nil, nil)
-        pushedEntry = nil
+        computers = nil
         return commands
     }
 }
