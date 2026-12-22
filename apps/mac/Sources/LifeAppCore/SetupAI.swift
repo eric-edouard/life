@@ -186,7 +186,7 @@ extension Setup {
             keep(.fullDiskAccess)
             return
         }
-        if supervisor.info?.started != true, confirmedIdentity != nil, !hasMatchingIdentityConfirmation {
+        if supervisor.info?.started != true, !hasMatchingIdentityConfirmation {
             explicit = nil
             keep(.you)
             return
@@ -216,9 +216,8 @@ extension Setup {
     public var aiCommand: [String]? {
         guard let ai else { return nil }
         if supervisor.info?.started == true { return ["ai", ai.rawValue] }
-        guard fullDiskAccess, let memoryLanguage else { return nil }
-        if confirmedIdentity != nil, !hasMatchingIdentityConfirmation { return nil }
-        let identity = confirmedIdentity ?? currentIdentityDraft
+        guard fullDiskAccess, hasMatchingIdentityConfirmation, let identity = confirmedIdentity, let memoryLanguage
+        else { return nil }
         guard !identity.name.isEmpty, !hasInvalidPhone else { return nil }
         let phoneArgs =
             !identity.phone.isEmpty && !PhoneNumber.isInvalid(identity.phone) ? ["--phone", identity.phone] : []

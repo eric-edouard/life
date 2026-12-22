@@ -193,6 +193,7 @@ internal struct SetupRenderedUITests {
         defer { setup.pause() }
         await setup.refresh()
         setup.name = "Ada Example"
+        setup.confirmYou()
 
         let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
         let window: NSWindow = .init(

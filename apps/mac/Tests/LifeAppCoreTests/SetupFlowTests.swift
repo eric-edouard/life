@@ -673,6 +673,7 @@ func alwaysOnPowerFlowOnInit() async throws {
     await setupAccepted.refresh()
     setupAccepted.name = "Sample Owner"
     #expect(setupAccepted.keepsAwake == true)
+    setupAccepted.confirmYou()
     await setupAccepted.pick(.claude)
     let initAccepted = try #require(accepted.ran.first { $0.first == "init" })
     let idxAccepted = try #require(initAccepted.firstIndex(of: "--never-sleep"))
@@ -689,6 +690,7 @@ func alwaysOnPowerFlowOnInit() async throws {
     defer { declined.supervisor.stop(); setupDeclined.pause() }
     await setupDeclined.refresh()
     setupDeclined.name = "Sample Owner"
+    setupDeclined.confirmYou()
     await setupDeclined.pick(.claude)
     #expect(declined.ran.filter { $0 == ["settings", "never-sleep", "grant"] }.count == 1)
     #expect(declined.ran.contains(["settings", "set", "host.neverSleep", "false", "--setup"]))
@@ -703,6 +705,7 @@ func alwaysOnPowerFlowOnInit() async throws {
     await setupOff.refresh()
     setupOff.name = "Sample Owner"
     setupOff.keepsAwake = false
+    setupOff.confirmYou()
     await setupOff.pick(.claude)
     let initOff = try #require(off.ran.first { $0.first == "init" })
     let idxOff = try #require(initOff.firstIndex(of: "--never-sleep"))
@@ -804,6 +807,7 @@ func phoneValidationStaysOnYou() async throws {
         setup.phone = valid
         #expect(!setup.hasInvalidPhone && setup.youAnswer != nil)
     }
+    setup.confirmYou()
     let command = try #require(setup.aiCommand)
     let at = try #require(command.firstIndex(of: "--phone"))
     #expect(command[at + 1] == "+33612345678")
@@ -874,6 +878,7 @@ internal func retryFirstSetup() async throws {
     defer { replay.supervisor.stop(); setup.pause() }
     await setup.refresh()
     setup.name = "Example"
+    setup.confirmYou()
     setup.ai = .codexCLI
     let command = try #require(setup.aiCommand)
     #expect(command.first == "init")
@@ -1251,6 +1256,7 @@ internal func codexInitialSetupLinkedAndRetry() async throws {
     defer { releaseRestart.finish(); replay.supervisor.stop(); setup.pause() }
     await setup.refresh()
     setup.name = "Sample Owner"
+    setup.confirmYou()
     replay.holdRun = { args in
         if args.first == "init" { replay.info = startedInfo }
     }
@@ -1296,6 +1302,7 @@ internal func codexInitialSetupStaysSeparate() async throws {
     defer { replay.supervisor.stop(); setup.pause() }
     await setup.refresh()
     setup.name = "Sample Owner"
+    setup.confirmYou()
     replay.holdRun = { args in
         if args.first == "init" { replay.info = startedInfo }
     }
@@ -1727,8 +1734,14 @@ internal func preInitDeepLinkAndAlwaysOnPersistence() async throws {
     let reopened = withFDA.setup()
     defer { reopened.pause() }
     await reopened.refresh()
-    #expect(reopened.step == .ai)
+    // Reopening pre-init returns to YouStep with keepsAwake=false preserved so unconfirmed defaults never run init.
+    #expect(reopened.step == .you)
     #expect(reopened.keepsAwake == false)
+    reopened.ai = .claude
+    #expect(reopened.aiCommand == nil)
+    reopened.name = "Sample Owner"
+    reopened.confirmYou()
+    #expect(reopened.step == .ai)
     await reopened.pick(.claude)
     let initRun = try #require(withFDA.ran.first { $0.first == "init" })
     let nsIndex = try #require(initRun.firstIndex(of: "--never-sleep"))

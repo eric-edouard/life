@@ -34,7 +34,12 @@ extension Setup {
     /// Confirms the currently visible identity & power choices and moves to AI setup.
     public func confirmYou() {
         guard canConfirmYou else { return }
+        let wasShowingYou = step == .you
         confirmedIdentity = currentIdentityDraft
+        if wasShowingYou && step == .ai {
+            keep(.ai)
+            return
+        }
         advance()
     }
 }

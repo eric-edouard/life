@@ -544,8 +544,12 @@ public final class Setup {
     /// The step shown: an explicitly opened outside page stays active; otherwise the reached first-run step, or once
     /// its answer is known, the next first-run step still unanswered.
     public var step: SetupStep {
-        SetupStep.shown(
+        let candidate = SetupStep.shown(
             reached: current, firstRun: catalog.map(SetupStep.firstRun) ?? [], explicit: explicit, live: live)
+        if supervisor.info?.started != true, candidate == .ai, !hasMatchingIdentityConfirmation {
+            return .you
+        }
+        return candidate
     }
 
     /// Whether he has a step to go back to.
