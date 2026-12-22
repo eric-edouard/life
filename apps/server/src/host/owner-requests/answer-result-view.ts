@@ -150,19 +150,19 @@ function draftSentOf(
       at: line.at,
       channel: draft.channel,
       ...sentIdsOf(eventIdsOf(line)),
-      state: "sent",
+      state: "sent" as const,
       to: shownRecipientOf(draft),
     };
   }
   if (line === undefined) {
-    return { state: "pending" };
+    return { state: "pending" as const };
   }
-  // Each state a literal: the phone's contract test reads them (`LifesEnumsTests.swift`). A `not sent:` voids the answer (`tap.notSent`).
+  // A `not sent:` voids the answer (`tap.notSent`).
   return {
     at: line.at,
     canRetry: false,
     reason: line.error,
-    state: "may_have_gone",
+    state: "may_have_gone" as const,
   };
 }
 
@@ -172,7 +172,9 @@ async function readSendResult(
   tap: ReturnType<typeof tapOf>
 ) {
   if (tap.notSent !== undefined) {
-    return { send: { ...notSentOf(d, tap.notSent), state: "not_sent" } };
+    return {
+      send: { ...notSentOf(d, tap.notSent), state: "not_sent" as const },
+    };
   }
   if (
     tap.answer === undefined ||

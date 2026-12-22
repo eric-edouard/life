@@ -4,7 +4,7 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
 
 | Part | Job | Code |
 | --- | --- | --- |
-| Wake | hears "Hey Life" on the Pendant's live pages, on the phone | `apps/ios/Life/Pendant/HeyLifeShadowDetector.swift` |
+| Wake | hears "Hey Life" on the Pendant's live pages, on the phone | `apps/ios/Life/Pendant/HeyLifeDetector.swift` |
 | Run | where his request ends, the cut there, the voice check, the send by itself | `apps/ios/Kit/Sources/HeyLife/HeyLifeRun.swift` |
 | Speech end | the rule: 1.6 s of quiet, or 1 s when Smart Turn says he is done | Kit `Glance/HeyLifeSpeechEnd.swift` |
 | Live words | the audio kept in memory, his words as he speaks | Kit `AudioPipeline/HeyLifeLiveWords.swift` |
