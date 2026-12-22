@@ -116,7 +116,8 @@ import Wire
     #expect(try standing(#","about":"all","effect":"quiet","deciding":true"#) == "Applies now")
     #expect(try standing(#","about":"all","effect":"quiet","deciding":false"#) == nil)
     #expect(try standing(#","about":"all","effect":"quiet""#) == nil)
-    #expect(try standing(#","until":"2026-11-19T10:00:00Z""#) == "Ended")
+    let ended = Date(timeIntervalSince1970: 1_795_082_400).formatted(.dateTime.day().month())
+    #expect(try standing(#","until":"2026-11-19T10:00:00Z""#) == "Ended \(ended)")
 }
 
 /// A broader line says where it comes from: Everything, its scope's name, a network by name, else "that chat".

@@ -142,10 +142,10 @@ public struct Instruction: Decodable, Hashable, Sendable, Identifiable {
         return Self.isGlobalScope(scope) ? nil : scope
     }
 
-    /// Whether it holds, said only where Life knows: "Applies now" for a control in force, "Ended" past its end; else
-    /// nil, his words being a model's to weigh.
+    /// Whether it holds, said only where Life knows: "Applies now" for a control in force, "Ended 14 Dec" past its end;
+    /// else nil, his words being a model's to weigh.
     public func standing(at now: Date) -> String? {
-        if let until, until <= now { return "Ended" }
+        if let until, until <= now { return "Ended \(until.formatted(.dateTime.day().month()))" }
         return effect != nil && deciding == true ? "Applies now" : nil
     }
 
