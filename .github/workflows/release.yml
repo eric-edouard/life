@@ -222,7 +222,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production' && inputs.rehearse_recovery
     environment: release-manual
     concurrency:
-      group: mac-slot-release
+      group: mac-slot-branch-2
       queue: max
     runs-on: macos-26
     env:
@@ -239,6 +239,7 @@ jobs:
         with:
           go-version: "1.27.4"
           cache: false
+      - run: bun scripts/packaging/rehearse-mac-update.ts feed "$RUNNER_TEMP"
       - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install librsvg
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

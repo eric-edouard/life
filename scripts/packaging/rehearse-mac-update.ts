@@ -19,10 +19,11 @@ import { pairPhone, readGateway } from "../e2e/pair-fixture";
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 
 // A paired phone updates an installed Mac, on a disposable runner only:
-//   bun scripts/packaging/rehearse-mac-update.ts <update|before|never|after> <the apps of mac-rehearsal-builds.sh>
+//   bun scripts/packaging/rehearse-mac-update.ts <feed|update|before|never|after> <the apps of mac-rehearsal-builds.sh>
 // Voice runs from Life.app throughout. A loopback phone pairs, asks for a check, reads the offer and taps Update; then
 // Sparkle, launchd and the watcher do everything themselves, over https on this machine.
-//   update: the new version stores data differently, converts it and stays.
+//   feed:   only that this machine trusts the update feed, before anything is built.
+//   update: the new version says it stores data differently, passes the write boundary and stays.
 //   before: it fails before its first write, with the watcher killed on the way: the previous version comes back.
 //   never:  it stores data the same way and never stays healthy: the previous version comes back.
 //   after:  it fails after its first write: never rolled back, and once it starts again the next update is offered.
@@ -34,7 +35,7 @@ const { positionals } = parseScriptArgs({
   usage: "Usage: bun scripts/packaging/rehearse-mac-update.ts <mode> <builds>",
 });
 const mode = z
-  .enum(["update", "before", "never", "after"])
+  .enum(["feed", "update", "before", "never", "after"])
   .parse(positionals[0]);
 const builds = z.string().min(1).parse(positionals[1]);
 
@@ -204,7 +205,7 @@ const recoveryJobs = () =>
     name.startsWith("app.life.mac.recovery.")
   );
 
-/** Everything an older version would have to read again. */
+/** Everything an older version would have to read again, by file; SQLite's write-ahead logs hold data too. */
 const digestOfData = () => {
   const files = ["memory", "truth", "archive"].flatMap((folder) =>
     existsSync(join(DATA, folder))
@@ -213,17 +214,43 @@ const digestOfData = () => {
         )
       : []
   );
-  const all = [
-    ...files,
+  const stores = [
     join(STATE, "settings.json"),
     join(STATE, "agent-service/agent-service.sqlite"),
     join(SUPPORT, "voice/archive.sqlite"),
-  ].filter((file) => existsSync(file) && statSync(file).isFile());
-  const hash = sha256Hasher();
-  for (const file of all.toSorted()) {
-    hash.update(file).update(readFileSync(file));
+  ];
+  return new Map(
+    [...files, ...stores, ...stores.map((file) => `${file}-wal`)]
+      .filter((file) => {
+        const found = statSync(file, { throwIfNoEntry: false });
+        return found?.isFile() === true && found.size > 0;
+      })
+      .map((file) => [
+        file,
+        sha256Hasher().update(readFileSync(file)).digest("hex"),
+      ])
+  );
+};
+const isLifeRunning = () =>
+  pidsOf(`^${APP}/Contents/(MacOS|Helpers|Resources)/`).length > 0;
+/** The data as the previous version left it: after the hand-over, while nothing runs from Life.app. */
+const digestBetweenVersions = async (id: string) => {
+  const end = realTime() + 600_000;
+  while (!existsSync(join(UPDATE, id, "install")) || isLifeRunning()) {
+    assert(realTime() < end, "Life never stopped for the installer");
+    assert(
+      readJournal()?.phase === "installing",
+      "the new version started before the data was read"
+    );
+    await Bun.sleep(100);
   }
-  return `${all.length} files ${hash.digest("hex")}`;
+  const digest = digestOfData();
+  assert(
+    !isLifeRunning(),
+    "the new version started while the data was being read"
+  );
+  assert(digest.size > 2, "there is no data to compare");
+  return digest;
 };
 
 // The update feed, over https this machine trusts for the length of the run: Life's own rule for a feed.
@@ -237,6 +264,12 @@ function serveFeed() {
       " "
     )
   );
+  // Without this, macOS asks a person to allow the next line.
+  must([
+    ..."sudo security authorizationdb write".split(" "),
+    "com.apple.trust-settings.admin",
+    "allow",
+  ]);
   must([
     "sudo",
     "security",
@@ -248,6 +281,7 @@ function serveFeed() {
     "/Library/Keychains/System.keychain",
     cert,
   ]);
+  must(["security", "verify-cert", "-c", cert, "-p", "ssl", "-s", "localhost"]);
   return Bun.serve({
     fetch(request) {
       const name = new URL(request.url).pathname.slice(1);
@@ -413,18 +447,34 @@ async function rehearse() {
   if (mode === "before" || mode === "after") {
     writeFileSync(FLAG, mode);
   }
-  const offerId = await offerOf(phone, target);
-  say(`the phone is offered ${target}`);
-  assert(
-    (await phoneAsks(phone, { action: "update", offerId }))?.status === 202,
-    "the tap was refused"
-  );
+  // An offer changes each minute, so a tap can come just too late: a person would tap again.
+  for (let taps = 0; readJournal() === undefined; taps += 1) {
+    assert(taps < 5, "five taps started nothing");
+    const offerId = await offerOf(phone, target);
+    say(`the phone is offered ${target}, and taps`);
+    assert(
+      (await phoneAsks(phone, { action: "update", offerId }))?.status === 202,
+      "the tap was refused"
+    );
+    const end = realTime() + 90_000;
+    while (
+      readJournal() === undefined &&
+      realTime() < end &&
+      !(realTime() > end - 60_000 && (await phoneReads(phone))?.offerId)
+    ) {
+      await Bun.sleep(1000);
+    }
+  }
   const armed = await phaseOf(300, "installing", "preflight");
   assert(
     (armed.shape === armed.targetShape) === (mode === "never"),
     "the two versions' store shapes aren't what this mode needs"
   );
   say("armed, and Life is idle enough to download");
+  const left =
+    mode === "before"
+      ? await digestBetweenVersions(armed.id)
+      : new Map<string, string>();
   await phaseOf(900, "preflight", "migrating", "validating", "updated");
   assert(installed() === target, `${target} isn't installed`);
   assert(
@@ -460,6 +510,10 @@ async function rehearse() {
   if (mode === "update") {
     const { id } = await phaseOf(900, "updated");
     say("updated");
+    assert(
+      existsSync(join(UPDATE, id, "write-boundary.ack")),
+      "it never waited for the write boundary"
+    );
     assert(installed() === target, `${target} didn't stay`);
     await keepsData(target);
     await phoneSees(phone, 60, "updated", target);
@@ -495,27 +549,35 @@ async function rehearse() {
       return next !== undefined && next !== first;
     });
     say("writes refused, and launchd started the killed watcher again");
-    const digests = new Set<string>();
-    await until("the previous version to come back", 600, () => {
-      const is = () =>
+    const changed = new Set<string>();
+    let reads = 0;
+    await until("the previous version to come back", 720, () => {
+      const isBeforeBoundary = () =>
         ["preflight", "restoring"].includes(readJournal()?.phase ?? "");
-      if (is()) {
-        const digest = digestOfData();
-        if (is()) {
-          digests.add(digest);
+      if (isBeforeBoundary()) {
+        const now = digestOfData();
+        if (isBeforeBoundary()) {
+          reads += 1;
+          for (const file of new Set([...now.keys(), ...left.keys()])) {
+            if (now.get(file) !== left.get(file)) {
+              changed.add(file);
+            }
+          }
         }
       }
       return ["restored", "rolledBack"].includes(readJournal()?.phase ?? "");
     });
     assert(
-      digests.size === 1,
-      `the data changed before the boundary: ${[...digests].join(", ")}`
+      reads > 0 && changed.size === 0,
+      `the data changed before the boundary: ${[...changed].join(", ")}`
     );
     assert(
       !existsSync(join(UPDATE, id, "write-boundary.ack")),
       "the write boundary was crossed"
     );
-    say(`${OLD} is back, over ${[...digests].join(", ")}`);
+    say(
+      `${OLD} is back, over the same ${left.size} files, read ${reads} times`
+    );
     await phaseOf(660, "rolledBack");
     assert(installed() === OLD, `${OLD} isn't back`);
     await keepsData(OLD);
@@ -610,16 +672,19 @@ async function cleanUp() {
   run(["defaults", "delete", "app.life.mac"]);
 }
 
-const server = serveFeed();
+let server: Bun.Server<undefined> | undefined;
 try {
-  await rehearse();
-  await cleanUp();
+  server = serveFeed();
+  if (mode !== "feed") {
+    await rehearse();
+    await cleanUp();
+  }
   say(`PASSED: ${mode}`);
 } catch (error) {
   report(error);
   process.exitCode = 1;
 } finally {
-  await server.stop(true);
+  await server?.stop(true);
 }
 // The phone's endpoint can keep the process alive.
 process.exit();

@@ -52,8 +52,13 @@ cat >>$admission <<'TS'
 async function rehearseFailure(at: string): Promise<void> {
   const flag = join(LIFE_STATE_DIR, "rehearse-failure");
   if (existsSync(flag) && readFileSync(flag, "utf8") === at) {
-    // Time to look at Life while it may not write yet.
-    await Bun.sleep(at === "before" ? 45_000 : 0);
+    // The first try leaves time to look at Life while it may not write yet. Later ones fail at once: two processes try
+    // in turn, and one still trying would hide that the other failed.
+    const seen = `${flag}-seen`;
+    if (at === "before" && !existsSync(seen)) {
+      await Bun.write(seen, "");
+      await Bun.sleep(45_000);
+    }
     throw new Error(`Rehearsed failure ${at} the write boundary`);
   }
 }
