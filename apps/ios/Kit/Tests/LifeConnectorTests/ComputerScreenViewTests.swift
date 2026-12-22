@@ -127,6 +127,19 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
     #expect(throws: MCPError.self) { try parser.take(Data([255, 255, 255, 255, 1])) }
 }
 
+@Test func afterAFlushOnlyAWholePictureIsDrawn() {
+    var order = ComputerScreen.PictureOrder()
+    let pictures = [(true, false), (false, false), (false, true), (false, false), (true, false), (false, false)]
+    let steps = pictures.map { isKey, wasFlushed in order.step(isKey: isKey, wasFlushed: wasFlushed) }
+    #expect(steps == [.draw, .draw, .askWhole, .skip, .draw, .draw])
+    // A whole one needs nothing before it.
+    let whole = order.step(isKey: true, wasFlushed: true)
+    #expect(whole == .draw)
+    order.lost()
+    let afterLost = order.step(isKey: false, wasFlushed: false)
+    #expect(afterLost == .skip)
+}
+
 /// One view of a made-up computer, its waits over at once.
 @MainActor private struct Look {
     let api = FakeLife()
@@ -269,6 +282,40 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
         look.view.act([.move(0.5, 0.5)])
         await look.computer.took(2)
         #expect(look.computer.batches[1]["display"] as? Int == 2)
+    }
+
+    @Test func aButtonLetGoIsSentEvenWhenTheScreenChangesFirst() async throws {
+        let look = Look()
+        try await look.live()
+        look.computer.hold(true)
+        look.view.act([.button(.left, isDown: true, 0.1, 0.1)])
+        await look.computer.took(1)
+        look.view.act([
+            .move(0.5, 0.5), .button(.left, isDown: false, 0.5, 0.5), .button(.right, isDown: true, 0, 0),
+        ])
+        look.computer.say(try shown(2))
+        await look.until { look.view.screen?.display == 2 }
+        look.computer.hold(false)
+        await look.computer.took(2)
+        #expect(look.computer.batches[1]["display"] as? Int == 2)
+        let inputs = try #require(look.computer.batches[1]["inputs"] as? [[String: any Sendable]])
+        #expect(inputs.count == 1)
+        #expect(inputs[0]["button"] as? String == "left")
+        #expect(inputs[0]["isDown"] as? Bool == false)
+    }
+
+    /// The server takes one UTF-16 unit as a key, and ends the view on anything else.
+    @Test(arguments: [("C", "c"), ("é", "é"), ("hello", nil), ("👍", nil), ("İ", nil)] as [(String, String?)])
+    func onlyOneKeyWithAModifierIsAShortcut(typed: String, key: String?) async throws {
+        let look = Look()
+        try await look.live()
+        look.view.type(typed, holding: [.command])
+        await look.computer.took(1)
+        let input = try #require((look.computer.batches[0]["inputs"] as? [[String: any Sendable]])?.first)
+        #expect(input["kind"] as? String == (key == nil ? "text" : "key"))
+        #expect(input["key"] as? String == key)
+        #expect(input["text"] as? String == (key == nil ? typed : nil))
+        #expect((input["modifiers"] as? [String]) == (key == nil ? nil : ["command"]))
     }
 
     @Test func aLongPasteGoesInPiecesTheServerTakes() async throws {

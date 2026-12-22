@@ -15,11 +15,8 @@ import ScreenRules
     private let encoder = Encoder()
     private var flow = PictureFlow()
     private var seq: UInt32 = 0
-    private var isEncoding = false
-    /// The newest picture, and whether the phone has yet to be sent it.
+    private var turn = PictureTurn()
     private var newest: CVPixelBuffer?
-    private var isOwed = false
-    private var wantsWhole = true
     private var lastPictureAt = 0.0
     private var heardAt = ProcessInfo.processInfo.systemUptime
     private var isFinished = false
@@ -52,6 +49,7 @@ import ScreenRules
         sign = Sign { [weak self] in self?.finish(.stopped) }
         Self.wakeDisplay()
         encoder.taken = { [weak self] in self?.send($0) }
+        encoder.dropped = { [weak self] in self?.turn.dropped() }
         encoder.failed = { [weak self] in self?.finish(.failed) }
         capture.pictured = { [weak self] in self?.pictured($0) }
         capture.ended = { [weak self] in self?.finish($0) }
@@ -82,30 +80,32 @@ import ScreenRules
             finish(.closed)
             return
         }
-        if now - lastPictureAt > 0.9, newest != nil { isOwed = true }
+        if now - lastPictureAt > 0.9, newest != nil { turn.owe() }
         sendIfOwed()
     }
 
     private func shows(_ screen: ScreenFrame.Screen) {
-        (newest, wantsWhole) = (nil, true)
+        // A press since the switch was asked for was on the screen before: never dragged onto this one.
+        perform(hands.letGo())
+        newest = nil
+        turn.restart()
         encoder.fit(width: screen.width, height: screen.height)
         write(ScreenFrame.screen(screen))
     }
 
     private func pictured(_ picture: CVPixelBuffer) {
-        (newest, isOwed) = (picture, true)
+        newest = picture
+        turn.owe()
         sendIfOwed()
     }
 
     private func sendIfOwed() {
-        guard isOwed, !isEncoding, !isFinished, let newest, flow.hasRoom() else { return }
-        (isOwed, isEncoding) = (false, true)
-        encoder.encode(newest, isWhole: wantsWhole, bitsPerSecond: flow.bitsPerSecond)
-        wantsWhole = false
+        guard turn.isReady, !isFinished, let newest, flow.hasRoom() else { return }
+        encoder.encode(newest, isWhole: turn.start(), bitsPerSecond: flow.bitsPerSecond)
     }
 
     private func send(_ picture: Encoder.Picture) {
-        isEncoding = false
+        turn.encoded()
         seq += 1
         if picture.isKey { write(ScreenFrame.format(picture.sets)) }
         let frame = ScreenFrame.picture(seq, isKey: picture.isKey, picture.data)
@@ -132,7 +132,10 @@ import ScreenRules
         guard !isFinished else { return }
         heardAt = now
         if let ack = line.ack { flow.acknowledged(ack, at: now) }
-        if line.refresh == true { (wantsWhole, isOwed) = (true, newest != nil) }
+        if line.refresh == true {
+            turn.wantWhole()
+            turn.owe()
+        }
         if let display = line.showDisplay, display != capture.display {
             perform(hands.letGo())
             capture.show(display)

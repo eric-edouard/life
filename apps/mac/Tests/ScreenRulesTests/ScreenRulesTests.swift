@@ -73,6 +73,46 @@ struct ScreenFrameTests {
     }
 }
 
+struct PictureTurnTests {
+    @Test func aDroppedPictureIsStillOwedAndStillWhole() {
+        var turn = PictureTurn()
+        turn.owe()
+        #expect(turn.isReady)
+        let isFirstWhole = turn.start()
+        #expect(isFirstWhole)
+        #expect(!turn.isReady)
+        turn.dropped()
+        #expect(turn.isReady)
+        let isAgainWhole = turn.start()
+        #expect(isAgainWhole)
+        turn.encoded()
+        #expect(!turn.isReady)
+        turn.owe()
+        let isNextWhole = turn.start()
+        #expect(!isNextWhole)
+        turn.dropped()
+        let isStillPartial = turn.start()
+        #expect(!isStillPartial)
+        // Asked for while one is being encoded: the next is whole.
+        turn.wantWhole()
+        turn.encoded()
+        turn.owe()
+        let isAsked = turn.start()
+        #expect(isAsked)
+    }
+
+    @Test func anotherSizeLeavesNothingOfTheEncodingBefore() {
+        var turn = PictureTurn()
+        turn.owe()
+        _ = turn.start()
+        turn.restart()
+        turn.owe()
+        #expect(turn.isReady)
+        let isWhole = turn.start()
+        #expect(isWhole)
+    }
+}
+
 struct PictureFlowTests {
     /// A moving screen for `seconds` over a link of `bitsPerSecond` and `delay` each way: the oldest picture he saw past the
     /// first `settling` seconds, and the bytes most ever on their way.

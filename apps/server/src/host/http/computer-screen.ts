@@ -207,8 +207,8 @@ const DEPS: ComputerScreenDeps = {
 };
 
 const TICK_MS = 1000;
-/** How long the helper has to take a batch. */
-const TAKE_MS = 2000;
+/** The longest a view waits for its helper to start: past the 11 s the view before it may take to leave (`endHelper`). */
+const START_MS = 15_000;
 /** How long it has to let go and leave once its input ends, then once asked, before it is killed. */
 const LEAVE_MS = 1500;
 
@@ -307,7 +307,8 @@ function startView(
 
   const check = () => {
     try {
-      if (deps.now() - heard > deps.hearEveryMs) {
+      // Before the helper starts there is no picture, so nothing for the phone to say.
+      if (deps.now() - heard > (helper ? deps.hearEveryMs : START_MS)) {
         close("closed");
       } else if (
         expiresAt !== undefined &&
@@ -364,6 +365,7 @@ function startView(
       windowsHide: true,
     });
     helper = running;
+    heard = deps.now();
     void follow(running);
   };
   const follow = async (running: Helper) => {
@@ -385,7 +387,7 @@ function startView(
     close("failed");
   });
 
-  const take = async (batch: ScreenBatch): Promise<BatchTaken> => {
+  const take = (batch: ScreenBatch): BatchTaken => {
     heard = deps.now();
     if (batch.end) {
       close("closed");
@@ -394,7 +396,7 @@ function startView(
     if (batch.batch !== last + 1) {
       return batch.batch <= last ? "repeated" : "out-of-order";
     }
-    // Before any wait: the same batch arriving twice at once acts once.
+    // The same batch arriving twice at once acts once.
     last = batch.batch;
     const { ack } = batch;
     if (ack !== undefined) {
@@ -405,11 +407,8 @@ function startView(
       const { batch: _, view: __, ...line } = batch;
       try {
         void helper.stdin.write(`${JSON.stringify(line)}\n`);
-        if (
-          !(await isDoneWithin(Promise.resolve(helper.stdin.flush()), TAKE_MS))
-        ) {
-          close("failed");
-        }
+        // Never waited for: a helper that reads nothing holds back no one else.
+        Promise.resolve(helper.stdin.flush()).catch(() => close("failed"));
       } catch {
         close("failed");
       }
@@ -446,11 +445,11 @@ export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
       return current;
     },
     /** His phone's batch, for the view it owns; `no-view` for any other view or phone. */
-    take: async (clientId: string, batch: ScreenBatch): Promise<BatchTaken> =>
+    take: (clientId: string, batch: ScreenBatch): BatchTaken =>
       current?.id === batch.view &&
       current.clientId === clientId &&
       !current.hasEnded()
-        ? await current.take(batch)
+        ? current.take(batch)
         : "no-view",
   };
 }

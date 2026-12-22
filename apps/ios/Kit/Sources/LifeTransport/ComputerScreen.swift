@@ -42,6 +42,30 @@ public enum ComputerScreen {
         case ended(Ending)
     }
 
+    /// Which pictures can be drawn: once one is lost, only a whole one starts it again.
+    public struct PictureOrder: Sendable {
+        /// `askWhole` is said once: those between are skipped until a whole one comes.
+        public enum Step: Sendable { case draw, skip, askWhole }
+        private var needsWhole = false
+
+        public init() { /* The first picture is whole. */  }
+
+        /// `wasFlushed`: the decoder just lost what a partial picture builds on.
+        public mutating func step(isKey: Bool, wasFlushed: Bool) -> Step {
+            if isKey {
+                needsWhole = false
+                return .draw
+            }
+            if needsWhole { return .skip }
+            guard wasFlushed else { return .draw }
+            needsWhole = true
+            return .askWhole
+        }
+
+        /// The picture it said to draw could not be.
+        public mutating func lost() { needsWhole = true }
+    }
+
     /// Frames from bytes as they arrive: a length (4 bytes, big endian), a kind and a content.
     public struct Parser: Sendable {
         /// Past the server's own cap on one frame: no frame of Life's.
@@ -118,6 +142,12 @@ public enum ComputerScreen {
         /// A named key (`return`, `escape`, `left`…) or one character, held with `modifiers`.
         public static func key(_ key: String, _ modifiers: [Modifier] = []) -> Self {
             .init(kind: .key, key: key, modifiers: modifiers.isEmpty ? nil : modifiers)
+        }
+
+        /// Words with modifiers held: a shortcut when they are one key the server takes (one UTF-16 unit), else nil.
+        static func shortcut(_ text: String, _ modifiers: [Modifier]) -> Self? {
+            let key = text.lowercased()
+            return modifiers.isEmpty || key.utf16.count != 1 ? nil : .key(key, modifiers)
         }
 
         private static let farthest = 4000

@@ -102,8 +102,12 @@ import Observation
         send()
     }
 
-    /// His words, in pieces the server takes.
-    public func type(_ text: String) {
+    /// His words, in pieces the server takes; one key with `modifiers` held is a shortcut, whole words are only typed.
+    public func type(_ text: String, holding modifiers: [ComputerScreen.Modifier] = []) {
+        if let shortcut = ComputerScreen.Input.shortcut(text, modifiers) {
+            act([shortcut])
+            return
+        }
         var rest = Substring(text)
         var pieces: [ComputerScreen.Input] = []
         while !rest.isEmpty {
@@ -136,8 +140,8 @@ import Observation
         switch heard {
         case .opened(let id): view = id
         case .screen(let shown):
-            // What his hands did on the display before: the computer let go of it all.
-            waiting = []
+            // What his hands did on the display before is dropped, but never a button let go: the computer may hold it.
+            waiting.removeAll { $0.kind != .button || $0.isDown == true }
             (screen, phase) = (shown, .live)
             _ = draw?(heard)
         case .format: _ = draw?(heard)

@@ -14,7 +14,7 @@ How-to: open your Mac's screen on your paired iPhone, then tap and type on it. M
 | Hold, then move | Drag |
 | Move two fingers | Scroll |
 | Pinch, then move one finger | Nothing: it zooms your own view |
-| Keyboard | Types; ⌘ ⌥ ⌃ ⇧ hold for the next key or click |
+| Type | Opens the keyboard; ⌘ ⌥ ⌃ ⇧ hold for the next key or click |
 
 While your iPhone watches, an iPhone sign is in your Mac's menu bar. Choose **Stop** there to end it at once. It also ends
 when you close it, leave the app, lock your computer or open it on another phone.

@@ -58,7 +58,7 @@ import SwiftUI
         view.act([.scroll(dx, dy, place.x, place.y)])
     }
 
-    /// Words from the keyboard: with ⌘ or ⌃ held each is a shortcut's key, else they are typed as they are.
+    /// Words from the keyboard: one character with ⌘ or ⌃ held is a shortcut, else they are typed as they are.
     func type(_ text: String) {
         if text == "\n" {
             press("return")
@@ -68,11 +68,7 @@ import SwiftUI
             press("tab")
             return
         }
-        guard modifiers.isEmpty else {
-            view.act([.key(text.lowercased(), letGo())])
-            return
-        }
-        view.type(text)
+        view.type(text, holding: letGo())
     }
 
     func press(_ key: String) { view.act([.key(key, letGo())]) }

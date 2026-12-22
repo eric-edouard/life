@@ -1,7 +1,7 @@
 import LifeUI
 import SwiftUI
 
-/// One round glass button over the screen.
+/// One glass button over the screen.
 struct GlassKey<Mark: View>: View {
     let label: String
     let action: () -> Void
@@ -10,9 +10,9 @@ struct GlassKey<Mark: View>: View {
     var body: some View {
         Button(action: action) {
             mark.foregroundStyle(Palette.fg)
-                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                .glassEffect(.bar.interactive(), in: .circle)
-                .contentShape(.circle)
+                .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
+                .glassEffect(.bar.interactive(), in: .capsule)
+                .contentShape(.capsule)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)

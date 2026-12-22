@@ -443,6 +443,47 @@ describe("computer-screen-ends: every way a view ends ends its helper, and the p
   });
 });
 
+test("computer-screen-opening: the phone's ten seconds start with the helper, and the wait before it has its own end", async () => {
+  const lock = Promise.withResolvers<boolean>();
+  const asked = Promise.withResolvers<void>();
+  const isLocked = () => {
+    asked.resolve();
+    return lock.promise;
+  };
+  const r = rig({ isLocked });
+  const opening = r.view();
+  await asked.promise;
+  // The view before it took its longest to leave.
+  r.at.now = 11_000;
+  r.tick();
+  lock.resolve(false);
+  const view = await opening;
+  r.at.now = 20_900;
+  r.tick();
+  expect(await r.post({ batch: 1, view: view.id })).toBe(200);
+  r.at.now = 30_901;
+  r.tick();
+  expect(await view.why()).toBe("closed");
+  await helperGone(r);
+
+  const stuck = Promise.withResolvers<boolean>();
+  const reached = Promise.withResolvers<void>();
+  const never = rig({
+    isLocked: () => {
+      reached.resolve();
+      return stuck.promise;
+    },
+  });
+  const waiting = never.view();
+  await reached.promise;
+  never.at.now = 15_001;
+  never.tick();
+  expect(await (await waiting).why()).toBe("closed");
+  stuck.resolve(false);
+  await helperGone(never);
+  expect(never.helper()).toEqual([""]);
+});
+
 test("computer-screen-no-capture: a locked screen, one that can't be read, and a computer with no helper start nothing", async () => {
   for (const [change, why] of [
     [{ isLocked: () => Promise.resolve(true) }, "locked"],

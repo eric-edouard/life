@@ -15,11 +15,11 @@ struct ComputerScreenKeys: View {
                 if hands.isTyping { keys } else { Spacer() }
                 if screen.displays.count > 1 { displays }
                 if screen.canControl {
-                    GlassKey(label: hands.isTyping ? "Hide keyboard" : "Keyboard") {
+                    GlassKey(label: hands.isTyping ? "Done" : "Type") {
                         hands.isTyping.toggle()
                     } mark: {
-                        Image(systemName: hands.isTyping ? "keyboard.chevron.compact.down" : "keyboard").font(.rowTitle)
-                            .accessibilityHidden(true)
+                        Text(hands.isTyping ? "Done" : "Type").font(.bodyStrong).lineLimit(1).fixedSize()
+                            .padding(.horizontal, Metrics.Spacing.m)
                     }
                     .accessibilityIdentifier(AID.computerScreenKeyboard)
                 }
