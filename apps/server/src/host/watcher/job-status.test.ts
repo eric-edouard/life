@@ -216,24 +216,6 @@ describe("stuck jobs", (): void => {
       );
     }
   });
-  it("file-jobs-in-health: the jobs a changed file starts are in the health read", (): void => {
-    const names = ["todo.pull", "watch.today", "watch.withdraw"];
-    const fileOf = (name: string) =>
-      join(LIFE_STATE_DIR, "jobs", `${name}.json`);
-    for (const name of names) {
-      writeJson(fileOf(name), {
-        every: MIN,
-        name,
-        pid: process.pid,
-        timeout: MIN,
-      });
-    }
-    const listed = new Set(readJobStatuses().map((job) => job.name));
-    for (const name of names) {
-      rmSync(fileOf(name));
-    }
-    expect(names.filter((name) => !listed.has(name))).toEqual([]);
-  });
   it("host-job-failure-and-stuck-status: a pending promise becomes stuck within its interval without another writer", (): void => {
     const status: JobStatus = {
       every: MIN,

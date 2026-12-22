@@ -5,6 +5,7 @@ import { basename, dirname, join } from "node:path";
 
 import { HOUR, MIN, SECOND } from "../../core/clock";
 import * as fileTrigger from "../../core/file-trigger";
+import * as outputs from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { readTasks } from "../../memory/ledger/read-ledger";
@@ -30,6 +31,7 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import * as todoList from "../../todo-list/backend";
 import * as report from "../outputs/report";
 import * as runningCode from "../processes/running-code";
 import { hearPress, recordTranscriptUnavailablePress } from "./hear-press";
@@ -37,6 +39,8 @@ import { hear } from "./hear-wake-words";
 import type { Pending } from "./hearing-queue";
 import { hearings, holdFor, readHearingOutage, resumed } from "./hearing-queue";
 import { readJobStatuses } from "./job-status";
+import * as todoListChanges from "./todo-list-changes";
+import { startTodoListRead } from "./todo-list-read";
 import {
   afterPoll,
   drainPendingPresses,
@@ -554,6 +558,11 @@ test("embed-after-reindex: a reindex that wrote units embeds them once the lock 
   }
 });
 
+const jobStatus = (name: string) =>
+  readJobStatuses().find((job) => job.name === name);
+const forgetJob = (name: string) =>
+  rmSync(join(LIFE_STATE_DIR, "jobs", `${name}.json`), { force: true });
+
 // Regression (messages-arrived-stamp, 6 Dec 2026): a draft he answered in the chat itself waited up to 30 s to be
 // withdrawn, and today's units up to 5 min, though the archive knew at once that a message arrived.
 test("messages-arrived-stamp: a message archived starts draft withdrawal and today's units, their old timers the fallback", async (): Promise<void> => {
@@ -586,14 +595,54 @@ test("messages-arrived-stamp: a message archived starts draft withdrawal and tod
     await registered[0]?.run(false);
     expect(withdrawn).toHaveBeenCalledTimes(1);
     await registered[1]?.run(false);
-    expect(
-      readJobStatuses().find((job) => job.name === "watch.today")?.lastError
-    ).toBe("today's gather reached");
+    // file-jobs-in-health: how each ended is in the health read.
+    expect(jobStatus("watch.withdraw")?.state).toBe("ok");
+    expect(jobStatus("watch.today")?.lastError).toBe("today's gather reached");
   } finally {
     trigger.mockRestore();
     withdrawn.mockRestore();
     gathered.mockRestore();
-    rmSync(join(LIFE_STATE_DIR, "jobs", "watch.today.json"), { force: true });
+    forgetJob("watch.withdraw");
+    forgetJob("watch.today");
+  }
+});
+
+test("file-jobs-in-health: a to-do list read that fails shows in the health read and comes back in a minute; one that lands inside its own write's lag comes back after it", async () => {
+  const registered: Parameters<typeof fileTrigger.onFileChange>[0][] = [];
+  const spies = [
+    spyOn(fileTrigger, "onFileChange").mockImplementation((t) => {
+      registered.push(t);
+      return () => undefined;
+    }),
+    spyOn(outputs, "isOn").mockReturnValue(true),
+    spyOn(todoList, "watchedTodoListFiles").mockReturnValue({
+      dir: "/nowhere",
+      named: () => true,
+    }),
+    spyOn(todoListChanges, "inbound").mockReturnValue([]),
+    spyOn(todoListChanges, "lagLeftOf").mockReturnValue(4000),
+  ];
+  const pulled = spyOn(todoList, "pull").mockRejectedValueOnce(
+    new Error("made-up list failure")
+  );
+  try {
+    startTodoListRead();
+    expect(await registered[0]?.run(false)).toEqual({ againInMs: MIN });
+    expect(jobStatus("todo.pull")?.lastError).toBe("made-up list failure");
+    expect(jobStatus("todo.pull")?.state).toBe("failed");
+    pulled.mockResolvedValueOnce({
+      deleted: [],
+      live: [],
+      prefix: "made-up",
+      shared: [],
+    });
+    expect(await registered[0]?.run(false)).toEqual({ againInMs: 5000 });
+    expect(jobStatus("todo.pull")?.state).toBe("ok");
+  } finally {
+    for (const s of [...spies, pulled]) {
+      s.mockRestore();
+    }
+    forgetJob("todo.pull");
   }
 });
 
