@@ -20,13 +20,16 @@ Joined from the voice server's events, the ask ledger and the thread entries. Co
 | --- | --- |
 | Wake to first live words | about 2 s median, up to 118 s |
 | End of speech to the phone's cut (only when it goes quiet) | about 2 s |
-| Hands-free send after that cut | 1 sent, 39 skipped |
+| Hands-free send after that cut | sent on 1 of the 19 wakes it was tried on (40 tries, follow-ups included) |
 | End of speech to the ask reaching Life, from the recording | 14.6 s median, 4 to 52 s |
 | Ask to the main session's first output | 3.8 s within 2 min of the last turn, 8.3 s otherwise |
 | End of speech to the answer, from the recording | 32 s median, 15 to 76 s |
 
 Skips: `no_verdict` 16 (all before the reasons were split in #4578), `quiet_drop` 5, packet gap 5 (two of 82 ms),
 `words_outside_turns` 4, `no_wake` 3, `language` 3, `request_failed`, `held` and `cancelled` 1 each.
+The first try on each of the 19 wakes: `words_outside_turns` 4, `no_verdict` 4, `language` 3, `no_wake` 3, sent 1,
+`request_failed`, `held`, `cancelled` and one packet gap 1 each. So the voice check loses most first tries. Gaps and
+quiet drops mostly hit later tries, often on other talk.
 Smart Turn ended none of the 31 logged turns and answered in 2. In 26 of 31 no end of speech was logged.
 
 ## What exists
@@ -40,7 +43,8 @@ Smart Turn ended none of the 31 logged turns and answered in 2. In 26 of 31 no e
 
 ## Gaps
 
-- G1 The fast path almost never completes, so the slow recording answers.
+- G1 The fast path almost never completes, so the slow recording answers. Its checks are all or nothing: one word
+  outside a speaker turn, one turn in another language or one stretch of dictation refuses the whole ask.
 - G2 Nothing reads meaning: other talk keeps the request open, then spoils its voice check.
 - G3 Steps run one after another: the voice check and the main session wait for the end of speech.
 - G4 A wake readies only the provider connection (`keepWarm`), never the conversation. Starts are slower once a few
@@ -74,7 +78,7 @@ recording and the main session all follow it.
 
 ## Order
 
-1. Trust the fast path: explain and fix `quiet_drop`, short packet gaps and the split voice checks. Every wake logs one
+1. Trust the fast path: fix the voice check's first-try refusals, then `quiet_drop` and short packet gaps. Every wake logs one
    ending. Land the relaunch resume. Measure on real wakes.
 2. Listener with `over` only, closing the ask on both sides. The voice check covers only the request.
 3. Tandem: voice check while he speaks, load the conversation at the wake, find why later starts are slower.
@@ -87,3 +91,54 @@ estimate from the parts above, not a measurement), and a stated reason for every
 
 Rough live words of 9 replayed real wakes, 138 calls, `last line` prompt: median 0.9 s, p90 1.1 s. It found the change
 of topic; single false cuts were reversed by the next check, so `over` needs two in a row. `ready` is untested.
+
+## Code review: is it clean, can a new agent change it?
+
+Not yet. The single parts are mostly sound and tested (speech end, live words, wake gate, voice check). What joins them
+is not: no module, no entry page, and the coordinator sits in the app's launch file.
+
+1. **The coordinator is inside `LifeApp.swift`** (about lines 341 to 796 of 903). It holds the speech end, the turn
+   record, the watchdog, the voice check's task and the cut. Kit's tests cannot reach it. Each slow answer re-checks up
+   to seven facts by hand before writing (`askSmartTurn`, `armSilenceWatchdog`), so a missed one is a race.
+2. **One ask has several owners.** The reducer (`HeyLifeAsks`), `LifeApp`'s variables, `HeyLifeLiveWords.Listened`, the
+   voice server's rows and job memory, Life's ledger and the thread entry each hold part of it. Nothing says who wins.
+3. **"Same wake" has two answers.** 500 ms in four files (`HeyLifeAsks`, `transcribe/jobs.ts`, `hear-wake-words.ts`,
+   `marked-wake-ends.ts`), written again as a bare `0.5` in `LifeApp.activeWake`; 1000 ms in three (`thread-entries.ts`,
+   `thread-pushes.ts`, `store/hey-life-asks.ts`). Two marks 700 ms apart are one wake to one half, two to the other.
+4. **The 120 s limit is written three times**: `Glance/HeyLife.swift`, `store/hey-life-asks.ts`, `transcribe/jobs.ts`.
+5. **The end-to-end gate reads source text.** Many checks in `hey-life-fast-path.test.ts` look for strings in Swift
+   files. Moving code fails it, and a broken flow with the same strings passes.
+6. **Live words re-hear the whole ask each time**: about 0.2 s under 15 s of speech, 1.3 s past 90 s. The listener
+   waits on these words, so long requests would be judged late.
+7. **No entry page.** About 38 docs and plans mention the feature. `docs/product.md` and the glossary say 2 s of
+   quiet ends a request; the code uses 1.6 s.
+
+## The module
+
+One module per process, one page over them. The voice server stays a separate process behind its contract.
+
+| Job | Owner | Change |
+| --- | --- | --- |
+| Hear the wake | phone detector, `HeyLifeWakeGate` | none |
+| Run one ask: words, end, voice check, send | new Kit module `HeyLife` | the block moves out of `LifeApp`; audio, network, send, log and clock are passed in |
+| Where the ask is | `HeyLifeAsks` | none; the module reports to it |
+| Is the request over | Life's server, `instant` tier | new, step 2: words in, answer out |
+| Are these his words | voice server, `hey-life-verified.ts` | checks up to the request's end only |
+| The one ask record | Life's server | step 1: wake, sent through, closed, ending |
+| Recording backstop | voice server and watcher | follows that record |
+| Act and steer | main session through T3 | none |
+| Show | composer, Live Activity | none |
+
+- The model judges only whether the request is over. Whose voice it is, what may go out and when to stop waiting stay
+  in code. Another person's words still never become an instruction.
+- The first move changes no behaviour: `LifeApp` keeps the wiring only, and tests drive the module with a fake clock
+  and late answers. Those tests replace the string checks about this flow.
+- One "same wake" rule per side of the contract, with one value. One value for the 120 s limit.
+- `docs/voice/hey-life.md` is the entry page: the table above, one ask from start to finish, the states, how to read
+  the events and which tests to run. Dated plans stay history.
+
+Leave alone: the wake detector and its training, the reducer, the Live Activity and its push path, the recording
+pipeline's cutting and naming, and T3's steering. No shared framework, event bus or state machine library.
+
+This goes first in step 1: extract with tests, then fix the voice check inside the module. An independent audit is
+running; its findings are checked and merged here before anything is built.
