@@ -167,6 +167,31 @@ describe("release-phone-spacing", () => {
     expect(online.read("phone.released")).toBe(online.head);
   });
 
+  it.concurrent("release-phone-offline-waits: Tailscale lost during the build holds nothing once the previous download is back, and still holds without one", async () => {
+    // regression case: release-phone-offline-waits
+    const phoneAt = FIXTURE_NOW - PAST_PHONE_SPACING_S;
+    const [restored, lost] = await Promise.all(
+      (["previous restored", "no previous"] as const).map((phoneCutOff) =>
+        release({
+          diverged: false,
+          phoneAt,
+          phoneCutOff,
+          tailscaleOnline: true,
+        })
+      )
+    );
+    expect(restored?.calls).toContain("install:phone");
+    expect(restored?.read("release.log")).toContain(
+      "went offline in Tailscale"
+    );
+    expect(restored?.read("phone.failed")).toBe("");
+    expect(restored?.read("phone.released")).not.toBe(restored?.head);
+    expect(restored?.read("hold")).toBe("");
+    expect(restored?.read("relay.released")).toBe(restored?.head);
+    expect(lost?.read("phone.failed")).toBe(lost?.head);
+    expect(lost?.read("hold")).toContain("restoring");
+  });
+
   it.concurrent("release-phone-skips-quiet: while main keeps moving the phone is built alone, and the rest keeps its 15 min clock", async () => {
     const dueSince = FIXTURE_NOW - QUIET_S;
     const result = await release({

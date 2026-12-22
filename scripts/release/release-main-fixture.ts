@@ -53,6 +53,8 @@ interface ReleaseFaultOptions {
   macBusy?: boolean;
   /** The landing also touches the Mac app, and another agent's pull moves the checkout before its build. */
   macHeadMoves?: boolean;
+  /** Tailscale drops during the phone build, so neither it nor the restored one can be checked. */
+  phoneCutOff?: "previous restored" | "no previous";
   /** The phone build itself fails. */
   phoneFails?: boolean;
   probeFails?: boolean;
@@ -98,6 +100,7 @@ async function installReleaseStubs(
     | "checksFail"
     | "hasRepairAgent"
     | "macHeadMoves"
+    | "phoneCutOff"
     | "phoneFails"
     | "probeFails"
     | "tailscaleOnline"
@@ -128,18 +131,19 @@ async function installReleaseStubs(
     "tailscale",
     opts.tailscaleOnline === undefined
       ? "exit 1"
-      : `echo '{"Self":{"Online":${opts.tailscaleOnline}}}'`
+      : `[ -f '${root}/cut-off' ] && { echo '{"Self":{"Online":false}}'; exit 0; }; echo '{"Self":{"Online":${opts.tailscaleOnline}}}'`
   );
   if (opts.whatsNew !== undefined) {
     await stub("claude", `printf '%s\\n' '${opts.whatsNew}'`);
   }
+  const cutOff = `touch '${root}/cut-off'; echo "error: OTA_RECOVERY_FAILED: previous download could not be restored and verified" >&2; echo "error: ${opts.phoneCutOff === "no previous" ? "no previous download" : "/usr/bin/curl -q: curl: (28) Failed to connect"}" >&2; exit 1; `;
   // The phone build refuses a dash-led value after a bare --notes, as node:util's parseArgs does.
   await stub(
     "bun",
     `[ -z "$FLY_API_TOKEN" ] || exit 79
 case "$*" in
   *--mask*) cat ;;
-  *install:phone*) ${opts.phoneFails === true ? "echo broken >&2; exit 1; " : ""}[ -n "$USER" ] || { echo "Couldn't find current username" >&2; exit 1; }; prev=""; for a in "$@"; do if [ "$prev" = --notes ]; then case "$a" in -*) echo "Option '--notes' argument is ambiguous." >&2; exit 1 ;; esac; fi; prev=$a; done
+  *install:phone*) ${opts.phoneCutOff === undefined ? "" : cutOff}${opts.phoneFails === true ? "echo broken >&2; exit 1; " : ""}[ -n "$USER" ] || { echo "Couldn't find current username" >&2; exit 1; }; prev=""; for a in "$@"; do if [ "$prev" = --notes ]; then case "$a" in -*) echo "Option '--notes' argument is ambiguous." >&2; exit 1 ;; esac; fi; prev=$a; done
     echo "Life 20261216.1200 (abc1234, 1.0 MB)"; echo "Install page: https://phone.example.invalid/" ;;
   *release-check*) ${opts.macHeadMoves === true ? "git -c user.name=T -c user.email=t@example.invalid commit -q --allow-empty -m pulled || exit 1; " : ""}exit ${opts.checksFail === true ? 1 : 0} ;;
   *) exit ${opts.checksFail === true ? 1 : 0} ;;
@@ -225,6 +229,7 @@ export async function release({
   macBuildBad = false,
   macBusy = false,
   macHeadMoves = false,
+  phoneCutOff,
   phoneFails = false,
   seenAt = 1,
   dueSince,
@@ -262,6 +267,7 @@ export async function release({
     checksFail,
     hasRepairAgent,
     macHeadMoves,
+    phoneCutOff,
     phoneFails,
     probeFails,
     tailscaleOnline,
