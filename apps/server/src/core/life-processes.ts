@@ -10,9 +10,7 @@ interface LifeProcess {
   isService: boolean;
   /** The activity layer of its runs. */
   layer: Layer;
-  /** A log group of its own, or `memory`: `categoryOf` (`log-line.ts`) files a step by its first word when that is a group. */
-  logGroup: "agent-service" | "archive" | "chat-sync" | "memory" | "watch";
-  /** The first word of its `life` command, and of its runs' steps. */
+  /** The first word of its `life` command and of its runs' steps, and the log group their lines are filed under. */
   name: string;
   /** Its group in the resource samples. */
   resourceGroup: `life.${string}`;
@@ -23,43 +21,36 @@ export const LIFE_PROCESSES = [
   {
     isService: true,
     layer: "capture",
-    logGroup: "archive",
     name: "archive",
     resourceGroup: "life.archive",
   },
   {
     isService: true,
     layer: "host",
-    // Its failed runs were always filed under memory.
-    logGroup: "memory",
     name: "gateway",
     resourceGroup: "life.gateway",
   },
   {
     isService: true,
     layer: "host",
-    logGroup: "watch",
     name: "watch",
     resourceGroup: "life.watch",
   },
   {
     isService: true,
     layer: "agents",
-    logGroup: "agent-service",
     name: "agent-service",
     resourceGroup: "life.agent-service",
   },
   {
     isService: true,
     layer: "capture",
-    logGroup: "chat-sync",
     name: "chat-sync",
     resourceGroup: "life.chat-sync",
   },
   {
     isService: false,
     layer: "memory",
-    logGroup: "memory",
     name: "memory",
     resourceGroup: "life.memory",
   },
@@ -67,7 +58,6 @@ export const LIFE_PROCESSES = [
     // Windows keeps the voice server and its speech service itself; a Mac's are launchd jobs with groups of their own.
     isService: false,
     layer: "capture",
-    logGroup: "memory",
     name: "voice",
     resourceGroup: "life.other",
   },
