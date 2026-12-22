@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { connect } from "node:net";
+import { connect, Socket } from "node:net";
 import type { Duplex } from "node:stream";
 
 import type {
@@ -248,6 +248,35 @@ async function waitForPhoneGone(connection: MacLinkConnection) {
   clearTimeout(timer);
 }
 
+/**
+ * The loopback sockets carrying a paired phone's streams now, each as the port it left from and the port it reached, in
+ * memory while the socket lives: what tells a request over the Mac link from one through the tunnel.
+ */
+const phoneSockets = new Set<string>();
+const phoneSocketOf = (from: number, to: number) => `${from}>${to}`;
+
+/**
+ * Whether `request`, as `server` took it, came over the Mac link: its peer is a live loopback socket of a paired
+ * phone's stream. False for a tunnel, a local caller, a visitor of the web address and an unknown peer.
+ */
+export function isOverMacLink(server: unknown, request: Request): boolean {
+  if (!hasPeers(server)) {
+    return false;
+  }
+  const peer = server.requestIP(request);
+  return (
+    server.port !== undefined &&
+    peer?.address === "127.0.0.1" &&
+    phoneSockets.has(phoneSocketOf(peer.port, server.port))
+  );
+}
+
+/** Bun's server, as Hono hands it to a route; none on a request no listener took. */
+const hasPeers = (
+  server: unknown
+): server is Pick<Bun.Server<undefined>, "port" | "requestIP"> =>
+  typeof server === "object" && server !== null && "requestIP" in server;
+
 /** The subset of an iroh stream `pipe` uses, so callers and tests need no native binding. */
 export interface PipeStream {
   recv: Pick<RecvStream, "read" | "stop">;
@@ -269,8 +298,14 @@ export async function pipe(
   const isWeb = port === WEB_PORT;
   const phone = { isBodyWhole: false, isLost: false };
   let isAnswered = false;
+  let carried: string | undefined;
   try {
     await once(socket, "connect");
+    // Before a byte is written, so no request is read before its socket is known.
+    if (!isWeb && socket instanceof Socket && socket.localPort !== undefined) {
+      carried = phoneSocketOf(socket.localPort, port);
+      phoneSockets.add(carried);
+    }
     toPort(recv, socket, isWeb)
       .then((isWhole) => {
         phone.isBodyWhole = isWhole;
@@ -305,6 +340,9 @@ export async function pipe(
       recv.stop(0n).catch(() => undefined),
     ]);
   } finally {
+    if (carried !== undefined) {
+      phoneSockets.delete(carried);
+    }
     socket.destroy();
   }
 }
