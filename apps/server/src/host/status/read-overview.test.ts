@@ -2,6 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { forgetCached } from "../../core/cached";
 import * as logs from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { INDEX, OUT } from "../../memory/store/memory-paths";
@@ -246,14 +247,17 @@ test("a memory index that can't be read leaves its own sources uncounted; one ne
     throw new Error("no source kept in memory alone");
   }
   expect(existsSync(INDEX)).toBe(false);
+  forgetCached("holding:memory");
   try {
     expect((await OVERVIEW_READS.holdings()).uncounted).not.toContain(inMemory);
     mkdirSync(dirname(INDEX), { recursive: true });
     writeFileSync(INDEX, "not a database");
+    forgetCached("holding:memory");
     expect((await OVERVIEW_READS.holdings()).uncounted).toContain(inMemory);
   } finally {
     logged.mockRestore();
     rmSync(INDEX, { force: true });
+    forgetCached("holding:memory");
   }
 });
 
