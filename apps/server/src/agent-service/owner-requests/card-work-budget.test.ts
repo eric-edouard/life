@@ -23,8 +23,8 @@ import {
 } from "../../agent-service-reads/thread-reads";
 import { clock, HOUR, iso } from "../../core/clock";
 import { MESSAGE_RECEIVED, SENT_BACK } from "../../events/events";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import * as run from "../../memory/runs/run";

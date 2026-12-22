@@ -5,7 +5,7 @@ import { HOUR } from "../../core/clock";
 import {
   submitOwnerRequest,
   withdrawRequestsForDeletedSources,
-} from "./submit-owner-request";
+} from "../needs-owner/submit-owner-request";
 import { OWNER_REQUESTS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 

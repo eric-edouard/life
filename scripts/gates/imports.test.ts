@@ -158,7 +158,7 @@ test("only changeTodoItem writes his to-do list: it alone imports the backend, o
 // Life sends only a card's draft, on his answer to its outgoing option (.claude/rules/acts-and-sends.md): one path, from his answer to the bridge.
 test("only his answer to a decision sends: answerSubmittedRequest alone calls sendDraft, which sends through a source's send path, and only matrixSend, the one Matrix send, is built by the sources", () => {
   expect(importers(["sendDraft"], "draft-send")).toEqual([
-    "apps/server/src/memory/owner-requests/answer-submitted-request.ts",
+    "apps/server/src/memory/needs-owner/answer-submitted-request.ts",
   ]);
   // The entry's one production caller hands it the version his answer named and the card's as shown.
   const entryCallers = [...texts()].filter(
@@ -167,7 +167,7 @@ test("only his answer to a decision sends: answerSubmittedRequest alone calls se
       t.includes("await answerSubmittedRequest(")
   );
   expect(entryCallers.map(([f]) => f)).toEqual([
-    "apps/server/src/memory/owner-requests/answer-owner-request.ts",
+    "apps/server/src/memory/needs-owner/answer-owner-request.ts",
   ]);
   // The version his answer named and the card's as shown, side by side (with the matter's closing steps it read).
   expect(entryCallers[0]?.[1]).toMatch(
@@ -293,9 +293,17 @@ test("writeVoiceServer has only its known importers", () => {
   expect(importers(["writeVoiceServer"], "voice-server-call")).toEqual([
     "apps/server/src/host/processes/voice-switches.ts",
     "apps/server/src/host/settings/settings-gate.ts",
+    "apps/server/src/sources/voice-server/teach-owner-voice.ts",
     "apps/server/src/sources/voice-server/voice-server-corrections.ts",
     "apps/server/src/sources/voice-server/voice-server-push.ts",
     "apps/server/src/sources/voice-server/voice-server-speakers.ts",
+  ]);
+});
+
+// His yes on whose voice is his: setup's helper command alone, refused to an agent (OWNER_WRITES).
+test("confirmOwnerVoice has only the voice command", () => {
+  expect(importers(["confirmOwnerVoice"], "teach-owner-voice")).toEqual([
+    "apps/server/src/host/commands/voice-command.ts",
   ]);
 });
 
@@ -305,8 +313,8 @@ test("forward and recordCorrection have only their known importers", () => {
   ]);
   expect(importers(["recordCorrection"], "record-corrections")).toEqual([
     "apps/server/src/host/matters/correct-matter.ts",
-    "apps/server/src/memory/corrections/delete-from-memory.ts",
-    "apps/server/src/memory/owner-requests/answer-owner-request.ts",
+    "apps/server/src/memory/delete-from-memory.ts",
+    "apps/server/src/memory/needs-owner/answer-owner-request.ts",
   ]);
   expect(importers(["recordHisCorrection"], "correct-matter")).toEqual([
     "apps/server/src/host/commands/memory-command.ts",
@@ -337,9 +345,9 @@ test("his settings have one writer: setSettings is imported by the gate and the 
       .toSorted()
   ).toEqual([
     "apps/server/src/host/backups/backup.ts",
+    "apps/server/src/host/bridges/bridges.ts",
     "apps/server/src/host/http/tailscale.ts",
     "apps/server/src/host/http/web-address.ts",
-    "apps/server/src/host/messaging/bridges.ts",
     "apps/server/src/host/settings/reporting-consents.ts",
     "apps/server/src/host/settings/settings-gate.ts",
     "apps/server/src/host/setup/setup-reporting.ts",
@@ -355,8 +363,8 @@ test("his settings have one writer: setSettings is imported by the gate and the 
     "apps/server/src/host/http/tools/setting-tools.ts",
     "apps/server/src/host/owner-requests/answer-result.ts",
     "apps/server/src/host/setup/connect-google.ts",
-    "apps/server/src/host/setup/connect-whatsapp.ts",
     "apps/server/src/host/setup/setup-languages.ts",
+    "apps/server/src/host/windows/connect-whatsapp.ts",
   ]);
 });
 
@@ -767,7 +775,9 @@ test("case observer-reads-project-entry: no day-time matter writer imports a rea
   const all = texts();
   expect(
     DAY_WRITERS.flatMap((w) => {
-      const text = all.get(`apps/server/src/memory/matters/${w}.ts`);
+      const text = all.get(
+        `apps/server/src/memory/${w === "matter-candidates" ? "matters" : "observer"}/${w}.ts`
+      );
       if (text === undefined) {
         return [`${w} is missing`];
       }

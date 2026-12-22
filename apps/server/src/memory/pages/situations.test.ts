@@ -8,12 +8,20 @@ import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { MAY_KEEP, promptNameOf, promptText } from "../../models/prompt-parts";
 import type { Episode } from "../../records/episode";
+import { deletionsNow } from "../corrections/corrections";
+import { shownKeyOf } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
 import { inputsOf } from "../runs/run";
 import { situationPath } from "../store/memory-paths";
 import { situationBlock } from "./situation-parts";
 import { readSituationNow } from "./situation-reads";
-import { situationEpisodesOf, situationInputOf, targetsOf } from "./situations";
+import {
+  ownerWordOn,
+  situationEpisodesOf,
+  situationInputOf,
+  targetsOf,
+  withoutDeletedWords,
+} from "./situations";
 
 const MARKERS = /<!-- \/?part(:\w+)? -->/g;
 const MAY_KEEP_PART = /<!-- part:mayKeep -->.*?<!-- \/part -->/;
@@ -36,7 +44,7 @@ test("a reader shows only parts whose episodes are still live; the page and inje
       madeBy: {
         engine: "claude",
         model: "m",
-        prompt: promptNameOf("memory-situation.v5"),
+        prompt: promptNameOf("memory-situation.v6"),
         run: "r",
       },
       parts: [
@@ -82,7 +90,7 @@ test("his own situation may cite any standing episode: his episodes leave him ou
     madeBy: {
       engine: "claude",
       model: "m",
-      prompt: promptNameOf("memory-situation.v5"),
+      prompt: promptNameOf("memory-situation.v6"),
       run: "r",
     },
     parts: [{ cites: [A], markdown: "He moves flats in March." }],
@@ -113,7 +121,7 @@ const ep = (n: number, day: string, who: string, importance = 2) =>
     what: `What ${n}.`,
   }) as unknown as Episode;
 
-test("a situation's digest is its subject's weighty episodes ending at their newest: the clock changes nothing, a new episode of theirs does", () => {
+test("a situation's digest is its subject's episodes ending at their newest: the clock changes nothing, a new episode of theirs does", () => {
   const ana = "person:ana";
   const digest = (list: Episode[]) =>
     inputsOf(
@@ -135,11 +143,92 @@ test("a situation's digest is its subject's weighty episodes ending at their new
     situationEpisodesOf(all, (m) => m.people[0]?.ref === ana).map((m) => m.day)
   ).toEqual(["2026-10-20", "2026-10-25"]);
   // Today moving changes nothing: the digest never holds the clock.
-  // A low-importance episode of hers, or an episode of someone else, changes nothing.
-  expect(digest([...all, ep(5, "2026-11-01", ana, 1)])).toBe(before);
+  // An episode of someone else changes nothing.
   expect(digest([...all, ep(6, "2026-11-12", "person:bo")])).toBe(before);
-  // A new weighty episode of hers does.
+  // A new episode of hers does, however small: where he sleeps or what was paid is often said in passing.
+  expect(digest([...all, ep(5, "2026-11-01", ana, 1)])).not.toBe(before);
   expect(digest([...all, ep(7, "2026-11-12", ana)])).not.toBe(before);
+});
+
+test("each episode of the last ten days comes with its facts, an older one without; a fact is no cite", () => {
+  const list = [
+    ep(1, "2026-10-20", "person:ana"),
+    ep(2, "2026-11-10", "person:ana"),
+  ];
+  const fact = {
+    at: "2026-11-10 09:00",
+    by: "Ana",
+    id: "obs_1",
+    text: "Paid.",
+  };
+  const { episodes } = situationInputOf(
+    list,
+    (r) => r,
+    "",
+    [],
+    new Map(list.map((m) => [m.id, [fact]]))
+  );
+  expect(episodes.map((m) => m.facts)).toEqual([
+    undefined,
+    [{ at: fact.at, by: "Ana", text: "Paid." }],
+  ]);
+});
+
+test("one fact deleted alone takes its episode's own words, never the other facts read from it, however old", () => {
+  const madeBy = {
+    engine: "claude" as const,
+    model: "m",
+    prompt: "p",
+    run: "2026-11-11T05-00-00.000Z",
+  };
+  const [old, bare, untouched] = [
+    { ...ep(1, "2026-10-20", "person:ana"), madeBy },
+    { ...ep(2, "2026-10-21", "person:ana"), madeBy },
+    { ...ep(3, "2026-11-10", "person:ana"), madeBy },
+  ] as const;
+  const at = "2099-01-01T00:00:00.000Z";
+  const deleted = {
+    ...deletionsNow(),
+    hidden: new Map([old, bare].map((m) => [shownKeyOf.episode(m.id), at])),
+  };
+  const fact = { at: "2026-10-20 09:00", by: "Ana", id: "obs_1", text: "Off." };
+  const facts = new Map([[old.id, [fact]]]);
+  const left = withoutDeletedWords([old, bare, untouched], facts, deleted);
+  expect(left.map((m) => m.id)).toEqual([old.id, untouched.id]);
+  const { episodes } = situationInputOf(left, (r) => r, "", [], facts);
+  expect(episodes[0]).toEqual({
+    day: old.start ?? old.day,
+    facts: [{ at: fact.at, by: "Ana", text: "Off." }],
+    id: old.id,
+    people: old.people.map((p) => p.ref),
+    place: null,
+  });
+  expect(episodes[1]).toHaveProperty("title", untouched.title);
+});
+
+test("a fact he corrected comes with his word; a superseded, deleted or unimportant one is not shown", () => {
+  const word = (state: Parameters<typeof ownerWordOn>[1]) =>
+    ownerWordOn("obs_1", state);
+  const at = "2026-11-10T09:00:00.000Z";
+  const hiddenOn: string[] = [];
+  const retired = {
+    hiddenOn,
+    page: "",
+    state: "retired",
+    validTo: "",
+  } as const;
+  expect(word({ hiddenOn, state: "active" })).toEqual({});
+  expect(
+    word({ at, correction: "wrong", note: "it was Ben", state: "hidden" })
+  ).toEqual({ ownerSays: "wrong: it was Ben" });
+  expect(word({ at, by: "obs_1", ...retired, why: "sold" })).toEqual({
+    ownerSays: "no longer true: sold",
+  });
+  expect(word({ at, by: "obs_2", ...retired, why: "newer" })).toBeNull();
+  expect(word({ state: "deleted" })).toBeNull();
+  expect(
+    word({ at, correction: "not-important", note: null, state: "hidden" })
+  ).toBeNull();
 });
 
 test("everyone with a page or an organization keeps a situation, however old their newest episode; one with none gets no call", () => {
@@ -205,7 +294,7 @@ test("a situation is shown only while it was made by the variant the add-ons cho
     });
   try {
     setSettings({ personal: { aboutMe: {}, personas: {}, relationships: {} } });
-    stored("memory-situation.v5");
+    stored("memory-situation.v6");
     expect(
       readSituationNow(
         REF,
@@ -224,9 +313,9 @@ test("a situation is shown only while it was made by the variant the add-ons cho
         () => []
       )
     ).toEqual([]);
-    stored(promptNameOf("memory-situation.v5"));
-    expect(promptNameOf("memory-situation.v5")).toBe(
-      "memory-situation.v5-without-aboutMe-personas-relationships"
+    stored(promptNameOf("memory-situation.v6"));
+    expect(promptNameOf("memory-situation.v6")).toBe(
+      "memory-situation.v6-without-aboutMe-personas-relationships"
     );
     expect(
       readSituationNow(
@@ -244,12 +333,12 @@ test("a situation is shown only while it was made by the variant the add-ons cho
 test("with every part on the situation prompt is its file bar the markers; with relationships off no relationship text is shown", () => {
   const was = settings().personal;
   const file = readFileSync(
-    join(LIFE_CODE_DIR, "prompts", "memory-situation.v5.md"),
+    join(LIFE_CODE_DIR, "prompts", "memory-situation.v6.md"),
     "utf8"
   );
   try {
     setSettings({ personal: { aboutMe: {}, personas: {}, relationships: {} } });
-    const all = promptText("memory-situation.v5");
+    const all = promptText("memory-situation.v6");
     expect(all).toEndWith(
       file
         .replace(MAY_KEEP_PART, "")
@@ -258,11 +347,11 @@ test("with every part on the situation prompt is its file bar the markers; with 
         .replaceAll("{{language}}", "English")
     );
     setSettings({ personal: { aboutMe: {}, personas: {} } });
-    const without = promptText("memory-situation.v5");
+    const without = promptText("memory-situation.v6");
     expect(without).not.toMatch(RELATIONSHIP_WORDS);
     expect(without).toContain("Where things stand now");
-    expect(promptNameOf("memory-situation.v5")).toBe(
-      "memory-situation.v5-without-relationships"
+    expect(promptNameOf("memory-situation.v6")).toBe(
+      "memory-situation.v6-without-relationships"
     );
   } finally {
     setSettings({ personal: was ?? null });
@@ -279,7 +368,7 @@ test("a reader shows the situation made under the variant now: with his words on
       madeBy: {
         engine: "claude",
         model: "m",
-        prompt: promptNameOf("memory-situation.v5", mayKeep ? [MAY_KEEP] : []),
+        prompt: promptNameOf("memory-situation.v6", mayKeep ? [MAY_KEEP] : []),
         run: "r",
       },
       parts: [{ cites: [A], markdown: "Ana stays at his flat since 20 Mar." }],

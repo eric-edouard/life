@@ -92,7 +92,7 @@ const NOT_CALLED: Record<string, string> = {
   "openai.com": "a price's source, cited",
   "platform.claude.com": "a price's source, cited",
   "schemas.android.com":
-    "the Android XML namespace in a vector drawable, written by scripts/gen/life-l.ts; never fetched",
+    "the Android XML namespace in a vector drawable, written by scripts/gen/draw-life-l.ts; never fetched",
   "t.me": "a Telegram link, parsed or shown",
   "wa.me": "a WhatsApp link, parsed or shown",
   "www.apple.com": "a plist's DTD",

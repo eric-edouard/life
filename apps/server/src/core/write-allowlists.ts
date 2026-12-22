@@ -46,7 +46,8 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   ],
   "setup-languages": true,
   "sign-in": true,
-  voice: ["sign-in-chatgpt"],
+  // Whose voice Life obeys is his to say: an agent could save anyone's as his.
+  voice: ["owner-confirm", "sign-in-chatgpt"],
   "web-address": ["pick", "change", "own-domain"],
 };
 

@@ -44,7 +44,8 @@ On the last iPhone setup screen, tap **Set up** under **Help Life recognize your
 If your computer is still getting ready, tap **Open Life** and use **Settings → Your voice** later.
 **Skip** hides the invitation for that computer. Pairing your first pendant can bring it back.
 Life acts on “Hey Life” only in your voice, so until your voice is set up it answers each one with
-**Life hasn’t recognized your voice yet** and points you back to **Settings → Your voice**.
+**Life hasn’t recognized your voice yet** and says where to teach it: Life’s setup on your computer, or
+**Settings → Your voice** on iPhone.
 Closing voice setup returns you to onboarding. You can try again if you haven’t saved a profile.
 
 1. Wear your pendant as usual. Tap **Start with pendant** and wait for **Speak now**. Life syncs first so older audio stays out of the sample.

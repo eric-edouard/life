@@ -89,7 +89,8 @@ What the door wants is in [Contributing, Owner publication](../CONTRIBUTING.md#o
   touching access, private data, sends, persistence, migrations, prompts, dependencies, gates, signing or release
   takes a PR.
 
-Once the change is on main, the builder stops. Nothing it did waits for production.
+Once the change is on main, the builder stops. Nothing it did waits for production. To see it on the owner's Mac now,
+ask once with `tools/release-main.sh now mac` ([Releasing](releasing.md)).
 
 ## Where to run a check
 
@@ -216,6 +217,8 @@ in its final message, and the thread settles.
 | 21 Dec | A release may start from a bounded build cache: production's tip built unsigned without secrets on main, keyed by its commit, pinned downloads re-hashed on restore. The residual risk is written in releasing.md. | `plan/2026-12-21-faster-public-release.md` R1 |
 | 21 Dec | The owner: his word "release" is the approval of that tag's `release-tags` jobs; the agent he said it to approves them after verifying the tag, its safe audit and the tag's own run. The iPhone build goes to internal Pilots as soon as that run's `prepare` succeeds, beside the desktops; the external group still waits for publication. | `plan/2026-12-21-faster-public-release.md` D4, D5; `scripts/release/release-run.ts` |
 | 21 Dec | A batch failing only on regression cases main already holds picks the commits the cases gate names and rechecks without a coordinator, each commit once; new cases landing during a recheck can repeat it, off the 8-round cap. Batch 9db7ca48 spent three of six rounds naming such commits. | `plan/2026-12-21-held-cases-recheck.md`, `heldCasesRecheckOf` |
+| 22 Dec | The iPhone and the Mac release in separate lanes: an iPhone build held the Mac for up to an hour, and its failed recovery held every target. A failed recovery now holds its own lane; the kill switch still holds all (narrows #3278). | `plan/2026-12-22-release-lanes.md` D1, D5 |
+| 22 Dec | The owner: agents may ask for his Mac's update at once (`tools/release-main.sh now mac`), skipping the 10-minute rest, at most every 15 minutes. His Mac can pause alone, so he can test an update approved from his phone on a public release. | `plan/2026-12-22-release-lanes.md` D4, D6 |
 
 Next: [Contributing](../CONTRIBUTING.md) for the exact door rules, [Releasing](releasing.md) for promotion and
 releases, [the maintainer reference](builders.md) for locks and uncertain writes.

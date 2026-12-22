@@ -2,11 +2,14 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 
 import { ARTIFACTS_DIR } from "../../core/paths";
+import { readPublishedRevision } from "../artifacts/artifact-publication";
+import {
+  publicPageHeadersOf,
+  publicPageOf,
+} from "../artifacts/artifact-render";
+import { readArtifactRevision } from "../artifacts/artifact-store";
 import { HEADERS, text } from "../connector/connector-http";
 import { isPhoneClient, readOAuthState } from "../connector/oauth-store";
-import { readPublishedRevision } from "../outputs/artifact-publication";
-import { publicPageHeadersOf, publicPageOf } from "../outputs/artifact-render";
-import { readArtifactRevision } from "../outputs/artifact-store";
 import type { Admitted } from "./auth";
 import { isHisPhone } from "./sign-in-routes";
 

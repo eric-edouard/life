@@ -146,7 +146,7 @@
       "from": "https://github.com/eric-edouard/life/pull/3136"
     },
     {
-      "command": "rg -n 'basis: s.basis|p.provider|isBilled' apps/server/src/{host/status/spending*,memory/runs/spends}.ts",
+      "command": "rg -n 'basis: s.basis|p.provider|isBilled' apps/server/src/{host/health/spending*,memory/runs/spends}.ts",
       "why": "Check mixed billing bases across turns and days.",
       "from": "https://github.com/eric-edouard/life/pull/3134"
     },
@@ -420,7 +420,7 @@
         "apps/server/src/memory/corrections/corrections.ts",
         "apps/server/src/memory/owner-requests/defer-owner-request.ts",
         "apps/server/src/memory/ledger/icon-picks.ts",
-        "apps/server/src/memory/ledger/instructions.ts",
+        "apps/server/src/memory/matters/instructions.ts",
         "apps/server/src/memory/matters/matter-events.ts",
         "apps/server/src/memory/observations/observation-status.ts",
         "apps/server/src/memory/observations/observations-now.ts",
@@ -528,6 +528,7 @@
         "apps/server/src/memory/pages/**",
         "apps/server/src/memory/people/**",
         "apps/server/src/memory/reads/**",
+        "apps/server/src/memory/lookups/**",
         "apps/server/src/memory/refs/**",
         "apps/server/src/memory/runs/**",
         "apps/server/src/memory/search/**",
@@ -569,8 +570,12 @@
       "grows": true,
       "scope": [
         "apps/server/src/memory/owner-requests/**",
+        "apps/server/src/memory/needs-owner/**",
         ".claude/rules/acts-and-sends.md",
         "apps/server/src/host/owner-requests/**",
+        "apps/server/src/host/inbox/**",
+        "apps/server/src/host/life-thread/**",
+        "apps/server/src/host/site-sign-in/**",
         "scripts/gates/answer-taps.test.ts",
         "scripts/gates/decision*.ts",
         "scripts/gates/imports.test.ts"
@@ -583,6 +588,7 @@
       "grows": true,
       "scope": [
         "apps/server/src/memory/matters/**",
+        "apps/server/src/memory/observer/**",
         "apps/server/src/host/matters/**",
         "apps/server/src/host/night/matter-night.ts",
         "scripts/gates/retiring.json",
@@ -674,19 +680,26 @@
       "scope": [
         "apps/server/src/host/*.ts",
         "apps/server/src/host/status/**",
+        "apps/server/src/host/health/**",
+        "apps/server/src/host/updates/**",
         "apps/server/src/host/windows/**",
         "apps/server/src/host/acts/**",
         "apps/server/src/host/agents/**",
         "apps/server/src/host/backups/**",
         "apps/server/src/host/owner-requests/**",
+        "apps/server/src/host/inbox/**",
+        "apps/server/src/host/life-thread/**",
+        "apps/server/src/host/site-sign-in/**",
         "apps/server/src/host/commands/**",
         "apps/server/src/host/connector/**",
         "apps/server/src/host/design/**",
         "apps/server/src/host/integrations/**",
         "apps/server/src/host/matters/**",
         "apps/server/src/host/messaging/**",
+        "apps/server/src/host/bridges/**",
         "apps/server/src/host/night/**",
         "apps/server/src/host/outputs/**",
+        "apps/server/src/host/artifacts/**",
         "apps/server/src/host/platform/**",
         "apps/server/src/host/processes/**",
         "apps/server/src/host/search/**",
@@ -1578,7 +1591,7 @@
             "apps/server/src/host/night/nightly.ts",
             "apps/server/src/models/llm.ts",
             "apps/server/src/models/model-call.ts",
-            "apps/server/src/host/status/spending.ts",
+            "apps/server/src/host/health/spending.ts",
             "apps/server/src/host/commands/memory-command.ts"
           ]
         }
@@ -4221,6 +4234,7 @@
             "apps/ios/Kit/Tests/LifeConnectorTests/*Answer*.swift",
             "apps/ios/LifeWire/Sources/LifeWire/Answer*.swift",
             "apps/server/src/memory/owner-requests/*answer*.test.ts",
+            "apps/server/src/memory/needs-owner/*answer*.test.ts",
             "apps/server/src/host/owner-requests/answer*.test.ts"
           ]
         }
@@ -4564,6 +4578,7 @@
       "reviewSources": {
         "include": [
           "apps/server/src/memory/matters/*.ts",
+          "apps/server/src/memory/observer/*.ts",
           "apps/server/src/host/matters/*.ts",
           "apps/server/src/host/night/matter-night.ts",
           "scripts/gates/whole-reads.test.ts",
@@ -4571,6 +4586,7 @@
         ],
         "exclude": [
           "apps/server/src/memory/matters/*.test.ts",
+          "apps/server/src/memory/observer/*.test.ts",
           "apps/server/src/host/matters/*.test.ts"
         ]
       }
@@ -6034,7 +6050,7 @@
           "apps/server/src/events/*.ts",
           "apps/server/src/core/agent-tool-wire.ts",
           "apps/server/src/host/http/mcp-tool.ts",
-          "apps/server/src/host/connector/event-stream.ts",
+          "apps/server/src/host/http/event-stream.ts",
           "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts",
           "apps/server/src/core/refused.ts",
           "apps/server/src/core/collection-page.ts",
@@ -6236,7 +6252,7 @@
           "apps/server/src/events/*.ts",
           "apps/server/src/core/agent-tool-wire.ts",
           "apps/server/src/host/http/mcp-tool.ts",
-          "apps/server/src/host/connector/event-stream.ts",
+          "apps/server/src/host/http/event-stream.ts",
           "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts",
           "apps/server/src/core/refused.ts",
           "apps/server/src/core/collection-page.ts",
@@ -6306,7 +6322,7 @@
           "apps/server/src/events/*.ts",
           "apps/server/src/core/agent-tool-wire.ts",
           "apps/server/src/host/http/mcp-tool.ts",
-          "apps/server/src/host/connector/event-stream.ts",
+          "apps/server/src/host/http/event-stream.ts",
           "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts",
           "apps/server/src/core/refused.ts",
           "apps/server/src/core/collection-page.ts",
@@ -6599,7 +6615,7 @@
           "apps/server/src/events/*.ts",
           "apps/server/src/core/agent-tool-wire.ts",
           "apps/server/src/host/http/mcp-tool.ts",
-          "apps/server/src/host/connector/event-stream.ts",
+          "apps/server/src/host/http/event-stream.ts",
           "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts",
           "apps/server/src/core/refused.ts",
           "apps/server/src/core/collection-page.ts",

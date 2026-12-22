@@ -3,7 +3,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import { appendFile, rm } from "node:fs/promises";
 
 import { clock, HOUR, iso } from "../core/clock";
-import { submitOwnerRequest } from "../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../memory/needs-owner/submit-owner-request";
 import { OWNER_REQUESTS } from "../memory/owner-requests/submitted-request-events";
 import * as run from "../memory/runs/run";
 import type { ExplainedQuery } from "../test-data/query-plan-fixture";

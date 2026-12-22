@@ -9,6 +9,8 @@ nonisolated public enum PhoneCopy {
     public static let connectToChangeChats: String = "Connect to change chats"
     public static let scanAgain = "Scan again"
     public static let cancel = "Cancel"
+    /// A file could not be copied: no room on the phone's disk.
+    public static let phoneIsFull: String = "This iPhone is full."
     /// A voice clip's or a recording's Play while its audio loads, and after it couldn't.
     public static let loadingTheRecording = "Loading the recording"
     public static let couldntLoadTheRecording = "Couldn’t load it. Try again"
@@ -80,8 +82,6 @@ nonisolated public enum PhoneCopy {
     public static let matterProofHide: String = "Hide what proved it"
     /// Copies a place answer address.
     public static let copyAddress: String = "Copy address"
-    /// Attachment too large for Life.
-    public static let fileTooLarge: String = "Too large: Life takes files up to 25 MB."
     /// Message action: copy.
     public static let copyTheMessage: String = "Copy the message"
     /// Message action: copy one or more images.

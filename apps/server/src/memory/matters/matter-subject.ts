@@ -9,9 +9,9 @@ import {
 import type { Unit } from "../../records/unit";
 import { sourceRefOf } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
-import type { InstructionSubject } from "../ledger/instructions";
 import type { People } from "../people/read-people";
 import { isReplyMatterKeyOf } from "../replies/reply-matter";
+import type { InstructionSubject } from "./instructions";
 import type { MatterBatchItem } from "./matter-candidates";
 import { touchOf } from "./matter-candidates";
 import { POLICY_LOOKBACK_DAYS } from "./matter-due";

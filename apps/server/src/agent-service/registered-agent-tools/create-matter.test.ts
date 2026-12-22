@@ -7,7 +7,7 @@ import { clock, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { ASK_TOLD } from "../../events/events";
-import { ask } from "../../host/owner-requests/asks";
+import { ask } from "../../host/acts/asks";
 import { LEDGER, MATTER_LOG } from "../../memory/store/memory-paths";
 import {
   projectMatterLog,

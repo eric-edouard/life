@@ -166,3 +166,12 @@ export function swiftCodeOf(text: string) {
   }
   return out + text.slice(end);
 }
+
+/**
+ * His instructions' files in `memory/matters/`. They came from `ledger/`, so a gate that still skips `matters/`
+ * (#2881) counts them as before: what they were held to never lapsed.
+ */
+export const isInstructionsFile = (file: string) =>
+  /memory\/matters\/(?:apply-instruction|convert-instructions-v2|instructions|rule-matches)\.ts$/u.test(
+    file
+  );

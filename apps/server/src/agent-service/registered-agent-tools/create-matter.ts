@@ -7,7 +7,7 @@ import { clock } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
 import { notDone } from "../../core/refused";
-import { shownEntryOf } from "../../host/owner-requests/life-thread";
+import { shownEntryOf } from "../../host/life-thread/life-thread";
 import { loadTruth } from "../../memory/identity/read-truth";
 import { readMatterByKey } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";

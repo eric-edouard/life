@@ -72,13 +72,13 @@ struct HostUpdateRow: View {
         let device = updates.deviceLabel
         if updates.isInProgress {
             switch updates.lastKnownStage {
-            case "backingUp": return "Making a safety copy on your \(device)"
+            case "backingUp": return "Backing up your data on your \(device)"
             case "migrating":
                 if let p = updates.lastKnownProgress, p.unit == .steps, let total = p.total {
                     return "Updating your data, step \(p.completed) of \(total)"
                 }
                 return "Updating your data on your \(device)"
-            case "verifying": return "Checking everything on your \(device)"
+            case "verifying": return "Checking the update on your \(device)"
             case "restarting": return "Restarting Life on your \(device)"
             default: return updates.notice ?? "Updating your \(device)"
             }

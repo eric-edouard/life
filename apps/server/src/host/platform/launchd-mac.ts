@@ -11,7 +11,7 @@ import { HOME, LOGS } from "../../core/platform";
 import { exec, execOk, untilAnswers } from "../../core/proc";
 
 // A program the Mac keeps running on its own, outside Life.app, as one launchd job (the bridges and their homeserver
-// together, `host/messaging/bridges.ts`; each of voice's processes, `host/processes/voice.ts`): started at login, started again 10 s after it stops, its output in
+// together, `host/bridges/bridges.ts`; each of voice's processes, `host/processes/voice.ts`): started at login, started again 10 s after it stops, its output in
 // ~/Library/Logs/<label>.log. macOS only.
 
 const AGENTS = join(HOME, "Library", "LaunchAgents");

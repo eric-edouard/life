@@ -2,22 +2,35 @@
 
 A public minor release selects the changed platforms. Desktop downloads go to GitHub and iOS builds go to the internal Pilots group.
 
-The owner's own Mac, iPhone and relays follow main by themselves: `tools/release-main.sh` (a LaunchAgent,
-`install <mail-to>` once) swaps the Mac app, sends a phone build over the air (the install page on his tailnet) and
+The owner's own Mac, iPhone and relays follow main by themselves: `tools/release-main.sh` (two
+LaunchAgents, `install <mail-to>` once) swaps the Mac app, sends a phone build over the air (the install page on his tailnet) and
 deploys the push relay and the web relay for what each landing touches, 10 minutes after main was last seen to move
 (or once work has waited 15 minutes, so a steady stream of landings never starves delivery), and mails him a failure;
-a new phone build reaches him as the install page's notification, never a mail. The phone never waits for main to rest: it gets its new build at once, at most one every 15 minutes (a failed build counts). GitHub compiles it and the Mac signs it ("Phone builds" below). A swap held by an
-open agent turn, or by his ask however long it works, is never marked failed and shows as `waiting` in `status`: the Mac is tried again 15 minutes later at the earliest. Its checkout stays on main, so the
+a new phone build reaches him as the install page's notification, never a mail. The phone never waits for main to rest: it gets its new build at once, at most one every 15 minutes (a failed build counts), and waits while this Mac is offline in Tailscale (a VPN cuts it), which serves the install page. GitHub compiles it and the Mac signs it ("Phone builds" below). A swap held by an
+open agent turn, or by his ask however long it works, is never marked failed and shows as `waiting` in `status`: the Mac is tried again 15 minutes later at the earliest. A checkout that another agent's pull moved mid-pass is no failure either: the Mac takes the new head at the next tick. Its checkout stays on main, so the
 release job's own code is main's too: release checks, swap health and rollback guard what it ships, not the job itself.
 `tools/release-main.sh status` shows each target's last release, when the Mac last swapped, the build on the phone
 install page (what he can download) and, one line per iPhone, the build each last reported running (its heartbeats):
 they differ until he installs on that phone.
 
+It runs in two lanes, so an iPhone build never holds the Mac: `tick` is the computer lane (the Mac app, then the relays),
+`tick phone` the phone's. The phone lane borrows the checkout for its checks, then builds on its own; Life.app builds in
+`heavy.sh`'s own `mac` lane.
+
+- **Need your change on his Mac now?** From the live checkout, run `tools/release-main.sh now mac`. It only asks: the
+  release job skips the 10-minute rest and does everything else as usual, at most once every 15 minutes, so your turn
+  can end safely. Never run `build-and-swap.sh` yourself.
+- **Pause the Mac alone** (to run a public release on it): `tools/release-main.sh hold mac "<reason>"`. It waits out a
+  swap under way, then prints the commit the Mac runs. Install only a public release that contains it: an older app
+  can't read newer data. `tools/release-main.sh resume mac` brings main back, even at a commit it already released.
+
 When something breaks, nothing waits on him. Each failed target is marked failed at that head and tried again at the
 next one; the first failure starts one repair builder per target per 6 hours (the promoter's private launcher,
 `LIFE_RELEASE_AGENT`), which fixes main through a reviewed PR and asks him only for a decision that is his.
 `tools/release-main.sh hold "<reason>"` is the kill switch: nothing releases until `tools/release-main.sh resume`, and
-`status` shows it. The job holds itself when a rollback also failed, the one state with no working version to fall back on.
+`status` shows it. `hold <target> "<reason>"` (mac, phone, relay, web) stops that one alone, and only `resume <target>`
+lifts it. A lane stops itself when a rollback also failed, the one state with no working version to fall back on; the
+other lane goes on, and `resume <target> recovery` lifts it.
 
 The same job watches the phone for crashes, held or not, every 5 minutes (`scripts/release/crash-watch.ts`): a crash or
 hang on the build the install page delivers that is new (never seen on an earlier build in 14 days, the app's own frame
@@ -286,10 +299,10 @@ the DMG and the appcast; `app.ts` for each concurrently built part (their times 
 
 ### Updates from a paired iPhone
 
-Both hosts currently require confirmation at the computer until their live installed recovery rehearsals pass. The phone can show a pending release in Inbox and Settings, guide two-device update ordering, stream live migration/restart progress, and surface recovery status. Keep the Windows `recoveryProven` flag off (`apps/server/src/host/windows/windows-recovery.ts`) and the Mac one (`apps/mac/Sources/MacRecovery/Transaction.swift`) until every item for that platform in [#4669](https://github.com/eric-edouard/life/issues/4669) is done, and the rehearsals below pass on it. On the Mac that includes stopping and reloading the voice jobs: with Voice on, they keep the replaced app running, so an update or its rollback ends in `manual`.
+On Windows, the phone can approve an update, and every eligible update, also one accepted at the PC, runs under recovery. A PC short of disk space, or a feed without a store shape, updates from the tray without it. The Mac still requires confirmation at the computer: keep `recoveryProven` off (`apps/mac/Sources/MacRecovery/Transaction.swift`) until every Mac item in [#4669](https://github.com/eric-edouard/life/issues/4669) is done, and the rehearsal below passes. That includes stopping and reloading the voice jobs: with Voice on, they keep the replaced app running, so an update or its rollback ends in `manual`.
 
 * **Write-boundary recovery protocol (v2):** Both Mac (`LifeRecovery`) and Windows (`recover-update.ps1`) enforce the `preflight -> migrating -> validating -> updated | repairNeeded` state machine (`write-boundary.ack` before the first durable storage write so rollback never restores an older binary over newly migrated data).
-* **Windows live rehearsal:** Run both Windows update jobs on a real Windows runner. The desktop job uses production settings. Only the recovery job flips `recoveryProven` in its disposable checkout before building both versions. There the new version also stores data differently, as nearly every release does. It verifies the login entry, an abandoned recovery resumed by Life's own start, rollback before the write boundary, parking after it and clearing once the store can be read, preservation of pairing and data, an uninterrupted update, a corrupt backup and an unreadable journal. Verify that endpoint protection allows recovery without a user prompt.
+* **Windows live rehearsal:** Run both Windows update jobs on a real Windows runner. The desktop job takes a feed that recovery can't cover and updates from the tray alone. The recovery job's new version stores data differently, as nearly every release does. It verifies the login entry, an abandoned recovery resumed by Life's own start, rollback before the write boundary with stored data unchanged, a refused command meanwhile, parking after it and clearing once the store can be read, preservation of pairing and data, an uninterrupted update, a corrupt backup and an unreadable journal. Verify that endpoint protection allows recovery without a user prompt.
 * **macOS live rehearsal:** Run [`mac-recovery.yml`](../.github/workflows/mac-recovery.yml) by hand. It fails an update between the two latest published, stapled apps in `/Applications`, before the write boundary (the previous app comes back) and after it (parks in `repairNeeded`, still serving). It needs no secret. The first proves the ten-minute limit, not the faster return on a conversion that reported `failed`. It cannot show the hand-over from the phone's tap, the healthy window that ends in `updated` or `rolledBack`, or that Keychain and privacy grants survive with a real paired phone: rehearse those on a disposable Mac with a signed build whose switch is on, before turning it on for everyone.
 * A pin covers fresh installs. Existing Synapse installations keep their version.
   Review installed version differences and any required security upgrade separately
@@ -414,7 +427,7 @@ when pilots get it; testers with automatic updates then get it without a tap, un
 Every phone release archives its dSYMs (`scripts/release/dsyms.ts`):
 
 - `bun run install:phone` (`scripts/release/install-phone.ts`): build from a clean standing worktree (`derived/install-build`) and install onto the owner's connected phone over USB/Wi-Fi.
-- `bun run install:phone --delivery ota` (`scripts/release/install-phone-ota.ts`): signed over-the-air build uploaded to the phone update feed. With `--compile-on github`, GitHub's runner compiles the commit unsigned (`.github/workflows/phone-build.yml`: no secret, a public artifact kept one day), and this Mac downloads, signs and serves it (`scripts/release/phone-ci-archive.ts`); the certificate never leaves the Mac. It compiles here when GitHub fails or takes over 35 minutes (its queue behind Life CI on the shared Mac runner counts). During dispatch and the remote compile, the scheduler keeps other releases out but admits queued default jobs. Before downloading, signing or falling back locally, it stops admitting default jobs and waits up to 15 minutes for active ones to finish. Only a fallback compile waits up to another 15 minutes for safe memory and swap. A failed handoff stops the release. Either way, a build that lost an entitlement its targets declare is never served.
+- `bun run install:phone --delivery ota` (`scripts/release/install-phone-ota.ts`): signed over-the-air build uploaded to the phone update feed. With `--compile-on github`, GitHub's runner compiles the commit unsigned (`.github/workflows/phone-build.yml`: no secret, a public artifact kept one day), and this Mac downloads, signs and serves it (`scripts/release/phone-ci-archive.ts`); the certificate never leaves the Mac. It compiles here when GitHub fails, gives the job no Mac within 15 minutes (it queues behind Life CI on the shared Mac slot, then for a free runner), or takes over 35 minutes once a Mac has it. During dispatch and the remote compile, the scheduler keeps other releases out but admits queued default jobs. Before downloading, signing or falling back locally, it stops admitting default jobs and waits up to 15 minutes for active ones to finish. Only a fallback compile waits up to another 15 minutes for safe memory and swap. A failed handoff stops the release. Either way, a build that lost an entitlement its targets declare is never served.
 - `bun run install:phone --delivery testflight` (`scripts/release/testflight.ts`) remains available for a deliberate manual build. Locally archive, retain dSYMs and match every main executable UUID before exporting an IPA, then upload to TestFlight's internal group via `asc`.
 - The production promoter on the signing Mac checks external TestFlight availability hourly,
   independently of uploads. It matches the configured iPhone app and its single external group,

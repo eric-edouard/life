@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { readRequestRefsProblem, readsOnce } from "../reads/find-refs";
+import { readRequestRefsProblem, readsOnce } from "../lookups/find-refs";
+import {
+  agentQuestionVersionOf,
+  submittedRequestOf,
+} from "../needs-owner/submitted-request-summary";
 import { readAskPage } from "./owner-request-pages";
 import { pageHintOf } from "./owner-request-problems";
 import { Ask } from "./request-submission";
@@ -8,10 +12,6 @@ import {
   SubmittedRequestDetails,
   type SubmittedRequestForOwner,
 } from "./submitted-request-events";
-import {
-  agentQuestionVersionOf,
-  submittedRequestOf,
-} from "./submitted-request-summary";
 
 const parseErrorOf = (result: ReturnType<typeof Ask.safeParse>) => {
   if (result.success) throw new Error("expected parse to fail");

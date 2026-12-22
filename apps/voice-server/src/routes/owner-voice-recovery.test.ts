@@ -715,11 +715,6 @@ test("confirm refuses every refusal reason and writes nothing on refusal", async
     "no_audio"
   );
   await expectRefused(app, crypto.randomUUID(), "no_audio");
-  await expectRefused(
-    app,
-    seedJob({ at: NOW - 96_000, turns: [turn("speaker_0", 0, 6)] }).jobId,
-    "too_recent"
-  );
 
   const answeredJob = seedJob({ at: at10m, turns: [turn("speaker_0", 0, 6)] });
   env.db
@@ -776,4 +771,36 @@ test("recognized turns never add owner evidence", async () => {
   const { app } = buildApp();
   const statusRes = await app.request("/owner-voice", { headers: auth });
   expect(await statusRes.json()).toEqual({ exemplars: 1, state: "ready" });
+});
+
+test("with a service that only recognizes voices, a confirmed turn is embedded and makes the owner's voice ready", async () => {
+  env.db.insert(people).values({ isOwner: true, name: "Avery" }).run();
+  const { jobId } = seedJob({
+    at: NOW - 3 * DAY,
+    turns: [turn("speaker_0", 4, 11)],
+  });
+  const { app } = buildApp({ IDENTITY_TRANSCRIPTION: "off" });
+  const read = async (): Promise<unknown> =>
+    (await app.request("/owner-voice", { headers: auth })).json();
+  expect(await read()).toEqual({
+    exemplars: 0,
+    state: "unavailable",
+    takesRecordings: false,
+  });
+  const res = await post(app, "/owner-voice/confirm", {
+    end: 11,
+    jobId,
+    start: 4,
+    turnIndex: 0,
+  });
+  expect(ConfirmReply.parse(await res.json())).toEqual({
+    reason: null,
+    state: "added",
+  });
+  expect(embedCalls).toEqual([{ priority: "interactive", ranges: [[4, 11]] }]);
+  expect(await read()).toEqual({
+    exemplars: 1,
+    state: "ready",
+    takesRecordings: false,
+  });
 });

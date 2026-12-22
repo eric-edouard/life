@@ -255,7 +255,7 @@ describe("speech authorization on Windows", (): void => {
   it("setup-windows-save-failure: a failed change log cannot leave an MAI grant for the supervisor", async (): Promise<void> => {
     await withSetupVoiceFixture("sk-or-setup-test", async () => {
       setSettings({ voice: {} });
-      const changes = await import("../settings/owner-changes");
+      const changes = await import("../health/owner-changes");
       const published: (string | undefined)[] = [];
       const log = spyOn(changes, "recordOwnerChange").mockImplementation(
         (): never => {

@@ -12,7 +12,7 @@ import { isPairedClient } from "../connector/oauth-store";
 import {
   isUpdateChecksAllowed,
   readConnectorOriginPolicy,
-} from "../status/update-checks-policy";
+} from "../health/update-checks-policy";
 import type { Admitted } from "./auth";
 import { admittedPort, ownerTokens } from "./auth";
 import { hostUpdateRoutes } from "./host-update-routes";
@@ -24,6 +24,9 @@ import { createIssuer } from "./oauth";
 // to full connector routes with zero port drop. Never depends on strict `settings()` or `memory/` readers.
 
 const BODY = 256 * 1024;
+
+/** The public and web listeners' body cap, over Bun's 128 MiB: none, as each route caps its own (`/files` has none). */
+export const ANY_BODY = Number.MAX_SAFE_INTEGER;
 
 const JsonObject = z.record(z.string(), z.unknown());
 
@@ -146,6 +149,7 @@ export function createPromotableGateway(
     fetch: (request, srv) => dispatch(request, srv),
     hostname: "127.0.0.1",
     idleTimeout,
+    maxRequestBodySize: ANY_BODY,
     port,
   });
   return {

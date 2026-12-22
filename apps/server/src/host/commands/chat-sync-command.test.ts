@@ -2,7 +2,7 @@ import { describe, expect, test as it, spyOn } from "bun:test";
 
 import * as locks from "../../core/lock";
 import { SERVICES } from "../../core/lock";
-import * as bridges from "../messaging/bridges";
+import * as bridges from "../bridges/bridges";
 import * as sync from "../messaging/chat-sync";
 import { buildChatSyncCommand } from "./chat-sync-command";
 import { runCommander } from "./cli-output";

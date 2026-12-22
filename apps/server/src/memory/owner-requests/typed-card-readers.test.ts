@@ -21,19 +21,16 @@ const KEEPERS: Record<string, string> = {
     "his sent typed card refreshes its chat's style",
   "memory/owner-requests/submitted-requests.ts":
     "the sent drafts no style learns from (his typed words do)",
-  "memory/owner-requests/answer-submitted-request.ts":
-    "his answer and its send",
-  "memory/owner-requests/answered-himself.ts":
+  "memory/needs-owner/answer-submitted-request.ts": "his answer and its send",
+  "memory/needs-owner/answered-himself.ts":
     "his own message withdraws his open card",
   "memory/owner-requests/owner-request-actions.ts":
     "the action log's acts, his typed sends too",
-  "memory/owner-requests/submit-owner-request.ts":
+  "memory/needs-owner/submit-owner-request.ts":
     "the contest, the Send withdrawal, a deletion's withdrawals",
-  "memory/owner-requests/hand-edit.ts": "his hand edit of a card",
-  "memory/corrections/delete-from-memory.ts":
-    "a deleted message reaches every card",
-  "memory/corrections/deletion-targets.ts":
-    "his deletion names any card by its id",
+  "memory/needs-owner/hand-edit.ts": "his hand edit of a card",
+  "memory/delete-from-memory.ts": "a deleted message reaches every card",
+  "memory/deletion-targets.ts": "his deletion names any card by its id",
   "test-data/card-version.ts":
     "a test's card version, as his app reads any card",
 };
@@ -52,7 +49,7 @@ it("typed-card-readers: only designated readers include owner-composed messages"
   expect(callers).toEqual(Object.keys(KEEPERS).sort());
   for (const reader of [
     "agent-service/main-session/main-session-prompt.ts",
-    "host/owner-requests/life-thread.ts",
+    "host/life-thread/life-thread.ts",
     "host/owner-requests/owner-request-push.ts",
   ]) {
     expect(callers).not.toContain(reader);

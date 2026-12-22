@@ -4,6 +4,7 @@ export type {
   MaiTransport,
   TranscriptionConfig,
 } from "./config";
+export { effectiveTranscriber } from "./config";
 export {
   composerDictation,
   composerRemoteDictation,
@@ -12,13 +13,13 @@ export {
   type Said,
 } from "./field-dictation";
 export { type JobWorker, jobWorker } from "./jobs";
-export { safeJson, textOf } from "./mai";
+export { safeJson, textOf } from "./provider-transcript";
 export { routeIn } from "./route-turns";
 export {
-  effectiveTranscriber,
   type Embedding,
   embedRanges,
   type Heard,
+  isSpeechServiceTranscribing,
   speechServiceSet,
   transcribeBlock,
   type Unanswered,

@@ -1,0 +1,106 @@
+import { existsSync, mkdirSync, statfsSync } from "node:fs";
+import { join } from "node:path";
+
+import { HOUR, MIN } from "../../core/clock";
+import { errorOf } from "../../core/log-line";
+import { exec } from "../../core/proc";
+import {
+  bytesUnder,
+  downloadLineOf,
+  recordInstallFailed,
+  readSpeechRecord,
+  recordInstalling,
+  retryAfter,
+  SPEAKER_BYTES,
+  tickingWhile,
+} from "../platform/speech-install";
+
+// The speech service's install on the Mac, inside its own launchd job: every start runs it, both steps no-ops once
+// done, offline too. launchd starts a job that stopped again, which is what retries a failure; a new choice restarts it.
+
+const GB = 1024 ** 3;
+/** What `app.py download` fetches, in bytes, from the pinned revisions: the speaker model alone, or also the language,
+ * speaker turn and Parakeet (MLX) models. */
+const FULL_BYTES = SPEAKER_BYTES + 85_241_696 + 396_956_673 + 1_254_942_657;
+/** Free space asked for before a first install: Python and its packages (1.2 GB), the models, and as much again for uv. */
+const FREE_GB = { full: 6, recognition: 3 } as const;
+
+export async function installSpeechOnMac(
+  of: {
+    env: Record<string, string>;
+    home: string;
+    isFull: boolean;
+    project: string;
+    python: string;
+    uv: string;
+  },
+  {
+    every = 2000,
+    freeBytes = () => {
+      const { bavail, bsize } = statfsSync(of.home);
+      return bavail * bsize;
+    },
+    run = exec,
+    wait = (ms) => Bun.sleep(ms),
+  }: {
+    every?: number;
+    freeBytes?: () => number;
+    run?: (
+      args: string[],
+      opts: { env: Record<string, string>; timeout: number }
+    ) => Promise<{ code: number; stderr?: string; timedOut?: boolean }>;
+    wait?: (ms: number) => Promise<unknown>;
+  } = {}
+) {
+  const { env, home } = of;
+  const model = join(home, "model");
+  const step = async (args: string[], line: () => string, problem: string) => {
+    // Only a step that takes a while is told: every start runs both, for nothing once they are done.
+    const done = await tickingWhile(
+      run(args, { env, timeout: HOUR }),
+      () => recordInstalling(home, line()),
+      every
+    );
+    if (done.code !== 0 || done.timedOut === true) {
+      throw new Error(problem, { cause: done.stderr?.slice(-2000) });
+    }
+  };
+  let isShortOfSpace = false;
+  try {
+    mkdirSync(home, { recursive: true });
+    const free = of.isFull ? FREE_GB.full : FREE_GB.recognition;
+    const isFirst = !(
+      existsSync(of.python) &&
+      existsSync(join(model, of.isFull ? "parakeet" : "mect-b2"))
+    );
+    isShortOfSpace = isFirst && freeBytes() < free * GB;
+    if (isShortOfSpace) {
+      throw new Error(
+        `Free ${free} GB on this Mac. Life then tries again by itself.`
+      );
+    }
+    await step(
+      [of.uv, "sync", "--frozen", "--project", of.project],
+      () => "Preparing local speech…",
+      "Life couldn’t install the speech software. Check your connection and free space, then try again."
+    );
+    const total = of.isFull ? FULL_BYTES : SPEAKER_BYTES;
+    await step(
+      [of.python, join(of.project, "app.py"), "download"],
+      () =>
+        downloadLineOf(
+          bytesUnder(model, (file) => of.isFull || file.startsWith("mect-b2")),
+          total
+        ),
+      "The speech download didn’t finish. Check your connection and try again."
+    );
+  } catch (error) {
+    recordInstallFailed(home, errorOf(error).error, !isShortOfSpace);
+    // Held here so the reason can be read and the next try waits: launchd starts this job again when it ends. Looking
+    // at the free space again costs nothing, so space he frees is seen within a minute.
+    await wait(
+      isShortOfSpace ? MIN : retryAfter(readSpeechRecord(home)?.failures ?? 1)
+    );
+    throw error;
+  }
+}

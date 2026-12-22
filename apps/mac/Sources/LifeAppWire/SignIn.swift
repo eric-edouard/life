@@ -2,7 +2,7 @@ import Foundation
 import LifeWire
 
 // One local messaging network sign-in, as `POST /network/sign-in` on `LOCAL_PORT` takes and answers it
-// (`apps/server/src/host/messaging/network-sign-in.ts`): the request and the reply, around LifeWire's
+// (`apps/server/src/host/bridges/network-sign-in.ts`): the request and the reply, around LifeWire's
 // `BridgeSignInStep`.
 
 public enum NetworkSignInError: Error {

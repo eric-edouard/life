@@ -21,10 +21,10 @@ import {
 import { readMatterLog } from "../../memory/matters/matter-events";
 import * as matterIndex from "../../memory/matters/matter-index-reads";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
-import { oneMatter } from "../../memory/matters/matter-list";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { matterBookOf } from "../../memory/matters/matters";
 import { moveEndToUndoOf } from "../../memory/matters/move-ended";
+import { oneMatter } from "../../memory/needs-owner/matter-list";
 import {
   CORRECTIONS,
   LEDGER,
@@ -40,9 +40,9 @@ import {
 } from "../../test-data/test-matters";
 import * as backend from "../../todo-list/backend";
 import * as todo from "../acts/change-todo-item";
+import { readLifeConversation } from "../life-thread/life-thread";
 import { endByHisWord, recordHisCorrection } from "../matters/correct-matter";
 import { undoAnswer } from "./answer-undo";
-import { readLifeConversation } from "./life-thread";
 
 // Regression undo-step-done (7 Dec 2026): he marked a step done on its your move card and asked for an Undo; `undo` on a
 // `move:` ref threw "has no answer of his to undo", as a your move card stores no answer. His tap now leaves one

@@ -10,8 +10,8 @@ import { clock, DAY, MIN } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import { MAIN_SESSION_PATH } from "../../host/connector/connector-http";
 import { localKey } from "../../host/connector/local-key";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { CUT_BY_RESTART } from "../../wire/main-session-wire";
 import { register } from "../assignments/assignment-writes";
 import {

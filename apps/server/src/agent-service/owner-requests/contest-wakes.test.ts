@@ -18,10 +18,10 @@ import {
   pollOwnerRequests,
 } from "../../events/events";
 import { readRegisteredAgents } from "../../host/agents/registered-agents";
-import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
+import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import * as draftAsk from "../../memory/owner-requests/draft-ask";
 import { CONTEST_WAIT } from "../../memory/owner-requests/draft-contest";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import {
   advance,

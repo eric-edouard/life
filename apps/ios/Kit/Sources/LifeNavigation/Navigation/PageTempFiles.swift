@@ -18,6 +18,19 @@ public struct PageTempFiles: Sendable {
         _ token: String, named name: String, page: UUID, isolation: isolated (any Actor)? = #isolation,
         read: () async throws -> Data
     ) async throws -> URL {
+        try await file(token, named: name, page: page, isolation: isolation) {
+            let bytes = URL.temporaryDirectory.appending(path: UUID().uuidString)
+            try await read().write(to: bytes, options: Self.protection)
+            return bytes
+        }
+    }
+
+    // periphery:ignore:parameters isolation - runs on the caller's isolation
+    /// The same, from a file `download` leaves on the phone: moved, never read whole.
+    public func file(
+        _ token: String, named name: String, page: UUID, isolation: isolated (any Actor)? = #isolation,
+        download: () async throws -> URL
+    ) async throws -> URL {
         let last = (name as NSString).lastPathComponent
         let folder = folder(of: page).appending(
             path: token.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "file")
@@ -25,11 +38,27 @@ public struct PageTempFiles: Sendable {
         let isNamedFully = !named.pathExtension.isEmpty
         if isNamedFully, FileManager.default.fileExists(atPath: named.path) { return named }
         if !isNamedFully, let kept = keptFileName(in: folder) { return folder.appending(path: kept) }
-        let data = try await read()
-        let url = isNamedFully ? named : Self.fileExtension(of: data).map { named.appendingPathExtension($0) } ?? named
+        let downloaded = try await download()
+        // Moved below; still there only when that failed.
+        defer { try? FileManager.default.removeItem(at: downloaded) }
+        let url =
+            isNamedFully
+            ? named
+            : Self.fileExtension(of: try Self.head(of: downloaded)).map { named.appendingPathExtension($0) } ?? named
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try data.write(to: url, options: [.atomic, Self.protection])
+        #if os(iOS)
+            try FileManager.default.setAttributes(
+                [.protectionKey: FileProtectionType.complete], ofItemAtPath: downloaded.path)
+        #endif
+        if FileManager.default.fileExists(atPath: url.path) { return url }
+        try FileManager.default.moveItem(at: downloaded, to: url)
         return url
+    }
+
+    private static func head(of file: URL) throws -> Data {
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        return try handle.read(upToCount: 12) ?? Data()
     }
 
     /// The extension a file's first bytes say it has: the photo, video and document kinds chats carry; nil for any other.

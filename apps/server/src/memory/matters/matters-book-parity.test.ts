@@ -13,6 +13,7 @@ import { Unit } from "../../records/unit";
 import { action, madeBy, unit } from "../../test-data/record-fixtures";
 import { OWNER } from "../identity/read-truth";
 import { readLedger } from "../ledger/read-ledger";
+import { oneMatter } from "../needs-owner/matter-list";
 import { readPeople } from "../people/read-people";
 import {
   CORRECTIONS,
@@ -25,7 +26,6 @@ import {
   SUPERSESSIONS,
   UNITS,
 } from "../store/memory-paths";
-import { oneMatter } from "./matter-list";
 import { appendMatterEvent } from "./matter-writer";
 import {
   liveMatterBook,

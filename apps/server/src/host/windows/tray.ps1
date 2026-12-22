@@ -250,7 +250,7 @@ function ApplyUpdatePromptContent($u) {
   }
   if ($state -eq "downloading") {
     $script:updateStatus.ForeColor = [System.Drawing.ColorTranslator]::FromHtml($dots.connecting)
-    $script:updateStatus.Text = "Downloading and verifying update" + [char]0x2026
+    $script:updateStatus.Text = "Downloading and checking the update" + [char]0x2026
     $script:updateNowButton.Enabled = $false
   } elseif ($state -eq "waiting_idle") {
     $script:updateStatus.ForeColor = [System.Drawing.ColorTranslator]::FromHtml($dots.connecting)
@@ -336,7 +336,7 @@ function ShowUpdatePrompt($u, [bool]$activate) {
       if (-not $v) { return }
       $script:updateNowButton.Enabled = $false
       $script:updateStatus.ForeColor = [System.Drawing.ColorTranslator]::FromHtml($dots.connecting)
-      $script:updateStatus.Text = "Downloading and verifying update" + [char]0x2026
+      $script:updateStatus.Text = "Downloading and checking the update" + [char]0x2026
       $script:promptState = "downloading"
       UpdateAction "accept" $v
       Note "update-accept"

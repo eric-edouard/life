@@ -3,7 +3,7 @@ import { describe, expect, it, spyOn, test } from "bun:test";
 import { readSettings, setSettings } from "../../core/settings";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { hostPlatform } from "../platform/host-platform";
-import { appAnswer, setupCatalogOf } from "./app-answer";
+import { appAnswer, readSupervisedVoice, setupCatalogOf } from "./app-answer";
 
 test("`life app`'s answer, as Life.app decodes it (its LifeAppWireTests read this fixture), the local key masked", () => {
   const answer = appAnswer();
@@ -46,8 +46,36 @@ test("app-answer-transcription-status: reflects host local-speech capability thr
   }
 });
 
+test("app-answer-recognition: a computer that can't transcribe runs voice recognition alone once the cloud can transcribe", () => {
+  const { voice } = readSettings();
+  const key = Bun.env.OPENROUTER_API_KEY;
+  const spies = [
+    spyOn(hostPlatform, "isCapableHere").mockReturnValue(false),
+    spyOn(hostPlatform, "canRecognizeHere").mockReturnValue(true),
+  ];
+  try {
+    Bun.env.OPENROUTER_API_KEY = "made-up-key";
+    setSettings({ voice: { transcriber: "mai" } });
+    expect(readSupervisedVoice()).toEqual({
+      canRunVoiceServer: true,
+      speechMode: "recognition",
+    });
+    setSettings({ voice: { speakers: false, transcriber: "mai" } });
+    expect(readSupervisedVoice().speechMode).toBeUndefined();
+    setSettings({ voice: { speakers: true, transcriber: "local" } });
+    expect(readSupervisedVoice().speechMode).toBeUndefined();
+  } finally {
+    Bun.env.OPENROUTER_API_KEY = key;
+    for (const spy of spies) {
+      spy.mockRestore();
+    }
+    setSettings({ voice: voice ?? null });
+  }
+});
+
 test("app-answer-full-disk-access-bootstrap: readFullDiskAccessBootstrap returns boolean on macOS and null on Windows or probe error without leaking protected content", async () => {
-  const { readFullDiskAccessBootstrap } = await import("../setup/mac-access");
+  const { readFullDiskAccessBootstrap } =
+    await import("../platform/mac-access");
   expect(readFullDiskAccessBootstrap(false, () => undefined)).toBe(true);
   expect(readFullDiskAccessBootstrap(false, () => "no")).toBe(false);
   expect(readFullDiskAccessBootstrap(false, () => "unreadable")).toBe(false);

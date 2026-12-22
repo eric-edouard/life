@@ -10,7 +10,7 @@ import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { ownerWorkSince } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
-import { readAskForRef } from "../../host/owner-requests/asks";
+import { readAskForRef } from "../../host/acts/asks";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { parseLedgerEntry } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
@@ -263,7 +263,7 @@ const VOICE_UNVERIFIED =
   "Life couldn’t verify your voice. Say “Hey Life” and repeat the request.";
 /** What he sees instead of either voice line while Life has never recognized his voice (a fresh install whose voice setup was skipped or not ready): repeating can't help, setting up his voice can. */
 export const VOICE_NOT_SET_UP =
-  "Life hasn’t recognized your voice yet, so it can’t act on “Hey Life”. Check Settings › Your voice, then ask again.";
+  "Life hasn’t recognized your voice yet, so it can’t act on “Hey Life”. Teach it in Life’s setup on your computer, or in Settings › Your voice on iPhone.";
 const wakeFailures = new Map([
   [VOICE_UNVERIFIED, "wake_voice_unverified"],
   [VOICE_NOT_SET_UP, "wake_voice_not_set_up"],

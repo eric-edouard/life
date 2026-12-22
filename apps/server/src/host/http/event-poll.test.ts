@@ -1,0 +1,483 @@
+import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { basename, dirname } from "node:path";
+
+import * as lifeClock from "../../core/clock";
+import * as fileTrigger from "../../core/file-trigger";
+import { appendJsonl } from "../../core/jsonl";
+import { CHAT_CHANGES, CHAT_CHANGES_WRITTEN } from "../../core/paths";
+import * as channels from "../../events/channel-events-poll";
+import * as events from "../../events/events";
+import * as corrections from "../../memory/corrections/corrections";
+import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
+import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import {
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
+  SubmittedRequestEvent,
+} from "../../memory/owner-requests/submitted-request-events";
+import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
+import { CHAT_MARKS } from "../messaging/chat-marks";
+import { openChatChanges, recordChatChanges } from "../messaging/chat-sync";
+import { pollEvents, pollEventsHeld, waitForEvents } from "./event-poll";
+
+const realOnFileChange = fileTrigger.onFileChange;
+/**
+ * Every held poll's file trigger as it asked for it, and each of its runs (`byFallback`). Its fallback is then put 10 min
+ * off: a hold answered before its deadline was answered by its watch.
+ */
+let triggers: Parameters<typeof fileTrigger.onFileChange>[0][] = [];
+let triggerRuns: boolean[] = [];
+const watchWithRealFiles = (
+  t: Parameters<typeof fileTrigger.onFileChange>[0]
+): ReturnType<typeof fileTrigger.onFileChange> => {
+  triggers.push(t);
+  return realOnFileChange({
+    ...t,
+    fallbackMs: 10 * 60_000,
+    run: (byFallback) => {
+      triggerRuns.push(byFallback);
+      return t.run(byFallback);
+    },
+  });
+};
+const watchOnly = spyOn(fileTrigger, "onFileChange").mockImplementation(
+  watchWithRealFiles
+);
+beforeEach(() => {
+  triggers = [];
+  triggerRuns = [];
+  rmSync(OWNER_REQUESTS, { force: true });
+});
+afterAll(() => {
+  watchOnly.mockRestore();
+});
+
+// Regression (long-poll-wait, 6 Dec 2026): a client polled every second (273k polls a day, 0.06% with an event).
+// A held poll answers when its event's file is written, at its deadline, or when the caller goes.
+const T3_TEST = { id: "t3-test", kind: "agent" } as const;
+/** A hold long past any answer its watch brings, even under load: answered before it, the watch answered (the fallback is off). */
+const LONG_HOLD_MS = 60_000;
+/** The last hold watched `file` with its real 10 s fallback, and its watch ran after its first read (the fallback is off). */
+const expectWatchAnswered = (file: string) => {
+  const t = triggers.at(-1);
+  expect([t?.dir, t?.named(basename(file)), t?.fallbackMs]).toEqual([
+    dirname(file),
+    true,
+    10_000,
+  ]);
+  expect(triggerRuns).not.toContain(true);
+  expect(triggerRuns.length).toBeGreaterThanOrEqual(2);
+};
+/** Touches `file` every 200 ms until `answer` settles: a fresh watch misses a change made before it is live. */
+const signalUntil = async (file: string, answer: Promise<unknown>) => {
+  const touch = () => {
+    const now = new Date();
+    utimesSync(file, now, now);
+  };
+  touch();
+  const every = setInterval(touch, 200);
+  await answer.catch(() => undefined).finally(() => clearInterval(every));
+};
+const held = (wait: number, abort: AbortSignal) =>
+  pollEventsHeld(
+    { arguments: {}, cursor: null, name: "requestForOwner.answered", wait },
+    "t3-test",
+    T3_TEST,
+    abort
+  );
+
+test(
+  "long-poll-wait: a held poll ends when its caller goes; without `wait` it answers at once",
+  async () => {
+    const gone = new AbortController();
+    const started = performance.now();
+    const answer = held(LONG_HOLD_MS, gone.signal);
+    await Bun.sleep(100);
+    gone.abort();
+    expect((await answer).events).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(LONG_HOLD_MS);
+    // Unheld: it answers with no signal, deadline or abort to end it.
+    await pollEventsHeld(
+      { arguments: {}, cursor: null, name: "requestForOwner.answered" },
+      "t3-test",
+      T3_TEST,
+      new AbortController().signal
+    );
+  },
+  2 * LONG_HOLD_MS
+);
+
+test(
+  "long-poll-wait: a held owner request poll answers when his answer's line is written, from the cursor it carried",
+  async () => {
+    const id = "dec_0000000000d1";
+    const at = new Date(Date.now() - 60_000);
+    appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+      {
+        asker: "t3-test",
+        at: at.toISOString(),
+        context: "",
+        deadline: new Date(Date.now() + 86_400_000).toISOString(),
+        id,
+        kind: "asked",
+        links: [],
+        onSilence: null,
+        options: [
+          { id: "yes", label: "Yes" },
+          { id: "no", label: "No" },
+        ],
+        question: "Go?",
+        schemaVersion: OWNER_REQUESTS_VERSION,
+        title: "Go",
+      },
+    ]);
+    recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, at);
+    const first = await pollEvents(
+      { arguments: {}, cursor: null, name: "requestForOwner.answered" },
+      "t3-test",
+      T3_TEST
+    );
+    const started = performance.now();
+    const answer = pollEventsHeld(
+      {
+        arguments: {},
+        cursor: first.cursor,
+        name: "requestForOwner.answered",
+        wait: LONG_HOLD_MS,
+      },
+      "t3-test",
+      T3_TEST,
+      new AbortController().signal
+    );
+    await Bun.sleep(200);
+    await answerSubmittedRequest(id, ["yes"], undefined, { via: "connector" });
+    await signalUntil(OWNER_REQUESTS, answer);
+    const r = await answer;
+    expect(r.events.map((e) => e.name)).toEqual(["requestForOwner.answered"]);
+    expect(performance.now() - started).toBeLessThan(LONG_HOLD_MS);
+    expectWatchAnswered(OWNER_REQUESTS);
+  },
+  2 * LONG_HOLD_MS
+);
+
+test("long-poll-wait: a hold's reads never overlap; its deadline during a read answers that read", async () => {
+  let busy = 0;
+  let most = 0;
+  const slow = spyOn(events, "pollMessagesReceived").mockImplementation(
+    async () => {
+      busy += 1;
+      most = Math.max(most, busy);
+      await Bun.sleep(400);
+      busy -= 1;
+      return {
+        cursor: "c1",
+        events: [],
+        hasMore: false,
+        nextPollMs: 1000,
+        resultType: "complete",
+        truncated: false,
+      };
+    }
+  );
+  try {
+    const r = await pollEventsHeld(
+      { arguments: {}, cursor: null, name: "message.received", wait: 300 },
+      "t3-test",
+      T3_TEST,
+      new AbortController().signal
+    );
+    // Its deadline came during the one read, and that read answered: no second one began.
+    expect(r.cursor).toBe("c1");
+    expect(slow).toHaveBeenCalledTimes(1);
+    expect(most).toBe(1);
+  } finally {
+    slow.mockRestore();
+  }
+});
+
+// long-poll-wait: a hold reads again and again over up to 50 s; what its reader must not be handed is read fresh at each,
+// never kept from the hold's start.
+test("long-poll-wait: a deletion made while a poll is held hides its words from the hold's next read", async () => {
+  const before = { names: [] } as never;
+  const after = { names: ["the made-up secret"] } as never;
+  let deletions = before;
+  const hidden = spyOn(corrections, "deletionsNow").mockImplementation(
+    () => deletions
+  );
+  let isArrived = false;
+  const read = spyOn(channels, "pollChannelEvents").mockImplementation(
+    // A call about the hidden words, once it arrives, handed only while nothing hides them.
+    async (_p, hiddenOf) =>
+      ({
+        cursor: "c",
+        events:
+          isArrived && hiddenOf() !== after
+            ? [{ eventId: "call_made_up", name: "call.ended" }]
+            : [],
+        hasMore: false,
+        nextPollMs: 1000,
+        resultType: "complete",
+        truncated: false,
+      }) as never
+  );
+  try {
+    const polling = pollEventsHeld(
+      { arguments: {}, cursor: null, name: "call.ended", wait: 300 },
+      "t3-test",
+      T3_TEST,
+      new AbortController().signal
+    );
+    await Bun.sleep(100);
+    // Deleted, then the call arrives: the read at the deadline must not hand it.
+    deletions = after;
+    isArrived = true;
+    expect((await polling).events).toEqual([]);
+    expect(read.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(hidden).toHaveBeenCalled();
+  } finally {
+    hidden.mockRestore();
+    read.mockRestore();
+  }
+});
+
+test(
+  "messages-arrived-stamp: a held message poll answers when the archive marks a message arrived, not at its 10 s re-poll",
+  async () => {
+    let isArrived = false;
+    const read = spyOn(events, "pollMessagesReceived").mockImplementation(
+      async () =>
+        ({
+          cursor: isArrived ? "c2" : "c1",
+          events: isArrived
+            ? [{ eventId: "m1", name: "message.received" }]
+            : [],
+          hasMore: false,
+          nextPollMs: 1000,
+          resultType: "complete",
+          truncated: false,
+        }) as never
+    );
+    try {
+      mkdirSync(dirname(MESSAGES_ARRIVED), { recursive: true });
+      const started = performance.now();
+      const answer = pollEventsHeld(
+        {
+          arguments: {},
+          cursor: null,
+          name: "message.received",
+          wait: LONG_HOLD_MS,
+        },
+        "t3-test",
+        T3_TEST,
+        new AbortController().signal
+      );
+      await Bun.sleep(200);
+      isArrived = true;
+      writeFileSync(MESSAGES_ARRIVED, "");
+      await signalUntil(MESSAGES_ARRIVED, answer);
+      expect((await answer).cursor).toBe("c2");
+      expect(performance.now() - started).toBeLessThan(LONG_HOLD_MS);
+      expectWatchAnswered(MESSAGES_ARRIVED);
+    } finally {
+      read.mockRestore();
+    }
+  },
+  2 * LONG_HOLD_MS
+);
+
+// chat-changed-wakes-on-stamp: `chat-sync` holds `chat-changes.sqlite` open, so its `-wal` is never heard; it rewrites a
+// stamp after each commit, and his app's held `chat.changed` poll wakes on it (or on the marks or the requests for the owner).
+test("chat-changed-wakes-on-stamp: the stamp notification answers a held WAL poll without a fallback; no stamp, no wake; never an agent's", async () => {
+  const OwnerReader = { kind: "owner" } as const;
+  for (const end of ["", "-wal", "-shm"]) {
+    rmSync(`${CHAT_CHANGES}${end}`, { force: true });
+  }
+  await rm(CHAT_CHANGES_WRITTEN, { force: true });
+  const writer = openChatChanges(CHAT_CHANGES);
+  const now = Date.now();
+  const at = new Date(now).toISOString();
+  const deps = { now: () => now, stamp: CHAT_CHANGES_WRITTEN };
+  const gone = new AbortController();
+  const chatChanged = (cursor: string | null, wait?: number) =>
+    pollEventsHeld(
+      { arguments: {}, cursor, name: "chat.changed", wait },
+      undefined,
+      OwnerReader,
+      gone.signal
+    );
+  // FileTrigger's real watcher has its own tests. Here every read is awaited and only the stamp's notification is delivered.
+  const initialReads: Promise<unknown>[] = [];
+  watchOnly.mockImplementation((t) => {
+    triggers.push(t);
+    initialReads.push(Promise.resolve(t.run(false)));
+    return (): undefined => undefined;
+  });
+  let hold: ReturnType<typeof pollEventsHeld> | undefined;
+  let isAnswered = false;
+  try {
+    const start = await chatChanged(null);
+    hold = chatChanged(start.cursor, LONG_HOLD_MS).then((result) => {
+      isAnswered = true;
+      return result;
+    });
+    await Promise.all(initialReads);
+    // A commit alone writes the held-open WAL, which is deliberately outside the watched files.
+    writer
+      .query(
+        "insert into changes (at, chat, source, changes) values (?, 'chat:line|!a', 'line', '[\"message\"]')"
+      )
+      .run(at);
+    expect(isAnswered).toBe(false);
+    expect(await Bun.file(CHAT_CHANGES_WRITTEN).exists()).toBe(false);
+    const isWatched = (file: string) =>
+      triggers.some((t) => t.dir === dirname(file) && t.named(basename(file)));
+    expect(
+      [
+        CHAT_CHANGES_WRITTEN,
+        CHAT_MARKS,
+        OWNER_REQUESTS,
+        `${CHAT_CHANGES}-wal`,
+      ].map(isWatched)
+    ).toEqual([true, true, true, false]);
+    recordChatChanges(writer, deps, [
+      { changes: ["receipt"], chat: "chat:line|!a", source: "line" },
+    ]);
+    expect(await Bun.file(CHAT_CHANGES_WRITTEN).text()).toBe(at);
+    expect(isAnswered).toBe(false);
+    const stamp = triggers.find(
+      (t) =>
+        t.dir === dirname(CHAT_CHANGES_WRITTEN) &&
+        t.named(basename(CHAT_CHANGES_WRITTEN))
+    );
+    if (stamp === undefined) {
+      throw new Error("chat change stamp was not watched");
+    }
+    await stamp.run(false);
+    const r = await hold;
+    expect(r.events.map((e) => e.data)).toEqual([
+      expect.objectContaining({ changes: ["message"], chat: "chat:line|!a" }),
+      expect.objectContaining({ changes: ["receipt"], chat: "chat:line|!a" }),
+    ]);
+    await expect(
+      pollEvents(
+        { arguments: {}, cursor: null, name: "chat.changed" },
+        "t3-test",
+        T3_TEST
+      )
+    ).rejects.toThrow("his own app's");
+  } finally {
+    gone.abort();
+    await Promise.allSettled(hold ? [hold] : []);
+    watchOnly.mockImplementation(watchWithRealFiles);
+    writer.close();
+  }
+});
+
+// Regression (outside-agent-wait, 9 Dec 2026): a T3 thread outside the agent service is woken by Life's events through `bun life
+// events wait`: it holds again from the cursor it reached until there is news, as the owner, touching no agent service state.
+test("outside-agent-wait: waiting holds again from the cursor it reached until an event comes, a cut empty page read past", async () => {
+  const cursors: (string | null)[] = [];
+  const read = spyOn(events, "pollMessagesReceived").mockImplementation((p) => {
+    cursors.push(p.cursor);
+    const isNews = cursors.length === 3;
+    return Promise.resolve({
+      cursor: `c${cursors.length}`,
+      events: isNews ? [{ eventId: "m1", name: "message.received" }] : [],
+      hasMore: false,
+      nextPollMs: 1000,
+      resultType: "complete",
+      truncated: false,
+    } as never);
+  });
+  try {
+    const news = await waitForEvents(
+      { arguments: {}, cursor: null, name: "message.received" },
+      50
+    );
+    expect(news.events.map((e) => e.eventId)).toEqual(["m1"]);
+    expect(news.cursor).toBe("c3");
+    expect(cursors).toEqual([null, "c1", "c2"]);
+  } finally {
+    read.mockRestore();
+  }
+});
+
+// Regression case: event-replay-max-age.
+test("event-replay-max-age: age filtering advances old pages, keeps the boundary and reports a held gap", async () => {
+  const now = Date.parse("2026-01-02T03:04:05Z");
+  const frozen = spyOn(lifeClock, "clock").mockImplementation(
+    () => new Date(now)
+  );
+  const item = (id: string, at: number) => ({
+    data: {},
+    eventId: id,
+    name: "message.received",
+    timestamp: new Date(at).toISOString(),
+  });
+  const response = {
+    cursor: "past-page",
+    events: [
+      item("old", now - 1001),
+      item("boundary", now - 1000),
+      item("new", now),
+    ],
+    hasMore: true,
+    nextPollMs: 1000,
+    resultType: "complete",
+    truncated: false,
+  };
+  const read = spyOn(events, "pollMessagesReceived").mockResolvedValue(
+    response as never
+  );
+  const p = { arguments: {}, cursor: "before", name: "message.received" };
+  try {
+    expect(
+      (await pollEvents(p, undefined, { kind: "owner" })).events
+    ).toHaveLength(3);
+    response.events[1] = {
+      ...item("boundary", now - 1000),
+      timestamp: new Date(now - 1000).toISOString().replace("Z", "+00:00"),
+    };
+    const bounded = await pollEvents({ ...p, maxAgeMs: 1000 }, undefined, {
+      kind: "owner",
+    });
+    expect(bounded.events.map((e) => e.eventId)).toEqual(["boundary", "new"]);
+    expect([bounded.cursor, bounded.hasMore, bounded.truncated]).toEqual([
+      "past-page",
+      true,
+      true,
+    ]);
+    expect(
+      (
+        await pollEvents({ ...p, maxAgeMs: 0 }, undefined, { kind: "owner" })
+      ).events.map((e) => e.eventId)
+    ).toEqual(["new"]);
+    read.mockResolvedValue({
+      ...response,
+      events: [item("old", now - 1001)],
+      hasMore: false,
+    } as never);
+    const gap = await pollEventsHeld(
+      { ...p, maxAgeMs: 1000, wait: LONG_HOLD_MS },
+      undefined,
+      { kind: "owner" },
+      new AbortController().signal
+    );
+    expect([gap.events, gap.cursor, gap.truncated]).toEqual([
+      [],
+      "past-page",
+      true,
+    ]);
+    expect(events.PollParams.safeParse({ ...p, maxAgeMs: -1 }).success).toBe(
+      false
+    );
+    expect(events.PollParams.safeParse({ ...p, maxAgeMs: 0.5 }).success).toBe(
+      false
+    );
+  } finally {
+    read.mockRestore();
+    frozen.mockRestore();
+  }
+});

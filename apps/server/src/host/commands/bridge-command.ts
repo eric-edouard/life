@@ -12,8 +12,8 @@ import type {
 import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
-import { pendingAppKeys } from "../messaging/app-keys";
-import { forgetBridgeChecks } from "../messaging/bridge-check";
+import { pendingAppKeys } from "../bridges/app-keys";
+import { forgetBridgeChecks } from "../bridges/bridge-check";
 import {
   afterLinked,
   changeBridgeSource,
@@ -24,8 +24,8 @@ import {
   restartBridges,
   saveAppKeys,
   setRegistration,
-} from "../messaging/bridges";
-import { hasChrome, signInWithChrome } from "../messaging/sign-in-browser";
+} from "../bridges/bridges";
+import { hasChrome, signInWithChrome } from "../bridges/sign-in-browser";
 import { hostPlatform } from "../platform/host-platform";
 import type { ExitSlot } from "./cli-output";
 import { addSub } from "./cli-output";

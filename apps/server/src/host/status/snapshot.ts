@@ -15,6 +15,12 @@ import { isBookkeeping, TODO_CHANGE_KINDS } from "../../records/ledger-entry";
 import { readContacts } from "../../sources/contacts/contacts";
 import type { Descriptor } from "../../sources/shared/contract";
 import { checks } from "../../todo-list/backend";
+import type { Card } from "../health/card";
+import { firstOf } from "../health/card";
+import { crashCard } from "../health/crash-card";
+import { safe } from "../health/safe-read";
+import { readWatcherHealth } from "../health/watcher-health";
+import { readInboxRequestsForOwner } from "../inbox/inbox";
 import type { IntegrationHealth } from "../integrations/integration-health";
 import { integrationHealthOf } from "../integrations/integration-health";
 import {
@@ -23,17 +29,11 @@ import {
   readPayments,
 } from "../integrations/integrations";
 import { EMAIL_STEP, mailedTo } from "../outputs/report";
-import { readInboxRequestsForOwner } from "../owner-requests/inbox";
-import { readFullDiskAccess } from "../setup/mac-access";
-import { readWatcherHealth } from "../watcher/watcher-health";
+import { readFullDiskAccess } from "../platform/mac-access";
 import { agentServiceCard } from "./agent-service-status";
-import type { Card } from "./card";
-import { firstOf } from "./card";
-import { crashCard } from "./crash-card";
 import { jobCards } from "./job-cards";
 import { lifeStatus } from "./life";
 import { macState } from "./mac";
-import { safe } from "./safe-read";
 import { spokenHealthCards } from "./spoken-health";
 
 // The status snapshot: each part of Life that can break as a card, its state now, read from Life's own records and stores,

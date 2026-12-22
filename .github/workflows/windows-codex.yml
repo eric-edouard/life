@@ -75,9 +75,9 @@ jobs:
         with:
           path: ~/.dotnet/tools
           key: dotnet-vpk-1.2.161-${{ runner.os }}
-      - name: Enable the isolated Windows recovery rehearsal for these two test builds
+      - name: Test the recovery script
         if: matrix.mode == 'recovery'
-        run: ./scripts/packaging/enable-windows-recovery-proof.ps1
+        run: bun test --timeout 120000 apps/server/src/host/windows/windows-recovery.test.ts
       # N, then N+1 beside it: each build starts from an empty dist/windows, so N's release is moved out first.
       - name: Package N and N+1 without signing or publishing
         timeout-minutes: 15
@@ -211,7 +211,7 @@ jobs:
           $env:PATH = "$PWD\dist\windows\app\tools\bin;$env:PATH"
           if (!(Get-Command restic -ErrorAction SilentlyContinue)) { throw 'No packaged restic' }
           Set-Location apps/server
-          bun test src/host/windows src/core/lock.test.ts src/host/backups/backup-round-trip.test.ts src/host/backups/restore.test.ts
+          bun test src/host/windows src/host/platform/children.test.ts src/host/platform/job-object.test.ts src/host/platform/power-windows.test.ts src/host/platform/speech-windows.test.ts src/host/platform/whatsapp-live.test.ts src/core/lock.test.ts src/host/backups/backup-round-trip.test.ts src/host/backups/restore.test.ts
           if ($LASTEXITCODE -ne 0) { throw 'Unit tests failed' }
       - name: Install silently and compare the installed files
         if: "!cancelled() && steps.package.outcome == 'success'"

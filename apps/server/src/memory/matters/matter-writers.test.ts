@@ -15,11 +15,11 @@ const WRITERS: Record<string, number> = {
   "agent-service/assignments/assignment-writes.ts": 4,
   "agent-service/registered-agent-tools/create-matter.ts": 1,
   "host/matters/matter-waits.ts": 1,
-  "memory/owner-requests/answer-owner-request.ts": 1,
+  "memory/needs-owner/answer-owner-request.ts": 1,
   "memory/matters/close-junked-matters.ts": 1,
-  "memory/matters/matter-arrival.ts": 1,
+  "memory/observer/matter-arrival.ts": 1,
   "memory/matters/matter-controls.ts": 1,
-  "memory/matters/matter-sweep.ts": 1,
+  "memory/observer/matter-sweep.ts": 1,
   "memory/matters/matter-writer.ts": 2,
 };
 const CALL = /appendMatterEvents?\(/gu;

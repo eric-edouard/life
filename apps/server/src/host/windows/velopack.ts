@@ -1,7 +1,7 @@
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { WINDOWS_POWER } from "../platform/power-windows";
 import { removeRunKey } from "./launch-at-login";
-import { WINDOWS_POWER } from "./power-windows";
 
 // Velopack's hooks: its installer and updater run the app with `--veloapp-install`, `--veloapp-updated`,
 // `--veloapp-obsolete` or `--veloapp-uninstall` first. The supervisor does only that hook's work and ends at once, before

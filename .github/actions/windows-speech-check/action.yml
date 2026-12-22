@@ -2,7 +2,7 @@ name: Windows local speech check
 # The installed Life (`%LOCALAPPDATA%\LifeApp`) sets up local speech through setup's own command with the real model,
 # then transcribes a synthetic voice note offline (`scripts/packaging/check-windows-speech.ts`). Synthetic data only.
 # Run by the weekly speech job and, before a Windows tag publishes, by the release's Windows job.
-description: Install local speech on the installed Windows build and transcribe a synthetic voice note offline.
+description: Install voice recognition alone, then local speech, on the installed Windows build, measure the first and transcribe a synthetic voice note offline.
 inputs:
   save-model:
     description: Save the checked model to the cache ("false" where the cache would be scoped to a tag).
@@ -23,7 +23,7 @@ runs:
       name: Name the model's cache
       shell: pwsh
       run: |
-        $match = Select-String -Path apps/server/src/host/windows/speech-windows.ts -Pattern '^\s*ultra: ([0-9_]+),'
+        $match = Select-String -Path apps/server/src/host/platform/speech-windows.ts -Pattern '^\s*ultra: ([0-9_]+),'
         if (!$match) { throw 'No download size for the model' }
         "key=life-speech-ultra-$($match.Matches[0].Groups[1].Value -replace '_','')" >> $env:GITHUB_OUTPUT
     - id: restore

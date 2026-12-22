@@ -84,6 +84,8 @@ The page carries more for the phone (`edits`, `quietRanges`, `mac`, `switches`, 
   Splits and merges stay in the app.
 - **Life's token** also opens `POST /voice-notes/transcript`: a chat voice note's words, asked when Life meets it
   (`docs/voice/processing.md`, "Chat voice notes").
+- **Life's token** also opens the routes that teach the owner's voice from the computer: `GET /owner-voice`,
+  `POST /owner-voice/candidates`, `GET /owner-voice/clip` and `POST /owner-voice/confirm` (`docs/voice/processing.md`, "Speakers").
 - **status**: `GET /status` and `GET /status/live` (its cheap part, for 30 s polling). `pendant` (`connection`,
   `recording`, `recordingKnownAt`, `batteryPercent`, `charging`, `knownAt`), `phoneHeartbeat` (the last report from whichever
   iPhone spoke last, `backlog.pages` among it), `phones` (each iPhone heard from in 30 days, by model identifier: its

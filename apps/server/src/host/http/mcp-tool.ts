@@ -22,11 +22,11 @@ import {
 } from "../../core/refused";
 import { recordIntent } from "../../core/replay";
 import type { Reader } from "../../memory/corrections/visibility";
-import type { FetchOptions } from "../../memory/reads/words";
+import type { FetchOptions } from "../../memory/lookups/words";
 import { dayNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
 import type { Caller, CallerCapabilities } from "../connector/tool-call";
-import { answerVersionOf, unchangedOf } from "../owner-requests/inbox";
+import { answerVersionOf, unchangedOf } from "../inbox/inbox";
 
 // How an MCP tool of Life's is registered: its arguments checked, its answer as text, every call logged (`mcp.call`).
 // The connector (`mcp.ts`) and the agent tool server (`agent-service/registered-agent-tools/agent-tool-mcp.ts`) both register theirs through `tool()`.

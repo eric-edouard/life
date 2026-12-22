@@ -7,8 +7,8 @@ import {
   fetchOnSite,
   openOnSite,
   readShown,
-} from "@life/server/src/host/owner-requests/signed-in-page";
-import { signInOnSite } from "@life/server/src/host/owner-requests/site-sign-in";
+} from "@life/server/src/host/site-sign-in/signed-in-page";
+import { signInOnSite } from "@life/server/src/host/site-sign-in/site-sign-in";
 
 // Life's sign-in browser end to end: real Chrome over its pipe against a made-up HTTPS site (a self-signed certificate
 // made for this run), a synthetic account and password. A real browser and socket, so it is a proof run by hand, never

@@ -114,7 +114,7 @@ export function timelineRoutes({
         const { sourceId } = c.req.valid("param");
         const { ask, end, hasActivity = false, start } = c.req.valid("json");
         const wake = { end: Date.parse(end), start: Date.parse(start) };
-        const accepted = worker.markWake({ ...wake, sourceId });
+        const accepted = worker.markWake({ ...wake, ask, sourceId });
         if (accepted) {
           worker.poke();
           // Not waited for: the push-to-start goes beside the cut, never ahead of the answer.
@@ -130,7 +130,7 @@ export function timelineRoutes({
         description:
           "His speech after the wake marked at `start` ended at `speechEnd`, as the phone's live loudness heard it: " +
           "the cut closes the wake's block at the fragment reaching it, without waiting for a pause the phone's " +
-          "sent-through proves. Only for the wake the server holds now (`start` as posted). Not accepted while " +
+          "sent-through proves. Only for a wake the server still holds (`start` as posted). Not accepted while " +
           "the `heyLife` switch is off.",
         method: "post",
         path: "/sources/{sourceId}/wakes/speech-end",

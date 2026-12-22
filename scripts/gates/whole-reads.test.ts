@@ -10,6 +10,7 @@ import {
 } from "@life/server/src/test-data/architecture-gate";
 
 import { isExempt } from "./exemptions";
+import { isInstructionsFile } from "./gate-source.test";
 
 // `currentSummaries` has no ranged form: every call reads every summary.
 const WHOLE = new Set([
@@ -165,7 +166,9 @@ const BASELINE: Record<string, Record<string, number>> = {
     "apps/server/src/host/owner-requests/owner-request-push.ts": 2,
     "apps/server/src/host/owner-requests/done-seen.ts": 4,
     "apps/server/src/host/owner-requests/draft-files.ts": 1,
-    "apps/server/src/host/owner-requests/life-thread.ts": 1,
+  },
+  "apps/server/src/host/life-thread:agentQuestionsNow": {
+    "apps/server/src/host/life-thread/life-thread.ts": 1,
   },
   "apps/server/src/host/matters:readLedger": {
     "apps/server/src/host/matters/correct-matter.ts": 1,
@@ -178,7 +181,7 @@ const BASELINE: Record<string, Record<string, number>> = {
     "apps/server/src/host/night/nightly.ts": 1,
   },
   "apps/server/src/host/settings:readLedger": {
-    "apps/server/src/host/settings/settings-gate.ts": 1,
+    "apps/server/src/host/settings/setting-values.ts": 1,
   },
   "apps/server/src/host/status:readLedger": {
     "apps/server/src/host/status/snapshot.ts": 1,
@@ -186,10 +189,12 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/server/src/host/watcher:agentQuestionsNow": {
     "apps/server/src/host/watcher/style-refresh.ts": 1,
   },
+  "apps/server/src/memory/needs-owner:agentQuestionsNow": {
+    "apps/server/src/memory/needs-owner/answer-submitted-request.ts": 2,
+    "apps/server/src/memory/needs-owner/submit-owner-request.ts": 3,
+  },
   "apps/server/src/memory/owner-requests:agentQuestionsNow": {
     "apps/server/src/memory/owner-requests/submitted-requests.ts": 2,
-    "apps/server/src/memory/owner-requests/answer-submitted-request.ts": 2,
-    "apps/server/src/memory/owner-requests/submit-owner-request.ts": 3,
   },
   "apps/server/src/memory/episodes:readEpisodes": {
     "apps/server/src/memory/episodes/read-episodes.ts": 1,
@@ -249,7 +254,7 @@ test("architecture-whole-read-ratchet: no new caller or whole-history call per f
     "apps/server/src",
     "apps/voice-server/src",
   ])) {
-    if (isExempt("whole-reads", file)) {
+    if (isExempt("whole-reads", file) && !isInstructionsFile(file)) {
       continue;
     }
     const { calls, epoch } = wholeReadsOf(source, file);

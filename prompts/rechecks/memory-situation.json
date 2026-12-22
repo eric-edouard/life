@@ -1,0 +1,28 @@
+{
+  "codeSha256": "241b017e15ab1bf06ea8defdf6bcc014131024fb26198ed9fefedc3ce3afb344",
+  "engine": "openrouter",
+  "file": "memory-situation.v6.md",
+  "mode": "live",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "outcomes": [
+    {
+      "id": "situation-keeps-current-evidence",
+      "inputSha256": "5cc1e90590103d9d68250cea89040a31ea2a192d2a2114df241d6410f8261e71",
+      "outputSha256": "42388a605392aab1db460d0fb6e75d02f011135d1bc5e1e645eb55ef19f5764c",
+      "passed": true,
+      "systemSha256": "f25e54980608c432bb00d872c9bf0b75aaad6cdf1805c66e63fb6dc5f97cb37f"
+    },
+    {
+      "id": "situation-refuses-summary-as-new-source",
+      "inputSha256": "f24c064586fb2ef5fdbe5c5c8b509b256dde7f6fb7d9224380ae122f1a5dfa24",
+      "outputSha256": "2f9a8fe50b63935d13080c295d935f2921c3f81781421f3c98586e9023387674",
+      "passed": true,
+      "systemSha256": "f25e54980608c432bb00d872c9bf0b75aaad6cdf1805c66e63fb6dc5f97cb37f"
+    }
+  ],
+  "outputs": "prompts/rechecks/memory-situation.calls.json",
+  "outputsSha256": "18cfb62836b28db7bf6fbcedec1d7b39fe9da7e40d22a3ece8ac803ba7b6d653",
+  "promptSha256": "c167c45cd392272691dbc0df289af60f4fcad7382a792124057edbd37a8dcb40",
+  "realCalls": 2,
+  "routes": ["openrouter:DeepInfra"]
+}

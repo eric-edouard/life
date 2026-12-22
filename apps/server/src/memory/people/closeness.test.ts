@@ -21,7 +21,7 @@ import {
 import { organizationTestOf } from "../refs/ref-kinds";
 import { pagePath } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
-import { LIFE_MAIL } from "../units/email";
+import { LIFE_MAIL } from "../units/life-mail";
 import {
   bucket,
   closenessTally,

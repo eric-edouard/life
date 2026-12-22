@@ -1,7 +1,6 @@
 import { clock } from "../../core/clock";
 import { readFileStamp } from "../../core/file-stamp";
 import { noLongerOpen, notDone } from "../../core/refused";
-import { sentDraftsOf } from "../communication-styles/style-samples";
 import { readMergedInto } from "../matters/matter-index-reads";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import {
@@ -21,6 +20,7 @@ import {
   readSubmittedRequestIdsForRefs,
   readUnsettledRequestIds,
 } from "./owner-request-store";
+import { sentDraftsOf } from "./sent-drafts";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import {
   isOwnerComposedMessage,

@@ -1,6 +1,7 @@
 ---
 paths:
   - "apps/server/src/memory/owner-requests/**"
+  - "apps/server/src/memory/needs-owner/**"
   - "apps/server/src/sources/**"
   - "apps/server/src/host/**"
   - "apps/server/src/todo-list/**"
@@ -47,7 +48,7 @@ Models return JSON that zod validates; every quote is checked against its source
   `added` line names, and nothing else (`removeEventByHisWord`). Only Life's own reading may add unasked (its sureness);
   an agent's event always asks.
 - An agent's sign-in card: a card's one `signin` need with its one `signsIn` option, answered only by his card's own
-  sign-in form or a matched 1Password login he tapped once the site shows him signed in (`signInByHisWord`, `signInWithOnePasswordByHisWord`, `host/owner-requests/sign-in-by-his-word.ts`, Life's
+  sign-in form or a matched 1Password login he tapped once the site shows him signed in (`signInByHisWord`, `signInWithOnePasswordByHisWord`, `host/site-sign-in/sign-in-by-his-word.ts`, Life's
   sign-in browser `signInOnSite`), never through `answer_request_for_owner`, and taking no words (no password in a `note`, Later's included); not asked until Life can sign in on this Mac
   (`canSignInNow`), and only by a worker on its own assignment (`SIGN_IN_IS_A_WORKERS`: the main session, his token and a paired agent are refused, since no one else is woken by his sign-in or can use it; his form and 1Password routes are refused too on a card no assignment asked). Matched 1Password logins (`POST /sign-in/matches`, `POST /sign-in/1password`) read the open card's exact HTTPS origin on the server, run his `op` CLI (>= 2.18) in a clean throwaway environment, check connection generation before Chrome starts, when Chrome returns, and after a code step (Disconnect or a new Connect closes every 1Password-started session), and write nothing to 1Password. Signed in, the asking worker only reads that site (`read_signed_in_site`: its pages by GET, one file at a time; no typing, clicking or submitting), within its own turn on that card's assignment at full power, for 30 minutes at most; his Undo closes it at any time. His decline (any other answer) refuses later sign-in cards to that site for that task, whoever
   asks (a worker, a paired agent, the main session), until his Undo (`signInRefusalFor`, `memory/owner-requests/sign-in-refusals.ts`).
@@ -62,6 +63,9 @@ Models return JSON that zod validates; every quote is checked against its source
   connector), his words at Ask Life (the main session's agent tool server, `said`) and `bun life chat-marks '<change>' --said '…'`
   (`host/commands/chat-marks-command.ts`, one of `OWNER_WRITES`: never a registered agent); each mark one action-log line naming the
   app or his words.
+- Whose voice is his: setup's "That's me" on a clip he played (`confirmOwnerVoice`, `life voice owner-confirm`, one of
+  `OWNER_WRITES`: never an agent, which could save another person's voice as his) or his iPhone app. Finding and
+  playing clips save nothing.
 - Unlocking his Mac (his yes of 21 Dec 2026, "remote unlock, yes … they should have full control over the machine"):
   only his phone's app (the `phone` claim, `POST /unlock/key`, `/unlock/challenge`, `/unlock/grant`,
   `host/http/unlock-routes.ts`) while his `host.unlockFromPhone` is on, and only with a signature his phone's Secure
@@ -90,11 +94,11 @@ Models return JSON that zod validates; every quote is checked against its source
   callers); `not done:` is refused, `may have happened:` unsure, never retried.
 - His account's joins to bridged rooms take two paths through one function (`joinRoom`, `sources/matrix/matrix-homeserver.ts`):
   a card's send joins its one room, and `chat-sync` (`host/messaging/chat-sync.ts`) joins his other invited portals only while
-  `portal-joins.json` says the one-room join proof passed (`passedAt`, no `failedWhy`; `host/messaging/portal-joins.ts`). Its one
+  `portal-joins.json` says the one-room join proof passed (`passedAt`, no `failedWhy`; `host/bridges/portal-joins.ts`). Its one
   writer, `recordPortalJoinProof`, runs only by hand (`bun life chat-sync join-proof` or `bun life chat-sync double-puppet`); no file, or a
   `--fail`, means no join by `chat-sync`, ever. A failed join by `chat-sync` is skipped by code for that room alone: not
   retried while it is still an invite (a restart tries it once more), the gate and double puppeting left as they are. `scripts/gates/imports.test.ts` pins both callers.
-- Double puppeting is a join too, per network (`bridgeConfigOf`, `host/messaging/bridges.ts`): a bridge's config carries the
+- Double puppeting is a join too, per network (`bridgeConfigOf`, `host/bridges/bridges.ts`): a bridge's config carries the
   one double-puppet registration's token (`SECRETS.doublePuppet`) only while that gate is open **and** lists the network
   in `doublePuppet` (LinkedIn first, then one network at a time by `bun life chat-sync double-puppet <network>`); else
   the next heal removes it, and with no network listed the registration leaves the homeserver. A `--fail` heals at once.
@@ -174,7 +178,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `change_registered_agent`: his word, as an ask of the agent service
 - `change_todo_item`; `correct_memory` with `matter`, his token only: `correctMatter` ticks its to-do items, removes
   them on Drop, unticks them on `matter-reopened`
-- `remove_or_restore_life_appointment` (his token: Remove, Undo); `change_setting` (any setting on `SETTING_DEFINITIONS`, through
+- `remove_or_restore_life_appointment` (his token: Remove, Undo); `change_setting` (any setting on `SETTING_DEFINITIONS`, or `automationLevel` for its four at once, through
   the gate's one writer, `changeSetting` (`host/settings/settings-gate.ts`), which refuses a key off the list, a `typed` one on
   spoken words or through an agent and a `confirm` or `leaves`-widening one without his "Are you sure?"; his token, the
   main session, or a registered worker quoting the words he gave its assignment, never a paired agent app or an agent's shell, recorded in `owner-changes.jsonl` and undoable; his phone's own
@@ -196,7 +200,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `sleep_host` (his yes of 21 Dec 2026, "we should be able to put to sleep"): his phone's app alone (the `phone` claim)
   with `confirmed`, never an agent, the main session or another paired app; lifts never sleep and puts his computer to
   sleep (`sleepHostNow`, `host/platform/never-sleep.ts`), one `owner-changes.jsonl` line; nothing else of the host
-- `act_in_chat` (his chat acts, above), `reconnect_messaging_network` (his decisions of 17 & 19 Dec 2026: restarts sign-in for an already-added messaging bridge that needs signing in, through `reconnectMessagingNetwork`, `host/messaging/network-sign-in.ts`; phone-code, QR, 2FA password, LINE email/password + PIN, and non-persistent WebView cookie steps for Instagram, Messenger and LinkedIn; never installs bridges or accepts app keys; never swaps a working login), and `mint_pairing_code` (his yes of 17 Dec 2026: mints one fresh 5-minute, one-use
+- `act_in_chat` (his chat acts, above), `reconnect_messaging_network` (his decisions of 17 & 19 Dec 2026: restarts sign-in for an already-added messaging bridge that needs signing in, through `reconnectMessagingNetwork`, `host/bridges/network-sign-in.ts`; phone-code, QR, 2FA password, LINE email/password + PIN, and non-persistent WebView cookie steps for Instagram, Messenger and LinkedIn; never installs bridges or accepts app keys; never swaps a working login), and `mint_pairing_code` (his yes of 17 Dec 2026: mints one fresh 5-minute, one-use
   ordinary-app pairing code via `mintPairingCode` in `host/http/oauth.ts`, never phone authority, never an agent or another
   paired app), his phone's app only (the `phone` claim)
 - `open_mac_setup_step` (his token, or the main session through the agent tool server on his words): opens one Mac step's pane on his Mac
@@ -227,8 +231,8 @@ It can reopen a deferred desktop prompt. It cannot answer it or the paired-phone
 
 ## Life serves no page but a public web page
 
-Only `/mcp`, its OAuth, the paired phone's `GET /host-update` and `POST /host-update`, private web page preview reads (`GET /artifacts/:artifactId/revisions/:revisionId/manifest` and `/preview`, his phone's app only: the `phone` claim, immutable SHA-256 verified offline snapshot delivered as an `application/octet-stream` attachment with `nosniff`, never as a web page; `http/artifact-routes.ts`), the web pages he asked to publish (`GET /p/<token>`, public by an unguessable link, sandboxed by its headers; written only by `publish_web_page` and `take_down_web_page`, which refuse without his own words), Ask Life's files (`/files`, his app's token only, never an agent's: an upload up to 25 MiB (also a typed card's files, stamped into `draft-files/` by `host/owner-requests/draft-files.ts`), a download of a file his thread still shows, and of a card's draft file as stamped when asked, while his deletion hides neither; `http/ask-files-routes.ts`), a chat message's files (`/chat-files/<token>`, his app's token only, a sealed chat file token the only key; `http/chat-files-routes.ts`), the phone's web address proof (`POST /web-address/proof`, his app's token only: the relay's challenge out, the App Attest proof in; `http/web-address.ts`), his card's sign-in routes (`POST /sign-in`, `POST /sign-in/code`, `POST /sign-in/matches`, `POST /sign-in/1password`, his phone's app only: the `phone` claim; `http/sign-in-routes.ts`), Vault 1Password routes (`GET /vault/1password`, `POST /vault/1password/disconnect` in `http/vault-routes.ts`, and `POST /vault/1password/connect` in `http/vault-connect-route.ts` under his ruling D4, his phone's app only: the `phone` claim), unlocking his Mac (`POST /unlock/key`, `/unlock/challenge`, `/unlock/grant`, his phone's app only: the `phone` claim, while his switch is on; `http/unlock-routes.ts`), his phone's onboarding and pendant pairing steps for developer reporting (`POST /reporting/phone`, his phone's app only, fixed enums alone; `http/phone-reporting-route.ts`), the voice server's routes under `/voice` (forwarded as they came, their own tokens the only auth, never its map page;
-`voice-forward.ts`), the status reads, local messaging sign-in (`POST /network/sign-in`), setup's web address asks (`/web-address`) and the agent tool server's use of a card's signed-in browser (`POST /sign-in/use`, `readSignedInSite`) behind the local key (loopback `Host`, no `Origin`), and the agent tool server on loopback (`/mcp`, `/reads`, `/spending` under each live turn's revocable grant,
+Only `/mcp`, its OAuth, the paired phone's `GET /host-update` and `POST /host-update`, private web page preview reads (`GET /artifacts/:artifactId/revisions/:revisionId/manifest` and `/preview`, his phone's app only: the `phone` claim, immutable SHA-256 verified offline snapshot delivered as an `application/octet-stream` attachment with `nosniff`, never as a web page; `http/artifact-routes.ts`), the web pages he asked to publish (`GET /p/<token>`, public by an unguessable link, sandboxed by its headers; written only by `publish_web_page` and `take_down_web_page`, which refuse without his own words), Ask Life's files (`/files`, his app's token only, never an agent's: an upload of any size, streamed to disk (also a typed card's files, stamped into `draft-files/` by `host/owner-requests/draft-files.ts`), a download of a file his thread still shows, and of a card's draft file as stamped when asked, while his deletion hides neither; `http/ask-files-routes.ts`), a chat message's files (`/chat-files/<token>`, his app's token only, a sealed chat file token the only key; `http/chat-files-routes.ts`), the phone's web address proof (`POST /web-address/proof`, his app's token only: the relay's challenge out, the App Attest proof in; `http/web-address.ts`), his card's sign-in routes (`POST /sign-in`, `POST /sign-in/code`, `POST /sign-in/matches`, `POST /sign-in/1password`, his phone's app only: the `phone` claim; `http/sign-in-routes.ts`), Vault 1Password routes (`GET /vault/1password`, `POST /vault/1password/disconnect` in `http/vault-routes.ts`, and `POST /vault/1password/connect` in `http/vault-connect-route.ts` under his ruling D4, his phone's app only: the `phone` claim), unlocking his Mac (`POST /unlock/key`, `/unlock/challenge`, `/unlock/grant`, his phone's app only: the `phone` claim, while his switch is on; `http/unlock-routes.ts`), his phone's onboarding and pendant pairing steps for developer reporting (`POST /reporting/phone`, his phone's app only, fixed enums alone; `http/phone-reporting-route.ts`), the voice server's routes under `/voice` (forwarded as they came, their own tokens the only auth, never its map page;
+`voice-forward.ts`), the status reads, local messaging sign-in (`POST /network/sign-in`), setup's web address asks (`/web-address`), the agent service's reads of the running matters and his situation (`GET /running-matters`, `GET /owner-situation`) and the agent tool server's use of a card's signed-in browser (`POST /sign-in/use`, `readSignedInSite`) behind the local key (loopback `Host`, no `Origin`), and the agent tool server on loopback (`/mcp`, `/reads`, `/spending` under each live turn's revocable grant,
 `trn_…`; `/main-session`, `/t3-pair` and setup's agent accounts `/t3-providers` behind the local key). Never take the
 local key on the public port (`docs/architecture.md`, "Pages").
 

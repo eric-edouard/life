@@ -15,6 +15,29 @@ struct LifeHTTP: Sendable {
         } catch { throw MCPError.of(error) }
     }
 
+    /// Sends `file` as the body, read from disk as it goes; `sent` hears the bytes gone so far.
+    func upload(
+        _ file: URL, as request: URLRequest, sent: @escaping @Sendable (Int64) -> Void
+    ) async throws -> (Data, HTTPURLResponse) {
+        do {
+            if let macLink = request.macLink {
+                return try await MacLinkDialer.shared.upload(file, as: request, with: macLink, sent: sent)
+            }
+            let (data, response) = try await session.upload(for: request, fromFile: file, delegate: SentBytes(sent))
+            guard let http = response as? HTTPURLResponse else { throw MCPError.failed("Not an HTTP answer.") }
+            return (data, http)
+        } catch { throw MCPError.of(error) }
+    }
+
+    /// The answer's body as a file of its caller's, to move or delete.
+    func download(for request: URLRequest) async throws -> (URL, HTTPURLResponse) {
+        do {
+            let (file, response) = try await session.download(for: request)
+            guard let http = response as? HTTPURLResponse else { throw MCPError.failed("Not an HTTP answer.") }
+            return (file, http)
+        } catch { throw MCPError.of(error) }
+    }
+
     func get(_ url: URL, over macLink: MacLinkAddress?) async throws -> (Data, HTTPURLResponse) {
         var request = URLRequest(url: url)
         request.macLink = macLink
@@ -38,6 +61,18 @@ struct LifeHTTP: Sendable {
     private static func escape(_ text: String) -> String {
         text.addingPercentEncoding(withAllowedCharacters: unreserved) ?? text
     }
+}
+
+/// `URLSession`'s own count of an upload's bytes.
+private final class SentBytes: NSObject, URLSessionTaskDelegate, Sendable {
+    private let sent: @Sendable (Int64) -> Void
+
+    init(_ sent: @escaping @Sendable (Int64) -> Void) { self.sent = sent }
+
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64,
+        totalBytesExpectedToSend: Int64
+    ) { sent(totalBytesSent) }
 }
 
 /// The approval answers with a redirect to an address that is never opened: its `code` is read, not followed.

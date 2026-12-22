@@ -447,6 +447,30 @@ test("non-production-diff-runs-gate-tests: gate code runs lint, types and its te
   expect(isVendoredSkill(".claude/skills/score-borrowed/SKILL.md")).toBe(false);
 });
 
+test("baselines-run-on-fallow-zones: a change to fallow's zones alone runs the baselines check, as the door does", (): void => {
+  const scoped = (files: string[]) =>
+    scopedSteps(
+      NAMED_STEPS,
+      files,
+      { changed: false, extra: [], voice: false },
+      {
+        baseRef: "abc123",
+        live: ["baselines"],
+        testRoots: [],
+        testStep: (paths: string[]): string[] => paths,
+        voiceTestStep: (extraArgs: string[]): string[] => extraArgs,
+      }
+    ).baselines;
+  for (const stepOf of [
+    (files: string[]) => nonProduction(files).baselines,
+    scoped,
+  ]) {
+    expect(stepOf([".fallowrc.json"])).toStrictEqual(["baselines"]);
+    expect(stepOf(["scripts/gates/x.ts"])).toStrictEqual(["baselines"]);
+    expect(stepOf(["scripts/gen/fallowrc.ts"])).toBeUndefined();
+  }
+});
+
 describe("check-scope 7", () => {
   test("every tool and hook maps to an existing test that runs it", (): void => {
     const tools = [

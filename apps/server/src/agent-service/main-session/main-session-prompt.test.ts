@@ -5,8 +5,8 @@ import { join } from "node:path";
 
 import { appendJsonl } from "../../core/jsonl";
 import { setSettings, settings } from "../../core/settings";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { localTime } from "../../memory/time/zone-store";
 import { Correction } from "../../records/correction";

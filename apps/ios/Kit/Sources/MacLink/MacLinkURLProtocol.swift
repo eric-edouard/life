@@ -87,12 +87,15 @@ protocol MacLinkStream: Sendable {
     func finish() async throws
     /// The next bytes of the answer; empty at its end.
     func read() async throws -> Data
+    /// Gives the request up before it is whole: the Mac sees the phone gone.
+    func reset() async throws
 }
 
 extension BiStream: MacLinkStream {
     func write(_ data: Data) async throws { try await send().writeAll(buf: data) }
     func finish() async throws { try await send().finish() }
     func read() async throws -> Data { try await recv().read(sizeLimit: 64 * 1024) }
+    func reset() async throws { try await send().reset(errorCode: 0) }
 }
 
 /// One connection to a Mac, as the dialer uses it: IrohLib's `Connection` in the app, a fake in tests (the Mac's side
@@ -112,23 +115,31 @@ extension Connection: MacLinkConnection {
 /// with `Connection: close` and `Host:`, and an answer read to the end of the stream (Bun answers with an `HTTP/1.1`
 /// status line, and a streamed body has no length).
 enum MacLinkExchange {
+    /// `idle`: how long one write or read may move nothing (an upload's; every other request is `URLSession`'s to end).
+    /// `sent`: the body's bytes written so far.
     static func run(
-        _ request: URLRequest, over stream: some MacLinkStream, response: (HTTPURLResponse) -> Void,
+        _ request: URLRequest, over stream: some MacLinkStream, idle: Duration? = nil,
+        sent: (Int64) -> Void = { _ in /* Only an upload is followed. */ }, response: (HTTPURLResponse) -> Void,
         body: (Data) -> Void
     ) async throws {
+        let stream = IdleLimited(stream: stream, limit: idle)
         guard let url = request.url else { throw URLError(.badURL) }
         let upload = Self.body(of: request)
         var head: Data
         var rest = Data()
         do {
-            switch upload {
-            case .whole(let payload):
-                try await stream.write(Self.head(of: request, url: url, length: payload.count) + payload)
-            case .streamed(let source, let length):
-                try await stream.write(Self.head(of: request, url: url, length: length))
-                try await Self.pipe(source, length: length, to: stream)
+            do {
+                switch upload {
+                case .whole(let payload):
+                    try await stream.write(Self.head(of: request, url: url, length: payload.count) + payload)
+                case .streamed(let source, let length):
+                    try await stream.write(Self.head(of: request, url: url, length: length))
+                    try await Self.pipe(source, length: length, to: stream, sent: sent)
+                }
+                try await stream.finish()
+            } catch is Unwritten {
+                // The Mac took no more of it: it may have answered already (a 401, a full disk), else the read fails.
             }
-            try await stream.finish()
             head = Data()
             while true {
                 let read = try await stream.read()
@@ -142,6 +153,8 @@ enum MacLinkExchange {
             }
         } catch is CancellationError {
             throw CancellationError()
+        } catch let error as URLError where error.code == .timedOut {
+            throw error
         } catch {
             throw URLError(.networkConnectionLost)
         }
@@ -154,6 +167,8 @@ enum MacLinkExchange {
             while case let read = try await stream.read(), !read.isEmpty { body(read) }
         } catch is CancellationError {
             throw CancellationError()
+        } catch let error as URLError where error.code == .timedOut {
+            throw error
         } catch {
             throw URLError(.networkConnectionLost)
         }
@@ -214,7 +229,9 @@ enum MacLinkExchange {
 
     /// Writes exactly `length` bytes of `source` to `stream`, a chunk at a time; a body shorter than its length is a
     /// failed upload.
-    private static func pipe(_ source: InputStream, length: Int, to stream: some MacLinkStream) async throws {
+    private static func pipe(
+        _ source: InputStream, length: Int, to stream: some MacLinkStream, sent: (Int64) -> Void
+    ) async throws {
         var chunk = [UInt8](repeating: 0, count: chunkSize)
         source.open()
         defer { source.close() }
@@ -224,6 +241,7 @@ enum MacLinkExchange {
             guard count > 0 else { throw URLError(.cannotDecodeRawData) }
             try await stream.write(Data(chunk[..<count]))
             left -= count
+            sent(Int64(length - left))
         }
     }
 
@@ -237,6 +255,34 @@ enum MacLinkExchange {
             data.append(chunk, count: count)
         }
         return data
+    }
+}
+
+/// A write the Mac did not take.
+private struct Unwritten: Error {}
+
+/// A stream whose every write and read ends at once on a cancel, and fails once it moved nothing for `limit`: iroh's own
+/// never do. Without a limit, the stream as it is.
+private struct IdleLimited<Stream: MacLinkStream>: MacLinkStream {
+    let stream: Stream
+    let limit: Duration?
+
+    func write(_ data: Data) async throws {
+        try await limited { [stream] in
+            do { try await stream.write(data) } catch { throw Unwritten() }
+        }
+    }
+    func finish() async throws {
+        try await limited { [stream] in
+            do { try await stream.finish() } catch { throw Unwritten() }
+        }
+    }
+    func read() async throws -> Data { try await limited { [stream] in try await stream.read() } }
+    func reset() async throws { try await stream.reset() }
+
+    private func limited<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        guard let limit else { return try await work() }
+        return try await MacLinkDialer.within(limit, work)
     }
 }
 
@@ -328,16 +374,25 @@ public actor MacLinkDialer {
     /// request dials again instead of waiting on a dead one until QUIC's idle timeout. A connection given up on is not
     /// closed: other exchanges may still be answered on it. The stalled exchange keeps it open until QUIC ends it.
     func exchange(
-        _ request: URLRequest, with address: MacLinkAddress, response: @Sendable (HTTPURLResponse) -> Void,
+        _ request: URLRequest, with address: MacLinkAddress, idle: Duration? = nil,
+        sent: @Sendable (Int64) -> Void = { _ in /* Only an upload is followed. */ },
+        response: @Sendable (HTTPURLResponse) -> Void,
         body: @Sendable (Data) -> Void
     ) async throws {
         let (dial, connection, stream) = try await stream(to: address)
         do {
             try await withTaskCancellationHandler {
-                try await MacLinkExchange.run(request, over: stream, response: response, body: body)
+                try await MacLinkExchange.run(
+                    request, over: stream, idle: idle, sent: sent, response: response, body: body)
             } onCancel: {
-                letGo(dial, of: address)
+                // An upload he removed says nothing of the connection: the Mac is told, so it drops its part now.
+                if idle == nil { letGo(dial, of: address) } else { Task { try? await stream.reset() } }
             }
+        } catch let error as URLError where error.code == .timedOut {
+            // Stalled, as a cancel is: let go, never closed under the other exchanges.
+            letGo(dial, of: address)
+            Task { try? await stream.reset() }
+            throw error
         } catch let error as URLError where error.code == .networkConnectionLost {
             letGo(dial, of: address)
             let refused = Self.isClosedAsNotPaired(connection, error)
@@ -348,6 +403,33 @@ public actor MacLinkDialer {
             events("maclink.dropped", ["mac": String(address.mac.prefix(8))])
             throw error
         }
+    }
+
+    /// How long an upload may move nothing before it is given up: it may last as long as its bytes keep going.
+    static let uploadIdle = Duration.seconds(60)
+
+    /// Sends `file` as `request`'s body, never held whole, and gives the Mac's answer; `sent` hears the bytes written.
+    /// Straight on the link: `URLSession` would end it at its timeout, as it hears nothing before the answer. A cancel
+    /// ends it at once and tells the Mac.
+    @preconcurrency
+    public func upload(
+        _ file: URL, as request: URLRequest, with address: MacLinkAddress, sent: @Sendable (Int64) -> Void
+    ) async throws -> (Data, HTTPURLResponse) {
+        guard let length = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+            let source = InputStream(url: file)
+        else { throw URLError(.cannotOpenFile) }
+        var request = request
+        request.httpBodyStream = source
+        request.setValue("\(length)", forHTTPHeaderField: "Content-Length")
+        let answer = Mutex<(body: Data, head: HTTPURLResponse?)>((Data(), nil))
+        try await exchange(request, with: address, idle: Self.uploadIdle, sent: sent) { head in
+            answer.withLock { $0.head = head }
+        } body: { data in
+            answer.withLock { $0.body.append(data) }
+        }
+        let (body, head) = answer.withLock { $0 }
+        guard let head else { throw URLError(.badServerResponse) }
+        return (body, head)
     }
 
     /// Proves this Mac's code and QR-only secret (`life/pair/1`), naming this phone's ids, before either of Life's halves is asked
@@ -394,10 +476,12 @@ public actor MacLinkDialer {
             do { sink.yield(try await work()) } catch { sink.finish(throwing: error) }
             sink.finish()
         }
-        Task {
-            try? await Task.sleep(for: limit)
+        let timer = Task {
+            try await Task.sleep(for: limit)
             sink.finish(throwing: URLError(.timedOut))
         }
+        // An upload makes one of these for every piece: none outlives its call.
+        defer { timer.cancel() }
         return try await withTaskCancellationHandler {
             for try await value in results { return value }
             throw CancellationError()

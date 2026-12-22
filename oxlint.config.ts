@@ -52,7 +52,6 @@ export default {
     "apps/voice-server/src/voices/plotly-4.0.0.min.js",
     "docs/design/**",
     "docs/handoff/*.html",
-    "docs/voice/research/*.html",
   ],
   rules: {
     ...Object.fromEntries(
@@ -142,7 +141,10 @@ export default {
     ),
     ...lifeRule(
       "no-duplicate-card-state-union",
-      ["apps/server/src/memory/owner-requests/**"],
+      [
+        "apps/server/src/memory/owner-requests/**",
+        "apps/server/src/memory/needs-owner/**",
+      ],
       [
         "apps/server/src/memory/owner-requests/submitted-request-events.ts",
         TESTS,
@@ -160,7 +162,6 @@ export default {
         "apps/server/src/host/watcher/watch.ts",
         "apps/server/src/memory/units/changed-periods.ts",
         "apps/server/src/memory/units/historical-zones.ts",
-        "apps/voice-server/src/mac/mac-connection.ts",
         "**/test-support/**",
         TESTS,
       ]
@@ -216,23 +217,23 @@ export default {
     ...lifeRule("no-silent-catch", ["apps/**/*.ts", "packages/**/*.ts"]),
     ...lifeRule("no-tools-in-model-calls", ["apps/server/src/models/**"]),
     ...lifeRule("no-ttl-projection-expiry", [
+      "apps/server/src/memory/asks/opening-part.ts",
       "apps/server/src/memory/owner-requests/**",
+      "apps/server/src/memory/needs-owner/**",
+      "apps/server/src/memory/lookups/**",
       "apps/server/src/memory/reads/**",
     ]),
     ...lifeRule(
       "platform-check-confined",
       ["apps/server/src/**"],
-      [
-        "apps/server/src/core/platform.ts",
-        "apps/server/src/core/bootstrap.ts",
-        TESTS,
-      ]
+      ["apps/server/src/core/platform.ts", TESTS]
     ),
     ...lifeRule("recorded-content-wrapped-as-data", [
       "apps/server/src/agent-service/**",
     ]),
     ...lifeRule("send-door-signature", [
       "apps/server/src/memory/owner-requests/**",
+      "apps/server/src/memory/needs-owner/**",
     ]),
   ],
 };

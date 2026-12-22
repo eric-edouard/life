@@ -54,7 +54,7 @@ the server compares its hash.
 - The **device token** (the phone's) opens every route: reading the whole archive, editing it, and changing the
   processing switches. Whoever holds it is the owner, as far as the server knows. Mint a new one
   (`bun run --cwd apps/voice-server mint-token`) and re-pair the phone to rotate it.
-- The **Life token** (`LIFE_TOKEN_HASH`, minted into `secrets.json` by `apps/server/src/host/processes/voice.ts` or `bun run --cwd apps/voice-server mint-token life`) opens only the reads and explicit writes Life calls (`LIFE` in `app.ts`), never phone uploads, heartbeats, dictation or backups.
+- The **Life token** (`LIFE_TOKEN_HASH`, minted into `secrets.json` by `apps/server/src/host/processes/voice.ts` or `bun run --cwd apps/voice-server mint-token life`) opens only the reads and explicit writes Life calls (`LIFE` in `app.ts`), never phone uploads, heartbeats, dictation or backups. For teaching the owner's voice from the computer it opens `GET /owner-voice`, `POST /owner-voice/candidates`, `POST /owner-voice/confirm` and `GET /owner-voice/clip`: one offered clip whose range the server works out, never a block's whole audio (`GET /transcripts/{jobId}/audio`), a recorded sample (`POST /owner-voice`) or the wake seeds.
 - A **reader token** opens only the reads the voice-source contract lists, and a `corrections` token also the
   owner's explicit corrections (titles, speakers, people). Both see every transcript and the location history. Life
   mints no reader token: the voice server still honours a `corrections` token hash if one is set by hand
