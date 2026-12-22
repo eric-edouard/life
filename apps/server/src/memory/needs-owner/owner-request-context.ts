@@ -57,7 +57,6 @@ export interface Where {
 
 /** Everything the checks are worked out from; `readRequestsForOwner` reads it, `requestsForOwnerOf` is pure over it. */
 export interface RequestInputs {
-  askWithinDays?: YourMoveInputs["askWithinDays"];
   /** The people of his directory who may be at an organization of it (`atOrganizationPairsOf`), worked out once by the reader. */
   atOrganizations: readonly AtOrganization[];
   /** Every ref he deleted (`deletionsOf`): a card on one never shows again. */

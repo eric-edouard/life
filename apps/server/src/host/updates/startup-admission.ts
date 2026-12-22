@@ -19,13 +19,16 @@ import { isAppState, isPathInAppState } from "../../core/platform";
 import {
   migrateSettingsFile,
   needsSettingsMigration,
+  readRetiredDailyTodoLimit,
 } from "../../core/settings";
 import { openReadOnly } from "../../core/sqlite";
+import { convertDailyTodoLimit } from "../../memory/matters/convert-daily-todo-limit";
 import {
   convertedFileOf,
   convertInstructionsAtStart,
 } from "../../memory/matters/convert-instructions-v2";
 import { INSTRUCTIONS_FILE } from "../../memory/matters/instructions";
+import { readSettingWords } from "../health/owner-changes";
 import {
   writeConnectorOriginPolicy,
   writeUpdateChecksPolicy,
@@ -44,7 +47,7 @@ import {
 // - Refuses mutating Life.app's live state from a dev checkout (`isAppState`).
 // - Coordinates the write boundary with the active recovery watcher (`requestWriteBoundary` + heartbeat)
 //   BEFORE executing the first durable write.
-// - Delegates each store to its own owner in strict order: settings -> memory -> agent-service (via CLI boundary).
+// - Delegates each store to its own owner in strict order: his to-do limit (memory) -> settings -> memory -> agent-service (via CLI boundary).
 
 export interface AdmissionResult {
   agentServiceMigrated: boolean;
@@ -174,8 +177,12 @@ async function runAdmissionSteps(
   const needInstructions = needsInstructionsMigration(instructionsPath);
   const storeState = agentServiceStoreStateOf(storePath);
   const needAgentService = storeState === "needs_migration";
+  const dailyTodoLimit = readRetiredDailyTodoLimit(settingsPath);
   const pendingCount =
-    Number(needSettings) + Number(needInstructions) + Number(needAgentService);
+    Number(needSettings) +
+    Number(dailyTodoLimit !== undefined) +
+    Number(needInstructions) +
+    Number(needAgentService);
 
   if (
     pendingCount > 0 &&
@@ -255,6 +262,22 @@ async function runAdmissionSteps(
     }
 
     let step = 0;
+
+    // 0. Memory owner: the limit he set is kept and committed as his words before the settings drop it.
+    if (dailyTodoLimit !== undefined) {
+      await convertDailyTodoLimit({
+        commit: !staged,
+        daily: dailyTodoLimit,
+        dataDir,
+        said: readSettingWords(
+          "preferences.autoAddDaily",
+          dailyTodoLimit,
+          stateDir
+        ),
+      });
+      step += 1;
+      heartbeat?.update({ step });
+    }
 
     // 1. Settings owner (acquires settings.lock, validates, backs up, writes).
     const settingsRes = migrateSettingsFile(settingsPath, stateDir, { staged });
