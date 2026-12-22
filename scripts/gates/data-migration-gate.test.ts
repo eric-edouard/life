@@ -24,8 +24,9 @@ import { OwnerInstruction } from "@life/server/src/memory/matters/instructions";
 import { SubmittedRequestEvent } from "@life/server/src/memory/owner-requests/submitted-request-events";
 import { readUserVersion } from "@life/server/src/memory/store/projection";
 import { Correction } from "@life/server/src/records/correction";
-import { openStore } from "@life/server/src/sources/voice-server/voice-store";
 import { ROWS } from "@life/server/src/test-data/stored-record-schemas";
+import { voiceDbOf } from "@life/server/src/test-data/voice-store-test-db";
+import { openStore } from "@life/server/src/voice-server/voice-store";
 import { z } from "zod";
 
 import { rollbackInputs } from "../packaging/rollback-shape";
@@ -102,7 +103,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       "apps/server/src/memory/index/memory-store.ts",
       "apps/server/src/memory/matters/matter-index-schema.ts",
       "apps/server/src/memory/store/projection.ts",
-      "apps/server/src/sources/voice-server/voice-store.ts",
+      "apps/server/src/voice-server/voice-store.ts",
       "apps/server/src/sources/archive/archive-store.ts",
     ];
     const missing = missingRollbackInputsOf(requiredDurable, covered);
@@ -392,7 +393,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     seed.run(readFileSync(join(FIXTURE_DIR, "watch-voice-v1.sql"), "utf8"));
     seed.close();
 
-    const { db } = openStore(dir.path);
+    const db = voiceDbOf(openStore(dir.path));
     try {
       expect(
         db

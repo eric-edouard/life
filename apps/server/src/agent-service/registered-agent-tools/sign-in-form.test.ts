@@ -110,6 +110,7 @@ const askedSignIn = async (kit: string, url: string): Promise<string> => {
         { id: "skip", label: "Use receipt" },
       ],
       question: "Sign in to get the invoice?",
+      push: "none",
       recommended: "sign-in",
       subject: `obs_${kit}`,
       title: "November invoice",

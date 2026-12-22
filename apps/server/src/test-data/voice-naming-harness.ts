@@ -16,14 +16,15 @@ import {
 import type { Step } from "../memory/runs/run";
 import { stamp } from "../models/llm";
 import type { SourceEvent } from "../records/source";
-import { apply } from "../sources/voice-server/voice-server-feed";
-import { openStore } from "../sources/voice-server/voice-store";
+import { apply } from "../voice-server/voice-server-feed";
+import { openStore } from "../voice-server/voice-store";
 import {
   conversation,
   pageFixture,
   turnFixture,
   voiceServer,
 } from "./store-fixtures";
+import { voiceDbOf } from "./voice-store-test-db";
 
 export const VOICE_NAMING_V1_LINE = /^\[1\] \S+ V1: remark 1/;
 export const VOICE_NAMING_ME_LINE = /^\[0\] \S+ me: /;
@@ -124,7 +125,7 @@ export async function createVoiceNamingHarness() {
     const open = () => openStore(store);
     const s = open();
     // These are new arrivals to a caught-up feed, not a historical replay.
-    s.db.run("update feed_state set refolding = 0 where id = 1");
+    voiceDbOf(s).run("update feed_state set refolding = 0 where id = 1");
     apply(
       s,
       pageFixture({
@@ -143,7 +144,7 @@ export async function createVoiceNamingHarness() {
       }),
       SEEN
     );
-    s.db.close();
+    s.close();
     return { job, open, where };
   };
 

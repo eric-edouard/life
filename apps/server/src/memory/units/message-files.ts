@@ -16,8 +16,8 @@ import type { SourceEvent, SourceFile } from "../../records/source";
 import {
   readVoiceNoteTranscript,
   toOggOpus,
-} from "../../sources/voice-server/voice-notes";
-import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
+} from "../../voice-server/voice-notes";
+import { voiceServerMissing } from "../../voice-server/voice-server-call";
 import { deletionsNow } from "../corrections/corrections";
 import { begin, chunks, inBatches, readsOf } from "../runs/run";
 import { dayNow } from "../time/zone-store";

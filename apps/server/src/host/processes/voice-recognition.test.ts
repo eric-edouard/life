@@ -42,7 +42,13 @@ test("the speech service's mode follows the computer and his choice, both ways",
     transcriber?: string,
     speakers = true
   ) =>
-    speechModeOf({ capable, recognizes: true, speakers, transcriber, windows });
+    speechModeOf({
+      capable,
+      hearsDictation: !windows,
+      recognizes: true,
+      speakers,
+      transcriber,
+    });
   expect([
     mode(true, false, "local"),
     mode(true, false, "mai"),

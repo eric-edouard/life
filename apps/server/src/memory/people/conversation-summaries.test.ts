@@ -9,14 +9,15 @@ import { appendJsonl } from "../../core/jsonl";
 import { setSettings, settings } from "../../core/settings";
 import { stamp } from "../../models/llm";
 import { Correction } from "../../records/correction";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { openStore, storeFiles } from "../../sources/voice-server/voice-store";
 import {
   conversation,
   pageFixture,
   turnFixture,
   voiceServer,
 } from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
+import { apply } from "../../voice-server/voice-server-feed";
+import { openStore, storeFiles } from "../../voice-server/voice-store";
 import { cutOf } from "../corrections/deletions";
 import type { Step } from "../runs/run";
 import { CORRECTIONS } from "../store/memory-paths";
@@ -137,9 +138,9 @@ const sceneOf = (
   const open = () => openStore(store);
   const s = open();
   // These are new arrivals to a caught-up feed, not a historical replay.
-  s.db.run("update feed_state set refolding = 0 where id = 1");
+  voiceDbOf(s).run("update feed_state set refolding = 0 where id = 1");
   apply(s, pageFixture({ conversations: [conversation("c1")], turns }), SEEN);
-  s.db.close();
+  s.close();
   return { open, where };
 };
 
@@ -247,14 +248,14 @@ test("a voice given another name makes the part pending again and hides the old 
   await run(s, () => SAID);
   expect(await currentSummaries(s.open, s.where)).toHaveLength(1);
   const store = s.open();
-  const [first] = store.db
+  const [first] = voiceDbOf(store)
     .query<{ job_id: string }, []>("select job_id from turns limit 1")
     .all();
-  store.db.run(
+  voiceDbOf(store).run(
     "update turns set person_id = 'p2' where job_id = ? and turn_index = 1",
     [first?.job_id ?? ""]
   );
-  store.db.close();
+  store.close();
   expect(await currentSummaries(s.open, s.where)).toEqual([]);
   const found = await readConversationSummaryWork(
     NOW,
@@ -274,8 +275,10 @@ test("a voice given another name makes the part pending again and hides the old 
 /** Gives the voice of turn 1 to `person` (p1 is Dana). */
 const giveVoiceTo = (s: Scene, person: string) => {
   const store = s.open();
-  store.db.run("update turns set person_id = ? where turn_index = 1", [person]);
-  store.db.close();
+  voiceDbOf(store).run("update turns set person_id = ? where turn_index = 1", [
+    person,
+  ]);
+  store.close();
 };
 const shown = async (s: Scene) =>
   (await currentSummaries(s.open, s.where)).map((h) => h.summary);
@@ -464,9 +467,9 @@ test("voice-refold-summaries-readable / voice-refold-summary-work-rejected: part
   await readConversationSummaryWork(NOW, people, {}, s.where, open);
   expect(opens).toBe(1); // Work and held-summary validation share one complete snapshot.
   const store = s.open();
-  store.db.run("update feed_state set refolding = 1");
-  store.db.run("delete from turns where turn_index >= 10");
-  store.db.close();
+  voiceDbOf(store).run("update feed_state set refolding = 1");
+  voiceDbOf(store).run("delete from turns where turn_index >= 10");
+  store.close();
   await expect(
     readConversationSummaryWork(NOW, people, {}, s.where, s.open)
   ).rejects.toThrow("voice feed is refolding");
@@ -514,7 +517,7 @@ const STAMP_BASE_MS = Date.parse("2026-10-10T10:00:00.000Z");
 
 const seedStampStore = (open: () => ReturnType<typeof openStore>): void => {
   const store = open();
-  store.db.run("update feed_state set refolding = 0 where id = 1");
+  voiceDbOf(store).run("update feed_state set refolding = 0 where id = 1");
   apply(
     store,
     pageFixture({
@@ -533,7 +536,7 @@ const seedStampStore = (open: () => ReturnType<typeof openStore>): void => {
     }),
     SEEN
   );
-  store.db.close();
+  store.close();
   server?.close();
   server = voiceServer({
     "/conversations/c1": () => ({
@@ -554,7 +557,7 @@ const applyStampPage = (
 ): void => {
   const store = open();
   apply(store, page, SEEN);
-  store.db.close();
+  store.close();
 };
 
 const stampFollowupPages = (): [

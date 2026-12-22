@@ -2,7 +2,6 @@ import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { isThere, readJson } from "../../core/files";
 import { digest } from "../../core/hash";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { MACHINE_DIR } from "../../core/platform";
@@ -414,17 +413,25 @@ export function readArchivedMessageAt(
   }
 }
 
+/** Which of an archive's rows are arrivals, for a source whose rule is narrower: a condition on `m` and its values. */
+export interface ArrivalRule {
+  sql: string;
+  values: (number | string)[];
+}
+
 /**
  * The messages `<archive>/<source>.sqlite` first wrote from row `from` on (`incoming`): the first row of each message,
  * `key` naming its version's column (an edit or a delete is a later row of the same key), ids as `readArchived` makes them.
- * An export row is no arrival: old messages an import wrote are left out.
+ * An export row is no arrival: old messages an import wrote are left out. `readRule` is the source's own rule, read in
+ * the same transaction.
  */
 export function incomingArchived(
   source: SourceEvent["source"],
   key: "eventId" | "id",
   from: number | undefined,
   archive = ARCHIVE,
-  limit = INCOMING_LIMIT
+  limit = INCOMING_LIMIT,
+  readRule?: (archive: string) => ArrivalRule | undefined
 ): { end: number; rows: NewRow[] } {
   const db = openReadOnly(archiveDb(source, archive));
   try {
@@ -434,18 +441,7 @@ export function incomingArchived(
           "select coalesce(max(rowid), 0) + 1 as end from messages"
         )
         .get()?.end as number;
-      const path = archiveCheckpointPath("whatsapp-bridge", archive);
-      const bridge = source === "whatsapp" && isThere(path);
-      const checkpoint = bridge
-        ? readJson<{ cutover?: number; linkedAt: number; baseline: number }>(
-            path
-          )
-        : undefined;
-      const since = bridge
-        ? new Date(
-            checkpoint?.cutover ?? checkpoint?.linkedAt ?? Number.NaN
-          ).toISOString()
-        : "";
+      const rule = readRule?.(archive);
       const rows = db
         .query<
           { at: string; chat: string; id: number | string; row: number },
@@ -453,17 +449,12 @@ export function incomingArchived(
         >(
           `select m.rowid as row, m.chat, m.id, m.at from messages m
             where m.rowid >= ? and m.rowid < ? and not (${key === "eventId" ? EXPORT_ROW : EXPORT_ROW_ID})
-              ${bridge ? "and m.rowid > ? and m.at >= ? and m.type not in (6,14,59)" : ""}
+              ${rule?.sql ?? ""}
               and m.rowid = (select min(x.rowid) from messages x
               where x.chat is m.chat and x.${key} = m.${key})
             order by m.rowid limit ?`
         )
-        .all(
-          from ?? null,
-          end,
-          ...(bridge ? [checkpoint?.baseline ?? 0, since] : []),
-          limit
-        )
+        .all(from ?? null, end, ...(rule?.values ?? []), limit)
         .map((r) => ({
           at: r.at,
           id: archivedMessageId(source, r.chat, r.id),

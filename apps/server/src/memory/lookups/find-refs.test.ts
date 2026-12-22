@@ -33,7 +33,6 @@ import { readBridged } from "../../sources/bridges/bridged-reads";
 import { readGithub } from "../../sources/github/github";
 import type { Descriptor } from "../../sources/shared/contract";
 import { networkNamed } from "../../sources/shared/networks";
-import { apply } from "../../sources/voice-server/voice-server-feed";
 import {
   ANA,
   lineHomeserver,
@@ -46,6 +45,7 @@ import {
   turnFixture,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
 import * as correctionsModule from "../corrections/corrections";
 import { messageRefOf, NO_DELETIONS } from "../corrections/deletions";
 import { extraUnitRefsOf, readResolvedTarget } from "../deletion-targets";

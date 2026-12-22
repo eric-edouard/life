@@ -4,7 +4,8 @@ import { MIN } from "../../core/clock";
 import { isNewMessageDraft, isSendable } from "../asks/draft";
 import { eventOf } from "../asks/needs";
 import { chatKeyOf, isPending } from "./draft-contest";
-import { sendLimitMs } from "./draft-send-parts";
+import type { CardStep } from "./draft-send-parts";
+import { sendLimitMs, sendStepsOf } from "./draft-send-parts";
 import { ADD_LIMIT_MS, addNeverEndedOf } from "./owner-request-add";
 import {
   BAD_MOMENT,
@@ -511,7 +512,9 @@ export const askerStateOf = (
   now: Date
 ): SubmittedRequestState => (isPastDeadlineOf(d, now) ? "lapsed" : d.state);
 
-export type Act = "add" | "end" | "look" | "send";
+/** Every act an answer can do, in the order a refusal names them. The one list: a `Record<Act, …>` missing one of them does not compile. */
+export const OWNER_ANSWER_ACTS = ["send", "add", "end", "look"] as const;
+export type Act = (typeof OWNER_ANSWER_ACTS)[number];
 
 const isStepClosingReplyOf = (
   d: Pick<SubmittedRequestForOwner, "draft" | "matter" | "origin" | "subject">,
@@ -579,22 +582,73 @@ export const actOf = (
 export const actDueOf = (d: Omit<SubmittedRequestForOwner, "state">) =>
   d.answer ? actOf(d, d.answer.options, d.answer.note) : undefined;
 
-/** The outcome of his answer's act, as stored: the send's, the look's, or the end's. */
-export const actOutcomeOf = (
-  d: Pick<SubmittedRequestForOwner, "added" | "doneSeen" | "end" | "send">,
-  act: Act
-) =>
-  ({
-    add: d.added,
-    end: d.end,
-    look: d.doneSeen,
-    send: d.send,
-  })[act];
-
 /** The most an end may take: a tick per to-do item, a minute each (`TICK_LIMIT_MS`, host). ponytail: fixed; a matter of more than 29 open to-do items may read as never ended while it still ticks. */
 const END_LIMIT_MS = 30 * MIN;
 /** The most a look may take: one read of his accounts (host's payments read gives up at 20 s). */
-export const LOOK_LIMIT_MS = 30_000;
+const LOOK_LIMIT_MS = 30_000;
+
+/** What Life knows of an act besides how it runs (`actOnAnswer`) and what refuses it (`actProblemOf`). */
+interface ActRule {
+  /** The most it may take on this card. */
+  limitMs: (d: Pick<SubmittedRequestForOwner, "draft">) => number;
+  /** The card once it passed that with no outcome, as read at `line.at`. */
+  neverEnded: (
+    d: Omit<SubmittedRequestForOwner, "state">,
+    line: Pick<Ended, "at" | "id" | "schemaVersion">
+  ) => Omit<SubmittedRequestForOwner, "state">;
+  /** The field its outcome line is folded into. */
+  outcome: "added" | "doneSeen" | "end" | "send";
+  /** The steps it reports, in order, after the answer is recorded. */
+  steps: (d: Pick<SubmittedRequestForOwner, "draft">) => readonly CardStep[];
+}
+
+export const ACT_RULES: Record<Act, ActRule> = {
+  add: {
+    limitMs: () => ADD_LIMIT_MS,
+    neverEnded: (d, { at }) => ({ ...d, added: addNeverEndedOf(d, at) }),
+    outcome: "added",
+    steps: () => ["added"],
+  },
+  end: {
+    limitMs: () => END_LIMIT_MS,
+    neverEnded: (d, line) => ({
+      ...d,
+      end: {
+        ...line,
+        error:
+          "may not have ended: it started and never finished: read the matter before asking again",
+        kind: "ended",
+      },
+    }),
+    outcome: "end",
+    steps: () => ["ended"],
+  },
+  look: {
+    limitMs: () => LOOK_LIMIT_MS,
+    // A look that never finished found nothing: the card is open again, as after any `not_found`.
+    neverEnded: (d, line) =>
+      voidedBy(d, {
+        ...line,
+        error: "the look never finished",
+        kind: "done-seen",
+        state: "not_found",
+      }),
+    outcome: "doneSeen",
+    steps: () => ["looking", "done_seen"],
+  },
+  send: {
+    limitMs: ({ draft }) => sendLimitMs(draft),
+    neverEnded: (d, { at }) => ({ ...d, send: sendNeverEndedOf(d.id, at) }),
+    outcome: "send",
+    steps: ({ draft }) => sendStepsOf(draft),
+  },
+};
+
+/** The outcome of his answer's act, as stored. */
+export const actOutcomeOf = (
+  d: Pick<SubmittedRequestForOwner, "added" | "doneSeen" | "end" | "send">,
+  act: Act
+) => d[ACT_RULES[act].outcome];
 
 /** When answered send `x` ends at the latest: its outcome, else its limit from its `send-started`, else from its turn (`ahead`, the send before it in its chat ending) or his answer. */
 const sendEndOf = (
@@ -663,14 +717,8 @@ export function actEndsAtOf(
   if (act === "send" && !d.sendStarted && aheadEnd !== undefined) {
     return aheadEnd + ACT_GRACE;
   }
-  const limits = {
-    add: ADD_LIMIT_MS,
-    end: END_LIMIT_MS,
-    look: LOOK_LIMIT_MS,
-    send: sendLimitMs(d.draft),
-  };
   const from = (act === "send" && d.sendStarted?.at) || d.answer.at;
-  return Date.parse(from) + limits[act] + ACT_GRACE;
+  return Date.parse(from) + ACT_RULES[act].limitMs(d) + ACT_GRACE;
 }
 
 /**
@@ -705,32 +753,9 @@ export function withOutcomeOf(
   if (now.getTime() < end) {
     return d;
   }
-  const line: Pick<Ended, "at" | "id" | "schemaVersion"> = {
+  return ACT_RULES[act].neverEnded(d, {
     at: new Date(end).toISOString(),
     id: d.id,
     schemaVersion: OWNER_REQUESTS_VERSION,
-  };
-  // A look that never finished found nothing: the card is open again, as after any `not_found`.
-  if (act === "look") {
-    return voidedBy(d, {
-      ...line,
-      error: "the look never finished",
-      kind: "done-seen",
-      state: "not_found",
-    });
-  }
-  if (act === "add") {
-    return { ...d, added: addNeverEndedOf(d, line.at) };
-  }
-  return act === "send"
-    ? { ...d, send: sendNeverEndedOf(d.id, line.at) }
-    : {
-        ...d,
-        end: {
-          ...line,
-          error:
-            "may not have ended: it started and never finished: read the matter before asking again",
-          kind: "ended",
-        },
-      };
+  });
 }

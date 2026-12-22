@@ -4,8 +4,8 @@ import { settings } from "../../core/settings";
 import {
   findOwnerVoiceTurns,
   readOwnerVoiceState,
-} from "../../sources/voice-server/teach-owner-voice";
-import { hasHeardOwner } from "../../sources/voice-server/voice-server-speakers";
+} from "../../voice-server/teach-owner-voice";
+import { hasHeardOwner } from "../../voice-server/voice-server-speakers";
 import type { OwnerVoiceNoticeId } from "../../wire/settings/teach-voice-words";
 import type { VoiceRecognition } from "../processes/voice-recognition";
 import { readVoiceRecognition } from "../processes/voice-recognition";
