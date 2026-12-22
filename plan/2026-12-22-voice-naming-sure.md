@@ -95,7 +95,19 @@ First run, odd days, A, B and D in place, 50 calls, none failed. By voice:
 - 24 voices of 2 people were missed. One person was never offered: every part had filled its 12 places. The other was
   named on some lines, so the model took the same person's unnamed lines for a stranger.
 
-There are too few `sure` answers to pass conditions 2 and 4, whatever their score. **C is not built.** The bar stays.
+Second run, with the two fixes below. By voice, right and wrong:
+
+| Days | `sure` | `sure` without the most frequent person | `likely` | a stranger or not relevant, at `sure` |
+| --- | --- | --- | --- | --- |
+| odd | 27, 0 | 6, 0 (2 people) | 49, 7 | 0 of 12 |
+| even, read once | 63, 0 | 6, 0 (3 people) | 55, 2 | 0 of 17 |
+
+On odd days the words given the right name went from 5,149 to 8,364 of about 12,600. One of the owner's 9 own voices was
+another person at `likely`, none at `sure`. These replies predate the review's fix that lowers `sure` when a queued voice
+sounds like someone else: it can only lower one.
+
+Gate for C: conditions 1 and 3 hold; 2 and 4 fail for want of cases (6 `sure` voices of 50, 3 people of 5; 17 strangers
+of 50). **C is not built.** The bar stays.
 
 Two fixes came from the misses, and one from reading the "Later" answer:
 
@@ -122,6 +134,6 @@ Glossary ("voice naming", "voice guess"), `memory.md`, `docs/architecture.md`, `
 
 - [x] Plan reviewed: A and B clear, C refused as drawn · N1
 - [x] Brief and confidence built · N2
-- [ ] Gate read · N3
-- [ ] If the gate passes: C designed again, reviewed, built · N4
+- [x] Gate read: not passed, too few people and strangers · N3
+- [ ] Once enough answers exist: gate read again on new days, C designed again, reviewed, built · N4
 - [ ] Reviewed, landed, checked live · N5
