@@ -35,6 +35,7 @@ import {
   homeserverInstallStepsOf,
   isHomeserverInstalled,
   RUN_BRIDGES,
+  runInstallStep,
   withKeys,
   writeBridgeConfig,
 } from "./bridges";
@@ -66,8 +67,23 @@ describe("the homeserver's install on a Mac without developer tools", () => {
       [undefined, undefined, false],
       [["uv", "pip"], "only-managed", true],
     ]);
+    // Ready builds only, Synapse's own from Life.app: PyPI has none for macOS, and a source one needs the tools.
+    for (const { pip } of [first, again]) {
+      expect(pip.cmd.join(" ")).toContain("--only-binary :all:");
+      expect(pip.env.UV_FIND_LINKS).toBe(join(LIFE_CODE_DIR, "synapse"));
+    }
     // No Synapse in the test's bridges folder: a first sign-in here would download it.
     expect(await isHomeserverInstalled()).toBe(false);
+  });
+
+  it("says what to do next when a step fails, and passes his cancel through", async () => {
+    const step = { cmd: ["false"], env: Bun.env, timeout: 10_000 };
+    await expect(runInstallStep(step, tmpdir())).rejects.toThrow(
+      "Check that this Mac is online and has 1 GB free, then try again."
+    );
+    await expect(
+      runInstallStep(step, tmpdir(), AbortSignal.abort())
+    ).rejects.toMatchObject({ name: "AbortError" });
   });
 
   it("is outlasted by the Mac's sign-in wait, every step at its limit", async () => {
