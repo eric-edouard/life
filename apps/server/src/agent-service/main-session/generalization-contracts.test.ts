@@ -372,6 +372,7 @@ const runWorkerFallbackActions = async (
         { id: "drop", label: "Never mind" },
       ],
       question: "No clinic number turned up before 14:30 — keep the reminder?",
+      push: "none",
       recommended: "keep_reminder",
       title: "Clinic number not found before 14:30",
     }

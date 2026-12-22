@@ -120,6 +120,7 @@ is the watcher's `resource.sample` line (`sampleResources`, `host/watcher/resour
 |---|---|
 | `time` | when it was taken (UTC) |
 | `procs` | per group of Life's processes, `[cpu %, rss MB]`: `life.<command>`, `voice.<helper>`, `embedder`, `describer`, `foundation`, `homeserver`, `bridge.<network>`, `agents` (the agent service's embedded T3 server, by its bundled `bin/node`: every registered agent's runtime and every tool it runs, all agents together). A process is known by the program at the start of its command line (a bridge by `LIFE_BRIDGE`, set at launch), never by words in its arguments, and counts under its nearest named ancestor; anything else is left out. The environment is read only for the bridges (a second, targeted `ps -E`) |
+| `footprintMb` | the same groups' physical footprint in MB (`proc_pid_rusage`): what each really costs, compressed and swapped pages included, which RSS leaves out. Absent on older samples; a group none of whose processes could be read is left out. macOS only, like the sample itself: Windows takes none |
 | `load` | 1, 5 and 15 minute load |
 | `memFree`, `swapMb`, `diskFreeGb` | free memory (%), swap used, free disk |
 | `battery`, `power` | battery %, `ac` or `battery` |
@@ -300,3 +301,17 @@ Everything this host takes in, works out and does, at three levels (`host/status
 - Items are counted by their own date with his deletions applied and hidden sources left out. An edit, a regrouped conversation or old mail fetched today is not new today, and an imported export is its import's run, not its messages' old dates.
 - A source that fails is in `unreadable`, never logged by this read: a refresh would fill the log it shows.
 - A line about deleted or hidden words stays, since it holds none of them. Its words do not open.
+
+# Life's window
+
+What Life's own window shows, on a Mac and on Windows (`wire/overview.ts`, `host/status/read-overview.ts`; the plan is `plan/2026-12-22-computer-overview.md`). The host decides every word, state and button, the apps only draw. Same admission as host activity, and nothing is stored.
+
+| Route | Answers |
+|---|---|
+| `GET /status/overview` | `Overview`: the headline and every node, each with its words, health, facts and one button. |
+| `GET /status/overview/activity?layer=&cursor=` | `ActivityPage`: the log in plain words, newest first. Upkeep is left out, and the same thing again is one line with `times`. `layer` is one of the four, or `full`: every line. Read on while `cursor` is set, even when a page is short. |
+| `GET /status/overview/words?id=&from=` | `ActivityText`: one saved conversation for reading, names in place of ids. `more` is where to read on `from`. |
+
+- Each fact has its own read, kept a few seconds to minutes and bounded in time (`fact-within.ts`). One that fails or hangs is "Unknown" or left out, and never an answer of 0 or "stopped".
+- Every `LogKind` has words or is marked `NOT_SHOWN` in `activity-words.ts`: a new one does not compile until someone decided.
+- A task, a question or a person is named as it may be shown now, through the readers that leave out what he deleted and hid. `words` and `detail` never hold an address, a number, a path, an id or an error's own words; `raw` is the log's line as written.

@@ -316,6 +316,39 @@ export const STORE_STEPS: readonly StoreStep[] = [
       hasTable(db, "thread_entry") &&
       !hasColumn(db, "thread_entry", "wake_start"),
   },
+  {
+    // Handed work and its record are kept by told ask, not by entry and assignment (#4620; the owner's yes of 22 Dec
+    // 2026). Each row keeps its rowid, which subject boundaries compare. A row with no record (handed before results
+    // were owed, or its entry deleted), or whose ask a newer row holds, keeps its history under a made-up ask.
+    // Never `alter table … rename`: two triggers name the table, and SQLite refuses it by default.
+    change: (db) => {
+      db.run(`create temp table handed_before as
+        select h.rowid as row, h.*, c.value as record, json_extract(c.value, '$.ask') as told from main.handed_work h
+          left join main.cursor c on c.name = 'work:' || h.entry_id || ':' || h.assignment_id`);
+      db.run("drop table main.handed_work");
+      db.run(
+        "create table main.handed_work (ask text not null primary key, entry_id integer not null, assignment_id text not null, kind text not null, handed_at text not null, ended_at text)"
+      );
+      db.run("create index handed_work_by_entry on handed_work (entry_id)");
+      db.run(
+        "create index handed_work_by_kind on handed_work (kind, handed_at)"
+      );
+      db.run(
+        "create index handed_work_by_assignment on handed_work (assignment_id, handed_at)"
+      );
+      db.run(`insert into main.handed_work (rowid, ask, entry_id, assignment_id, kind, handed_at, ended_at)
+        select row, case when told is not null and row = (select max(o.row) from handed_before o where o.told = b.told)
+          then told else 'before:' || entry_id || ':' || assignment_id end, entry_id, assignment_id, kind, handed_at, ended_at from handed_before b`);
+      db.run(
+        "delete from main.cursor where name >= 'work:' and name < 'work;'"
+      );
+      db.run(`insert into main.cursor (name, value) select 'work:' || h.entry_id || ':' || h.ask, b.record
+        from main.handed_work h join handed_before b on b.row = h.rowid and b.told = h.ask`);
+      db.run("drop table temp.handed_before");
+    },
+    id: "handed-work-per-ask",
+    isBefore: (db) => !hasColumn(db, "handed_work", "ask"),
+  },
 ];
 
 const MIN_STORE_VERSION = 1;

@@ -64,7 +64,7 @@ private struct MessagingRefreshable: ViewModifier {
 
     func body(content: Content) -> some View {
         if enabled {
-            content.refreshable {
+            content.refreshes {
                 async let chats: Void = messaging.list.refresh()
                 async let integrations: Void = life.refreshIntegrations()
                 _ = await (chats, integrations)

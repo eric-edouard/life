@@ -6,7 +6,6 @@ import { DAY } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { setSettings, settings } from "../../core/settings";
-import { ENDS_WORK, PARKS_TURN } from "../../host/http/tools/shared-write";
 import { deleteFromMemory } from "../../memory/delete-from-memory";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
@@ -34,6 +33,7 @@ import {
   setupWorker,
   withMatters,
 } from "../test-support/test-agent-service";
+import { ENDS_WORK, PARKS_TURN } from "./registered-agent-tool";
 import { refusalOf } from "./turn-refusal";
 
 // An agent's cards (bundle A of v4): no plan card; every card writes `ask` and `recommended`; a plan is an
@@ -43,9 +43,9 @@ import { refusalOf } from "./turn-refusal";
 afterEach(() => rmSync(INSTRUCTIONS, { force: true }));
 
 /** The fields every agent's card writes. */
-const FIELDS = { ask: "Decide it", recommended: "go" };
+const FIELDS = { ask: "Decide it", push: "none", recommended: "go" } as const;
 
-test("an agent's card is refused without `ask` or `recommended`, or with a `recommended` no option has; `edits` only with a draft, from any asker", async () => {
+test("an agent's card is refused without `ask`, `push` or `recommended`, or with a `recommended` no option has; `edits` only with a draft, from any asker", async () => {
   const { agent, agentService } = setupWorker();
   const card = (over: Record<string, unknown> = {}) => ({
     ...FIELDS,
@@ -74,6 +74,11 @@ test("an agent's card is refused without `ask` or `recommended`, or with a `reco
     submitAgentRequest(
       agentService,
       on(agentService, agent),
+      card({ push: undefined })
+    ),
+    submitAgentRequest(
+      agentService,
+      on(agentService, agent),
       card({ recommended: "maybe" })
     ),
     submitOwnerRequest(AGENT_SERVICE_ID, {
@@ -86,6 +91,7 @@ test("an agent's card is refused without `ask` or `recommended`, or with a `reco
   ).toEqual([
     expect.stringContaining("a card writes `ask`:"),
     expect.stringContaining("a card writes `recommended`:"),
+    expect.stringContaining("a card writes `push`:"),
     expect.stringContaining("`recommended` is one of the options' ids"),
     expect.stringContaining("`edits` go only with a `draft`"),
   ]);
@@ -114,6 +120,7 @@ test("a card with no plain no gets Life's Drop; one whose asker gave its no (by 
         onSilence: null,
         options,
         question: `Pick ${options.map((o) => o.id).join(" ")}?`,
+        push: "none",
         recommended: options[0]?.id,
         title: `Card ${options.map((o) => o.id).join(" ")}`,
       }

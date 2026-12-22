@@ -19,6 +19,7 @@ import {
   encodeStoredFailure,
   presentThreadFailure,
 } from "../../wire/main-session-wire";
+import { programLabelOf } from "../runtimes/runtime-for";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { advance, seeding, setup } from "../test-support/test-agent-service";
 import { followRuntimeSettings } from "./agent-changes";
@@ -689,4 +690,19 @@ test("D4: independent memory-ok / agent-down and inverse memory-paused / agent-r
   } finally {
     claudeQuotaSpy.mockRestore();
   }
+});
+
+test("with no catalog, an instance reads as the same program on his settings and in an agent's refusal", () => {
+  for (const [instanceId, label] of [
+    ["codex", "Codex"],
+    ["claudeAgent", "Claude"],
+    ["pi", "Pi"],
+    ["codex_2", "codex_2"],
+  ] as const) {
+    expect(accountLabelOf(undefined, instanceId)).toBe(label);
+    expect(programLabelOf(instanceId)).toBe(label);
+  }
+  // Only a stored agent may still carry the id from before T3's instances.
+  expect(programLabelOf("claude")).toBe("Claude");
+  expect(accountLabelOf(undefined, "claude")).toBe("claude");
 });

@@ -6,7 +6,7 @@ exceptions: `scripts/gen/folder-order.ts` holds the order, and the check fails o
 | Folder | What it does |
 | --- | --- |
 | `platform/` | The one place that knows which computer it is on: the Mac's and the Windows PC's operations, chosen once. |
-| `health/` | Job, watcher and spending health, and the record of what he changed. |
+| `health/` | Job, watcher and spending health, the networks he must sign in, and the record of what he changed. |
 | `inbox/` | The open requests, as host code reads them. |
 | `connector/` | What every connector call needs: its address, its keys, its paired apps. |
 | `updates/` | Updating and starting the host safely. |

@@ -1,11 +1,13 @@
+import { lifeProcessNamed } from "../../core/life-processes";
 import { log } from "../../core/log";
 import { TEST } from "../../core/paths";
 import { exec } from "../../core/proc";
+import { readProcessFootprint } from "../../core/process-footprint";
 import { NETWORKS } from "../../sources/shared/networks";
 import { hostPlatform } from "../platform/host-platform";
 
 // What loads the Mac, once a minute: one `resource.sample` line (the watcher's minute, his own Life only). Per group
-// of Life's processes, CPU % and RSS; the system's load, memory, swap, disk, battery and heat. Metadata only.
+// of Life's processes, CPU %, RSS and physical footprint; the system's load, memory, swap, disk, battery and heat. Metadata only.
 
 interface Proc {
   cmd: string;
@@ -38,16 +40,8 @@ export const parsePs = (out: string): Proc[] =>
 // one of Life's in its arguments (`grep build/Life.app/…`) is never taken for it.
 const AT = "^(?:/(?:Application Support|[^/ ]+))*";
 /** The helper commands Life.app keeps running (`Supervisor.swift`), and the CLI's from a checkout; any other is `life.other`. */
-const COMMANDS = new Set([
-  "agent-service",
-  "archive",
-  "chat-sync",
-  "gateway",
-  "memory",
-  "watch",
-]);
 const commandOf = (m: RegExpMatchArray) =>
-  `life.${COMMANDS.has(m[1] ?? "") ? m[1] : "other"}`;
+  lifeProcessNamed(m[1])?.resourceGroup ?? "life.other";
 /** Which of Life's groups a process is, first rule first; each names a fixed group. */
 const RULES: [RegExp, (m: RegExpMatchArray) => string | undefined][] = [
   [new RegExp(`${AT}/llama-server .*--embedding`), () => "embedder"],
@@ -166,6 +160,29 @@ export function resourceGroupsOf(procs: Proc[], envs: Envs = new Map()) {
   );
 }
 
+/**
+ * Physical footprint (MB) summed per group (`groupsOf`), compressed and swapped pages included, which RSS leaves out. A
+ * process `footprintOf` can't read (it exited since) adds nothing; a group with none read is absent.
+ */
+export function footprintGroupsOf(
+  procs: Proc[],
+  envs: Envs = new Map(),
+  footprintOf = readProcessFootprint
+) {
+  const groups = groupsOf(procs, envs);
+  const sums: Record<string, number> = {};
+  for (const { pid } of procs) {
+    const g = groups.get(pid);
+    const bytes = g === undefined ? undefined : footprintOf(pid);
+    if (g !== undefined && bytes !== undefined) {
+      sums[g] = (sums[g] ?? 0) + bytes;
+    }
+  }
+  return Object.fromEntries(
+    Object.entries(sums).map(([g, bytes]) => [g, Math.round(bytes / 2 ** 20)])
+  );
+}
+
 const LOAD = /([\d.]+)\s+([\d.]+)\s+([\d.]+)/;
 const FREE = /free percentage:\s*(\d+)%/;
 const SWAP_USED = /used = ([\d.]+)M/;
@@ -254,9 +271,10 @@ export async function sampleResources() {
       read(["pmset", "-g", "therm"]),
     ]);
     const procs = ps === null ? null : parsePs(ps);
+    const envs = procs ? await readEnvs(envTargetsOf(procs)) : undefined;
     log("resource.sample", {
-      procs:
-        procs && resourceGroupsOf(procs, await readEnvs(envTargetsOf(procs))),
+      footprintMb: procs && footprintGroupsOf(procs, envs),
+      procs: procs && resourceGroupsOf(procs, envs),
       ...systemOf({ batt, df, load, pressure, swap, therm }),
     });
   } finally {

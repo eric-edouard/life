@@ -72,16 +72,8 @@ it("settings-setup-allowlist: setup refuses ordinary keys before changing any pa
 
 const CLI_OK = 0;
 const CLI_REFUSED = 2;
-const CLI_ASK_DAYS = 5;
-const CLI_AUTO_ADD = 6;
 const CLI_ALARM_MINUTES = 10;
-const CLI_PROMISE_HOURS = 12;
-const CLI_URGENT_HOURS = 6;
-const CLI_WAKE_SETTLE = 30;
-const CLI_MAX_HOLD = 8;
-const CLI_NOT_NOW = 2;
 const CLI_MARGIN = 1;
-const CLI_EVENT_GAP = 4;
 const CLI_STOP_PERCENT = 4;
 const CLI_IMPORTANT = 2;
 const CLI_PAST_MONTH = 30;
@@ -174,28 +166,12 @@ describe("bun life settings pacing", (): void => {
       expect(
         await run([
           "set",
-          "preferences.askWithinDays",
-          String(CLI_ASK_DAYS),
-          "preferences.autoAddDaily",
-          String(CLI_AUTO_ADD),
           "preferences.calendarReminderMinutes",
           String(CLI_ALARM_MINUTES),
           "preferences.cardDeadlineMarginHours",
           String(CLI_MARGIN),
-          "preferences.cardMaxHoldHours",
-          String(CLI_MAX_HOLD),
-          "preferences.notNowHoldHours",
-          String(CLI_NOT_NOW),
-          "preferences.eventWakeGapMinutes",
-          String(CLI_EVENT_GAP),
           "preferences.minInterruptImpact",
           "high",
-          "preferences.ownPromiseWaitHours",
-          String(CLI_PROMISE_HOURS),
-          "preferences.urgentWithinHours",
-          String(CLI_URGENT_HOURS),
-          "preferences.wakeSettleSeconds",
-          String(CLI_WAKE_SETTLE),
           "preferences.workSpendingStopPercent",
           String(CLI_STOP_PERCENT),
           "preferences.importantWorkStopTimes",
@@ -209,17 +185,9 @@ describe("bun life settings pacing", (): void => {
         ])
       ).toBe(CLI_OK);
       expect(readPreferences()).toStrictEqual({
-        askWithinDays: CLI_ASK_DAYS,
-        autoAddDaily: CLI_AUTO_ADD,
         calendarReminderMinutes: CLI_ALARM_MINUTES,
         cardDeadlineMarginHours: CLI_MARGIN,
-        cardMaxHoldHours: CLI_MAX_HOLD,
-        notNowHoldHours: CLI_NOT_NOW,
-        eventWakeGapMinutes: CLI_EVENT_GAP,
         minInterruptImpact: "high",
-        ownPromiseWaitHours: CLI_PROMISE_HOURS,
-        urgentWithinHours: CLI_URGENT_HOURS,
-        wakeSettleSeconds: CLI_WAKE_SETTLE,
         workSpendingStopPercent: CLI_STOP_PERCENT,
         importantWorkStopTimes: CLI_IMPORTANT,
         pastMonthWakeDelayMinutes: CLI_PAST_MONTH,

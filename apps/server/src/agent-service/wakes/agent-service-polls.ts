@@ -36,7 +36,7 @@ import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { MAX_PAGE } from "../../memory/store/page-cursor";
 import { readySources } from "../../memory/units/sources";
-import { WATCH } from "../../sources/voice-server/voice-store";
+import { WATCH } from "../../voice-server/voice-store";
 import type { AgentService } from "../store/agent-service-writes";
 import { queue, saveCursor } from "../store/agent-service-writes";
 import type { ReadPeople } from "./event-queue";

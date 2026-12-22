@@ -41,6 +41,22 @@ public enum Files {
         try JSONEncoder().encode(value).write(to: file, options: .atomic)
     }
 
+    /// On the disk before it returns, and whole or not at all: a power cut must not lose where an update stands.
+    public static func saveDurably(_ value: some Encodable, _ file: URL) throws {
+        let next = file.appendingPathExtension("next")
+        try JSONEncoder().encode(value).write(to: next)
+        let handle = try FileHandle(forWritingTo: next)
+        defer { do { try handle.close() } catch { HelperRead.log(error) } }
+        guard fcntl(handle.fileDescriptor, F_FULLFSYNC) == 0, rename(next.path, file.path) == 0
+        else { throw RecoveryError.unsafe }
+    }
+
+    /// Deletes a file or folder if it is there.
+    public static func remove(_ url: URL) {
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        do { try FileManager.default.removeItem(at: url) } catch { HelperRead.log(error) }
+    }
+
     public static func team(_ url: URL, app: Bool) throws -> String {
         var code: SecStaticCode?
         var info: CFDictionary?
@@ -87,16 +103,38 @@ extension Health {
     }
 }
 
+/// The release that failed here, kept once its parked record is cleared (`clearParkedUpdate`, the server's).
+public struct RefusedRelease: Codable, Sendable {
+    public static let file = Files.root.appending(path: "refused.json")
+    public let old: String
+    public let target: String
+
+    /// The release `current` may not be updated to from the phone.
+    public static func target(for current: String, root: URL = Files.root) -> String? {
+        guard let refused = Files.read(Self.self, root.appending(path: "refused.json")), refused.old == current
+        else { return nil }
+        return refused.target
+    }
+}
+
 extension Transaction {
     public static let file = Files.root.appending(path: "transaction.json")
     public static var active: Self? { Files.read(Self.self, file) }
 
     public var folder: URL { Files.root.appending(path: id.uuidString) }
-    public var backup: URL { folder.appending(path: "Previous.app") }
+    /// Neither copy is named `.app`: nobody can open an older Life over newer data.
+    public var backup: URL { folder.appending(path: "Previous") }
+    /// What takes Life.app's place in a restore, and then the app it replaced.
+    public var swap: URL { folder.appending(path: "Restore") }
     public var executable: URL { folder.appending(path: "LifeRecovery") }
     public var label: String { "app.life.mac.recovery." + id.uuidString }
     public var plist: URL {
         FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/LaunchAgents/\(label).plist")
+    }
+
+    /// What the feed offers. A feed that doesn't say how the release stores data gives no shape, never the installed one.
+    public init(old: String, target: String, shape: String?, feedShape: String?) {
+        self.init(old: old, target: target, shape: shape ?? "", targetShape: feedShape ?? "", recoveryProtocol: 2)
     }
 
     public init(
@@ -109,6 +147,8 @@ extension Transaction {
     }
 
     public var migrationFile: URL { folder.appending(path: "migration.json") }
+    /// When Life handed over to the installer.
+    public var installFile: URL { folder.appending(path: "install") }
     public var writeBoundaryAckFile: URL { folder.appending(path: "write-boundary.ack") }
 
     // Off until the installed rehearsals in docs/releasing.md pass. Never a runtime switch.
@@ -118,8 +158,7 @@ extension Transaction {
     public func eligible(size: UInt64) -> Bool {
         var st = stat()
         guard rehearsed, size > 0, size < 1 << 34, old != target,
-            shape.wholeMatch(of: /[0-9a-f]{64}/) != nil,
-            effectiveTargetShape.wholeMatch(of: /[0-9a-f]{64}/) != nil,
+            hasShapes,
             Files.shape(Files.app) == shape,
             Files.app.resolvingSymlinksInPath().path == Files.app.path,
             lstat(Files.app.path, &st) == 0, st.st_uid == getuid(), access(Files.app.path, W_OK) == 0,
@@ -138,9 +177,9 @@ extension Transaction {
         }
         guard UInt64(space) > 4 * size + (2 << 30) else { return false }
         if FileManager.default.fileExists(atPath: Self.file.path) {
-            guard let prior = Self.active, prior.phase.terminal, prior.phase != .manual, prior.target != target else {
-                return false
-            }
+            guard let prior = Self.active, prior.phase.terminal, prior.phase != .manual,
+                prior.target != target || prior.phase == .failed
+            else { return false }
         }
         return true
     }
@@ -168,21 +207,50 @@ extension Transaction {
         let team = try Files.team(Files.app, app: true)
         guard try Files.version(Files.app) == old else { throw RecoveryError.unsafe }
         try Files.prepare(folder)
+        clearEarlierAttempts()
         let fm = FileManager.default
         try fm.copyItem(at: Files.app, to: backup)
         try fm.copyItem(at: backup.appending(path: "Contents/Helpers/LifeRecovery"), to: executable)
         guard try Files.team(backup, app: true) == team, try Files.team(executable, app: false) == team,
             try Files.version(backup) == old, Files.shape(backup) == shape
         else { throw RecoveryError.unsafe }
+        try writeJob()
+        try Files.saveDurably(self, Self.file)
+        let readyFile = folder.appending(path: "ready")
+        try launch(plist) { Files.read(UUID.self, readyFile) == id }
+    }
+
+    func writeJob() throws {
         let job: [String: Any] = [
             "Label": label, "ProgramArguments": [executable.path], "RunAtLoad": true,
             "KeepAlive": ["SuccessfulExit": false], "ThrottleInterval": 10,
         ]
-        try fm.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
         try PropertyListSerialization.data(fromPropertyList: job, format: .xml, options: 0).write(
             to: plist, options: .withoutOverwriting)
-        try Files.save(self, Self.file)
-        let readyFile = folder.appending(path: "ready")
-        try launch(plist) { Files.read(UUID.self, readyFile) == id }
+    }
+
+    /// For an attempt no watcher runs anymore: unloading would end one.
+    public func removeJob() {
+        Files.remove(plist)
+        _ = LifeProcesses.launchctl("bootout", "gui/\(getuid())/\(label)")
+    }
+
+    /// Every earlier attempt is over: its records stay, its app copies and any job left behind go.
+    private func clearEarlierAttempts() {
+        Files.remove(RefusedRelease.file)
+        for file in LifeProcesses.launchAgents(prefix: "app.life.mac.recovery.") {
+            Files.remove(file)
+            _ = LifeProcesses.launchctl(
+                "bootout", "gui/\(getuid())/\(file.deletingPathExtension().lastPathComponent)")
+        }
+        do {
+            for folder in try FileManager.default.contentsOfDirectory(
+                at: Files.root, includingPropertiesForKeys: nil)
+            where UUID(uuidString: folder.lastPathComponent) != nil && folder.lastPathComponent != id.uuidString {
+                for copy in ["Previous", "Restore"] { Files.remove(folder.appending(path: copy)) }
+            }
+        } catch { HelperRead.log(error) }
     }
 }

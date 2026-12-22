@@ -44,6 +44,9 @@ public protocol LifeAPI: Sendable {
     func mintPairingCode() async throws -> MintedPairingCode
     /// His computer put to sleep, from his phone alone after his "Are you sure?" (`sleep_host`).
     func sleepHost() async throws -> String
+    /// One saved reset used, or usage access allowed, on one AI account, from his phone alone after his "Are you sure?"
+    /// (`change_ai_account`). Sent once; an answer lost on the way is `unsure`, never an error.
+    func changeAIAccount(_ request: AIAccountChangeRequest) async throws -> AIAccountChanged
     /// A thread basic set, or the last change undone (`change_design`).
     func changeDesign(_ change: DesignChange) async throws -> String
     /// One change of his own entry, his goals or what Life may keep (`change_directory_entry`).
@@ -76,10 +79,11 @@ public protocol LifeAPI: Sendable {
     func saveOwnerWordsToMemory(_ said: String) async throws -> String
     /// One to-do added to his list (`change_todo_item`): its JSON answer, `line` (what changed) and `result`.
     func addTodoItem(_ item: TodoItemAdded) async throws -> String
-    /// Upload the file at `file` to `target` for the next ask (`POST /files`) and return its file ID; `sent` hears the
-    /// bytes gone so far.
+    /// Upload the file at `file` to `target` for the next ask, or for `chat`, which must take it (`POST /files`), and return
+    /// its file ID; `sent` hears the bytes gone so far.
     func uploadFile(
-        _ file: URL, type: String, for target: PairingTarget, sent: @escaping @Sendable (Int64) -> Void
+        _ file: URL, type: String, chat: ChatRef?, for target: PairingTarget,
+        sent: @escaping @Sendable (Int64) -> Void
     ) async throws -> String
     /// A file an entry of his thread shows (`GET /files/<id>`), bound to `target`: its caller's, to move or delete.
     func readFile(_ id: String, for target: PairingTarget) async throws -> URL
@@ -264,6 +268,21 @@ public struct MCPLifeAPI: LifeAPI {
     public func sleepHost() async throws -> String {
         try await client.call("sleep_host", ["confirmed": true])
     }
+    public func changeAIAccount(_ request: AIAccountChangeRequest) async throws -> AIAccountChanged {
+        do {
+            // Longer than the computer's own wait for the provider.
+            let text = try await client.call("change_ai_account", request, timeout: 160)
+            return try await decodeWire(text, as: AIAccountChanged.self)
+        } catch {
+            switch MCPError.of(error) {
+            case .refused, .invalidArguments, .notPaired, .wrongCode, .offline: throw error
+            // An older Life has no such tool (the MCP SDK's words): nothing was asked.
+            case .failed("Tool change_ai_account not found"):
+                throw MCPError.refused("Update Life on your computer to do this from your iPhone.")
+            case .unreachable, .failed, .timedOut, .streamDropped, .gone, .cancelled: return request.unsure
+            }
+        }
+    }
     public func changeDesign(_ change: DesignChange) async throws -> String {
         try await client.call("change_design", ["change": change])
     }
@@ -346,9 +365,10 @@ public struct MCPLifeAPI: LifeAPI {
 
     @preconcurrency
     public func uploadFile(
-        _ file: URL, type: String, for target: PairingTarget, sent: @escaping @Sendable (Int64) -> Void
+        _ file: URL, type: String, chat: ChatRef?, for target: PairingTarget,
+        sent: @escaping @Sendable (Int64) -> Void
     ) async throws -> String {
-        try await client.uploadFile(file, type: type, for: target, sent: sent)
+        try await client.uploadFile(file, type: type, chat: chat, for: target, sent: sent)
     }
 
     public func readFile(_ id: String, for target: PairingTarget) async throws -> URL {
@@ -502,7 +522,9 @@ public struct MCPLifeAPI: LifeAPI {
         -> OwnerMessageSubmission
     {
         try await decodeWire(
-            try await client.call("submit_request_for_owner", ["typed": card], for: target),
+            try await client.call(
+                "submit_request_for_owner", ["typed": card], for: target,
+                timeout: card.draft.files?.isEmpty == false ? MCPClient.askWithFilesTimeoutSeconds : nil),
             as: OwnerMessageSubmission.self)
     }
 }

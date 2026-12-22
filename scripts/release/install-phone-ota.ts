@@ -15,7 +15,7 @@ import {
   plistOf,
   stopJob,
 } from "@life/server/src/host/platform/launchd-mac";
-import { VOICE_URL } from "@life/server/src/sources/voice-server/voice-server-call";
+import { VOICE_URL } from "@life/server/src/voice-server/voice-server-call";
 
 import project from "../../apps/ios/project.yml";
 import { inHeavyLane } from "../gates/heavy-lane";

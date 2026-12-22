@@ -52,6 +52,40 @@ export const turnsEndedIn = (db: Database, from: string, to: string) =>
     )
     .all(from, to);
 
+const ON_HIS_ASK = HIS_ASK_CAUSES.map((c) => `'${c}'`).join(", ");
+
+/**
+ * What agents did, for Life's window: their ended turns from `from`, newest first, and how many work now. His own asks
+ * of Ask Life and turns that never began are no work of an agent's. The matter is the turn's at its claim.
+ */
+export const agentWorkSince = (db: Database, from: string) => ({
+  ended: db
+    .query<
+      {
+        assignment_id: string;
+        ended_at: string;
+        id: number;
+        matter_id: string | null;
+        outcome: string | null;
+      },
+      [string]
+    >(
+      `select turn.id, assignment_id, turn.matter_id, turn.ended_at, turn.outcome from turn join agent on agent.id = turn.agent_id
+       where turn.ended_at >= ? and turn.begun_at is not null and agent.role is null
+         and turn.cause not in (${ON_HIS_ASK}) and turn.${AGENT_SERVICE_RUN} and coalesce(turn.outcome, '') != 'cut'
+       order by turn.ended_at desc`
+    )
+    .all(from),
+  working:
+    db
+      .query<{ n: number }, []>(
+        `select count(*) as n from turn join agent on agent.id = turn.agent_id
+         where turn.ended_at is null and turn.begun_at is not null and agent.role is null
+           and turn.cause not in (${ON_HIS_ASK}) and turn.${AGENT_SERVICE_RUN}`
+      )
+      .get()?.n ?? 0,
+});
+
 /** How many turns have ended (the e2e demo's wait). */
 export const endedTurnsCount = (db: Database): number =>
   db
@@ -201,7 +235,7 @@ const HANDED_GUESS_MS: Record<HandedKind, number> = {
 export const HANDED_END =
   "(case when h.kind = 'project' then s.closed_at else min(t.ended_at) end)";
 
-/** What `HANDED_END` reads, joined to handed work row `h` (each row its own group: `group by h.entry_id, h.assignment_id`): its assignment `s` and the turns `t` that began after the hand-over. */
+/** What `HANDED_END` reads, joined to handed work row `h` (each row its own group: `group by h.ask`): its assignment `s` and the turns `t` that began after the hand-over. */
 export const HANDED_END_JOINS = `left join assignment s on s.id = h.assignment_id left join turn t on h.kind <> 'project' and t.assignment_id = h.assignment_id and t.started_at >= h.handed_at and t.ended_at is not null and t.${AGENT_SERVICE_RUN}`;
 
 /** How many of a kind's last hand-overs `estimateOf` reads, and how many it needs before it trusts them over its guess. */
@@ -216,7 +250,7 @@ export function estimateOf(db: Database, kind: HandedKind) {
   const took = db
     .query<{ ms: number }, [string, number]>(
       `select (julianday(${HANDED_END}) - julianday(h.handed_at)) * 86400000 as ms
-        from (select * from handed_work where kind = ? order by handed_at desc limit ?) h ${HANDED_END_JOINS} group by h.entry_id, h.assignment_id`
+        from (select * from handed_work where kind = ? order by handed_at desc limit ?) h ${HANDED_END_JOINS} group by h.ask`
     )
     .all(kind, ESTIMATE_OF_LAST)
     .flatMap((r) => (r.ms === null ? [] : [r.ms]))

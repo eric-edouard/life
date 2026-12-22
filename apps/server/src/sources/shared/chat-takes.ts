@@ -1,5 +1,5 @@
 import { mayHaveGone, refusalKindOf, refusalWordsOf } from "../../core/refused";
-import type { ChatTakes, Outgoing } from "./contract";
+import type { ChatTakes, Outgoing } from "./chat-contract";
 
 // What a chat takes besides text (files, mentions, a reaction, a reply), as its send path knows it: a bridge's room
 // features (`chatTakesOf`, matrix-content.ts), else the app's own limits. One rule refuses a draft by it

@@ -3,6 +3,8 @@ paths:
   - "apps/server/src/memory/owner-requests/**"
   - "apps/server/src/memory/needs-owner/**"
   - "apps/server/src/sources/**"
+  - "apps/server/src/voice-server/**"
+  - "apps/server/src/phone-push/**"
   - "apps/server/src/host/**"
   - "apps/server/src/todo-list/**"
 ---
@@ -110,9 +112,10 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 - Through Life's own bridges (a new 1:1 WhatsApp chat by its number), Messages.app for iMessage (reply, reaction, edit and
   unsend only through iMessage automation after its live test; never mention), or `gog gmail send` for mail (`sources/mail/gmail-send.ts`; never reply-all, a quote, a signature or tracking).
   GitHub left: no card's draft goes there.
-- A draft is text, files (up to 10, sent in order; life#2215) or a reaction, with its reply target and mentions (`memory/asks/draft.ts`). The chat is resolved
+- A draft is text, files (any number and size its network takes, sent in order; life#2215; a chat's limit is said before his phone uploads one, `readChatRefusal`) or a reaction, with its reply target and mentions (`memory/asks/draft.ts`). The chat is resolved
   when the card is asked (refused unless exactly one) and what he sees is stamped; the send reads only that stored
-  line, and each file must hash to its digest or nothing goes.
+  line, and each file is copied to the send's own folder (`memory/owner-requests/send-files.ts`); that copy must hash to
+  its digest or nothing goes, and it is what goes.
 - A draft to copy (life#2088): when its send path is blocked when asked (its bridge isn't on this Mac), a text draft
   is still stored, its chat read from the archive alone, with `sendBlocked`; Life never sends it (`isSendable`) and its
   card has no outgoing option (`outgoingProblemOf`). He copies it and sends it himself.
@@ -141,7 +144,8 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   `phone` claim) by the connector's `typed` part, delivered silent in the same append as its ask (never pushed, never
   in his inbox); a new-message typed card preempts an agent's pending card in that chat through the existing Send
   withdrawal, a reaction or edit never contests; it checks the chat from its `seenUpTo`, his own sends exempt by id
-  (`ownIdsOf`); one send per chat at a time (`oneAtATimePer`, the `send-started` line). `bun life memory answer-request-for-owner`
+  (`ownIdsOf`); one send per chat at a time (`oneAtATimePer`, the `send-started` line), until 5.5 minutes after the network took its
+  last message (`TURN_AFTER_HANDED_MS`): a large file then waits for its own outcome while the next send goes. `bun life memory answer-request-for-owner`
   refuses a chat Send and any typed card.
 - An edit of his own sent message (`replacesMessage`, typed cards only, within `takes(chat).edit`) and a forward of a
   message into another chat of his (`forwards`, its text and files copied and stamped at ask) are typed cards' drafts.
@@ -200,6 +204,11 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `sleep_host` (his yes of 21 Dec 2026, "we should be able to put to sleep"): his phone's app alone (the `phone` claim)
   with `confirmed`, never an agent, the main session or another paired app; lifts never sleep and puts his computer to
   sleep (`sleepHostNow`, `host/platform/never-sleep.ts`), one `owner-changes.jsonl` line; nothing else of the host
+- `change_ai_account` (his yes of 22 Dec 2026, asking "Are you sure?" each time): his phone's app alone (the `phone`
+  claim) with `confirmed`, never an agent, the main session or another paired app; on the one account its `instanceId`
+  names, uses one saved limit reset or lets the embedded T3 read its usage (`runAccountAct`, `t3-provider-setup.ts`,
+  through `callProviderSetup`), asked once and never retried: a lost answer is `unsure`, never a failure; a second tap is
+  refused while one runs or once the count he saw changed; one `owner-changes.jsonl` line
 - `act_in_chat` (his chat acts, above), `reconnect_messaging_network` (his decisions of 17 & 19 Dec 2026: restarts sign-in for an already-added messaging bridge that needs signing in, through `reconnectMessagingNetwork`, `host/bridges/network-sign-in.ts`; phone-code, QR, 2FA password, LINE email/password + PIN, and non-persistent WebView cookie steps for Instagram, Messenger and LinkedIn; never installs bridges or accepts app keys; never swaps a working login), and `mint_pairing_code` (his yes of 17 Dec 2026: mints one fresh 5-minute, one-use
   ordinary-app pairing code via `mintPairingCode` in `host/http/oauth.ts`, never phone authority, never an agent or another
   paired app), his phone's app only (the `phone` claim)

@@ -13,11 +13,22 @@ export const sha256Hex = (data: string | ArrayBuffer | Uint8Array) =>
 /** The one streaming SHA-256 constructor; multipart callers keep their existing byte order. */
 export const sha256Hasher = () => new Bun.CryptoHasher("sha256");
 
-/** A file's sha256, read as a stream. */
+/** How much of a file is hashed before anything else waiting in the process gets its turn. */
+const HASH_TURN = 8_000_000;
+
+/** A file's sha256, read as a stream; a large one never holds the server (Bun's file stream alone gives no other work a turn). */
 export async function sha256Of(path: string) {
   const hasher = sha256Hasher();
+  let since = 0;
   for await (const chunk of Bun.file(path).stream()) {
     hasher.update(chunk);
+    since += chunk.length;
+    if (since >= HASH_TURN) {
+      since = 0;
+      await new Promise<void>((resolve) => {
+        setImmediate(resolve);
+      });
+    }
   }
   return hasher.digest("hex");
 }

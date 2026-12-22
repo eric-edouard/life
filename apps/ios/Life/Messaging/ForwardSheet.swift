@@ -60,8 +60,12 @@ struct ForwardSheet: View {
     @ViewBuilder private var empty: some View {
         if life.isOutOfReach, messaging.list.rows.isEmpty {
             MessagingOutOfReach().padding(Metrics.gutter)
+        } else if messaging.list.rows.isEmpty, case .failed(let why) = messaging.list.read.phase {
+            PageLoadNotice.failed(why) { Task { await messaging.list.refresh() } }
+                .padding(.horizontal, Metrics.Spacing.l)
+                .frame(maxHeight: .infinity, alignment: .top)
         } else if messaging.list.rows.isEmpty {
-            Spinner()
+            PageLoading()
         } else {
             ChatListEmpty(title: "No chat named “\(query)”", message: "Try another name", mark: .search)
         }

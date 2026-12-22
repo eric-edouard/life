@@ -71,7 +71,7 @@ import {
   parseTurnRef,
   voiceRefusalWakeTurnOf,
   withVoiceTurnLookup,
-} from "../../sources/voice-server/voice-turns";
+} from "../../voice-server/voice-turns";
 import type { UsageStatusContext } from "../../wire/main-session-wire";
 import {
   presentThreadFailure,
@@ -366,12 +366,7 @@ function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
           : undefined,
       files: shownAskFilesOf(db, e.id),
       handed: handedWorkOfEntry(db, e.id).map((h) => {
-        const activity = handedActivityOf(
-          db,
-          e.id,
-          h.assignment_id,
-          h.handed_at
-        );
+        const activity = handedActivityOf(db, e.id, h);
         const running = activity === "running";
         const q = running ? quietLineOf(db, h.assignment_id) : undefined;
         const line = q && q.at >= h.handed_at ? q : undefined;
