@@ -5,7 +5,8 @@ import SwiftUI
 import TipKit
 
 /// The Messaging tab: its own `NavigationStack` on the door's `messagingPath`, his chat list at its root, and search
-/// across every chat in its bar: while he has typed words, their answers stand in for the list (`ChatSearchResults`).
+/// across every chat in its bar, the networks' filter under it: while he has typed words, their answers stand in for the
+/// list (`ChatSearchResults`).
 struct MessagingTab: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
@@ -22,8 +23,14 @@ struct MessagingTab: View {
                 }
             }
             .scrollDismissesKeyboard(.immediately)
-            // Always in place: the large title and the pills rest at the same height on every visit.
-            .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) { searchBar }
+            // Always in place: the large title, the field and the pills rest at the same height on every visit.
+            .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
+                VStack(spacing: Metrics.Spacing.zero) {
+                    searchBar
+                    if hasFilter { filterRow.appears(Motion.fade) }
+                }
+                .motion(Motion.standard, value: hasFilter)
+            }
             .onChange(of: words) { _, words in life.messaging.search.type(words) }
             .navigationTitle(GlanceCopy.messaging)
             // Large in every state: the title never jumps as the list fills or empties.
@@ -34,6 +41,32 @@ struct MessagingTab: View {
                 OverlayPage(door: door, page: page).safeAreaBar(edge: .bottom, spacing: 0) { CompactTabsSlot() }
             }
         }
+    }
+
+    private var list: ChatListStore { life.messaging.list }
+    private var networks: [ListedReach] { list.read.value?.networkReach ?? [] }
+
+    /// Drawn from the first frame on the list kept from the last launch. Never over search answers, which are every
+    /// network's; still there with one network left while it holds a filter, so he can take that off.
+    private var hasFilter: Bool {
+        life.messaging.search.query.isEmpty && (networks.count > 1 || list.sources != nil)
+    }
+
+    private var filterRow: some View {
+        HStack(spacing: Metrics.Spacing.zero) {
+            PlatformFilterBar(
+                networks: networks.map { ($0.source, $0.unread) },
+                selection: Binding(
+                    get: { Set(list.sources ?? []) },
+                    set: { picked in
+                        let sources = networks.map(\.source).filter(picked.contains)
+                        Task { await list.filter(sources.isEmpty ? nil : sources) }
+                    }))
+            ChatRowsMenu(rows: list.rowsBy) { PhoneSettings.pickMessagingRows($0, life: life) }
+                .disabled(life.isOutOfReach)
+                .padding(.trailing, Metrics.Spacing.s)
+        }
+        .padding(.bottom, Metrics.Spacing.xs)
     }
 
     private var searchBar: some View {

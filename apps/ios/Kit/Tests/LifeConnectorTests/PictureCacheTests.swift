@@ -1,3 +1,5 @@
+import LifeCache
+@testable import LifeMessaging
 @testable import LifeReadState
 import Foundation
 import Synchronization
@@ -89,4 +91,29 @@ private func folder() -> URL { URL.temporaryDirectory.appending(path: "pictures-
     await wanting.value
     #expect(cache.shown.isEmpty)
     #expect(!FileManager.default.fileExists(atPath: file.path))
+}
+
+/// The faces of the page kept from the last launch are on hand before the tab opens, asked of no one.
+@MainActor @Test func theCachedPagesFacesAreReadFromDiskAtLaunch() async throws {
+    let life = FakeLife()
+    let (chats, faces) = (folder(), folder())
+    let cache = ReadCache(
+        directory: chats, secret: Data(repeating: 7, count: 32), pairing: credentials(host: newHost()).endpoint)
+    defer { cache.clear() }
+    var list = try #require(
+        try JSONSerialization.jsonObject(with: Data(listText(["a"]).utf8)) as? [String: Any])
+    var chats = try #require(list["chats"] as? [[String: Any]])
+    chats[0]["picture"] = ["id": kept]
+    list["chats"] = chats
+    let page = String(decoding: try JSONSerialization.data(withJSONObject: list), as: UTF8.self)
+    cache.store(page, key: "chat-list-false-chat-")
+    try FileManager.default.createDirectory(at: faces, withIntermediateDirectories: true)
+    try Data([1]).write(to: faces.appending(path: kept + ".jpg"))
+
+    let store = MessagingStore(api: life, generation: PairingGeneration(), cache: cache)
+    #expect(store.list.pictureIDs == [kept])
+    let pictures = PictureCache(directory: faces, api: life)
+    await store.warmFaces(in: pictures)
+    #expect(pictures.shown[kept] == Data([1]))
+    #expect(life.pictureCalls.withLock { $0.isEmpty } && life.listAsks.withLock { $0.isEmpty })
 }
