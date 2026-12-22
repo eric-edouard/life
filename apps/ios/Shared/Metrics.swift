@@ -249,6 +249,10 @@ public enum Metrics {
         public static let chain: CGFloat = 150
         public static let linkedLaptop: CGFloat = 96
         public static let linkedThing: CGFloat = 84
+        /// The pendant and the phone on their own pages, and where speech goes at its widest.
+        public static let pendantOnPage: CGFloat = 276
+        public static let phoneOnPage: CGFloat = 230
+        public static let speech: CGFloat = 420
     }
 
     /// Life's compact tab bar under the field.

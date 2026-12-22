@@ -44,7 +44,7 @@ extension OutsideThreadDoor {
             }
             // A setting drawn per network or per source is changed on that page alone.
             if ChatSignal.allCases.contains(where: { $0.settingKey == key }) || key == HiddenSources.key
-                || key == SettingsMap.interruptionLevel
+                || key == SettingsMap.interruptionLevel || key == SettingsMap.transcriber
             {
                 place.path.forEach { openSettings($0) }
             } else {

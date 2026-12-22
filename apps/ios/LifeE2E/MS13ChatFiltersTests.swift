@@ -6,6 +6,7 @@ import XCTest
     internal func testHisChatFilters() {
         launch("MS13", open: "life://open?screen=settings")
         tap(AID.settingsArea("phone"))
+        tap(AID.settingsMore("phone"))
         tap(AID.settingsSection("messaging"))
         let ads = element(AID.chatFilter("cf_ads"))
         appears(ads, "the default filter")

@@ -5,19 +5,34 @@ import SwiftUI
 struct PendantPicture: View {
     /// The recording light's level, from 0 (off) to 1.
     var light = 0.75
+    /// Hung from the top of the picture, as worn, rather than on its whole cord.
+    var isHanging = false
 
     private static let box = CGSize(width: 120, height: 220)
 
     var body: some View {
+        // Hanging, it stands lower: the cord comes in from 30 above.
+        let drop = isHanging ? 30.0 : 0
+        let box = CGSize(width: Self.box.width, height: Self.box.height + drop)
         Canvas { context, size in
-            context.scaleBy(x: size.width / Self.box.width, y: size.height / Self.box.height)
+            context.scaleBy(x: size.width / box.width, y: size.height / box.height)
+            context.translateBy(x: 0, y: drop)
             var cord = Path()
-            cord.move(to: CGPoint(x: 60, y: 146))
-            cord.addCurve(
-                to: CGPoint(x: 22, y: 40), control1: CGPoint(x: 30, y: 116), control2: CGPoint(x: 12, y: 74))
-            cord.addCurve(to: CGPoint(x: 98, y: 40), control1: CGPoint(x: 32, y: 8), control2: CGPoint(x: 88, y: 8))
-            cord.addCurve(
-                to: CGPoint(x: 60, y: 146), control1: CGPoint(x: 108, y: 74), control2: CGPoint(x: 90, y: 116))
+            if isHanging {
+                cord.move(to: CGPoint(x: 12, y: -30))
+                cord.addCurve(
+                    to: CGPoint(x: 60, y: 146), control1: CGPoint(x: 16, y: 70), control2: CGPoint(x: 34, y: 120))
+                cord.addCurve(
+                    to: CGPoint(x: 108, y: -30), control1: CGPoint(x: 86, y: 120), control2: CGPoint(x: 104, y: 70))
+            } else {
+                cord.move(to: CGPoint(x: 60, y: 146))
+                cord.addCurve(
+                    to: CGPoint(x: 22, y: 40), control1: CGPoint(x: 30, y: 116), control2: CGPoint(x: 12, y: 74))
+                cord.addCurve(
+                    to: CGPoint(x: 98, y: 40), control1: CGPoint(x: 32, y: 8), control2: CGPoint(x: 88, y: 8))
+                cord.addCurve(
+                    to: CGPoint(x: 60, y: 146), control1: CGPoint(x: 108, y: 74), control2: CGPoint(x: 90, y: 116))
+            }
             context.stroke(cord, with: .color(Palette.frame), lineWidth: 5)
             func disc(_ radius: Double, _ color: Color) {
                 context.fill(
@@ -29,7 +44,7 @@ struct PendantPicture: View {
             disc(31, Palette.line)
             disc(7, Palette.fg.opacity(light))
         }
-        .aspectRatio(Self.box, contentMode: .fit)
+        .aspectRatio(box, contentMode: .fit)
         .accessibilityHidden(true)
     }
 }

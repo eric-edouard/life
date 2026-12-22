@@ -27,6 +27,8 @@ enum OutsideThread {
     case settingDetail(SettingDetail)
     /// An exception or an instruction in his own words, read, changed or added.
     case ownWords(OwnWords)
+    /// Over Settings: how one kind of notification reads, and part of the thread's text and spacing.
+    case notificationWording(WordingKind), textPart(TextPart)
     /// "Ask for any change", zoomed out of its pill.
     case settingsAsk(SettingsAsk)
     /// Full-screen Ask view (pushed from a chat link, or opened immediately from a push notification).
@@ -116,7 +118,9 @@ extension OutsideThread: TabbedPage {
     /// draft edit untouched below it.
     var isFieldPage: Bool {
         switch self {
-        case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .ownWords, .settingsAsk: false
+        case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .ownWords, .settingsAsk,
+            .notificationWording, .textPart:
+            false
         default: true
         }
     }
@@ -365,6 +369,9 @@ private struct ModalLevel: ViewModifier {
         case .settingInfo(let info): SettingInfoSheet(info: info)
         case .settingDetail(let detail): SettingDetailSheet(detail: detail) { door.closeModal(from: level) }
         case .ownWords(let own): OwnWordsSheet(own: own) { door.closeModal(from: level) }
+        case .notificationWording(let kind):
+            NotificationWordingSheet(kind: kind) { door.closeModal(from: level) }
+        case .textPart(let part): TextPartSheet(part: part) { door.closeModal(from: level) }
         case .settingsAsk(let ask):
             SettingsAskScreen(ask: ask) { door.closeModal(from: level) }.sheetStack()
         case .pendantPair: PairPendantSheet().sheetStack()
