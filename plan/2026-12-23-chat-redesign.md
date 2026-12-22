@@ -1,4 +1,4 @@
-# Messaging that feels as good as the best chat apps [AMENDING]
+# Messaging that feels as good as the best chat apps [IMPLEMENTING]
 
 Created: 2026-12-23
 Updated: 2026-12-23
@@ -166,8 +166,7 @@ Independent review of `d632465bb1`, 23 Dec 2026: "reshape", seven gaps, all acce
 
 1. **Dropping a draft must not block the next one.** `take-over` hands the whole matter to the owner and
    `repeatProblemOf` then refuses a new draft. His explicit ask for a draft counts as handing it back, on and off a
-   matter. Regression case: drop, ask again, get a draft. **Open with the owner:** "Discard" (this draft only, with Undo)
-   in place of "Cancel draft". Lane D starts on his answer; no other lane depends on it.
+   matter. Regression case: drop, ask again, get a draft. The owner's ruling is in "The draft's controls" below.
 2. **D5.** Only the non-outgoing drop is queued, with its `cardVersion`. Never Send, an edit or a `revise` (`SendTap.delivery`
    queues any option when it has no request: close that). `ChatSends` keeps "dropped at version X" and hides the draft until
    a page read drops it or Life refuses. The page is read again after the flush. The button works while out of reach
@@ -188,6 +187,30 @@ Independent review of `d632465bb1`, 23 Dec 2026: "reshape", seven gaps, all acce
    server's draft options and `owner-request-problems`. H: `NotSentBubble`, `FileBubble`, `VoiceNoteBubble`, `DeletedLine`,
    `ChatTile`. Catalog, `AccessibilityIDs`, copy files, `Metrics`, `Motion` and shared docs: lanes send lines, the
    coordinator applies them.
+
+### The draft's controls (the owner's yes, 23 Dec 2026; replaces D3, D4 and "Cancel draft" everywhere)
+
+One trailing row under the bubble: **Discard**, **Edit**, **Send** (the only filled one, the network's colour).
+
+- **Discard** removes only this draft, at once, with **Undo** for a few seconds, online or offline. The reply is still
+  owed. The matter stays Life's: no take-over. Life drafts there again only when they write or he taps the sparkle.
+- **Edit**, or a tap on the bubble: the words open in the message field; its arrow sends them; ✕ brings the draft
+  back unchanged.
+- **Sparkle**: Life changes it, Shorter and Warmer inside.
+- No Later in the chat. Inbox and matter pages: the same three plus a quiet Later. "No reply needed" on the Inbox only.
+
+| The draft is | He sees |
+|---|---|
+| Being written | the shimmering bubble, **Stop** |
+| Ready | Discard, Edit, Send |
+| Being changed by Life | its old words dimmed until the new ones arrive, **Stop** |
+| Sending | no buttons; the bubble turns solid |
+| Not sent | the reason, then Discard, Edit, **Try again** |
+| Maybe sent | **Check in WhatsApp**, never a second Send |
+| Ready, Mac offline | Send off, "Your computer is offline" |
+
+Stop while writing ends the ask and removes the bubble; Stop while changing keeps the old words. A draft landing after
+Stop is not shown as new.
 
 Also: rail buttons are added by `OverlayPage` on pushed pages, never on the Pendant or Settings pages, with zoom ids unique
 per page. H2 uses one `ToolbarItemGroup` with the system's glass. The sweep reuses `HeardWordsText`. One early Duo screen
