@@ -31,6 +31,7 @@ import { askFileRoutes } from "./ask-files-routes";
 import type { Admitted } from "./auth";
 import { admittedPort, ownerTokens } from "./auth";
 import { chatFileRoutes } from "./chat-files-routes";
+import { computerScreenRoutes } from "./computer-screen-routes";
 import { hostUpdateRoutes, watchServingConnector } from "./host-update-routes";
 import { liveActivityRoutes } from "./live-activity-routes";
 import { startMacLinkOnceKeyed } from "./mac-link";
@@ -403,7 +404,7 @@ export const voiceAddressOf = ({
 export function publicPortRoutes(
   voice = voiceAddressOf({ own: isOwnLife(), set: settings().voice?.url }),
   onPhonePaired: () => void = () => {
-    if (!hostPlatform.windows) {
+    if (hostPlatform.runsEmbedder) {
       syncEmbedderModel().catch((error: unknown) =>
         log("run.error", { ...errorOf(error), step: "http.embedder-on-pair" })
       );
@@ -435,6 +436,7 @@ export function publicPortRoutes(
     .route("/", webAddressRoutes())
     .route("/", signInRoutes())
     .route("/", unlockRoutes())
+    .route("/", computerScreenRoutes())
     .route("/", vaultRoutes())
     .route("/", vaultConnectRoute())
     .route("/", phoneReportingRoute())

@@ -29,6 +29,8 @@ const SWIFT_DEPENDENCY =
 const PUBLIC_SERVICE_REASONS: Record<string, string> = {
   "archive/archived":
     "Shared archive database paths, arrival/deletion queries, and checkpoint helpers used across layers.",
+  "assistants/assistants-unpack":
+    "Unpacks the export file he chose into Life's state before its source is known, so before any Descriptor can read it.",
   "calendar/google-calendar-events":
     "Live Google Calendar appointments/events service; not an archived message Descriptor.",
   "contacts/contacts":
@@ -87,6 +89,11 @@ const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
   "apps/server/src/core/html-text": {
     layer: "sources",
     reason: "Pure HTML-to-text helper in core used by mail-mime.",
+  },
+  "apps/server/src/core/life-processes": {
+    layer: "host",
+    reason:
+      "The table of Life's processes, read by core's own lock and log as well as host, so it sits below both.",
   },
   "apps/server/src/core/session-exchanges": {
     layer: "agent-service",

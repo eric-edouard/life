@@ -47,6 +47,7 @@ const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
     "INSTRUCTIONS_IN_CODE",
     "TOOL_DESCRIPTIONS_IN_CODE",
   ],
+  "scripts/gates/platform-questions.test.ts": ["ASKS_THE_PLATFORM"],
   "scripts/gates/provider-imports.test.ts": ["PROVIDER_IMPORT_EXCEPTIONS"],
   "scripts/gates/query-plans.test.ts": ["SCAN_OK"],
   "scripts/gates/voice-query-plans.test.ts": ["BASELINE"],

@@ -92,20 +92,24 @@ recorded in person, at most 40 calls. A guess is only stored; it needs a voice s
 
 ```sh
 bun life settings set backfillEngine codex --said "imports on Codex" --yes
-bun life import ~/Downloads/claude-export --dry
-bun life import ~/Downloads/claude-export
+bun life import ~/Downloads/claude-export.zip --dry
+bun life import ~/Downloads/claude-export.zip
+bun life import --continue claude
 ```
 
-Download your data from claude.ai or ChatGPT and unzip it first (a large ChatGPT export comes as several
-`conversations-000.json` files: Life reads them as one). The optional `backfillEngine` selects the runner for
+Download your data from claude.ai or ChatGPT and give Life the .zip as it came, or its unzipped folder (a large ChatGPT
+export comes as several `conversations-000.json` files: Life reads them as one). The optional `backfillEngine` selects the runner for
 imports and historical model backfills; without it they use `engine`. `backfillFrom`, the day picked under setup's
 "How far back", starts the backfill. Codex uses your subscription quota, while an
 API engine uses its paid credits. This setting leaves the nightly runner unchanged.
 
-The dry run copies nothing and calls no model; it says what is new in the export. A newer export imports the same way:
+The dry run keeps nothing and calls no model; it says how many conversations are new, how many Life has and what
+reading them uses. The import waits while Life updates its memory. If it stops partway (a restart, an empty quota),
+`--continue` goes on and reads only what is left; one import runs at a time. A new file takes the place of an import that
+stopped. When some conversations can't be read, the import ends and says how many. A newer export imports the same way:
 Life keeps every export as it came, never replacing an older one, so a conversation you deleted in the app stays in Life.
 Each conversation reads at its latest version, and the real import judges in batches of ten only the new conversations
-and those whose beginning changed, resuming missing judgments when repeated. A failed Codex call waits for a retry.
+and those whose beginning changed. A failed Codex call waits for a retry.
 Life collects the older messages it touched and updates search without reading them for facts. Any conversation, even
 one Life did not keep, can be read back whole by its id.
 

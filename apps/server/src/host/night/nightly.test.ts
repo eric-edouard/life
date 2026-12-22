@@ -575,6 +575,7 @@ describe("dayPass", (): void => {
     "index",
     "project-situations",
     "situations",
+    "matter-episodes",
     "first-message",
   ];
 

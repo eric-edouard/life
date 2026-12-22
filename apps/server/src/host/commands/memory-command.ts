@@ -545,4 +545,4 @@ function buildMemoryCommand(slot: ExitSlot): Command {
   return m;
 }
 
-export { buildMemoryCommand, PROCESSING_COMMANDS, runLockedStep };
+export { buildMemoryCommand, PROCESSING_COMMANDS };

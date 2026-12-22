@@ -1,0 +1,270 @@
+import { expect, test } from "bun:test";
+
+import { OverviewNode } from "../../wire/overview";
+import type { AIAccountsOverview } from "../settings/ai-accounts-overview";
+import type { AIRead, MemoryRead } from "./life-nodes";
+import {
+  agentsNodeOf,
+  aiNodeOf,
+  backupNodeOf,
+  memoryNodeOf,
+  phoneNodeOf,
+} from "./life-nodes";
+
+// What Life does, from made-up reads: each state, and what an unreadable one says.
+
+const now = new Date("2026-12-22T12:30:00.000Z");
+const ago = (hours: number) =>
+  new Date(now.getTime() - hours * 3_600_000).toISOString();
+const looks = (n: OverviewNode) => {
+  const { action, health, line } = OverviewNode.parse(n);
+  expect(line.length).toBeLessThanOrEqual(15);
+  return [health, line, action?.does.kind ?? null];
+};
+
+const nights = { failedAt: null, nextAt: ago(-16), okAt: ago(8) };
+const memory = (own: Partial<MemoryRead> = {}) =>
+  memoryNodeOf({ nights, now, people: 0, watcher: "ok", ...own });
+
+test("memory: up to date, stopped, a failed or missing review, new, and unreadable", () => {
+  expect(looks(memory())).toEqual(["ok", "Up to date", "activity"]);
+  expect(memory({ watcher: "stopped" }).action?.does).toEqual({
+    kind: "retry",
+    part: "watch",
+  });
+  expect(
+    [
+      memory({ nights: { ...nights, failedAt: ago(7) } }),
+      memory({ nights: { ...nights, okAt: ago(72) } }),
+      memory({ nights: { ...nights, okAt: null } }),
+      memory({ nights: undefined }),
+      memory({ watcher: undefined }),
+    ].map((n) => {
+      const [health, line] = looks(n);
+      return [health, line?.replace(/^(Today) at .*/, "$1")];
+    })
+  ).toEqual([
+    ["broken", "Today"],
+    ["broken", "3 days ago"],
+    ["ok", "Getting started"],
+    ["unknown", "Not checked"],
+    ["unknown", "Not checked"],
+  ]);
+  // Counted as none is a fact; not counted is not.
+  expect(memory().facts[0]).toEqual({ label: "People", value: "0" });
+  expect(memory({ people: undefined }).facts[0]).toEqual({
+    label: "People",
+    value: "Unknown",
+  });
+});
+
+test("agents: at work, done, ready, off, stopped and unreadable", () => {
+  const work = (today: number, working: number) =>
+    agentsNodeOf({
+      now,
+      waiting: 0,
+      work: { ended: [], state: "on", today, working },
+    });
+  expect(
+    [
+      work(3, 2),
+      work(3, 0),
+      work(0, 0),
+      agentsNodeOf({ now, work: { state: "off" } }),
+      agentsNodeOf({ now, work: { state: "stopped" } }),
+      agentsNodeOf({ now }),
+    ].map(looks)
+  ).toEqual([
+    ["ok", "2 working now", "activity"],
+    ["ok", "3 done today", "activity"],
+    ["ok", "Ready", null],
+    ["off", "Off", "page"],
+    ["broken", "Stopped", "retry"],
+    ["unknown", "Not checked", "activity"],
+  ]);
+  expect(work(1, 0).facts).toEqual([
+    { label: "Waiting for your answer", value: "Nothing" },
+  ]);
+  expect(agentsNodeOf({ now }).facts).toEqual([
+    { label: "Waiting for your answer", value: "Unknown" },
+  ]);
+});
+
+test("neither Recent list shows a number or an address written in a title", () => {
+  const title = "Call +33600000000 or sam@example.com";
+  const plain = "Call a number or an address";
+  const at = ago(1);
+  expect(
+    memory({ changes: [{ changedAt: at, id: "matter_1", title }] }).recent[0]
+      ?.words
+  ).toBe(plain);
+  expect(
+    agentsNodeOf({
+      now,
+      work: {
+        ended: [{ at, id: "turn_1", isFailure: false, title }],
+        state: "on",
+        today: 1,
+        working: 0,
+      },
+    }).recent[0]?.words
+  ).toBe(plain);
+});
+
+test("AI: waiting on credit alone, with the balance unread, is unknown, never not set up", () => {
+  const waiting = { isOffline: false, isWaiting: true };
+  const at = (isWaitingOnCredit: boolean, creditUsd?: number) =>
+    looks(
+      ai({ creditUsd, integration: { ...waiting, isWaitingOnCredit } })
+    ).slice(0, 2);
+  expect([at(true), at(false), at(true, 0)]).toEqual([
+    ["unknown", "Not checked"],
+    ["broken", "Finish setup"],
+    ["broken", "Used up"],
+  ]);
+});
+
+test("the phone: connected only once it reported, and outside access only when proven", () => {
+  const paired = { apps: ["Notes Helper"], isPaired: true, now };
+  expect(
+    [
+      phoneNodeOf({ ...paired, heardAt: ago(1), remote: "on" }),
+      phoneNodeOf({ ...paired, heardAt: null }),
+      phoneNodeOf({ ...paired, heardAt: ago(1), remote: "stopped" }),
+      phoneNodeOf({ apps: [], isPaired: false, now }),
+      phoneNodeOf({ now }),
+    ].map(looks)
+  ).toEqual([
+    ["ok", "Connected", "page"],
+    ["ok", "Paired", "page"],
+    ["broken", "Stopped", "page"],
+    ["off", "Not paired", "page"],
+    ["unknown", "Not checked", null],
+  ]);
+  expect(phoneNodeOf(paired).facts).toEqual([
+    { label: "Last heard from", value: "Unknown" },
+    { label: "Remote access", value: "Unknown" },
+    { label: "Connected apps", value: "Notes Helper" },
+  ]);
+});
+
+const plans = (usedPercent?: number): AIAccountsOverview => ({
+  accounts: [
+    {
+      instanceId: "claude",
+      label: "Claude",
+      checkedAt: now.toISOString(),
+      driver: "claudeAgent",
+      windows: [
+        { id: "a", kind: "session", label: "", usedPercent: 10 },
+        ...(usedPercent === undefined
+          ? []
+          : [{ id: "b", kind: "weekly" as const, label: "", usedPercent }]),
+      ],
+    },
+  ],
+  agents: { configured: "Claude", effective: "Claude", instanceId: "claude" },
+  askLife: {
+    configured: "Claude",
+    effective: "Claude",
+    instanceId: "claude",
+    source: "inherited_agents",
+  },
+  at: now.toISOString(),
+  memory: { engine: "openrouter", provider: "OpenRouter" },
+});
+const ai = (own: Partial<AIRead> = {}) =>
+  aiNodeOf({
+    accounts: plans(40),
+    creditUsd: 12.5,
+    engine: { label: "OpenRouter", privacy: "" },
+    integration: { isOffline: false, isWaiting: false },
+    isNew: false,
+    now,
+    spending: {
+      agentsUsd: 0,
+      isFloor: true,
+      isSpeechFloor: false,
+      memoryUsd: 3.2,
+      paidTodayUsd: 0.1,
+      paidUsd: 3.2,
+      speechUsd: 1.1,
+      webSearchUsd: 0,
+    },
+    zone: "UTC",
+    ...own,
+  });
+
+test("AI: the tightest window left, prepaid credit without a bar, and a full never invented", () => {
+  expect(ai().accounts.map((a) => [a.use, a.left, a.level])).toEqual([
+    ["Memory AI", "$12.50 left", null],
+    ["Agent AI", "60% left", 0.6],
+  ]);
+  expect(ai({ creditUsd: undefined }).accounts[0]).toMatchObject({
+    left: "Unknown",
+    level: null,
+  });
+  expect(ai({ accounts: undefined }).accounts).toEqual([]);
+});
+
+test("AI: out of credit, out of plan, not set up or not answering is broken, unreadable is unknown", () => {
+  const ok = { isOffline: false, isWaiting: false };
+  expect(
+    [
+      ai({ creditUsd: 0 }),
+      ai({ accounts: plans(100) }),
+      ai({ integration: { ...ok, isWaiting: true } }),
+      ai({ integration: { ...ok, isOffline: true } }),
+      ai({ integration: undefined }),
+    ].map((n) => looks(n).slice(0, 2))
+  ).toEqual([
+    ["broken", "Used up"],
+    ["broken", "Used up"],
+    ["broken", "Finish setup"],
+    ["broken", "No answer"],
+    ["unknown", "Not checked"],
+  ]);
+});
+
+test("money: at least while some is not known, an estimate named as one, and unread never $0", () => {
+  expect(ai().facts).toEqual([
+    { label: "Memory", value: "At least $3.20" },
+    { label: "Speech, estimated", value: "$1.10" },
+  ]);
+  expect(ai({ spending: undefined }).facts).toEqual([
+    { label: "Paid this month", value: "Unknown" },
+  ]);
+});
+
+test("backup: checked is this snapshot's alone; late, failed, off, first and unreadable", () => {
+  const own = {
+    bytes: 2_100_000_000,
+    isOn: true,
+    okAt: ago(9),
+    snapshot: "ab12",
+  };
+  const node = (more: object = {}) =>
+    backupNodeOf({ backup: { ...own, ...more }, now });
+  expect(node({ verifiedSnapshot: "ab12ff" }).status).toBe(
+    "Backed up and checked"
+  );
+  expect(node({ verifiedSnapshot: "cd34ff" }).status).toBe(
+    "Backed up. Not checked yet."
+  );
+  expect(node().facts.at(-1)).toEqual({ label: "Size", value: "2.1 GB" });
+  expect(
+    [
+      node(),
+      node({ okAt: ago(100) }),
+      node({ error: "no space left on device" }),
+      node({ verifyError: "x" }),
+      node({ isOn: false }),
+      node({ okAt: undefined }),
+      backupNodeOf({ now }),
+    ].map((n) => OverviewNode.parse(n).health)
+  ).toEqual(["ok", "broken", "broken", "broken", "off", "ok", "unknown"]);
+  // The disk's own words stay in the log.
+  expect(node({ error: "open /Volumes/Sam/x: broke" }).status).not.toContain(
+    "/"
+  );
+});
