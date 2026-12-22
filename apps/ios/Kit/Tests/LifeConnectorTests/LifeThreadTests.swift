@@ -866,3 +866,53 @@ func wireEntry(
     try await until { thread.entries.last?.phase == .waiting }
     #expect(thread.offeredPromptSuggestion == nil)
 }
+
+/// Regression: `LifeThread.timeline(calendar:hiding:)` hides the requested entries, reuses the cached timeline for
+/// repeated calls with identical `hiddenIDs`, and recomputes when `hiddenIDs` or the thread entries change.
+@MainActor @Test func timelineHidingCachesMatchingSetsAndRecomputesOnChange() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+    let firstAt = Date(timeIntervalSince1970: 1_700_000_000)
+    let secondAt = Date(timeIntervalSince1970: 1_700_000_060)
+    let thread = LifeThread(api: FakeLife())
+    thread.adopt([
+        try wireEntry(1, words: "First", answer: "One.", at: firstAt),
+        try wireEntry(2, words: "", error: "Unverified", at: secondAt),
+    ])
+    let firstID = try #require(thread.entries.first { $0.entry == 1 }?.id)
+    let secondID = try #require(thread.entries.first { $0.entry == 2 }?.id)
+
+    let unfiltered = thread.timeline(calendar: calendar)
+    #expect(unfiltered.lines.map(\.turnID) == [firstID, secondID])
+    #expect(unfiltered.latest == secondID)
+
+    let hidden: Set<UUID> = [secondID]
+    let filtered = thread.timeline(calendar: calendar, hiding: hidden)
+    #expect(filtered.lines.map(\.turnID) == [firstID])
+    #expect(filtered.latest == firstID)
+
+    // Replace the cached value with an empty sentinel for the same key to prove an identical call hits the cache.
+    let sentinel = ThreadTimeline(entries: [], lateReplies: { _ in [] }, calendar: calendar)
+    thread.timelineCache = (calendar, hidden, sentinel)
+    let cached = thread.timeline(calendar: calendar, hiding: hidden)
+    #expect(cached.lines.isEmpty && cached.latest == nil)
+
+    // Changing `hiddenIDs` misses the cache and rebuilds the filtered timeline.
+    let swapped = thread.timeline(calendar: calendar, hiding: [firstID])
+    #expect(swapped.lines.map(\.turnID) == [secondID])
+    #expect(swapped.latest == secondID)
+
+    // Default empty `hiddenIDs` rebuilds and restores every entry.
+    let restored = thread.timeline(calendar: calendar)
+    #expect(restored.lines.map(\.turnID) == [firstID, secondID])
+    #expect(restored.latest == secondID)
+
+    // Adopting a new entry invalidates the cache even for the same `hiddenIDs`.
+    thread.timelineCache = (calendar, hidden, sentinel)
+    let thirdAt = Date(timeIntervalSince1970: 1_700_000_120)
+    thread.adopt([try wireEntry(3, words: "Third", answer: "Three.", at: thirdAt)])
+    let thirdID = try #require(thread.entries.first { $0.entry == 3 }?.id)
+    let afterAdopt = thread.timeline(calendar: calendar, hiding: hidden)
+    #expect(afterAdopt.lines.map(\.turnID) == [firstID, thirdID])
+    #expect(afterAdopt.latest == thirdID)
+}

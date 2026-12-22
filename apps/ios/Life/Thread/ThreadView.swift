@@ -64,7 +64,7 @@ struct ThreadView: View {
     }
 
     @ViewBuilder private func line(
-        _ line: ThreadTimeline.Line, of timeline: ThreadTimeline, visibleEntries: [ThreadEntry], activeSendID: UUID?,
+        _ line: ThreadTimeline.Line, of timeline: ThreadTimeline, latestVisibleEntryID: UUID?, activeSendID: UUID?,
         previousHadResponse: Bool = true
     ) -> some View {
         switch line {
@@ -80,7 +80,7 @@ struct ThreadView: View {
                 if let day { mark(day).padding(.top, isDayApart ? Metrics.Spacing.s : Metrics.Spacing.zero) }
                 turnView(
                     turn, isLatest: turn.id == timeline.latest,
-                    isLatestAsk: turn.entry.id == visibleEntries.last?.id, activeSendID: activeSendID)
+                    isLatestAsk: turn.entry.id == latestVisibleEntryID, activeSendID: activeSendID)
             }
             .padding(.top, max(0, topGap - catalog.number("thread.itemGap")))
         case .spokenWake:
@@ -224,6 +224,14 @@ struct ThreadView: View {
         return voiceCandidates.hasUnavailableResult(pairing: pairing, jobId: turn.jobId, turnIndex: turn.turnIndex)
     }
 
+    private var hiddenUnverifiedRefusalIDs: Set<UUID> {
+        var ids: Set<UUID> = []
+        for entry in thread.entries where isHiddenUnverifiedRefusal(entry) {
+            ids.insert(entry.id)
+        }
+        return ids
+    }
+
     private func finishVoiceConfirm(for entry: ThreadEntry, outcome: OwnerVoiceRecovery.ConfirmState) {
         guard let pairing = sync.pairedServerID, let turn = entry.spoken?.turn else { return }
         if outcome == .added {
@@ -291,13 +299,9 @@ struct ThreadView: View {
     }
 
     var body: some View {
-        let visibleEntries = thread.entries.filter { !isHiddenUnverifiedRefusal($0) }
-        let timeline =
-            visibleEntries.count == thread.entries.count
-            ? thread.timeline(calendar: calendar)
-            : ThreadTimeline(
-                entries: visibleEntries, lateReplies: thread.lateReplies(to:), calendar: calendar,
-                pendingSpokenWakeID: thread.heyLifeBubble?.id)
+        let hiddenIDs = hiddenUnverifiedRefusalIDs
+        let timeline = thread.timeline(calendar: calendar, hiding: hiddenIDs)
+        let latestVisibleEntryID = thread.entries.last { !hiddenIDs.contains($0.id) }?.id
         let activeSendID = latestSendingTurnID(in: timeline)
         let effectivePinnedID = activeSendID ?? pinnedTurnID
         let pinnedLastID: UUID? = {
@@ -319,7 +323,7 @@ struct ThreadView: View {
                     let prevHasResponse = index > 0 ? lineHasVisibleResponse(timeline.lines[index - 1]) : true
                     let isPinnedRow = item.turnID == pinnedLastID
                     line(
-                        item, of: timeline, visibleEntries: visibleEntries, activeSendID: activeSendID,
+                        item, of: timeline, latestVisibleEntryID: latestVisibleEntryID, activeSendID: activeSendID,
                         previousHadResponse: prevHasResponse
                     )
                     .frame(minHeight: isPinnedRow ? activeMinHeight : nil, alignment: .top)
