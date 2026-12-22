@@ -39,7 +39,8 @@ turns in that list, a wrong recognition would prove itself (`lifeCould` in `nami
   what a sure guess is used for. Nothing else of the prompt changes, but "shown only as probably" goes.
 - `namingConfidenceOf` stops counting signals. Code keeps what is checkable: the person was offered, the cited lines are
   that voice's, and a `sure` is lowered to `likely` when strong sound is someone else's (`elsewhere`) or mixes people. `why` stays, for the card.
-- Living pages will give this prompt where the owner is and who is in town. That is a later change, once they land.
+- Living pages (#4703, landed) will give this prompt where the owner is and who is in town. That is the next change: people
+  known there only by Life's naming are kept out first.
 
 ### C. A sure name is used in memory: not cleared yet
 
@@ -83,6 +84,25 @@ same replies in the trial only, to compare. Wording is chosen on odd days; the g
 fails, A and D land, B lands only if `sure` and `likely` are no worse than now, and the owner is shown which kinds went
 wrong. What the trial can't copy: an answered voice has left the naming queue, so it has no group, heard name or quotes.
 
+## What the test runs showed (22 Dec 2026)
+
+First run, odd days, A, B and D in place, 50 calls, none failed. By voice:
+
+- `sure`: 22 right, 0 wrong, but 19 are one person. Without that person: 3 of 3, over 2 people.
+- `likely`: 31 right, 7 wrong. The code's old count on the same replies: 31 right, 8 wrong. B is no worse, so it lands.
+- The owner's own voices: 7, five named as the owner, none as another person.
+- Voices answered as a stranger or not relevant: 12, none a person at `sure`.
+- 24 voices of 2 people were missed. One person was never offered: every part had filled its 12 places. The other was
+  named on some lines, so the model took the same person's unnamed lines for a stranger.
+
+There are too few `sure` answers to pass conditions 2 and 4, whatever their score. **C is not built.** The bar stays.
+
+Two fixes came from the misses, and one from reading the "Later" answer:
+
+- Up to 40 people are offered, not 12.
+- The prompt says the recorder splits one person into several voices.
+- "Later" on a voice card holds for the voice, not for the name suggested on it: a new guess no longer asks at once.
+
 ## Stored data
 
 A, B and D store nothing new. Old guesses stay; `sure` by v4 means something else, so C counts v5 only.
@@ -101,7 +121,7 @@ Glossary ("voice naming", "voice guess"), `memory.md`, `docs/architecture.md`, `
 ## Milestones
 
 - [x] Plan reviewed: A and B clear, C refused as drawn · N1
-- [ ] Brief and confidence built · N2
+- [x] Brief and confidence built · N2
 - [ ] Gate read · N3
 - [ ] If the gate passes: C designed again, reviewed, built · N4
 - [ ] Reviewed, landed, checked live · N5

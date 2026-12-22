@@ -1095,7 +1095,7 @@ Reply with one JSON object and nothing else:
 |---|---|
 | File | [prompts/memory-voice-naming.v5.md](../prompts/memory-voice-naming.v5.md), v5 |
 | Used when | While `voiceNaming` is on: by day by the watcher (`nameVoicesOnArrival`), and at night inside `conversation summaries`. |
-| Re-checked | not recorded (cases: [scripts/evals/voice-naming-score.ts](../scripts/evals/voice-naming-score.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-voice-naming: voice-naming-known-speaker-from-context, voice-naming-keeps-uncertain-unassigned, voice-naming-one-person-split-in-two; 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/people/read-replies.ts](../apps/server/src/memory/people/read-replies.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the `day`, `lines` of unnamed voices, `calls`, `messages`, candidate `people`, the `place`, the `voices`. |
