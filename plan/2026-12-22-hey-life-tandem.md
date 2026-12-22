@@ -236,15 +236,10 @@ The speaker label is only a guess, so each rule asks the voice as well:
   bystander's "Hey Life"; a bystander speaking right after his; "Don't" in a short turn of its own; a word between two
   speakers; a request cut in the middle.
 
-**1d. The recording refuses for the same reason (added 22 Dec).** `verified` in `hear-wake-words.ts` refuses the whole ask
-when any turn of its span is still `unknown` after `NAMING_MS`. Life sees only his, a named person or `unknown`, so a voice
-the voice server knows is a stranger's looks the same as a short "Don't" of his.
-- The voice server, which holds the voices, says it: `notOwner: true` on a turn in `/changes` that passes 1c's "clearly
-  someone else" rule, through the same function. No threshold is written twice.
-- `whose` reads it as `other`, and so does the feed's own `isOther`, for a turn marked before and named so later. `spanFrom` then leaves the turn out and stops extending the join window, as for a named person.
-- An `unknown` turn still refuses, as today. The case seen on 22 Dec (his turn at 0.903, then ten turns of other talk, one
-  at 0.565) is an unsure voice, so 1d does not fix it: step 2's closed end does, by keeping that talk out.
-- Tests, made-up words: a stranger's turn after his is left out and does not extend the window; an unsure "Don't" refuses.
+**1d. Not built (22 Dec).** The recording refuses a whole ask when any turn of its span stays `unknown`. Two fixes were
+measured on the 6 stored refusals: ending the request at 2 s of quiet frees 1 and risks losing a late "don't"; leaving
+out voices that are clearly someone else's frees none (6 of the 14 unnamed turns are unsure, 8 too short to judge). Step
+2's closed end keeps talk after the request out. Look again if real refusals show clearly foreign voices.
 
 Also in step 1: land the relaunch resume. Proof: Kit and server tests, a run in the simulator, the 8 replays and the
 refusal cases above, then his real wakes: the share sent hands-free on the first try, against 1 of 19 today, no wake
