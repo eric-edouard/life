@@ -50,48 +50,57 @@ Three levels. A thing moves up only by his word or by consequence.
 
 **Followed starts only from:** his ask or "follow this"; his standing instruction covering it (`direct`, Draft my replies); or money, legal, health or a promise with a real consequence if missed. The model judges the consequence; code does not match words. Requests about building Life are not followed: they live where the work happens.
 
-**Why it is followed is stored:** one optional field on the opening: asked, instruction, money, legal, health or promise. Additive (category A), no migration. Absent means unknown, and unknown is treated like the four protected kinds.
+**Why it is followed is stored:** one optional field, `followedFor`, in the readings `opened` and `revised` share: asked, instruction, money, legal, health, promise or none. Additive (category A), no migration; the PR assesses a rollback, since older strict readers refuse a new field.
+- The four win: something he asked for that is also legal is stored as legal. `origin` still says who opened it; this says why it is kept.
+- Absent means not judged yet, and is protected. The nightly judge may fill an absent one, with `none` when it is only optional. It never lowers one of the four.
 
-**The four are protected in code:** Life's own close as `dropped`, and the 7-day quiet closure, are refused on them without his word or raw proof. The model still judges everything else.
+**The four are protected in the writer** (`tryMatterGroup`), not in the fold, so a rebuild never reopens past closures. Refused without his word or proof: Life's `closed` as `dropped`, a close reached by ending its steps as `dropped`, and the 7-day quiet closure. Proof is a raw line other than the one that raised the matter. The model still judges everything else.
 
-**Asleep** is an open matter with `nextStep.kind: "wait_event"` and a `watch` that has a trigger or an `until`. One shared check hides it from cards, the digest and the running list until it wakes. `nextLook` alone is not a carrier and is not asleep. **Let go** is `closed` with `dropped`.
+**Asleep** is an open matter with `nextStep.kind: "wait_event"` and a `watch` whose `until` is still ahead. A trigger may wake it sooner. A wait with only a trigger is not asleep: it stays in the running list, so a reply that never comes is not forgotten. One shared check hides asleep matters from cards, the digest and the running list. **Let go** is `closed` with `dropped`.
 
 "Follow", "less of this" and "always tell me about X" are standing instructions, which exist. No new setting.
 
 ## Steps
 
-### PR 1 · No card for what is only noticed (server, code only)
-- An owner step on no matter raises no card, is in no opening part and counts in no badge. It stays in reads and answers "what else is open?".
+### PR 1a · Nothing important slips (server, strict; new nightly look)
+- Each night, one bounded look at every owner step on no matter (`ownerStepsOf`: heard promises, to-dos and to-do items he typed) that is new or changed since its last look. It opens a matter through the existing writer only for the four kinds or his ask. Everything else stays as it is.
+- What was looked at is kept as refs with a digest in derived state; losing it costs one repeated look.
+- No tools, the night's existing quota gate, the stronger tier. It stops at the reserve and continues the next night.
+- The 154 existing ones are being judged by hand tonight, read only. The consequential ones become matters first; the first nightly look is a second check on them.
+- **Lands before PR 1b.** Built beside it.
+- **Check:** made-up cases for each kind, a typed to-do item, a near miss, a repeat night that makes no call, and a stop at the reserve.
+
+### PR 1b · No card for what is only noticed (server, code only)
+- An owner step on no matter raises no card, is in no opening part and counts in no badge. The card path is deleted; `ownerStepsOf` stays for reads and answers "what else is open?".
 - Replaces the 27 Nov ruling by the one of 22 Dec: update case `owner-step-not-a-matter` and the docs that state it.
-- Before it reaches him, the 154 existing ones are judged once, read only. Those of the four kinds, or that he asked for, become matters through the existing writer.
-- **Check:** the live count goes from 232 to about 78, and no judged consequential step is left untracked.
+- **Check:** the live count goes from 232 to about 78 plus the steps that became matters, and no judged consequential step is left untracked.
 
 ### PR 2 · Follow less (server, strict; observer prompt bump, approved)
 - The observer opens only for the reasons above and stores which. Prompt v17 already keeps lone to-dos as observations and checks other channels: change only what differs.
 - Before opening, check who the same words went to in other channels. Before closing, read a to-do item's own note.
-- **The safety net ships with it:** each night, one look at the day's untracked observations, for the four kinds only.
 - The protections, asleep and its shared check, as above.
 - Unfollowed things lose arrival wakes, watches, automatic closing, duplicate detection and workers. Accepted, except `direct` and reply matters: each gets a case.
-- **Check:** made-up cases for each reason, each near miss and both failures. Then old and new prompts side by side on a bounded private sample: the arrivals behind the 65, the 9 and about 60 that were noise, reads cut at arrival time, a part held back. Report misses and noise, read every miss. Measure one call's cost before the full sample.
+- **Check:** made-up cases for each reason, each near miss and both failures. Then old and new prompts side by side on a bounded private sample: the arrivals behind the 65, the 9 and about 60 that were noise, reads cut at arrival time, a part held back. Report misses and noise, read every miss. Measure one call's cost before the full sample. **It passes when** no held-back matter of the four kinds is missed by both the new prompt and the nightly look, and it opens at most half as many of the noise ones as v17.
 
 ### PR 3 · A stronger judge for endings
 - The existing sweep and its bounded reads, on the stronger tier. Model calls keep no tools.
 - `closing` matters with no `nextLook` become due (11 are stuck). A passed `watch.until` is looked at once, not every night.
+- It fills an absent `followedFor` (above), so old optional matters can be let go.
 - It asks only about the four kinds, and never what a source can answer.
 
 ### PR 4 · Life speaks first
 - **Not a main session turn.** That session is refused its tools without his words, his first ask would steer into the refused turn, and it holds a shell.
-- After the half-hourly page refresh, one model call without tools gets his situation, what is followed, what is asleep and nearly due, today's noticed things, and what he acted on or ignored. It writes one short message with its refs, or nothing. Silence is a normal result.
-- The phone reports a real open. Code checks each ref is still open, undeleted and unchanged, then adds one entry of its own kind to the thread. Nothing ready: the thread opens as usual.
+- After the page refresh, only when its inputs changed and nothing was said today, one model call without tools gets his situation, what is followed, what is asleep and nearly due, today's noticed things, and what he acted on or ignored. It writes one short message with its refs, or nothing. Silence is a normal result.
+- The phone reports a real open. Code checks each ref is still open, undeleted and unchanged, then adds one entry of its own kind to the thread (`thread_entry` has no kind column: an additive store step and version bump). Nothing ready: the thread opens as usual.
 - The main session is told of it at his next ask, so "yes, do that" works.
-- Never clears, scrolls or covers the thread. No push. At most once a day, and again only after a real change.
+- Never clears, scrolls or covers the thread. No push. At most once a day.
 
 ### PR 5 · The Inbox goes
 Detailed after PR 4 has run for a week. Needs a home first for: held and your-move cards, "Looks done" checks, Undo and Rate on settled cards, computer updates, sign-ins, unfinished onboarding, voice names, both badges, and links that open the tab. Follows #4708.
 
 ## Tuning
 
-One lever at a time. The interruption level stays Important. After a week, read from stored records: opened by reason, told, acted on (an answer, tap or ask on its refs), ignored, and what the nightly net caught. Change the prompt from those cases. No scores or thresholds that decide for the model.
+One lever at a time. The interruption level stays at its default ("Life decides", #4734). After a week, read from stored records: opened by reason, told, acted on (an answer, tap or ask on its refs), ignored, and what the nightly net caught. Change the prompt from those cases. No scores or thresholds that decide for the model.
 
 ## Overlap
 
@@ -101,8 +110,11 @@ One lever at a time. The interruption level stays Important. After a week, read 
 
 Independent plan review on `b324b1bb91`: changes needed, seven blocking findings, all taken. The live card count confirmed the first.
 
+Second review on `ea7fbcb1fd`: changes needed, four blocking (cards gone before the net, a guard with two ways round it, one-value reasons that trap old matters, asleep without an end). All taken.
+
 ## Milestones
 
+- [ ] Nothing important slips · A06
 - [ ] No card for what is only noticed · A01
 - [ ] Follow less · A02
 - [ ] Stronger endings judge · A03
