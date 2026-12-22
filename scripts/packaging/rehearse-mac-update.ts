@@ -464,7 +464,7 @@ async function rehearse() {
     await phoneSees(phone, 60, "updated", target);
     assert(
       copiesOf(id).length === 0,
-      `an app copy is left: ${copiesOf(id).join()}`
+      `an app copy is left: ${copiesOf(id).join(", ")}`
     );
   } else if (mode === "before") {
     const { id } = await phaseOf(60, "preflight");
@@ -508,13 +508,13 @@ async function rehearse() {
     });
     assert(
       digests.size === 1,
-      `the data changed before the boundary: ${[...digests].join()}`
+      `the data changed before the boundary: ${[...digests].join(", ")}`
     );
     assert(
       !existsSync(join(UPDATE, id, "write-boundary.ack")),
       "the write boundary was crossed"
     );
-    say(`${OLD} is back, over ${[...digests].join()}`);
+    say(`${OLD} is back, over ${[...digests].join(", ")}`);
     await phaseOf(660, "rolledBack");
     assert(installed() === OLD, `${OLD} isn't back`);
     await keepsData(OLD);
