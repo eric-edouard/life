@@ -96,9 +96,14 @@ public enum LifeBlock: Equatable, Sendable {
 
         public init(from decoder: any Decoder) throws {
             let container = try decoder.singleValueContainer()
-            guard !container.decodeNil(),
-                let payload = try? container.decode(WirePayload.self)
-            else {
+            guard !container.decodeNil() else {
+                wrappedValue = nil
+                return
+            }
+            let payload: WirePayload
+            do {
+                payload = try container.decode(WirePayload.self)
+            } catch {
                 wrappedValue = nil
                 return
             }
@@ -322,6 +327,10 @@ public enum MapsApp: CaseIterable, Sendable {
 extension KeyedDecodingContainer {
     /// Allows `@LifeBlock.LossyVisual` properties to succeed with `nil` when `"visual"` is absent or malformed.
     public func decode(_ type: LifeBlock.LossyVisual.Type, forKey key: Key) throws -> LifeBlock.LossyVisual {
-        (try? decodeIfPresent(type, forKey: key)) ?? LifeBlock.LossyVisual(wrappedValue: nil)
+        do {
+            return try decodeIfPresent(type, forKey: key) ?? LifeBlock.LossyVisual(wrappedValue: nil)
+        } catch {
+            return LifeBlock.LossyVisual(wrappedValue: nil)
+        }
     }
 }

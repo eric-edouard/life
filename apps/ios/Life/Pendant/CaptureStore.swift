@@ -645,17 +645,31 @@ final class CaptureStore {
 
     private func refreshIncidents() async {
         guard let sourceStore else { return }
-        let rawOpen = ((try? await sourceStore.incidents()) ?? []).filter { $0.resolution == nil }
+        let incidents: [StorageIncident]
+        do {
+            incidents = try await sourceStore.incidents()
+        } catch {
+            incidents = []
+        }
+        let rawOpen = incidents.filter { $0.resolution == nil }
         // Auto-settle non-actionable flash artifacts in the background so they never nag the owner or block ACK.
         var autoResolved = false
         for incident in rawOpen {
             switch incident.kind {
             case .replayConflict:
-                try? await sourceStore.resolveIncident(incident.id, keeping: .storedCopy)
-                autoResolved = true
+                do {
+                    try await sourceStore.resolveIncident(incident.id, keeping: .storedCopy)
+                    autoResolved = true
+                } catch {
+                    // Non-fatal: retried on the next incident refresh.
+                }
             case .unreadablePage, .undecodablePage:
-                try? await sourceStore.resolveIncident(incident.id, keeping: .gap)
-                autoResolved = true
+                do {
+                    try await sourceStore.resolveIncident(incident.id, keeping: .gap)
+                    autoResolved = true
+                } catch {
+                    // Non-fatal: retried on the next incident refresh.
+                }
             case .encryptedAudio, .checksumMismatch:
                 break
             }
@@ -687,9 +701,18 @@ final class CaptureStore {
     private func refreshPhoneFreeSpace() {
         guard let sourceStore, Date.now.timeIntervalSince(freeSpaceReadAt) >= 60 else { return }
         freeSpaceReadAt = .now
-        Task.detached(priority: .utility) { [weak self] in
-            let free = (try? sourceStore.availableCapacity()) ?? nil
-            await MainActor.run { self?.phoneFreeBytes = free }
+        Task(priority: .utility) { [weak self] in
+            let free = await Self.readAvailableCapacity(from: sourceStore)
+            self?.phoneFreeBytes = free
+        }
+    }
+
+    /// Runs the volume-capacity stat off the main actor without `Task.detached`.
+    @concurrent nonisolated private static func readAvailableCapacity(from sourceStore: SourceStore) async -> Int64? {
+        do {
+            return try sourceStore.availableCapacity()
+        } catch {
+            return nil
         }
     }
 

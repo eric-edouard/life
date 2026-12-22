@@ -916,7 +916,9 @@ public final class LifeThread {
         for (wakeStart, cancelledAt) in Array(pendingWakeCancels) {
             guard pairing == currentPairing else { return }
             do {
-                _ = try await api.askLife(.cancelWake(wakeStart, at: cancelledAt), answerKey: nil) { _ in }
+                _ = try await api.askLife(.cancelWake(wakeStart, at: cancelledAt), answerKey: nil) { _ in
+                    // Wake cancellation streams no response body.
+                }
                 if pairing == currentPairing {
                     pendingWakeCancels.removeValue(forKey: wakeStart)
                 }
@@ -1037,13 +1039,25 @@ public final class LifeThread {
                 save()
             }
             guard pairing == currentPairing else { return }
-            _ = try? await api.askLife(.stop, answerKey: running.key) { _ in }
+            do {
+                _ = try await api.askLife(.stop, answerKey: running.key) { _ in
+                    // Stop streams no response body.
+                }
+            } catch {
+                // Best-effort remote stop; local state is already updated.
+            }
             return
         }
         // A pendant- or server-originated turn lives in `wire` rather than `pending`; pass its `askKey` so the
         // server's stop endpoint accepts and cancels the active turn.
         guard isWorking, pairing == currentPairing, let wireKey = stoppableWireKey else { return }
-        _ = try? await api.askLife(.stop, answerKey: wireKey) { _ in }
+        do {
+            _ = try await api.askLife(.stop, answerKey: wireKey) { _ in
+                // Stop streams no response body.
+            }
+        } catch {
+            // Best-effort remote stop.
+        }
     }
 
     /// His reaction to an answer (one emoji; the same again takes it off the screen only, Life keeps its copy).

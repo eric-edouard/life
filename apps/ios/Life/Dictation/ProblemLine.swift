@@ -28,6 +28,8 @@ struct ComposerErrorCard<Content: View>: View {
 }
 
 struct ProblemLine: View {
+    private static let closeDisc: CGFloat = 28
+
     let problem: Dictation.Problem
     let fix: () -> Void
     var discard: (() -> Void)?
@@ -41,14 +43,14 @@ struct ProblemLine: View {
                     Text(first)
                         .font(.threadCaption)
                         .foregroundStyle(Palette.fg)
-                        .lineLimit(1)
+                        .accessibleLineLimit()
                         .minimumScaleFactor(0.9)
                 }
                 if parts.count > 1 {
                     Text(parts[1])
                         .font(.threadCaption)
                         .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
+                        .accessibleLineLimit()
                 }
             }
             Spacer(minLength: Metrics.Spacing.xs)
@@ -58,9 +60,9 @@ struct ProblemLine: View {
                     Motion.animate(Motion.standard) { discard() }
                 } label: {
                     Glyph(.close, size: 14).foregroundStyle(Palette.muted)
-                        .frame(width: 28, height: 28)
+                        .frame(width: Self.closeDisc, height: Self.closeDisc)
                         .background(Circle().fill(Palette.fg.opacity(Metrics.Opacity.well)))
-                        .frame(minWidth: 28, minHeight: 28)
+                        .frame(minWidth: Self.closeDisc, minHeight: Self.closeDisc)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -83,6 +85,8 @@ struct PendantNotice {
 }
 
 struct PendantNoticeLine: View {
+    private static let closeDisc: CGFloat = 28
+
     let notice: PendantNotice
 
     var body: some View {
@@ -93,7 +97,7 @@ struct PendantNoticeLine: View {
                 Text(notice.title)
                     .font(.threadCaption)
                     .foregroundStyle(Palette.fg)
-                    .lineLimit(1)
+                    .accessibleLineLimit()
                     .minimumScaleFactor(0.9)
                 if let subtitle = notice.subtitle {
                     Text(subtitle)
@@ -110,9 +114,9 @@ struct PendantNoticeLine: View {
                 Motion.animate(Motion.standard) { notice.dismiss() }
             } label: {
                 Glyph(.close, size: 14).foregroundStyle(Palette.muted)
-                    .frame(width: 28, height: 28)
+                    .frame(width: Self.closeDisc, height: Self.closeDisc)
                     .background(Circle().fill(Palette.fg.opacity(Metrics.Opacity.well)))
-                    .frame(minWidth: 28, minHeight: 28)
+                    .frame(minWidth: Self.closeDisc, minHeight: Self.closeDisc)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)

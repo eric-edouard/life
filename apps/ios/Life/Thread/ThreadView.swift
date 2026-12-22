@@ -362,10 +362,7 @@ struct ThreadView: View {
             sentBubbleID = id
             pinnedTurnID = id
             thread.keepsBottomOnGrowth = true
-            Task { @MainActor in
-                await Task.yield()
-                Motion.animate(Motion.standard) { position.scrollTo(id: id, anchor: .top) }
-            }
+            scrollToSentTurn(id)
         }
         .onChange(of: thread.scroll.jump, initial: true) { _, jump in
             guard let jump else { return }
@@ -390,6 +387,13 @@ struct ThreadView: View {
             resolveRefusedVoiceCandidates()
         }
         .timesFirstRender("thread", ready: life.cards.read.value != nil, rows: thread.entries.count)
+    }
+
+    private func scrollToSentTurn(_ id: UUID) {
+        Task { @MainActor in
+            await Task.yield()
+            Motion.animate(Motion.standard) { position.scrollTo(id: id, anchor: .top) }
+        }
     }
 
     private func jumpToEntry(_ id: UUID, token: UUID) {

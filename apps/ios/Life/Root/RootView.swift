@@ -428,7 +428,7 @@ struct RootView: View {
                 } label: {
                     Glyph(.arrowDown, size: 18)
                         .foregroundStyle(Palette.fg)
-                        .frame(width: 40, height: 40)
+                        .frame(width: Metrics.disc, height: Metrics.disc)
                         .contentShape(.circle)
                 }
                 .buttonStyle(.plain)

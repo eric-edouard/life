@@ -80,9 +80,13 @@ private enum RichVisualSnapshotCache {
 /// Bundled local DM Sans `@font-face` CSS (zero network requests), loaded once from the app bundle.
 private enum RichVisualFont {
     static let css: String = {
-        guard let url = Bundle.main.url(forResource: "DMSans", withExtension: "ttf"),
-            let data = try? Data(contentsOf: url)
-        else { return "" }
+        guard let url = Bundle.main.url(forResource: "DMSans", withExtension: "ttf") else { return "" }
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            return ""
+        }
         let b64 = data.base64EncodedString()
         return
             "@font-face{font-family:'DM Sans';src:url('data:font/ttf;base64,\(b64)') format('truetype');font-weight:200 800;font-style:normal;}"
@@ -92,6 +96,10 @@ private enum RichVisualFont {
 /// Calm, zero-text ambient loading canvas shown inline while a `life:visual` block streams from the model.
 /// Softly blends a rounded `18 pt` card into the page background with two slow-drifting darkroom light fields.
 struct VisualLoadingCanvas: View {
+    private static let blobLargeSize: CGFloat = 220
+    private static let blobSmallSize: CGFloat = 200
+    private static let canvasHeight: CGFloat = 204
+
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -109,18 +117,18 @@ struct VisualLoadingCanvas: View {
 
                 Circle()
                     .fill(Palette.ai.opacity(isDark ? 0.22 : 0.16))
-                    .frame(width: 220, height: 220)
+                    .frame(width: Self.blobLargeSize, height: Self.blobLargeSize)
                     .blur(radius: 44)
                     .offset(x: -54 + dx1, y: -26 + dy1)
 
                 Circle()
                     .fill(Palette.fg.opacity(isDark ? 0.085 : 0.06))
-                    .frame(width: 200, height: 200)
+                    .frame(width: Self.blobSmallSize, height: Self.blobSmallSize)
                     .blur(radius: 42)
                     .offset(x: 62 + dx2, y: 34 + dy2)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 204)
+            .frame(height: Self.canvasHeight)
             .clipShape(RoundedRectangle(cornerRadius: Metrics.Radius.block, style: .continuous))
             // Soft outer feather keeps the rounded card silhouette while melting its edge gently into the thread.
             .mask(
@@ -286,12 +294,19 @@ struct RichVisualView: View {
             }
         }
         .task(id: "\(visual.html):\(lifecycle.reloadGeneration)") {
-            let generation = lifecycle.reloadGeneration
-            try? await Task.sleep(for: .seconds(6))
-            if !Task.isCancelled {
-                lifecycle.handleTimeout(for: generation)
-            }
+            await waitForRenderTimeout(generation: lifecycle.reloadGeneration)
         }
+    }
+
+    private func waitForRenderTimeout(generation: Int) async {
+        let timeout: Duration = .seconds(6)
+        do {
+            try await Task.sleep(for: timeout)
+        } catch {
+            return
+        }
+        guard !Task.isCancelled else { return }
+        lifecycle.handleTimeout(for: generation)
     }
 }
 
@@ -353,8 +368,13 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
         /// Wait for WebKit's GPU tile commit after `didFinish` before revealing the WebView over the snapshot.
         func scheduleCommittedPaint(isDark: Bool) {
             paintTask?.cancel()
+            let paintDelay: Duration = .milliseconds(110)
             paintTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .milliseconds(110))
+                do {
+                    try await Task.sleep(for: paintDelay)
+                } catch {
+                    return
+                }
                 guard !Task.isCancelled, let self else { return }
                 self.onCommittedPaint()
                 self.scheduleSnapshot(isDark: isDark)
@@ -364,16 +384,24 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
         func scheduleSnapshot(isDark: Bool) {
             snapshotTask?.cancel()
             let keyDigest = digest
+            let snapshotDelay: Duration = .milliseconds(250)
             snapshotTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .milliseconds(250))
+                do {
+                    try await Task.sleep(for: snapshotDelay)
+                } catch {
+                    return
+                }
                 guard !Task.isCancelled, let self, let webView = self.webView,
                     webView.bounds.width > 0, webView.bounds.height > 0
                 else { return }
                 let config = WKSnapshotConfiguration()
                 config.afterScreenUpdates = true
                 let width = webView.bounds.width
-                if let image = try? await webView.takeSnapshot(configuration: config) {
+                do {
+                    let image = try await webView.takeSnapshot(configuration: config)
                     RichVisualSnapshotCache.store(image, digest: keyDigest, width: width, isDark: isDark)
+                } catch {
+                    // Snapshot is an optimization; a failed capture leaves the visual without a cached frame.
                 }
             }
         }
@@ -390,7 +418,7 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
             }
         }
 
-        func webView(_: WKWebView, didFinish _: WKNavigation!) {
+        func webView(_: WKWebView, didFinish _: WKNavigation?) {
             scheduleCommittedPaint(isDark: lastIsDark ?? false)
         }
 
@@ -417,12 +445,12 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
             onTerminate()
         }
 
-        func webView(_: WKWebView, didFail _: WKNavigation!, withError error: any Error) {
+        func webView(_: WKWebView, didFail _: WKNavigation?, withError error: any Error) {
             if (error as NSError).code == NSURLErrorCancelled { return }
             onFailure()
         }
 
-        func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation!, withError error: any Error) {
+        func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation?, withError error: any Error) {
             if (error as NSError).code == NSURLErrorCancelled { return }
             onFailure()
         }
@@ -524,7 +552,9 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
             context.coordinator.lastIsDark = isDark
             context.coordinator.lastTextScale = textScale
             let script = RichVisualWebKit.themeUpdateScript(isDark: isDark, textScale: textScale)
-            uiView.evaluateJavaScript(script, in: nil, in: .defaultClient) { _ in }
+            uiView.evaluateJavaScript(script, in: nil, in: .defaultClient) { _ in
+                // Theme update is fire-and-forget; the snapshot refresh runs immediately after.
+            }
             context.coordinator.scheduleSnapshot(isDark: isDark)
         } else if context.coordinator.lastWidthBucket != widthBucket {
             context.coordinator.lastWidthBucket = widthBucket

@@ -18,6 +18,10 @@ struct PendantComposer {
 /// dictates, the cross replaces + and the sound meter fills the middle of the foot row. It uses the same run
 /// as every field's (`FieldDictationRun`); its keys are Kit's rule (`Composer.keys`).
 struct AskComposer<Plus: View>: View {
+    private static let stackedLineRange: ClosedRange<Int> = 1...8
+    private static let accessibilityLineRange: ClosedRange<Int> = 1...2
+    private static let inlineLineRange: ClosedRange<Int> = 1...1
+
     let prompt: String
     /// Predicted follow-up prompt offered in place of `prompt` when empty and not dictating; Space fills it.
     var promptSuggestion: String?
@@ -99,7 +103,11 @@ struct AskComposer<Plus: View>: View {
                         offeredSuggestion.map { "\($0), Space to use" } ?? prompt
                     )
                     .focused(focused)
-                    .lineLimit(isStacked ? 1...8 : (dynamicTypeSize.isAccessibilitySize ? 1...2 : 1...1))
+                    .lineLimit(
+                        isStacked
+                            ? Self.stackedLineRange
+                            : (dynamicTypeSize.isAccessibilitySize ? Self.accessibilityLineRange : Self.inlineLineRange)
+                    )
                     .fixedSize(horizontal: false, vertical: true)
                     .opacity(hidesTextField || arrivingWords != nil ? 0 : 1)
                     .motion(nil, value: hidesTextField)
@@ -192,7 +200,7 @@ struct AskComposer<Plus: View>: View {
                             Text(pendantStatusText(shown))
                                 .font(.line)
                                 .foregroundStyle(Palette.muted)
-                                .lineLimit(1)
+                                .accessibleLineLimit()
                                 .truncationMode(.tail)
                         }
                         .padding(.leading, wordsLeadingInset)
@@ -236,11 +244,7 @@ struct AskComposer<Plus: View>: View {
             Motion.animate(Motion.keyboard) {
                 arrivingWords = HeardWords(previous: nil, current: words)
             }
-            arrivalTask = Task { @MainActor in
-                try? await Task.sleep(for: .seconds(HeardWords.revealDuration))
-                guard !Task.isCancelled else { return }
-                arrivingWords = nil
-            }
+            scheduleArrivingWordsClear()
         }
         .onChange(of: dictation.problem) { _, problem in
             if problem != nil, dictation.phase == .rest { hideDictationAfterFinalWords() }
@@ -337,6 +341,20 @@ struct AskComposer<Plus: View>: View {
     private var isStacked: Bool {
         isPendantActive
             || Composer.isStacked(showsDictationPreview: showsDictationPreview, isFocused: isFocusShown, text: text)
+    }
+
+    /// Clears the one-shot arrival sweep after its reveal animation finishes.
+    private func scheduleArrivingWordsClear() {
+        let revealDuration: Duration = .seconds(HeardWords.revealDuration)
+        arrivalTask = Task { @MainActor in
+            do {
+                try await Task.sleep(for: revealDuration)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            arrivingWords = nil
+        }
     }
 
     /// Lets Dictating insert the final words before exposing the editor, then exits dictation in one atomic
