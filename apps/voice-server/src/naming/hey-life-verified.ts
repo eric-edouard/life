@@ -4,7 +4,7 @@
 // rather than falling back to the slow batch upload. Every kept word must belong to a turn verified as his by
 // `ownerTurnOf`, and any boundary word matched within `BOUNDARY_SLACK` extends that turn's ECAPA sample range so its
 // audio is verified too. A bystander alone can never trigger Life.
-import { wakes } from "@life/server/src/core/wake-words";
+import { anchoredWakeOf } from "@life/server/src/core/wake-words";
 import type { Db } from "@voice/db";
 import type { ParsedTranscript } from "@voice/db/schema";
 
@@ -52,8 +52,6 @@ const BOUNDARY_SLACK = 0.35;
 const QUIET_SLACK_MS = 1000;
 
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
-/** A clipped greeting missing its opening "h" ("ey Life"): rejected here so the ordinary path handles it. */
-const CLIPPED_GREETING = /^ey\b/i;
 
 /** Whether all words spanning `[matchStart, matchEnd)` belong to one speaker with no pause over `WAKE_WORD_GAP_S`. */
 function isContiguousWake(
@@ -94,11 +92,11 @@ function isContiguousWake(
 }
 
 /**
- * The single anchored wake match in `words` (joined by single spaces), returning the text from that greeting onward
- * and the index in `words` of the wake's first word, or null when the wake is absent, clipped, misheard, bare,
- * duplicated or split across speakers or a pause.
+ * The wake that anchors the request in `words` (joined by single spaces; the shared rule, `anchoredWakeOf`), returning
+ * the text from that greeting onward and the index in `words` of the wake's first word, or null when the wake is
+ * absent, misheard, bare or split across speakers or a pause.
  */
-function anchoredWakeOf(
+function anchoredWordsOf(
   words: readonly { end: number; start: number; text: string }[],
   owners: readonly number[],
   turns: readonly { speaker: string }[]
@@ -113,36 +111,15 @@ function anchoredWakeOf(
     cursor += token.length + 1;
   }
   const text = parts.join(" ");
-  const matches = [...text.matchAll(new RegExp(wakes().wake.source, "gi"))];
-  const wake = matches.length === 1 ? matches[0] : undefined;
-  const name = wake?.[1];
+  const wake = anchoredWakeOf(text);
   if (
     wake === undefined ||
-    name === undefined ||
-    !wakes().isName(name) ||
-    CLIPPED_GREETING.test(wake[0])
+    !isContiguousWake(words, spans, owners, turns, wake.start, wake.end)
   ) {
     return null;
   }
-  const matchStart = wake.index;
-  if (
-    !isContiguousWake(
-      words,
-      spans,
-      owners,
-      turns,
-      matchStart,
-      matchStart + wake[0].length
-    )
-  ) {
-    return null;
-  }
-  const anchored = text.slice(matchStart).trim();
-  if (!LETTER_OR_DIGIT.test(anchored.slice(wake[0].length))) {
-    return null;
-  }
-  const firstWord = spans.findIndex((s) => s.end > matchStart);
-  return firstWord === -1 ? null : { firstWord, text: anchored };
+  const firstWord = spans.findIndex((s) => s.end > wake.start);
+  return firstWord === -1 ? null : { firstWord, text: text.slice(wake.start) };
 }
 
 export interface CandidateSample {
@@ -288,7 +265,7 @@ export function heyLifeCandidatesOf(
     return { candidates, owners, words };
   }
 
-  const preWake = anchoredWakeOf(keptWords, keptOwners, heard.turns);
+  const preWake = anchoredWordsOf(keptWords, keptOwners, heard.turns);
   if (preWake === null) {
     return { why: "no_wake" };
   }
@@ -307,7 +284,7 @@ export function heyLifeCandidatesOf(
 
 /**
  * Keeps only words belonging to candidate turns that ECAPA verified as his (`ownerTurnOf`), cutting out friends' and
- * bystanders' turns, then extracts the single anchored "Hey Life" request from his words alone. Pure.
+ * bystanders' turns, then extracts the anchored "Hey Life" request from his words alone. Pure.
  */
 export function heyLifeOwnerTextOf(
   turns: Pick<Heard, "turns">["turns"],
@@ -370,7 +347,7 @@ export function heyLifeOwnerTextOf(
     }
     return { text };
   }
-  const anchored = anchoredWakeOf(ownerWords, ownerIndices, turns);
+  const anchored = anchoredWordsOf(ownerWords, ownerIndices, turns);
   if (anchored === null) {
     return { why: "no_wake" };
   }

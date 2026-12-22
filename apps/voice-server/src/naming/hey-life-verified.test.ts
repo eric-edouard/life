@@ -102,17 +102,9 @@ describe("hey-life-verified: candidate turns and boundary jitter", () => {
     ["a bare greeting", said(0, "Hey Life.")],
     ["a bare greeting after preamble", said(0, "see you tomorrow Hey Life.")],
     ["a clipped greeting missing Hey", said(0, "Life, add test oat milk")],
-    ["a clipped greeting missing H", said(0, "ey Life, add test oat milk")],
     ["a clipped greeting missing Life", said(0, "Hey, add test oat milk")],
     ["a clipped greeting partial name", said(0, "Hey Li, add test oat milk")],
-    [
-      "duplicate wake phrases",
-      said(0, "Hey Life, add milk. Hey Life, add bread"),
-    ],
-    [
-      "misheard wake beside a real wake",
-      said(0, "Hey live, sorry, Hey Life, add oat milk"),
-    ],
+    ["a greeting only repeated", said(0, "Hey Life. Hey Life.")],
   ] as const) {
     it(`gives no text for ${what}`, () => {
       expect(
@@ -517,6 +509,32 @@ describe("hey-life-verified: heard on this computer", () => {
     expect(answer).toEqual({ text: "Hey Life, add test oat milk" });
     expect(speech.ranges).toEqual([[[0.05, 4]]]);
   });
+
+  for (const [what, words, text] of [
+    [
+      "a clipped greeting",
+      "ey Life, add test oat milk",
+      "ey Life, add test oat milk",
+    ],
+    [
+      "a greeting said again",
+      "Hey Life, add milk. Hey Life, add bread",
+      "Hey Life, add milk. Hey Life, add bread",
+    ],
+    [
+      "a misheard greeting before the real one",
+      "Hey live, sorry, Hey Life, add oat milk",
+      "Hey Life, add oat milk",
+    ],
+  ] as const) {
+    it(`sends his request from its first real greeting: ${what}`, async () => {
+      const { answer } = await run(
+        heardOf([turn("0", 0, 5)], said(0, words)),
+        () => HIS
+      );
+      expect(answer).toEqual({ text });
+    });
+  }
 
   it("asks no voice of the identity service when the transcript already fails", async () => {
     const { answer, speech } = await run(

@@ -282,6 +282,7 @@ export {
   deleteStartToken,
   dropHeyLifeToken,
   followUpPendingOf,
+  HEY_LIFE_LONGEST_LISTENING_MS,
   heyLifeJoinsUntilOf,
   heyLifeNow,
   keepHeyLifeState,

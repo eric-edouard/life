@@ -16,6 +16,7 @@ import {
 import { createApp } from "../app";
 import { services } from "../services";
 import {
+  followUpPendingOf,
   listEvents,
   listStartTokens,
   owedTokensOf,
@@ -458,6 +459,35 @@ test("entry 10 answering during follow-up window stays nonterminal (no early end
   ).toEqual({ held: false, sent: false, taken: true });
   expect(sent).toEqual([]);
   expect(readHeyLifeAsk(env.db, ASK)?.isOver).toBe(true);
+});
+
+test("an ask with a joined wake listens 120 s from its first wake, not from the last", async () => {
+  const a = activities();
+  await mark(a, WAKE, true, ASK);
+  const joined = { end: WAKE.start + 101_000, start: WAKE.start + 100_000 };
+  await mark(a, joined, true, ASK);
+  env.db
+    .insert(timelineSpans)
+    .values({
+      endAt: new Date(WAKE.start + 150_000),
+      facts: {
+        audible: [],
+        breaks: [],
+        pauses: [],
+        speech: [
+          [
+            new Date(WAKE.start + 100_000).toISOString(),
+            new Date(WAKE.start + 150_000).toISOString(),
+          ],
+        ],
+        unanalyzed: [],
+      },
+      firstPage: 1,
+      sourceId: SOURCE,
+      startAt: new Date(WAKE.start),
+    })
+    .run();
+  expect(followUpPendingOf(env.db, ASK).joinsUntil).toBe(WAKE.start + 120_000);
 });
 
 test("pending speech span or in-flight transcription job holds answered activity nonterminal past initial joinsUntil until settled", async () => {
