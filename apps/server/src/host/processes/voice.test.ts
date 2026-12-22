@@ -20,10 +20,7 @@ import { EMBEDDER_URL } from "../../core/embedder";
 import { recentEvents } from "../../core/log";
 import { SECRETS } from "../../core/secret";
 import { setSettings, settings } from "../../core/settings";
-import {
-  call,
-  readVoiceSecrets,
-} from "../../sources/voice-server/voice-server-call";
+import { call, readVoiceSecrets } from "../../voice-server/voice-server-call";
 import { hostPlatform } from "../platform/host-platform";
 import { plistOf } from "../platform/launchd-mac";
 import { identityEnvOf } from "../platform/speech-install";

@@ -183,6 +183,7 @@ it("after a move, a card seen done before it does not count as asked, and an ass
         { id: "no", label: "No" },
       ],
       question: "Test: pay the plumber?",
+      push: "none",
       recommended: "yes",
       title: "a test",
     });
@@ -207,6 +208,7 @@ it("after a move, a card seen done before it does not count as asked, and an ass
       ],
       plan: [{ by: "agent", text: "Call the plumber" }],
       question: "Go ahead with this plan?",
+      push: "none",
       recommended: "go",
       title: "Fix the boiler",
     });

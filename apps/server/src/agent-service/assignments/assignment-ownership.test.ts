@@ -135,6 +135,7 @@ it("a card whose owner row never committed stays with the assignment that asked 
       { id: "no", label: "No" },
     ],
     question: "Test: go on?",
+    push: "none",
     recommended: "yes",
     title: "a test",
   });
@@ -181,6 +182,7 @@ it("a fold onto an agent leaves its own older card on its own assignment", async
           { id: "no", label: "No" },
         ],
         question: "Test: go on?",
+        push: "none",
         recommended: "yes",
         title: "a test",
       });
@@ -258,6 +260,7 @@ it("moving an assignment shows its card as asked by the new holder, and the agen
           { id: "no", label: "No" },
         ],
         question: "Test: call them?",
+        push: "none",
         recommended: "yes",
         title: "a test",
       });
@@ -296,6 +299,7 @@ const askSimpleCard = (
       { id: "no", label: "No" },
     ],
     question: "Test: go on?",
+    push: "none",
     recommended: "yes",
     title: "a test",
   });
@@ -396,6 +400,7 @@ const askOn = (
       { id: "no", label: "No" },
     ],
     question: "Test: go on?",
+    push: "none",
     recommended: "yes",
     subject,
     title: "a test",

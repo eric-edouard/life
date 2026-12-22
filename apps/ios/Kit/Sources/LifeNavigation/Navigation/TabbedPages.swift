@@ -16,6 +16,9 @@ public protocol TabbedPage {
     var askID: UUID? { get }
     /// A page that takes the whole height (a chat page, its composer at the bottom): the tabs hide while it is on top.
     var hidesTabs: Bool { get }
+    /// A page only on its way to another (a draft-ready tap still reading): going anywhere else closes it, whichever
+    /// tab holds it, so it never lands under him later.
+    var isLanding: Bool { get }
     var modalNavigation: ModalNavigation? { get }
 }
 
@@ -23,6 +26,7 @@ public enum ModalNavigation: Sendable { case settings, forward }
 
 extension TabbedPage {
     public var modalNavigation: ModalNavigation? { nil }
+    public var isLanding: Bool { false }
 }
 
 /// Which tabs the app shows: the system's (where its tabs are not a bar at the bottom: its side bar on the Duo unfolded
@@ -130,7 +134,7 @@ public final class TabbedPages<Page: TabbedPage> {
     /// so it is no launch tab's target.
     public func replace(with what: Page) {
         let tab = what.isPushed ? what.tab ?? .life : .life
-        close(shown.filter { !$0.what.isPushed || $0.tab == tab })
+        closeForReplacement(in: tab)
         if what.isPushed { selectedTab = tab; linkedTab = tab }
         open(what)
     }
@@ -140,9 +144,13 @@ public final class TabbedPages<Page: TabbedPage> {
 
     /// Back to `tab`: closes every modal and `tab`'s pages, then selects it.
     public func closeAll(in tab: AppTab) {
-        close(shown.filter { !$0.what.isPushed || $0.tab == tab })
+        closeForReplacement(in: tab)
         selectedTab = tab
         linkedTab = tab
+    }
+
+    private func closeForReplacement(in tab: AppTab) {
+        close(shown.filter { !$0.what.isPushed || $0.tab == tab || $0.what.isLanding })
     }
 
     /// Closes everything, on both tabs, and selects Life: another pairing, nothing of the last one stays open.

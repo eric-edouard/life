@@ -9,6 +9,7 @@ import {
   VOICE_NAMING_NOW,
   VOICE_NAMING_V1_LINE,
 } from "../../test-data/voice-naming-harness";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { readConversationSummaryWork } from "./conversation-summaries";
 import type { NamingInput } from "./naming-evidence";
 import { readReplies } from "./read-replies";
@@ -191,11 +192,11 @@ test("a voice named later by his answer asks its part again, and the old guess n
   await run(s, () => ({ voices: [] }));
   expect((await workOf(s)).counts.calls).toBe(0);
   const store = s.open();
-  store.db.run(
+  voiceDbOf(store).run(
     "update turns set person_id = 'p1', person_name = 'Dana' where job_id = ? and turn_index % 3 = 1",
     [s.job]
   );
-  store.db.close();
+  store.close();
   const again = await workOf(s);
   expect(again.counts).toEqual({ calls: 1, parts: 1 });
   expect(readReplies(s.where).flat()).toHaveLength(1);

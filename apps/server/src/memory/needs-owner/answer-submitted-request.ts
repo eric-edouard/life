@@ -45,6 +45,7 @@ import {
 } from "../owner-requests/submitted-request-events";
 import type { Act } from "../owner-requests/submitted-request-state";
 import {
+  OWNER_ANSWER_ACTS,
   actDueOf,
   actOf,
   actOfOption,
@@ -79,17 +80,16 @@ function actProblemOf(
 ) {
   const own =
     "only on his own answer, through `answer_request_for_owner` in his app.";
-  return (
-    (acts.includes("send") &&
-      via !== "connector" &&
-      via !== "ask" &&
-      `a draft is sent ${own}`) ||
-    (acts.includes("add") && !can.canAdd && `an event is added ${own}`) ||
-    (acts.includes("end") && !can.canEnd && `a step is closed ${own}`) ||
-    (acts.includes("look") &&
-      !can.canLook &&
-      `Life looks for a step done ${own}`)
+  const refusals: Record<Act, string | false> = {
+    add: !can.canAdd && `an event is added ${own}`,
+    end: !can.canEnd && `a step is closed ${own}`,
+    look: !can.canLook && `Life looks for a step done ${own}`,
+    send: via !== "connector" && via !== "ask" && `a draft is sent ${own}`,
+  };
+  const refused = OWNER_ANSWER_ACTS.find(
+    (act) => acts.includes(act) && refusals[act] !== false
   );
+  return refused !== undefined && refusals[refused];
 }
 
 /** What a pick refuses before anything else: an option not on the card, then a sign-in card's own rules (its `signsIn` option is picked by his sign-in form alone, once the site shows him signed in (`isSignedIn`), and it takes no words), then a Face ID check's (`verifiesOwner` is picked only from his paired iPhone after Face ID, `isOwnerVerified`, with no words). */
@@ -526,24 +526,48 @@ async function actOnAnswer(
     takeMattersHeAnswered([stored.matter], now);
     return [];
   }
-  // The acts that write outside Life once, each with its outcome line's kind and its host writer (given or not).
-  const settles = {
-    add: ["added", add],
-    end: ["ended", end],
-  } as const;
-  const [kind, write] =
-    (act && act in settles && settles[act as keyof typeof settles]) || [];
-  if (kind && write) {
-    return [await settleOnAnswer(kind, stored, () => write(stored), onStep)];
+  if (act === undefined) {
+    return [];
   }
-  if (act === "look" && look) {
+  // How each act runs, once: nothing where host gave no writer for it.
+  const runs: Record<Act, () => Promise<unknown[]>> = {
+    add: async () =>
+      add
+        ? [await settleOnAnswer("added", stored, () => add(stored), onStep)]
+        : [],
+    end: async () =>
+      end
+        ? [await settleOnAnswer("ended", stored, () => end(stored), onStep)]
+        : [],
     // The look reads the `maybe` he was shown before this answer (the answer's fold clears it): his tap is its yes.
-    return [
-      await lookOnAnswer({ ...stored, doneSeen: seenBefore }, look, onStep),
-    ];
-  }
+    look: async () =>
+      look
+        ? [
+            await lookOnAnswer(
+              { ...stored, doneSeen: seenBefore },
+              look,
+              onStep
+            ),
+          ]
+        : [],
+    send: async () =>
+      await sendDraftOnAnswer(stored, { deliver, freshen, onStep }, now),
+  };
+  return await runs[act]();
+}
+
+/** The send his answer is due: its draft exactly as shown, into its chat, once; then every other card into that chat is withdrawn. */
+async function sendDraftOnAnswer(
+  stored: Omit<SubmittedRequestForOwner, "state"> & { answer: Answered },
+  {
+    deliver,
+    freshen,
+    onStep,
+  }: { deliver: typeof sendDraft; freshen?: Freshen; onStep?: OnStep },
+  now: Date
+) {
   const { draft } = stored;
-  if (act !== "send" || !draft) {
+  if (!draft) {
     return [];
   }
   const preempted = await preemptedOf(stored, now);

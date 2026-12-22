@@ -19,6 +19,7 @@ enum AID {
     static let inboxTab = "inbox.tab"
     /// The agents' pill above the Life tab's field, and the "Working on" page it opens (`AgentWorkPill`, `AgentWorkPage`).
     static let agentWorkPill = "agentWork.pill"
+    static let pageLoading = "page.loading"
     static let agentWorkPage = "agentWork.page"
     static let messagingTab = "messaging.tab"
     static let messagingList = "messaging.list"

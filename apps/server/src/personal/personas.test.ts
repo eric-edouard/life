@@ -19,7 +19,6 @@ import * as sources from "../memory/units/sources";
 import type { AskOnceOptions } from "../models/model-call";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
-import { apply } from "../sources/voice-server/voice-server-feed";
 import { periodWorld } from "../test-data/period-world";
 import { unit as unitFixture } from "../test-data/record-fixtures";
 import {
@@ -29,6 +28,7 @@ import {
   voiceServer,
   voiceStore,
 } from "../test-data/store-fixtures";
+import { apply } from "../voice-server/voice-server-feed";
 import {
   betweenOf,
   groupDaysOf,

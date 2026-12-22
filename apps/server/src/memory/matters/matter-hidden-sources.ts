@@ -1,5 +1,5 @@
 import { parseSourcedRef } from "../../core/source-name";
-import { parseTurnRef } from "../../sources/voice-server/voice-turns";
+import { parseTurnRef } from "../../voice-server/voice-turns";
 import { hiddenSourcesNow } from "../corrections/hidden-sources";
 import type { HiddenIds } from "../index/hidden-source-reads";
 import { hiddenIdsIn } from "../index/hidden-source-reads";

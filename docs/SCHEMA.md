@@ -464,10 +464,10 @@ never his.
 ## instructions.jsonl
 
 What he wants of Life, append-only, one synchronous line each under the short instruction lock (`appendOwnerInstruction`, `memory/matters/apply-instruction.ts`,
-called only by `applyInstruction`): `{schemaVersion: 2, id: "ins_…", at, scope, text, said, effect?, until?, replaces?, alsoReplaces?, via?}`;
+called only by `applyInstruction`): `{schemaVersion: 2, id: "ins_…", at, scope, text, said, understood?, effect?, until?, replaces?, alsoReplaces?, via?}`;
 `via: "tap"` when he set it on his screen (`said` his typed words or the row's sentence; older lines lack it). `scope` is
 where it holds, in words (1–300 characters: "everything", "the shop's supplier orders"), read by the model deciding;
-`text` the instruction as Life holds it; `said` his words verbatim. `effect`, only when code enforces it:
+`text` the instruction as Life holds it; `said` his words verbatim; `understood` how the model that saved it understood it (what starts and stops it included), for him to check on the page, never read by a model as an instruction; kept while the words, control and expiry stand or the line just ends, dropped when one changes without a new reading, absent on a tap's line and on older ones. `effect`, only when code enforces it:
 `{kind, about, spec?}`, `kind` one of push level (`quiet`, `interrupt`), `batch`, `later`, `budget`, `sensitive`, an
 exact `alert` (`spec`), impact, `offer`/`private`, `drafts`/`no-drafts` and `direct`/`no-direct`; `about` the one
 subject it holds on (`all`, `person:<id>`, `project:<id>`, `matter:<id>` or `channel:<source or chat key>`). Every other
@@ -849,7 +849,8 @@ One rebuildable derived SQLite store in `LIFE_STATE_DIR/memory/matter-index.sqli
   leave the deletions stamp unchanged and never trigger a rebuild.
 
 Grow and full rebuild each run in one `BEGIN IMMEDIATE` transaction, re-reading the cursor inside it so concurrent
-processes never interleave. Every connection and corrupt-file recovery holds the sibling `.lock` through close; a lock timeout
+processes never interleave. A read of an index that already covers the log and the deletions (version, cursor and stamp) takes no lock
+and writes nothing, on a kept read-only connection (Windows opens one per read: it deletes no file held open). Every connection that writes, and corrupt-file recovery, holds the sibling `.lock` through close; a lock timeout
 or SQLite busy answers a read from the last committed snapshot and refuses a write as `busy`, never reading the log whole. The next read rebuilds a missing or corrupt index. Each custom log defaults to
 its own `<log>.sqlite`; an explicit cache path wins.
 

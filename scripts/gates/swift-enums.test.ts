@@ -40,6 +40,7 @@ const AI_OVERVIEW_SWITCH_STATUSES =
 
 const PLAN_UNAVAILABLE = /unavailable: z\.enum\(\[(?<capture1>[^\]]*)\]/u;
 const PLAN_WINDOW_KINDS = /kind: z\.enum\(\[(?<capture1>[^\]]*)\]/u;
+const AI_ACCOUNT_RESULTS = /result: (?<capture1>"done"[^;]*);/u;
 const YESTERDAY_RESULTS = /result: (?<capture1>"held"[^;]*);/u;
 
 const SWIFT_PARITY_TEST =
@@ -432,6 +433,9 @@ describe("swift-enum-parity: ai accounts overview and refusal actions", (): void
       )
     ).toStrictEqual(client("YesterdayNotifications.Notification.Result"));
     expect(
+      quoted("host/http/tools/ai-account-tools.ts", AI_ACCOUNT_RESULTS)
+    ).toStrictEqual(client("AIAccountChanged.Result"));
+    expect(
       new Set([...AUTOMATION_LEVELS.map((l) => l.id), "custom"])
     ).toStrictEqual(client("Automation.Level"));
   });
@@ -454,7 +458,7 @@ describe("swift parity assertions cannot change without updating the bun port", 
       "apps/ios/Kit/Tests/LifeConnectorTests/LifesEnumsTests.swift"
     );
     expect(new Bun.CryptoHasher("sha256").update(source).digest("hex")).toBe(
-      "a0f9dcdd54371312350f59963c1092490cbbb17dfdc39b3b9dc71874e03fcb15"
+      "027cd62161c1efe7b21c16ddc65f2add152c490a59825dd1185ba0e4d478bbce"
     );
   });
 });
