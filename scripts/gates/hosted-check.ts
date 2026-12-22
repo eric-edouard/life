@@ -446,7 +446,7 @@ if (import.meta.main) {
   }
 }
 
-export type { ApplePhaseOptions, HostedStep, SelectedHostedSteps };
+export type { HostedStep, SelectedHostedSteps };
 export {
   hostedGroups,
   hostedSteps,
