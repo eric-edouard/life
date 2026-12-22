@@ -198,12 +198,12 @@ public enum InterruptionLevel: String, CaseIterable, Hashable, Sendable {
         }
     }
 
-    /// What it does, in one sentence. A card is in his Inbox at once at every level: this is only about the push.
+    /// What it does, in one sentence. Only about the push: where a card shows never depends on it.
     public var does: String {
         switch self {
         case .urgent: "Only what can’t wait. Anything else comes a few hours before its deadline."
         case .important: "What needs you, at a good moment."
-        case .everything: "Also what would otherwise go quietly to your Inbox."
+        case .everything: "Also what would otherwise wait quietly in Life."
         }
     }
 

@@ -227,7 +227,7 @@ extension ChatNotify {
         switch self {
         case .on, .unknown: "A notification when a draft is ready"
         case .quiet: "Delivered quietly, with no sound"
-        case .off: "No notification. Drafts still wait in your inbox"
+        case .off: "No notification. Drafts still wait in Life"
         }
     }
 }

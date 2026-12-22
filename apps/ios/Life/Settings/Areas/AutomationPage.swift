@@ -11,10 +11,10 @@ struct AutomationPage: View {
     @State private var change: Change?
     @State private var failure: String?
 
-    /// What his last choice moved here, and what puts it back.
+    /// What his last choice moved here and what puts it back, or what an Undo could not put back (no `undo`).
     private struct Change {
         let words: String
-        let undo: SettingValue
+        let undo: SettingValue?
     }
 
     var body: some View {
@@ -45,8 +45,12 @@ struct AutomationPage: View {
                             Text(change.words).font(.line).foregroundStyle(Palette.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                            GlassKey(title: "Undo", isDisabled: pending != nil) { undo(change) }
+                            if let undo = change.undo {
+                                GlassKey(title: "Undo", isDisabled: pending != nil) {
+                                    write(.undoAutomation(undo), showing: nil)
+                                }
                                 .accessibilityIdentifier(AID.settingsUndo)
+                            }
                         }
                         .appears()
                     }
@@ -118,8 +122,6 @@ struct AutomationPage: View {
                 }))
     }
 
-    private func undo(_ change: Change) { write(.undoAutomation(change.undo), showing: nil) }
-
     /// Writes, then says what moved from what Life holds before and after.
     private func write(_ request: SettingChangeRequest, showing level: Automation.Level?) {
         let before = life.settings.value?.automationParts
@@ -138,8 +140,10 @@ struct AutomationPage: View {
                 now.flatMap { now in now.automationParts.flatMap { was.changed(to: $0, named: now.label) } }
             }
             Motion.animate {
-                // An Undo ends there: it has nothing more to put back.
-                change = level == nil ? nil : done.undo.map { Change(words: words ?? "Changed.", undo: $0) }
+                change =
+                    level == nil
+                    ? done.note.map { Change(words: $0, undo: nil) }
+                    : done.undo.map { Change(words: words ?? "Changed.", undo: $0) }
             }
         }
     }

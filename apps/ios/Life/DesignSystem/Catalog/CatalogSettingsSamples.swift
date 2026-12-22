@@ -17,8 +17,8 @@ extension CatalogView {
             },
             Sample("ExampleFigure", route: ("settings-pictures", 2)) {
                 ExampleFigure(
-                    caption: "Yesterday", figure: "2 notifications", side: "1 in your Inbox",
-                    spoken: "2 notifications from Life, 1 more only in your Inbox."
+                    caption: "Yesterday", figure: "2 notifications", side: "1 waited quietly",
+                    spoken: "2 notifications from Life, 1 more waited quietly in Life."
                 ) {
                     LockScreenPicture(notices: [
                         .init(title: "Dentist needs a yes by noon", time: "08:40"),

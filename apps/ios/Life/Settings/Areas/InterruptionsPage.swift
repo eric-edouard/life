@@ -45,7 +45,7 @@ struct InterruptionsPage: View {
             }
             SettingsAside(
                 text:
-                    "Everything is in your Inbox at once, whatever you choose. Deadlines still reach you unless an exception says otherwise. Other apps keep their own notifications."
+                    "The rest waits quietly in Life. Deadlines still reach you unless an exception says otherwise. Other apps keep their own notifications."
             )
             SettingsRowButton(
                 title: "More", detail: "Alerts, notification wording",
@@ -107,9 +107,9 @@ private struct YesterdayFigure: View {
         }.filter { $0.isShown || $0.reason != nil }
         ExampleFigure(
             caption: "Yesterday", figure: notified == 1 ? "1 notification" : "\(notified) notifications",
-            side: waited > 0 ? "\(waited) in your Inbox" : nil,
+            side: waited > 0 ? "\(waited) waited quietly" : nil,
             spoken:
-                "\(notified == 1 ? "1 notification" : "\(notified) notifications") from Life\(waited > 0 ? ", \(waited) more only in your Inbox" : "")."
+                "\(notified == 1 ? "1 notification" : "\(notified) notifications") from Life\(waited > 0 ? ", \(waited) more waited quietly in Life" : "")."
         ) {
             LockScreenPicture(notices: Array(notices.suffix(Self.drawn)), earlier: max(0, notices.count - Self.drawn))
         }
