@@ -3,13 +3,22 @@
 // or after his wake on the street, cut out non-owner turns and send his verified owner words immediately (~400 ms)
 // rather than falling back to the slow batch upload. Every kept word must belong to a turn verified as his by
 // `ownerTurnOf`, and any boundary word matched within `BOUNDARY_SLACK` extends that turn's ECAPA sample range so its
-// audio is verified too. A bystander alone can never trigger Life.
+// audio is verified too. After his greeting only a turn that is clearly someone else's is cut: an unsure one refuses
+// the whole request, since his "Don't" could be in it. A bystander alone can never trigger Life.
+import { LOCAL_SPEECH_LANGUAGES } from "@life/server/src/core/local-speech-languages";
 import { wakes } from "@life/server/src/core/wake-words";
 import type { Db } from "@voice/db";
 import type { ParsedTranscript } from "@voice/db/schema";
 
 import type { ProfilesByModel } from "../speakers/index";
-import { ownerTurnOf, readProfiles, sampleRange } from "../speakers/index";
+import {
+  isClearlyNotOwner,
+  ownerTurnOf,
+  readProfiles,
+  RECOGNITION,
+  sampleRange,
+} from "../speakers/index";
+import type { Switches } from "../store/index";
 import { modelKey, quietIn, record } from "../store/index";
 import type {
   Embedding,
@@ -31,11 +40,13 @@ export const NOT_VERIFIED = [
   "no_speech_service",
   "no_speech",
   "no_wake",
+  "short_greeting",
   "words_outside_turns",
   "no_clean_sample",
   "language",
   "no_profile",
   "not_his",
+  "unsure_voice",
   "held",
 ] as const;
 export type NotVerified = (typeof NOT_VERIFIED)[number];
@@ -43,8 +54,8 @@ export type NotVerified = (typeof NOT_VERIFIED)[number];
 /** Maximum pause (seconds) between adjacent words of one anchored wake phrase ("Hey" ... "Life"). */
 const WAKE_WORD_GAP_S = 1;
 /**
- * Maximum gap (seconds) between a word's span and a single nearest speaker turn to absorb ASR (Parakeet) vs.
- * diarization (Sortformer) onset/offset jitter (~180 ms observed live). Any word matched this way expands that
+ * Maximum gap (seconds) between a word's span and the nearest turn, or two turns of one speaker, to absorb ASR
+ * (Parakeet) vs. diarization (Sortformer) onset/offset jitter (~180 ms observed live). Any word matched this way expands that
  * turn's ECAPA sample range (without crossing another turn) so its audio enters voice verification.
  */
 const BOUNDARY_SLACK = 0.35;
@@ -153,13 +164,36 @@ export interface CandidateSample {
 export interface HeyLifeCandidates {
   candidates: CandidateSample[];
   owners: (number | null)[];
+  /** Every turn each word touches or sits beside: more than one (all one speaker's) must all be his. */
+  touching: number[][];
   words: { end: number; start: number; text: string }[];
 }
 
+type HeardTurn = Heard["turns"][number];
+
+const isHeardLanguage = (language: string | null): boolean =>
+  LOCAL_SPEECH_LANGUAGES.some(([code]) => code === language);
+
 /**
- * Assigns each non-empty word to its speaker turn (unique strict overlap, else unique nearest turn within
- * `BOUNDARY_SLACK`), computes clean ECAPA sample ranges (extended to include any `BOUNDARY_SLACK` words without
- * crossing neighbouring turns), and checks that the candidate turns contain a valid wake before calling ECAPA.
+ * Thai by guess or by score: the local model writes other words for it, so it is never taken as a wrong guess. The
+ * scores say nothing beside a heard language: for a sure German turn all three are tiny leftovers.
+ */
+const isThai = ({ language, scores }: HeardTurn): boolean =>
+  language === "th" ||
+  (!isHeardLanguage(language) &&
+    scores !== null &&
+    scores.th > Math.max(scores.en, scores.fr));
+
+/** Whether a turn may be in a language the local model does not hear: what the spoken path sends to MAI, or Thai. */
+const isForeign = (turn: HeardTurn): boolean => {
+  const route = routeIn("hybrid", { turns: [turn] });
+  return isThai(turn) || route.kind === "whole" || route.routed.length > 0;
+};
+
+/**
+ * Assigns each non-empty word to its speaker turn (strict overlap, else the turns within `BOUNDARY_SLACK`; between two
+ * turns of one speaker, the later one), computes clean ECAPA sample ranges (extended to include any `BOUNDARY_SLACK`
+ * words without crossing neighbouring turns), and checks that the candidate turns contain a valid wake before calling ECAPA.
  */
 export function heyLifeCandidatesOf(
   heard: Pick<Heard, "turns" | "words">,
@@ -169,31 +203,21 @@ export function heyLifeCandidatesOf(
   if (words.length === 0) {
     return { why: "no_speech" };
   }
-  const turnOf = (w: { end: number; start: number }): number | null => {
-    let overlap: number | null = null;
-    for (const [index, turn] of heard.turns.entries()) {
-      if (w.end > turn.start && w.start < turn.end) {
-        if (overlap !== null) return null;
-        overlap = index;
-      }
-    }
-    if (overlap !== null) return overlap;
-    // Absorb Parakeet-vs-Sortformer onset/offset jitter when only one turn sits within BOUNDARY_SLACK.
-    let near: number | null = null;
-    for (const [index, turn] of heard.turns.entries()) {
-      const gap = w.end <= turn.start ? turn.start - w.end : w.start - turn.end;
-      if (gap <= BOUNDARY_SLACK) {
-        if (near !== null) return null;
-        near = index;
-      }
-    }
-    return near;
+  const turnsOf = (w: { end: number; start: number }): number[] => {
+    const within = (slack: number) =>
+      heard.turns.flatMap((t, i) =>
+        w.end > t.start - slack && w.start < t.end + slack ? [i] : []
+      );
+    const overlapped = within(0);
+    // Absorb Parakeet-vs-Sortformer onset/offset jitter.
+    const near = overlapped.length > 0 ? overlapped : within(BOUNDARY_SLACK);
+    const speakers = new Set(near.map((i) => heard.turns[i]?.speaker));
+    return speakers.size === 1 ? near : [];
   };
 
-  const owners = words.map((w) => turnOf(w));
-  const wordedTurns = [
-    ...new Set(owners.filter((o): o is number => o !== null)),
-  ].sort((a, b) => a - b);
+  const touching = words.map((w) => turnsOf(w));
+  const owners = touching.map((t) => t.at(-1) ?? null);
+  const wordedTurns = [...new Set(touching.flat())];
   if (wordedTurns.length === 0) {
     return { why: "words_outside_turns" };
   }
@@ -216,7 +240,11 @@ export function heyLifeCandidatesOf(
   };
 
   const candidates: CandidateSample[] = [];
-  for (const i of wordedTurns) {
+  // A turn in another language that gave no words is checked too: his words may be missing from it.
+  const sampledTurns = heard.turns.flatMap((t, i) =>
+    wordedTurns.includes(i) || isForeign(t) ? [i] : []
+  );
+  for (const i of sampledTurns) {
     const base = sampleRange(parsed, i);
     if (base === null) continue;
     const self = heard.turns[i];
@@ -246,8 +274,11 @@ export function heyLifeCandidatesOf(
         if (owner !== i) continue;
         const w = words[wIdx];
         if (!w || !self) continue;
-        const outsideTurn = w.end <= self.start || w.start >= self.end;
-        if (outsideTurn && (w.start < start || w.end > end)) {
+        const isBoundary =
+          w.end <= self.start ||
+          w.start >= self.end ||
+          (touching[wIdx]?.length ?? 0) > 1;
+        if (isBoundary && (w.start < start || w.end > end)) {
           owners[wIdx] = null;
         }
       }
@@ -285,12 +316,24 @@ export function heyLifeCandidatesOf(
         return { why: "no_clean_sample" };
       }
     }
-    return { candidates, owners, words };
+    return { candidates, owners, touching, words };
   }
 
   const preWake = anchoredWakeOf(keptWords, keptOwners, heard.turns);
   if (preWake === null) {
-    return { why: "no_wake" };
+    // Joining a greeting too short to check to his next turn would let anyone's "Hey Life" ride on his voice.
+    const unchecked = anchoredWakeOf(
+      words,
+      owners.map((o) => o ?? -1),
+      heard.turns
+    );
+    const greeting = heard.turns[owners[unchecked?.firstWord ?? -1] ?? -1];
+    return {
+      why:
+        greeting && greeting.end - greeting.start < RECOGNITION.minTurnSeconds
+          ? "short_greeting"
+          : "no_wake",
+    };
   }
   const preWakeOrig = keptOriginalIdx[preWake.firstWord] ?? 0;
   for (const owner of owners.slice(preWakeOrig)) {
@@ -302,19 +345,38 @@ export function heyLifeCandidatesOf(
     }
   }
 
-  return { candidates, owners, words };
+  return { candidates, owners, touching, words };
 }
 
 /**
- * Keeps only words belonging to candidate turns that ECAPA verified as his (`ownerTurnOf`), cutting out friends' and
- * bystanders' turns, then extracts the single anchored "Hey Life" request from his words alone. Pure.
+ * Whether his request may hold words the local model did not hear. Judged on `his` turns in it alone: Thai refuses;
+ * another guess on a turn under `shortTurnSeconds` is taken as wrong beside another of them in a heard language.
+ */
+const isLanguageUnheard = (his: HeardTurn[]): boolean =>
+  his.some(
+    (t) =>
+      isThai(t) ||
+      (isForeign(t) &&
+        !(
+          t.end - t.start < RECOGNITION.shortTurnSeconds &&
+          his.some((other) => isHeardLanguage(other.language))
+        ))
+  );
+
+/**
+ * Keeps only words belonging to candidate turns that ECAPA verified as his (`ownerTurnOf`) and extracts the single
+ * anchored "Hey Life" request from them alone. From the greeting on (a continuation: from its first word), a turn that
+ * is clearly someone else's is cut out and an unsure one refuses it all. Pure.
  */
 export function heyLifeOwnerTextOf(
   turns: Pick<Heard, "turns">["turns"],
   sampled: HeyLifeCandidates,
   embeddings: (Embedding | null)[],
   profiles: ProfilesByModel,
-  { continuation = false }: { continuation?: boolean } = {}
+  {
+    continuation = false,
+    mode = "hybrid",
+  }: { continuation?: boolean; mode?: Switches["transcriber"] } = {}
 ): { text: string } | { why: NotVerified } {
   if (embeddings.length !== sampled.candidates.length) {
     return { why: "no_clean_sample" };
@@ -331,22 +393,31 @@ export function heyLifeOwnerTextOf(
   }
   const embeddedTurns = new Set<number>();
   const ownerTurns = new Set<number>();
+  const othersTurns = new Set<number>();
   for (const [i, candidate] of sampled.candidates.entries()) {
     const e = embeddings[i];
     if (e !== null && e !== undefined) {
       embeddedTurns.add(candidate.turnIndex);
       if (ownerTurnOf(e.embedding, e.durationSeconds, voices) !== null) {
         ownerTurns.add(candidate.turnIndex);
+      } else if (isClearlyNotOwner(e.embedding, voices)) {
+        othersTurns.add(candidate.turnIndex);
       }
     }
   }
   if (ownerTurns.size === 0) {
     return { why: "not_his" };
   }
+  const owners = sampled.owners.map((owner, i) => {
+    const touching = sampled.touching[i] ?? [];
+    return touching.length > 1 && !touching.every((t) => ownerTurns.has(t))
+      ? null
+      : owner;
+  });
   const ownerWords: { end: number; start: number; text: string }[] = [];
   const ownerIndices: number[] = [];
   const ownerOriginalIdx: number[] = [];
-  for (const [idx, owner] of sampled.owners.entries()) {
+  for (const [idx, owner] of owners.entries()) {
     const w = sampled.words[idx];
     if (owner !== null && ownerTurns.has(owner) && w) {
       ownerWords.push(w);
@@ -354,36 +425,48 @@ export function heyLifeOwnerTextOf(
       ownerOriginalIdx.push(idx);
     }
   }
-  if (continuation) {
-    const text = ownerWords.map((w) => w.text.trim()).join(" ");
-    if (!LETTER_OR_DIGIT.test(text)) {
-      return { why: "no_speech" };
-    }
-    // Validate every word from index 0 so an unembedded leading turn ("Don't ...") never disappears.
-    for (const owner of sampled.owners) {
-      if (owner === null) {
-        return { why: "words_outside_turns" };
-      }
-      if (!embeddedTurns.has(owner)) {
-        return { why: "no_clean_sample" };
-      }
-    }
-    return { text };
-  }
-  const anchored = anchoredWakeOf(ownerWords, ownerIndices, turns);
-  if (anchored === null) {
+  // A continuation counts from index 0, so an unchecked leading turn ("Don't ...") never disappears.
+  const request = continuation
+    ? { firstWord: 0, text: ownerWords.map((w) => w.text.trim()).join(" ") }
+    : anchoredWakeOf(ownerWords, ownerIndices, turns);
+  if (request === null) {
     return { why: "no_wake" };
   }
-  const wakeOrig = ownerOriginalIdx[anchored.firstWord] ?? 0;
-  for (const owner of sampled.owners.slice(wakeOrig)) {
+  if (!LETTER_OR_DIGIT.test(request.text)) {
+    return { why: "no_speech" };
+  }
+  const from = continuation ? 0 : (ownerOriginalIdx[request.firstWord] ?? 0);
+  const his = new Set<number>();
+  for (const owner of owners.slice(from)) {
     if (owner === null) {
       return { why: "words_outside_turns" };
     }
     if (!embeddedTurns.has(owner)) {
       return { why: "no_clean_sample" };
     }
+    if (ownerTurns.has(owner)) {
+      his.add(owner);
+    } else if (!othersTurns.has(owner)) {
+      return { why: "unsure_voice" };
+    }
   }
-  return { text: anchored.text };
+  if (mode === "hybrid") {
+    const startsAt = sampled.words[from]?.start ?? 0;
+    const isSilentForeign = turns.some(
+      (t, i) =>
+        (continuation || t.end > startsAt) &&
+        !sampled.owners.includes(i) &&
+        !othersTurns.has(i) &&
+        isForeign(t)
+    );
+    if (
+      isSilentForeign ||
+      isLanguageUnheard([...his].flatMap((i) => turns[i] ?? []))
+    ) {
+      return { why: "language" };
+    }
+  }
+  return { text: request.text };
 }
 
 /** Numeric diagnostics for `words_outside_turns` (counts and milliseconds only, never words). */
@@ -445,7 +528,8 @@ export async function hearVerifiedHeyLife(
     });
     return answer;
   };
-  if (effectiveTranscriber(config) === "mai" || !speechServiceSet(config)) {
+  const mode = effectiveTranscriber(config);
+  if (mode === "mai" || !speechServiceSet(config)) {
     return told({ why: "no_speech_service" }, 0);
   }
   const said = await transcribeBlock(config, bytes, signal, "interactive");
@@ -453,11 +537,6 @@ export async function hearVerifiedHeyLife(
     return told(said, 0);
   }
   const turns = said.heard.turns.length;
-  const route = routeIn(effectiveTranscriber(config), said.heard);
-  if (route.kind !== "turns" || route.routed.length > 0) {
-    // A turn in a language the local model doesn't hear: the spoken path sends it to MAI; this never does.
-    return told({ why: "language" }, turns);
-  }
   const sampled = heyLifeCandidatesOf(said.heard, { continuation });
   if ("why" in sampled) {
     return told(
@@ -485,7 +564,7 @@ export async function hearVerifiedHeyLife(
       sampled,
       embedded.embeddings,
       profilesOf(db),
-      { continuation }
+      { continuation, mode }
     ),
     turns
   );

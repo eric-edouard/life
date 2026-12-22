@@ -31,7 +31,7 @@ const WITH_PARTS = [
   "memory-chat-style.v1",
   "memory-communication-style.v3",
   "memory-conversation-summary.v2",
-  "memory-episodes.v11",
+  "memory-episodes.v12",
   "memory-extract.v11",
   "memory-history-month.v1",
   "memory-mentions.v2",
