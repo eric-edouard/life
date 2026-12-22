@@ -210,6 +210,10 @@ type AiFacts = Extract<IntegrationFacts, { kind: "ai" }>;
 type PaymentsFacts = Extract<IntegrationFacts, { kind: "payments" }>;
 type VoiceFacts = Extract<IntegrationFacts, { kind: "voice" }>;
 
+/** Why a network with its own archive is broken when the archive is the cause: what tells it from its connection. */
+export const archiveWhyOf = (label: string) =>
+  `Life couldn’t read your ${label} archive. Life will try again.`;
+
 /** A source's health: unreadable or bridge down is broken, nothing yet is connecting, else its tone. */
 function sourceHealthOf(f: SourceFacts): IntegrationHealth {
   const failing = nonEmpty(f.storeFailing);

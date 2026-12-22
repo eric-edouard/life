@@ -1,4 +1,6 @@
 import { HOUR } from "../../core/clock";
+import { isThere } from "../../core/files";
+import { archiveDb } from "../archive/archived";
 import { matrixSend } from "../matrix/matrix-send";
 import type { Descriptor } from "../shared/contract";
 import { networkNamed } from "../shared/networks";
@@ -52,6 +54,11 @@ export const linkedWhatsappSource: Descriptor = {
   group: isWhatsappGroup,
   handleOf: (key: string) => phoneOf(key) ?? whatsappHandleOf(key),
   incoming: (from?: number) => incomingWhatsapp(from),
+  integration: {
+    ...network.integration,
+    privacy:
+      "Link WhatsApp once so Life can read new messages. What Life reads goes to the AI you chose.",
+  },
   kind: "chat",
   label: "WhatsApp",
   linked: {
@@ -61,7 +68,9 @@ export const linkedWhatsappSource: Descriptor = {
   },
   messageAt: readWhatsappMessageAt,
   name: "whatsapp",
-  newest: newestWhatsapp,
+  // Linked with no message yet: the archive is made by the first one.
+  newest: () =>
+    isThere(archiveDb("whatsapp")) ? newestWhatsapp() : { at: null },
   read: readWhatsapp,
   silentAfter: 24 * HOUR,
   store: { copies: "messages", deleted: { media: "media" } },

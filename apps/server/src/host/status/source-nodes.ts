@@ -1,7 +1,10 @@
 import type { Engine } from "../../core/engine";
 import type { Holding } from "../../sources/shared/contract";
 import type { OverviewAction, OverviewNode } from "../../wire/overview";
-import { PHONE_SILENT_WHY } from "../integrations/integration-health";
+import {
+  archiveWhyOf,
+  PHONE_SILENT_WHY,
+} from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
 import {
   countWordsOf,
@@ -21,7 +24,7 @@ export interface SourcesRead {
     bySource: ReadonlyMap<string, { count: number; latest: string }>;
     unreadable: readonly string[];
   };
-  /** Bridges whose last check says they are down, and the ones not checked yet. */
+  /** Networks whose last check says their connection is down, and the ones not checked yet. */
   bridges: { checking: readonly string[]; down: readonly string[] };
   engine: { id: Engine; label: string };
   /** The Google accounts signed in; absent when they could not be read. */
@@ -180,16 +183,15 @@ const button = (words: string, does: OverviewAction) => ({ does, words });
 const page = (words: string, name: string) =>
   button(words, { kind: "page", page: name });
 
-/** The supervisor's name of the part that reads each kind of source; none where this computer runs no such part. */
+/** The supervisor's name of the part that reads each kind of source. Windows runs no bridge: its one connection is WhatsApp's linked device. */
 export const PARTS = {
   archive: () => "archive",
-  bridges: (isWindows: boolean) => (isWindows ? undefined : "chat-sync"),
+  bridges: (isWindows: boolean) => (isWindows ? "whatsapp" : "chat-sync"),
   speech: (isWindows: boolean) =>
     isWindows ? "voice run server" : "voiceRefresh",
   watcher: () => "watch",
 };
-const tryAgain = (part: string | undefined) =>
-  part === undefined ? null : button("Try again", { kind: "retry", part });
+const tryAgain = (part: string) => button("Try again", { kind: "retry", part });
 
 const isMissing = (i: Integration, kind: string) =>
   i.requirements.some(
@@ -235,6 +237,10 @@ function offStateOf({ i, isHeld, r, s }: One): State {
   }
   if (s.id === "gmail" && r.google?.accounts.some((a) => a.valid) !== true) {
     return { ...was, action: page("Connect", "sources") };
+  }
+  // A network this computer can't link, kept for what it saved.
+  if (i.group === "messaging" && i.bridgeLinked === undefined) {
+    return { ...was, action: null };
   }
   if (i.group === "messaging" && i.bridgeLinked !== true) {
     return {
@@ -386,7 +392,7 @@ function waitingStateOf(one: One): State {
   };
 }
 
-function brokenStateOf({ r, s }: One): State {
+function brokenStateOf({ i, r, s }: One): State {
   if (r.bridges.checking.includes(s.id)) {
     return {
       action: null,
@@ -395,7 +401,8 @@ function brokenStateOf({ r, s }: One): State {
       status: "Connecting",
     };
   }
-  const isBridge = r.bridges.down.includes(s.id);
+  const isBridge =
+    r.bridges.down.includes(s.id) && i.why !== archiveWhyOf(i.name);
   return {
     action: tryAgain(isBridge ? PARTS.bridges(r.isWindows) : PARTS.archive()),
     health: "broken",
@@ -487,12 +494,12 @@ function workingStateOf({ i, r, s }: One): State {
             "Life can’t read this file yet. It goes on by itself after an update.",
         };
   }
-  const own: Record<string, State["action"]> = r.isWindows
-    ? {}
-    : {
-        voice: button("Import recordings", { kind: "import_recordings" }),
-        whatsapp: button("Import older chats", { kind: "older_chats" }),
-      };
+  const own: Record<string, State["action"]> = {
+    ...(!r.isWindows && {
+      voice: button("Import recordings", { kind: "import_recordings" }),
+    }),
+    whatsapp: button("Import older chats", { kind: "older_chats" }),
+  };
   const amount = amountOf(r, s);
   return {
     action: own[s.id] ?? null,

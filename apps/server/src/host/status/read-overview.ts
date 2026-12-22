@@ -37,7 +37,7 @@ import {
 import { appHere, listening, SOURCES } from "../../memory/units/sources";
 import { providerOf, readEngine } from "../../models/llm";
 import { archiveDb } from "../../sources/archive/archived";
-import type { Holding } from "../../sources/shared/contract";
+import type { Descriptor, Holding } from "../../sources/shared/contract";
 import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";
 import { conversationsHeldIn } from "../../voice-server/voice-turns";
 import type { Overview } from "../../wire/overview";
@@ -51,6 +51,7 @@ import {
   integrationsNow,
   readEngineCheckFor,
 } from "../integrations/integrations";
+import { hostPlatformFor } from "../platform/host-platform";
 import { isWindowsHost } from "../platform/host-platform-os";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import { factWithin } from "./fact-within";
@@ -212,19 +213,20 @@ async function readGoogle() {
   };
 }
 
-async function readBridges() {
-  const checks = await latestBridgeChecks();
-  return {
-    checking: SOURCES.flatMap((s) =>
-      s.bridge?.hasOwnArchive === true && !checks.has(s.bridge.name)
-        ? [s.name as string]
-        : []
-    ),
-    down: [...checks].flatMap(([name, c]) =>
-      c.ok || c.needsKeys === true ? [] : [name]
-    ),
-  };
-}
+/** Each network's connection from its check: the ones down, and the ones not checked yet. */
+export const connectionsOf = (
+  checks: Awaited<ReturnType<typeof latestBridgeChecks>>,
+  sources: readonly Descriptor[] = SOURCES
+) => ({
+  checking: sources.flatMap((s) =>
+    s.bridge?.hasOwnArchive === true && !checks.has(s.bridge.name)
+      ? [s.name as string]
+      : []
+  ),
+  down: [...checks].flatMap(([name, c]) =>
+    c.ok || c.needsKeys === true ? [] : [name]
+  ),
+});
 
 /** The nightly review as it stands, from its own small state file: a failure counts until a later one succeeds. */
 function nightsOf(
@@ -382,7 +384,7 @@ export const OVERVIEW_READS = {
     ...readBackup(readJsonIfThere),
     isOn: isOn("backup") && settings().backup !== undefined,
   }),
-  bridges: readBridges,
+  bridges: async () => connectionsOf(await latestBridgeChecks()),
   changes: async () =>
     await readLatestMatterChanges(RECENT, await readPeople()),
   credits: async () => {
@@ -421,8 +423,13 @@ export function createOverview(
   own: Partial<OverviewReads> = {},
   {
     isWindows = isWindowsHost,
+    sources: registered = SOURCES,
     waitMs,
-  }: { isWindows?: boolean; waitMs?: number } = {}
+  }: {
+    isWindows?: boolean;
+    sources?: readonly Descriptor[];
+    waitMs?: number;
+  } = {}
 ): () => Promise<Overview> {
   const reads: OverviewReads = { ...OVERVIEW_READS, ...own };
   const kept = (everyMs: number, staleMs?: number) => ({
@@ -528,9 +535,15 @@ export function createOverview(
         transcriber: settings().voice?.transcriber ?? "local",
       },
       new Set(
-        SOURCES.filter(
-          (s) => s.integration !== undefined && s.retired !== true && appHere(s)
-        ).map((s) => s.name as string)
+        registered
+          .filter(
+            (s) =>
+              s.integration !== undefined &&
+              s.retired !== true &&
+              appHere(s) &&
+              (s.bridge === undefined || hostPlatformFor(isWindows).bridges)
+          )
+          .map((s) => s.name as string)
       )
     );
     const life = [
