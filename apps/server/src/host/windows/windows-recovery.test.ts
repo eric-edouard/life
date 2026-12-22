@@ -505,7 +505,10 @@ test.skipIf(process.platform !== "win32")(
           stdout: "pipe",
         }
       );
-      expect(run.stderr.toString()).toBe("");
+      // Case 4's damaged journal is logged, and nothing else goes wrong.
+      expect(run.stderr.toString().trim()).toMatch(
+        /^\S+ line=\d+ Unreadable recovery journal moved aside$/u
+      );
       expect(run.exitCode).toBe(0);
     } finally {
       rmSync(tempDir, { force: true, recursive: true });
