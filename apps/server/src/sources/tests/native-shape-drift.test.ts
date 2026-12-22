@@ -84,6 +84,7 @@ const OPENED_BY: Record<string, string> = {
       "BRIDGE_REACTION_SHAPE",
       "WHATSAPP_BRIDGE_MESSAGE_SHAPE",
       "WHATSAPP_LID_MAP_SHAPE",
+      "WHATSAPP_MESSAGE_EVENT_SHAPE",
       "WHATSAPP_PORTAL_ROOM_SHAPE",
       "WHATSAPP_PORTAL_SHAPE",
     ].map((name) => [name, "bridge"])
@@ -103,6 +104,7 @@ const OPENED_BY: Record<string, string> = {
       "SYNAPSE_ROOM_MEMBERS_SHAPE",
       "SYNAPSE_ROOM_PEOPLE_SHAPE",
       "SYNAPSE_ROOM_TAKES_SHAPE",
+      "SYNAPSE_WHATSAPP_RECEIPTS_SHAPE",
     ].map((name) => [name, "homeserver"])
   ),
   CONTACTS_RECORDS_SHAPE: "kept",

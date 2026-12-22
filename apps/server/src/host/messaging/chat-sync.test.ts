@@ -256,6 +256,34 @@ describe("chat sync 3", (): void => {
     ]);
   });
 
+  test("whatsapp-delivered-tick: a send status in a claimed room gives its read points, as a receipt does", (): void => {
+    const m = made();
+    const chat = "66800000001@s.whatsapp.net";
+    m.wa.through(chat, { delivered: `whatsapp:${chat}/A1` });
+    const db = openChatChanges(m.deps.path);
+    applySyncAnswer(db, m.deps, {
+      next_batch: "b1",
+      rooms: {
+        join: {
+          "!wa-room": {
+            timeline: { events: [{ type: "com.beeper.message_send_status" }] },
+          },
+        },
+      },
+    });
+    db.close();
+    expect(rowsOf(m.deps.path)).toStrictEqual([
+      {
+        changes: ["receipt"],
+        chat: `chat:whatsapp|${chat}`,
+        readThrough: {
+          delivered: `msg:whatsapp|whatsapp:${chat}/A1`,
+          theirs: null,
+        },
+      },
+    ]);
+  });
+
   test("restart: next_batch is stored after each answer, and the next start's first /sync passes it", async (): Promise<void> => {
     const sinces: (string | undefined)[] = [];
     let answered = false;

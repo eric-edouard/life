@@ -1,14 +1,19 @@
 import LifeUI
 import SwiftUI
-import UIKit
 
 struct UnreadDivider: View {
     var body: some View {
-        Text(GlanceCopy.unread).font(.metaStrong).foregroundStyle(Palette.unread)
-            .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.xs)
-            .pillFill(Palette.tint)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, Metrics.Spacing.s)
-            .accessibilityAddTraits(.isHeader)
+        HStack(spacing: Metrics.Spacing.m) {
+            line
+            Text("New messages").font(.metaStrong).foregroundStyle(Palette.unread).fixedSize()
+            line
+        }
+        .padding(.top, Metrics.Spacing.m).padding(.bottom, Metrics.Spacing.xs)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var line: some View {
+        Palette.unread.opacity(Metrics.Opacity.faded).frame(height: Metrics.Spacing.hairlineGap)
     }
 }

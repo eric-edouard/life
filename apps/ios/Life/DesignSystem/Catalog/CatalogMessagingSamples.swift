@@ -81,12 +81,9 @@ extension CatalogView {
             },
             Sample("ChatPageHead", route: ("messaging", 3)) {
                 ForEach([false, true], id: \.self) { isTyping in
-                    // As a chat page draws it: the head in the bar, its link under it, 24 pt above the messages.
+                    // As a chat page draws it: the head and its networks' own apps in the bar.
                     SheetRouter {
                         ScrollView {
-                            // Translated text scrolled behind the app link must be fully occluded.
-                            Text("Translated from Thai · Show original").font(.meta)
-                                .offset(y: -Metrics.Spacing.xl)
                             MessageBubble(tone: .theirs, look: isTyping ? whatsapp : .of("telegram")) {
                                 Text("We start at 10")
                             }
@@ -100,10 +97,12 @@ extension CatalogView {
                             ChatPageHead(
                                 faces: isTyping ? [ana] : group,
                                 name: isTyping ? "Lena Moreau" : "Climbing Sundays",
-                                subline: isTyping ? "WhatsApp" : "Telegram · Lena, Sara and 3 more",
-                                networks: isTyping ? ["whatsapp", "imessage"] : ["telegram"],
-                                more: isTyping ? 0 : 3, isTyping: isTyping,
-                                open: isTyping ? Self.whatsApp : Self.telegram))
+                                subline: isTyping ? "WhatsApp" : "Telegram · 7 people", isTyping: isTyping,
+                                opens: isTyping
+                                    ? [
+                                        .init(network: "whatsapp", open: Self.whatsApp),
+                                        .init(network: "imessage", open: Self.chatOpen("Open in Messages", "sms://")),
+                                    ] : [.init(network: "telegram", open: Self.telegram)]))
                     }
                     .frame(height: Metrics.listRow * 3)
                 }

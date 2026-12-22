@@ -310,7 +310,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   in Life only, from swipes and menus; opening a chat at its newest marks it read (and sends a read receipt only where
   he switched them on). A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
   with Copy and "Open in <app>"; scrolled up, one pill says what waits at the foot: "3 new", or "Draft ready" for a
-  draft out of view; its head opens the chat's info sheet (faces, name and network, the network's trouble,
+  draft out of view. Its bar opens each of its networks' own app; in a merged chat a small mark shows where the network
+  changes. Its head opens the chat's info sheet (faces, name and network, the network's trouble,
   and under "Only in Life" its draft notifications for this chat and, on a 1:1, for that person (Default, On, Quiet,
   Off), then Pin, Mute, Archive, Unread and "Show hidden messages"). The Messaging tab's badge counts his
   chats with unread, read while Life is in front too; while Messaging is in front one held poll keeps the list and the

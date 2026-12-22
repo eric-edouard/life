@@ -872,16 +872,17 @@ import XCTest
     }
 }
 
-/// M2: a chat page's open link sits under the bar, where a tap reaches it; on a phone without the app (the gallery
-/// counts every app as installed, the simulator has none), the tap leaves a quiet line naming the app.
+/// M2: a chat page's bar opens the chat in its network's own app; on a phone without it (the gallery counts every app as
+/// installed, the simulator has none), a toast names the app.
 @MainActor final class M2ChatPageHeadLinkTests: FlowTest {
     func testTheHeadsOpenLinkTakesATap() {
         app.launchArguments = ["-catalog", "messaging"]
         app.launch()
         let link = app.descendants(matching: .any).matching(identifier: "Open in Telegram").firstMatch
         for _ in 0..<10 where !link.exists { app.swipeUp() }
-        appears(link, "the chat page head's open link")
+        appears(link, "the chat page bar's app button")
         link.tap()
-        appears(app.staticTexts["Telegram isn't on this phone"], "the quiet line naming the app")
+        let missing = NSPredicate(format: "label CONTAINS %@", "Telegram isn’t on this phone")
+        appears(app.descendants(matching: .any).matching(missing).firstMatch, "the toast naming the app")
     }
 }

@@ -358,6 +358,23 @@ test("a chat page's head carries its Life-only marks, whether or not a list row 
   }
 });
 
+test("merged-member-open: each network of a merged page opens its own chat", async () => {
+  addOtherChats();
+  set.sources(
+    sources.map((s) => ({
+      ...s,
+      chatOpenOf: ({ chat }) => `${s.name}:open?${chat}`,
+    }))
+  );
+  const { chat } = await toolAnswerOf("read_messaging_chat_page", {
+    person: "person:ben",
+  });
+  expect(chat.merged.map((m: { open: unknown }) => m.open)).toEqual([
+    { label: "Open in Telegram", url: `telegram:open?${BEN_TG}` },
+    { label: "Open in WhatsApp", url: `whatsapp:open?${BEN}` },
+  ]);
+});
+
 test("the chat page's wire: a person's chats merged, and a page around one message with both cursors", async () => {
   addOtherChats();
   const person = await toolAnswerOf("read_messaging_chat_page", {
