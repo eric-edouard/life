@@ -414,10 +414,10 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
-    "after": ["sha256:6ee9b493740805e2"],
+    "after": ["sha256:cd889dcd7840c7a7"],
     "before": ["sha256:ea6be79330829a28"],
     "key": "const:VOICE_SERVER_READS",
-    "ruling": "round-1-unaudited: Wave 4 audit"
+    "ruling": "round-1-unaudited: Wave 4 audit Then the owner's pick of 22 Dec 2026 (setup teaches the voice through the pendant, option A; plan/2026-12-22-onboarding-unblock-pilots.md, section E): the owner-voice state, exact candidates and one offered clip."
   },
   {
     "after": [
@@ -1582,10 +1582,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:872696e2e3429d07"],
+    "after": ["sha256:83e81ee8be72de41"],
     "before": ["sha256:bfb161a0b209ba4f"],
     "key": "const:OWNER_WRITES",
-    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026); the one-time instructions convert-v2 is his write too, refused to agents (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3, his yes of 17 Dec 2026). Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): `web-address change <name>`, the one-time replacement of the random web address, is his write, refused to agents. The owner's ruling of 20 Dec 2026 reserves setup reporting consent to the person. Registered agents must also be refused `settings setup-report`, which can start or finish reporting. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): `settings never-sleep` (grant, lift, revoke) is his write, refused to agents. The same day's \"remote unlock, yes\": `settings unlock` (install, remove) is his write, refused to agents. Then the owner's decision of 22 Dec 2026 (the Mac dictation helper goes): `voice key` is gone with the pasted Claude token it kept, so there is nothing left to refuse. Then the owner's call for full Mac and Windows setup parity (22 Dec 2026, plan/2026-12-22-onboarding-unblock-pilots.md, section F, row 1): `backup unsaved-key` (shows a backup key he hasn't said he saved) and `backup key-saved` are setup's own, refused to agents."
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026); the one-time instructions convert-v2 is his write too, refused to agents (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3, his yes of 17 Dec 2026). Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): `web-address change <name>`, the one-time replacement of the random web address, is his write, refused to agents. The owner's ruling of 20 Dec 2026 reserves setup reporting consent to the person. Registered agents must also be refused `settings setup-report`, which can start or finish reporting. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): `settings never-sleep` (grant, lift, revoke) is his write, refused to agents. The same day's \"remote unlock, yes\": `settings unlock` (install, remove) is his write, refused to agents. Then the owner's decision of 22 Dec 2026 (the Mac dictation helper goes): `voice key` is gone with the pasted Claude token it kept, so there is nothing left to refuse. Then the owner's pick of 22 Dec 2026 (setup teaches the voice through the pendant, option A; plan/2026-12-22-onboarding-unblock-pilots.md, section E): voice owner-confirm is his write, refused to agents. Then the owner's call for full Mac and Windows setup parity (22 Dec 2026, plan/2026-12-22-onboarding-unblock-pilots.md, section F, row 1): `backup unsaved-key` (shows a backup key he hasn't said he saved) and `backup key-saved` are setup's own, refused to agents."
   },
   {
     "after": null,
@@ -1782,10 +1782,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:0907897720b763b5"],
+    "after": ["sha256:72c7f7f34fa5303c"],
     "before": ["sha256:16526c6fa4de4faf"],
     "key": "tool:ask_life",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired. Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): Ask Life may send a message he explicitly asks it to send, unless he set Always ask before sending there. Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated ask_life tool schema/description. On 21 Dec 2026 the owner delegated the release decision for #4442. The paired phone may include the start of captured speech separately from the wake time when submitting a tapped Hey Life ask."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired. Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): Ask Life may send a message he explicitly asks it to send, unless he set Always ask before sending there. Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated ask_life tool schema/description. On 21 Dec 2026 the owner delegated the release decision for #4442. The paired phone may include the start of captured speech separately from the wake time when submitting a tapped Hey Life ask. Owner ruling 22 Dec 2026 (\"As long as we have like you know nice progress bars for all of these things then we it's not a problem, right? People own their own machine. We shouldn't we shouldn't have no say about like deterministic arbitrary values\", plan/2026-12-22-any-size-files.md): an ask takes any number of files."
   },
   {
     "after": ["sha256:63ec722a961fe10a"],
@@ -3199,10 +3199,10 @@
     "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Lint upper-case hex escape change only; no behaviour change."
   },
   {
-    "after": ["sha256:2543732be89d219b"],
+    "after": ["sha256:95880b9a14ff5391"],
     "before": ["sha256:10886c8ca1444f39"],
     "key": "const:VOICE_SERVER_WRITES",
-    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated voice server write routes in shipped main PRs. Owner approved plan/2026-12-21-revoke-live-activity-tokens.md Option A on 2026-12-21 (PR #4497): added PUT /notifications/live-activity-token and DELETE /notifications/live-activity-tokens to VOICE_SERVER_WRITES."
+    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated voice server write routes in shipped main PRs. Owner approved plan/2026-12-21-revoke-live-activity-tokens.md Option A on 2026-12-21 (PR #4497): added PUT /notifications/live-activity-token and DELETE /notifications/live-activity-tokens to VOICE_SERVER_WRITES. Then the owner's pick of 22 Dec 2026 (setup teaches the voice through the pendant, option A; plan/2026-12-22-onboarding-unblock-pilots.md, section E): the owner-voice confirm."
   },
   {
     "after": null,
@@ -3327,5 +3327,11 @@
     "before": ["sha256:8b6e3b610bb23bcc"],
     "key": "prompt:prompts/memory-episodes.v12.md",
     "ruling": "Owner approved v12 on 22 Dec 2026 (\"yes\" to the line \"an order you give an AI is that AI's work, not your to-do\"): the to_do row and the type rule say so, with one example; a message dictated to a person and a reminder the owner asks for stay the owner's."
+  },
+  {
+    "after": null,
+    "before": ["10"],
+    "key": "const:MAX_ASK_FILES",
+    "ruling": "Owner ruling 22 Dec 2026 (\"As long as we have like you know nice progress bars for all of these things then we it's not a problem, right? People own their own machine. We shouldn't we shouldn't have no say about like deterministic arbitrary values\", plan/2026-12-22-any-size-files.md): an ask takes any number of files."
   }
 ]

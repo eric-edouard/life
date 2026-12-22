@@ -401,7 +401,7 @@ async function build(version: string) {
   const shape = writeRollbackShape(join(APP, "resources"));
   await copyGoogleClient(join(APP, "resources"));
   await copyFile(
-    join(ROOT, "scripts", "voice", "retrain-wake-model.py"),
+    join(ROOT, "apps", "voice-server", "scripts", "retrain-wake-model.py"),
     join(APP, "resources", "retrain-wake-model.py")
   );
   await copyFile(

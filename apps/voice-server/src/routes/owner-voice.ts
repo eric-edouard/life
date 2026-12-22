@@ -5,10 +5,12 @@ import {
   exactOwnerVoiceCandidates,
   OWNER_VOICE_REFUSAL_REASONS,
   ownerVoiceCandidates,
+  ownerVoiceClip,
 } from "../naming/index";
 import type { Services } from "../services";
 import { ownerVoiceSetup } from "../speakers/index";
 import {
+  decodeOggWav,
   readWakeSeedStatus,
   saveWakeSeed,
   WAKE_SEED_CONSENT_HEADER,
@@ -17,6 +19,7 @@ import {
 import {
   ApiError,
   json,
+  notFound,
   ShortOggBody,
   shortOggSecondsOf,
   sizeLimit,
@@ -37,6 +40,8 @@ const TurnRef = z.object({
   jobId: z.uuid(),
   turnIndex: z.int().min(0),
 });
+
+const TurnIndexQuery = z.coerce.number().int().min(0);
 
 const CandidatesBody = z
   .object({
@@ -76,7 +81,9 @@ const candidatesResult = json(
   z
     .object({
       candidates: z.array(OwnerVoiceCandidate),
-      unavailable: z.array(TurnRef).optional(),
+      unavailable: z
+        .array(TurnRef.extend({ reason: z.enum(OWNER_VOICE_REFUSAL_REASONS) }))
+        .optional(),
     })
     .openapi("OwnerVoiceCandidates"),
   "Validated candidate turns the owner can hear and confirm"
@@ -147,7 +154,7 @@ export function ownerVoiceRoutes({
     .openapi(
       createRoute({
         description:
-          "Validate candidate turns (missed wakes joined with recent uncertain-owner turns of the last 30 days), ranked by recency then length, capped at 2 per conversation and 8 total. With exact: true (up to 50 turns), evaluates only the requested turns with no recent-guess union or caps and also returns definitively ineligible turns in unavailable (leaving transient or budget-exhausted turns unlisted). Playable via GET /transcripts/{jobId}/audio.",
+          "Validate candidate turns (missed wakes joined with recent uncertain-owner turns of the last 30 days), ranked by recency then length, capped at 2 per conversation and 8 total. With exact: true (up to 50 turns), evaluates only the requested turns with no recent-guess union or caps and also returns definitively ineligible turns, each with its reason, in unavailable (leaving transient or budget-exhausted turns unlisted). Playable via GET /transcripts/{jobId}/audio.",
         method: "post",
         path: "/owner-voice/candidates",
         request: {
@@ -180,6 +187,37 @@ export function ownerVoiceRoutes({
           c.req.raw.signal
         );
         return c.json({ candidates }, 200);
+      }
+    )
+    .openapi(
+      createRoute({
+        description:
+          "The clip of one turn that an exact candidate lookup offers, and nothing else of its recording: the server works out the range. 16 kHz mono 16-bit WAV in base64, because macOS 14 plays no Ogg Opus. 404 for a turn it would not offer.",
+        method: "get",
+        path: "/owner-voice/clip",
+        request: { query: TurnRef.extend({ turnIndex: TurnIndexQuery }) },
+        responses: {
+          200: json(
+            z.object({ wav: z.string() }).openapi("OwnerVoiceClip"),
+            "The offered clip"
+          ),
+          404: notFound,
+        },
+      }),
+      async (c) => {
+        const clip = await ownerVoiceClip(
+          { audio, config, db },
+          c.req.valid("query"),
+          c.req.raw.signal
+        );
+        const wav =
+          clip && (await decodeOggWav(clip.ogg, clip.start, clip.seconds));
+        return wav
+          ? c.json({ wav: wav.toString("base64") }, 200)
+          : c.json(
+              { error: "not_found" as const, message: "no such clip" },
+              404
+            );
       }
     )
     .openapi(

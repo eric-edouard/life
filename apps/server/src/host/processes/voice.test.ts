@@ -26,18 +26,18 @@ import {
 } from "../../sources/voice-server/voice-server-call";
 import { hostPlatform } from "../platform/host-platform";
 import { plistOf } from "../platform/launchd-mac";
+import { identityEnvOf } from "./speech-install";
 import type { VoiceInputs, VoicePaths } from "./voice";
 import {
   embedderArgsOf,
   fromHelperOnly,
-  identityEnvOf,
   isVoiceAnswering,
   jobArgsOf,
   mintVoiceSecrets,
   pairLinkOf,
   pairTokenOf,
   prepareVoiceSecrets,
-  readVoiceServerFingerprint,
+  readVoiceFingerprint,
   removeRetiredVoiceJob,
   recordingsEnvOf,
   serverEnvOf,
@@ -67,6 +67,7 @@ const inputs = (o: Partial<VoiceInputs> = {}): VoiceInputs => ({
   capable: false,
   extra: {},
   publicUrl: "http://127.0.0.1:47613",
+  recognizes: false,
   secrets: {},
   speakers: false,
   windows: false,
@@ -110,7 +111,7 @@ it("the server gets hashes, never tokens, never ElevenLabs keys, and listens on 
   expect(Object.values(env).some((v) => v.includes("token"))).toBe(false);
 });
 
-it("on Windows voice is the server alone: no speaker recognition, no embedder", (): void => {
+it("on Windows voice is the server alone until speech is installed, and never the embedder", (): void => {
   const win = (o: Partial<VoiceInputs> = {}) =>
     inputs({
       openRouterKey: "sk-or-win",
@@ -322,6 +323,47 @@ describe("local speech", (): void => {
     expect(service.UV_PYTHON_PREFERENCE).toBe("only-managed");
   });
 
+  it("a computer too small to transcribe recognizes voices once the cloud transcribes, and tells the server it hears no words", (): void => {
+    const cloud = (o: Partial<VoiceInputs> = {}) =>
+      inputs({
+        openRouterKey: "test-key",
+        recognizes: true,
+        secrets: minted,
+        speakers: true,
+        transcriber: "mai",
+        ...o,
+      });
+    const env = serverEnvOf(cloud());
+    expect(env.IDENTITY_URL).toBe("http://127.0.0.1:47614");
+    expect(env.IDENTITY_SECRET).toBe(minted.identitySecret);
+    expect(env.IDENTITY_TRANSCRIPTION).toBe("off");
+    expect(env.IDENTITY_RECOGNITION).toBeUndefined();
+    expect(VOICE_LAUNCHES.identity(cloud())).toMatchObject({
+      env: { LIFE_SPEECH_MODE: "recognition" },
+    });
+    for (const none of [
+      { speakers: false },
+      { recognizes: false },
+      { transcriber: "local" as const },
+      { transcriber: undefined },
+      { openRouterKey: undefined },
+    ]) {
+      expect(VOICE_LAUNCHES.identity(cloud(none))).toBeUndefined();
+    }
+    // A Mac that can transcribe keeps the whole service on cloud transcription too: it hears dictation.
+    const full = cloud({ capable: true });
+    expect(serverEnvOf(full).IDENTITY_TRANSCRIPTION).toBeUndefined();
+    expect(VOICE_LAUNCHES.identity(full)).not.toMatchObject({
+      env: { LIFE_SPEECH_MODE: "recognition" },
+    });
+    expect(VOICE_LAUNCHES.identity(full)).toBeDefined();
+    // Windows hears no dictation: with a Parakeet installed, cloud transcription still only recognizes.
+    expect(
+      serverEnvOf(cloud({ capable: true, windows: true }))
+        .IDENTITY_TRANSCRIPTION
+    ).toBe("off");
+  });
+
   it.each(["local", "hybrid"] as const)(
     "keeps Parakeet available in %s mode with speaker recognition off",
     (transcriber): void => {
@@ -342,79 +384,97 @@ describe("local speech", (): void => {
   );
 });
 
-it("start restarts a job only when its plist changed, stops one that can't run, and puts no secret in a plist", async (): Promise<void> => {
-  const support = mkdtempSync(join(tmpdir(), "voice-support-"));
-  const paths = { ...at, serverEnv: join(support, "server.env"), support };
-  const kept: string[] = [];
-  const stopped: string[] = [];
-  const o = {
-    keep: (job: string, dir: string, args: string[]) => {
-      const { path, text } = plistOf(job, dir, args);
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, text);
-      kept.push(job);
-      return Promise.resolve();
-    },
-    loaded: () => Promise.resolve(true),
-    stop: (job: string) => {
-      stopped.push(job);
-      return Promise.resolve();
-    },
-  };
-  const prevKey = Bun.env.OPENROUTER_API_KEY;
-  Bun.env.OPENROUTER_API_KEY = "";
-  const capable = hostPlatform.isCapableHere();
-  try {
-    rmSync(VOICE_SECRETS, { force: true });
-    Bun.env.OPENROUTER_API_KEY = "sk-or-secret-test";
-    setSettings({ voice: { speakers: false } });
-    const withoutChoice = await voiceStart(paths, o);
-    expect([withoutChoice.server, kept, stopped]).toStrictEqual(
-      capable
-        ? ["restarted", ["voice-server", "voice-identity"], ["voice-embedder"]]
-        : [
-            expect.stringContaining("OpenRouter"),
-            [],
-            ["voice-server", "voice-identity", "voice-embedder"],
-          ]
-    );
-    kept.length = 0;
-    stopped.length = 0;
-    setSettings({
-      voice: { speakers: true, transcriber: capable ? "hybrid" : "mai" },
-    });
-    expect(await voiceStart(paths, o)).toStrictEqual({
-      embedder: "off",
-      identity: capable ? "running" : "off",
-      server: "restarted",
-    });
-    expect(kept).toStrictEqual(["voice-server"]);
-    const plist = readFileSync(plistOf("voice-server", "", []).path, "utf8");
-    expect(
-      [
-        "sk-or-secret-test",
-        ...Object.values(readVoiceSecrets()).map(String),
-      ].some((v) => plist.includes(v))
-    ).toBe(false);
-    kept.length = 0;
-    stopped.length = 0;
-    setSettings({ voice: { speakers: true, transcriber: "local" } });
-    await voiceStart(paths, o);
-    expect(capable ? kept : stopped).toContain("voice-server");
-    kept.length = 0;
-    await voiceStart(paths, o);
-    expect(kept).toStrictEqual([]);
-    await voiceStart(paths, { ...o, loaded: () => Promise.resolve(false) });
-    expect(kept).toStrictEqual(
-      capable ? ["voice-server", "voice-identity"] : []
-    );
-  } finally {
-    Bun.env.OPENROUTER_API_KEY = prevKey;
-    setSettings({ voice: null });
-    rmSync(VOICE_SECRETS, { force: true });
-    rmSync(support, { force: true, recursive: true });
+it.each([
+  ["that transcribes", true],
+  ["too small to, which recognizes voices once the cloud transcribes", false],
+])(
+  "start on a Mac %s restarts a job only when its plist changed, stops one that can't run, and puts no secret in a plist",
+  async (_, capable): Promise<void> => {
+    const spies = [
+      spyOn(hostPlatform, "isCapableHere").mockReturnValue(capable),
+      spyOn(hostPlatform, "canRecognizeHere").mockReturnValue(true),
+    ];
+    const support = mkdtempSync(join(tmpdir(), "voice-support-"));
+    const paths = { ...at, serverEnv: join(support, "server.env"), support };
+    const kept: string[] = [];
+    const stopped: string[] = [];
+    const o = {
+      keep: (job: string, dir: string, args: string[]) => {
+        const { path, text } = plistOf(job, dir, args);
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, text);
+        kept.push(job);
+        return Promise.resolve();
+      },
+      loaded: () => Promise.resolve(true),
+      stop: (job: string) => {
+        stopped.push(job);
+        return Promise.resolve();
+      },
+    };
+    const prevKey = Bun.env.OPENROUTER_API_KEY;
+    Bun.env.OPENROUTER_API_KEY = "";
+    try {
+      rmSync(VOICE_SECRETS, { force: true });
+      Bun.env.OPENROUTER_API_KEY = "sk-or-secret-test";
+      setSettings({ voice: { speakers: false } });
+      const withoutChoice = await voiceStart(paths, o);
+      expect([withoutChoice.server, kept, stopped]).toStrictEqual(
+        capable
+          ? [
+              "restarted",
+              ["voice-server", "voice-identity"],
+              ["voice-embedder"],
+            ]
+          : [
+              expect.stringContaining("OpenRouter"),
+              [],
+              ["voice-server", "voice-identity", "voice-embedder"],
+            ]
+      );
+      kept.length = 0;
+      stopped.length = 0;
+      setSettings({
+        voice: { speakers: true, transcriber: capable ? "hybrid" : "mai" },
+      });
+      expect(await voiceStart(paths, o)).toStrictEqual({
+        embedder: "off",
+        identity: capable ? "running" : "restarted",
+        server: "restarted",
+      });
+      expect(kept).toStrictEqual(
+        capable ? ["voice-server"] : ["voice-server", "voice-identity"]
+      );
+      const plist = readFileSync(plistOf("voice-server", "", []).path, "utf8");
+      expect(
+        [
+          "sk-or-secret-test",
+          ...Object.values(readVoiceSecrets()).map(String),
+        ].some((v) => plist.includes(v))
+      ).toBe(false);
+      kept.length = 0;
+      stopped.length = 0;
+      setSettings({ voice: { speakers: true, transcriber: "local" } });
+      await voiceStart(paths, o);
+      expect(capable ? kept : stopped).toContain("voice-server");
+      kept.length = 0;
+      await voiceStart(paths, o);
+      expect(kept).toStrictEqual([]);
+      await voiceStart(paths, { ...o, loaded: () => Promise.resolve(false) });
+      expect(kept).toStrictEqual(
+        capable ? ["voice-server", "voice-identity"] : []
+      );
+    } finally {
+      for (const spy of spies) {
+        spy.mockRestore();
+      }
+      Bun.env.OPENROUTER_API_KEY = prevKey;
+      setSettings({ voice: null });
+      rmSync(VOICE_SECRETS, { force: true });
+      rmSync(support, { force: true, recursive: true });
+    }
   }
-});
+);
 
 it("voice-quiet-retired: an upgrade stops the retired helper's job, also when it is the only one, and removes only its own files", async (): Promise<void> => {
   const folder = mkdtempSync(join(tmpdir(), "voice-retired-"));
@@ -738,7 +798,7 @@ it("RESTIC_BINARY uses the platform-aware packaged path and voice server fingerp
     backup.repository,
   ]);
   const fp = (o: Partial<VoiceInputs> = {}) =>
-    readVoiceServerFingerprint(at, () => Promise.resolve(win(o)));
+    readVoiceFingerprint("server", at, () => Promise.resolve(win(o)));
   const [withoutBackup, withBackup, withOtherRepo, revokedWin] =
     await Promise.all([
       fp(),

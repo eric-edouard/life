@@ -84,13 +84,12 @@ test("setup-page-parity: the catalog's pages are exactly Swift's SetupStep cases
 });
 
 test("setup-page-parity: every page is drawn on Windows, or listed as the Mac's alone with its reason", (): void => {
-  const reasons: ReadonlyMap<string, string> = MAC_ONLY;
   const drawn = Object.keys(createStepsUI({}));
   for (const page of ALL_SETUP_PAGES) {
-    expect([page, drawn.includes(page)]).toEqual([page, !reasons.has(page)]);
+    expect([page, drawn.includes(page)]).toEqual([page, !MAC_ONLY.has(page)]);
   }
   const pages: readonly string[] = ALL_SETUP_PAGES;
-  for (const [page, reason] of reasons) {
+  for (const [page, reason] of MAC_ONLY) {
     expect([page, pages.includes(page), reason.length > 0]).toEqual([
       page,
       true,

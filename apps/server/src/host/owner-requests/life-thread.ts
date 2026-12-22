@@ -68,6 +68,7 @@ import { threadEntryRefOf } from "../../memory/refs/refs";
 import { dayNow, readEventZone, zoneAt } from "../../memory/time/zone-store";
 import {
   isVoiceRefusalAsk,
+  parseTurnRef,
   voiceRefusalWakeTurnOf,
   withVoiceTurnLookup,
 } from "../../sources/voice-server/voice-turns";
@@ -226,8 +227,13 @@ export const STALLED = "Life did not answer.";
  * Each spoken entry's wake ownership (`wakeStart`), root wake association (`rootWakeStart`, inherited across the
  * verified continuation chain), and captured speech bounds (`speechStart`, `speechEnd`) via one batched ledger read.
  * Wake ownership stays distinct from root association for deduplication, notification and submission.
+ * `withTurnEnds` adds each turn of an ask of several (`turnsSaid`) with its end, as the voice store has it; none for a
+ * turn the store does not have in the ask's first recording.
  */
-export function spokenAsksOf(rows: readonly Pick<ThreadEntryRow, "askKey">[]) {
+export function spokenAsksOf(
+  rows: readonly Pick<ThreadEntryRow, "askKey">[],
+  { withTurnEnds = false }: { withTurnEnds?: boolean } = {}
+) {
   const keys = rows.flatMap((e) =>
     e.askKey !== null && SPOKEN_KEY.test(e.askKey) ? [e.askKey] : []
   );
@@ -240,6 +246,7 @@ export function spokenAsksOf(rows: readonly Pick<ThreadEntryRow, "askKey">[]) {
       saidAt: string;
       speechEnd?: string;
       speechStart?: string;
+      turnsSaid?: { at: string; end?: string }[];
       wake: boolean;
       wakeStart?: string;
     }
@@ -260,6 +267,28 @@ export function spokenAsksOf(rows: readonly Pick<ThreadEntryRow, "askKey">[]) {
       const refused = isVoiceRefusalAsk(a, { includeContinuations: true })
         ? voiceRefusalWakeTurnOf(a, turnsOfJob)
         : undefined;
+      const jobId = parseTurnRef(a.instruction?.ref ?? "")?.jobId;
+      const turnsSaid =
+        withTurnEnds && Array.isArray(a.after.turnsSaid)
+          ? a.after.turnsSaid.flatMap((t: unknown) => {
+              if (
+                typeof t !== "object" ||
+                t === null ||
+                !("at" in t) ||
+                typeof t.at !== "string"
+              ) {
+                return [];
+              }
+              const at = Date.parse(t.at);
+              const end =
+                jobId === undefined
+                  ? undefined
+                  : turnsOfJob(jobId).find((s) => Date.parse(s.at) === at)?.end;
+              return [
+                { at: t.at, ...(typeof end === "string" ? { end } : {}) },
+              ];
+            })
+          : undefined;
       asks.set(a.id, {
         isPress: a.after.trigger === "press",
         ...(refused
@@ -274,6 +303,7 @@ export function spokenAsksOf(rows: readonly Pick<ThreadEntryRow, "askKey">[]) {
         saidAt: a.instruction?.at ?? a.at,
         ...(speechEnd !== undefined ? { speechEnd } : {}),
         ...(speechStart !== undefined ? { speechStart } : {}),
+        ...(turnsSaid !== undefined ? { turnsSaid } : {}),
         wake: a.after.confidence === "high" && a.after.trigger === undefined,
         ...(ownWakeStart !== undefined ? { wakeStart: ownWakeStart } : {}),
       });

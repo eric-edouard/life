@@ -15,7 +15,7 @@ import LifeWire
 ///   resubmitting or double-acting on earlier speech.
 public struct HeyLifeAsks: Equatable, Sendable {
     /// How far a returned wake start or coverage boundary may sit from the phone's instant.
-    static let matchTolerance: TimeInterval = 0.5
+    static let matchTolerance = HeyLifeState.Wake.sameWithin
     /// How many asks it keeps: the newest is the one shown.
     static let kept = 8
 
@@ -69,8 +69,18 @@ public struct HeyLifeAsks: Equatable, Sendable {
         var lastWords: String?
         var windowClosed = false
 
+        /// The latest instant `joinsUntil` may reach, however many wakes join.
         var listensUntilAtMost: Date {
-            (wakes.first?.end ?? joinsUntil).addingTimeInterval(HeyLifeState.longestListening)
+            (wakes.first?.start ?? joinsUntil).addingTimeInterval(HeyLifeState.longestListening)
+        }
+
+        /// The wake that what he says next, with no "Hey Life" of its own, follows: the last whose words went or that
+        /// Life has an entry for, else the first.
+        var followedWake: Date? {
+            let sent = wakes.last { wake in
+                entries.contains { $0.wakeStart.map { HeyLifeAsks.isSame($0, wake.start) } == true }
+            }
+            return (sent ?? wakes.first)?.start
         }
 
         var maxCoveredEnd: Date? {
@@ -162,6 +172,8 @@ public struct HeyLifeAsks: Equatable, Sendable {
     private var tracked: [TrackedAsk] = []
     /// His asks, oldest first.
     public private(set) var asks: [HeyLifeState] = []
+    /// How each wake ended, once a wake, in the order they did (the newest few).
+    public private(set) var endings: [HeyLifeWakeEnding] = []
 
     public init(asks: [HeyLifeState] = []) {
         self.tracked = asks.map { state in
@@ -235,6 +247,9 @@ public struct HeyLifeAsks: Equatable, Sendable {
     /// The ask every surface shows: the newest.
     public var shown: HeyLifeState? { asks.last }
 
+    /// The wake a follow-up of `ask` is sent under (`TrackedAsk.followedWake`).
+    public func followedWake(of ask: UUID) -> Date? { tracked.first { $0.id == ask }?.followedWake }
+
     /// The active preview snapshot's exact captured bounds and owning wake key for `ask`, if sendable (`canSend`).
     public func sendablePreviewBounds(for ask: UUID) -> (words: String, wakeStart: Date, start: Date, end: Date)? {
         guard let item = tracked.first(where: { $0.id == ask }),
@@ -257,7 +272,10 @@ public struct HeyLifeAsks: Equatable, Sendable {
             active.kind == .listening || active.kind == .transcribing,
             wake.start <= last.joinsUntil
         {
-            if !last.wakes.contains(where: { Self.isSame($0.start, wake.start) }) { last.wakes.append(wake) }
+            if !last.wakes.contains(where: { Self.isSame($0.start, wake.start) }) {
+                last.wakes.append(wake)
+                noteEnding(of: wake, why: "joined")
+            }
             last.joinsUntil = min(max(last.joinsUntil, joinsUntil), last.listensUntilAtMost)
             last.windowClosed = false
             active.kind = .listening
@@ -276,6 +294,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
                 needsPreviewRehear: false),
             lastWords: nil)
         tracked.append(ask)
+        for evicted in tracked.dropLast(Self.kept) { noteEnding(of: evicted, why: "evicted") }
         tracked = Array(tracked.suffix(Self.kept))
         rebuildProjected()
     }
@@ -459,11 +478,12 @@ public struct HeyLifeAsks: Equatable, Sendable {
         let hostWakeStart: Date? =
             switch active.kind {
             case .listening, .transcribing:
-                active.wakeStart ?? tracked[index].wakes.last?.start
+                active.wakeStart ?? tracked[index].followedWake
             case .ended:
                 nil
             }
         if tracked[index].entries.isEmpty {
+            noteEnding(of: tracked[index], why: "cancelled")
             tracked.remove(at: index)
         } else {
             tracked[index].active = nil
@@ -480,6 +500,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
             active.kind == .transcribing
         else { return }
         if tracked[index].entries.isEmpty {
+            noteEnding(of: tracked[index], why: "held")
             tracked.remove(at: index)
         } else {
             tracked[index].active = nil
@@ -733,6 +754,39 @@ public struct HeyLifeAsks: Equatable, Sendable {
 
     private mutating func rebuildProjected() {
         asks = tracked.map { $0.projected() }
+        for ask in asks where ask.isFinal {
+            guard let wake = ask.wakes.first else { continue }
+            let why =
+                switch ask.phase {
+                case .answered: "answered"
+                case .entryEnded: "entry_ended"
+                case .ended(let end): "\(end)"
+                case .listening, .transcribing, .answering: "open"
+                }
+            noteEnding(of: wake, why: why)
+        }
+    }
+
+    /// Forgets every ask: another Life is paired.
+    public mutating func startOver() {
+        for ask in tracked { noteEnding(of: ask, why: "unpaired") }
+        tracked = []
+        rebuildProjected()
+    }
+
+    /// An ask that goes with its wake still open: why it goes, or what already delayed it.
+    private mutating func noteEnding(of ask: TrackedAsk, why: String) {
+        guard let wake = ask.wakes.first else { return }
+        if case .ended(let end)? = ask.active?.kind {
+            noteEnding(of: wake, why: "\(end)")
+        } else {
+            noteEnding(of: wake, why: why)
+        }
+    }
+
+    private mutating func noteEnding(of wake: HeyLifeState.Wake, why: String) {
+        guard !endings.contains(where: { Self.isSame($0.wake.start, wake.start) }) else { return }
+        endings = (endings + [HeyLifeWakeEnding(wake: wake, why: why)]).suffix(Self.kept * 8)
     }
 
     private func matchAskIndex(for entry: ThreadWireEntry) -> Int? {
@@ -870,7 +924,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
         }
     }
 
-    static func isSame(_ a: Date, _ b: Date) -> Bool { abs(a.timeIntervalSince(b)) <= matchTolerance }
+    static func isSame(_ a: Date, _ b: Date) -> Bool { HeyLifeState.Wake.isSame(a, b) }
 
     /// What an entry says of its ask: answered, ended with its own line, or still under way with its latest step.
     static func phase(of entry: ThreadWireEntry) -> HeyLifeState.Phase {

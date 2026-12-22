@@ -7,6 +7,7 @@ import { clock, HOUR } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pushIdOf } from "../../core/push-id";
+import { WAKE_TOLERANCE_MS } from "../../core/quiet";
 import { isGoneOf, spokenAsksOf } from "../../host/owner-requests/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import type { HeyLifePhaseInput } from "../../sources/voice-server/hey-life-state";
@@ -88,8 +89,6 @@ function heyLifePhaseInputOf(db: Store, e: HeyLifeEntry): HeyLifePhaseInput {
   };
 }
 
-const WAKE_MATCH_MS = 1000;
-
 /**
  * Entry `id`'s state, pushed to the Live Activity of the root wake it belongs to (`wake_start` or `rootWakeStart`):
  * true once the voice server took it, when no marked wake asked it, or when a newer entry for that same root wake
@@ -121,7 +120,7 @@ export async function pushHeyLifeState(db: Store, id: number) {
           : newerSpoken.get(other.askKey)?.rootWakeStart);
       return (
         otherWake !== undefined &&
-        Math.abs(Date.parse(otherWake) - rootMs) <= WAKE_MATCH_MS
+        Math.abs(Date.parse(otherWake) - rootMs) <= WAKE_TOLERANCE_MS
       );
     });
     if (isSuperseded) {

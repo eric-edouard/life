@@ -30,8 +30,8 @@ import {
   seedTranscript,
   testDb,
 } from "../test-support/testing";
-import { PARSER_VERSION } from "./mai";
 import { priceAdmission } from "./mai-pricing";
+import { PARSER_VERSION } from "./provider-transcript";
 import { wakeClipOf } from "./transcript";
 import { rebuildTurns } from "./turns";
 
@@ -578,11 +578,9 @@ test("wake priority respects retry deadlines, source and trimmed silence", () =>
       .where(eq(transcriptionJobs.id, id))
       .run();
     const claimAt = (now: number) =>
-      claimDueJobs(fixture.db, new Date(now), 1, {
-        end: 25,
-        sourceId: SOURCE,
-        start: 20,
-      });
+      claimDueJobs(fixture.db, new Date(now), 1, [
+        { end: 25, sourceId: SOURCE, start: 20 },
+      ]);
     expect(claimAt(94)).toEqual([]);
     const [job] = claimAt(100);
     if (!job) {

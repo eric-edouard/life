@@ -291,26 +291,41 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
         return request.url.path.hasSuffix("/files/file_a")
             ? Reply(chunks: [Data("abc".utf8)]) : Reply(status: 404)
     }
-    #expect(try await mcp.uploadFile(Data("abc".utf8), type: "image/jpeg", for: target) == "file_a")
+    let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try Data("abc".utf8).write(to: file)
+    defer { try? FileManager.default.removeItem(at: file) }
+    func read(_ download: URL) throws -> Data {
+        defer { try? FileManager.default.removeItem(at: download) }
+        return try Data(contentsOf: download)
+    }
+    #expect(try await mcp.uploadFile(file, type: "image/jpeg", for: target, sent: { _ in /* Unread. */ }) == "file_a")
     let sent = try #require(seen.withLock { $0.last })
     #expect(sent.method == "POST" && sent.url.path.hasSuffix("/files") && sent.body == Data("abc".utf8))
     #expect(header(sent, "content-type") == "image/jpeg" && header(sent, "authorization") == "Bearer access-2")
-    #expect(try await mcp.readFile("file_a", for: target) == Data("abc".utf8))
+    #expect(try read(await mcp.readFile("file_a", for: target)) == Data("abc".utf8))
     #expect(try #require(seen.withLock { $0.last }).url.absoluteString.hasSuffix("/files/file_a"))
     await #expect(throws: MCPError.failed("Life no longer has this file.")) {
         try await mcp.readFile("file_b", for: target)
     }
     // A card's file, by the card and its place in the draft.
-    #expect(try await mcp.readCardFile("dec_000000000001", index: 1, thumb: false, for: target) == Data("pdf".utf8))
+    #expect(
+        try read(await mcp.readCardFile("dec_000000000001", index: 1, thumb: false, for: target)) == Data("pdf".utf8))
     #expect(try #require(seen.withLock { $0.last }).url.query == nil)
     // A tile's picture of it: a video's poster frame.
-    #expect(try await mcp.readCardFile("dec_000000000001", index: 1, thumb: true, for: target) == Data("pdf".utf8))
+    #expect(
+        try read(await mcp.readCardFile("dec_000000000001", index: 1, thumb: true, for: target)) == Data("pdf".utf8))
     #expect(try #require(seen.withLock { $0.last }).url.query == "form=thumb")
-    let largeHost = newHost()
-    let tooLarge = client(host: largeHost) { _ in Reply(status: 413) }
-    await #expect(throws: MCPError.failed("Too large: Life takes files up to 25 MB.")) {
-        try await tooLarge.uploadFile(
-            Data("x".utf8), type: "image/jpeg", for: PairingTarget(origin: testURL("https://\(largeHost)")))
+    // The Mac's own words when its disk is full; nothing for a minute reads as a dropped connection.
+    for (status, error) in [(507, MCPError.failed("The Mac’s disk is full.")), (408, .streamDropped)] {
+        let refusing = newHost()
+        let refused = client(host: refusing) { _ in
+            Reply(status: status, chunks: [Data("The Mac’s disk is full.".utf8)])
+        }
+        await #expect(throws: error) {
+            try await refused.uploadFile(
+                file, type: "image/jpeg", for: PairingTarget(origin: testURL("https://\(refusing)")),
+                sent: { _ in /* Unread. */ })
+        }
     }
 }
 

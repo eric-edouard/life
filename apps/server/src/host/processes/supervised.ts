@@ -1,3 +1,4 @@
+import type { SpeechMode } from "../platform/computer-facts";
 import { hostPlatformFor } from "../platform/host-platform";
 // The helper commands a host keeps running, and how often it restarts them and runs the nightly: the Mac app and the
 // Windows host both read them from `life app`, so each host keeps no list of its own.
@@ -14,11 +15,12 @@ export const NIGHTLY_COMMAND: readonly string[] = ["memory", "nightly"];
 /**
  * The helper commands a host keeps running: the archive, the gateway and the watcher always, `chat-sync` on the Mac (no
  * chat.db, ChatStorage or homeserver on Windows), the agent service when it is on, and voice's server on Windows when
- * an archive exists or cloud transcription is authorized and configured (on the Mac, voice runs under launchd).
+ * an archive exists or cloud transcription is authorized and configured, with the speech service once what `speechMode`
+ * needs is installed (on the Mac, voice runs under launchd).
  */
 export const supervisedOf = (host: {
   agentService: boolean;
   canRunVoiceServer: boolean;
-  useLocalSpeech?: boolean;
+  speechMode?: SpeechMode;
   windows: boolean;
 }) => hostPlatformFor(host.windows).supervised(host);

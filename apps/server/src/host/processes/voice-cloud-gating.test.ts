@@ -36,6 +36,7 @@ const inputs = (o: Partial<VoiceInputs> = {}): VoiceInputs => ({
   capable: false,
   extra: {},
   publicUrl: "http://127.0.0.1:47613",
+  recognizes: false,
   secrets: {},
   speakers: false,
   windows: false,

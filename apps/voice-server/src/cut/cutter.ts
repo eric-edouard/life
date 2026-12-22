@@ -131,14 +131,6 @@ const hasPressClosingAt = (
 
 type Greeting = Pick<WakeMark, "end" | "speechEnd" | "start">;
 
-const isGreetingHit = (
-  span: Span | undefined,
-  greeting: Greeting | undefined
-): boolean =>
-  greeting !== undefined &&
-  span !== undefined &&
-  overlapsWake(span.start, span.end, greeting);
-
 const spanStepOf = (open: Span[], k: number, said: number, idle: boolean) => {
   const span = open[k];
   const end = span?.end ?? 0;
@@ -162,7 +154,7 @@ export const blockFrom = (
   heard: number | null,
   now: number,
   presses: readonly number[] = [],
-  greeting?: Greeting
+  greetings: readonly Greeting[] = []
 ): { last: number | null; onSilence: boolean; wakeAt: number | null } => {
   const said = sent ?? Number.NEGATIVE_INFINITY;
   const idle = sent !== null && heard !== null && sent >= heard;
@@ -170,13 +162,16 @@ export const blockFrom = (
   const fromStart = open[from]?.start ?? 0;
   let kept = 0;
   let wakeAt: number | null = null;
-  let marked = false;
+  // The greetings heard in this block so far. The first anchors it: one said again is part of the request.
+  const heardHere = new Set<Greeting>();
   let wakeStart: number | null = null;
   for (let k = from; k < open.length; k += 1) {
     const step = spanStepOf(open, k, said, idle);
-    if (isGreetingHit(step.span, greeting)) {
-      marked = true;
-      wakeStart ??= k;
+    for (const greeting of greetings) {
+      if (step.span && overlapsWake(step.start, step.end, greeting)) {
+        heardHere.add(greeting);
+        wakeStart ??= k;
+      }
     }
     const splitAt =
       wakeStart !== null && wakeStart > from ? wakeStart - 1 : null;
@@ -197,11 +192,14 @@ export const blockFrom = (
     // later fragment starting past it; in the wake's block, or one after it when he spoke on), or a pending button
     // press closes the block without proving endedOnSilence.
     if (
-      (marked && step.seen >= WAKE_PAUSE_MS) ||
-      (greeting?.speechEnd !== undefined &&
-        (marked || fromStart >= greeting.end) &&
-        step.end >= greeting.speechEnd &&
-        step.start <= greeting.speechEnd) ||
+      (heardHere.size > 0 && step.seen >= WAKE_PAUSE_MS) ||
+      greetings.some(
+        (greeting) =>
+          greeting.speechEnd !== undefined &&
+          (heardHere.has(greeting) || fromStart >= greeting.end) &&
+          step.end >= greeting.speechEnd &&
+          step.start <= greeting.speechEnd
+      ) ||
       hasPressClosingAt(presses, fromStart, step, cursor)
     ) {
       return closedDecisionOf(splitAt, k, false);
@@ -238,11 +236,11 @@ export const cut = async (
   audio: AudioStore,
   now: number,
   price: AdmissionPrice,
-  wake?: WakeMark
+  wakes: readonly WakeMark[] = []
 ): Promise<number | null> => {
-  const wakes: number[] = [];
+  const wakeAts: number[] = [];
   let heldSource: string | undefined;
-  for (const group of fragmentBlocks(db, now, wake)) {
+  for (const group of fragmentBlocks(db, now, wakes)) {
     const result = await (group.block[0]?.sourceId === heldSource
       ? undefined
       : cutSource(db, audio, group, price));
@@ -250,12 +248,12 @@ export const cut = async (
       heldSource = group.block[0]?.sourceId;
     }
     if (typeof result?.wakeAt === "number") {
-      wakes.push(result.wakeAt);
+      wakeAts.push(result.wakeAt);
     }
   }
   // Settle any pending button presses whose audio is now complete.
   settlePendingPresses(db, new Date(now));
-  return wakes.length > 0 ? Math.min(...wakes) : null;
+  return wakeAts.length > 0 ? Math.min(...wakeAts) : null;
 };
 
 interface FragmentRow {
@@ -274,7 +272,7 @@ const decidedBlocks = function* decidedBlocks(
   now: number,
   isComplete: boolean,
   presses: readonly number[],
-  greeting?: Greeting
+  greetings: readonly Greeting[]
 ): Generator<FragmentBlock> {
   while (group.length > 0) {
     const decision = blockFrom(
@@ -284,7 +282,7 @@ const decidedBlocks = function* decidedBlocks(
       group[0]?.heard?.getTime() ?? null,
       now,
       presses,
-      greeting
+      greetings
     );
     if (
       !isComplete &&
@@ -304,26 +302,26 @@ const decidedBlocks = function* decidedBlocks(
 const fragmentBlocks = function* fragmentBlocks(
   db: Db,
   now: number,
-  wake?: WakeMark
+  wakes: readonly WakeMark[]
 ): Generator<FragmentBlock> {
   const group: FragmentRow[] = [];
   let presses: number[] = [];
-  let greeting: Greeting | undefined;
+  let greetings: readonly Greeting[] = [];
   for (const row of openFragments(db)) {
     if (
       group[0] !== undefined &&
       group[0].fragment.sourceId !== row.fragment.sourceId
     ) {
-      yield* decidedBlocks(group, now, true, presses, greeting);
+      yield* decidedBlocks(group, now, true, presses, greetings);
     }
     if (group.length === 0) {
-      greeting = wake?.sourceId === row.fragment.sourceId ? wake : undefined;
+      greetings = wakes.filter((w) => w.sourceId === row.fragment.sourceId);
       presses = pendingPressesForSource(db, row.fragment.sourceId);
     }
     group.push(row);
-    yield* decidedBlocks(group, now, false, presses, greeting);
+    yield* decidedBlocks(group, now, false, presses, greetings);
   }
-  yield* decidedBlocks(group, now, true, presses, greeting);
+  yield* decidedBlocks(group, now, true, presses, greetings);
 };
 
 const cutSource = async (

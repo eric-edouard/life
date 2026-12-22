@@ -24,7 +24,12 @@ async function checkWindowsWake(exePath: string) {
   if (process.platform === "win32") {
     assert.deepEqual(
       readFileSync(join(appDir, "resources", "retrain-wake-model.py")),
-      readFileSync(join(import.meta.dir, "../voice/retrain-wake-model.py"))
+      readFileSync(
+        join(
+          import.meta.dir,
+          "../../apps/voice-server/scripts/retrain-wake-model.py"
+        )
+      )
     );
   }
   const state = mkdtempSync(join(tmpdir(), "Life wake test "));

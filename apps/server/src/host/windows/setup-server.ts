@@ -153,6 +153,8 @@ const runSetupBody = z.object({
 interface SetupServer {
   /** Closes the server: the supervisor quitting. */
   close: () => void;
+  /** The supervisor looked again: voice recognition is installed when his choice needs it (`speech-installation.ts`). */
+  keepRecognition: () => void;
   /** Setup's page, its key in the fragment, and at `step` when the page should start on one. */
   open: (step?: string) => Promise<boolean>;
   /** The page's own address, with the key: what a second start of the supervisor opens. */
@@ -530,7 +532,7 @@ async function runSetupCommand(
     );
   }
   if (args[0] === "setup-languages" && args[2] === "mai") {
-    speech.cancel();
+    speech.choseCloud();
   }
   const input = body.success ? body.data.input : undefined;
   const stream = createCommandStream({
@@ -676,6 +678,7 @@ export function serveSetup(
       speech.cancel();
       return server.stop(true);
     },
+    keepRecognition: () => speech.keepRecognition(),
     open: (step) => openInBrowser(setupPageUrlOf(url, step)),
     url,
   };

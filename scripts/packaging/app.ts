@@ -268,7 +268,7 @@ const buildVoiceServer = async (): Promise<void> => {
   await Promise.all([
     cp(join(voiceBundle, "NOTICE"), join(resources, "voice-NOTICE")),
     cp(
-      join(ROOT, "scripts/voice/retrain-wake-model.py"),
+      join(ROOT, "apps/voice-server/scripts/retrain-wake-model.py"),
       join(resources, "retrain-wake-model.py")
     ),
     cp(

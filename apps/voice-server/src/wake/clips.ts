@@ -13,7 +13,7 @@ import type { AudioStore } from "../store/index";
 import { jobAudioOf, quietIn } from "../store/index";
 import { keptAt } from "../transcribe/index";
 import type { ClassifiedExample } from "./drift";
-import { CLIP_DURATION_S, decodeWakeWav } from "./wake-audio";
+import { CLIP_DURATION_S, decodeOggWav } from "./wake-audio";
 
 const CLIP_DURATION_MS = CLIP_DURATION_S * 1000;
 const QUIET_PAD_MS = 500;
@@ -152,7 +152,7 @@ export async function extractWakeClips(
       continue;
     }
 
-    const wav = await decodeWakeWav(rawBytes, offsetSec);
+    const wav = await decodeOggWav(rawBytes, offsetSec);
     if (!wav) {
       skipped += 1;
       continue;

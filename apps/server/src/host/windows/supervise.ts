@@ -27,7 +27,7 @@ import { isBackupKeyUnsaved } from "../backups/backup";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { integrationsNow } from "../integrations/integrations";
 import { liftNeverSleep } from "../platform/never-sleep";
-import { readVoiceServerFingerprint } from "../processes/voice";
+import { readVoiceFingerprint } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import {
   acknowledgeComputerHandoffs,
@@ -53,10 +53,7 @@ import { diagnosticsRecordOf } from "./diagnostics";
 import { supervisorJob } from "./job-object";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
 import { serveSetup } from "./setup-server";
-import {
-  readSpeechModel,
-  speechToRecheck,
-} from "./speech-windows";
+import { speechToRecheck } from "./speech-windows";
 import { answerWithin, MENU_READ_MS, supervisorOf } from "./supervisor-loop";
 import type { TrayClick, TrayMenu, TrayUpdate, TrayUpdateAction } from "./tray";
 import {
@@ -351,7 +348,8 @@ export async function activateExistingSupervisor({
   }
   try {
     return (await open(setupPageUrlOf(rawUrl, stepOf())))
-      ? "activated" : "activation_failed";
+      ? "activated"
+      : "activation_failed";
   } catch {
     return "activation_failed";
   }
@@ -570,7 +568,13 @@ export async function superviseCommand(): Promise<number> {
     admit: async () => {
       await runStartupAdmission();
     },
-    app: () => Promise.resolve(appAnswer()),
+    app: () => {
+      const answer = appAnswer();
+      if (answer.started) {
+        page.keepRecognition();
+      }
+      return Promise.resolve(answer);
+    },
     applyOpenAtLogin: (on) => {
       const result = on ? writeRunKey() : removeRunKey();
       if (!result.ok) {
@@ -586,11 +590,13 @@ export async function superviseCommand(): Promise<number> {
       return true;
     },
     fingerprints: async () => {
-      const voice = await readVoiceServerFingerprint();
-      const model = readSpeechModel();
+      const [server, identity] = await Promise.all([
+        readVoiceFingerprint("server"),
+        readVoiceFingerprint("identity"),
+      ]);
       return {
-        ...(voice !== undefined && { "voice run server": voice }),
-        ...(model && { "voice run identity": model }),
+        ...(server !== undefined && { "voice run server": server }),
+        ...(identity !== undefined && { "voice run identity": identity }),
       };
     },
     menu: async () =>

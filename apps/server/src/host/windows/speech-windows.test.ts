@@ -9,10 +9,12 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { downloadLineOf, readSpeechRecord } from "../processes/speech-install";
 import {
-  downloadLineOf,
   hasSpeechBundle,
+  installedSpeech,
   installSpeech,
+  isRecognitionInstalled,
   readSpeechModel,
   speechPaths,
   speechToRecheck,
@@ -162,4 +164,114 @@ test("setup hears the speech download's share", () => {
   );
   // A download never reads 100% before it has ended and been checked.
   expect(downloadLineOf(3e9, 3e9)).toEndWith("(99%)");
+});
+
+test("a small download is told in megabytes", () => {
+  expect(downloadLineOf(12 * 1024 ** 2, 46 * 1024 ** 2)).toBe(
+    "Downloading speech models… 12 of 46 MB (26%)"
+  );
+});
+
+test("recognition alone installs the speaker model, and moves to and from local speech without a second environment", async () => {
+  const root = mkdtempSync(join(tmpdir(), "recognition test "));
+  try {
+    const home = join(root, "local");
+    const project = join(root, "resources", "identity");
+    put(
+      join(project, "version.json"),
+      JSON.stringify({ build: "abcdabcdabcdabcd", runtime: "1423142314231423" })
+    );
+    const at = speechPaths(root, home);
+    for (const file of [
+      at.uv,
+      at.app,
+      join(project, "uv.lock"),
+      join(project, "pyproject.toml"),
+      join(project, "fixtures", "two-voices.ogg"),
+    ]) {
+      put(file);
+    }
+    const calls: string[] = [];
+    const lines: string[] = [];
+    let fail = "";
+    const run: NonNullable<Parameters<typeof installSpeech>[3]> = (
+      args,
+      { env, timeout }
+    ) => {
+      const action = args[0] === at.uv ? "sync" : (args[2] ?? "");
+      const isAlone = env.LIFE_SPEECH_MODE === "recognition";
+      expect(isAlone).toBe(env.LIFE_SPEECH_MODEL === undefined);
+      expect(timeout).toBeGreaterThan(0);
+      calls.push(action);
+      if (action === "sync") {
+        put(at.python);
+      }
+      if (action === "download") {
+        put(join(home, "model", "mect-b2", "weights"));
+        if (!isAlone) {
+          put(join(home, "model", "parakeet-ultra-pin", "weights"));
+        }
+      }
+      return Promise.resolve({ code: action === fail ? 1 : 0 });
+    };
+    let isWanted = true;
+    const install = (id: string, gb = 20) =>
+      installSpeech(
+        id,
+        (line) => {
+          lines.push(line);
+        },
+        at,
+        run,
+        () => ({ bavail: gb, bsize: 1024 ** 3 }),
+        () => isWanted
+      );
+
+    await expect(install("recognition", 1)).rejects.toThrow("4 GB");
+    expect(readSpeechRecord(home)).toMatchObject({
+      reason: "Free 4 GB on this PC and try again.",
+      state: "failed",
+    });
+    expect(calls).toEqual([]);
+
+    fail = "download";
+    await expect(install("recognition")).rejects.toThrow("didn’t finish");
+    expect(isRecognitionInstalled(at)).toBe(false);
+    expect(existsSync(join(home, "install.lock"))).toBe(false);
+    fail = "";
+    isWanted = false;
+    await expect(install("recognition")).rejects.toThrow("no longer selected");
+    expect(installedSpeech("recognition", at)).toBeUndefined();
+    isWanted = true;
+
+    calls.length = 0;
+    await install("recognition");
+    expect(calls).toEqual(["verify"]);
+    expect(lines).toContain("Preparing voice recognition…");
+    expect(readSpeechRecord(home)).toBeUndefined();
+    expect(installedSpeech("recognition", at)?.env).toMatchObject({
+      HF_HUB_OFFLINE: "1",
+      LIFE_SPEECH_MODE: "recognition",
+    });
+    // Recognizing is not transcribing: nothing here offers local transcription.
+    expect(readSpeechModel(at)).toBeUndefined();
+    expect(installedSpeech("full", at)).toBeUndefined();
+
+    calls.length = 0;
+    await install("ultra");
+    expect(calls).toEqual(["sync", "download", "verify"]);
+    expect(installedSpeech("full", at)?.env.LIFE_SPEECH_MODEL).toBe("ultra");
+
+    // Back on the cloud: a Parakeet's install holds the same speaker model, with nothing to download.
+    rmSync(at.recognition);
+    calls.length = 0;
+    expect(isRecognitionInstalled(at)).toBe(true);
+    await install("recognition", 0);
+    expect(calls).toEqual([]);
+    expect(installedSpeech("recognition", at)?.env).not.toHaveProperty(
+      "LIFE_SPEECH_MODEL"
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

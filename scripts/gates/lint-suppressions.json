@@ -3094,11 +3094,6 @@
       "count": 1
     }
   },
-  "apps/server/src/host/http/voice-forward.ts": {
-    "typescript/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
   "apps/server/src/host/http/web-address.test.ts": {
     "no-promise-executor-return": {
       "count": 1
@@ -4496,11 +4491,6 @@
       "count": 1
     }
   },
-  "apps/server/src/host/windows/host-platform-windows.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 1
-    }
-  },
   "apps/server/src/host/windows/job-object.test.ts": {
     "typescript/no-floating-promises": {
       "count": 1
@@ -4587,7 +4577,7 @@
       "count": 41
     },
     "typescript/no-unsafe-member-access": {
-      "count": 192
+      "count": 184
     },
     "typescript/no-unsafe-return": {
       "count": 5

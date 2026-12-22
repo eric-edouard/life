@@ -43,6 +43,12 @@ test("a run's line is under its step; an error makes it an error, a refusal a wa
     category: ["life", "watch", "today"],
     level: "error",
   });
+  // regression case: chat-sync-errors-under-chat-sync
+  log("run.error", { error: "boom", step: "chat-sync.join" });
+  expect(lastLine()).toMatchObject({
+    category: ["life", "chat-sync", "join"],
+    level: "error",
+  });
   log("run.end", { ms: 3, step: "persona" });
   expect(lastLine()).toMatchObject({
     category: ["life", "memory", "persona"],
