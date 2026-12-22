@@ -141,9 +141,9 @@
     ],
     "info": {
       "title": "Interrupt level",
-      "what": "Which of Life's cards may buzz your phone. Every card is in your inbox at once, whatever you pick.",
+      "what": "Which of Life's cards may buzz your phone. The rest wait quietly in Life.",
       "effect": "Pick Urgent only to hear just what can't wait and what is nearly due, or Everything to hear about every card at a good moment.",
-      "default": "Important, so what matters reaches you when you're free and the rest waits in your inbox."
+      "default": "Important, so what matters reaches you when you're free and the rest waits quietly in Life."
     }
   },
   {

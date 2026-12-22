@@ -12,8 +12,6 @@ public enum ProfilePart: String, CaseIterable, Hashable, Sendable {
 }
 
 public enum SettingsPlace: Hashable, Sendable {
-    /// A new instruction on one subject, its scope fixed (a matter's or a chat's Add rule).
-    case newInstruction(InstructionScope)
     case phone(PhonePage)
     /// A messaging network's reconnect page, by its source (a sign-in fix's Sign in on this phone).
     case reconnectNetwork(String)
@@ -27,12 +25,20 @@ public enum SettingsPlace: Hashable, Sendable {
 
 /// A page Settings pushes.
 public enum SettingsPath: Hashable, Sendable {
+    case area(SettingsArea)
+    /// An area's settings under its one choice.
+    case more(SettingsArea)
+    /// What he changed in an area, each with its way back.
+    case defaults(SettingsArea)
+    /// Every setting, A to Z.
+    case all
+    case developer
+    /// One of `read_settings`' sections, for an area not drawn yet.
     case section(String)
     /// A setting typed or with parts, on its own page, by its key.
     case value(String)
     case phone(PhonePage)
-    case instructions
-    case instruction(InstructionScope)
+    /// Exceptions and instructions he replaced or ended.
     case history
     case vault
     case updates

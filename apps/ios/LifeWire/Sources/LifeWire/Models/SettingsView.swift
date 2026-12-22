@@ -138,6 +138,8 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     public var id: String { key }
     public let key: String
     public let label: String
+    /// Every other name search finds it by: Life's own label and the older ones (`SettingNames`).
+    private let otherNames: [String]
     public let caption: String?
     public let section: String
     public let choices: [Choice]?
@@ -167,6 +169,7 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     ) {
         (self.key, self.label, self.caption, self.section, self.choices, self.control) =
             (key, label, caption, section, choices, .pills)
+        otherNames = []
         needs = nil
         editor = nil
         isUnavailable = false
@@ -178,7 +181,10 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         let c = try decoder.container(keyedBy: Keys.self)
         needs = try c.decodeIfPresent(String.self, forKey: .needs)
         key = try c.decode(String.self, forKey: .key)
-        label = try c.decode(String.self, forKey: .label)
+        let given = try c.decode(String.self, forKey: .label)
+        let named = SettingNames.all[key]
+        label = named?.name ?? given
+        otherNames = [given] + (named?.also ?? [])
         caption = try c.decodeIfPresent(String.self, forKey: .caption)
         section = try c.decode(String.self, forKey: .section)
         choices = try c.decodeIfPresent([Choice].self, forKey: .choices)
@@ -324,9 +330,9 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         }
     }
 
-    /// Whether it matches what he searched: its words, caption or "i".
+    /// Whether it matches what he searched: its names, old ones too, its caption or "i".
     public func matches(_ search: String) -> Bool {
-        [label, caption ?? "", info?.what ?? ""].contains { $0.localizedCaseInsensitiveContains(search) }
+        (otherNames + [label, caption ?? "", info?.what ?? ""]).contains { $0.localizedCaseInsensitiveContains(search) }
     }
 }
 
