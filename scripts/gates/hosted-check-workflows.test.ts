@@ -169,7 +169,7 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     );
   });
 
-  it("groups main, release and promotion Mac jobs and never makes one branch wait for another", async () => {
+  it("groups main, release and promotion Mac jobs and never makes one branch's Life CI Mac check wait for another's", async () => {
     const workflowDir = ".github/workflows";
     const files = (await readdir(workflowDir))
       .filter((name) => name.endsWith(".yml") || name.endsWith(".yaml"))
@@ -208,6 +208,7 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     // Literal job identifiers: github.job is null during concurrency evaluation.
     expect(audit.matrixFallbacks).toHaveLength(2);
     for (const { group, jobId } of audit.matrixFallbacks) {
+      expect(group).toContain("matrix.concurrencyGroup || ");
       expect(group).toContain(`unbounded-{0}-${jobId}-{1}`);
       expect(group).not.toContain("github.job");
     }
