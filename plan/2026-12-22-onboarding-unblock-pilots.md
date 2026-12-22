@@ -40,7 +40,7 @@ Observable success:
 
 ### B. #4574 (D02)
 
-Land as is: Silero's glue code loads from a file URL on Windows. It has its own review and Windows regression test. Say in the proof that macOS was not run.
+Silero's glue code loads from a file URL on Windows. The PR comes from a contributor's fork and the merge door only lands branches of this repository, so the commit is cherry-picked into PR A with its author kept, reviewed there, and #4574 is closed with a pointer once it lands.
 
 ### C. One PR: the eight setup blockers (D05 Mac, D06 Windows)
 
