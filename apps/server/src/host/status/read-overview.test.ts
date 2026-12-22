@@ -36,6 +36,7 @@ const well: OverviewReads = {
   credits: () => Promise.resolve(undefined),
   google: () => Promise.resolve({ accounts: [], short: [] }),
   holdings: () => Promise.resolve({ held: new Map(), uncounted: [] }),
+  imports: () => new Map(),
   integrations: () =>
     Promise.resolve([
       {

@@ -208,6 +208,26 @@ test.each<[string, Integration, Partial<SourcesRead>, (string | null)[]]>([
     ["ok", "From a file", "import"],
   ],
   [
+    "a first export being read",
+    integration("claude", "off"),
+    {
+      imports: new Map([
+        ["claude", { done: 120, state: "running", total: 212 }],
+      ]),
+    },
+    ["connecting", "120 of 212", null],
+  ],
+  [
+    "a first export stopped partway",
+    integration("chatgpt", "off"),
+    {
+      imports: new Map([
+        ["chatgpt", { done: 120, state: "paused", total: 212 }],
+      ]),
+    },
+    ["ok", "Paused", "continue_import"],
+  ],
+  [
     "an export Life can't read yet",
     integration("claude", "working", { backfill: "paused" }),
     {},

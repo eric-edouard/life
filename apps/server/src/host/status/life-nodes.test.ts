@@ -117,7 +117,9 @@ test("AI: waiting on credit alone, with the balance unread, is unknown, never no
     looks(
       ai({ creditUsd, integration: { ...waiting, isWaitingOnCredit } })
     ).slice(0, 2);
-  expect([at(true), at(false), at(true, 0)]).toEqual([
+  expect([at(true), at(true, 5), at(false), at(true, 0)]).toEqual([
+    ["unknown", "Not checked"],
+    // The balance is kept for a minute: an old one beside a credit check that just failed.
     ["unknown", "Not checked"],
     ["broken", "Finish setup"],
     ["broken", "Used up"],
