@@ -215,7 +215,7 @@ struct ThreadView: View {
             !isVoiceConfirmed(for: entry),
             candidate(for: entry) == nil
         else { return false }
-        guard let pairing = sync.pairedServerID, sync.client != nil else { return true }
+        guard let pairing = sync.pairedServerID, sync.client != nil else { return false }
         if !OwnerVoiceRecovery.canConfirmSpokenRefusal(
             isFailed: true, hasAnswer: false, jobId: turn.jobId, turnIndex: turn.turnIndex, isHostSupported: true)
         {

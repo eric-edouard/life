@@ -4,6 +4,7 @@ import type { Turn, Word } from "@voice/db/schema";
 import {
   conversations,
   events,
+  heyLifeWake,
   quietRanges,
   speakerAssignments,
   transcriptionJobs,
@@ -635,4 +636,22 @@ test("a quiet range keeps a wake's audio from identity ahead too", async () => {
     .run();
   await sampler.ahead(wake, predictedOf(conversation));
   expect(speech.ranges).toEqual([]);
+});
+
+test("short 1.28 s wake turn is sampled via hey_life_wake, but an adjacent 1.28 s turn is not", async () => {
+  const turns = [turn("speaker_0", 0.3, 1.58), turn("speaker_1", 1.8, 3.08)];
+  const wakeJob = job(turns);
+  const row = jobRow(wakeJob);
+  const segStart = row.map?.segments[0]?.[0] ?? 0;
+  env.db
+    .insert(heyLifeWake)
+    .values({
+      askId: crypto.randomUUID(),
+      sourceId: row.sourceId,
+      wakeStart: new Date(segStart + 20),
+    })
+    .run();
+  expect(await sampler.job(wakeJob, true)).toBe(1);
+  expect(speech.ranges).toEqual([[[0.3, 1.58]]]);
+  expect(samplesOf(wakeJob).map((s) => s.turnIndex)).toEqual([0]);
 });

@@ -58,6 +58,8 @@ struct RootView: View {
     @State private var suggestionFollowUpTask: Task<Void, Never>?
     /// Empty unverified spoken refusals already seen (seeded on first load so historical refusals never resurface).
     @State private var seenUnverifiedRefusalIDs: Set<UUID>? = nil
+    /// Timestamp watermark of the initial thread load so loading earlier history never resurfaces old refusals.
+    @State private var voiceRefusalBaselineAt: Date? = nil
     /// Latest newly-arrived unverified spoken refusal surfaced in the composer instead of a ghost thread row.
     @State private var voiceRefusalNoticeID: UUID? = nil
 
@@ -619,13 +621,17 @@ struct RootView: View {
         if seenUnverifiedRefusalIDs == nil {
             guard !entries.isEmpty else { return }
             seenUnverifiedRefusalIDs = Set(refusals.map(\.id))
+            voiceRefusalBaselineAt = entries.map(\.at).max()
             return
         }
         var seen = seenUnverifiedRefusalIDs ?? []
+        let baseline = voiceRefusalBaselineAt ?? .distantPast
         var newestRefusal: UUID?
         for entry in refusals where !seen.contains(entry.id) {
             seen.insert(entry.id)
-            newestRefusal = entry.id
+            if entry.at > baseline {
+                newestRefusal = entry.id
+            }
         }
         seenUnverifiedRefusalIDs = seen
         if let newestRefusal {

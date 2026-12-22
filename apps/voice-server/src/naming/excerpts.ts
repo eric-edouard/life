@@ -75,8 +75,12 @@ const captureMsOf = (map: JobMap, offsetSec: number): number | null => {
   return null;
 };
 
-/** Turn indexes in `parsed` whose capture span directly overlaps a recorded `hey_life_wake` for `sourceId`. */
-function wakeTurnIndexes(
+/**
+ * Turn indexes in `parsed` that directly own a recorded `hey_life_wake` for `sourceId`: at most one turn per wake
+ * (preferring direct `[startMs, endMs]` containment, else the single earliest turn starting within `wakeOverlapLeadMs`
+ * after a clipped wake onset), so a subsequent adjacent turn never qualifies for the shorter floor.
+ */
+export function wakeTurnIndexes(
   db: Db,
   sourceId: string,
   map: JobMap | null,
@@ -90,20 +94,35 @@ function wakeTurnIndexes(
     db,
     sourceId,
     range.start - EXCERPTS.wakeOverlapLeadMs,
-    range.end + EXCERPTS.wakeOverlapLeadMs
+    range.end
   );
   if (wakes.length === 0) return matched;
-  for (const [index, turn] of parsed.turns.entries()) {
-    const startMs = captureMsOf(map, turn.start);
-    const endMs = captureMsOf(map, turn.end);
-    if (startMs === null || endMs === null) continue;
-    if (
-      wakes.some(
-        (wakeMs) =>
-          wakeMs >= startMs - EXCERPTS.wakeOverlapLeadMs && wakeMs <= endMs
-      )
-    ) {
-      matched.add(index);
+  const bounds = parsed.turns.map((turn, index) => ({
+    endMs: captureMsOf(map, turn.end),
+    index,
+    startMs: captureMsOf(map, turn.start),
+  }));
+  for (const wakeMs of wakes) {
+    const direct = bounds.find(
+      (b) =>
+        b.startMs !== null &&
+        b.endMs !== null &&
+        wakeMs >= b.startMs &&
+        wakeMs <= b.endMs
+    );
+    if (direct) {
+      matched.add(direct.index);
+      continue;
+    }
+    const clippedOnset = bounds.find(
+      (b) =>
+        b.startMs !== null &&
+        b.endMs !== null &&
+        b.startMs > wakeMs &&
+        b.startMs - wakeMs <= EXCERPTS.wakeOverlapLeadMs
+    );
+    if (clippedOnset) {
+      matched.add(clippedOnset.index);
     }
   }
   return matched;
