@@ -37,7 +37,13 @@ import type { AgentPower } from "../runtimes/contract";
 // sender wrote in. Work his standing ask alone lets run (`readStandingAskOf`) is full only until a stranger's message
 // reaches it (`isLastWordStrangers`). Read per turn, never stored.
 
-/** The message event `e` tells of, as a ref: the one that came, or the one that woke its matter; none otherwise. */
+/** What a matter's watch hears that no one wrote him: a payment, his arrival, a recorded conversation he was in. */
+const NO_MESSAGE = new Set(["payments", "places", "voice"]);
+
+/**
+ * The message event `e` tells of, as a ref: the one that came, or the one that woke its matter; none otherwise. Observer
+ * news of a recorded turn is someone's words, so it counts as one, as does anything from a channel not named above.
+ */
 export const messageRefOfEvent = (
   e: Pick<SelectedEvent, "name" | "payload">
 ): string | undefined => {
@@ -45,9 +51,13 @@ export const messageRefOfEvent = (
     const { id, source } = JSON.parse(e.payload) as Partial<MessagePayload>;
     return sourceRefOf(source, id ?? "");
   }
-  return e.name === MATTER_WOKE
-    ? (JSON.parse(e.payload) as Partial<MatterWake>).source?.sourceRef
-    : undefined;
+  if (e.name !== MATTER_WOKE) {
+    return undefined;
+  }
+  const { source, why } = JSON.parse(e.payload) as Partial<MatterWake>;
+  return why === "watch" && NO_MESSAGE.has(source?.channel ?? "")
+    ? undefined
+    : source?.sourceRef;
 };
 
 /** Whether event `e` tells of no message, or of one he or someone he knows wrote; a message Life can't open is neither. */

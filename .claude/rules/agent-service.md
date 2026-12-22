@@ -117,7 +117,8 @@ The dated rulings below say what each step may and may not do.
   recorded turn (`withWakingSenders`), stamps it on the wake, and every gate judges the stamp against his instructions as
   they stand. The people and projects a model listed never count, nor Life's guess at a sender, a deleted message, a
   watch's wake, a stranger's message or a reply matter (Draft my replies alone). An ask is new by its own news id, never by
-  a delivery mark or a material change. A stranger's message on such work makes its turn and the assignment's later ones
+  a delivery mark or a material change, and its matter's own watch stands in for it only once a turn took that wake in
+  (`isSourceToldTo`). A stranger's message on such work makes its turn and the assignment's later ones
   read-only until his words or a new message under his `direct` (`isLastWordStrangers`).
 - His reaction on an agent's late reply (`reply.reacted`, `agent-service/main-session/thread-entries.ts`) wakes the agent whose agent service turn wrote
   it, at once; the main session still wakes only on his words and hears his reactions at his next ask.

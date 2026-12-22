@@ -858,7 +858,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   matter names, and so is every later turn of the assignment, until one brings his own words to Life or a new message under
   `direct`, and no stranger's beside it (`isLastWordStrangers`). Withdrawing the instruction gives back no power. That full
   turn starts a fresh session, and reads the notes the read-only ones left as data, as it can read the stranger's message
-  itself. A recorded conversation or call he was in is not a stranger's message. Other work keeps the rule above. Every send
+  itself. What no one wrote him is not a stranger's message: a payment, his arrival at a place, a recorded conversation or call he was in. Other work keeps the rule above. Every send
   still waits for his card. Off: "Not directly" on that person, or remove the instruction. What only he can do is prepared on a card, never done for him.
 
 Only a verified phone token may omit `said` to claim a settings, design or setup tap, or supply a confirmation. Other connector clients carry his verbatim words in `said` and cannot manufacture a UI confirmation, and a paired agent app changes no setting; paired-app revocation through the connector requires the phone.

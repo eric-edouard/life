@@ -21,6 +21,7 @@ import {
   REPLY_REACTED,
   WORK_REPORTED,
 } from "../events/events";
+import { refKeyOf } from "../memory/corrections/deletions";
 import { isStandingAskOf } from "../memory/matters/matter-direct";
 import { isEligibleForMatterReview } from "../memory/matters/matter-events";
 import { readIsOwnerHolding } from "../memory/matters/matter-folds";
@@ -366,6 +367,12 @@ export const readHandedByTurn = (
   return [...Map.groupBy(rows, (r) => r.read).values()];
 };
 
+/** The message or turn a `matter.woke` tells of, one key however it reached the matter (its watch, or the observer's news). */
+const wokenKeyOf = (e: SelectedEvent): string =>
+  refKeyOf(
+    parseJsonWith(e.payload, WokenFor, e.name).source?.sourceRef ?? e.eventId
+  );
+
 /** Admission for both the first selection and the recheck at claim, and for in-turn steering. */
 export const requestedWakeOf = (
   db: Database,
@@ -392,6 +399,15 @@ export const requestedWakeOf = (
           "select 1 from turn where assignment_id = ? and begun_at is not null limit 1"
         )
         .get(s.id));
+  // A standing ask brings along its message's other wake, heard by a wait that no longer holds: one turn reads both.
+  const isAsked = (e: SelectedEvent): boolean =>
+    e.name === MATTER_WOKE_EVENT &&
+    events.some(
+      (x) =>
+        x.name === MATTER_WOKE_EVENT &&
+        wokenKeyOf(x) === wokenKeyOf(e) &&
+        isStandingAskEvent(s, x)
+    );
   return {
     allowClock: wait !== undefined || isFirst,
     events: events.filter((e) => {
@@ -418,7 +434,7 @@ export const requestedWakeOf = (
         (isFirst &&
           e.name === MATTER_WOKE_EVENT &&
           Date.parse(e.receivedAt) >= cutoff) ||
-        isStandingAskEvent(s, e)
+        isAsked(e)
       );
     }),
   };

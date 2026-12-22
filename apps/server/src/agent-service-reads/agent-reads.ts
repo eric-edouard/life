@@ -9,6 +9,7 @@ import type { People } from "../memory/people/read-people";
 import type { AgentRow, TurnRow } from "./agent-service-read";
 import {
   AGENT_SERVICE_RUN,
+  eventRefOf,
   handedCountOf,
   openAssignmentsOf,
   standingAgents,
@@ -114,7 +115,10 @@ export const agentHasEventId = (
     )
     .get(agentId, eventId) !== null;
 
-/** Whether a wake of assignment `assignment`'s matter already told it of the message or turn `ref`, as its watch hears one first. */
+/**
+ * Whether a turn of assignment `assignment` took in a wake of its matter on the message or turn `ref`, as its watch hears
+ * one first: consumed, or handed to the turn still open. A wake only queued proves nothing: it may be refused or hidden.
+ */
 export const isSourceToldTo = (
   db: Database,
   assignment: string,
@@ -122,7 +126,11 @@ export const isSourceToldTo = (
 ): boolean =>
   db
     .query<{ ok: number }, [string, string, string]>(
-      "select 1 as ok from event where assignment_id = ? and name = 'matter.woke' and json_extract(payload, '$.source.sourceRef') in (?, ?) limit 1"
+      `select 1 as ok from event e where e.assignment_id = ? and e.name = 'matter.woke' and json_extract(e.payload, '$.source.sourceRef') in (?, ?)
+       and (e.consumed_at is not null or exists (
+         select 1 from turn t join turn_input i on i.turn_id = t.id
+         where t.assignment_id = e.assignment_id and t.ended_at is null and i.source = 'event' and i.ref = ${eventRefOf("e")}
+       )) limit 1`
     )
     .get(assignment, ref, refKeyOf(ref)) !== null;
 

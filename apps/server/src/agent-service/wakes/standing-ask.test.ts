@@ -8,6 +8,7 @@ import {
   spyOn,
 } from "bun:test";
 import { appendFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { queuedEvents } from "../../agent-service-reads/agent-service-read";
 import { activeAssignmentOfMatter } from "../../agent-service-reads/matter-wake-reads";
@@ -19,8 +20,13 @@ import {
   setSettings,
   writeSettings,
 } from "../../core/settings";
+import { EVENT_CHANNELS } from "../../events/event-channels";
+import type { EventChannel } from "../../events/event-channels";
 import type { ListenedSource } from "../../events/events";
-import { openWatchesOf } from "../../host/matters/matter-waits";
+import {
+  lookForMatterWaits,
+  openWatchesOf,
+} from "../../host/matters/matter-waits";
 import { recordCorrection } from "../../memory/corrections/record-corrections";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
@@ -64,6 +70,8 @@ import { steerRunningTurns } from "./steer-running-turns";
 
 const sources = await import("../../memory/units/sources");
 
+/** For a case of several turns, each through the real tick, on a busy Mac. */
+const SLOW = 30_000;
 const PARENT = "person:test-ana";
 const CALL = "matter_00000000e101";
 const DIVORCE = "matter_00000000e102";
@@ -271,6 +279,18 @@ const hear = (s: Service, n: number, sender: string) => {
   return { eventId, heard };
 };
 
+/** The watcher's look at the matters' waits, over `channels` and the chat, then the agent service's poll of what it found. */
+const listen = async (s: Service, channels: EventChannel[] = []) => {
+  const { wakes } = await lookForMatterWaits(clock(), {
+    channels,
+    cursorFile: join(s.dir, "matter-waits.json"),
+    people: await readPeople(),
+    sources: [chatStore],
+  });
+  await pollMatterWakes(s.agentService, readPeopleOnce(), { units: [], wakes });
+  return wakes.map((w) => w.eventId);
+};
+
 /** The worker's wait ends with nothing said, `ms` on: the power of the turn that wakes it. */
 const lapse = async (s: Service, ms: number) => {
   advance(ms);
@@ -380,18 +400,111 @@ describe("a standing ask starts a worker under requests-only", () => {
     expect(admittedOf(s)).toEqual([idOf(1)]);
   });
 
-  it("standing-ask-one-wake: a message the worker's own wait heard wakes it once", async () => {
-    const s = await requestsOnly();
-    direct();
-    seed(write(1));
-    await poll(s);
-    expect(await nextPowerOf(s)).toBe("full");
-    await waitFor(s, HOUR);
-    const { eventId, heard } = hear(s, 2, "Test Ana");
-    cite(heard);
-    await poll(s);
-    expect(admittedOf(s)).toEqual([eventId]);
-  });
+  for (const reads of ["before", "during", "after"] as const) {
+    it(
+      `standing-ask-one-wake: a message the worker's own wait heard wakes it once, the observer reading it ${reads} that turn`,
+      async () => {
+        const s = await requestsOnly();
+        direct();
+        seed(write(1));
+        await poll(s);
+        expect(await nextPowerOf(s)).toBe("full");
+        await waitFor(s, HOUR);
+        const { heard } = hear(s, 2, "Test Ana");
+        if (reads === "before") {
+          cite(heard);
+          await poll(s);
+        }
+        expect(await nextPowerOf(s, HOUR / 2)).toBe("full");
+        if (reads === "during") {
+          cite(heard);
+          await poll(s);
+          await steerRunningTurns(s.agentService);
+        }
+        expect(s.fake.steered).toHaveLength(0);
+        await waitFor(s, 2 * HOUR);
+        if (reads === "after") {
+          cite(heard);
+        }
+        await poll(s);
+        expect(admittedOf(s)).toEqual([]);
+      },
+      SLOW
+    );
+  }
+
+  it(
+    "standing-ask-heard-refused: her message heard beside a stranger's, on a matter naming no one he knows, still gets its turn",
+    async () => {
+      const s = await requestsOnly();
+      direct();
+      seed(write(1), { people: ["person:inf_guess"] });
+      await poll(s);
+      expect(await nextPowerOf(s)).toBe("full");
+      await waitFor(s, HOUR);
+      for (const [n, sender] of [
+        [2, "Leo"],
+        [3, "Test Ana"],
+      ] as const) {
+        advance(MIN);
+        const { ref } = write(n, sender, "Send me the file");
+        expect(await listen(s)).toEqual([`${CALL}:watch:${ref}`]);
+      }
+      expect(await nextPowerOf(s, HOUR / 2)).toBeUndefined();
+      const hers = stored.at(-1);
+      cite({
+        at: hers?.at ?? "",
+        channel: "line",
+        quote: "Send me the file",
+        ref: refOf(3),
+      });
+      await poll(s);
+      expect(admittedOf(s)).toContain(idOf(3));
+      expect(await nextPowerOf(s)).toBe("reads");
+      await waitFor(s, HOUR);
+      await poll(s);
+      expect(admittedOf(s)).toEqual([]);
+    },
+    SLOW
+  );
+
+  it(
+    "standing-ask-heard-hidden: her message its wait heard, then hidden with that wait, gets one turn once the observer reads it",
+    async () => {
+      const s = await requestsOnly();
+      direct();
+      seed(write(1));
+      await poll(s);
+      expect(await nextPowerOf(s)).toBe("full");
+      await waitFor(s, HOUR);
+      advance(MIN);
+      write(2);
+      await listen(s);
+      expect(await nextPowerOf(s, HOUR / 4)).toBe("full");
+      advance(MIN);
+      const late = write(3);
+      const [heard] = await listen(s);
+      expect(heard).toBe(`${CALL}:watch:${late.ref}`);
+      await endTurns(s);
+      // No wait of its own holds now, as after a turn that set none.
+      s.seed.run("update assignment set wait_is_default = 1 where id = ?", [
+        workerOf(s)?.id ?? "",
+      ]);
+      expect(admittedOf(s)).toEqual([]);
+      cite(late);
+      await poll(s);
+      expect(admittedOf(s).toSorted()).toEqual(
+        [idOf(3), heard ?? ""].toSorted()
+      );
+      expect(await nextPowerOf(s, HOUR / 4)).toBe("full");
+      // The wait it now sets brings back no copy of what this turn read.
+      await waitFor(s, HOUR);
+      await poll(s);
+      expect(admittedOf(s)).not.toContain(heard);
+      expect(admittedOf(s)).not.toContain(idOf(3));
+    },
+    SLOW
+  );
 
   it("standing-ask-together: several of her messages read at once wake the worker once, with each", async () => {
     const s = await requestsOnly();
@@ -781,6 +894,106 @@ for (const [names, about, power] of [
     expect(await nextPowerOf(s, HOUR / 2)).toBe(power);
   });
 }
+
+for (const [channel, ref] of [
+  ["payments", "payments:p1"],
+  ["places", "places:2026-11-18T09:10:00.000Z/arrived"],
+  ["voice", undefined],
+] as const) {
+  for (const about of [PARENT, "person:inf_guess"]) {
+    it(
+      `standing-ask-no-message: a ${channel} event its wait heard is no stranger's message, the matter naming ${about}`,
+      async () => {
+        const s = await requestsOnly();
+        for (const c of EVENT_CHANNELS) {
+          spyOn(c, "block").mockReturnValue(null);
+        }
+        direct();
+        seed(write(1), { people: [about] });
+        await poll(s);
+        expect(await nextPowerOf(s)).toBe("full");
+        const own = workerOf(s);
+        if (!own) {
+          throw new Error("no worker holds the matter");
+        }
+        const filter =
+          channel === "voice"
+            ? { channels: [channel], person: PARENT }
+            : { channels: [channel], text_matches: "bakery" };
+        expect(
+          await setAssignmentWakeConditions(s.agentService, own, {
+            events: [filter],
+            reason: "it happens",
+            until: ahead(HOUR),
+          })
+        ).not.toHaveProperty("error");
+        await s.end(own.agent_id);
+        await flush();
+        advance(MIN);
+        // A talk he was in, its first turn a voice no one is settled on (the lawyer's).
+        const event = ref ?? say(3, null).ref;
+        const at = clock().toISOString();
+        const heard = await listen(s, [
+          {
+            about: "",
+            beat: 0,
+            block: () => null,
+            event: `${channel}.test`,
+            hasPeople: channel === "voice",
+            hasPoint: false,
+            isBusy: false,
+            name: channel,
+            quantities: [],
+            read: () =>
+              Promise.resolve([
+                {
+                  at,
+                  day: at.slice(0, 10),
+                  eventId: event,
+                  matchable: {
+                    at,
+                    channel,
+                    isNamedOnly: true,
+                    people: [PARENT],
+                    text: "bakery",
+                  },
+                  payload: {},
+                },
+              ]),
+          },
+        ]);
+        expect(heard).toEqual([`${CALL}:watch:${event}`]);
+        expect(await nextPowerOf(s, HOUR / 4)).toBe("full");
+      },
+      SLOW
+    );
+  }
+}
+
+it("standing-ask-unknown-writer: news of a turn no one is settled on, or a wake from a channel Life can't place, still counts as a stranger's", async () => {
+  const s = await requestsOnly();
+  direct();
+  seed(write(1));
+  await poll(s);
+  const { at, ref } = say(3, null);
+  for (const [why, channel] of [
+    ["news", "voice"],
+    ["watch", "line"],
+    ["watch", undefined],
+  ]) {
+    const e = {
+      name: "matter.woke",
+      payload: JSON.stringify({
+        matter: CALL,
+        source: { at, channel, sourceRef: ref },
+        why,
+      }),
+    };
+    expect(await readAssignmentPower(s.agentService.db, workerOf(s), [e])).toBe(
+      "reads"
+    );
+  }
+});
 
 it("standing-ask-initiative: with Only what I ask for off, a matter naming her keeps its power beside a stranger", async () => {
   const s = await requestsOnly();
