@@ -803,8 +803,8 @@ public final class LifeThread {
     }
 
     /// His speech after the wake at `wakeStart` ended (`HeyLifeAsks.speechEnded`).
-    public func speechEnded(wakeStart: Date, at end: Date? = nil) {
-        heyLife.speechEnded(wakeStart: wakeStart, at: end)
+    public func speechEnded(wakeStart: Date, at end: Date? = nil, request: String? = nil) {
+        heyLife.speechEnded(wakeStart: wakeStart, at: end, request: request)
     }
 
     /// The pendant's live level (0 to 1) now, while an ask listens (`HeyLifeAsks.heard(level:at:joinGap:)`).

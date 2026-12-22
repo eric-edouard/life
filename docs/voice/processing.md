@@ -41,7 +41,7 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    voice ends it where the voice stopped. Silero decides which frames are a voice (Kit's `HeyLifeVoice`, CPU only, so it
    runs with the app in the background); loudness decides only when it can't load or fails. His next words re-arm the ask
    from the last cut. Once per wake the phone logs `hey_life.turn_end` (`HeyLifeTurnRecord`,
-   `bun run events hey_life.turn_end`): where and when his speech first ended, by what (the quiet, or no more pages), and
+   `bun run events hey_life.turn_end`): where and when his speech ended, by what (`docs/voice/hey-life.md`), and
    whether he spoke again within 15 s; no words.
 
    The server accepts a wake mark only while the owner's `heyLife` switch is on (Life's setting
@@ -53,10 +53,11 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    and whose job is done. A restart loses the acceleration and leaves normal processing intact.
    A marked block closes early once sent-through and the next fragment, if present, prove two
    seconds without kept speech. Sooner when the phone heard his speech after the greeting end: it posts
-   `POST /sources/{sourceId}/wakes/speech-end` as `{ start, speechEnd }` (a held mark's `start`, within
+   `POST /sources/{sourceId}/wakes/speech-end` as `{ start, speechEnd, closed? }` (a held mark's `start`, within
    a second, else `accepted: false`), and the marked block closes at the fragment whose kept speech reaches `speechEnd`. He may speak
    on: a later speech end for the same wake, within the two minutes an ask listens from its first wake's start and even after its job completed,
    closes the block holding it after the wake's, so his continuation goes in seconds.
+   `closed: true` says his request ended there: no later end reopens it, and nothing after it is taken as his ask.
    It still needs Mac proof and passes the quiet checks. This short
    pause never sets `endedOnSilence` or creates a button press. The cut runs as soon as the mark or
    a later fragment arrives, even while other sends are under way.

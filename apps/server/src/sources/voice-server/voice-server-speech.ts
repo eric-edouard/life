@@ -1,9 +1,12 @@
+import { existsSync } from "node:fs";
+
 import { iso, MIN } from "../../core/clock";
 import {
   CONVERSATION_ENDS_AFTER,
   RECORDING_ENDS_ON_SILENCE_AFTER,
 } from "../../core/quiet";
 import type { Store } from "./voice-store";
+import { readStore, storeFiles } from "./voice-store";
 import { LIVE, OVERLAPS, overlapArgs, turnRef } from "./voice-turns";
 
 // Whether the words of a stretch of speech are in, by the voice server's own signals and spans (the contract's `endedOnSilence`
@@ -18,22 +21,58 @@ export const endedOnSilence = (store: Store, jobId: string) =>
     )
     .get(jobId)?.ended_on_silence === 1;
 
-/** Matched on-device wake detector interval persisted on a job, or null when none matched. */
+/** Matched on-device wake detector interval persisted on a job, or null when none matched; `closedAt`, where his request ended for good. */
 export const wakeRangeOf = (
   store: Store,
   jobId: string
-): { end: string; start: string } | null => {
+): { closedAt?: string; end: string; start: string } | null => {
   const row = store.db
     .query<
-      { wake_end_at: string | null; wake_start_at: string | null },
+      {
+        closed_at: string | null;
+        wake_end_at: string | null;
+        wake_start_at: string | null;
+      },
       [string]
-    >("select wake_start_at, wake_end_at from transcription_jobs where id = ?")
+    >(
+      `select wake_start_at, wake_end_at, iif(wake_closed = 1, wake_speech_end_at, null) closed_at
+      from transcription_jobs where id = ?`
+    )
     .get(jobId);
   if (row === null || row.wake_start_at === null || row.wake_end_at === null) {
     return null;
   }
-  return { end: row.wake_end_at, start: row.wake_start_at };
+  return {
+    end: row.wake_end_at,
+    start: row.wake_start_at,
+    ...(row.closed_at !== null && { closedAt: row.closed_at }),
+  };
 };
+
+/** Whether a request of his ended for good from `from` until before `to` (ISO): what he said at `to` is no more of it. */
+export function hasRequestClosedBetween(from: string, to: string): boolean {
+  if (!existsSync(storeFiles().file)) {
+    return false;
+  }
+  try {
+    const { db } = readStore();
+    try {
+      return (
+        db
+          .query(
+            `select 1 from transcription_jobs where wake_closed = 1
+            and wake_speech_end_at >= ? and wake_speech_end_at < ? limit 1`
+          )
+          .get(iso(Date.parse(from)), iso(Date.parse(to))) !== null
+      );
+    } finally {
+      db.close();
+    }
+  } catch {
+    // A store not readable now (busy, half made) never stalls the intake: not closed, as without a mark.
+    return false;
+  }
+}
 
 /**
  * Whether the voice server closed a short (< 1 min) recording without waiting for 30 s of silence:

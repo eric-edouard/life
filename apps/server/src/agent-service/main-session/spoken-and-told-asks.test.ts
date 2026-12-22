@@ -1789,6 +1789,54 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
     }
   });
 
+  test("a turn he said after his request closed is never asked, even when the hearing already joined it to his ask", async () => {
+    const t = await tapped(10_000, 3000);
+    const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+    const recording = openStore();
+    try {
+      // The close came late: the hearing had already made one span of both turns.
+      apply(
+        recording,
+        pageFixture({
+          jobs: [
+            {
+              id: "job-closed",
+              wakeRange: {
+                closed: true,
+                end: ago(9000),
+                speechEnd: ago(3000),
+                start: ago(10_000),
+              },
+            },
+          ],
+        }),
+        ago(0)
+      );
+      const across = pendantAsk(
+        "add test oat milk are you coming to dinner",
+        10_000,
+        t.wakeStart,
+        {
+          turnsSaid: [
+            { at: ago(10_000), quote: "hey Life, add test oat milk" },
+            { at: ago(1000), quote: "are you coming to dinner" },
+          ],
+          turns: [0, 1],
+        }
+      );
+      await t.receive();
+      await settle();
+      expect(t.entryOf(across)).toBeNull();
+      expect(t.s.fake.said).toHaveLength(1);
+    } finally {
+      recording.db.run(
+        "delete from transcription_jobs where id = 'job-closed'"
+      );
+      recording.db.close();
+      t.restore();
+    }
+  });
+
   test("talk just before the tapped wake (its first turn starts earlier) still belongs to the tap", async () => {
     const t = await tapped();
     try {

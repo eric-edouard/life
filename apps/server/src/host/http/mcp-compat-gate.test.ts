@@ -395,6 +395,8 @@ const KNOWN_V0_14_0_TOOL_GAPS: Record<string, string> = {
     "added with the agent work overview; an older host answers an unknown tool and the phone shows no pill.",
   read_hey_life_readiness:
     "added in #4349 (owner voice teaching); an older host answers an unknown tool and the phone hides the clip teaching flow.",
+  read_hey_life_request_end:
+    "added in #4664; an older host answers an unknown tool, the phone reads that as no answer, and quiet alone ends the ask.",
 };
 
 const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {

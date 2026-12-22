@@ -281,6 +281,7 @@ export {
   clearHeyLifeTokens,
   deleteStartToken,
   dropHeyLifeToken,
+  closeHeyLifeAsk,
   followUpPendingOf,
   HEY_LIFE_LONGEST_LISTENING_MS,
   heyLifeJoinsUntilOf,

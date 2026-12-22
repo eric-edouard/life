@@ -46,7 +46,14 @@ export const Page = z.object({
       pages: z.array(z.array(z.number())).nullish(),
       sourceId: z.string().nullish(),
       state: z.string().nullish(),
-      wakeRange: z.object({ end: z.string(), start: z.string() }).nullish(),
+      wakeRange: z
+        .object({
+          closed: z.boolean().nullish(),
+          end: z.string(),
+          speechEnd: z.string().nullish(),
+          start: z.string(),
+        })
+        .nullish(),
     })
   ),
   more: z.boolean(),
@@ -174,13 +181,15 @@ const jobRowsOf = (page: Page) => [
     j.captureEnd ?? null,
     j.wakeRange?.start ?? null,
     j.wakeRange?.end ?? null,
+    j.wakeRange?.speechEnd ?? null,
+    j.wakeRange?.closed === true ? 1 : null,
   ]),
   ...page.removed.flatMap((r) => {
     if (r.kind !== "job" || r.firstPage === undefined) {
       return [];
     }
     const row = [r.ref, 0, "withdrawn", r.sourceId ?? null, r.firstPage];
-    return [[...row, null, null, null, null, null]];
+    return [[...row, null, null, null, null, null, null, null]];
   }),
 ];
 
@@ -260,14 +269,16 @@ const applyPageRows = (
   );
   for (const j of jobRowsOf(page)) {
     db.run(
-      `insert into transcription_jobs (id, ended_on_silence, state, source_id, first_page, last_page, capture_start, capture_end, wake_start_at, wake_end_at)
-      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `insert into transcription_jobs (id, ended_on_silence, state, source_id, first_page, last_page, capture_start, capture_end, wake_start_at, wake_end_at, wake_speech_end_at, wake_closed)
+      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       on conflict (id) do update set
       ended_on_silence = excluded.ended_on_silence, state = excluded.state, source_id = excluded.source_id,
       first_page = excluded.first_page, last_page = excluded.last_page, capture_start = excluded.capture_start,
       capture_end = excluded.capture_end,
       wake_start_at = coalesce(excluded.wake_start_at, transcription_jobs.wake_start_at),
-      wake_end_at = coalesce(excluded.wake_end_at, transcription_jobs.wake_end_at)`,
+      wake_end_at = coalesce(excluded.wake_end_at, transcription_jobs.wake_end_at),
+      wake_speech_end_at = coalesce(excluded.wake_speech_end_at, transcription_jobs.wake_speech_end_at),
+      wake_closed = coalesce(excluded.wake_closed, transcription_jobs.wake_closed)`,
       j
     );
   }

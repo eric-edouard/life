@@ -706,6 +706,8 @@ test("voice-store-refold: an old projection restarts at zero and refills upgrade
         source_id: "source-1",
         state: "done",
         wake_end_at: null,
+        wake_closed: null,
+        wake_speech_end_at: null,
         wake_start_at: null,
       }
     );
