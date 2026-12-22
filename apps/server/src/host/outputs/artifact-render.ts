@@ -452,7 +452,7 @@ export function compileArtifactDraft(
   if (sourceBytes > MAX_ARTIFACT_SOURCE_BYTES) {
     throw new ArtifactRejectedError(
       "source_too_large",
-      `Artifact source exceeds ${MAX_ARTIFACT_SOURCE_BYTES} bytes.`
+      `The page source exceeds ${MAX_ARTIFACT_SOURCE_BYTES} bytes.`
     );
   }
   const warnings: string[] = [];
@@ -487,7 +487,7 @@ export function compileArtifactDraft(
   if (totalBytes > MAX_ARTIFACT_SNAPSHOT_BYTES) {
     throw new ArtifactRejectedError(
       "snapshot_too_large",
-      `Compiled artifact snapshot (${totalBytes} bytes) exceeds ${MAX_ARTIFACT_SNAPSHOT_BYTES} bytes.`
+      `The built page (${totalBytes} bytes) exceeds ${MAX_ARTIFACT_SNAPSHOT_BYTES} bytes.`
     );
   }
 

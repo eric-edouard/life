@@ -701,22 +701,22 @@ def main():
     added_tools = {
         "answer_follow_up",
         "ask_owner_to_unlock_host",
-        "create_artifact_draft",
+        "create_web_page_draft",
         "end_matter_steps",
         "mint_pairing_code",
-        "publish_artifact",
+        "publish_web_page",
         "read_agent_work",
-        "read_artifact_context",
         "read_hey_life_readiness",
         "read_signed_in_site",
+        "read_web_pages",
         "read_work_result",
         "reconnect_messaging_network",
         "report_work_result",
         "request_host_update",
         "request_owner_face_id",
         "sleep_host",
-        "take_down_artifact",
-        "update_artifact_preferences",
+        "take_down_web_page",
+        "update_web_page_preferences",
     }
     current = set(pairs.values()) - retired_tools
     switched = current <= definitions.keys()
