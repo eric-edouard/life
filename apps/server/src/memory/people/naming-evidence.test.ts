@@ -303,6 +303,13 @@ describe("checkedVoices with excerpted lines and non-person classifications", ()
       checkedVoices({ voices: [entry({ person: "me" })] }, basic, NOTHING_KNOWN)
         .voices[0]?.confidence
     ).toBe("sure");
+    // Him too: a voice that mixes people is never surely one of them.
+    expect(
+      checkedVoices({ voices: [entry({ person: "me" })] }, basic, {
+        ...NOTHING_KNOWN,
+        mixed: new Set(["V1"]),
+      }).voices[0]?.confidence
+    ).toBe("likely");
     expect(
       checkedVoices(
         { voices: [entry({ person: "person:ghost" })] },
