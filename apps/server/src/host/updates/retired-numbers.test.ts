@@ -221,22 +221,63 @@ test("0 turns automatic to-dos off, once, and only where they were on", async ()
   expect([off.ledger(), off.preferences()]).toEqual([[], undefined]);
 });
 
-test("stopped before the commit, or before the settings drop it: the next start finishes, with one line", async () => {
-  // A data repo with a remote refuses the commit: the line is there, the number still in the settings.
-  const life = lifeWith({ autoAddDaily: 8 });
-  life.git("remote", "add", "origin", "/nowhere");
-  await expect(life.admit()).rejects.toThrow("remote");
-  expect(life.instructions()).toHaveLength(1);
-  expect(JSON.parse(readFileSync(life.settings, "utf-8"))).toEqual({
-    preferences: { autoAddDaily: 8 },
-  });
-  expect(life.backups()).toEqual([]);
-  life.git("remote", "remove", "origin");
-  await life.admit();
-  expect(life.instructions()).toHaveLength(1);
-  expect([life.commits(), life.isClean()]).toEqual([1, true]);
-  expect(life.preferences()).toBeUndefined();
+test("a commit that fails never stops the start: the line is kept once and the number goes", async () => {
+  const breaks: ((life: ReturnType<typeof lifeWith>) => void)[] = [
+    (life) => {
+      life.git("remote", "add", "origin", "/nowhere");
+    },
+    (life) => {
+      writeFileSync(join(life.dataDir, ".git", "index.lock"), "");
+    },
+    (life) => {
+      rmSync(join(life.dataDir, ".git"), { force: true, recursive: true });
+    },
+  ];
+  for (const broken of breaks) {
+    const life = lifeWith({ autoAddDaily: 8 });
+    broken(life);
+    await life.admit();
+    expect(life.instructions()).toHaveLength(1);
+    expect(life.preferences()).toBeUndefined();
+    expect(life.backups()).toEqual([{ preferences: { autoAddDaily: 8 } }]);
+    await life.admit();
+    expect(life.instructions()).toHaveLength(1);
+  }
+});
 
+test("an append cut anywhere is written again whole, his other lines kept", async () => {
+  for (const [daily, name] of [
+    [8, "instructions.jsonl"],
+    [0, "ledger.jsonl"],
+  ] as const) {
+    const files = { "ledger.jsonl": [autoAdd(true)] };
+    const whole = lifeWith({ autoAddDaily: daily }, files);
+    await whole.admit();
+    const text = readFileSync(join(whole.dataDir, "memory", name), "utf-8");
+    const before = daily === 0 ? `${JSON.stringify(autoAdd(true))}\n` : "";
+    const line = text.slice(before.length);
+    const afterId = line.indexOf(`"id":"`) + 30;
+    // The last: whole but for its newline, which every reader skips and the next append sets aside.
+    for (const cut of [1, 20, afterId, line.length - 2, line.length - 1]) {
+      const life = lifeWith({ autoAddDaily: daily }, files);
+      writeFileSync(
+        join(life.dataDir, "memory", name),
+        before + line.slice(0, cut)
+      );
+      await life.admit();
+      expect(
+        daily === 0
+          ? life.ledger().map((l) => l.after.on)
+          : life.instructions().map((l) => l.text)
+      ).toEqual(
+        daily === 0 ? [true, false] : whole.instructions().map((l) => l.text)
+      );
+      expect(life.preferences()).toBeUndefined();
+    }
+  }
+});
+
+test("stopped before the settings drop it: the next start finishes, with one line", async () => {
   const later = lifeWith({ autoAddDaily: 8 });
   await convertDailyTodoLimit({
     commit: true,
