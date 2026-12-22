@@ -2,8 +2,6 @@ name: Rehearse a failed Mac update
 # Run by hand before unlocking updates from the phone on the Mac (docs/releasing.md). Published apps, no secrets.
 on:
   workflow_dispatch: {}
-  push:
-    branches: [t3/windows-rehearse-conversion-failure]
 
 permissions:
   contents: read

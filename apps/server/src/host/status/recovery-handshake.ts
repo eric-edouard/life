@@ -13,7 +13,8 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 // transitioned the transaction journal to `migrating` (making rollback permanently impossible).
 
 const HOST_UPDATE_DIR = "host-update";
-const DEFAULT_ACK_TIMEOUT_MS = 30 * SECOND;
+// The watcher answers only once the installer has gone quiet; under its own 120 s stall limit.
+const DEFAULT_ACK_TIMEOUT_MS = 90 * SECOND;
 const DEFAULT_HEARTBEAT_MS = 15 * SECOND;
 
 export type MigrationStage =
@@ -39,7 +40,9 @@ const ActiveTransactionSchema = z.looseObject({
   old: z.string().min(1).optional(),
   phase: z.string().min(1),
   recoveryProtocol: z.number().int().positive().optional(),
+  shape: z.string().optional(),
   target: z.string().min(1),
+  targetShape: z.string().nullish(),
 });
 
 const MigrationProgressSchema = z.strictObject({
@@ -54,6 +57,8 @@ const MigrationProgressSchema = z.strictObject({
 });
 
 export interface ActiveRecoveryTransaction {
+  /** The new version stores data differently, by the packages' own rollback shapes. */
+  changesStoredData: boolean;
   id: string;
   old?: string;
   phase: string;
@@ -89,7 +94,9 @@ export function readActiveRecoveryTransaction(
     if (!parsed.success) {
       return undefined;
     }
+    const { shape, targetShape } = parsed.data;
     return {
+      changesStoredData: Boolean(targetShape) && targetShape !== shape,
       id: parsed.data.id,
       ...(parsed.data.old === undefined ? {} : { old: parsed.data.old }),
       phase: parsed.data.phase,
@@ -193,6 +200,10 @@ export async function requestWriteBoundary({
     SETTLED_PHASES.has(active.phase)
   ) {
     return { acknowledged: false, coordinated: false };
+  }
+  // Acknowledged once, this update can never be rolled back: a restart or the gateway's own pass goes on.
+  if (hasWriteBoundaryAck(stateDir, active.id)) {
+    return { acknowledged: true, attemptId: active.id, coordinated: true };
   }
   // A watcher already putting the previous app back never answers: converting now would leave it over converted data.
   if (!ACKNOWLEDGING_PHASES.has(active.phase)) {

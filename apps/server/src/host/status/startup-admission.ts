@@ -218,7 +218,9 @@ async function runAdmissionSteps(
       );
     }
 
-    if (!staged && pendingCount > 0) {
+    // Some stores convert after admission, in their own process (the voice server's database), so an update that stores
+    // data differently crosses the boundary even with nothing to convert here.
+    if (!staged && (pendingCount > 0 || active?.changesStoredData === true)) {
       const boundary = await requestWriteBoundary({
         ...(options.ackTimeoutMs === undefined
           ? {}
@@ -229,7 +231,7 @@ async function runAdmissionSteps(
         now,
         stateDir,
         step: 1,
-        total: pendingCount,
+        total: Math.max(pendingCount, 1),
         version: effectiveVersion,
       });
       coordinated = boundary.coordinated;
@@ -240,7 +242,7 @@ async function runAdmissionSteps(
             requestWriteBoundary: true,
             stage: "migrating",
             step: 1,
-            total: pendingCount,
+            total: Math.max(pendingCount, 1),
             version: effectiveVersion,
           },
           {

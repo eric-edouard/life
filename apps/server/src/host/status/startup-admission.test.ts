@@ -240,6 +240,50 @@ describe("layer-clean host startup admission", () => {
     }
   });
 
+  test.each([
+    ["restoring", "b", false, false],
+    ["preflight", "b", false, false],
+    ["validating", "b", true, true],
+    ["restoring", "a", false, true],
+    ["updated", "b", false, true],
+  ])(
+    "nothing to convert here, %s, target shape %s, acknowledged %p: starts %p",
+    async (phase, targetShape, acknowledged, starts) => {
+      const root = mkdtempSync(join(tmpdir(), "admission-shape-"));
+      try {
+        const id = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+        const folder = join(root, "host-update", id);
+        mkdirSync(folder, { recursive: true });
+        writeFileSync(
+          join(root, "host-update", "transaction.json"),
+          JSON.stringify({
+            id,
+            phase,
+            recoveryProtocol: 2,
+            shape: "a",
+            target: "0.15.0",
+            targetShape,
+          })
+        );
+        if (acknowledged) {
+          writeFileSync(join(folder, "write-boundary.ack"), JSON.stringify(id));
+        }
+        const outcome = await runStartupAdmission({
+          ackTimeoutMs: 50,
+          dataDir: join(root, "data"),
+          stateDir: root,
+          version: "0.15.0",
+        }).then(
+          () => true,
+          () => false
+        );
+        expect(outcome).toBe(starts);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    }
+  );
+
   test("Windows supervisorOf starts ONLY gateway during admission, blocks app()/workers on failure, and keeps same gateway on recovery", async () => {
     let allowAdmit = false;
     let appReads = 0;
