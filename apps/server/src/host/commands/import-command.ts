@@ -11,8 +11,7 @@ import {
   NOT_AN_EXPORT,
 } from "../../memory/intake/imports";
 import { lockedWhenFree } from "../../memory/store/memory-lock";
-import type { Assistant } from "../../sources/assistants/assistants-parse";
-import { ExportRefused } from "../../sources/assistants/unpack-export";
+import { ExportRefused } from "../../sources/assistants/assistants-unpack";
 import {
   continueAssistantImport,
   importAssistantExport,
@@ -21,6 +20,7 @@ import {
 } from "../backups/assistant-import";
 import { importData } from "../backups/import-data";
 import { restore } from "../backups/restore";
+import type { ImportedAssistant } from "../integrations/unfinished-imports";
 import { ASSISTANTS } from "../integrations/unfinished-imports";
 import { isSetUp } from "../setup/init";
 
@@ -39,7 +39,7 @@ interface ImportOptions {
   source?: string;
 }
 
-const assistantOf = (name: string | undefined): Assistant | undefined =>
+const assistantOf = (name: string | undefined): ImportedAssistant | undefined =>
   ASSISTANTS.find((a) => a === name);
 
 const say = (words: string) => process.stdout.write(`${words}\n`);

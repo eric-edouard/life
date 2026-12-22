@@ -1,17 +1,11 @@
-import {
-  constants,
-  copyFileSync,
-  createWriteStream,
-  lstatSync,
-  statfsSync,
-  statSync,
-} from "node:fs";
+import { createWriteStream, lstatSync, statfsSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 
 import type { Entry, ZipFile } from "yauzl";
 import { openPromise } from "yauzl";
 
+import { cloneFileAtomically } from "../../core/files";
 import { exportFilesOf, firstFormat, isIoError } from "./assistants-exports";
 import type { Assistant } from "./assistants-parse";
 import { FORMATS } from "./assistants-parse";
@@ -24,6 +18,9 @@ import { PART } from "./assistants-records";
 export class ExportRefused extends Error {
   override name = "ExportRefused";
 }
+
+/** What he calls the assistant. */
+export const assistantLabelOf = (source: Assistant) => FORMATS[source].label;
 
 export const UNREADABLE_EXPORT =
   "This isn’t an export Life can read. Choose the .zip you got by email.";
@@ -115,11 +112,7 @@ function copyFolder(path: string, into: string) {
     freeAt(into)
   );
   for (const { name } of files) {
-    copyFileSync(
-      join(path, name),
-      join(into, name),
-      constants.COPYFILE_FICLONE
-    );
+    cloneFileAtomically(join(path, name), join(into, name));
   }
 }
 
@@ -158,7 +151,7 @@ export async function unpackExport(
     throw new ExportRefused(UNREADABLE_EXPORT);
   }
   if (asked && source !== asked) {
-    const { label } = FORMATS[source];
+    const label = assistantLabelOf(source);
     throw new ExportRefused(
       `This file is a ${label} export. Add it to ${label} instead.`
     );

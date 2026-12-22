@@ -6,15 +6,13 @@ import { z } from "zod";
 import { readJson, writeJson } from "../../core/files";
 import { held } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import type { Assistant } from "../../sources/assistants/assistants-parse";
 
 // Where an import of a ChatGPT or Claude export stands, while it runs and after it stopped partway: one small file per
 // assistant beside its unpacked export, gone once the import ends (`host/backups/assistant-import.ts` alone writes them).
 
-export const ASSISTANTS = [
-  "chatgpt",
-  "claude",
-] as const satisfies readonly Assistant[];
+/** The assistants whose exports he can import. */
+export const ASSISTANTS = ["chatgpt", "claude"] as const;
+export type ImportedAssistant = (typeof ASSISTANTS)[number];
 
 /** The imports' folder in Life's state: their records, their lock and the exports they unpacked. */
 export const IMPORTS_DIR = join(LIFE_STATE_DIR, "imports");
@@ -35,18 +33,19 @@ const UnfinishedImport = z.strictObject({
 });
 export type UnfinishedImport = z.infer<typeof UnfinishedImport>;
 
-const recordOf = (source: Assistant) => join(IMPORTS_DIR, `${source}.json`);
+const recordOf = (source: ImportedAssistant) =>
+  join(IMPORTS_DIR, `${source}.json`);
 
 /** The import of `source` that hasn't ended; none once its export is gone. */
 export function readUnfinishedImport(
-  source: Assistant
+  source: ImportedAssistant
 ): UnfinishedImport | undefined {
   const { data } = UnfinishedImport.safeParse(readJson(recordOf(source)));
   return data && existsSync(join(IMPORTS_DIR, data.folder)) ? data : undefined;
 }
 export const recordUnfinishedImport = (record: UnfinishedImport) =>
   writeJson(recordOf(record.source), record);
-export const forgetUnfinishedImport = (source: Assistant) =>
+export const forgetUnfinishedImport = (source: ImportedAssistant) =>
   rmSync(recordOf(source), { force: true });
 
 /** The assistant whose export is being imported now, by any process; null when none is. */
@@ -58,7 +57,7 @@ export const runningImport = () =>
  * conversations are judged of how many; null when there is none. Cheap: two small files.
  */
 export function assistantImportNow(
-  source: Assistant
+  source: ImportedAssistant
 ): { done: number; state: "paused" | "running"; total: number } | null {
   const isRunning = runningImport() === source;
   const record = readUnfinishedImport(source);

@@ -12,15 +12,17 @@ import { readBackfillEngine } from "../../core/settings";
 import { exportSourceOf, readImportCounts } from "../../memory/intake/imports";
 import { lockedWhenFree } from "../../memory/store/memory-lock";
 import { billingBasisOf, llmFor, providerOf } from "../../models/llm";
-import type { Assistant } from "../../sources/assistants/assistants-parse";
-import { FORMATS } from "../../sources/assistants/assistants-parse";
 import {
+  assistantLabelOf,
   ExportRefused,
   exportRefusalOf,
   unpackExport,
-} from "../../sources/assistants/unpack-export";
+} from "../../sources/assistants/assistants-unpack";
 import type { ImportPreview } from "../../wire/overview";
-import type { UnfinishedImport } from "../integrations/unfinished-imports";
+import type {
+  ImportedAssistant,
+  UnfinishedImport,
+} from "../integrations/unfinished-imports";
 import {
   ASSISTANTS,
   forgetUnfinishedImport,
@@ -60,7 +62,7 @@ function removeLeftovers() {
 }
 
 /** Unpacks the export at `path` into a new folder of the imports'; a refused one leaves nothing. */
-async function unpacked(path: string, asked?: Assistant) {
+async function unpacked(path: string, asked?: ImportedAssistant) {
   mkdirSync(IMPORTS_DIR, { mode: PRIVATE_DIR, recursive: true });
   removeLeftovers();
   const folder = `unpacked-${randomBytes(6).toString("hex")}`;
@@ -128,7 +130,7 @@ export function importUsageOf(
 /** What the export at `path` would bring, or why it can't be imported; nothing is kept and no model is called. */
 export async function previewAssistantImport(
   path: string,
-  asked?: Assistant
+  asked?: ImportedAssistant
 ): Promise<ImportPreview> {
   try {
     const { counts, folder, source } = await unpacked(path, asked);
@@ -150,13 +152,13 @@ export async function previewAssistantImport(
 }
 
 /** Runs `run` as the one import going on; refused in words while another is. */
-async function alone<T>(source: Assistant, run: () => Promise<T>) {
+async function alone<T>(source: ImportedAssistant, run: () => Promise<T>) {
   mkdirSync(IMPORTS_DIR, { mode: PRIVATE_DIR, recursive: true });
   const owner = takeOwned(IMPORT_LOCK, source);
   if (owner === null) {
     const running = runningImport();
     throw new ExportRefused(
-      `Life is already importing${running !== null ? ` ${FORMATS[running].label}` : ""}. Try again when it is done.`
+      `Life is already importing${running !== null ? ` ${assistantLabelOf(running)}` : ""}. Try again when it is done.`
     );
   }
   try {
@@ -192,12 +194,15 @@ async function judgeRest(record: UnfinishedImport) {
 }
 
 /** Imports the export at `path`. It waits for memory while the night or the watcher holds it. */
-export async function importAssistantExport(path: string, asked?: Assistant) {
+export async function importAssistantExport(
+  path: string,
+  asked?: ImportedAssistant
+) {
   const source = asked ?? (await previewedSource(path));
   return await alone(source, async () => {
     if (readUnfinishedImport(source)) {
       throw new ExportRefused(
-        `The last ${FORMATS[source].label} import isn’t finished. Choose Continue first.`
+        `The last ${assistantLabelOf(source)} import isn’t finished. Choose Continue first.`
       );
     }
     const { counts, folder } = await unpacked(path, source);
@@ -214,19 +219,19 @@ export async function importAssistantExport(path: string, asked?: Assistant) {
 }
 
 /** Whose export `path` is, when he didn't say: the import's lock names its source. */
-async function previewedSource(path: string): Promise<Assistant> {
+async function previewedSource(path: string): Promise<ImportedAssistant> {
   const { folder, source } = await unpacked(path);
   removeUnpacked(folder);
   return source;
 }
 
 /** Goes on with `source`'s import that stopped partway. */
-export async function continueAssistantImport(source: Assistant) {
+export async function continueAssistantImport(source: ImportedAssistant) {
   return await alone(source, async () => {
     const record = readUnfinishedImport(source);
     if (!record) {
       throw new ExportRefused(
-        `No ${FORMATS[source].label} import is waiting to continue.`
+        `No ${assistantLabelOf(source)} import is waiting to continue.`
       );
     }
     return await judgeRest(record);

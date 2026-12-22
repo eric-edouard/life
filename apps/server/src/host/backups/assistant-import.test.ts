@@ -22,7 +22,7 @@ import { IMPORTED } from "../../memory/store/memory-paths";
 import * as models from "../../models/llm";
 import type { AskOnceOptions } from "../../models/model-call";
 import { exportsDir } from "../../sources/assistants/assistants-exports";
-import { refuseIfTooLarge } from "../../sources/assistants/unpack-export";
+import { refuseIfTooLarge } from "../../sources/assistants/assistants-unpack";
 import { ImportPreview } from "../../wire/overview";
 import { importCommand } from "../commands/import-command";
 import * as spending from "../health/spending";
