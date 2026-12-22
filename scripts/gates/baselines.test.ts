@@ -10,6 +10,7 @@ import type { ReadAt } from "./baselines";
 import {
   baseInventoryOf,
   baselineRisesOf,
+  canRaiseBaselines,
   checkBaselinesMerge,
   CODE_TABLES,
   datedProblemsOf,
@@ -612,6 +613,17 @@ describe("the door understands a folder split", () => {
       },
     ],
     [
+      "a new zone whose pattern says every file but one, which fallow reads as a name",
+      {
+        moves: split,
+        zones: [
+          zone("found"),
+          { name: "odd", patterns: ["!apps/m/found/a.ts"] },
+          ...zonesAtBase,
+        ],
+      },
+    ],
+    [
       "a new zone fallow reads from another root",
       {
         moves: split,
@@ -657,6 +669,19 @@ describe("the door understands a folder split", () => {
       reason: "made up",
     };
     expect(risesFor({ rows: [row] })).toStrictEqual([]);
+  });
+
+  test("zone-split: the door checks a PR that changes only fallow's zones, and skips one that cannot raise anything", () => {
+    for (const file of [
+      ".fallowrc.json",
+      "scripts/gates/retiring.json",
+      "apps/x/baseline.json",
+    ]) {
+      expect(canRaiseBaselines(["docs/a.md", file])).toBe(true);
+    }
+    expect(
+      canRaiseBaselines(["docs/a.md", "scripts/gen/fallowrc.ts", "apps/x.ts"])
+    ).toBe(false);
   });
 
   test("zone-split: the door reads the moves from git, on the merged tree", () => {
@@ -708,6 +733,13 @@ describe("the door understands a folder split", () => {
       ...refused("reads->found"),
       RISE_NEEDS_OWNER,
     ]);
-    // Git commits three times: slow on a loaded Mac.
+    // A name git quotes is a file like any other: this one no zone reached.
+    move("apps/m/found/s.ts", "apps/m/sends/s.ts");
+    put("apps/m/found/hé.ts", "export const made = 1;");
+    expect(checkBaselinesMerge(base, commit(), ws.path)).toStrictEqual([
+      ...refused("reads->found"),
+      RISE_NEEDS_OWNER,
+    ]);
+    // Git commits four times: slow on a loaded Mac.
   }, 30_000);
 });

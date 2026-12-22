@@ -401,7 +401,7 @@ const NOT_CODE = /\.md$/u;
 /**
  * For each zone the head has and the base lacks, the base zones its files came from; `undefined` among them for a file
  * the base neither had nor renamed, a file no zone held, or a pattern that matches nothing. A zone that says more than
- * its patterns (fallow's `root`, `autoDiscover`) is not judged here: then no zone has origins, and none is a split. Pure.
+ * its patterns (fallow's `root`, `autoDiscover`), or one with a `!` pattern, is not judged here: then no zone has origins, and none is a split. Pure.
  */
 export const newZoneOriginsOf = (
   base: Zone[],
@@ -413,7 +413,10 @@ export const newZoneOriginsOf = (
   const known = new Set(base.map(({ name }) => name));
   const added = head.filter(({ name }) => !known.has(name));
   const isPlain = (zone: Zone) =>
-    Array.isArray(zone.patterns) && Object.keys(zone).length === 2;
+    Array.isArray(zone.patterns) &&
+    // Bun reads a leading `!` as "every file but", fallow as a letter.
+    zone.patterns.every((pattern) => !pattern.startsWith("!")) &&
+    Object.keys(zone).length === 2;
   if (added.length === 0 || ![...base, ...head].every(isPlain)) {
     return origins;
   }
@@ -796,13 +799,23 @@ export const filesOf = (ref?: string, cwd = LIFE_CODE_DIR) => {
   return () => {
     files ??= gitOut(
       cwd,
-      ref ? ["ls-tree", "-r", "--name-only", ref] : ["ls-files"]
+      // NUL-separated: git would quote a name with non-ASCII letters, and no pattern would match it.
+      ref ? ["ls-tree", "-r", "-z", "--name-only", ref] : ["ls-files", "-z"]
     )
-      .split("\n")
+      .split("\0")
       .filter(Boolean);
     return files;
   };
 };
+
+/** Whether a PR's files can raise a baseline, a ceiling or what a fallow zone may import: the door checks those. */
+export const canRaiseBaselines = (files: readonly string[]) =>
+  files.some(
+    (f) =>
+      f.startsWith("scripts/gates/") ||
+      f.includes("baseline") ||
+      f === ".fallowrc.json"
+  );
 
 /** The merge door's check: rises from `base` to the merged `tree`. */
 export const checkBaselinesMerge = (
