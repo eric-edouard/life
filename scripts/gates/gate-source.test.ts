@@ -82,6 +82,7 @@ export const textOf = (node: SyntaxNode): string | undefined => {
   return undefined;
 };
 
+/** Every module a file names: `import` and `export … from`, `import()`, `require()`, `import x = require()` and the types `import("…")`. */
 export const importsOf = (nodes: SyntaxNode[]) =>
   nodes.flatMap((node) => {
     const source = nameOf(node.source);
@@ -93,10 +94,16 @@ export const importsOf = (nodes: SyntaxNode[]) =>
       ((node.callee as SyntaxNode).type === "Import" ||
         nameOf(node.callee) === "require")
     ) {
-      const spec = nameOf((node.arguments as SyntaxNode[])[0]);
+      const [argument] = node.arguments as SyntaxNode[];
+      const spec = argument && textOf(argument);
       return spec ? [spec] : [];
     }
-    return [];
+    const typed =
+      node.type === "TSImportType"
+        ? node.argument
+        : node.type === "TSExternalModuleReference" && node.expression;
+    const spec = isNode(typed) ? textOf(typed) : undefined;
+    return spec === undefined ? [] : [spec];
   });
 export const targetOf = (file: string, spec: string) => {
   let path = spec;

@@ -114,6 +114,17 @@ function surfaceImportsOf(file: string, nodes: SyntaxNode[]) {
         !(file === SOURCE_REGISTRY && DOOR_FILES.includes(target))
     );
 }
+/** What to do about one import `surfaceImportsOf` found. */
+function sourceDoorProblemOf(file: string, target: string) {
+  const inside = target.slice(`${ROOT}sources/`.length);
+  const family = inside.split("/")[0] ?? inside;
+  const door = SOURCE_DOORS[family];
+  const fix =
+    door !== undefined
+      ? `the ${family} family's one door is sources/${family}/${door}.ts, which only ${SOURCE_REGISTRY} opens: put what you need on its descriptor and read it through the registry`
+      : `the ${family} family has no door: use one of its public services`;
+  return `${file} imports sources/${inside}.ts: ${fix}, or name the file with its reason in PUBLIC_SERVICE_REASONS (scripts/gates/surfaces.test.ts)`;
+}
 const RUNTIME = /^(?:claude|codex|openrouter)$/;
 const runtimeNamesOf = (nodes: SyntaxNode[]) =>
   nodes.flatMap((node) => {
@@ -170,6 +181,27 @@ test("gates-ii-ratchets: public surfaces see type imports, re-exports, aliases a
       nodesOf('const value = import("../sources/private")')
     )
   ).toEqual([`${ROOT}sources/private`]);
+  // Every other way to name a module counts too.
+  for (const form of [
+    'type A = import("../sources/private").A;',
+    'type A = typeof import("../sources/private");',
+    'import a = require("../sources/private");',
+    "const a = import(`../sources/private`);",
+  ]) {
+    expect(
+      surfaceImportsOf(`${ROOT}host/example.ts`, nodesOf(form)),
+      form
+    ).toEqual([`${ROOT}sources/private`]);
+  }
+  // A failure names the family, its door and the fix.
+  expect(
+    sourceDoorProblemOf(
+      `${ROOT}host/example.ts`,
+      `${ROOT}sources/github/github-reads`
+    )
+  ).toBe(
+    "apps/server/src/host/example.ts imports sources/github/github-reads.ts: the github family's one door is sources/github/github.ts, which only apps/server/src/memory/units/source-registry.ts opens: put what you need on its descriptor and read it through the registry, or name the file with its reason in PUBLIC_SERVICE_REASONS (scripts/gates/surfaces.test.ts)"
+  );
   expect(
     runtimeNamesOf(nodesOf('// "claude"\nconst runtime = "claude";'))
   ).toEqual(["claude"]);
@@ -207,7 +239,7 @@ test("source internals, runtime details and Swift stores stay behind their publi
   };
   for (const { file, nodes } of sources) {
     for (const target of surfaceImportsOf(file, nodes)) {
-      add(`${file} -> ${target}`);
+      add(sourceDoorProblemOf(file, target));
     }
   }
   for (const { file, nodes } of service) {
@@ -255,7 +287,12 @@ test("source doors: every named door and public service is still one", () => {
     [
       ...DOOR_FILES,
       ...Object.keys(PUBLIC_SERVICE_REASONS).map((s) => `${ROOT}sources/${s}`),
-    ].filter((door) => !isOpened(door))
+    ]
+      .filter((door) => !isOpened(door))
+      .map(
+        (door) =>
+          `no other layer opens ${door}.ts now: name the family's door in SOURCE_DOORS, or remove it from there or PUBLIC_SERVICE_REASONS (scripts/gates/surfaces.test.ts)`
+      )
   ).toEqual([]);
 });
 
