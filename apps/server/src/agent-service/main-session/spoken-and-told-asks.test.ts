@@ -2523,6 +2523,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
 
   for (const [what, firstEnd] of [
     ["he spoke on past his tap", 6],
+    ["he spoke on less than a second past it", 3.9],
     ["the voice store does not have that turn", null],
   ] as const) {
     test(`a follow-up is asked when the recording may have dropped its first words: ${what}`, async () => {

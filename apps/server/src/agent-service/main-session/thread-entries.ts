@@ -183,10 +183,7 @@ export function wakeEntryOf(
           at <= sent.sentAt ||
           (at <= tappedAt &&
             tappedEntryHolding(db, { saidAt: t.at }) !== undefined);
-        return (
-          !isTaken ||
-          (t.end !== undefined && Date.parse(t.end) - into <= WAKE_TOLERANCE_MS)
-        );
+        return !isTaken || (t.end !== undefined && Date.parse(t.end) <= into);
       }) === true
     );
   };
