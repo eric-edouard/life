@@ -3,6 +3,7 @@
 Created: 2026-12-22
 Updated: 2026-12-22
 Branch: t3/mac-life-system-overview
+PRs: #4636
 Work-Outcome: The owner can see everything his host takes in, works out and does, from one line an hour down to the message itself, through one read that every surface shares.
 
 ## Goal
@@ -12,55 +13,63 @@ The owner wants a host overview (Capture, Memory, Agents) on the Mac and Windows
 ## Verified on the live log, 22 Dec 2026
 
 - One log, one writer (`core/log.ts`): 84,011 lines in 8 days, none malformed.
-- Every source reaches memory through `memory/units/unit-writer.ts`. `diffUnits` knows which units changed and their source; the callers in `watch-index.ts` drop it. No line says what arrived.
+- Messages, mail, voice, photos, health, notes and screen time reach memory through `memory/units/unit-writer.ts`. `diffUnits` knows which units changed, their source and item counts; `watch-index.ts` drops it. No line says what arrived.
+- Five inputs have their own writer: the to-do list (`todo-list-read.ts`), message files (`message-files.ts`), assistant imports (`imports.ts`), payments and places (read by `events/event-channels.ts`). Git is stored only: nothing arrives.
 - `watch.index` is 7,036 of 19,536 lines a day. Of 2,586 today, 2,577 added and removed no unit.
-- Raw refs last from arrival to agent: `MatterBatchItem.ref`, matter event `refs`, the turn's `matter_id` and `turn_input`. No trace id is needed.
-- Job health reads only names in `JOB_TIMEOUTS`. `watch.requests_for_owner` failed 106 times today, unseen. Seven more jobs keep a status file and are not listed.
-- `openById` already opens any ref, with deletions applied.
+- Raw message refs hold phone numbers, mail ids and site names, change form between stages, and leave `turn_input` when a turn settles. Unit and matter ids (`unit_…`, `matter_…`) are opaque, already allowed in the log (`IDS`) and stable.
+- `isHisOnly` refuses agent claims only: a paired ChatGPT or Claude app passes it. `isHisPhone` is the phone alone.
+- `readActionLog` returns the owner's words and draft text on every act.
 
 ## Shape
 
-1. **Arrivals, at the one door.** The unit writer's callers log `source.arrived` once per source and write that brought new items: `{source, count, refs, units}`, ids only. New items are those whose event key is not in a small file of today's keys in the watch state (ids only, the pattern of `matter-seen.json`), so late and out-of-order messages count and a restart repeats nothing. The night and a backfill log a count per source with no refs. `watch.index` goes.
-2. **Runs name what they read.** `memory.matter-observer` and `memory.arrival-appointments` put their items' refs on `run.start`. The matter log and the agent service store already hold the rest of the chain.
-3. **One read, `readHostActivity`** (`host/status/`), his token only, on the connector and the local key, never on an agent's `reads` surface:
-   - `level: "summary"`: per hour, layer and source: counts, failures.
-   - `level: "events"`: every line, newest first, by cursor, filtered by layer, source or `ref`. It merges the log with `readActionLog`, which already holds settings, sends and to-do changes.
-   - `level: "content"`: the same events, with the words behind a line's refs, read through `openById` at that moment, at most 20 refs a page.
-   A `ref` filter returns one item's path: arrived, read, matter, turn.
-4. **Layer is worked out in one place**, from the line's `category`, as an exhaustive map: a new kind with no layer fails to compile.
-5. **Successful backups log `run.end`.**
+1. **One arrival line, `source.arrived`**: `{source, count, units}` for the unit writer's sources, where `count` is the rise in `stats.items` and `units` the ids that rose. The five other inputs log the same line where they write or first see something new, with a count and no ids. No line when nothing arrived. No key file. `watch.index` goes.
+2. **The chain is opaque ids already in Life's records.** The observer's and the appointment reader's `run.start` get `units`; the observer's `run.end` gets the `matters` it wrote; `agent-service.turn` gets its `matter`. Unit → run → matter → turn reads from the log alone. A run names what it was shown, so an item it ignored shows as read with no matter.
+3. **One read, `readHostActivity`** (`host/status/`):
+   - `summary`: per hour, layer and source: counts and failures.
+   - `events`: every line, newest first, by cursor, filtered by layer, source or id. Acts from `readActionLog` are merged in as `{at, act, ref}`, without words.
+   - `content`: one event by its id. For an arrival, the newest `count` lines of each unit, opened through `findUnit` (deletions and hidden sources applied). For an act, its `what` and `allowedBy`, checked against hidden sources.
+4. **Layer comes from `LogKind`**, one exhaustive map: a new kind with no layer does not compile.
+5. **Supervised jobs that run every 30 minutes or less often log `run.end` on success**, the backup included. Faster ones log failures and recoveries only: their latest success is in the health read.
 
 ## Rules kept
 
-- The log holds no content. Words are read when asked for, so a deleted message shows as deleted everywhere, and nothing is stored twice.
-- A failure to log or to keep the key file never stops a write to memory.
-- No stored memory changes shape. Older log lines stay readable: they show without refs.
+- The log holds no content and no raw message ref. Words are read when asked for and stored once.
+- A failure to log never stops a write to memory.
+- No stored memory changes shape. Older lines stay readable without ids.
 
-## Who can read content
+## Who can read it
 
 | Caller | Result |
 |---|---|
-| His phone's token, his Mac's local key | all levels |
-| Registered agent, `reads` turn, paired agent app | tool not offered; refused |
-| A ref he deleted | shown as deleted, no words |
-| A source he hid from memory | shown as hidden, no words |
-| A ref that no longer resolves | the line stays, "no longer there" |
+| His phone's app (`isHisPhone`), through the connector | all levels |
+| His Mac's or PC's own app, local key, loopback route in `status-reads.ts` | all levels |
+| Paired model app (ChatGPT, Claude) | refused |
+| Registered agent, full power or `reads`; paired agent app; main session | not offered; refused |
+| Any website or other device | refused by the existing admission |
+| A deleted message, a hidden source, a unit no longer there | the line stays, its words do not; the read says which when `findUnit` can tell, else "not available" |
 
 ## Checks
 
-- A made-up message goes in and is followed by its ref to an agent turn through `readHostActivity` alone.
-- Same message seen by two ticks, a restart between them, and one arriving out of order: one arrival each.
-- Deleting it removes its words from every level. Hiding its source does too.
-- No words in the log: the existing content net, plus a test that writes a known sentence and greps the log.
+- A made-up message, a voice turn, a mail and a 40-item chunk each followed by id to a settled agent turn, from the log alone.
+- One test per input: the unit writer's sources and each of the five others log one arrival, and a second tick logs none.
+- Each row of the caller table, allowed or refused.
+- A log written from made-up data holding a phone number, an address and a sentence contains none of the three.
+- Deleting and hiding remove words at `content`; `events` never has any.
 - Live: one day of arrivals per source against each archive's own count.
+
+Known limit: a message that arrives late or out of order is counted, but `content` shows the unit's newest lines, so it may show its neighbour.
 
 ## Not doing
 
-A tracing library, a second log or database, a live stream (a poll is enough), content in the log, the overview screen.
+A tracing library, a trace id, a second log or database, one line per tick of every fast job, a live stream (a poll is enough), content in the log, the overview screen.
 
 ## Milestones
 
-- [ ] Every job is in the health read · bounded, no new contract, separate PR
+- [ ] Every job is in the health read · bounded, no new contract, PR #4636
 - [ ] Arrivals and refs in the log
 - [ ] One activity read with three levels
 - [ ] A day of live proof, and the gaps it finds against the source and job lists
+
+## Review
+
+22 Dec 2026, Gemini Neon on f0af27aa9: reshape. Taken: opaque ids only, no key file, the five inputs beside the unit writer, access by phone and local key, acts without words at `events`, layer from `LogKind`. Not taken: `findRef` opening a hidden source's message by its id is documented behaviour (SECURITY.md: the archive's reads still reach it), so this read checks for itself.
