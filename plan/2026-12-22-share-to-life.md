@@ -8,9 +8,8 @@ opens, and it is in the composer, ready to go. Nothing is sent until he taps Sen
 
 ## What iOS allows
 
-Apple documents `NSExtensionContext.open` for Today and iMessage extensions only. Reports for share extensions on iOS 26
-and 27 conflict. The known workarounds walk the responder chain; they are unsupported and have been refused in review.
-So opening Life is tried with the documented call and never relied on.
+Measured on iOS 27.2 (simulator): `NSExtensionContext.open` is refused, as Apple documents it for Today and iMessage
+extensions only. SwiftUI's own `openURL`, a public call, opens Life. It is never relied on: refused, the share waits.
 
 ## Shape
 
@@ -20,7 +19,7 @@ So opening Life is tried with the documented call and never relied on.
 2. It copies each item as a file into the app group, in a folder renamed into place once whole (`SharedInbox`, in
    `Shared/`). Copied, never read into memory. The size is read first: any file but a picture over 25 MB is refused on
    the sheet, uncopied. An iCloud file downloads first, with a Cancel; one that fails is named.
-3. It calls `open(life://open?screen=share)`. If iOS opens Life, done. If not, the sheet says "Added to Life. Open Life
+3. It opens `life://open?screen=share` (`openURL`). If iOS opens Life, done. If not, the sheet says "Added to Life. Open Life
    to send it." and closes on his tap. If that is what his iPhone does, he is told: it is less than he asked for.
 4. The link is its own, never `screen=thread`, which would pop a page with a draft edit on it. Life in front with a
    share waiting, by that link or by hand, goes to the main chat only when no draft edit is open and no name is being
