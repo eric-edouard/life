@@ -321,7 +321,7 @@ const KEPT_FAILING =
 const NO_RESULT = "The agent on this stopped without giving a result.";
 const NOT_STARTED = "The agent on this could not start.";
 
-/** Tells him, once, where the work he handed on is owed, else of the standing ask it was for (`tellAsk`). */
+/** Tells him, once, where the work he handed on is owed (a card of it that is to tell him counts), else of the standing ask it was for (`tellAsk`). */
 const reportNoResult = (
   db: AgentService["db"],
   assignment: string,
@@ -330,6 +330,8 @@ const reportNoResult = (
 ): void => {
   const told = deliverHandedWork(db, assignment, {
     isFailure: true,
+    // This end withdraws none: a matter's outlive it, a direct task stays open on its default wait.
+    openCards: "stay",
     refs: [],
     text,
   });

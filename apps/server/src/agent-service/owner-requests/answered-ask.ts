@@ -55,7 +55,7 @@ export function answeredAskProblemOf(
 /**
  * What card `d` is to his asks, read on the work that asked it (`d.assignment`, never its matter's work now): `owed`, it
  * brings the result of one that is still owed, the work finished or moved on or not; `told`, his thread gave him that
- * result since the card was asked. Work that finished left each result to one card (`HandedRecord.card`), and to it alone.
+ * result since the card was asked. Work that ended left each result to one card (`HandedRecord.card`), and to it alone.
  */
 export function hisAskOf(
   { db }: AgentService,
@@ -86,7 +86,7 @@ export function hisAskOf(
 }
 
 /**
- * Settles each result finished work left to its card: told once that card notified him or he acted on it; given in his
+ * Settles each result ended work left to its card: told once that card notified him or he acted on it; given in his
  * thread, with its push, once that card can't notify him any more (withdrawn, lapsed, sent back, delivered silently).
  * The cards still to notify.
  */
@@ -121,7 +121,9 @@ export function settleCardResults(
       } else {
         deliverHandedWork(db, first.assignment, {
           asks: results.map((r) => r.row.record.ask),
-          isFailure: false,
+          isFailure: first.card.isFailure === true,
+          // The card that was to tell him can't any more.
+          openCards: "ignored",
           refs: first.card.refs,
           text: first.card.text,
         });

@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 
+import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
   agentOf,
   assignmentOf,
@@ -21,7 +22,8 @@ import {
 import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { clock } from "../../core/clock";
 import { WORK_REPORTED } from "../../events/events";
-import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
+import { isPending } from "../../memory/owner-requests/draft-contest";
+import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { queue, runWrite, saveCursor } from "./agent-service-writes";
 import { oweThreadPush } from "./thread-push-queue";
 import { insertLateReplyEntry } from "./thread-writes";
@@ -46,23 +48,30 @@ const isTaking = (db: Database, id: string): boolean => {
 export const owedNow = (db: Database, assignment: string): HandedRow[] =>
   owedWorkOf(db, assignment, currentSubjectOf(db, assignment)?.handed);
 
-/** What tells which card of a finished assignment brings a result. */
-type StandingCard = Pick<
-  SubmittedRequestForOwner,
-  "answersAsk" | "assignment" | "at" | "delivered" | "id" | "push"
->;
+/**
+ * What becomes of an assignment's open cards as a result of it is delivered: `stay`, one of them can bring it to him;
+ * `ignored`, none does (they are withdrawn with the work, or the result is told in words whatever they hold).
+ */
+export type OpenCards = "ignored" | "stay";
+
+/** `OpenCards` when assignment `s` ends: a matter's stay open, a direct task's are withdrawn (`clearEndedAssignmentWork`). */
+export const openCardsAtEndOf = (
+  s: Pick<AssignmentRow, "matter_id">
+): OpenCards => (s.matter_id === null ? "ignored" : "stay");
 
 /**
- * Which of `cards` tells him the result of `row` as its work `assignment` finishes: one the work itself asked since his
- * ask, that names it, else that names none. Never one that can't notify (`none`, or delivered silently).
+ * Which open card of `assignment` tells him the result of `row`: one the work itself asked since his ask, that names it,
+ * else, for a result it reached, that names none (a card that names no ask never says the work stopped). Never one that
+ * can't notify (`none`, or delivered silently).
  */
 const cardOfResult = (
-  cards: readonly StandingCard[],
   assignment: string,
-  { at, record }: HandedRow
+  { at, record }: HandedRow,
+  isFailure: boolean
 ): string | undefined => {
-  const own = cards.filter(
+  const own = agentQuestionsNow().filter(
     (d) =>
+      isPending(d) &&
       d.assignment === assignment &&
       d.push !== "none" &&
       d.delivered?.silent !== true &&
@@ -70,11 +79,11 @@ const cardOfResult = (
   );
   return (
     own.find((d) => d.answersAsk === record.ask) ??
-    own.find((d) => d.answersAsk === undefined)
+    (isFailure ? undefined : own.find((d) => d.answersAsk === undefined))
   )?.id;
 };
 
-/** Keeps the list of finished work whose card is still to tell him, `added` to it, those settled or deleted left out. */
+/** Keeps the list of ended work whose card is still to tell him, `added` to it, those settled or deleted left out. */
 export const saveCardResults = (db: Database, added?: string): void => {
   const left = new Set(cardResultsOf(db).map((r) => r.assignment));
   if (added !== undefined) {
@@ -98,16 +107,17 @@ export const markToldByCard = (
   }
 };
 
-/** Where a result went: the assignments that answer for the whole, the reply in his conversation, or both. */
+/** Where a result went: the assignments that answer for the whole, the cards left to bring it, the reply in his conversation. */
 export interface DeliveredTo {
   assignments: string[];
+  cards: string[];
   reply?: number;
 }
 
 /**
  * Delivers `text` for every handed ask `assignment` still owes (of `asks` alone, when named), once to each place it is owed: to every assignment
  * one reports to while that one can take it, and for the rest as one reply following the first of them, with a
- * notification owed. `cards`, its own still open as it finishes: the result one of them brings (`cardOfResult`) stays
+ * notification owed. `openCards`, said by every caller: when they `stay`, the result one of them brings (`cardOfResult`) stays
  * owed, with that card and the words kept, so exactly one of the two notifies him (`settleCardResults`).
  * Undefined when nothing was owed or written.
  */
@@ -117,17 +127,19 @@ export function deliverHandedWork(
   {
     asks,
     isFailure,
+    openCards,
     refs,
     text,
   }: {
     asks?: readonly string[] | undefined;
     isFailure: boolean;
+    openCards: OpenCards;
     refs: readonly string[];
     text: string;
-  },
-  cards: readonly StandingCard[] = []
+  }
 ): DeliveredTo | undefined {
   const at = clock().toISOString();
+  const cards = new Set<string>();
   const toHim: HandedRow[] = [];
   const toAssignments = new Map<string, HandedRow[]>();
   const owed = owedNow(db, assignment).filter(
@@ -139,11 +151,20 @@ export function deliverHandedWork(
       toAssignments.set(to, [...(toAssignments.get(to) ?? []), row]);
       continue;
     }
-    const id = cardOfResult(cards, assignment, row);
+    const id =
+      openCards === "stay"
+        ? cardOfResult(assignment, row, isFailure)
+        : undefined;
     if (id === undefined) {
       toHim.push(row);
     } else {
-      const card = { id, refs, text };
+      const card = {
+        id,
+        refs,
+        text,
+        ...(isFailure && { isFailure: true as const }),
+      };
+      cards.add(id);
       saveRecord(db, { ...row, record: { ...row.record, card } });
       saveCardResults(db, assignment);
     }
@@ -188,9 +209,9 @@ export function deliverHandedWork(
     );
   }
   const assignments = [...toAssignments.keys()];
-  return assignments.length === 0 && reply === null
+  return assignments.length === 0 && cards.size === 0 && reply === null
     ? undefined
-    : { assignments, ...(reply !== null && { reply }) };
+    : { assignments, cards: [...cards], ...(reply !== null && { reply }) };
 }
 
 /** A result as the assignment it reports to reads it. */

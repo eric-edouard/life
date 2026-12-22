@@ -19,12 +19,17 @@ export interface HandedResult {
 
 /**
  * One handed ask: its told ask's id, the assignment its result goes to (none: his conversation), its delivery and its
- * result. `card`: the card its finished work left to tell him instead, with the words his conversation gets if that card
- * never notifies him.
+ * result. `card`: the card its ended work left to tell him instead, with the words his conversation gets if that card
+ * never notifies him (`isFailure`: they say it ended without a result).
  */
 export interface HandedRecord {
   ask: string;
-  card?: { id: string; refs: readonly string[]; text: string };
+  card?: {
+    id: string;
+    isFailure?: true;
+    refs: readonly string[];
+    text: string;
+  };
   deliveredAt?: string;
   reportsTo?: string;
   result?: HandedResult;

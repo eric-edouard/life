@@ -2,7 +2,11 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
-import { assignmentOf } from "../../agent-service-reads/agent-service-read";
+import {
+  agentOf,
+  assignmentOf,
+  openTurn,
+} from "../../agent-service-reads/agent-service-read";
 import { cardResultsOf } from "../../agent-service-reads/handed-work-reads";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
 import { clock, HOUR, MIN } from "../../core/clock";
@@ -18,6 +22,9 @@ import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-ev
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { LEDGER, MATTER_LOG } from "../../memory/store/memory-paths";
 import { seedMatterEvents } from "../../test-data/test-matters";
+import { closeAssignment } from "../agent-turns/recover-agent-turns";
+import { runAgentTurn } from "../agent-turns/run-agent-turn";
+import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { askLife } from "../main-session/main-session";
 import { receiveSpokenAndForwardedOwnerAsks } from "../main-session/spoken-and-told-ask-intake";
@@ -25,6 +32,7 @@ import {
   closeOpenAssignment,
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
+import { deliverHandedWork } from "../store/handed-results";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
 import { blankThreadEntries } from "../store/thread-writes";
 import {
@@ -153,6 +161,7 @@ const handed = async (isOnMatter = false) => {
   if (isOnMatter) {
     seedMatterEvents([
       {
+        areas: ["home"],
         at: clock().toISOString(),
         goal: "The sink works",
         id: VISIT,
@@ -172,6 +181,17 @@ const handed = async (isOnMatter = false) => {
     return s;
   };
   let asked = 0;
+  /** The kind of each push owed on the plumber's result in his thread. */
+  const threadPushes = () => {
+    const replies = new Set(
+      threadEntriesAskedIn(db, "", "9999")
+        .filter((e) => e.follows === plumber.entry)
+        .map((e) => e.id)
+    );
+    return readUnsentThreadPushes(db)
+      .filter((p) => replies.has(p.entryId))
+      .map((p) => p.kind);
+  };
   return {
     agentService,
     /** A card of the plumber's work, `answersAsk` as given. */
@@ -199,20 +219,15 @@ const handed = async (isOnMatter = false) => {
     /** How often he was notified of the plumber's news: by card `id`, and by its result in his thread. */
     notified: (id: string) => {
       const d = readSubmittedRequestById(id)?.delivered;
-      const replies = new Set(
-        threadEntriesAskedIn(db, "", "9999")
-          .filter((e) => e.follows === plumber.entry)
-          .map((e) => e.id)
-      );
       return {
         card: d?.verdict === "deliver" && d.silent !== true ? 1 : 0,
-        thread: readUnsentThreadPushes(db).filter((p) => replies.has(p.entryId))
-          .length,
+        thread: threadPushes().length,
       };
     },
     painter,
     plumber,
     t,
+    threadPushes,
     /** The plumber's agent calls `tool`. */
     works: (tool: string, args: object) =>
       callAgentToolOf(t, plumber.agent, tool, args),
@@ -338,13 +353,174 @@ type Handed = Awaited<ReturnType<typeof handed>>;
 const FINISH = ["finish_assignment", { outcome: "He comes Friday." }] as const;
 const tagged = (c: Handed, more: object = {}) => c.ask(c.plumber.ask, more);
 
-/** How the work brings the news he asked for, up to its last card; and which of the two then notifies him. */
-const ENDINGS: {
-  by: "card" | "thread";
+/** The plumber's running turn ends as `end`, in the one path every turn settles through. */
+const settles = async (
+  c: Handed,
+  end: Parameters<typeof settleAgentTurn>[2]
+) => {
+  const turn = openTurn(c.agentService.db, c.plumber.agent);
+  expect(await settleAgentTurn(c.agentService, turn?.id ?? 0, end)).toBe(true);
+};
+/** The plumber's running turn fails as `end`, its retries spent on turns that began and failed. */
+const failsAgain = async (
+  c: Handed,
+  end: Omit<Parameters<typeof settleAgentTurn>[2], "ok">
+) => {
+  const { db } = c.agentService;
+  const { agent, assignment } = c.plumber;
+  const seed = seeding(db);
+  seed.run(
+    "update turn set cause = 'retry', outcome = case when ended_at is null then outcome else 'failed' end where assignment_id = ?",
+    [assignment]
+  );
+  const at = clock().toISOString();
+  for (let i = 0; i < 3; i += 1) {
+    seed.run(
+      "insert into turn (id, agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome) values ((select min(0, min(id)) - 1 from turn), ?1, ?2, 'retry', ?3, ?3, ?3, 'failed')",
+      [agent, assignment, at]
+    );
+  }
+  await settles(c, { ...end, ok: false });
+};
+
+/** Every way work ends, or gives up, with no `finish_assignment`. */
+const UNFINISHED: {
+  end: (c: Handed) => Promise<void>;
   isDirect?: true;
   name: string;
-  run: (c: Handed) => Promise<string>;
 }[] = [
+  {
+    end: (c) => failsAgain(c, { why: "a made-up error" }),
+    name: "its turns keep failing",
+  },
+  {
+    end: (c) =>
+      failsAgain(c, { failure: "provider", providerFailure: "usage_limit" }),
+    name: "its provider keeps refusing",
+  },
+  {
+    end: (c) => failsAgain(c, { why: "a made-up error" }),
+    isDirect: true,
+    name: "a direct task keeps failing, and stays open",
+  },
+  {
+    end: async (c) => {
+      seeding(c.agentService.db).run(
+        "update turn set reminded_at = ? where agent_id = ? and ended_at is null",
+        [clock().toISOString(), c.plumber.agent]
+      );
+      await settles(c, { ok: true });
+    },
+    name: "its turn ends with no wait and no finish, reminded once",
+  },
+  {
+    end: (c) =>
+      closeAssignment(
+        c.agentService,
+        c.plumber.assignment,
+        "its matter is done"
+      ),
+    name: "its matter closes",
+  },
+  {
+    end: async (c) => {
+      const { db } = c.agentService;
+      await c.works("set_assignment_wake_conditions", {
+        events: [],
+        reason: "his answer",
+        until: ahead(30 * MIN),
+      });
+      c.t.fake.exit(agentOf(db, c.plumber.agent)?.session ?? "");
+      await flush();
+      setSettings({
+        agentService: {
+          defaultSelection: { instanceId: "claude", model: "default" },
+          scopes: { "area:home": { allowed: ["made-up-instance"] } },
+        },
+      });
+      const agent = agentOf(db, c.plumber.agent);
+      if (!agent) {
+        throw new Error("no agent");
+      }
+      await runAgentTurn(c.agentService, {
+        agent,
+        assignmentId: c.plumber.assignment,
+        cause: "deadline",
+        context: { canClaim: () => true, mode: "wake", selectedEvents: [] },
+        dispatch: () => Promise.reject(new Error("never reached")),
+      });
+      expect(assignmentOf(db, c.plumber.assignment)?.why_not_started).toContain(
+        "may not see work"
+      );
+    },
+    name: "his agent choices refuse its next turn",
+  },
+];
+
+interface Ending {
+  by: "card" | "thread";
+  isDirect?: true;
+  /** What his thread pushes, when it tells him: an answer unless the work stopped without one. */
+  kind?: "thread.failed";
+  name: string;
+  run: (c: Handed) => Promise<string>;
+}
+
+/** A card on his ask that a bad moment holds while `end` runs. */
+const whileHeld = async (c: Handed, end: () => Promise<unknown>) => {
+  const id = await tagged(c);
+  moment.mockResolvedValue({
+    badUntil: clock().getTime() + 15 * MIN,
+    line: "in a meeting",
+  });
+  expect((await c.gated(id)).slice(0, 2)).toEqual(["hold", false]);
+  await end();
+  expect(c.notified(id)).toEqual({ card: 0, thread: 0 });
+  moment.mockResolvedValue({ line: "available" });
+  return id;
+};
+
+/** Each of those ends on a card held, one that already notified him, and one withdrawn before it could. */
+const UNFINISHED_ENDINGS: Ending[] = UNFINISHED.flatMap(
+  ({ end, isDirect, name }): Ending[] => [
+    {
+      by: "card",
+      ...(isDirect && { isDirect }),
+      name: `${name}, its card held`,
+      run: (c) => whileHeld(c, () => end(c)),
+    },
+    {
+      by: "card",
+      ...(isDirect && { isDirect }),
+      name: `${name}, its card having notified him`,
+      run: async (c) => {
+        const id = await tagged(c);
+        expect((await c.gated(id)).slice(0, 2)).toEqual(["deliver", false]);
+        await end(c);
+        return id;
+      },
+    },
+    {
+      by: "thread",
+      ...(isDirect && { isDirect }),
+      kind: "thread.failed",
+      name: `${name}, its card then withdrawn`,
+      run: async (c) => {
+        const id = await whileHeld(c, () => end(c));
+        await submitOwnerRequest(AGENT_SERVICE_ID, {
+          agent: c.plumber.agent,
+          why: "A made-up reason",
+          withdraw: id,
+        });
+        return id;
+      },
+    },
+  ]
+);
+
+/** How the work brings the news he asked for, up to its last card; and which of the two then notifies him. */
+const ENDINGS: Ending[] = [
+  ...UNFINISHED_ENDINGS,
   {
     by: "card",
     name: "it finishes before the gate looks",
@@ -357,18 +533,7 @@ const ENDINGS: {
   {
     by: "card",
     name: "it finishes in a bad moment that holds the card",
-    run: async (c) => {
-      const id = await tagged(c);
-      moment.mockResolvedValue({
-        badUntil: clock().getTime() + 15 * MIN,
-        line: "on a phone call",
-      });
-      expect((await c.gated(id)).slice(0, 2)).toEqual(["hold", false]);
-      await c.works(...FINISH);
-      expect(c.notified(id)).toEqual({ card: 0, thread: 0 });
-      moment.mockResolvedValue({ line: "available" });
-      return id;
-    },
+    run: (c) => whileHeld(c, () => c.works(...FINISH)),
   },
   {
     by: "card",
@@ -456,7 +621,7 @@ test.each(
   )
 )(
   "asked-news-told-once: at $level, $name: the $by notifies him, never both",
-  async ({ by, isDirect, level, run }) => {
+  async ({ by, isDirect, kind = "thread.answered", level, run }) => {
     const c = await handed(isDirect !== true);
     setLevel(level);
     const id = await run(c);
@@ -469,9 +634,28 @@ test.each(
         thread: by === "thread" ? 1 : 0,
       });
     }
+    expect(c.threadPushes()).toEqual(by === "thread" ? [kind] : []);
     expect(cardResultsOf(c.agentService.db)).toEqual([]);
   }
 );
+
+test("asked-news-told-once: a result left to a card counts as told to who ends the work; one that names no ask never says the work stopped", async () => {
+  const c = await handed(true);
+  const stops = ({ agentService, plumber }: Handed) =>
+    deliverHandedWork(agentService.db, plumber.assignment, {
+      isFailure: true,
+      openCards: "stay",
+      refs: [],
+      text: "A made-up stop.",
+    });
+  const id = await tagged(c);
+  // Else a standing ask would tell him a second time (`reportNoResult`, `settleOutOfScopeTurn`).
+  expect(stops(c)).toEqual({ assignments: [], cards: [id] });
+  const other = await handed(true);
+  await other.ask();
+  expect(stops(other)).toMatchObject({ assignments: [], cards: [] });
+  expect(other.threadPushes()).toEqual(["thread.failed"]);
+});
 
 test("only-what-i-ask: a card that will wait quietly says so to its agent, and which ask it could name", async () => {
   const c = await handed();

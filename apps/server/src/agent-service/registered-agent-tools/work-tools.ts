@@ -35,16 +35,13 @@ import {
 } from "../main-session/main-questions";
 import { readAssignmentOriginConversation } from "../main-session/main-session-handed-work";
 import { checkedTextOf } from "../main-session/main-session-lines";
-import {
-  pendingOwnerRequestsOf,
-  readContestedRequest,
-} from "../owner-requests/owner-request-asks";
+import { readContestedRequest } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   inQuietLineOrder,
   writeQuietLine,
 } from "../store/agent-service-writes";
-import { deliverHandedWork } from "../store/handed-results";
+import { deliverHandedWork, openCardsAtEndOf } from "../store/handed-results";
 import { AgentWaitAsk, DEFAULT_SETTLE_MS } from "../wakes/wake-rule";
 import { createMatter } from "./create-matter";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
@@ -135,13 +132,11 @@ export function workToolsOf(
         const line = await checkedTextOf(db, outcome);
         await endAssignment(agentService, s, outcome, () => {
           admitAssignmentCall(agentService, id, ENDS_WORK, s.id);
-          deliverHandedWork(
-            db,
-            s.id,
-            { ...line, isFailure: false },
-            // A direct task's cards are withdrawn as it ends: none is left to tell him.
-            s.matter_id === null ? [] : pendingOwnerRequestsOf(db, s)
-          );
+          deliverHandedWork(db, s.id, {
+            ...line,
+            isFailure: false,
+            openCards: openCardsAtEndOf(s),
+          });
         });
         return "Done.";
       },
