@@ -350,7 +350,7 @@ public struct HeyLifePresentation: Hashable, Sendable {
             )
             entry = nil
         case .transcribing:
-            let label = state.words == nil ? "Transcribing…" : "Confirming it's you…"
+            let label = state.words == nil ? "Transcribing…" : "Confirming it’s you…"
             let compact = state.words == nil ? "Transcribing" : "Confirming"
             (title, subline, glyph, action, word) = (label, nil, .transcribing, nil, compact)
             entry = nil
