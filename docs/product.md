@@ -135,7 +135,8 @@ reason 15, or until he swipes it away (a deliberate dismissal is never revived f
 In the background (iOS refuses the phone a start there) one notification says the same at once, replaced in place,
 gone by itself 15 minutes after its last change, or as soon as the Mac's activity shows and the app is awake to see
 it; asleep, both stay until the app next runs. Offline, the Mac hears nothing: the notification stays and says why. In
-the app his own "Hey Life…" bubble says it inside, under his words, until Life's entry lands (listening, transcribing,
+the app his own "Hey Life…" bubble says it inside, under his words, until Life's entry lands, which the open app looks for
+every 2 seconds for five minutes even once a delay's bubble is dismissed (listening, transcribing,
 or a reason with its pill; never on Life's side, which shows only Life's work), and the toast away from the thread (a
 reason at reading weight, its action as the bubble's pill) draws the same words and mark (`HeyLifePresentation`,
 `HeyLifeMark`).

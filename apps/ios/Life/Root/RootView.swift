@@ -231,6 +231,11 @@ struct RootView: View {
             capture.notifier.isOnMainThread = onThread
             thread.isOnMainThread = onThread
         }
+        // His "Hey Life" ask as soon as Life hears it, then its steps, whatever became of its bubble.
+        .task(id: scenePhase == .active && life.isPaired) {
+            guard scenePhase == .active, life.isPaired else { return }
+            await life.followThread()
+        }
         // What his workers are doing, for the agents' pill: read while the app is in front, never in the background.
         .task(id: scenePhase == .active && life.isPaired) {
             guard scenePhase == .active, life.isPaired else { return }

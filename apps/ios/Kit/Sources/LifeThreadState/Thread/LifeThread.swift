@@ -347,6 +347,7 @@ public final class LifeThread {
         deletedIDs.removeAll()
         deletedKeys.removeAll()
         pendingWakeCancels.removeAll()
+        awaitedWake = nil
         heyLife = HeyLifeAsks()
         for key in traces.keys { endTrace(key, .reset) }
         (
@@ -700,9 +701,28 @@ public final class LifeThread {
         _ = revealEntry(entryId, calendar: calendar)
     }
 
+    /// The newest wake this phone posted. Kept apart from its ask, whose bubble he may dismiss.
+    private var awaitedWake: Date?
+
+    /// How often, in seconds, the open thread is read again for what Life says no other way; nil: no need. A wake the
+    /// phone marked gets no push, so its entry is looked for until it lands, five minutes at most (a busy computer took
+    /// two and a half); then an entry this phone doesn't stream is followed until ten minutes pass with no new step.
+    public var rereadsEvery: TimeInterval? {
+        if let wake = awaitedWake, now().timeIntervalSince(wake) < 300,
+            !wire.contains(where: { $0.wakeStart.map { HeyLifeAsks.isSame($0, wake) } ?? false })
+        {
+            return 2
+        }
+        guard let id = activityID, live[id] == nil, let entry = entries.first(where: { $0.id == id }) else {
+            return nil
+        }
+        return now().timeIntervalSince(entry.progress?.at ?? entry.at) < 600 ? 10 : nil
+    }
+
     /// An on-device "Hey Life" wake this phone posted: listening at once, until Life's entry for it (by its `start`)
     /// or an end. `start` and `end` as posted.
     public func noteSpokenWake(start: Date, end: Date) {
+        awaitedWake = max(awaitedWake ?? start, start)
         heyLife.heard(.init(start: start, end: max(start, end)), joinGap: askJoinGap)
         // A restored wake whose entry is already cached settles at once.
         heyLife.received(wire)
