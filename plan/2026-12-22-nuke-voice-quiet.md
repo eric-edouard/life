@@ -1,4 +1,4 @@
-# Remove the Mac dictation helper (voice-quiet) [REVIEWING]
+# Remove the Mac dictation helper (voice-quiet) [IMPLEMENTING]
 
 Created: 2026-12-22
 Updated: 2026-12-22
@@ -23,15 +23,16 @@ Two PRs, in order. An independent review on 22 Dec blocked the first draft; its 
 ### PR 1: the voice server runs its own call
 
 - One small function in `apps/server/src/models` runs a structured call: system, prompt, JSON schema, engine, model, effort. It is built from the parts that exist (`codexVoiceArgsOf`, `resolveManagedCodex`, `verifyCodexBinary`, `duringCodexUse`, `withCodexCatalog`) and the Claude flags the helper uses now. It does not use `askOnce`, `llmFor` or `readEngine`.
-- It returns the raw output, and the voice server's `macAnswer` keeps reading it. So signed out and limit reached still mean wait. A Codex update in progress (`CodexBusyError`) also means wait.
+- It returns the raw output, and the voice server's `macAnswer` keeps reading it. So signed out and limit reached still mean wait. A Codex update in progress (`CodexBusyError`) and a missing Claude or Codex program also mean wait, under the `auth` reason so the wire stays unchanged.
 - It runs in its own temporary folder, removed at the end, so no transcript text stays on disk.
 - `.fallowrc.json` lets `voice-mac` import this one entry of `models`. The voice rules name the exception.
 - Engine: always voice's own switch (`switches().engine`: claude or codex), never Life's engine. An OpenRouter Life never sends voices to a paid API.
 - Codex sign-in: the same home as today (`voiceCodexHome`: the linked one, else the existing `voice-quiet/codex`). No login moves.
 - Claude: Life's own login (`readClaudeLoginDir`, else the default login). `claudeToken`, its command and its status go. Find the program where the helper looked (`~/.local/bin`, Homebrew), because launchd's PATH has neither.
 - Keep the queue of 4, the timeout and the hold after a sign-out or limit. Delete the late answers and calls left from an earlier socket: a restarted server simply asks again.
-- Start point: some installs never had this call working (Claude without the separate token, and Windows), so their whole archive is due. An additive nullable column on `processing_switches` is set to the time of the migration. Only conversations that end after it are read. v0.17.0 ignores the column.
-- Windows: stays without this call in this change. Its own PR can turn it on.
+- Start point: some installs never had this call working (Claude without the separate token, and Windows), so their whole archive is due. An additive nullable column on `processing_switches` is set to the time of the migration only where no run was ever valid. Where it is set, only conversations that end after it are read, in both the new-words and the waiting branch of `runDue`. Null is no bound: an install where the call works owes nothing less. v0.17.0 ignores the column.
+- A timeout kills the whole process group.
+- Windows: stays without this call in this change, by an explicit platform check now that no socket implies it. Its own PR can turn it on.
 - The helper still reports dictation, and ignores model calls because none is sent.
 
 ### PR 2: the helper and dictation exclusion go
@@ -40,8 +41,8 @@ Two PRs, in order. An independent review on 22 Dec blocked the first draft; its 
 - Stop the retired `quiet` job by name in `voiceStart`, `voiceStop` and before the early return of `voice start --refresh`, so a Mac that has only that job is cleaned too. Then remove `outbox.json`, `codex-runtime` and `claude-usage.json`. `secrets.json` and `codex` stay: other tokens and the login live there.
 - Keep stored Mac ranges and `touchesQuiet`, so past dictation stays unread and unbilled. A dictation still open at the update, or one waiting in the deleted outbox, has no range and will be read: minutes at most, accepted.
 - Keep phone playback and phone dictation ranges, `POST /quiet-ranges`, `quietRanges` and `macAway` on the wire for shipped phones. `macAway` still means the engine is signed out or at its limit.
-- Leave `mac_watch` in place, unused, so v0.17.0 can still open the database after a rollback. A later release drops it.
-- Sleep: while never sleep is wanted (the default) but the admin grant is missing, Life's watcher holds idle sleep on power with one `caffeinate -i` child, released on battery, on heat, on Sleep now and at quit. An explicit off lets the Mac sleep, as setup promises; the helper ignored that.
+- Leave `mac_watch` in place, unused, so a v0.17.0 reinstalled by hand can still open the database (any voice migration already rules out an automatic rollback). A later release drops it.
+- Sleep: while never sleep is wanted (the default) but the admin grant is missing, Life's watcher holds idle sleep on power with one `caffeinate -i -w <watcher pid>` child, so it never outlives the watcher. It is released on battery at any level, on heat, on Sleep now and at quit, and is decided before `reconcileNeverSleep`'s early return for a missing grant. An explicit off lets the Mac sleep, as setup promises; the helper ignored that.
 - Name: the ranges that remain are "skipped audio" in docs and code comments touched here. Stored and wire names stay.
 - `SECURITY.md`, `docs/voice/SECURITY.md`, the voice rules and the phone's words about the Mac holding speech back change in this PR.
 
@@ -58,7 +59,7 @@ Two PRs, in order. An independent review on 22 Dec blocked the first draft; its 
 ## Checks
 
 - PR 1: a voices call runs end to end on Claude and on ChatGPT with made-up turns, under launchd's PATH, with no tools, and leaves no file behind.
-- PR 1: a signed-out or limited engine leaves the run waiting. An archive with unread conversations from before the start point makes no call.
+- PR 1: a signed-out or limited engine leaves the run waiting, and so does a missing program. A run left waiting before the update resumes after it where the call had worked. An archive with unread conversations from before the start point makes no call.
 - PR 2: a pendant block recorded during Mac dictation is transcribed at once. A stored Mac range still hides its words and its audio is never sent.
 - PR 2: an upgrade removes the old job, also on a Mac that has only that job.
 - PR 2: v0.17.0 opens the database again after the update.
@@ -67,7 +68,7 @@ Two PRs, in order. An independent review on 22 Dec blocked the first draft; its 
 
 ## Milestones
 
-- [ ] Plan cleared · Q01
+- [x] Plan cleared · Q01
 - [ ] Voice server runs its own call · Q02
 - [ ] Prompt line, on the owner's yes · Q03
 - [ ] Helper and dictation exclusion removed · Q04
