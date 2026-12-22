@@ -82,7 +82,7 @@ const productionPaths: string[] = [
   "apps/ios/Kit/A.swift",
   "apps/web-relay/server.ts",
   "apps/server/src/core/agent-tool-wire.ts",
-  "prompts/memory-episodes.v11.md",
+  "prompts/memory-episodes.v12.md",
   "patches/a.patch",
   "assets/fonts/a.woff2",
   "assets/icon/app.png",

@@ -32,6 +32,16 @@ const filesNow = () =>
     text: readFileSync(join(LIFE_CODE_DIR, "prompts", file), "utf-8"),
   }));
 
+test("a case's `oneOf` takes any listed value and refuses the rest", () => {
+  const item = { checks: [{ oneOf: [0, 1], path: "n" }], id: "one-of" };
+  expect([0, 1, 3].map((n) => casePasses(item, { n }))).toEqual([
+    true,
+    true,
+    false,
+  ]);
+  expect(casePasses(item, {})).toBe(false);
+});
+
 test("every prompt file is frozen by its digest, with its re-check recorded", async (): Promise<void> => {
   expect(versionProblemsOf(filesNow(), readPromptVersions())).toEqual([]);
   const rendered = await Promise.all(
@@ -628,7 +638,8 @@ for (const [stage, fixture] of Object.entries(STAGES).filter(
         }
         into[key] = Object.hasOwn(check, "equals")
           ? check.equals
-          : [into[key], check.includes].filter(Boolean).join(" ");
+          : (check.oneOf?.[0] ??
+            [into[key], check.includes].filter(Boolean).join(" "));
       }
       return Promise.resolve(result);
     });
