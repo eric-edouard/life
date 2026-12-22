@@ -346,6 +346,11 @@ h2.q {
   opacity: 0.5;
 }
 
+/* agent accounts while the memory AI signs in */
+.body > [inert] {
+  opacity: 0.5;
+}
+
 /* blocks */
 .tile {
   display: flex;

@@ -22,6 +22,7 @@ test("local speech requires the bundled service and a single known model", () =>
     ["install-speech", "v3"],
     ["install-speech", "ultra"],
     ["setup-languages", '["English"]', "local"],
+    ["setup-languages", '["Thai"]', "hybrid"],
   ]) {
     expect(isSetupCommand(args, () => true)).toBe(true);
     expect(isSetupCommand(args, () => false)).toBe(false);

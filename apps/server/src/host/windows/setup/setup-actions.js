@@ -552,8 +552,8 @@ export function createSetupActions(rawCtx) {
     if (choice === "claude") {
       return createClaudeLines({ command, draw });
     }
-    const lines = [];
-    if (choice === "openrouter") {
+    const lines = choice === "both" ? createClaudeLines({ command, draw }) : [];
+    if (choice === "openrouter" || choice === "both") {
       const authLine = {
         /** @type {AbortController | undefined} */
         controller: undefined,

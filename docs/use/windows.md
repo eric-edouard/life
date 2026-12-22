@@ -35,6 +35,9 @@ Find Claude and choose **Sign in** if needed. If the browser gives you a code, c
 Life tab and paste it into the field under Claude. Choose **Continue**. Wait for **Signed in**, then try
 your question again. Leave other accounts alone. Never share a sign-in code.
 
+For DeepSeek memory with Claude agents, open **More options** and choose **Claude and DeepSeek**.
+After setup, change the memory AI under **Memory and summaries** on the accounts page.
+
 ## Pair your phone
 
 [Install Life through TestFlight](install.md#on-your-iphone) on your iPhone. Choose **Show the code** on the PC, keep Life open and
@@ -77,6 +80,11 @@ Life reuses a verified installation when its files and build still match. A fail
 keeps the previous working local model and never selects cloud transcription for you.
 If an update requires a new check, Life opens Languages with your model selected. Choose **Check this model**
 to resume transcription. Life reuses the saved files and downloads any missing software or weights.
+
+**On this PC** sends no audio anywhere, whatever languages you tick. If you tick one this PC doesn't cover, such as
+Thai, you can choose **On this PC and cloud** instead: speech outside English, French, German, Spanish, Italian and
+Portuguese goes to Microsoft MAI via OpenRouter, billed per use, and the rest stays here. Nothing is sent until local
+speech is installed.
 
 Choose **Skip for now** to continue pairing without setting up speech. Local speech runs on this PC's processor, so
 a voice note takes longer on a slow PC.

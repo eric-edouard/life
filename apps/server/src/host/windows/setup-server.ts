@@ -272,7 +272,10 @@ const isSetupLanguagesCommand = (
 ): boolean => {
   if (
     rest.length !== 2 ||
-    !(rest[1] === "mai" || (rest[1] === "local" && bundled()))
+    !(
+      rest[1] === "mai" ||
+      ((rest[1] === "local" || rest[1] === "hybrid") && bundled())
+    )
   ) {
     return false;
   }
