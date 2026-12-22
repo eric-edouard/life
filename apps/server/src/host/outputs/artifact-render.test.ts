@@ -181,6 +181,19 @@ describe("artifact-render: offline styling and synthetic consumers", () => {
     expect(csp("markdown")).toBe(
       "sandbox allow-popups allow-popups-to-escape-sandbox; frame-ancestors 'none'; default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"
     );
+    const { "content-security-policy": _, ...rest } = publicPageHeadersOf({
+      digest: "d",
+      format: "html",
+    });
+    expect(rest).toEqual({
+      "cache-control": "no-store",
+      "content-type": "text/html; charset=utf-8",
+      "referrer-policy": "no-referrer",
+      "x-content-type-options": "nosniff",
+      "x-frame-options": "DENY",
+      "x-life-artifact-digest": "d",
+      "x-robots-tag": "noindex, nofollow, noarchive",
+    });
     expect(publicPageOf("<p>x</p>", null)).toBe("<p>x</p>");
     expect(publicPageOf("<p>x</p>", "<b>me</b>")).toContain(
       "&lt;b&gt;me&lt;/b&gt;</footer>"

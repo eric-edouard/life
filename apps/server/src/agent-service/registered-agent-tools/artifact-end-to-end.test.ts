@@ -646,6 +646,16 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
       );
     };
 
+    /** Neither publishing tool acts on a main turn that is not his live words, even quoted exactly. */
+    const expectNoPublishing = async (key: string, said: string) => {
+      const args = { artifactId: "art_0000000000000000", said };
+      for (const name of ["publish_artifact", "take_down_artifact"]) {
+        expect(
+          JSON.stringify(await callWithKey(t, mainId, key, name, args))
+        ).toContain("Only an active full main turn");
+      }
+    };
+
     // 3-6. Reads-power, stopped, tap and off-turn main calls cannot record offer or mutate preferences/drafts.
     const readsMain = openMainTurn(
       t,
@@ -679,11 +689,17 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
       footer: "Stopped",
       said: "Use 'Stopped' as my default footer.",
     });
+    await expectNoPublishing(
+      stoppedMain.key,
+      "Use 'Stopped' as my default footer."
+    );
 
     const tapMain = openMainTurn(t, mainId, "Tap label", { isTap: true });
     await expectDenied(tapMain.key, "update_artifact_preferences", {
       designSkillOffer: { status: "offered" },
     });
+
+    await expectNoPublishing(tapMain.key, "Tap label");
 
     const offTurn = openMainTurn(t, mainId, "Off turn", {
       cause: "first turn",

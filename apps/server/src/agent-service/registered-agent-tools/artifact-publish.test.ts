@@ -14,6 +14,7 @@ import { ARTIFACTS_DIR } from "../../core/paths";
 import { SECRET_DIRS } from "../../core/secret";
 import { setSettings } from "../../core/settings";
 import { publicPortRoutes } from "../../host/http/server";
+import { publicPageHeadersOf } from "../../host/outputs/artifact-render";
 import { saveArtifactDraft } from "../../host/outputs/artifact-store";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { register, tellAssignment } from "../assignments/assignment-writes";
@@ -179,9 +180,8 @@ test("the main session publishes on his words of this turn; an update keeps the 
   expect(page.status).toBe(200);
   expect(page.text).toContain("<script>1</script><p>one</p>");
   expect(page.text).toContain("Hosted by me with Life</footer>");
-  expect(page.headers.get("content-type")).toBe("text/html; charset=utf-8");
-  expect(page.headers.get("content-security-policy")).toStartWith(
-    "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; frame-ancestors 'none'; default-src 'none';"
+  expect(Object.fromEntries(page.headers)).toMatchObject(
+    publicPageHeadersOf(first)
   );
 
   const second = draft("<p>two</p>", first.artifactId);
@@ -304,6 +304,27 @@ test("a link that does not answer with this very page is never called live, and 
   });
 });
 
+test("a published report's page is served with scripts off", async () => {
+  const { t } = opened();
+  const { manifest } = saveArtifactDraft({
+    format: "markdown",
+    source: "# Rain",
+    title: "Rain",
+  });
+  const page = await asked(t, ASK, async (main) => {
+    const { artifactId } = manifest;
+    const args = { artifactId, said: ASK };
+    return await visit(urlIn(await call(t, main, "publish_artifact", args)));
+  });
+  expect(page.status).toBe(200);
+  expect(Object.fromEntries(page.headers)).toMatchObject(
+    publicPageHeadersOf(manifest)
+  );
+  expect(page.headers.get("content-security-policy")).toContain(
+    "script-src 'none'"
+  );
+});
+
 test("an unknown, malformed or tampered page answers the port's own 404", async () => {
   const { t } = opened();
   const { artifactId, revisionId } = draft("<p>game</p>");
@@ -333,4 +354,17 @@ test("an unknown, malformed or tampered page answers the port's own 404", async 
     expect([path, page.status, page.text]).toEqual([path, 404, plain.text]);
     expect([...page.headers]).toEqual([...plain.headers]);
   }
+
+  // An unreadable list shows nothing, and no write goes over it.
+  const list = join(ARTIFACTS_DIR, "published.json");
+  writeFileSync(list, "{corrupt");
+  const page = await visit(url);
+  expect([page.status, page.text]).toEqual([404, plain.text]);
+  await asked(t, OTHER_ASK, async (main) => {
+    for (const name of ["publish_artifact", "take_down_artifact"]) {
+      const answer = await call(t, main, name, { artifactId, said: OTHER_ASK });
+      expect(answer).not.toMatch(/"url"|"isPublic"/u);
+    }
+  });
+  expect(readFileSync(list, "utf8")).toBe("{corrupt");
 });

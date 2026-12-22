@@ -22,8 +22,10 @@ import {
 /** 128 random bits: a link nobody can guess. */
 const TOKEN_BYTES = 16;
 
+const Token = z.string().regex(/^[0-9a-f]{32}$/);
+
 const Publications = z.record(
-  z.string().regex(/^[0-9a-f]{32}$/),
+  Token,
   z.strictObject({
     artifactId: ArtifactId,
     publishedAt: z.iso.datetime(),
@@ -93,13 +95,21 @@ export function takeDownArtifact(
   });
 }
 
-/** The revision link token `token` shows now, its digests checked, or none. */
+/** The revision link token `token` shows now, its digests checked, or none: also when the list can't be read. */
 export function readPublishedRevision(
   token: string,
   baseDir = ARTIFACTS_DIR
 ): StoredArtifactRevision | undefined {
-  const all = readPublications(baseDir);
-  const shown = Object.hasOwn(all, token) ? all[token] : undefined;
+  if (!Token.safeParse(token).success) {
+    return undefined;
+  }
+  let all: Publications;
+  try {
+    all = readPublications(baseDir);
+  } catch {
+    return undefined;
+  }
+  const shown = all[token];
   const read =
     shown && readArtifactRevision(shown.artifactId, shown.revisionId, baseDir);
   return read?.ok === true ? read.revision : undefined;
