@@ -3,7 +3,7 @@
 Created: 2026-12-22
 Updated: 2026-12-22
 Branch: t3/add-capture-permission-onboarding
-PRs: none yet
+PRs: #4730 (C1)
 
 Work-Outcome: From setup, a person gives Life their computer's screen, sound and control in one guided page, then sees
 and controls that computer from their paired phone, and Life remembers their calls and what was on screen, on Mac and
