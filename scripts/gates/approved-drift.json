@@ -157,11 +157,11 @@
       "[\"live\",\"phone\",\"media\"]",
       "[[\"image/\",\"photo\"],[\"video/\",\"video\"],[\"audio/\",\"audio\"],[\"application/pdf\",\"pdf\"]]",
       "[[\"photos\",\"photos\",\"image/jpeg\"],[\"videos\",\"videos\",\"video/mp4\"],[\"audio_files\",\"audio\",\"audio/mp4\"],[\"gifs\",\"gifs\",\"image/gif\"]]",
-      "sha256:89c66c736903ea18"
+      "sha256:d7c8d06d0388aa64"
     ],
     "before": ["sha256:89146d0f7cac8831"],
     "key": "const:KINDS",
-    "ruling": "round-1-unaudited: Wave 4 audit"
+    "ruling": "round-1-unaudited: Wave 4 audit Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
   },
   {
     "after": null,
@@ -227,11 +227,11 @@
   },
   {
     "after": [
-      "[\"deviceToken\",\"lifeToken\",\"macToken\",\"identitySecret\",\"pairedPhoneCheckToken\"]"
+      "[\"deviceToken\",\"lifeToken\",\"identitySecret\",\"pairedPhoneCheckToken\"]"
     ],
     "before": ["[\"deviceToken\",\"macToken\",\"identitySecret\"]"],
     "key": "const:MINTED",
-    "ruling": "approved Round-1 change 7: voice auth through the scoped lifeToken (H1). Owner approved plan/2026-12-21-revoke-live-activity-tokens.md Option A on 2026-12-21 (PR #4497): added pairedPhoneCheckToken for loopback /paired-phones/:clientId revocation check."
+    "ruling": "approved Round-1 change 7: voice auth through the scoped lifeToken (H1). Owner approved plan/2026-12-21-revoke-live-activity-tokens.md Option A on 2026-12-21 (PR #4497): added pairedPhoneCheckToken for loopback /paired-phones/:clientId revocation check. Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
   },
   {
     "after": null,
@@ -3241,5 +3241,79 @@
     ],
     "key": "const:PAGE_OF_FIELD",
     "ruling": "Owner-directed generative UI Phase 2 on 21 Dec 2026 (#4516): Ask.visual routes validation hints to fetch(\"ask/visual\")."
+  },
+  {
+    "after": null,
+    "before": ["500"],
+    "key": "const:AFTER_MS",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": null,
+    "before": ["1000"],
+    "key": "const:BEFORE_MS",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": null,
+    "before": ["sha256:f906bcf248801cf4"],
+    "key": "const:DICTATION_APPS",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": null,
+    "before": ["4409"],
+    "key": "const:MAC_BEHIND",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": null,
+    "before": ["4400"],
+    "key": "const:MAC_INVALID",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": null,
+    "before": ["\"/^(\\\\d{4}-\\\\d\\\\d-\\\\d\\\\dT\\\\S+Z) (.*)$/\""],
+    "key": "const:MAC_LINE",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": null,
+    "before": ["3"],
+    "key": "const:MAC_PROTOCOL",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": null,
+    "before": ["\"/quiet-ranges/socket\""],
+    "key": "const:MAC_SOCKET_PATH",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": null,
+    "before": ["[\"com.openai.codex.system-audio-spectrum\"]"],
+    "key": "const:NOT_VOICE",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": null,
+    "before": ["\"unknown\""],
+    "key": "const:UNKNOWN_SOURCE",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": ["[\"server\",\"identity\",\"embedder\"]"],
+    "before": ["[\"server\",\"quiet\",\"identity\",\"embedder\"]"],
+    "key": "const:VOICE_CHILDREN",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": null,
+    "before": [
+      "[\"claude.exe\",\"chatgpt.exe\",\"codex.exe\",\"wispr flow.exe\",\"wisprflow.exe\",\"superwhisper.exe\",\"handy.exe\",\"textinputhost.exe\"]"
+    ],
+    "key": "const:WINDOWS_DICTATION_APPS",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
   }
 ]

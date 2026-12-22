@@ -69,6 +69,12 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts`
     words("core-pure core-clock core-io"),
   ],
   ["push-relay", words("apps/push-relay/**"), words("")],
+  // The voice server's one door into models/ (the owner's decision of 22 Dec 2026).
+  [
+    "voice-model-call",
+    words("apps/server/src/models/voice-model-call*.ts"),
+    words("core-pure core-clock core-io models"),
+  ],
   [
     "models",
     words("apps/server/src/models/**"),
@@ -599,7 +605,7 @@ host-agents host-status host-acts host-search host-integrations host-connector h
     "voice-entry",
     words("apps/voice-server/src/app.ts apps/voice-server/src/index.ts"),
     words(
-      "core-pure core-clock core-io voice-backup voice-cut voice-db voice-naming voice-reads voice-routes voice-search voice-shared voice-store voice-wiring voice-workers"
+      "core-pure core-clock core-io voice-model-call voice-backup voice-cut voice-db voice-naming voice-reads voice-routes voice-search voice-shared voice-store voice-wiring voice-workers"
     ),
   ],
   [

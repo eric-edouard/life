@@ -1,6 +1,5 @@
 import { clock } from "@life/server/src/core/clock";
 import { drainReporting } from "@life/server/src/core/developer-reporting";
-import { WINDOWS } from "@life/server/src/core/platform";
 import {
   clearVoiceModelCalls,
   runVoiceModelCall,
@@ -89,7 +88,7 @@ queue.warm();
 const s = services(config, db, {
   audio: audioStore(config),
   // Not on Windows yet: the call was never made there.
-  runModelCall: WINDOWS ? null : runVoiceModelCall,
+  runModelCall: process.platform === "win32" ? null : runVoiceModelCall,
   queue,
   search: searchFor(db),
 });
