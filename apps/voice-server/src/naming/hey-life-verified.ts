@@ -174,10 +174,15 @@ type HeardTurn = Heard["turns"][number];
 const isHeardLanguage = (language: string | null): boolean =>
   LOCAL_SPEECH_LANGUAGES.some(([code]) => code === language);
 
-/** Thai by guess or by score: the local model writes other words for it, so it is never taken as a wrong guess. */
+/**
+ * Thai by guess or by score: the local model writes other words for it, so it is never taken as a wrong guess. The
+ * scores say nothing beside a heard language: for a sure German turn all three are tiny leftovers.
+ */
 const isThai = ({ language, scores }: HeardTurn): boolean =>
   language === "th" ||
-  (scores !== null && scores.th > Math.max(scores.en, scores.fr));
+  (!isHeardLanguage(language) &&
+    scores !== null &&
+    scores.th > Math.max(scores.en, scores.fr));
 
 /** Whether a turn may be in a language the local model does not hear: what the spoken path sends to MAI, or Thai. */
 const isForeign = (turn: HeardTurn): boolean => {

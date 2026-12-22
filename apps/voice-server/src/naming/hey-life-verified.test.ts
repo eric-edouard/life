@@ -638,8 +638,21 @@ describe("hey-life-verified: who may speak in his request", () => {
       const scored = then("0", "make it four");
       scored.turns[1] = turn("0", 3.2, 6, "cy", THAI);
       expect(verdict(scored, [HIS, HIS])).toEqual({ why: "language" });
-      scored.turns[1] = turn("0", 3.2, 6, "en", THAI);
-      expect(verdict(scored, [HIS, HIS])).toEqual({ why: "language" });
+    });
+
+    it("takes a heard language whose leftover Thai score beats English and French", () => {
+      // The service gives the best of 107 languages, and only these three scores.
+      const leftover = { en: 0.002, fr: 0.001, th: 0.005 };
+      for (const language of ["de", "es"]) {
+        const heard = then("0", "make it four");
+        heard.turns = [
+          turn("0", 0, 3, language, leftover),
+          turn("0", 3.2, 6, language, leftover),
+        ];
+        expect(verdict(heard, [HIS, HIS])).toEqual({
+          text: "Hey Life, send the mail make it four",
+        });
+      }
     });
 
     it("takes a wrong guess on a short turn only beside his verified turn in a heard language", () => {
