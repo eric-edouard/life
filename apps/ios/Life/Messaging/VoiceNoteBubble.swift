@@ -16,6 +16,8 @@ struct VoiceNoteBubble: View {
     let transcript: String?
     let look: ChatLook
     var isMine = false
+    var isFirstOfRun = true
+    var isLastOfRun = true
     /// Reads the note's bytes (`MessagingStore.readChatFile(token:form: .playable)`).
     let read: (String) async throws -> Data
     /// Its word timings (contract `TimedWords`), `nil` when it has none.
@@ -52,7 +54,8 @@ struct VoiceNoteBubble: View {
     }
 
     var body: some View {
-        MessageBubble(tone: isMine ? .sent : .theirs, look: look) {
+        MessageBubble(tone: isMine ? .sent : .theirs, look: look, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun)
+        {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 HStack(alignment: .center, spacing: Metrics.Spacing.s) {
                     playButton
@@ -94,7 +97,10 @@ struct VoiceNoteBubble: View {
             .motion(Motion.standard, value: failed)
         }
         .font(.line)
-        .overlay { messageHighlight(look.bubble(isMine: isMine), isHighlighted) }
+        .overlay {
+            messageHighlight(
+                look.bubble(isMine: isMine, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun), isHighlighted)
+        }
         .messageSide(isMine: isMine)
         .onDisappear {
             fetch?.cancel()

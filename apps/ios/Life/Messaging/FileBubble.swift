@@ -13,6 +13,8 @@ struct FileBubble: View {
     var size: Int?
     let look: ChatLook
     var isMine = false
+    var isFirstOfRun = true
+    var isLastOfRun = true
     /// A photo or video's thumb (`form=thumb`), nil until read.
     var thumb: Data?
     var decodedThumb: UIImage?
@@ -41,7 +43,7 @@ struct FileBubble: View {
         } else {
             Group {
                 if kind == .photo || kind == .video {
-                    media.overlay { messageHighlight(look.radius, isHighlighted) }
+                    media.overlay { messageHighlight(shape, isHighlighted) }
                 } else if !isPresent {
                     bubble { CouldntShow(text: PhoneCopy.notOnYourComputer, open: open) }
                 } else {
@@ -54,18 +56,25 @@ struct FileBubble: View {
     }
 
     private func bubble(@ViewBuilder _ content: () -> some View) -> some View {
-        MessageBubble(tone: isMine ? .sent : .theirs, look: look) { content() }.font(.line)
-            .overlay { messageHighlight(look.bubble(isMine: isMine), isHighlighted) }
+        MessageBubble(
+            tone: isMine ? .sent : .theirs, look: look, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun
+        ) { content() }
+        .font(.line)
+        .overlay { messageHighlight(shape, isHighlighted) }
     }
 
-    /// A photo or video: its tile at `tile`'s size whatever it shows (loading, the picture fitted inside, or why it
+    private var shape: UnevenRoundedRectangle {
+        look.bubble(isMine: isMine, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun)
+    }
+
+    /// A photo or video: its tile at `tile`'s size whatever it shows (loading, the picture filling it, or why it
     /// can't), so its row never changes height as it loads (`ChatTile`).
     private var media: some View {
-        let shape = RoundedRectangle(cornerRadius: look.radius)
-        return ZStack {
+        ZStack {
             Palette.tint
             if let image {
-                Image(uiImage: image).resizable().scaledToFit()
+                Image(uiImage: image).resizable().scaledToFill()
+                    .frame(width: tile.width, height: tile.height).clipped()
                     .overlay { if kind == .video { PlayDisc() } }
                     .transition(.opacity)
                     .accessibilityElement(children: .ignore)
@@ -79,7 +88,8 @@ struct FileBubble: View {
                 if isCaptioned {
                     CouldntShow(text: text, open: open).padding(Metrics.Spacing.s)
                 } else {
-                    MediaFailed(isVideo: kind == .video, text: text, open: open, radius: look.radius, isInTile: true)
+                    MediaFailed(
+                        isVideo: kind == .video, text: text, open: open, radius: ChatLook.radius, isInTile: true)
                 }
             } else {
                 // Only the tint while the thumb comes (it is read ahead, so rarely for long): no spinner in every tile.
@@ -89,7 +99,9 @@ struct FileBubble: View {
         }
         .frame(width: tile.width, height: tile.height)
         .overlay(alignment: .bottomTrailing) { if let time, !isCaptioned { MediaTime(time: time) } }
-        .clipShape(shape)
+        // A caption's bubble clips it to its own corners.
+        .clipShape(isCaptioned ? AnyShape(.rect) : AnyShape(shape))
+        .contentShape(.rect)
         .motion(Motion.standard, value: image != nil)
     }
 

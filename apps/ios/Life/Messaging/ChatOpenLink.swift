@@ -28,7 +28,8 @@ struct ChatOpenLink: View {
         }
     }
 
-    private var missing: String { "\(open.appName) isn’t on this phone" }
+    private var missing: String { Self.missing(open) }
+    private static func missing(_ open: ChatOpen) -> String { "\(open.appName) isn’t on this phone" }
 
     /// Opens the link, else its app's root; false when neither opens.
     static func opens(_ open: ChatOpen) async -> Bool {
@@ -36,6 +37,14 @@ struct ChatOpenLink: View {
         if await app.open(open.url, options: open.isUniversal ? [.universalLinksOnly: true] : [:]) { return true }
         guard let fallback = open.fallback else { return false }
         return await app.open(fallback)
+    }
+
+    /// A tap with no room for words under it (the bar's, a menu's): opens it, or a toast names the app.
+    static func follow(_ open: ChatOpen, toasts: Toasts?) {
+        Task {
+            guard !(await opens(open)) else { return }
+            toasts?.post(Toast(mark: .alert, title: missing(open)), about: .notice(missing(open)), stay: .seconds(5))
+        }
     }
 
     private func openChat() {

@@ -390,20 +390,55 @@ function voiceOf(
 }
 
 /**
+ * How far each of his messages got: the source's own word, else by its chat's newest read and newest delivered message
+ * (`through`), so a merged page's networks each keep their ticks and a page around an old message has them too.
+ */
+function deliveryReader(taken: Read[], members: Member[]) {
+  const bounds = new Map(
+    members.map((x) => {
+      const at = (id: string | null | undefined) =>
+        id
+          ? (taken.find((r) => r.stream.key === x.ref && r.m.id === id)?.m ??
+            x.m.page(x.key, { around: id }, 1).find((m) => m.id === id))
+          : undefined;
+      const through = x.entry?.through;
+      return [
+        x.ref,
+        { delivered: at(through?.delivered), theirs: at(through?.theirs) },
+      ];
+    })
+  );
+  return ({ m, stream }: Read): ChatMessage["delivery"] => {
+    const bound = bounds.get(stream.key);
+    if (m.delivery || !m.fromMe || !bound) {
+      return m.delivery;
+    }
+    const isBy = (b: ChatMessage | undefined) => b && !isPast(m, b);
+    if (isBy(bound.theirs)) {
+      return "read";
+    }
+    return isBy(bound.delivered) ? "delivered" : null;
+  };
+}
+
+/**
  * Each message as its page shows it (newest first): deletions applied, quotes, reactions, senders, his hidden ones, a
  * voice note's transcript, and the card that sent one of his (`sentByCard`).
  */
 function shownOf(
   fold: ChatFoldNow,
   taken: Read[],
-  pageChat: string,
+  members: Member[],
   texts: ReadonlyMap<string, { durationMs?: number; text?: string }>
 ) {
+  const pageChat = members[0]?.ref ?? "";
+  const deliveryOf = deliveryReader(taken, members);
   const nameOf = (source: SourceName) => (handle: string) => {
     const person = fold.people.resolve(handle, source);
     return person ? fold.people.partyOf(person).name : handle;
   };
-  return taken.flatMap(({ m, stream }) => {
+  return taken.flatMap((read) => {
+    const { m, stream } = read;
     const [shown] = chatMessagesShownOf(stream.source, [m], fold.deletions);
     if (!shown) {
       return [];
@@ -417,7 +452,7 @@ function shownOf(
         call: shown.call,
         chat,
         deleted: shown.deleted,
-        delivery: shown.delivery,
+        delivery: deliveryOf(read),
         edited: shown.edited,
         files: filesOf(m, shown),
         fromMe: shown.fromMe,
@@ -445,7 +480,7 @@ function shownOf(
   });
 }
 
-/** A member chat as a merged page's header names it (each with its own read point, `mine`). */
+/** A member chat as a merged page's header names it (each with its own read point, `mine`, and open link). */
 const mergedOf = (member: Member) => {
   const e = member.entry;
   const last = e?.summary.last;
@@ -461,6 +496,7 @@ const mergedOf = (member: Member) => {
         }
       : null,
     mine: e?.mine ? messageRefOf(member.source.name, e.mine.id) : null,
+    open: openOf(member),
     ref: member.ref,
     signals: readMessagingSignals(member.source.name),
     takes: member.source.send?.takes(member.key) ?? null,
@@ -695,7 +731,7 @@ export function chatPageReader(
       chat: headerOf(fold, request, members),
       drafts: await pageDraftsOf(fold, members),
       ...ends,
-      messages: shownOf(fold, page.taken, pageChat, fold.fileTexts()),
+      messages: shownOf(fold, page.taken, members, fold.fileTexts()),
       readThrough: readThroughOf(single ? members[0] : undefined),
     };
   };

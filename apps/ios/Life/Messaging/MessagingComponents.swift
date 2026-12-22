@@ -53,29 +53,12 @@ extension View {
 /// draft is indigo). A muted chat's count is grey and its name carries the muted mark. A mark he tapped that Life
 /// refused takes the second line, in `flag`.
 
-/// A chat page's head in the navigation bar (§10.4): its face, or a group's faces, beside the name over a subline (the
-/// network and who is in it, or "typing…" in `ai`), on the bar's leading edge and fitted to its height, a tap opening the
-/// chat's info. On no glass of its own. A merged chat shows its networks' marks in the subline. A page takes it with
-/// `chatPageHead(_:)`, which puts its `ChatOpenLink` on the page under the bar, where a tap reaches it.
+/// A chat page's head in the navigation bar (§10.4), `chatPageHead(_:)`: `ChatPageHead` leading, `ChatOpenButton`s
+/// trailing, on the bar's own glass, the messages blurring softly beneath.
 
 extension View {
-    /// A chat page under its head: the head in the bar's leading slot, its open link the first line under the bar,
-    /// 24 pt above the messages. Never in the bar itself: what reaches past the bar's frame takes no taps.
-    func chatPageHead(_ head: ChatPageHead) -> some View {
-        toolbar {
-            ToolbarItem(placement: .topBarLeading) { head }
-                .sharedBackgroundVisibility(.hidden)
-        }
-        .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
-            if let open = head.open {
-                ChatOpenLink(open: open)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Metrics.Spacing.l)
-                    .padding(.top, Metrics.Spacing.s).padding(.bottom, Metrics.Spacing.xl)
-                    .background(Palette.bg)
-            }
-        }
-    }
+    /// A chat page under its head.
+    func chatPageHead(_ head: ChatPageHead) -> some View { modifier(ChatPageBar(head: head)) }
 }
 
 /// The list's filter (§10.2): All, then each network with its unread count, in one row of quiet pills running to the
@@ -112,10 +95,11 @@ extension View {
 /// A message its sender deleted (D12): a bubble like any on its side, its words kept, muted and italic, and "Deleted"
 /// beside its time at its foot. His own Unsend draws the same way, its words saying so and no mark.
 
-/// A day's pill between a chat's messages, sticky at the top while its day scrolls (§10.4): on glass, centred in its
-/// own band, so what scrolls under it never shares its row.
+/// A day's name between a chat's messages, sticky at the top while its day scrolls (§10.4): plain muted words, centred in
+/// their own band.
 
-/// Where his unread messages start on a chat page, captured when it opened (§10.4): one quiet pill, no band, no rule.
+/// Where his unread messages start on a chat page, captured when it opened (§10.4): "New messages" on a thin line (the
+/// owner's pick, 23 Dec 2026).
 
 /// What a chat list says where its rows would be (§10.2), one look for every Messaging empty state: no messaging source
 /// yet, a filter with no chats, nothing archived. Its mark in a quiet disc, a title (no full stop) and one muted line
@@ -125,14 +109,15 @@ extension View {
 /// (`ChatOpen.isShown`, its scheme in `LSApplicationQueriesSchemes`). A tap opens the exact thread; an `https` link
 /// opens only in its app (`.universalLinksOnly`), never Safari, and when it can't, the app's root does. When nothing
 /// opens (the app gone since, or the gallery's every-app pretence), a quiet line under it names the app, until the
-/// phone comes back to Life (he may have installed it meanwhile).
+/// phone comes back to Life (he may have installed it meanwhile). A sheet covers toasts, so the line stays here; the bar
+/// and a message's menu use one (`ChatOpenLink.follow`).
 
 /// One answer of Messaging's search (§10.2 "Search results"): a chat named like the words (its face, name and network),
 /// or a message holding them, under its chat's face and name with who wrote it, when, and the words around the match,
 /// the matched ones in `fg` and strong, the rest muted.
 
 extension Glass {
-    /// Glass over a chat's messages (its chips, its translation row, its day pill): tinted with the page, so a photo
+    /// Glass over a chat's messages (its "3 new" pill): tinted with the page, so a photo
     /// or sticker under it never shows through as a blob or swallows its words.
     static var overContent: Glass { .regular.tint(Palette.bg.opacity(Metrics.Opacity.notSent)) }
 }
