@@ -197,7 +197,7 @@ internal struct OverviewWindowTests {
 
     // MARK: - Activity
 
-    @Test("overview-activity-drawn: every line in plain words, its log line whole, its words or that they were deleted")
+    @Test("overview-activity-drawn: every line in plain words, its log line whole")
     internal func drawsActivity() async throws {
         let fake = try FakeOverview("all-good")
         let page: ActivityPage = try FakeOverview.fixture("activity")
@@ -215,12 +215,55 @@ internal struct OverviewWindowTests {
             if let detail = line.detail { #expect(words.contains(detail)) }
         }
         #expect(page.lines.contains { $0.raw.pretty.contains("\"kind\" : \"memory.units\"") })
+    }
 
-        fake.words = ["a": .success("Made-up words"), "gone": .success(nil)]
-        #expect(await fake.model.words(of: ["a", "gone"]) == ["Made-up words"])
-        #expect(await fake.model.words(of: ["gone"]) == [])
+    @Test("overview-activity-text: a conversation is read by its name, read on to its end, and said when deleted since")
+    internal func readsAConversation() async throws {
+        func text(_ json: String) throws -> ActivityText {
+            try JSONDecoder.life().decode(ActivityText.self, from: Data(json.utf8))
+        }
+        let fake = try FakeOverview("all-good")
+        fake.words = [
+            "status/overview/words?id=unit_a": .success(
+                try text(#"{"id":"unit_a","more":2,"text":"18:40 Nadia Example: Hello","title":"Nadia Example"}"#)),
+            "status/overview/words?id=unit_gone": .success(nil),
+        ]
+        #expect(await fake.model.words(of: ["unit_a", "unit_gone"])?.map(\.id) == ["unit_a"])
+        #expect(await fake.model.words(of: ["unit_gone"]) == [])
         // One that could not be read is never said to be deleted.
-        #expect(await fake.model.words(of: ["a", "unreadable"]) == nil)
+        #expect(await fake.model.words(of: ["unit_a", "unit_unreadable"]) == nil)
+
+        let page: ActivityPage = try FakeOverview.fixture("activity")
+        let line = try #require(page.lines.first { !$0.opens.isEmpty })
+        let unit = try #require(line.opens.first)
+        fake.words = [
+            "status/overview/words?id=\(unit)": .success(
+                try text(#"{"id":"\#(unit)","more":2,"text":"18:40 Nadia Example: Hello","title":"Nadia Example"}"#))
+        ]
+        fake.pages["status/overview/activity"] = .success(page)
+        await fake.model.read()
+        fake.model.showsActivity = true
+        let drawn = DrawnOverview(fake.model)
+        defer { drawn.close() }
+        await FakeOverview.eventually("the lines are read") { !fake.model.lines.isEmpty }
+        await drawn.settle()
+        let row = try #require(
+            RenderedSetupHarness.accessibilityTree(of: drawn.view).first {
+                $0.accessibilityRole?() == .button && $0.accessibilityLabel?()?.contains(line.words) == true
+            })
+        #expect(row.accessibilityPerformPress?() == true)
+        func said() -> String { drawn.words(in: drawn.view).joined(separator: "\n") }
+        for _ in 0..<20 where !said().contains("Hello") { await drawn.settle() }
+        #expect(said().contains("18:40 Nadia Example: Hello"))
+        // The next part fails, then comes: what was read stays.
+        try drawn.press("Show more", in: drawn.view)
+        for _ in 0..<20 where drawn.button("Try again", in: drawn.view) == nil { await drawn.settle() }
+        fake.words["status/overview/words?id=\(unit)&from=2"] = .success(
+            try text(#"{"id":"\#(unit)","more":null,"text":"18:42 You: Goodbye","title":"Nadia Example"}"#))
+        try drawn.press("Try again", in: drawn.view)
+        for _ in 0..<20 where !said().contains("Goodbye") { await drawn.settle() }
+        #expect(said().contains("Hello") && said().contains("Goodbye"))
+        #expect(drawn.button("Show more", in: drawn.view) == nil)
     }
 
     @Test("overview-activity-pages: the next page follows, a new line comes on top, none twice")

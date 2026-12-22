@@ -282,9 +282,9 @@ extension Setup {
             "Sign-in wasn’t finished. If you use Google Workspace, your admin may have blocked Life. Try again or skip for now."
     }
 
-    /// One source turned on from the overview: written the one way, then Life starts again to read it. Nil, or why not.
+    /// One source turned on from the overview, `source:notes` or `network:telegram`: written the one way, then Life starts again to read it. Nil, or why not.
     public func turnOn(_ integration: String) async -> String? {
-        let name = integration.replacing("source:", with: "", maxReplacements: 1)
+        let name = String(integration.drop { $0 != ":" }.dropFirst())
         do {
             if try await addSources([name]) { await supervisor.restart() }
             return nil

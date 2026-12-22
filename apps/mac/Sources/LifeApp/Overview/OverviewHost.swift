@@ -10,8 +10,8 @@ import UniformTypeIdentifiers
 struct OverviewHost {
     var overview: () async -> Result<OverviewState, HelperReadFailure>
     var activity: (ActivityPage.Layer, String?) async -> Result<ActivityPage, HelperReadFailure>
-    /// One unit's words; nil once they were deleted.
-    var words: (String) async -> Result<String?, HelperReadFailure>
+    /// One conversation's words, from its start or from where the last part ended; nil once they were deleted.
+    var words: (String, Int?) async -> Result<ActivityText?, HelperReadFailure>
     var run: ([String]) async -> Helper.CommandResult
     /// System Settings.
     var open: (URL) -> Void
@@ -35,11 +35,10 @@ extension OverviewHost {
         return Self(
             overview: { await read("status/overview") },
             activity: { await read(activityPath($0, cursor: $1)) },
-            words: { id in
-                let answer: Result<ActivityWords, HelperReadFailure> = await read(
-                    path("status/overview/words", ["id": id]))
+            words: { id, from in
+                let answer: Result<ActivityText, HelperReadFailure> = await read(wordsPath(id, from: from))
                 switch answer {
-                case .success(let unit): return .success(unit.text)
+                case .success(let text): return .success(text)
                 case .failure(.http(404)): return .success(nil)
                 case .failure(let failure): return .failure(failure)
                 }
@@ -75,6 +74,12 @@ extension OverviewHost {
     }
 
     /// A read's path, its values escaped whole: a `+` or an `&` inside one stays part of it.
+    static func wordsPath(_ id: String, from: Int?) -> String {
+        var query = ["id": id]
+        query["from"] = from.map(String.init)
+        return path("status/overview/words", query)
+    }
+
     private static func path(_ path: String, _ query: [String: String]) -> String {
         guard !query.isEmpty else { return path }
         let plain = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))

@@ -11,13 +11,15 @@ struct ActivityView: View {
     let hasFailed: Bool
     @Binding var layer: ActivityPage.Layer
     /// The words behind a line's units; nil when they could not be read.
-    let content: ([String]) async -> [String]?
+    let content: ([String]) async -> [ActivityText]?
+    /// The same conversation with its next part; nil when that could not be read.
+    let readOn: (ActivityText) async -> ActivityText?
     let more: () -> Void
     @State private var opened: String?
     @State private var words: Words = .reading
     @State private var showsRaw = false
 
-    private enum Words: Equatable { case reading, failed, read([String]) }
+    private enum Words: Equatable { case reading, failed, read([ActivityText]) }
 
     var body: some View {
         ScrollView {
@@ -56,6 +58,15 @@ struct ActivityView: View {
         words = .reading
         guard !line.opens.isEmpty else { return }
         words = await content(line.opens).map { .read($0) } ?? .failed
+    }
+
+    /// False when the next part could not be read. A line closed meanwhile keeps nothing of it.
+    private func showMore(of text: ActivityText, in line: ActivityPage.Line) async -> Bool {
+        guard let longer = await readOn(text) else { return false }
+        if opened == line.id, case .read(let texts) = words {
+            words = .read(texts.map { $0.id == longer.id ? longer : $0 })
+        }
+        return true
     }
 
     private var layers: some View {
@@ -108,8 +119,11 @@ struct ActivityView: View {
                         case .failed: failed("Life couldn’t read this.") { Task { await read(line) } }
                         case .read([]): Text("Deleted since.").foregroundStyle(Brand.muted)
                         case .read(let texts):
-                            ForEach(Array(texts.enumerated()), id: \.offset) { _, text in
-                                FoldingCard(text: AttributedString(text), lines: text.split(separator: "\n").count)
+                            ForEach(texts) { text in
+                                FoldingCard(
+                                    title: text.title, text: AttributedString(text.text),
+                                    lines: text.text.split(separator: "\n").count,
+                                    readOn: text.more == nil ? nil : { await showMore(of: text, in: line) })
                             }
                         }
                         Chip(words: showsRaw ? "Hide log" : "Show log", small: true) {
@@ -151,9 +165,14 @@ struct ActivityView: View {
 /// Words or a log line on a quiet card: its first lines, then all of it on a click.
 private struct FoldingCard: View {
     private static let shown = 12
+    var title: String?
     let text: AttributedString
     let lines: Int
     var copies: String?
+    /// Reads the next part; nil at the end.
+    var readOn: (() async -> Bool)?
+    @State private var isReadingOn = false
+    @State private var hasFailed = false
     @State private var isWhole = false
     @State private var isCopied = false
 
@@ -161,15 +180,29 @@ private struct FoldingCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Brand.Spacing.s) {
+            if let title { Text(title).font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold)) }
             Text(text).textSelection(.enabled).lineSpacing(3)
                 .lineLimit(isWhole || !isLong ? nil : Self.shown)
                 .fixedSize(horizontal: false, vertical: true)
-            if isLong || copies != nil {
+            if isLong || copies != nil || readOn != nil {
                 HStack(spacing: Brand.Spacing.s) {
                     if isLong {
                         Chip(words: isWhole ? "Show less" : "Show all", small: true) {
                             withAnimation(.smooth(duration: 0.3)) { isWhole.toggle() }
                         }
+                    }
+                    if let readOn, isWhole || !isLong {
+                        Chip(words: hasFailed ? "Try again" : "Show more", small: true) {
+                            guard !isReadingOn else { return }
+                            isReadingOn = true
+                            Task {
+                                hasFailed = await !readOn()
+                                // Longer now, and he asked to see it.
+                                if !hasFailed { isWhole = true }
+                                isReadingOn = false
+                            }
+                        }
+                        .disabled(isReadingOn)
                     }
                     if let copies {
                         Chip(words: isCopied ? "Copied" : "Copy", small: true) {

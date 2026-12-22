@@ -153,8 +153,18 @@ public struct ActivityPage: Decodable, Sendable {
     public init(cursor: String?, lines: [Line]) { (self.cursor, self.lines) = (cursor, lines) }
 }
 
-/// The words behind one unit an Activity line opens.
-public struct ActivityWords: Decodable, Sendable { public let text: String }
+/// The words of one saved conversation an Activity line opens. `more`: read on from there; nil at its end.
+public struct ActivityText: Decodable, Identifiable, Equatable, Sendable {
+    public let id: String
+    public let more: Int?
+    public let text: String
+    public let title: String?
+
+    /// This and the part after it, as one.
+    public func followed(by next: Self) -> Self {
+        Self(id: id, more: next.more, text: "\(text)\n\(next.text)", title: title)
+    }
+}
 
 /// What an export holds before anything is read (`life import <path> --dry`, `ImportPreview` in `wire/overview.ts`).
 public enum ImportPreview: Decodable, Equatable, Sendable {

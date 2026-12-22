@@ -19,7 +19,8 @@ struct OverviewView: View {
                 if isOpen, model.showsActivity {
                     ActivityView(
                         lines: model.lines, isLoading: model.isReadingActivity, hasFailed: model.hasActivityFailed,
-                        layer: $model.layer, content: { await model.words(of: $0) }, more: model.readMoreActivity
+                        layer: $model.layer, content: { await model.words(of: $0) },
+                        readOn: { await model.readOn($0) }, more: model.readMoreActivity
                     )
                     .transition(.opacity)
                 } else {

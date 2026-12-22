@@ -156,20 +156,52 @@ internal struct OverviewActionTests {
         try await press(id, in: fixture) { #expect($0.shown == [page]) }
     }
 
+    /// The names P1's host answers with, pressed on their node whatever the fixture says.
+    private func press(
+        _ json: String, on id: String, integrations: [Integration] = [],
+        prepare: (FakeOverview) -> Void = { _ in
+            // nothing to prepare
+        }
+    ) async throws -> FakeOverview {
+        let fake = try FakeOverview("everything", integrations: integrations)
+        prepare(fake)
+        await fake.supervisor.refresh()
+        await fake.model.read()
+        let does = try JSONDecoder.life().decode(OverviewState.Action.self, from: Data(json.utf8))
+        fake.model.press(does, on: try #require(fake.model.state?.node(id)))
+        return fake
+    }
+
     @Test("overview-retry-bridge: a stopped network restarts the messaging bridges")
     internal func restartsTheBridges() async throws {
         let whatsapp = try RenderedSetupHarness.makeIntegration(
             id: "network:whatsapp", name: "WhatsApp", state: "broken", overrides: ["network": "whatsapp"])
-        try await press("whatsapp", in: "everything", integrations: [whatsapp]) { fake in
-            await FakeOverview.eventually("the bridges restart") { fake.ran.contains("bridge restart") }
-        }
+        let fake = try await press(
+            #"{"kind":"retry","part":"chat-sync"}"#, on: "whatsapp", integrations: [whatsapp])
+        defer { fake.supervisor.stop() }
+        await FakeOverview.eventually("the bridges restart") { fake.ran.contains("bridge restart") }
     }
 
-    @Test("overview-retry-voice: stopped speech starts again")
+    @Test("overview-retry-voice: stopped speech starts again, and no bridge is touched")
     internal func restartsVoice() async throws {
         let before = Count()
-        try await press("voice", in: "everything", prepare: { before.value = $0.voiceRefreshes }) { fake in
-            await FakeOverview.eventually("voice starts again") { fake.voiceRefreshes > before.value }
+        let fake = try await press(#"{"kind":"retry","part":"voiceRefresh"}"#, on: "voice") { fake in
+            before.value = fake.voiceRefreshes
+        }
+        defer { fake.supervisor.stop() }
+        await FakeOverview.eventually("voice starts again") { fake.voiceRefreshes > before.value }
+        await FakeOverview.eventually("it is over") { fake.model.busy.isEmpty }
+        #expect(!fake.ran.contains("bridge restart"))
+    }
+
+    @Test("overview-turn-on-network: a network switched off is added to what Life reads by its own name")
+    internal func turnsANetworkOn() async throws {
+        let fake = try await press(#"{"kind":"turn_on","integration":"network:telegram"}"#, on: "telegram") { fake in
+            fake.replies["settings"] = (0, #"{"sources":["notes"]}"#, "")
+        }
+        defer { fake.supervisor.stop() }
+        await FakeOverview.eventually("the network is written") {
+            fake.ran.contains(#"settings set sources ["notes","telegram"] --setup"#)
         }
     }
 

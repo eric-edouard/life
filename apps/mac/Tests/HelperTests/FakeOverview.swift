@@ -19,7 +19,7 @@ internal final class FakeOverview {
 
     internal var overview: Result<OverviewState, HelperReadFailure>
     internal var pages: [String: Result<ActivityPage, HelperReadFailure>] = [:]
-    internal var words: [String: Result<String?, HelperReadFailure>] = [:]
+    internal var words: [String: Result<ActivityText?, HelperReadFailure>] = [:]
     internal var replies: [String: Helper.CommandResult] = [:]
     internal var chosenExport: URL?
     internal var chosenFolder: URL?
@@ -88,7 +88,7 @@ internal final class FakeOverview {
                     fake?.asked.append(path)
                     return fake?.pages[path] ?? .failure(.unreachable)
                 },
-                words: { [self] in fake?.words[$0] ?? .failure(.unreachable) },
+                words: { [self] in fake?.words[OverviewHost.wordsPath($0, from: $1)] ?? .failure(.unreachable) },
                 run: { [self] in fake?.run($0) ?? (1, "", "") },
                 open: { [self] in fake?.opened.append($0.absoluteString) },
                 signIn: { [self] network, title, isServerMissing, done in

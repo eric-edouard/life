@@ -222,13 +222,19 @@ final class OverviewModel {
     }
 
     /// The words behind one line, those deleted since left out; nil when one could not be read.
-    func words(of units: [String]) async -> [String]? {
-        var texts: [String] = []
+    func words(of units: [String]) async -> [ActivityText]? {
+        var texts: [ActivityText] = []
         for unit in units {
-            guard case .success(let text) = await host.words(unit) else { return nil }
+            guard case .success(let text) = await host.words(unit, nil) else { return nil }
             if let text { texts.append(text) }
         }
         return texts
+    }
+
+    /// A conversation and its next part; nil when that could not be read.
+    func readOn(_ text: ActivityText) async -> ActivityText? {
+        guard let from = text.more, case .success(let next?) = await host.words(text.id, from) else { return nil }
+        return text.followed(by: next)
     }
 
     // MARK: - Buttons
@@ -255,7 +261,7 @@ final class OverviewModel {
         case .turnOn(let integration):
             work(on: node, "Connecting…") { await $0.setup.turnOn(integration) }
         case .importRecordings: importRecordings(node)
-        case .retry(let part): work(on: node, "Starting again…") { await $0.retry(part) }
+        case .retry(let part): work(on: node, "Starting again…") { await $0.retry(part, of: node.id) }
         }
     }
 
@@ -315,13 +321,14 @@ final class OverviewModel {
         }
     }
 
-    private func retry(_ part: String) async -> String? {
-        if let bridge = supervisor.integrations.first(where: { $0.network == part }) {
-            await setup.restartBridge(bridge)
-            return setup.saveWhy
+    /// `part` is the supervisor's own name. A network that stopped answering also needs its bridge started again.
+    private func retry(_ part: String, of node: String) async -> String? {
+        await supervisor.retry(part)
+        guard part == "chat-sync", let bridge = supervisor.integrations.first(where: { $0.network == node }) else {
+            return nil
         }
-        await supervisor.retry(part == "voice" ? Supervisor.Operation.voiceRefresh.rawValue : part)
-        return nil
+        await setup.restartBridge(bridge)
+        return setup.saveWhy
     }
 
     // MARK: - Imports
