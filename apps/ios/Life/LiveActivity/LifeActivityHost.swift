@@ -39,6 +39,8 @@ final class LifeActivityHost {
     /// The activity that shows, by ActivityKit's id (`Activity` isn't `Sendable`, so each change finds it again off the
     /// main actor), and its content as last written or pushed: ActivityKit's own copy lags.
     private var current: (activity: String, state: LifeActivityState)?
+    /// When what shows was asked, or taken up here.
+    private var since = Date.distantPast
     private var unsent: [(ask: UUID?, hex: String)] = []
     private var watched: Set<String> = []
     private var logged: String?
@@ -95,14 +97,14 @@ final class LifeActivityHost {
         if let pushed = Activity<LifeActivityAttributes>.activities.first(where: {
             $0.content.state.id == id && Self.isLive($0.activityState)
         }) {
-            if current?.activity != pushed.id { take(pushed.id, pushed.content.state) }
+            if current?.activity != pushed.id { take(pushed.id, pushed.content.state, asked: .now) }
             return .adopted(current?.state ?? pushed.content.state)
         }
         let state = LifeActivityState(id: id, lead: lead)
         do {
             let started = try Activity.request(
                 attributes: LifeActivityAttributes(), content: content(state), pushType: .token)
-            current = (started.id, state)
+            (current, since) = ((started.id, state), .now)
             note("started", state)
             if let alert { changes.yield(Job(change: .update(content(state), alert: alert), id: started.id)) }
             return .started
@@ -145,8 +147,8 @@ final class LifeActivityHost {
 
     // MARK: What iOS says
 
-    /// An activity iOS shows now that this app didn't start: his computer pushed it. It is newer than what shows, unless
-    /// it is a second one for the same ask, which goes.
+    /// An activity iOS shows now that this app didn't start: his computer pushed it, for a wake. It takes the place of what
+    /// shows, unless it is a second one for the same ask or Apple brought it after he asked something newer: that one goes.
     private func appeared(_ activity: String, state: LifeActivityState, isLive: Bool) {
         guard isLive, activity != current?.activity else { return }
         if state.id == current?.state.id {
@@ -154,13 +156,20 @@ final class LifeActivityHost {
             appEvent("life_activity", ["outcome": "duplicate_ended", "state": Self.name(state)])
             return
         }
+        var asked = Date.now
+        if case .heyLife(let ask) = state.lead, let wake = ask.wakes.last { asked = wake.start }
+        if current != nil, asked < since {
+            endNow(activity)
+            appEvent("life_activity", ["outcome": "late_ended", "state": Self.name(state)])
+            return
+        }
         endAll(except: state.id)
-        take(activity, state)
+        take(activity, state, asked: asked)
         tell(.appeared(state))
     }
 
-    private func take(_ activity: String, _ state: LifeActivityState) {
-        current = (activity, state)
+    private func take(_ activity: String, _ state: LifeActivityState, asked: Date) {
+        (current, since) = ((activity, state), asked)
         note("adopted", state)
     }
 

@@ -141,7 +141,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// notification of it), the newest ask typed in the app, a slow send.
     private let activity = LifeActivityHost()
     private(set) lazy var heyLifeOutside = HeyLifeLiveActivity(host: activity) { [weak self] entry in
-        self?.life.thread.isWorkRunning(on: entry) ?? false
+        self?.life.thread.isWorkRunning(on: entry)
     }
     private lazy var askedOutside = AskedLiveActivity(host: activity)
     private lazy var sendOutside = SendLiveActivity(host: activity)

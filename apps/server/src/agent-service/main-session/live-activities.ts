@@ -241,7 +241,8 @@ export function liveActivityOf(
   const asked = LIVE_ACTIVITY_LIMITS.wordsOf(e.words);
   return {
     around: {
-      ...agentsAround(db, now),
+      // Nothing corrects an ended activity while it stays: it names no agent at work.
+      ...(isEnd ? { agentCount: 0, agents: [] } : agentsAround(db, now)),
       agentsLead:
         isSettled &&
         !isEnd &&

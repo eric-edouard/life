@@ -189,9 +189,10 @@ public final class LifeThread {
     }
     /// The newest ask changed: the Live Activity (or its notification) follows it.
     @ObservationIgnored public var onHeyLifeChange: ((HeyLifeState?) -> Void)?
-    /// Whether an agent still works on what entry `entry` handed over.
-    public func isWorkRunning(on entry: Int?) -> Bool {
-        wire.first { $0.id == entry }?.handed.contains { $0.running == true } ?? false
+    /// Whether what entry `entry` handed over is still to be done, by an agent at work or one yet to begin; nil when no
+    /// read has shown that entry (the thread is read only in front).
+    public func isWorkRunning(on entry: Int?) -> Bool? {
+        wire.first { $0.id == entry }?.handed.contains { $0.activity == nil }
     }
 
     /// The newest ask he typed on this phone moved, for what shows it outside Life (`AskedOutside`); nil once the thread
@@ -223,7 +224,7 @@ public final class LifeThread {
             return AskedAsk(
                 id: id, words: words,
                 standing: isSettled
-                    ? .settled(isWorkRunning: isWorkRunning(on: saved.id)) : .taken(entry: saved.id))
+                    ? .settled(isWorkRunning: isWorkRunning(on: saved.id) ?? false) : .taken(entry: saved.id))
         }
         guard let row else { return nil }
         let standing: AskedAsk.Standing =

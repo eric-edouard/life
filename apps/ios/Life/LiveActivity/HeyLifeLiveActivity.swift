@@ -16,14 +16,14 @@ import UIKit
 @MainActor
 final class HeyLifeLiveActivity {
     private let host: LifeActivityHost
-    /// Whether an agent still works on what this entry handed over (`LifeThread.isWorkRunning`).
-    private let isWorkRunning: @MainActor (Int?) -> Bool
+    /// Whether what this entry handed over is still to be done (`LifeThread.isWorkRunning`).
+    private let isWorkRunning: @MainActor (Int?) -> Bool?
     private var outside = HeyLifeOutside()
     private var expiring: Task<Void, Never>?
     /// The newest ask as last followed: which wakes it holds.
     private var followed: HeyLifeState?
 
-    init(host: LifeActivityHost, isWorkRunning: @escaping @MainActor (Int?) -> Bool) {
+    init(host: LifeActivityHost, isWorkRunning: @escaping @MainActor (Int?) -> Bool?) {
         (self.host, self.isWorkRunning) = (host, isWorkRunning)
         // One an earlier run left.
         HeyLifeLocalFeedback.clear()
@@ -32,7 +32,13 @@ final class HeyLifeLiveActivity {
 
     func follow(_ ask: HeyLifeState?) {
         followed = ask
-        run(outside.follow(ask, isWorkRunning: isWorkRunning(ask?.entry), now: .now))
+        run(outside.follow(ask, sight: sight(of: ask), now: .now))
+    }
+
+    private func sight(of ask: HeyLifeState?) -> HeyLifeOutside.Sight {
+        .init(
+            isWorkRunning: ask?.entry == nil ? false : isWorkRunning(ask?.entry),
+            isInFront: UIApplication.shared.applicationState == .active)
     }
 
     /// Whether a live activity, of this run or an earlier one, still waits for an answer to the ask `wake` opened. One Life
@@ -92,7 +98,7 @@ final class HeyLifeLiveActivity {
                         return
                     }
                     guard !Task.isCancelled, let self else { return }
-                    run(outside.expire(isWorkRunning: isWorkRunning(followed?.entry), now: .now))
+                    run(outside.expire(sight: sight(of: followed), now: .now))
                 }
             }
         }

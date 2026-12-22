@@ -207,16 +207,45 @@ private func state(_ phase: AskedState.Phase) -> AskedState { AskedState(asked: 
     _ = outside.follow(asking, now: t0)
     _ = outside.started(now: t0)
     asking.phase = .answered(entry: 4, firstLine: "On it.")
-    #expect(outside.follow(asking, isWorkRunning: true, now: t0.addingTimeInterval(30)) == [.update(asking)])
-    #expect(outside.expire(isWorkRunning: true, now: t0.addingTimeInterval(9000)) == [])
+    #expect(
+        outside.follow(asking, sight: .init(isWorkRunning: true), now: t0.addingTimeInterval(30)) == [.update(asking)])
+    #expect(outside.expire(sight: .init(isWorkRunning: true), now: t0.addingTimeInterval(9000)) == [])
 
     // Known to be running only once its timer was set: the timer asks again.
     var late = HeyLifeOutside()
     asking.joinsUntil = t0.addingTimeInterval(60)
     _ = late.follow(asking, now: t0)
     _ = late.started(now: t0)
-    #expect(late.expire(isWorkRunning: true, now: t0.addingTimeInterval(61)) == [])
+    #expect(late.expire(sight: .init(isWorkRunning: true), now: t0.addingTimeInterval(61)) == [])
     #expect(late.expire(now: t0.addingTimeInterval(9000)) == [])
+}
+
+@Test func awayFromLifeAStateHisComputerPushedIsHisComputersToEnd() {
+    let away = HeyLifeOutside.Sight(isWorkRunning: nil, isInFront: false)
+    let later = t0.addingTimeInterval(30)
+    var asking = HeyLifeState(wakes: [.init(start: t0, end: t0)], phase: .transcribing, joinsUntil: t0)
+    var pushed = asking
+    pushed.phase = .answered(entry: 4, firstLine: "On it.")
+    // What the phone alone makes of it: the answer it streamed, and no news of an entry it never read.
+    for phase in [HeyLifeState.Phase.answered(entry: 4, firstLine: "On it."), .ended(.noNews)] {
+        var outside = HeyLifeOutside()
+        asking.phase = .transcribing
+        _ = outside.follow(asking, now: t0)
+        _ = outside.started(now: t0)
+        var unheard = outside
+        _ = outside.pushed(pushed, now: t0)
+        asking.phase = phase
+        #expect(outside.follow(asking, sight: away, now: later) == [])
+        #expect(outside.expire(sight: away, now: t0.addingTimeInterval(9000)) == [])
+        // In front, with a read that shows no work left, the phone ends it.
+        #expect(outside.follow(asking, now: later).isEnd)
+        // His computer never spoke of it: the phone's end is the only one.
+        #expect(unheard.follow(asking, sight: away, now: later).isEnd)
+    }
+}
+
+extension [HeyLifeOutside.Command] {
+    fileprivate var isEnd: Bool { contains { if case .end = $0 { true } else { false } } }
 }
 
 // MARK: The thread's word on it
@@ -246,6 +275,13 @@ private func state(_ phase: AskedState.Phase) -> AskedState { AskedState(asked: 
     record.askKey = life.askedKeys.withLock { $0.last ?? nil }
     thread.adopt([record])
     #expect(told.last??.standing == .settled(isWorkRunning: false))
+    // Handed to an agent that hasn't begun: still to be done.
+    record = try wireEntry(
+        9, words: "What is on tomorrow", answer: "On it.", at: t0, handed: [["kind": "booking", "running": false]])
+    record.askKey = life.askedKeys.withLock { $0.last ?? nil }
+    thread.adopt([record])
+    #expect(told.last??.standing == .settled(isWorkRunning: true))
+    #expect(thread.isWorkRunning(on: 9) == true && thread.isWorkRunning(on: 10) == nil)
     let count = told.count
     thread.adopt([record])
     #expect(told.count == count)

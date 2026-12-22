@@ -197,7 +197,11 @@ test("work still queued two minutes after the hand-over holds nothing open, nor 
   answerEntry(t.db, t.entry, { refs: [], text: "On it." });
   later(3 * MINUTE);
   await t.post();
-  expect(told.at(-1)?.isEnd).toBe(true);
+  // Nothing corrects an ended activity: it names no agent, whoever still works.
+  expect(told.at(-1)).toMatchObject({
+    around: { agentCount: 0, agents: [] },
+    isEnd: true,
+  });
 });
 
 test("an activity ends after eight hours whatever still runs", async () => {

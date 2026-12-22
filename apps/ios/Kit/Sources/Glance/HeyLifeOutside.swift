@@ -31,15 +31,37 @@ public struct HeyLifeOutside: Equatable, Sendable {
     private var sent: HeyLifeState?
     private var sentAt: Date?
     private var endsAt: Date?
+    /// The newest entry his computer pushed a state of, for the followed ask.
+    private var pushedEntry: Int?
 
     public init() {}
 
-    /// The newest ask moved (nil: the thread started over). `isWorkRunning`: an agent still works on what its entry
-    /// handed over, so his computer ends the activity, never the phone.
-    public mutating func follow(_ ask: HeyLifeState?, isWorkRunning: Bool = false, now: Date) -> [Command] {
+    /// What the phone can tell of an answer now. `isWorkRunning`: what its entry handed over is still to be done (nil: no
+    /// read says). `isInFront`: he looks at Life, so its thread is up to date.
+    public struct Sight: Equatable, Sendable {
+        public var isWorkRunning: Bool?
+        public var isInFront: Bool
+
+        public init(isWorkRunning: Bool? = false, isInFront: Bool = true) {
+            (self.isWorkRunning, self.isInFront) = (isWorkRunning, isInFront)
+        }
+    }
+
+    /// Whether his computer ends the activity, never the phone: work goes on, or his computer has the ask and the phone,
+    /// away or without a read of it, can't know whether any does.
+    private func isComputersToEnd(_ ask: HeyLifeState, _ sight: Sight) -> Bool {
+        if sight.isWorkRunning == true { return ask.hasEntry }
+        guard !sight.isInFront || sight.isWorkRunning == nil, let pushedEntry else { return false }
+        // Follow-up speech is the phone's own until its entry is pushed too.
+        return ask.entry.map { $0 <= pushedEntry } ?? (ask.isContinuation != true)
+    }
+
+    /// The newest ask moved (nil: the thread started over).
+    public mutating func follow(_ ask: HeyLifeState?, sight: Sight = Sight(), now: Date) -> [Command] {
         guard let ask else { return stop() }
         guard ask.id == followed else {
             (followed, dismissed, revived, sent, sentAt, endsAt, mode) = (ask.id, nil, nil, ask, now, nil, .starting)
+            pushedEntry = nil
             return [.endAll(except: ask.id), .start(ask)]
         }
         if dismissed == ask.id {
@@ -53,6 +75,11 @@ public struct HeyLifeOutside: Equatable, Sendable {
         }
         let step = ask.activityStep(after: sent, at: sentAt, now: now)
         guard step != .skip else { return [] }
+        // Away, his computer's state stands: an end the phone alone sees neither shows over it nor closes it.
+        if case .end = step, mode == .activity, sight.isWorkRunning != true, isComputersToEnd(ask, sight) {
+            endsAt = nil
+            return []
+        }
         let isNewPhase = sent?.phase != ask.phase
         (sent, sentAt) = (ask, now)
         switch mode {
@@ -70,7 +97,7 @@ public struct HeyLifeOutside: Equatable, Sendable {
                 return [.update(ask), .expireAt(at)]
             case .end(let stays):
                 endsAt = nil
-                if ask.hasEntry, isWorkRunning { return [.update(ask)] }
+                if isComputersToEnd(ask, sight) { return [.update(ask)] }
                 mode = .idle
                 return [.end(ask, stays: stays)]
             }
@@ -129,6 +156,7 @@ public struct HeyLifeOutside: Equatable, Sendable {
     /// words are merged back in so they never blank.
     public mutating func pushed(_ state: HeyLifeState, now: Date) -> [Command] {
         guard mode == .activity, state.id == followed, let current = sent else { return [] }
+        pushedEntry = [pushedEntry, state.entry].compactMap(\.self).max()
         // Never let a push for an earlier entry overwrite active listening, an active continuation, or a newer entry.
         let isActiveContinuation = current.isContinuation == true && current.isBeforeEntry
         let isActivelyListening = current.phase == .listening && current.sent == nil
@@ -157,11 +185,10 @@ public struct HeyLifeOutside: Equatable, Sendable {
     }
 
     /// Its time came (`expireAt`): an answered activity whose join window closed ends with its normal Lock Screen stay;
-    /// an activity nothing moved on goes, as it shows when stale. An answer whose work an agent still does stays: his
-    /// computer ends it.
-    public mutating func expire(isWorkRunning: Bool = false, now: Date) -> [Command] {
+    /// an activity nothing moved on goes, as it shows when stale. One his computer is to end stays.
+    public mutating func expire(sight: Sight = Sight(), now: Date) -> [Command] {
         guard mode == .activity, let endsAt, now >= endsAt, let sent else { return [] }
-        if sent.isFinal, sent.hasEntry, isWorkRunning {
+        if isComputersToEnd(sent, sight) {
             self.endsAt = nil
             return []
         }
@@ -181,6 +208,7 @@ public struct HeyLifeOutside: Equatable, Sendable {
             case .idle, .starting: []
             }
         (mode, followed, dismissed, sent, sentAt, endsAt) = (.idle, nil, nil, nil, nil, nil)
+        pushedEntry = nil
         return commands
     }
 }
