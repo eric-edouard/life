@@ -67,8 +67,8 @@ const HISTORY = new Set([
   "scripts/gates/behaviour-renames.json",
   "scripts/gates/inline-regression-cases.json",
 ]);
-const GATE_CODE =
-  /^(?:scripts\/(?:doors|gates)\/.*|rules\/lint\/life|oxlint\.config)\.ts$/u;
+const GATE_CODE = /^(?:scripts\/(?:doors|gates)\/.*|rules\/lint\/life)\.ts$/u;
+const LINT = "oxlint.config.ts";
 const SWIFT_RULE = /^rules\/swift\/[^/]+\.yml$/u;
 /** A named constant. One named for made-up data (`…FIXTURES`, `…SAMPLES`, `…CASES`) holds a test's example paths. */
 const NAMED = /^(?!.*(?:FIXTURE|SAMPLE|CASES))[A-Z][A-Z\d_]*$/u;
@@ -101,7 +101,8 @@ const pathIn = (text: string, topFolders: ReadonlySet<string>) =>
       (part) =>
         PATH_TEXT.test(part) &&
         part.includes("/") &&
-        topFolders.has(part.replace(/^!/u, "").split("/")[0] ?? "")
+        (/^!?\*\*\//u.test(part) ||
+          topFolders.has(part.replace(/^!/u, "").split("/")[0] ?? ""))
     );
 
 const pathMatchersIn = (
@@ -126,6 +127,35 @@ const stringsIn = (value: unknown): string[] => {
   return typeof value === "object" && value !== null
     ? Object.entries(value).flatMap(([key, item]) => [key, ...stringsIn(item)])
     : [];
+};
+
+/**
+ * The path matchers of one JSON file, each row under its own label (its text without its paths), so a broad row cannot
+ * hide a narrow one lost. A record keyed by path is one rule with a value per path: one label.
+ */
+const jsonMatchersOf = (
+  file: string,
+  text: string,
+  topFolders: ReadonlySet<string>
+): ConfigMatcher[] => {
+  const json: unknown = JSON.parse(text);
+  if (typeof json !== "object" || json === null) {
+    return [];
+  }
+  const rows = Array.isArray(json)
+    ? json.map((row: unknown) => ({ row, says: stringsIn(row) }))
+    : Object.entries(json).map(([key, row]) => ({
+        row: [key, row],
+        says: pathIn(key, topFolders) === undefined ? [key] : [],
+      }));
+  return rows.flatMap(({ row, says }) => {
+    const label = says
+      .flatMap((said) => said.split(SPACES))
+      .filter((word) => pathIn(word, topFolders) === undefined);
+    return stringsIn(row).flatMap((said) =>
+      pathMatchersIn(said, [file, ...label].join(" "), topFolders)
+    );
+  });
 };
 
 /** A string or template literal's text, its `${NAME}` read from the file's own string constants. */
@@ -236,6 +266,127 @@ export const codeMatchersOf = (
   return found;
 };
 
+const fieldOf = (node: CodeNode | undefined, name: string) => {
+  if (node?.type !== "ObjectExpression") {
+    return undefined;
+  }
+  for (const field of node.properties) {
+    if (
+      field.type === "ObjectProperty" &&
+      ((field.key.type === "Identifier" && field.key.name === name) ||
+        (field.key.type === "StringLiteral" && field.key.value === name))
+    ) {
+      return isNode(field.value) ? field.value : undefined;
+    }
+  }
+  return undefined;
+};
+
+/**
+ * `oxlint.config.ts`'s path matchers, one label per lint rule, in the order its overrides apply: the files a rule is on
+ * for, then `!` the files it is off for, so the last match wins as it does in oxlint. Each override is `{ files, rules }`
+ * or `...lifeRule(name, files, except)`; any other shape throws, since a shape it skipped would look clean.
+ */
+export const lintMatchersOf = (text: string): ConfigMatcher[] => {
+  const { program } = parseCode(text);
+  const constants = new Map<string, string>();
+  let config: CodeNode | undefined;
+  for (const statement of program.body) {
+    if (statement.type === "VariableDeclaration") {
+      for (const { id, init } of statement.declarations) {
+        const literal = init ? literalOf(init, constants) : undefined;
+        if (id.type === "Identifier" && literal !== undefined) {
+          constants.set(id.name, literal);
+        }
+      }
+    } else if (
+      statement.type === "ExportDefaultDeclaration" &&
+      isNode(statement.declaration)
+    ) {
+      config = statement.declaration;
+    }
+  }
+  const unread = (what: string): never => {
+    throw new Error(`${LINT}: cannot read ${what}; teach lintMatchersOf it`);
+  };
+  const textOf = (node: unknown): string =>
+    (isNode(node)
+      ? node.type === "Identifier"
+        ? constants.get(node.name)
+        : literalOf(node, constants)
+      : undefined) ?? unread("a glob or name that is no plain text");
+  const textsOf = (node: unknown): string[] =>
+    isNode(node) && node.type === "ArrayExpression"
+      ? node.elements.map(textOf)
+      : unread("a list of globs");
+  const found: ConfigMatcher[] = [];
+  const listed = new Set<string>();
+  const add = (rule: string, files: string[], isOff: boolean) => {
+    const where = `${LINT} ${rule}`;
+    // Off before any override turned it on: it is on everywhere else.
+    if (isOff && !listed.has(rule)) {
+      found.push({ kind: "glob", value: "**", where });
+    }
+    listed.add(rule);
+    found.push(
+      ...files.map((file): ConfigMatcher => ({
+        kind: "glob",
+        value: isOff ? `!${file}` : file,
+        where,
+      }))
+    );
+  };
+  const ignored = fieldOf(config, "ignorePatterns");
+  if (ignored) {
+    for (const value of textsOf(ignored)) {
+      found.push({ kind: "glob", value, where: `${LINT} ignorePatterns` });
+    }
+  }
+  const overrides = fieldOf(config, "overrides");
+  if (overrides?.type !== "ArrayExpression") {
+    return unread("its overrides");
+  }
+  for (const item of overrides.elements) {
+    if (item?.type === "ObjectExpression") {
+      const files = textsOf(fieldOf(item, "files"));
+      const rules = fieldOf(item, "rules");
+      if (rules?.type !== "ObjectExpression") {
+        return unread("an override's rules");
+      }
+      for (const rule of rules.properties) {
+        if (rule.type !== "ObjectProperty") {
+          return unread("an override's rules");
+        }
+        const level = isNode(rule.value)
+          ? literalOf(rule.value, constants)
+          : undefined;
+        add(
+          rule.key.type === "Identifier" ? rule.key.name : textOf(rule.key),
+          files,
+          level === "off"
+        );
+      }
+    } else if (
+      item?.type === "SpreadElement" &&
+      item.argument.type === "CallExpression" &&
+      item.argument.callee.type === "Identifier" &&
+      item.argument.callee.name === "lifeRule"
+    ) {
+      const [name, files, except] = item.argument.arguments;
+      const rule = `life/${textOf(name)}`;
+      add(rule, textsOf(files), false);
+      add(
+        rule,
+        except ? textsOf(except) : [constants.get("TESTS") ?? unread("TESTS")],
+        true
+      );
+    } else {
+      return unread("an override");
+    }
+  }
+  return found;
+};
+
 const at = (
   kind: MatcherKind,
   where: string,
@@ -281,11 +432,7 @@ export const configMatchersOf = (
         (f) =>
           f.startsWith(JSON_FOLDER) && f.endsWith(".json") && !HISTORY.has(f)
       )
-      .flatMap((f) =>
-        stringsIn(JSON.parse(read(f) ?? "null")).flatMap((text) =>
-          pathMatchersIn(text, f, topFolders)
-        )
-      ),
+      .flatMap((f) => jsonMatchersOf(f, read(f) ?? "null", topFolders)),
     ...files
       .filter((f) => SWIFT_RULE.test(f))
       .flatMap((f) => {
@@ -299,6 +446,7 @@ export const configMatchersOf = (
     ...files
       .filter((f) => GATE_CODE.test(f))
       .flatMap((f) => codeMatchersOf(f, read(f) ?? "", topFolders)),
+    ...(files.includes(LINT) ? lintMatchersOf(read(LINT) ?? "") : []),
   ];
 };
 

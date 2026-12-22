@@ -38,12 +38,8 @@ const EXTRA_DIRS = [
   `${IOS}/NotificationService`,
   "apps/mac/Sources",
 ];
-// The two drawings that paint the pendant (AGENTS.md's colour exception) and the previews.
-const EXEMPT_FILES = new Set([
-  "HALLens.swift",
-  "LightGuide.swift",
-  "PendantPreviews.swift",
-]);
+// The drawing that paints the pendant (AGENTS.md's colour exception) and the previews.
+const EXEMPT_FILES = new Set(["LightGuide.swift", "PendantPreviews.swift"]);
 
 const NUMBER = String.raw`-?\d+(?:\.\d+)?`;
 const RULES: Record<string, RegExp> = {

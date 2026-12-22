@@ -24,6 +24,8 @@ interface MovedRules {
   zones: [was: string, now: string];
 }
 
+const NO_ZONE = "no zone";
+
 /** What covers a file on one side: its zone, and the names of the rules, lists and patterns that match it. */
 export const coverageOf = (read: ReadText, files: readonly string[]) => {
   const { zones } = boundariesOf(read);
@@ -51,7 +53,7 @@ export const coverageOf = (read: ReadText, files: readonly string[]) => {
   return (file: string) => {
     // The first zone that matches is the file's: narrow zones precede their layer's.
     const zone =
-      zones.find((z) => matchesOne(z.patterns, file))?.name ?? "no zone";
+      zones.find((z) => matchesOne(z.patterns, file))?.name ?? NO_ZONE;
     return {
       rules: new Set([
         ...pack
@@ -71,6 +73,23 @@ export const coverageOf = (read: ReadText, files: readonly string[]) => {
   };
 };
 
+/** A new file git does not track yet: a move made with `mv` alone would read as no move at all. */
+export const requireTracked = (cwd: string) => {
+  const untracked = gitOut(cwd, [
+    "ls-files",
+    "--others",
+    "--exclude-standard",
+    "-z",
+  ])
+    .split("\0")
+    .filter(Boolean);
+  if (untracked.length > 0) {
+    throw new Error(
+      `git does not see these as moved; \`git add\` them first: ${untracked.join(", ")}`
+    );
+  }
+};
+
 export const movedRulesOf = (
   renames: ReadonlyMap<string, string>,
   before: ReturnType<typeof coverageOf>,
@@ -81,7 +100,12 @@ export const movedRulesOf = (
     return {
       from,
       gained: [...now.rules.difference(was.rules)].toSorted(),
-      lost: [...was.rules.difference(now.rules)].toSorted(),
+      lost: [
+        ...was.rules.difference(now.rules),
+        ...(now.zone === NO_ZONE && was.zone !== NO_ZONE
+          ? [`.fallowrc.json zone ${was.zone}`]
+          : []),
+      ].toSorted(),
       to,
       zones: [was.zone, now.zone],
     };
@@ -97,6 +121,9 @@ if (import.meta.main) {
     values.base ?? gitOut(".", ["merge-base", "origin/main", "HEAD"]).trim();
   // The working tree unless a commit is named, so a move is checked before it is committed.
   const { head } = values;
+  if (head === undefined) {
+    requireTracked(".");
+  }
   const read = readerOf(base, head);
   const moved = movedRulesOf(
     readRenames(".", base, head),

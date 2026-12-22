@@ -29,6 +29,9 @@ const EMPTY_ON_PURPOSE: Record<string, string> = {
     "XcodeGen writes it; it is never committed.",
 };
 
+/** Folders a build writes and git never holds: a rule may skip them, and nothing tracked can match. */
+const BUILT = /^!?\*\*\/(?:\.build|DerivedData|Frameworks)\/\*\*$/u;
+
 const GROUP_OPENER = /^\((?:\?(?:[:=!]|<[=!]|<\w+>))?/u;
 const NEGATIVE_GROUP = /^\(\?<?!/u;
 const GROUP_PUNCTUATION = /\((?:\?(?::|<\w+>))?|\)/gu;
@@ -111,7 +114,7 @@ const deadIn = (
         : !module.startsWith(".") ||
             [...folders].some((dir) => present.has(`${join(dir, module)}.ts`));
     }
-    return files.some((file) => isCovered(matcher, file));
+    return BUILT.test(value) || files.some((file) => isCovered(matcher, file));
   };
   const seen = new Map<string, boolean>();
   return matchers
@@ -169,6 +172,8 @@ describe("dead gate configuration", (): void => {
         { kind: "zone", value: "zone-gone" },
         { kind: "glob", value: "apps/a/**" },
         { kind: "glob", value: "!apps/gone/**" },
+        { kind: "glob", value: "**/gone.ts" },
+        { kind: "glob", value: "**/.build/**" },
         { kind: "path", value: "apps/b/" },
         { kind: "path", value: "apps/b/chat-" },
         { kind: "import", value: "node:fs" },
@@ -180,6 +185,7 @@ describe("dead gate configuration", (): void => {
     ).toStrictEqual([
       "w: zone-gone",
       "w: !apps/gone/**",
+      "w: **/gone.ts",
       "w: apps/b/chat-",
       "w: ../gone/two",
       String.raw`w: ^apps\/(?:a\/(?:gone))`,
@@ -191,7 +197,7 @@ describe("dead gate configuration", (): void => {
     const TEMPLATE = ["$", "{DIR}"].join("");
     const code = [
       'const DIR = "apps/gone";',
-      `export const FILES = new Set([\`${TEMPLATE}/x.ts\`, "plain words"]);`,
+      `export const FILES = new Set([\`${TEMPLATE}/x.ts\`, "**/gone/**", "plain words"]);`,
       "const SCOPE = /^apps\\/gone\\//u;",
       'const PATH_SAMPLES = ["apps/sample.ts"];',
       'test("t", () => { expect(take("apps/example.ts")); files.filter((f) => f.startsWith("apps/moved/chat-")); });',
@@ -203,6 +209,7 @@ describe("dead gate configuration", (): void => {
     ).toStrictEqual([
       "g.ts DIR: apps/gone",
       "g.ts FILES: apps/gone/x.ts",
+      "g.ts FILES: **/gone/**",
       String.raw`g.ts SCOPE: ^apps\/gone\/`,
       "g.ts path call: apps/moved/chat-",
     ]);
