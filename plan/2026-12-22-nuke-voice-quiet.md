@@ -37,6 +37,7 @@ Two PRs, in order. An independent review on 22 Dec blocked the first draft; its 
 
 ### PR 2: the helper and dictation exclusion go
 
+- From PR 1's review: on SIGTERM the voice server ends its running model calls before it exits.
 - Delete `apps/voice-quiet`, its job, packaging, signing, CI, health map and docs, the socket and protocol, the watermark in every reader (cutter, claims, Hey Life previews, button presses, thin-phone labels, voice excerpts, owner-voice clips) and the dictation app lists.
 - Stop the retired `quiet` job by name in `voiceStart`, `voiceStop` and before the early return of `voice start --refresh`, so a Mac that has only that job is cleaned too. Then remove `outbox.json`, `codex-runtime` and `claude-usage.json`. `secrets.json` and `codex` stay: other tokens and the login live there.
 - Keep stored Mac ranges and `touchesQuiet`, so past dictation stays unread and unbilled. A dictation still open at the update, or one waiting in the deleted outbox, has no range and will be read: minutes at most, accepted.

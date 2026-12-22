@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { exec } from "../core/proc";
 import { takeCodexUse, whileCodexIsIdle } from "./providers/codex-use";
 import type { VoiceModelCall } from "./voice-model-call";
 import {
@@ -105,7 +106,13 @@ test("time running out ends the program and what it started, and leaves no folde
   const output = await runVoiceModelCall(call({ timeoutMs: 500 }), { claude });
   expect(output).toMatchObject({ timedOut: true });
   const child = Number(readFileSync(pid, "utf8"));
-  expect(() => process.kill(child, 0)).toThrow();
+  // A killed process stays listed until the system reaps it; this one would sleep for a minute.
+  const isListed = async () =>
+    (await exec(["ps", "-o", "pid=", "-p", String(child)])).code === 0;
+  for (let i = 0; i < 40 && (await isListed()); i += 1) {
+    await Bun.sleep(50);
+  }
+  expect(await isListed()).toBe(false);
   expect(left()).toEqual([]);
 });
 

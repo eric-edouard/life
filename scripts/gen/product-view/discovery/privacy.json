@@ -219,21 +219,19 @@
     {
       "title": "Where do voice summaries happen?",
       "trigger": "voice-server summarizes finished spoken conversations, detects quiet mode, or invokes codex/claude summaries.",
-      "outcome": "voice-server checks mac-socket and routes summary generation to Codex or Claude via voice-quiet helper over a local WebSocket rather than holding model keys inside voice-server itself; quiet sleep hours pause active summarization until awake.",
-      "limits": "Windows hosts omit voice-quiet so Voice summaries require cloud providers or fail offline; mac-llm falls back or pauses cleanly when the helper socket is offline or unauthenticated.",
+      "outcome": "voice-server runs one model call itself, who each voice is, through Codex or Claude Code on the owner's subscription, in an empty folder with no tools.",
+      "limits": "Windows makes no such call. Signed out, not installed or at the plan's limit, the call waits; it never falls back to a paid API.",
       "sources": [
         "apps/voice-server/src/mac/providers.ts:34",
-        "apps/voice-server/src/mac/mac-socket.ts:45",
-        "apps/voice-server/src/mac/mac-llm.ts:176",
-        "apps/voice-quiet/Sources/QuietCore/Helper.swift:184",
-        "apps/voice-quiet/Sources/QuietCore/Summaries.swift:32",
-        "apps/voice-quiet/Sources/QuietCore/LLM.swift:5"
+        "apps/voice-server/src/mac/model-calls.ts:30",
+        "apps/voice-server/src/mac/mac-llm.ts:160",
+        "apps/server/src/models/voice-model-call.ts:1"
       ],
-      "tests": ["apps/voice-server/src/mac/mac-llm.test.ts:34"],
-      "proof": "mac-llm.test.ts tests Voice summary routing over mac-socket and failure when Mac provider helper is absent.",
+      "tests": ["apps/voice-server/src/mac/model-calls.test.ts:1"],
+      "proof": "model-calls.test.ts tests that a call answers, waits while its engine can't answer, and resumes.",
       "behaviors": ["speech", "quiet", "startup"],
       "journeys": ["J008", "J011"],
-      "answer": "A Mac helper can coordinate a summary using a remote model account. Transcribing locally does not decide where the resulting words are summarized."
+      "answer": "The voice server asks your ChatGPT or Claude account who each voice is. Transcribing locally does not keep those words from being sent there."
     },
     {
       "title": "Who sees a notification?",

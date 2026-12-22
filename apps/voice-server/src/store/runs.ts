@@ -63,9 +63,10 @@ export function runDue(db: Db, ids: string[]) {
   )
     .filter((r) => r.words && r.fp !== r.kept)
     .map((r) => r.id);
-  return sql`(c.retired_at is null and ${afterVoicesReadFrom} and (c.id in (select value from json_each(${JSON.stringify(changed)}))
+  return sql`(c.retired_at is null and (c.id in (select value from json_each(${JSON.stringify(changed)}))
     or (select r.state from intelligence_runs r where r.conversation_id = c.id
-      order by r.created_at desc limit 1) = 'waiting'))`;
+      order by r.created_at desc limit 1) = 'waiting')
+    and ${afterVoicesReadFrom})`;
 }
 
 export const backingOff = (
