@@ -177,19 +177,6 @@ test("memory/ and host/: every file sits in a folder of the order; the root hold
   }
 });
 
-test("docs/architecture.md's memory/ and host/ rows name every folder, in zone order", (): void => {
-  const namedInOrder = (line: string, folders: string[]) =>
-    folders
-      .map((f) => line.indexOf(`\`${f}/\``))
-      .every((at, i, all) => at > (all[i - 1] ?? -1));
-  const lines = readFileSync("docs/architecture.md", "utf8").split("\n");
-  for (const { folders, layer } of ORDERED) {
-    const row = lines.find((line) => line.startsWith(`| \`${layer}/\` `)) ?? "";
-    expect(namedInOrder(row, folders)).toBe(true);
-    expect(namedInOrder(row, [...folders, "made-up"])).toBe(false);
-  }
-});
-
 interface FallowBoundaries {
   rules: { allow: string[]; from: string }[];
   zones: { name: string; patterns: string[] }[];

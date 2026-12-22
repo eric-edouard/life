@@ -4,6 +4,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import * as logs from "../../core/log";
 import type { MatterSeed } from "../../test-data/test-matters";
 import {
@@ -810,9 +812,13 @@ test("an accepted sibling survives a rejected action and new evidence on retry",
 
 describe("the reserve's gate over a whole pass", () => {
   /** One pass over 60 chat lines and 2 spoken ones, letting `chunks` through. */
-  const passOf = async (chunks: number) => {
+  const passOf = async (
+    chunks: number,
+    before: Record<string, string> = {}
+  ) => {
     const dir = tempDir();
     const seenPath = join(dir, "matter-seen.json");
+    writeFileSync(seenPath, JSON.stringify(before));
     const spokenUnit = sampleBuilt();
     spokenUnit.unit = {
       ...spokenUnit.unit,
@@ -880,5 +886,16 @@ describe("the reserve's gate over a whole pass", () => {
     expect(seen).toContain("voice:a");
     expect(seen).toContain("voice:b");
     expect(seen.match(/^ {2}"/gmu)).toHaveLength(CHUNK_ITEMS);
+  });
+
+  it("new-words-before-reread: after his instructions change, words never read go before those read under the old ones", async () => {
+    const old = "2026-12-02T10:05:00.000Z 0000000000000000";
+    const { seen } = await passOf(1, { "voice:a": old, "voice:b": old });
+    const stamps = z.record(z.string(), z.string()).parse(JSON.parse(seen));
+    expect(stamps["voice:a"]).toBe(old);
+    expect(stamps["voice:b"]).toBe(old);
+    expect(Object.values(stamps).filter((stamp) => stamp !== old)).toHaveLength(
+      CHUNK_ITEMS
+    );
   });
 });

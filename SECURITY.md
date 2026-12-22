@@ -336,6 +336,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   metadata (both devices' IP addresses, their endpoint ids, when they connect and how much moves), never content,
   encrypted end to end between the two keys. An install that never pairs a phone sends it nothing. Off with the
   connector (`connector.off: true`).
+- To his own paired iPhone, over that same encrypted link alone, only while he has it open there: his computer's screen
+  (`GET /computer-screen`, `host/http/computer-screen-routes.ts`; below). Nobody else gets it, and nothing keeps it. Off:
+  close it, Stop in the menu bar, or turn off Screen Recording for Life in System Settings.
 - For the web address (`host/http/web-address.ts`), from the first phone pairing on, with the connector on; off with
   the connector (`connector.off: true`):
   - to the web relay (`relay.hostedbyme.app`, run by Life's developer, through the iroh relay above): this Mac's id, its
@@ -755,6 +758,17 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   The helper's `grant` verifies the signature against the trusted key and the current challenge before it touches the
   lock screen, so only a grant his phone signed presses anything (a bad one burns the challenge); each such unlock may
   count one failed password attempt. `bun life settings unlock remove` takes every piece out.
+- See my computer (his "full on, full disk access, full permission" of 22 Dec 2026) lets his iPhone see this Mac's screen
+  and use its mouse and keyboard, whole: no app or window is held back, and no Face ID is asked (his choice). Both routes
+  take his phone's app only (the `phone` claim) and only over the Mac link, checked by the socket the link itself
+  opened (`isOverMacLink`): the same phone's token through the web address or the tunnel is refused, and so is every
+  agent, connected app and the main session. Whoever holds his unlocked, paired iPhone therefore holds this Mac: revoke
+  a lost one (`revokePairedApp`), which ends an open view within a second. `life-screen` does it, a child of Life.app under Life.app's Screen
+  Recording and Accessibility grants, and runs only while he watches. It ends on his close, 10 s of the phone's silence,
+  Stop, another phone, the token's end, a revoked phone or a locked screen, and lets go of every button first. A
+  sign with Stop is in the menu bar for exactly as long. Screen, taps and words are never stored, logged or shown to a model: one
+  `owner-changes.jsonl` line says when and how long. An agent on a full turn already runs as him on this Mac, so Life.app's
+  two grants may reach what it starts: it can do whatever those permissions allow, with or without this.
 - The connector's `save_owner_words_to_memory` appends his verbatim words to the memory. Only the owner's token may call it (an agent's is
   refused), but a page or message a chat client reads could steer it into calling it. The worst case is a wrong fact in
   the memory, undone by a correction.
