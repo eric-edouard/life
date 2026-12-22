@@ -550,3 +550,32 @@ import Testing
     #expect(LifeLinkRead.shownValue(decoded, isFailed: true, ref: "visual:42") == nil)
     #expect(LifeLinkRead.shownValue(.text("kept"), isFailed: true, ref: "msg:whatsapp|1") == .text("kept"))
 }
+
+@Test internal func matterCustomDecoderDecodesVisualAndSuppressesWhenClosed() throws {
+    let openJSON = """
+        {
+          "id": "matter_aaaaaaaaaaaa",
+          "name": "Bloom Phase 1",
+          "status": "moving",
+          "lifecycle": "open",
+          "control": "life",
+          "steps": [],
+          "agents": [],
+          "requestsForOwner": [],
+          "visual": {
+            "html": "<div class='card'>0 errors</div>",
+            "fallback": "0 errors",
+            "refs": ["life:msg:whatsapp|ok"]
+          }
+        }
+        """
+    let openMatter = try JSONDecoder().decode(Matter.self, from: Data(openJSON.utf8))
+    #expect(openMatter.visual?.html == "<div class='card'>0 errors</div>")
+    #expect(openMatter.visual?.refs == ["msg:whatsapp|ok"])
+    #expect(openMatter.activeVisual != nil)
+
+    let closedJSON = openJSON.replacingOccurrences(of: #""lifecycle": "open""#, with: #""lifecycle": "closed""#)
+    let closedMatter = try JSONDecoder().decode(Matter.self, from: Data(closedJSON.utf8))
+    #expect(closedMatter.visual != nil)
+    #expect(closedMatter.activeVisual == nil)
+}

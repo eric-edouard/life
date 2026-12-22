@@ -152,6 +152,11 @@ public struct Matter: Decodable, Sendable, Equatable {
     public let sources: [EvidenceSource]
     /// Open premises or unresolved questions on this matter.
     public let unknowns: [String]
+    /// Optional bespoke HTML/CSS/SVG/local-JS briefing cached host-side (`LIFE_STATE_DIR/visuals/matters/`).
+    @LifeBlock.LossyVisual public var visual: LifeBlock.Visual?
+
+    /// Active visual briefing, suppressed once the matter is closed.
+    public var activeVisual: LifeBlock.Visual? { lifecycle == .closed ? nil : visual }
 
     /// One of his messages on it: `redraft` is a change he asked of its draft.
     public struct Told: Decodable, Sendable, Equatable {
@@ -265,7 +270,7 @@ public struct Matter: Decodable, Sendable, Equatable {
 
     private enum Key: String, CodingKey {
         case situation, steps, agents, requestsForOwner, told, lifecycle, closed, control, watch, work
-        case deadline, sources, unknowns
+        case deadline, sources, unknowns, visual
     }
 
     public init(from decoder: any Decoder) throws {
@@ -286,5 +291,6 @@ public struct Matter: Decodable, Sendable, Equatable {
         deadline = try container.decodeIfPresent(Date.self, forKey: .deadline)
         sources = try container.decodeIfPresent([EvidenceSource].self, forKey: .sources) ?? []
         unknowns = try container.decodeIfPresent([String].self, forKey: .unknowns) ?? []
+        _visual = try container.decode(LifeBlock.LossyVisual.self, forKey: .visual)
     }
 }

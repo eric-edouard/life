@@ -102,6 +102,8 @@ export const EMBEDDED_T3_BASE = agentServicePath("t3");
 export const AGENT_CHOICES = agentServicePath("agent-choices.json");
 /** Latest memory-provider subscription quota reading written by `quota()` (`models/llm.ts`). Rebuildable. */
 export const MEMORY_QUOTA_STATE = stateFile("memory-quota.json");
+/** Rebuildable host-local folder for generated visuals (`visuals/asks/`, `visuals/matters/`; `KEPT_OUT`, `.claude/rules/derived.md`). */
+export const VISUALS_STATE_DIR = stateFile("visuals");
 /** Why the agent service's helper last parked: the store step's error and when (`agent-service.ts`); the Agents card reads it against the helper's start. */
 export const AGENT_SERVICE_PARKED = agentServicePath("parked.json");
 /** Ephemeral predicted follow-up for the latest completed main-session reply (`{ entry, text }`). */

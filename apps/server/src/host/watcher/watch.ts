@@ -16,6 +16,7 @@ import { pickIconsOnArrival } from "../../memory/ledger/pick-icons";
 import { runMatterArrival } from "../../memory/matters/matter-arrival";
 import { recordInboxDelivered } from "../../memory/matters/matter-delivery";
 import { isOpenMatter } from "../../memory/matters/matter-events";
+import { backfillOpenMatterVisuals } from "../../memory/matters/matter-visual-backfill";
 import {
   matterBookStampOf,
   readMatterBook,
@@ -28,6 +29,7 @@ import {
 } from "../../memory/owner-requests/voice-owner-requests";
 import type { readPeople } from "../../memory/people/read-people";
 import { findRef, readsOnce } from "../../memory/reads/find-refs";
+import { parseRef } from "../../memory/refs/refs";
 import { isLocked } from "../../memory/store/memory-lock";
 import { dayNow } from "../../memory/time/zone-store";
 import type { gather } from "../../memory/units/gather";
@@ -203,6 +205,22 @@ const startArrivalReader = supervisedJob({
     if (!isOn("agentService")) {
       recordInboxDelivered();
     }
+    if (!isMeasuredCopy()) {
+      const reads = readsOnce();
+      backfillOpenMatterVisuals({
+        canOpenRef: async (bare) => {
+          const parsed = parseRef(bare);
+          return "error" in parsed
+            ? false
+            : (await findRef(parsed, reads)).found;
+        },
+      }).catch((error: unknown) =>
+        log("run.error", {
+          ...errorOf(error),
+          step: "watch.matter-visual-arrival",
+        })
+      );
+    }
     if (res.appointmentReads > 0) {
       await appointmentsEvery();
     }
@@ -256,6 +274,20 @@ export async function watch(
       return (ref) => findRef(ref, reads);
     }).catch((error: unknown) =>
       log("run.error", { ...errorOf(error), step: "watch.ask-visual-backfill" })
+    );
+    const matterReads = readsOnce();
+    backfillOpenMatterVisuals({
+      canOpenRef: async (bare) => {
+        const parsed = parseRef(bare);
+        return "error" in parsed
+          ? false
+          : (await findRef(parsed, matterReads)).found;
+      },
+    }).catch((error: unknown) =>
+      log("run.error", {
+        ...errorOf(error),
+        step: "watch.matter-visual-backfill",
+      })
     );
   }
   const started = clock();

@@ -33,6 +33,7 @@ import {
   LIFE_CODE_DIR,
   LIFE_STATE_DIR,
   OWNER_DATA_DIR,
+  VISUALS_STATE_DIR,
   PROJECT_WORK_FOLDERS,
   SIGN_IN_FILES,
 } from "../../core/paths";
@@ -40,7 +41,6 @@ import { slashed } from "../../core/platform";
 import { execOk } from "../../core/proc";
 import { SECRET_DIRS, SECRETS } from "../../core/secret";
 import { copyDb, openReadOnly } from "../../core/sqlite";
-import { VISUALS_STATE_DIR } from "../../memory/owner-requests/ask-visual-cache";
 import { DERIVED_STORES } from "../../memory/store/derived-stores";
 import { LOCK, locked } from "../../memory/store/memory-lock";
 import { ARCHIVED } from "../../memory/units/sources";

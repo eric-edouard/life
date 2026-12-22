@@ -131,8 +131,10 @@ struct MatterFullScreenView: View {
             }
         }
 
-        // 2. The Goal
-        if let goal = matter.row.goal?.text.trimmingCharacters(in: .whitespacesAndNewlines), !goal.isEmpty {
+        // 2. The Goal (native when no visual briefing replaces it)
+        if matter.activeVisual == nil,
+            let goal = matter.row.goal?.text.trimmingCharacters(in: .whitespacesAndNewlines), !goal.isEmpty
+        {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 MatterSectionHeading("The goal")
                 Text(goal)
@@ -156,7 +158,13 @@ struct MatterFullScreenView: View {
                 .id(draftRequest.ref)
         }
 
-        // 4. What it waits for
+        // 3b. Generative visual briefing (replaces static Goal + Overview + Open questions while keeping
+        // ownership controls, drafts, waiting strip, conversation, and raw Details native).
+        if let visual = matter.activeVisual {
+            RichVisualView(visual: visual)
+        }
+
+        // 4. What it waits for (always native so authoritative who/when Life looks again stays visible)
         if let watch = matter.watch {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 MatterSectionHeading("Waiting for")
@@ -182,8 +190,8 @@ struct MatterFullScreenView: View {
             }
         }
 
-        // 7. Situation / Overview (Life's Markdown reading)
-        if !matter.situation.isEmpty {
+        // 7. Situation / Overview (Life's Markdown reading; replaced by `RichVisualView` when activeVisual is present)
+        if matter.activeVisual == nil, !matter.situation.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 MatterSectionHeading("Overview")
                 SituationView(parts: matter.situation)
@@ -194,7 +202,7 @@ struct MatterFullScreenView: View {
         HowLifeHandles(
             title: "How Life handles this matter", subject: matter.instructionSubject, name: matter.row.name)
 
-        // 8. Durable Conversation (his words told on this matter)
+        // 8. Durable Conversation (his words told on this matter — always native)
         if !matter.told.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 MatterSectionHeading("Conversation")
@@ -202,40 +210,69 @@ struct MatterFullScreenView: View {
             }
         }
 
-        // 9. Steps
-        if !matter.steps.isEmpty {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                MatterSectionHeading("Steps")
+        // 9–11. Steps, Cited Evidence & Open questions: collapsed under native Details when a visual briefing is active.
+        if matter.activeVisual != nil {
+            if !matter.steps.isEmpty || !matter.sources.isEmpty {
+                DisclosureGroup("Details") {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                        if !matter.steps.isEmpty {
+                            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                                MatterSectionHeading("Steps")
+                                ForEach(matter.steps) { step in
+                                    MatterStepRow(step: step)
+                                }
+                            }
+                        }
+                        if !matter.sources.isEmpty {
+                            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                                MatterSectionHeading("Evidence")
+                                ForEach(matter.sources.indices, id: \.self) { i in
+                                    MatterEvidenceRow(source: matter.sources[i], formatTime: formatted)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.top, Metrics.Spacing.s)
+                }
+                .font(.body15)
+                .foregroundStyle(Palette.muted)
+            }
+        } else {
+            // 9. Steps
+            if !matter.steps.isEmpty {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                    ForEach(matter.steps) { step in
-                        MatterStepRow(step: step)
+                    MatterSectionHeading("Steps")
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                        ForEach(matter.steps) { step in
+                            MatterStepRow(step: step)
+                        }
                     }
                 }
             }
-        }
 
-        // 10. Cited Evidence
-        if !matter.sources.isEmpty {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                MatterSectionHeading("Evidence")
+            // 10. Cited Evidence
+            if !matter.sources.isEmpty {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                    ForEach(matter.sources.indices, id: \.self) { i in
-                        MatterEvidenceRow(source: matter.sources[i], formatTime: formatted)
+                    MatterSectionHeading("Evidence")
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                        ForEach(matter.sources.indices, id: \.self) { i in
+                            MatterEvidenceRow(source: matter.sources[i], formatTime: formatted)
+                        }
                     }
                 }
             }
-        }
 
-        // 11. Open premises (unknowns)
-        if !matter.unknowns.isEmpty {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                MatterSectionHeading("Open questions")
-                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    ForEach(matter.unknowns, id: \.self) { unknown in
-                        Text("• \(unknown)")
-                            .font(.body15)
-                            .foregroundStyle(Palette.muted)
-                            .fixedSize(horizontal: false, vertical: true)
+            // 11. Open premises (unknowns)
+            if !matter.unknowns.isEmpty {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    MatterSectionHeading("Open questions")
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                        ForEach(matter.unknowns, id: \.self) { unknown in
+                            Text("• \(unknown)")
+                                .font(.body15)
+                                .foregroundStyle(Palette.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
             }

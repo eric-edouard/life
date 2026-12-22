@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { LIFE_STATE_DIR } from "../../core/paths";
+import { VISUALS_STATE_DIR } from "../../core/paths";
 import type { VisualBody } from "../../wire/answer-blocks";
 import { BLOCKS } from "../../wire/answer-blocks";
 import { inputsOf } from "../runs/run";
@@ -12,8 +12,6 @@ import type { SubmittedRequestForOwner } from "./submitted-request-events";
 // Host-local rebuildable cache of backfilled `Ask.visual` payloads (`LIFE_STATE_DIR/visuals/asks/<id>.json`).
 // Never exported (`KEPT_OUT`), never mutates append-only `memory/requests-for-owner.jsonl`, and leaves `cardVersion` untouched.
 
-/** Rebuildable host-local folder for generated visuals (`KEPT_OUT`, `.claude/rules/derived.md`). */
-export const VISUALS_STATE_DIR = join(LIFE_STATE_DIR, "visuals");
 /** Per-ask cached visual files (`<id>.json`), keyed by `inputsOf(ASK_VISUAL_PROMPT, input)`. */
 export const ASK_VISUALS_DIR = join(VISUALS_STATE_DIR, "asks");
 /** Prompt used to backfill visuals for open requests created before `Ask.visual`. */

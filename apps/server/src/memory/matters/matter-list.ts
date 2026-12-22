@@ -53,6 +53,7 @@ import {
   matterOfSteps,
   matterPeopleOf,
 } from "./matter-steps";
+import { readCachedMatterVisual } from "./matter-visual-cache";
 import type { MatterView } from "./matters";
 import {
   matterBookOf,
@@ -562,6 +563,11 @@ export async function oneMatter<A, S = undefined>(
     })(),
     spending: spendingOf?.(v.id),
     steps: stepsWithUndoOf(v, people),
+    visual: readCachedMatterVisual(
+      readMatterById(v.id),
+      v,
+      deletionsNow().refs
+    ),
   };
 }
 
