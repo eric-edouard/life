@@ -7,6 +7,7 @@ import type { Engine } from "../../core/engine";
 import type { SourceName } from "../../core/source-name";
 import type { MatterNow } from "../../records/matter-event";
 import {
+  MatterFollowedFor,
   matterKeyOf,
   sourcesOfMatter,
   titleOfMatter,
@@ -48,13 +49,15 @@ import { ReadRequest } from "./matter-reread";
 
 // The v12 observer has no native tools: at most 3 rounds / 12 reads, writing MatterNow events.
 
-export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v18";
+export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v19";
 export const MAX_OBSERVER_ROUNDS = 3;
 export const MAX_READS = 12;
 export const MAX_LOOKED_UP_MATTERS = 8;
 
 const ObserverTurn = z.strictObject({
   actions: z.array(z.unknown()).optional(),
+  /** On the night's look: why its one matter is followed, when not judged yet. A bad value costs only itself. */
+  followedFor: MatterFollowedFor.optional().catch(undefined),
   need: z.array(ReadRequest).optional(),
 });
 
@@ -63,6 +66,8 @@ export type ObserverAsk = (input: unknown, round: number) => Promise<unknown>;
 export interface ObserveResult {
   applied: MatterNow[];
   events: MatterEventDraft[];
+  /** Why the one matter of a look is followed, when it wasn't judged yet and the look judged it. */
+  followedFor?: MatterFollowedFor;
   readInRun: ReadonlyMap<string, FreshRead>;
   rejected: ObserveRejection[];
   roundNotes: ReadonlyMap<string, { benefit?: string; delayCost?: string }>;
@@ -434,6 +439,15 @@ export async function observeMatter(
     readers,
     readInRun
   );
+  // The night's look judges its one matter first, so its actions (an ask) go by that reason.
+  const [looked] = input.items.length === 0 ? input.matters : [];
+  const followedFor =
+    looked && looked.followedFor === undefined
+      ? outcome.finalTurn?.followedFor
+      : undefined;
+  if (looked && followedFor) {
+    byId.set(looked.id, { ...looked, followedFor });
+  }
   const events: MatterEventDraft[] = [];
   const applied: MatterNow[] = [];
   const ctx: BuildContext = {
@@ -471,6 +485,7 @@ export async function observeMatter(
   return {
     applied,
     events,
+    ...(followedFor && { followedFor }),
     readInRun,
     rejected,
     roundNotes,

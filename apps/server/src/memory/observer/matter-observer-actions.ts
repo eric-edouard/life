@@ -405,7 +405,12 @@ function buildCloseOrClosing(
     drafts: [
       {
         ...(a.action === "closing"
-          ? defined({ ask: a.ask, kind: "closing", nextLook: a.nextLook })
+          ? defined({
+              // He is asked only about what a miss costs him (the owner, 22 Dec 2026); the rest stays held.
+              ask: isOneOfTheFour(existing.followedFor) ? a.ask : undefined,
+              kind: "closing",
+              nextLook: a.nextLook,
+            })
           : { ending: a.ending, kind: "closed" }),
         at: ctx.at,
         by: "model",

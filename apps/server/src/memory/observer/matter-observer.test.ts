@@ -191,6 +191,7 @@ test("observer-writes-events, observer-null-waits-on, observer-steps-owed-only, 
 test("observer-cites-a-unit, observer-cites-what-it-searched, attention-closure-on-stored-text, closing Look 1 vs Look 2", async () => {
   const existing = matterNowFixture({
     at: "2026-12-01T10:00:00Z",
+    followedFor: "money",
     goal: "Pay invoice 42819",
     id: "matter_0000000000a1",
     matterKey: "invoice-42819",

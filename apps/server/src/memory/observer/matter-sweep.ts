@@ -3,7 +3,7 @@ import type { Engine } from "../../core/engine";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { readPreferences } from "../../core/settings";
-import type { MatterNow } from "../../records/matter-event";
+import type { MatterFollowedFor, MatterNow } from "../../records/matter-event";
 import { isProtectedMatter, sourcesOfMatter } from "../../records/matter-event";
 import { deletionsNow } from "../corrections/corrections";
 import {
@@ -24,9 +24,13 @@ import {
   readSweepMatters,
   resolveMatterPeople,
 } from "../matters/matter-index-reads";
+import { datedLookAtOf, judgingLookAtOf } from "../matters/matter-look";
 import { isActiveWithinQuietDays } from "../matters/matter-steps";
 import { isPolicyStale } from "../matters/matter-subject";
-import type { MatterEventDraft } from "../matters/matter-writer";
+import type {
+  AppendedMatterEvents,
+  MatterEventDraft,
+} from "../matters/matter-writer";
 import { appendMatterEvents } from "../matters/matter-writer";
 import { readPeople } from "../people/read-people";
 import { MATTER_LOG } from "../store/memory-paths";
@@ -37,22 +41,21 @@ import type { ObserverReaders } from "./matter-observer-readers";
 import { defaultObserverReaders } from "./matter-observer-readers";
 
 // Nightly / periodic matter sweep directly on `MatterNow` + `appendMatterEvents`.
-// Selects open then closing matters due (`dueAtOf`) or policy-stale, plus 7-day `QUIET_DAYS`
+// Selects open then closing matters due (`dueAtOf`), policy-stale or not judged yet, plus 7-day `QUIET_DAYS`
 // auto-close for step-less open matters (owner ruling 10 Dec 2026).
 
 export const MIN_SWEEP_MATTERS = 25;
 export const SWEEP_NIGHTS = 7;
 const RETRY_AFTER = DAY;
 
-/** When an active matter is next due: only its explicit `nextLook`, active watch fallback, or `askLookOf` (no synthetic 14/30/90d private rechecks). */
+/** When an active matter is next due: its stored dates (`datedLookAtOf`) or `askLookOf`. */
 export const dueAtOf = (m: GateMatter, prefs?: AskPreferences) =>
   Math.min(
-    m.nextLook ? Date.parse(m.nextLook) : Number.POSITIVE_INFINITY,
-    m.watch?.until ? Date.parse(m.watch.until) : Number.POSITIVE_INFINITY,
+    datedLookAtOf(m),
     askLookOf(m, prefs) ?? Number.POSITIVE_INFINITY
   );
 
-/** Due active matters: owed tonight first, open before closing, oldest due before policy-stale; the dynamic cap drains within `SWEEP_NIGHTS`. */
+/** Due active matters: owed tonight first, open before closing, oldest due before policy-stale or not judged yet; the dynamic cap drains within `SWEEP_NIGHTS`. */
 export function dueMatters(
   matters: readonly GateMatter[],
   opts: {
@@ -76,7 +79,11 @@ export function dueMatters(
     }
     const dueAt = dueAtOf(m, opts.prefs);
     const isNextLook = dueAt <= nowMs;
-    if (isNextLook || isPolicyStale(m, opts.now, opts.policyHashFor)) {
+    if (
+      isNextLook ||
+      judgingLookAtOf(m) <= nowMs ||
+      isPolicyStale(m, opts.now, opts.policyHashFor)
+    ) {
       due.push({
         atMs: isNextLook ? dueAt : Date.parse(m.lastEventAt),
         isNextLook,
@@ -148,30 +155,39 @@ export function quietSteplessClosuresOf(
   return out;
 }
 
-function inspectedDraftOf(
+/**
+ * What a look leaves on `m` as it stands after it: when it was made, the rules it was made under, the reason it judged,
+ * and the next look. A look still ahead stays; `isRetry` comes back tomorrow, and so does a matter just judged `none`,
+ * which only a later look may let go (`isLettingGoProtected`).
+ */
+function lookMarkOf(
   m: GateMatter,
-  policyHash: string | undefined,
-  now: Date,
-  isRejected: boolean,
-  prefs: AskPreferences
-): MatterEventDraft | undefined {
-  const isDue = dueAtOf(m, prefs) <= now.getTime();
-  if (!(isDue || m.policyHash !== policyHash)) {
-    return;
+  look: {
+    followedFor?: MatterFollowedFor;
+    isRetry: boolean;
+    now: Date;
+    policyHash?: string;
   }
-  const at = now.toISOString();
-  const isSnoozed =
-    Boolean(m.snoozedUntil) &&
-    Date.parse(m.snoozedUntil as string) > now.getTime();
-  const afterLook = isRejected ? iso(now.getTime() + RETRY_AFTER) : null;
-  const nextLook = isSnoozed ? (m.snoozedUntil ?? null) : afterLook;
+): MatterEventDraft {
+  const nowMs = look.now.getTime();
+  const aheadOf = (at: string | null | undefined) =>
+    at && Date.parse(at) > nowMs ? at : undefined;
+  const followedFor =
+    m.followedFor === undefined ? look.followedFor : undefined;
+  const tomorrow = iso(nowMs + RETRY_AFTER);
   return {
-    at,
+    at: look.now.toISOString(),
     by: "code",
     kind: "revised",
+    lookedAt: look.now.toISOString(),
     matterId: m.id,
-    nextLook: isDue ? nextLook : (m.nextLook ?? null),
-    ...(policyHash !== undefined && { policyHash }),
+    nextLook:
+      aheadOf(m.snoozedUntil) ??
+      (look.isRetry ? tomorrow : undefined) ??
+      aheadOf(m.nextLook) ??
+      (followedFor === "none" ? tomorrow : null),
+    ...(followedFor && { followedFor }),
+    ...(look.policyHash !== undefined && { policyHash: look.policyHash }),
     refs: sourcesOfMatter(m).slice(0, 6),
   };
 }
@@ -188,7 +204,7 @@ interface SweepRunnerContext {
     drafts: readonly MatterEventDraft[],
     evidence?: ObserveResult["readInRun"],
     expected?: ReadonlyMap<string, number>
-  ) => void;
+  ) => AppendedMatterEvents["refused"];
   failed: string[];
   inspected: Set<string>;
   now: Date;
@@ -226,36 +242,56 @@ async function lookAtOneMatter(
       }
     );
     ctx.inspected.add(m.id);
-    if (res.events.length > 0) {
-      if (ctx.persist) {
-        ctx.commitDrafts(res.events, res.readInRun, expectedOf(res.events));
-      } else {
-        ctx.applied.push(...res.applied);
-      }
+    if (!ctx.persist) {
+      ctx.applied.push(...res.applied);
       return;
     }
-    const advanced = inspectedDraftOf(
-      lookedAt,
-      ctx.policyHashFor(m),
-      ctx.now,
-      res.rejected.length > 0,
-      ctx.prefs
+    const refused = ctx.commitDrafts(
+      res.events,
+      res.readInRun,
+      expectedOf(res.events)
     );
-    if (advanced) {
-      ctx.commitDrafts([advanced], undefined, expectedOf([advanced]));
+    const after = ctx.pool.get(m.id) ?? m;
+    // Changed under the look, or the index was busy: not looked at, so still due.
+    const isLost = refused.some(
+      (x) =>
+        x.draft.matterId === m.id &&
+        (x.reason === "stale" || x.reason === "busy")
+    );
+    if (isLost || !isEligibleForMatterReview(after)) {
+      return;
     }
+    // An answer Life can't use is asked again once, never every night.
+    const isRetry =
+      res.events.length === 0 &&
+      res.rejected.length > 0 &&
+      !(
+        m.lookedAt &&
+        Date.parse(m.lookedAt) > ctx.now.getTime() - 2 * RETRY_AFTER
+      );
+    ctx.commitDrafts(
+      [
+        lookMarkOf(after, {
+          followedFor: res.followedFor,
+          isRetry,
+          now: ctx.now,
+          policyHash: ctx.policyHashFor(after),
+        }),
+      ],
+      undefined,
+      new Map([[m.id, after.revision]])
+    );
   } catch (error) {
     ctx.failed.push(m.id);
     log("run.error", { ...errorOf(error), matter: m.id, step: "matter.sweep" });
-    const backedOff = inspectedDraftOf(
-      lookedAt,
-      m.policyHash,
-      ctx.now,
-      true,
-      ctx.prefs
-    );
-    if (backedOff) {
-      ctx.commitDrafts([backedOff], undefined, expectedOf([backedOff]));
+    // One due only to be judged stays due as it is.
+    if (dueAtOf(lookedAt, ctx.prefs) <= ctx.now.getTime()) {
+      const mark = lookMarkOf(m, {
+        isRetry: true,
+        now: ctx.now,
+        policyHash: m.policyHash,
+      });
+      ctx.commitDrafts([mark], undefined, expectedOf([mark]));
     }
   }
 }
@@ -302,7 +338,7 @@ export async function sweepMatters(opts: {
     expected
   ) => {
     if (drafts.length === 0 || opts.persist === false) {
-      return;
+      return [];
     }
     const res = appendMatterEvents(drafts, {
       d,
@@ -327,6 +363,7 @@ export async function sweepMatters(opts: {
         });
       }
     }
+    return res.refused;
   };
 
   if (!opts.only) {

@@ -147,6 +147,8 @@ const READING = {
   evidence: MatterEvidence.optional(),
   followedFor: MatterFollowedFor.optional(),
   impact: MatterImpact.optional(),
+  /** When the night's sweep last looked at it: what keeps a passed `until` from coming due again each night. */
+  lookedAt: isoDateTime.optional(),
   materialChange: MaterialChange.optional(),
   matterKey: text(200).optional(),
   /** When the night's sweep next looks at it, privately (`dueAtOf`): its recheck, never a reason to tell him. */
@@ -468,6 +470,8 @@ export interface MatterNow extends Pick<
   /** Its newest accepted event's instant. */
   lastEventAt: string;
   lifecycle: MatterLifecycle;
+  /** When the night's sweep last looked at it; absent before a first look. */
+  lookedAt?: string;
   materialChange?: MaterialChange;
   matterKey?: string;
   mergedInto?: string;

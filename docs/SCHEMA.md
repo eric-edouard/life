@@ -407,6 +407,8 @@ after his reopen it needs evidence newer than that reopen. Deletion previews nam
 Life follows the matter. Absent means not judged yet, true of every line written before it. For `money`, `legal`,
 `health`, `promise` or absent, the writer refuses Life's drop without his word or proof (`protected`,
 `memory/matters/matter-protection.ts`); the fold does not, so a rebuild keeps past closures.
+`revised` may carry `lookedAt`, when the night's sweep last looked at the matter (code's mark, beside the reason that look
+judged): a wait's `until` before it is not looked at again. Absent means no look since the field exists.
 
 ## matter-versions.jsonl
 

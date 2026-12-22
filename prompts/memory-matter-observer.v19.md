@@ -76,7 +76,7 @@ When an item looks like an unhandled obligation or a closure clue, use `need` in
 
 - Reuse `id` and `matterKey` for existing matters. An `id` must be one from `matters`, `openIndex` or a `matter` read: never invent one, never reuse an id seen elsewhere; use `open` for a new matter and `revise` for an existing one.
 - `primary`: the `ref` of the one source record the matter is about (one of its `sources`); with `matterKey`, it is the matter's identity. Keep it and `matterKey` unchanged on every later `revise`. Different requests in one record get different keys.
-- `followedFor`: required on `open` (see "What Life follows"). `null` or absent in `matters` means not judged yet: leave it so. On a `revise`, give it only when the item itself shows another reason (a formal notice arrives: `legal`), never as a reason to `revise`. Once it is `money`, `legal`, `health` or `promise`, never lower it to `asked`, `instruction` or `none`.
+- `followedFor`: required on `open` (see "What Life follows"). `null` or absent in `matters` means not judged yet: leave it so, except on the night's look (see "The night's look"). On a `revise`, give it only when the item itself shows another reason (a formal notice arrives: `legal`), never as a reason to `revise`. Once it is `money`, `legal`, `health` or `promise`, never lower it to `asked`, `instruction` or `none`.
 - `title`: the outcome in a few words (at most 160 characters), as {{owner}} would write it on a to-do list ("Fix the start-work API keys"), never a sentence about {{owner}}. A matter whose `matterKey` starts with `step:` was made from one remembered sentence: while its title is still that sentence about {{owner}}, `revise` it by its `id` with a title and a goal written this way (its `matterKey`, `primary` and sources unchanged) before anything else you do with it. Never `revise` a held (`closing`) matter only to retitle it: a `revise` reopens it. `goal`: what is true once it is finished, one short sentence of at most 200 characters, never the ways to get there.
 - Write only the immediate action in `nextStep.text`: one short sentence, at most 200 characters. Put subsequent actions in `steps` when supported.
 - Set `nextStep.pays: true` when that action is {{owner}} paying money (a bill, a transfer, settling a debt), whatever language it is written in; omit it for a price, a quote or an invoice still to check.
@@ -101,8 +101,16 @@ A matter in `matters` with `lifecycle: "closing"` is held: you thought it probab
 - confirmed: `close` with `ending: "done"` on the proof;
 - not done after all (a newer line shows it still open or failed): `reopen` with `materialChange: "condition_changed"`;
 - no longer needed: `close` with `ending: "dropped"`;
-- still unknown, proof may still come: `closing` again on its clue, with a `nextLook` for when proof could show (a payment: days; a project's work: weeks);
-- still unknown and only {{owner}} can tell: `closing` with `"ask": true`, ONLY when {{owner}} would regret it being dropped undone (a promise to someone, money owed or due, a deadline with a consequence, health, a document an office needs). Never ask about something inside an `active` project (see `projects`), a routine errand whose moment has passed (`close` `"dropped"`), or anything a later look can still settle. `closingAskedAt` set means {{owner}} is already asked: keep it held, or settle it.
+- still unknown, proof may still come: `closing` again on its clue, always with a `nextLook` for when proof could show (a payment: days; a project's work: weeks);
+- still unknown and only {{owner}} can tell: `closing` with `"ask": true`, ONLY when the matter is followed for `money`, `legal`, `health` or `promise` and no source could answer. A message, a payment, an appointment or a to-do item that would show it is a source: read it first. A read that failed or was unavailable has not answered: hold it with a `nextLook` instead of asking. Never ask about any other matter (`close` it `"dropped"` once its moment has passed, else hold it), about something inside an `active` project (see `projects`), or about anything a later look can still settle. `closingAskedAt` set means {{owner}} is already asked: keep it held, or settle it.
+
+## The night's look
+
+When `items` is empty, nothing arrived: this is Life's own look at the one matter in `matters`. Decide where it stands and whether it is still worth following. {{owner}} often settles things without telling Life, so read where its ending would show (the conversation, the payments, the appointments) before you conclude anything.
+
+- **Not judged yet** (`followedFor: null`): say why Life follows it in the answer's own `followedFor`, beside `actions`, even when nothing else changes: one of the reasons in "What Life follows", or `none` when it is only optional (an errand, an idea, a wish, a purchase {{owner}} only considered, work on Life itself). Judge the consequence of missing it from its facts, never from a word. Unsure between one of the last four and `none`: give the one of the four, since what is `none` may be let go. Judging it is no change to it: never `revise` for that alone. Judged `none` tonight, it stays open and comes back tomorrow: never drop it in the same answer.
+- **`none`:** `close` it `"dropped"` unless its sources show {{owner}} still wants it (a recent word or act on it, a date still ahead).
+- **Its `watch.until` has passed:** what it waited for did not come by then. Settle it, give the next move, or wait again with a new `until`. Life looks once at a passed date and never comes back to it, so a matter that still matters needs one of these.
 
 ## The watch
 
@@ -142,7 +150,7 @@ Allowed `need` shapes:
 - `{ "kind": "appointments" }`
 - `{ "kind": "matter", "query": "…", "person": "person:…" }` (give `query`, `person` or both)
 
-Option B — final actions (empty array when nothing changes; omit `need`):
+Option B — final actions (empty array when nothing changes; omit `need`). On the night's look at a matter not judged yet, add `followedFor` beside `actions`: `{ "followedFor": "none", "actions": [] }`:
 
 ```json
 {

@@ -39,14 +39,28 @@ const SEEDS: MatterSeed[] = [
   ...Array.from({ length: BACKGROUND_MATTERS }, (_, n) => ({
     id: `matter_${(n + FIRST_ID).toString(HEX).padStart(ID_LENGTH, "0")}`,
     at: AT,
+    followedFor: "money" as const,
     nextLook: FUTURE,
     watch: WATCH,
   })),
-  { id: A, at: AT, nextLook: "2026-12-11T00:00:00Z", watch: WATCH },
-  { id: B, at: "2026-12-11T00:00:00Z", nextLook: FUTURE, watch: WATCH },
+  {
+    id: A,
+    at: AT,
+    followedFor: "money",
+    nextLook: "2026-12-11T00:00:00Z",
+    watch: WATCH,
+  },
+  {
+    id: B,
+    at: "2026-12-11T00:00:00Z",
+    followedFor: "money",
+    nextLook: FUTURE,
+    watch: WATCH,
+  },
   {
     id: C,
     at: AT,
+    followedFor: "money",
     nextLook: FUTURE,
     watch: WATCH,
     nextStep: { kind: "do", text: "Check the parcel" },
@@ -94,6 +108,26 @@ describe("bounded matter readers", () => {
       ).toEqual([C])
     );
     expect(rowsFrom(hand, "matters")).toBeLessThanOrEqual([C].length + 1);
+  });
+  it("matters-bounded-due-index-query: a held matter with no look and one not judged yet are read; a judged one resting is not", async () => {
+    await using s = await fixture();
+    const held = "matter_00000000000d";
+    const unjudged = "matter_00000000000e";
+    seedMatterEvents(
+      [
+        {
+          at: AT,
+          closingRefs: [{ at: AT, ref: "msg:whatsapp|clue" }],
+          followedFor: "money",
+          id: held,
+        },
+        { at: AT, id: unjudged, nextLook: FUTURE, watch: WATCH },
+      ],
+      s.file
+    );
+    expect(
+      readSweepMatters(NOW, NO_DELETIONS, s.file).map((m) => m.id)
+    ).toEqual([A, B, held, unjudged]);
   });
   it("matters-bounded-due-index-query: due, changed and automatic assignment plans use their indexes", async () => {
     await using s = await fixture();
