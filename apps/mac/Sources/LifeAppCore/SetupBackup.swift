@@ -60,7 +60,7 @@ extension Setup {
                 self.backupCancelled = false
                 self.backupWhy = nil
                 self.backupKey = made.out.trimmed
-                if wasCancelled && self.step != .backup {
+                if wasCancelled && (self.step != .backup || self.closingState != nil) {
                     self.jump(to: .backup)
                 }
                 await self.readSettings(refreshVoice: false)

@@ -1273,12 +1273,19 @@ internal struct SetupRenderedUITests {
         let retryTask: Task<Void, Never> = Task { await setup.startBackup() }
         try? await Task.sleep(for: .milliseconds(30))
         #expect(backupStartCalls == 1)
-        // Cancel again and simulate a late success: the minted one-time recovery key MUST still be preserved and shown.
+        // Cancel -> Skip for now (lands on closing screen) -> late success MUST clear closingState and show recovery key.
         setup.cancelBackup()
+        await RenderedSetupHarness.pump(hosting)
+        let skipBackup: AnyObject = try #require(RenderedSetupHarness.findButton(named: "Skip for now", in: hosting))
+        #expect(skipBackup.accessibilityPerformPress?() == true)
+        await RenderedSetupHarness.pump(hosting)
+        #expect(setup.closingState != nil)
         backupGate?.resume(returning: (0, "LIFE-RECOVERY-KEY-LATE-1234\n", ""))
         await startTask.value
         await retryTask.value
         await RenderedSetupHarness.pump(hosting)
+        #expect(setup.closingState == nil)
+        #expect(setup.step == .backup)
         #expect(setup.backupKey == "LIFE-RECOVERY-KEY-LATE-1234")
         #expect(setup.backupWhy == nil)
         let keyText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
