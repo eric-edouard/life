@@ -97,7 +97,7 @@ import {
  * sends only while setup is unfinished and `reporting.setup` is on. */
 let reporter: SetupReporter | undefined;
 
-/** What the tray's "Copy diagnostics…" saves: this start's stages, failures and last-read integrations. */
+/** What the tray's "Save diagnostics" saves: this start's stages, failures and last-read integrations. */
 const diagnostics = diagnosticsRecordOf();
 
 /** The supervisor's own log, its stages and failures one line each. A `life-` log: the process logs' one rotation rule bounds it (`process-logs.ts`). */
@@ -398,12 +398,17 @@ export function trayStepOf(
       return undefined;
     }
   }
-  return {
-    "agent-accounts": "agents",
-    // An exported chat is imported there, linked or not: the Mac's older chats come through its link instead.
-    "older-whatsapp-chats": "sources",
-    "pair-an-app": "pair",
-  }[click];
+  switch (click) {
+    case "agent-accounts":
+      return "agents";
+    case "older-whatsapp-chats":
+      // An exported chat is imported there, linked or not: the Mac's older chats come through its link instead.
+      return "sources";
+    case "pair-an-app":
+      return "pair";
+    default:
+      return click.slice("step:".length);
+  }
 }
 
 /** How often the Windows supervisor checks `computer-handoffs.json` for newly queued steps so ack latency stays under ~2s. */

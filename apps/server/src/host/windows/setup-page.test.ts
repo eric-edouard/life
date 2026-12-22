@@ -208,7 +208,7 @@ test.skipIf(!browser)(
 );
 
 test.skipIf(!browser)(
-  "Pair an app and Agent accounts reopen a finished tab while unrelated checks stall",
+  "Pair an app and AI accounts reopen a finished tab while unrelated checks stall",
   async () => {
     if (!browser) {
       return;
@@ -1169,59 +1169,130 @@ test.skipIf(!browser)(
 );
 
 test.skipIf(!browser)(
-  "new setup picks a name before phone proof and existing setup confirms a change explicitly",
+  "The web address checks a name as he types, offers others, tries again and keeps his cursor",
   async () => {
     if (!browser) {
       return;
     }
     const page = await browser.newPage();
-    let existing = false;
-    const writes: string[][] = [];
+    let isReadable = false;
+    let isRelayUp = true;
+    let status: object = { name: "abcdef2345.hostedbyme.app" };
+    let answer: object = { waiting: "the phone's proof" };
+    const making = Promise.withResolvers<void>();
+    const asked: string[][] = [];
+    const answers: Record<string, object | undefined> = {
+      bakery: { reason: "company", status: "blocked" },
+      garden: { status: "taken", suggestions: ["garden-1", "my-garden"] },
+    };
     try {
-      page.setDefaultTimeout(3500);
+      page.setDefaultTimeout(8000);
       await page.route("**/app", (route) =>
-        route.fulfill({ json: { started: true, phonePaired: existing } })
+        route.fulfill({ json: { phonePaired: false, started: true } })
       );
       await page.route("**/settings", (route) => route.fulfill({ json: {} }));
       await page.route("**/integrations", (route) =>
         route.fulfill({ json: [] })
       );
       await page.route("**/run", async (route) => {
-        const body = runBodyOf(route.request().postDataJSON());
-        const args = body?.args ?? [];
-        let result: object = {};
-        if (args[0] === "web-address") {
-          if (args[1] === "status") {
-            result = existing
-              ? { address: "abcdefghij.hostedbyme.app", canChange: true }
-              : {};
-          } else if (args[1] === "check") {
-            result = { status: "free" };
-          } else {
-            writes.push(args);
-            result = { waiting: true };
-          }
+        const [command, op = "", name = ""] =
+          runBodyOf(route.request().postDataJSON())?.args ?? [];
+        if (command !== "web-address") {
+          await route.fulfill({ body: "{}\nexit: 0" });
+          return;
         }
-        await route.fulfill({ body: `${JSON.stringify(result)}\nexit: 0` });
+        if (op === "status") {
+          await route.fulfill({
+            body: isReadable
+              ? `${JSON.stringify(status)}\nexit: 0`
+              : "error: no answer\nexit: 1",
+          });
+          return;
+        }
+        asked.push([op, name]);
+        if (op === "check") {
+          await route.fulfill({
+            body: isRelayUp
+              ? `${JSON.stringify(answers[name] ?? { status: "free" })}\nexit: 0`
+              : "error: no answer\nexit: 1",
+          });
+          return;
+        }
+        await making.promise;
+        await route.fulfill({ body: `${JSON.stringify(answer)}\nexit: 0` });
       });
       await page.goto(setupPageUrlOf(setup.url, "address"));
-      await page.locator("#web-name").fill("garden");
-      await page.locator('[data-web="save"]').click();
-      await page.getByText("Almost ready", { exact: true }).waitFor();
-      existing = true;
+      const says = (words: string) => page.getByText(words).waitFor();
+      const field = page.locator("#web-name");
+
+      await says("Life couldn’t read the address.");
+      await captureOf(page, "windows-p2-address-failed");
+      isReadable = true;
+      await page.locator("[data-retry-web]").click();
+      await says("Ready. Nothing to do.");
+      await captureOf(page, "windows-p2-address-ready");
+
+      await page.getByText("Pick my own").click();
+      await says("3 to 30 letters, numbers or hyphens.");
+      await page.keyboard.type("Gar den!");
+      expect(await field.inputValue()).toBe("gar-den");
+      await field.fill("");
+      await page.keyboard.type("garden", { delay: 20 });
+      await says("Someone has garden.");
+      expect(asked).toEqual([["check", "garden"]]);
+      expect(await page.locator("#go").isDisabled()).toBe(true);
+      // The answer redrew the page under him: he types on.
+      await page.keyboard.type("s");
+      expect(await field.inputValue()).toBe("gardens");
+      await says("gardens is free.");
+      await field.fill("garden");
+      await says("Someone has garden.");
+      await captureOf(page, "windows-p2-address-taken");
+      await field.fill("bakery");
+      await says("Not allowed: it names another company.");
+      await field.fill("-x");
+      await says("Can’t start or end with a hyphen.");
+      expect(asked.at(-1)).toEqual(["check", "bakery"]);
+
+      isRelayUp = false;
+      await field.fill("garden");
+      await says("Couldn’t reach hostedbyme.app to check.");
+      await captureOf(page, "windows-p2-address-unreachable");
+      isRelayUp = true;
+      await page.getByText("Try again").click();
+      await page.getByRole("button", { name: "my-garden" }).click();
+      await says("my-garden is free.");
+      expect(await field.inputValue()).toBe("my-garden");
+      await captureOf(page, "windows-p2-address-free");
+
+      await page.locator("#go", { hasText: "Use this name" }).click();
+      await says("Making it yours");
+      expect(await page.locator("#go").isDisabled()).toBe(true);
+      await captureOf(page, "windows-p2-address-making");
+      making.resolve();
+      await says("Waiting on your iPhone");
+      expect(asked.at(-1)).toEqual(["pick", "my-garden"]);
+
+      status = {
+        address: "https://abcdef2345.hostedbyme.app",
+        canChange: true,
+      };
+      answer = { refused: "too many requests" };
+      await page.goto("about:blank");
       await page.goto(setupPageUrlOf(setup.url, "address"));
-      await page.locator("#web-name").fill("garden");
-      await page.locator('[data-web="check"]').click();
-      await page.locator('[data-web="use"]').waitFor();
-      expect(writes).toEqual([["web-address", "pick", "garden"]]);
-      await page.locator('[data-web="use"]').click();
-      await page.getByText("You’re connected", { exact: true }).waitFor();
-      expect(writes[1]).toEqual(["web-address", "change", "garden"]);
+      await says("Current address. Nothing to do.");
+      await page.getByText("Pick my own").click();
+      await page.keyboard.type("meadow");
+      await says("meadow is free.");
+      await page.locator("#go", { hasText: "Use this name" }).click();
+      await says("Couldn’t claim that name: too many requests. Pick another.");
+      expect(asked.at(-1)).toEqual(["change", "meadow"]);
     } finally {
+      making.resolve();
       await page.close();
     }
   },
-  15_000
+  40_000
 );
 
 test.skipIf(!browser)(
@@ -1563,7 +1634,7 @@ test.skipIf(!browser)(
 );
 
 test.skipIf(!browser)(
-  "case-10-windows-ai-overview: Windows Agent accounts page renders the shared AI accounts overview projection",
+  "case-10-windows-ai-overview: Windows AI accounts page renders the shared AI accounts overview projection",
   async () => {
     if (!browser) {
       return;
@@ -2632,6 +2703,101 @@ const openOver = async (
   return page;
 };
 const DRIVE = { name: "Google Drive", path: "G:\\My Drive" };
+
+test.skipIf(!browser)(
+  "Backup finds a cloud folder that shows up later, and Stop waiting lets him go on",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const folders: object[] = [];
+    const making = Promise.withResolvers<undefined>();
+    const page = await openOver(
+      browser,
+      "backup",
+      { app: { phonePaired: true, started: true } },
+      (args) => {
+        if (args[1] === "folders") {
+          return Promise.resolve(`${JSON.stringify(folders)}\nexit: 0`);
+        }
+        return args[1] === "start"
+          ? making.promise
+          : Promise.resolve(undefined);
+      }
+    );
+    try {
+      await page.getByText("Life will check again automatically.").waitFor();
+      await captureOf(page, "windows-p2-backup-none");
+      folders.push(DRIVE);
+      const card = page.locator('[data-bk][role="radio"]');
+      await card.click();
+      await page.locator("#go:enabled").click();
+      await page.getByText("Creating encrypted backup…").waitFor();
+      expect(await page.locator(".opts").getAttribute("inert")).toBe("");
+      await captureOf(page, "windows-p2-backup-making");
+      await page.getByRole("button", { name: "Stop waiting" }).click();
+      await page
+        .getByText("Backup setup continues in the background")
+        .waitFor();
+      expect(await page.locator("#skip").isEnabled()).toBe(true);
+    } finally {
+      making.resolve(undefined);
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "How far back is checked again on his ask, and its ranges can't change while one is saved",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const ai: Record<string, unknown> = {
+      group: "ai",
+      id: "ai",
+      name: "Claude",
+      state: "working",
+    };
+    const state = {
+      app: { phonePaired: true, started: true },
+      integrations: [
+        ai,
+        { group: "sources", id: "google", name: "Google", state: "working" },
+      ],
+      settings: { sources: ["google"] },
+    };
+    const saving = Promise.withResolvers<undefined>();
+    const page = await openOver(browser, "sources", state, (args) =>
+      args[2] === "backfillFrom" ? saving.promise : Promise.resolve(undefined)
+    );
+    try {
+      await page.locator("#go:enabled", { hasText: "Continue" }).click();
+      const again = page.getByRole("button", { name: "Check again" });
+      await again.waitFor();
+      await captureOf(page, "windows-p2-far-reading");
+      ai.howFarBack = {
+        choices: ["2026-12-01", "2026-06-01", "2025-01-01"].map((from, i) => ({
+          from,
+          hours: 6 * (i + 1),
+          label: `Sample range ${i + 1}`,
+          pick: i === 0,
+        })),
+      };
+      await again.click();
+      await page.getByText("Sample range 2").click();
+      await page.locator("#go:enabled").click();
+      await page.locator(".opts[inert]").waitFor();
+      expect(await page.locator("#go").isDisabled()).toBe(true);
+      await captureOf(page, "windows-p2-far-saving");
+    } finally {
+      saving.resolve(undefined);
+      await page.close();
+    }
+  },
+  25_000
+);
 
 test.skipIf(!browser)(
   "The recovery key comes back after a reload, until he says he saved it",

@@ -73,6 +73,8 @@ public struct WebAddressStatus: Decodable, Sendable {
     public let address: String?
     /// Whether this random address can still be renamed once (`changeAddress`).
     public let canChange: Bool?
+    /// The name he picked that waits on the phone; nil while the name is the random one.
+    public let customPick: String?
     /// When its certificate ends; nil while it has none (the address is kept before its certificate comes).
     public let expires: String?
     public let name: String?

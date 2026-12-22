@@ -30,6 +30,8 @@ export interface TrayRow {
   handoffId?: string;
   /** What it says under its name, when it says anything. */
   line?: string;
+  /** The setup page that mends it: clicking the row opens it. */
+  step?: "ai" | "langs" | "sources";
   text: string;
 }
 
@@ -67,6 +69,14 @@ const dotOf = (state: IntegrationState): TrayDot => DOTS[state] ?? "ok";
 const needsHim = (i: Integration) =>
   i.state === "broken" || i.state === "waiting_on_user";
 
+/** The setup page an integration is mended on: WhatsApp links on Sources here. */
+const STEP_OF = {
+  ai: "ai",
+  messaging: "sources",
+  sources: "sources",
+  voice: "langs",
+} as const satisfies Record<Integration["group"], TrayRow["step"]>;
+
 /** Under the name: what keeps it from working, else what it is reading; nothing while it simply works. */
 const lineOf = (i: Integration) =>
   i.why ?? (i.state === "connecting" ? i.backfill : undefined);
@@ -95,6 +105,7 @@ export function trayRowsOf(
     integrationRows.push({
       dot: dotOf(i.state),
       ...(line !== undefined && line !== "" ? { line } : {}),
+      ...(needsHim(i) ? { step: STEP_OF[i.group] } : {}),
       text: i.name,
     });
   }
@@ -153,20 +164,21 @@ export function withFailures(
   };
 }
 
-/** The menu as the tray reads it, with what "Copy diagnostics…" would save now: one JSON line on its stdin (`tray.ps1`). */
+/** The menu as the tray reads it, with what "Save diagnostics" would save now: one JSON line on its stdin (`tray.ps1`). */
 export const trayMessageOf = (menu: TrayMenu, diagnostics: Diagnostics) =>
   JSON.stringify({ ...menu, diagnostics });
 
-/** The steps a tray click can ask the supervisor for: the only five `tray.ps1` writes. */
+/** The steps a tray click can ask the supervisor for: the menu's own five, and a row's setup page. */
 export type TrayClick =
   | "agent-accounts"
   | "older-whatsapp-chats"
   | "pair-an-app"
   | "quit"
-  | "set-up-life";
+  | "set-up-life"
+  | `step:${NonNullable<TrayRow["step"]>}`;
 
 const CLICK =
-  /^\{"click":"(agent-accounts|older-whatsapp-chats|pair-an-app|quit|set-up-life)"\}$/;
+  /^\{"click":"(agent-accounts|older-whatsapp-chats|pair-an-app|quit|set-up-life|step:(?:ai|langs|sources))"\}$/;
 
 /** The step a line from the tray asks for, or none when it is not a click of its own. */
 export function clickOf(line: string): TrayClick | undefined {

@@ -84,6 +84,20 @@ test("one row per integration that is on, what needs him first, then the list's 
   ]);
 });
 
+test("a row that needs him opens the page that mends it; one that works opens nothing", () => {
+  const stepOf = (over: Partial<Integration>) =>
+    trayRowsOf([
+      { ...integration({ name: "Sample", state: "broken" }), ...over },
+    ])[0]?.step;
+  expect(stepOf({ group: "ai" })).toBe("ai");
+  expect(stepOf({ group: "voice", state: "waiting_on_user" })).toBe("langs");
+  expect(stepOf({ group: "messaging" })).toBe("sources");
+  expect(stepOf({ group: "voice", state: "working" })).toBeUndefined();
+  expect(trayStepOf("step:langs")).toBe("langs");
+  const script = readFileSync(join(import.meta.dir, "tray.ps1"), "utf-8");
+  expect(script).toContain('Click ("step:" + $sender.Tag)');
+});
+
 test("the icon carries the flag's dot while anything is broken, even one that is off", () => {
   const working = [integration({ name: "Google", state: "working" })];
   expect(trayMenuOf(working).broken).toBe(false);
@@ -95,7 +109,7 @@ test("the icon carries the flag's dot while anything is broken, even one that is
   expect(trayMenuOf(broken)).toEqual({
     broken: true,
     rows: [
-      { dot: "broken", line: "Not answering", text: "Voice" },
+      { dot: "broken", line: "Not answering", step: "sources", text: "Voice" },
       { dot: "ok", text: "Google" },
     ],
   });
@@ -117,6 +131,8 @@ test("the menu the tray reads is one JSON line, and its clicks are the ones it k
   expect(clickOf('{"click":"agent-accounts"}')).toBe("agent-accounts");
   // A step `tray.ps1` never writes is not one of its clicks.
   expect(clickOf('{"click":"setup"}')).toBeUndefined();
+  expect(clickOf('{"click":"step:langs"}')).toBe("step:langs");
+  expect(clickOf('{"click":"step:anything"}')).toBeUndefined();
   // A child's own output is never a click.
   expect(clickOf("Compiling…")).toBeUndefined();
   expect(clickOf('{"click":"rm -rf"}')).toBeUndefined();
@@ -477,7 +493,7 @@ test("tray.ps1 stays ASCII-safe, nonblocking, guards hidden-launch ShowWindow vi
   expect(platform).not.toContain("handoff");
 });
 
-test("Copy diagnostics saves the supervisor's last fixed summary itself, never a log, and says when it couldn't", () => {
+test("Save diagnostics saves the supervisor's last fixed summary itself, never a log, and says when it couldn't", () => {
   const script = readFileSync(join(import.meta.dir, "tray.ps1"), "utf-8");
   const copy = script.slice(
     script.indexOf("function CopyDiagnostics"),

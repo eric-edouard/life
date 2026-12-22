@@ -4,6 +4,7 @@
 // answer is one command, one settings write or one page in his browser.
 
 import { createSetupActions } from "./setup-actions.js";
+import { fillWebStatus, isWebAddressSettling } from "./setup-address.js";
 import {
   AGENTS,
   createCodexActions,
@@ -65,12 +66,16 @@ import { whatsappPanel, whatsappSetup } from "./setup-whatsapp.js";
  * @typedef {{ speech?: boolean | { model?: string, recheck?: string }, model?: string, recheck?: string, suggestedName?: string }} SetupComputer
  * @typedef {{ id: string, state?: string, group?: string, isHiddenInSetup?: boolean }} SetupIntegration
  * @typedef {{ sources?: string[], backup?: { repository: string } | null, voice?: { transcriber?: string }, connector?: { origin?: string } }} SetupSettings
- * @typedef {{ address?: string | null, name?: string | null, canChange?: boolean, pendingName?: string | null, refused?: string | null, customPick?: string | boolean | null, renewFailed?: string | null }} SetupWeb
+ * @typedef {{ address?: string | null, name?: string | null, canChange?: boolean, pendingName?: string | null, refused?: string | null, customPick?: string | null, expires?: string | null, renewFailed?: string | null }} SetupWeb
  * @typedef {Object} SetupPageState
  * @property {SetupWeb | null} web
  * @property {string} webName
- * @property {string} checkedName
- * @property {string} webMessage
+ * @property {{ reason?: string, status: string, suggestions?: string[] } | null} webCheck
+ * @property {boolean} webOwn
+ * @property {string[]} webPassed
+ * @property {"later" | "making" | "picking" | "waiting"} webPhase
+ * @property {string} webRefused
+ * @property {string} webState
  * @property {string | null} ai
  * @property {SetupApp | null} app
  * @property {string | null} backupKey
@@ -345,17 +350,7 @@ const shownStep = () => (S.done ? "done" : stepNow());
 
 function enterDrawnStep(step) {
   if (step === "address") {
-    S.web = null;
-    S.webName = "";
-    S.webMessage = "";
-    S.checkedName = "";
-    actions
-      .readWebStatus()
-      .then(draw)
-      .catch(() => {
-        S.webMessage = "Life couldn’t read the address.";
-        draw();
-      });
+    actions.enterAddress();
   } else if (step === "agents") {
     void loadAccounts();
   } else if (step === "ai" && S.app?.started === true) {
@@ -515,6 +510,7 @@ function draw() {
   if (drawnMark && !drawnMark.firstChild) {
     drawnMark.innerHTML = S.markSvg;
   }
+  fillWebStatus(body, S);
   handlers.wire();
   if (stepNow() === "pair" && S.link && !phoneOriginProblem()) {
     actions.showQr();
@@ -986,11 +982,10 @@ async function poll() {
     }
   } else {
     await readState(shownStep() === "pair");
-    if (
-      shownStep() === "address" &&
-      typeof S.web?.pendingName === "string" &&
-      S.web.pendingName !== ""
-    ) {
+    if (shownStep() === "backup" && S.folders.length === 0 && !isBackupSet(S)) {
+      void actions.readFolders(true);
+    }
+    if (shownStep() === "address" && isWebAddressSettling(S)) {
       void actions
         .readWebStatus()
         .then(draw)

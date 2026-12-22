@@ -4587,10 +4587,10 @@
       "count": 16
     },
     "typescript/no-unsafe-call": {
-      "count": 27
+      "count": 26
     },
     "typescript/no-unsafe-member-access": {
-      "count": 115
+      "count": 114
     },
     "typescript/no-unsafe-return": {
       "count": 3

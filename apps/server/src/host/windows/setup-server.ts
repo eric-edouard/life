@@ -42,6 +42,7 @@ import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer, setupCatalogOf } from "../status/app-answer";
 import setupHtml from "./setup/index.html" with { type: "file" };
 import setupActionsJs from "./setup/setup-actions.js" with { type: "file" };
+import setupAddressJs from "./setup/setup-address.js" with { type: "file" };
 import setupAgentsJs from "./setup/setup-agents.js" with { type: "file" };
 import setupHandlersJs from "./setup/setup-handlers.js" with { type: "file" };
 import setupRunJs from "./setup/setup-run.js" with { type: "file" };
@@ -108,6 +109,10 @@ const STATIC: Record<string, { file: string; type: string }> = {
   },
   "/setup-actions.js": {
     file: setupActionsJs,
+    type: "text/javascript; charset=utf-8",
+  },
+  "/setup-address.js": {
+    file: setupAddressJs,
     type: "text/javascript; charset=utf-8",
   },
   "/setup-handlers.js": {
