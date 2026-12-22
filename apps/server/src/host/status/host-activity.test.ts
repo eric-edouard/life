@@ -6,13 +6,24 @@ import { dirname, join } from "node:path";
 import { appendJsonl } from "../../core/jsonl";
 import * as logs from "../../core/log";
 import { setSettings } from "../../core/settings";
-import * as words from "../../memory/reads/words";
-import { LEDGER } from "../../memory/store/memory-paths";
+import * as corrections from "../../memory/corrections/corrections";
+import { NO_DELETIONS } from "../../memory/corrections/deletions";
+import { INDEX, LEDGER, UNITS } from "../../memory/store/memory-paths";
 import * as gather from "../../memory/units/gather";
 import * as registry from "../../memory/units/sources";
 import { LedgerEntry } from "../../records/ledger-entry";
+import { Unit } from "../../records/unit";
+import { apply } from "../../sources/voice-server/voice-server-feed";
+import { openStore, WATCH } from "../../sources/voice-server/voice-store";
+import { turnRef } from "../../sources/voice-server/voice-turns";
+import { buildIndex } from "../../test-data/build-index";
 import { ana } from "../../test-data/draft-sources";
-import { action } from "../../test-data/record-fixtures";
+import { action, unit } from "../../test-data/record-fixtures";
+import {
+  conversation,
+  pageFixture,
+  turnFixture,
+} from "../../test-data/store-fixtures";
 import {
   ActivityQuery,
   layerOf,
@@ -72,13 +83,13 @@ test("a run's layer is its step's, any other line's is its kind's, and a retired
 test("a day by the hour: items by their own date and source, units written and failures; a hidden source and one that failed are never a quiet day", async () => {
   setSettings({ memory: { hiddenSources: ["line"] } });
   const at = (h: number) => new Date(2026, 9, 16, h, 5).toISOString();
-  const readOf = (name: "line" | "whatsapp", hours: number[]) => ({
+  const readOf = (name: "whatsapp", hours: number[]) => ({
     events: hours.map((h) => ana({ at: at(h) })),
     s: { ...registry.sourceOf(name), read: () => [] },
   });
   const sources = spyOn(gather, "readSourceEvents").mockResolvedValue({
     failed: ["gmail"],
-    read: [readOf("whatsapp", [9, 9, 11]), readOf("line", [9])],
+    read: [readOf("whatsapp", [9, 9, 11])],
   });
   log(at(9).slice(0, 10), [
     line(at(9), "memory.units", {
@@ -92,7 +103,8 @@ test("a day by the hour: items by their own date and source, units written and f
     const { hours, unreadable } = await readActivitySummary("2026-10-16", dir);
     expect(unreadable).toStrictEqual(["gmail"]);
     // An export's messages came in the day he imported it: its whole file is never parsed for one day's count.
-    expect(sources.mock.calls[0]?.[2]?.some((s) => s.imported === true)).toBe(
+    const asked = sources.mock.calls[0]?.[2] ?? [];
+    expect(asked.some((s) => s.imported === true || s.name === "line")).toBe(
       false
     );
     expect(
@@ -206,26 +218,131 @@ test("an act's words are its content alone, never its event's", async () => {
   expect(new Set(opened.map((o) => o && "ref" in o && o.ref)).size).toBe(2);
 });
 
-test("a unit's words come through fetch's own reader, a page at a time; any other id opens nothing", async () => {
-  const fetched = spyOn(words, "readFetch").mockResolvedValue("(deleted)");
+test("acts past the log's end, or with no log at all, still page to the last, `limit` at a time", async () => {
+  mkdirSync(dirname(LEDGER), { recursive: true });
+  const hours = ["11", "10", "09", "08", "07"];
+  appendJsonl(
+    LEDGER,
+    LedgerEntry,
+    hours
+      .map((h, i) =>
+        action({
+          at: `2026-10-16T${h}:00:00.000Z`,
+          id: `entry_${String(i).repeat(12)}`,
+        })
+      )
+      .toReversed()
+  );
+  const hoursOf = async () =>
+    (await readAll({ limit: "2" })).map((p) =>
+      p.map((e) => `${e.kind} ${e.at.slice(11, 13)}`)
+    );
+  expect(await hoursOf()).toStrictEqual([
+    ["act 11", "act 10"],
+    ["act 09", "act 08"],
+    ["act 07"],
+  ]);
+  log("2026-10-16", [
+    line("2026-10-16T09:30:00.000Z", "mcp.call"),
+    line("2026-10-16T10:30:00.000Z", "model.run"),
+  ]);
+  const pages = await hoursOf();
+  expect(pages.flat()).toStrictEqual([
+    "act 11",
+    "model.run 10",
+    "act 10",
+    "mcp.call 09",
+    "act 09",
+    "act 08",
+    "act 07",
+  ]);
+  expect(pages.every((p) => p.length <= 4)).toBe(true);
+});
+
+test("days whose files hold no whole line never end the log early", async () => {
+  for (const day of ["2026-10-14", "2026-10-15", "2026-10-16"]) {
+    writeFileSync(join(dir, `${day}.jsonl`), '{"kind":"torn');
+  }
+  log("2026-10-13", [line("2026-10-13T09:00:00.000Z", "mcp.call")]);
+  expect((await readAll({})).flat().map((e) => e.kind)).toStrictEqual([
+    "mcp.call",
+  ]);
+});
+
+test("spoken turns count by their own instant, without one he deleted or a conversation he deleted", async () => {
+  const at = (h: number) => new Date(2026, 9, 16, h, 5).toISOString();
+  const spoken = (id: string, h: number) =>
+    conversation(id, { endAt: at(h), startAt: at(h) });
+  const store = openStore();
+  apply(
+    store,
+    pageFixture({
+      conversations: [spoken("kept", 9), spoken("gone", 9), spoken("next", 34)],
+      turns: [
+        turnFixture(0, at(9), null, null, "kept"),
+        turnFixture(1, at(9), null, null, "kept"),
+        turnFixture(2, at(9), null, null, "gone"),
+        turnFixture(3, at(34), null, null, "next"),
+      ],
+    })
+  );
+  store.db.run("update feed_state set refolding = 0 where id = 1");
+  store.db.close();
+  const on = spyOn(registry, "listening").mockReturnValue(true);
+  const deleted = spyOn(corrections, "deletionsNow").mockReturnValue({
+    ...NO_DELETIONS,
+    refs: new Set(["gone", turnRef("job-1", 1, at(9))]),
+  });
   try {
-    expect(await readActivityContent(UNIT, 40)).toStrictEqual({
-      id: UNIT,
-      text: "(deleted)",
+    const { hours, unreadable } = await readActivitySummary("2026-10-16", dir);
+    expect(unreadable).toStrictEqual([]);
+    expect(hours.map((h) => [h.source, h.items])).toStrictEqual([["voice", 1]]);
+  } finally {
+    deleted.mockRestore();
+    on.mockRestore();
+    rmSync(WATCH, { force: true, recursive: true });
+  }
+});
+
+test("a unit opens in words until he hides its source or deletes it; any other id opens nothing", async () => {
+  const day = "2031-04-02";
+  const stored = unit({ date: day, id: UNIT, title: "Pier plans with Sam" });
+  const path = join(UNITS, `${day}.jsonl`);
+  mkdirSync(UNITS, { recursive: true });
+  appendJsonl(path, Unit, [stored]);
+  const none = {
+    corrections: [],
+    live: new Set<string>(),
+    retired: new Map(),
+    standing: new Map(),
+  };
+  buildIndex([], INDEX, none, [{ unit: stored }]);
+  const textOf = async () => {
+    const found = await readActivityContent(UNIT);
+    return found && "text" in found ? found.text : undefined;
+  };
+  try {
+    expect(await textOf()).toContain("Pier plans");
+    setSettings({ memory: { hiddenSources: [stored.source] } });
+    expect(await textOf()).not.toContain("Pier plans");
+    setSettings({ memory: null });
+    const deleted = spyOn(corrections, "deletionsNow").mockReturnValue({
+      ...NO_DELETIONS,
+      refs: new Set([UNIT]),
     });
-    expect(fetched.mock.calls).toStrictEqual([[UNIT, 40]]);
+    expect(await textOf()).not.toContain("Pier plans");
+    deleted.mockRestore();
     for (const id of [
       "matter_a",
       "whatsapp:x",
-      "act:0:never",
-      "act:0:2026-10-16T10:00:00.000Z",
+      "act:0123456789abcdef:never",
+      "act:0123456789abcdef:2026-10-16T10:00:00.000Z",
       "",
     ]) {
       expect(await readActivityContent(id)).toBeUndefined();
     }
-    expect(fetched).toHaveBeenCalledTimes(1);
   } finally {
-    fetched.mockRestore();
+    rmSync(path, { force: true });
   }
 });
 

@@ -607,5 +607,5 @@ test("the activity routes open to the app on this computer alone, and refuse a b
       "/status/activity/content",
     ].map(async (p) => await req(p, { headers: auth }))
   );
-  expect(bad.map((r) => r.status)).toStrictEqual([400, 400, 400, 404, 404]);
+  expect(bad.map((r) => r.status)).toStrictEqual([400, 400, 400, 404, 400]);
 });

@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
+import { digest } from "../../core/hash";
 import type { LogKind } from "../../core/log";
-import { LOG_DIR, logDays } from "../../core/log";
+import { LOG_DIR, logDays, logFileOf } from "../../core/log";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { isGone } from "../../memory/corrections/deletions";
 import {
@@ -18,15 +19,12 @@ import { decode, encode, MAX_PAGE, PAGE } from "../../memory/store/page-cursor";
 import { dayNow, dayRanges, localTime } from "../../memory/time/zone-store";
 import { readSourceEvents } from "../../memory/units/gather";
 import { listening, readySources } from "../../memory/units/sources";
-import { isoDate, UnitId } from "../../records/fields";
+import { isoDateTime, UnitId } from "../../records/fields";
 import {
   readCaughtUpStore,
   storeFiles,
 } from "../../sources/voice-server/voice-store";
-import {
-  readConversations,
-  turnRef,
-} from "../../sources/voice-server/voice-turns";
+import { turnRef, turnsBegun } from "../../sources/voice-server/voice-turns";
 import type { Act } from "../agents/action-log";
 import { readActionLog } from "../agents/action-log";
 
@@ -150,7 +148,8 @@ const lineOf = (raw: string): Line | undefined => {
       time,
       ...own
     } = StoredLine.parse(JSON.parse(raw));
-    return { ...own, at: own.at ?? time };
+    const at = own.at ?? time;
+    return Number.isNaN(Date.parse(at)) ? undefined : { ...own, at };
   } catch {
     return undefined;
   }
@@ -185,13 +184,13 @@ async function readItemsIn(ranges: ReturnType<typeof dayRanges>) {
   const { failed, read } = await readSourceEvents(
     ranges,
     unlogged,
-    readySources().filter((s) => s.imported !== true)
+    readySources().filter(
+      (s) => s.imported !== true && !isSourceHidden(s.name, hidden)
+    )
   );
-  const items = read
-    .filter(({ s }) => !isSourceHidden(s.name, hidden))
-    .flatMap(({ events, s }) =>
-      events.map((e) => ({ at: e.at, source: s.name as string }))
-    );
+  const items = read.flatMap(({ events, s }) =>
+    events.map((e) => ({ at: e.at, source: s.name as string }))
+  );
   if (
     listening() &&
     !isSourceHidden("voice", hidden) &&
@@ -209,17 +208,15 @@ async function readItemsIn(ranges: ReturnType<typeof dayRanges>) {
 
 function readSpokenIn(ranges: ReturnType<typeof dayRanges>) {
   const deleted = deletionsNow();
-  return ranges.flatMap(({ from, to }) =>
+  return ranges.flatMap(({ from = "", to }) =>
     readCaughtUpStore((store) =>
-      readConversations(store, new Date(from ?? 0))
-        .flatMap((c) => c.turns)
+      turnsBegun(store, from, to)
         .filter(
           (t) =>
-            t.at >= (from ?? "") &&
-            t.at < to &&
-            !isGone(turnRef(t.jobId, t.turnIndex, t.at), deleted)
+            !isGone(t.conversation_id, deleted) &&
+            !isGone(turnRef(t.job_id, t.turn_index, t.start_at), deleted)
         )
-        .map((t) => ({ at: t.at, source: "voice" }))
+        .map((t) => ({ at: t.start_at, source: "voice" }))
     )
   );
 }
@@ -264,9 +261,10 @@ export async function readActivitySummary(day = dayNow(), dir = LOG_DIR) {
     rowOf(at, "capture", source).items += 1;
   }
   for (const { from = "", to } of ranges) {
+    // `to` is exclusive: midnight UTC belongs to the file before it.
+    const last = logFileOf(new Date(Date.parse(to) - 1).toISOString());
     for (const file of (await logDays(dir)).filter(
-      (n) =>
-        n.slice(0, 10) >= from.slice(0, 10) && n.slice(0, 10) <= to.slice(0, 10)
+      (n) => n >= logFileOf(from) && n <= last
     )) {
       for (const { raw } of linesFromEnd(join(dir, file))) {
         const line = lineOf(raw);
@@ -301,41 +299,12 @@ export async function readActivitySummary(day = dayNow(), dir = LOG_DIR) {
 
 // ── every line ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** An act's event: what kind and when. Its words, and its record's ref (a chat act's holds a phone number), are its content. */
-const actEventsOf = (acts: readonly Act[]) => {
-  let [instant, n] = [Number.NaN, 0];
-  return acts.map(({ act, at }) => {
-    n = Date.parse(at) === instant ? n + 1 : 0;
-    instant = Date.parse(at);
-    return {
-      act,
-      at,
-      id: `act:${n}:${at}`,
-      kind: "act",
-      layer: "agents" as const,
-    };
-  });
-};
+/** Its record's ref, unreadable (a chat act's holds a phone number): the same act whatever else he deletes at its instant. */
+const actIdOf = ({ act, at, ref }: Act) =>
+  `act:${digest("sha256", `${act} ${ref}`, 16)}:${at}`;
 
-/** What Life did on his word from `until` on, before `before`: whole pages, so none is left between two of the log's. */
-function readActsSince(until: string, before: string | undefined) {
-  const from = Date.parse(until);
-  const acts: Act[] = [];
-  let page = readActionLog({ before });
-  let isDone = false;
-  while (!isDone) {
-    acts.push(...page.acts);
-    const last = page.acts.at(-1);
-    isDone = !(page.more && last && Date.parse(last.at) >= from);
-    if (!isDone) {
-      page = readActionLog({ before: last?.at });
-    }
-  }
-  return actEventsOf(acts).filter((a) => Date.parse(a.at) >= from);
-}
-
-/** Where a page ended: the log file's day, the byte its last line ended at (null: the file is read), and its instant. */
-const Position = z.tuple([isoDate, z.int().nullable(), z.string()]);
+/** Where the next page begins: before this instant for acts, and in this day's log file before this byte (null: it is read). */
+const Position = z.tuple([isoDateTime, z.string(), z.int().nullable()]);
 
 /** The log files one page may read: a rare filter comes back short with a `cursor`, never by reading a year. */
 const FILES_A_PAGE = 2;
@@ -363,25 +332,6 @@ export const ActivityQuery = z
 
 type Query = z.infer<typeof ActivityQuery>;
 
-/** The lines a page may read, newest first from where the last one ended, each with where the next page would begin. */
-function* readLinesFrom(days: string[], from: Query["cursor"], dir: string) {
-  let until = from?.[2] ?? clock().toISOString();
-  for (const day of days.slice(0, FILES_A_PAGE)) {
-    const stop = from?.[0] === day ? from[1] : null;
-    for (const { end, raw } of linesFromEnd(join(dir, `${day}.jsonl`), stop)) {
-      const line = lineOf(raw);
-      until = line && line.at < until ? line.at : until;
-      const rest = end - Buffer.byteLength(raw) - 1;
-      const position: z.infer<typeof Position> = [
-        day,
-        rest > 0 ? rest : null,
-        until,
-      ];
-      yield { id: `${day}:${end}`, line, position, raw };
-    }
-  }
-}
-
 const isAsked = (q: Query, line: Line, raw: string) =>
   (q.id === undefined || raw.includes(JSON.stringify(q.id))) &&
   (q.layer === undefined || q.layer === layerOf(line)) &&
@@ -393,53 +343,99 @@ const isWithActs = (q: Query) =>
   q.source === undefined &&
   (q.layer === undefined || q.layer === "agents");
 
+interface LineEvent {
+  at: string;
+  id: string;
+  kind: string;
+  layer: Layer;
+  line: Line;
+}
+
 /**
- * Every line of the log, newest first, with what Life did on his word between them. A page holds `limit` lines at most and
- * may hold fewer: read on until `cursor` is null.
+ * A page's lines, newest first, none older than `floor` (the oldest act its page of acts reached). `reached`: the instant
+ * the log is read back to. `next`: the day and byte to read on from; none once the log is over.
  */
-export async function readActivityEvents(q: Query, dir = LOG_DIR) {
-  const from = q.cursor;
-  const days = (await logDays(dir))
-    .map((n) => n.slice(0, 10))
-    .filter((d) => !from || d < from[0] || (d === from[0] && from[1] !== null));
-  const lines: {
-    at: string;
-    id: string;
-    kind: string;
-    layer: Layer;
-    line: Line;
-  }[] = [];
-  let position: z.infer<typeof Position> | undefined;
-  for (const { id, line, position: next, raw } of readLinesFrom(
-    days,
-    from,
-    dir
-  )) {
-    position = next;
-    if (line && isAsked(q, line, raw)) {
-      const { at, kind } = line;
-      lines.push({ at, id, kind, layer: layerOf(line), line });
-    }
-    if (lines.length >= q.limit) {
-      break;
+function readLines(q: Query, days: string[], floor: number, dir: string) {
+  const lines: LineEvent[] = [];
+  let reached = Number.POSITIVE_INFINITY;
+  for (const day of days.slice(0, FILES_A_PAGE)) {
+    const stop = q.cursor?.[1] === day ? q.cursor[2] : null;
+    for (const { end, raw } of linesFromEnd(join(dir, `${day}.jsonl`), stop)) {
+      const line = lineOf(raw);
+      const at = line ? Date.parse(line.at) : reached;
+      if (lines.length >= q.limit || at < floor) {
+        const isFull = lines.length >= q.limit;
+        return {
+          lines,
+          next: [day, end] as const,
+          reached: isFull ? reached : floor,
+        };
+      }
+      reached = Math.min(reached, at);
+      if (line && isAsked(q, line, raw)) {
+        const { at: instant, kind } = line;
+        lines.push({
+          at: instant,
+          id: `${day}:${end}`,
+          kind,
+          layer: layerOf(line),
+          line,
+        });
+      }
     }
   }
-  const acts =
-    position && isWithActs(q) ? readActsSince(position[2], from?.[2]) : [];
-  const isEnd =
-    !position || (position[0] === days.at(-1) && position[1] === null);
+  const last = days[FILES_A_PAGE - 1];
+  return last === undefined || days.length === FILES_A_PAGE
+    ? { lines, next: undefined, reached: Number.NEGATIVE_INFINITY }
+    : { lines, next: [last, null] as const, reached: Date.parse(last) };
+}
+
+/**
+ * Every line of the log, newest first, with what Life did on his word between them. A page holds at most `limit` lines and
+ * `limit` acts (and the acts at the last one's instant), and may hold none: read on until `cursor` is null.
+ */
+export async function readActivityEvents(q: Query, dir = LOG_DIR) {
+  const [before, day, byte] = q.cursor ?? [];
+  const days = (await logDays(dir))
+    .map((n) => n.slice(0, 10))
+    .filter(
+      (d) => day === undefined || d < day || (d === day && byte !== null)
+    );
+  const { acts, more } = isWithActs(q)
+    ? readActionLog({ before, limit: q.limit })
+    : { acts: [], more: false };
+  const oldest = acts.at(-1);
+  const floor =
+    more && oldest ? Date.parse(oldest.at) : Number.NEGATIVE_INFINITY;
+  const { lines, next, reached } = readLines(q, days, floor, dir);
+  // The acts the log is not read back to yet come with the page that is.
+  const from = Math.max(reached, floor);
+  const shown = acts.filter((a) => Date.parse(a.at) >= from);
+  const isEnd = !next && !more;
   return {
-    cursor: isEnd ? null : encode(position),
-    events: [...lines, ...acts].toSorted(
-      (a, b) => Date.parse(b.at) - Date.parse(a.at)
-    ),
+    cursor: isEnd
+      ? null
+      : encode([
+          new Date(from).toISOString(),
+          ...(next ?? [days.at(-1) ?? day ?? "", null]),
+        ]),
+    events: [
+      ...lines,
+      ...shown.map((a) => ({
+        act: a.act,
+        at: a.at,
+        id: actIdOf(a),
+        kind: "act",
+        layer: "agents" as const,
+      })),
+    ].toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at)),
     observedAt: clock().toISOString(),
   };
 }
 
 // ── the words ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const ACT_ID = /^act:(\d+):(.+)$/;
+const ACT_ID = /^act:[0-9a-f]{16}:(.+)$/;
 
 /**
  * The words behind one id an event names: a unit's as they are now (`readFetch`: what he deleted or hid is gone, a page
@@ -449,7 +445,7 @@ export async function readActivityContent(id: string, fromLine?: number) {
   if (UnitId.safeParse(id).success) {
     return { id, text: await readFetch(id, fromLine) };
   }
-  const [, n, at] = ACT_ID.exec(id) ?? [];
+  const [, at] = ACT_ID.exec(id) ?? [];
   if (at === undefined || Number.isNaN(Date.parse(at))) {
     return undefined;
   }
@@ -457,6 +453,6 @@ export async function readActivityContent(id: string, fromLine?: number) {
   const act = readActionLog({
     before: new Date(Date.parse(at) + 1).toISOString(),
     limit: 1,
-  }).acts.filter((a) => Date.parse(a.at) === Date.parse(at))[Number(n)];
+  }).acts.find((a) => actIdOf(a) === id);
   return act && { ...act, id };
 }

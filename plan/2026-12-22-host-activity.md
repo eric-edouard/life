@@ -3,7 +3,7 @@
 Created: 2026-12-22
 Updated: 2026-12-22
 Branch: t3/host-activity-read
-PRs: #4636, #4639, #4641, #4648
+PRs: #4636, #4639, #4641, #4648, #4656
 Work-Outcome: The owner can see everything his host takes in, works out and does, from one line an hour down to the message itself, through one read that every surface shares.
 
 ## Goal
@@ -81,3 +81,5 @@ A tracing library, a trace id, a second log or database, one line per tick of ev
 22 Dec 2026, Gemini Neon on aad88c897: reshape. Taken: a rise in a unit's items is not an arrival, so counts come only from where new items are counted; matter links per matter and after the write is accepted; no payments and places; the added checks. Not taken: leaving acts out, since one entry point is what the owner asked for.
 
 22 Dec 2026, Gemini Neon on c5e2fd2b6: reshape, one blocker: the archive's copy count takes edits, deletions, attachments and backfill, so it is not a count of arrivals. Settled by deletion: no arrival line at all, items are counted from their own dates when read. Its notes on act ids, page boundaries, `ref`s and `isHisPhone` are taken. The id chain and `content` through `readFetch` were confirmed buildable as written.
+
+22 Dec 2026, Gemini Neon on #4656 at 5aaeddefa849: blocked on paging and cost, access clean. Taken: a page merges the log and the acts under one limit and ends only when both do; the voice count reads the day's turns alone; a hidden source is never read; an act's id survives another's deletion; deleted and hidden units tested for real.

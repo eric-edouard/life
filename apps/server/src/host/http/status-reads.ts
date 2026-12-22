@@ -145,9 +145,10 @@ export function createStatusReads(
     })
     .get("/status/activity/content", async (c) => {
       const q = ActivityContentQuery.safeParse(c.req.query());
-      const found = q.success
-        ? await readActivityContent(q.data.id, q.data.from)
-        : undefined;
+      if (!q.success) {
+        return text("not a content query", 400);
+      }
+      const found = await readActivityContent(q.data.id, q.data.from);
       return found
         ? Response.json(found, { headers: HEADERS })
         : text("nothing to open by this id", 404);
