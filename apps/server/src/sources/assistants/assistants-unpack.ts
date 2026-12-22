@@ -25,8 +25,12 @@ export const assistantLabelOf = (source: Assistant) => FORMATS[source].label;
 export const UNREADABLE_EXPORT =
   "This isn’t an export Life can read. Choose the .zip you got by email.";
 
+const TOO_LARGE = "This file is too large to be an export.";
 /** No assistant's export holds this much text: past it, it is a zip bomb. */
 const MOST_BYTES = 8 * 1024 ** 3;
+/** Text packs about ten times smaller. A large file packed far tighter than this is made to fill the memory. */
+const MOST_TIMES_PACKED = 100;
+const LARGE_BYTES = 256 * 1024 ** 2;
 /** Life never fills the disk: this much stays free. */
 const SPARE_BYTES = 1024 ** 3;
 const PRIVATE_MODE = 0o600;
@@ -42,7 +46,7 @@ const isConversations = (name: string) =>
 /** Refuses what would not fit: more than any export holds, or more than this computer has room for. */
 export function refuseIfTooLarge(bytes: number, freeBytes: number) {
   if (bytes > MOST_BYTES) {
-    throw new ExportRefused("This file is too large to be an export.");
+    throw new ExportRefused(TOO_LARGE);
   }
   const missing = bytes + SPARE_BYTES - freeBytes;
   if (missing > 0) {
@@ -79,10 +83,12 @@ async function unpackZip(path: string, into: string) {
   const zip = await openPromise(path, { autoClose: false });
   try {
     const entries = await conversationEntries(zip);
-    refuseIfTooLarge(
-      entries.reduce((n, e) => n + e.uncompressedSize, 0),
-      freeAt(into)
-    );
+    const bytes = entries.reduce((n, e) => n + e.uncompressedSize, 0);
+    const packed = entries.reduce((n, e) => n + e.compressedSize, 0);
+    if (bytes > LARGE_BYTES && bytes > packed * MOST_TIMES_PACKED) {
+      throw new ExportRefused(TOO_LARGE);
+    }
+    refuseIfTooLarge(bytes, freeAt(into));
     for (const entry of entries) {
       // Its bytes are held to the size it states (`validateEntrySizes`), so the total above holds.
       await pipeline(

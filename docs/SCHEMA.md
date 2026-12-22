@@ -877,10 +877,10 @@ the watcher's minute job (`host/owner-requests/done-seen.ts`).
 
 ## Unfinished imports (not in memory/)
 
-`LIFE_STATE_DIR/imports/<chatgpt|claude>.json`: `{source, folder, startedAt, done, total}`, an import of his export that has
+`LIFE_STATE_DIR/imports/<chatgpt|claude>.json`: `{source, folder, startedAt, done, total, hasStalled}`, an import of his export that has
 not ended (`host/integrations/unfinished-imports.ts`; written by `host/backups/assistant-import.ts` alone): `folder` its
 unpacked export beside it (`unpacked-<12 hex>/`, its conversation files alone, `<folder>.lock` while a process uses it), `done` the
-conversations judged of the `total` it judges. Rewritten whole as each call ends, removed with its folder when the import
+conversations judged of the `total` it judges, `hasStalled` its last run judged nothing because calls failed (one more like it ends it). A new file of the same assistant takes a stopped import's place, its copy kept first. Rewritten whole as each call ends, removed with its folder when the import
 ends. `import.lock` is held while one runs, the assistant as its note. What is judged is in `imported.jsonl`: this file only counts and lets
 "Continue" find its export. Never exported, never migrated: machine state.
 

@@ -485,10 +485,19 @@ public final class Supervisor {
             && voiceRefresh == nil && handoffs.isEmpty
     }
 
+    /// A routine refresh ends within seconds: it is waited for briefly, so it never costs an update he asked for.
+    private func waitForRead() async {
+        for _ in 0..<100 where isReading {
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+        }
+    }
+
     public func drainForUpdate() async -> Bool {
         // `info` can be a minute old: an import begun since is asked for again before anything stops.
-        guard canDrain, case .success(let latest) = await readInfo(), latest.importRunning != true, canDrain
-        else { return false }
+        await waitForRead()
+        guard canDrain, case .success(let latest) = await readInfo(), latest.importRunning != true else { return false }
+        await waitForRead()
+        guard canDrain else { return false }
         let workers = commands.values.compactMap(\.process)
         stop()
         for _ in 0..<100 {

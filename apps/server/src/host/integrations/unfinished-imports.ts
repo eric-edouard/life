@@ -26,6 +26,8 @@ const UnfinishedImport = z.strictObject({
   done: z.number().int().min(0),
   /** The unpacked export's folder, by name. */
   folder: z.string().regex(UNPACKED),
+  /** Its last run judged nothing and had calls that failed: one more like it ends the import. */
+  hasStalled: z.boolean(),
   source: z.enum(ASSISTANTS),
   startedAt: z.iso.datetime(),
   /** Conversations this import judges in all. */

@@ -6,11 +6,18 @@ import { dayNow } from "../../memory/time/zone-store";
 import { DAYS } from "../../memory/units/gather";
 import { spendGuard } from "../health/spending";
 
-/** Imports one memory export, collecting only its days older than the nightly window. Caller owns the memory lock. */
+type Imported = Awaited<ReturnType<typeof importFolder>>;
+
+/**
+ * Imports one memory export, collecting only its days older than the nightly window. Caller owns the memory lock.
+ * Nothing is collected until `isRead` says its reading is over: every conversation judged, unless the caller settles for less.
+ */
 export const importData = async (
   dir: string,
   source: Parameters<typeof importFolder>[1],
-  onLeft?: Parameters<typeof importFolder>[3]
+  onLeft?: Parameters<typeof importFolder>[3],
+  isRead: (result: Imported) => boolean = (result) =>
+    result.failed === 0 && !("unjudged" in result && result.unjudged > 0)
 ) => {
   const result = await importFolder(
     dir,
@@ -20,7 +27,7 @@ export const importData = async (
     },
     onLeft
   );
-  if (result.failed > 0 || ("unjudged" in result && result.unjudged > 0)) {
+  if (!isRead(result)) {
     return result;
   }
   const cutoff = daysBefore(dayNow(), DAYS);

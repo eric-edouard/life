@@ -189,6 +189,10 @@ export function readImportCounts(folder: string) {
   };
 }
 
+/** Keeps the export in `folder` as a copy of its own, unjudged, unless these very bytes are kept already. */
+export const keepJudgeableExport = (folder: string) =>
+  judgeableDoorOf(folder).judgeable.plan(folder).keep();
+
 /** The UTC days of a conversation's kept messages. */
 const utcDaysOf = (
   c: ExportConversation | undefined,

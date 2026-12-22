@@ -9,7 +9,11 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { listUsdOf } from "../../core/prices";
 import { readBackfillEngine } from "../../core/settings";
-import { exportSourceOf, readImportCounts } from "../../memory/intake/imports";
+import {
+  exportSourceOf,
+  keepJudgeableExport,
+  readImportCounts,
+} from "../../memory/intake/imports";
 import { lockedWhenFree } from "../../memory/store/memory-lock";
 import { billingBasisOf, llmFor, providerOf } from "../../models/llm";
 import {
@@ -168,29 +172,81 @@ async function alone<T>(source: ImportedAssistant, run: () => Promise<T>) {
   }
 }
 
-/** Judges what is left of `record`'s export once memory is free, and ends the import when nothing is. */
-async function judgeRest(record: UnfinishedImport) {
-  const dir = join(IMPORTS_DIR, record.folder);
-  let { total } = record;
+const unreadWordsOf = (n: number) =>
+  `Life couldn’t read ${n} ${n === 1 ? "conversation" : "conversations"}. Everything else is imported.`;
+
+/**
+ * Judges what is left of `record`'s export once memory is free, and ends the import when nothing is. What the model
+ * never answers for doesn't keep it open: a run whose calls all worked and judged nothing more is the last one, as is
+ * the second in a row that judged nothing because calls failed (the first may be a lost connection). It then ends with
+ * how many it couldn't read (`note`); they stay unjudged, so another import of his asks for them again.
+ */
+async function judgeRest(started: UnfinishedImport) {
+  const dir = join(IMPORTS_DIR, started.folder);
+  const source = exportSourceOf(dir);
+  if (!source) {
+    throw new ExportRefused(
+      "Life can’t read this export any more. Add the file again."
+    );
+  }
+  let record = started;
+  let first: number | undefined;
+  const end: { isRead: boolean } = { isRead: false };
+  const save = (change: Partial<UnfinishedImport>) => {
+    record = { ...record, ...change };
+    try {
+      recordUnfinishedImport(record);
+    } catch (error) {
+      // The count alone is late: what is judged is in memory already.
+      log("run.error", { ...errorOf(error), step: "import.progress" });
+    }
+  };
   const result = await lockedWhenFree(() =>
-    importData(dir, exportSourceOf(dir), (left) => {
-      total = Math.max(total, left);
-      try {
-        recordUnfinishedImport({ ...record, done: total - left, total });
-      } catch (error) {
-        // The count alone is late: what is judged is in memory already.
-        log("run.error", { ...errorOf(error), step: "import.progress" });
+    importData(
+      dir,
+      source,
+      (left) => {
+        first ??= left;
+        const total = Math.max(record.total, left);
+        save({ done: total - left, total });
+      },
+      (run) => {
+        const left = "unjudged" in run ? run.unjudged : 0;
+        const isStalled = left > 0 && left === first;
+        end.isRead =
+          left === 0 || (isStalled && (run.failed === 0 || record.hasStalled));
+        save({ hasStalled: isStalled });
+        return end.isRead;
       }
-    })
+    )
   );
-  const isOver =
-    result.failed === 0 && !("unjudged" in result && result.unjudged > 0);
+  const isOver = end.isRead && result.failed === 0;
   if (isOver) {
     forgetUnfinishedImport(record.source);
     removeUnpacked(record.folder);
     removeLeftovers();
   }
-  return { ...result, isOver };
+  const unread = "unjudged" in result ? result.unjudged : 0;
+  return {
+    ...result,
+    isOver,
+    note: isOver && unread > 0 ? unreadWordsOf(unread) : undefined,
+  };
+}
+
+/** Keeps the copy of a paused import that stopped before it had one; an export Life can't read any more has none to keep. */
+async function keepPaused({ folder }: UnfinishedImport) {
+  await lockedWhenFree(() => {
+    try {
+      keepJudgeableExport(join(IMPORTS_DIR, folder));
+    } catch (error) {
+      log("run.error", {
+        ...errorOf(exportRefusalOf(error)),
+        step: "import.replace",
+      });
+    }
+    return Promise.resolve();
+  });
 }
 
 /** Imports the export at `path`. It waits for memory while the night or the watcher holds it. */
@@ -200,20 +256,29 @@ export async function importAssistantExport(
 ) {
   const source = asked ?? (await previewedSource(path));
   return await alone(source, async () => {
-    if (readUnfinishedImport(source)) {
-      throw new ExportRefused(
-        `The last ${assistantLabelOf(source)} import isn’t finished. Choose Continue first.`
-      );
-    }
     const { counts, folder } = await unpacked(path, source);
     const record: UnfinishedImport = {
       done: 0,
       folder,
+      hasStalled: false,
       source,
       startedAt: iso(clock().getTime()),
       total: counts.due,
     };
+    // It takes the place of one that stopped partway: this import also judges what that one's kept copy still holds.
+    const paused = readUnfinishedImport(source);
+    if (paused) {
+      try {
+        await keepPaused(paused);
+      } catch (error) {
+        removeUnpacked(folder);
+        throw error;
+      }
+    }
     recordUnfinishedImport(record);
+    if (paused) {
+      removeUnpacked(paused.folder);
+    }
     return await judgeRest(record);
   });
 }

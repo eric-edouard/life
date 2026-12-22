@@ -105,7 +105,8 @@ API engine uses its paid credits. This setting leaves the nightly runner unchang
 
 The dry run keeps nothing and calls no model; it says how many conversations are new, how many Life has and what
 reading them uses. The import waits while Life updates its memory. If it stops partway (a restart, an empty quota),
-`--continue` goes on and reads only what is left; one import runs at a time. A newer export imports the same way:
+`--continue` goes on and reads only what is left; one import runs at a time. A new file takes the place of an import that
+stopped. When some conversations can't be read, the import ends and says how many. A newer export imports the same way:
 Life keeps every export as it came, never replacing an older one, so a conversation you deleted in the app stays in Life.
 Each conversation reads at its latest version, and the real import judges in batches of ten only the new conversations
 and those whose beginning changed. A failed Codex call waits for a retry.

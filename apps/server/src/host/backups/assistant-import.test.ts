@@ -17,11 +17,13 @@ import { z } from "zod";
 import { releasePath, takeOwned } from "../../core/lock";
 import { TEST_SHARES_COPY } from "../../core/paths";
 import { setSettings } from "../../core/settings";
+import { ShapeReport } from "../../core/shape-report";
 import { LOCK } from "../../memory/store/memory-lock";
 import { IMPORTED } from "../../memory/store/memory-paths";
 import * as models from "../../models/llm";
 import type { AskOnceOptions } from "../../models/model-call";
 import { exportsDir } from "../../sources/assistants/assistants-exports";
+import { readAssistantRecords } from "../../sources/assistants/assistants-records";
 import { refuseIfTooLarge } from "../../sources/assistants/assistants-unpack";
 import { ImportPreview } from "../../wire/overview";
 import { importCommand } from "../commands/import-command";
@@ -30,6 +32,7 @@ import {
   assistantImportNow,
   IMPORT_LOCK,
   IMPORTS_DIR,
+  readUnfinishedImport,
   runningImport,
 } from "../integrations/unfinished-imports";
 import { appAnswer } from "../status/app-answer";
@@ -363,7 +366,7 @@ test("a second import is refused in words while one runs, and the first goes on"
   expect(await importing).toMatchObject({ isOver: true });
 });
 
-test("an empty quota pauses it; Continue judges only what is left, and a new file waits for that", async () => {
+test("an empty quota pauses it; Continue judges only what is left", async () => {
   const path = claudeZip("a.zip", claudeChats(21));
   // The start and the first call pass; the second is refused.
   guard
@@ -379,9 +382,6 @@ test("an empty quota pauses it; Continue judges only what is left, and a new fil
     state: "paused",
     total: 21,
   });
-  await expect(importAssistantExport(path, "claude")).rejects.toThrow(
-    "The last Claude import isn’t finished. Choose Continue first."
-  );
   // The file he chose may be gone by then.
   rmSync(path);
   expect(await continueAssistantImport("claude")).toMatchObject({
@@ -395,6 +395,118 @@ test("an empty quota pauses it; Continue judges only what is left, and a new fil
   await expect(continueAssistantImport("claude")).rejects.toThrow(
     "No Claude import is waiting to continue."
   );
+});
+
+const unanswered = new Set<string>();
+/** The stand-in model leaves out the conversations in `unanswered`. */
+const answerAllBut = (...ids: string[]) => {
+  unanswered.clear();
+  for (const id of ids) {
+    unanswered.add(id);
+  }
+  ask.mockImplementation((opts) =>
+    Promise.resolve({
+      conversations: answer(opts).conversations.filter(
+        ({ id }) => !unanswered.has(id)
+      ),
+    })
+  );
+};
+const copies = () => readdirSync(exportsDir("claude")).length;
+
+// Regression case: import-ends-on-unanswered.
+test("a conversation the model never answers for ends the import at the next Continue, said in words; a newer file imports", async () => {
+  const chats = claudeChats(3);
+  const [silent = ""] = chats.map((c) => c.uuid);
+  answerAllBut(silent);
+  expect(
+    await importAssistantExport(claudeZip("a.zip", chats), "claude")
+  ).toMatchObject({ isOver: false, unjudged: 1 });
+  expect(assistantImportNow("claude")).toEqual({
+    done: 2,
+    state: "paused",
+    total: 3,
+  });
+  expect(await continueAssistantImport("claude")).toMatchObject({
+    asked: 1,
+    isOver: true,
+    note: "Life couldn’t read 1 conversation. Everything else is imported.",
+  });
+  expect(ask).toHaveBeenCalledTimes(2);
+  expect(readdirSync(IMPORTS_DIR)).toEqual([]);
+  answerAllBut();
+  expect(
+    await importAssistantExport(claudeZip("b.zip", claudeChats(4)), "claude")
+  ).toMatchObject({ asked: 2, isOver: true });
+});
+
+test("a call that always fails is tried by one Continue more, then the import ends with what it couldn't read", async () => {
+  ask.mockImplementation(() => Promise.reject(new Error("no answer")));
+  const path = claudeZip("a.zip");
+  expect(await importAssistantExport(path, "claude")).toMatchObject({
+    isOver: false,
+  });
+  expect(await continueAssistantImport("claude")).toMatchObject({
+    note: "Life couldn’t read 3 conversations. Everything else is imported.",
+  });
+  expect(assistantImportNow("claude")).toBeNull();
+});
+
+test("a newer file takes the place of a paused import, whose copy is kept first when it stopped before that", async () => {
+  // Its quota ran out before anything was kept.
+  guard.mockRejectedValueOnce(new Error("quota used"));
+  await expect(
+    importAssistantExport(claudeZip("a.zip", claudeChats(2, "old")), "claude")
+  ).rejects.toThrow("quota used");
+  expect(existsSync(exportsDir("claude"))).toBe(false);
+  // A file Life can't read replaces nothing.
+  await expect(
+    importAssistantExport(zipAt("bad.zip", Buffer.from("hello")), "claude")
+  ).rejects.toThrow(UNREADABLE);
+  expect(assistantImportNow("claude")?.state).toBe("paused");
+  expect(
+    await importAssistantExport(
+      claudeZip("b.zip", claudeChats(3, "new")),
+      "claude"
+    )
+  ).toMatchObject({ asked: 5, isOver: true });
+  expect(copies()).toBe(2);
+  expect(readdirSync(IMPORTS_DIR)).toEqual([]);
+});
+
+test("a paused import whose unpacked export can't be read any more says so, and a newer file takes its place", async () => {
+  guard
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error("quota used"));
+  await expect(
+    importAssistantExport(claudeZip("a.zip"), "claude")
+  ).rejects.toThrow("quota used");
+  const folder = readUnfinishedImport("claude")?.folder ?? "";
+  writeFileSync(join(IMPORTS_DIR, folder, "conversations.json"), "{}");
+  await expect(continueAssistantImport("claude")).rejects.toThrow(
+    "Life can’t read this export any more. Add the file again."
+  );
+  expect(
+    await importAssistantExport(claudeZip("b.zip", claudeChats(4)), "claude")
+  ).toMatchObject({ isOver: true });
+  expect(readdirSync(IMPORTS_DIR)).toEqual([]);
+});
+
+test("a small zip that would fill the memory is refused, as is a conversation that never closes", async () => {
+  const tight = zipOf([
+    { data: "[]", name: "conversations.json", states: 0x20_00_00_00 },
+  ]);
+  expect(await previewAssistantImport(zipAt("tight.zip", tight))).toEqual({
+    can: "not",
+    refused: "This file is too large to be an export.",
+  });
+  const open = join(temp, "conversations.json");
+  writeFileSync(open, `[{"name":"${"x".repeat(200_000)}`);
+  expect(() => [...readAssistantRecords(open, undefined, 100_000)]).toThrow(
+    ShapeReport
+  );
+  writeFileSync(open, `[{"name":"${"x".repeat(200_000)}"}]`);
+  expect([...readAssistantRecords(open, undefined, 300_000)]).toHaveLength(1);
 });
 
 test("killed while it judges, it is paused, and Continue judges only the rest", async () => {

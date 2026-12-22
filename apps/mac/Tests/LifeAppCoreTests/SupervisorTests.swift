@@ -338,6 +338,41 @@ private func answerWithCommands(
         #expect(await supervisor.drainForUpdate())
     }
 
+    // Regression case: update-waits-out-a-refresh.
+    @Test("a routine refresh under way delays the update, never skips it")
+    func updateWaitsOutARefresh() async throws {
+        let info = try answer(wanted: [["gateway"]])
+        let refresh = TestValue<(@MainActor () async -> Void)?>(nil)
+        let reads = TestValue(0)
+        let supervisor = Supervisor(
+            readInfo: {
+                reads.value += 1
+                let read = reads.value
+                if let begin = refresh.value {
+                    // The drain's own read: a refresh begins under it and is still reading when it answers.
+                    refresh.value = nil
+                    Task { await begin() }
+                    while reads.value == read { await Task.yield() }
+                } else if read > 2 {
+                    try? await Task.sleep(for: .milliseconds(150))
+                }
+                return .success(info)
+            },
+            process: { _ in
+                let sleeping = Process()
+                sleeping.executableURL = URL(fileURLWithPath: "/bin/sleep")
+                sleeping.arguments = ["60"]
+                return sleeping
+            }, refreshVoice: { 0 }, readIntegrations: { _ in .success([]) },
+            readHandoffs: { _, _, _ in .failure(.unreachable) })
+        defer { supervisor.stop() }
+        await supervisor.start()
+        try await eventually { supervisor.canDrain }
+        refresh.value = { await supervisor.refresh() }
+        #expect(await supervisor.drainForUpdate())
+        #expect(reads.value == 3)
+    }
+
     @Test("supervisor uses gatewayCommand and nightlyCommand from appAnswer without hardcoding")
     internal func supervisorUsesCommandsFromAppAnswer() async throws {
         let info: TestValue<Info> = TestValue(
