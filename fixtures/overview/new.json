@@ -1,0 +1,511 @@
+{
+  "detail": "Connect more on the left, any time. 13 to choose from.",
+  "headline": "Life is ready",
+  "life": [
+    {
+      "about": "Facts about your days, people and plans, taken from your sources.",
+      "accounts": [],
+      "action": null,
+      "arrived": 0,
+      "facts": [],
+      "group": 0,
+      "health": "ok",
+      "icon": "memory",
+      "id": "memory",
+      "line": "Getting started",
+      "name": "Memory",
+      "privacy": null,
+      "recent": [],
+      "recentTitle": null,
+      "status": "Reading what you connected"
+    },
+    {
+      "about": "They draft replies and do research. They never send a message without your OK.",
+      "accounts": [],
+      "action": null,
+      "arrived": 0,
+      "facts": [],
+      "group": 0,
+      "health": "ok",
+      "icon": "agents",
+      "id": "agents",
+      "line": "Ready",
+      "name": "Agents",
+      "privacy": null,
+      "recent": [],
+      "recentTitle": null,
+      "status": "Ready"
+    },
+    {
+      "about": "The Life app on your iPhone. It reaches this Mac from anywhere, as long as the Mac is awake.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "kind": "page",
+          "page": "pair"
+        },
+        "words": "Connect a phone"
+      },
+      "arrived": 0,
+      "facts": [
+        {
+          "label": "Remote access",
+          "value": "On"
+        },
+        {
+          "label": "Connected apps",
+          "value": "None"
+        }
+      ],
+      "group": 1,
+      "health": "ok",
+      "icon": "iphone",
+      "id": "phone-app",
+      "line": "Connected",
+      "name": "Phone",
+      "privacy": null,
+      "recent": [],
+      "recentTitle": null,
+      "status": "Connected"
+    },
+    {
+      "about": "",
+      "accounts": [],
+      "action": {
+        "does": {
+          "kind": "page",
+          "page": "ai"
+        },
+        "words": "Change AI"
+      },
+      "arrived": 0,
+      "facts": [
+        {
+          "label": "Memory AI",
+          "value": "OpenRouter"
+        }
+      ],
+      "group": 2,
+      "health": "ok",
+      "icon": "brain",
+      "id": "ai",
+      "line": "Ready",
+      "name": "AI usage",
+      "privacy": "What Life reads goes to OpenRouter, only to hosts that keep no data, paid from your OpenRouter credits.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Ready"
+    },
+    {
+      "about": "An encrypted copy of your memory, settings and recordings.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "kind": "page",
+          "page": "backup"
+        },
+        "words": "Backup settings"
+      },
+      "arrived": 0,
+      "facts": [],
+      "group": 2,
+      "health": "ok",
+      "icon": "drive",
+      "id": "backup",
+      "line": "Tonight",
+      "name": "Backup",
+      "privacy": null,
+      "recent": [],
+      "recentTitle": null,
+      "status": "First backup tonight"
+    }
+  ],
+  "needsHim": null,
+  "observedAt": "2026-12-22T17:45:00.000Z",
+  "sources": [
+    {
+      "about": "Your chats, sent and received.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "account": null,
+          "kind": "sign_in",
+          "with": "whatsapp"
+        },
+        "words": "Connect"
+      },
+      "arrived": 0,
+      "facts": [],
+      "group": 0,
+      "health": "off",
+      "icon": "whatsapp",
+      "id": "whatsapp",
+      "line": "Add",
+      "name": "WhatsApp",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Not connected"
+    },
+    {
+      "about": "Your messages, sent and received.",
+      "accounts": [],
+      "action": null,
+      "arrived": 0,
+      "facts": [],
+      "group": 0,
+      "health": "ok",
+      "icon": "imessage",
+      "id": "imessage",
+      "line": "On",
+      "name": "iMessage",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Working"
+    },
+    {
+      "about": "Your direct messages, sent and received.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "account": null,
+          "kind": "sign_in",
+          "with": "instagram"
+        },
+        "words": "Connect"
+      },
+      "arrived": 0,
+      "facts": [],
+      "group": 0,
+      "health": "off",
+      "icon": "instagram",
+      "id": "instagram",
+      "line": "Add",
+      "name": "Instagram",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Not connected"
+    },
+    {
+      "about": "Your chats, sent and received.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "account": null,
+          "kind": "sign_in",
+          "with": "line"
+        },
+        "words": "Connect"
+      },
+      "arrived": 0,
+      "facts": [],
+      "group": 0,
+      "health": "off",
+      "icon": "line",
+      "id": "line",
+      "line": "Add",
+      "name": "LINE",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Not connected"
+    },
+    {
+      "about": "Your chats, sent and received.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "account": null,
+          "kind": "sign_in",
+          "with": "messenger"
+        },
+        "words": "Connect"
+      },
+      "arrived": 0,
+      "facts": [],
+      "group": 0,
+      "health": "off",
+      "icon": "messenger",
+      "id": "messenger",
+      "line": "Add",
+      "name": "Messenger",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Not connected"
+    },
+    {
+      "about": "Your direct messages, sent and received.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "account": null,
+          "kind": "sign_in",
+          "with": "linkedin"
+        },
+        "words": "Connect"
+      },
+      "arrived": 0,
+      "facts": [],
+      "group": 0,
+      "health": "off",
+      "icon": "linkedin",
+      "id": "linkedin",
+      "line": "Add",
+      "name": "LinkedIn",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Not connected"
+    },
+    {
+      "about": "Your chats, sent and received.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "account": null,
+          "kind": "sign_in",
+          "with": "telegram"
+        },
+        "words": "Connect"
+      },
+      "arrived": 0,
+      "facts": [],
+      "group": 0,
+      "health": "off",
+      "icon": "telegram",
+      "id": "telegram",
+      "line": "Add",
+      "name": "Telegram",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Not connected"
+    },
+    {
+      "about": "Your Gmail accounts, sent and received.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "kind": "page",
+          "page": "sources"
+        },
+        "words": "Connect"
+      },
+      "arrived": 0,
+      "facts": [],
+      "group": 1,
+      "health": "off",
+      "icon": "gmail",
+      "id": "gmail",
+      "line": "Add",
+      "name": "Gmail",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Not connected"
+    },
+    {
+      "about": "The accounts in Apple Mail.",
+      "accounts": [],
+      "action": null,
+      "arrived": 0,
+      "facts": [],
+      "group": 1,
+      "health": "ok",
+      "icon": "mail",
+      "id": "mail",
+      "line": "On",
+      "name": "Mail",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Working"
+    },
+    {
+      "about": "Your issues and pull requests.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "integration": "source:github",
+          "kind": "turn_on"
+        },
+        "words": "Connect"
+      },
+      "arrived": 0,
+      "facts": [],
+      "group": 1,
+      "health": "off",
+      "icon": "github",
+      "id": "github",
+      "line": "Add",
+      "name": "GitHub",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Not connected"
+    },
+    {
+      "about": "What your pendant records, turned into text.",
+      "accounts": [],
+      "action": null,
+      "arrived": 0,
+      "facts": [],
+      "group": 2,
+      "health": "connecting",
+      "icon": "waveform",
+      "id": "voice",
+      "line": "Waiting",
+      "name": "Pendant",
+      "privacy": "Turned into text on this Mac, unless you turn on cloud transcription. The text goes to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Waiting for speech from your phone."
+    },
+    {
+      "about": "Who you called and for how long. Never what was said.",
+      "accounts": [],
+      "action": null,
+      "arrived": 0,
+      "facts": [],
+      "group": 2,
+      "health": "ok",
+      "icon": "phone",
+      "id": "phone",
+      "line": "On",
+      "name": "Calls",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Working"
+    },
+    {
+      "about": "What your photos show, described on this Mac.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "integration": "source:photos",
+          "kind": "turn_on"
+        },
+        "words": "Turn on"
+      },
+      "arrived": 0,
+      "facts": [],
+      "group": 2,
+      "health": "off",
+      "icon": "photos",
+      "id": "photos",
+      "line": "Add",
+      "name": "Photos",
+      "privacy": "Your photos never leave this Mac. Only a written description goes to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Not connected"
+    },
+    {
+      "about": "Which apps and sites you use, on all your devices. Never what’s in them.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "kind": "permission",
+          "permission": "full_disk_access"
+        },
+        "words": "Open System Settings"
+      },
+      "arrived": 0,
+      "facts": [],
+      "group": 2,
+      "health": "off",
+      "icon": "screen",
+      "id": "screen",
+      "line": "Add",
+      "name": "Screen Time",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Life needs Full Disk Access to read it."
+    },
+    {
+      "about": "Your Apple Notes.",
+      "accounts": [],
+      "action": null,
+      "arrived": 0,
+      "facts": [],
+      "group": 2,
+      "health": "ok",
+      "icon": "notes",
+      "id": "notes",
+      "line": "On",
+      "name": "Notes",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Working"
+    },
+    {
+      "about": "Sleep, steps and heart, from your iPhone.",
+      "accounts": [],
+      "action": null,
+      "arrived": 0,
+      "facts": [],
+      "group": 2,
+      "health": "off",
+      "icon": "heart",
+      "id": "apple-health",
+      "line": "On your phone",
+      "name": "Health",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Turn it on in Life on your phone."
+    },
+    {
+      "about": "Your past conversations with ChatGPT.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "kind": "import",
+          "source": "chatgpt"
+        },
+        "words": "Add a file"
+      },
+      "arrived": 0,
+      "facts": [],
+      "group": 3,
+      "health": "off",
+      "icon": "chatgpt",
+      "id": "chatgpt",
+      "line": "Add",
+      "name": "ChatGPT",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Not connected"
+    },
+    {
+      "about": "Your past conversations with Claude.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "kind": "import",
+          "source": "claude"
+        },
+        "words": "Add a file"
+      },
+      "arrived": 0,
+      "facts": [],
+      "group": 3,
+      "health": "off",
+      "icon": "claude",
+      "id": "claude",
+      "line": "Add",
+      "name": "Claude",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Not connected"
+    }
+  ]
+}
