@@ -88,6 +88,11 @@ const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
     layer: "sources",
     reason: "Pure HTML-to-text helper in core used by mail-mime.",
   },
+  "apps/server/src/core/life-processes": {
+    layer: "host",
+    reason:
+      "The table of Life's processes, read by core's own lock and log as well as host, so it sits below both.",
+  },
   "apps/server/src/core/session-exchanges": {
     layer: "agent-service",
     reason:
