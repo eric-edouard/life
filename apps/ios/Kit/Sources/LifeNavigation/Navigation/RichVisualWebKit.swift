@@ -400,14 +400,19 @@
 
     /// Deterministic lifecycle state for `RichVisualView`: synchronizes initial GPU paint with first height
     /// measurement (preventing empty-void layout shifts), supports one-retry Jetsam recovery, and enforces
-    /// per-generation watchdog timeouts so a terminated visual can never remain invisible indefinitely.
+    /// per-generation watchdog timeouts so a stalled visual shows its fallback words instead of staying blank.
     public struct RichVisualLifecycle: Equatable, Sendable {
         public private(set) var reloadGeneration = 0
         public private(set) var crashCount = 0
         public private(set) var hasFinishedNavigation = false
         public private(set) var hasMeasuredHeight = false
         public private(set) var hasPainted = false
+        /// Still unpainted when the watchdog fired: its fallback words show in the room it keeps until it paints.
+        public private(set) var isSlow = false
         public private(set) var failed = false
+        /// The newest height reported while hidden, applied once at the paint: a page still building itself reports
+        /// passing heights, and none of them may move its row.
+        public private(set) var heldHeight: CGFloat?
 
         public init() {
             // Explicit default initializer for public struct.
@@ -419,7 +424,9 @@
             hasFinishedNavigation = false
             hasMeasuredHeight = hasCachedHeight
             hasPainted = false
+            isSlow = false
             failed = false
+            heldHeight = nil
         }
 
         /// Records that WebKit reported a validated height (or height came from cache). Reveals the visual once
@@ -429,6 +436,19 @@
             if hasFinishedNavigation {
                 hasPainted = true
             }
+        }
+
+        /// Takes a reported height, returning whether its row moves to it now: always once painted, before that only when
+        /// the row has no height yet.
+        public mutating func receiveHeight(_ height: CGFloat, hasKnownHeight: Bool) -> Bool {
+            if !hasPainted { heldHeight = height }
+            if hasKnownHeight { markMeasuredHeight() }
+            return hasPainted || !hasKnownHeight
+        }
+
+        /// A height reported at another width or text size is no longer this row's.
+        public mutating func dropHeldHeight() {
+            heldHeight = nil
         }
 
         /// Records that WebKit finished navigation and GPU tile commit. Reveals the visual once a height is known.
@@ -456,17 +476,103 @@
             if crashCount <= 1 {
                 hasFinishedNavigation = false
                 hasPainted = false
+                heldHeight = nil
                 reloadGeneration += 1
             } else {
                 failed = true
             }
         }
 
-        /// Watchdog fired for `generation`: if the current generation still hasn't painted, fail closed to fallback.
-        public mutating func handleTimeout(for generation: Int) {
+        /// Watchdog fired for `generation`: a slow visual shows its fallback words and a late paint still replaces them;
+        /// the last watchdog gives up, so a hung page stops running.
+        public mutating func handleTimeout(for generation: Int, givesUp: Bool = false) {
             if !hasPainted, generation == reloadGeneration {
-                failed = true
+                isSlow = true
+                failed = failed || givesUp
             }
+        }
+    }
+
+    /// Lays one visual out in an offscreen `WKWebView`, with the on-screen renderer's document and lockdown, and returns
+    /// its settled height, so a row can take its real height before it is ever drawn.
+    @preconcurrency @MainActor
+    public final class RichVisualMeasurement: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+        private static let settledHeightScript = """
+            const root = document.getElementById("life-visual-root");
+            root.getBoundingClientRect();
+            await document.fonts.ready;
+            return Math.ceil(root.getBoundingClientRect().height);
+            """
+        private var continuation: CheckedContinuation<CGFloat?, Never>?
+
+        /// Nil when WebKit fails or takes longer than `timeout`: a visual's own script can hang.
+        public static func height(
+            document: String, width: CGFloat, viewportHeight: CGFloat, ruleList: WKContentRuleList,
+            timeout: Duration = .seconds(6)
+        ) async -> CGFloat? {
+            let run = RichVisualMeasurement()
+            let webView = WKWebView(
+                frame: CGRect(x: 0, y: 0, width: width, height: viewportHeight),
+                configuration: RichVisualWebKit.makeConfiguration(
+                    contentRuleList: ruleList, heightHandler: run, linkHandler: run))
+            webView.navigationDelegate = run
+            let watchdog = Task {
+                do { try await Task.sleep(for: timeout) } catch { return }
+                run.finish(nil)
+            }
+            let height = await withTaskCancellationHandler {
+                await withCheckedContinuation { continuation in
+                    run.continuation = continuation
+                    webView.loadHTMLString(document, baseURL: nil)
+                }
+            } onCancel: {
+                Task { @MainActor in run.finish(nil) }
+            }
+            watchdog.cancel()
+            webView.stopLoading()
+            // The content controller holds its handlers strongly.
+            webView.configuration.userContentController.removeAllScriptMessageHandlers()
+            return height
+        }
+
+        private func finish(_ height: CGFloat?) {
+            continuation?.resume(returning: height)
+            continuation = nil
+        }
+
+        public func webView(_ webView: WKWebView, didFinish _: WKNavigation?) {
+            Task {
+                do {
+                    let body = try await webView.callAsyncJavaScript(
+                        Self.settledHeightScript, arguments: [:], in: nil, contentWorld: .defaultClient)
+                    finish(body.flatMap(RichVisualWebKit.validatedHeight(from:)))
+                } catch {
+                    finish(nil)
+                }
+            }
+        }
+
+        public func webView(
+            _: WKWebView, decidePolicyFor navigationAction: WKNavigationAction
+        ) async -> WKNavigationActionPolicy {
+            await Task.yield()
+            return RichVisualWebKit.decidePolicy(for: navigationAction)
+        }
+
+        public func webView(_: WKWebView, didFail _: WKNavigation?, withError _: any Error) { finish(nil) }
+
+        public func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation?, withError _: any Error) {
+            finish(nil)
+        }
+
+        public func webViewWebContentProcessDidTerminate(_: WKWebView) { finish(nil) }
+
+        public func userContentController(_: WKUserContentController, didReceive _: WKScriptMessage) {
+            // The bridge's early heights and links are ignored: only the settled height counts.
+        }
+
+        deinit {
+            // Explicit deinitializer for SwiftLint `required_deinit`.
         }
     }
 
@@ -503,7 +609,7 @@
 
         public static func defaultFileURL() -> URL? {
             FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-                .appendingPathComponent("rich-visual-heights.json")
+                .appendingPathComponent("visual-resting-heights.json")
         }
 
         public static func widthBucket(for width: CGFloat) -> Int {

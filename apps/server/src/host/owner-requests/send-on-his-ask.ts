@@ -14,9 +14,11 @@ import {
   readAll,
   stateOf,
 } from "../../memory/owner-requests/submitted-request-state";
+import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { answerWithResult } from "./answer-result";
+import { readOwnerRequestResult } from "./answer-result-view";
 import { readOpenRequestForOwner } from "./inbox";
 
 /** The answer door's call (`answerWithResult`): who called and how its steps are reported. */
@@ -83,19 +85,51 @@ export function sendNowProblemOf(
 }
 
 /**
- * Sends the main session's card `asked` at once on his ask (`via: "ask"`), or says why it waits for his Send instead:
- * the chat held by another card (`waits`), or `sendNowProblemOf`. The send's own checks then run as on his tap.
+ * Where the main session's card `id`, asked earlier in its turn, stands: his answer's or its send's outcome (a `not sent:`
+ * too), its withdrawal, or only that it is open. What a retry of the same draft reads: nothing is asked or sent for it.
+ */
+async function readAskedOutcome(id: string) {
+  const d = readSubmittedRequestById(id);
+  return {
+    alreadyAsked: true as const,
+    state: d?.state,
+    ...(d && (d.answer || (d.voided ?? []).length > 0)
+      ? await readOwnerRequestResult(d, id)
+      : {}),
+    ...(d?.withdrawn
+      ? { replacedBy: d.withdrawn.replacedBy, withdrawn: d.withdrawn.why }
+      : {}),
+    why: `you already asked this exact draft in this turn as ${id}: nothing new was asked or sent. While it is open, \`revises: "${id}"\` replaces it.`,
+  };
+}
+
+/**
+ * A card submit of the main session's, answered: a new card as asked, or, for a draft its turn already asked
+ * (`isAlreadyAsked`), that card and where it stands. With `isSend`, a retried card still open and never tried is left to
+ * `sendCardOnHisAsk`.
+ */
+export async function withAskedOutcomeOf<
+  T extends { id: string; isAlreadyAsked?: true },
+>({ isAlreadyAsked, ...asked }: T, isSend = false) {
+  if (!isAlreadyAsked) {
+    return { asked, isNew: true, isSendable: isSend };
+  }
+  const outcome = await readAskedOutcome(asked.id);
+  const d = readAll().get(asked.id);
+  return isSend && outcome.state === "open" && (d?.voided ?? []).length === 0
+    ? { asked, isNew: false, isSendable: true }
+    : { asked: { ...asked, ...outcome }, isNew: false, isSendable: false };
+}
+
+/**
+ * Sends the main session's card `asked` at once on his ask (`via: "ask"`), or says why it waits for his Send instead
+ * (`sendNowProblemOf`). The send's own checks then run as on his tap.
  */
 export async function sendCardOnHisAsk(
-  asked: { id: string; waits?: unknown },
+  asked: { id: string },
   call: AnswerCall,
   readPeopleNow: () => Promise<Pick<People, "isGuess" | "resolve">> = readPeople
 ) {
-  if (asked.waits !== undefined) {
-    return held(
-      "another card holds that chat: this one waits behind it for his Send."
-    );
-  }
   const d = readAll().get(asked.id);
   if (!d) {
     return held("the card was not kept.");
@@ -113,6 +147,12 @@ export async function sendCardOnHisAsk(
     );
   }
   const { cardVersion } = open;
+  // Read after the version: an edit of his before it is seen here, one after it fails the answer door's version check.
+  if (readAll().get(asked.id)?.handEditedAt !== undefined) {
+    return held(
+      `he edited ${asked.id} by hand: those words wait for his own Send. If he asked for other words, replace it with \`revises: "${asked.id}"\`.`
+    );
+  }
   // Its outcome (`send`: sent, `not sent:` reopening the card, or `may have gone:`) is the answer door's, as on his tap.
   return {
     answered: true as const,

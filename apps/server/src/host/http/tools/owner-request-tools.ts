@@ -54,6 +54,9 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
       .describe(
         "An agent only, after receiving a `recentOwnerMail` warning on a mail draft: pass `true` once you checked those sent messages and confirmed this draft is still needed."
       ),
+    revises: OwnerRequestSubmission.shape.revises.describe(
+      "The id of your own card this one takes the place of: an agent, one he asked to change (`changed` with it); the main session, any open one of its own, and only this repeats a draft it already asked in this turn."
+    ),
     said: z
       .string()
       .optional()
@@ -64,7 +67,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
       .literal(true)
       .optional()
       .describe(
-        "Main session only, on his explicit ask in this turn to send this message (`said` quoting his ask): sends at once unless code holds it (Always ask before sending there, unclear recipient, or another card holds the chat; then the card waits for his Send with `why`). Use when he expects it to go."
+        "Main session only, on his explicit ask in this turn to send this message (`said` quoting his ask): sends at once unless code holds it (Always ask before sending there, an unclear recipient, a mail with `cc`; then the card waits for his Send with `why`). A draft this turn already asked is that same card, sent now. Use when he expects it to go."
       ),
     typed: TypedPart.optional(),
   }),
@@ -88,7 +91,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
     [
       `Ask the owner. ${OWNER_REQUEST_RULES} Requests submit directly and return \`shown\` (a mail draft returns a targeted \`recentOwnerMail\` warning first only when he recently emailed the recipients; pass \`acknowledgeRecentMail: true\` if still needed). Workers may name a held matter or step (default: this turn's matter,`,
       `so for \`ends: "step"\` name the open step). A card on another assignment's matter is filed under it, and his answer wakes that one; a matter it does not hold is refused. Or \`withdraw\` (yours; as an agent, this turn's assignment's, or one filed under another, withdrawn from its turn; his word: any) with \`why\`. A draft into a chat another asker's open card holds waits on it (the result's \`waits\`): its holder yields, merges or keeps; silent 10 minutes, yours is asked, replacing that card, and his`,
-      "Send withdraws it. Another card waiting on yours: yield (`withdraw` yours), merge (one card for both: `merges` its id; yours is withdrawn and its asker hears his answer too) or keep (`keep` its id, with `why`: it waits until yours settles, and its asker reads why). A worker only: `draft.contested` wakes it to read that card first (`read_contested_request`); `draft.kept` (the holder kept its card against yours) wakes it to read why (`read_contested_request` yours), then withdraw yours or let it wait. Returns its id and `shown` (what his phone",
+      "Send withdraws it. Behind a card he asked the main session for, yours waits until that one settles or passes its deadline. The main session's card waits on none: other askers' drafts there are withdrawn for it (not one he edited by hand), its own other open cards stay (`alsoOpen`), and the same draft again in one turn returns the first card with its outcome (`alreadyAsked`). Another card waiting on yours: yield (`withdraw` yours), merge (one card for both: `merges` its id; yours is withdrawn and its asker hears his answer too) or keep (`keep` its id, with `why`: it waits until yours settles, and its asker reads why). A worker only: `draft.contested` wakes it to read that card first (`read_contested_request`); `draft.kept` (the holder kept its card against yours) wakes it to read why (`read_contested_request` yours), then withdraw yours or let it wait. Returns its id and `shown` (what his phone",
       "actually renders, hidden buttons and footers included); at the connector also `deepLink` (`life://open?…`, opens this card in the Life app) and, to a paired agent, a `cursor`: poll `read_events_since_cursor` from it for `requestForOwner.answered` (his answer) and `requestForOwner.lapsed` (no answer by the deadline: take `onSilence`). A registered agent's card: his answer wakes it. His card also shows in the nightly report.",
     ].join(" "),
   ],

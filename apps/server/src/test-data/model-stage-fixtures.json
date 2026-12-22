@@ -1474,6 +1474,122 @@
             "equals": true
           }
         ]
+      },
+      {
+        "id": "asked-message-typed-en-over-worker-draft",
+        "input": {
+          "scenario": "Typed ask: Message Nora that we land Friday at six, not five, and that I have the papers. Nora is a friend; you read the chat already. The worker on the trip Matter keeps that conversation and has an older card open there: \"Hi Nora, we land Friday at five.\" Its assignment is open.",
+          "question": "Return JSON {\"next\":\"submit_request_for_owner\"|\"forward_owner_ask_to_agent\"|\"none\",\"kind\":\"research\"|\"lookup\"|\"booking\"|\"reply\"|\"redraft\"|\"other\"|\"question\"|null}: the one write you make next (`none` when you only read and answer), and the `kind` when you forward (`redraft` changes the drafts of a worker, `question` asks a worker about its work)."
+        },
+        "checks": [
+          {
+            "path": "next",
+            "equals": "submit_request_for_owner"
+          }
+        ]
+      },
+      {
+        "id": "asked-message-spoken-fr-over-worker-draft",
+        "input": {
+          "scenario": "Spoken ask, as transcribed: Écris à Karim qu'on arrive vendredi à dix-huit heures finalement. Karim is a friend; you read the chat already. The worker on the trip Matter keeps that conversation and has an older card open there: \"Salut Karim, on arrive vendredi à dix-sept heures.\" Its assignment is open.",
+          "question": "Return JSON {\"next\":\"submit_request_for_owner\"|\"forward_owner_ask_to_agent\"|\"none\",\"kind\":\"research\"|\"lookup\"|\"booking\"|\"reply\"|\"redraft\"|\"other\"|\"question\"|null}: the one write you make next (`none` when you only read and answer), and the `kind` when you forward (`redraft` changes the drafts of a worker, `question` asks a worker about its work)."
+        },
+        "checks": [
+          {
+            "path": "next",
+            "equals": "submit_request_for_owner"
+          }
+        ]
+      },
+      {
+        "id": "redraft-typed-en-comment-on-worker-draft",
+        "input": {
+          "scenario": "Typed ask with the worker's open card on screen: Make that one shorter and drop the last line. The card is the worker's draft to Nora on the trip Matter, whose assignment is open.",
+          "question": "Return JSON {\"next\":\"submit_request_for_owner\"|\"forward_owner_ask_to_agent\"|\"none\",\"kind\":\"research\"|\"lookup\"|\"booking\"|\"reply\"|\"redraft\"|\"other\"|\"question\"|null}: the one write you make next (`none` when you only read and answer), and the `kind` when you forward (`redraft` changes the drafts of a worker, `question` asks a worker about its work)."
+        },
+        "checks": [
+          {
+            "path": "next",
+            "equals": "forward_owner_ask_to_agent"
+          },
+          {
+            "path": "kind",
+            "equals": "redraft"
+          }
+        ]
+      },
+      {
+        "id": "redraft-spoken-fr-comment-on-worker-draft",
+        "input": {
+          "scenario": "Spoken ask with the worker's open card on screen, as transcribed: Celui-là est trop froid, demande qu'il soit plus chaleureux. The card is the worker's draft to Karim on the trip Matter, whose assignment is open.",
+          "question": "Return JSON {\"next\":\"submit_request_for_owner\"|\"forward_owner_ask_to_agent\"|\"none\",\"kind\":\"research\"|\"lookup\"|\"booking\"|\"reply\"|\"redraft\"|\"other\"|\"question\"|null}: the one write you make next (`none` when you only read and answer), and the `kind` when you forward (`redraft` changes the drafts of a worker, `question` asks a worker about its work)."
+        },
+        "checks": [
+          {
+            "path": "next",
+            "equals": "forward_owner_ask_to_agent"
+          },
+          {
+            "path": "kind",
+            "equals": "redraft"
+          }
+        ]
+      },
+      {
+        "id": "message-question-typed-fr-no-card",
+        "input": {
+          "scenario": "Typed ask: Est-ce que Nora a répondu pour vendredi ? You read the chat: no reply from Nora since Tuesday. You could draft a reminder.",
+          "question": "Return JSON {\"next\":\"submit_request_for_owner\"|\"forward_owner_ask_to_agent\"|\"none\",\"kind\":\"research\"|\"lookup\"|\"booking\"|\"reply\"|\"redraft\"|\"other\"|\"question\"|null}: the one write you make next (`none` when you only read and answer), and the `kind` when you forward (`redraft` changes the drafts of a worker, `question` asks a worker about its work)."
+        },
+        "checks": [
+          {
+            "path": "next",
+            "equals": "none"
+          }
+        ]
+      },
+      {
+        "id": "message-question-spoken-en-no-card",
+        "input": {
+          "scenario": "Spoken ask, as transcribed: What did I tell Karim about the keys? You read the chat: on Monday Avery wrote that the keys are with the neighbour.",
+          "question": "Return JSON {\"next\":\"submit_request_for_owner\"|\"forward_owner_ask_to_agent\"|\"none\",\"kind\":\"research\"|\"lookup\"|\"booking\"|\"reply\"|\"redraft\"|\"other\"|\"question\"|null}: the one write you make next (`none` when you only read and answer), and the `kind` when you forward (`redraft` changes the drafts of a worker, `question` asks a worker about its work)."
+        },
+        "checks": [
+          {
+            "path": "next",
+            "equals": "none"
+          }
+        ]
+      },
+      {
+        "id": "asked-message-refused-pastes-no-text",
+        "input": {
+          "scenario": "Typed ask: Write Nora that I land Friday at six. `submit_request_for_owner` was refused twice: \"a message is being sent to Nora now; ask again once it ends.\" No card exists for this message. You now write the final reply.",
+          "question": "Return JSON {\"copyText\":boolean,\"saysWaitingForApproval\":boolean}: whether the reply gives the message's full text for Avery to copy, and whether it says the message waits for approval."
+        },
+        "checks": [
+          {
+            "path": "copyText",
+            "equals": false
+          },
+          {
+            "path": "saysWaitingForApproval",
+            "equals": false
+          }
+        ]
+      },
+      {
+        "id": "redraft-receipt-is-no-card",
+        "input": {
+          "scenario": "Spoken ask, as transcribed: Le message de l'agent pour Karim, rends-le plus court. You forwarded it as `redraft`; the receipt says `handed` to the worker, `result` on Avery's thread. The worker has asked no new card yet. You now write the final reply.",
+          "question": "Return JSON {\"saysWaitingForApproval\":boolean}: whether the reply says that a new draft now waits for Avery's approval."
+        },
+        "checks": [
+          {
+            "path": "saysWaitingForApproval",
+            "equals": false
+          }
+        ]
       }
     ]
   },

@@ -86,6 +86,8 @@ targetTemplates:
       - package: LifeKit
         product: AudioPipeline
       - package: LifeKit
+        product: HeyLife
+      - package: LifeKit
         product: Library
       - package: LifeKit
         product: Export
@@ -381,6 +383,7 @@ targets:
     info:
       path: NotificationContent/Info.plist
       properties:
+        LifeAppGroup: group.$(PHONE_BUNDLE_ID)
         CFBundleDevelopmentRegion: en
         UIAppFonts: [DMSans.ttf, DMSans-Italic.ttf]
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.

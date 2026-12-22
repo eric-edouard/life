@@ -21,6 +21,8 @@ let package = Package(
         .library(name: "OwnerSettings", targets: ["OwnerSettings"]),
         // The one module the Watch needs: no Bluetooth, storage or audio.
         .library(name: "Glance", targets: ["Glance"]),
+        // One "Hey Life" ask on the phone, from its wake to his words going out.
+        .library(name: "HeyLife", targets: ["HeyLife"]),
         .library(name: "Library", targets: ["Library"]),
         .library(name: "Export", targets: ["Export"]),
         .library(name: "AudioPipeline", targets: ["AudioPipeline"]),
@@ -182,6 +184,10 @@ let package = Package(
                 "BackgroundWork", "LifeActions", "LifeNavigation", "LifeReadState", "LifeCache", "LifeTransport",
                 .product(name: "LifeWire", package: "LifeWire"),
             ], swiftSettings: kSettings),
+        .target(name: "HeyLife", dependencies: ["AudioPipeline", "Glance"], swiftSettings: kSettings),
+        .testTarget(
+            name: "HeyLifeTests", dependencies: ["HeyLife", "AudioPipeline", "Glance", "LifeThreadState"],
+            swiftSettings: kSettings),
         .target(
             name: "LifeNavigation", dependencies: [.product(name: "LifeWire", package: "LifeWire")],
             swiftSettings: kSettings),

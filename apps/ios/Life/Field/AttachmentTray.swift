@@ -35,7 +35,12 @@ struct AttachmentTray: View {
                     .frame(width: Metrics.attachTile, height: Metrics.attachTile)
             } else {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    Glyph(.doc, size: 20).foregroundStyle(Palette.muted)
+                    // How its upload goes, in its mark's place: over the tile it would cover the name.
+                    if attachment.isUploading || attachment.failure != nil {
+                        mark(attachment)
+                    } else {
+                        Glyph(.doc, size: 20).foregroundStyle(Palette.muted)
+                    }
                     Spacer(minLength: 0)
                     Text(attachment.name).font(.bodyStrong).lineLimit(2).truncationMode(.middle)
                     Text(attachment.size).font(.meta).foregroundStyle(Palette.muted)
@@ -45,22 +50,33 @@ struct AttachmentTray: View {
                 .background(Palette.tint)
             }
         }
+        // A veil, never a see-through picture: the composer's glass would show the thread behind it.
+        .overlay {
+            if attachment.thumbnail != nil, attachment.isUploading || attachment.failure != nil {
+                Palette.bg.opacity(Metrics.Opacity.dim)
+            }
+        }
         .clipShape(shape)
-        .opacity(attachment.isUploading || attachment.failure != nil ? Metrics.Opacity.dim : 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(attachment.name)
         .accessibilityValue(attachment.failure ?? (attachment.isUploading ? "Uploading" : ""))
     }
 
-    @ViewBuilder private func state(_ attachment: AskAttachment) -> some View {
+    @ViewBuilder private func mark(_ attachment: AskAttachment) -> some View {
         if attachment.isUploading {
             Spinner().foregroundStyle(Palette.fg)
-        } else if let failure = attachment.failure {
+        } else if attachment.failure != nil {
+            Glyph(.undo, size: 18).foregroundStyle(Palette.fg)
+        }
+    }
+
+    @ViewBuilder private func state(_ attachment: AskAttachment) -> some View {
+        if attachment.thumbnail != nil { mark(attachment) }
+        if let failure = attachment.failure {
             Button {
                 retry(attachment.id)
             } label: {
-                Glyph(.undo, size: 18).foregroundStyle(Palette.fg)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect)
+                Color.clear.contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Try again: \(failure)")
@@ -73,7 +89,7 @@ struct AttachmentTray: View {
         } label: {
             Glyph(.close, size: 10).foregroundStyle(Palette.fg)
                 .frame(width: Metrics.attachRemove, height: Metrics.attachRemove)
-                .barGlass(in: .circle)
+                .background(Palette.bg, in: .circle)
                 .padding(Metrics.Spacing.xs)
                 .frame(width: Metrics.tapTarget, height: Metrics.tapTarget, alignment: .topTrailing)
                 .contentShape(.rect)

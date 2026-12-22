@@ -32,7 +32,7 @@ struct ToastHost: View {
         .padding(.top, isClearTopBar ? Metrics.Spacing.xs : Metrics.tapTarget + Metrics.Spacing.s)
         .motion(Motion.toast, value: isClearTopBar)
         // Each toast is felt and, with VoiceOver, heard as it lands.
-        .sensoryFeedback(trigger: toasts.arrival) { _, arrival in
+        .haptic(trigger: toasts.arrival) { _, arrival in
             arrival?.toast.isDone == true ? .success : .impact(weight: .light)
         }
         .onChange(of: toasts.arrival) { _, arrival in

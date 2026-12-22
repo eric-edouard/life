@@ -142,7 +142,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   his own words or answer, handed them alone; the rest waits. Only his hand-back returns it, never idle time. His hand-back wakes the matter's agent at once
   (`matter.handed_back`, `agent-service/wakes/hand-back.ts`), facts only. A worker never asks a card or finishes while his words
   wait unread (`refusalOf`, the agent tool server's one read-only rule), and his ask for a change (`forward_owner_ask_to_agent` `redraft`) withdraws the matter's
-  pending cards at once. His hand edit of a card also holds the matter, and refuses the worker's ask or finish until
+  pending cards at once and asks no new one: only its worker does. A message he asks for is the main session's own card, never handed to a worker (22 Dec 2026). His hand edit of a card also holds the matter, and refuses the worker's ask or finish until
   a turn begun after it (`handEditedAt`); its asker hears `requestForOwner.draft_edited`, and no redraft replaces it.
 - A matter's conversation (`tellMatter`, `ask_life` with `matter`): his words go by code to its open
   assignment, a `redraft` while one of its cards holds a draft; no main session turn, never routed by meaning; with none open, an ask about that matter, answered like any. A

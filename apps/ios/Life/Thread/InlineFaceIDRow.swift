@@ -48,8 +48,8 @@ private struct InlineFaceIDCheckRow: View {
             .font(.line)
             .frame(maxWidth: .infinity, alignment: .leading)
             .animation(Motion.standard, value: check.phase)
-            .sensoryFeedback(.success, trigger: check.phase) { _, new in new == .verified }
-            .sensoryFeedback(.error, trigger: check.phase) { _, new in new == .notConfirmed }
+            .haptic(.success, trigger: check.phase) { _, new in new == .verified }
+            .haptic(.error, trigger: check.phase) { _, new in new == .notConfirmed }
             .transition(Motion.fade)
             .onAppear(perform: confirmIfReady)
             .task { method = await LifeStore.ownerCheckMethod() }

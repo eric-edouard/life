@@ -13,15 +13,12 @@ import { ARTIFACT_DESIGN_SKILL_NAME_PATTERN } from "../../wire/artifact-wire";
 import type { ArtifactPreferences } from "../../wire/artifact-wire";
 import { readOAuthState } from "../connector/oauth-store";
 import { hostPlatform } from "../platform/host-platform";
+import { readPublications } from "./artifact-publication";
 import { listArtifactDrafts, readArtifactPreferences } from "./artifact-store";
 import type { ArtifactDraftSummary } from "./artifact-store";
 
 // Read-only discovery of effective artifact preferences, installed design skills and actual host capabilities.
 // Never installs skills, never contacts the network, never mutates state.
-
-export const PUBLIC_ARTIFACT_HOSTING_ENABLED = false;
-export const PUBLIC_ARTIFACT_BLOCKED_REASON =
-  "Public artifact hosting is off. Platform isolation must be proven before provisioning a dedicated hostname for phone-approved snapshots.";
 
 export interface DiscoveredDesignSkill {
   disabled: boolean;
@@ -81,12 +78,9 @@ export interface ArtifactCapabilitiesSnapshot {
     markdownRenderer: "bun-markdown";
     phonePreviewAvailable: boolean;
     platform: string;
-    publicActivationBlockedReason: string;
-    publicSharingEnabled: boolean;
     standaloneHtml: true;
     transport: {
       connectorOn: boolean;
-      dedicatedPublishingOrigin: null;
       macLinkKeyed: boolean;
       pairedPhones: number;
       webAddress: string | null;
@@ -100,8 +94,30 @@ export interface ArtifactCapabilitiesSnapshot {
     shouldOfferFrontendDesign: boolean;
   };
   preferences: ArtifactPreferences;
+  published: PublishedArtifact[];
   recentDrafts: ArtifactDraftSummary[];
 }
+
+/** One public artifact: its link and the revision it shows. */
+export interface PublishedArtifact {
+  artifactId: string;
+  publishedAt: string;
+  revisionId: string;
+  url: string | null;
+}
+
+/** This install's own public address (`host/http/web-address.ts` keeps it), or none yet. */
+const readWebAddress = (): string | null =>
+  readJson<{ address?: string }>(join(SECRET_DIRS.webAddress, "state.json"))
+    ?.address ?? null;
+
+/** Where public pages are served now, or none: no address yet, or the connector is off. */
+export const readPublicPageOrigin = (): string | null => {
+  const address = isOn("connector") ? readWebAddress() : null;
+  return address === null ? null : `https://${address}`;
+};
+
+export const publicPagePathOf = (token: string): string => `/p/${token}`;
 
 const expandHome = (raw: string, home: string): string =>
   raw.startsWith("~/") || raw.startsWith("~\\")
@@ -340,7 +356,7 @@ const hostPlatformOf = (override?: string): string =>
 
 /**
  * Returns the effective preferences, installed design skills (with one-time offer tracking so removal or refusal never
- * re-offers), actual host transport/preview readiness and recent private drafts. Pure read.
+ * re-offers), actual host transport/preview readiness, what is public now and recent private drafts. Pure read.
  */
 export function readArtifactCapabilities(
   options: {
@@ -388,11 +404,7 @@ export function readArtifactCapabilities(
     Object.values(readOAuthState().clients).filter((c) => c.phone === true)
       .length;
   const webAddress =
-    options.webAddress !== undefined
-      ? options.webAddress
-      : (readJson<{ address?: string }>(
-          join(SECRET_DIRS.webAddress, "state.json")
-        )?.address ?? null);
+    options.webAddress !== undefined ? options.webAddress : readWebAddress();
 
   return {
     capabilities: {
@@ -400,12 +412,9 @@ export function readArtifactCapabilities(
       markdownRenderer: "bun-markdown",
       phonePreviewAvailable: connectorOn && pairedPhones > 0,
       platform: hostPlatformOf(options.platform),
-      publicActivationBlockedReason: PUBLIC_ARTIFACT_BLOCKED_REASON,
-      publicSharingEnabled: PUBLIC_ARTIFACT_HOSTING_ENABLED,
       standaloneHtml: true,
       transport: {
         connectorOn,
-        dedicatedPublishingOrigin: null,
         macLinkKeyed,
         pairedPhones,
         webAddress,
@@ -419,6 +428,13 @@ export function readArtifactCapabilities(
       shouldOfferFrontendDesign,
     },
     preferences,
+    published: Object.entries(readPublications(baseDir)).map(([token, p]) => ({
+      ...p,
+      url:
+        connectorOn && webAddress !== null
+          ? `https://${webAddress}${publicPagePathOf(token)}`
+          : null,
+    })),
     recentDrafts: listArtifactDrafts(baseDir, 10),
   };
 }

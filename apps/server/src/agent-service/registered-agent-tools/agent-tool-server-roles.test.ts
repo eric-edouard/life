@@ -267,6 +267,7 @@ const ROLE_TOOL_SERVERS: Record<
       "delete_from_memory",
       "forward_owner_ask_to_agent",
       "open_mac_setup_step",
+      "publish_artifact",
       "read_artifact_context",
       "read_assignment",
       "remove_or_restore_life_appointment",
@@ -275,11 +276,13 @@ const ROLE_TOOL_SERVERS: Record<
       "revoke_paired_app",
       "save_owner_words_to_memory",
       "submit_request_for_owner",
+      "take_down_artifact",
       "update_artifact_preferences",
     ],
     // Each tool as its short line, its tool page beside the agent tool server (`readsServerOf`); +150 for
-    // `request_owner_face_id` (#4269, Face ID checks on his ask).
-    total: 8450,
+    // `request_owner_face_id` (#4269, Face ID checks on his ask); +150 for
+    // `publish_artifact` and `take_down_artifact`.
+    total: 8600,
   },
   worker: {
     longest: 850,
@@ -291,6 +294,7 @@ const ROLE_TOOL_SERVERS: Record<
       "create_matter",
       "end_matter_steps",
       "finish_assignment",
+      "publish_artifact",
       "read_agent_turn_context",
       "read_artifact_context",
       "read_assignment_origin_conversation",
@@ -303,6 +307,7 @@ const ROLE_TOOL_SERVERS: Record<
       "request_owner_face_id",
       "set_assignment_wake_conditions",
       "submit_request_for_owner",
+      "take_down_artifact",
     ],
     total: 7600,
   },

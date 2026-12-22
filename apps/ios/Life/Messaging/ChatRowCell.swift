@@ -60,7 +60,7 @@ struct ChatRowCell: View {
                 .disabled(!acts.isEnabled)
             }
         }
-        .sensoryFeedback(.selection, trigger: marks)
+        .haptic(.selection, trigger: marks)
     }
 
     /// The page grows out of its row and shrinks back into it.

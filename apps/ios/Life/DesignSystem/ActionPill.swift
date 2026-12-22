@@ -36,8 +36,8 @@ struct ActionPill: View {
             phase == .approved ? Motion.pillApproved : phase == .loading ? Motion.pillLoading : Motion.pillIdle,
             value: phase
         )
-        .sensoryFeedback(.impact(weight: .light), trigger: phase) { _, new in new == .loading }
-        .sensoryFeedback(.success, trigger: phase) { _, new in new == .approved }
+        .haptic(.impact(weight: .light), trigger: phase) { _, new in new == .loading }
+        .haptic(.success, trigger: phase) { _, new in new == .approved }
     }
 }
 

@@ -198,14 +198,14 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
       z.object({
         capabilities: z.object({
           markdownRenderer: z.string(),
-          publicSharingEnabled: z.boolean(),
         }),
         preferences: z.object({ footer: z.string().nullable() }),
+        published: z.array(z.unknown()),
       })
     );
     expect(existsSync(ARTIFACTS_DIR)).toBe(false);
     expect(ctx.capabilities.markdownRenderer).toBe("bun-markdown");
-    expect(ctx.capabilities.publicSharingEnabled).toBe(false);
+    expect(ctx.published).toEqual([]);
     expect(ctx.preferences.footer).toBe("Hosted by me with Life");
 
     // 2. Main session updates standing footer preference ONLY when quoting owner words.
@@ -240,18 +240,10 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
         previewLink: z.string(),
         previewRef: z.string(),
         revisionId: z.string(),
-        status: z.object({
-          externallyVerified: z.boolean(),
-          local: z.string(),
-          published: z.string(),
-        }),
         style: z.object({ footer: z.string().nullable() }),
         wrapperDigest: z.string(),
       })
     );
-    expect(created.status.local).toBe("draft");
-    expect(created.status.published).toBe("off");
-    expect(created.status.externallyVerified).toBe(false);
     expect(created.style.footer).toBe("Made with Life");
     expect(created.previewLink).toBe(
       `[Lisbon Weekend](life:${created.previewRef})`
@@ -262,23 +254,12 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
       revisionId: created.revisionId,
     });
 
-    // 4. Hostile standalone HTML input (including WebRTC script) fails closed at the agent tool boundary.
-    const hostileText = toolTextOf(
-      await callAgentToolOf(t, mainId, "create_artifact_draft", {
-        format: "html",
-        source:
-          "<script>new RTCPeerConnection({iceServers:[{urls:'stun:evil.example.test'}]});</script>",
-        title: "Hostile",
-      })
-    );
-    expect(hostileText).toContain("forbidden_script");
-
-    // 4b. Safe declarative interactive HTML calculator succeeds and escapes brackets in previewLink label.
+    // 4. A page with its own script is stored, and brackets in its title are escaped in previewLink.
     const calcCreated = toolJsonOf(
       await callAgentToolOf(t, mainId, "create_artifact_draft", {
         format: "html",
         source:
-          '<main><input name="a" type="number" value="10"><output data-calc="a * 2">20</output></main>',
+          '<input id="a" value="10"><output id="b"></output><script>b.value = a.value * 2</script>',
         title: "Split [Draft]",
       }),
       z.object({
@@ -349,15 +330,13 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
     const manifestBody = z
       .object({
         manifest: z.object({ digest: z.string() }),
-        status: z.object({ published: z.string() }),
       })
       .parse(await manifestRes.json());
     expect(manifestBody.manifest.digest).toBe(created.digest);
-    expect(manifestBody.status.published).toBe("off");
 
     const previewRes = await at(previewPath, "phone");
     expect(previewRes.status).toBe(200);
-    // Life serves no web pages: paired /preview delivers exact verified bytes as a binary attachment.
+    // Paired /preview delivers exact verified bytes as a binary attachment.
     expect(previewRes.headers.get("content-type")).toBe(
       "application/octet-stream"
     );
@@ -418,7 +397,6 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
       version: z.string().optional(),
     });
     const PrefsSchema = StyleSchema.extend({
-      defaultShareDays: z.number().nullable(),
       designSkill: z.string().nullable().optional(),
       designSkillOffer: OfferSchema,
     });
@@ -572,7 +550,7 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
 
     // Turn 4: owner updates standing style & custom replacement preferences using curly quotes / real phrasing.
     const prefTurn =
-      "Use neutral styling without Life theme, remove the default footer, hide the theme switch, default shares to 14 days, and use my ‘studio-design’ skill.";
+      "Use neutral styling without Life theme, remove the default footer, hide the theme switch and use my ‘studio-design’ skill.";
     openMainTurn(t, mainId, prefTurn);
     const replacementDir = join(HOME, ".codex", "skills", "studio-design");
     mkdirSync(replacementDir, { recursive: true });
@@ -583,7 +561,6 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
     );
     const updatedStanding = toolJsonOf(
       await callAgentToolOf(t, mainId, "update_artifact_preferences", {
-        defaultShareDays: 14,
         designSkill: "studio-design",
         footer: null,
         said: "use my 'studio-design' skill",
@@ -593,7 +570,6 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
       z.object({ preferences: PrefsSchema })
     );
     expect(updatedStanding.preferences).toMatchObject({
-      defaultShareDays: 14,
       designSkill: "studio-design",
       footer: null,
       themeSwitch: false,
@@ -604,7 +580,6 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
     expect(ctxAfterStanding.designSkills.preferredAvailable).toBe(
       "studio-design"
     );
-    expect(ctxAfterStanding.preferences.defaultShareDays).toBe(14);
 
     const inheritedDraft = toolJsonOf(
       await callAgentToolOf(t, mainId, "create_artifact_draft", {
@@ -642,10 +617,12 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
     );
     expect(workerOffer.isError).toBe(true);
 
-    // 2. Reader (reads-power worker) cannot call read_artifact_context, create_artifact_draft or update_artifact_preferences.
+    // 2. Reader (reads-power worker) can call none of the artifact tools.
     for (const toolName of [
       "read_artifact_context",
       "create_artifact_draft",
+      "publish_artifact",
+      "take_down_artifact",
       "update_artifact_preferences",
     ]) {
       const readerRes = toolAnswerOf(
@@ -667,6 +644,16 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
       expect((await callWithKey(t, mainId, key, name, args)).isError).toBe(
         true
       );
+    };
+
+    /** Neither publishing tool acts on a main turn that is not his live words, even quoted exactly. */
+    const expectNoPublishing = async (key: string, said: string) => {
+      const args = { artifactId: "art_0000000000000000", said };
+      for (const name of ["publish_artifact", "take_down_artifact"]) {
+        expect(
+          JSON.stringify(await callWithKey(t, mainId, key, name, args))
+        ).toContain("Only an active full main turn");
+      }
     };
 
     // 3-6. Reads-power, stopped, tap and off-turn main calls cannot record offer or mutate preferences/drafts.
@@ -702,11 +689,17 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
       footer: "Stopped",
       said: "Use 'Stopped' as my default footer.",
     });
+    await expectNoPublishing(
+      stoppedMain.key,
+      "Use 'Stopped' as my default footer."
+    );
 
     const tapMain = openMainTurn(t, mainId, "Tap label", { isTap: true });
     await expectDenied(tapMain.key, "update_artifact_preferences", {
       designSkillOffer: { status: "offered" },
     });
+
+    await expectNoPublishing(tapMain.key, "Tap label");
 
     const offTurn = openMainTurn(t, mainId, "Off turn", {
       cause: "first turn",

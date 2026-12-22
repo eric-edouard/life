@@ -1,5 +1,6 @@
 import ActivityKit
 import Glance
+import LifeUI
 import UIKit
 
 /// The newest "Hey Life" ask outside Life (`LifeThread.onHeyLifeChange`): a Live Activity on the Lock Screen and the
@@ -200,7 +201,7 @@ final class HeyLifeLiveActivity {
     private func start(_ ask: HeyLifeState) {
         expiring?.cancel()
         if UIApplication.shared.applicationState == .active {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            Haptics.play(.medium)
         }
         // The Mac's push started it first: take it over only if it is still live (never a remotely ended activity).
         if let pushed = Activity<HeyLifeActivityAttributes>.activities.first(where: {

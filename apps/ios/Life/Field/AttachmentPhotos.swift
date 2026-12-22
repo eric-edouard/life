@@ -12,35 +12,55 @@ struct AttachmentPhotos: View {
     @State private var reading: Task<Void, Never>?
     @State private var problem: String?
     @State private var partial: [AskAttachment] = []
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        VStack(spacing: Metrics.Spacing.s) {
+        VStack(spacing: Metrics.Spacing.zero) {
+            // First in the sheet, with nothing over it: the picker draws its own header, and one more would double it.
             picker
-            if let problem {
-                Text(problem).font(.line).foregroundStyle(Palette.muted)
-                if !partial.isEmpty {
-                    Button("Add \(partial.count) available") { finish(partial) }
+            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                if let problem {
+                    Text(problem).font(.line).foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !partial.isEmpty {
+                        Button("Add \(partial.count) available") { finish(partial) }
+                            .buttonStyle(.pill(.quiet, size: .row))
+                    }
                 }
-            }
-            HStack {
-                Button(PhoneCopy.cancel) { cancel() }
-                Spacer()
-                Button("Choose from Files") { chooseFiles() }
-                    .disabled(reading != nil)
-                Spacer()
-                if reading != nil {
-                    Spinner(size: .small)
+                // At accessibility sizes three pills on a row would break their words: Add takes its own.
+                if size.isAccessibilitySize {
+                    addPill
+                    HStack(spacing: Metrics.Spacing.s) { otherPills }
                 } else {
-                    Button(GlanceCopy.add) { loadSelection() }
-                        .disabled(selection.isEmpty)
-                        .accessibilityIdentifier("photos.add")
+                    HStack(spacing: Metrics.Spacing.s) {
+                        otherPills
+                        addPill
+                    }
                 }
             }
-            .padding(.horizontal, Metrics.Spacing.l)
-            .frame(minHeight: Metrics.tapTarget)
-            .padding(.bottom, Metrics.Spacing.m)
+            .padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.l)
         }
+        .presentationDragIndicator(.visible)
+        // The system's default sheet is clear glass: the thread and its composer would show through the photos. The
+        // picker is drawn by the Photos service on the system's own ground, so the sheet takes that one, not Life's.
+        .presentationBackground(Color(uiColor: .systemBackground))
         .onDisappear { reading?.cancel() }
+    }
+
+    @ViewBuilder private var otherPills: some View {
+        Button(PhoneCopy.cancel) { cancel() }
+            .buttonStyle(.pill(.quiet, isCompactWidth: true))
+        Button("Files") { chooseFiles() }
+            .buttonStyle(.pill(.quiet, isCompactWidth: true))
+            .disabled(reading != nil)
+            .accessibilityLabel("Choose from Files")
+    }
+
+    private var addPill: some View {
+        Button(selection.isEmpty ? GlanceCopy.add : "\(GlanceCopy.add) \(selection.count)") { loadSelection() }
+            .buttonStyle(.pill(.filled, isBusy: reading != nil))
+            .disabled(selection.isEmpty)
+            .accessibilityIdentifier("photos.add")
     }
 
     private var picker: some View {
@@ -51,6 +71,8 @@ struct AttachmentPhotos: View {
         .photosPickerStyle(.inline)
         .photosPickerDisabledCapabilities(.selectionActions)
         .photosPickerAccessoryVisibility(.hidden, edges: .bottom)
+        // The picker numbers each pick in white on the tint: Life's cream would hide it in dark.
+        .tint(Palette.switchOn)
         .disabled(reading != nil)
         .onChange(of: selection) { clearProblem() }
     }

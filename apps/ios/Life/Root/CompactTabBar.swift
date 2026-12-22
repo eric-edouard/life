@@ -50,7 +50,7 @@ struct CompactTabBar: View {
         .padding(Metrics.Spacing.xs)
         .glassEffect(.bar.interactive(), in: .capsule)
         .padding(.bottom, Metrics.Spacing.xs)
-        .sensoryFeedback(.selection, trigger: selection)
+        .haptic(.selection, trigger: selection)
     }
 
     private func item(

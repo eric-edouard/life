@@ -43,7 +43,7 @@ struct AgentWorkPill: View {
         .padding(.horizontal, Metrics.Spacing.xxl)
         .animation(Motion.toast, value: now.running.map(\.turn))
         .animation(Motion.toast, value: now.pillLabel)
-        .sensoryFeedback(.impact(weight: .light), trigger: now.running.count)
+        .haptic(.impact(weight: .light), trigger: now.running.count)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(now.label ?? "")
         .accessibilityHint("Shows what your agents are working on")

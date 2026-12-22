@@ -206,6 +206,8 @@ struct RootView: View {
         .onChange(of: capture.shown.connection) { onboarding.reporter.connection(capture.shown.connection) }
         .onChange(of: capture.shown.firmwareRevision) { onboarding.reporter.firmware(capture.shown.firmwareRevision) }
         .onChange(of: capture.lastCaughtUp) { onboarding.reporter.caughtUp() }
+        // His ask went, from whichever page he sent it.
+        .haptic(.impact(weight: .light), trigger: thread.asksSent) { _, _ in scenePhase == .active }
         .onChange(of: capture.cardPushes) {
             cardPushed()
         }
@@ -451,6 +453,7 @@ struct RootView: View {
         GlassEffectContainer {
             if isShown {
                 Button {
+                    Haptics.play(.selection)
                     thread.scroll.go(.bottom)
                 } label: {
                     Glyph(.arrowDown, size: 18)
