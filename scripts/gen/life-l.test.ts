@@ -8,6 +8,8 @@ import {
   MARK_SCALE,
   markFilesOf,
   markPlacementOf,
+  pictureSourceHashOf,
+  PICTURES_DRAWN_FROM,
   PLACEMENTS,
 } from "./life-l";
 
@@ -24,12 +26,17 @@ const OUTLINE_HEIGHT = 625;
 const DECIMALS = 1;
 
 describe("the L mark", () => {
-  test("every drawn L is fresh: `bun scripts/gen/life-l.ts` after the outline, a placement or MARK_SCALE changes", async () => {
+  test("every drawn L is fresh: `bun scripts/gen/draw-life-l.ts` after the outline, a placement or MARK_SCALE changes", async () => {
     const files = Object.entries(markFilesOf());
     const committed = await Promise.all(
       files.map(([path]) => Bun.file(join(ROOT, path)).text())
     );
     expect(committed).toStrictEqual(files.map(([, text]) => text));
+  });
+
+  test("every picture of the L is fresh: `bun scripts/gen/draw-life-l.ts` redraws the launch screen, trays, web and install icons", async () => {
+    const drawnFrom = await Bun.file(join(ROOT, PICTURES_DRAWN_FROM)).text();
+    expect(drawnFrom.trim()).toBe(await pictureSourceHashOf());
   });
 
   test("every SVG and Android L keeps the outline itself: only its placement is generated", () => {

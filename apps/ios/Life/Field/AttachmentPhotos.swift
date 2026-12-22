@@ -1,11 +1,11 @@
 import LifeUI
 import PhotosUI
+import Sharing
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// A fresh, bounded selection for each presentation. Files and Cancel stay outside the Photos service.
+/// A fresh selection for each presentation. Files and Cancel stay outside the Photos service.
 struct AttachmentPhotos: View {
-    let limit: Int
     let finish: ([AskAttachment]) -> Void
     @State private var selection: [PhotosPickerItem] = []
     @Environment(OutsideThreadDoor.self) private var door
@@ -65,7 +65,7 @@ struct AttachmentPhotos: View {
 
     private var picker: some View {
         PhotosPicker(
-            selection: $selection, maxSelectionCount: limit, selectionBehavior: .continuousAndOrdered,
+            selection: $selection, selectionBehavior: .continuousAndOrdered,
             matching: .images
         ) { Text(PhoneCopy.photos) }
         .photosPickerStyle(.inline)
@@ -82,15 +82,11 @@ struct AttachmentPhotos: View {
             .filesPicker(types: [.image]) { result in
                 switch result {
                 case .success(let urls):
-                    guard urls.count <= limit else {
-                        clearProblem()
-                        problem = "Choose up to \(limit) images from Files."
-                        return
-                    }
                     load(count: urls.count) { await AskAttachment.files(at: urls) }
-                case .failure:
+                case .failure(let error):
                     clearProblem()
-                    problem = "Couldn’t open those files. Choose again."
+                    problem =
+                        error.isOutOfSpace ? PhoneCopy.phoneIsFull : "Couldn’t open those files. Choose again."
                 }
             })
     }
@@ -106,22 +102,24 @@ struct AttachmentPhotos: View {
     }
 
     private func loadSelection() {
-        let items = Array(selection.prefix(limit))
+        let items = selection
         load(count: items.count) { await AskAttachment.photos(items) }
     }
 
-    private func load(count: Int, read: @escaping @MainActor () async -> [AskAttachment]) {
+    private func load(count: Int, read: @escaping @MainActor () async -> AskAttachment.Batch) {
         guard reading == nil, count > 0 else { return }
         clearProblem()
         reading = Task {
-            let photos = await read()
+            let batch = await read()
+            let photos = batch.attachments
             guard !Task.isCancelled else { return }
             reading = nil
             if photos.count == count {
                 finish(photos)
             } else {
                 partial = photos
-                problem = "Loaded \(photos.count) of \(count). Choose again or use Files."
+                let next = batch.isPhoneFull ? PhoneCopy.phoneIsFull : "Choose again or use Files."
+                problem = "Loaded \(photos.count) of \(count). \(next)"
             }
         }
     }

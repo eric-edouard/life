@@ -249,7 +249,9 @@ Nothing holds or caps transcription: every admitted job goes. Spending counts ev
 The paired iPhone can check `GET /owner-voice` (which returns `state` and the owner's `exemplars`
 count for the current model: setup rows plus distinct evidence conversations) and explicitly save
 references with `POST /owner-voice` (device token, Ogg Opus, 8 to 20 seconds and 1 MiB at most).
-On Mac and Windows, setup requires local speaker recognition. Nemotron checks for a single speaker
+On Mac and Windows, this requires the full local speech service. One that only recognizes voices
+([providers](providers.md)) takes no sample and answers `unavailable` until a voice is known; confirming a turn already
+heard works with it. Nemotron checks for a single speaker
 before overlaps are resolved. MECT-B2 embeds at least eight seconds of that speaker's speech,
 excluding gaps. The server keeps each reference in `owner_voice`, grouped as its own exemplar in
 the normal profile for that exact model and revision. It creates the owner if missing, and blocks

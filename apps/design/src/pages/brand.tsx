@@ -135,7 +135,7 @@ export function Brand() {
           <Drawn className="h-14 w-[6.4rem]" src="/assets/brand/life.svg" />
           <span className="bg-bg grid size-24 place-items-center rounded-[22%]">
             <Drawn
-              className="h-10.75 w-[2.12rem]"
+              className="h-[calc(3rem*var(--mark-scale))] w-[calc(2.36rem*var(--mark-scale))]"
               src="/assets/brand/life-l.svg"
             />
           </span>

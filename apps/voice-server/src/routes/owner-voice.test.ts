@@ -169,6 +169,25 @@ test("reject non-device, disabled, remote, oversized and invalid requests before
   expect(uploads).toBe(before);
 });
 
+test("a service that only recognizes voices takes no sample, and still says a known voice is ready", async () => {
+  const recognizing = client({ IDENTITY_TRANSCRIPTION: "off" });
+  const before = uploads;
+  for (const body of [undefined, audio]) {
+    expect(await recognizing(body)).toEqual({
+      exemplars: 0,
+      state: "unavailable",
+    });
+  }
+  answer = () => Response.json(good);
+  await client()(audio);
+  expect(await recognizing()).toEqual({ exemplars: 1, state: "ready" });
+  expect(await recognizing(secondAudio)).toEqual({
+    exemplars: 1,
+    state: "unavailable",
+  });
+  expect(uploads - before).toBe(1);
+});
+
 test("refuse uncertain, invalid or incompatible features and ambiguous owners", async () => {
   const call = client();
   for (const features of [

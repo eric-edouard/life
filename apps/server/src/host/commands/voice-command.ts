@@ -29,6 +29,7 @@ import {
   voiceStatus,
   voiceStop,
 } from "../processes/voice";
+import { readVoiceRecognition } from "../processes/voice-recognition";
 import { exportRecordings } from "../processes/voice-recordings-export";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { effectiveVoiceTranscriberOf } from "../setup/computer";
@@ -166,7 +167,12 @@ const VOICE_ACTIONS: readonly [
     "status",
     "Show voice status JSON",
     async (): Promise<number> => {
-      console.log(JSON.stringify(await voiceStatus()));
+      const [status, recognition] = await Promise.all([
+        voiceStatus(),
+        // Secrets others can read stop it, as they stop voice: the status line says so.
+        readVoiceRecognition().catch(() => null),
+      ]);
+      console.log(JSON.stringify({ ...status, recognition }));
       return 0;
     },
   ],

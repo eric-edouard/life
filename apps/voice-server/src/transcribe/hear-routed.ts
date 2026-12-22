@@ -17,7 +17,7 @@ import {
   unheardOf,
 } from "./route-turns";
 import type { Heard, Unanswered } from "./speech-service";
-import { speechServiceSet, transcribeBlock } from "./speech-service";
+import { isSpeechServiceTranscribing, transcribeBlock } from "./speech-service";
 
 /** Words as text, from a transcript in storage format. */
 export const textFrom = (raw: unknown) =>
@@ -56,7 +56,7 @@ export async function hearFirst(
       transcript: null,
     };
   }
-  if (!speechServiceSet(config)) {
+  if (!isSpeechServiceTranscribing(config)) {
     return {
       error: "identity_unavailable",
       message: "Local speech is unavailable",

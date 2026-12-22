@@ -3,7 +3,7 @@ import process from "node:process";
 import { git as runGitProc } from "@life/server/src/core/git";
 
 import policy from "../../.work-on-code.json" with { type: "json" };
-import { checkBaselinesMerge } from "../gates/baselines";
+import { canRaiseBaselines, checkBaselinesMerge } from "../gates/baselines";
 import { readChangedPaths } from "../gates/check-scope";
 import { hasPublicationProof } from "../gates/check-trees";
 import type { RetiringEntry } from "../gates/retiring";
@@ -709,11 +709,7 @@ const main = (): void => {
     const retiring = checkRetiringForMerge(baseOid, tree, readIssue);
     errors.push(...retiring.errors);
     retiringIssues = retiring.issues;
-    if (
-      files.some(
-        (f) => f.startsWith("scripts/gates/") || f.includes("baseline")
-      )
-    ) {
+    if (canRaiseBaselines(files)) {
       errors.push(...checkBaselinesMerge(baseOid, tree));
     }
   } catch (error) {

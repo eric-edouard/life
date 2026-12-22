@@ -655,13 +655,13 @@ describe("composer", () => {
     const picker = app("Field/AttachmentPhotos");
     expect(door).toContain("guard top?.id == shown.id");
     expect(door).not.toContain(".photosPicker(");
-    expect(picker).toContain("selection: $selection, maxSelectionCount: limit");
+    // The owner, 22 Dec 2026: no made-up limit on what he attaches.
+    expect(picker).not.toContain("maxSelectionCount");
     expect(picker).toContain(".photosPickerStyle(.inline)");
     expect(picker).toContain("selectionBehavior: .continuousAndOrdered");
     expect(picker).toContain(
       ".photosPickerDisabledCapabilities(.selectionActions)"
     );
-    expect(picker).toContain("guard urls.count <= limit else");
     expect(picker).toContain(".filesPicker(types: [.image])");
     expect(picker).toContain("guard !Task.isCancelled else { return }");
     expect(picker).toMatch(COMPLETE_PICK);

@@ -7,7 +7,7 @@
       "rg",
       "-n",
       "function .*[Ss]ettled|function .*StateOf|\\.state ===",
-      "apps/server/src/memory/decisions",
+      "apps/server/src/memory/owner-requests",
       "apps/server/src/host/messaging",
       "--glob",
       "!*.test.ts"
@@ -34,7 +34,7 @@
       "rg",
       "-n",
       "invalidate|rebuild|refresh",
-      "apps/server/src/memory/decisions",
+      "apps/server/src/memory/owner-requests",
       "--glob",
       "!*.test.ts"
     ]
@@ -47,7 +47,7 @@
       "rg",
       "-n",
       "export (async )?function .*[Aa]nswer|stale|version|LATER",
-      "apps/server/src/memory/decisions",
+      "apps/server/src/memory/owner-requests",
       "--glob",
       "!*.test.ts"
     ]
@@ -63,7 +63,7 @@
       "ts",
       "-p",
       "export async function $F($$$P) { $$$B }",
-      "apps/server/src/memory/decisions"
+      "apps/server/src/memory/owner-requests"
     ]
   },
   {
@@ -77,7 +77,7 @@
       "ts",
       "-p",
       "export async function $F($$$P) { $$$B }",
-      "apps/server/src/memory/decisions"
+      "apps/server/src/memory/owner-requests"
     ]
   },
   {
@@ -89,7 +89,7 @@
       "-n",
       "-i",
       "no longer offered|installed builds|parse-only|retired|legacy",
-      "apps/server/src/memory/decisions",
+      "apps/server/src/memory/owner-requests",
       "--glob",
       "!*.test.ts"
     ]
@@ -103,7 +103,7 @@
       "-n",
       "-i",
       "no longer offered|installed builds|accepted writer|retired",
-      "apps/server/src/memory/decisions",
+      "apps/server/src/memory/owner-requests",
       "--glob",
       "!*.test.ts"
     ]

@@ -76,15 +76,18 @@ public protocol LifeAPI: Sendable {
     func saveOwnerWordsToMemory(_ said: String) async throws -> String
     /// One to-do added to his list (`change_todo_item`): its JSON answer, `line` (what changed) and `result`.
     func addTodoItem(_ item: TodoItemAdded) async throws -> String
-    /// Upload bytes to `target` for the next ask (`POST /files`) and return their file ID.
-    func uploadFile(_ data: Data, type: String, for target: PairingTarget) async throws -> String
-    /// The bytes of a file an entry of his thread shows (`GET /files/<id>`), bound to `target`.
-    func readFile(_ id: String, for target: PairingTarget) async throws -> Data
+    /// Upload the file at `file` to `target` for the next ask (`POST /files`) and return its file ID; `sent` hears the
+    /// bytes gone so far.
+    func uploadFile(
+        _ file: URL, type: String, for target: PairingTarget, sent: @escaping @Sendable (Int64) -> Void
+    ) async throws -> String
+    /// A file an entry of his thread shows (`GET /files/<id>`), bound to `target`: its caller's, to move or delete.
+    func readFile(_ id: String, for target: PairingTarget) async throws -> URL
     /// Fetches and verifies one private artifact preview over the paired channel (`GET /artifacts/<id>/revisions/<rev>/...`).
     func readArtifactPreview(_ ref: ArtifactRef, for target: PairingTarget) async throws -> ArtifactPreviewPayload
-    /// The bytes of the `index`th file of card `card`'s draft (`GET /files/<card>/<index>`), bound to `target`; with
-    /// `thumb`, a picture of it for a tile (`?form=thumb`: a photo as it is, a video's poster frame).
-    func readCardFile(_ card: String, index: Int, thumb: Bool, for target: PairingTarget) async throws -> Data
+    /// The `index`th file of card `card`'s draft (`GET /files/<card>/<index>`), bound to `target`: its caller's, to move
+    /// or delete; with `thumb`, a picture of it for a tile (`?form=thumb`: a photo as it is, a video's poster frame).
+    func readCardFile(_ card: String, index: Int, thumb: Bool, for target: PairingTarget) async throws -> URL
     /// A chat file's bytes in one form (`GET /chat-files/<token>?form=`), from the Life paired now.
     func readChatFile(token: String, form: ChatFileForm) async throws -> Data
     func clearChatFileCache()
@@ -341,11 +344,14 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.call("change_todo_item", item)
     }
 
-    public func uploadFile(_ data: Data, type: String, for target: PairingTarget) async throws -> String {
-        try await client.uploadFile(data, type: type, for: target)
+    @preconcurrency
+    public func uploadFile(
+        _ file: URL, type: String, for target: PairingTarget, sent: @escaping @Sendable (Int64) -> Void
+    ) async throws -> String {
+        try await client.uploadFile(file, type: type, for: target, sent: sent)
     }
 
-    public func readFile(_ id: String, for target: PairingTarget) async throws -> Data {
+    public func readFile(_ id: String, for target: PairingTarget) async throws -> URL {
         try await client.readFile(id, for: target)
     }
 
@@ -355,7 +361,7 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.readArtifactPreview(ref, for: target)
     }
 
-    public func readCardFile(_ card: String, index: Int, thumb: Bool, for target: PairingTarget) async throws -> Data {
+    public func readCardFile(_ card: String, index: Int, thumb: Bool, for target: PairingTarget) async throws -> URL {
         try await client.readCardFile(card, index: index, thumb: thumb, for: target)
     }
 
