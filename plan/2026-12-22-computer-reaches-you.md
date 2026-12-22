@@ -1,4 +1,4 @@
-# Your computer can reach you: screen, sound and control [REVIEWING]
+# Your computer can reach you: screen, sound and control [IMPLEMENTING]
 
 Created: 2026-12-22
 Updated: 2026-12-22
@@ -49,13 +49,19 @@ One small native helper per platform, `life-screen`, does what only native code 
 - `GET /computer-screen`: his phone's app only (`his-app` admission and `isHisPhone`), over the Mac link only. It runs
   `life-screen stream`: one display as hardware HEVC, at most 4 Mbit/s, in length-prefixed frames.
 - `POST /computer-screen/input`: the same phone, the client that owns the current view. Strict numbered batches, one in
-  flight at a time (move, button, scroll, text, key), in display fractions with the display's id. No view, no input.
-- **Ending.** The phone resets the stream on close and sends a keepalive every 3 s. The host ends the helper after 10 s
-  without one, at the token's expiry, on Stop, when another view opens, and when `isPairedClient` turns false (checked
-  on each keepalive). The phone reopens by itself only after a token refresh, never after Stop or a takeover. When the
+  flight at a time (move, button, scroll, text, key), in display fractions with the display's id and the
+  view's id. No view, or another view's id, no input.
+- **Mac link only, checked.** `pipe` keeps its socket's `localPort` in memory while the socket lives, and both routes
+  require the request's peer port (`server.requestIP`) to be one of them. A phone token through the tunnel is refused.
+- **Ending.** The phone sends an explicit end when the viewer closes, and its frame
+  acknowledgements are the keepalive. The host ends the helper after 10 s
+  without one, at the token's expiry, on Stop, when another view opens, and when `isPairedClient` turns false (checked on each
+  acknowledgement). The host ends the body cleanly: a reset would close the connection the
+  phone's other requests share. The phone reopens by itself only after a token refresh, never after Stop or a takeover. When the
   view ends or stdin closes, the helper releases every held button and key.
-- **Fresh pictures.** A heartbeat frame each second. While stdout is blocked the helper drops captured frames before
-  encoding, so a slow link lowers the rate and never shows an old screen. The route lifts its idle limit.
+- **Fresh pictures.** A heartbeat frame each second. The phone acknowledges the last frame it received several
+  times a second on the input route. The helper skips capture while more than about half a second of bytes is
+  unacknowledged. A blocked stdout is no signal: 1.7 to 3.3 MB were buffered before one blocked. The route lifts its idle limit.
 - **Locked:** no capture or input while `readIsLocked` is true or null. The phone offers the existing Unlock.
 - **Displays:** starts on the one with the front window, the phone can switch, input uses that display's own origin, and
   a changed layout restarts the stream. The display is woken first. With none, the phone says "No display is on".
@@ -80,21 +86,24 @@ One small native helper per platform, `life-screen`, does what only native code 
   a bounded disk spool emptied only after a 200. Life's token gains this one upload route.
 - A computer is its own kind of source (an id prefix), checked at every `isPendant` caller. Quiet ranges are scoped by source.
 - While a call is captured, Life reads the computer's transcript and hides the pendant's overlapping turns. Both raw
-  recordings stay.
+  recordings stay. `alreadyBought` (`store/jobs.ts`): a pendant's job never covers a computer fragment, while a computer's
+  still covers the pendant's. One read door in Life hides pendant turns bought first. Both arrival orders are tested.
 - Echo from speakers is tested on real speakers. Echo cancellation is added only if words double.
 
 ### Screen words
 
 - One table in the existing `screen.sqlite`: when, app, window title, address and words read by the system's own text
   recognition. The picture is dropped at once.
-- **Searchable, never extracted**, like Screen Time. No model reads them in the background, so there is no cost, no new
+- **Searchable, never a unit.** They stay out of `Descriptor.read`, units and episodes (Screen Time itself is read by the
+  episodes model). One search and fetch door applies his deletions and hidden sources. No model reads them in the background, so there is no cost, no new
   outflow and no path for Life's own words back into memory. They leave only inside an answer he asks for, to the AI he chose.
 - Secure text fields and apps he lists are left out. Private browser windows can't be detected in general, so nothing
   promises that.
 
 ### Windows
 
-- The same contract. The helper is Rust with the `windows` crate, built on the existing `windows-latest` release job.
+- The same contract. The lock is read behind the host platform (`readIsLocked` is macOS only). Unlock from iPhone is Mac
+  only, so the phone says "Unlock it at the computer". The helper is Rust with the `windows` crate, built on the existing `windows-latest` release job.
 - The system's capture border stays: it is the sign on the computer. `SendInput` can't reach an app running as
   administrator, so the phone says so. `Windows.Media.Ocr` needs package identity, which Life's installer lacks: text
   recognition there is unresolved and is settled before screen words land on Windows.
@@ -116,6 +125,11 @@ Every blocker is folded in above except two judgments:
   "both from day one", and then "full send". The reviewer had only a summary. The new table still gets his explicit OK.
 - **Face ID to open the viewer (optional)** is not added. He chose no extra locks.
 
+## Recheck of d86a3ae6fc
+
+Two blockers for C1 (the Mac link check, picture freshness) and one each for C3, C4 and C5, all folded in above as
+suggested. C5 also waits for his OK on the table, C2 for his OK on the page.
+
 ## Milestones
 
 - [ ] See and control from the phone, Mac · C1
@@ -129,7 +143,8 @@ moves into Life.app itself and the rest of the contract stands.
 
 ## Checks that would expose a wrong result
 
-- Routes: an agent, another paired app and an unpaired caller are each refused both routes; input with no viewer is
+- Routes: an agent, another paired app and an unpaired caller are each refused both routes; so is his
+  phone's own token through the tunnel; input with no viewer is
   refused; an unknown input kind is refused; closing the viewer, a dropped phone, an expired
   token, a revoked phone and Stop each end the helper; a second viewer ends the first; reordered and repeated batches act
   once, in order; a drop mid-drag releases the button.
@@ -139,5 +154,5 @@ moves into Life.app itself and the rest of the contract stands.
 - Sound: a made-up two-sided call becomes one conversation with both sides, once. Speakers on do not double the words. With the
   pendant hearing it too: one conversation, one promise, one ask. A film leaves nothing.
 - Screen: a password field and an excluded app leave no words. The same screen twice is stored once. No screen word
-  reaches an extraction call.
+  reaches a background model call.
 - Real: from an iPhone on cellular, open the Mac, click, type, and see the result. Then the same on a Windows PC.
