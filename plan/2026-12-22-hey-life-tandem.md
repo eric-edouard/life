@@ -181,7 +181,7 @@ what the phone sent, not identical. In 6 of the 8 only one voice was heard. Coun
 - Two of the 8 truly had a second voice. In two, no greeting was written at all.
 
 The check also drops a turn that fails the voice rule and sends the rest (tests "cuts out a bystander's turn").
-`docs/product.md` says another voice sends nothing; correct it. If the dropped turn was really his "Don't", the
+`docs/product.md` says another voice sends nothing. If the dropped turn was really his "Don't", the
 meaning turns over. That risk exists today.
 
 ## Step 1, as it will be built
@@ -202,9 +202,10 @@ the wait. No protocols. `LifeApp` still ends the voice check on a cancel, throug
 
 **1b. The confirmed bugs.** A failing test first for each.
 - Follow-up (8): send the root wake as `wakeStart` and the follow-up's own start as `speechStart`. Both are already
-  stored; nothing new is. Every place that reads `wakeStart` as "from when he spoke" moves to `speechStart`:
-  `wakeEntryOf` (else the follow-up is refused as `wake_already_asked`), `tappedEntryHolding` (else words said between
-  two sends count as sent and are lost), and the phone's coverage in `HeyLifeAsks`. A retry of one send is still one ask.
+  stored; nothing new is. An entry whose `speechStart` is after its `wakeStart` is a follow-up; any other is the first
+  send. `wakeEntryOf` and `tappedEntryHolding` match a first send by `wakeStart` as today, and a follow-up only by its
+  `speechStart` and its own span. So a cancel still finds the first send, a follow-up is not refused as
+  `wake_already_asked`, and words said between two sends are not counted as sent. A retry of one send is one ask.
 - One wake phrase rule (9) in `core/wake-words.ts`: "ey Life" counts, the first greeting anchors, a repeat is part of
   the request. The voice check on every kept turn is unchanged. The recording keeps its extra rules.
 - `jobs.ts` keeps a short list of marked wakes instead of one (10), each dropped once it is older than an ask listens
@@ -212,14 +213,20 @@ the wait. No protocols. `LifeApp` still ends the voice check on a cancel, throug
 - The gap check starts at the wake (11). Sound before it is kept when it joins on without a gap, else cut at the last
   gap, so a slow "Hey" is not clipped.
 - The 120 s limit counts from the first wake on both sides (12), and each side has one "same wake" value (3).
-- One ending per wake: the phone logs `hey_life.ended` once, with the reason, when an ask leaves its reducer. The
-  phone's log is uploaded when it is back in reach, so false, joined and offline wakes are in it too.
+- One ending per wake: the phone logs `hey_life.ended` once for each wake when its ask first reaches a final state, when
+  the wake joins an open ask, or when it is posted without one (Hey Life not known to be on yet, unpaired). A suspended
+  or killed app can still miss one. Whether a silent wake was false or refused stays the Mac's to say.
 
 **1c. The voice check's refusals.** Fixed from the replays above, with the counts and the fixes in one change.
-- A word between two turns of the same speaker belongs to that speaker. Between two speakers it still refuses.
-- `language`: judged only on turns of the request, and a guess on one turn does not refuse when the same speaker's
-  other turns are in a language we hear.
-- A short greeting joined to a longer turn of the same speaker is sampled with it.
+The speaker label is only a guess, so each rule asks the voice as well:
+- A word within `BOUNDARY_SLACK` of two turns of the same speaker is theirs when both turns pass the voice rule, and the
+  voice sample covers it. Longer gaps, or two speakers, still refuse.
+- A short greeting may join the same speaker's next turn when the pause is within `WAKE_WORD_GAP_S` and nobody speaks
+  between. The greeting is also sampled alone, and refused when it is under 0.5 s or sounds like someone else.
+- `language`: judged on the request's own turns only. A Thai guess, or Thai scoring above English and French, still
+  refuses. Another guess on a short turn passes only beside a turn that is verified as his in a language we hear.
+- A turn after the greeting that fails the voice rule refuses the whole ask; the recording then decides, about 12 s
+  later. Talk before the greeting is still cut. This changes the owner's ruling of 21 Dec 2026, so it waits for his yes.
 - A wrong send is worse than a refusal. These must still give no words, or never his words without their negation: a
   bystander's "Hey Life"; a bystander speaking right after his; "Don't" in a short turn of its own; a word between two
   speakers; a request cut in the middle.
