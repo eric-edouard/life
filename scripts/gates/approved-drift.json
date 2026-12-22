@@ -3365,6 +3365,36 @@
     "ruling": "Owner ruling 22 Dec 2026 (\"As long as we have like you know nice progress bars for all of these things then we it's not a problem, right? People own their own machine. We shouldn't we shouldn't have no say about like deterministic arbitrary values\", plan/2026-12-22-any-size-files.md): an ask takes any number of files."
   },
   {
+    "after": ["25000000"],
+    "before": ["100000000"],
+    "key": "const:FILE_MAX",
+    "ruling": "Owner ruling 22 Dec 2026 (\"As long as we have like you know nice progress bars for all of these things then we it's not a problem, right? People own their own machine. We shouldn't we shouldn't have no say about like deterministic arbitrary values\", plan/2026-12-22-any-size-files.md): a draft takes files of any size and number; only Gmail's and each network's own limits stay."
+  },
+  {
+    "after": null,
+    "before": ["10"],
+    "key": "const:MAX_FILES",
+    "ruling": "Owner ruling 22 Dec 2026 (\"As long as we have like you know nice progress bars for all of these things then we it's not a problem, right? People own their own machine. We shouldn't we shouldn't have no say about like deterministic arbitrary values\", plan/2026-12-22-any-size-files.md): a draft takes files of any size and number; only Gmail's and each network's own limits stay."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not asked: that message holds more words or files than a draft can send.",
+    "ruling": "Owner ruling 22 Dec 2026 (\"As long as we have like you know nice progress bars for all of these things then we it's not a problem, right? People own their own machine. We shouldn't we shouldn't have no say about like deterministic arbitrary values\", plan/2026-12-22-any-size-files.md): a draft takes files of any size and number; only Gmail's and each network's own limits stay."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${path} isn't a file Life can send (regular files of at most ${FILE_MAX / 1e6} MB together).",
+    "ruling": "Owner ruling 22 Dec 2026 (\"As long as we have like you know nice progress bars for all of these things then we it's not a problem, right? People own their own machine. We shouldn't we shouldn't have no say about like deterministic arbitrary values\", plan/2026-12-22-any-size-files.md): a draft takes files of any size and number; only Gmail's and each network's own limits stay."
+  },
+  {
+    "after": null,
+    "before": ["60000"],
+    "key": "const:UPLOAD_MS",
+    "ruling": "Owner ruling 22 Dec 2026 (\"We shouldn't we shouldn't have no say about like deterministic arbitrary values\", plan/2026-12-22-any-size-files.md): the fixed 60 s to upload a file to the chat server now grows with the file's size (uploadWaitOf), so a large file is not cut."
+  },
+  {
     "after": null,
     "before": [
       "\"Say what this rests on (who said it, where, when) so he can tell it is true, or don't ask.\""

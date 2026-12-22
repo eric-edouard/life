@@ -94,7 +94,7 @@ A checkout runs no service on its own: run `bun life <command>` by hand, on a co
 exits (at start it hears again the turns first seen in the 10 minutes before the newest, `resumed`: harmless, as `ask`
 records a ref and title once), the archive after its pass, and the app restarts each on the new code.
 
-The Mac’s **Older WhatsApp chats** action uses `bun life archive whatsapp-history start` and `status`. Leave the archive running. Only it reads Desktop, verifies a matching sent direct message and adds missing pre-link rows. When the archive predates the bridge, the same Desktop snapshot must also match a sent direct message in the archive. An unverified account stops the import. The bridge checkpoint’s `skipped` counter counts unresolved events after a final mapping lookup at 60 seconds. It can include failed outbound sends. Reconnect the original account and let both devices sync before retrying.
+The Mac’s **Older WhatsApp chats** action uses `bun life archive whatsapp-history start` and `status`. Leave the archive running. Only it reads Desktop, verifies a matching sent direct message and adds missing pre-link rows. When the archive predates the bridge, the same Desktop snapshot must also match a sent direct message in the archive. An unverified account stops the import. The bridge checkpoint’s `skipped` counter counts unresolved events after a final mapping lookup at 60 seconds, or, for a file the owner sent through Life, a day plus its upload time at 2 Mbit/s (the bridge records it only once uploaded). It can include failed outbound sends. Reconnect the original account and let both devices sync before retrying.
 
 ## The check
 
@@ -390,6 +390,12 @@ Each writes one machine record under `LIFE_STATE_DIR/jobs`, retaining last succe
 Status derives a stuck warning from the pending start and timeout, even offline; it never releases a live lock.
 A dead pending pid is a failure, not healthy. A missing record is unknown. The service locks and app's existing
 restart schedule still own process recovery.
+
+## Sending large files through the bridges
+
+- **Disk:** Synapse keeps every file sent, and every file received, in `media_store` for good, and each new try of a send adds a copy.
+- **Memory:** the WhatsApp, Meta and LINE bridges load a whole file into memory to send it, so a 2 GB file needs at least that much free. Telegram and LinkedIn go through disk.
+- **Failures:** each bridge reports every send's outcome in its room (`matrix.message_status_events`, set by `bridgeConfigOf`). A failure ends the send's wait at once, as does a bridge that stays stopped or signed out for 3 checks a minute apart.
 
 ## Backups and exports
 

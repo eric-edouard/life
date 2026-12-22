@@ -2,7 +2,7 @@ import { realpath, stat } from "node:fs/promises";
 import { basename, isAbsolute } from "node:path";
 
 import { clock, DAY, readEndOf } from "../../core/clock";
-import { digest } from "../../core/hash";
+import { sha256Of } from "../../core/hash";
 import { redact } from "../../core/redact";
 import { notAsked, notDone } from "../../core/refused";
 import { SourceName } from "../../core/source-name";
@@ -117,26 +117,8 @@ const bodyOf = (text: string, subject?: string) => {
   );
 };
 
-/**
- * The most a draft's files may weigh together. It is read whole into memory, twice (asked, then sent), and a send with one
- * waits up to 60 s to upload and 60 s to be confirmed: a long upload may outlast the connector's call, and the outcome
- * then lands in `requestForOwner.answered` (`sendOnAnswer`, owner-request-send.ts). ponytail: 100 MB; stream it if a bigger one is ever asked.
- */
-const FILE_MAX = 100_000_000;
-
-/** A draft's files as the card stamps them, in order: each read once, its bytes hashed. Throws `Not done: …` for a file it can't carry, or files over `FILE_MAX` together. */
-async function stampFiles(paths: string[]) {
-  const files: Awaited<ReturnType<typeof stampFile>>[] = [];
-  let size = 0;
-  for (const path of paths) {
-    const file = await stampFile(path, FILE_MAX - size);
-    size += file.stamp.size;
-    files.push(file);
-  }
-  return files;
-}
-
-async function stampFile(path: string, room: number) {
+/** A draft's file of any size as the card stamps it, hashed as it is read, never held whole. Throws `Not done: …` for one it can't carry. */
+async function stampFile(path: string) {
   if (!isAbsolute(path)) {
     throw notDone(`no file at ${path}.`);
   }
@@ -144,21 +126,19 @@ async function stampFile(path: string, room: number) {
     throw notDone(`no file at ${path}.`);
   });
   const info = await stat(real);
-  if (!info.isFile() || info.size > room) {
-    throw notDone(
-      `${path} isn't a file Life can send (regular files of at most ${FILE_MAX / 1e6} MB together).`
-    );
+  if (!info.isFile()) {
+    throw notDone(`${path} isn't a file Life can send (regular files only).`);
   }
-  const bytes = await Bun.file(real).bytes();
+  const sha256 = await sha256Of(real);
+  if ((await stat(real)).size !== info.size) {
+    throw notDone(`${path} is still being written: ask again once it is done.`);
+  }
   return {
-    bytes,
-    stamp: {
-      mime: Bun.file(real).type.split(";")[0] ?? "application/octet-stream",
-      name: basename(real),
-      path: real,
-      sha256: digest("sha256", Buffer.from(bytes), 64),
-      size: bytes.length,
-    },
+    mime: Bun.file(real).type.split(";")[0] ?? "application/octet-stream",
+    name: basename(real),
+    path: real,
+    sha256,
+    size: info.size,
   };
 }
 
@@ -434,9 +414,7 @@ function forwardedOf(
       : {}),
   });
   if (!copied.success) {
-    throw notAsked(
-      "that message holds more words or files than a draft can send."
-    );
+    throw notAsked("that message holds more words than a draft can send.");
   }
   return copied.data;
 }
@@ -492,10 +470,13 @@ export async function resolveDraft(
   );
   onSeen?.(since);
   const { files: paths, ...fields } = draft;
-  const files = paths ? await stampFiles(paths) : [];
+  const files: Awaited<ReturnType<typeof stampFile>>[] = [];
+  for (const path of paths ?? []) {
+    files.push(await stampFile(path));
+  }
   checkForwardDigest(
     draft,
-    files.map((f) => f.stamp.sha256)
+    files.map((f) => f.sha256)
   );
   const people = chat ? (s.send.people?.(chat) ?? 0) : 0;
   const stored: StoredDraft = {
@@ -503,16 +484,12 @@ export async function resolveDraft(
     channel: s.name,
     ...(chat ? { chat } : {}),
     ...(people > 2 ? { people } : {}),
-    ...(files.length > 0 ? { files: files.map((f) => f.stamp) } : {}),
+    ...(files.length > 0 ? { files } : {}),
     ...(quoted ? { quoted } : {}),
     recent,
     to: name,
   };
-  const refusal = await readPathRefusal(
-    s.send,
-    stored,
-    files.map((f) => f.bytes)
-  );
+  const refusal = await readPathRefusal(s.send, stored);
   if (refusal) {
     throw notDone(`${s.label} can't send this: ${refusal}.`);
   }

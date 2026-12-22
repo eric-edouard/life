@@ -301,8 +301,8 @@ outside the lock, schemaVersion 3, by `kind`:
   the agent service's `request_owner` row is missing; optional), `subject` (a matter step's id, `project:<id>` or `area:<id>`,
   optional), `matter` (the matter it was asked on, as the ask resolved it: the finder's pick on a tie among the
   matters its subject step rides on, which the inbox and his answer take; optional, cards before it have none), `project` (on cards from 4 to 8 Dec 2026 only: the asking agent's project, whose instructions the gate and the push still read on them; no new card carries it), `title` (one line, 80 chars), `question` (one line, 120 chars), `draft` (optional, `memory/asks/draft.ts`. What the
-  agent gives: `channel`, the source it goes through; `to`, the chat's name once stored; `text`, `files` (1 to 10
-  absolute paths, sent in order; since 4 Dec 2026, a single `file` before, rewritten by the app's migration), or `reaction` (an emoji, with `onMessage` and nothing else); `onMessage`, a message's id as `read_chat_history`
+  agent gives: `channel`, the source it goes through; `to`, the chat's name once stored; `text`, `files` (absolute
+  paths, as many as he likes, sent in order; since 4 Dec 2026, a single `file` before, rewritten by the app's migration), or `reaction` (an emoji, with `onMessage` and nothing else); `onMessage`, a message's id as `read_chat_history`
   gives it (replied to, or reacted to); `mentions` (`[{name, sender}]`, each an `@name` of `text`, in order); for mail,
   `from`, `subject`, `cc`, with addresses as `to`. What Life stamps when asked: `chat`, the chat key it resolved (none
   on cards asked before Life could send, which send nothing); `files`, each as `{path (its real path), name, size, mime,

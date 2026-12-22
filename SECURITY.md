@@ -33,7 +33,8 @@ agents that act for him. This page says what it protects and what it does not.
   writes no Keychain item; one an older Life left there is still handed to the helper in its environment.
 - Messaging's Life-only state under `LIFE_STATE_DIR`: `chat-marks.json`, `chat-read-through.json`, `portal-joins.json`,
   `imessage-automation.json` (what its live test proved, and the ids of the rows it made) and `imessage-cli/` (the pinned tool),
-  `style-wants.jsonl` (the styles a read wanted made), `draft-files/` (a typed card's files, until no card names one);
+  `style-wants.jsonl` (the styles a read wanted made), `draft-files/` (a typed card's files, until no card names one),
+  `send-files/` (one send's own copy of a card's files, until that send ends; in no export or backup);
   the chat file token's key, `chatFileKey`, beside `pushIdKey`; and the double-puppet registration, in `BRIDGES` (Life's
   machine folder). Derived and rebuildable, never in an export or backup: `chat-search.sqlite`, `chat-changes.sqlite`
   and its stamp (`chat-changes.stamp`), `chat-leases.json` (the chats his phone has open), `chat-files/` (a chat file's

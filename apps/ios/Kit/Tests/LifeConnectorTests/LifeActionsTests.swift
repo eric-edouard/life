@@ -136,7 +136,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     }
 
     func uploadFile(
-        _: URL, type _: String, for _: PairingTarget, sent _: @escaping @Sendable (Int64) -> Void
+        _: URL, type _: String, chat _: ChatRef?, for _: PairingTarget, sent _: @escaping @Sendable (Int64) -> Void
     ) -> String { "file_1" }
     func readFile(_: String, for _: PairingTarget) throws -> URL { throw MCPError.failed("unused") }
     func readArtifactPreview(_: ArtifactRef, for _: PairingTarget) async throws -> ArtifactPreviewPayload {
