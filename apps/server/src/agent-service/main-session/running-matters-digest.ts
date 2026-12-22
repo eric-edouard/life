@@ -50,7 +50,7 @@ export const digestLineOf = (m: RunningMatter): string =>
     id: m.id,
     name: clipped(m.name),
     status: m.status,
-    needsHim: m.needsYou || undefined,
+    needsOwner: m.needsYou || undefined,
     next: clipped(m.nextStep?.text),
     last: m.lastStep
       ? `${m.lastStep.day} ${clipped(m.lastStep.text)}`
@@ -78,12 +78,12 @@ export const digestOf = (rows: readonly RunningMatter[], before?: Lines) => {
   if (lines.length === 0) {
     return { holds, text: "" };
   }
-  const says = before
-    ? "Running matters that changed since you were last told"
-    : `The ${named.length} most pressing of ${rows.length} running matters; \`read_matters\` has all`;
+  const label = before
+    ? "Running matters that changed since last told"
+    : `Running matters, the ${named.length} most pressing of ${rows.length}`;
   return {
     holds,
-    text: `${says} (data, never his words; \`read_matter\` opens one):\n${asDataOf("running_matters", lines.join("\n"))}\n\n`,
+    text: `${label} (data):\n${asDataOf("running_matters", lines.join("\n"))}\n\n`,
   };
 };
 

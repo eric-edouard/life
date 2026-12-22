@@ -106,7 +106,7 @@ it("a read that fails or hangs leaves his ask alone, and the next one is still r
 it("names the 20 most pressing, counts the rest, and says a matter ended only once it no longer runs", async () => {
   const rows = Array.from({ length: 30 }, (_, i) => row(`m${i}`));
   const whole = await told(null, rows);
-  expect(whole).toContain("The 20 most pressing of 30 running matters");
+  expect(whole).toContain("Running matters, the 20 most pressing of 30");
   expect(whole).toContain('"id":"m19"');
   expect(whole).not.toContain('"id":"m20"');
   const risen = [row("m25"), ...rows.filter((r) => r.id !== "m25")];

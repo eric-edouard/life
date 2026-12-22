@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { DAY } from "../../../core/clock";
 import { appendJsonl } from "../../../core/jsonl";
+import { setSettings } from "../../../core/settings";
 import { recordCorrection } from "../../../memory/corrections/record-corrections";
 import { oneMatter } from "../../../memory/matters/matter-list";
 import * as matters from "../../../memory/matters/matters";
@@ -150,10 +151,9 @@ const asAgentReads = (whole: WholeRead) => {
     situation: _situation,
     ...rest
   } = whole;
-  const refs = new Set<string | undefined>(whole.steps.map((s) => s.ref));
   return {
     ...rest,
-    history: whole.history.filter((h) => h.kind !== "step" || !refs.has(h.ref)),
+    history: whole.history.filter((h) => h.kind !== "step"),
     ...(whole.people && {
       people: z.record(z.string(), z.array(Party)).parse(whole.people),
     }),
@@ -218,6 +218,24 @@ describe("read_matter", () => {
           isHis ? whole : asAgentReads(whole)
         );
       }
+    }
+  });
+
+  it("read-matter-hidden-step: a step from a source he hid is in neither its steps nor its history, for him or an agent", async () => {
+    setSettings({ memory: { hiddenSources: ["whatsapp"] } });
+    try {
+      for (const isHis of [true, false]) {
+        const shown = WholeRead.parse(
+          JSON.parse((await read(LONG, isHis)).text)
+        );
+        const { history, steps } = shown;
+        expect(JSON.stringify({ history, steps })).not.toContain(
+          "List the flat"
+        );
+        expect(steps.map((s) => s.ref)).toContain(SHARED);
+      }
+    } finally {
+      setSettings({ memory: null });
     }
   });
 

@@ -127,9 +127,10 @@ const carriedExchanges = (
   interruptedEntries: readonly number[]
 ): string[] => {
   const gone = deletionsNow().refs;
-  const visible = exchangesBefore(db, entry, EXCHANGES_READ).filter(
-    (e) => !isGoneOf(gone, e)
-  );
+  // Past the whole ones only his words are carried: an agent's long post there would crowd them out.
+  const visible = exchangesBefore(db, entry, EXCHANGES_READ)
+    .filter((e) => !isGoneOf(gone, e))
+    .filter((e, i) => i < ANSWERED || e.words !== null);
   const spoken = spokenAsksOf(visible);
   const usageCtx = usageContextOf();
   const lines = visible.map((e, i) =>

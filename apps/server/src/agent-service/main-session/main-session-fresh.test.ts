@@ -164,6 +164,22 @@ describe.each([
     expect(carried.length).toBeLessThan(52_000);
   });
 
+  it("an agent's old long post never crowds out his older words", async () => {
+    await asked("The supplier deadline is Friday, never Monday", "Noted.");
+    await asked("Ask Alder to compare them", "On it.");
+    const { db } = t.agentService;
+    db.run(
+      "update thread_entry set words = null, answer = ? where id = (select max(id) from thread_entry)",
+      ["y".repeat(5000)]
+    );
+    for (let i = 0; i < 12; i += 1) {
+      await asked(`Small thing ${i}`, "Done.");
+    }
+    const carried = carriedOf(db, Number.MAX_SAFE_INTEGER);
+    expect(carried).toContain("The supplier deadline is Friday, never Monday");
+    expect(carried).not.toContain("yyy");
+  });
+
   it("deleted words stay out: a session that began before his deletion is replaced, and the fresh one is not told them", async () => {
     const first = await asked("My locker code is at the gym", "Kept.");
     const entry =

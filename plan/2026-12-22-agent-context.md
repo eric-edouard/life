@@ -65,7 +65,7 @@ sends its first one, so reopening the query can't replace the hook.
    the send guard refuses in every Life session. The visuals were the approved case; the rest are the same contradiction
    on the same line. Threads without host instructions are unchanged, so no setting is needed.
 5. **Matter reads for agents** (`reader.kind === "agent"`): `read_matter` drops `situation` and `body`, both in
-   `document`. `history` keeps only what `steps` and the row don't say (`deferred`, `watch`, `closed`); `read_matters` gives people by name and drops `icon` and
+   `document`. `history` loses its step lines, all in `steps`; `read_matters` gives people by name and drops `icon` and
    `newestOpenStep` (`lastStep` stands in). The phone and paired apps get what they get now: the iPhone draws `situation`.
    `renderMatterDocument` drops a title or goal line that opens a body and equals the one it prints (heading marks, bold, case and spacing aside), for every reader and
    worker packet.
@@ -77,8 +77,8 @@ returns to Codex.
 
 - Live, before fix 1 lands, on a build with patch 0016, for Codex and Claude: a thread told to answer with word A is told
   word B on its next turn without a reset, warm and after a resume; it answers B and still knows a fact from its first
-  turn. For Claude also after `/compact`. Upstream-style unit tests in the patch cover the warm hook, the compaction
-  boundary and the sections each kind of thread gets.
+  turn. For Claude also after `/compact`. Unit tests cover the hook on changed text and the sections each
+  kind of thread gets; the live test alone covers the warm query and the compaction boundary.
 - Unit: a changed brief keeps the session; a deletion still resets it. Digest: whole on fresh, after compaction, after a
   ref change; only the difference otherwise; silence when equal; a hidden, cut or deleted voice step absent; a turn that never began or a backup run tells nothing; a failed read
   leaves the ask intact; hostile text stays inside the data block. Replay: 12 exchanges, no visual HTML, refs kept.
@@ -115,3 +115,10 @@ Reverting the PR restores the reset on a changed brief; no data has to move.
 
 Independent review on 22 Dec 2026 of 88dd01a947: reshape, four blockers, all taken as proposed above (when the digest
 counts as told, step visibility, what `history` alone says, the name). Its cheaper route for fix 1 was probed and fails.
+
+## PR review
+
+Independent review on 22 Dec 2026 of f1789f7409: clear, four small findings. Taken: a successful backup run now says so and
+clears the digest; the digest's label is neutral; an agent's old post no longer crowds out the owner's words; the test
+claim above is corrected. Not taken: a prompt file for the label, which instructs nothing. Also fixed: `read_matter`'s
+`history` could repeat a step from a source the owner hid.
