@@ -65,6 +65,8 @@ struct View {
     seq: u32,
     is_owed: bool,
     wants_whole: bool,
+    /// The picture being encoded was to be whole.
+    is_whole: bool,
     encoding_since: Option<f64>,
     trouble_since: Option<f64>,
     tries_at: f64,
@@ -96,6 +98,7 @@ pub fn run() -> ! {
         seq: 0,
         is_owed: false,
         wants_whole: true,
+        is_whole: false,
         encoding_since: None,
         trouble_since: None,
         tries_at: 0.0,
@@ -198,8 +201,10 @@ impl View {
             self.show()?;
         }
         if self.encoding_since.is_some_and(|s| now - s >= LONGEST_ENCODING) {
+            // Given up by the encoder, or still in it: owed again, and whole if it was to be.
             self.encoding_since = None;
             self.is_owed = true;
+            self.wants_whole |= self.is_whole;
             self.trouble_since.get_or_insert(now);
         }
         if let Err(error) = self.encode_if_owed() {
@@ -321,6 +326,7 @@ impl View {
         let picture = stage.capture.picture()?;
         stage.encoder.encode(&picture, self.wants_whole, self.flow.bits_per_second(), now)?;
         self.is_owed = false;
+        self.is_whole = self.wants_whole;
         self.wants_whole = false;
         self.encoded_at = now;
         self.encoding_since = Some(now);

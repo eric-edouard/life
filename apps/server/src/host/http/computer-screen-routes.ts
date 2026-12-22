@@ -64,7 +64,7 @@ export const computerScreenRoutes = (
         if (!batch.success) {
           return text("not an input batch", BAD_REQUEST);
         }
-        const taken = await screen.take(c.get("auth").clientId, batch.data);
+        const taken = screen.take(c.get("auth").clientId, batch.data);
         return taken === "taken" || taken === "repeated"
           ? Response.json({ taken }, { headers: HEADERS })
           : text(taken, CONFLICT);

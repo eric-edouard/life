@@ -12,14 +12,19 @@ import VideoToolbox
     }
 
     var taken: (Picture) -> Void = { _ in /* Set before the first picture. */ }
+    /// Given up to keep to the bit rate: normal on a slow link, and the next picture does not lean on it.
+    var dropped: () -> Void = { /* Set before the first picture. */  }
     var failed: () -> Void = { /* Set before the first picture. */  }
     private var session: VTCompressionSession?
+    /// The newest `fit`: what an older session still hands over is of another size.
+    private var turn = 0
     private var bitsPerSecond = 0
 
     /// A new session at this size: its next picture is whole.
     func fit(width: Int, height: Int) {
         if let session { VTCompressionSessionInvalidate(session) }
         (session, bitsPerSecond) = (nil, 0)
+        turn += 1
         let hardware = [kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder: true] as CFDictionary
         VTCompressionSessionCreate(
             allocator: nil, width: Int32(width), height: Int32(height), codecType: kCMVideoCodecType_HEVC,
@@ -45,15 +50,18 @@ import VideoToolbox
             set(kVTCompressionPropertyKey_AverageBitRate, wanted as CFNumber)
             set(kVTCompressionPropertyKey_DataRateLimits, [wanted / 8, 1] as CFArray)
         }
+        let mine = turn
         let status = VTCompressionSessionEncodeFrame(
             session, imageBuffer: picture, presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()),
             duration: .invalid, frameProperties: [kVTEncodeFrameOptionKey_ForceKeyFrame: isWhole] as CFDictionary,
             infoFlagsOut: nil
         ) { [weak self] status, _, sample in
+            // VideoToolbox says a drop as a success with no picture.
+            let isDropped = status == noErr && sample == nil
             let made = status == noErr ? sample.flatMap(Self.picture(of:)) : nil
             DispatchQueue.main.async {
-                guard let self else { return }
-                if let made { self.taken(made) } else { self.failed() }
+                guard let self, mine == self.turn else { return }
+                if let made { self.taken(made) } else if isDropped { self.dropped() } else { self.failed() }
             }
         }
         if status != noErr { failed() }

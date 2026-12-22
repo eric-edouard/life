@@ -6,8 +6,7 @@ import LifeTransport
 final class ComputerScreenPicture {
     let layer = AVSampleBufferDisplayLayer()
     private var format: CMVideoFormatDescription?
-    /// What came last could not be drawn: only a whole picture starts it again.
-    private var needsWhole = false
+    private var order = ComputerScreen.PictureOrder()
 
     init() { layer.videoGravity = .resizeAspect }
 
@@ -17,22 +16,26 @@ final class ComputerScreenPicture {
         case .screen:
             // Another display, or another size: nothing of the last one stays.
             layer.sampleBufferRenderer.flush(removingDisplayedImage: true, completionHandler: nil)
-            (format, needsWhole) = (nil, false)
+            (format, order) = (nil, .init())
             return true
         case .format(let sets):
             format = try? CMVideoFormatDescription(hevcParameterSets: sets)
             return true
         case .picture(let picture):
-            if needsWhole, !picture.isKey { return true }
             let renderer = layer.sampleBufferRenderer
-            if renderer.status == .failed || renderer.requiresFlushToResumeDecoding { renderer.flush() }
-            guard renderer.status != .failed || picture.isKey, let sample = sample(of: picture) else {
-                needsWhole = true
-                return false
+            let isBroken = renderer.status == .failed || renderer.requiresFlushToResumeDecoding
+            if isBroken { renderer.flush() }
+            switch order.step(isKey: picture.isKey, wasFlushed: isBroken) {
+            case .skip: return true
+            case .askWhole: return false
+            case .draw:
+                guard let sample = sample(of: picture) else {
+                    order.lost()
+                    return false
+                }
+                renderer.enqueue(sample)
+                return true
             }
-            needsWhole = false
-            renderer.enqueue(sample)
-            return true
         case .opened, .outOfReach, .ended: return true
         }
     }

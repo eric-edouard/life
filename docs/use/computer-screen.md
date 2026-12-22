@@ -16,7 +16,7 @@ Windows PC needs only step 1.
 | Hold, then move | Drag |
 | Move two fingers | Scroll |
 | Pinch, then move one finger | Nothing: it zooms your own view |
-| Keyboard | Types; ⌘ ⌥ ⌃ ⇧ (Ctrl, Alt, Shift and ⊞ on Windows) hold for the next key or click |
+| Type | Opens the keyboard; ⌘ ⌥ ⌃ ⇧ (Ctrl, Alt, Shift and ⊞ on Windows) hold for the next key or click |
 
 While your iPhone watches, an iPhone sign is in your Mac's menu bar, or by the clock on Windows (under the **^** if you
 don't see it), where Windows also draws a border around the display. Choose **Stop** there to end it at once. It also ends
