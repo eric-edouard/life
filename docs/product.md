@@ -295,8 +295,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   cold launch or 5 minutes or more away, else on the tab he left; a link or push opens on its own tab. A `chat:` link
   (in an answer or a card's context) opens that chat in Messaging; a `msg:` link still opens the message as evidence.
 - Messaging lists his chats from every network Life reads on his Mac: a network filter, pinned chats first, then the
-  rest, and "Archived (N)" last; search finds chats and messages (newest first). Settings → Messaging's "Show chats
-  by" shows one row per chat or one per person, and per network its draft notifications (On, Quiet, Off) and, where
+  rest, and "Archived (N)" last; search finds chats and messages (newest first). A network's
+  filter keeps everyone with a chat there. The menu at the end of the filter row shows chats "By person" or "By app".
+  Settings → Messaging has, per network, its draft notifications (On, Quiet, Off) and, where
   the network carries them, "Send read receipts" and "Show when you're typing" (both off until he turns them on). Above
   the networks, "Keep out of my list" holds his chat filters: what he doesn't want to see, in his own words, with how many
   chats each keeps out. A fresh install has one, "Ads, promotions and marketing", on. "Add a filter" takes any words

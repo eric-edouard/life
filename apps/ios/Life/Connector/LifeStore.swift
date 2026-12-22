@@ -267,6 +267,12 @@ final class LifeStore {
             await self?.commitDraftEdit(submission, for: life, delivery: .sendNow)
         }
         messaging.handBackMatter = { [weak self] in await self?.cards.handBackMatter($0) }
+        warmFaces()
+    }
+
+    /// The kept chat list's faces decoded at launch, so Messaging opens with them drawn.
+    private func warmFaces() {
+        Task { await messaging.warmFaces(in: parties.pictures) }
     }
 
     var isPaired: Bool { pairedOrigin != nil }
@@ -666,6 +672,7 @@ final class LifeStore {
             pairedOrigin = endpoint.origin
             pairedClientID = endpoint.clientID
             messaging.list.restoreCacheIfNeeded(Self.chatListCache(tokens))
+            warmFaces()
         }
         thread.restoreIfNeeded()
         cards.restoreQueuedIfNeeded()

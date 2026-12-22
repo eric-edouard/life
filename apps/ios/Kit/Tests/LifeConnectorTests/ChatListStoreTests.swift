@@ -385,6 +385,21 @@ private let (w1, w2, t1, t2) = ("chat:whatsapp|w1", "chat:whatsapp|w2", "chat:te
     #expect(list.rows.map(\.name) == [w1, t1])
 }
 
+/// A person whose newest chat is on Telegram stays under WhatsApp while they have a chat there.
+@Test @MainActor func aFilterKeepsAPersonWithAnyChatOnTheNetwork() async throws {
+    let life = FakeLife()
+    let whatsapp = Held<String>()
+    let all = try mergedText(unread: [2, 1])
+    life.listed = { ask in ask.sources == nil ? all : try await whatsapp.wait() }
+    let list = messaging(life).list
+    await list.refresh()
+    let filtered = Task { await list.filter(["whatsapp"]) }
+    try await until { whatsapp.waiting == 1 }
+    #expect(list.rows.contains { $0.merged != nil && $0.source == "telegram" })
+    whatsapp.give(.success(all))
+    await filtered.value
+}
+
 /// With no held row of the network, the rows before it stay until Life answers; a failed read then takes them away
 /// without saying the network has no chats.
 @Test @MainActor func aFilterWithNoRowHeldKeepsTheRowsUntilLifeAnswers() async throws {

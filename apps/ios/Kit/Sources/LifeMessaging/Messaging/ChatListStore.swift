@@ -302,9 +302,12 @@ public final class ChatListStore {
         settle()
     }
 
-    /// Whether the shape's networks take `row`, as Life's list decides it (`isAsked`, `chat-list.ts`: a merged row by its
-    /// newest chat), so its answer never takes back a row shown here.
-    private func isAsked(_ row: ChatRow) -> Bool { shape.sources?.contains(row.source) ?? true }
+    /// Whether the shape's networks take `row`, as Life's list decides it (`isAsked`, `chat-list.ts`: a merged row by any
+    /// of its chats), so its answer never takes back a row shown here.
+    private func isAsked(_ row: ChatRow) -> Bool {
+        guard let sources = shape.sources else { return true }
+        return sources.contains(row.source) || row.merged?.contains { sources.contains($0.ref.source) } == true
+    }
 
     /// What a read of this shape says about the mode's base: every network's rows replace it; some networks' rows update
     /// theirs in place and take out those gone.

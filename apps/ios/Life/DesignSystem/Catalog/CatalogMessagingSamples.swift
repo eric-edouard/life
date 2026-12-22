@@ -508,9 +508,13 @@ extension CatalogView {
 private struct PlatformFilterBarSample: View {
     // periphery:ignore - read through `$`, which Periphery misses on `@State`
     @State private var selection: Set<String> = []
+    @State private var rows = MessagingRows.person
 
     var body: some View {
-        PlatformFilterBar(
-            networks: [("whatsapp", 4), ("imessage", 0), ("telegram", 12), ("instagram", 1)], selection: $selection)
+        HStack(spacing: Metrics.Spacing.zero) {
+            PlatformFilterBar(
+                networks: [("whatsapp", 4), ("imessage", 0), ("telegram", 12), ("instagram", 1)], selection: $selection)
+            ChatRowsMenu(rows: rows) { rows = $0 }.padding(.trailing, Metrics.Spacing.s)
+        }
     }
 }

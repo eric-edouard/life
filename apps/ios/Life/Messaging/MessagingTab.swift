@@ -35,6 +35,7 @@ struct MessagingTab: View {
             .navigationTitle(GlanceCopy.messaging)
             // Large in every state: the title never jumps as the list fills or empties.
             .navigationBarTitleDisplayMode(.large)
+            .modifier(PhoneControls(scope: "messaging"))
             .safeAreaBar(edge: .bottom, spacing: 0) { CompactTabsSlot() }
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 // Each page takes the bar itself, as on Life; a chat page hides them (`hidesTabs`).
