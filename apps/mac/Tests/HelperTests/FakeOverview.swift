@@ -3,6 +3,7 @@ import Foundation
 import LifeAppCore
 import LifeAppWire
 import LifeWire
+import SwiftUI
 import Testing
 @testable import LifeApp
 

@@ -1,4 +1,5 @@
 import Foundation
+import LifeAppCore
 import LifeAppWire
 import LifeWire
 import Testing
