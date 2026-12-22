@@ -10,7 +10,7 @@ import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "../../core/paths";
 import { isOwnLife } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { MAX_POLL_WAIT_MS } from "../../events/events";
-import { VOICE_URL } from "../../sources/voice-server/voice-server-call";
+import { VOICE_URL } from "../../voice-server/voice-server-call";
 import {
   connector,
   HEADERS,

@@ -104,10 +104,11 @@ pub struct Picture {
     pub data: Vec<u8>,
 }
 
+/// The build chooses one.
+#[allow(dead_code)]
 #[derive(Clone, Copy)]
 pub enum Codec {
     Hevc,
-    #[cfg_attr(not(feature = "h264-for-tests"), allow(dead_code))]
     H264,
 }
 

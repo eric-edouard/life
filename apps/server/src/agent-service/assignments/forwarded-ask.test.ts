@@ -38,7 +38,7 @@ test("store reads return ask receipt, handed entry id, and entry screen", () => 
     "insert into thread_entry (id, asked_at, words, screen) values (7, '2026-12-20T00:00:00Z', 'check this', '{\"tab\":\"inbox\"}')"
   );
   db.run(
-    "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (7, 'asg_1', 'other', '2026-12-20T00:01:00Z')"
+    "insert into handed_work (ask, entry_id, assignment_id, kind, handed_at) values ('ask_0', 7, 'asg_1', 'other', '2026-12-20T00:01:00Z')"
   );
 
   expect(forwardedAskReceiptOf(db, "ask_1")).toEqual({

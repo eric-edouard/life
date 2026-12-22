@@ -20,7 +20,10 @@ import { setSettings } from "../../core/settings";
 import { readCorrections } from "../../memory/corrections/corrections";
 import { cutOf, deletionsOf } from "../../memory/corrections/deletions";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
-import { INSTRUCTIONS } from "../../memory/matters/instructions";
+import {
+  INSTRUCTIONS,
+  OwnerInstruction,
+} from "../../memory/matters/instructions";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import {
@@ -655,4 +658,23 @@ test("readActionLog normalizes non-UTC before offsets against UTC JSONL and SQLi
   expect(neg.more).toBe(false);
   expect(neg.acts.every((a) => a.at < afterInstant)).toBe(true);
   expect(neg.acts).toHaveLength(5);
+});
+
+test("a line Life converted from a setting is never quoted as his words", () => {
+  const text = "Add at most 8 to-dos a day on your own; ask me about the rest.";
+  appendJsonl(INSTRUCTIONS, OwnerInstruction, [
+    {
+      at: "2026-12-22T09:00:00.000Z",
+      id: "ins_00000000c0de",
+      said: text,
+      schemaVersion: 2,
+      scope: "to-dos Life adds on its own",
+      text,
+      via: "converted",
+    },
+  ]);
+  const { acts } = readActionLog();
+  expect(acts.find((a) => a.ref === "ins_00000000c0de")?.allowedBy).toBe(
+    "a daily limit he had set, not his words"
+  );
 });

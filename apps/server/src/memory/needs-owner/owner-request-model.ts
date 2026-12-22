@@ -6,7 +6,7 @@ import { secretIn } from "../../core/secret";
 import { settings } from "../../core/settings";
 import { sourcesOfMatter, titleOfMatter } from "../../records/matter-event";
 import { readContactStores } from "../../sources/contacts/contacts";
-import { readNamingQueue } from "../../sources/voice-server/voice-server-speakers";
+import { readNamingQueue } from "../../voice-server/voice-server-speakers";
 import { readAccessStatuses } from "../asks/access";
 import {
   desktopSurfaceOf,

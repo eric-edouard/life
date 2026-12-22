@@ -36,7 +36,7 @@ jobs:
             apps/windows-screen/Cargo.lock
             apps/windows-screen/src
             apps/windows-screen/tests
-      - run: cargo clippy --all-targets -- -D warnings; cargo clippy --all-targets --all-features -- -D warnings
+      - run: cargo fmt --check; cargo clippy --all-targets -- -D warnings; cargo clippy --all-targets --all-features -- -D warnings
         continue-on-error: true
       - name: As shipped
         continue-on-error: true

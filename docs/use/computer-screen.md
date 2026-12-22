@@ -30,6 +30,6 @@ computer to your iPhone, encrypted between the two.
 - **Locked:** unlock the PC at the PC. Your iPhone can't do it.
 - **An app running as administrator**, or Windows' own administrator prompt: Windows takes clicks and typing for it only
   at the PC. Your iPhone says so.
-- **"This computer can't show its screen":** the PC has no HEVC video encoder. Most recent graphics from Intel, AMD and
+- **"This computer can't show its screen":** the PC has no graphics card with an HEVC video encoder. Most recent graphics from Intel, AMD and
   NVIDIA have one: install the newest driver from its maker. On Windows N, install the **Media Feature
   Pack** first (**Settings → System → Optional features**).

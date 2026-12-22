@@ -281,7 +281,7 @@ export async function sweepMatters(opts: {
         const m = readMatterById(id, d, file);
         return m ? [m] : [];
       })
-    : readSweepMatters(now, d, file, prefs.askWithinDays);
+    : readSweepMatters(now, d, file);
   const rawMatters = readGateMatters(d, refOf, file, {
     now,
     storedMatters: candidates,

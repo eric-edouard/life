@@ -5,6 +5,7 @@ import { clock, DAY } from "../../core/clock";
 import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { readCorrections } from "../corrections/corrections";
+import { recordCorrection } from "../corrections/record-corrections";
 import { recordMatterControl } from "../matters/matter-controls";
 import {
   deliveriesFileOf,
@@ -318,4 +319,17 @@ test("Life's time for Later: persisted askAgainAt wins, never after a known futu
   expect(laterOf({ deadline: null, matter: null }, now, { home: true })).toBe(
     "2026-11-21T10:00:00.000Z"
   );
+});
+
+test("case voice-later-undone-after-a-new-guess: Undo lifts a voice card's Later put on before Life guessed someone else", async () => {
+  const later = new Date(clock().getTime() + 7 * DAY).toISOString();
+  await recordCorrection({
+    kind: "deferred",
+    ref: "voice:g1~aaaa1111~person:ann",
+    until: later,
+  });
+  const now = "voice:g1~aaaa1111~person:bob";
+  expect(laterUntilOf(now)).toBe(later);
+  await liftLaterOf(now);
+  expect(laterUntilOf(now)).toBeUndefined();
 });

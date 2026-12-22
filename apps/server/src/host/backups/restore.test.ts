@@ -864,7 +864,7 @@ test(
       sha256: await sha256Of(strayFile),
       size: readFileSync(strayFile).byteLength,
     });
-    const strayBackupRel = "state/settings.json.before-flash-old";
+    const strayBackupRel = "state/settings.json.before-conversion-old";
     const strayBackupFile = join(dir, strayBackupRel);
     writeFileSync(strayBackupFile, "{}");
     m.files.push({
@@ -890,9 +890,9 @@ test(
 
     // Stray host-update & designated migration backup files were never restored, while owner's similarly-named project file was preserved!
     expect(existsSync(join(to.state, "host-update"))).toBe(false);
-    expect(existsSync(join(to.state, "settings.json.before-flash-old"))).toBe(
-      false
-    );
+    expect(
+      existsSync(join(to.state, "settings.json.before-conversion-old"))
+    ).toBe(false);
     expect(
       readFileSync(
         join(to.state, "projects", "demo", "agent-service-before-launch.md"),

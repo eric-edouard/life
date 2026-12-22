@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { notDone } from "../../../core/refused";
-import { clearVoiceLiveActivityTokens } from "../../../sources/voice-server/voice-server-push";
+import { clearVoiceLiveActivityTokens } from "../../../phone-push/voice-server-push";
 import {
   hasPairedPhone,
   isPairedPhoneClient,

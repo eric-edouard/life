@@ -15,8 +15,6 @@ import { CONNECTOR_WRITES } from "../../core/write-allowlists";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readPlacesVisited } from "../../memory/people/places";
 import { readToldLife, TOLD_LIFE } from "../../memory/units/told-life";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import type { Stay } from "../../sources/voice-server/voice-server-places";
 import { CONNECTOR_TOOL_SIGNATURES } from "../../test-data/connector/connector-tool-signatures";
 import {
   mcpConnector as connector,
@@ -36,6 +34,8 @@ import {
   turnFixture,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
+import type { Stay } from "../../voice-server/voice-server-places";
 import { requestsForReaderOf } from "../inbox/inbox";
 import { acceptsGzip, buildServer, maybeGzipMcpResponse } from "./mcp";
 import { capabilitiesAtConnector, notHis, withinBudgetOf } from "./mcp-tool";
@@ -481,15 +481,26 @@ test("a paired agent's card submits directly with shown and cursor; only he answ
     (await rpc(await token(over), "tools/call", { arguments: args, name })).json
       .result;
   const ownerRequest = {
+    ask: "Send the quote",
     context: "A made-up reason to ask.",
     deadline: new Date(Date.now() + DAY).toISOString(),
     options: [
       { id: "yes", label: "Send it" },
       { id: "no", label: "Not now" },
     ],
+    push: "none",
     question: "Send Kit the signed quote?",
+    recommended: "yes",
     title: "He asked for it by Friday.",
   };
+  expect(
+    JSON.stringify(
+      await call("submit_request_for_owner", {
+        ...ownerRequest,
+        push: undefined,
+      })
+    )
+  ).toContain("Not done: a card writes `push`");
   const asked = await call("submit_request_for_owner", ownerRequest);
   expect(asked.isError).toBe(false);
   const { cursor, deepLink, id, shown } = JSON.parse(asked.content[0].text);

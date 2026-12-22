@@ -53,10 +53,16 @@ export const parseLenientJsonlLines = <T>(
 export const rowsOf = <T>(path: string, schema: z.ZodType<T>) =>
   parseJsonlLines(linesOf(path), schema);
 
+/**
+ * What the folds may hold, by the bytes of what they keep. Files read in turn that together pass it each evict the next,
+ * so every pass parses them all again: far more memory than holding them. Keep it well above what the repeated reads
+ * hold, and have a fold `keep` only what its readers use before raising it.
+ */
+const FOLDS_BYTES_MAX = 128 * 1024 * 1024;
 const reads = new BoundedCache<
   string,
   { acc: unknown; bytes: number; cursor: FileCursor }
->(512);
+>(512, undefined, FOLDS_BYTES_MAX);
 
 /** Drops every `readAppended` cache entry for `path` (keyed as `${path}\0${start}\0${add}`). */
 function evictReadsFor(path: string) {
@@ -111,10 +117,14 @@ export interface AppendedMatchFold<T, F> {
   add: (acc: F, row: T) => void;
   /** Filter on each parsed JSON value before Zod validation; unmatched valid JSON values are skipped and excluded from cache weight. */
   isMatch: (parsed: unknown) => boolean;
-  /** Cache partition tag (must be unique per filter predicate). */
+  /** What of a matched row stays in memory, when its readers use only part of it: it alone is folded and weighed. */
+  keep?: (row: T) => T;
+  /** Cache partition tag (must be unique per filter predicate and `keep`). */
   key: string;
   start: () => F;
 }
+
+type RowFilter<T> = Pick<AppendedMatchFold<T, unknown>, "isMatch" | "keep">;
 
 const SKIP = Symbol("skip");
 
@@ -122,7 +132,7 @@ const parseMatchedLine =
   <T>(
     path: string,
     schema: z.ZodType<T>,
-    isMatch: (parsed: unknown) => boolean,
+    { isMatch, keep }: RowFilter<T>,
     onMatched: (byteLength: number) => void
   ) =>
   (
@@ -140,19 +150,24 @@ const parseMatchedLine =
     if (!isMatch(parsed)) {
       return SKIP;
     }
-    onMatched(byteLength + 1);
+    let row: T;
     try {
-      return schema.parse(parsed);
+      row = schema.parse(parsed);
     } catch (error) {
       throw formatLineError(path, fd, at, error);
     }
+    const kept = keep ? keep(row) : row;
+    onMatched(
+      (keep ? Buffer.byteLength(JSON.stringify(kept)) : byteLength) + 1
+    );
+    return kept;
   };
 
 const readFoldRows = <T>(
   path: string,
   cursor: FileCursor | undefined,
   schema: z.ZodType<T>,
-  isMatch?: (parsed: unknown) => boolean
+  { isMatch, keep }: Partial<RowFilter<T>>
 ): LogRead<T> & { matchedBytes: number } => {
   if (isMatch === undefined) {
     return { ...readLogSince(path, cursor, schema), matchedBytes: 0 };
@@ -161,7 +176,7 @@ const readFoldRows = <T>(
   const got = readLogWith(
     path,
     cursor,
-    parseMatchedLine(path, schema, isMatch, (n) => {
+    parseMatchedLine(path, schema, { isMatch, keep }, (n) => {
       matchedBytes += n;
     })
   );
@@ -173,10 +188,9 @@ const foldAppended = <T, F>(
   schema: z.ZodType<T>,
   fold: {
     add: (acc: F, row: T) => void;
-    isMatch?: (parsed: unknown) => boolean;
     key?: string;
     start: () => F;
-  }
+  } & Partial<RowFilter<T>>
 ): F => {
   const key = `${path}\0${fold.start}\0${fold.add}${fold.key === undefined ? "" : `\0${fold.key}`}`;
   const last = reads.get(key) as
@@ -186,7 +200,7 @@ const foldAppended = <T, F>(
     path,
     last?.cursor,
     schema,
-    fold.isMatch
+    fold
   );
   if (cursor === undefined) {
     reads.delete(key);
@@ -221,7 +235,7 @@ export function readAppended<T, F>(
   return foldAppended(path, schema, { add, start });
 }
 
-/** A filtered `readAppended` fold that skips unmatched valid JSON lines before Zod validation and weighs only matched bytes. */
+/** A filtered `readAppended` fold that skips unmatched valid JSON lines before Zod validation and weighs only what it keeps of the matched ones. */
 export const readAppendedMatching = <T, F>(
   path: string,
   schema: z.ZodType<T>,

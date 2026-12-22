@@ -8,7 +8,7 @@ import { writeJson } from "../../core/files";
 import {
   notifyPhone,
   readPhonePushFailing,
-} from "../../sources/voice-server/voice-server-push";
+} from "../../phone-push/voice-server-push";
 import { WATCH_JOBS } from "../watcher/watch-jobs";
 import { announceHostUpdate } from "./host-update-push";
 import { reportHostUpdate, reportParkedUpdate } from "./host-update-report";
@@ -109,7 +109,7 @@ test("host-update-push: once per version, a refused one again after an hour, a n
 });
 
 test("host-update-push-old-relay: a relay that refuses the new kind raises no broken-notifications ask", async () => {
-  const call = await import("../../sources/voice-server/voice-server-call");
+  const call = await import("../../voice-server/voice-server-call");
   const missing = spyOn(call, "voiceServerMissing").mockReturnValue(undefined);
   const write = spyOn(call, "writeVoiceServer");
   try {

@@ -266,7 +266,7 @@ impl View {
         }
     }
 
-    /// Shows the wanted display; None when this PC has no encoder.
+    /// Shows the wanted display; None when this PC has no graphics card or no encoder.
     fn stage(&mut self) -> Result<Option<()>> {
         let monitors = pc::monitors();
         let front = pc::front_display();
@@ -277,7 +277,7 @@ impl View {
             .or_else(|| monitors.first())
             .ok_or_else(|| windows::core::Error::from(windows::Win32::Foundation::ERROR_NOT_FOUND))?;
         let turn = self.turn;
-        let device = capture::device()?;
+        let Some(device) = capture::device()? else { return Ok(None) };
         let (pictured, gone, told) = (self.tell.clone(), self.tell.clone(), self.tell.clone());
         let capture = Capture::start(
             &device,

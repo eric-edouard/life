@@ -1,0 +1,604 @@
+import { existsSync } from "node:fs";
+
+import { HOUR, iso } from "../core/clock";
+import { sha256Hasher } from "../core/hash";
+import type { LedgerEntry } from "../records/ledger-entry";
+import { readStore, type Store, storeFiles } from "./voice-store";
+import { dbOf } from "./voice-store-db";
+
+// The recorded turns and conversations Life reads from its store of the voice server's feed, and the hearing's marks.
+
+/** A recorded turn: where its words are (`readTranscript(jobId)[turnIndex]`), when, and who the voice server says spoke. */
+export interface VoiceTurn {
+  at: string;
+  /** How the voice server attributed the speaker: owner answer (`owner`), automatic recognition (`recognized`), or unknown/legacy (`null`). */
+  basis: "owner" | "recognized" | null;
+  /** When it ended, and when the feed first brought it; null on a turn stored before 20 Oct. */
+  end: string | null;
+  jobId: string;
+  name: string | null;
+  /** The voice server says the owner spoke it. */
+  owner: boolean;
+  /** The voice server's person, when it named the speaker (a person with no name is still someone). */
+  personId: string | null;
+  seen: string | null;
+  turnIndex: number;
+}
+
+/** A recorded conversation with its turns, each with the span of the ask that starts at it (the hearing's marks). */
+export interface VoiceConversation {
+  /** The voice server has settled it (the contract's `closed`): grouping adds nothing more to it. */
+  closed: boolean;
+  endedAt: string;
+  id: string;
+  startedAt: string;
+  turns: (VoiceTurn & { marks: string[] })[];
+}
+
+/** A live conversation (`c`) of the kinds Life reads: not replaced or retired (see `successor`), not dictation or silence. */
+export const LIVE =
+  "c.successor is null and c.kind in ('conversation', 'imported')";
+/** A transcript turn's ref, the `<job>:<turn>@<instant>` every reader cites. */
+export const turnRef = (job: string, turn: number, at: string) =>
+  `${job}:${turn}@${at}`;
+const TURN_REF = /^([^:\s]+):(\d+)@(\S+)$/;
+/** A turn ref's recording and turn, or null for any other id. */
+export const parseTurnRef = (ref: string) => {
+  const [, jobId, turn] = TURN_REF.exec(ref) ?? [];
+  return jobId ? { jobId, turnIndex: Number(turn) } : null;
+};
+
+/** A turn ref's recording, turn and instant (`<job>:<turn>@<at>`), or null for any other id. */
+export const parseTurnRefAt = (ref: string) => {
+  const [, jobId, turn, at] = TURN_REF.exec(ref) ?? [];
+  return jobId !== undefined &&
+    jobId !== "" &&
+    at !== undefined &&
+    Number.isFinite(Date.parse(at))
+    ? { at, jobId, turnIndex: Number(turn) }
+    : null;
+};
+
+/**
+ * Whether ledger ask `a` is a voice-verification refusal (ordinary unverified wake or silent
+ * `voiceUnknown` marked-wake end). Continuations are included here only when `includeContinuations` is true.
+ */
+export const isVoiceRefusalAsk = (
+  a: LedgerEntry,
+  { includeContinuations = false }: { includeContinuations?: boolean } = {}
+): boolean => {
+  if (a.kind !== "ask" || a.via !== "watch") {
+    return false;
+  }
+  if (a.after.markedWakeEnd === "voiceUnknown") {
+    return true;
+  }
+  if (a.why === "speaker not identified" && a.after.confidence === "low") {
+    return (
+      a.after.trigger === undefined ||
+      (includeContinuations && a.after.trigger === "continuation")
+    );
+  }
+  return false;
+};
+
+/** Authoritative stored turns for one recording, read from the local voice store. */
+export type TurnsOfJob = (jobId: string) => readonly VoiceTurn[];
+
+const EMPTY_NAMES = new Map<string, string>();
+
+/** A recording's turns as stored, each with its conversation. */
+export const readTurnsOfJob = (
+  store: Store,
+  jobId: string
+): (VoiceTurn & { conversation: string })[] =>
+  dbOf(store)
+    .query<VoiceTurnRow, [string]>(
+      "select * from turns where job_id = ? order by start_at, turn_index"
+    )
+    .all(jobId)
+    .map((row) => ({
+      ...voiceTurnOf(row, EMPTY_NAMES),
+      conversation: row.conversation_id,
+    }));
+
+/**
+ * Runs `read` with a lazily-opened read-only voice-turn lookup, closing the store after.
+ * Never opens or creates `voice.sqlite` when no historical lookup is needed or no store exists.
+ */
+export function withVoiceTurnLookup<T>(read: (turnsOfJob: TurnsOfJob) => T): T {
+  const open: { store?: Store } = {};
+  let tried = false;
+  const cache = new Map<string, VoiceTurn[]>();
+  const lookup: TurnsOfJob = (jobId) => {
+    const hit = cache.get(jobId);
+    if (hit) {
+      return hit;
+    }
+    if (!tried) {
+      tried = true;
+      if (existsSync(storeFiles().file)) {
+        open.store = readStore();
+      }
+    }
+    const rows = open.store ? readTurnsOfJob(open.store, jobId) : [];
+    cache.set(jobId, rows);
+    return rows;
+  };
+  try {
+    return read(lookup);
+  } finally {
+    open.store?.close();
+  }
+}
+
+const isUnidentifiedAuthoritatively = (t: VoiceTurn): boolean =>
+  whose(t) === "unknown" && t.basis === null;
+
+const overlapsInstant = (t: VoiceTurn, instantMs: number): boolean => {
+  const startMs = Date.parse(t.at);
+  const endMs = t.end !== null ? Date.parse(t.end) : startMs;
+  return (
+    Number.isFinite(startMs) &&
+    Number.isFinite(endMs) &&
+    startMs <= instantMs &&
+    instantMs <= endMs
+  );
+};
+
+/**
+ * Recovers `{ jobId, turnIndex, at }[]` from a voice-refusal ledger ask:
+ * - On a silent `voiceUnknown` marked-wake end: uses explicit `after.wakeTurnRef` when recorded. On a historical
+ *   end without `wakeTurnRef`, returns nothing unless authoritative speaker data shows exactly one turn overlapping
+ *   `wakeStart` and that turn is unidentified (never falls back to the whole recording).
+ * - On an ordinary refusal: prefers exact `after.turnRefs`, else recovers the first turn from `instruction.ref`
+ *   (`span.ref`) via `parseTurnRef`.
+ */
+export const voiceRefusalTurnRefsOf = (
+  a: LedgerEntry,
+  turnsOfJob?: TurnsOfJob
+): { at: string; jobId: string; turnIndex: number }[] => {
+  const fallbackAt = a.instruction?.at ?? a.at;
+  const fromRef = (ref: string) => {
+    const parsed = parseTurnRefAt(ref);
+    if (parsed) {
+      return parsed;
+    }
+    const bare = parseTurnRef(ref);
+    return bare ? { ...bare, at: fallbackAt } : null;
+  };
+  if (a.after.markedWakeEnd !== undefined) {
+    if (typeof a.after.wakeTurnRef === "string") {
+      const wake = fromRef(a.after.wakeTurnRef);
+      return wake ? [wake] : [];
+    }
+    const wakeStartMs =
+      typeof a.after.wakeStart === "string"
+        ? Date.parse(a.after.wakeStart)
+        : Number.NaN;
+    if (!(Number.isFinite(wakeStartMs) && Array.isArray(a.after.turnRefs))) {
+      return [];
+    }
+    const exact = a.after.turnRefs.flatMap((ref) => {
+      if (typeof ref !== "string") {
+        return [];
+      }
+      const parsed = fromRef(ref);
+      return parsed ? [parsed] : [];
+    });
+    const jobIds = new Set(exact.map((t) => t.jobId));
+    if (jobIds.size !== 1) {
+      return [];
+    }
+    const [jobId] = jobIds;
+    if (jobId === undefined) {
+      return [];
+    }
+    const stored = turnsOfJob
+      ? turnsOfJob(jobId)
+      : withVoiceTurnLookup((lookup) => lookup(jobId));
+    const overlapping = stored.filter((t) => overlapsInstant(t, wakeStartMs));
+    if (overlapping.length !== 1) {
+      return [];
+    }
+    const only = overlapping[0];
+    if (
+      !(
+        only &&
+        isUnidentifiedAuthoritatively(only) &&
+        exact.some(
+          (ref) => ref.jobId === only.jobId && ref.turnIndex === only.turnIndex
+        )
+      )
+    ) {
+      return [];
+    }
+    return [{ at: only.at, jobId: only.jobId, turnIndex: only.turnIndex }];
+  }
+  if (Array.isArray(a.after.turnRefs)) {
+    const exact = a.after.turnRefs.flatMap((ref) => {
+      if (typeof ref !== "string") {
+        return [];
+      }
+      const parsed = fromRef(ref);
+      return parsed ? [parsed] : [];
+    });
+    if (exact.length > 0) {
+      return exact;
+    }
+  }
+  const first =
+    typeof a.instruction?.ref === "string" ? fromRef(a.instruction.ref) : null;
+  return first ? [first] : [];
+};
+
+/**
+ * The single turn ref (`{ jobId, turnIndex }`) a refused spoken entry offers for "That was me":
+ * explicit `after.wakeTurnRef` when recorded, else the first turn recovered by `voiceRefusalTurnRefsOf`.
+ */
+export const voiceRefusalWakeTurnOf = (
+  a: LedgerEntry,
+  turnsOfJob?: TurnsOfJob
+): { jobId: string; turnIndex: number } | undefined => {
+  if (typeof a.after.wakeTurnRef === "string") {
+    const parsed = parseTurnRef(a.after.wakeTurnRef);
+    if (parsed) {
+      return parsed;
+    }
+  }
+  const first = voiceRefusalTurnRefsOf(a, turnsOfJob)[0];
+  return first ? { jobId: first.jobId, turnIndex: first.turnIndex } : undefined;
+};
+
+export const nameOf = (
+  personId: string | null,
+  personName: string | null,
+  byId: Map<string, string>
+) => (personId && byId.get(personId)) || personName;
+
+export interface VoiceTurnRow {
+  conversation_id: string;
+  end_at: string | null;
+  is_owner: number;
+  job_id: string;
+  person_id: string | null;
+  person_name: string | null;
+  seen_at: string | null;
+  speaker_basis?: string | null;
+  start_at: string;
+  turn_index: number;
+}
+
+/**
+ * The live conversations still going at `since` or after it that have words (silent ones and the owner's dictation
+ * have none), with their turns, oldest first, whatever their state (late audio can reopen one: its units stay). A
+ * retired conversation is gone: its successor comes through the feed. `byId`: the voice server's person id -> the name in the directory.
+ */
+export function readConversations(
+  store: Store,
+  since: Date,
+  byId = new Map<string, string>()
+): VoiceConversation[] {
+  const db = dbOf(store);
+  const live = `from conversations c where ${LIVE} and c.end_at >= ?`;
+  const from = since.toISOString();
+  const turns = Map.groupBy(
+    db
+      .query<VoiceTurnRow, [string]>(
+        `select t.* from turns t where t.conversation_id in (select c.id ${live}) order by t.start_at, t.job_id, t.turn_index`
+      )
+      .all(from),
+    (t) => t.conversation_id
+  );
+  // His spans ("hey Life") by wake turn, kept while that turn is not someone else's (the voice server may name its speaker later).
+  const marks = new Map(
+    db
+      .query<{ job_id: string; refs: string; turn_index: number }, []>(
+        "select * from marks"
+      )
+      .all()
+      .map((m) => [
+        `${m.job_id}:${m.turn_index}`,
+        JSON.parse(m.refs) as string[],
+      ])
+  );
+  return db
+    .query<
+      {
+        closed: number | null;
+        end_at: string;
+        id: string;
+        start_at: string;
+      },
+      [string]
+    >(`select c.* ${live} order by c.start_at`)
+    .all(from)
+    .flatMap((c) => {
+      const said = (turns.get(c.id) ?? []).map((t) => {
+        const turn = voiceTurnOf(t, byId);
+        const refs = marks.get(`${t.job_id}:${t.turn_index}`) ?? [];
+        // A turn the voice server gave someone else, or a recording transcribed again (its wake ref no longer this turn's): no mark.
+        const marked =
+          whose(turn) !== "other" &&
+          refs[0] === turnRef(t.job_id, t.turn_index, t.start_at);
+        return { ...turn, marks: marked ? refs : [] };
+      });
+      return said.length > 0
+        ? [
+            {
+              closed: c.closed === 1,
+              endedAt: c.end_at,
+              id: c.id,
+              startedAt: c.start_at,
+              turns: said,
+            },
+          ]
+        : [];
+    });
+}
+
+/** The ids of the live conversations: a stored chapter unit stays only while its conversation is one (`frozenUnits`). */
+export const liveConversations = (store: Store) =>
+  new Set(
+    dbOf(store)
+      .query<{ id: string }, []>(
+        `select c.id from conversations c where ${LIVE}`
+      )
+      .all()
+      .map((c) => c.id)
+  );
+
+/** Whether `id` is a live conversation with at least one turn. */
+export const hasLiveConversation = (store: Store, id: string) =>
+  dbOf(store)
+    .query(
+      `select 1 from conversations c join turns t on t.conversation_id = c.id where ${LIVE} and c.id = ? limit 1`
+    )
+    .get(id) !== null;
+
+/** A closed conversation with its turns, in order. */
+export interface ClosedConversation {
+  endAt: string;
+  id: string;
+  startAt: string;
+  turns: VoiceTurn[];
+}
+
+/** The live conversations the voice server closed that ended in `[from, to]`, each with its turns; none without turns. */
+export function readClosedConversations(
+  store: Store,
+  from: string,
+  to: string
+): ClosedConversation[] {
+  return dbOf(store)
+    .query<{ end_at: string; id: string; start_at: string }, [string, string]>(
+      `select c.id, c.start_at, c.end_at from conversations c where ${LIVE} and c.closed = 1 and c.end_at >= ? and c.end_at <= ? order by c.end_at`
+    )
+    .all(from, to)
+    .flatMap((c) => {
+      const turns = turnsBetween(store, c.id);
+      return turns.length > 0
+        ? [{ endAt: c.end_at, id: c.id, startAt: c.start_at, turns }]
+        : [];
+    });
+}
+
+/** The turns of live conversations begun from `from` until `to` (ISO, exclusive), each with its conversation. */
+export const turnsBegun = (store: Store, from: string, to: string) =>
+  dbOf(store)
+    .query<
+      Pick<
+        VoiceTurnRow,
+        "conversation_id" | "job_id" | "start_at" | "turn_index"
+      >,
+      [string, string]
+    >(
+      `select t.conversation_id, t.job_id, t.start_at, t.turn_index from turns t
+       join conversations c on c.id = t.conversation_id
+       where ${LIVE} and t.start_at >= ? and t.start_at < ?`
+    )
+    .all(from, to);
+
+/** The turns of a conversation between two instants (a unit's range; the whole conversation by default), in order. */
+export function turnsBetween(
+  store: Store,
+  conversationId: string,
+  start = "",
+  end = "9999",
+  byId = new Map<string, string>()
+): VoiceTurn[] {
+  return dbOf(store)
+    .query<VoiceTurnRow, [string, string, string]>(
+      "select * from turns where conversation_id = ? and start_at >= ? and start_at < ? order by start_at, job_id, turn_index"
+    )
+    .all(conversationId, start, end)
+    .map((t) => voiceTurnOf(t, byId));
+}
+
+/**
+ * Whether turn `t` overlaps the span from `?1` to `?2` (ISO, `?2` exclusive): begun before its end, and begun inside it
+ * or still going at its start. `?3` is the earliest start read (`overlapArgs`), so the start index bounds the scan. The
+ * one test of a call's turns: the agent service's (`recordingsOf`) and `fetch`'s (`turnsOverlapping`).
+ */
+export const OVERLAPS =
+  "t.start_at >= ?3 and t.start_at < ?2 and (t.start_at >= ?1 or coalesce(t.end_at, t.start_at) >= ?1)";
+
+/** ponytail: a turn is taken to run at most an hour; one begun earlier is not read as crossing a span's start. */
+const LONGEST_TURN = HOUR;
+
+/** `OVERLAPS`' arguments for the span `from`..`to` (`from` "" for an open start). */
+export const overlapArgs = (
+  from: string,
+  to: string
+): [string, string, string] => [
+  from,
+  to,
+  from ? iso(Date.parse(from) - LONGEST_TURN) : "",
+];
+
+/** The turns of a conversation that overlap `from`..`to` (`OVERLAPS`; "" and "9999" leave a side open), in order. */
+export function turnsOverlapping(
+  store: Store,
+  conversationId: string,
+  from: string,
+  to: string,
+  byId = new Map<string, string>()
+): VoiceTurn[] {
+  return dbOf(store)
+    .query<VoiceTurnRow, [string, string, string, string]>(
+      `select t.* from turns t where ${OVERLAPS} and t.conversation_id = ?4 order by t.start_at, t.job_id, t.turn_index`
+    )
+    .all(...overlapArgs(from, to), conversationId)
+    .map((t) => voiceTurnOf(t, byId));
+}
+
+/** Who spoke a turn, as the voice server names them: its person id (the directory may move it later), else its name; null for him or nobody. */
+export const authorOf = (t: VoiceTurn) =>
+  t.owner ? null : (t.personId ?? t.name);
+
+/** Whose a turn is, as the voice server has it: his, someone the voice server named (by id or name), or nobody's. */
+export function whose(t: VoiceTurn): "me" | "unknown" | "other" {
+  if (t.owner) {
+    return "me";
+  }
+  return t.personId || t.name ? "other" : "unknown";
+}
+
+export const voiceTurnOf = (t: VoiceTurnRow, byId: Map<string, string>) => ({
+  at: t.start_at,
+  basis:
+    t.speaker_basis === "owner" || t.speaker_basis === "recognized"
+      ? t.speaker_basis
+      : null,
+  end: t.end_at,
+  jobId: t.job_id,
+  name: nameOf(t.person_id, t.person_name, byId),
+  owner: t.is_owner === 1,
+  personId: t.person_id,
+  seen: t.seen_at,
+  turnIndex: t.turn_index,
+});
+
+/**
+ * Where one turn is now: when it starts, its conversation (the voice server may have moved it since it was cited) and how
+ * many turns come before it there, for `fetch --from-turn`; null once the voice server dropped it.
+ */
+export function turnPlace(store: Store, jobId: string, turnIndex: number) {
+  return dbOf(store)
+    .query<
+      { at: string; conversation: string; offset: number },
+      [string, number]
+    >(
+      `select t.start_at as at, t.conversation_id as conversation, (select count(*) from turns o where o.conversation_id = t.conversation_id
+        and (o.start_at, o.job_id, o.turn_index) < (t.start_at, t.job_id, t.turn_index)) as offset
+        from turns t where t.job_id = ?1 and t.turn_index = ?2`
+    )
+    .get(jobId, turnIndex);
+}
+
+/** The people the voice server names in the store's turns: its person id and the name it gave. */
+export function speakers(store: Store) {
+  return dbOf(store)
+    .query<{ id: string; name: string }, []>(
+      "select distinct person_id as id, person_name as name from turns where person_id is not null and person_name is not null"
+    )
+    .all();
+}
+
+const DIGEST_COLUMNS =
+  "t.job_id || char(31) || t.turn_index || char(31) || t.conversation_id || char(31) || t.start_at || char(31) || coalesce(t.end_at, '') || char(31) || coalesce(t.person_id, '') || char(31) || coalesce(t.person_name, '') || char(31) || t.is_owner";
+const DIGEST_HEX = 16;
+
+/** One digest of the live turns up to `maxAt` (all without it), streamed, in one snapshot; "refolding" while the feed replays. */
+export const digestTurnsUpTo = (
+  store: Store,
+  maxAt: string | undefined
+): string =>
+  store.transaction(() => {
+    const db = dbOf(store);
+    const refolding =
+      db
+        .query<{ refolding: number }, []>(
+          "select refolding from feed_state where id = 1"
+        )
+        .get()?.refolding ?? 0;
+    if (refolding !== 0) {
+      return "refolding";
+    }
+    const hash = sha256Hasher();
+    const sql = `select ${DIGEST_COLUMNS} as row from turns t join conversations c on c.id = t.conversation_id where ${LIVE}${maxAt === undefined ? "" : " and t.start_at <= ?"} order by t.start_at, t.job_id, t.turn_index`;
+    const rows =
+      maxAt === undefined
+        ? db.query<{ row: string }, []>(sql).iterate()
+        : db.query<{ row: string }, [string]>(sql).iterate(maxAt);
+    for (const { row } of rows) {
+      hash.update(`${row}\n`);
+    }
+    return hash.digest("hex").slice(0, DIGEST_HEX);
+  });
+
+/** Whether the hearing marked a turn of this recording, as a wake or inside a span. */
+export const hasMark = (store: Store, jobId: string) =>
+  dbOf(store)
+    .query<{ one: number }, [string, string]>(
+      "select 1 as one from marks where job_id = ?1 or refs like ?2 limit 1"
+    )
+    .get(jobId, `%"${jobId}:%`) !== null;
+
+/** A turn ref's job and index, without its instant. */
+const turnKeyOf = (ref: string) => {
+  const t = parseTurnRef(ref);
+  return t ? `${t.jobId}:${t.turnIndex}` : ref;
+};
+
+/**
+ * Replaces the spans (marks) the hearing found in a conversation from `from` on (a span grows as he goes on): each
+ * the refs of its turns, its wake first. Only refs are kept: where and whose a wake is stays the turn's row. With
+ * `wakeTurns` (the turns that hold a wake the hearing knows, by ref), only their marks are replaced: a mark of a wake
+ * no longer heard (a "hey <agent>" before 21 Nov 2026) stays.
+ */
+export function writeMarks(
+  store: Store,
+  conversation: string,
+  from: string,
+  marks: string[][],
+  wakeTurns?: readonly string[]
+) {
+  const now = () =>
+    dbOf(store)
+      .query<{ refs: string }, [string, string]>(
+        `select m.refs from marks m join turns t using (job_id, turn_index)
+          where t.conversation_id = ? and t.start_at >= ? order by m.refs`
+      )
+      .all(conversation, from)
+      .map((m) => m.refs)
+      .join("\n");
+  const before = now();
+  store.transaction(() => {
+    const replaced = wakeTurns && new Set(wakeTurns.map(turnKeyOf));
+    for (const m of dbOf(store)
+      .query<{ job_id: string; turn_index: number }, [string, string]>(
+        `select m.job_id, m.turn_index from marks m join turns t using (job_id, turn_index)
+          where t.conversation_id = ? and t.start_at >= ?`
+      )
+      .all(conversation, from)) {
+      if (!replaced || replaced.has(`${m.job_id}:${m.turn_index}`)) {
+        dbOf(store).run(
+          "delete from marks where job_id = ? and turn_index = ?",
+          [m.job_id, m.turn_index]
+        );
+      }
+    }
+    for (const refs of marks) {
+      const wake = parseTurnRef(refs[0] ?? "");
+      if (wake) {
+        dbOf(store).run(
+          "insert or replace into marks (job_id, turn_index, refs) values (?, ?, ?)",
+          [wake.jobId, wake.turnIndex, JSON.stringify(refs)]
+        );
+      }
+    }
+  });
+  // Whether they changed: the units on disk carry marks, so only then do they need building again.
+  return now() !== before;
+}

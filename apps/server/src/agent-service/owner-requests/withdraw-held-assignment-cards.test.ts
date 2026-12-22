@@ -76,6 +76,7 @@ const setupHeldAssignment = async (
       { id: "wait", label: "Wait" },
     ],
     question,
+    push: "none",
     recommended: "yes",
     title: "Synthetic ask",
   });

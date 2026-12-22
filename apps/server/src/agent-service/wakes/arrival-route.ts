@@ -11,11 +11,9 @@ import {
 } from "../../agent-service-reads/matter-wake-reads";
 import { requestedWaitSince } from "../../agent-service-reads/requested-work";
 import { clock, daysBefore, HOUR } from "../../core/clock";
-import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import {
   initiativeSince,
   isAgentRepliesOn,
-  readPreferences,
   requestedWorkSince,
 } from "../../core/settings";
 import type { ArrivalFacts } from "../../events/events";
@@ -86,19 +84,21 @@ import type { ReadPeople } from "./event-queue";
 /** How many hours of units each poll reads to place an arrival's chat. */
 const LOOK_BACK = 12 * HOUR;
 
+/** How long a wake on his own promise waits for him to do it himself. */
+const OWN_PROMISE_WAIT = 3 * HOUR;
+
 /**
  * Whether an arrival is his own commitment, its newest line his, still within
- * his `ownPromiseWaitHours` of its confirm at `now`: its wake waits for a later poll, as he may still be doing it
+ * `OWN_PROMISE_WAIT` of its confirm at `now`: its wake waits for a later poll, as he may still be doing it
  * himself, with context an agent lacks (life#785).
  */
 export const isOwnPromiseWaitingOf = (
   events: Pick<SourceEvent, "fromMe" | "id">[],
   f: Pick<ArrivalFacts, "at" | "id">,
-  now: Date,
-  waitHours = PREFERENCE_DEFAULTS.ownPromiseWaitHours
+  now: Date
 ) =>
   events.find((e) => e.id === f.id)?.fromMe === true &&
-  now.getTime() < Date.parse(f.at) + waitHours * HOUR;
+  now.getTime() < Date.parse(f.at) + OWN_PROMISE_WAIT;
 
 /** Facts-only arrival projection from a `Matter` (never passes message words into Agent service wakes). */
 export function matterArrivalFactsOf(
@@ -536,13 +536,12 @@ function classifyArrivalNews(
   }
 ) {
   const newsWakes: MatterWake[] = [];
-  const { ownPromiseWaitHours } = readPreferences();
 
   for (const [i, news] of fresh.entries()) {
     const { facts: f, matter: m } = news;
     const events = wrote[i] ?? [];
     if (
-      isOwnPromiseWaitingOf(events, f, opts.now, ownPromiseWaitHours) ||
+      isOwnPromiseWaitingOf(events, f, opts.now) ||
       opts.isOwnerHolding(m.id)
     ) {
       continue;

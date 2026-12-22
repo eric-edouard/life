@@ -7,7 +7,7 @@ publish = false
 description = "The PC's screen on its owner's paired phone, and their hands on it"
 
 [features]
-# Hosted runners have no HEVC encoder: with this, the same path runs on Windows' own H.264 one. Never in the package.
+# Hosted runners have no graphics card: with this, the same path runs on Windows' own renderer and H.264 encoder. Never in the package.
 h264-for-tests = []
 
 [dependencies]

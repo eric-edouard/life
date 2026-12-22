@@ -1,0 +1,116 @@
+import { settings } from "../../core/settings";
+import { text } from "../../host/connector/connector-http";
+import type { MainSessionLine } from "../../wire/main-session-wire";
+import {
+  IN_APP_HEADER,
+  isAskOf,
+  MainSessionAsk,
+} from "../../wire/main-session-wire";
+import { admissionOf } from "../runtimes/agent-tool-port-requests";
+import type { AgentService } from "../store/agent-service-writes";
+import {
+  askLife,
+  cancelMainSessionWake,
+  keepMainSession,
+  reactToEntry,
+  STOP_NEEDS_KEY,
+  stopMainSession,
+} from "./main-session";
+
+// The main session's path on the agent tool server's port (`agent-tool-port.ts`).
+
+/** What Siri says while his `phone.siri` setting is off: nothing is asked. */
+const SIRI_OFF = "Siri is off in Life's settings.";
+
+/**
+ * His words to the main session (`MAIN_SESSION_PATH`), from the connector, by the local key: a POST of `MainSessionAsk`.
+ * With words, its lines as NDJSON, the last its `answer`, the request never timed out while it runs; with none, his
+ * Stop, his reaction to an entry, or his presence (check the provider without a turn): `{done}` and why not.
+ */
+export async function mainSessionFetch(
+  agentService: AgentService,
+  req: Request,
+  server?: Pick<Bun.Server<undefined>, "timeout">
+) {
+  const refused = await admissionOf()(req);
+  if (refused) {
+    return refused;
+  }
+  if (req.method !== "POST") {
+    return text("POST only", 405);
+  }
+  const ask = MainSessionAsk.safeParse(await req.json().catch(() => null));
+  if (!ask.success) {
+    return text("not an ask", 400);
+  }
+  if (!isAskOf(ask.data)) {
+    const { react, stop } = ask.data;
+    let why: string | undefined;
+    if (stop) {
+      if (ask.data.wakeStart !== undefined) {
+        await cancelMainSessionWake(
+          agentService,
+          ask.data.wakeStart,
+          ask.data.wroteAt
+        );
+      } else {
+        why =
+          ask.data.key === undefined
+            ? STOP_NEEDS_KEY
+            : await stopMainSession(agentService, ask.data.key);
+      }
+    } else if (react) {
+      why = reactToEntry(agentService, react.entry, react.with);
+    } else {
+      why = await keepMainSession(agentService);
+    }
+    return Response.json({ done: (why ?? "") === "", why });
+  }
+  server?.timeout(req, 0);
+  const encoder = new TextEncoder();
+  const left = new AbortController();
+  const stream = new ReadableStream<Uint8Array>({
+    cancel: () => left.abort(),
+    async start(c) {
+      const say = (l: MainSessionLine) => {
+        try {
+          c.enqueue(encoder.encode(`${JSON.stringify(l)}\n`));
+        } catch {
+          // The connector went: the turn runs on, and a retry under its key hears it.
+        }
+      };
+      const { matter, siri } = ask.data;
+      const inApp =
+        req.headers.get(IN_APP_HEADER) === "1" && !siri
+          ? { inApp: true as const }
+          : {};
+      say({
+        // Every ask goes through Ask Life: on a matter screen, with files, or handed over by Siri (his words, his 19 Dec 2026 ruling).
+        answer:
+          siri && settings().phone?.siri === false
+            ? { kind: "error", what: SIRI_OFF }
+            : await askLife(
+                agentService,
+                matter !== undefined && matter !== ""
+                  ? {
+                      ...ask.data,
+                      ...inApp,
+                      screen: ask.data.screen ?? { open: matter },
+                    }
+                  : { ...ask.data, ...inApp },
+                say,
+                left.signal
+              ),
+        kind: "answer",
+      });
+      try {
+        c.close();
+      } catch {
+        // already closed by the connector
+      }
+    },
+  });
+  return new Response(stream, {
+    headers: { "content-type": "application/x-ndjson" },
+  });
+}

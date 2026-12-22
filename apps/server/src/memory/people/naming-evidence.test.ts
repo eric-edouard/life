@@ -187,10 +187,7 @@ describe("checkedVoices with excerpted lines and non-person classifications", ()
   test("validates cited lines by original [n] index, not array position, and resolves known.noOne from known.members", () => {
     const known: Known = {
       evidence: new Map([
-        [
-          "V1 person:ana",
-          { elsewhere: false, signals: 2, why: "Their name is said" },
-        ],
+        ["V1 person:ana", { elsewhere: false, why: "Their name is said" }],
       ]),
       members: new Map([
         ["V1", new Map([["V1", [42]]])],
@@ -271,7 +268,7 @@ describe("checkedVoices with excerpted lines and non-person classifications", ()
     expect(vetoed.voices[0]?.confidence).toBe("weak");
   });
 
-  test("counts confidence from code signals, carries code why, expands groups, and drops invalid entries", () => {
+  test("keeps the model's confidence unless the sound contradicts it, carries code why, expands groups, and drops invalid entries", () => {
     const basic: NamingInput = {
       calls: [],
       day: "2026-10-10",
@@ -287,23 +284,21 @@ describe("checkedVoices with excerpted lines and non-person classifications", ()
       voice: "V1",
       ...o,
     });
-    const stored = (confidence: string, signals: number, elsewhere = false) =>
+    const stored = (confidence: string, elsewhere = false, mixed = false) =>
       checkedVoices({ voices: [entry({ confidence })] }, basic, {
         ...NOTHING_KNOWN,
         evidence: new Map([
-          [
-            "V1 person:dana",
-            { elsewhere, signals, why: "Planned that day: lunch" },
-          ],
+          ["V1 person:dana", { elsewhere, why: "Planned that day: lunch" }],
         ]),
+        mixed: new Set(mixed ? ["V1"] : []),
       }).voices[0];
-    expect(stored("sure", 2)?.confidence).toBe("sure");
-    expect((stored("sure", 2) as { why?: string } | undefined)?.why).toBe(
+    expect(stored("sure")?.confidence).toBe("sure");
+    expect((stored("sure") as { why?: string } | undefined)?.why).toBe(
       "Planned that day: lunch"
     );
-    expect(stored("sure", 2, true)?.confidence).toBe("likely");
-    expect(stored("sure", 1)?.confidence).toBe("likely");
-    expect(stored("likely", 0)?.confidence).toBe("weak");
+    expect(stored("sure", true)?.confidence).toBe("likely");
+    expect(stored("sure", false, true)?.confidence).toBe("likely");
+    expect(stored("likely")?.confidence).toBe("likely");
     expect(
       checkedVoices({ voices: [entry({ person: "me" })] }, basic, NOTHING_KNOWN)
         .voices[0]?.confidence
@@ -343,13 +338,14 @@ describe("checkedVoices with excerpted lines and non-person classifications", ()
   });
 });
 
-test("one meeting seen as a calendar guest and a plan for the day is one signal, never enough for sure", () => {
+/** What code knows of voice `V1` against a calendar guest: `more` is what the sound gives. */
+const evidenceOnGuest = (more: object) => {
   const part = {
     day: "2026-10-10",
     keys: ["job-1@2026-10-10T10:00:00.000Z"],
     voices: [{ text: "hello" }],
   } as unknown as SpokenPart;
-  const { evidence } = evidenceOf(
+  return evidenceOf(
     part,
     { lineTokens: ["V1"], members: new Map([["V1", new Map([["v", [0]]])]]) },
     {
@@ -359,12 +355,30 @@ test("one meeting seen as a calendar guest and a plan for the day is one signal,
       detailsFor: () => [],
       names: new Map(),
       onCall: [],
-      people: { nameOf: () => "Ana", resolve: () => null } as never,
+      people: {
+        nameOf: () => "Ana",
+        resolve: (id: string) => (id === "p2" ? "person:bob" : null),
+      },
       possible: ["person:ana"],
       queue: new Map(),
       rows: new Map(),
       scheduled: new Map([["2026-10-10", new Map([["person:ana", "lunch"]])]]),
-    }
-  );
-  expect(evidence.get("V1 person:ana")?.signals).toBe(1);
+      ...more,
+    } as unknown as Parameters<typeof evidenceOf>[2]
+  ).evidence.get("V1 person:ana");
+};
+
+test("a calendar guest who sounds like no one else is why a voice may be theirs, and nothing contradicts it", () => {
+  const found = evidenceOnGuest({});
+  expect(found?.elsewhere).toBe(false);
+  expect(found?.why).toContain("Lunch");
+});
+
+test("case naming-queued-voice-sounds-like-someone-else: a queued voice with no likely name still contradicts a guess its own sound gives to another", () => {
+  expect(
+    evidenceOnGuest({
+      queue: new Map([["v", { isLikely: false }]]),
+      rows: new Map([["v", { likeness: [{ personId: "p2", score: 0.9 }] }]]),
+    })?.elsewhere
+  ).toBe(true);
 });

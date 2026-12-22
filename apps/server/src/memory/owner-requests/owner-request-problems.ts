@@ -10,7 +10,11 @@ import type { StoredDraft } from "../asks/draft";
 import { accessOf, eventOf, NEED_KINDS, payeeNamesOf } from "../asks/needs";
 import { isBankTextNeed } from "../asks/payment-text";
 import { canSignInNow } from "../asks/sign-in-ready";
-import { effectOf, instructionsFor } from "../matters/instructions";
+import {
+  effectOf,
+  instructionsOn,
+  readInstructionsAt,
+} from "../matters/instructions";
 import { sourceVersionsOfMatter } from "../matters/matter-delivery";
 import { readMatterById, readMergedInto } from "../matters/matter-index-reads";
 import type { MatterStepNow } from "../matters/matter-steps";
@@ -441,18 +445,19 @@ const planProblemOf = (ask: z.infer<typeof Ask>) =>
     !ask.plan &&
     '`gathered` goes with `plan`, its steps (fetch("ask/plan"))');
 
-/** What breaks the rules of the fields every agent's card writes (`ask`, `recommended`; the agent tool server asks it); false when nothing does. */
+/** What breaks the rules of the fields every agent's card writes (`ask`, `push`, `recommended`; asked of a registered agent and of a paired one); false when nothing does. */
 export function askFieldsProblemOf(ask: {
   ask?: string;
   options?: readonly { id: string }[];
+  push?: string;
   recommended?: string;
 }) {
-  const missing = (["ask", "recommended"] as const).filter(
+  const missing = (["ask", "push", "recommended"] as const).filter(
     (k) => ask[k] === undefined
   );
   return (
     (missing.length > 0 &&
-      `a card writes ${missing.map((k) => `\`${k}\``).join(", ")}: \`ask\` what he does in one short imperative line, \`recommended\` the id of the option you recommend`) ||
+      `a card writes ${missing.map((k) => `\`${k}\``).join(", ")}: \`ask\` what he does in one short imperative line, \`push\` how to tell him (\`now\`, \`good_moment\` or \`none\`), \`recommended\` the id of the option you recommend`) ||
     (!ask.options?.some((o) => o.id === ask.recommended) &&
       "`recommended` is one of the options' ids")
   );
@@ -582,11 +587,11 @@ const draftsProblemOf = (
   "he asked Life to draft no replies here: ask what you need without a `draft`, or leave the reply to him";
 
 /**
- * His instructions in force on a card, the one reader the card agent tool server, the gate and the push share: its matter as every
+ * His instructions in force on a card at any instant, the one reader the card agent tool server, the gate and the push share: its matter as every
  * reader sees it (`subjectOfMatter`: its people, projects and channels), its draft's chat, channel and person, its
  * agent's project when known, and everything's.
  */
-export function requestInstructionsOf(
+export function requestInstructionsAt(
   c: {
     draft?: Partial<Pick<StoredDraft, "channel" | "chat" | "to">> | null;
     matter?: string | null;
@@ -594,29 +599,33 @@ export function requestInstructionsOf(
     people?: readonly string[];
     project?: string | null;
   },
-  now = clock()
+  instructionsAt = readInstructionsAt()
 ) {
   const m = c.matter ? readMatterById(readMergedInto()(c.matter)) : undefined;
   const of = m ? matterSubjectOf(m) : { matter: c.matter ?? undefined };
-  return instructionsFor(
-    {
-      ...of,
-      channels: [
-        ...(of.channels ?? []),
-        ...[c.draft?.channel, c.draft?.chat, c.draft?.to].filter(
-          (x): x is string => Boolean(x)
-        ),
-      ],
-      people: [
-        ...(of.people ?? []),
-        ...(c.draft?.to?.startsWith("person:") ? [c.draft.to] : []),
-        ...(c.people ?? []),
-      ],
-      projects: [...(of.projects ?? []), ...(c.project ? [c.project] : [])],
-    },
-    now
-  );
+  const subject = {
+    ...of,
+    channels: [
+      ...(of.channels ?? []),
+      ...[c.draft?.channel, c.draft?.chat, c.draft?.to].filter(
+        (x): x is string => Boolean(x)
+      ),
+    ],
+    people: [
+      ...(of.people ?? []),
+      ...(c.draft?.to?.startsWith("person:") ? [c.draft.to] : []),
+      ...(c.people ?? []),
+    ],
+    projects: [...(of.projects ?? []), ...(c.project ? [c.project] : [])],
+  };
+  return (now: Date) => instructionsOn(instructionsAt(now), subject);
 }
+
+/** `requestInstructionsAt` now. */
+export const requestInstructionsOf = (
+  c: Parameters<typeof requestInstructionsAt>[0],
+  now = clock()
+) => requestInstructionsAt(c)(now);
 
 /**
  * What refuses an agent's card at the agent tool server beyond `requestSubmissionProblemsOf`, and the ids of his instructions in force on it

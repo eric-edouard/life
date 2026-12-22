@@ -1,7 +1,8 @@
 //! The helper as the host runs it, on a real desktop: its frames read from stdout, its lines written to stdin, and what
-//! lands on a window of the test's own. Hosted runners have no HEVC encoder, so all but the first run with
-//! `--features h264-for-tests`, the same path on Windows' own H.264 encoder.
+//! lands on a window of the test's own. Hosted runners have no graphics card, so all but the first run with
+//! `--features h264-for-tests`: the same path on Windows' own renderer and H.264 encoder.
 #![cfg(windows)]
+#![cfg_attr(not(feature = "h264-for-tests"), allow(dead_code))]
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};

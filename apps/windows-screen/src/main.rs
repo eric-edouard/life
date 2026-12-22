@@ -11,6 +11,10 @@ mod rules;
 mod capture;
 #[cfg(windows)]
 mod encoder;
+#[cfg(all(windows, not(feature = "h264-for-tests")))]
+mod fitter;
+#[cfg(all(windows, feature = "h264-for-tests"))]
+mod fitter_for_tests;
 #[cfg(windows)]
 mod hands;
 #[cfg(windows)]
