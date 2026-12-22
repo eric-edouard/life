@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { agentInRole } from "../../agent-service-reads/agent-service-read";
+import * as threadReads from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import * as outputs from "../../core/outputs";
 import * as platform from "../../core/platform";
@@ -46,6 +47,17 @@ const agent = (brief = "Test brief: a made-up bakery's order"): string => {
   return id;
 };
 
+/** The one agent of a standing role (`one_agent_per_role`), made once. */
+const ofRole = (role: "main") => {
+  const held = agentInRole(service.db, role)?.id;
+  if (held !== undefined && held !== "") {
+    return held;
+  }
+  const id = agent(`Test brief: a made-up ${role}`);
+  seeding(service.db).run("update agent set role = ? where id = ?", [role, id]);
+  return id;
+};
+
 /** What the agent tool server of an agent of each role lists, every tool offered: his own Life, his to-do list and `told-life` on. */
 async function everyRoleToolServer() {
   const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
@@ -53,19 +65,6 @@ async function everyRoleToolServer() {
   const wasSources = settings().sources;
   setSettings({ sources: [...new Set([...wasSources, "told-life" as const])] });
   try {
-    // One agent per standing role (`one_agent_per_role`), made once.
-    const ofRole = (role: "main") => {
-      const held = agentInRole(service.db, role)?.id;
-      if (held !== undefined && held !== "") {
-        return held;
-      }
-      const id = agent(`Test brief: a made-up ${role}`);
-      seeding(service.db).run("update agent set role = ? where id = ?", [
-        role,
-        id,
-      ]);
-      return id;
-    };
     return {
       main: await listAgentTools(service, ofRole("main")),
       worker: await listAgentTools(service, agent()),
@@ -328,5 +327,41 @@ test("each role's agent tool server lists its own tools alone, within its descri
     const sizes = tools.map((t) => t.description.length);
     expect(Math.max(...sizes)).toBeLessThanOrEqual(longest);
     expect(sizes.reduce((n, size) => n + size, 0)).toBeLessThanOrEqual(total);
+  }
+});
+
+test("thread-visual-his-alone: a drawn Ask Life answer opens for his app and his main session, never for a paired agent or a worker", async () => {
+  const read = spyOn(threadReads, "readThreadVisualFromStore").mockReturnValue({
+    fallback: "A made-up chart of the bakery's orders",
+    html: "<p>chart</p>",
+  });
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  const asked = async (agentClaim?: string) => {
+    const answer = await rpc(await token({ agent: agentClaim }), "tools/call", {
+      arguments: { id: "visual:7" },
+      name: "fetch",
+    });
+    return JSON.stringify(answer.json);
+  };
+  try {
+    const main = ofRole("main");
+    expect(await asked()).toContain("made-up chart");
+    expect(await fetchAtReadsOf(service, main, "visual:7")).toContain(
+      "made-up chart"
+    );
+    read.mockClear();
+    const refused = [
+      await asked("agt_paired"),
+      await fetchAtReadsOf(service, agent(), "visual:7"),
+      await fetchAtReadsOf(service, agent(), "visual:7", "reads"),
+    ];
+    for (const answer of refused) {
+      expect(answer).toContain("not found");
+      expect(answer).not.toContain("made-up chart");
+    }
+    expect(read).not.toHaveBeenCalled();
+  } finally {
+    own.mockRestore();
+    read.mockRestore();
   }
 });
