@@ -50,13 +50,15 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    The server accepts a wake mark only while the owner's `heyLife` switch is on (Life's setting
    `voice.heyLife`, off by default); off, it answers `accepted: false` and nothing changes. A device
    posts a possible greeting to `POST /sources/{sourceId}/wakes` as `{ start, end }`: `start` when the
-   phrase began, `end` when its detector fired, at most 5 s later (else 400). Only the latest
-   hint is kept in memory. A restart loses the acceleration and leaves normal processing intact.
+   phrase began, `end` when its detector fired, at most 5 s later (else 400). The server keeps the
+   newest eight in memory, so a second "Hey Life" never takes the first one's place: each block is cut and sent with
+   the wake it holds, and with the first when it holds two. The next mark drops the ones whose ask stopped listening
+   and whose job is done. A restart loses the acceleration and leaves normal processing intact.
    A marked block closes early once sent-through and the next fragment, if present, prove two
    seconds without kept speech. Sooner when the phone heard his speech after the greeting end: it posts
-   `POST /sources/{sourceId}/wakes/speech-end` as `{ start, speechEnd }` (the held mark's `start`, else
-   `accepted: false`), and the marked block closes at the fragment whose kept speech reaches `speechEnd`. He may speak
-   on: a later speech end for the same wake, within the two minutes an ask listens and even after its job completed,
+   `POST /sources/{sourceId}/wakes/speech-end` as `{ start, speechEnd }` (a held mark's `start`, within
+   a second, else `accepted: false`), and the marked block closes at the fragment whose kept speech reaches `speechEnd`. He may speak
+   on: a later speech end for the same wake, within the two minutes an ask listens from its first wake's start and even after its job completed,
    closes the block holding it after the wake's, so his continuation goes in seconds.
    It still needs Mac proof and passes the quiet checks. This short
    pause never sets `endedOnSilence` or creates a button press. The cut runs as soon as the mark or
@@ -232,7 +234,7 @@ By default (`phone.dictation`: `apple` in Settings → General → Dictation), i
 
 When the owner chooses **Mac** (`phone.dictation`: `host`), the Life and Messaging composers stream accumulated Ogg Opus previews (`X-Preview: 1`, ~450 ms cadence, append-only stable-prefix display) and the complete recording after stop to `POST /dictation/composer` (device token only). Only the loopback speech helper (`POST /dictate`) can answer it, running Parakeet Ultra directly with **full voice-pipeline priority** (background `/transcribe` and `/embed-ranges` yield between stages and 30 s Parakeet slices, and `voice-server` defers new background dispatches while composer dictation is active). Previews run Parakeet alone; finals add single-pass clip-level VoxLingua107 so unsupported languages are rejected without short `< 1 s` turns vetoing a valid recording.
 
-While a "Hey Life" ask listens, the phone keeps a bounded volatile 4 s live packet pre-roll in RAM (excluding historical catch-up and unbounded timestamps, cleared across pairing, source, permission or capture changes), seeds once from packets intersecting `wake.start - 0.5 s` onward with actual packet bounds for `from`..`to`, and posts the pendant's frames to `POST /dictation/hey-life` about once a second to show the words in the ask's bubble and Live Activity. The route hears them as a composer preview (Parakeet only, never MAI) after the same check as the pipeline: no quiet range touches them, else 503 `held`; audio longer than its `from`..`to` (at most 10 minutes) is held too, since its stamps would not bound it. It strips all text before the matched greeting and withholds unanchored, clipped, or bare greetings (empty `text`), keeping later follow-up sentences intact. The real ask still comes from the marked job; a wake's `/transcribe` and `/embed-ranges` run at interactive priority, so a preview never holds them.
+While a "Hey Life" ask listens, the phone keeps a bounded volatile 4 s live packet pre-roll in RAM (excluding historical catch-up and unbounded timestamps, cleared across pairing, source, permission or capture changes), seeds once from packets intersecting `wake.start - 0.5 s` onward with actual packet bounds for `from`..`to`, and posts the pendant's frames to `POST /dictation/hey-life` about once a second to show the words in the ask's bubble and Live Activity. The route hears them as a composer preview (Parakeet only, never MAI) after the same check as the pipeline: no quiet range touches them, else 503 `held`; audio longer than its `from`..`to` (at most 10 minutes) is held too, since its stamps would not bound it. It strips all text before the matched greeting and withholds words with no greeting or nothing asked after it (empty `text`), keeping later follow-up sentences intact. The real ask still comes from the marked job; a wake's `/transcribe` and `/embed-ranges` run at interactive priority, so a preview never holds them.
 
 When the owner chooses **Remote (MAI)** (`phone.dictation`: `remote`), the Life and Messaging composers record with **no live streaming** (staying folded in one-row mode when empty) and send the complete recording after stop to `POST /dictation/composer/remote` (device token only), calling Microsoft MAI (`microsoft/mai-transcribe-2.5`) on Azure via OpenRouter (`zdr: true`, `data_collection: "deny"`, no redirects, `diarize: false`) over the shared MAI slot allocator at interactive priority. Authorized solely by `LIFE_REMOTE_DICTATION_GRANTED=1` + `OPENROUTER_API_KEY` without widening Pendant cloud transcription scope.
 

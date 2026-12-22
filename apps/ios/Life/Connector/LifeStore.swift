@@ -207,6 +207,7 @@ final class LifeStore {
             }
         }
         thread.traceAsk = { appEvent("life.ask", $0) }
+        thread.onWakeEnded = { appEvent("hey_life.ended", $0.fields(at: .now)) }
         thread.traceHeyLife = { appEvent("wake.entry_unmatched", $0) }
         self.cache = cache
         cards = ThreadRequests(cache: cache, readStore: ReadStore(generation: parties.generation))

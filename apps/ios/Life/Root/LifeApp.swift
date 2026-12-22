@@ -278,6 +278,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                     if let since = sync.uploadsFailingSince {
                         life.thread.uploadsFailing(sentThrough: sync.uploads?.sentThrough, since: since)
                     }
+                } else {
+                    // Posted with no ask to follow it: this is its one end here.
+                    let ending = HeyLifeWakeEnding(
+                        wake: .init(start: start, end: end), why: life == nil ? "not_known_on" : "unpaired")
+                    appEvent("hey_life.ended", ending.fields(at: .now))
                 }
                 let ask = self.heyLifeOutside.ask(holding: start)
                 sync.wakeTriggered(
