@@ -7,7 +7,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import type { VisualBody } from "../../wire/answer-blocks";
 import { BLOCKS } from "../../wire/answer-blocks";
-import { findRef, readsOnce } from "../reads/find-refs";
+import type { Ref } from "../refs/refs";
 import { lifeRefsOf, parseRef } from "../refs/refs";
 import { begin, readsOf } from "../runs/run";
 import {
@@ -20,7 +20,10 @@ import {
   writeCachedAskVisual,
 } from "./ask-visual-cache";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
-import { agentQuestionsNow } from "./submitted-requests";
+import {
+  readOpenSubmittedRequests,
+  readSubmittedRequestById,
+} from "./submitted-requests";
 
 // Non-blocking host startup backfill for open agent requests created before `Ask.visual`.
 // Writes only to `LIFE_STATE_DIR/visuals/asks/<id>.json` (never holds request locks across inference).
@@ -33,25 +36,32 @@ const BackfillReply = z.object({
   visual: BLOCKS.visual.body.nullable(),
 });
 
+/** Resolves whether a parsed `life:` ref still exists (injected by host callers so `memory-owner-requests` stays below `memory-reads`). */
+export type BackfillRefCheck = (ref: Ref) => Promise<{ found: boolean }>;
+
 /** Bare refs already present on the card that are allowed to appear in a backfilled visual's `refs`. */
 export function allowedCardRefsOf(
-  d: Pick<SubmittedRequestForOwner, "context" | "matter" | "subject">
+  d: Pick<SubmittedRequestForOwner, "matter" | "subject"> & {
+    context?: string;
+  }
 ): string[] {
-  const refs = new Set<string>(lifeRefsOf(d.context));
-  if (d.subject) {
+  const refs = new Set<string>(
+    typeof d.context === "string" ? lifeRefsOf(d.context) : []
+  );
+  if (d.subject !== undefined && d.subject.length > 0) {
     refs.add(d.subject);
   }
-  if (d.matter) {
+  if (d.matter !== undefined && d.matter.length > 0) {
     refs.add(d.matter);
   }
   return [...refs];
 }
 
-/** Filters `candidate.refs` to only refs in `allowedBareRefs` that currently resolve via `findRef`. */
+/** Filters `candidate.refs` to only refs in `allowedBareRefs` that currently resolve via `checkRef`. */
 export async function sanitizeBackfilledVisual(
   candidate: VisualBody,
   allowedBareRefs: readonly string[],
-  reads = readsOnce()
+  checkRef: BackfillRefCheck
 ): Promise<VisualBody> {
   const allowed = new Set(allowedBareRefs);
   const verified: string[] = [];
@@ -64,7 +74,7 @@ export async function sanitizeBackfilledVisual(
     if ("error" in parsed) {
       continue;
     }
-    const found = await findRef(parsed, reads);
+    const found = await checkRef(parsed);
     if (found.found) {
       verified.push(`life:${bare}`);
     }
@@ -79,14 +89,17 @@ export async function sanitizeBackfilledVisual(
  * Generates host-local `visual` caches for open agent requests that lack one (`LIFE_STATE_DIR/visuals/asks/`).
  * Bounded by `MAX_PER_PASS`, `CONCURRENCY`, and `MAX_CONSECUTIVE_FAILURES`; never holds locks across inference.
  */
-export async function backfillOpenAskVisuals(dir = ASK_VISUALS_DIR): Promise<{
+export async function backfillOpenAskVisuals(
+  makeRefCheck: () => BackfillRefCheck,
+  dir = ASK_VISUALS_DIR
+): Promise<{
   generated: number;
   skipped: number;
   plain: number;
   failed: number;
 }> {
   const now = clock();
-  const open = agentQuestionsNow(now).filter((d) => d.state === "open");
+  const open = readOpenSubmittedRequests(now);
   const todo = open
     .filter(
       (d) =>
@@ -99,7 +112,7 @@ export async function backfillOpenAskVisuals(dir = ASK_VISUALS_DIR): Promise<{
   }
 
   const run = await begin("ask-visual-backfill", "fast", {});
-  const reads = readsOnce();
+  const checkRef = makeRefCheck();
   let generated = 0;
   let plain = 0;
   let failed = 0;
@@ -133,7 +146,7 @@ export async function backfillOpenAskVisuals(dir = ASK_VISUALS_DIR): Promise<{
         const reply = BackfillReply.parse(raw);
         consecutiveFailures = 0;
         // Recheck eligibility against current state before publishing (a hand edit or answer may have landed during inference).
-        const latest = agentQuestionsNow(clock()).find((c) => c.id === card.id);
+        const latest = readSubmittedRequestById(card.id, clock());
         if (
           !latest ||
           latest.state !== "open" ||
@@ -149,7 +162,7 @@ export async function backfillOpenAskVisuals(dir = ASK_VISUALS_DIR): Promise<{
           const clean = await sanitizeBackfilledVisual(
             reply.visual,
             allowedBare,
-            reads
+            checkRef
           );
           writeCachedAskVisual(card.id, inputHash, clean, clock(), dir);
           generated += 1;
@@ -169,7 +182,7 @@ export async function backfillOpenAskVisuals(dir = ASK_VISUALS_DIR): Promise<{
   await Promise.all(
     Array.from({ length: Math.min(CONCURRENCY, todo.length) }, () => worker())
   );
-  await run.end({ failed, generated, plain, total: todo.length });
+  run.end({ failed, generated, plain, total: todo.length });
   return {
     failed,
     generated,

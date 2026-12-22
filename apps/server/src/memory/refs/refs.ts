@@ -159,7 +159,7 @@ export function parseRef(id: string): Ref | { error: string } {
     return {
       entryId: Number(m[1]),
       id,
-      index: m[2] ? Number(m[2]) : 0,
+      index: m[2] === undefined ? 0 : Number(m[2]),
       kind: "visual",
     };
   }

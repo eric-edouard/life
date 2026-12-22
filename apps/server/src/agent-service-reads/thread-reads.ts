@@ -174,10 +174,10 @@ export function readThreadVisual(
       "select answer, refs from thread_entry where id = ? and deleted_at is null and answered_at is not null"
     )
     .get(entryId);
-  if (!row?.answer) {
+  if (row === null || row.answer === null || row.answer === "") {
     return undefined;
   }
-  if (row.refs) {
+  if (row.refs !== null && row.refs !== "") {
     try {
       const cited = JSON.parse(row.refs) as unknown;
       if (

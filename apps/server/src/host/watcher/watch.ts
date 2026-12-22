@@ -27,6 +27,7 @@ import {
   shownClipsOf,
 } from "../../memory/owner-requests/voice-owner-requests";
 import type { readPeople } from "../../memory/people/read-people";
+import { findRef, readsOnce } from "../../memory/reads/find-refs";
 import { isLocked } from "../../memory/store/memory-lock";
 import { dayNow } from "../../memory/time/zone-store";
 import type { gather } from "../../memory/units/gather";
@@ -250,7 +251,10 @@ export async function watch(
     installCodex("startup").catch((error: unknown) =>
       log("run.error", { ...errorOf(error), step: "watch.codex" })
     );
-    backfillOpenAskVisuals().catch((error: unknown) =>
+    backfillOpenAskVisuals(() => {
+      const reads = readsOnce();
+      return (ref) => findRef(ref, reads);
+    }).catch((error: unknown) =>
       log("run.error", { ...errorOf(error), step: "watch.ask-visual-backfill" })
     );
   }

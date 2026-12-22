@@ -1,13 +1,10 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 
-import {
-  extractThreadVisuals,
-  readThreadVisual,
-} from "../../agent-service-reads/thread-reads";
-import { parseRef } from "../refs/refs";
-import { findRef, readsOnce } from "./find-refs";
-import { openById } from "./open-by-id";
+import { findRef, readsOnce } from "../memory/reads/find-refs";
+import { openById } from "../memory/reads/open-by-id";
+import { parseRef } from "../memory/refs/refs";
+import { extractThreadVisuals, readThreadVisual } from "./thread-reads";
 
 function makeThreadDb() {
   const db = new Database(":memory:");
@@ -89,7 +86,7 @@ describe("life:visual:<entryId> systemic refs", () => {
       "visual:42",
       undefined,
       undefined,
-      async () => "",
+      () => Promise.resolve(""),
       reads
     );
     expect(opened).toEqual({ kind: "visual", visual: v0 });
@@ -98,10 +95,11 @@ describe("life:visual:<entryId> systemic refs", () => {
       "visual:44",
       undefined,
       undefined,
-      async () => "",
+      () => Promise.resolve(""),
       reads
     );
-    expect(typeof missing).toBe("string");
-    expect(String(missing)).toContain("visual not found");
+    expect(typeof missing === "string" ? missing : "").toContain(
+      "visual not found"
+    );
   });
 });

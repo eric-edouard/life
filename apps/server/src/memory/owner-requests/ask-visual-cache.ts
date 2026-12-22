@@ -30,7 +30,6 @@ const CachedAskVisual = z
 
 export type AskVisualCandidate = Pick<
   SubmittedRequestForOwner,
-  | "context"
   | "draft"
   | "handEditedAt"
   | "id"
@@ -42,11 +41,13 @@ export type AskVisualCandidate = Pick<
   | "subject"
   | "title"
   | "visual"
->;
+> & {
+  context?: string;
+};
 
 /** Pure input fingerprint for an ask's backfilled visual so any change to prompt or ask content invalidates the cache. */
 export const askVisualInputOf = (d: AskVisualCandidate) => ({
-  context: d.context,
+  context: d.context ?? "",
   draftTo: d.draft?.to ?? null,
   hasDraft: d.draft !== undefined,
   matter: d.matter ?? null,
@@ -66,6 +67,7 @@ export const isAskVisualBackfillEligible = (d: AskVisualCandidate) =>
   d.origin !== "typed" &&
   d.visual === undefined &&
   d.handEditedAt === undefined &&
+  typeof d.context === "string" &&
   d.context.trim().length > 0;
 
 /** Reads the cached backfill entry if present and fresh for `d`'s current `inputHash`; returns `undefined` on miss/stale/invalid. */

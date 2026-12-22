@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { findRef, readsOnce } from "../reads/find-refs";
 import {
   allowedCardRefsOf,
   sanitizeBackfilledVisual,
@@ -121,14 +122,39 @@ describe("ask-visual-cache & backfill hygiene", () => {
     expect(allowed).toContain("obs_cccccccccccc");
 
     // Invented/unresolvable refs are stripped cleanly.
+    const reads = readsOnce();
     const sanitized = await sanitizeBackfilledVisual(
       {
         fallback: "€600",
         html: "<div>€600</div>",
         refs: ["life:matter_999999999999", "life:msg:whatsapp|invented"],
       },
-      allowed
+      allowed,
+      (ref) => findRef(ref, reads)
     );
     expect(sanitized.refs).toBeUndefined();
+  });
+
+  test("handles requests with missing context without throwing", () => {
+    const withoutContext: AskVisualCandidate = {
+      ...sampleCard,
+      context: undefined,
+    };
+    const dir = mkdtempSync(join(tmpdir(), "life-ask-vis-no-ctx-"));
+    try {
+      expect(isAskVisualBackfillEligible(withoutContext)).toBe(false);
+      expect(readCachedAskVisualEntry(withoutContext, dir)).toBeUndefined();
+      expect(readCachedAskVisual(withoutContext, dir)).toBeNull();
+      expect(() => askVisualInputHashOf(withoutContext)).not.toThrow();
+      expect(
+        allowedCardRefsOf({
+          context: undefined,
+          matter: "matter_bbbbbbbbbbbb",
+          subject: "obs_cccccccccccc",
+        })
+      ).toEqual(["obs_cccccccccccc", "matter_bbbbbbbbbbbb"]);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
   });
 });
