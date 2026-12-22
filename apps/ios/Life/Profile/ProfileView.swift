@@ -34,7 +34,7 @@ struct ProfileView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            if read != nil || isLoading { head }
+            if isLoading || party != nil || name != nil { head }
             if let read {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                     if !read.asks.isEmpty { CardList(rows: CardRow.rows(of: read.asks, ask: life.cards.ask)) }

@@ -35,13 +35,17 @@ private struct Refreshes: ViewModifier {
                 self.pulled = pulled
             }
             .overlay(alignment: .top) {
-                Spinner()
-                    .foregroundStyle(Palette.fg)
-                    .padding(.top, Metrics.Spacing.m)
-                    .opacity(isRefreshing ? 1 : pulled)
-                    .motion(Motion.standard, value: isRefreshing)
-                    .accessibilityHidden(!isRefreshing)
-                    .allowsHitTesting(false)
+                // Only while he pulls or it runs: an idle page turns nothing.
+                if isRefreshing || pulled > 0 {
+                    Spinner()
+                        .foregroundStyle(Palette.fg)
+                        .padding(.top, Metrics.Spacing.m)
+                        .opacity(isRefreshing ? 1 : pulled)
+                        .accessibilityHidden(!isRefreshing)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
             }
+            .motion(Motion.standard, value: isRefreshing)
     }
 }

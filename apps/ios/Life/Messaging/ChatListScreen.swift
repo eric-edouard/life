@@ -28,8 +28,8 @@ struct ChatListScreen: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
-        .background(Palette.bg.ignoresSafeArea())
         .pageLoading(list.read.isAwaitingFirstValue && !life.isOutOfReach)
+        .background(Palette.bg.ignoresSafeArea())
         .motion(Motion.standard, value: life.isOutOfReach)
         .refreshes {
             await list.refresh()

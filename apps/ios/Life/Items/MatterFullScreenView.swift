@@ -43,7 +43,7 @@ struct MatterFullScreenView: View {
         ) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                    if read.value != nil || (isLoading && knownTitle != nil) { heading }
+                    if knownTitle != nil { heading }
                     if let matter = read.value { matterControls(matter).arrivesAfterLoading(1) }
                 }
                 if let matter = read.value {

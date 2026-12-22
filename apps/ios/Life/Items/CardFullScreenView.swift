@@ -113,7 +113,7 @@ struct CardFullScreenView: View {
         return resolution.ref ?? cachedAsk?.ref
     }
 
-    /// The ask a link or notification names when it is already cached. Read while drawing: it writes nothing.
+    /// The ask a link, a notification or the people row names when it is already cached. Read while drawing: it writes nothing.
     private var cachedAsk: RequestThreadItem? {
         switch presentation.kind {
         case .ref(let ref, _, _):
@@ -121,6 +121,8 @@ struct CardFullScreenView: View {
         case .notification(let pushId, let kept, let origin, let client):
             life.cards.askNamed(
                 pushId: pushId, kept: kept, origin: origin, client: client, pairedWith: life.pairedTarget)
+        case .people(let refs):
+            CardWalk(refs, isOpen: isOpen).flatMap { life.cards.askOnAMatter($0.ref) }
         default:
             nil
         }

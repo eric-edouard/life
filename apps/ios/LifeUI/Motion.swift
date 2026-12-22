@@ -175,11 +175,11 @@ private struct Arriving: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        content.modifier(Blurred(amount: order == nil || isIn ? 0 : 1))
+        content.modifier(Blurred(amount: order == nil || isIn ? 0 : 1, moves: !reduceMotion))
             .blur(radius: order == nil || isIn || reduceMotion ? 0 : 6)
             .onAppear {
                 guard let order, !isIn else { return }
-                withAnimation(reduceMotion ? Motion.standard : Motion.turn.delay(0.12 + Double(order) * 0.08)) {
+                withAnimation(reduceMotion ? Motion.follows : Motion.turn.delay(0.12 + Double(order) * 0.08)) {
                     isIn = true
                 }
             }
@@ -189,9 +189,11 @@ private struct Arriving: ViewModifier {
 /// What a thing arriving looks like at its start: faded and 8 pt below its place (`amount` 1), or as it is (0).
 private struct Blurred: ViewModifier {
     let amount: Double
+    /// False under Reduce Motion: it only fades.
+    var moves = true
 
     func body(content: Content) -> some View {
-        content.opacity(1 - amount).offset(y: amount * 8)
+        content.opacity(1 - amount).offset(y: moves ? amount * 8 : 0)
     }
 }
 

@@ -83,6 +83,6 @@ No stored data, server, wire or permission changes. Recovery is a revert.
 ## Milestones
 
 - [x] Plan passed · L1
-- [ ] Built · L2
+- [x] Built · L2
 - [ ] Proven on both phones · L3
 - [ ] Reviewed and landed · L4

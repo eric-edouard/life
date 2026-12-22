@@ -77,7 +77,11 @@ struct AgentWorkPage: View {
         }
     }
 
-    private func refresh() { Task { await life.refreshAgentWork() } }
+    /// His "Try again": back under the spinner, unlike the poll's own tries.
+    private func refresh() {
+        failure = nil
+        Task { await life.refreshAgentWork() }
+    }
 
     @ViewBuilder private func row(_ line: Line, at now: Date) -> some View {
         switch line {

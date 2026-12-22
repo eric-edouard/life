@@ -58,6 +58,10 @@ struct ForwardSheet: View {
     @ViewBuilder private var empty: some View {
         if life.isOutOfReach, life.messaging.list.rows.isEmpty {
             MessagingOutOfReach().padding(Metrics.gutter)
+        } else if life.messaging.list.rows.isEmpty, case .failed(let why) = life.messaging.list.read.phase {
+            PageLoadNotice.failed(why) { Task { await life.messaging.list.refresh() } }
+                .padding(.horizontal, Metrics.Spacing.l)
+                .frame(maxHeight: .infinity, alignment: .top)
         } else if life.messaging.list.rows.isEmpty {
             PageLoading()
         } else {

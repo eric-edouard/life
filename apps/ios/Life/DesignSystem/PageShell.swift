@@ -178,7 +178,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollDismissesKeyboard(.interactively)
         .scrollPosition($singlePosition)
-        .modifier(OptionalKeyboardScroll(position: $singlePosition, isEnabled: !isSplit))
+        .scrollsToBottomWithKeyboard($singlePosition, isEnabled: !isSplit)
         .onScrollGeometryChange(for: ScrollMetrics.self) {
             ScrollMetrics(
                 offsetY: max(0, $0.contentOffset.y + $0.contentInsets.top),
@@ -329,7 +329,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollDismissesKeyboard(.interactively)
         .scrollPosition(position)
-        .modifier(OptionalKeyboardScroll(position: position, isEnabled: followsKeyboard))
+        .scrollsToBottomWithKeyboard(position, isEnabled: followsKeyboard)
         .onScrollGeometryChange(for: ScrollMetrics.self) {
             ScrollMetrics(
                 offsetY: max(0, $0.contentOffset.y + $0.contentInsets.top),
@@ -389,22 +389,6 @@ private struct PagePanesLayout: Layout {
     }
 }
 
-private struct OptionalKeyboardScroll: ViewModifier {
-    @Binding var position: ScrollPosition
-    let isEnabled: Bool
-
-    func body(content: Content) -> some View {
-        if isEnabled {
-            content.scrollsToBottomWithKeyboard($position)
-        } else {
-            content
-        }
-    }
-}
-
-/// Shared unreachable or failed notice with a quiet retry button, used across full-screen pages (`Ask`, `Matter`,
-/// `Profile`) when a read could not finish.
-
 extension EnvironmentValues {
     /// Whether this layer (the thread, or one pushed page) is the one on top: the thread and every page stay mounted
     /// together, so a screen-wide event acts only on the top one.
@@ -440,9 +424,10 @@ private struct PageZoomSource: ViewModifier {
 
 extension View {
     /// When the keyboard opens while he reads the end, the top layer's end (the newest lines, a page's buttons) rides
-    /// up with it; scrolled back to earlier lines, nothing moves.
-    func scrollsToBottomWithKeyboard(_ position: Binding<ScrollPosition>) -> some View {
-        modifier(ScrollsToBottomWithKeyboard(position: position))
+    /// up with it; scrolled back to earlier lines, nothing moves. Off by `isEnabled`, never by leaving it out: the page's
+    /// content keeps its identity as the Duo turns.
+    func scrollsToBottomWithKeyboard(_ position: Binding<ScrollPosition>, isEnabled: Bool = true) -> some View {
+        modifier(ScrollsToBottomWithKeyboard(position: position, isEnabled: isEnabled))
     }
 
 }
@@ -456,6 +441,7 @@ private struct ScrollBottom: Equatable {
 
 private struct ScrollsToBottomWithKeyboard: ViewModifier {
     @Binding var position: ScrollPosition
+    let isEnabled: Bool
     @Environment(\.isTopLayer) private var isTopLayer
     /// Whether he was reading the end before the keyboard came.
     @State private var isNear = true
@@ -485,7 +471,7 @@ private struct ScrollsToBottomWithKeyboard: ViewModifier {
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-                isFollowing = isTopLayer && isNear
+                isFollowing = isEnabled && isTopLayer && isNear
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
                 if let ride { Motion.animate(Motion.standard) { position.scrollTo(y: ride) } }
@@ -497,7 +483,3 @@ private struct ScrollsToBottomWithKeyboard: ViewModifier {
             }
     }
 }
-
-/// The chat list's first load: a plain disc and two bars a row, each row's bars their own length so they read as
-/// loading, not as a list of the same chat. Every row the same quiet fill (`tint`, as the app's other quiet surfaces);
-/// the whole list breathes slowly so a long load never looks frozen; under Reduce Motion it stays still.
