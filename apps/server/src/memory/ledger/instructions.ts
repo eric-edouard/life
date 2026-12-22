@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { z } from "zod";
 
@@ -25,8 +25,8 @@ import { MEMORY } from "../store/memory-paths";
 // writer (every door calls it through `applyInstruction`); a line is never rewritten: a correction is a new line that
 // `replaces` an older one.
 
-export const INSTRUCTIONS_FILE = "instructions.jsonl";
-export const INSTRUCTIONS = join(MEMORY, INSTRUCTIONS_FILE);
+export const INSTRUCTIONS = join(MEMORY, "instructions.jsonl");
+export const INSTRUCTIONS_FILE = basename(INSTRUCTIONS);
 
 /** The effects code enforces without a model (an instruction with none is words a model follows). */
 export const EFFECTS = [
