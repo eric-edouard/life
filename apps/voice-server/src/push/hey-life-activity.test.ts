@@ -208,11 +208,8 @@ test("a state kept for the token survives a restart, and pushes for one ask go i
     { answering: { entry: 8 } },
     "Book a table"
   );
-  expect(
-    phaseOf(keptStateOf(readHeyLifeAsk(env.db, ASK)?.latest)?.state)
-  ).toEqual({
-    answering: { entry: 8 },
-  });
+  const kept = keptStateOf(readHeyLifeAsk(env.db, ASK)?.latest);
+  expect(kept && phaseOf(kept.state)).toEqual({ answering: { entry: 8 } });
   // A new process: the token arrives and the kept state goes.
   const a = activities();
   await a.tokenStored(ACTIVITY, ASK, CLIENT_A);
