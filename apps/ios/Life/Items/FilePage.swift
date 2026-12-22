@@ -49,7 +49,7 @@ struct FilePage: View {
                         .overlay(alignment: .top) { Spinner(size: .small).padding(Metrics.Spacing.s) }
                         .accessibilityLabel(presentation.name)
                 } else {
-                    PageLoading()
+                    Color.clear
                 }
             case .some(.none):
                 Text("Life couldn’t open this file.").font(.line).foregroundStyle(Palette.muted)
@@ -66,8 +66,10 @@ struct FilePage: View {
                 .transition(Motion.replaces)
             }
         }
-        .motion(Motion.standard, value: url == nil)
         .padding(.top, Metrics.Spacing.s)
+        // Outside the padding, so the spinner reaches the screen's edges and centres on it.
+        .overlay { if url == nil, presentation.preview == nil { PageLoading() } }
+        .motion(Motion.standard, value: url == nil)
         .background(Palette.bg.ignoresSafeArea())
         .navigationTitle(presentation.name)
         .navigationBarTitleDisplayMode(.inline)
