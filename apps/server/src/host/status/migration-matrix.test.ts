@@ -646,7 +646,11 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
 
     // Direction 2: Every frozen v0.14 status fixture serves cleanly through current hostUpdateRoutes!
     const frozen = z
-      .object({ statuses: z.array(z.record(z.string(), z.unknown())) })
+      .object({
+        statuses: z.array(
+          z.looseObject({ phase: V014PhoneSchema.shape.phase })
+        ),
+      })
       .parse(
         JSON.parse(
           readFileSync(
