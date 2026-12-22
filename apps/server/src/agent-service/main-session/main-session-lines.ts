@@ -4,8 +4,8 @@ import { errorOf } from "../../core/log-line";
 import { recordSpan } from "../../core/trace";
 import { readPeopleAndOrganizations } from "../../host/matters/matter-rows";
 import { readLifeConversation } from "../../host/owner-requests/life-thread";
-import type { SharedReads } from "../../memory/reads/find-refs";
-import { readRefsProblem, readsOnce } from "../../memory/reads/find-refs";
+import type { SharedReads } from "../../memory/lookups/find-refs";
+import { readRefsProblem, readsOnce } from "../../memory/lookups/find-refs";
 import { openById } from "../../memory/reads/open-by-id";
 import { lifeRefsOf, parseRef } from "../../memory/refs/refs";
 import type {

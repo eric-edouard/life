@@ -15,7 +15,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 | <a id="ask-frame"></a>A model call (`askOnce`, `models/llm.ts`; `promptText`, `models/prompt-parts.ts`) | The owner rule (`OWNER_RULE`), then the prompt with the parts of add-ons that are off, and the call parts not on, cut out; `{{owner}}` and `{{language}}` filled. | A `<context>` JSON block when the call has one (it holds the owner's `mayKeep` text, and the `mayKeep` part is on, when the owner set it and the prompt has the part: `memory/runs/run.ts`). The user message is the call's input as JSON, then any images. |
 | <a id="brief-frame"></a>An agent's standing text (`briefText`, `models/prompt-parts.ts`) | No owner rule: the text with only the parts its caller names on; `{{owner}}` filled (the two whole briefs open with their own line of who `{{owner}}` is). | The caller's fills: each `{{slot}}` (the recipient rule, Life's voice, the block guide and the like) written by code; his words come in each message after it. |
 | <a id="local-frame"></a>A photo on the Mac (`describeNew`, `host/watcher/watch-jobs.ts`; `host/watcher/describe-photos.ts`) | As a model call: the owner rule and the same fills. It runs on the Mac's own describer, never the owner's provider (`models/describer.ts`). | One photo; no context and no JSON input. |
-| <a id="voice-frame"></a>Life's voice (`lifeVoice`, `memory/ledger/instructions.ts`) | No owner rule: `{{owner}}` filled. | Each `style`, `sensitive`, and effectless standing instruction of the owner's in force, read fresh on every request (`readInForce`). |
+| <a id="voice-frame"></a>Life's voice (`lifeVoice`, `memory/matters/instructions.ts`) | No owner rule: `{{owner}}` filled. | Each `style`, `sensitive`, and effectless standing instruction of the owner's in force, read fresh on every request (`readInForce`). |
 
 ## Contents
 
@@ -40,7 +40,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 | Prompt | Version | Used when |
 |---|---|---|
 | [hey-life-request-end](#hey-life-request-end) | v1 | While a "Hey Life" ask listens, on his phone's question (`read_hey_life_request_end`, `host/status/hey-life-request-end.ts`), on the instant tier, at most 3 seconds, once. |
-| [memory-arrival-appointment](#memory-arrival-appointment) | v3 | By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/matters/matter-arrival.ts`). |
+| [memory-arrival-appointment](#memory-arrival-appointment) | v3 | By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/observer/matter-arrival.ts`). |
 | [memory-matter-observer](#memory-matter-observer) | v17 | On each arrival chunk, in rounds; and in the night's matter sweep (`sweepMatters`). |
 
 #### hey-life-request-end
@@ -79,7 +79,7 @@ Reply with one JSON object and nothing else: {"last":3}
 | | |
 |---|---|
 | File | [prompts/memory-arrival-appointment.v3.md](../prompts/memory-arrival-appointment.v3.md), v3 |
-| Used when | By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/matters/matter-arrival.ts`). |
+| Used when | By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/observer/matter-arrival.ts`). |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-arrival-appointment: arrival-appointment-infers-imminent-lunch-time, arrival-appointment-keeps-zone, arrival-appointment-keeps-multiday-all-day, arrival-appointment-refuses-vague-span; 4/4 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/people/read-replies.ts](../apps/server/src/memory/people/read-replies.ts) |
 | Frame | [A model call](#ask-frame) |
@@ -151,7 +151,7 @@ Otherwise:
 | File | [prompts/memory-matter-observer.v17.md](../prompts/memory-matter-observer.v17.md), v17 |
 | Used when | On each arrival chunk, in rounds; and in the night's matter sweep (`sweepMatters`). |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: 22/22 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/fact-eval.ts](../scripts/evals/fact-eval.ts)) |
-| Called from | [apps/server/src/memory/matters/matter-observer.ts](../apps/server/src/memory/matters/matter-observer.ts) |
+| Called from | [apps/server/src/memory/observer/matter-observer.ts](../apps/server/src/memory/observer/matter-observer.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the `items` (with optional `chatState`), the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's standing instructions in words (`instructions`), rounds left (`roundsRemaining`). |
 | Parts | none |
@@ -1778,7 +1778,7 @@ figure its cites don't hold.
 | [memory-appointments](#memory-appointments) | v3 | Night step `appointments`, while `appointmentsCalendar` is on; also `life memory appointments`. |
 | [memory-icons](#memory-icons) | v1 | Night step `icons`; by day by the watcher for open matters and asks with none (`pickIconsOnArrival`). |
 | [memory-project-situation](#memory-project-situation) | v2 | Night step `project situations`; also `life memory project-situations`. |
-| [memory-rule-matches](#memory-rule-matches) | v2 | When the owner records a rule (`apply_owner_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/ledger/apply-instruction.ts`); also `life memory rule-matches` on a copy. |
+| [memory-rule-matches](#memory-rule-matches) | v2 | When the owner records a rule (`apply_owner_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/matters/apply-instruction.ts`); also `life memory rule-matches` on a copy. |
 
 #### matter-visual
 
@@ -2028,9 +2028,9 @@ One JSON object and nothing else. `parts` in reading order, each a piece of Mark
 | | |
 |---|---|
 | File | [prompts/memory-rule-matches.v2.md](../prompts/memory-rule-matches.v2.md), v2 |
-| Used when | When the owner records a rule (`apply_owner_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/ledger/apply-instruction.ts`); also `life memory rule-matches` on a copy. |
+| Used when | When the owner records a rule (`apply_owner_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/matters/apply-instruction.ts`); also `life memory rule-matches` on a copy. |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-rule-matches: rule-match-keeps-explicit-scope, rule-match-refuses-unrelated-instruction; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/memory/ledger/rule-matches.ts](../apps/server/src/memory/ledger/rule-matches.ts) |
+| Called from | [apps/server/src/memory/matters/rule-matches.ts](../apps/server/src/memory/matters/rule-matches.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the open `matters` and the new `rule` (`said`, `scope`, `text`). |
 | Parts | none |
@@ -2450,7 +2450,7 @@ A message in a chat app or mail: who wrote it, where and when, never its text (r
 | File | [prompts/life-voice.v1.md](../prompts/life-voice.v1.md), v1 |
 | Used when | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`). |
 | Re-checked | none: life-voice.md renamed, text unchanged (10 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/memory/ledger/instructions.ts](../apps/server/src/memory/ledger/instructions.ts) |
+| Called from | [apps/server/src/memory/matters/instructions.ts](../apps/server/src/memory/matters/instructions.ts) |
 | Frame | [Life's voice](#voice-frame) |
 | Parts | none |
 | Params | `{{owner}}` |

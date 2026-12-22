@@ -201,7 +201,7 @@
       "outcome": "All 9 reconstructable derived stores (`index`, `passages`, `vectors`, `exchange-counts`, `mentions`, `recorded-days`, `period-cursors`, `matter-index`, `chat-search`) are moved aside to `.rebuild-aside` under `.nightly.lock`, rebuilt by their processing step or cleared for next-read/watcher regeneration, and restored from `.rebuild-aside` if rebuilding fails. Durable `truth/`, `memory/*.jsonl`, `memory/pages/`, `archive/` and Voice `archive.sqlite` are untouched.",
       "limits": "Rebuilding `passages`, `recorded-days`, or `chat-search` depends on original sources or Voice still being readable; `vectors` is non-deterministic and rebuilds asynchronously via the watcher embed timer. Fails immediately if another run holds `.nightly.lock`.",
       "sources": [
-        "apps/server/src/memory/store/derived-stores.ts:35",
+        "apps/server/src/memory/derived-stores.ts:35",
         "apps/server/src/host/commands/rebuild-derived.ts:20",
         "apps/server/src/host/commands/rebuild-derived.ts:58",
         "apps/server/src/host/commands/memory-command.ts:446"
@@ -404,7 +404,7 @@
       "outcome": "`deleteFromMemoryAndTodoItems` previews affected refs, cuts, derived add-on hits, thread entries and linked tasks under a `confirm` digest, then appends read-time `deleted` cuts and `outdated` markers without rewriting append-only `memory/` logs and deletes linked to-do items. `bun life bridge remove` logs out and deletes bridge state while keeping archived chats; iPhone `Forget` clears local pairing; Windows Velopack uninstall removes the app binary and login Run key while preserving `%LOCALAPPDATA%\\Life` data.",
       "limits": "If external to-do deletion throws, memory deletions stand (`deletion-door.ts:17`); backups and raw source apps keep deleted items unless deleted there too. There is no Mac uninstaller or single offboarding command to remove `launchd` jobs, `LIFE_STATE_DIR`, `OWNER_DATA_DIR`, `archive/`, and Voice data together.",
       "sources": [
-        "apps/server/src/memory/corrections/delete-from-memory.ts:109",
+        "apps/server/src/memory/delete-from-memory.ts:109",
         "apps/server/src/host/acts/deletion-door.ts:19",
         "apps/server/src/host/commands/bridge-command.ts:189",
         "apps/ios/Life/Settings/ConnectionPage.swift:140",
@@ -412,7 +412,7 @@
         "apps/server/src/host/windows/update.ts:12"
       ],
       "tests": [
-        "apps/server/src/memory/corrections/delete-from-memory.test.ts:163",
+        "apps/server/src/memory/delete-from-memory.test.ts:163",
         "apps/server/src/host/acts/deletion-door.test.ts:169",
         "apps/server/src/host/acts/deletion-door.test.ts:491",
         "apps/server/src/host/windows/velopack.test.ts:6"

@@ -17,8 +17,9 @@ import {
 import type { StoredDraft } from "../../memory/asks/draft";
 import { shownRecipientOf } from "../../memory/asks/draft";
 import type { MatterStepNow } from "../../memory/matters/matter-steps";
-import type { OwnerAnswer } from "../../memory/owner-requests/answer-owner-request";
-import { LATER } from "../../memory/owner-requests/answer-owner-request";
+import type { OwnerAnswer } from "../../memory/needs-owner/answer-owner-request";
+import { LATER } from "../../memory/needs-owner/answer-owner-request";
+import { readSubmittedRequestVersion } from "../../memory/needs-owner/submitted-request-version-reads";
 import { sendStepsOf } from "../../memory/owner-requests/draft-send-parts";
 import { notSentOf } from "../../memory/owner-requests/owner-request-after-answer";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
@@ -40,7 +41,6 @@ import {
   draftReplyOutcomeOf,
   readAll,
 } from "../../memory/owner-requests/submitted-request-state";
-import { readSubmittedRequestVersion } from "../../memory/owner-requests/submitted-request-version-reads";
 import { atOrganizationPairOf } from "../../memory/people/at-organization";
 import { samePersonPairOf } from "../../memory/people/same-person";
 import { START_STAGES } from "../agents/change-registered-agent";

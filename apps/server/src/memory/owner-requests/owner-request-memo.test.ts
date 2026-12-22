@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 
 import { DAY, MIN } from "../../core/clock";
-import { submitOwnerRequest } from "./submit-owner-request";
+import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { OWNER_REQUESTS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 

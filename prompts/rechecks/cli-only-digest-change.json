@@ -537,5 +537,20 @@
       }
     },
     "diff": "diff --git a/apps/server/src/agent-service/main-session/main-session-prompt.ts b/apps/server/src/agent-service/main-session/main-session-prompt.ts\nindex 02a783f5df..630d44294a 100644\n--- a/apps/server/src/agent-service/main-session/main-session-prompt.ts\n+++ b/apps/server/src/agent-service/main-session/main-session-prompt.ts\n@@ -29,7 +29,7 @@ export const SETUP_INTERVIEW = \"setup interview\";\n \n /** An ask, or one of his spoken asks (`spoken-and-told-ask-intake.ts`: its conversation and the turn it starts at; never on the strict wire). */\n export type Ask = MainSessionAsk & {\n-  spoken?: { conversation?: string; turn?: number };\n+  spoken?: { conversation?: string; trigger?: \"press\" | \"wake\"; turn?: number };\n };\n \n /** A duration in words: seconds under a minute and a half, else minutes. */\n@@ -152,7 +152,9 @@ const reactionsSinceOf = (db: AgentService[\"db\"], entry: number) => {\n /** His words of an ask as he spoke or wrote them, or that he sent files alone. */\n function wordsLineOf(ask: Ask) {\n   if (ask.spoken) {\n-    return `His words, spoken to Life (\"hey Life\"${ask.spoken.conversation ? `, turn ${ask.spoken.turn} of conversation \\`${ask.spoken.conversation}\\`` : \"\"}): ${JSON.stringify(ask.words)}`;\n+    const how =\n+      ask.spoken.trigger === \"press\" ? \"pendant short press\" : '\"hey Life\"';\n+    return `His words, spoken to Life (${how}${ask.spoken.conversation ? `, turn ${ask.spoken.turn} of conversation \\`${ask.spoken.conversation}\\`` : \"\"}): ${JSON.stringify(ask.words)}`;\n   }\n   const words = hisOwnWordsOf(ask);\n   const about = ask.screen?.title\n"
+  },
+  "memoryFolders": {
+    "kind": "non-prompt-code-digest-reattestation",
+    "sourceCommit": "1be5f4c6c4f9f3774534701dd39736774e63de3e",
+    "reason": "Plan 2026-12-22 separation of concerns, step M2: memory/ files moved between folders, so two import paths in agent-packet.ts changed and nothing else. Every rendered agent-service-brief case system prompt is byte-identical to prompts/rechecks/agent-service-brief.calls.json. No paid rerun.",
+    "file": "apps/server/src/agent-service/assignments/agent-packet.ts",
+    "beforeFileSha256": "879db2325bc75fee776c0e5b5f9fab10ebc6044f7a38374af4ba2e2df9dae28c",
+    "afterFileSha256": "64c4e3b64bb018a3860a8cb8b2a900a5b7431c19b03e9fd97d186f641103c1c8",
+    "receipts": {
+      "prompts/rechecks/agent-service-brief.json": {
+        "before": "9624a2f5afd4fade756ce1997bfcfa33228908f681874a10b3b8e5ef6aa3c989",
+        "after": "72d3ded9d440f30b01a479e6a1bd86094c263af0d86488c7f4c9931c69957fad"
+      }
+    },
+    "diff": "diff --git a/apps/server/src/agent-service/assignments/agent-packet.ts b/apps/server/src/agent-service/assignments/agent-packet.ts\nindex 93121580b1..1a099e2568 100644\n--- a/apps/server/src/agent-service/assignments/agent-packet.ts\n+++ b/apps/server/src/agent-service/assignments/agent-packet.ts\n@@ -24,13 +24,13 @@ import {\n   PROJECT_NOTES_MAX,\n   projectHeaderOf,\n } from \"../../memory/identity/read-truth\";\n-import { lifeVoice } from \"../../memory/ledger/instructions\";\n+import { lifeVoice } from \"../../memory/matters/instructions\";\n import { renderMatterDocument } from \"../../memory/matters/matter-document\";\n import {\n   readMatterById,\n   readMergedInto,\n } from \"../../memory/matters/matter-index-reads\";\n-import { readPacketMatter } from \"../../memory/matters/matter-list\";\n+import { readPacketMatter } from \"../../memory/needs-owner/matter-list\";\n import { RECIPIENT_RULE } from \"../../memory/owner-requests/owner-request-pages\";\n import { clip } from \"../../memory/units/units\";\n import { briefText } from \"../../models/prompt-parts\";\n"
   }
 }

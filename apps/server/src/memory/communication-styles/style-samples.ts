@@ -3,8 +3,6 @@ import { AGENT_WORD } from "../../core/life-names";
 import type { SourceEvent } from "../../records/source";
 import type { MessagingReads } from "../../sources/shared/contract";
 import type { ChatMessage } from "../../wire/chat-message";
-import type { StoredDraft } from "../asks/draft";
-import { bubblesOf } from "../asks/draft";
 import { deletionsNow } from "../corrections/corrections";
 import { deletedEventsOf } from "../corrections/deletions";
 import { pagedNow } from "../people/closeness";
@@ -39,18 +37,6 @@ const MAIL_SINCE = 3 * 365 * DAY;
  */
 export type ReadSentDrafts = (now?: Date) => ReadonlySet<string>;
 
-/** A card as `sentDraftsOf` reads it (the requests’ `SubmittedRequestForOwner`): its draft, how it was sent and edited. */
-export interface SentCard {
-  /** His hand edit's bubbles in his own words, by index (`draft-edited`): the others are still Life's. */
-  bubblesByOwner?: readonly number[];
-  changed?: readonly string[];
-  draft?: StoredDraft;
-  id: string;
-  origin?: string;
-  send?: unknown;
-  withdrawn?: { replacedBy?: string };
-}
-
 /** One message of a sample as the call is shown it. */
 export interface StyleSampleMessage {
   at: string;
@@ -67,56 +53,8 @@ export interface StyleSample {
 }
 
 /** A message as a sent draft is keyed: its source, its chat and its text. */
-const draftKeyOf = (source: string, chat: string, text: string) =>
+export const draftKeyOf = (source: string, chat: string, text: string) =>
   `${source}|${chat}|${text.trim()}`;
-
-/**
- * The bubbles Life sent for him that are not his words, each keyed as his message coming back from the chat is: every
- * bubble of an agent's card; of a card he edited by hand, the bubbles not his (`bubblesByOwner`; on an older edit's copy,
- * the bubbles left as the card he edited had them); of his typed
- * card, all of a translated one (Apple's or the model's words). His typed and hand-edited bubbles teach his style.
- */
-export function sentDraftsOf(list: readonly SentCard[]) {
-  const editedFrom = new Map(
-    list.flatMap((d) =>
-      d.withdrawn?.replacedBy ? [[d.withdrawn.replacedBy, d] as const] : []
-    )
-  );
-  return new Set(
-    list.flatMap((d) => {
-      const x = d.draft;
-      if (!(d.send && x?.chat && x.channel)) {
-        return [];
-      }
-      const notHis = notHisBubblesOf(d, x, editedFrom.get(d.id)?.draft);
-      return notHis.map((b) =>
-        draftKeyOf(x.channel as string, x.chat as string, b)
-      );
-    })
-  );
-}
-
-function notHisBubblesOf(
-  d: SentCard,
-  x: StoredDraft,
-  before: StoredDraft | undefined
-) {
-  const bubbles = bubblesOf(x);
-  if (d.origin === "typed") {
-    return x.translation || x.translations ? bubbles : [];
-  }
-  if (d.bubblesByOwner) {
-    const his = new Set(d.bubblesByOwner);
-    return bubbles.filter((_, i) => !his.has(i));
-  }
-  if (d.changed?.includes("edit:hand")) {
-    const kept = new Set(
-      (before ? bubblesOf(before) : []).map((b) => b.trim())
-    );
-    return bubbles.filter((b) => kept.has(b.trim()));
-  }
-  return bubbles;
-}
 
 /**
  * Messages a style reads: both ways, the newest `SAMPLE` of each kind, oldest first. Life's own output, the drafts Life

@@ -20,7 +20,7 @@ import { PI_FLASH } from "../../core/model-selection";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { APP_FOLDERS, isPathInAppState } from "../../core/platform";
 import { readSettings } from "../../core/settings";
-import { OwnerInstruction } from "../../memory/ledger/instructions";
+import { OwnerInstruction } from "../../memory/matters/instructions";
 import { localKey } from "../connector/local-key";
 import { bootGateway } from "../gateway";
 import type { Child } from "../windows/children";

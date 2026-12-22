@@ -460,7 +460,7 @@ never his.
 
 ## instructions.jsonl
 
-What he wants of Life, append-only, one synchronous line each under the short instruction lock (`appendOwnerInstruction`, `memory/ledger/apply-instruction.ts`,
+What he wants of Life, append-only, one synchronous line each under the short instruction lock (`appendOwnerInstruction`, `memory/matters/apply-instruction.ts`,
 called only by `applyInstruction`): `{schemaVersion: 2, id: "ins_…", at, scope, text, said, effect?, until?, replaces?, alsoReplaces?, via?}`;
 `via: "tap"` when he set it on his screen (`said` his typed words or the row's sentence; older lines lack it). `scope` is
 where it holds, in words (1–300 characters: "everything", "the shop's supplier orders"), read by the model deciding;
@@ -540,7 +540,7 @@ Sections, in order:
 
 To-dos stay observations (their `type`): Reminders are written only by actions on the owner's clear request (`ledger.jsonl`).
 `read_day` lists as due the open matters (`matterOf`: a promise, a wait or a to-do is open until its newest has an ending; a lone promise or to-do the owner said, at any importance, or a lone importance-3 wait, is a matter of one) whose `when` is that day or up to a week before
-(`dueOf`, then `openItems` in `apps/server/src/memory/reads/open-items.ts`; the owner's choice of 20 Oct: what the owner said, not what a mail asks of the owner), with
+(`dueOf`, then `openItems` in `apps/server/src/memory/lookups/open-items.ts`; the owner's choice of 20 Oct: what the owner said, not what a mail asks of the owner), with
 the owner's to-do items, waiting items and the replies the owner owes; an undated one shows the day after it was said and 3 days
 after, then is stale, never due. It is the one place code checks `speaker`, against the rule above,
 because it only narrows a list the owner reads: the owner's to-do in a voice that the voice server left unnamed is missed. Rules code enforces:

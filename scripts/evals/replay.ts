@@ -37,7 +37,7 @@ import {
   INSTRUCTIONS,
   instructionsOn,
   OwnerInstruction,
-} from "@life/server/src/memory/ledger/instructions";
+} from "@life/server/src/memory/matters/instructions";
 import { readMergedInto } from "@life/server/src/memory/matters/matter-index-reads";
 import {
   CORRECTIONS,

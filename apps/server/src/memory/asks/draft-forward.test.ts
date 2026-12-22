@@ -12,8 +12,8 @@ import {
   takesProblemOf,
 } from "../../sources/shared/chat-takes";
 import type { Descriptor, SendPath } from "../../sources/shared/contract";
+import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { resolveDraft } from "../owner-requests/draft-ask";
-import { submitOwnerRequest } from "../owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
 import { CORRECTIONS } from "../store/memory-paths";
 import type { MessageDraft } from "./draft";

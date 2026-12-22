@@ -30,21 +30,21 @@
     "locked": "single-line",
     "stored": "requests-for-owner.jsonl",
     "writers": [
-      "memory/owner-requests/answer-submitted-request.ts:answerSubmittedRequest",
-      "memory/owner-requests/answer-submitted-request.ts:recordDoneSeen",
-      "memory/owner-requests/answer-submitted-request.ts:settleOnAnswer",
-      "memory/owner-requests/answer-submitted-request.ts:storeReadTimeVoid",
+      "memory/needs-owner/answer-submitted-request.ts:answerSubmittedRequest",
+      "memory/needs-owner/answer-submitted-request.ts:recordDoneSeen",
+      "memory/needs-owner/answer-submitted-request.ts:settleOnAnswer",
+      "memory/needs-owner/answer-submitted-request.ts:storeReadTimeVoid",
       "memory/owner-requests/owner-request-after-answer.ts:rateSubmittedRequest",
       "memory/owner-requests/owner-request-after-answer.ts:recordPartsDeleted",
       "memory/owner-requests/owner-request-after-answer.ts:withdrawAnswerInTurn",
-      "memory/owner-requests/submit-owner-request.ts:appendWithdrawals",
-      "memory/owner-requests/submit-owner-request.ts:submitRequestForOwner",
-      "memory/owner-requests/submit-owner-request.ts:keepDraft",
+      "memory/needs-owner/submit-owner-request.ts:appendWithdrawals",
+      "memory/needs-owner/submit-owner-request.ts:submitRequestForOwner",
+      "memory/needs-owner/submit-owner-request.ts:keepDraft",
       "memory/owner-requests/owner-request-delivery.ts:recordDelivered",
-      "memory/owner-requests/owner-request-revision.ts:askRevision",
+      "memory/needs-owner/owner-request-revision.ts:askRevision",
       "memory/owner-requests/owner-request-send.ts:appendOutcome",
       "memory/owner-requests/owner-request-send.ts:sendInTurn",
-      "memory/owner-requests/hand-edit.ts:editDraftByHand"
+      "memory/needs-owner/hand-edit.ts:editDraftByHand"
     ]
   },
   {
@@ -81,8 +81,8 @@
     "locked": "single-line",
     "stored": "instructions.jsonl",
     "writers": [
-      "memory/ledger/apply-instruction.ts:appendOwnerInstruction",
-      "memory/ledger/convert-instructions-v2.ts:convertInstructionsToV2"
+      "memory/matters/apply-instruction.ts:appendOwnerInstruction",
+      "memory/matters/convert-instructions-v2.ts:convertInstructionsToV2"
     ]
   },
   {

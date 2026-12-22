@@ -3,8 +3,8 @@ import process from "node:process";
 import { git as runGitProc } from "@life/server/src/core/git";
 
 import policy from "../../.work-on-code.json" with { type: "json" };
-import { canRaiseBaselines, checkBaselinesMerge } from "../gates/baselines";
-import { readChangedPaths } from "../gates/check-scope";
+import { checkBaselinesMerge } from "../gates/baselines";
+import { canRaiseBaselines, readChangedPaths } from "../gates/check-scope";
 import { hasPublicationProof } from "../gates/check-trees";
 import type { RetiringEntry } from "../gates/retiring";
 import {

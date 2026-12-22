@@ -8,7 +8,7 @@ import { z } from "zod";
 import { clock, DAY } from "../../core/clock";
 import { linesOf } from "../../core/file-lines";
 import { LOG_DIR, logFileOf } from "../../core/log";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { storedCardVersionNow } from "../../test-data/card-version";
@@ -37,7 +37,7 @@ test("answer_request_for_owner streams its plan and steps on a progress token, a
     title: "Boiler",
   });
   const listed = spyOn(
-    await import("../../memory/owner-requests/owner-request-model"),
+    await import("../../memory/needs-owner/owner-request-model"),
     "readRequestsForOwner"
   ).mockImplementation(async () =>
     agentQuestionsNow()

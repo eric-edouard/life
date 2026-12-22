@@ -24,13 +24,16 @@ const DOORS: Record<string, string> = {
   "host/matters/matter-rows.ts": "matter rows' cache key",
   "host/settings/settings-gate.ts": "read_settings' fact line",
   "host/status/host-activity.ts": "what came in, per source",
-  "memory/matters/matter-list.ts": "read_matters, read_matter, auto-assignment",
+  "memory/needs-owner/matter-list.ts":
+    "read_matters, read_matter, auto-assignment",
   "memory/reads/changes.ts": "read_observation, read_memory_changes",
-  "memory/reads/find-refs.ts": "fetch: units, episodes, observations, matters",
+  "memory/lookups/find-refs.ts":
+    "fetch: units, episodes, observations, matters",
   "memory/reads/matter-thread.ts": "a matter's thread",
-  "memory/reads/read-appointments.ts":
+  "memory/lookups/read-appointments.ts":
     "an appointment's matter (its card's source observation stays raw: pending cards stay, a stated limit)",
-  "memory/reads/read-open-items.ts": "read_day's due and done: the matter book",
+  "memory/lookups/read-open-items.ts":
+    "read_day's due and done: the matter book",
   "memory/reads/read-area-page.ts": "topics by area",
   "memory/reads/read-day.ts": "read_day: units, episodes, facts",
   "memory/reads/read-person-page.ts": "a person's held units and episodes",
@@ -53,7 +56,7 @@ const RAW: Record<string, string> = {
     "the Past calendar's projection, an output writer",
   "memory/reads/memory-holdings.ts":
     "what memory holds per source for Your data: a hidden source stays listed with its holdings so Show is one tap",
-  "memory/reads/payment-evidence.ts":
+  "memory/lookups/payment-evidence.ts":
     "a payment card's safety check reads its evidence raw (pending cards stay, a stated limit)",
   "memory/reads/source-use.ts": "per-source counts for the nightly report",
   "memory/search/index-dirty.ts": "the index's dirty set",
@@ -78,7 +81,7 @@ const RAW_MATTER_BOOKS: Record<string, string> = {
 const NEVER = [
   "memory/corrections/corrections.ts",
   "memory/corrections/deletions.ts",
-  "memory/corrections/delete-from-memory.ts",
+  "memory/delete-from-memory.ts",
   "memory/units/unit-writer.ts",
   "memory/units/gather.ts",
   "memory/units/passage-writer.ts",

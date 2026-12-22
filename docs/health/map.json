@@ -420,7 +420,7 @@
         "apps/server/src/memory/corrections/corrections.ts",
         "apps/server/src/memory/owner-requests/defer-owner-request.ts",
         "apps/server/src/memory/ledger/icon-picks.ts",
-        "apps/server/src/memory/ledger/instructions.ts",
+        "apps/server/src/memory/matters/instructions.ts",
         "apps/server/src/memory/matters/matter-events.ts",
         "apps/server/src/memory/observations/observation-status.ts",
         "apps/server/src/memory/observations/observations-now.ts",
@@ -528,6 +528,7 @@
         "apps/server/src/memory/pages/**",
         "apps/server/src/memory/people/**",
         "apps/server/src/memory/reads/**",
+        "apps/server/src/memory/lookups/**",
         "apps/server/src/memory/refs/**",
         "apps/server/src/memory/runs/**",
         "apps/server/src/memory/search/**",
@@ -569,6 +570,7 @@
       "grows": true,
       "scope": [
         "apps/server/src/memory/owner-requests/**",
+        "apps/server/src/memory/needs-owner/**",
         ".claude/rules/acts-and-sends.md",
         "apps/server/src/host/owner-requests/**",
         "scripts/gates/answer-taps.test.ts",
@@ -583,6 +585,7 @@
       "grows": true,
       "scope": [
         "apps/server/src/memory/matters/**",
+        "apps/server/src/memory/observer/**",
         "apps/server/src/host/matters/**",
         "apps/server/src/host/night/matter-night.ts",
         "scripts/gates/retiring.json",
@@ -4221,6 +4224,7 @@
             "apps/ios/Kit/Tests/LifeConnectorTests/*Answer*.swift",
             "apps/ios/LifeWire/Sources/LifeWire/Answer*.swift",
             "apps/server/src/memory/owner-requests/*answer*.test.ts",
+            "apps/server/src/memory/needs-owner/*answer*.test.ts",
             "apps/server/src/host/owner-requests/answer*.test.ts"
           ]
         }
@@ -4564,6 +4568,7 @@
       "reviewSources": {
         "include": [
           "apps/server/src/memory/matters/*.ts",
+          "apps/server/src/memory/observer/*.ts",
           "apps/server/src/host/matters/*.ts",
           "apps/server/src/host/night/matter-night.ts",
           "scripts/gates/whole-reads.test.ts",
@@ -4571,6 +4576,7 @@
         ],
         "exclude": [
           "apps/server/src/memory/matters/*.test.ts",
+          "apps/server/src/memory/observer/*.test.ts",
           "apps/server/src/host/matters/*.test.ts"
         ]
       }

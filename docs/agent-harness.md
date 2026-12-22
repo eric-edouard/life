@@ -10,7 +10,7 @@ The guarantees below apply to the current implementation. Use [the responsibilit
 
 ## Authority & Safety
 
-- **Single dispatcher:** Only `apps/server/src/agent-service/` starts tool-using turns (`wakeDue`, `askLife`). Capture, Memory, and the Attention observer ([current prompt selection](../apps/server/src/memory/matters/matter-observer.ts)) remain tool-free.
+- **Single dispatcher:** Only `apps/server/src/agent-service/` starts tool-using turns (`wakeDue`, `askLife`). Capture, Memory, and the Attention observer ([current prompt selection](../apps/server/src/memory/observer/matter-observer.ts)) remain tool-free.
 - **Full local Mac autonomy + send guard:** Registered agents keep full local Mac access bounded by Life's send guard (`agent-service/runtimes/send-guard.ts`) and turn-scoped revocable tool credentials (`trn_<hex>`, `session-tool-credentials.ts`). The guard runs as the embedded T3's tool hooks (`toolHooks`, Life's T3 patch 0004) before and after every tool call of every driver, subagents' included.
 - **Unattended trust boundary (`SECURITY.md`):** `isMatterAuthorizedForUnattendedWork` blocks unattended tool use on stranger-inferred Matters unless the Matter involves a known person, was owner-originated, has an owner-authored step, or matched an explicitly authorized wait. An inferred reply matter runs read-only unless the owner knows everyone who wrote in it.
 - **Requests-only boundary:** `agentService.requestedWorkSince` remains enforced on original action times.

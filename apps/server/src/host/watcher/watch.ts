@@ -10,10 +10,10 @@ import type { Truth } from "../../memory/identity/read-truth";
 import type { RecentVoice } from "../../memory/intake/arrival-intake";
 import { readRecentVoice } from "../../memory/intake/arrival-intake";
 import { nameVoicesOnArrival } from "../../memory/intake/voice-naming-on-arrival";
-import { convertInstructionsAtStart } from "../../memory/ledger/convert-instructions-v2";
 import { askItemsOf, ICON_PICKS } from "../../memory/ledger/icon-picks";
 import { pickIconsOnArrival } from "../../memory/ledger/pick-icons";
-import { runMatterArrival } from "../../memory/matters/matter-arrival";
+import { findRef, readsOnce } from "../../memory/lookups/find-refs";
+import { convertInstructionsAtStart } from "../../memory/matters/convert-instructions-v2";
 import { recordInboxDelivered } from "../../memory/matters/matter-delivery";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { backfillOpenMatterVisuals } from "../../memory/matters/matter-visual-backfill";
@@ -21,14 +21,14 @@ import {
   matterBookStampOf,
   readMatterBook,
 } from "../../memory/matters/matters";
-import { withdrawDraftsAnsweredInChat } from "../../memory/owner-requests/answered-himself";
-import { backfillOpenAskVisuals } from "../../memory/owner-requests/ask-visual-backfill";
+import { withdrawDraftsAnsweredInChat } from "../../memory/needs-owner/answered-himself";
 import {
   shownClipsForQueueOf,
   shownClipsOf,
-} from "../../memory/owner-requests/voice-owner-requests";
+} from "../../memory/needs-owner/voice-owner-requests";
+import { runMatterArrival } from "../../memory/observer/matter-arrival";
+import { backfillOpenAskVisuals } from "../../memory/owner-requests/ask-visual-backfill";
 import type { readPeople } from "../../memory/people/read-people";
-import { findRef, readsOnce } from "../../memory/reads/find-refs";
 import { parseRef } from "../../memory/refs/refs";
 import {
   arrivalsGate,

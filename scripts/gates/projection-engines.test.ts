@@ -17,7 +17,7 @@ const WHOLE_MATTER_LOG =
   /\b(readMatterLog|projectMatterLog|matterEventsReachedOf)\(|\bfoldMatterEvents\(\s*emptyMatterFold\(\)/g;
 /** Whole-matter-log calls per file at W1-ENGINE: a count may only go down. */
 const WHOLE_MATTER_LOG_BASELINE: Record<string, number> = {
-  "apps/server/src/memory/corrections/delete-from-memory.ts": 1,
+  "apps/server/src/memory/delete-from-memory.ts": 1,
   "apps/server/src/memory/matters/matter-events.ts": 5,
   "apps/server/src/memory/matters/matter-index.ts": 6,
 };
@@ -75,10 +75,10 @@ it("projection-engines: rejects a private cursor engine and a new whole-log fold
     overBaselineOf(
       countsOf(WHOLE_MATTER_LOG, [
         {
-          file: "apps/server/src/memory/corrections/delete-from-memory.ts",
+          file: "apps/server/src/memory/delete-from-memory.ts",
           source: "readMatterLog(f); readMatterLog(g);",
         },
       ])
     )
-  ).toEqual({ "apps/server/src/memory/corrections/delete-from-memory.ts": 2 });
+  ).toEqual({ "apps/server/src/memory/delete-from-memory.ts": 2 });
 });

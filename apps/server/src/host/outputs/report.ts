@@ -22,8 +22,7 @@ import {
   time,
 } from "../../memory/time/zone-store";
 import { when } from "../../memory/time/zone-time";
-import type { Digest, Section } from "../../memory/units/email";
-import { LIFE_MAIL, renderHtml } from "../../memory/units/email";
+import { LIFE_MAIL } from "../../memory/units/life-mail";
 import type { describeFiles } from "../../memory/units/message-files";
 import { enabledSources, listening } from "../../memory/units/sources";
 import type { LedgerEntry } from "../../records/ledger-entry";
@@ -31,6 +30,8 @@ import { entryLine } from "../../records/ledger-entry";
 import type { Card } from "../status/card";
 import { isCrashLoopCard } from "../status/crash-card";
 import { isWatcherPolling, readWatcherHealth } from "../watcher/watcher-health";
+import type { Digest, Section } from "./report-mail";
+import { renderHtml } from "./report-mail";
 
 // The nightly report: one HTML email (with a plain-text alternative) to the owner's own address, composed by code from the steps' summaries
 // (no model). `sendReport` also carries the alerts (a failed action or delivery, the lock, a card in red).

@@ -5,7 +5,7 @@ import { readJson } from "../core/files";
 import { AGENT_SERVICE_PARKED } from "../core/paths";
 import { watch as startWatcher } from "../host/watcher/watch";
 import { WATCH_JOBS } from "../host/watcher/watch-jobs";
-import { INSTRUCTIONS } from "../memory/ledger/instructions";
+import { INSTRUCTIONS } from "../memory/matters/instructions";
 import { openAgentService } from "./agent-service";
 
 // Life's start on a v1 instruction line its one-time conversion can't read (made up): neither the observer nor the

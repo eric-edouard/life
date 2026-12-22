@@ -1,0 +1,568 @@
+import { isDeepStrictEqual } from "node:util";
+
+import { z } from "zod";
+
+import { clock } from "../../core/clock";
+import { appendJsonl } from "../../core/jsonl";
+import { log } from "../../core/log";
+import {
+  answeredAlready,
+  cardMoved,
+  noLongerOpen,
+  notDone,
+} from "../../core/refused";
+import { isNewMessageDraft } from "../asks/draft";
+import { signInNeedOf } from "../asks/needs";
+import {
+  isPending,
+  isReplacedBySendOf,
+  isSameChat,
+} from "../owner-requests/draft-contest";
+import { sendDraft } from "../owner-requests/draft-send";
+import type { Freshen, OnStep } from "../owner-requests/draft-send-parts";
+import type { AddEventByHisWord } from "../owner-requests/owner-request-add";
+import { sendOnAnswer } from "../owner-requests/owner-request-send";
+import type { RequestVersionClosure } from "../owner-requests/owner-request-version";
+import {
+  draftVersionOf,
+  STALE_WORDS,
+} from "../owner-requests/owner-request-version";
+import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
+import { isNothingSentOf } from "../owner-requests/send-outcome";
+import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
+import {
+  Added,
+  Answered,
+  answerRevisionOf,
+  DoneSeen,
+  doneSeenShownOf,
+  Ended,
+  isOwnerComposedMessage,
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
+  SendFailed,
+  withdrawnOf,
+} from "../owner-requests/submitted-request-events";
+import type { Act } from "../owner-requests/submitted-request-state";
+import {
+  actDueOf,
+  actOf,
+  actOfOption,
+  isPlainNoOf,
+  isRevisingOf,
+  isTakenOverOf,
+  readAll,
+} from "../owner-requests/submitted-request-state";
+import {
+  agentQuestionsNow,
+  readOpenSubmittedRequest,
+  readOpenSubmittedRequestsWithClosure,
+  readSubmittedRequestsByIds,
+} from "../owner-requests/submitted-requests";
+import { takeMattersHeAnswered } from "./answered-himself";
+import { appendWithdrawals } from "./submit-owner-request";
+import { agentQuestionVersionOf } from "./submitted-request-summary";
+
+// His answer to a card (submitted-requests.ts) and the act it runs, each with its outcome line: his Send of its draft
+// (`sendDraft`, the only caller), withdrawing every other card into its chat first; an end, an add or a look.
+
+/** Closes the step or matter of the request `d` by his word (host: `endByHisWord`); throws when it could not. */
+export type EndByHisWord = (
+  d: Omit<SubmittedRequestForOwner, "state">
+) => Promise<unknown>;
+
+/** What makes the acts an answer would do refused, in words; false when none is. */
+function actProblemOf(
+  acts: (Act | undefined)[],
+  via: Answered["via"],
+  can: { canAdd: boolean; canEnd: boolean; canLook: boolean }
+) {
+  const own =
+    "only on his own answer, through `answer_request_for_owner` in his app.";
+  return (
+    (acts.includes("send") &&
+      via !== "connector" &&
+      via !== "ask" &&
+      `a draft is sent ${own}`) ||
+    (acts.includes("add") && !can.canAdd && `an event is added ${own}`) ||
+    (acts.includes("end") && !can.canEnd && `a step is closed ${own}`) ||
+    (acts.includes("look") &&
+      !can.canLook &&
+      `Life looks for a step done ${own}`)
+  );
+}
+
+/** What a pick refuses before anything else: an option not on the card, then a sign-in card's own rules (its `signsIn` option is picked by his sign-in form alone, once the site shows him signed in (`isSignedIn`), and it takes no words), then a Face ID check's (`verifiesOwner` is picked only from his paired iPhone after Face ID, `isOwnerVerified`, with no words). */
+const pickProblemOf = (
+  d: Omit<SubmittedRequestForOwner, "state">,
+  options: string[],
+  picked: SubmittedRequestForOwner["options"],
+  note: string | undefined,
+  isSignedIn: boolean,
+  isOwnerVerified = false
+): string | false => {
+  const unknown = options.filter((o) => !d.options.some((x) => x.id === o));
+  if (unknown.length > 0) {
+    return `${unknown.join(", ")} not among ${d.id}'s options.`;
+  }
+  if (picked.some((o) => o.signsIn) !== isSignedIn) {
+    return "its sign-in goes through his card's own sign-in form only.";
+  }
+  if (picked.some((o) => o.verifiesOwner)) {
+    if (!isOwnerVerified) {
+      return "Confirm on your iPhone.";
+    }
+    if (note !== undefined) {
+      return "a Face ID confirmation takes no words.";
+    }
+  }
+  return (
+    note !== undefined &&
+    signInNeedOf(d.needs) !== undefined &&
+    "a sign-in card takes no words: pick one of its options."
+  );
+};
+
+/** What makes an answer to `d` refused, in words; false when nothing does. An act (`actOfOption`) is his own app's alone: a send `via` the connector, an end or a look only where host gives `end` or `look` (`canEnd`, `canLook`). */
+function answerProblemOf(
+  d: Omit<SubmittedRequestForOwner, "state">,
+  options: string[],
+  note: string | undefined,
+  {
+    canAdd,
+    canEnd,
+    canLook,
+    isOwnerVerified = false,
+    isSignedIn = false,
+    now,
+    via,
+  }: {
+    canAdd: boolean;
+    canEnd: boolean;
+    canLook: boolean;
+    /** His paired iPhone app confirmed Face ID or device passcode (`isHisPhone` and `ownerVerified: true`). */
+    isOwnerVerified?: boolean;
+    /** His card's own sign-in form signed in on the site (`signInByHisWord`): its `signsIn` option is his answer. */
+    isSignedIn?: boolean;
+    now: Date;
+    via: Answered["via"];
+  }
+) {
+  const picked = d.options.filter((o) => options.includes(o.id));
+  const acts = picked.map((o) => actOfOption(d, o));
+  const wordless = note ? undefined : picked.find((o) => o.takes);
+  const early = pickProblemOf(
+    d,
+    options,
+    picked,
+    note,
+    isSignedIn,
+    isOwnerVerified
+  );
+  return (
+    (early !== false && early) ||
+    (options.length === 0 &&
+      !note &&
+      "pick an option or give his words as `note`.") ||
+    (!d.multiSelect &&
+      new Set(options).size > 1 &&
+      "this card takes one pick.") ||
+    (d.multiSelect &&
+      options.length > 1 &&
+      picked.some(isPlainNoOf) &&
+      "its plain no is picked alone.") ||
+    (acts.includes("send") &&
+      isRevisingOf(d, now) &&
+      "he asked to change its draft: the new one comes first.") ||
+    actProblemOf(acts, via, { canAdd, canEnd, canLook }) ||
+    (wordless && `${wordless.id} takes his words: give them as \`note\`.`)
+  );
+}
+
+/** Looks once for the card `d`'s step done (host: `lookForDone`): seen (with the event that shows it, when one does), a `maybe` to put to him, or undefined; throws when it could not look. On an access card, a step still missing is placed as a computer handoff (never opening permission prompts or System Settings by itself): what his "Show on my computer" asks. */
+export type LookForDone = (
+  d: Omit<SubmittedRequestForOwner, "state">
+) => Promise<
+  Pick<DoneSeen, "eventId" | "paidAt" | "payee" | "state"> | undefined
+>;
+
+/** Appends Life's outcome of a look for `id`'s step done: `seen` with its event, a `maybe`, or `not_found` (with the look's error). Never his answer. */
+export function recordDoneSeen(
+  id: string,
+  outcome: Pick<DoneSeen, "error" | "eventId" | "paidAt" | "payee" | "state">,
+  now = clock()
+) {
+  const line: DoneSeen = {
+    at: now.toISOString(),
+    id,
+    kind: "done-seen",
+    schemaVersion: OWNER_REQUESTS_VERSION,
+    ...outcome,
+  };
+  appendJsonl(OWNER_REQUESTS, DoneSeen, [line]);
+  return line;
+}
+
+/** His answer's look (`look`): `looking`, then its outcome line (`done_seen`); a failed look found nothing, with its error. */
+async function lookOnAnswer(
+  d: Omit<SubmittedRequestForOwner, "state">,
+  look: LookForDone,
+  onStep?: OnStep
+) {
+  onStep?.("looking");
+  const outcome = await look(d).then(
+    (seen) => seen ?? { state: "not_found" as const },
+    (e: unknown) => ({
+      error: e instanceof Error ? e.message : String(e),
+      state: "not_found" as const,
+    })
+  );
+  const line = recordDoneSeen(d.id, outcome);
+  onStep?.("done_seen", doneSeenShownOf(line, d.needs) ?? undefined);
+  return line;
+}
+
+/** Runs the act of his answer that writes outside Life (`end` closes the step or matter, `add` writes the calendar event) and appends its outcome line, `ended` or `added`, with the error when it failed. Never retried. */
+async function settleOnAnswer(
+  kind: "added" | "ended",
+  d: Omit<SubmittedRequestForOwner, "state">,
+  run: () => Promise<unknown>,
+  onStep?: OnStep
+) {
+  // An add gives its event and calendar (`AddEventByHisWord`), an end nothing kept.
+  const outcome = await run().then(
+    (r) =>
+      ({
+        added: r as Pick<
+          Added,
+          "account" | "calendar" | "eventId" | "popupsConfirmed"
+        >,
+        ended: {},
+      })[kind],
+    (e: unknown) => ({ error: e instanceof Error ? e.message : String(e) })
+  );
+  const line = {
+    at: clock().toISOString(),
+    id: d.id,
+    kind,
+    schemaVersion: OWNER_REQUESTS_VERSION,
+    ...outcome,
+  } as Added | Ended;
+  appendJsonl(OWNER_REQUESTS, z.union([Added, Ended]), [line]);
+  onStep?.(kind, "error" in line ? { error: line.error } : undefined);
+  return line;
+}
+
+/**
+ * His Send of a new message (`isNewMessageDraft`, an agent's card or his typed one) withdraws every other card into its chat,
+ * open or waiting (the one it `replaces`, any other a contest opened), but another message he asked for
+ * (`isReplacedBySendOf`). A
+ * reaction or edit, typed or an agent's, contests nothing. His typed card's words in their place: he answered himself, as in the chat (`withdrawDraftsAnsweredInChat`),
+ * so each withdrawn card's matter becomes his (`take`); his pick of one agent's draft over another's is no answer of his own.
+ * Read before the send (`preemptedOf`), written after it (`preemptChatAfter`), only when something may have gone: a
+ * `not sent:` reopens his card and leaves the others as they were.
+ */
+function preemptedOf(
+  d: Omit<SubmittedRequestForOwner, "state"> & { answer: Answered },
+  now: Date
+) {
+  if (!isNewMessageDraft(d.draft)) {
+    return Promise.resolve([]);
+  }
+  // In the owner-requests turn, his answer read again: a send whose answer no longer stands withdraws nothing.
+  return inOwnerRequestsTurn(() => {
+    const stored = readAll().get(d.id);
+    // The same answer, on the same revision of the card: an answer whose card was revised since sends nothing.
+    if (
+      !(stored && isDeepStrictEqual(stored.answer, d.answer)) ||
+      answerRevisionOf(stored) !== answerRevisionOf(d)
+    ) {
+      throw cardMoved(STALE_WORDS);
+    }
+    return readOpenSubmittedRequestsWithClosure(now, {
+      includeOwnerComposedMessages: true,
+    })
+      .all.filter(
+        (x) =>
+          x.id !== d.id &&
+          (isPending(x) || x.state === "held") &&
+          isSameChat(x, d) &&
+          isReplacedBySendOf(d, x)
+      )
+      .map((x) => x.id);
+  });
+}
+
+/** Withdraws the cards `ids` read before card `d`'s send that are still open or waiting, after a send that may have gone. */
+async function preemptChatAfter(
+  d: Omit<SubmittedRequestForOwner, "state">,
+  ids: readonly string[],
+  send: NonNullable<SubmittedRequestForOwner["send"]>,
+  now: Date
+) {
+  if (ids.length === 0 || isNothingSentOf(send)) {
+    return;
+  }
+  const preempted = await inOwnerRequestsTurn(() => {
+    const still = readSubmittedRequestsByIds(ids, now, {
+      includeOwnerComposedMessages: true,
+    }).filter(
+      (x) => ids.includes(x.id) && (isPending(x) || x.state === "held")
+    );
+    appendWithdrawals(
+      still.map((x) =>
+        withdrawnOf(x.id, now, "he sent a newer draft into its chat instead", {
+          replacedBy: d.id,
+        })
+      ),
+      "send"
+    );
+    return still;
+  });
+  if (isOwnerComposedMessage(d)) {
+    takeMattersHeAnswered(
+      preempted.map((x) => x.matter),
+      now
+    );
+  }
+}
+
+/** Card `d`'s newest read-time void, when the stored answer is the one it voided: never another process's answer just written. */
+export const unstoredVoidOf = (
+  d: Pick<SubmittedRequestForOwner, "voided">,
+  storedAnswer: Answered | undefined
+): NonNullable<SubmittedRequestForOwner["voided"]>[number] | undefined => {
+  const last = d.voided?.at(-1);
+  return storedAnswer && isDeepStrictEqual(storedAnswer, last?.answer)
+    ? last
+    : undefined;
+};
+
+/**
+ * Writes card `card`'s void worked out only when read (a look that never finished, a send whose turn never came), so
+ * the stored fold voids the old answer too and the line written next (his answer, his edit) is kept. In the
+ * owner-requests turn.
+ */
+export const storeReadTimeVoid = (
+  card: Pick<SubmittedRequestForOwner, "id" | "voided">
+) => {
+  const voidedNow = unstoredVoidOf(card, readAll().get(card.id)?.answer);
+  if (voidedNow?.doneSeen) {
+    appendJsonl(OWNER_REQUESTS, DoneSeen, [voidedNow.doneSeen]);
+  } else if (voidedNow?.notSent) {
+    appendJsonl(OWNER_REQUESTS, SendFailed, [voidedNow.notSent]);
+  }
+};
+
+/**
+ * Records his answer to an open request: option ids, or none with his words. The first answer stands; a second is
+ * refused, unless its send ended `not sent:` (then the card is open and the next answer is the first). When it is a
+ * draft's outgoing option alone, through his app (`via` connector) or the main session on his explicit ask (`via` ask, `sendOnHisAsk`), Life sends the draft once (`deliver`) and records
+ * the outcome: the answer is written first, so a repeated or concurrent answer never sends again. When it is an `ends`
+ * option alone, `end` (host's `endByHisWord`, given only for his own token's `answer_request_for_owner`) closes its step or matter
+ * once, and the `ended` line records it. `onStep` hears `recorded` and then the act's own steps (an end's: `ended`).
+ */
+export async function answerSubmittedRequest(
+  id: string,
+  options: string[],
+  note?: string,
+  {
+    add,
+    answerKey,
+    deliver = sendDraft,
+    end,
+    freshen,
+    isOwnerVerified,
+    look,
+    now = clock(),
+    onStep,
+    isSignedIn,
+    version,
+    via = "session",
+  }: {
+    add?: AddEventByHisWord;
+    answerKey?: string;
+    deliver?: typeof sendDraft;
+    end?: EndByHisWord;
+    freshen?: Freshen;
+    /** Only from his paired iPhone app after Face ID or passcode passed (`isHisPhone` and `ownerVerified: true`). */
+    isOwnerVerified?: true;
+    look?: LookForDone;
+    now?: Date;
+    onStep?: OnStep;
+    /** Only from his card's own sign-in form, once the site showed him signed in (`signInByHisWord`). */
+    isSignedIn?: true;
+    /** The card's version his answer names (`named`), the version of the card as Life showed it (`shown`) and what its closing options would close as that version read it (`closures`): a moved card is refused before anything is written, and again in the turn that writes. */
+    version?: {
+      closures?: readonly RequestVersionClosure[];
+      named?: string;
+      shown: string;
+    };
+    via?: Answered["via"];
+  } = {}
+) {
+  if (version && version.named !== version.shown) {
+    throw cardMoved(STALE_WORDS);
+  }
+  // Read, check and append in one turn across processes: no hand edit, replacement or other answer lands between
+  // the card his answer names and his `answered` line.
+  const { d, line, stored } = await inOwnerRequestsTurn(() => {
+    const card = readOpenSubmittedRequest(id, now, {
+      includeOwnerComposedMessages: true,
+      isHeldToo: true,
+    });
+    // Only a Face ID check is answered while held: his phone's Ask Life confirms it inline before it is ever shown.
+    if (
+      card.state === "held" &&
+      !card.options.some((o) => o.verifiesOwner === true)
+    ) {
+      throw noLongerOpen(`${id} is held.`);
+    }
+    // The card as stored now, against the version his answer names: a change since his read is refused unwritten.
+    if (
+      version &&
+      agentQuestionVersionOf(card, version.closures) !== version.named
+    ) {
+      throw cardMoved(STALE_WORDS);
+    }
+    const problem = answerProblemOf(card, options, note, {
+      canAdd: Boolean(add),
+      canEnd: Boolean(end),
+      canLook: Boolean(look),
+      isOwnerVerified: isOwnerVerified === true,
+      isSignedIn: isSignedIn === true,
+      now,
+      via,
+    });
+    if (problem) {
+      throw notDone(problem);
+    }
+    // His Send of another new message into its chat, answered after this card was asked and not ended `not sent:` (that
+    // voids its answer): running, it holds the chat; sent or may have gone, it supersedes this card, withdrawn or not yet
+    // (`preemptChatAfter`), unless both are messages he asked for (`isReplacedBySendOf`).
+    const newer =
+      actOf(card, options, note) === "send"
+        ? agentQuestionsNow(now, { includeOwnerComposedMessages: true }).find(
+            (x) =>
+              x.id !== id &&
+              actDueOf(x) === "send" &&
+              isNewMessageDraft(x.draft) &&
+              isSameChat(x, card) &&
+              (!x.send || isReplacedBySendOf(x, card)) &&
+              Date.parse(card.at) < Date.parse(x.answer?.at ?? "")
+          )
+        : undefined;
+    if (newer) {
+      throw notDone(
+        newer.send
+          ? "a newer message he sent into its chat went, or may have: this older draft can't go, so drop it."
+          : "a newer message he sent into its chat is still going: answer again only if it ends not sent."
+      );
+    }
+    const answered: Answered = {
+      at: now.toISOString(),
+      ...(answerKey ? { answerKey } : {}),
+      ...(version?.named === undefined ? {} : { cardVersion: version.named }),
+      ...(card.draft === undefined
+        ? {}
+        : { draftVersion: draftVersionOf(card.draft) }),
+      id,
+      kind: "answered",
+      ...(note ? { note } : {}),
+      options,
+      schemaVersion: OWNER_REQUESTS_VERSION,
+      via,
+    };
+    storeReadTimeVoid(card);
+    appendJsonl(OWNER_REQUESTS, Answered, [answered]);
+    const after = readAll().get(id);
+    if (!(after && isDeepStrictEqual(after.answer, answered))) {
+      throw answeredAlready(`${id} was answered already.`);
+    }
+    return { d: card, line: answered, stored: after };
+  });
+  log("requestForOwner.answered", {
+    id,
+    note: !!note,
+    options: options.length,
+    via,
+  });
+  onStep?.("recorded");
+  return [
+    line,
+    ...(await actOnAnswer(
+      { ...stored, answer: line },
+      d.doneSeen,
+      { add, deliver, end, freshen, look, onStep },
+      now
+    )),
+  ];
+}
+
+/** The act his recorded answer `line` on card `stored` is due (`actDueOf`), run once: an act outside Life with its outcome line, the look for it done, or the send of its draft; none when nothing is due or its writer isn't given. */
+async function actOnAnswer(
+  stored: Omit<SubmittedRequestForOwner, "state"> & { answer: Answered },
+  seenBefore: SubmittedRequestForOwner["doneSeen"],
+  {
+    add,
+    deliver,
+    end,
+    freshen,
+    look,
+    onStep,
+  }: {
+    add?: AddEventByHisWord;
+    deliver: typeof sendDraft;
+    end?: EndByHisWord;
+    freshen?: Freshen;
+    look?: LookForDone;
+    onStep?: OnStep;
+  },
+  now: Date
+) {
+  const act = actDueOf(stored);
+  if (act === undefined && isTakenOverOf(stored)) {
+    // Owner took over this reply ("I'll handle it"): obligation stays open, Life stops drafting on the matter.
+    takeMattersHeAnswered([stored.matter], now);
+    return [];
+  }
+  // The acts that write outside Life once, each with its outcome line's kind and its host writer (given or not).
+  const settles = {
+    add: ["added", add],
+    end: ["ended", end],
+  } as const;
+  const [kind, write] =
+    (act && act in settles && settles[act as keyof typeof settles]) || [];
+  if (kind && write) {
+    return [await settleOnAnswer(kind, stored, () => write(stored), onStep)];
+  }
+  if (act === "look" && look) {
+    // The look reads the `maybe` he was shown before this answer (the answer's fold clears it): his tap is its yes.
+    return [
+      await lookOnAnswer({ ...stored, doneSeen: seenBefore }, look, onStep),
+    ];
+  }
+  const { draft } = stored;
+  if (act !== "send" || !draft) {
+    return [];
+  }
+  const preempted = await preemptedOf(stored, now);
+  const send = await sendOnAnswer(
+    { ...stored, draft },
+    {
+      deliver,
+      freshen,
+      onStep,
+      readCards: () =>
+        agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }),
+    }
+  );
+  // His message's outcome is his answer's whatever follows: a busy turn here leaves the other cards open, logged.
+  await preemptChatAfter(stored, preempted, send, now).catch((e: unknown) =>
+    log("draft.send", {
+      id: stored.id,
+      preemptError: e instanceof Error ? e.message : String(e),
+    })
+  );
+  return [send];
+}

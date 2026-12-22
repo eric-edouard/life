@@ -52,7 +52,7 @@ export const FRAMES = {
       "Each `style`, `sensitive`, and effectless standing instruction of the owner's in force, read fresh on every request (`readInForce`).",
     before: "No owner rule: `{{owner}}` filled.",
     hasOwnerRule: false,
-    title: "Life's voice (`lifeVoice`, `memory/ledger/instructions.ts`)",
+    title: "Life's voice (`lifeVoice`, `memory/matters/instructions.ts`)",
   },
 } as const;
 
@@ -214,7 +214,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the unit's new `lines`, their first and last day (`firstDay`, `lastDay`), the owner's zone (`here`).",
     subgroup: "Arrivals",
-    when: "By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/matters/matter-arrival.ts`).",
+    when: "By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/observer/matter-arrival.ts`).",
   },
   "memory-chat-style": {
     input:
@@ -310,7 +310,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the open `matters` and the new `rule` (`said`, `scope`, `text`).",
     subgroup: "Matters",
-    when: "When the owner records a rule (`apply_owner_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/ledger/apply-instruction.ts`); also `life memory rule-matches` on a copy.",
+    when: "When the owner records a rule (`apply_owner_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/matters/apply-instruction.ts`); also `life memory rule-matches` on a copy.",
   },
   "memory-situation": {
     input:

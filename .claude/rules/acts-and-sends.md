@@ -1,6 +1,7 @@
 ---
 paths:
   - "apps/server/src/memory/owner-requests/**"
+  - "apps/server/src/memory/needs-owner/**"
   - "apps/server/src/sources/**"
   - "apps/server/src/host/**"
   - "apps/server/src/todo-list/**"

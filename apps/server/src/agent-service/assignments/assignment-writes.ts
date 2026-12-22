@@ -32,6 +32,7 @@ import {
 } from "../../events/events";
 import { filterRefusalOf } from "../../events/wait-filters";
 import { ask as recordAsk } from "../../host/owner-requests/asks";
+import { isOpenableRef } from "../../memory/lookups/find-refs";
 import { matterWatchOf } from "../../memory/matters/matter-document";
 import {
   isEligibleForMatterReview,
@@ -48,7 +49,6 @@ import {
 } from "../../memory/matters/matter-writer";
 import { readPeople } from "../../memory/people/read-people";
 import { parseCursor } from "../../memory/reads/changes";
-import { isOpenableRef } from "../../memory/reads/find-refs";
 import { isDerivedRefOf } from "../../memory/refs/refs";
 import { encode } from "../../memory/store/page-cursor";
 import { enabledSources } from "../../memory/units/sources";

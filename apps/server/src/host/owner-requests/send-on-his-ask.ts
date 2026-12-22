@@ -6,7 +6,7 @@
 
 import { clock } from "../../core/clock";
 import { isSendable } from "../../memory/asks/draft";
-import { effectOf } from "../../memory/ledger/instructions";
+import { effectOf } from "../../memory/matters/instructions";
 import { draftPersonOf } from "../../memory/owner-requests/draft-ask";
 import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";

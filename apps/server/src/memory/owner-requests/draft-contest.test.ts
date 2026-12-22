@@ -3,12 +3,12 @@ import { rmSync } from "node:fs";
 
 import { clock, DAY, MIN } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
-import { answerSubmittedRequest } from "./answer-submitted-request";
+import { answerSubmittedRequest } from "../needs-owner/answer-submitted-request";
+import { editDraftByHand } from "../needs-owner/hand-edit";
+import { askRevision } from "../needs-owner/owner-request-revision";
+import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { CONTEST_WAIT, openCardsByChat } from "./draft-contest";
-import { editDraftByHand } from "./hand-edit";
 import { deliveredAtOf } from "./owner-request-delivery";
-import { askRevision } from "./owner-request-revision";
-import { submitOwnerRequest } from "./submit-owner-request";
 import { OWNER_REQUESTS } from "./submitted-request-events";
 import { settledBetween } from "./submitted-request-windows";
 import { agentQuestionsNow } from "./submitted-requests";

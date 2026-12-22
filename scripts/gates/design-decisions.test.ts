@@ -417,7 +417,7 @@ const checks: Record<string, () => void> = {
     expect(
       read("apps/server/src/host/owner-requests/life-thread-items.ts")
     ).toContain('says: "Done, or still on?"');
-    expect(read("apps/server/src/memory/reads/opening-part.ts")).toContain(
+    expect(read("apps/server/src/memory/asks/opening-part.ts")).toContain(
       'return c[HOW_ASKED]?.isBlocking ? "now" : "done";'
     );
   },

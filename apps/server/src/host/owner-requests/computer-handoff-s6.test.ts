@@ -25,9 +25,9 @@ import {
   readComputerHandoffs,
 } from "../../memory/asks/computer-handoff";
 import { recordCorrection } from "../../memory/corrections/record-corrections";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { forgetSignIn } from "../../memory/owner-requests/fix-owner-requests";
 import { STALE_OWNER_REQUEST } from "../../memory/owner-requests/owner-request-version";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { BRIDGES } from "../../sources/matrix/matrix-homeserver";

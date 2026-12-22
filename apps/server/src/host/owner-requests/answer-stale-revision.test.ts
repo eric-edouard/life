@@ -6,7 +6,8 @@ import { readCorrections } from "../../memory/corrections/corrections";
 import {
   answerRequestForOwner,
   LATER,
-} from "../../memory/owner-requests/answer-owner-request";
+} from "../../memory/needs-owner/answer-owner-request";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import {
   CARD_VERSION,
   cardVersionOf,
@@ -14,7 +15,6 @@ import {
   STALE_OWNER_REQUEST,
 } from "../../memory/owner-requests/owner-request-version";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { CORRECTIONS } from "../../memory/store/memory-paths";

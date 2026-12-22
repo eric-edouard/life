@@ -2,7 +2,7 @@ import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { notDone } from "../../core/refused";
-import { recordDeliveredIfPending } from "../../memory/owner-requests/checked-background-writes";
+import { recordDeliveredIfPending } from "../../memory/needs-owner/checked-background-writes";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { isPlainNoOf } from "../../memory/owner-requests/submitted-request-state";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";

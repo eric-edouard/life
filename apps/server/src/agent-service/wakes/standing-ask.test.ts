@@ -31,8 +31,8 @@ import {
 } from "../../host/matters/matter-waits";
 import { CHAT_MARKS } from "../../host/messaging/chat-marks";
 import { recordCorrection } from "../../memory/corrections/record-corrections";
-import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
-import { INSTRUCTIONS } from "../../memory/ledger/instructions";
+import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
+import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import {
   deliveriesFileOf,
   recordMatterDelivered,

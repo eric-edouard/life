@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 
 import { MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
+import * as payments from "../../memory/lookups/payment-evidence";
 import type { DraftHiddenBy } from "../../memory/owner-requests/draft-visibility";
 import {
   draftVisibilityOf,
@@ -10,7 +11,6 @@ import {
 } from "../../memory/owner-requests/draft-visibility";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
-import * as payments from "../../memory/reads/payment-evidence";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import type { Card } from "./chat-draft-visibility";

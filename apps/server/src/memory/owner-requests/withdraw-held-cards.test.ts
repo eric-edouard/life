@@ -7,11 +7,11 @@ import type { SourceEvent } from "../../records/source";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { cursorAt } from "../asks/draft";
 import { readMatterById } from "../matters/matter-index-reads";
+import { answerSubmittedRequest } from "../needs-owner/answer-submitted-request";
+import { withdrawDraftsAnsweredInChat } from "../needs-owner/answered-himself";
+import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { MATTER_LOG } from "../store/memory-paths";
-import { answerSubmittedRequest } from "./answer-submitted-request";
-import { withdrawDraftsAnsweredInChat } from "./answered-himself";
 import { recordDelivered } from "./owner-request-delivery";
-import { submitOwnerRequest } from "./submit-owner-request";
 import { OWNER_REQUESTS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 

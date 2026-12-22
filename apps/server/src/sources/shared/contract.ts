@@ -481,7 +481,7 @@ export type Descriptor = {
   };
   /** Single implementer (iMessage): runs the live Messages.app automation self-test (`host/setup/mac-access.ts`). */
   proveAutomation?: AutomationProver;
-  /** Full imported conversation by id (`claude`, `chatgpt`), for `memory/reads/find-refs.ts` and `memory/reads/words.ts`. */
+  /** Full imported conversation by id (`claude`, `chatgpt`), for `memory/lookups/find-refs.ts` and `memory/lookups/words.ts`. */
   readConversation?: (id: string) => ExportConversation | undefined;
   /** On-demand bytes of a source-managed file (`mail` .emlx parts, `gmail` raw attachments), for `memory/units/message-files.ts`. */
   readFileBytes?: FileBytesReader;

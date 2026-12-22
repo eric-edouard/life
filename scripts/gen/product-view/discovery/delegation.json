@@ -180,7 +180,7 @@
       "limits": "When a plain question is sent in a matter conversation while a worker is active and holds a draft card, Life classifies it as a redraft and withdraws the pending draft immediately. Competing chat drafts wait 10 minutes before replacing a silent holder.",
       "sources": [
         "apps/server/src/memory/owner-requests/owner-request-preview.ts:24",
-        "apps/server/src/memory/owner-requests/submit-owner-request.ts:298",
+        "apps/server/src/memory/needs-owner/submit-owner-request.ts:298",
         "apps/server/src/agent-service/owner-requests/owner-request-asks.ts:215",
         "apps/server/src/memory/owner-requests/owner-request-problems.ts:517",
         "apps/server/src/memory/owner-requests/request-submission.ts:80",
@@ -208,13 +208,13 @@
         "apps/server/src/memory/owner-requests/owner-request-send.ts:79",
         "apps/server/src/memory/owner-requests/owner-request-send.ts:133",
         "apps/server/src/host/owner-requests/answer-result.ts:215",
-        "apps/server/src/memory/owner-requests/answered-himself.ts:71"
+        "apps/server/src/memory/needs-owner/answered-himself.ts:71"
       ],
       "tests": [
         "apps/server/src/memory/owner-requests/draft-send.test.ts:1",
         "apps/server/src/memory/owner-requests/send-crash.test.ts:1",
         "apps/server/src/memory/owner-requests/draft-bubbles.test.ts:1",
-        "apps/server/src/memory/owner-requests/answered-himself.test.ts:1"
+        "apps/server/src/memory/needs-owner/answered-himself.test.ts:1"
       ],
       "proof": "Inspected tests simulate multi-part bubbles, crash recovery, remainder card creation, and owner-reply withdrawal using fake channels. Live Messages.app, Bridge, and Gmail transmissions are not executed.",
       "behaviors": ["delivery", "partial", "networks", "mail-send"],

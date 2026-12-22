@@ -21,19 +21,19 @@ import { seedMatterEvents } from "../../test-data/test-matters";
 import type { MessageDraft, StoredDraft } from "../asks/draft";
 import { cursorAt } from "../asks/draft";
 import { readMatterById } from "../matters/matter-index-reads";
-import { MATTER_LOG } from "../store/memory-paths";
-import * as sourcesModule from "../units/sources";
 import {
   answerSubmittedRequest,
   unstoredVoidOf,
-} from "./answer-submitted-request";
+} from "../needs-owner/answer-submitted-request";
+import * as submitModule from "../needs-owner/submit-owner-request";
+import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
+import { MATTER_LOG } from "../store/memory-paths";
+import * as sourcesModule from "../units/sources";
 import { chatKeyOf } from "./draft-contest";
 import { sendDraft } from "./draft-send";
 import { sendLimitMs } from "./draft-send-parts";
 import { typedRequestOf } from "./request-submission";
 import { ACT_GRACE, TURN_NEVER_CAME } from "./send-outcome";
-import * as submitModule from "./submit-owner-request";
-import { submitOwnerRequest } from "./submit-owner-request";
 import type { Answered } from "./submitted-request-events";
 import {
   OWNER_REQUESTS,

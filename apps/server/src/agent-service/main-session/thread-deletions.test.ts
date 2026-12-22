@@ -13,11 +13,11 @@ import { writePrivate } from "../../core/secret";
 import { setSettings } from "../../core/settings";
 import { deleteFromMemoryAndTodoItems } from "../../host/acts/deletion-door";
 import { readCorrections } from "../../memory/corrections/corrections";
-import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
+import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import {
   INSTRUCTIONS,
   instructionsNow,
-} from "../../memory/ledger/instructions";
+} from "../../memory/matters/instructions";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import { apply } from "../../sources/voice-server/voice-server-feed";

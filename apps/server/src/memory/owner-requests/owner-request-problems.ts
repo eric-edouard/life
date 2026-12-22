@@ -10,7 +10,7 @@ import type { StoredDraft } from "../asks/draft";
 import { accessOf, eventOf, NEED_KINDS, payeeNamesOf } from "../asks/needs";
 import { isBankTextNeed } from "../asks/payment-text";
 import { canSignInNow } from "../asks/sign-in-ready";
-import { effectOf, instructionsFor } from "../ledger/instructions";
+import { effectOf, instructionsFor } from "../matters/instructions";
 import { sourceVersionsOfMatter } from "../matters/matter-delivery";
 import { readMatterById, readMergedInto } from "../matters/matter-index-reads";
 import type { MatterStepNow } from "../matters/matter-steps";

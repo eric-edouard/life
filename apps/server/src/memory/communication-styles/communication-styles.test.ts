@@ -5,6 +5,7 @@ import { rm } from "node:fs/promises";
 import { clock } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
 import { periodWorld } from "../../test-data/period-world";
+import { sentDraftsOf } from "../owner-requests/sent-drafts";
 import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
 import { directChats } from "../people/closeness";
 import { readChangedPeriods } from "../units/changed-periods";
@@ -24,7 +25,7 @@ import {
   styleLines,
 } from "./communication-styles";
 import { readNightStyleSamples, sentKeysOf } from "./night-style-samples";
-import { sentDraftsOf, styleSampleOf } from "./style-samples";
+import { styleSampleOf } from "./style-samples";
 import { STYLE_WANTS } from "./style-wants";
 
 /** A style's head, under its digest. */

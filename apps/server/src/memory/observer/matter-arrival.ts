@@ -1,0 +1,619 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { clock, DAY } from "../../core/clock";
+import { writeWhole } from "../../core/files";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
+import { isOn } from "../../core/outputs";
+import { LIFE_STATE_DIR } from "../../core/paths";
+import { isModelProviderReachable } from "../../models/llm";
+import type { MatterEvent } from "../../records/matter-event";
+import { ARRIVAL_APPOINTMENT_READ } from "../../records/model-analysis-result";
+import { eventKey } from "../../records/source";
+import type { VoiceTurn } from "../../sources/voice-server/voice-turns";
+import { checkedAppointmentReply } from "../appointments/arrival-appointments";
+import { deletionsNow } from "../corrections/corrections";
+import { sourceRefOf } from "../corrections/deletions";
+import type { Truth } from "../identity/read-truth";
+import { OWNER } from "../identity/read-truth";
+import { arrivalsDue } from "../intake/arrival-gate";
+import type { RecentVoice } from "../intake/arrival-intake";
+import { ownerNamesOf, readableVoiceOf } from "../intake/arrival-intake";
+import {
+  instructionsNow,
+  policyHashOf,
+  standingInstructionsFor,
+} from "../matters/instructions";
+import type { MatterBatchItem } from "../matters/matter-candidates";
+import {
+  CANDIDATE_LIMIT,
+  openIndexOfMatters,
+  unitsOf,
+} from "../matters/matter-candidates";
+import {
+  readArrivalMatters,
+  readArrivalPrefix,
+  resolveMatterPeople,
+} from "../matters/matter-index-reads";
+import { relevantMattersOf } from "../matters/matter-subject";
+import { appendMatterEvents } from "../matters/matter-writer";
+import type { Asked } from "../people/store-reply";
+import { makeReplies } from "../people/store-reply";
+import { begin, readsOf } from "../runs/run";
+import { MATTER_LOG, READ_REPLIES } from "../store/memory-paths";
+import { dayNow, localDate, time, zoneNow } from "../time/zone-store";
+import type { Evidence } from "../units/gather";
+import { dueFileEvents } from "../units/message-files";
+import type { SourceLine } from "../units/quote-check";
+import { readFiles } from "../units/read-files";
+import { messageLine } from "../units/unit-lines";
+import { chatLines, turnLines } from "../units/unit-words";
+import type { Built, Resolve } from "../units/units";
+import type { ObserverAsk } from "./matter-observer";
+import { observeMatter } from "./matter-observer";
+import type { ObserverReaders } from "./matter-observer-readers";
+
+// Real-time arrival entry point for `host/watcher/watch.ts`, and `host/night/nightly.ts`:
+// collects quiet-window-ready chat/mail & voice arrivals, runs `runAppointmentReads`, and screens
+// Screens pending arrival evidence chunks directly through the tool-free Attention observer (`observeMatter`) onto `MatterNow`.
+
+const SEEN_RETENTION_MS = 32 * DAY;
+const DEFAULT_SEEN_PATH = join(LIFE_STATE_DIR, "watch", "matter-seen.json");
+export const MAX_CHUNK_ITEMS = 40;
+export const MAX_CHUNK_CHARS = 48_000;
+/** Chunks one arrival tick screens; the rest stays unseen for the next tick (no model-call burst after a backlog). */
+export const MAX_CHUNKS_PER_TICK = 4;
+const MIN_CHUNK_CHARS = 8000;
+export const MAX_REJECTED_TRIES = 3;
+
+type SeenMap = Record<string, string>;
+const rejectedTries = new Map<string, number>();
+const writtenBeforeStale = new Map<string, Set<string>>();
+const staleKeyOf = (file: string, item: MatterBatchItem) =>
+  `${file}\0${item.ref}`;
+
+export function forgetWrittenBeforeStale(
+  chunk: readonly MatterBatchItem[],
+  file: string
+) {
+  for (const item of chunk) {
+    writtenBeforeStale.delete(staleKeyOf(file, item));
+  }
+}
+
+/** A print of his instructions in words in force (`policyHashOf`): an item seen under other words is screened again. */
+export const rulesPrintOf = (lines: ReturnType<typeof instructionsNow>) =>
+  policyHashOf(lines);
+
+function readSeen(
+  path: string,
+  now: Date,
+  print: string
+): { kept: SeenMap; seen: SeenMap } {
+  const kept: SeenMap = {};
+  const seen: SeenMap = {};
+  if (!existsSync(path)) {
+    return { kept, seen };
+  }
+  try {
+    const raw = JSON.parse(readFileSync(path, "utf8")) as unknown;
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+      return { kept, seen };
+    }
+    const cutoff = now.getTime() - SEEN_RETENTION_MS;
+    for (const [k, v] of Object.entries(raw)) {
+      if (typeof v !== "string") {
+        continue;
+      }
+      const [stamp = "", seenUnder] = v.split(" ");
+      if (Date.parse(stamp) < cutoff) {
+        continue;
+      }
+      kept[k] = v;
+      if (seenUnder === undefined || seenUnder === print) {
+        seen[k] = v;
+      }
+    }
+  } catch {
+    // Unreadable file: nothing seen.
+  }
+  return { kept, seen };
+}
+
+interface AppointmentCandidate {
+  at: string;
+  firstAt: string;
+  itemRefs: string[];
+  keys: string[];
+  lines: string[];
+  source: Built["unit"]["source"];
+  unitId: string;
+}
+
+/** One line of a unit as the stages read it. */
+export function chatItemOf(
+  b: Built,
+  l: { at: string; ref: string; speaker: string; text: string },
+  people: { nameOf: (ref: string) => string; refOf: (ref: string) => string },
+  ref = sourceRefOf(b.unit.source, l.ref) ||
+    eventKey({ id: l.ref, source: b.unit.source })
+): MatterBatchItem {
+  const speaker = people.refOf(l.speaker);
+  return {
+    at: l.at,
+    channel: b.unit.source,
+    chat: b.unit.key,
+    people: [
+      ...new Set(
+        [l.speaker, ...b.unit.people]
+          .map((p) => people.refOf(p))
+          .filter((p) => p !== OWNER)
+      ),
+    ],
+    ref,
+    ...(speaker === OWNER ? {} : { sender: speaker }),
+    text: messageLine(time(l.at), people.nameOf(l.speaker), l.text),
+    unitId: b.unit.id,
+  };
+}
+
+function collectChatItems(
+  evidence: Pick<Evidence, "built" | "fileEvents"> &
+    Partial<Pick<Evidence, "fileLines">>,
+  people: {
+    nameOf: (ref: string) => string;
+    refOf: (ref: string) => string;
+    resolve: Resolve;
+    truth?: Truth;
+  },
+  seen: SeenMap,
+  now: Date,
+  night: boolean
+): { candidates: AppointmentCandidate[]; items: MatterBatchItem[] } {
+  const waiting = night
+    ? []
+    : dueFileEvents(
+        evidence.fileEvents,
+        evidence.fileLines ?? readFiles(),
+        new Set()
+      ).map(eventKey);
+  const readSet = new Set([...Object.keys(seen), ...waiting]);
+  const ownerNames = people.truth ? ownerNamesOf(people.truth) : [];
+  const due = arrivalsDue(evidence, { ownerNames, read: readSet }, now, night);
+  const items: MatterBatchItem[] = [];
+  const candidates: AppointmentCandidate[] = [];
+  for (const a of due) {
+    if (!("due" in a)) {
+      continue;
+    }
+    const freshKeys = new Set(
+      a.fresh.map((m) => eventKey({ id: m.id, source: a.unit.unit.source }))
+    );
+    const lines = chatLines(a.unit, people.resolve).filter((l) =>
+      freshKeys.has(eventKey({ id: l.ref, source: a.unit.unit.source }))
+    );
+    if (lines.length === 0) {
+      continue;
+    }
+    const formatted: string[] = [];
+    const keys: string[] = [];
+    const itemRefs: string[] = [];
+    for (const l of lines) {
+      const item = chatItemOf(a.unit, l, people);
+      formatted.push(item.text);
+      keys.push(eventKey({ id: l.ref, source: a.unit.unit.source }));
+      itemRefs.push(item.ref);
+      if (!(item.ref in seen)) {
+        items.push(item);
+      }
+    }
+    candidates.push({
+      at: lines.at(-1)?.at ?? a.unit.unit.end,
+      firstAt: lines[0]?.at ?? a.unit.unit.start,
+      itemRefs,
+      keys,
+      lines: formatted,
+      source: a.unit.unit.source,
+      unitId: a.unit.unit.id,
+    });
+  }
+  return { candidates, items };
+}
+
+async function collectVoiceItems(
+  voice: RecentVoice | undefined,
+  people: { nameOf: (ref: string) => string; refOf: (ref: string) => string },
+  seen: SeenMap,
+  day: string,
+  spokenFn: (
+    turns: Map<string, VoiceTurn[]>,
+    conversations: string[]
+  ) => Promise<ReadonlyMap<string, SourceLine[]>>
+): Promise<MatterBatchItem[]> {
+  if (!voice) {
+    return [];
+  }
+  const readable = readableVoiceOf(voice, day);
+  if (readable.length === 0) {
+    return [];
+  }
+  const turns = new Map(
+    readable.map((b) => [b.unit.id, voice.turns.get(b.unit.id) ?? []])
+  );
+  const spoken = await spokenFn(turns, [
+    ...new Set(readable.map((b) => b.unit.key)),
+  ]);
+  const items: MatterBatchItem[] = [];
+  for (const b of readable) {
+    for (const l of spoken.get(b.unit.id) ?? []) {
+      if (!(l.ref in seen)) {
+        items.push(chatItemOf(b, l, people, l.ref));
+      }
+    }
+  }
+  return items;
+}
+
+export interface AppointmentReads {
+  failed: readonly AppointmentCandidate[];
+  stored: number;
+}
+
+async function runAppointmentReads(
+  candidates: readonly AppointmentCandidate[],
+  where: string
+): Promise<AppointmentReads> {
+  if (candidates.length === 0 || !isOn("appointmentsCalendar")) {
+    return { failed: [], stored: 0 };
+  }
+  const asked: Asked[] = candidates.map((c) => {
+    const firstDay = localDate(c.firstAt);
+    return {
+      at: c.at,
+      call: {
+        checked: (answer) =>
+          checkedAppointmentReply(answer, { firstDay, lines: c.lines }),
+        firstAt: c.firstAt,
+        input: {
+          firstDay,
+          here: zoneNow() ?? null,
+          lastDay: localDate(c.at),
+          lines: c.lines,
+        },
+        keys: c.keys,
+        reads: readsOf([{ source: c.source, unit: c.unitId }]),
+        starts: [0],
+        unit: c.unitId,
+      },
+      read: ARRIVAL_APPOINTMENT_READ,
+    };
+  });
+  const step = await begin("arrival-appointments", "fast", {
+    reads: asked.length,
+    units: [...new Set(candidates.map((c) => c.unitId))],
+  });
+  try {
+    const written = await makeReplies(asked, step, where);
+    step.end({ reads: written.stored });
+    const failed = new Set(written.failed);
+    return {
+      failed: candidates.filter((_, i) => failed.has(asked[i] as Asked)),
+      stored: written.stored,
+    };
+  } catch (e) {
+    step.end({ error: (e as Error).message });
+    throw e;
+  }
+}
+
+/** Characters a chunk's words may take (`MAX_CHUNK_CHARS` less openIndex + his standing instructions, at least `MIN_CHUNK_CHARS`). */
+export const readChunkChars = (
+  file: string,
+  instructions: string,
+  index?: string
+): number => {
+  const all = readArrivalPrefix(CANDIDATE_LIMIT, deletionsNow(), file, index);
+  return Math.max(
+    MIN_CHUNK_CHARS,
+    MAX_CHUNK_CHARS -
+      JSON.stringify(openIndexOfMatters(all)).length -
+      instructions.length
+  );
+};
+
+/** Cuts `items` in order into chunks of at most `MAX_CHUNK_ITEMS` items and `chars` characters. */
+export function chunksOf(
+  items: readonly MatterBatchItem[],
+  chars = MAX_CHUNK_CHARS
+): MatterBatchItem[][] {
+  const chunks: MatterBatchItem[][] = [];
+  let chunk: MatterBatchItem[] = [];
+  let used = 0;
+  for (const item of items) {
+    if (
+      chunk.length > 0 &&
+      (chunk.length >= MAX_CHUNK_ITEMS || used + item.text.length > chars)
+    ) {
+      chunks.push(chunk);
+      chunk = [];
+      used = 0;
+    }
+    chunk.push(item);
+    used += item.text.length;
+  }
+  if (chunk.length > 0) {
+    chunks.push(chunk);
+  }
+  return chunks;
+}
+
+function isOutOfTries(chunk: readonly MatterBatchItem[]): boolean {
+  let isOut = true;
+  for (const item of chunk) {
+    const tries = (rejectedTries.get(item.ref) ?? 0) + 1;
+    rejectedTries.set(item.ref, tries);
+    isOut &&= tries >= MAX_REJECTED_TRIES;
+  }
+  if (isOut) {
+    for (const item of chunk) {
+      rejectedTries.delete(item.ref);
+    }
+  }
+  return isOut;
+}
+
+/** The records one event cites, each as written and in its canonical key (a voice turn with or without its instant). */
+const refsOfEvent = (e: MatterEvent): string[] =>
+  [
+    ...("primary" in e ? [e.primary] : []),
+    ...("refs" in e ? e.refs : []),
+  ].flatMap((r) => [r.ref, sourceRefOf(r.channel, r.ref)]);
+
+/** One line per matter written, with the units of this chunk its new events cite: never the ones the observer only read. */
+function logWritten(
+  events: readonly MatterEvent[],
+  chunk: readonly MatterBatchItem[]
+): void {
+  for (const [matter, own] of Map.groupBy(events, (e) => e.matterId)) {
+    const cited = new Set(own.flatMap(refsOfEvent));
+    log("matter.written", {
+      matter,
+      units: unitsOf(
+        chunk.filter((i) =>
+          [i.ref, sourceRefOf(i.channel, i.ref), i.unitId ?? ""].some((ref) =>
+            cited.has(ref)
+          )
+        )
+      ),
+    });
+  }
+}
+
+/** Screens one chunk directly through the Attention observer (`observeMatter`) and appends validated events via `appendMatterEvents`. */
+export async function screenChunk(
+  chunk: MatterBatchItem[],
+  file: string,
+  refOf: (ref: string) => string,
+  opts: {
+    now: Date;
+    observerAsk?: ObserverAsk;
+    readers?: ObserverReaders;
+  }
+): Promise<{ applied: number; isSeen: boolean; reviewed: boolean }> {
+  const d = deletionsNow();
+  const all = readArrivalMatters(opts.now, d, file, {
+    items: chunk,
+    refOf,
+  }).map((m) => resolveMatterPeople(m, refOf));
+  const res = await observeMatter(
+    {
+      items: chunk,
+      lookup: all,
+      matters: relevantMattersOf(chunk, all, opts.now),
+    },
+    { ask: opts.observerAsk, now: opts.now, readers: opts.readers }
+  );
+  const before = new Set(
+    chunk.flatMap((i) => [
+      ...(writtenBeforeStale.get(staleKeyOf(file, i)) ?? []),
+    ])
+  );
+  const fresh = new Set(
+    chunk
+      .filter((i) => !writtenBeforeStale.has(staleKeyOf(file, i)))
+      .map((i) => i.ref)
+  );
+  const keepIds = new Set(
+    res.applied
+      .filter(
+        (m) => !before.has(m.id) || m.sources?.some((s) => fresh.has(s.ref))
+      )
+      .map((m) => m.id)
+  );
+  const drafts = res.events.filter((e) => keepIds.has(e.matterId));
+  const expected = new Map(all.map((m) => [m.id, m.revision] as const));
+  const written = appendMatterEvents(drafts, {
+    d,
+    evidence: res.readInRun,
+    expectedRevisions: expected,
+    file,
+  });
+  logWritten(written.events, chunk);
+  const stale = new Set(
+    written.refused
+      // Busy wrote nothing either: retried, never seen (case matter-arrival-busy-not-stamped-seen).
+      .filter((r) => r.reason === "stale" || r.reason === "busy")
+      .map((r) => r.draft.matterId)
+  );
+  const isStale = stale.size > 0;
+  // Track rejected proposals independently: one accepted sibling write must never mark a rejected sibling seen.
+  const isSeen = !isStale && (res.rejected.length === 0 || isOutOfTries(chunk));
+  if (isStale || (!isSeen && written.matters.size > 0)) {
+    const done = [...written.matters.keys()].filter((id) => !stale.has(id));
+    for (const item of chunk) {
+      writtenBeforeStale.set(
+        staleKeyOf(file, item),
+        new Set([...before, ...done])
+      );
+    }
+  } else if (isSeen) {
+    forgetWrittenBeforeStale(chunk, file);
+  }
+  return { applied: written.matters.size, isSeen, reviewed: true };
+}
+
+/**
+ * Screens `chunks` in order, each seeing the last one's writes; `onSeen` runs after each chunk whose items are seen (the
+ * caller stamps them at once, so a crash mid-pass never screens them again). A throwing chunk is logged and stops the run;
+ * so does `mayStart`'s no, which leaves the rest unseen for a later pass.
+ */
+export async function screenChunks(
+  chunks: readonly MatterBatchItem[][],
+  screen: (
+    chunk: MatterBatchItem[]
+  ) => Promise<{ applied: number; isSeen: boolean; reviewed: boolean }>,
+  onSeen: (chunk: readonly MatterBatchItem[]) => void = () => undefined,
+  mayStart: () => Promise<boolean> = () => Promise.resolve(true)
+) {
+  let applied = 0;
+  let reviewed = false;
+  for (const chunk of chunks) {
+    if (!(await mayStart())) {
+      break;
+    }
+    try {
+      const res = await screen(chunk);
+      applied += res.applied;
+      reviewed ||= res.reviewed;
+      if (res.isSeen) {
+        onSeen(chunk);
+      }
+    } catch (error) {
+      log("run.error", { ...errorOf(error), step: "matter.arrival" });
+      break;
+    }
+  }
+  return { applied, reviewed };
+}
+
+export interface ArrivalMatterResult {
+  applied: number;
+  appointmentReads: number;
+  items: number;
+  reviewed: boolean;
+}
+
+/** Runs appointment reads and Stage 1 / Stage 2 matter screening over today's ready chat/mail and voice arrivals. */
+export async function runMatterArrival(
+  evidence: Pick<Evidence, "built" | "fileEvents"> &
+    Partial<Pick<Evidence, "fileLines">> & { voice?: RecentVoice },
+  people: {
+    nameOf: (ref: string) => string;
+    refOf: (ref: string) => string;
+    resolve: Resolve;
+    truth?: Truth;
+  },
+  opts: {
+    appointments?:
+      | false
+      | ((ready: AppointmentCandidate[]) => Promise<AppointmentReads>);
+    file?: string;
+    /** Asked before each chunk: the subscription's reserve (`arrivalsGate`, the night's `readHeadroom`). */
+    mayStart: () => Promise<boolean>;
+    night?: boolean;
+    now?: Date;
+    observerAsk?: ObserverAsk;
+    online?: typeof isModelProviderReachable;
+    readers?: ObserverReaders;
+    seenPath?: string;
+    spoken?: (
+      turns: Map<string, VoiceTurn[]>,
+      conversations: string[]
+    ) => Promise<ReadonlyMap<string, SourceLine[]>>;
+    where?: string;
+  }
+): Promise<ArrivalMatterResult> {
+  const now = opts.now ?? clock();
+  const online = opts.online ?? isModelProviderReachable;
+  if (!(await online())) {
+    return { applied: 0, appointmentReads: 0, items: 0, reviewed: false };
+  }
+  const file = opts.file ?? MATTER_LOG;
+  const seenPath = opts.seenPath ?? DEFAULT_SEEN_PATH;
+  const print = rulesPrintOf(instructionsNow(now));
+  const { kept, seen } = readSeen(seenPath, now, print);
+  const { candidates, items: chatItems } = collectChatItems(
+    evidence,
+    people,
+    seen,
+    now,
+    opts.night ?? false
+  );
+  const voiceItems = await collectVoiceItems(
+    evidence.voice,
+    people,
+    seen,
+    dayNow(now),
+    opts.spoken ?? ((turns, convs) => turnLines(turns, convs, people.resolve))
+  );
+  // Voice first: it is read for two days only, chats have the night for a month (case voice-before-held-chats).
+  const items = [...voiceItems, ...chatItems];
+  if (items.length === 0 && candidates.length === 0) {
+    return { applied: 0, appointmentReads: 0, items: 0, reviewed: false };
+  }
+  const stamp = `${now.toISOString()} ${print}`;
+  // Only what this pass sees, merged into the file as it is at each write, so another pass's stamps meanwhile stay.
+  const nextSeen: SeenMap = {};
+  const writeSeen = (): void => {
+    const merged = { ...readSeen(seenPath, now, print).kept, ...nextSeen };
+    writeWhole(seenPath, `${JSON.stringify(merged, null, 2)}\n`);
+  };
+  const chars =
+    items.length > 0
+      ? readChunkChars(
+          file,
+          standingInstructionsFor({ step: "observer" }, now).block
+        )
+      : MAX_CHUNK_CHARS;
+  const { applied, reviewed } = await screenChunks(
+    chunksOf(items, chars).slice(0, MAX_CHUNKS_PER_TICK),
+    (chunk) =>
+      screenChunk(chunk, file, people.refOf, {
+        now,
+        observerAsk: opts.observerAsk,
+        readers: opts.readers,
+      }),
+    (chunk) => {
+      for (const item of chunk) {
+        nextSeen[item.ref] = stamp;
+      }
+      writeSeen();
+    },
+    opts.mayStart
+  );
+  // A unit's appointment read runs once all its items are seen (case matter-appointment-seen-after-screening); its
+  // keys are then seen too. A read that failed is not done: its keys stay unseen (case appointment-failed-not-stamped).
+  const settled = candidates.filter((c) =>
+    c.itemRefs.every((r) => nextSeen[r] === stamp || r in seen)
+  );
+  const ready = settled.filter((c) => !c.keys.every((k) => k in kept));
+  const readCandidates =
+    opts.appointments ??
+    ((c: AppointmentCandidate[]) =>
+      runAppointmentReads(c, opts.where ?? READ_REPLIES));
+  const { failed, stored: appointmentReads } =
+    readCandidates && ready.length > 0
+      ? await readCandidates(ready)
+      : { failed: [], stored: 0 };
+  for (const c of settled) {
+    if (failed.includes(c) || (!readCandidates && ready.includes(c))) {
+      continue;
+    }
+    for (const k of c.keys) {
+      nextSeen[k] = stamp;
+    }
+  }
+  writeSeen();
+  return { applied, appointmentReads, items: items.length, reviewed };
+}

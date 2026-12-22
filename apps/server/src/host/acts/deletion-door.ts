@@ -4,7 +4,7 @@ import { AGENT_SERVICE_PROMPT_SUGGESTION } from "../../core/paths";
 import {
   DeletionRequest,
   deleteFromMemory,
-} from "../../memory/corrections/delete-from-memory";
+} from "../../memory/delete-from-memory";
 import { addOnShownDerivedOf } from "../../personal/personal-add-ons";
 import { deletionThreadReads } from "../owner-requests/life-thread";
 import { changeMatterTodoItems } from "./change-todo-item";

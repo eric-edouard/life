@@ -808,15 +808,6 @@ export const filesOf = (ref?: string, cwd = LIFE_CODE_DIR) => {
   };
 };
 
-/** Whether a PR's files can raise a baseline, a ceiling or what a fallow zone may import: the door checks those. */
-export const canRaiseBaselines = (files: readonly string[]) =>
-  files.some(
-    (f) =>
-      f.startsWith("scripts/gates/") ||
-      f.includes("baseline") ||
-      f === ".fallowrc.json"
-  );
-
 /** The merge door's check: rises from `base` to the merged `tree`. */
 export const checkBaselinesMerge = (
   base: string,

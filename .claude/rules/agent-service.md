@@ -5,7 +5,7 @@ paths:
   - "apps/server/src/events/**"
   - "apps/server/src/agent-service-reads/**"
   - "apps/server/src/memory/intake/arrival-*.ts"
-  - "apps/server/src/memory/matters/matter-arrival*.ts"
+  - "apps/server/src/memory/observer/matter-arrival*.ts"
 ---
 
 On his instruction of 20 Dec 2026, `request_host_update` takes a quote from the active main ask or steer.
@@ -99,7 +99,7 @@ The dated rulings below say what each step may and may not do.
   - the wait's pattern (`text_matches`; `EventFilter`, `matcherOf`, shared with the connector's poll) on a message as
     its readers see it, a payment's merchant, category and note, an arrival's line, or a closed recorded
     conversation's words (`conversation.recorded`, read on the Mac only for a filter whose other keys pass).
-  - the matter pipeline's real-time arrival observer (`memory/matters/matter-arrival.ts`, `memory/matters/matter-observer.ts`,
+  - the matter pipeline's real-time arrival observer (`memory/observer/matter-arrival.ts`, `memory/observer/matter-observer.ts`,
     `agent-service/wakes/arrival-route.ts`, `pollMatterWakes`): an open matter with `shouldInterrupt: true` wakes only the worker
     holding its `matter_work` lease, as a facts-only `matter.woke`; an unleased one is marked offered for the
     automatic assignment. None once he wrote in its chat after another person's lines, or while he

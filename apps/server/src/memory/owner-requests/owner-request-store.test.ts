@@ -6,11 +6,11 @@ import { z } from "zod";
 import { HOUR, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { openMemoryStore } from "../index/memory-store";
+import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import {
   readRequestClosureEvents,
   readUnsettledRequestIds,
 } from "./owner-request-store";
-import { submitOwnerRequest } from "./submit-owner-request";
 import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,

@@ -25,14 +25,14 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `closeness.jsonl` | `memory/people/record-closeness.ts:recordCloseness` | always |
 | `communication-styles/*` | `memory/communication-styles/communication-styles.ts:writeStyle` | always |
 | `corrections.jsonl` | `memory/corrections/record-corrections.ts:recordCorrections` | single synchronous append calls |
-| `requests-for-owner.jsonl` | `memory/owner-requests/answer-submitted-request.ts:answerSubmittedRequest`, `memory/owner-requests/answer-submitted-request.ts:recordDoneSeen`, `memory/owner-requests/answer-submitted-request.ts:settleOnAnswer`, `memory/owner-requests/answer-submitted-request.ts:storeReadTimeVoid`, `memory/owner-requests/owner-request-after-answer.ts:rateSubmittedRequest`, `memory/owner-requests/owner-request-after-answer.ts:recordPartsDeleted`, `memory/owner-requests/owner-request-after-answer.ts:withdrawAnswerInTurn`, `memory/owner-requests/submit-owner-request.ts:appendWithdrawals`, `memory/owner-requests/submit-owner-request.ts:submitRequestForOwner`, `memory/owner-requests/submit-owner-request.ts:keepDraft`, `memory/owner-requests/owner-request-delivery.ts:recordDelivered`, `memory/owner-requests/owner-request-revision.ts:askRevision`, `memory/owner-requests/owner-request-send.ts:appendOutcome`, `memory/owner-requests/owner-request-send.ts:sendInTurn`, `memory/owner-requests/hand-edit.ts:editDraftByHand` | single synchronous append calls |
+| `requests-for-owner.jsonl` | `memory/needs-owner/answer-submitted-request.ts:answerSubmittedRequest`, `memory/needs-owner/answer-submitted-request.ts:recordDoneSeen`, `memory/needs-owner/answer-submitted-request.ts:settleOnAnswer`, `memory/needs-owner/answer-submitted-request.ts:storeReadTimeVoid`, `memory/owner-requests/owner-request-after-answer.ts:rateSubmittedRequest`, `memory/owner-requests/owner-request-after-answer.ts:recordPartsDeleted`, `memory/owner-requests/owner-request-after-answer.ts:withdrawAnswerInTurn`, `memory/needs-owner/submit-owner-request.ts:appendWithdrawals`, `memory/needs-owner/submit-owner-request.ts:submitRequestForOwner`, `memory/needs-owner/submit-owner-request.ts:keepDraft`, `memory/owner-requests/owner-request-delivery.ts:recordDelivered`, `memory/needs-owner/owner-request-revision.ts:askRevision`, `memory/owner-requests/owner-request-send.ts:appendOutcome`, `memory/owner-requests/owner-request-send.ts:sendInTurn`, `memory/needs-owner/hand-edit.ts:editDraftByHand` | single synchronous append calls |
 | `episodes/*` | `memory/episodes/episodes.ts:writeDay` | always |
 | `extracted.jsonl` | `memory/observations/record-reading.ts:recordReading` | always |
 | `files.jsonl` | `memory/units/record-files.ts:recordFiles` | single synchronous append calls |
 | `histories/*` | `personal/histories.ts:write` | always |
 | `icon-picks.jsonl` | `memory/ledger/pick-icons.ts:pickIcons` | single synchronous append calls |
 | `imported.jsonl` | `memory/intake/record-imported.ts:recordImported` | always |
-| `instructions.jsonl` | `memory/ledger/apply-instruction.ts:appendOwnerInstruction`, `memory/ledger/convert-instructions-v2.ts:convertInstructionsToV2` | single synchronous append calls |
+| `instructions.jsonl` | `memory/matters/apply-instruction.ts:appendOwnerInstruction`, `memory/matters/convert-instructions-v2.ts:convertInstructionsToV2` | single synchronous append calls |
 | `ledger.jsonl` | `host/acts/change-todo-item.ts:attempt`, `host/acts/change-todo-item.ts:changeTodoItem`, `host/acts/change-todo-item.ts:setAutoAdd`, `host/owner-requests/asks.ts:ask`, `host/watcher/todo-list-read.ts:readTodoList` | single synchronous append calls |
 | `matter-log.jsonl` | `memory/matters/matter-writer.ts:appendMatterEvents` | single synchronous append calls |
 | `observations/*` | `memory/observations/record-reading.ts:recordReading` | always |
@@ -61,8 +61,8 @@ What each writer is for, and a line is never rewritten:
 - `ledger.jsonl`: `changeTodoItem`, `setAutoAdd`, `ask`, the sync pass (`inbound`). The `read_memory_changes` cursor
   counts its lines: a line never moves.
 - Check preference revisions and append under `withInstructionLock`. Recheck under that lock after matching and honor Undo across every predecessor before dismissing open work.
-- `instructions.jsonl`: `appendOwnerInstruction` (`memory/ledger/apply-instruction.ts`; amendments use `replaces` and consolidations add `alsoReplaces`), called only by
-  `applyInstruction` (`memory/ledger/apply-instruction.ts`, every door's one way in), read by the code effects'
+- `instructions.jsonl`: `appendOwnerInstruction` (`memory/matters/apply-instruction.ts`; amendments use `replaces` and consolidations add `alsoReplaces`), called only by
+  `applyInstruction` (`memory/matters/apply-instruction.ts`, every door's one way in), read by the code effects'
   readers (`instructionsFor`, `instructionsNow`), as words by every deciding model (`standingInstructionsFor`), and
   whole by the action log (`readActionLog`, each line with his words). Its v1 → v2 conversion
   (`convertInstructionsToV2`, his yes of 17 Dec 2026) runs once at Life's start (`convertInstructionsAtStart`, before the watcher, the night and the agent service), whole, under the lock with a backup, then is deleted.
@@ -93,9 +93,9 @@ What each writer is for, and a line is never rewritten:
 - `read-replies/`: only through `storeReply` (`memory/people/store-reply.ts`), by the night's reads and, by day, voice naming
   on arrival and appointment extraction.
 - `observations-restored` corrections lift outdated facts after Reopen/Undo; historical `matter-reopened` lines stay readable for observations but WritableCorrection refuses them at correction writes.
-- `requests-for-owner.jsonl`: `answerSubmittedRequest` and `recordDoneSeen` (`memory/owner-requests/answer-submitted-request.ts`; sends: `sendOnAnswer`, `memory/owner-requests/owner-request-send.ts`, its `send-started` and outcome lines, and a remainder card's `asked` and `delivered` lines),
-  `withdrawDraftsAnsweredInChat` (`memory/owner-requests/answered-himself.ts`), `editDraftByHand` (`memory/owner-requests/hand-edit.ts`), `askRevision` (`memory/owner-requests/owner-request-revision.ts`), `withdrawRequestsForDeletedSources`, the gate's `recordDelivered`,
-  `withdrawAnswer`, `rateSubmittedRequest` and `recordPartsDeleted` (`memory/owner-requests/owner-request-after-answer.ts`), `submitOwnerRequest` and the withdrawals (`memory/owner-requests/submit-owner-request.ts`). Every line
+- `requests-for-owner.jsonl`: `answerSubmittedRequest` and `recordDoneSeen` (`memory/needs-owner/answer-submitted-request.ts`; sends: `sendOnAnswer`, `memory/owner-requests/owner-request-send.ts`, its `send-started` and outcome lines, and a remainder card's `asked` and `delivered` lines),
+  `withdrawDraftsAnsweredInChat` (`memory/needs-owner/answered-himself.ts`), `editDraftByHand` (`memory/needs-owner/hand-edit.ts`), `askRevision` (`memory/needs-owner/owner-request-revision.ts`), `withdrawRequestsForDeletedSources`, the gate's `recordDelivered`,
+  `withdrawAnswer`, `rateSubmittedRequest` and `recordPartsDeleted` (`memory/owner-requests/owner-request-after-answer.ts`), `submitOwnerRequest` and the withdrawals (`memory/needs-owner/submit-owner-request.ts`). Every line
   is the current schema. His typed card's `asked` line carries `origin: typed` (written only from the
   connector's flag, never from a request's body) with its silent `delivered` line in the same append; a remainder card's
   `asked` line its `remainderOf` and `since`, in the same append as its silent `delivered`; his hand edit a `draft-edited`
