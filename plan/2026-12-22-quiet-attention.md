@@ -66,7 +66,7 @@ Three levels. A thing moves up only by his word or by consequence.
 - Each night, one bounded look at every owner step on no matter (`ownerStepsOf`: heard promises, to-dos and to-do items he typed) that is new or changed since its last look. It opens a matter through the existing writer only for the four kinds or his ask. Everything else stays as it is.
 - What was looked at is kept as refs with a digest in derived state; losing it costs one repeated look.
 - No tools, the night's existing quota gate, the stronger tier. It stops at the reserve and continues the next night.
-- The 154 existing ones are being judged by hand tonight, read only. The consequential ones become matters first; the first nightly look is a second check on them.
+- The 154 existing ones were judged by hand on 22 Dec, read only: 8 to follow, 36 already covered by a matter, 48 done, 62 only noticed. That list (private, in the cleanup record) is the answer key for the first live look. Any of the 8 still open that it misses is opened by hand before PR 1b lands.
 - **Lands before PR 1b.** Built beside it.
 - **Check:** made-up cases for each kind, a typed to-do item, a near miss, a repeat night that makes no call, and a stop at the reserve.
 
