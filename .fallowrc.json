@@ -106,7 +106,7 @@
       },
       {
         "name": "voice-model-call",
-        "patterns": ["apps/server/src/models/voice-model-call.ts"]
+        "patterns": ["apps/server/src/models/voice-model-call*.ts"]
       },
       {
         "name": "models",
@@ -541,14 +541,7 @@
       },
       {
         "from": "models",
-        "allow": [
-          "voice-model-call",
-          "core-pure",
-          "core-clock",
-          "core-io",
-          "records",
-          "wire"
-        ]
+        "allow": ["core-pure", "core-clock", "core-io", "records", "wire"]
       },
       {
         "from": "sources",
@@ -3686,7 +3679,6 @@
       {
         "from": "voice-tests",
         "allow": [
-          "voice-model-call",
           "core-pure",
           "core-clock",
           "core-io",
@@ -3760,7 +3752,6 @@
           "core-pure",
           "core-clock",
           "core-io",
-          "voice-mac",
           "voice-model-call",
           "voice-backup",
           "voice-cut",
@@ -3795,7 +3786,6 @@
           "core-pure",
           "core-clock",
           "core-io",
-          "voice-model-call",
           "voice-db",
           "voice-shared",
           "voice-store"

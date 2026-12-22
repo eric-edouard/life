@@ -30,6 +30,23 @@ export interface MacCall {
   system: string;
 }
 
+// What a call's run gives back: the program's stdout and stderr, Codex's final answer file, its exit status, and whether
+// its time ran out. Or why it could not run; `canRetryLater` when a sign-in, an install or an update fixes it.
+export type ModelOutput =
+  | {
+      final?: string | undefined;
+      status: number;
+      stderr: string;
+      stdout: string;
+      timedOut: boolean;
+    }
+  | { canRetryLater: boolean; unrun: string };
+
+// Runs one call on this computer (Life's `runVoiceModelCall`, which index.ts passes).
+export type RunModelCall = (
+  call: MacCall & { timeoutMs: number }
+) => Promise<ModelOutput>;
+
 // Whether model calls run now; when not, an auth or limit failure says why (null: this computer
 // runs none). In the feed as `macLlm`.
 export interface MacLlm {

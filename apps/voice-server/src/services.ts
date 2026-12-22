@@ -9,7 +9,12 @@ import type { AudioTiering, HealthWatch, Restic } from "./backup/index";
 import { audioTiering, healthWatch, resticFor } from "./backup/index";
 import type { Rolling } from "./intelligence/index";
 import { rollingVoices } from "./intelligence/index";
-import type { MacModel, MacSocket, ModelCalls } from "./mac/index";
+import type {
+  MacModel,
+  MacSocket,
+  ModelCalls,
+  RunModelCall,
+} from "./mac/index";
 import { macProvider, macSocket, modelCalls } from "./mac/index";
 import type { ExcerptSampler, QueueCache } from "./naming/index";
 import { excerptSampler, queueCache } from "./naming/index";
@@ -58,9 +63,10 @@ export function services(
     // The one sender of jobs to the local speech service or MAI, from the audio store; it first
     // closes the phone's speech fragments into blocks (cutter.ts).
     worker = jobWorker(db, config, audio, mac),
-    // The model calls, on the owner's subscription; never on a paid API. index.ts passes what runs them;
-    // none for tests, so none runs a program.
-    calls = modelCalls(db, null),
+    // What runs a model call, which index.ts passes; none for tests, so none runs a program.
+    runModelCall = null,
+    // The model calls, on the owner's subscription; never on a paid API.
+    calls = modelCalls(db, runModelCall),
     intelligence = macProvider(calls, () => !switches().ai),
     // Tells the phone a transcript or summary is ready (a silent push to the same app).
     nudge = phoneNudger(db, apns),
@@ -118,6 +124,7 @@ export function services(
     queue?: QueueCache;
     restic?: Restic | null;
     rolling?: Rolling;
+    runModelCall?: RunModelCall | null;
     search?: Search | null;
     speakerUpkeep?: VoiceUpkeep;
     tiering?: AudioTiering;

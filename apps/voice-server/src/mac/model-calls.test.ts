@@ -3,10 +3,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 
-import type {
-  VoiceModelCall,
-  VoiceModelOutput,
-} from "@life/server/src/models/voice-model-call";
 import type { Turn } from "@voice/db/schema";
 import {
   conversations,
@@ -32,6 +28,7 @@ import {
   testDb,
 } from "../test-support/testing";
 import { CALL_TIMEOUT_MS } from "./mac-llm";
+import type { ModelOutput, RunModelCall } from "./mac-types";
 import type { ModelCalls } from "./model-calls";
 import { modelCalls } from "./model-calls";
 import { macProvider } from "./providers";
@@ -41,16 +38,16 @@ const auth = {
   "Content-Type": "application/json",
 };
 
-type Answer = (
-  call: VoiceModelCall
-) => VoiceModelOutput | Promise<VoiceModelOutput>;
+type Answer = (call: Call) => ModelOutput | Promise<ModelOutput>;
+
+type Call = Parameters<RunModelCall>[0];
 
 let env: Awaited<ReturnType<typeof testDb>>;
 let app: ReturnType<typeof createApp>;
 let calls: ModelCalls;
 let s: ReturnType<typeof services>;
 let answer: Answer;
-const asked: VoiceModelCall[] = [];
+const asked: Call[] = [];
 const nudged: string[] = [];
 
 // The server as it starts: no engine held back.
@@ -397,7 +394,7 @@ const ask = (prompt: string) =>
     );
 
 test("4 calls run at once, the rest wait; a timeout fails only its own call", async () => {
-  const ends = new Map<string, (output: VoiceModelOutput) => void>();
+  const ends = new Map<string, (output: ModelOutput) => void>();
   answer = (call) =>
     new Promise((resolve) => {
       ends.set(call.prompt, resolve);

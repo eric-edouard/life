@@ -10,7 +10,6 @@ import { connect, holdArchive, migrateDb } from "@voice/db";
 import { createApp } from "./app";
 import { runCommand, snapshotArchive } from "./backup/index";
 import { regroupDirty } from "./cut/index";
-import { modelCalls } from "./mac/index";
 import { queueCache } from "./naming/index";
 import { askForUploads, TICK_MS } from "./reads/index";
 import { searchFor } from "./search/index";
@@ -84,7 +83,7 @@ queue.warm();
 const s = services(config, db, {
   audio: audioStore(config),
   // Not on Windows yet: the call was never made there.
-  calls: modelCalls(db, WINDOWS ? null : runVoiceModelCall),
+  runModelCall: WINDOWS ? null : runVoiceModelCall,
   queue,
   search: searchFor(db),
 });

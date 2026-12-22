@@ -1,10 +1,9 @@
 // What a model call's run means: the program's raw output (`runVoiceModelCall`) read into an answer or a failure. Pure;
 // tested in mac-llm-answer.test.ts.
 
-import type { VoiceModelOutput } from "@life/server/src/models/voice-model-call";
 import type { MacEngine } from "@voice/db/schema";
 
-import type { ModelReply } from "./mac-types";
+import type { ModelOutput, ModelReply } from "./mac-types";
 
 // A call is killed after this.
 export const CALL_TIMEOUT_MS = 170_000;
@@ -165,10 +164,7 @@ function codex(
   return failure(detail);
 }
 
-export function macAnswer(
-  engine: MacEngine,
-  output: VoiceModelOutput
-): MacAnswer {
+export function macAnswer(engine: MacEngine, output: ModelOutput): MacAnswer {
   if ("unrun" in output) {
     return {
       detail: short(output.unrun),

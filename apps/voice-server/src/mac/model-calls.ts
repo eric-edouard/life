@@ -3,10 +3,6 @@
 // being asked again for UNABLE_MS: their runs wait. Any other failure fails its call alone.
 
 import { clock } from "@life/server/src/core/clock";
-import type {
-  VoiceModelCall,
-  VoiceModelOutput,
-} from "@life/server/src/models/voice-model-call";
 import type { Db } from "@voice/db";
 import type { MacEngine } from "@voice/db/schema";
 
@@ -23,6 +19,7 @@ import type {
   MacLlm,
   MacRunner,
   ModelReply,
+  RunModelCall,
   Unable,
 } from "./mac-types";
 import { MacGone } from "./mac-types";
@@ -39,7 +36,7 @@ export interface ModelCalls extends MacRunner {
 /** `run` null: this computer runs no model call (Windows, a test), and every run waits. */
 export function modelCalls(
   db: Db,
-  run: ((call: VoiceModelCall) => Promise<VoiceModelOutput>) | null,
+  run: RunModelCall | null,
   currentEngine: () => MacEngine = () => switches().engine
 ): ModelCalls {
   let running = 0;
