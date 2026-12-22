@@ -267,7 +267,12 @@ struct RootView: View {
             if life.hasPath, scenePhase == .active { reconnected() }
             if life.hasPath, scenePhase == .active, life.isOutOfReach { refreshItems() }
         }
-        .onChange(of: life.isOutOfReach) { if !life.isOutOfReach { reconnected() } }
+        .onChange(of: life.isOutOfReach) {
+            guard !life.isOutOfReach else { return }
+            reconnected()
+            // The thread's first read failed meanwhile and nothing else repeats it.
+            if life.cards.read.value == nil { refreshItems() }
+        }
         .onChange(of: life.isOutOfReach, initial: true) { life.noteReach() }
         // `life://pair?...` opens Pair inside Settings when already paired, else first-run onboarding;
         // `life://open?ref=...` or `life://open?screen=...` replaces any open modal/overlay directly with zero flash.
