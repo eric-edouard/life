@@ -16,6 +16,10 @@
     "text": "Done. "
   },
   {
+    "kind": "block_loading",
+    "type": "visual"
+  },
+  {
     "block": {
       "answers": ["Yes", "No"],
       "recommended": "Yes"

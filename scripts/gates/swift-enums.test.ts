@@ -328,6 +328,7 @@ describe("swift-enum-parity: computed wire 8", (): void => {
         "thinking",
         "words",
         "reaction",
+        "block_loading",
         "block",
         "answer",
         "error",

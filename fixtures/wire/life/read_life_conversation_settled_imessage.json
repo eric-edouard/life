@@ -87,6 +87,7 @@
         "replaces": null,
         "revised": null,
         "revision": null,
+        "visual": null,
         "question": "Send Kit the message?",
         "ref": "dec_000000000001",
         "ridesOn": {

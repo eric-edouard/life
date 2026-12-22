@@ -100,6 +100,7 @@
       "replaces": null,
       "revised": null,
       "revision": null,
+      "visual": null,
       "question": "Send Kit the signed quote?",
       "ref": "dec_000000000001",
       "ridesOn": {
@@ -501,6 +502,7 @@
       "replaces": null,
       "revised": null,
       "revision": null,
+      "visual": null,
       "question": "Tell Kit you'll sign tonight?",
       "ref": "dec_000000000004",
       "ridesOn": {
@@ -710,6 +712,7 @@
       "replaces": null,
       "revised": null,
       "revision": null,
+      "visual": null,
       "question": "Pay the dive course deposit?",
       "ref": "dec_000000000002",
       "ridesOn": {
@@ -795,6 +798,7 @@
       "replaces": null,
       "revised": null,
       "revision": null,
+      "visual": null,
       "question": "Start with this plan?",
       "ref": "dec_000000000003",
       "ridesOn": {
@@ -1288,5 +1292,5 @@
   "deadlinesToday": 0,
   "now": 6,
   "total": 12,
-  "version": "81807c860cf958ba"
+  "version": "7f9c2d52d45e3562"
 }
