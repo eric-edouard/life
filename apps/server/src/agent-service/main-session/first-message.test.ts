@@ -232,6 +232,16 @@ test("life-first-message-early-ask: one ask at 00:30 silences nothing, the call 
   expect(await opened()).toBe(true);
 });
 
+test("life-first-message-asked-since: he asked after it was prepared, so it is not offered; the next one is", async () => {
+  await prepareFirstMessage(at("09:00"));
+  asks("Book the boat repair", at("09:10").toISOString());
+  expect(await opened(at("09:11"))).toBe(false);
+  expect(entries()).toEqual([]);
+  await prepareFirstMessage(at("11:00"));
+  expect(ask).toHaveBeenCalledTimes(2);
+  expect(await opened(at("11:01"))).toBe(true);
+});
+
 test("life-first-message-left-behind: a message whose replacement failed or never ran is not said once what it was shown changed", async () => {
   await prepareFirstMessage(at("09:00"));
   observations = [...observations, noted("obs_00000000000c", "Rain on Friday")];

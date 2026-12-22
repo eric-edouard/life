@@ -1,4 +1,7 @@
-import { hasSpokenFirstSince } from "../../agent-service-reads/thread-reads";
+import {
+  hasSpokenFirstSince,
+  ownerAsksSince,
+} from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import {
   isPreparedCurrent,
@@ -11,7 +14,7 @@ import { insertFirstMessageEntry } from "../store/thread-writes";
 
 /**
  * He opened the app: Life's first message, when one waits and still stands (`readFirstMessageToSay`), becomes the
- * thread's newest entry, once a day. The last checks and the write are one transaction, so two openings say it once. No
+ * thread's newest entry, once a day and never after an ask it was prepared before. The last checks and the write are one transaction, so two openings say it once. No
  * push. Whether Life spoke.
  */
 export async function speakFirstOnOpen(
@@ -25,7 +28,9 @@ export async function speakFirstOnOpen(
   return writing(db, () => {
     if (
       !isPreparedCurrent(prepared, now) ||
-      hasSpokenFirstSince(db, dayStart(prepared.day).toISOString())
+      hasSpokenFirstSince(db, dayStart(prepared.day).toISOString()) ||
+      // He asked since it was prepared: maybe for the very thing it offers. The read also holds older asks.
+      ownerAsksSince(db, prepared.built).some((e) => e.at >= prepared.built)
     ) {
       return false;
     }
