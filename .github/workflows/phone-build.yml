@@ -1,5 +1,5 @@
 name: iOS development archive (unsigned)
-run-name: "iOS development archive ${{ inputs.commit }}"
+run-name: "Render (throwaway) ${{ inputs.commit }}"
 # Compiles the iPhone app unsigned. The artifact is public like the repo, and this job holds no secret: the owner's Mac
 # downloads it, signs it and serves it (scripts/release/phone-ci-archive.ts).
 on:
@@ -44,14 +44,32 @@ jobs:
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
       - name: Stamp the iOS archive with its source revision
         run: git config core.abbrev 10
-      - name: Archive
-        run: bun scripts/release/phone-archive.ts --out "$GITHUB_WORKSPACE/.build/phone-ci"
-      - name: Pack
-        run: tar -czf "$RUNNER_TEMP/phone-archive.tar.gz" -C .build/phone-ci Life.xcarchive
+      - name: Build, test and photograph
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          swift test --package-path apps/ios/Kit --scratch-path .build/kit --filter 'wnerVoice|TakesNoRecording' 2>&1 | tail -30 | tee "$RUNNER_TEMP/shots/kit.txt"
+          bun run ios:project
+          xcodebuild -project apps/ios/Life.xcodeproj -scheme Life -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath "$RUNNER_TEMP/dd" -skipPackagePluginValidation -quiet build
+          APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Life.app"
+          ID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          for TYPE in iPhone-18-Pro iPhone-Duo; do
+            U=$(xcrun simctl create "shot-$TYPE" "com.apple.CoreSimulator.SimDeviceType.$TYPE") || continue
+            xcrun simctl bootstatus "$U" -b
+            xcrun simctl install "$U" "$APP"
+            for LOOK in dark light; do
+              xcrun simctl ui "$U" appearance "$LOOK"
+              for POSE in noRecording unavailable thinNoRecording thin; do
+                xcrun simctl terminate "$U" "$ID" || true
+                xcrun simctl launch "$U" "$ID" -ownerVoiceDemo "$POSE"
+                sleep 12
+                xcrun simctl io "$U" screenshot "$RUNNER_TEMP/shots/$TYPE-$LOOK-$POSE.png"
+              done
+            done
+            xcrun simctl shutdown "$U"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
-          name: phone-archive
-          path: ${{ runner.temp }}/phone-archive.tar.gz
-          compression-level: 0
-          if-no-files-found: error
+          name: shots
+          path: ${{ runner.temp }}/shots
           retention-days: 1
