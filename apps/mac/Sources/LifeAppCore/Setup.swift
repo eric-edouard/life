@@ -91,7 +91,7 @@ public final class Setup {
     internal var codexUsesInitialSetup = false
     internal var flowTasks: [String: Task<Void, Never>] = [:]
     internal var codexTask: Task<Void, Never>?
-    internal var backupInFlightTask: Task<Void, Never>?
+    internal var backupInFlightTask: Task<Void, Never>? { didSet { holdUpdates() } }
     internal var backupCancelled = false
     public internal(set) var restartingBridge: String?
     // Step 4: his languages, and OpenRouter readiness when cloud transcription is chosen.
@@ -143,7 +143,7 @@ public final class Setup {
     // Step 8: the copy.
     public internal(set) var folders: [CloudFolder] = []
     public internal(set) var folder: CloudFolder?
-    public internal(set) var backupKey: String?
+    public internal(set) var backupKey: String? { didSet { holdUpdates() } }
     public internal(set) var backupWhy: String?
     public internal(set) var hasBackup = false
     public internal(set) var checkingPair = false

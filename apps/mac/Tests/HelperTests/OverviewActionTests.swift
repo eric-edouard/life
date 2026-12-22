@@ -64,7 +64,7 @@ internal struct OverviewActionTests {
         try await press("gmail", in: "source-stopped") { fake in
             await FakeOverview.eventually("Life is in front again") { fake.activated == 1 }
             #expect(fake.ran.contains("connect-google nadia@example.com"))
-            #expect(fake.model.problem == nil)
+            #expect(fake.model.pressProblem == nil)
         }
     }
 
@@ -74,10 +74,10 @@ internal struct OverviewActionTests {
             "gmail", in: "source-stopped",
             prepare: { $0.replies["connect-google nadia@example.com"] = (1, "", "cancelled") },
             check: { fake in
-                await FakeOverview.eventually("the failure is told") { fake.model.problem != nil }
-                #expect(fake.model.problem?.node == "gmail")
-                #expect(fake.model.problem?.words.contains("Sign-in wasn’t finished") == true)
-                #expect(fake.model.problem?.words.contains("skip") == false)
+                await FakeOverview.eventually("the failure is told") { fake.model.pressProblem != nil }
+                #expect(fake.model.pressProblem?.node == "gmail")
+                #expect(fake.model.pressProblem?.words.contains("Sign-in wasn’t finished") == true)
+                #expect(fake.model.pressProblem?.words.contains("skip") == false)
                 #expect(fake.model.busy.isEmpty)
             })
     }
@@ -125,7 +125,8 @@ internal struct OverviewActionTests {
                     await FakeOverview.eventually("it goes on") {
                         fake.ran == [command] && fake.model.busy["chatgpt"] == nil
                     }
-                    #expect(fake.model.problem?.words == why && fake.model.importing == nil)
+                    let node = fake.model.state?.node("chatgpt")
+                    #expect(node.flatMap { fake.model.problem(on: $0) } == why && fake.model.importing == nil)
                 })
         }
     }
@@ -137,8 +138,10 @@ internal struct OverviewActionTests {
         try await press(
             "chatgpt", in: "everything", prepare: { $0.replies["import --continue chatgpt"] = answer },
             check: { fake in
-                await FakeOverview.eventually("Continue says so") { fake.model.notes["chatgpt"] == note }
-                #expect(fake.model.problem == nil)
+                await FakeOverview.eventually("Continue says so") {
+                    fake.model.state?.node("chatgpt").flatMap { fake.model.note(on: $0) } == note
+                }
+                #expect(fake.model.state?.node("chatgpt").flatMap { fake.model.problem(on: $0) } == nil)
             })
 
         // Import, whose panel gives way to the node's own.
@@ -156,10 +159,11 @@ internal struct OverviewActionTests {
         await drawn.settle()
         let panel = try #require(drawn.part("panel.chatgpt"))
         #expect(drawn.words(in: panel).contains(note))
-        #expect(fake.model.problem == nil && fake.model.importState("chatgpt") == .choosing(why: nil))
+        let node = try #require(fake.model.state?.node("chatgpt"))
+        #expect(fake.model.problem(on: node) == nil && fake.model.importState("chatgpt") == .choosing(why: nil))
         // Seen and left: the node says how it is again.
         fake.model.selected = nil
-        #expect(fake.model.notes.isEmpty)
+        #expect(fake.model.note(on: node) == nil)
     }
 
     @Test("overview-import-recordings: the chosen folder goes to voice import")

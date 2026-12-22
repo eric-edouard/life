@@ -14,6 +14,7 @@ enum OverviewWindow {
 
     private(set) static var window: NSWindow?
     private(set) static var model: OverviewModel?
+    private static let imports = OverviewImports()
     private static var observers: [any NSObjectProtocol] = []
     internal static var hostOf: @MainActor (Supervisor) -> OverviewHost = { .mac(supervisor: $0) }
     internal static var activate: @MainActor () -> Void = {
@@ -52,7 +53,7 @@ enum OverviewWindow {
     private static func model(supervisor: Supervisor, end: OverviewNotice? = nil) -> OverviewModel {
         OverviewModel(
             supervisor: supervisor, host: hostOf(supervisor),
-            setup: Setup(supervisor: supervisor, host: .mac(supervisor: supervisor)), end: end)
+            setup: Setup(supervisor: supervisor, host: .mac(supervisor: supervisor)), imports: imports, end: end)
     }
 
     internal static func show(model: OverviewModel, in window: NSWindow) {

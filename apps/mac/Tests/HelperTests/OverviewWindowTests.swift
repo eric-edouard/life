@@ -113,6 +113,67 @@ internal struct OverviewWindowTests {
         #expect(reads() == 0)
     }
 
+    @Test(
+        "overview-import-reopened: an import that ended with the window closed is said by the next one",
+        arguments: [
+            (0, #"{"note":"Life couldn’t read 3 conversations."}"#, "", "Life couldn’t read 3 conversations."),
+            (2, "", "Another import is running.", "Another import is running."),
+        ] as [(Int32, String, String, String)])
+    internal func anImportOutlastsTheWindow(code: Int32, out: String, err: String, says: String) async throws {
+        RenderedSetupHarness.launchAppOnce
+        OverviewWindow.close()
+        OverviewWindow.activate = {
+            // a test never comes to the front
+        }
+        let fake = try FakeOverview("all-good")
+        var gate: CheckedContinuation<Helper.CommandResult, Never>?
+        OverviewWindow.hostOf = { _ in
+            var host = fake.host
+            host.run = { args in
+                guard !args.contains("--dry") else {
+                    return (
+                        0,
+                        #"{"can":"import","file":"export.zip","known":0,"new":3,"source":"chatgpt","usage":"Little"}"#,
+                        ""
+                    )
+                }
+                return await withCheckedContinuation { gate = $0 }
+            }
+            return host
+        }
+        defer {
+            OverviewWindow.close()
+            OverviewWindow.hostOf = { .mac(supervisor: $0) }
+        }
+        OverviewWindow.show(supervisor: fake.supervisor)
+        let first = try #require(OverviewWindow.model)
+        await FakeOverview.eventually("the map is read") { first.state != nil }
+        let node = try #require(first.state?.node("chatgpt"))
+        first.press(.importExport(source: "chatgpt"), on: node)
+        #expect(first.drop([URL(filePath: "/made-up/export.zip")], for: "chatgpt"))
+        await FakeOverview.eventually("its content shows") {
+            if case .found = first.importState("chatgpt") { true } else { false }
+        }
+        first.startImport(for: "chatgpt")
+        await FakeOverview.eventually("the import runs") { gate != nil }
+        OverviewWindow.close()
+        gate?.resume(returning: (code, out, err))
+
+        OverviewWindow.show(supervisor: fake.supervisor)
+        let second = try #require(OverviewWindow.model)
+        #expect(second !== first && second.importing == nil)
+        await FakeOverview.eventually("the map is read again") { second.state != nil }
+        await FakeOverview.eventually("the new window says it") {
+            (code == 0 ? second.note(on: node) : second.problem(on: node)) == says
+        }
+        second.selected = "chatgpt"
+        let content = try #require(OverviewWindow.window?.contentView)
+        await RenderedSetupHarness.pump(content)
+        #expect(RenderedSetupHarness.allVisibleText(in: content).contains(says))
+        second.selected = nil
+        #expect(second.note(on: node) == nil && second.problem(on: node) == nil)
+    }
+
     @Test("overview-setup-end: setup's last page keeps its window, and Show Life opens the map in it")
     internal func setupEndsInTheMap() async throws {
         for end in [Setup.ClosingState.connected, .pairLater] {

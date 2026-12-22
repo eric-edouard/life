@@ -71,7 +71,8 @@ internal final class FakeOverview {
         let setup = Setup(
             supervisor: supervisor,
             host: RenderedSetupHarness.makeHost(defaults: defaults) { args, _ in box.fake?.run(args) ?? (1, "", "") })
-        model = OverviewModel(supervisor: supervisor, host: box.host, setup: setup, end: end)
+        model = OverviewModel(
+            supervisor: supervisor, host: box.host, setup: setup, imports: OverviewImports(), end: end)
         box.fake = self
     }
 

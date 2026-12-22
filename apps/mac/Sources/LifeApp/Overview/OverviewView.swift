@@ -84,8 +84,7 @@ struct OverviewView: View {
                         } else {
                             OverviewDetail(
                                 node: node, busy: model.busy[node.id],
-                                problem: model.problem.flatMap { $0.node == node.id ? $0.words : nil },
-                                note: node.health == .broken ? nil : model.notes[node.id],
+                                problem: model.problem(on: node), note: model.note(on: node),
                                 act: { press($0, on: node) }, close: close)
                         }
                     }

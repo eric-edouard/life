@@ -91,6 +91,9 @@ extension Setup {
         advance()
     }
 
+    /// An update never ends the app between a key's making and his saving it.
+    func holdUpdates() { supervisor.isRecoveryKeyWaiting = backupKey != nil || isBackupInFlight }
+
     /// Whether a `backup start` helper run is currently executing in the background.
     public var isBackupInFlight: Bool { backupInFlightTask != nil }
 

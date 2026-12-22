@@ -151,7 +151,7 @@ private struct AccountBar: View {
 /// An export dropped in: what is new in it and what reading it uses, before anything is read.
 struct OverviewImport: View {
     let name: String
-    let state: OverviewModel.ImportState
+    let state: OverviewImports.State
     let choose: () -> Void
     /// The files dropped here; false when they are not taken.
     let drop: ([URL]) -> Bool

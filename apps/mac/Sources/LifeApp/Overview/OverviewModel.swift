@@ -24,17 +24,33 @@ struct OverviewNotice: Equatable {
     }
 }
 
-/// The overview's state: what the host last answered, what moves, what he opened, and what each button started.
+/// Each source's import, kept while Life runs: one goes on with the window closed, and the next window says how it ended.
 @MainActor @Observable
-final class OverviewModel {
-    /// Where one source's import is; kept while the panel is closed, so a reading import is found again.
-    enum ImportState: Equatable {
+final class OverviewImports {
+    /// Where one source's import is.
+    enum State: Equatable {
         case choosing(why: String?)
         case checking
         case found(ImportPreview.Found, file: URL)
         case reading(ImportPreview.Found)
     }
 
+    /// Why an import stopped, or what one that worked left out.
+    struct End {
+        let words: String
+        let isProblem: Bool
+    }
+
+    fileprivate(set) var states: [String: State] = [:]
+    /// By node, until he has seen it and left.
+    fileprivate(set) var ends: [String: End] = [:]
+    /// The source whose import panel is open.
+    fileprivate(set) var open: String?
+}
+
+/// The overview's state: what the host last answered, what moves, what he opened, and what each button started.
+@MainActor @Observable
+final class OverviewModel {
     private static let readEvery: Duration = .seconds(5)
     /// Reads in a row that fail before the window says so: a gateway restarting is not news, and one that has never
     /// answered may still be upgrading the memory.
@@ -42,6 +58,7 @@ final class OverviewModel {
     private static let failuresShownAtStart = 12
 
     let supervisor: Supervisor
+    let imports: OverviewImports
     private let host: OverviewHost
     /// Setup's own way to add a source, sign in to Google and restart the bridges; no page of it is shown.
     private let setup: Setup
@@ -51,18 +68,15 @@ final class OverviewModel {
     /// What is under way, by node.
     private(set) var busy: [String: String] = [:]
     /// Why his last press did not work, on its node.
-    private(set) var problem: (node: String, words: String)?
-    /// What an import that worked still had to say, by node: kept until he has seen it and left.
-    private(set) var notes: [String: String] = [:]
-    private(set) var imports: [String: ImportState] = [:]
+    private(set) var pressProblem: (node: String, words: String)?
     /// The source whose import panel is open.
-    private(set) var importing: String?
+    var importing: String? { imports.open }
     var selected: String? {
         didSet {
             guard selected != oldValue else { return }
-            importing = nil
-            problem = nil
-            if let oldValue { notes[oldValue] = nil }
+            imports.open = nil
+            pressProblem = nil
+            if let oldValue { imports.ends[oldValue] = nil }
         }
     }
     var showsActivity = false
@@ -83,8 +97,13 @@ final class OverviewModel {
     private var isFollowing = false
     private var polling: Task<Void, Never>?
 
-    init(supervisor: Supervisor, host: OverviewHost, setup: Setup, end: OverviewNotice? = nil) {
+    init(
+        supervisor: Supervisor, host: OverviewHost, setup: Setup, imports: OverviewImports, end: OverviewNotice? = nil
+    ) {
         self.supervisor = supervisor
+        self.imports = imports
+        // A window closed on this panel leaves it open.
+        imports.open = nil
         self.host = host
         self.setup = setup
         self.end = end
@@ -250,8 +269,8 @@ final class OverviewModel {
 
     /// A node's one button does its real thing.
     func press(_ action: OverviewState.Action, on node: OverviewState.Node) {
-        problem = nil
-        notes[node.id] = nil
+        pressProblem = nil
+        imports.ends[node.id] = nil
         switch action {
         case .activity(let one):
             selected = nil
@@ -262,12 +281,11 @@ final class OverviewModel {
         case .permission: openFullDiskAccess()
         case .importExport(let source):
             selected = node.id
-            importing = source
+            imports.open = source
         case .continueImport(let source):
             work(on: node, "Importing…") { model in
-                let ran = await model.host.run(["import", "--continue", source])
-                model.notes[node.id] = Self.note(of: ran)
-                return Self.whyStopped(ran)
+                model.importEnded(await model.host.run(["import", "--continue", source]), on: node.id)
+                return nil
             }
         case .signIn(let service, let account): signIn(to: service, account: account, node: node)
         case .turnOn(let integration):
@@ -288,7 +306,7 @@ final class OverviewModel {
         Task {
             let why = await act(self)
             busy[node.id] = nil
-            problem = why.map { (node.id, $0) }
+            pressProblem = why.map { (node.id, $0) }
             await read()
         }
     }
@@ -345,7 +363,7 @@ final class OverviewModel {
 
     // MARK: - Imports
 
-    func importState(_ source: String) -> ImportState { imports[source] ?? .choosing(why: nil) }
+    func importState(_ source: String) -> OverviewImports.State { imports.states[source] ?? .choosing(why: nil) }
 
     func chooseExport(for source: String) {
         Task {
@@ -363,32 +381,53 @@ final class OverviewModel {
 
     /// What is in the export, before anything is read.
     private func check(_ file: URL, for source: String) async {
-        imports[source] = .checking
+        imports.states[source] = .checking
         let ran = await host.run(["import", file.path, "--dry", "--source", source])
         let preview: ImportPreview
         do { preview = try HelperRead.decode(ImportPreview.self, from: Data(ran.out.utf8)) } catch {
-            imports[source] = .choosing(why: "Life couldn’t read this file. Try again.")
+            imports.states[source] = .choosing(why: "Life couldn’t read this file. Try again.")
             return
         }
         switch preview {
-        case .refused(let why): imports[source] = .choosing(why: why)
-        case .found(let found): imports[source] = .found(found, file: file)
+        case .refused(let why): imports.states[source] = .choosing(why: why)
+        case .found(let found): imports.states[source] = .found(found, file: file)
         }
     }
 
     /// He chose Import: it goes on whether or not the panel or the window stays open.
     func startImport(for source: String) {
         guard case .found(let found, let file) = importState(source) else { return }
-        imports[source] = .reading(found)
+        imports.states[source] = .reading(found)
         let node = selected ?? source
         Task {
             let ran = await host.run(["import", file.path, "--source", source])
-            let why = Self.whyStopped(ran)
-            imports[source] = why.map { .choosing(why: $0) }
-            notes[node] = Self.note(of: ran)
-            if why == nil, importing == source { importing = nil }
+            let why = importEnded(ran, on: node)
+            imports.states[source] = why.map { .choosing(why: $0) }
+            if why == nil, imports.open == source { imports.open = nil }
             await read()
         }
+    }
+
+    /// Keeps how it ended for its node; returns why it stopped.
+    @discardableResult
+    private func importEnded(_ ran: Helper.CommandResult, on node: String) -> String? {
+        let why = Self.whyStopped(ran)
+        imports.ends[node] =
+            why.map { OverviewImports.End(words: $0, isProblem: true) }
+            ?? Self.note(of: ran).map { OverviewImports.End(words: $0, isProblem: false) }
+        return why
+    }
+
+    /// Why his last press, or an import, did not work on this node.
+    func problem(on node: OverviewState.Node) -> String? {
+        if let pressProblem, pressProblem.node == node.id { return pressProblem.words }
+        return imports.ends[node.id].flatMap { $0.isProblem ? $0.words : nil }
+    }
+
+    /// What an import that worked left out; what is broken now comes first.
+    func note(on node: OverviewState.Node) -> String? {
+        guard node.health != .broken else { return nil }
+        return imports.ends[node.id].flatMap { $0.isProblem ? nil : $0.words }
     }
 
     /// `life import` refuses in words with 2; whatever else stopped it is in the log, and its node offers Continue.
@@ -411,6 +450,6 @@ final class OverviewModel {
 
     func closePanel() {
         selected = nil
-        importing = nil
+        imports.open = nil
     }
 }
