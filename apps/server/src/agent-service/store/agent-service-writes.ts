@@ -63,7 +63,7 @@ export interface AgentService {
     refreshChoices: () => Promise<unknown>;
     runtime: (instanceId: string) => Runtime;
   };
-  /** The running matters the main session is told of; none given: the matter rows (`running-matters-digest.ts`). */
+  /** The running matters the main session is told of; none given: the gateway's (`callRunningMatters`). */
   runningMatters?: () => Promise<{ matters: RunningMatter[] }>;
   /** Runtimes by instance id that answer before `instances` (a test's fakes). */
   runtimes: Record<string, Runtime>;

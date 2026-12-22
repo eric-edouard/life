@@ -9,10 +9,12 @@ import {
   readVoiceSecrets,
   secretOf,
 } from "../../sources/voice-server/voice-server-call";
+import { readActiveAgentOf } from "../agents/registered-agents";
 import { HEADERS, LOCAL_PORT, text } from "../connector/connector-http";
 import { localAdmission } from "../connector/local-key";
 import { isPairedPhoneClient } from "../connector/oauth-store";
 import { integrationsNow } from "../integrations/integrations";
+import { readMatterRowsNow } from "../matters/matter-rows";
 import { NetworkSignIn, signInToNetwork } from "../messaging/network-sign-in";
 import { readSignedInSite } from "../owner-requests/sign-in-by-his-word";
 import { SiteUse } from "../owner-requests/signed-in-site-call";
@@ -49,6 +51,7 @@ const EmbedderToggleBody = z.object({ enabled: z.boolean() }).strict();
 //   gateway holds the Mac link the relay is asked through.
 // - `POST /sign-in/use`: the agent tool server's use of a card's signed-in browser (`readSignedInSite`), which lives here;
 //   the card is checked again before each use.
+// - `GET /running-matters`: the agent service's read of the running matters (`callRunningMatters`), the app's own rows.
 // Every route is admitted by `localAdmission` first: the loopback `Host`, no browser `Origin`, and the local key. Sign-in answers are never echoed in errors or logged.
 
 const ActivityContentQuery = z
@@ -247,6 +250,11 @@ export function createStatusReads(
         { headers: HEADERS }
       );
     })
+    .get("/running-matters", async () =>
+      Response.json(await readMatterRowsNow({}, readActiveAgentOf()), {
+        headers: HEADERS,
+      })
+    )
     .get("/web-address", () =>
       Response.json(webAddressStatus(), { headers: HEADERS })
     )
