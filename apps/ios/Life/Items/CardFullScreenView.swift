@@ -42,12 +42,15 @@ struct AskPresentation: Identifiable {
 struct CardFullScreenView: View {
     let presentation: AskPresentation
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
+    @Environment(ReadStore<PeopleList>.self) private var people
+    @Environment(ReadStore<LifeLinkRead>.self) private var links
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.dismiss) private var dismiss
 
     private var resolution: CardViewResolution {
-        get { life.cards.resolutions[presentation.id] ?? CardViewResolution() }
-        nonmutating set { life.cards.resolutions[presentation.id] = newValue }
+        get { cards.resolutions[presentation.id] ?? CardViewResolution() }
+        nonmutating set { cards.resolutions[presentation.id] = newValue }
     }
 
     /// Ref backing an `.ref` or `.evidence` presentation, used to look up cached `LifeStore.links[ref]`.
@@ -59,7 +62,7 @@ struct CardFullScreenView: View {
     }
 
     private var fetchedLink: ReadState<LifeLinkRead> {
-        linkRef.flatMap { life.links[$0] } ?? ReadState()
+        linkRef.map { links[$0] } ?? ReadState()
     }
 
     private var isEvidencePresentation: Bool {
@@ -85,7 +88,7 @@ struct CardFullScreenView: View {
 
     private var isEditingThisDraft: Bool {
         guard let ref = ask?.ref ?? activeRef else { return false }
-        return life.cards.draftEdit()?.ref == ref
+        return cards.draftEdit()?.ref == ref
     }
 
     private var notificationOrigin: String? {
@@ -117,9 +120,9 @@ struct CardFullScreenView: View {
     private var cachedAsk: RequestThreadItem? {
         switch presentation.kind {
         case .ref(let ref, _, _):
-            life.cards.askOnAMatter(life.cards.latestRef(from: ref))
+            cards.askOnAMatter(cards.latestRef(from: ref))
         case .notification(let pushId, let kept, let origin, let client):
-            life.cards.askNamed(
+            cards.askNamed(
                 pushId: pushId, kept: kept, origin: origin, client: client, pairedWith: life.pairedTarget)
         default:
             nil
@@ -129,17 +132,17 @@ struct CardFullScreenView: View {
     private var ask: RequestThreadItem? {
         guard let activeRef else { return nil }
         // Until `seedInitialAsk` holds it, only the notification itself may carry the card.
-        return life.cards.askOnAMatter(life.cards.latestRef(from: activeRef))
+        return cards.askOnAMatter(cards.latestRef(from: activeRef))
             ?? (resolution.ref == nil ? cachedAsk : nil)
     }
 
     /// True when the notification or link is confirmed no longer waiting on the owner, including when a kept card was
     /// removed by a subsequent authoritative thread reconciliation.
     private var isSettled: Bool {
-        resolution.phase == .notFound || (activeRef.map { life.cards.isWithdrawn($0) } ?? false)
+        resolution.phase == .notFound || (activeRef.map { cards.isWithdrawn($0) } ?? false)
     }
 
-    private func isOpen(_ ref: String) -> Bool { life.cards.askOnAMatter(ref)?.isAnswerable == true }
+    private func isOpen(_ ref: String) -> Bool { cards.askOnAMatter(ref)?.isAnswerable == true }
 
     private var topRightMeta: String? {
         if let walk { return walk.counter }
@@ -164,24 +167,24 @@ struct CardFullScreenView: View {
                     resignKeyboard()
                     let isCard: Bool =
                         if case .evidence = presentation.kind { false } else { true }
-                    life.cards.registerOpenedAsk(id: presentation.id, isCard: isCard)
+                    cards.registerOpenedAsk(id: presentation.id, isCard: isCard)
                     seedInitialAsk()
                 }
                 .onDisappear {
                     let isStillMounted = door?.allFieldPages.contains { $0.what.askID == presentation.id } ?? false
                     guard !isStillMounted else { return }
-                    life.cards.closeOpenedAsk(id: presentation.id)
-                    if isEditingThisDraft { life.cards.cancelDraftEdit() }
+                    cards.closeOpenedAsk(id: presentation.id)
+                    if isEditingThisDraft { cards.cancelDraftEdit() }
                 }
                 .task(id: autoReturnToken) { await returnAfterSettling() }
-                .onChange(of: activeRef.map(life.cards.latestRef(from:)), initial: true) { _, latest in
+                .onChange(of: activeRef.map(cards.latestRef(from:)), initial: true) { _, latest in
                     guard let latest, latest != resolution.ref else { return }
                     tapped = nil
                     handoffTapLoadedAt = nil
                     inProgress = AskInProgressState()
                     open(latest)
                 }
-                .onChange(of: life.cards.read.loadedAt) { _, loadedAt in
+                .onChange(of: cards.read.loadedAt) { _, loadedAt in
                     if let tapAt = handoffTapLoadedAt, tapAt != (loadedAt ?? .distantPast) {
                         handoffTapLoadedAt = nil
                     }
@@ -281,7 +284,7 @@ struct CardFullScreenView: View {
     /// Top-right ••• menu items (Drop, "No reply needed") while the card is open and not queued or being hand-edited.
     /// A draft's own ••• is its answer bar's (`DraftAnswerBar`): none up here.
     private func overflowMenuItems(for ask: RequestThreadItem, card: RequestForOwner?) -> [CardMoreMenu.Item] {
-        guard let card, card.draft == nil, ask.isAnswerable, !life.cards.isQueued(ask.ref), !isEditingThisDraft else {
+        guard let card, card.draft == nil, ask.isAnswerable, !cards.isQueued(ask.ref), !isEditingThisDraft else {
             return []
         }
         let look = AskLook(requestForOwner: card)
@@ -309,7 +312,7 @@ struct CardFullScreenView: View {
         case .ref, .evidence, .notification:
             if !isOriginAllowed {
                 resolution.phase = .notFound
-                life.cards.changeOpenedAsk(id: presentation.id, .clear)
+                cards.changeOpenedAsk(id: presentation.id, .clear)
             } else if case .notification(let pushId, let kept, let origin, let client) = presentation.kind,
                 let held = life.holdNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client)
             {
@@ -325,7 +328,7 @@ struct CardFullScreenView: View {
                 open(walk.ref)
             } else {
                 resolution.phase = .notFound
-                life.cards.changeOpenedAsk(id: presentation.id, .clear)
+                cards.changeOpenedAsk(id: presentation.id, .clear)
             }
         case .voices:
             break
@@ -349,13 +352,13 @@ struct CardFullScreenView: View {
                 isEvidence: isEvidence,
                 stamp: stamp,
                 pairedTarget: { life.pairedTarget },
-                pairing: { life.cards.pairing },
-                hasAsk: { life.cards.askOnAMatter($0) != nil },
+                pairing: { cards.pairing },
+                hasAsk: { cards.askOnAMatter($0) != nil },
                 refresh: { await life.refreshItemsChecked() },
                 fetch: { target in
                     await life.fetch(target, for: targetLife)
-                    let state = life.links[target]
-                    return state?.value != nil || state?.hasFailed == true
+                    let state = links[target]
+                    return state.value != nil || state.hasFailed
                 }
             )
             applyResolution(result)
@@ -382,16 +385,16 @@ struct CardFullScreenView: View {
 
     private func applyResolution(_ result: LifeLinkRead.Resolution) {
         let change = resolution.apply(
-            result, link: linkRef, fetched: fetchedLink.value, latest: life.cards.latestRef(from:))
-        if let change { life.cards.changeOpenedAsk(id: presentation.id, change) }
+            result, link: linkRef, fetched: fetchedLink.value, latest: cards.latestRef(from:))
+        if let change { cards.changeOpenedAsk(id: presentation.id, change) }
     }
 
     /// Shows `ref`, or the newest card that replaced it, and tells the field which ask is open.
     private func open(_ ref: String) {
-        let latest = life.cards.latestRef(from: ref)
+        let latest = cards.latestRef(from: ref)
         if latest != resolution.ref { inProgress = AskInProgressState() }
         resolution.phase = .ask(latest)
-        life.cards.changeOpenedAsk(id: presentation.id, .open(latest))
+        cards.changeOpenedAsk(id: presentation.id, .open(latest))
     }
 
     private func resignKeyboard() {
@@ -412,7 +415,7 @@ struct CardFullScreenView: View {
         let outcome = outcome(of: ask)
         let state = itemState(of: ask, outcome: outcome)
         let action = life.state(of: .answer(ref: ask.ref))
-        let isQueued = life.cards.isQueued(ask.ref)
+        let isQueued = cards.isQueued(ask.ref)
         let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable
         let isInteractive = ask.isAnswerable && !isQueued && !isAnswered && !action.isRunning
 
@@ -540,7 +543,7 @@ struct CardFullScreenView: View {
         let card = ownerRequest ?? ask.asked ?? keptRequest
         let look = card.map(AskLook.init)
         let action = life.state(of: .answer(ref: ask.ref))
-        let isQueued = life.cards.isQueued(ask.ref)
+        let isQueued = cards.isQueued(ask.ref)
         let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable
         let isShown = (ask.isAnswerable || isAnswered) && !isQueued
 
@@ -563,13 +566,13 @@ struct CardFullScreenView: View {
 
             // Primary Ask actions sit inline right beneath the draft / card, above the persistent AskField;
             // while he names who it is, the people to pick stand in their place.
-            if life.cards.naming == ask.ref, let ownerRequest = card {
+            if cards.naming == ask.ref, let ownerRequest = card {
                 naming(ownerRequest)
             } else {
                 // Keyed by the card: going through people, the next one starts fresh (no Later menu left open).
                 AskActionsSection(
                     ask: ask, requestForOwner: card, action: action, tapped: tapped, words: words,
-                    isRedoing: card?.change(sent: life.cards.sentChange(ask.ref))?.state == .redoing,
+                    isRedoing: card?.change(sent: cards.sentChange(ask.ref))?.state == .redoing,
                     isEditingThisDraft: isEditingThisDraft, drawsAnswers: card?.draft == nil,
                     activeHandoff: activeHandoff(for: ask, card: card),
                     isRequestingHandoff: isRequestingHandoff(for: ask, card: card),
@@ -596,7 +599,7 @@ struct CardFullScreenView: View {
                                 for: target)
                             if case .succeeded = life.state(of: .answer(ref: ask.ref)) {
                                 rated = reaction
-                            } else if life.cards.isQueued(ask.ref) {
+                            } else if cards.isQueued(ask.ref) {
                                 rated = reaction
                             }
                         }
@@ -652,11 +655,11 @@ struct CardFullScreenView: View {
 
     /// The people he may name instead of Life's guess, and Back to its answers.
     private func naming(_ requestForOwner: RequestForOwner) -> some View {
-        let (suggested, others, newName) = life.cards.namingPeople(for: requestForOwner, among: life.people.value)
+        let (suggested, others, newName) = cards.namingPeople(for: requestForOwner, among: people.value)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             Button(GlanceCopy.back) {
                 tapped = nil
-                Motion.animate { life.cards.naming = nil }
+                Motion.animate { cards.naming = nil }
             }
             .buttonStyle(.pill(.quiet, size: .row))
             PersonPickList(
@@ -701,7 +704,7 @@ struct CardFullScreenView: View {
         }
         let isLater = option.role == .later || option.role == .putOff
         if option.role == .showOnComputer {
-            handoffTapLoadedAt = life.cards.read.loadedAt ?? .distantPast
+            handoffTapLoadedAt = cards.read.loadedAt ?? .distantPast
         }
         tap(
             AnswerRequest(
@@ -786,7 +789,7 @@ struct CardFullScreenView: View {
 
     private var isBeforeFirstHandoffRefresh: Bool {
         guard let tapAt = handoffTapLoadedAt else { return false }
-        return tapAt == (life.cards.read.loadedAt ?? .distantPast)
+        return tapAt == (cards.read.loadedAt ?? .distantPast)
     }
 
     private func activeHandoff(for ask: RequestThreadItem, card: RequestForOwner?) -> RequestForOwner.ComputerHandoff? {
@@ -813,7 +816,7 @@ struct CardFullScreenView: View {
         case .later: return .later
         case nil: break
         }
-        if life.cards.isQueued(ask.ref) { return .queued }
+        if cards.isQueued(ask.ref) { return .queued }
         return switch ask.state {
         case .needsYou, .unknown: .needsYou
         case .later: .later
@@ -828,7 +831,7 @@ struct CardFullScreenView: View {
     /// Queued answers show their full "Waiting for your computer…" bar with Cancel in `AskActionsSection` instead.
     /// Never duplicates `request.question` under the title.
     private func stateBadgeLine(of ask: RequestThreadItem, look: AskLook?, outcome: AnswerOutcome?) -> String? {
-        if life.cards.isQueued(ask.ref) { return nil }
+        if cards.isQueued(ask.ref) { return nil }
         let card = ask.requestForOwner ?? ask.asked ?? keptRequest
         if isRequestingHandoff(for: ask, card: card) || activeHandoff(for: ask, card: card) != nil { return nil }
         // A look that keeps the card open says what it saw; Later / Not yet show the server's chosen return time.
@@ -846,7 +849,7 @@ struct CardFullScreenView: View {
 
     /// A step he ended, as its own block once his tap's pill is gone: what he picked, then what came of it, else when.
     private func endedBlock(of ask: RequestThreadItem, outcome: AnswerOutcome?) -> RequestThreadItem.Ended? {
-        guard tapped == nil, outcome.map({ $0.state == .settled }) ?? true, !life.cards.isQueued(ask.ref),
+        guard tapped == nil, outcome.map({ $0.state == .settled }) ?? true, !cards.isQueued(ask.ref),
             var ended = ask.ended(now: life.now(), card: ask.requestForOwner ?? ask.asked ?? keptRequest)
         else { return nil }
         ended.when = outcome?.line ?? ended.when

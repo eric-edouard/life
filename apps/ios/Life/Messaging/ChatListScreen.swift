@@ -15,6 +15,8 @@ struct ChatListScreen: View {
     let list: ChatListStore
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
+    @Environment(PartyBook.self) private var parties
     /// The filter's networks; empty: all.
     @State private var filter: Set<String> = []
 
@@ -44,8 +46,8 @@ struct ChatListScreen: View {
         // Each time the page shows: `ifNot` the version held, so the archived list (no poll keeps it) is never stale.
         .task { await list.refresh() }
         .task(id: pictureIDs) {
-            async let people: Void = life.parties.pictures.want(pictureIDs.people)
-            async let chats: Void = life.messaging.chatPictures.want(pictureIDs.chats)
+            async let people: Void = parties.pictures.want(pictureIDs.people)
+            async let chats: Void = messaging.chatPictures.want(pictureIDs.chats)
             _ = await (people, chats)
         }
         .onAppear { if !list.isArchived { filter = Set(list.sources ?? []) } }
@@ -159,6 +161,7 @@ struct ChatNetworkNotice: View {
     let reach: NetworkReach?
 
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
@@ -168,7 +171,7 @@ struct ChatNetworkNotice: View {
             ? "\(source):\(reach?.state.rawValue ?? "")"
             : nil
         HStack(spacing: Metrics.Spacing.s) {
-            let integration = life.integrations.value?.integration("network:\(source)")
+            let integration = integrations.value?.integration("network:\(source)")
             let needsAccess = candidate != nil && integration?.needsFullDiskAccess == true
             let detail =
                 life.isOutOfReach
@@ -185,7 +188,7 @@ struct ChatNetworkNotice: View {
                         .fixedSize()
                         .accessibilityLabel("Show \(NetworkName.name(candidate)) PIN")
                 } else if let destination = reach.reconnectPage(
-                    for: candidate, integrations: life.integrations.value, card: card)
+                    for: candidate, integrations: integrations.value, card: card)
                 {
                     Button(PhoneCopy.reconnect) { door.open(.settings(destination)) }
                         .buttonStyle(.pill(.filled, size: .compact))

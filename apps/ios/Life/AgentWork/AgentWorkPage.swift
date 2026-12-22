@@ -1,3 +1,5 @@
+import LifeReadState
+import LifeThreadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -9,6 +11,7 @@ import SwiftUI
 /// all in T3's and the agent's words. Read on the same poll as the pill.
 struct AgentWorkPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var zoomScope = UUID()
 
@@ -27,7 +30,7 @@ struct AgentWorkPage: View {
     }
 
     private var lines: [Line] {
-        guard let now = life.agentWork.value else { return [] }
+        guard let now = agentWork.value else { return [] }
         if now.running.isEmpty && now.finished.isEmpty { return [.empty] }
         return now.running.map(Line.work) + (now.finished.isEmpty ? [] : [.finishedHeading])
             + now.finished.map(Line.work)
@@ -80,6 +83,7 @@ private struct WorkRow: View {
     let now: Date
     let zoomScope: UUID
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
 
     var body: some View {
@@ -135,7 +139,7 @@ private struct WorkRow: View {
             .matter(
                 MatterPresentation(
                     matterId: matter, title: work.title, origin: life.pairedOrigin?.absoluteString,
-                    client: life.pairedClientID, pairing: life.cards.pairing)),
+                    client: life.pairedClientID, pairing: cards.pairing)),
             zoomFrom: zoomID(zoomScope, "turn.\(work.turn)"))
     }
 }

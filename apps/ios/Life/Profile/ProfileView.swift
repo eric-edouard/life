@@ -1,3 +1,4 @@
+import LifeReadState
 import LifeThreadState
 import LifeWire
 import LifeUI
@@ -20,11 +21,14 @@ struct ProfileView: View {
     var origin: String? = nil
     var client: String? = nil
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
+    @Environment(PartyBook.self) private var parties
+    @Environment(ReadStore<PersonNow>.self) private var person
     @Environment(\.openURL) private var openURL
 
-    private var read: PersonNow? { life.person[ref]?.value }
+    private var read: PersonNow? { person[ref].value }
 
-    private var isUnreachable: Bool { life.person[ref]?.phase == .unreachable }
+    private var isUnreachable: Bool { person[ref].phase == .unreachable }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
@@ -37,7 +41,7 @@ struct ProfileView: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                if !read.asks.isEmpty { CardList(rows: CardRow.rows(of: read.asks, ask: life.cards.ask)) }
+                if !read.asks.isEmpty { CardList(rows: CardRow.rows(of: read.asks, ask: cards.ask)) }
                 matters(read.openShown(isAll: false, all: nil))
                 SituationView(parts: read.situation)
                 details(read.details)
@@ -48,10 +52,10 @@ struct ProfileView: View {
                 }
             } else if isUnreachable {
                 PageLoadNotice.unreachable { refreshProfile() }
-            } else if case .failed(let message)? = life.person[ref]?.phase {
+            } else if case .failed(let message) = person[ref].phase {
                 PageLoadNotice.failed(message) { refreshProfile() }
             } else {
-                PageLoadingSkeleton(kind: .profile(title: name, party: life.parties.byRef[ref]))
+                PageLoadingSkeleton(kind: .profile(title: name, party: parties.byRef[ref]))
             }
         }
         .motion(Motion.standard, value: read != nil)
