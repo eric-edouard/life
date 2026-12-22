@@ -669,7 +669,7 @@ async function runNightProcessing(
   return results;
 }
 
-/** What the day pass runs, in order: from what arrived to the situations, then the index their readers check them against. */
+/** What the day pass runs, in order: from what arrived to the index, then the situations, which readers check against it. */
 const DAY_STEPS = [
   "units",
   "episodes",

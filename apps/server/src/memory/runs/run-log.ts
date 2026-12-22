@@ -208,7 +208,7 @@ export function spendLines(
   return used.flatMap((r) => {
     if (r === passes[0]) {
       return [
-        `Model use, ${passes.length} passes through the day: ${useText({ ...inPasses, quota: null })}`,
+        `Model use, ${passes.length} ${passes.length === 1 ? "pass" : "passes"} through the day: ${useText({ ...inPasses, quota: null })}`,
       ];
     }
     return r.processingRun || r.step === "memory.day"
