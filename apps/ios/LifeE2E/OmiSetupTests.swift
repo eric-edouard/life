@@ -58,7 +58,9 @@ import XCTest
     func testUnknownAccessoryNeverImpliesLimitlessLED() {
         launch("H1", open: "life://open?screen=pendant", extraArguments: ["-fakePendant", "lookingForUnknown"])
         appears(element("pendant.sheet"), "the Pendant sheet")
-        tap("pendant.pair")
+        let pair = app.buttons["Pair a pendant"]
+        appears(pair, "Pair a pendant")
+        pair.tap()
         appears(element("pendant.pairSheet"), "the pairing sheet")
         appears(text("Looking nearby"), "active scan for unknown accessory")
         XCTAssertFalse(
@@ -81,7 +83,9 @@ import XCTest
             self.calls().contains { $0["tool"] as? String == "read_settings" }
         }
         step(1)
-        tap("pendant.pair")
+        let pair = app.buttons["Pair a pendant"]
+        appears(pair, "Pair a pendant")
+        pair.tap()
         appears(text("Cloud transcription"), "the transcription step under Paired", within: 30)
     }
 
