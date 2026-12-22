@@ -78,12 +78,14 @@ final class HeyLifeLiveActivity {
         run(outside.follow(ask, now: .now))
     }
 
-    /// The ask an earlier run of the app left showing, newest first by its wake: nil when none is live.
-    var leftRunning: HeyLifeState? {
-        Activity<HeyLifeActivityAttributes>.activities
-            .filter { $0.activityState == .active }
-            .map(\.content.state)
-            .max { ($0.wakes.last?.start ?? .distantPast) < ($1.wakes.last?.start ?? .distantPast) }
+    /// Whether a live activity, of this run or an earlier one, still waits for an answer to the ask `wake` opened. One Life
+    /// answered or ended meanwhile doesn't: its ask is never brought back.
+    func isWaiting(for wake: Date) -> Bool {
+        let id = HeyLifeState.id(wakeStart: wake)
+        return Activity<HeyLifeActivityAttributes>.activities.contains {
+            $0.activityState == .active && $0.content.state.id == id && $0.content.state.isBeforeEntry
+                && $0.content.state.sent == nil
+        }
     }
 
     /// The followed ask this wake opened or joined, and whether its activity shows now: the wake's post names the ask,

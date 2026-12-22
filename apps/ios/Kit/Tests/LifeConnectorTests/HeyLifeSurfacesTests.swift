@@ -766,3 +766,32 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(reloaded.heyLife.shown?.phase == .answered(entry: 50, firstLine: "Flight at 9."))
     #expect(reloaded.heyLife.shown?.speechCutoff == audioEnd)
 }
+
+// Regression case hey-life-lost-on-relaunch: iOS closed the app mid-ask, the Live Activity went on and the relaunched app
+// showed nothing. The app keeps the wake until `onSpokenWakeSettled`, and takes it up again at launch.
+@MainActor @Test func aRelaunchedAppTakesUpItsWakeUntilHeSentOrCancelledIt() async throws {
+    let life = FakeLife()
+    life.asked = { _ in throw MCPError.offline }
+    func launched() -> (thread: LifeThread, settled: () -> Int) {
+        let thread = LifeThread(api: life, cache: nil, now: { t0.addingTimeInterval(4) })
+        let count = Mutex(0)
+        thread.onSpokenWakeSettled = { count.withLock { $0 += 1 } }
+        thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+        return (thread, { count.withLock { $0 } })
+    }
+    let (first, relaunched) = (launched(), launched())
+    let ask = try #require(first.thread.heyLife.shown?.id)
+    // The same ask, so the app finds its own Live Activity again; it looks for the answer, and offers no words to send.
+    #expect(relaunched.thread.heyLife.shown?.id == ask)
+    #expect(relaunched.thread.heyLifeBubble?.phase == .listening)
+    #expect(relaunched.thread.rereadsEvery == 2)
+    #expect(relaunched.thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
+    #expect(relaunched.settled() == 0)
+    // Sent, though Life never got it: the kept question goes again by itself, so the wake must not come back beside it.
+    first.thread.heardWords("Hey Life, set a timer", start: t0, end: t0.addingTimeInterval(2.5), ask: ask)
+    #expect(first.settled() == 0)
+    #expect(first.thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    #expect(first.settled() == 1)
+    relaunched.thread.cancelHeyLife(ask: ask)
+    #expect(relaunched.settled() == 1)
+}

@@ -232,15 +232,6 @@ public struct HeyLifeAsks: Equatable, Sendable {
         rebuildProjected()
     }
 
-    /// Takes up the ask an earlier run of the app left on the Lock Screen, unless this run already holds one. Its words
-    /// count as heard through `now`: his tap sends what he sees, and only speech after it continues the ask.
-    public mutating func resume(_ state: HeyLifeState, now: Date) {
-        guard tracked.isEmpty, state.isBeforeEntry, state.sent == nil, !state.wakes.isEmpty else { return }
-        self = HeyLifeAsks(asks: [state])
-        tracked[0].active?.preview?.audioEnd = now
-        advance(to: now)
-    }
-
     /// The ask every surface shows: the newest.
     public var shown: HeyLifeState? { asks.last }
 

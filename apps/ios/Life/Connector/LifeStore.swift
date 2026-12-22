@@ -340,6 +340,13 @@ final class LifeStore {
         }
     }
 
+    /// The recent wake still waiting for its entry, of this pairing only: forgotten once sent, cancelled, answered or ended.
+    func pendingSpokenWake() -> Date? {
+        guard let endpoint = tokens.load()?.endpoint else { return nil }
+        return ThreadNotificationCache.readPendingWake(
+            origin: endpoint.origin, clientID: endpoint.clientID, from: AppGroup.defaults, now: now())?.at
+    }
+
     /// Synchronously adopts any `NotificationService`-cached exchange for `pushId` (0 ms handoff before network refresh),
     /// or restores a recent pending spoken wake on a local "Life is listening…" tap.
     func prepareThreadForNotificationTap(pushId: String?, entryId: Int?, calendar: Calendar) {
@@ -353,12 +360,8 @@ final class LifeStore {
                 entries: cached.entries, matchedEntryId: cached.matchedEntryId ?? entryId, calendar: calendar)
             return
         }
-        if pushId == nil, entryId == nil,
-            let wake = ThreadNotificationCache.readPendingWake(
-                origin: endpoint.origin, clientID: endpoint.clientID,
-                from: AppGroup.defaults, now: now())
-        {
-            thread.noteSpokenWake(start: wake.at, end: wake.at)
+        if pushId == nil, entryId == nil, let wake = pendingSpokenWake() {
+            thread.noteSpokenWake(start: wake, end: wake)
             thread.scroll.go(.bottom)
         }
     }

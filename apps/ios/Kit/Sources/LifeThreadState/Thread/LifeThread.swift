@@ -178,7 +178,7 @@ public final class LifeThread {
             {
                 invalidateTimeline()
             }
-            if was != nil, isNow == nil { onSpokenWakeSettled?() }
+            if let was, isNow == nil || (was.sent == nil && isNow?.sent != nil) { onSpokenWakeSettled?() }
             if oldValue.shown != heyLife.shown { onHeyLifeChange?(heyLife.shown) }
             if hasNewSpokenAnswer(since: oldValue.shown) { answersBegun += 1 }
             scheduleHeyLifeChange()
@@ -205,7 +205,7 @@ public final class LifeThread {
     private static func beforeEntry(_ ask: HeyLifeState) -> HeyLifeState? { ask.isBeforeEntry ? ask : nil }
     /// Life's join gap for a spoken ask (`askJoinGapMs` on its thread read): speech within it joins the same ask.
     public var askJoinGap: TimeInterval = 15
-    /// The newest ask no longer waits on its entry: its entry landed or it ended.
+    /// The newest ask no longer waits to be picked up after a relaunch: he sent or cancelled it, its entry landed or it ended.
     @ObservationIgnored public var onSpokenWakeSettled: (() -> Void)?
     /// A new entry that could be the waiting ask's but carries no wake start: counts wakes Life never matched.
     @ObservationIgnored public var traceHeyLife: (([String: String]) -> Void)?
@@ -727,13 +727,6 @@ public final class LifeThread {
         // A restored wake whose entry is already cached settles at once.
         heyLife.received(wire)
         heyLife.advance(to: now())
-    }
-
-    /// The app relaunched while its Live Activity still showed an ask: the thread and the composer take it up too
-    /// (`HeyLifeAsks.resume`).
-    public func resumeSpokenWake(_ ask: HeyLifeState) {
-        heyLife.resume(ask, now: now())
-        heyLife.received(wire)
     }
 
     /// Logs each newly landed top-level entry with no wake start, not one of this phone's own asks, from around the
