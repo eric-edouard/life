@@ -234,6 +234,12 @@ func aQuoteKeepsItsSourceLineWhereverItIsWritten(markdown: String) throws {
     )
 }
 
+@Test func copiedWebLinksKeepTheirAddress() {
+    #expect(
+        ContextMarkdown.plainText("Here: [the **Q3** plan](https://example.com/q3), or https://example.com/q4")
+            == "Here: the Q3 plan (https://example.com/q3), or https://example.com/q4")
+}
+
 @Test func copiedWordsCarryNoMarkdownMarks() {
     let copied = ContextMarkdown.plainText(
         "# Friday works\n\nAsk **Lena** about [the flat](life:card/a).\n\n1. Call\n2. Pay\n   - Cash\n\n> See you there\n\n*Lena, chat, 4 Nov*\n\n| Day | Time |\n|---|---|\n| Fri | 10:00 |"

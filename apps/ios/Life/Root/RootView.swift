@@ -572,9 +572,12 @@ struct RootView: View {
         .opacity(isPhraseShown ? 0 : 1).allowsHitTesting(!isPhraseShown)
     }
 
+    /// A pendant ask holds the thread's field; words he typed keep it (`AskComposer.isPendantActive`).
+    private var isFieldHeldByPendant: Bool { pendantComposer != nil && text.isEmpty }
+
     /// The answer he replies to, over the thread's field alone; a pendant ask in that field is not the reply.
     private var replyBar: FieldBar.Kind? {
-        guard door.topField == nil, pendantComposer == nil, let target = thread.replyTarget else { return nil }
+        guard door.topField == nil, !isFieldHeldByPendant, let target = thread.replyTarget else { return nil }
         return .replying(to: "Life", quote: target.quote)
     }
 
@@ -691,7 +694,7 @@ struct RootView: View {
             thread.replyTarget = .init(entry: entry, quote: words.isEmpty ? "Life’s answer" : words)
         }
         // His pendant holds the field: the bar shows once it lets go, and the keyboard would rise over nothing.
-        if pendantComposer == nil { isAsking = true }
+        if !isFieldHeldByPendant { isAsking = true }
     }
 
     private func dismissKeyboard() {

@@ -105,9 +105,18 @@ public enum ContextMarkdown {
         return blocks
     }
 
-    /// The words as he reads them, without Markdown's marks: what Copy puts on the pasteboard.
+    /// The words as he reads them, without Markdown's marks, each web link's address after its words: what Copy puts on
+    /// the pasteboard.
     public static func plainText(_ markdown: String) -> String {
-        func words(_ runs: [Inline]) -> String { runs.map(\.text).joined() }
+        func words(_ runs: [Inline]) -> String {
+            runs.indices.map { index in
+                let run = runs[index]
+                guard case .web(let url) = run.link, !url.absoluteString.hasSuffix(run.text),
+                    index == runs.count - 1 || runs[index + 1].link != run.link
+                else { return run.text }
+                return "\(run.text) (\(url.absoluteString))"
+            }.joined()
+        }
         func lines(_ items: [ContextListItem], indent: String = "") -> [String] {
             items.flatMap { ["\(indent)\($0.marker) \(words($0.text))"] + lines($0.items, indent: indent + "  ") }
         }
