@@ -70,7 +70,6 @@ struct View {
     encoding_since: Option<f64>,
     trouble_since: Option<f64>,
     tries_at: f64,
-    last_picture_at: f64,
     encoded_at: f64,
     heard_at: f64,
     beats_at: f64,
@@ -102,7 +101,6 @@ pub fn run() -> ! {
         encoding_since: None,
         trouble_since: None,
         tries_at: 0.0,
-        last_picture_at: 0.0,
         encoded_at: 0.0,
         heard_at: 0.0,
         beats_at: BEAT,
@@ -230,7 +228,8 @@ impl View {
             self.is_out_of_reach = is_out_of_reach;
             self.write(rules::reach_frame(is_out_of_reach));
         }
-        if now - self.last_picture_at > 0.9 {
+        // From when it was begun: a slow encoder's would miss every second beat from when it was sent.
+        if now - self.encoded_at > 0.9 * BEAT {
             self.is_owed = true;
         }
         Ok(())
@@ -348,8 +347,7 @@ impl View {
             self.write(rules::format_frame(&picture.sets));
         }
         let frame = rules::picture_frame(self.seq, picture);
-        self.last_picture_at = self.now();
-        self.flow.sent(self.seq, frame.len(), self.last_picture_at);
+        self.flow.sent(self.seq, frame.len(), self.now());
         self.write(frame);
     }
 
