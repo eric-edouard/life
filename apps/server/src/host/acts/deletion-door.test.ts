@@ -290,11 +290,12 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
     expect("reaches" in preview && preview.reaches.units).toEqual([
       "unit_0000000000aa",
     ]);
-    // The persona, its history's month and its situation were shown the words: they are hidden until redone.
+    // The persona, its history's month and its situation were shown the words, and his own page is shown everything: hidden until redone.
     expect("reaches" in preview && preview.reaches.shown).toEqual([
       `history:${KIT}:2026-10`,
       `persona:${KIT}`,
       `situation:${KIT}`,
+      "situation:person:me",
     ]);
     expect(readCorrections().some((c) => c.kind === "deleted")).toBe(false);
     // A digest of another set writes nothing, and previews again.
@@ -332,6 +333,7 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
       `history:${KIT}:2026-10`,
       `persona:${KIT}`,
       `situation:${KIT}`,
+      "situation:person:me",
     ]);
     expect(line?.withSources).toBe(false);
     // His words could quote what he deleted: the record keeps their digest, never them.
