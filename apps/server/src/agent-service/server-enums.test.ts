@@ -25,21 +25,21 @@ import {
 } from "../host/settings/ai-accounts-overview";
 import type { RequestNeed } from "../memory/asks/needs";
 import { NEED_KINDS } from "../memory/asks/needs";
+import type { OpeningPart } from "../memory/asks/opening-part";
 import { Party } from "../memory/identity/party";
 import type {
   MatterReading,
   MatterStepNow,
 } from "../memory/matters/matter-steps";
 import type { MatterView, nextStepNow } from "../memory/matters/matters";
+import type { revisionShownOf } from "../memory/needs-owner/submitted-request-summary";
 import { Option } from "../memory/owner-requests/request-submission";
 import type {
   OwnerAnswerOption,
   RequestForOwner,
 } from "../memory/owner-requests/requests-for-owner";
 import { DoneSeen } from "../memory/owner-requests/submitted-request-events";
-import type { revisionShownOf } from "../memory/owner-requests/submitted-request-summary";
 import type { DetailLine } from "../memory/people/details";
-import type { OpeningPart } from "../memory/reads/opening-part";
 import type { LatestExchange } from "../memory/reads/person-now";
 import type { RefKind } from "../memory/refs/refs";
 import type { FileKind } from "../memory/units/read-files";
