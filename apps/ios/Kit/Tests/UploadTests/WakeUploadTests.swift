@@ -198,7 +198,8 @@ import Wire
     #expect(speechEnd.heard(start: at(1.5).date, levels: (0..<15).map { $0 >= 9 ? loud : quiet }) == nil)
     #expect(speechEnd.asks.isEmpty)
     #expect(speechEnd.heard(start: at(3.0).date, levels: (0..<15).map { $0 < 13 ? loud : quiet }) == nil)
-    #expect(speechEnd.heard(start: at(4.5).date, levels: Array(repeating: quiet, count: 15)) == nil)
+    // Quiet 4.3..5.8 s (1.5 s < 1.6 s plain cut): Smart Turn asks are emitted without cutting early (#4467).
+    #expect(speechEnd.heard(start: at(4.5).date, levels: Array(repeating: quiet, count: 13)) == nil)
     let ask = try #require(speechEnd.asks.first)
     let decided = speechEnd.decided(ask, probability: 0.9)
     let cut = try #require(decided)
