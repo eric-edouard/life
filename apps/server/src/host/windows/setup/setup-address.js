@@ -233,6 +233,8 @@ const stagesHtml = (/** @type {WebState} */ S) => {
 const top = (question, lead) =>
   `<h2 class="q">${question}</h2><p class="lead">${esc(lead)}</p>`;
 
+// The Mac's line "Have a domain of your own? You can use it later, in Settings." is left out: no app has that setting
+// yet, only the helper's `web-address own-domain`.
 const pickingHtml = (/** @type {WebState} */ S) => {
   const lead = hasAddress(S)
     ? "Claude and ChatGPT reach this PC here. You can keep this random address or rename it once."

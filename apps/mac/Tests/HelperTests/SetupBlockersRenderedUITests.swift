@@ -104,6 +104,13 @@ internal struct SetupBlockersRenderedUITests {
         await page.setup.address.pick()
         #expect(gateway.picked == ["garden"])
 
+        // Or he lets it go for a random one, asked for without a name.
+        page.setup.address.phase = .picking
+        await page.settle { page.button("Use random name") != nil }
+        _ = page.button("Use random name")?.accessibilityPerformPress?()
+        await page.settle { gateway.picked.count == 2 }
+        #expect(gateway.picked == ["garden", nil])
+
         gateway.status =
             #"{"address":"https://abcdef2345.hostedbyme.app","canChange":true,"expires":"2027-03-01T00:00:00Z","pendingName":"garden"}"#
         page.setup.address.phase = .picking

@@ -140,6 +140,17 @@ public final class WebAddressPicker {
         requestedRenameAddress = nil
     }
 
+    /// His earlier pick waits and nothing is claimed yet: a random name can still take its place.
+    public var canUseRandom: Bool { currentAddress == nil && customPick != nil }
+
+    /// "Use random name": his earlier pick is let go, and Life asks for a random one.
+    public func pickRandom() async {
+        customPick = nil
+        shown = nil
+        keepShown()
+        await pick()
+    }
+
     static let checkDebounce: Duration = .milliseconds(450)
 
     /// A keystroke: the name as a name can be typed, then checked once he stops for 450 ms (the relay takes 60 checks a
