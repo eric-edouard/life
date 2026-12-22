@@ -273,6 +273,13 @@ import LifeTransport
             (try? String(contentsOf: dir.appending(path: "step"), encoding: .utf8))
                 .flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 0
         }
+        private static func advance(from step: Int, in dir: URL) {
+            do {
+                try String(step + 1).write(to: dir.appending(path: "step"), atomically: true, encoding: .utf8)
+            } catch {
+                // The test already took its folder away: no one reads the step any more.
+            }
+        }
 
         override class func canInit(with request: URLRequest) -> Bool {
             E2E.isOn || request.url?.host()?.hasSuffix(".e2e.test") == true
@@ -284,22 +291,34 @@ import LifeTransport
             Self.note("stopped \(request.url?.path() ?? "")")
         }
         static func note(_ text: String) {
-            guard let dir = state.withLock({ $0?.dir }),
-                let data = try? JSONSerialization.data(withJSONObject: ["note": text])
-            else { return }
-            let file = dir.appending(path: "calls.jsonl")
-            if let handle = try? FileHandle(forWritingTo: file) {
-                handle.seekToEndOfFile()
-                handle.write(data + Data("\n".utf8))
-                try? handle.close()
+            guard let dir = state.withLock({ $0?.dir }) else { return }
+            append(["note": text], to: dir.appending(path: "calls.jsonl"))
+        }
+        private static func append(_ line: [String: Any], to file: URL) {
+            do {
+                let handle = try FileHandle(forWritingTo: file)
+                try handle.seekToEnd()
+                try handle.write(contentsOf: data(of: line) + Data("\n".utf8))
+                try handle.close()
+            } catch {
+                // No call was logged yet, or the test already took its folder away: there is no log to add to.
             }
         }
 
         // MARK: Answering
 
         private static func json(_ object: Any, status: Int = 200) -> Reply {
-            Reply(status: status, chunks: [(try? JSONSerialization.data(withJSONObject: object)) ?? Data()])
+            Reply(status: status, chunks: [data(of: object)])
         }
+        /// An answer or a log line as JSON. One that can't be written is a mistake in this fake: the run stops on it.
+        private static func data(of object: Any) -> Data {
+            do {
+                return try JSONSerialization.data(withJSONObject: object, options: .sortedKeys)
+            } catch {
+                preconditionFailure("The fake Life made something that is not JSON: \(error)")
+            }
+        }
+        private static func text(_ object: Any) -> String { String(decoding: data(of: object), as: UTF8.self) }
 
         override func startLoading() {
             guard let url = request.url, let host = url.host() else {
@@ -376,16 +395,11 @@ import LifeTransport
             func log(_ fields: [String: Any]) {
                 var line = fields
                 line["origin"] = name
-                guard let data = try? JSONSerialization.data(withJSONObject: line, options: .sortedKeys) else { return }
                 let file = held.dir.appending(path: "calls.jsonl")
                 if !FileManager.default.fileExists(atPath: file.path) {
                     FileManager.default.createFile(atPath: file.path, contents: nil)
                 }
-                if let handle = try? FileHandle(forWritingTo: file) {
-                    handle.seekToEndOfFile()
-                    handle.write(data + Data("\n".utf8))
-                    try? handle.close()
-                }
+                Self.append(line, to: file)
             }
             guard host.hasSuffix(".e2e.test") else {
                 log(["blocked_external_host": host, "path": url.path()])
@@ -438,7 +452,7 @@ import LifeTransport
                 guard url.path() == "/sign-in/code" else {
                     return Self.json(["outcome": "codeNeeded", "why": "The site asked for a code."])
                 }
-                try? String(step + 1).write(to: held.dir.appending(path: "step"), atomically: true, encoding: .utf8)
+                Self.advance(from: step, in: held.dir)
                 return Self.json(["outcome": "signedIn", "why": "Signed in."])
             case "/files":
                 log(["blocked_upload": url.path(), "method": request.httpMethod ?? ""])
@@ -515,7 +529,7 @@ import LifeTransport
             }
             read["items"] = kept + own
             let whole = under.merging(read) { $1 }
-            return String(decoding: (try? JSONSerialization.data(withJSONObject: whole)) ?? Data(), as: UTF8.self)
+            return Self.text(whole)
         }
 
         /// A Settings → Messaging or info sheet write (`change_setting` of `messaging.<signal>`, a notify pick's
@@ -550,9 +564,7 @@ import LifeTransport
                 marks["marks"] = (scopes ?? []).map { ["scope": $0, "notify": level.map { $0 as Any } ?? NSNull()] }
                 answer = marks
             }
-            return (
-                String(decoding: (try? JSONSerialization.data(withJSONObject: answer)) ?? Data(), as: UTF8.self), false
-            )
+            return (Self.text(answer), false)
         }
 
         /// A `change_local_chat_state`' scopes as its answer names them: its network, its person, or each of its chats.
@@ -585,7 +597,7 @@ import LifeTransport
                 reach[i]["signals"] = on
             }
             list["networkReach"] = reach
-            return String(decoding: (try? JSONSerialization.data(withJSONObject: list)) ?? Data(), as: UTF8.self)
+            return text(list)
         }
 
         /// A chat list read as his chat filters leave it (`E2EChatFilters`), while the step says what they catch.
@@ -593,10 +605,6 @@ import LifeTransport
             guard let caught, let list = object(read) else { return read }
             let chats = object(caught)?["chats"] as? [[String: Any]] ?? []
             return text(E2EChatFilters.applied(to: list, caught: chats, filter: arguments["filter"] as? String))
-        }
-
-        private static func text(_ object: [String: Any]) -> String {
-            (try? JSONSerialization.data(withJSONObject: object)).flatMap { String(bytes: $0, encoding: .utf8) } ?? "{}"
         }
 
         private static func object(_ text: String) -> [String: Any]? {
@@ -608,16 +616,15 @@ import LifeTransport
             let object: [String: Any] = [
                 "jsonrpc": "2.0", "id": 1, "result": ["content": content, "isError": isError],
             ]
-            return String(decoding: (try? JSONSerialization.data(withJSONObject: object)) ?? Data(), as: UTF8.self)
+            return text(object)
         }
 
         private static func progress(_ token: String, _ line: Any) -> String {
-            let text = String(decoding: (try? JSONSerialization.data(withJSONObject: line)) ?? Data(), as: UTF8.self)
             let object: [String: Any] = [
                 "jsonrpc": "2.0", "method": "notifications/progress",
-                "params": ["progressToken": token, "progress": 1, "message": text],
+                "params": ["progressToken": token, "progress": 1, "message": text(line)],
             ]
-            return String(decoding: (try? JSONSerialization.data(withJSONObject: object)) ?? Data(), as: UTF8.self)
+            return text(object)
         }
 
         private static func stream(_ events: [String], then failure: URLError.Code? = nil, pace: Double? = nil) -> Reply
@@ -732,7 +739,7 @@ import LifeTransport
                     "outcome": reply?.outcome ?? "unmatched",
                 ])
                 if reply?.advances == true {
-                    try? String(step + 1).write(to: held.dir.appending(path: "step"), atomically: true, encoding: .utf8)
+                    Self.advance(from: step, in: held.dir)
                 }
                 guard let reply else { return Self.stream([Self.message("No scripted answer.", isError: true)]) }
                 if reply.drop, let token {
@@ -758,17 +765,12 @@ import LifeTransport
                         "acts": [String](),
                     ]
                     return ended(
-                        (try? JSONSerialization.data(withJSONObject: own))
-                            .flatMap { String(bytes: $0, encoding: .utf8) } ?? "{}",
-                        lines: [["kind": "thinking", "entry": 3, "replyEntry": 1]])
+                        Self.text(own), lines: [["kind": "thinking", "entry": 3, "replyEntry": 1]])
                 }
                 let blocks =
                     held.scenario.items.isEmpty
                     ? ""
-                    : "\n\n```life:items\n"
-                        + (String(
-                            decoding: (try? JSONSerialization.data(withJSONObject: held.scenario.items)) ?? Data(),
-                            as: UTF8.self)) + "\n```"
+                    : "\n\n```life:items\n" + Self.text(held.scenario.items) + "\n```"
                 let lead = held.scenario.text ?? Self.lead(counting: held.scenario.items.count)
                 let text = lead + blocks
                 let reply: [String: Any] = [
@@ -793,8 +795,7 @@ import LifeTransport
                 }
                 lines += spoken
                 return ended(
-                    String(decoding: (try? JSONSerialization.data(withJSONObject: reply)) ?? Data(), as: UTF8.self),
-                    lines: lines, pace: held.scenario.pace)
+                    Self.text(reply), lines: lines, pace: held.scenario.pace)
             default:
                 let path: String? =
                     E2EReplay.keyedFixture(tool: tool, arguments: arguments, upTo: step)
