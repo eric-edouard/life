@@ -1,5 +1,6 @@
-import { DAY } from "../../core/clock";
+import { DAY } from "../core/clock";
 import type { Store } from "./voice-store";
+import { dbOf } from "./voice-store-db";
 import type { VoiceTurn, VoiceTurnRow } from "./voice-turns";
 import { LIVE, nameOf, voiceTurnOf } from "./voice-turns";
 
@@ -17,7 +18,7 @@ export const conversationMetaOf = (
   store: Store,
   id: string
 ): { id: string; isLive: boolean; state: string } | null => {
-  const row = store.db
+  const row = dbOf(store)
     .query<
       { id: string; kind: string; state: string; successor: string | null },
       [string]
@@ -53,7 +54,7 @@ export function latestLiveConversationBefore(
     return undefined;
   }
   // Keep old recordings out of the prompt path. Offsets can differ across midnight.
-  const recent = store.db
+  const recent = dbOf(store)
     .query<LiveConversationRef, [string, string]>(
       `select c.id, c.start_at as startedAt, c.end_at as endedAt, c.state
        from conversations c where ${LIVE}
@@ -75,7 +76,7 @@ function conversationRows(
   rest: string,
   ...args: (string | number)[]
 ) {
-  return store.db
+  return dbOf(store)
     .query<
       { id: string; people: string; start_at: string },
       (string | number)[]
@@ -129,7 +130,7 @@ export const conversationsBetween = (
  * (`memory/people/spoken-conversations.ts`), whatever conversation the voice server put them in.
  */
 export const readSpokenTurns = (store: Store, byId: Map<string, string>) =>
-  store.db
+  dbOf(store)
     .query<VoiceTurnRow, []>(
       `select t.* from turns t join conversations c on c.id = t.conversation_id where ${LIVE}
         order by t.start_at, t.job_id, t.turn_index`

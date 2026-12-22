@@ -11,7 +11,7 @@ import type { Supersession } from "../../records/supersession";
 import { KEEP_AT, SEARCHABLE_AT } from "../../records/unit";
 import type { Unresolved } from "../../records/unresolved";
 import { isActivity } from "../../sources/shared/contract";
-import type { VoiceConversation } from "../../sources/voice-server/voice-turns";
+import type { VoiceConversation } from "../../voice-server/voice-turns";
 import { isRereadSince, rereadAt } from "../corrections/corrections";
 import {
   episodesNow,

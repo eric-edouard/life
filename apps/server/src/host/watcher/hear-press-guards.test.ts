@@ -5,8 +5,6 @@ import { appendJsonl } from "../../core/jsonl";
 import { readTasks } from "../../memory/ledger/read-ledger";
 import { CORRECTIONS, LEDGER } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
-import type { StoredPress } from "../../sources/voice-server/voice-server-feed";
-import { apply } from "../../sources/voice-server/voice-server-feed";
 import {
   conversation,
   turnFixture as fed,
@@ -14,6 +12,9 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
+import type { StoredPress } from "../../voice-server/voice-server-feed";
+import { apply } from "../../voice-server/voice-server-feed";
 import { boundedTurnText, hearPress } from "./hear-press";
 import { hear } from "./hear-wake-words";
 import { drainPendingPresses } from "./watch";
@@ -602,7 +603,7 @@ describe("retry after writing a press ask", (): void => {
       };
       const pending = new Map<string, { press: StoredPress; tries: number }>();
       try {
-        store.db
+        voiceDbOf(store)
           .run(`create temp trigger interrupt_mark before insert on button_presses
           when new.id = 'interrupted' begin select raise(abort, 'interrupted mark'); end`);
         const second = {
@@ -614,7 +615,7 @@ describe("retry after writing a press ask", (): void => {
         expect(pending.has(second.id)).toBe(true);
         expect(pending.get(press.id)?.tries).toBe(1);
         expect(readTasks()).toHaveLength(1);
-        store.db.run("drop trigger interrupt_mark");
+        voiceDbOf(store).run("drop trigger interrupt_mark");
         await drainPendingPresses(store, pending, [], NONE);
         expect(pending.size).toBe(0);
         expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([

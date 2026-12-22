@@ -4,10 +4,10 @@ import { extname, join } from "node:path";
 
 import { z } from "zod";
 
-import { digest } from "../../core/hash";
-import { log } from "../../core/log";
-import { errorOf } from "../../core/log-line";
-import { exec } from "../../core/proc";
+import { digest } from "../core/hash";
+import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
+import { exec } from "../core/proc";
 import { call } from "./voice-server-call";
 import { TimedWords } from "./voice-server-transcript";
 

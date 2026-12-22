@@ -6,7 +6,6 @@ import { writeWhole } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
 import type { SourceEvent } from "../../records/source";
 import { Unit } from "../../records/unit";
-import { apply } from "../../sources/voice-server/voice-server-feed";
 import { unit } from "../../test-data/record-fixtures";
 import {
   conversation,
@@ -15,6 +14,7 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
 import { readFetch } from "../lookups/words";
 import { readPeople } from "../people/read-people";
 import { UNITS, ZONES } from "../store/memory-paths";

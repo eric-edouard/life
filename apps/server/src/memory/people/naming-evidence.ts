@@ -4,7 +4,7 @@ import { WEB } from "../../sources/shared/contract";
 import type {
   NamingQueueItem,
   VoiceRow,
-} from "../../sources/voice-server/voice-server-speakers";
+} from "../../voice-server/voice-server-speakers";
 import { OWNER } from "../identity/read-truth";
 import { normalize } from "../identity/unit-names";
 import { clip } from "../units/units";

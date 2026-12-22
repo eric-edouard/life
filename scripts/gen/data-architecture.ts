@@ -11,10 +11,7 @@ import { ARCHIVED } from "@life/server/src/memory/units/sources";
 import { ARCHIVE, archiveDb } from "@life/server/src/sources/archive/archived";
 import { copyPathOf } from "@life/server/src/sources/health/apple-health-sync";
 import { DESCRIPTIONS } from "@life/server/src/sources/photos/photos-descriptions";
-import {
-  storeFiles,
-  WATCH,
-} from "@life/server/src/sources/voice-server/voice-store";
+import { storeFiles, WATCH } from "@life/server/src/voice-server/voice-store";
 
 const statePath = (file: string) =>
   `state/${slashed(nodePath.relative(LIFE_STATE_DIR, file))}`;

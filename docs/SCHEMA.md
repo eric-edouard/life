@@ -464,10 +464,10 @@ never his.
 ## instructions.jsonl
 
 What he wants of Life, append-only, one synchronous line each under the short instruction lock (`appendOwnerInstruction`, `memory/matters/apply-instruction.ts`,
-called only by `applyInstruction`): `{schemaVersion: 2, id: "ins_…", at, scope, text, said, effect?, until?, replaces?, alsoReplaces?, via?}`;
+called only by `applyInstruction`): `{schemaVersion: 2, id: "ins_…", at, scope, text, said, understood?, effect?, until?, replaces?, alsoReplaces?, via?}`;
 `via: "tap"` when he set it on his screen (`said` his typed words or the row's sentence; older lines lack it). `scope` is
 where it holds, in words (1–300 characters: "everything", "the shop's supplier orders"), read by the model deciding;
-`text` the instruction as Life holds it; `said` his words verbatim. `effect`, only when code enforces it:
+`text` the instruction as Life holds it; `said` his words verbatim; `understood` how the model that saved it understood it (what starts and stops it included), for him to check on the page, never read by a model as an instruction; kept while the words, control and expiry stand or the line just ends, dropped when one changes without a new reading, absent on a tap's line and on older ones. `effect`, only when code enforces it:
 `{kind, about, spec?}`, `kind` one of push level (`quiet`, `interrupt`), `batch`, `later`, `budget`, `sensitive`, an
 exact `alert` (`spec`), impact, `offer`/`private`, `drafts`/`no-drafts` and `direct`/`no-direct`; `about` the one
 subject it holds on (`all`, `person:<id>`, `project:<id>`, `matter:<id>` or `channel:<source or chat key>`). Every other

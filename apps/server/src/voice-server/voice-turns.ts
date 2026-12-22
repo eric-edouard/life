@@ -1,8 +1,10 @@
 import { existsSync } from "node:fs";
 
-import { HOUR, iso } from "../../core/clock";
-import type { LedgerEntry } from "../../records/ledger-entry";
+import { HOUR, iso } from "../core/clock";
+import { sha256Hasher } from "../core/hash";
+import type { LedgerEntry } from "../records/ledger-entry";
 import { readStore, type Store, storeFiles } from "./voice-store";
+import { dbOf } from "./voice-store-db";
 
 // The recorded turns and conversations Life reads from its store of the voice server's feed, and the hearing's marks.
 
@@ -85,13 +87,20 @@ export type TurnsOfJob = (jobId: string) => readonly VoiceTurn[];
 
 const EMPTY_NAMES = new Map<string, string>();
 
-const turnsOfJobInStore = (store: Store, jobId: string): VoiceTurn[] =>
-  store.db
+/** A recording's turns as stored, each with its conversation. */
+export const readTurnsOfJob = (
+  store: Store,
+  jobId: string
+): (VoiceTurn & { conversation: string })[] =>
+  dbOf(store)
     .query<VoiceTurnRow, [string]>(
       "select * from turns where job_id = ? order by start_at, turn_index"
     )
     .all(jobId)
-    .map((row) => voiceTurnOf(row, EMPTY_NAMES));
+    .map((row) => ({
+      ...voiceTurnOf(row, EMPTY_NAMES),
+      conversation: row.conversation_id,
+    }));
 
 /**
  * Runs `read` with a lazily-opened read-only voice-turn lookup, closing the store after.
@@ -112,14 +121,14 @@ export function withVoiceTurnLookup<T>(read: (turnsOfJob: TurnsOfJob) => T): T {
         open.store = readStore();
       }
     }
-    const rows = open.store ? turnsOfJobInStore(open.store, jobId) : [];
+    const rows = open.store ? readTurnsOfJob(open.store, jobId) : [];
     cache.set(jobId, rows);
     return rows;
   };
   try {
     return read(lookup);
   } finally {
-    open.store?.db.close();
+    open.store?.close();
   }
 }
 
@@ -270,7 +279,7 @@ export function readConversations(
   since: Date,
   byId = new Map<string, string>()
 ): VoiceConversation[] {
-  const { db } = store;
+  const db = dbOf(store);
   const live = `from conversations c where ${LIVE} and c.end_at >= ?`;
   const from = since.toISOString();
   const turns = Map.groupBy(
@@ -331,7 +340,7 @@ export function readConversations(
 /** The ids of the live conversations: a stored chapter unit stays only while its conversation is one (`frozenUnits`). */
 export const liveConversations = (store: Store) =>
   new Set(
-    store.db
+    dbOf(store)
       .query<{ id: string }, []>(
         `select c.id from conversations c where ${LIVE}`
       )
@@ -339,9 +348,44 @@ export const liveConversations = (store: Store) =>
       .map((c) => c.id)
   );
 
+/** Whether `id` is a live conversation with at least one turn. */
+export const hasLiveConversation = (store: Store, id: string) =>
+  dbOf(store)
+    .query(
+      `select 1 from conversations c join turns t on t.conversation_id = c.id where ${LIVE} and c.id = ? limit 1`
+    )
+    .get(id) !== null;
+
+/** A closed conversation with its turns, in order. */
+export interface ClosedConversation {
+  endAt: string;
+  id: string;
+  startAt: string;
+  turns: VoiceTurn[];
+}
+
+/** The live conversations the voice server closed that ended in `[from, to]`, each with its turns; none without turns. */
+export function readClosedConversations(
+  store: Store,
+  from: string,
+  to: string
+): ClosedConversation[] {
+  return dbOf(store)
+    .query<{ end_at: string; id: string; start_at: string }, [string, string]>(
+      `select c.id, c.start_at, c.end_at from conversations c where ${LIVE} and c.closed = 1 and c.end_at >= ? and c.end_at <= ? order by c.end_at`
+    )
+    .all(from, to)
+    .flatMap((c) => {
+      const turns = turnsBetween(store, c.id);
+      return turns.length > 0
+        ? [{ endAt: c.end_at, id: c.id, startAt: c.start_at, turns }]
+        : [];
+    });
+}
+
 /** The turns of live conversations begun from `from` until `to` (ISO, exclusive), each with its conversation. */
 export const turnsBegun = (store: Store, from: string, to: string) =>
-  store.db
+  dbOf(store)
     .query<
       Pick<
         VoiceTurnRow,
@@ -363,7 +407,7 @@ export function turnsBetween(
   end = "9999",
   byId = new Map<string, string>()
 ): VoiceTurn[] {
-  return store.db
+  return dbOf(store)
     .query<VoiceTurnRow, [string, string, string]>(
       "select * from turns where conversation_id = ? and start_at >= ? and start_at < ? order by start_at, job_id, turn_index"
     )
@@ -400,7 +444,7 @@ export function turnsOverlapping(
   to: string,
   byId = new Map<string, string>()
 ): VoiceTurn[] {
-  return store.db
+  return dbOf(store)
     .query<VoiceTurnRow, [string, string, string, string]>(
       `select t.* from turns t where ${OVERLAPS} and t.conversation_id = ?4 order by t.start_at, t.job_id, t.turn_index`
     )
@@ -440,7 +484,7 @@ export const voiceTurnOf = (t: VoiceTurnRow, byId: Map<string, string>) => ({
  * many turns come before it there, for `fetch --from-turn`; null once the voice server dropped it.
  */
 export function turnPlace(store: Store, jobId: string, turnIndex: number) {
-  return store.db
+  return dbOf(store)
     .query<
       { at: string; conversation: string; offset: number },
       [string, number]
@@ -454,12 +498,52 @@ export function turnPlace(store: Store, jobId: string, turnIndex: number) {
 
 /** The people the voice server names in the store's turns: its person id and the name it gave. */
 export function speakers(store: Store) {
-  return store.db
+  return dbOf(store)
     .query<{ id: string; name: string }, []>(
       "select distinct person_id as id, person_name as name from turns where person_id is not null and person_name is not null"
     )
     .all();
 }
+
+const DIGEST_COLUMNS =
+  "t.job_id || char(31) || t.turn_index || char(31) || t.conversation_id || char(31) || t.start_at || char(31) || coalesce(t.end_at, '') || char(31) || coalesce(t.person_id, '') || char(31) || coalesce(t.person_name, '') || char(31) || t.is_owner";
+const DIGEST_HEX = 16;
+
+/** One digest of the live turns up to `maxAt` (all without it), streamed, in one snapshot; "refolding" while the feed replays. */
+export const digestTurnsUpTo = (
+  store: Store,
+  maxAt: string | undefined
+): string =>
+  store.transaction(() => {
+    const db = dbOf(store);
+    const refolding =
+      db
+        .query<{ refolding: number }, []>(
+          "select refolding from feed_state where id = 1"
+        )
+        .get()?.refolding ?? 0;
+    if (refolding !== 0) {
+      return "refolding";
+    }
+    const hash = sha256Hasher();
+    const sql = `select ${DIGEST_COLUMNS} as row from turns t join conversations c on c.id = t.conversation_id where ${LIVE}${maxAt === undefined ? "" : " and t.start_at <= ?"} order by t.start_at, t.job_id, t.turn_index`;
+    const rows =
+      maxAt === undefined
+        ? db.query<{ row: string }, []>(sql).iterate()
+        : db.query<{ row: string }, [string]>(sql).iterate(maxAt);
+    for (const { row } of rows) {
+      hash.update(`${row}\n`);
+    }
+    return hash.digest("hex").slice(0, DIGEST_HEX);
+  });
+
+/** Whether the hearing marked a turn of this recording, as a wake or inside a span. */
+export const hasMark = (store: Store, jobId: string) =>
+  dbOf(store)
+    .query<{ one: number }, [string, string]>(
+      "select 1 as one from marks where job_id = ?1 or refs like ?2 limit 1"
+    )
+    .get(jobId, `%"${jobId}:%`) !== null;
 
 /** A turn ref's job and index, without its instant. */
 const turnKeyOf = (ref: string) => {
@@ -481,7 +565,7 @@ export function writeMarks(
   wakeTurns?: readonly string[]
 ) {
   const now = () =>
-    store.db
+    dbOf(store)
       .query<{ refs: string }, [string, string]>(
         `select m.refs from marks m join turns t using (job_id, turn_index)
           where t.conversation_id = ? and t.start_at >= ? order by m.refs`
@@ -490,31 +574,31 @@ export function writeMarks(
       .map((m) => m.refs)
       .join("\n");
   const before = now();
-  store.db.transaction(() => {
+  store.transaction(() => {
     const replaced = wakeTurns && new Set(wakeTurns.map(turnKeyOf));
-    for (const m of store.db
+    for (const m of dbOf(store)
       .query<{ job_id: string; turn_index: number }, [string, string]>(
         `select m.job_id, m.turn_index from marks m join turns t using (job_id, turn_index)
           where t.conversation_id = ? and t.start_at >= ?`
       )
       .all(conversation, from)) {
       if (!replaced || replaced.has(`${m.job_id}:${m.turn_index}`)) {
-        store.db.run("delete from marks where job_id = ? and turn_index = ?", [
-          m.job_id,
-          m.turn_index,
-        ]);
+        dbOf(store).run(
+          "delete from marks where job_id = ? and turn_index = ?",
+          [m.job_id, m.turn_index]
+        );
       }
     }
     for (const refs of marks) {
       const wake = parseTurnRef(refs[0] ?? "");
       if (wake) {
-        store.db.run(
+        dbOf(store).run(
           "insert or replace into marks (job_id, turn_index, refs) values (?, ?, ?)",
           [wake.jobId, wake.turnIndex, JSON.stringify(refs)]
         );
       }
     }
-  })();
+  });
   // Whether they changed: the units on disk carry marks, so only then do they need building again.
   return now() !== before;
 }

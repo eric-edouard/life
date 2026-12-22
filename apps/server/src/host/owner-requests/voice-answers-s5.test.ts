@@ -3,12 +3,12 @@ import { afterAll, expect, test } from "bun:test";
 import { z } from "zod";
 
 import { STALE_OWNER_REQUEST } from "../../memory/owner-requests/owner-request-version";
-import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
+import { voiceServer } from "../../test-data/store-fixtures";
+import type { NamingQueueItem } from "../../voice-server/voice-server-speakers";
 import {
   ownAnswerOf,
   readSpeakerVoices,
-} from "../../sources/voice-server/voice-server-speakers";
-import { voiceServer } from "../../test-data/store-fixtures";
+} from "../../voice-server/voice-server-speakers";
 import { readPendingOwnerRequests } from "../inbox/inbox";
 import { answerWithResult } from "./answer-result";
 

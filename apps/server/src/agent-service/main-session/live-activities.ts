@@ -19,11 +19,11 @@ import {
 import { faceIdOutcomeOf } from "../../host/owner-requests/face-id-check";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
-import type { LiveActivityUpdate } from "../../sources/voice-server/voice-server-push";
+import type { LiveActivityUpdate } from "../../phone-push/voice-server-push";
 import {
   LIVE_ACTIVITY_LIMITS,
   notifyLiveActivity,
-} from "../../sources/voice-server/voice-server-push";
+} from "../../phone-push/voice-server-push";
 import { presentThreadFailure } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { saveCursor } from "../store/agent-service-writes";

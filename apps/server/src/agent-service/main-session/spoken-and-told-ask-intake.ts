@@ -21,8 +21,8 @@ import {
 } from "../../memory/time/zone-store";
 import type { LedgerEntry, MarkedWakeEnd } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
-import { hasHeardOwner } from "../../sources/voice-server/voice-server-speakers";
-import { parseTurnRef } from "../../sources/voice-server/voice-turns";
+import { hasHeardOwner } from "../../voice-server/voice-server-speakers";
+import { parseTurnRef } from "../../voice-server/voice-turns";
 import {
   isSuperseded,
   forwardedAskReceiptOf,

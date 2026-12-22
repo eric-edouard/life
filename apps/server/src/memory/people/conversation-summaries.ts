@@ -2,24 +2,23 @@ import { z } from "zod";
 
 import { DAY } from "../../core/clock";
 import { readChangeStamp } from "../../core/file-stamp";
-import { sha256Hasher } from "../../core/hash";
 import { CONVERSATION_ENDS_AFTER } from "../../core/quiet";
 import { redact } from "../../core/redact";
 import { isPromptFamily } from "../../models/prompt-parts";
 import type { ModelAnalysisResult } from "../../records/model-analysis-result";
 import { SUMMARY_READ } from "../../records/model-analysis-result";
-import { readSpokenTurns } from "../../sources/voice-server/voice-server-conversations";
+import { readSpokenTurns } from "../../voice-server/voice-server-conversations";
 import {
   openStore,
   readStore,
   storeFiles,
   withCaughtUpStore,
-} from "../../sources/voice-server/voice-store";
+} from "../../voice-server/voice-store";
 import {
-  LIVE,
+  digestTurnsUpTo,
   parseTurnRef,
   turnRef,
-} from "../../sources/voice-server/voice-turns";
+} from "../../voice-server/voice-turns";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { deletedAtOf, isCut, isGone } from "../corrections/deletions";
@@ -299,8 +298,6 @@ let heldCache: HeldCacheEntry | undefined;
 
 let voiceStampMemo: { digest: string; key: string } | undefined;
 
-const VOICE_SUMMARY_DIGEST_HEX = 16;
-
 const isSummaryLine = (l: ModelAnalysisResult): l is SummaryLine =>
   l.read === SUMMARY_READ && isPromptFamily(l.madeBy.prompt, PROMPT);
 
@@ -343,42 +340,14 @@ const summarySpanOf = (lines: readonly ModelAnalysisResult[]): SummarySpan => {
   return span;
 };
 
-const VOICE_DIGEST_COLUMNS =
-  "t.job_id || char(31) || t.turn_index || char(31) || t.conversation_id || char(31) || t.start_at || char(31) || coalesce(t.end_at, '') || char(31) || coalesce(t.person_id, '') || char(31) || coalesce(t.person_name, '') || char(31) || t.is_owner";
-
-const hashStoreTurnsUpTo = (
-  db: ReturnType<typeof readStore>["db"],
-  maxAt: string | undefined
-): string => {
-  const refolding =
-    db
-      .query<{ refolding: number }, []>(
-        "select refolding from feed_state where id = 1"
-      )
-      .get()?.refolding ?? 0;
-  if (refolding !== 0) {
-    return "refolding";
-  }
-  const hash = sha256Hasher();
-  const sql = `select ${VOICE_DIGEST_COLUMNS} as row from turns t join conversations c on c.id = t.conversation_id where ${LIVE}${maxAt === undefined ? "" : " and t.start_at <= ?"} order by t.start_at, t.job_id, t.turn_index`;
-  const rows =
-    maxAt === undefined
-      ? db.query<{ row: string }, []>(sql).iterate()
-      : db.query<{ row: string }, [string]>(sql).iterate(maxAt);
-  for (const { row } of rows) {
-    hash.update(`${row}\n`);
-  }
-  return hash.digest("hex").slice(0, VOICE_SUMMARY_DIGEST_HEX);
-};
-
-/** Streams live turns up to `maxAt` into a sha256 digest without materializing turn objects or re-triggering on newer turns. */
+/** The digest of the live turns up to `maxAt` (`digestTurnsUpTo`), so a newer turn re-triggers nothing. */
 const readVoiceSummaryDigestFromStore = (maxAt: string | undefined): string => {
   try {
     const store = readStore();
     try {
-      return store.db.transaction(() => hashStoreTurnsUpTo(store.db, maxAt))();
+      return digestTurnsUpTo(store, maxAt);
     } finally {
-      store.db.close();
+      store.close();
     }
   } catch {
     const voiceFile = storeFiles().file;

@@ -16,6 +16,7 @@ import {
   targetOf,
   textOf,
 } from "./gate-source.test";
+import { boundariesOf } from "./path-config";
 
 const VIEW_DECLARATION = /\b(?:struct|enum)\s+\w+[^\n{]*:\s*[^\n{]*\bView\b/;
 const VIEW_OWNED_READ = /\blife\.api\.|@State[^\n]*ReadState</;
@@ -43,7 +44,7 @@ const PUBLIC_SERVICE_REASONS: Record<string, string> = {
     "Canonical parsers every adapter composes (Apple time, phone digits, mail ids, MIME, accounts).",
 };
 const PUBLIC_SOURCE = new RegExp(
-  `^apps/server/src/sources/(?:${Object.keys(PUBLIC_SERVICE_REASONS).join("|")}|voice-server/.*)$`
+  `^apps/server/src/sources/(?:${Object.keys(PUBLIC_SERVICE_REASONS).join("|")})$`
 );
 // Each importer/target or runtime literal is counted exactly. Delete an entry as its seam is repaired.
 const CAPS: Record<string, number> = {};
@@ -55,7 +56,7 @@ const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
       "The agent tool server's paths and wire types, shared by the agent tool server and the runtimes' bridges; pure and importing nothing, so it sits in core below both.",
   },
   "apps/server/src/core/env-secret": {
-    layer: "sources",
+    layer: "voice-server",
     reason:
       "The one reader of capture secrets from the environment: capture sources may not read process.env themselves (capture-no-capture-env), so it stays in core with only the voice server's call left.",
   },
@@ -266,8 +267,16 @@ test("a core helper with importers in only one production layer has a recorded r
   }
 });
 
-const CAPTURE_ENV_DIRS = [
+/** The readers of what is outside Life: the sources, and the voice server's client with the pushes it carries. */
+const CAPTURE_DIRS = [
   `${ROOT}sources/`,
+  `${ROOT}voice-server/`,
+  `${ROOT}phone-push/`,
+];
+const isCapture = (file: string) =>
+  CAPTURE_DIRS.some((dir) => file.startsWith(dir));
+const CAPTURE_ENV_DIRS = [
+  ...CAPTURE_DIRS,
   `${ROOT}todo-list/`,
   `${ROOT}payments/`,
 ];
@@ -340,9 +349,7 @@ test("capture-normalizers-one-home: only sources/shared/normalize.ts strips phon
   const found = sources
     .filter(
       ({ file }) =>
-        file.startsWith(`${ROOT}sources/`) &&
-        file !== NORMALIZE &&
-        !TEST_FILE.test(file)
+        isCapture(file) && file !== NORMALIZE && !TEST_FILE.test(file)
     )
     .flatMap(({ file, nodes }) =>
       inlineNormalizersOf(nodes).length > 0 ? [file] : []
@@ -365,7 +372,7 @@ test("capture-no-capture-env: capture sources and API backends never read proces
   expect(found).toEqual([]);
 });
 
-test("capture-no-source-copyfilesync: sources never call copyFileSync directly (use cloneFileAtomically)", () => {
+test("capture-no-source-copyfilesync: sources and the voice client never call copyFileSync directly (use cloneFileAtomically)", () => {
   expect(
     copyFileSyncCallsOf(
       nodesOf('import { copyFileSync } from "node:fs"; copyFileSync(a, b);')
@@ -377,7 +384,7 @@ test("capture-no-source-copyfilesync: sources never call copyFileSync directly (
     ).length
   ).toBe(0);
   const found = sources
-    .filter(({ file }) => file.startsWith(`${ROOT}sources/`))
+    .filter(({ file }) => isCapture(file))
     .flatMap(({ file, nodes }) =>
       copyFileSyncCallsOf(nodes).length > 0 ? [file] : []
     );
@@ -447,7 +454,6 @@ test("capture-archive-store-ownership: only archive-store.ts owns archive DDL an
     .filter(
       ({ file }) =>
         file.startsWith(`${ROOT}sources/`) &&
-        !file.startsWith(`${ROOT}sources/voice-server/`) &&
         !ARCHIVE_WRITERS.has(file) &&
         !NON_ARCHIVE_SQLITE_SOURCES.has(file)
     )
@@ -546,14 +552,67 @@ test("capture-native-store-opener-gate: native external SQLite stores open only 
   const found = sources
     .filter(
       ({ file }) =>
-        file.startsWith(`${ROOT}sources/`) &&
-        !file.startsWith(`${ROOT}sources/voice-server/`) &&
-        !OWN_SQLITE_READERS.has(file)
+        file.startsWith(`${ROOT}sources/`) && !OWN_SQLITE_READERS.has(file)
     )
     .flatMap(({ file, nodes }) =>
       rawSqliteOpensOf(nodes).length > 0 ? [file] : []
     );
   expect(found).toEqual([]);
+});
+
+const SQL_VERB =
+  /^\s*(?:select|insert|update|delete|with|create|drop|alter)\b/iu;
+const CREATED_TABLE = /\bcreate table (?:if not exists )?(\w+)/giu;
+const VOICE_STORE = `${ROOT}voice-server/voice-store.ts`;
+/** The strings of `nodes` that name one of `tables` in SQL. */
+const sqlOnTablesOf = (nodes: SyntaxNode[], tables: string[]) => {
+  const any = `(?:${tables.join("|")})\\b`;
+  const named = new RegExp(
+    `\\b(?:from|join|into|table|exists)\\s+${any}|\\bupdate\\s+${any}\\s+set\\b`,
+    "iu"
+  );
+  return nodes.filter((node) => {
+    const text = textOf(node) ?? "";
+    return SQL_VERB.test(text) && named.test(text);
+  });
+};
+
+// The voice store (`watch/voice.sqlite`) is read and written in `voice-server/` alone: a `Store` runs no SQL outside it
+// (Fallow's `voice-server-db` zone), and nothing opens the file itself to query it. Backup and restore copy the file
+// whole and name no table.
+test("voice-store-sql: SQL on the voice store's tables stays in voice-server/", () => {
+  const tables = [
+    ...new Set(
+      [...readCode(VOICE_STORE).matchAll(CREATED_TABLE)].map(
+        ([, name = ""]) => name
+      )
+    ),
+  ];
+  expect(tables).toContain("turns");
+  expect(tables).toContain("feed_state");
+  const flagged = (code: string) => sqlOnTablesOf(nodesOf(code), tables).length;
+  expect(flagged('db.query("select * from turns where job_id = ?");')).toBe(1);
+  expect(
+    flagged("db.query(`select t.refs as row from turns t join marks m`);")
+  ).toBe(1);
+  expect(flagged('db.run("insert or replace into marks values (?)");')).toBe(1);
+  expect(flagged('db.run("update marks set refs = ?");')).toBe(1);
+  expect(flagged("// select * from turns\nconst a = 1;")).toBe(0);
+  expect(flagged('const say = "Update turns of this talk";')).toBe(0);
+  expect(flagged('db.query("select * from thread_turns");')).toBe(0);
+  const found = sources
+    .filter(({ file }) => !file.startsWith(`${ROOT}voice-server/`))
+    .filter(({ file }) => file.startsWith(ROOT))
+    .flatMap(({ file, nodes }) =>
+      sqlOnTablesOf(nodes, tables).length > 0 ? [file] : []
+    );
+  expect(found).toEqual([]);
+  // The database itself is named by the folder's own zones alone.
+  expect(
+    boundariesOf(readCode)
+      .rules.filter(({ allow }) => allow.includes("voice-server-db"))
+      .map(({ from }) => from)
+  ).toEqual(["voice-server-tests", "voice-server"]);
 });
 
 const optionalDescriptorMembersOf = (code: string) => {

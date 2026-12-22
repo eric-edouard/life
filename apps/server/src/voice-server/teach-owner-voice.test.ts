@@ -5,8 +5,9 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { MIN, SECOND } from "../../core/clock";
-import { voiceServer } from "../../test-data/store-fixtures";
+import { MIN, SECOND } from "../core/clock";
+import { voiceServer } from "../test-data/store-fixtures";
+import { voiceDbOf } from "../test-data/voice-store-test-db";
 import {
   confirmOwnerVoice,
   findOwnerVoiceTurns,
@@ -27,7 +28,7 @@ afterEach(() => close());
 /** A store with these turns of one live conversation: when each began and ended, from the page's opening, in ms. */
 function storeWith(turns: [number, number][], offset = "Z") {
   const dir = mkdtempSync(join(tmpdir(), "teach-voice-"));
-  const { db } = openStore(dir);
+  const db = voiceDbOf(openStore(dir));
   db.run(
     "insert into conversations (id, start_at, end_at, kind, state) values ('c1', '2026-12-22', '2026-12-22', 'conversation', 'live')"
   );

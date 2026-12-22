@@ -8,13 +8,16 @@ import {
 import type { ActivityAround, EntryPhase, Push } from "@life/push-relay/push";
 import { AGENT_WORDS_MAX } from "@life/push-relay/push";
 
-import { clock } from "../../core/clock";
-import { readJson } from "../../core/files";
-import { log } from "../../core/log";
-import { errorOf } from "../../core/log-line";
-import { LIFE_STATE_DIR } from "../../core/paths";
-import { writePrivate } from "../../core/secret";
-import { voiceServerMissing, writeVoiceServer } from "./voice-server-call";
+import { clock } from "../core/clock";
+import { readJson } from "../core/files";
+import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
+import { LIFE_STATE_DIR } from "../core/paths";
+import { writePrivate } from "../core/secret";
+import {
+  voiceServerMissing,
+  writeVoiceServer,
+} from "../voice-server/voice-server-call";
 
 // An outcome follows its receipt in order. Bound both receipt attempts to four seconds total of HTTP waiting.
 const RECEIPT_TIMEOUT_S = 2;

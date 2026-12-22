@@ -5,13 +5,13 @@ import { clock, DAY } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { readLedgerAsksSince } from "../../memory/ledger/ledger-store";
 import type { LedgerEntry } from "../../records/ledger-entry";
-import { readVoiceServerStatus } from "../../sources/voice-server/voice-server-status";
+import { readVoiceServerStatus } from "../../voice-server/voice-server-status";
 import {
   isVoiceRefusalAsk,
   parseTurnRef,
   voiceRefusalTurnRefsOf,
   withVoiceTurnLookup,
-} from "../../sources/voice-server/voice-turns";
+} from "../../voice-server/voice-turns";
 import { safe } from "../health/safe-read";
 
 // Deterministic Hey Life readiness and missed-wake recovery read for his phone (`read_hey_life_readiness`).

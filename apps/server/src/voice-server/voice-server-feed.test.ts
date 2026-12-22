@@ -10,7 +10,8 @@ import {
   voiceStore as store,
   turnFixture,
   voiceServer,
-} from "../../test-data/store-fixtures";
+} from "../test-data/store-fixtures";
+import { voiceDbOf } from "../test-data/voice-store-test-db";
 import { conversationsWith } from "./voice-server-conversations";
 import { apply, ownerSpoke, Page, poll } from "./voice-server-feed";
 import { visits } from "./voice-server-places";
@@ -395,11 +396,11 @@ test("a store made before the contract's closed and endedOnSilence opens, drops 
     expect(isConversationClosed(upgraded, "c1")).toBe(true);
     expect(endedOnSilence(upgraded, "job-1")).toBe(true);
     expect(
-      upgraded.db
+      voiceDbOf(upgraded)
         .query("select name from sqlite_master where name = 'jobs'")
         .get()
     ).toBeNull();
-    upgraded.db.close();
+    upgraded.close();
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }
@@ -439,13 +440,13 @@ test("a feed page parses with or without voice server's generated title, and a s
     );
     expect(readConversations(upgraded, since)).toEqual([]);
     expect(
-      upgraded.db
+      voiceDbOf(upgraded)
         .query(
           "select 1 from pragma_table_info('conversations') where name = 'title'"
         )
         .get()
     ).toBeNull();
-    upgraded.db.close();
+    upgraded.close();
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }
@@ -656,31 +657,33 @@ test("voice-store-refold: an old projection restarts at zero and refills upgrade
     },
   });
   // Reopening before the replay proves the retained local timestamps survive a watcher restart.
-  openStore(dir).db.close();
+  openStore(dir).close();
   const upgraded = openStore(dir);
   try {
     expect(existsSync(files.cursor)).toBe(false);
-    expect(upgraded.db.query("select * from conversations").all()).toEqual([]);
+    expect(
+      voiceDbOf(upgraded).query("select * from conversations").all()
+    ).toEqual([]);
     expect((await poll(upgraded, 0)).owner).toStrictEqual([]);
     expect(server.seen[0]?.path).toContain("/changes");
     expect(
-      upgraded.db
+      voiceDbOf(upgraded)
         .query(
           "select refs from marks where job_id = 'job-1' and turn_index = 0"
         )
         .get()
     ).toEqual({ refs: '["old-hearing-mark"]' });
     expect(
-      upgraded.db
+      voiceDbOf(upgraded)
         .query("select turn_index, seen_at from turns order by turn_index")
         .all()
     ).toEqual([
       { seen_at: "2023-10-14T10:01:00.000Z", turn_index: 0 },
       { seen_at: "2023-10-14T10:02:00.000Z", turn_index: 1 },
     ]);
-    expect(upgraded.db.query("select * from refold_turn_seen").all()).toEqual(
-      []
-    );
+    expect(
+      voiceDbOf(upgraded).query("select * from refold_turn_seen").all()
+    ).toEqual([]);
     // Later, genuinely new feed turns still use their arrival time.
     apply(
       upgraded,
@@ -692,36 +695,38 @@ test("voice-store-refold: an old projection restarts at zero and refills upgrade
       "2026-12-01T00:00:00.000Z"
     );
     expect(
-      upgraded.db.query("select seen_at from turns where turn_index = 2").get()
+      voiceDbOf(upgraded)
+        .query("select seen_at from turns where turn_index = 2")
+        .get()
     ).toEqual({ seen_at: "2026-12-01T00:00:00.000Z" });
     expect(isConversationClosed(upgraded, "c1")).toBe(true);
-    expect(upgraded.db.query("select * from transcription_jobs").get()).toEqual(
-      {
-        capture_end: "2026-10-14T10:01:00.000Z",
-        capture_start: "2026-10-14T10:00:00.000Z",
-        ended_on_silence: 1,
-        first_page: 1,
-        id: "job-1",
-        last_page: 2,
-        source_id: "source-1",
-        state: "done",
-        wake_end_at: null,
-        wake_start_at: null,
-      }
-    );
     expect(
-      upgraded.db
+      voiceDbOf(upgraded).query("select * from transcription_jobs").get()
+    ).toEqual({
+      capture_end: "2026-10-14T10:01:00.000Z",
+      capture_start: "2026-10-14T10:00:00.000Z",
+      ended_on_silence: 1,
+      first_page: 1,
+      id: "job-1",
+      last_page: 2,
+      source_id: "source-1",
+      state: "done",
+      wake_end_at: null,
+      wake_start_at: null,
+    });
+    expect(
+      voiceDbOf(upgraded)
         .query("select name from sqlite_master where name = 'chapters'")
         .get()
     ).toBeNull();
     const reopened = openStore(dir);
     expect(
-      reopened.db.query("select count(*) as n from conversations").get()
+      voiceDbOf(reopened).query("select count(*) as n from conversations").get()
     ).toEqual({ n: 1 });
     expect(existsSync(files.cursor)).toBe(true);
-    reopened.db.close();
+    reopened.close();
   } finally {
-    upgraded.db.close();
+    upgraded.close();
     server.close();
     rmSync(dir, { force: true, recursive: true });
   }

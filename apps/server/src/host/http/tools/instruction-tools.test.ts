@@ -10,6 +10,7 @@ import { applyInstruction } from "../../../memory/matters/apply-instruction";
 import {
   INSTRUCTIONS,
   instructionsNow,
+  readInstructions,
   standingInstructionsFor,
 } from "../../../memory/matters/instructions";
 import { matterOpsOf } from "../../../memory/matters/matter-controls";
@@ -128,6 +129,62 @@ const writePreference: (
   }
   return JSON.parse(reply.text).line.id;
 };
+
+it("what Life understood is kept while its words stand, dropped when they change, and read back", async () => {
+  const understood = "Quiet from goblin until castle.";
+  const text = "When I say goblin, no notifications until I say castle";
+  const understoodNow = (of: string) =>
+    instructionsNow().find((i) => i.id === of)?.understood;
+  const id = await writePreference(text, { understood });
+  expect(JSON.stringify(await read())).toContain(understood);
+  const same = await writePreference(text, { replaces: id });
+  expect(understoodNow(same)).toBe(understood);
+  const other = await writePreference("When I say goblin, only the wedding", {
+    replaces: same,
+  });
+  expect(instructionsNow().map((i) => i.id)).toContain(other);
+  expect(understoodNow(other)).toBeUndefined();
+});
+
+it("what Life understood goes when only the expiry or the control changes, and stays when the line just ends", async () => {
+  const text = "Keep quiet";
+  const held = {
+    effect: "quiet",
+    scope: "all",
+    understood: "Quiet until Friday.",
+    until: "2099-12-04T22:00:00Z",
+  };
+  const save = (extra: object) =>
+    writePreference(text, { ...held, understood: undefined, ...extra });
+  const understoodOf = (id: string) =>
+    readInstructions().find((i) => i.id === id)?.understood;
+  const first = await writePreference(text, held);
+  // The same instant spelled another way is no change.
+  const same = await save({
+    replaces: first,
+    until: "2099-12-04T22:00:00.000Z",
+  });
+  expect(understoodOf(same)).toBe(held.understood);
+  const ended = await save({ replaces: same, until: "now" });
+  expect(understoodOf(ended)).toBe(held.understood);
+  for (const change of [
+    { until: "2099-12-11T22:00:00Z" },
+    { until: "never" },
+    { effect: "interrupt" },
+  ]) {
+    const id = await writePreference(text, held);
+    expect(
+      understoodOf(await save({ replaces: id, ...change }))
+    ).toBeUndefined();
+  }
+  const id = await writePreference(text, held);
+  const again = await save({
+    replaces: id,
+    understood: "Quiet for a week more.",
+    until: "2099-12-11T22:00:00Z",
+  });
+  expect(understoodOf(again)).toBe("Quiet for a week more.");
+});
 
 it("the read lists his default on Everything; a pick replaces the line, the default's ends it with no model asked", async () => {
   interface Row {

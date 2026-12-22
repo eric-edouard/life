@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { LIFE_STATE_DIR } from "../../core/paths";
-import { openReadOnly, openWritable } from "../../core/sqlite";
+import { LIFE_STATE_DIR } from "../core/paths";
+import { openReadOnly, openWritable } from "../core/sqlite";
+import { dbOf, storeOver } from "./voice-store-db";
 
 // Life's local store of the voice server's feed (derived/watch/voice.sqlite, `voice-server-feed.ts` folds pages into it):
 // the conversations, who spoke each turn and when, and the hearing's marks, never the words.
@@ -101,14 +102,14 @@ export function openStore(dir = WATCH) {
       insert or replace into feed_state values (1, 1);
       pragma user_version = ${STORE_VERSION};`);
   }).immediate();
-  return { cursor, db };
+  return storeOver(cursor, db);
 }
 export type Store = ReturnType<typeof openStore>;
 
 /** Memory reads must fail until the watcher has rebuilt the whole feed projection. */
-export function requireCaughtUp({ db }: Store) {
+export function requireCaughtUp(store: Store) {
   if (
-    db
+    dbOf(store)
       .query<{ refolding: number }, []>(
         "select refolding from feed_state where id = 1"
       )
@@ -127,7 +128,7 @@ export async function withStore<T>(
   try {
     return await read(store);
   } finally {
-    store.db.close();
+    store.close();
   }
 }
 
@@ -138,12 +139,12 @@ export function readCaughtUpStore<T>(
 ): T {
   const store = open();
   try {
-    return store.db.transaction(() => {
+    return store.transaction(() => {
       requireCaughtUp(store);
       return read(store);
-    })();
+    });
   } finally {
-    store.db.close();
+    store.close();
   }
 }
 
@@ -154,25 +155,25 @@ export const withCaughtUpStore = <T>(
 ) =>
   withStore(
     (store) =>
-      store.db.transaction(() => {
+      store.transaction(() => {
         requireCaughtUp(store);
         return read(store);
-      })(),
+      }),
     open
   );
 
 /** The store opened read-only, for a reader that must not create or change it (the status snapshot). */
-export const readStore = (dir = WATCH): Store => ({
-  cursor: storeFiles(dir).cursor,
-  db: openReadOnly(storeFiles(dir).file),
-});
+export const readStore = (dir = WATCH): Store => {
+  const { cursor, file } = storeFiles(dir);
+  return storeOver(cursor, openReadOnly(file));
+};
 
 /** The newest speech turn the watcher folded in (null with no store yet): the voice server sends turns once transcribed, minutes after they were spoken. */
 export const newestTurn = (dir = WATCH) =>
   existsSync(storeFiles(dir).file)
     ? withStore(
         (s) =>
-          s.db
+          dbOf(s)
             .query<{ at: string | null }, []>(
               "select max(start_at) as at from turns"
             )

@@ -20,6 +20,7 @@ const SOURCE_PREFIXES = [
   "phone",
   "photos",
   "screen",
+  "voice",
   "whatsapp",
 ];
 const SHARED_SOURCE_FILES: Record<string, string> = {
@@ -94,8 +95,7 @@ test("capture-source-files-named: every source file names its source or is share
         (f) =>
           f.endsWith(".ts") &&
           !f.endsWith(".test.ts") &&
-          !f.startsWith("formats/") &&
-          !f.startsWith("voice-server/")
+          !f.startsWith("formats/")
       )
       .map((f) => [basename(f), readFileSync(join(dir, f), "utf8")])
   );

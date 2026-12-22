@@ -166,3 +166,5 @@ export const WEB_PORT = PUBLIC_PORT + 3;
 export const EMBEDDED_T3_PORT = PUBLIC_PORT + 4;
 /** The agent tool server's one other path: the connector hands it his words to the main session (Ask Life), by the local key. */
 export const MAIN_SESSION_PATH = "/main-session";
+/** The agent tool server's path of his provider setup on the embedded T3 (`provider-setup-call.ts`), by the local key. */
+export const PROVIDER_SETUP_PATH = "/t3-providers";

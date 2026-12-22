@@ -71,7 +71,7 @@ import {
   parseTurnRef,
   voiceRefusalWakeTurnOf,
   withVoiceTurnLookup,
-} from "../../sources/voice-server/voice-turns";
+} from "../../voice-server/voice-turns";
 import type { UsageStatusContext } from "../../wire/main-session-wire";
 import {
   presentThreadFailure,

@@ -47,7 +47,7 @@ import { SEND_FILES_DIR } from "../../memory/owner-requests/send-files";
 import { LOCK, locked } from "../../memory/store/memory-lock";
 import { ARCHIVED } from "../../memory/units/sources";
 import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
-import { storeFiles, WATCH } from "../../sources/voice-server/voice-store";
+import { storeFiles, WATCH } from "../../voice-server/voice-store";
 import { DRAFT_FILES_DIR } from "../owner-requests/draft-files";
 import { isEmpty } from "../setup/init";
 

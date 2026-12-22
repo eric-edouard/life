@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { isTimeZone } from "../../core/time-zone";
+import { isTimeZone } from "../core/time-zone";
 import { call, voiceServerMissing } from "./voice-server-call";
 
 const looseString = () => z.string().nullish();

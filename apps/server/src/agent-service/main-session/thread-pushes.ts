@@ -8,7 +8,7 @@ import { errorOf } from "../../core/log-line";
 import { pushIdOf } from "../../core/push-id";
 import { isGoneOf } from "../../host/life-thread/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
-import { notifyPhone } from "../../sources/voice-server/voice-server-push";
+import { notifyPhone } from "../../phone-push/voice-server-push";
 import type { AgentService } from "../store/agent-service-writes";
 import type { UnsentThreadPush } from "../store/thread-push-queue";
 import {

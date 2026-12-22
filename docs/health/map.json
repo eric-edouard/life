@@ -136,7 +136,7 @@
       "from": "https://github.com/eric-edouard/life/pull/3137"
     },
     {
-      "command": "rg -n 'refold_turn_seen|removed:' apps/server/src/sources/voice-server/voice-server-feed.test.ts",
+      "command": "rg -n 'refold_turn_seen|removed:' apps/server/src/voice-server/voice-server-feed.test.ts",
       "why": "Ensure removals only release the named turn.",
       "from": "https://github.com/eric-edouard/life/pull/3137"
     },
@@ -474,6 +474,7 @@
         "apps/server/src/sources/screen/**",
         "apps/server/src/sources/shared/**",
         "apps/server/src/sources/tests/**",
+        "apps/server/src/sources/voice/**",
         "apps/server/src/sources/whatsapp/**",
         "apps/server/src/todo-list/**",
         "apps/server/src/payments/**",
@@ -497,7 +498,8 @@
         "apps/voice-server/**",
         "packages/voice-db/**",
         "apps/voice-identity/**",
-        "apps/server/src/sources/voice-server/**",
+        "apps/server/src/voice-server/**",
+        "apps/server/src/phone-push/**",
         "scripts/voice/**",
         "scripts/gates/voice*.ts",
         "scripts/gates/imports.test.ts",
@@ -2840,7 +2842,7 @@
       ],
       "reviewSources": {
         "include": [
-          "apps/server/src/sources/voice-server/voice-server-contract.test.ts",
+          "apps/server/src/voice-server/voice-server-contract.test.ts",
           "scripts/gates/imports.test.ts",
           "scripts/gates/zones-and-cycles.test.ts",
           "scripts/gates/voice-zones.test.ts",

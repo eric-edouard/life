@@ -9,7 +9,8 @@ import {
   pageFixture,
   voiceStore as store,
   turnFixture,
-} from "../../test-data/store-fixtures";
+} from "../test-data/store-fixtures";
+import { voiceDbOf } from "../test-data/voice-store-test-db";
 import { apply, Page } from "./voice-server-feed";
 import { pickedUpCallEndOf, recordingsOf } from "./voice-server-speech";
 import { openStore, storeFiles } from "./voice-store";
@@ -286,7 +287,7 @@ test("a store made before the recordings' state and pages gains the columns and 
     const upgraded = openStore(dir);
     put(upgraded, { jobs: [job("j1", 3)] });
     expect(
-      upgraded.db
+      voiceDbOf(upgraded)
         .query(
           "select state, source_id, first_page, last_page from transcription_jobs"
         )
@@ -297,7 +298,7 @@ test("a store made before the recordings' state and pages gains the columns and 
       source_id: "phone-1",
       state: "completed",
     });
-    upgraded.db.close();
+    upgraded.close();
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }
