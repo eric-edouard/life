@@ -286,8 +286,9 @@ release_phone() {
     news=$(print -r -- $titles | plain_notes $ST/phone.notes-error) ||
       say "phone notes: the plain words failed, the titles stand in: $(tail -1 $ST/phone.notes-error)"
     [[ -n $news ]] || news=$(print -r -- $titles | sed -E 's/^#[0-9]+ /- /')
-    # An hour holds a GitHub attempt that failed late (up to 24 min) and then this Mac's own build (up to 30).
-    out=$(child "$t" timeout -k 30 3600 bun run install:phone --delivery ota --compile-on github --notes="$news" 2>&1 | mask)
+    # Two hours hold every wait inside (phone-ci-archive.ts, heavy.sh): GitHub's queue 15 min and compile 30, then the
+    # handoff 15, memory 15, this Mac's own compile 30, and signing. A shorter bound kills a fallback that would deliver.
+    out=$(child "$t" timeout -k 30 7200 bun run install:phone --delivery ota --compile-on github --notes="$news" 2>&1 | mask)
     phone_rc=$?
     link=$(print -r -- $out | sed -n 's/^Install page: //p')
     if (( phone_rc == 0 )) && [[ -n $link ]]; then
