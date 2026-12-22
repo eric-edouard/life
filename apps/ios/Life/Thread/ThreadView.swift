@@ -577,15 +577,16 @@ private struct EntryView: View {
     /// their exact SwiftUI identity (and `WKWebView` instance) from `block_loading` through settlement.
     private func answerItems(live: LiveAnswer?) -> [AnswerView.Item] {
         if let live {
-            return live.parts.compactMap { part in
+            return live.parts.enumerated().compactMap { offset, part in
+                let isCurrentGeneration = offset >= live.currentGenerationStart
                 switch part {
                 case .words(let text):
                     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     return trimmed.isEmpty ? nil : .markdown(text, isLive: true)
                 case .visualLoading:
-                    return .visual(.loading)
+                    return .visual(.loading, isCurrentGeneration: isCurrentGeneration)
                 case .block(.visual(let visual)):
-                    return .visual(.ready(visual))
+                    return .visual(.ready(visual), isCurrentGeneration: isCurrentGeneration)
                 case .block(let block):
                     return .block(block)
                 }

@@ -1,6 +1,7 @@
 import LifeNavigation
-import LifeWire
+import LifeThreadState
 import LifeUI
+import LifeWire
 import SwiftUI
 
 /// What Life says: its Markdown (headings, lists, quotes, code, tables) and, between, its own semantic blocks.
@@ -9,14 +10,15 @@ struct AnswerView: View {
     enum Item: Equatable {
         case markdown(String, isLive: Bool = false)
         /// Unified visual slot (`.loading` → `.ready(Visual)`) so SwiftUI keeps one `RichVisualView` identity across
-        /// streaming, WebKit warm-up, and turn settlement.
-        case visual(VisualSlotState)
+        /// streaming, WebKit warm-up, and turn settlement. `isCurrentGeneration` scopes `"visual-0"` ordinals to the
+        /// active answer generation so a superseded pre-tool visual never shifts a later visual's identity on settle.
+        case visual(VisualSlotState, isCurrentGeneration: Bool = true)
         case block(LifeBlock)
 
         static func from(_ part: AnswerPart) -> Self {
             switch part {
             case .markdown(let text): .markdown(text, isLive: false)
-            case .block(.visual(let visual)): .visual(.ready(visual))
+            case .block(.visual(let visual)): .visual(.ready(visual), isCurrentGeneration: true)
             case .block(let block): .block(block)
             }
         }
@@ -55,19 +57,27 @@ struct AnswerView: View {
         let item: Item
     }
 
-    /// Assigns stable IDs keyed by visual ordinal (`"visual-0"`, `"visual-1"`, ...) so a visual preserves the exact
-    /// same `RichVisualView` + `WKWebView` identity across `.loading` → `.ready` → settled even if earlier
-    /// pre-tool-call prose disappears on settlement.
+    /// Assigns stable IDs keyed by current-generation visual ordinal (`"visual-0"`, `"visual-1"`, ...) so a visual
+    /// preserves the exact same `RichVisualView` + `WKWebView` identity across `.loading` → `.ready` → settled even
+    /// when earlier pre-tool-call prose or visuals are discarded on settlement.
     private var identifiedItems: [IdentifiedItem] {
         var visualOrdinal = 0
         return items.enumerated().map { offset, item in
-            let id: String
-            if case .visual = item {
-                id = "visual-\(visualOrdinal)"
-                visualOrdinal += 1
+            let isVisual: Bool
+            let isCurrentGeneration: Bool
+            if case .visual(_, let current) = item {
+                isVisual = true
+                isCurrentGeneration = current
             } else {
-                id = "part-\(offset)"
+                isVisual = false
+                isCurrentGeneration = true
             }
+            let id = LiveAnswer.slotID(
+                offset: offset,
+                isVisual: isVisual,
+                isCurrentGeneration: isCurrentGeneration,
+                currentVisualOrdinal: &visualOrdinal
+            )
             return IdentifiedItem(id: id, offset: offset, item: item)
         }
     }
@@ -96,7 +106,7 @@ struct AnswerView: View {
                         if !isLive, let ref = unfolded[i] {
                             LinkUnfold(ref: ref, allowsVisual: allowsVisual).id(ref).transition(Motion.appears)
                         }
-                    case .visual(let slotState):
+                    case .visual(let slotState, _):
                         if RichVisualWebKit.shouldRenderVisual(allowsVisual: allowsVisual, failed: false) {
                             RichVisualView(state: slotState)
                                 .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })

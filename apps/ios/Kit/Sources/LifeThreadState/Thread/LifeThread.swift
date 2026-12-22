@@ -90,6 +90,9 @@ public final class LiveAnswer {
     public var step: Step?
     /// Ordered provisional answer parts (prose runs, in-place visual loading slots, and server-validated blocks).
     public var parts: [LivePart] = []
+    /// Start index in `parts` of the current answer generation (advanced when a new tool step begins, matching
+    /// the server's `parts = []` reset so current-generation visuals keep stable `"visual-0"` IDs on settlement).
+    public var currentGenerationStart = 0
     /// Provisional text runs (kept alongside `parts` for trace/test compatibility).
     public var words: [String] = []
     /// The next words begin a separate run, leaving earlier public updates in place.
@@ -101,6 +104,20 @@ public final class LiveAnswer {
     /// A Face ID check this answer confirms in place, once Life asked one.
     public var faceID: InlineFaceID?
     public init() {}
+
+    /// Computes stable SwiftUI slot IDs across `.loading` → `.ready` → settled: current-generation visuals receive
+    /// `"visual-0"`, `"visual-1"`, ... while superseded pre-tool-call visuals receive `"prior-visual-<offset>"`.
+    public static func slotID(
+        offset: Int,
+        isVisual: Bool,
+        isCurrentGeneration: Bool,
+        currentVisualOrdinal: inout Int
+    ) -> String {
+        guard isVisual else { return "part-\(offset)" }
+        guard isCurrentGeneration else { return "prior-visual-\(offset)" }
+        defer { currentVisualOrdinal += 1 }
+        return "visual-\(currentVisualOrdinal)"
+    }
 }
 
 /// Life’s main conversation. Live and replayed replies apply settings once. Reactions start no turn.
@@ -1269,23 +1286,30 @@ public final class LifeThread {
             if answer.progress == .sending || answer.progress == .received { answer.progress = stage }
         case .thinking: (answer.progress, answer.step) = (.thinking, nil)
         case .step(let verb, let what):
-            // A new tool step clears any unfinished visual-loading slot so a cancelled fence never lingers.
+            // A new tool step clears any unfinished visual-loading slot and starts a fresh answer generation
+            // (matching the server's reset of final answer parts when a new tool runs).
             if answer.parts.last == .visualLoading { answer.parts.removeLast() }
+            answer.currentGenerationStart = answer.parts.count
             (answer.progress, answer.step, answer.isPastStep) = (
                 .thinking, .init(verb: verb, what: what), true
             )
         case .words(let text):
             guard !text.isEmpty else { return }
-            // Words arriving while a visual slot is still loading means server validation emitted plain fallback
-            // instead of a block: remove the pending slot so prose takes its place cleanly.
-            if answer.parts.last == .visualLoading { answer.parts.removeLast() }
+            let isWhitespaceOnly = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            // Preserve a pending visual-loading slot across whitespace-only chunks (e.g., blank line between
+            // `life:visual:loading` and the opening fence); non-whitespace words mean server validation emitted
+            // plain fallback instead of a block, so remove the pending slot cleanly.
+            if answer.parts.last == .visualLoading {
+                if isWhitespaceOnly { return }
+                answer.parts.removeLast()
+            }
             let startsRun: Bool = answer.isPastStep && answer.words.last?.isEmpty == false
             if answer.words.isEmpty || startsRun { answer.words.append("") }
             (answer.isPastStep, answer.step) = (false, nil)
             answer.words[answer.words.count - 1] += text
             if !startsRun, case .words(let existing) = answer.parts.last {
                 answer.parts[answer.parts.count - 1] = .words(existing + text)
-            } else {
+            } else if !isWhitespaceOnly {
                 answer.parts.append(.words(text))
             }
         case .blockLoading(let type):

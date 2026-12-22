@@ -924,9 +924,20 @@ func wireEntry(
     let (stream3, hold3) = AsyncStream<Void>.makeStream()
     let (stream4, hold4) = AsyncStream<Void>.makeStream()
     let visualJSON = #"{"html":"<div class=\"card\">Chart</div>","fallback":"Chart"}"#
+    let visualBJSON = #"{"html":"<div class=\"card\">Chart B</div>","fallback":"Chart B"}"#
+    let (stream5, hold5) = AsyncStream<Void>.makeStream()
+    defer {
+        hold1.finish()
+        hold2.finish()
+        hold3.finish()
+        hold4.finish()
+        hold5.finish()
+    }
     life.asked = { progress in
         progress(Data(#"{"kind":"words","text":"Intro."}"#.utf8))
         progress(Data(#"{"kind":"block_loading","type":"visual"}"#.utf8))
+        // Blank line between `life:visual:loading` marker and opening fence must NOT clear `.visualLoading`.
+        progress(Data(#"{"kind":"words","text":"\n"}"#.utf8))
         for await _ in stream1 {}
         progress(Data(#"{"kind":"block","type":"visual","block":\#(visualJSON)}"#.utf8))
         for await _ in stream2 {}
@@ -936,6 +947,11 @@ func wireEntry(
         progress(Data(#"{"kind":"block_loading","type":"visual"}"#.utf8))
         progress(Data(#"{"kind":"words","text":"Fallback text."}"#.utf8))
         for await _ in stream4 {}
+        // A new tool step starts a new answer generation: Visual B gets `"visual-0"`, matching settled identity.
+        progress(Data(#"{"kind":"step","verb":"Reading","what":"Metrics"}"#.utf8))
+        progress(Data(#"{"kind":"block_loading","type":"visual"}"#.utf8))
+        progress(Data(#"{"kind":"block","type":"visual","block":\#(visualBJSON)}"#.utf8))
+        for await _ in stream5 {}
         return replyText
     }
     let thread = LifeThread(api: life)
@@ -969,7 +985,28 @@ func wireEntry(
             && thread.live[id]?.parts[2] == .words("Outro.Fallback text.")
     }
 
+    // Visual A → tool step → Visual B: current-generation scoping keeps Visual B at `"visual-0"` across settlement.
     hold4.finish()
+    try await until { thread.live[id]?.parts.count == 4 }
+    let liveAfterStep = try #require(thread.live[id])
+    #expect(liveAfterStep.currentGenerationStart == 3)
+    var ordinal = 0
+    let ids = liveAfterStep.parts.enumerated().map { offset, part in
+        let isVisual: Bool
+        switch part {
+        case .visualLoading, .block(.visual): isVisual = true
+        case .words, .block: isVisual = false
+        }
+        return LiveAnswer.slotID(
+            offset: offset,
+            isVisual: isVisual,
+            isCurrentGeneration: offset >= liveAfterStep.currentGenerationStart,
+            currentVisualOrdinal: &ordinal
+        )
+    }
+    #expect(ids == ["part-0", "prior-visual-1", "part-2", "visual-0"])
+
+    hold5.finish()
     try await until { thread.entries.first?.phase == .answered }
     #expect(thread.live[id] == nil)
 }
