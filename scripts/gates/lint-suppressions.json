@@ -5524,13 +5524,13 @@
   },
   "apps/server/src/memory/needs-owner/answer-submitted-request.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "typescript/prefer-nullish-coalescing": {
-      "count": 2
+      "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 8
+      "count": 7
     }
   },
   "apps/server/src/memory/needs-owner/answered-himself.test.ts": {
