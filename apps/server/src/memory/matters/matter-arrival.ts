@@ -8,6 +8,7 @@ import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isModelProviderReachable } from "../../models/llm";
+import type { MatterEvent } from "../../records/matter-event";
 import { ARRIVAL_APPOINTMENT_READ } from "../../records/model-analysis-result";
 import { eventKey } from "../../records/source";
 import type { VoiceTurn } from "../../sources/voice-server/voice-turns";
@@ -37,7 +38,11 @@ import { messageLine } from "../units/unit-lines";
 import { chatLines, turnLines } from "../units/unit-words";
 import type { Built, Resolve } from "../units/units";
 import type { MatterBatchItem } from "./matter-candidates";
-import { CANDIDATE_LIMIT, openIndexOfMatters } from "./matter-candidates";
+import {
+  CANDIDATE_LIMIT,
+  openIndexOfMatters,
+  unitsOf,
+} from "./matter-candidates";
 import {
   readArrivalMatters,
   readArrivalPrefix,
@@ -357,6 +362,12 @@ function isOutOfTries(chunk: readonly MatterBatchItem[]): boolean {
   }
   return isOut;
 }
+
+/** The records one event cites. */
+const refsOfEvent = (e: MatterEvent): string[] => [
+  ...("primary" in e ? [e.primary.ref] : []),
+  ...("refs" in e ? e.refs.map((r) => r.ref) : []),
+];
 
 /** One line per matter written, with the units of this chunk its new events cite: never the ones the observer only read. */
 function logWritten(

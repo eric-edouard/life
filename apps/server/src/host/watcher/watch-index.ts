@@ -18,7 +18,6 @@ export const earliest = (a: Date | null, b: Date | null) =>
 
 export const syncVoiceIndex = async (
   store: Store,
-  cursor: string,
   from: Date | null
 ): Promise<Date | null> => {
   const due = hasTruthChanged() ? new Date(0) : from;
@@ -40,7 +39,7 @@ const indexLocked = async <
   });
   // Which units memory wrote, by source: ids only, and no count of messages (a regrouped or edited one is not new).
   for (const [source, units] of Map.groupBy(
-    done?.built?.written ?? [],
+    done?.built.written ?? [],
     (u) => u.source
   )) {
     log("memory.units", { source, units: units.map((u) => u.id) });

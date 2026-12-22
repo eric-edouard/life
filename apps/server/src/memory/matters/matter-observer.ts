@@ -21,6 +21,7 @@ import {
   inReachOf,
   searchMatterIndex,
   touchOf,
+  unitsOf,
 } from "./matter-candidates";
 import { isClosingMatter } from "./matter-events";
 import type {

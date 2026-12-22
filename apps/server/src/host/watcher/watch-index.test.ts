@@ -10,9 +10,11 @@ import {
 import { join } from "node:path";
 
 import { appendJsonl } from "../../core/jsonl";
+import * as logs from "../../core/log";
 import { TRUTH } from "../../memory/identity/read-truth";
 import { INDEX, UNITS } from "../../memory/store/memory-paths";
 import * as sources from "../../memory/units/sources";
+import * as unitWriter from "../../memory/units/unit-writer";
 import { Unit } from "../../records/unit";
 import { unit } from "../../test-data/record-fixtures";
 import { publishToday } from "./watch-index";
@@ -57,5 +59,43 @@ it("voice-off-staleness-reindex: a truth edit reprojects kept unit names even wh
     } else {
       writeFileSync(units, originalUnits);
     }
+  }
+});
+
+it("units-in-the-log: what memory wrote is logged by source as ids alone, and a tick that wrote nothing logs nothing", async (): Promise<void> => {
+  const wrote = [
+    unit({
+      id: "unit_0000000000b1",
+      people: ["unknown:+33199000101"],
+      source: "whatsapp",
+      title: "Made-up chat at 1 Test Street",
+    }),
+    unit({ id: "unit_0000000000b2", source: "whatsapp" }),
+    unit({ id: "unit_0000000000b3", source: "gmail" }),
+  ];
+  const diff = { added: 0, changed: 3, dates: [], hasGoneOrBack: false };
+  const published = spyOn(unitWriter, "publishTodayUnits")
+    .mockResolvedValueOnce({ ...diff, removed: 0, written: wrote })
+    .mockResolvedValueOnce({ ...diff, removed: 0, written: [] });
+  const log = spyOn(logs, "log");
+  const lines = () => log.mock.calls.filter(([k]) => k === "memory.units");
+  try {
+    await publishToday();
+    const expected = [
+      [
+        "memory.units",
+        {
+          source: "whatsapp",
+          units: ["unit_0000000000b1", "unit_0000000000b2"],
+        },
+      ],
+      ["memory.units", { source: "gmail", units: ["unit_0000000000b3"] }],
+    ];
+    expect(lines()).toMatchObject(expected);
+    await publishToday();
+    expect(lines()).toHaveLength(2);
+  } finally {
+    published.mockRestore();
+    log.mockRestore();
   }
 });

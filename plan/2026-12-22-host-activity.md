@@ -1,9 +1,9 @@
-# One activity read of everything the host does [REVIEWING]
+# One activity read of everything the host does [IMPLEMENTING]
 
 Created: 2026-12-22
 Updated: 2026-12-22
 Branch: t3/mac-life-system-overview
-PRs: #4636, #4641
+PRs: #4636, #4639, #4641
 Work-Outcome: The owner can see everything his host takes in, works out and does, from one line an hour down to the message itself, through one read that every surface shares.
 
 ## Goal
@@ -22,18 +22,17 @@ The owner wants a host overview (Capture, Memory, Agents) on the Mac and Windows
 
 ## Shape
 
-1. **What came in and what memory wrote are two facts, each logged where it is known.**
-   - `source.arrived` `{source, count}`, only where code already counts new items: an archive copy (`Copied.messages` in `archive.ts`: chats, mail, notes), the to-do list (`todo-list-read.ts`), message files (`message-files.ts`) and assistant imports (`imports.ts`).
-   - `memory.units` `{source, units}`: the unit ids a unit writer wrote (`diffUnits`' `written`), with no count of messages. It covers every source, those Life reads straight from an app's store included (iMessage, Apple Mail, calls, health, screen time, voice). It replaces `watch.index`.
-   - Neither line when nothing came in or was written. A regrouped conversation, a changed day or an edit is "memory updated", never "arrived".
-   - Payments and places log nothing: they are windows read again by whoever waits on them, and nothing in Life knows which are new. The read says so rather than guess.
+1. **What came in is counted when it is read; what memory wrote is logged.**
+   - *Items in*, per hour and source: the dated messages the sources themselves hold for that hour (`readSourceEvents`, the reader every memory step uses), his deletions applied and hidden sources left out (`isSourceHidden`), so an edit, a regrouping or old mail being fetched is never "new". No arrival line and no counter: the archive's own count also takes edits, deletions, attachments and history.
+   - `memory.units` `{source, units}`: the unit ids the watcher's two writers wrote (`publishTodayUnits`, `syncVoiceUnits`), from their one door (`indexLocked`), for every source. None when nothing was written. It replaces `watch.index`. The night's rebuild (`publishUnits`) keeps its own run lines.
+   - Payments, places and the to-do list have no unit: payments and places are windows read again by whoever waits on them; the to-do list already logs `sync.pull` with its line count.
 2. **The chain is opaque ids already in Life's records.** The observer's and the appointment reader's `run.start` get `units`. After `appendMatterEvents` accepts a chunk, one `matter.written` `{matter, units}` per matter written, its units those of the chunk's items the matter cites: an item it ignored links to nothing, and a refused write logs nothing. `agent-service.turn` gets its `matter`. Unit → matter → turn reads from the log alone.
 3. **One read, `readHostActivity`** (`host/status/`):
-   - `summary`: per hour, layer and source: items in, units written, failures.
-   - `events`: every line, newest first, by cursor, filtered by layer, source or id. Acts from `readActionLog` are merged in as `{at, act, ref}`, without words: one page is the newest of both, cut at the page size.
+   - `summary`: per hour, layer and source: items in (counted from the sources), units written, failures.
+   - `events`: every line, newest first, by cursor, filtered by layer, source or id. Acts from `readActionLog` are merged in as `{at, act}`, without words or `ref` (a chat act's ref holds a phone number). A page never splits one instant, since `readActionLog` pages by strict `before`; it is not read when the filter leaves acts out. An act's id carries its instant, so `content` reads that instant alone.
    - `content`: one event by its id. For `memory.units`, a page of each unit's words as they are now, through the same reader as `fetch` (`readFetch`), so his deletions, cuts and hidden sources apply. For an act, what `read_action_log` already shows the same caller.
 4. **Layer comes from `LogKind`**, one exhaustive map: a new kind with no layer does not compile.
-5. **Supervised jobs that run every 30 minutes or less often log `run.end` on success**, the backup included. Faster ones log failures and recoveries only: their latest success is in the health read.
+5. **The backup logs `run.end` when it succeeds.** It was the one long job whose success only its status file knew. The night, the backfill and the hourly to-do read already log what they did; a line per tick would say "ended" where nothing ran.
 
 ## Rules kept
 
@@ -56,12 +55,13 @@ The owner wants a host overview (Capture, Memory, Agents) on the Mac and Windows
 
 - A made-up message, a voice turn and a mail each followed by id to a settled agent turn, from the log alone.
 - A chunk of 40 items where one unit is ignored and another writes a matter: the ignored one links to no matter. A stale or busy write logs none.
-- One test per counted input: new items log one `source.arrived` with the right count, a second tick logs none.
-- A regrouped voice conversation, a unit that moves day, an edited message and a screen-time stint log `memory.units` and never `source.arrived`.
+- What memory wrote logs one `memory.units` per source, ids alone; a tick that wrote nothing logs none.
+- Items in: an edited message, a regrouped voice conversation and a fetched old mail add nothing to the hour they were read in.
+- One page of two acts at the same instant shows both, and the next page neither.
 - Each row of the caller table, allowed or refused.
 - A log written from made-up data holding a phone number, an address and a sentence contains none of the three.
 - At `content`: a deleted message, a deleted unit and a hidden source show no words. `events` never has any.
-- Live: one day of `source.arrived` per archive against that archive's own row count.
+- Live: one day of items in per source against each archive's own rows for that day, and how long one day's summary takes.
 
 ## Not doing
 
@@ -69,8 +69,8 @@ A tracing library, a trace id, a second log or database, one line per tick of ev
 
 ## Milestones
 
-- [ ] Every job is in the health read · bounded, no new contract, PR #4636
-- [ ] Arrivals and refs in the log
+- [x] Every job is in the health read · bounded, no new contract, #4636 and #4641
+- [ ] What memory wrote, and the id chain, in the log
 - [ ] One activity read with three levels
 - [ ] A day of live proof, and the gaps it finds against the source and job lists
 
@@ -79,3 +79,5 @@ A tracing library, a trace id, a second log or database, one line per tick of ev
 22 Dec 2026, Gemini Neon on f0af27aa9: reshape. Taken: opaque ids only, no key file, the five inputs beside the unit writer, access by phone and local key, acts without words at `events`, layer from `LogKind`. Not taken: `findRef` opening a hidden source's message by its id is documented behaviour (SECURITY.md: the archive's reads still reach it), so this read checks for itself.
 
 22 Dec 2026, Gemini Neon on aad88c897: reshape. Taken: a rise in a unit's items is not an arrival, so counts come only from where new items are counted; matter links per matter and after the write is accepted; no payments and places; the added checks. Not taken: leaving acts out, since one entry point is what the owner asked for.
+
+22 Dec 2026, Gemini Neon on c5e2fd2b6: reshape, one blocker: the archive's copy count takes edits, deletions, attachments and backfill, so it is not a count of arrivals. Settled by deletion: no arrival line at all, items are counted from their own dates when read. Its notes on act ids, page boundaries, `ref`s and `isHisPhone` are taken. The id chain and `content` through `readFetch` were confirmed buildable as written.

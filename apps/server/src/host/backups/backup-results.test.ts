@@ -1,4 +1,4 @@
-import { afterAll, expect, setSystemTime, test } from "bun:test";
+import { afterAll, expect, setSystemTime, spyOn, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -15,6 +15,7 @@ import { HOUR } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { rowsOf } from "../../core/jsonl";
 import { releasePath, takeOwned } from "../../core/lock";
+import * as logs from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { HOME } from "../../core/platform";
 import { RESTIC_INCOMPLETE_ERROR } from "../../core/restic";
@@ -300,9 +301,13 @@ test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag a
     return Promise.resolve({ code: 0, killed: null, stderr: "", stdout: "" });
   };
   try {
+    const log = spyOn(logs, "log");
+    const ends = () =>
+      log.mock.calls.filter(([kind]) => kind === "run.end").map(([, e]) => e);
     expect(
       await backup({ exec: fakeExec as never, stage: fakeStage })
     ).toMatchObject({ state: "failed" });
+    expect(ends()).toEqual([]);
     // Exit 3 must NOT tag complete and must NOT run forget --prune or check.
     expect(cmds.map((c) => c[1])).toStrictEqual(["cat", "backup"]);
     expect(cmds[1]).toContain("--host");
@@ -319,6 +324,9 @@ test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag a
     expect(
       await backup({ exec: fakeExec as never, stage: fakeStage })
     ).toMatchObject({ state: "ok" });
+    // Its end is in the log, so what the host did last night can be told from the log alone.
+    expect(ends()).toEqual([{ ms: expect.any(Number), step: "backup" }]);
+    log.mockRestore();
     expect(cmds.map((c) => c[1])).toStrictEqual([
       "cat",
       "backup",
