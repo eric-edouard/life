@@ -541,6 +541,21 @@ export async function readVoiceServerFingerprint(
 }
 
 const jobOf = (child: VoiceChild) => `voice-${child}`;
+
+/** `act` on voice's live launchd jobs, from Life.app's helper alone: a checkout (a test run included) would write jobs that run `bun voice`, which never starts. */
+export const fromHelperOnly =
+  <A extends unknown[]>(
+    act: (...args: A) => Promise<void>,
+    isHelper = IS_COMPILED_HELPER
+  ) =>
+  (...args: A): Promise<void> =>
+    isHelper
+      ? act(...args)
+      : Promise.reject(
+          new Error("voice's jobs change only from Life.app's helper")
+        );
+const keepVoiceJob = fromHelperOnly(keepRunning);
+const stopVoiceJob = fromHelperOnly(stopRunning);
 /**
  * What launchd runs for `child`: this helper with Life's paths (no secret), its build and the digest of its launch, so
  * the plist changes when, and only when, a new build or what the child would run with does.
@@ -569,7 +584,7 @@ export const jobArgsOf = (
  */
 async function prepareVoiceStart(
   at = voicePathsHere(),
-  o = { keep: keepRunning, loaded: isLoaded, stop: stopRunning }
+  o = { keep: keepVoiceJob, loaded: isLoaded, stop: stopVoiceJob }
 ): Promise<Partial<Record<VoiceChild, string>>> {
   return await startVoiceChildren(
     await readVoiceInputs(at, mintVoiceSecrets()),
@@ -611,10 +626,10 @@ export const hasVoiceJobs = () =>
 
 /** Drop the server's launch grant without stopping the local speech services. */
 export const stopVoiceServer = (): Promise<void> =>
-  stopRunning(jobOf("server"));
+  stopVoiceJob(jobOf("server"));
 
 /** Every child's job stopped and removed (nothing on Windows, where no job exists). */
-export async function voiceStop(stop = stopRunning) {
+export async function voiceStop(stop = stopVoiceJob) {
   for (const child of VOICE_CHILDREN) {
     await stop(jobOf(child));
   }
