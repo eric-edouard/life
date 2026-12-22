@@ -76,6 +76,7 @@ import { readSpokenEvidence } from "./spoken-evidence";
 import {
   answerEntry,
   endEntryWith,
+  isRequestClosed,
   openEntry,
   tappedEntryHolding,
   wakeEntryOf,
@@ -1834,6 +1835,54 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       );
       recording.db.close();
       t.restore();
+    }
+  });
+
+  test("a request his phone says closed keeps that mark, also when its recording was asked first", async () => {
+    const t = await tapped();
+    const { db } = t.s.agentService;
+    try {
+      const send = (key: string, wakeStart: string) =>
+        askLife(
+          t.s.agentService,
+          { closed: true, key, wakeStart, words: "tell Kit yes" },
+          () => undefined
+        );
+      const id = t.entry?.id ?? 0;
+      expect(isRequestClosed(db, id)).toBe(false);
+      expect(await send("closed-late", t.wakeStart)).toMatchObject({
+        code: "wake_already_asked",
+        entry: id,
+      });
+      expect(isRequestClosed(db, id)).toBe(true);
+    } finally {
+      t.restore();
+    }
+  });
+
+  test("a recording's own ask reads its request's close from the voice store", () => {
+    const d = agentServiceOf();
+    const recording = openStore();
+    try {
+      const wake = new Date(Date.now() - 10_000).toISOString();
+      const id = openEntry(d.s.agentService.db, {
+        key: pendantAsk("tell Kit yes", 10_000, wake),
+        words: "tell Kit yes",
+      });
+      const mark = (closed: number) =>
+        recording.db.run(
+          "insert or replace into transcription_jobs (id, wake_start_at, wake_end_at, wake_speech_end_at, wake_closed) values ('job-its-close', ?, ?, ?, ?)",
+          [wake, wake, wake, closed]
+        );
+      mark(0);
+      expect(isRequestClosed(d.s.agentService.db, id)).toBe(false);
+      mark(1);
+      expect(isRequestClosed(d.s.agentService.db, id)).toBe(true);
+    } finally {
+      recording.db.run(
+        "delete from transcription_jobs where id = 'job-its-close'"
+      );
+      recording.db.close();
     }
   });
 

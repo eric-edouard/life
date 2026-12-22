@@ -85,10 +85,15 @@ const running = new Map<string, number>();
  */
 const TURN_AFTER_HANDED_MS = 5.5 * MIN;
 
+/** Why a send on his ask waits for his own Send after all, else undefined. */
+export type HeldNow = () => string | undefined;
+
 interface SendOptions {
   deliver: typeof sendDraft;
   /** Host's catch-up of the archive before each bubble after the first (`Freshen`). */
   freshen?: Freshen;
+  /** Asked as its turn comes, just before `send-started`: a reason ends it `not sent:`, the card open for his Send. */
+  heldNow?: HeldNow;
   onStep?: OnStep;
   /** Every card, his typed ones too, read when its turn comes: whose sends are his own (`ownIdsOf`). */
   readCards?: () => readonly SubmittedRequestForOwner[];
@@ -224,7 +229,7 @@ const notSentIfStanding = (d: AnsweredSend, why: string) =>
 async function sendInTurn(
   d: AnsweredSend,
   key: string,
-  { deliver, freshen, onStep, readCards = () => [] }: SendOptions,
+  { deliver, freshen, heldNow, onStep, readCards = () => [] }: SendOptions,
   onAllHanded: () => void
 ) {
   // Read before `send-started`: a throw here (a busy chat database, an unreadable secret) hands nothing off, so `not sent:`.
@@ -242,10 +247,14 @@ async function sendInTurn(
       throw answerGone();
     }
     const named = d.answer.draftVersion ?? draftVersionOf(d.draft);
-    if (!stored.draft || draftVersionOf(stored.draft) !== named) {
+    const hold =
+      !stored.draft || draftVersionOf(stored.draft) !== named
+        ? DRAFT_CHANGED
+        : heldNow?.();
+    if (!stored.draft || hold !== undefined) {
       return {
         ended: appendOutcome(d, {
-          error: `not sent: ${DRAFT_CHANGED}`,
+          error: `not sent: ${hold}`,
           kind: "send-failed",
         }),
       };

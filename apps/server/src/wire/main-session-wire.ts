@@ -640,6 +640,8 @@ const Reaction = z.string().min(1).max(16);
 export const MainSessionAskFields = z
   .object({
     catalog: z.number().int().min(1).optional(),
+    /** Only with a "Hey Life" wake's words: his request ended for good because he turned to something else, so its message card waits for his Send. */
+    closed: z.literal(true).optional(),
     continues: z.number().int().min(1).optional(),
     files: z.array(AskFile).min(1).optional(),
     key: z.string().min(1).max(200).optional(),
@@ -706,7 +708,13 @@ export const MainSessionAsk = MainSessionAskFields.refine(
   )
   .refine((a) => a.speechStart === undefined || a.wakeStart !== undefined, {
     message: "`speechStart` goes only with `wakeStart`",
-  });
+  })
+  .refine(
+    (a) =>
+      a.closed === undefined ||
+      (a.wakeStart !== undefined && a.words !== undefined),
+    { message: "`closed` goes only with `wakeStart` and `words`" }
+  );
 export type MainSessionAsk = z.infer<typeof MainSessionAsk>;
 
 /**

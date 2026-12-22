@@ -15,7 +15,7 @@ import { hisOwnWordsOf } from "../../wire/main-session-wire";
 import { screenOf } from "../assignments/forwarded-ask";
 import type { AgentService } from "../store/agent-service-writes";
 import { keepThreadEntryAct } from "../store/thread-writes";
-import { askEntryOf, react } from "./thread-entries";
+import { askEntryOf, isRequestClosed, react } from "./thread-entries";
 
 // A running turn of his words on the main session (`main-session.ts`), as its agent tool server's acts read it: his words
 // (`hisWordsIn`), its acts in order, its thread entry and the durable refs of what it asks of the agent service.
@@ -188,10 +188,38 @@ export function hisWordsEntryOf(
       "he asked this in the same words about different things on his screen: tell him, and ask him to send each again on its own."
     );
   }
-  const scope = matched.holding[0]?.ask ?? matched.ask;
-  return scope.startsWith("entry:")
+  return entryOfScope(agentService.db, matched.holding[0]?.ask ?? matched.ask);
+}
+
+/** The thread entry of one ask's durable scope (`askScopeOfAsk`). */
+const entryOfScope = (db: AgentService["db"], scope: string) =>
+  scope.startsWith("entry:")
     ? Number(scope.slice("entry:".length))
-    : askEntryOf(agentService.db, scope.slice("ask:".length))?.id;
+    : askEntryOf(db, scope.slice("ask:".length))?.id;
+
+/**
+ * Why a send on his words `said` waits for his own Send now, asked again until it goes: each ask of this turn that holds
+ * them closed because he turned to something else, so a "don't" he said after it never reached Life. The same words in a
+ * new ask of his free it.
+ */
+export function sendHoldOf(
+  agentService: AgentService,
+  turn: number | undefined,
+  said: string
+): () => string | undefined {
+  const { db } = agentService;
+  const state = turn === undefined ? undefined : turnsIn(db).get(turn);
+  const entries =
+    state === undefined
+      ? []
+      : (hisWordMatchOf(state, said)?.holding ?? []).map((w) =>
+          entryOfScope(db, w.ask)
+        );
+  return () =>
+    entries.length > 0 &&
+    entries.every((id) => id !== undefined && isRequestClosed(db, id))
+      ? "he turned to something else right after he asked, so Life may have missed a change of mind: he confirms on the card."
+      : undefined;
 }
 
 /** A message's words as `said` is matched against them whole: no accents, case or outer spaces. */

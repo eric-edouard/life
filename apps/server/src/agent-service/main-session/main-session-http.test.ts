@@ -4,12 +4,14 @@ import {
   agentInRole,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
+import { clock } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import { MAIN_SESSION_PATH } from "../../host/connector/connector-http";
 import { localKey } from "../../host/connector/local-key";
 import { agentToolPortHandler } from "../agent-tool-port";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import { flush, reply, setup } from "../test-support/test-agent-service";
+import { STOPPED } from "./main-turn-end";
 
 const UNAUTHORIZED = 401;
 const INVALID_REQUEST = 400;
@@ -172,4 +174,44 @@ describe("main session HTTP", (): void => {
       kind: "answer",
     });
   });
+  // Without `speechStart` the same stop ends the request he sent: his × on the rest must never read as one on the wake.
+  it.each([
+    { end: { ...reply("Added."), entry: 1 }, isRest: true },
+    { end: { kind: "error", what: STOPPED }, isRest: false },
+  ])(
+    "his × on a Hey Life ask through its HTTP request (only what he said after it: $isRest)",
+    async ({ end, isRest }): Promise<void> => {
+      const t = setup();
+      t.agentService.runtimes = { pi: t.fake.runtime };
+      setSettings({
+        agentService: {
+          defaultSelection: { instanceId: "pi", model: "default" },
+        },
+      });
+      const post = postToSession(agentToolPortHandler(t.agentService));
+      const ago = (ms: number) =>
+        new Date(clock().getTime() - ms).toISOString();
+      const res = await post({
+        key: "k-sent",
+        wakeStart: ago(10_000),
+        words: "add test oat milk",
+        wroteAt: ago(6000),
+      });
+      await flush();
+      const ref = t.fake.said[0]?.ref ?? "";
+      const stop = await post({
+        ...(isRest ? { speechStart: ago(6000) } : {}),
+        stop: true,
+        wakeStart: ago(10_000),
+        wroteAt: ago(0),
+      });
+      expect(await stop.json()).toEqual({ done: true });
+      if (isRest) {
+        t.fake.hear(ref, { kind: "words", text: "Added." });
+        t.fake.exit(ref);
+      }
+      const last = (await res.text()).trim().split("\n").at(-1) ?? "";
+      expect(JSON.parse(last)).toMatchObject({ answer: end, kind: "answer" });
+    }
+  );
 });

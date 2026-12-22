@@ -3,6 +3,7 @@ import { clock, HOUR } from "../../core/clock";
 import { WAKE_TOLERANCE_MS } from "../../core/quiet";
 import { REPLY_REACTED } from "../../events/events";
 import { spokenAsksOf } from "../../host/life-thread/life-thread";
+import { hasClosedWakeAt } from "../../sources/voice-server/voice-server-speech";
 import type { MainSessionAsk } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import {
@@ -16,6 +17,7 @@ import {
   readLiveEntryAskKey,
   recordThreadEntryOutcome,
   recordThreadEntryTold,
+  requestCloseOf,
   tappedWakeEntriesSinceOf,
   threadEntriesAskedBetweenOf,
   updateThreadEntryReactions,
@@ -39,6 +41,7 @@ export const openEntry = (db: AgentService["db"], ask: MainSessionAsk) =>
       screen: ask.screen ? JSON.stringify(ask.screen) : null,
       ...(ask.wakeStart !== undefined && {
         wake: {
+          isClosed: ask.closed === true,
           sentAt: ask.wroteAt ?? askedAt,
           ...(ask.speechStart !== undefined && {
             speechStart: ask.speechStart,
@@ -213,6 +216,26 @@ export function wakeEntryOf(
         isHeldFollowUp(a))
     );
   })?.id;
+}
+
+/**
+ * Whether his request in entry `id` closed for good because he turned to something else: his phone said so with the
+ * words it sent, or the voice server did on the recording of its wake. Read at each use: the mark can land late.
+ */
+export function isRequestClosed(db: AgentService["db"], id: number): boolean {
+  const entry = requestCloseOf(db, id);
+  if (!entry) {
+    return false;
+  }
+  const wakeStart =
+    entry.wakeStart ??
+    (entry.askKey === null
+      ? undefined
+      : spokenAsksOf([entry]).get(entry.askKey)?.rootWakeStart);
+  return (
+    entry.isMarked === 1 ||
+    (wakeStart !== undefined && hasClosedWakeAt(wakeStart))
+  );
 }
 
 /** When a pendant ask's speech was said, as the span rule reads it: its matched wake's start, else its first turn's. */

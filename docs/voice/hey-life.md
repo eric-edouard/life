@@ -32,6 +32,8 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   recording, × drops only the rest: what he said from the end of that request to the ×. The request keeps running and
   keeps its answer. The computer keeps a mark for that span alone, so neither a late follow-up nor a recording asks those
   words; a recording's other turns are still asked.
+  Turns count by when they start: one that starts within 1 s before the dropped part is held with it, and one that starts
+  earlier is asked whole, dropped words and all.
 - Two rules end an ask, side by side. Quiet cuts it, and he may speak on: that is a follow-up. Two readings of the request
   end in a row, from two previews, that name the same line with words after it **close** it at that line's end. No answer,
   null, a late one or no network closes nothing. A follow-up is never read this way.
@@ -39,6 +41,9 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   words were corrected.
 - Nothing said after a close is Life's: no follow-up, no live words, nothing from the recording. That includes a condition
   or a "don't" said right after it, which stays in the recording only. A new "Hey Life" opens its own ask.
+- So a message a closed request asks to send waits on its card for his Send, or for a new "Hey Life, send it". One that
+  ended on quiet sends at once, and anything that isn't a message to someone goes at once either way. Code decides, from
+  the mark on that ask (`isRequestClosed`): his phone's (`ask_life` `closed`), or the recording's.
 - `closed` travels with the speech end: the phone's ask, the marked job, `hey_life_ask`, the feed, Life's voice store. Test
   that mark, never `windowClosed`: that one is also true when the listening time runs out.
 - The voice check judges the packets up to the cut only (1 s more after quiet). The model never says whose words they are.

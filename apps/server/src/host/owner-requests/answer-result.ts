@@ -29,6 +29,7 @@ import {
   sendLimitMs,
 } from "../../memory/owner-requests/draft-send-parts";
 import { ADD_LIMIT_MS } from "../../memory/owner-requests/owner-request-add";
+import type { HeldNow } from "../../memory/owner-requests/owner-request-send";
 import { STALE_WORDS } from "../../memory/owner-requests/owner-request-version";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import type {
@@ -88,7 +89,11 @@ import { lookForDone } from "./done-seen";
 import { addEventByHisWord } from "./owner-request-event-calendar";
 
 /** An answer's call: `isHisPhone`, his phone's own app, alone runs what only his tap may (the Messages check). */
-type AnswerCall = ToolCall & Pick<Caller, "isHisPhone">;
+type AnswerCall = ToolCall &
+  Pick<Caller, "isHisPhone"> & {
+    /** Read again as the send's turn comes: why it waits for his own Send after all (`sendCardOnHisAsk`). */
+    heldNow?: HeldNow;
+  };
 
 // Read proof from stored answers and events. Return after recording the outcome, without waiting
 // for the requester or inbox. Report each step and its time limit before running it.
@@ -563,6 +568,7 @@ async function answer(
     endEnding,
     endYourMove,
     freshen: freshenChannel,
+    heldNow: call.heldNow,
     isOwnerVerified:
       via === "connector" &&
       call.isHisPhone === true &&

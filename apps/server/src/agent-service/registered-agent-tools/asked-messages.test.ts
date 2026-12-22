@@ -31,11 +31,14 @@ import { settledBetween } from "../../memory/owner-requests/submitted-request-wi
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import * as sourcesModule from "../../memory/units/sources";
 import type { SourceEvent } from "../../records/source";
+import { openStore } from "../../sources/voice-server/voice-store";
 import { storedCardVersionNow } from "../../test-data/card-version";
 import { source } from "../../test-data/draft-sources";
 import { register } from "../assignments/assignment-writes";
 import type { TurnState } from "../main-session/main-session-turn-state";
 import { turnsIn } from "../main-session/main-session-turn-state";
+import { openEntry } from "../main-session/thread-entries";
+import { markRequestClosed } from "../store/thread-writes";
 import {
   advance,
   ahead,
@@ -60,6 +63,8 @@ let sent: string[] = [];
 let deliver: () => Promise<void> = () => Promise.resolve();
 /** What happens elsewhere while the next card is being asked: after its first read of the cards, before its write. */
 let meanwhile: () => Promise<unknown> = () => Promise.resolve();
+/** What hears each step of the next cards' answers. */
+let onReport: (line: Record<string, unknown>) => void = () => undefined;
 
 /** A made-up source whose sends are recorded, never sent; a chat's land in it under the id they return. */
 const sourceOf = (name: string, isMail = false) => {
@@ -108,6 +113,7 @@ beforeEach(() => {
   sent = [];
   deliver = () => Promise.resolve();
   meanwhile = () => Promise.resolve();
+  onReport = () => undefined;
   spies = [
     spyOn(sourcesModule, "enabledSources").mockReturnValue(sources()),
     spyOn(inbox, "readOpenRequestForOwner").mockImplementation(
@@ -182,13 +188,32 @@ function world() {
             {
               can: agentToolCapabilitiesOf(agentOf(agentService.db, id)),
               reader: { clientId: "test", kind: "app" },
-              report: () => undefined,
+              report: (line) => onReport(line),
               server: { mode: "connector" },
             }
           )
         )
       );
+  /** His "Hey Life" ask as Life keeps it, the words of a turn: its entry. */
+  const heard = (state: TurnState, text: string, isClosed: boolean) => {
+    const key = `wake:${text}`;
+    const id = openEntry(agentService.db, {
+      ...(isClosed ? { closed: true as const } : {}),
+      key,
+      wakeStart: clock().toISOString(),
+      words: text,
+    });
+    state.words.push({
+      ask: `ask:${key}`,
+      isSpoken: false,
+      screen: "null",
+      text,
+    });
+    return id;
+  };
   return {
+    db: agentService.db,
+    heard,
     his: askAs(main),
     newWorker: () => askAs(add()),
     nextTurn,
@@ -647,4 +672,96 @@ test("Life's own send never reads as his answer in the chat: not while it runs, 
   expect(await withdrawDraftsAnsweredInChat(clock(), readBefore)).toEqual([
     kept.id,
   ]);
+});
+
+/** A turn of one "Hey Life" ask of his, closed because he turned to something else or ended on quiet. */
+const heardWorld = (isClosed: boolean) => {
+  const w = world();
+  w.state.words = [];
+  return { ...w, entry: w.heard(w.state, SAID, isClosed) };
+};
+const TURNED = "he turned to something else";
+
+test("a request that closed because he turned to something else leaves its message card for his Send", async () => {
+  const { his } = heardWorld(true);
+  const card = await his("We land at six", NOW);
+  expect(card).toMatchObject({ answered: false });
+  expect(card.why).toContain(TURNED);
+  expect([sent, stateNow(card.id)]).toEqual([[], "open"]);
+  await hisSend(card.id);
+  expect(sent).toEqual(["We land at six"]);
+});
+
+test("a request that ended on quiet sends at once", async () => {
+  const { his } = heardWorld(false);
+  expect(await his("We land at six", NOW)).toMatchObject({ answered: true });
+  expect(sent).toEqual(["We land at six"]);
+});
+
+test("a closed mark that lands while its card is asked holds the send, from his phone or from the recording", async () => {
+  const phone = heardWorld(false);
+  meanwhile = () => Promise.resolve(markRequestClosed(phone.db, phone.entry));
+  expect((await phone.his("We land at six", NOW)).why).toContain(TURNED);
+  meanwhile = () => Promise.resolve();
+  advance(HOUR);
+  const recording = heardWorld(false);
+  const store = openStore();
+  try {
+    const at = clock().toISOString();
+    meanwhile = () =>
+      Promise.resolve(
+        store.db.run(
+          "insert or replace into transcription_jobs (id, wake_start_at, wake_end_at, wake_speech_end_at, wake_closed) values ('job-turned', ?, ?, ?, 1)",
+          [at, at, at]
+        )
+      );
+    expect((await recording.his("We land at six", NOW)).why).toContain(TURNED);
+  } finally {
+    store.db.run("delete from transcription_jobs where id = 'job-turned'");
+    store.db.close();
+  }
+  expect(sent).toEqual([]);
+});
+
+test("a closed mark that lands once its send is answered, before it goes, still holds it", async () => {
+  const { db, entry, his } = heardWorld(false);
+  onReport = (line) => {
+    if (line.step === "recorded") {
+      markRequestClosed(db, entry);
+    }
+  };
+  const card = await his("We land at six", NOW);
+  expect(JSON.stringify(card)).toContain(`not sent: ${TURNED}`);
+  expect([sent, stateNow(card.id)]).toEqual([[], "open"]);
+  await hisSend(card.id);
+  expect(sent).toEqual(["We land at six"]);
+});
+
+test("a new Hey Life to send it frees the card a closed request left in that turn", async () => {
+  const { heard, his, state } = heardWorld(true);
+  const card = await his("We land at six", NOW);
+  advance(MIN);
+  heard(state, "Hey Life, yes, send it", false);
+  const again = await his("We land at six", {
+    ...NOW,
+    said: "yes, send it",
+  });
+  expect(again).toMatchObject({ answered: true, id: card.id });
+  expect(sent).toEqual(["We land at six"]);
+});
+
+test("a new Hey Life in a later turn sends what a closed request left", async () => {
+  const { heard, his, nextTurn } = heardWorld(true);
+  const left = await his("We land at six", NOW);
+  expect(left.answered).toBe(false);
+  advance(MIN);
+  const last = nextTurn();
+  last.words = [];
+  heard(last, "Hey Life, please send that", false);
+  await his("We land at six", {
+    ...NOW,
+    revises: left.id,
+    said: "please send that",
+  });
+  expect(sent).toEqual(["We land at six"]);
 });

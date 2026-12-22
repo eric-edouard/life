@@ -576,6 +576,9 @@ public struct HeyLifeAsks: Equatable, Sendable {
         rebuildProjected()
     }
 
+    /// Whether the request of `ask` ended for good because he turned to something else.
+    public func isClosed(ask: UUID) -> Bool { tracked.first { $0.id == ask }?.closedAt != nil }
+
     /// His tap sent the active woken utterance of `ask` as `words`: records its owning wake key and exact preview audio
     /// bounds `[start, end]` as submitted without stopping follow-up hearing within `joinsUntil`. Retains any speech
     /// already heard after `end` (or a later joined wake) as the next active interval. Returns the submitted wake key

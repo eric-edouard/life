@@ -21,6 +21,7 @@ import {
 import { sendDraft } from "../owner-requests/draft-send";
 import type { Freshen, OnStep } from "../owner-requests/draft-send-parts";
 import type { AddEventByHisWord } from "../owner-requests/owner-request-add";
+import type { HeldNow } from "../owner-requests/owner-request-send";
 import { sendOnAnswer } from "../owner-requests/owner-request-send";
 import type { RequestVersionClosure } from "../owner-requests/owner-request-version";
 import {
@@ -372,6 +373,7 @@ export async function answerSubmittedRequest(
     deliver = sendDraft,
     end,
     freshen,
+    heldNow,
     isOwnerVerified,
     look,
     now = clock(),
@@ -385,6 +387,7 @@ export async function answerSubmittedRequest(
     deliver?: typeof sendDraft;
     end?: EndByHisWord;
     freshen?: Freshen;
+    heldNow?: HeldNow;
     /** Only from his paired iPhone app after Face ID or passcode passed (`isHisPhone` and `ownerVerified: true`). */
     isOwnerVerified?: true;
     look?: LookForDone;
@@ -493,7 +496,7 @@ export async function answerSubmittedRequest(
     ...(await actOnAnswer(
       { ...stored, answer: line },
       d.doneSeen,
-      { add, deliver, end, freshen, look, onStep },
+      { add, deliver, end, freshen, heldNow, look, onStep },
       now
     )),
   ];
@@ -508,6 +511,7 @@ async function actOnAnswer(
     deliver,
     end,
     freshen,
+    heldNow,
     look,
     onStep,
   }: {
@@ -515,6 +519,7 @@ async function actOnAnswer(
     deliver: typeof sendDraft;
     end?: EndByHisWord;
     freshen?: Freshen;
+    heldNow?: HeldNow;
     look?: LookForDone;
     onStep?: OnStep;
   },
@@ -552,6 +557,7 @@ async function actOnAnswer(
     {
       deliver,
       freshen,
+      heldNow,
       onStep,
       readCards: () =>
         agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }),

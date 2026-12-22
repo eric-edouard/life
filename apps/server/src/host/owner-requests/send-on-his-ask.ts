@@ -153,6 +153,10 @@ export async function sendCardOnHisAsk(
       `he edited ${asked.id} by hand: those words wait for his own Send. If he asked for other words, replace it with \`revises: "${asked.id}"\`.`
     );
   }
+  const why = call.heldNow?.();
+  if (why !== undefined) {
+    return held(why);
+  }
   // Its outcome (`send`: sent, `not sent:` reopening the card, or `may have gone:`) is the answer door's, as on his tap.
   return {
     answered: true as const,
