@@ -6,7 +6,7 @@ import {
   assignmentSpendOf,
   turnsEndedIn,
 } from "../../agent-service-reads/agent-service-turn-reads";
-import { spendingOf } from "../../host/status/spending";
+import { spendingOf } from "../../host/health/spending";
 import { spendOfTurn } from "../../memory/runs/spends";
 import { recordTurnUsage } from "./turn-writes";
 

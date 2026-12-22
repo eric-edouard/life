@@ -33,7 +33,7 @@ import { openWritable } from "../../core/sqlite";
 import type { EventChannel } from "../../events/event-channels";
 import type { ListenedSource } from "../../events/events";
 import { ASK_TOLD, requestAnswerEventMatchOf } from "../../events/events";
-import type { MatterRow } from "../../memory/matters/matter-list";
+import type { MatterRow } from "../../memory/needs-owner/matter-list";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import type { AgentWait, QuietLine } from "../../records/registered-agent";
 import type { Runtime } from "../runtimes/contract";
@@ -65,6 +65,8 @@ export interface AgentService {
   };
   /** The running matters the main session is told of; none given: the gateway's (`callRunningMatters`). */
   runningMatters?: () => Promise<{ matters: RunningMatter[] }>;
+  /** His situation the main session is told of; none given: the gateway's (`callOwnerSituation`). */
+  ownerSituation?: () => Promise<{ built: string; text: string }>;
   /** Runtimes by instance id that answer before `instances` (a test's fakes). */
   runtimes: Record<string, Runtime>;
   sources?: ListenedSource[];

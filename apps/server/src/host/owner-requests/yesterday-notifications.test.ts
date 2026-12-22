@@ -1,0 +1,194 @@
+import { describe, expect, test } from "bun:test";
+
+import type { Delivered } from "../../memory/owner-requests/submitted-request-events";
+import { expectWire } from "../../test-data/connector/wire-fixture";
+import type { YesterdayNotifications } from "./yesterday-notifications";
+import { notificationOf } from "./yesterday-notifications";
+
+// Made-up cards on a made-up day, from their `delivered` lines alone.
+const card = {
+  deadline: "2026-12-31T09:00:00.000Z",
+  id: "dec_000000000001",
+  title: "Pick a time for the boat",
+};
+const DAY = {
+  from: Date.parse("2026-12-21T00:00:00.000Z"),
+  to: Date.parse("2026-12-22T00:00:00.000Z"),
+};
+const QUIET = "ins_000000000001";
+const ALWAYS = "ins_000000000002";
+const line = (
+  at: string,
+  over: Partial<Delivered> & Pick<Delivered, "verdict">
+): Delivered => ({
+  at,
+  id: card.id,
+  kind: "delivered",
+  rules: ["good moment"],
+  schemaVersion: 3,
+  ...over,
+});
+const rowOf = (lines: Delivered[], pushedAt: string[] = []) =>
+  notificationOf(card, lines, pushedAt.map(Date.parse), DAY);
+
+describe("yesterday's notifications", () => {
+  test("a delivery is pushed only when its push went out, silent otherwise", () => {
+    const at = "2026-12-21T10:00:00.000Z";
+    const delivered = [line(at, { verdict: "deliver" })];
+    expect(rowOf(delivered, ["2026-12-21T10:00:02.000Z"])?.result).toBe(
+      "pushed"
+    );
+    // A muted chat, or one he had already seen: the gate let it through and no push went.
+    expect(rowOf(delivered)?.result).toBe("silent");
+  });
+
+  test("the instructions that held it and let it through are named, an older line names none", () => {
+    const held = line("2026-12-21T09:00:00.000Z", {
+      decidedBy: [QUIET],
+      rules: ["quiet"],
+      until: "2026-12-21T18:00:00.000Z",
+      verdict: "hold",
+    });
+    expect(rowOf([held])).toMatchObject({ heldBy: [QUIET] });
+    expect(
+      rowOf([held, line("2026-12-21T18:00:05.000Z", { verdict: "deliver" })])
+    ).toEqual({
+      at: "2026-12-21T18:00:05.000Z",
+      heldBy: [QUIET],
+      heldUntil: "2026-12-21T18:00:00.000Z",
+      id: card.id,
+      result: "silent",
+      title: card.title,
+    });
+    expect(
+      rowOf([
+        line("2026-12-21T09:00:00.000Z", {
+          decidedBy: [ALWAYS],
+          rules: ["interrupt"],
+          verdict: "deliver",
+        }),
+      ])?.letThroughBy
+    ).toEqual([ALWAYS]);
+    const { decidedBy: _, ...older } = held;
+    expect(rowOf([older])).not.toHaveProperty("heldBy");
+  });
+
+  test("the phone's fixture: one let through, one he answered while held and one still held", () => {
+    const hold = (until: string) =>
+      line("2026-12-21T17:00:00.000Z", {
+        decidedBy: [QUIET],
+        rules: ["quiet"],
+        until,
+        verdict: "hold",
+      });
+    const pushed = line("2026-12-21T09:00:00.000Z", {
+      decidedBy: [ALWAYS],
+      rules: ["interrupt"],
+      verdict: "deliver",
+    });
+    const yesterday: YesterdayNotifications = {
+      day: "2026-12-21",
+      notifications: [
+        rowOf([pushed], ["2026-12-21T09:00:01.000Z"]),
+        notificationOf(
+          { ...card, answer: { at: "2026-12-21T17:30:00.000Z" } },
+          [hold("2026-12-21T18:00:00.000Z")],
+          [],
+          DAY
+        ),
+        rowOf([hold("2026-12-22T07:00:00.000Z")]),
+      ].filter((n) => n !== undefined),
+    };
+    expect(yesterday.notifications.map((n) => n.result)).toEqual([
+      "pushed",
+      "silent",
+      "held",
+    ]);
+    expectWire("read_settings_yesterday", yesterday);
+  });
+
+  test("held means a push may still come: its hold ended with nobody back at it, or not; silent once the deadline passed or he settled it", () => {
+    const held = (until: string) => [
+      line("2026-12-21T17:00:00.000Z", {
+        rules: ["bad moment"],
+        until,
+        verdict: "hold",
+      }),
+      // What happened the day after is not yesterday's.
+      line("2026-12-22T08:00:00.000Z", { verdict: "deliver" }),
+    ];
+    const ended = held("2026-12-21T18:00:00.000Z");
+    expect(rowOf(held("2026-12-22T07:00:00.000Z"))?.result).toBe("held");
+    expect(rowOf(ended)?.result).toBe("held");
+    const over = (more: Partial<Parameters<typeof notificationOf>[0]>) =>
+      notificationOf({ ...card, ...more }, ended, [], DAY)?.result;
+    expect(over({ deadline: "2026-12-21T20:00:00.000Z" })).toBe("silent");
+    expect(over({ deadline: "2026-12-20T20:00:00.000Z" })).toBeUndefined();
+    expect(over({ answer: { at: "2026-12-21T17:30:00.000Z" } })).toBe("silent");
+    // Settled the day after: at the day's end its push was still to come.
+    expect(over({ answer: { at: "2026-12-22T09:00:00.000Z" } })).toBe("held");
+  });
+
+  test("a Face ID check he settled in place was never in his inbox", () => {
+    const inline = [
+      line("2026-12-21T17:00:00.000Z", {
+        rules: ["face id inline"],
+        until: "2026-12-21T17:05:00.000Z",
+        verdict: "hold",
+      }),
+    ];
+    const answer = { at: "2026-12-21T17:01:00.000Z" };
+    expect(
+      notificationOf({ ...card, answer }, inline, [], DAY)
+    ).toBeUndefined();
+    expect(rowOf(inline)?.result).toBe("held");
+  });
+
+  test("held the evening before and still waiting that morning counts; anything over before the day does not", () => {
+    const evening = (until: string) =>
+      line("2026-12-20T20:00:00.000Z", {
+        decidedBy: [QUIET],
+        rules: ["quiet"],
+        until,
+        verdict: "hold",
+      });
+    expect(
+      rowOf([
+        evening("2026-12-21T08:00:00.000Z"),
+        line("2026-12-21T08:00:10.000Z", { verdict: "deliver" }),
+      ])?.heldBy
+    ).toEqual([QUIET]);
+    expect(
+      rowOf([line("2026-12-20T20:00:00.000Z", { verdict: "deliver" })])
+    ).toBeUndefined();
+  });
+
+  test("a hold weeks long is held each day it lasts, until he settles the card", () => {
+    const held = line("2026-12-02T09:00:00.000Z", {
+      decidedBy: [QUIET],
+      rules: ["quiet"],
+      until: "2026-12-30T09:00:00.000Z",
+      verdict: "hold",
+    });
+    expect(rowOf([held])).toMatchObject({ heldBy: [QUIET], result: "held" });
+    const settledAt = (at: string) =>
+      notificationOf({ ...card, withdrawn: { at } }, [held], [], DAY);
+    expect(settledAt("2026-12-20T09:00:00.000Z")).toBeUndefined();
+    expect(settledAt("2026-12-21T09:00:00.000Z")?.result).toBe("silent");
+  });
+
+  test("a card sent back, his typed card and his own edit are not notifications", () => {
+    const at = "2026-12-21T10:00:00.000Z";
+    expect(
+      rowOf([line(at, { note: "Say where", verdict: "send_back" })])
+    ).toBeUndefined();
+    expect(
+      rowOf([line(at, { rules: undefined, silent: true, verdict: "deliver" })])
+    ).toBeUndefined();
+    expect(
+      rowOf([
+        line(at, { rules: ["hand edit"], silent: true, verdict: "deliver" }),
+      ])
+    ).toBeUndefined();
+  });
+});

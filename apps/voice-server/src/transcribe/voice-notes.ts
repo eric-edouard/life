@@ -20,7 +20,7 @@ import {
 import type { TranscriptionConfig } from "./config";
 import { hearFirst, hearRouted, textFrom } from "./hear-routed";
 import type { JobWorker } from "./jobs";
-import { parseTranscript } from "./mai";
+import { parseTranscript } from "./provider-transcript";
 import { timedWords } from "./transcript";
 
 /** A claim younger than this is a send under way: the same note asked again waits. */

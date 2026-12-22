@@ -2,8 +2,9 @@ import { describe, expect, test as it } from "bun:test";
 
 import { setSwitches } from "../store/switches";
 import { fakeMai, providerTranscript, testDb } from "../test-support/testing";
-import { parseTranscript, submit, textOf, transcribeNow } from "./mai";
+import { submit, transcribeNow } from "./mai";
 import { MAI_MODEL } from "./mai-pricing";
+import { parseTranscript, textOf } from "./provider-transcript";
 
 it("transcript parses into timed words and speaker turns", () => {
   const { transcript, transcriptionId } = parseTranscript(providerTranscript);

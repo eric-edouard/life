@@ -175,7 +175,7 @@ public final class HeyLifeRun {
     /// speech after `wake.end`.
     private static func activeWake(of ask: HeyLifeState) -> HeyLifeState.Wake? {
         if ask.speechCutoff != nil, let activeStart = ask.activeWakeStart,
-            let matched = ask.wakes.first(where: { abs($0.start.timeIntervalSince(activeStart)) <= 0.5 })
+            let matched = ask.wakes.first(where: { HeyLifeState.Wake.isSame($0.start, activeStart) })
         {
             return matched
         }

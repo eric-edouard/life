@@ -1,6 +1,12 @@
 import { expect, test } from "bun:test";
 
-import { spendOfTurn, spendsOf, spendsOfLine, spendsOfVoice } from "./spends";
+import {
+  JOB_BILLERS,
+  spendOfTurn,
+  spendsOf,
+  spendsOfLine,
+  spendsOfVoice,
+} from "./spends";
 
 const AT = "2026-11-21T10:00:00.000Z";
 const tokens = { cached: 0, input: 1_000_000, output: 0 };
@@ -283,4 +289,37 @@ test("the recorded route separates historical speech from MAI for the same day",
     ["openrouter", 0.05],
     ["openrouter", 0.05],
   ]);
+});
+
+test("a voice note's stored route is free text: every known one keeps its price, an unrecognised one stays readable with incomplete cost", () => {
+  const at = "2026-12-14T00:00:00Z";
+  const routes = ["whole", "turns", "scribe", null, "mai", "made-up"];
+  const spends = spendsOfVoice({
+    jobs: [],
+    modelRuns: [],
+    unsettled: 0,
+    voiceNotes: routes.map((route) => ({
+      at,
+      billableSeconds: 3600,
+      route,
+      seconds: 3600,
+    })),
+  });
+  expect(spends.map((s) => [s.provider, s.hasCompleteCostData, s.usd])).toEqual(
+    [
+      ["elevenlabs", true, 0.2],
+      ["elevenlabs", true, 0.2],
+      ["elevenlabs", true, 0.2],
+      ["elevenlabs", true, 0.2],
+      ["openrouter", true, 0.1],
+      ["unknown", false, undefined],
+    ]
+  );
+});
+
+test("a transcriber with no biller does not compile (`bun check` types this file)", () => {
+  const { mai, scribe, speech } = JOB_BILLERS;
+  // @ts-expect-error rejecting: `speech-mai` has no row
+  const missing: typeof JOB_BILLERS = { mai, scribe, speech };
+  expect(Object.keys(missing)).toHaveLength(3);
 });

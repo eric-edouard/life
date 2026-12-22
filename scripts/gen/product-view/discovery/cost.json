@@ -9,15 +9,15 @@
       "limits": "Closed day files freeze permanently after 7 settle days even if unsettled Voice entries resolve later. Direct ledger reads throw on store failure instead of showing zero, while agent and matter spending helpers silently omit agent turn costs if the agent store is unreadable.",
       "sources": [
         "apps/server/src/memory/runs/spends.ts:95",
-        "apps/server/src/host/status/spending.ts:166",
-        "apps/server/src/host/status/spending.ts:220",
+        "apps/server/src/host/health/spending.ts:166",
+        "apps/server/src/host/health/spending.ts:220",
         "apps/server/src/host/status/spending-read.ts:169",
         "apps/server/src/host/status/spending-read.ts:248",
         "apps/server/src/host/http/tools/money-tools.ts:32"
       ],
       "tests": [
         "apps/server/src/memory/runs/spends.test.ts:1",
-        "apps/server/src/host/status/spending.test.ts:1",
+        "apps/server/src/host/health/spending.test.ts:1",
         "apps/server/src/host/status/spending-read.test.ts:1"
       ],
       "proof": "Inspected unit suites check ledger line aggregation, closed-day settlement writes, and top-caller summaries on synthetic records. Live iOS rendering and real-machine store reads remain unverified.",
@@ -31,8 +31,8 @@
       "outcome": "Reads budget.monthlyUsd against closed-day metered spend to compute remaining month budget, checks upstream provider quota against a 75 percent reserve before heavy memory tasks, and delays non-answer agent worker wakes by 1 hour once closed days pass the monthly cap.",
       "limits": "spendGuard passes an empty turn list, so live open-day agent turns, and Voice spend are invisible until midnight closes. Monthly budget never hard-stops nightly processing or ongoing agent work, and spareQuota bypasses checks when the active workload differs from the configured engine.",
       "sources": [
-        "apps/server/src/host/status/spending.ts:279",
-        "apps/server/src/host/status/spending.ts:305",
+        "apps/server/src/host/health/spending.ts:279",
+        "apps/server/src/host/health/spending.ts:305",
         "apps/server/src/memory/runs/schedule.ts:88",
         "apps/server/src/memory/runs/schedule.ts:106",
         "apps/server/src/models/llm.ts:102",
@@ -43,7 +43,7 @@
       ],
       "tests": [
         "apps/server/src/test-data/spend-guard.test.ts:1",
-        "apps/server/src/host/status/spending.test.ts:1",
+        "apps/server/src/host/health/spending.test.ts:1",
         "apps/server/src/models/llm.test.ts:1"
       ],
       "proof": "Inspected tests verify spendGuard output shapes, budget math, and quota parsing on mocked provider responses. Live end-to-end enforcement across mixed providers and real OpenRouter credit responses remains unverified.",
@@ -57,8 +57,8 @@
       "outcome": "Caps routine assignments at 2 percent of the configured monthly cap (with 3x headroom intended for important ones), interrupts an active turn or blocks the next wake when spend hits the stop threshold, and posts an owner Keep going / Stop here card.",
       "limits": "The inspected call to spendingStopOf passes false for importance. Its higher allowance should not be assumed. Owner-triggered and background work can encounter different checks.",
       "sources": [
-        "apps/server/src/host/status/spending.ts:335",
-        "apps/server/src/host/status/spending.ts:347",
+        "apps/server/src/host/health/spending.ts:335",
+        "apps/server/src/host/health/spending.ts:347",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:195",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:245",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:265",
@@ -206,12 +206,12 @@
     {
       "title": "Can a worker keep trying forever?",
       "trigger": "During an active ask or wake turn subject to spending stops, monthly budget limits, provider pauses, and wake retry caps.",
-      "outcome": "Stops a worker turn in-flight at its spending stop (`spending-in-turn.ts`, `spending-stop.ts`), slows background work and stops new automatic assignment past `budget.monthlyUsd` (`host/status/spending.ts`), pauses failing runtime/model pairs with exponential backoff up to 30 minutes (`provider-pause.ts`), stops unbegun turns past the begin limit (`recover-agent-turns.ts`), and schedules 3 retries per failure sequence (5, 10, 20 minutes; `wake-rule.ts:91-93`, `342-362`), after which a still-queued at-once event (his answer, his spoken ask, the main session's question, a card's contest) or an event he said to handle directly retries after another 20 minutes.",
+      "outcome": "Stops a worker turn in-flight at its spending stop (`spending-in-turn.ts`, `spending-stop.ts`), slows background work and stops new automatic assignment past `budget.monthlyUsd` (`host/health/spending.ts`), pauses failing runtime/model pairs with exponential backoff up to 30 minutes (`provider-pause.ts`), stops unbegun turns past the begin limit (`recover-agent-turns.ts`), and schedules 3 retries per failure sequence (5, 10, 20 minutes; `wake-rule.ts:91-93`, `342-362`), after which a still-queued at-once event (his answer, his spoken ask, the main session's question, a card's contest) or an event he said to handle directly retries after another 20 minutes.",
       "limits": "A main Ask Life turn has no clock cutoff while it works and runs until the owner taps Stop or the embedded T3 runtime fails (`main-turn-end.ts`). A spending stop pauses a worker behind an owner approval card rather than retrying automatically.",
       "sources": [
         "apps/server/src/agent-service/runtimes/spending-in-turn.ts:1",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:1",
-        "apps/server/src/host/status/spending.ts:279",
+        "apps/server/src/host/health/spending.ts:279",
         "apps/server/src/agent-service/runtimes/provider-pause.ts:1",
         "apps/server/src/agent-service/agent-turns/recover-agent-turns.ts:1",
         "apps/server/src/agent-service/wakes/wake-rule.ts:91",
@@ -345,12 +345,12 @@
     }
   ],
   "gaps": [
-    "spendGuard passes an empty turn list, excluding live open-day agent turns, and Voice charges from pre-run monthly budget checks (apps/server/src/host/status/spending.ts:313).",
-    "monthBudgetOf sums closed day files only, leaving today's metered spend invisible to worker wake throttling until midnight settlement (apps/server/src/host/status/spending.ts:279, apps/server/src/agent-service/wakes/wake-due.ts:341).",
+    "spendGuard passes an empty turn list, excluding live open-day agent turns, and Voice charges from pre-run monthly budget checks (apps/server/src/host/health/spending.ts:313).",
+    "monthBudgetOf sums closed day files only, leaving today's metered spend invisible to worker wake throttling until midnight settlement (apps/server/src/host/health/spending.ts:279, apps/server/src/agent-service/wakes/wake-due.ts:341).",
     "budget.monthlyUsd never hard-stops agent work or nightly jobs: wakeDue only delays non-answer workers by 1 hour and runNightly never calls spendGuard (apps/server/src/agent-service/wakes/wake-due.ts:349, apps/server/src/host/night/nightly.ts:355).",
-    "Pre-turn vs in-turn stop asymmetry and dead config: spendingStopNow hardcodes isImportant false making IMPORTANT_TIMES unreachable, spendingGateOf exempts worker answer wakes that spendingStopInTurn still stops, and spendingStopOf parses any number as USD regardless of currency (apps/server/src/agent-service/owner-requests/spending-stop.ts:210, apps/server/src/agent-service/owner-requests/spending-stop.ts:245, apps/server/src/agent-service/owner-requests/spending-stop.ts:265, apps/server/src/host/status/spending.ts:347).",
+    "Pre-turn vs in-turn stop asymmetry and dead config: spendingStopNow hardcodes isImportant false making IMPORTANT_TIMES unreachable, spendingGateOf exempts worker answer wakes that spendingStopInTurn still stops, and spendingStopOf parses any number as USD regardless of currency (apps/server/src/agent-service/owner-requests/spending-stop.ts:210, apps/server/src/agent-service/owner-requests/spending-stop.ts:245, apps/server/src/agent-service/owner-requests/spending-stop.ts:265, apps/server/src/host/health/spending.ts:347).",
     "askOnce retries once on timed_out even if the upstream router host already billed tokens, and creditsNow can return zero when balance metadata is empty or unreadable (apps/server/src/models/llm.ts:276, apps/server/src/models/providers/api-engines.ts:121, docs/plans/2026-12-06-pilot-go-live-checklist.md:47).",
-    "Missing or approximate spend instrumentation: embedder, Apple Photos OCR, and AppleSpeechDictation log no spend lines; Voice model runs report cached tokens as zero; TOKEN_PRICES lacks long-context and cache-write rates; Codex gpt-6.1-sol 272k context size is unverified; closed day files freeze permanently after 7 settle days (apps/server/src/core/embedder.ts:65, apps/server/src/sources/photos/photos.ts:41, apps/server/src/memory/runs/spends.ts:320, apps/server/src/core/prices.ts:41, apps/server/src/models/providers/codex.ts:582, apps/server/src/host/status/spending.ts:220).",
+    "Missing or approximate spend instrumentation: embedder, Apple Photos OCR, and AppleSpeechDictation log no spend lines; Voice model runs report cached tokens as zero; TOKEN_PRICES lacks long-context and cache-write rates; Codex gpt-6.1-sol 272k context size is unverified; closed day files freeze permanently after 7 settle days (apps/server/src/core/embedder.ts:65, apps/server/src/sources/photos/photos.ts:41, apps/server/src/memory/runs/spends.ts:320, apps/server/src/core/prices.ts:41, apps/server/src/models/providers/codex.ts:582, apps/server/src/host/health/spending.ts:220).",
     "spareQuota bypasses the 75 percent quota reserve whenever workload differs from readEngine, and llm comments still claim quota checks are Codex-only while Claude implements readClaudeQuota (apps/server/src/memory/runs/schedule.ts:106, apps/server/src/models/llm.ts:195, apps/server/src/models/providers/claude.ts:235).",
     "backfillEstimateOf counts input tokens only at an unmeasured 2M tokens/hour rate and omits output tokens, cache hits, photo describer calls, and Voice transcription (apps/server/src/host/night/backfill.ts:50, apps/server/src/host/night/backfill.ts:75).",
     "withAgentSpending and readMatterSpending silently skip turn spending when agent-service.sqlite fails to open, while direct day reads throw rather than show zero (apps/server/src/host/status/spending-read.ts:248, apps/server/src/host/status/spending-read.ts:276)."

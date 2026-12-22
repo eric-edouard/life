@@ -9,7 +9,7 @@ import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 const REQUEST_LINK = "life://open?kind=requestForOwner";
 test("read_pending_owner_requests: every open ask; counts by group, those that block, those due by the end of his day and the total", async () => {
   const requestsForOwner =
-    await import("../../memory/owner-requests/owner-request-model");
+    await import("../../memory/needs-owner/owner-request-model");
   const check = (
     ref: string,
     group: string,
@@ -82,7 +82,7 @@ test("read_pending_owner_requests: every open ask; counts by group, those that b
 
 test("read_pending_owner_requests with a pushId: that one card or none, the whole inbox's counts; a malformed id is refused", async () => {
   const requestsForOwner =
-    await import("../../memory/owner-requests/owner-request-model");
+    await import("../../memory/needs-owner/owner-request-model");
   const card = (ref: string, group: string) => ({
     deadline: null,
     group,
@@ -133,7 +133,7 @@ test("read_pending_owner_requests with a pushId: that one card or none, the whol
 // list's own: a version read before the change never answers "unchanged" after it.
 test("read_pending_owner_requests's version is its list's: a card changed under the same key gets a new version", async () => {
   const requestsForOwner =
-    await import("../../memory/owner-requests/owner-request-model");
+    await import("../../memory/needs-owner/owner-request-model");
   const card = (text: string) => ({
     deadline: null,
     group: "name",

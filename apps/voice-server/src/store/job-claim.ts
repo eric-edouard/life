@@ -90,23 +90,24 @@ export const claimDueJobs = (
   db: Db,
   at: Date,
   room: number,
-  mark?: WakeMark
+  marks: readonly WakeMark[] = []
 ): (typeof jobs.$inferSelect)[] => {
-  // Keep the normal indexed claim bounded. Each boosted job must independently pass the same gates: the wake's job
-  // first, then every job a pending press waits on, oldest press first.
+  // Keep the normal indexed claim bounded. Each boosted job must independently pass the same gates: the wakes' jobs
+  // first, oldest wake first, then every job a pending press waits on, oldest press first.
   const due = claimDueJobsQuery(db, at, room).all();
   if (!room) {
     return due;
   }
-  const wake = mark
-    ? claimDueJobsQuery(db, at, 1, {
+  const boosted = [
+    ...marks.flatMap((mark) =>
+      claimDueJobsQuery(db, at, 1, {
         from: mark.start,
         sourceId: mark.sourceId,
         to: mark.end,
-      }).get()
-    : undefined;
-  const boosted = [
-    ...(wake && coversWake(wake, mark) ? [wake] : []),
+      })
+        .all()
+        .filter((job) => coversWake(job, mark))
+    ),
     ...pendingPressWindows(db).flatMap((w) =>
       claimDueJobsQuery(db, at, room, w).all()
     ),

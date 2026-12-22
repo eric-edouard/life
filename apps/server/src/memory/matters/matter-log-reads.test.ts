@@ -8,12 +8,11 @@ import { LedgerEntry } from "../../records/ledger-entry";
 import type { RawRef } from "../../records/matter-event";
 import { action } from "../../test-data/record-fixtures";
 import { projectMatterLog } from "../../test-data/test-matters";
-import { copyMatchOf } from "../corrections/delete-from-memory";
 import { NO_DELETIONS } from "../corrections/deletions";
-import type { OwnerInstruction } from "../ledger/instructions";
-import { applyRuleToOpenMatters } from "../ledger/rule-matches";
+import { copyMatchOf } from "../delete-from-memory";
 import { LEDGER } from "../store/memory-paths";
 import * as messageById from "../units/message-by-id";
+import type { OwnerInstruction } from "./instructions";
 import {
   endMatterSteps,
   endStepsOnRecords,
@@ -28,6 +27,7 @@ import type { MatterRecords } from "./matter-steps";
 import type { FreshRead } from "./matter-support";
 import { appendMatterEvent } from "./matter-writer";
 import { matterBookOf } from "./matters";
+import { applyRuleToOpenMatters } from "./rule-matches";
 
 // matter-readers-on-log (#2443, E2b-1): every reader reads the matter log alone, with no `matter-versions.jsonl`:
 // the title, quotes, steps' kinds, evidence, impact, delivery, deadline, next step, hold and watch all come from its

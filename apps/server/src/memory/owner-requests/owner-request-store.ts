@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 
 import type { z } from "zod";
 
+import { HOUR } from "../../core/clock";
 import { refKeyOf } from "../corrections/deletions";
 import { syncLogInDb, withMemoryStore } from "../index/memory-store";
 import { lifeRefsOf } from "../refs/refs";
@@ -387,6 +388,49 @@ export function readSubmittedRequestIdsForRefs<T>(
         ...byRef.map((r) => r.card),
       ]),
     ];
+  }, indexPath);
+}
+
+/**
+ * The `delivered` lines as stored, in order, of each card still open at `from` or with any line since: a card settled or
+ * lapsed before `from` has none since, so a hold of any length that lasted past it is here and an old lapsed card is not. Read back from the newest line, each
+ * stamped as it is appended, so an hour of slack covers writers that raced.
+ */
+export function readDeliveredLinesSince<T>(
+  from: Date,
+  fold: SubmittedRequestFold<T>,
+  file = OWNER_REQUESTS,
+  indexPath = INDEX
+): string[] {
+  return withMemoryStore((db) => {
+    syncSubmittedRequestsInDb(db, fold, file);
+    const ids = new Set(
+      db
+        .query<{ id: string }, [number]>(
+          "select c.id from owner_request_cards c join owner_request_lines l on l.seq = c.first_seq where c.is_settled = 0 and unixepoch(json_extract(l.raw_json, '$.deadline')) >= ?"
+        )
+        .all(Math.floor(from.getTime() / 1000))
+        .map((r) => r.id)
+    );
+    for (const row of db
+      .query<{ at: string; id: string }, []>(
+        "select id, json_extract(raw_json, '$.at') as at from owner_request_lines order by seq desc"
+      )
+      .iterate()) {
+      const at = Date.parse(row.at);
+      if (at < from.getTime() - HOUR) {
+        break;
+      }
+      if (at >= from.getTime()) {
+        ids.add(row.id);
+      }
+    }
+    return db
+      .query<{ raw_json: string }, [string]>(
+        "select raw_json from owner_request_lines where kind = 'delivered' and id in (select value from json_each(?)) order by seq"
+      )
+      .all(JSON.stringify([...ids]))
+      .map((r) => r.raw_json);
   }, indexPath);
 }
 

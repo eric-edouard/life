@@ -6,9 +6,9 @@ import {
   buildMemoryCommand,
   PROCESSING_COMMANDS,
 } from "../host/commands/memory-command";
+import * as spending from "../host/health/spending";
 import type { ProcessingStepName } from "../host/night/processing-steps";
 import { PROCESSING_STEPS } from "../host/night/processing-steps";
-import * as spending from "../host/status/spending";
 import { historyLimitOf, reserved, spareQuota } from "../memory/runs/schedule";
 import { billingBasisOf, PROVIDERS } from "../models/llm";
 import { TIERS } from "../models/model-call";

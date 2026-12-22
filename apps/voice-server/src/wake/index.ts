@@ -1,3 +1,4 @@
+export { decodeOggWav } from "./wake-audio";
 export { createWakeDriftCache, type WakeDriftCache } from "./drift";
 export { createWakeFlywheel, type WakeFlywheel } from "./flywheel";
 export {

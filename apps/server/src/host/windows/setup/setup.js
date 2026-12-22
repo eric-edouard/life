@@ -168,7 +168,7 @@ async function readState(quick = false) {
   // Each read lands on its own (each with its own timeout): a slow one never holds the others, and `/app` alone
   // decides whether Life answers and whether his phone paired.
   await Promise.all([
-    readJson("/app").then(takeApp),
+    readApp(),
     readJson("/settings").then((settings) => {
       if (settings) {
         S.settings = settings;
@@ -182,6 +182,19 @@ async function readState(quick = false) {
       }),
   ]);
 }
+let appReads = 0;
+let appTaken = 0;
+/** Reads `/app`. An answer that comes after a later read's is dropped: a hung read never undoes a newer good one. */
+async function readApp() {
+  appReads += 1;
+  const read = appReads;
+  /** @type {unknown} */
+  const app = await readJson("/app");
+  if (read > appTaken) {
+    appTaken = read;
+    takeApp(app);
+  }
+}
 /** `/app`'s answer, or null when Life didn't answer in time: then the page says Life stopped answering. */
 function takeApp(app) {
   S.lost = app === null;
@@ -193,6 +206,7 @@ function takeApp(app) {
     S.speechProgress = job?.state === "running" ? job.line : "";
     if (
       job?.state === "installed" &&
+      job.model !== "recognition" &&
       S.computer !== null &&
       S.computer !== false &&
       Boolean(S.computer.speech) &&
@@ -253,6 +267,7 @@ function go(by) {
     actions.hideCode(false);
   }
   abortStreamsOutside(S.current);
+  S.saveWhy = "";
   S.explicitStep = keepExplicit;
   if (keepExplicit !== "") {
     sessionStorage.setItem("explicitStep", keepExplicit);
@@ -385,7 +400,12 @@ function syncFooter() {
   goButton.hidden = !(label || S.busy);
   goButton.disabled = isAnswerOff();
   if (S.busy) {
-    goButton.innerHTML = `<span class="spin"></span>${escHtml(S.busy.label)}<span class="clock" data-since="${S.busy.since}"></span>`;
+    // Built once per answer: a poll that rebuilt it would blank the clock and restart the spinner.
+    const key = `${S.busy.since} ${S.busy.label}`;
+    if (goButton.dataset.busy !== key || !goButton.querySelector(".clock")) {
+      goButton.dataset.busy = key;
+      goButton.innerHTML = `<span class="spin"></span>${escHtml(S.busy.label)}<span class="clock" data-since="${S.busy.since}"></span>`;
+    }
   } else {
     goButton.textContent = label ?? "";
   }
@@ -455,8 +475,8 @@ function draw() {
     whatsapp.wire(body);
   }
   handlers.fillProgress();
-  handlers.tick();
   syncContact();
+  handlers.tick();
   const drawnMark = body.querySelector(".mark");
   if (drawnMark && !drawnMark.firstChild) {
     drawnMark.innerHTML = S.markSvg;
@@ -695,10 +715,10 @@ const handlers = createSetupHandlers({
   go,
   providersAsk,
   readAgents,
+  readApp,
   readState,
   setSignIn,
   startVoice,
-  takeApp,
 });
 
 document.addEventListener("click", (event) => {
@@ -711,7 +731,7 @@ document.addEventListener("click", (event) => {
     handlers.answered();
   } else if (button.id === "back") {
     if (handlers.canLeaveSources()) {
-      handlers.cancelAnswer();
+      handlers.cancelAnswer(true);
     }
     go(-1);
   } else if (button.id === "skip") {
@@ -774,8 +794,7 @@ async function startFastStep() {
     draw();
     reportStep("agents");
     setTimeout(poll, 3000);
-    void readJson("/app")
-      .then(takeApp)
+    void readApp()
       .then(draw)
       .catch(() => undefined);
   }
@@ -910,7 +929,7 @@ async function pollAccounts() {
 /** The state again, one read after another, so a slow read never stacks up behind another. */
 async function poll() {
   if (shownStep() === "agents") {
-    takeApp(await readJson("/app"));
+    await readApp();
     if (!S.lost) {
       void pollAccounts();
     }

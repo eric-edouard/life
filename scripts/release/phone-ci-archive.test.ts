@@ -160,7 +160,9 @@ describe("phone build on GitHub", () => {
           const tar = join(args.at(-1) ?? "", "phone-archive.tar.gz");
           await execOk(["tar", "-czf", tar, "-C", packed, "Life.xcarchive"]);
         }
-        return "https://x.test/actions/runs/12";
+        return args[1] === "view"
+          ? "completed"
+          : "https://x.test/actions/runs/12";
       };
       await expect(
         archivePhoneOnGitHub({
@@ -200,10 +202,44 @@ describe("phone build when GitHub fails", () => {
     const calls: string[] = [];
     const failing = (args: string[]): Promise<string> => {
       calls.push(args.slice(0, 3).join(" "));
-      return Promise.reject(new Error(args[1]));
+      return args[1] === "view"
+        ? Promise.resolve("in_progress\n")
+        : Promise.reject(new Error(args[1]));
     };
     await expect(finishRun(failing, "12")).rejects.toThrow("watch");
-    expect(calls).toStrictEqual(["run watch 12", "run cancel 12"]);
+    expect(calls).toStrictEqual([
+      "run view 12",
+      "run watch 12",
+      "run cancel 12",
+    ]);
+  });
+
+  // Regression case: phone-build-no-runner (7b348c56d: 35 min without a Mac left the fallback too little time)
+  it("a job no Mac picks up is cancelled at the queue's limit, never watched", async () => {
+    const calls: string[] = [];
+    const queued = (args: string[]): Promise<string> => {
+      calls.push(args[1] ?? "");
+      return Promise.resolve("queued\n");
+    };
+    await expect(
+      finishRun(queued, "12", { limit: 20, poll: 5 })
+    ).rejects.toThrow("GitHub gave no Mac");
+    expect(calls).not.toContain("watch");
+    expect(calls.at(-1)).toBe("cancel");
+  });
+
+  it("a job a Mac picks up after waiting is watched to its end, past an unanswered read", async () => {
+    const calls: string[] = [];
+    const answers = ["pending\n", undefined, "in_progress\n"];
+    const late = (args: string[]): Promise<string> => {
+      calls.push(args[1] ?? "");
+      const answer = args[1] === "view" ? answers.shift() : "";
+      return answer === undefined
+        ? Promise.reject(new Error("network"))
+        : Promise.resolve(answer);
+    };
+    await finishRun(late, "12", { limit: 5000, poll: 1 });
+    expect(calls).toStrictEqual(["view", "view", "view", "watch"]);
   });
 
   // Regression case: phone-build-no-secrets

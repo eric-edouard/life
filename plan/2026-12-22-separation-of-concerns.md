@@ -79,7 +79,7 @@ The Mac sign-in bug is fixed in I3, where its duplicate goes away.
 
 | Folder | One sentence | Files |
 | --- | --- | --- |
-| `matters/` | The matter record: its log, index, steps and rules. | 25, and `replies/` folds in if its zone stays pure |
+| `matters/` | The matter record: its log, index, steps and rules. | 25. `replies/` stays its own folder: inside `matters/` it would lose its purity rule |
 | `owner-requests/` | The request record: its log, state, drafts and send. | 33 |
 | `lookups/` | Find one thing by its reference. | `find-refs`, `words`, `payment-evidence`, `open-items`, `read-open-items`, `read-appointments`, `draft-shown`, `chat-events` |
 | `needs-owner/` | What needs the owner now: his moves, asking him, showing it, taking his answer. | `your-move`, `matter-list` and 17 files from `owner-requests/` |
@@ -97,7 +97,7 @@ The Mac sign-in bug is fixed in I3, where its duplicate goes away.
 - `memory-reads` carries two rules by zone name (`read-effects`, `pure-bun-shell`). Both also name `memory-lookups`, and
   `your-move.ts` by file. `matter-list.ts` leaves the `whole-reads` exemption of `matters/`: fix its one call, or give it a dated row.
 - Order: `store corrections time identity asks refs runs units index people episodes observations ledger pages intake
-  communication-styles appointments search matters owner-requests lookups needs-owner reads observer`, then the root.
+  communication-styles appointments search replies matters owner-requests lookups needs-owner reads observer`, then the root.
 - **Lock:** the `memory-allow-*` zones, their nine exemption rows and the code that permits them are deleted. The
   `memory-entry` zone holds root files only. A made-up allowance fails, and so does any `memory-*` or `host-*` zone the order
   did not generate.

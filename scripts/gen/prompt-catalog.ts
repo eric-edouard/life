@@ -52,7 +52,7 @@ export const FRAMES = {
       "Each `style`, `sensitive`, and effectless standing instruction of the owner's in force, read fresh on every request (`readInForce`).",
     before: "No owner rule: `{{owner}}` filled.",
     hasOwnerRule: false,
-    title: "Life's voice (`lifeVoice`, `memory/ledger/instructions.ts`)",
+    title: "Life's voice (`lifeVoice`, `memory/matters/instructions.ts`)",
   },
 } as const;
 
@@ -214,7 +214,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the unit's new `lines`, their first and last day (`firstDay`, `lastDay`), the owner's zone (`here`).",
     subgroup: "Arrivals",
-    when: "By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/matters/matter-arrival.ts`).",
+    when: "By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/observer/matter-arrival.ts`).",
   },
   "memory-chat-style": {
     input:
@@ -304,19 +304,19 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the project's `entry`, its `matters` (`status`, steps), `today`. Context: the owner and their areas.",
     subgroup: "Matters",
-    when: "Night step `project situations`; also `life memory project-situations`.",
+    when: "Day pass and night step `project situations`; also `life memory project-situations`.",
   },
   "memory-rule-matches": {
     input:
       "Input: the open `matters` and the new `rule` (`said`, `scope`, `text`).",
     subgroup: "Matters",
-    when: "When the owner records a rule (`apply_owner_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/ledger/apply-instruction.ts`); also `life memory rule-matches` on a copy.",
+    when: "When the owner records a rule (`apply_owner_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/matters/apply-instruction.ts`); also `life memory rule-matches` on a copy.",
   },
   "memory-situation": {
     input:
-      "Input: the person's `episodes`, `page`, `persona`, `story`, `today`. Context: the directory.",
+      "Input: the person's `episodes` (the last ten days' with their `facts`), `page`, `persona`, `story`, `today`. Context: the directory.",
     subgroup: "People",
-    when: "Night step `situations`.",
+    when: "Day pass and night step `situations`; the owner's own is given to the main session with each ask.",
   },
   "memory-voice-naming": {
     input:

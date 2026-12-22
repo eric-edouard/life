@@ -20,7 +20,7 @@ import { chatRefOf } from "../../memory/refs/refs";
 import * as sourcesModule from "../../memory/units/sources";
 import type { Descriptor } from "../../sources/shared/contract";
 import { fakeMessaging, fakePeople } from "../../test-data/messaging-fake";
-import { OWNER_CHANGES } from "../settings/owner-changes";
+import { OWNER_CHANGES } from "../health/owner-changes";
 import type { ChatPeople, ChatReadDeps, MessagingSource } from "./chat-fold";
 import { chatFoldReader } from "./chat-fold";
 import type { ChatListAnswer, ChatListRequest } from "./chat-list";

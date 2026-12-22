@@ -132,7 +132,7 @@ export const PROJECT_WORK_FOLDERS = join(LIFE_STATE_DIR, "projects");
 export const IMESSAGE_CLI_DIR = join(LIFE_STATE_DIR, "imessage-cli");
 /** A worker's files saved from a signed-in site, one folder per card, deleted with its browser (`sign-in-by-his-word.ts`); never exported. */
 export const SIGN_IN_FILES = join(LIFE_STATE_DIR, "sign-in-files");
-/** Private artifact drafts, preferences and local publication state (`host/outputs/artifact-store.ts`), outside memory and imports. */
+/** Private artifact drafts, preferences and local publication state (`host/artifacts/artifact-store.ts`), outside memory and imports. */
 export const ARTIFACTS_DIR = join(LIFE_STATE_DIR, "artifacts");
 // A test run's goes with its temp folder (`scripts/shared/test-temp.ts`). A process it spawned gets the outer temp folder
 // and removes its own at exit (that hook never fires under `bun test`).

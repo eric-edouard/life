@@ -17,9 +17,11 @@ import { isLocked } from "../../memory/store/memory-lock";
 import { OUT } from "../../memory/store/memory-paths";
 import type { Evidence } from "../../memory/units/gather";
 import type { Holding, HoldingNoun } from "../../sources/shared/contract";
-import type { BackfillState, BackfillSteps, HoldingSource } from "./backfill";
+import type {
+  BackfillState,
+  HoldingSource,
+} from "../integrations/backfill-estimate";
 import {
-  backfill,
   backfillEndOf,
   backfillEstimateOf,
   backfillProgressOf,
@@ -27,7 +29,9 @@ import {
   readBackfillState,
   TOKENS_PER_HOUR,
   TOKENS_PER_ITEM,
-} from "./backfill";
+} from "../integrations/backfill-estimate";
+import type { BackfillSteps } from "./backfill";
+import { backfill } from "./backfill";
 
 // Made-up holdings: no disk, no store, only what a source's `holding` says it holds.
 

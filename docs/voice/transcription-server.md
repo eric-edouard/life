@@ -138,6 +138,8 @@ connector is served (`bun life connect` puts it on the owner's tailnet, `--publi
 
 On a capable Mac, Life runs `apps/voice-identity` on loopback and supplies `IDENTITY_URL` and `IDENTITY_SECRET`.
 Local and hybrid transcription need this service even when speaker recognition is off.
+On Windows and smaller Macs with cloud transcription, it only recognizes voices, and the server also gets
+`IDENTITY_TRANSCRIPTION=off`: a local transcription job then stays queued, with no attempt spent.
 Turning off recognition sets `IDENTITY_RECOGNITION=off` and stops the server from collecting speaker samples.
 `GET /status/live` reports the sampler's configuration and last response under `identity`.
 See `docs/voice/providers.md` for standalone setup.

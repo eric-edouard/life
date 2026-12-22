@@ -10,8 +10,8 @@ import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { DAY } from "../../core/clock";
 import type { Admitted } from "../../host/http/auth";
 import { signInRoutes } from "../../host/http/sign-in-routes";
+import { readOpenRequestForOwner } from "../../host/inbox/inbox";
 import { undoAnswer } from "../../host/owner-requests/answer-undo";
-import { readOpenRequestForOwner } from "../../host/owner-requests/inbox";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { openAssignment, register } from "../assignments/assignment-writes";
@@ -41,7 +41,7 @@ const closed: string[] = [];
 mock.module("../../memory/asks/sign-in-ready", () => ({
   canSignInNow: (): boolean => true,
 }));
-mock.module("../../host/owner-requests/site-sign-in", () => ({
+mock.module("../../host/site-sign-in/site-sign-in", () => ({
   signInOnSite: ({
     account,
     password,

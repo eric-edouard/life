@@ -9,7 +9,7 @@ import { setSettings, settings } from "../../core/settings";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { entryLine, LedgerEntry } from "../../records/ledger-entry";
 import { action, madeBy } from "../../test-data/record-fixtures";
-import { WATCHER_HEALTH } from "../watcher/watcher-health";
+import { WATCHER_HEALTH } from "../health/watcher-health";
 import type { Night } from "./report";
 import {
   actFailedReport,

@@ -5,10 +5,10 @@ import {
   ownAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
 import { setSettings } from "../../core/settings";
-import * as lifeThread from "../../host/owner-requests/life-thread";
+import * as lifeThread from "../../host/life-thread/life-thread";
 import { readCorrections } from "../../memory/corrections/corrections";
+import * as findRefs from "../../memory/lookups/find-refs";
 import * as matters from "../../memory/matters/matters";
-import * as findRefs from "../../memory/reads/find-refs";
 import * as openByIdModule from "../../memory/reads/open-by-id";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { projectMatterLog } from "../../test-data/test-matters";

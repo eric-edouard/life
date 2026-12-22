@@ -26,7 +26,7 @@ test("select only the platforms that consume each input", () => {
       "scripts/release/test-support/testflight-delivery-fixture.ts",
       "scripts/release/release-platforms.ts",
       "scripts/packaging/check-windows-install.ps1",
-      "scripts/voice/test_retrain_wake_model.py",
+      "apps/voice-server/scripts/test_retrain_wake_model.py",
       "tools/promote.sh",
       "scripts/release/embed-release-notes.ts",
       "scripts/doors/promotion.ts",
@@ -38,10 +38,17 @@ test("select only the platforms that consume each input", () => {
     ...none,
     mac: true,
   });
-  expect(platformsOf(["apps/server/src/host/windows/tray.ps1"])).toEqual({
-    ...none,
-    windows: true,
-  });
+  // The Windows files beside the Mac's in platform/ are Windows' alone, as when they sat in windows/.
+  for (const file of [
+    "apps/server/src/host/windows/tray.ps1",
+    "apps/server/src/host/platform/host-platform-windows.ts",
+    "apps/server/src/host/platform/open-page.ps1",
+  ]) {
+    expect(platformsOf([file])).toEqual({ ...none, windows: true });
+  }
+  expect(
+    platformsOf(["apps/server/src/host/platform/host-platform.ts"])
+  ).toEqual(hosts);
   expect(platformsOf(["apps/ios/Life/Settings/OwnerVoicePage.swift"])).toEqual({
     ...none,
     ios: true,

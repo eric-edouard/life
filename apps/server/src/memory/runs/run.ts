@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -132,6 +133,17 @@ export function trackProcessingSteps(
   return p;
 }
 
+/** How the calls of the steps running inside `withCallsAlone` are made: each through it, one at a time. */
+const callsAlone = new AsyncLocalStorage<
+  <T>(call: () => Promise<T>) => Promise<T>
+>();
+
+/** Runs `run` with every step's model call made through `around` and never two at once: the day pass lets memory's lock go around each. */
+export const withCallsAlone = <T>(
+  around: <R>(call: () => Promise<R>) => Promise<R>,
+  run: () => Promise<T>
+) => callsAlone.run(around, run);
+
 /**
  * A run of one memory step (`episodes`, `extract`, `pages`), recorded with its model: its id, today's date, its
  * folder `LIFE_STATE_DIR/memory/runs/<step>-<run>` and the counters every step reports (`stats`).
@@ -167,7 +179,9 @@ export async function begin(
         callParts: [...(opts.callParts ?? []), MAY_KEEP],
         context: { ...(opts.context as object | undefined), mayKeep },
       };
-      const json = await askOnce({ ...opts, ...given, ephemeral, llm, run });
+      const call = () => askOnce({ ...opts, ...given, ephemeral, llm, run });
+      const around = callsAlone.getStore();
+      const json = await (around ? around(call) : call());
       stats.calls += 1;
       return json;
     },
@@ -308,7 +322,7 @@ export async function inBatches<T>(
   batches: T[],
   step: Pick<Step, "dir" | "llm">,
   one: (batch: T, bdir: string) => Promise<void>,
-  concurrency = callsAtOnceOf(step.llm)
+  concurrency = callsAlone.getStore() ? 1 : callsAtOnceOf(step.llm)
 ) {
   let next = 0;
   let failed = false;

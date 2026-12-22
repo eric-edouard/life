@@ -16,6 +16,7 @@ import { OWNER_ASKER } from "../../core/life-names";
 import type { Caller } from "../../host/connector/tool-call";
 import { connectorCallerOf } from "../../host/http/tools/shared-write";
 import { submitRequestAtConnector } from "../../host/http/tools/submit-request-for-owner";
+import { readOpenRequestForOwner } from "../../host/inbox/inbox";
 import { answerWithResult } from "../../host/owner-requests/answer-result";
 import { undoAnswer } from "../../host/owner-requests/answer-undo";
 import {
@@ -23,14 +24,13 @@ import {
   faceIdRequestOf,
   requestOwnerFaceId,
 } from "../../host/owner-requests/face-id-check";
-import { readOpenRequestForOwner } from "../../host/owner-requests/inbox";
 import { sendNowProblemOf } from "../../host/owner-requests/send-on-his-ask";
-import { answerRequestForOwner } from "../../memory/owner-requests/answer-owner-request";
-import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
-import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
+import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
+import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
+import { editDraftByHand } from "../../memory/needs-owner/hand-edit";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { cardVersionOf } from "../../memory/owner-requests/owner-request-version";
 import { VERIFIES_OWNER_ONLY_REFUSAL } from "../../memory/owner-requests/request-submission";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";

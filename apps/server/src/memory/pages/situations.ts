@@ -4,15 +4,24 @@ import { digest } from "../../core/hash";
 import { endingAtNewest } from "../../core/lists";
 import type { Episode } from "../../records/episode";
 import type { Situation } from "../../records/situation";
-import { KEEP_AT } from "../../records/unit";
+import { deletionsNow, refuseIfDeletedSince } from "../corrections/corrections";
+import { isHiddenUntilRedone, shownKeyOf } from "../corrections/deletions";
+import { observationStatusOf } from "../corrections/status-folds";
+import { readBy } from "../episodes/read-episodes";
 import { OWNER, readMayKeep } from "../identity/read-truth";
-import { readRecentEpisodesForPeople } from "../index/memory-reads";
+import {
+  readObservationsByIds,
+  readObservationsForUnits,
+  readRecentEpisodesForPeople,
+} from "../index/memory-reads";
 import {
   contextPeopleBy,
   levelsWith,
   pagedNow,
   personallyClose,
 } from "../people/closeness";
+import { peopleReadsOf } from "../people/people-reads";
+import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { refContext } from "../runs/model-context";
 import {
@@ -22,8 +31,11 @@ import {
   inputsOf,
   readsOf,
 } from "../runs/run";
+import { runAt } from "../runs/run-ids";
 import { pagePath, SITUATIONS, situationPath } from "../store/memory-paths";
+import { localTime } from "../time/zone-store";
 import { daysOf } from "../time/zone-time";
+import { citesOf } from "./page-format";
 import {
   promptNameNow,
   readSituation,
@@ -31,55 +43,162 @@ import {
   situationPartsOf,
 } from "./situation-parts";
 
-// `bun life memory situations`: the situation step (docs/architecture.md, "The pipeline"). For him, each person with a
-// page and each organization of his directory, one call reads the page, their story and persona (while the `histories`
-// and `personas` add-ons are on) and the DAYS days of episodes with them that end at their newest, and writes the page he
-// sees when opening them, as Markdown parts to him, each citing what it rests on. A situation is rebuilt whole, never
-// from its last version, and only when what it was shown changed (`situationInputOf`): its episodes, the page, the
-// persona and the prompt's variant, never the story (another summary) or today's date (.claude/rules/memory.md, "A summary is redone only when…"). One
-// with nothing new costs no call, ever. Nothing is sent.
+// `bun life memory situations`: the situation step (docs/architecture.md, "The pipeline"), through the day and at night.
+// For him, each person with a page and each organization of his directory, one call reads the page, their story and
+// persona (while the `histories` and `personas` add-ons are on) and the DAYS days of episodes with them that end at their
+// newest, the last FACT_DAYS with the facts read from them, and writes what is true now, as Markdown parts to him, each
+// citing what it rests on: the page he sees when opening them, and his own is what the main session is told with an ask.
+// A situation is rebuilt whole, never from its last version, and only when what it was shown changed (`situationInputOf`):
+// its episodes and facts, the page, the persona and the prompt's variant, never the story (another summary) or today's
+// date (.claude/rules/memory.md, "A summary is redone only when…"). One with nothing new costs no call, ever. Nothing is sent.
 
 /** Days of episodes a situation reads, ending at the newest; older ones live on in the page and the story. */
 const DAYS = 30;
+/** Of those, the newest days whose episodes come with their facts: the detail an episode's few sentences leave out. */
+const FACT_DAYS = 10;
 
-/**
- * The episodes a subject's situation reads: those of weight (`KEEP_AT`) with them, in the `DAYS` days ending at the
- * newest of them (which may be months ago). What the call is shown and its digest.
- */
+/** The episodes a subject's situation reads: all those with them in the `DAYS` days ending at the newest of them (which may be months ago). */
 export const situationEpisodesOf = (
   all: Episode[],
   isWith: (m: Episode) => boolean
+) => endingAtNewest(all.filter(isWith), (m) => daysOf(m)[1], DAYS);
+
+/** A fact as the call is shown it, under its episode: when it was said, by whom, and what he said of it since. */
+export interface ShownFact {
+  at: string;
+  by: string;
+  /** His correction of it, in his words when he gave any: it wins over every other line that says the same. */
+  ownerSays?: string;
+  text: string;
+}
+
+/** The facts read from each episode, by its id. */
+export type FactsByEpisode = ReadonlyMap<
+  string,
+  readonly (ShownFact & { id: string })[]
+>;
+
+/** Whether only an episode's frame is left: its words were told from some he deleted since (`withoutDeletedWords`). */
+const isWithoutWords = (m: Episode) => m.title === "";
+
+/**
+ * The episodes a situation may be told of: one told from words he deleted since loses its own words, and stands on the
+ * facts still held of it (each hidden by its own deletion), or goes with none. Its day may never be read again.
+ */
+export const withoutDeletedWords = (
+  episodes: Episode[],
+  facts: FactsByEpisode,
+  deleted: Parameters<typeof isHiddenUntilRedone>[2]
 ) =>
-  endingAtNewest(
-    all.filter((m) => m.importance >= KEEP_AT && isWith(m)),
-    (m) => daysOf(m)[1],
-    DAYS
-  );
+  episodes.flatMap((m) => {
+    if (
+      !isHiddenUntilRedone(
+        shownKeyOf.episode(m.id),
+        runAt(m.madeBy.run),
+        deleted
+      )
+    ) {
+      return [m];
+    }
+    return facts.has(m.id) ? [{ ...m, place: null, title: "", what: "" }] : [];
+  });
 
 /** An episode as the situation call is shown it, names as of now. */
-const episodeInput = (m: Episode, nameOf: (ref: string) => string) => ({
+const episodeInput = (
+  m: Episode,
+  nameOf: (ref: string) => string,
+  facts: FactsByEpisode
+) => ({
   day: m.start ?? m.day,
   id: m.id,
   people: m.people.map((p) => nameOf(p.ref)),
   place: m.place,
-  title: m.title,
-  what: m.what,
+  ...(isWithoutWords(m) ? {} : { title: m.title, what: m.what }),
+  ...(facts.has(m.id)
+    ? { facts: facts.get(m.id)?.map(({ id: _, ...fact }) => fact) }
+    : {}),
 });
 
 /**
- * What a situation's digest holds: its episodes, the page's digest and, while the `personas` add-on is on, the persona's
- * readings (their text, not their backing, which moves with the clock); never the clock itself.
+ * What a situation's digest holds: its episodes with their facts, the page's digest and, while the `personas` add-on is
+ * on, the persona's readings (their text, not their backing, which moves with the clock); never the clock itself.
  */
 export const situationInputOf = (
   episodes: Episode[],
   nameOf: (ref: string) => string,
   page = "",
-  persona: PersonaReading[] = []
-) => ({
-  episodes: episodes.map((m) => episodeInput(m, nameOf)),
-  page: digest("sha256", page, 16),
-  persona: persona.map(({ facet, text }) => ({ facet, text })),
-});
+  persona: PersonaReading[] = [],
+  facts: FactsByEpisode = new Map()
+) => {
+  // One left without its own words has only its facts to say, however old.
+  const withFacts = new Set(
+    [
+      ...endingAtNewest(episodes, (m) => daysOf(m)[1], FACT_DAYS),
+      ...episodes.filter(isWithoutWords),
+    ].map((m) => m.id)
+  );
+  const shown = new Map([...facts].filter(([id]) => withFacts.has(id)));
+  return {
+    episodes: episodes.map((m) => episodeInput(m, nameOf, shown)),
+    page: digest("sha256", page, 16),
+    persona: persona.map(({ facet, text }) => ({ facet, text })),
+  };
+};
+
+/**
+ * What a situation is told of a fact, by where it stands: nothing of one deleted, replaced, superseded by a newer one or
+ * unimportant to him; one he said is wrong or outdated comes with his word, since an episode or the page may still say it.
+ */
+export const ownerWordOn = (
+  id: string,
+  s: ReturnType<typeof observationStatusOf>
+): { ownerSays?: string } | null => {
+  if (s.state === "active") {
+    return {};
+  }
+  if (s.state === "hidden" && s.correction === "wrong") {
+    return { ownerSays: ["wrong", s.note].filter(Boolean).join(": ") };
+  }
+  return s.state === "retired" && s.by === id
+    ? { ownerSays: `no longer true: ${s.why}` }
+    : null;
+};
+
+/** The facts read from `episodes`, each under the one episode it sits with (`readBy`), oldest first. */
+async function readFactsOf(
+  episodes: Episode[],
+  people: People
+): Promise<FactsByEpisode> {
+  const by = readBy(episodes);
+  const reads = peopleReadsOf(people);
+  const { all, statusInputs } = await readObservationsForUnits(reads, {
+    unitIds: [...by.keys()],
+  });
+  const told = new Map(
+    all.flatMap((o) => {
+      const word = ownerWordOn(o.id, observationStatusOf(o, statusInputs));
+      return word ? [[o.id, word] as const] : [];
+    })
+  );
+  const facts = (await reads.project(all.filter((o) => told.has(o.id))))
+    .toSorted((a, b) => a.at.localeCompare(b.at))
+    .map((o) => ({
+      episode: by.get(o.unit)?.id ?? "",
+      fact: {
+        at: localTime(o.at),
+        by: people.nameOf(o.speaker),
+        id: o.id,
+        text: o.text,
+        ...told.get(o.id),
+      },
+    }));
+  return new Map(
+    [...Map.groupBy(facts, (f) => f.episode)].map(([id, list]) => [
+      id,
+      list.map((f) => f.fact),
+    ])
+  );
+}
 
 /** What a person's persona says to the call, to tell what repeats from what is new: handed in by the host (`personal/`). */
 export interface PersonaReading {
@@ -123,13 +242,15 @@ async function situationTargets() {
     ...(await pagedNow(people)),
     ...people.truth.organizations.map((o) => `person:${o.id}`),
   ];
-  const all = readRecentEpisodesForPeople(
+  const recent = readRecentEpisodesForPeople(
     [OWNER, ...subjects],
     DAYS,
-    people,
-    KEEP_AT
+    people
   );
+  const facts = await readFactsOf(recent, people);
+  const all = withoutDeletedWords(recent, facts, deletionsNow());
   return {
+    facts,
     levels: levelsWith(people),
     people,
     ...targetsOf(subjects, all, people.refOf),
@@ -157,20 +278,41 @@ const callOf = (
       : {}),
     today: shown.today,
   },
-  shown: new Set([
+  /** What a part may cite: never a unit or a fact, which no reader resolves. */
+  citable: new Set([
     t.ref,
     ...(shown.story ? [`${t.ref}/story`] : []),
     ...t.episodes.map((m) => m.id),
   ]),
 });
 
-const readPageText = (ref: string) =>
-  existsSync(pagePath(ref)) ? readFileSync(pagePath(ref), "utf8") : "";
+/** The page as it stands now, before the night rewrites it: no line resting on a fact he deleted, hid or said is outdated. */
+async function readPageText(ref: string, people: People) {
+  if (!existsSync(pagePath(ref))) {
+    return "";
+  }
+  const lines = readFileSync(pagePath(ref), "utf8").split("\n");
+  const { all, statusInputs } = await readObservationsByIds(
+    [...new Set(lines.flatMap(citesOf))],
+    peopleReadsOf(people)
+  );
+  const gone = new Set(
+    all.flatMap((o) => {
+      const s = observationStatusOf(o, statusInputs);
+      return s.state === "deleted" ||
+        s.state === "hidden" ||
+        (s.state === "retired" && s.by === o.id)
+        ? [o.id]
+        : [];
+    })
+  );
+  return lines.filter((l) => !citesOf(l).some((id) => gone.has(id))).join("\n");
+}
 
 export async function situations({ personaOf, storyOf }: SituationReadings) {
   const step = await begin("situation", "main", { prompt: SITUATION_PROMPT });
   const mayKeep = readMayKeep();
-  const { kept, levels, people, targets } = await situationTargets();
+  const { facts, kept, levels, people, targets } = await situationTargets();
   const refs = refContext(
     people,
     personallyClose(levels),
@@ -181,12 +323,13 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
     step.attempt(
       async () => {
         const persona = personaOf(t.ref, step.today);
-        const text = readPageText(t.ref);
+        const text = await readPageText(t.ref, people);
         const digested = situationInputOf(
           t.episodes,
           people.nameOf,
           text,
-          persona ?? []
+          persona ?? [],
+          facts
         );
         // His words on what Life may keep are an input: adding or changing them rebuilds the situation.
         const inputs = inputsOf(promptNameNow(SITUATION_PROMPT, mayKeep), {
@@ -197,12 +340,14 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
           return;
         }
         // The story is another summary: shown, never in the digest (.claude/rules/memory.md, "A summary is redone only when…").
-        const { input, shown } = callOf(t, digested, {
+        const { citable, input } = callOf(t, digested, {
           page: text,
           persona,
           story: t.ref === OWNER ? undefined : storyOf(t.ref),
           today: step.today,
         });
+        // Before the call too: one refused after it is paid for nothing.
+        refuseIfDeletedSince(step.now);
         const reply = await step.ask({
           context: refs.context,
           dir,
@@ -217,18 +362,20 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
             })),
           ]),
         });
+        refuseIfDeletedSince(step.now);
         const situation: Situation = {
           built: step.now.toISOString(),
           inputs,
           madeBy: step.madeBy(SITUATION_PROMPT),
-          parts: situationPartsOf(
-            reply,
-            shown,
-            input,
-            t.ref === OWNER ? 250 : 150
-          ),
+          parts: situationPartsOf(reply, citable, input),
           schemaVersion: 2,
-          shown: [...shown],
+          shown: [
+            ...citable,
+            ...t.episodes.flatMap((m) => [
+              ...m.units,
+              ...(facts.get(m.id) ?? []).map((f) => f.id),
+            ]),
+          ],
           subject: t.ref,
         };
         await writer.write(situationPath(t.ref), situation);

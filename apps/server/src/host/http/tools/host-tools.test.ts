@@ -6,8 +6,8 @@ import { rowsOf } from "../../../core/jsonl";
 import { OwnerChange } from "../../../records/owner-change";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
+import { OWNER_CHANGES } from "../../health/owner-changes";
 import { hostPlatform } from "../../platform/host-platform";
-import { OWNER_CHANGES } from "../../settings/owner-changes";
 
 const Answer = z.object({
   result: z.object({

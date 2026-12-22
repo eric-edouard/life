@@ -14,7 +14,7 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
-import { ask, readAskForRef } from "../owner-requests/asks";
+import { ask, readAskForRef } from "../acts/asks";
 import { hear } from "./hear-wake-words";
 import type { Pending } from "./hearing-queue";
 import { endSilentMarkedWakes } from "./marked-wake-ends";

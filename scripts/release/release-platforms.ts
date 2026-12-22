@@ -8,9 +8,9 @@ const NON_RELEASE_PATTERNS: readonly RegExp[] = [
   /^(?:plan|openspec|fixtures|\.claude|apps\/(?:android|web-relay|design|ios\/LifeE2E)|scripts\/(?:bench|e2e|doors|gates|evals))\//u,
   /(?:\.test\.ts|_test\.go|Tests\.swift)$/u,
   /^apps\/push-relay\/(?:Dockerfile$|fly\.toml$|image\/|\.dockerignore$|relay\.ts$)/u,
-  /^scripts\/packaging\/(?:check-windows-|enable-windows-recovery-proof\.ps1$)/u,
+  /^scripts\/packaging\/check-windows-/u,
   /^scripts\/release\/(?:release-(?:assets|cut(?:-state|-fixture)?|notes|platforms|gh-fixture|main-fixture)|embed-release-notes|sparkle-signature|check-[^/]+)\.(?:ts|py)$/u,
-  /^(?:tools\/(?:promote|release-main|merge-pr|sweep|close-epic)\.sh|scripts\/voice\/test_[^/]+\.py)$/u,
+  /^(?:tools\/(?:promote|release-main|merge-pr|sweep|close-epic)\.sh|apps\/voice-server\/scripts\/test_[^/]+\.py)$/u,
   /(?:^|\/)(?:Tests|test-support|test-data)\//u,
   /^(?:apps\/.*\/(?:AGENTS|CLAUDE|README|CONTRIBUTING|SECURITY)\.md|[^/]+\.md|\.github\/workflows\/[^/]+\.yml)$/u,
 ];
@@ -53,7 +53,7 @@ const platformTargetsOf = (
     return { mac: true };
   }
   if (
-    /^(?:apps\/server\/src\/host\/windows\/|scripts\/packaging\/windows)/u.test(
+    /^(?:apps\/server\/src\/host\/(?:windows\/|platform\/(?:backup-windows|children|computer-windows|host-platform-windows|job-object|open-page|phone-link|power-windows|speech-windows|whatsapp-live)\.)|scripts\/packaging\/windows)/u.test(
       path
     )
   ) {

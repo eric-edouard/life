@@ -68,9 +68,9 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
             == client(RequestForOwner.Option.Takes.self)
     )
     #expect(
-        try quoted("memory/reads/opening-part.ts", /export type OpeningPart = ([^;]*);/) == client(OpeningPart.self))
+        try quoted("memory/asks/opening-part.ts", /export type OpeningPart = ([^;]*);/) == client(OpeningPart.self))
     #expect(
-        try quoted("memory/owner-requests/submitted-request-summary.ts", /isRevisingOf\(d, [^)]*\)\s*\?([^}]*)words:/)
+        try quoted("memory/needs-owner/submitted-request-summary.ts", /isRevisingOf\(d, [^)]*\)\s*\?([^}]*)words:/)
             == client(RequestForOwner.Revision.State.self))
     // A recent message's file: `KINDS`' kinds, else a document.
     #expect(
@@ -123,6 +123,18 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     #expect(
         try quoted("host/settings/ai-accounts-overview.ts", /AI_OVERVIEW_SWITCH_STATUSES = \[([^\]]*)\]/)
             == client(AIAccountsOverview.SwitchStatus.self))
+    #expect(
+        try quoted("agent-service-reads/agent-choices.ts", /unavailable: z\.enum\(\[([^\]]*)\]/)
+            == client(AccountPlanUsage.Unavailable.self))
+    #expect(
+        try quoted("agent-service-reads/agent-choices.ts", /kind: z\.enum\(\[([^\]]*)\]/)
+            == client(AccountPlanUsage.Window.Kind.self))
+    #expect(
+        try quoted("host/owner-requests/yesterday-notifications.ts", /result: ("held"[^;]*);/)
+            == client(YesterdayNotifications.Notification.Result.self))
+    let levels = try source("wire/settings/automation-level.ts").matches(of: /id: "([a-z]+)"/)
+        .map { String($0.output.1) }
+    #expect(Set(levels).union(["custom"]) == client(Automation.Level.self))
     #expect(try quoted("memory/matters/matter-steps.ts", /const STATUSES = \[([^\]]*)\]/) == client(MatterStatus.self))
     #expect(
         try quoted("host/outputs/appointments-calendar.ts", /(?s)type Changed =(.*?)\};/)

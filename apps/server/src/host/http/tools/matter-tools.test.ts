@@ -7,12 +7,12 @@ import { DAY } from "../../../core/clock";
 import { appendJsonl } from "../../../core/jsonl";
 import { setSettings } from "../../../core/settings";
 import { recordCorrection } from "../../../memory/corrections/record-corrections";
-import { oneMatter } from "../../../memory/matters/matter-list";
+import * as rule from "../../../memory/lookups/draft-shown";
 import * as matters from "../../../memory/matters/matters";
+import { oneMatter } from "../../../memory/needs-owner/matter-list";
+import { submitOwnerRequest } from "../../../memory/needs-owner/submit-owner-request";
 import { recordDelivered } from "../../../memory/owner-requests/owner-request-delivery";
-import { submitOwnerRequest } from "../../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../../memory/owner-requests/submitted-request-events";
-import * as rule from "../../../memory/reads/draft-shown";
 import {
   CORRECTIONS,
   LEDGER,
@@ -24,13 +24,13 @@ import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { action } from "../../../test-data/record-fixtures";
 import { seedMatterEvents } from "../../../test-data/test-matters";
 import { readAgentsOnMatter } from "../../agents/registered-agents";
-import { matterRowsNowOf } from "../../matters/matter-rows";
-import { readMatterTalk } from "../../matters/matter-talk-read";
 import {
   matterRequestsForOwnerOf,
   readOpenRequests,
   readPendingOwnerRequests,
-} from "../../owner-requests/inbox";
+} from "../../inbox/inbox";
+import { matterRowsNowOf } from "../../matters/matter-rows";
+import { readMatterTalk } from "../../matters/matter-talk-read";
 import { readMatterSpending } from "../../status/spending-read";
 
 // `read_matter` reads one matter's own lines and the requests without the voice server (2026-12-17, Ask Life read

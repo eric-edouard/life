@@ -27,11 +27,7 @@ import {
   whose,
   writeMarks,
 } from "../../sources/voice-server/voice-turns";
-import {
-  ask,
-  readAskForRef,
-  readLatestSpokenAsk,
-} from "../owner-requests/asks";
+import { ask, readAskForRef, readLatestSpokenAsk } from "../acts/asks";
 import type { Turn } from "./hear-wake-words";
 import { wakeOf, wakeWords } from "./hear-wake-words";
 import type { Pending } from "./hearing-queue";

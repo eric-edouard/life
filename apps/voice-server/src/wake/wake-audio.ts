@@ -66,9 +66,10 @@ function copyFrameSamples(
 
 // Only setup takes the entire recording. For a prepared job keep decoder state
 // across packets, but copy just the checked interval, even for long recordings.
-export async function decodeWakeWav(
+export async function decodeOggWav(
   bytes: Uint8Array,
-  clipStartSec?: number
+  clipStartSec?: number,
+  clipSeconds = CLIP_DURATION_S
 ): Promise<Buffer | null> {
   const ogg = readOggOpus(bytes);
   if (!isValidWakeOgg(ogg, clipStartSec)) {
@@ -77,7 +78,8 @@ export async function decodeWakeWav(
   const skip = Math.round(ogg.preSkip / 3);
   const total = Math.round(ogg.samples / 3);
   const start = Math.round((clipStartSec ?? 0) * RATE);
-  const frames = clipStartSec === undefined ? total : CLIP_DURATION_S * RATE;
+  const frames =
+    clipStartSec === undefined ? total : Math.round(clipSeconds * RATE);
   if (!Number.isSafeInteger(start) || start < 0 || start + frames > total) {
     return null;
   }

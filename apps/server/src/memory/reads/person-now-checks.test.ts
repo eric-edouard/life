@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { requestsWithoutMatterByPartyOf } from "../owner-requests/owner-request-model";
+import { requestsWithoutMatterByPartyOf } from "../needs-owner/owner-request-model";
 import type { RequestForOwner } from "../owner-requests/requests-for-owner";
 
 test("a check on no matter is about the people it may be and the person refs its ref and subject name, folded; one on a matter is its matter's", () => {

@@ -151,8 +151,10 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
                 door.wentAway(at: life.now())
+                life.uploads.left()
             } else if phase == .active {
                 door.cameBack(at: life.now())
+                life.uploads.cameBack()
                 showShare()
             }
         }

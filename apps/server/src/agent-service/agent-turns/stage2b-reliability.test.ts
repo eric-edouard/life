@@ -23,7 +23,7 @@ import { ENDS_WORK } from "../../host/http/tools/shared-write";
 import {
   answerSubmittedRequest,
   recordDoneSeen,
-} from "../../memory/owner-requests/answer-submitted-request";
+} from "../../memory/needs-owner/answer-submitted-request";
 import { withdrawAnswer } from "../../memory/owner-requests/owner-request-after-answer";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";

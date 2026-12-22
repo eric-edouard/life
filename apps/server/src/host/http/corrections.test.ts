@@ -7,7 +7,7 @@ import { forward } from "../../sources/voice-server/voice-server-corrections";
 import { correct } from "../../test-data/connector/correct-at-connector";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { voiceServer } from "../../test-data/store-fixtures";
-import * as inbox from "../owner-requests/inbox";
+import * as inbox from "../inbox/inbox";
 
 const server = voiceServer({
   "/conversations/c1/title": () => ({ id: "c1" }),

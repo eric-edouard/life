@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { findRef, readsOnce } from "../reads/find-refs";
+import { findRef, readsOnce } from "../lookups/find-refs";
 import {
   allowedCardRefsOf,
   sanitizeBackfilledVisual,

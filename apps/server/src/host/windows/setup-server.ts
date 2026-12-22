@@ -15,6 +15,7 @@ import whatsappMark from "../../../../../assets/marks/networks/whatsapp.png" wit
 import claudeMark from "../../../../../assets/marks/providers/claude.svg" with { type: "file" };
 import deepseekMark from "../../../../../assets/marks/providers/deepseek.svg" with { type: "file" };
 import openaiMark from "../../../../../assets/marks/providers/openai.svg" with { type: "file" };
+import { ENGINE_CHOICES } from "../../core/engine";
 import { isObject, settings } from "../../core/settings";
 import {
   connectorOrigin,
@@ -23,20 +24,21 @@ import {
 } from "../connector/connector-http";
 import { keyRefusal, localKey } from "../connector/local-key";
 import { integrationsNow } from "../integrations/integrations";
-import { SETUP_SETTINGS } from "../settings/setup-settings";
-import { ENGINE_CHOICES } from "../setup/init";
-import { parseSetupLanguages } from "../setup/setup-languages";
-import type { SetupReporter } from "../setup/setup-reporting";
-import { createSetupReporter } from "../setup/setup-reporting";
-import { appAnswer, setupCatalogOf } from "../status/app-answer";
-import type { SetupRunner } from "./children";
+import type { SetupRunner } from "../platform/children";
 import {
   openInBrowser,
   REFUSED_HELPER,
   runHelper,
   setupPageUrlOf,
-} from "./children";
-import { hasPhoneLink } from "./phone-link";
+} from "../platform/children";
+import { hasPhoneLink } from "../platform/phone-link";
+import { hasSpeechBundle, isSpeechModel } from "../platform/speech-windows";
+import type { whatsappLive } from "../platform/whatsapp-live";
+import { SETUP_SETTINGS } from "../settings/setup-settings";
+import { parseSetupLanguages } from "../setup/setup-languages";
+import type { SetupReporter } from "../setup/setup-reporting";
+import { createSetupReporter } from "../setup/setup-reporting";
+import { appAnswer, setupCatalogOf } from "../status/app-answer";
 import setupHtml from "./setup/index.html" with { type: "file" };
 import setupActionsJs from "./setup/setup-actions.js" with { type: "file" };
 import setupAgentsJs from "./setup/setup-agents.js" with { type: "file" };
@@ -47,9 +49,7 @@ import setupStepsJs from "./setup/setup-steps.js" with { type: "file" };
 import setupWhatsappJs from "./setup/setup-whatsapp.js" with { type: "file" };
 import setupJs from "./setup/setup.js" with { type: "file" };
 import { speechInstallation } from "./speech-installation";
-import { hasSpeechBundle, isSpeechModel } from "./speech-windows";
 import { importWhatsappUpload } from "./whatsapp-import";
-import type { whatsappLive } from "./whatsapp-live";
 
 import tokensCss from "../../../../../assets/brand/tokens.css" with { type: "file" };
 import setupCss from "./setup/setup.css" with { type: "file" };
@@ -152,6 +152,8 @@ const runSetupBody = z.object({
 interface SetupServer {
   /** Closes the server: the supervisor quitting. */
   close: () => void;
+  /** The supervisor looked again: voice recognition is installed when his choice needs it (`speech-installation.ts`). */
+  keepRecognition: () => void;
   /** Setup's page, its key in the fragment, and at `step` when the page should start on one. */
   open: (step?: string) => Promise<boolean>;
   /** The page's own address, with the key: what a second start of the supervisor opens. */
@@ -486,7 +488,7 @@ async function runSetupCommand(
     );
   }
   if (args[0] === "setup-languages" && args[2] === "mai") {
-    speech.cancel();
+    speech.choseCloud();
   }
   const input = body.success ? body.data.input : undefined;
   const stream = createCommandStream({
@@ -630,6 +632,7 @@ export function serveSetup(
       speech.cancel();
       return server.stop(true);
     },
+    keepRecognition: () => speech.keepRecognition(),
     open: (step) => openInBrowser(setupPageUrlOf(url, step)),
     url,
   };

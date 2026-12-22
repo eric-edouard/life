@@ -57,7 +57,7 @@ import { writeRollbackShape } from "./rollback-shape";
 // Usage: `bun scripts/packaging/app.ts [out]`; `--sparkle` only fetches Sparkle (the gate's Swift build needs it).
 
 // An owner-facing build: the release lane.
-await inHeavyLane("release");
+await inHeavyLane("mac");
 
 const ROOT = join(import.meta.dir, "../..");
 const parsed = parseScriptArgs({
@@ -268,7 +268,7 @@ const buildVoiceServer = async (): Promise<void> => {
   await Promise.all([
     cp(join(voiceBundle, "NOTICE"), join(resources, "voice-NOTICE")),
     cp(
-      join(ROOT, "scripts/voice/retrain-wake-model.py"),
+      join(ROOT, "apps/voice-server/scripts/retrain-wake-model.py"),
       join(resources, "retrain-wake-model.py")
     ),
     cp(
@@ -411,7 +411,7 @@ const MENU_BAR_L_FULL_HEIGHT = 18;
 
 const buildIcons = async (): Promise<void> => {
   // Life's icon from assets/icon (rsvg-convert, Homebrew's librsvg): app.svg as the bundle's icon at every size macOS
-  // asks for, plus the L (the menu bar's and setup's) as a vector template image at 72 dpi (16 px = 16 pt: 18 pt at
+  // asks for, plus the L (the menu bar's and setup's) as a vector template image at 72 dpi (1 px = 1 pt: 18 pt at
   // the L's `MARK_SCALE`, whole points so it stays crisp).
   const iconset = join(out, "Life.iconset");
   await mkdir(iconset, { recursive: true });

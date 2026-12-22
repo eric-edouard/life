@@ -8,10 +8,10 @@ import { cursorAt } from "../../memory/asks/draft";
 import { readCorrections } from "../../memory/corrections/corrections";
 import { deletionsOf, isDeleted } from "../../memory/corrections/deletions";
 import { observationStatusOf } from "../../memory/corrections/status-folds";
+import { readChatHistory } from "../../memory/lookups/chat-events";
+import { readFetch } from "../../memory/lookups/words";
 import { readObservationStatusInputs } from "../../memory/observations/observation-status";
 import { wroteSince } from "../../memory/owner-requests/draft-send";
-import { readChatHistory } from "../../memory/reads/chat-events";
-import { readFetch } from "../../memory/reads/words";
 import { chatHits } from "../../memory/search/chat-hits";
 import { reindex } from "../../memory/search/index-writer";
 import {
@@ -53,6 +53,7 @@ import {
   voiceServer,
 } from "../../test-data/store-fixtures";
 import { writePassages } from "../../test-data/write-passages";
+import { deletionThreadReads } from "../life-thread/life-thread";
 import { deleteFromMemoryAndTodoItems } from "./deletion-door";
 
 // A deletion end to end, on made-up data: a voice turn's words cut in a recorded conversation, previewed, refused on a
@@ -281,23 +282,30 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
       refs: [],
       said: "that goes",
     };
-    const preview = await deleteFromMemoryAndTodoItems(ask);
+    const preview = await deleteFromMemoryAndTodoItems(
+      ask,
+      deletionThreadReads
+    );
     expect("askAgain" in preview ? preview.confirm : "").toMatch(DIGEST);
     expect("reaches" in preview && preview.reaches.units).toEqual([
       "unit_0000000000aa",
     ]);
-    // The persona, its history's month and its situation were shown the words: they are hidden until redone.
+    // The persona, its history's month and its situation were shown the words, and his own page is shown everything: hidden until redone.
     expect("reaches" in preview && preview.reaches.shown).toEqual([
       `history:${KIT}:2026-10`,
       `persona:${KIT}`,
       `situation:${KIT}`,
+      "situation:person:me",
     ]);
     expect(readCorrections().some((c) => c.kind === "deleted")).toBe(false);
     // A digest of another set writes nothing, and previews again.
-    const wrong = await deleteFromMemoryAndTodoItems({
-      ...ask,
-      confirm: "0".repeat(16),
-    });
+    const wrong = await deleteFromMemoryAndTodoItems(
+      {
+        ...ask,
+        confirm: "0".repeat(16),
+      },
+      deletionThreadReads
+    );
     expect("askAgain" in wrong).toBe(true);
     expect(readCorrections().some((c) => c.kind === "deleted")).toBe(false);
     // Before the write, the words are still there.
@@ -306,7 +314,10 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
     );
 
     const confirm = "reaches" in preview ? preview.confirm : "";
-    const done = await deleteFromMemoryAndTodoItems({ ...ask, confirm });
+    const done = await deleteFromMemoryAndTodoItems(
+      { ...ask, confirm },
+      deletionThreadReads
+    );
     // A cut leaves its line: what goes whole is nothing he named.
     expect("reindexed" in done && done.refs).toEqual([]);
     expect("reindexed" in done && done.reindexed).toBe(true);
@@ -322,6 +333,7 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
       `history:${KIT}:2026-10`,
       `persona:${KIT}`,
       `situation:${KIT}`,
+      "situation:person:me",
     ]);
     expect(line?.withSources).toBe(false);
     // His words could quote what he deleted: the record keeps their digest, never them.
@@ -466,9 +478,15 @@ test("a chapter unit is never read again: a deletion names its turn, never its h
       unitHash: chapterHash,
     });
     const ask = { refs: [TURN], said: "that turn goes" };
-    const preview = await deleteFromMemoryAndTodoItems(ask);
+    const preview = await deleteFromMemoryAndTodoItems(
+      ask,
+      deletionThreadReads
+    );
     const confirm = "reaches" in preview ? preview.confirm : "";
-    await deleteFromMemoryAndTodoItems({ ...ask, confirm });
+    await deleteFromMemoryAndTodoItems(
+      { ...ask, confirm },
+      deletionThreadReads
+    );
 
     const line = readCorrections().findLast(
       (c): c is Extract<Correction, { kind: "deleted" }> => c.kind === "deleted"
@@ -543,13 +561,19 @@ test("addons-delete-while-off: deleting while personas and histories are off sti
     );
     // Delete the turn while BOTH personas and histories are OFF.
     const ask = { refs: [TURN], said: "remove the pier talk" };
-    const preview = await deleteFromMemoryAndTodoItems(ask);
+    const preview = await deleteFromMemoryAndTodoItems(
+      ask,
+      deletionThreadReads
+    );
     if (!("confirm" in preview)) {
       throw new Error("expected deletion preview");
     }
     expect(preview.reaches.shown).toContain(personaShownKeyOf(KIT));
     expect(preview.reaches.shown).toContain(historyShownKeyOf(KIT, "2026-10"));
-    await deleteFromMemoryAndTodoItems({ ...ask, confirm: preview.confirm });
+    await deleteFromMemoryAndTodoItems(
+      { ...ask, confirm: preview.confirm },
+      deletionThreadReads
+    );
 
     // Turn both add-ons back ON: neither the persona nor the October history month may resurface.
     setSettings({

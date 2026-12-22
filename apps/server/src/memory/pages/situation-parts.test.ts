@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { situationPartsOf, withinWords } from "./situation-parts";
+import { situationPartsOf } from "./situation-parts";
 
 const A = "ep_aaaaaaaaaaaa";
 const B = "ep_bbbbbbbbbbbb";
@@ -35,7 +35,7 @@ test("a reply keeps only parts resting on what the call was shown, and nothing a
     { markdown: "No cites at all." },
   ];
   expect(
-    situationPartsOf({ parts: [...kept, ...dropped] }, shown, input, 150)
+    situationPartsOf({ parts: [...kept, ...dropped] }, shown, input)
   ).toEqual(kept);
 });
 
@@ -57,7 +57,7 @@ test("case obs_e86284b772a5: a number stands only on the words of what its part 
     part("Offered at 640,000 [then](life:ep_aaaaaaaaaaaa).", [C]),
     part("As of 2026-12-06 nothing moved.", [C]),
   ];
-  expect(situationPartsOf({ parts }, seen, both, 150)).toEqual(parts.slice(1));
+  expect(situationPartsOf({ parts }, seen, both)).toEqual(parts.slice(1));
 });
 
 test("a reply with no part kept is a failed call: it throws, so the last situation stays", () => {
@@ -65,19 +65,14 @@ test("a reply with no part kept is a failed call: it throws, so the last situati
     situationPartsOf(
       { parts: [part("Cites nothing shown.", [B])] },
       shown,
-      input,
-      150
+      input
     )
   ).toThrow();
-  expect(() => situationPartsOf("not json", shown, input, 150)).toThrow();
+  expect(() => situationPartsOf("not json", shown, input)).toThrow();
 });
 
-test("a reading over its words keeps the parts that fit, in order, each whole: a checked quote is never cut", () => {
-  const long = (n: number) =>
-    part(Array.from({ length: n }, () => "word").join(" "));
-  const parts = [long(100), long(40), long(20), long(5)];
-  expect(withinWords(parts, 150)).toEqual(parts.filter((_, i) => i !== 2));
-  const quoted = part(`He said "${long(10).markdown}".`);
-  expect(withinWords([long(200), quoted], 150)).toEqual([quoted]);
-  expect(() => withinWords([long(200)], 150)).toThrow();
+test("a reading has no length limit: a long part and many parts are all kept", () => {
+  const long = part(Array.from({ length: 900 }, () => "word").join(" "));
+  const parts = Array.from({ length: 40 }, () => long);
+  expect(situationPartsOf({ parts }, shown, input)).toEqual(parts);
 });

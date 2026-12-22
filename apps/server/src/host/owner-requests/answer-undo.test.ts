@@ -10,12 +10,12 @@ import { DAY } from "../../core/clock";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { requestAnswerEventIdOf } from "../../events/events";
-import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
+import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import {
   recordPartsDeleted,
   withdrawAnswer,
 } from "../../memory/owner-requests/owner-request-after-answer";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";

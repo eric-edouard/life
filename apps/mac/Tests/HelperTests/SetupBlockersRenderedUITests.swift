@@ -68,6 +68,8 @@ internal struct SetupBlockersRenderedUITests {
         #expect(page.card("ChatGPT")?.contains("Setting up") == true)
         try await page.capture("mac-2-setting-up")
 
+        page.helper.integrations = [try Self.ai("waiting_on_user")]
+        await page.setup.refresh()
         release.finish()
         await pick.value
         await page.settle { page.setup.flows["ai"]?.failed == true }
@@ -79,6 +81,26 @@ internal struct SetupBlockersRenderedUITests {
         // His pick was saved before its sign-in failed, so Claude is no longer the one in use.
         page.setup.changeAIAccount()
         #expect(page.setup.aiCardStatus("claude") == .setUp)
+    }
+
+    @Test("rendered-an-ai-never-signed-in-says-so-on-its-step-and-the-closing-screen")
+    internal func aiNeverSignedIn() async throws {
+        let page: Page = try .init(
+            info: ["started": true], integrations: [Self.ai("waiting_on_user", why: "Claude needs its sign-in.")],
+            step: .ai,
+            run: { args in args == ["settings"] ? (0, #"{"engine":"claude"}"#, "") : (0, "{}", "") })
+        defer { page.close() }
+        await page.setup.readSettings()
+        page.setup.jump(to: .ai)
+        await page.show { page.says("Claude needs its sign-in.") }
+        #expect(page.says("Claude needs its sign-in.") && !page.says("Checking Claude"))
+        try await page.capture("mac-g4-ai-step")
+
+        page.setup.jump(to: .pair)
+        page.setup.advance()
+        await page.settle { page.says("Almost ready") }
+        #expect(page.says("Claude needs its sign-in.") && !page.says("Checking Claude"))
+        try await page.capture("mac-g4-closing")
     }
 
     @Test("rendered-ai-problem-and-its-buttons-come-before-the-picker")
@@ -168,8 +190,10 @@ internal struct SetupBlockersRenderedUITests {
         #expect(helper.backupStarts == 1)
     }
 
-    private static func ai(_ state: String) throws -> Integration {
-        try RenderedSetupHarness.makeIntegration(id: "ai", name: "Claude", state: state, overrides: ["group": "ai"])
+    private static func ai(_ state: String, why: String? = nil) throws -> Integration {
+        var overrides: [String: Any] = ["group": "ai"]
+        overrides["why"] = why
+        return try RenderedSetupHarness.makeIntegration(id: "ai", name: "Claude", state: state, overrides: overrides)
     }
 }
 
@@ -179,6 +203,7 @@ private final class FakeHelper {
     var refuses: Bool = false
     var folders: String = "[]"
     var backupStarts: Int = 0
+    var integrations: [Integration] = []
 }
 
 /// One setup page in a real window, read through accessibility.
@@ -187,6 +212,7 @@ private final class Page {
     let setup: Setup
     let supervisor: Supervisor
     let window: NSWindow
+    let helper: FakeHelper = .init()
     private let hosting: NSHostingView<SetupView>
     private let suite: String = "test.rendered.blockers.\(UUID().uuidString)"
 
@@ -199,7 +225,9 @@ private final class Page {
         _ = RenderedSetupHarness.launchAppOnce
         let made: Info = try RenderedSetupHarness.makeInfo(
             started: info["started"] as? Bool == true, paired: false, aiOverview: info["aiOverview"] as? [String: Any])
-        supervisor = RenderedSetupHarness.makeSupervisor(info: made, integrations: integrations)
+        let helper: FakeHelper = helper
+        helper.integrations = integrations
+        supervisor = RenderedSetupHarness.makeSupervisor(info: made, integrations: helper.integrations)
         let defaults: UserDefaults = try #require(UserDefaults(suiteName: suite))
         let host: SetupHost = RenderedSetupHarness.makeHost(
             defaults: defaults, progress: progress,

@@ -15,10 +15,10 @@ import { INDEX } from "../../memory/store/memory-paths";
 import { keptStores, listening } from "../../memory/units/sources";
 import { readVoiceServerStatus } from "../../sources/voice-server/voice-server-status";
 import { readBackup } from "../backups/backup";
+import { readJobStatuses } from "../health/job-status";
+import { safe } from "../health/safe-read";
+import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import { lastCopied } from "../processes/archive";
-import { readJobStatuses } from "../watcher/job-status";
-import { isWatcherPolling, readWatcherHealth } from "../watcher/watcher-health";
-import { safe } from "./safe-read";
 
 // Life's status, for the status snapshot, the connector and `bun life status`: whether it works, how fresh its memory is
 // and what runs next, from the runs (memory/runs/run-log.ts), the archive's copies and the watcher's health.

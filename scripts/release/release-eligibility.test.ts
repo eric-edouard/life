@@ -72,6 +72,27 @@ describe("release-mac-hold", () => {
   });
 });
 
+describe("release-mac-moved", () => {
+  it.concurrent("release-mac-head-moved-retries: a checkout another agent moved mid-pass leaves the Mac due, with no failure or mail", async () => {
+    // regression case: release-mac-head-moved-retries
+    const dueSince = FIXTURE_NOW - STARVE_S;
+    const result = await release({
+      diverged: false,
+      dueSince,
+      hasRepairAgent: true,
+      macHeadMoves: true,
+    });
+    expect(result.read("release.log")).toContain("the checkout moved past");
+    expect(result.read("mac.failed")).toBe("");
+    expect(result.read("mac.released")).not.toBe(result.head);
+    expect(result.calls).not.toContain("repair-agent");
+    expect(result.calls).not.toContain("resend");
+    // Its 15 min clock keeps running, so landings can't push the next try back; the other targets still release.
+    expect(Number(result.read("due.since"))).toBe(dueSince);
+    expect(result.read("relay.released")).toBe(result.head);
+  });
+});
+
 describe("release-cadence", () => {
   it.concurrent("release-batches-quiet-main: a landing under 10 min old waits", async () => {
     const now = FIXTURE_NOW;
@@ -114,36 +135,91 @@ describe("release-cadence", () => {
 describe("release-phone-spacing", () => {
   it.concurrent("release-phone-spacing-held-early: a phone build within 15 min is held before any check or build", async () => {
     const now = FIXTURE_NOW;
-    const result = await release({ diverged: false, phoneAt: now });
+    const result = await release({
+      diverged: false,
+      lane: "phone",
+      phoneAt: now,
+    });
     expect(result.calls).not.toContain("install:phone");
     expect(result.read("phone.failed")).toBe("");
     expect(result.read("phone.released")).not.toBe(result.head);
-    expect(result.read("waiting")).toContain("phone waits 15 min");
-    expect(result.read("relay.released")).toBe(result.head);
+    expect(result.read("phone.waiting")).toContain("phone waits 15 min");
   });
 
   it.concurrent("release-phone-spacing-released: a phone build from over 15 min ago no longer holds the next one", async () => {
     const result = await release({
       diverged: false,
+      lane: "phone",
       phoneAt: FIXTURE_NOW - PAST_PHONE_SPACING_S,
     });
     expect(result.read("phone.failed")).toBe("");
     expect(result.read("phone.released")).toBe(result.head);
   });
 
-  it.concurrent("release-phone-skips-quiet: while main keeps moving the phone is built alone, and the rest keeps its 15 min clock", async () => {
+  it.concurrent("release-phone-offline-waits: with this Mac offline in Tailscale the phone waits unbuilt and unfailed", async () => {
+    // regression case: release-phone-offline-waits
+    const phoneAt = FIXTURE_NOW - PAST_PHONE_SPACING_S;
+    const [offline, online] = await Promise.all([
+      release({
+        diverged: false,
+        lane: "phone",
+        phoneAt,
+        tailscaleOnline: false,
+      }),
+      release({
+        diverged: false,
+        lane: "phone",
+        phoneAt,
+        tailscaleOnline: true,
+      }),
+    ]);
+    expect(offline.calls).not.toContain("install:phone");
+    expect(offline.read("phone.failed")).toBe("");
+    expect(offline.read("phone.released")).not.toBe(offline.head);
+    expect(offline.read("phone.waiting")).toContain("offline in Tailscale");
+    expect(online.read("phone.released")).toBe(online.head);
+  });
+
+  it.concurrent("release-phone-offline-waits: Tailscale lost during the build holds nothing once the previous download is back, and still holds without one", async () => {
+    // regression case: release-phone-offline-waits
+    const phoneAt = FIXTURE_NOW - PAST_PHONE_SPACING_S;
+    const [restored, lost] = await Promise.all(
+      (["previous restored", "no previous"] as const).map((phoneCutOff) =>
+        release({
+          diverged: false,
+          lane: "phone",
+          phoneAt,
+          phoneCutOff,
+          tailscaleOnline: true,
+        })
+      )
+    );
+    expect(restored?.calls).toContain("install:phone");
+    expect(restored?.read("release.log")).toContain(
+      "went offline in Tailscale"
+    );
+    expect(restored?.read("phone.failed")).toBe("");
+    expect(restored?.read("phone.released")).not.toBe(restored?.head);
+    expect(restored?.read("phone.recovery")).toBe("");
+    expect(lost?.read("phone.failed")).toBe(lost?.head);
+    expect(lost?.read("phone.recovery")).toContain("restoring");
+  });
+
+  it.concurrent("release-phone-skips-quiet: while main keeps moving the phone is built, and the computer lane keeps its 15 min clock", async () => {
     const dueSince = FIXTURE_NOW - QUIET_S;
     const result = await release({
       diverged: false,
       dueSince,
+      lane: "phone",
       phoneAt: FIXTURE_NOW - PAST_PHONE_SPACING_S,
       seenAt: FIXTURE_NOW,
     });
     expect(result.read("phone.released")).toBe(result.head);
     expect(result.deployed).toBe(false);
+    expect(Number(result.read("due.since"))).toBe(dueSince);
+    await result.run("tick");
     expect(result.read("relay.released")).not.toBe(result.head);
     expect(result.read("waiting")).toContain("main moved under 10 min ago");
-    expect(Number(result.read("due.since"))).toBe(dueSince);
   });
 });
 
@@ -152,6 +228,7 @@ describe("release-phone-build", () => {
     // regression case: release-phone-failed-spacing
     const result = await release({
       diverged: false,
+      lane: "phone",
       phoneAt: 1,
       phoneFails: true,
     });
@@ -164,6 +241,7 @@ describe("release-phone-build", () => {
     // regression case: release-phone-notes-dash-list
     const result = await release({
       diverged: false,
+      lane: "phone",
       phoneAt: 1,
       whatsNew: "- Faster replies",
     });
@@ -176,7 +254,11 @@ describe("release-phone-build", () => {
 
   it.concurrent("release-phone-keeps-username: the phone build sees the user's name, which XcodeGen needs", async () => {
     // regression case: release-phone-keeps-username
-    const result = await release({ diverged: false, phoneAt: 1 });
+    const result = await release({
+      diverged: false,
+      lane: "phone",
+      phoneAt: 1,
+    });
     expect(result.read("phone.failed")).toBe("");
     expect(result.read("phone.released")).toBe(result.head);
   });

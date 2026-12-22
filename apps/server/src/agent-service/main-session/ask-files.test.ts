@@ -8,12 +8,21 @@ import {
   test,
 } from "bun:test";
 import * as fs from "node:fs";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import * as fsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import {
+  ASK_FILES_DIR,
   askFilePathOf,
+  storeAskFile,
   sweepAskFiles,
 } from "../../agent-service-reads/ask-files";
 import { clock, DAY } from "../../core/clock";
@@ -96,6 +105,91 @@ test("his app uploads a file once by its bytes; an agent's token or none is refu
   ).toBe(403);
   expect((await upload("x")).status).toBe(401);
   expect((await upload("", await his())).status).toBe(400);
+});
+
+const parts = () =>
+  existsSync(ASK_FILES_DIR)
+    ? fs.readdirSync(ASK_FILES_DIR).filter((name) => name.endsWith(".part"))
+    : [];
+/** A body given in pieces, `gapMs` apart; `ends` false: it then stays silent. */
+const bodyOf = (pieces: string[], { ends = true, gapMs = 0 } = {}) =>
+  new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const piece = pieces.shift();
+      if (piece !== undefined) {
+        await Bun.sleep(gapMs);
+        controller.enqueue(new TextEncoder().encode(piece));
+      } else if (ends) {
+        controller.close();
+      } else {
+        await Promise.withResolvers<never>().promise;
+      }
+    },
+  });
+
+test("an upload cut, short, empty, stalled or over a full disk is refused and leaves no part; a slow one lands", async () => {
+  expect(await storeAskFile(bodyOf(["made", "up"]), { length: 9 })).toEqual({
+    refused: "cut",
+  });
+  const lost = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      controller.error(new Error("the phone went away"));
+    },
+  });
+  expect(await storeAskFile(lost)).toEqual({ refused: "cut" });
+  expect(await storeAskFile(null)).toEqual({ refused: "empty" });
+  expect(await storeAskFile(bodyOf([]))).toEqual({ refused: "empty" });
+  expect(
+    await storeAskFile(bodyOf(["made-up"], { ends: false }), { idleMs: 30 })
+  ).toEqual({ refused: "stalled" });
+  // Longer in all than its idle limit, never silent for as long.
+  expect(
+    await storeAskFile(bodyOf(["s", "l", "o", "w", "l", "y"], { gapMs: 100 }), {
+      idleMs: 500,
+      length: 6,
+    })
+  ).toMatchObject({ size: 6 });
+  const full = spyOn(fsPromises, "open").mockRejectedValue(
+    Object.assign(new Error("no space left"), { code: "ENOSPC" })
+  );
+  const refused = await upload("made-up film", await his());
+  full.mockRestore();
+  expect([refused.status, await refused.text()]).toEqual([
+    507,
+    "The Mac’s disk is full.",
+  ]);
+  expect(parts()).toEqual([]);
+});
+
+test("a disk that fills up mid-file leaves no part", async () => {
+  const realOpen = fsPromises.open;
+  const filling = spyOn(fsPromises, "open").mockImplementation(
+    async (...args) => {
+      const file = await realOpen(...args);
+      spyOn(file, "write").mockRejectedValue(
+        Object.assign(new Error("no space left"), { code: "ENOSPC" })
+      );
+      return file;
+    }
+  );
+  expect(await storeAskFile(bodyOf(["made-up"]))).toEqual({
+    refused: "disk full",
+  });
+  filling.mockRestore();
+  expect(parts()).toEqual([]);
+});
+
+test("the sweep skips a part that goes while it looks, and takes a torn one a day later", async () => {
+  await upload("held", await his());
+  const gone = join(ASK_FILES_DIR, "gone.part");
+  const torn = join(ASK_FILES_DIR, "torn.part");
+  writeFileSync(torn, "made-up");
+  // Listed, and gone when it is looked at.
+  symlinkSync(join(ASK_FILES_DIR, "nowhere"), gone);
+  expect(sweepAskFiles(db)).toBe(0);
+  setSystemTime(new Date(clock().getTime() + 2 * DAY));
+  expect(sweepAskFiles(db)).toBe(2);
+  expect(existsSync(torn)).toBe(false);
 });
 
 test("a file is downloaded only while an entry of his thread shows it; a deletion naming the entry hides it at once, and the sweep then removes it", async () => {
@@ -338,6 +432,13 @@ test("bytes no ask holds go a day after their upload; a held file stays", async 
   expect(sweepAskFiles(db)).toBe(1);
   expect(existsSync(askFilePathOf(held.id))).toBe(true);
   expect(existsSync(askFilePathOf(loose.id))).toBe(false);
+});
+
+test("an ask takes any number of files", () => {
+  const files = Array.from({ length: 40 }, () =>
+    photo(`file_${"a".repeat(64)}`)
+  );
+  expect(MainSessionAsk.safeParse({ files }).success).toBe(true);
 });
 
 test("an ask may be files alone; never files with a Stop or into a matter", () => {

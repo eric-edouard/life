@@ -25,36 +25,33 @@ import {
 } from "../../memory/asks/computer-handoff";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { integrationsNow } from "../integrations/integrations";
-import { liftNeverSleep } from "../platform/never-sleep";
-import { readVoiceServerFingerprint } from "../processes/voice";
-import { reconcileVoiceSwitches } from "../processes/voice-switches";
-import {
-  acknowledgeComputerHandoffs,
-  clearComputerHandoffs,
-} from "../setup/computer-handoffs";
-import { enableWhatsapp } from "../setup/connect-whatsapp";
-import { isSetUp } from "../setup/init";
-import { openComputerHandoffAction } from "../setup/open-computer-handoff";
-import type { SetupReporter, SupervisorStage } from "../setup/setup-reporting";
-import { createSetupReporter } from "../setup/setup-reporting";
-import { appAnswer } from "../status/app-answer";
-import { runStartupAdmission } from "../status/startup-admission";
-import { publishLinkFailure } from "../status/whatsapp-link-health";
 import {
   onLines,
   openInBrowser,
   runHelper,
   startChild,
   stopChild,
-} from "./children";
-import { supervisorJob } from "./job-object";
+} from "../platform/children";
+import {
+  acknowledgeComputerHandoffs,
+  clearComputerHandoffs,
+} from "../platform/computer-handoffs";
+import { supervisorJob } from "../platform/job-object";
+import { liftNeverSleep } from "../platform/never-sleep";
+import { speechPaths, speechToRecheck } from "../platform/speech-windows";
+import { publishLinkFailure } from "../platform/whatsapp-link-health";
+import { whatsappLive } from "../platform/whatsapp-live";
+import { readVoiceFingerprint } from "../processes/voice";
+import { reconcileVoiceSwitches } from "../processes/voice-switches";
+import { isSetUp } from "../setup/init";
+import { openComputerHandoffAction } from "../setup/open-computer-handoff";
+import type { SetupReporter, SupervisorStage } from "../setup/setup-reporting";
+import { createSetupReporter } from "../setup/setup-reporting";
+import { appAnswer } from "../status/app-answer";
+import { runStartupAdmission } from "../updates/startup-admission";
+import { enableWhatsapp } from "./connect-whatsapp";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
 import { serveSetup } from "./setup-server";
-import {
-  readSpeechModel,
-  speechPaths,
-  speechToRecheck,
-} from "./speech-windows";
 import { answerWithin, MENU_READ_MS, supervisorOf } from "./supervisor-loop";
 import type { TrayClick, TrayMenu, TrayUpdate, TrayUpdateAction } from "./tray";
 import {
@@ -70,7 +67,6 @@ import trayBrokenIcon from "./tray-broken.ico" with { type: "file" };
 import trayIcon from "./tray.ico" with { type: "file" };
 import trayScript from "./tray.ps1" with { type: "file" };
 import { updateLoopOf } from "./update";
-import { whatsappLive } from "./whatsapp-live";
 import {
   clearParkedUpdate,
   outcome,
@@ -540,7 +536,13 @@ export async function superviseCommand(): Promise<number> {
     admit: async () => {
       await runStartupAdmission();
     },
-    app: () => Promise.resolve(appAnswer()),
+    app: () => {
+      const answer = appAnswer();
+      if (answer.started) {
+        page.keepRecognition();
+      }
+      return Promise.resolve(answer);
+    },
     applyOpenAtLogin: (on) => {
       const result = on ? writeRunKey() : removeRunKey();
       if (!result.ok) {
@@ -556,11 +558,13 @@ export async function superviseCommand(): Promise<number> {
       return true;
     },
     fingerprints: async () => {
-      const voice = await readVoiceServerFingerprint();
-      const model = readSpeechModel();
+      const [server, identity] = await Promise.all([
+        readVoiceFingerprint("server"),
+        readVoiceFingerprint("identity"),
+      ]);
       return {
-        ...(voice !== undefined && { "voice run server": voice }),
-        ...(model && { "voice run identity": model }),
+        ...(server !== undefined && { "voice run server": server }),
+        ...(identity !== undefined && { "voice run identity": identity }),
       };
     },
     menu: async () =>

@@ -15,9 +15,9 @@ export type DraftHiddenBy =
   | { why: "not open" }
   /** Waiting on another asker's card that holds its chat (`contests`). */
   | { why: "waiting" }
-  /** Not read by the gate yet (an agent's card, within its first minutes). */
+  /** Not read by the gate yet (an agent's card, within its first minutes): past them it shows, pushed or not. */
   | { why: "pending" }
-  /** The gate holds it until `until` (a quiet hour, a bad moment). A held card the gate keeps visible has none. */
+  /** A Face ID check his phone's Ask Life confirms inline, until `until`. No other hold hides a card: it delays the push alone. */
   | { until: string; why: "held" }
   /** The gate sent it back to its asker. */
   | { why: "sent back" }
@@ -117,8 +117,8 @@ export const DRAFT_READERS = {
   inbox: ["not open", "waiting", "held", "sent back", "deleted", "unsafe"],
   /**
    * Pushes (`owner-request-push.ts`): quieter than any screen. Never a card he put off (its notification goes), nor one
-   * the gate holds even while it shows on his screens (`isVisibleWhileHeld`: a bad moment is no time to buzz, the
-   * gate's ruling); that last one by its delivery (`notDelivered`), since `held` here keeps those visible.
+   * whose push the gate holds while it shows on his screens; that last one by its delivery (`notDelivered`), since `held`
+   * here is only the hold that hides a card.
    */
   push: [
     "not open",

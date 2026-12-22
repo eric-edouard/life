@@ -2,10 +2,12 @@ import { Command } from "commander";
 
 import { readThreadVisualFromStore } from "../../agent-service-reads/thread-reads";
 import { isMeasuredCopy } from "../../core/clock";
-import { OwnerInstruction } from "../../memory/ledger/instructions";
-import { applyRuleToOpenMatters } from "../../memory/ledger/rule-matches";
+import { readsOnce } from "../../memory/lookups/find-refs";
+import { readChatsPage } from "../../memory/lookups/words";
+import { OwnerInstruction } from "../../memory/matters/instructions";
 import { matterOpsOf } from "../../memory/matters/matter-controls";
-import { answerRequestForOwner } from "../../memory/owner-requests/answer-owner-request";
+import { applyRuleToOpenMatters } from "../../memory/matters/rule-matches";
+import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
 import { ownerRequestsText } from "../../memory/owner-requests/owner-request-text";
 import { OwnerAnswerInput } from "../../memory/owner-requests/owner-request-version";
 import { TYPED_ANSWER_REFUSAL } from "../../memory/owner-requests/request-submission";
@@ -13,17 +15,18 @@ import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-re
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { readPlacesVisited } from "../../memory/people/places";
 import { changeFeed, readObservation } from "../../memory/reads/changes";
-import { readsOnce } from "../../memory/reads/find-refs";
 import { openById } from "../../memory/reads/open-by-id";
 import { area, topicsOf } from "../../memory/reads/read-area-page";
 import { day } from "../../memory/reads/read-day";
 import { readSourceUse, sourceUseText } from "../../memory/reads/source-use";
-import { readChatsPage } from "../../memory/reads/words";
 import { runs } from "../../memory/runs/run-log";
-import { locked } from "../../memory/store/memory-lock";
+import { nightLocked } from "../../memory/store/memory-lock";
 import { isDay } from "../../memory/time/zone-time";
 import { DAYS } from "../../memory/units/gather";
 import { deleteFromMemoryAndTodoItems } from "../acts/deletion-door";
+import { spendGuard } from "../health/spending";
+import { readOpenRequestForOwner, readOpenRequests } from "../inbox/inbox";
+import { deletionThreadReads } from "../life-thread/life-thread";
 import { recordHisCorrection } from "../matters/correct-matter";
 import { readPeopleAndOrganizations } from "../matters/matter-rows";
 import { hostObserverReaders } from "../matters/observer-readers";
@@ -34,13 +37,8 @@ import type {
 } from "../night/processing-steps";
 import { PROCESSING_STEPS, stepContext } from "../night/processing-steps";
 import { readPublishedMeeting } from "../outputs/appointments-calendar";
-import {
-  readOpenRequestForOwner,
-  readOpenRequests,
-} from "../owner-requests/inbox";
 import { searchFor } from "../search/search-worker";
 import { changeSetting } from "../settings/settings-gate";
-import { spendGuard } from "../status/spending";
 import type { ExitSlot } from "./cli-output";
 import { addSub } from "./cli-output";
 import { lookAt, writeWaitChecks } from "./matter-look-commands";
@@ -54,7 +52,7 @@ import { rebuildDerived } from "./rebuild-derived";
 async function runLockedStep(
   run: () => Promise<{ failed: number }>
 ): Promise<0 | 1> {
-  const summary = await locked(run);
+  const summary = await nightLocked(run);
   if (!summary) {
     return 1;
   }
@@ -317,7 +315,8 @@ function buildMemoryCommand(slot: ExitSlot): Command {
         console.log(
           JSON.stringify(
             await deleteFromMemoryAndTodoItems(
-              opts.dry ? { ...said, confirm: undefined } : said
+              opts.dry ? { ...said, confirm: undefined } : said,
+              deletionThreadReads
             ),
             undefined,
             1

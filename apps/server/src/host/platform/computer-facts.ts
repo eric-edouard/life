@@ -24,14 +24,38 @@ export const computerLineOf = (parts: {
     .filter(Boolean)
     .join(" · ")} free`;
 
+/** Whether a Mac can recognize a voice: the speaker model is small, so any memory does. */
+export const canRecognize = (facts: { chip: string; macosMajor: number }) =>
+  facts.chip.startsWith("Apple") && facts.macosMajor >= 14;
+
+/** Whether a Mac can transcribe by itself, recognizing voices too. */
 export const isCapable = (facts: {
   chip: string;
   gigabytes: number;
   macosMajor: number;
-}) =>
-  facts.chip.startsWith("Apple") &&
-  facts.macosMajor >= 14 &&
-  facts.gigabytes >= 16;
+}) => canRecognize(facts) && facts.gigabytes >= 16;
+
+/** What the speech service runs here: transcription and voice recognition (`full`), or `recognition` alone. */
+export type SpeechMode = "full" | "recognition";
+
+/**
+ * Which of them this computer needs, if any. One that can transcribe runs both, whatever is chosen, since a Mac also
+ * hears dictation with them; Windows hears none, so on cloud transcription it only recognizes. One that can't
+ * transcribe only recognizes, while the cloud transcribes and he keeps recognition on. Pure.
+ */
+export const speechModeOf = (of: {
+  capable: boolean;
+  recognizes: boolean;
+  speakers: boolean;
+  transcriber?: string;
+  windows: boolean;
+}): SpeechMode | undefined => {
+  const isCloud = of.transcriber === "mai";
+  if (of.capable && !(of.windows && isCloud)) {
+    return "full";
+  }
+  return isCloud && of.recognizes && of.speakers ? "recognition" : undefined;
+};
 
 export const macComputerOf = (
   machine: {

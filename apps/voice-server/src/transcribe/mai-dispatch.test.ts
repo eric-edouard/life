@@ -533,6 +533,18 @@ test("cloud speech scope ceiling: absent scope or legacy db switches grant nothi
   await checkLegacy("speech");
 });
 
+test("a speech service that only recognizes voices leaves a local job queued, unattempted", async () => {
+  const recognizing = appWith({ ...withHybrid, IDENTITY_TRANSCRIPTION: "off" });
+  setSwitches(env.db, { transcriber: "local" });
+  speech.failing = true;
+  const jobId = await admitFragment(recognizing, speechAudio(10), 1);
+  for (let i = 0; i < 4; i += 1) {
+    await recognizing.s.worker.work();
+  }
+  expect(jobRow(jobId)).toMatchObject({ attempts: 0, state: "queued" });
+  expect(uploads()).toHaveLength(0);
+});
+
 test("local mode never falls back to MAI when the speech service fails repeatedly", async () => {
   const app = appWith(withHybrid);
   setSwitches(env.db, { transcriber: "local" });

@@ -24,7 +24,7 @@ import { directoryPartiesOf, OWNER } from "../identity/read-truth";
 import { slugOf } from "../identity/slugs";
 import { nameKey } from "../identity/unit-names";
 import { withoutHiddenEpisodes } from "../index/hidden-source-reads";
-import { requestsWithoutMatterByPartyOf } from "../owner-requests/owner-request-model";
+import { requestsWithoutMatterByPartyOf } from "../needs-owner/owner-request-model";
 import { readSituationNow } from "../pages/situation-reads";
 import { levelsWith, pagedNow } from "../people/closeness";
 import { conversationSummaryPart } from "../people/conversation-summaries";

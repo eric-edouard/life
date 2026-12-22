@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { MATTER_OBSERVER_PROMPT } from "@life/server/src/memory/matters/matter-observer";
+import { MATTER_OBSERVER_PROMPT } from "@life/server/src/memory/observer/matter-observer";
 import { readsOf } from "@life/server/src/memory/runs/run";
 
 import type { MatterPopulationMetrics } from "./matter-eval";

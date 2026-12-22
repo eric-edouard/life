@@ -8,7 +8,7 @@ struct Mark: View {
                 .renderingMode(.template)
                 .resizable()
                 .scaledToFit()
-                .frame(width: Brand.Size.markInset, height: Brand.Size.markInset)
+                .frame(width: LifeLSize.setupMark, height: LifeLSize.setupMark)
                 .foregroundStyle(Brand.fg)
                 .frame(width: Brand.Size.brandMark, height: Brand.Size.brandMark)
                 .background(Brand.tile, in: RoundedRectangle(cornerRadius: Brand.Radius.compact))

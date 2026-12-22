@@ -27,7 +27,7 @@ import {
   readAssistantExport,
 } from "../../sources/assistants/assistants-exports";
 import { readAssistantRecords } from "../../sources/assistants/assistants-records";
-import { readFetch } from "../reads/words";
+import { readFetch } from "../lookups/words";
 import { IMPORTED } from "../store/memory-paths";
 import {
   dryImportFolder,

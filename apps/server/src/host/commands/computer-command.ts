@@ -1,7 +1,7 @@
 import { Command } from "commander";
 import { z } from "zod";
 
-import { readComputer, setupLanguageModeOf } from "../setup/computer";
+import { readComputer, setupLanguageModeOf } from "../platform/computer";
 import type { ExitSlot } from "./cli-output";
 import { setExit } from "./cli-output";
 /** Builds `bun life computer` (`[--languages <json> --capable <true|false>]`). */

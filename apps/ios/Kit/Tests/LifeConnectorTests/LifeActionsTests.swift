@@ -135,12 +135,16 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         return try await asked(onProgress)
     }
 
-    func uploadFile(_: Data, type _: String, for _: PairingTarget) -> String { "file_1" }
-    func readFile(_: String, for _: PairingTarget) -> Data { Data() }
+    func uploadFile(
+        _: URL, type _: String, for _: PairingTarget, sent _: @escaping @Sendable (Int64) -> Void
+    ) -> String { "file_1" }
+    func readFile(_: String, for _: PairingTarget) throws -> URL { throw MCPError.failed("unused") }
     func readArtifactPreview(_: ArtifactRef, for _: PairingTarget) async throws -> ArtifactPreviewPayload {
         throw MCPError.failed("unused")
     }
-    func readCardFile(_: String, index _: Int, thumb _: Bool, for _: PairingTarget) -> Data { Data() }
+    func readCardFile(_: String, index _: Int, thumb _: Bool, for _: PairingTarget) throws -> URL {
+        throw MCPError.failed("unused")
+    }
     let chatFileReads = Mutex(0)
     /// Each chat file asked, as "token form".
     let chatFileAsks = Mutex<[String]>([])

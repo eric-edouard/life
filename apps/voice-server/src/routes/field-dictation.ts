@@ -60,7 +60,7 @@ const COMPOSER_REMOTE_DESCRIPTION =
 const HEY_LIFE_DESCRIPTION =
   "A \"Hey Life\" ask's live words while he speaks: the pendant's Ogg Opus from `from` to `to` (trimmed to the " +
   "wake pre-roll through the newest frame), heard as a preview by the Mac's local Parakeet, never MAI. Any text " +
-  "before the matched greeting is stripped, and an absent, clipped, or bare greeting withholds text (returns empty " +
+  "before the matched greeting is stripped, and an absent or bare greeting withholds text (returns empty " +
   "`text`). The real ask still comes the normal way; these words are only shown on his phone. Held (503 `held`) " +
   "while a stretch to leave out touches it (a quiet range), and refused (503 `transcription_off`) while Hey Life or transcription is off. Nothing is kept. " +
   "`words` are the pieces `text` is made of, each with its `start` and `end` in seconds from the start of this " +

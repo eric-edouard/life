@@ -506,7 +506,7 @@ async function evaluateCase(
   const { randomUUID } = await import("node:crypto");
   const { LIFE_STATE_DIR } = await import("@life/server/src/core/paths");
   const { readsOf } = await import("@life/server/src/memory/runs/run");
-  const { spendGuard } = await import("@life/server/src/host/status/spending");
+  const { spendGuard } = await import("@life/server/src/host/health/spending");
   const llm = llmFor(STAGES[stage]?.tier ?? "main");
   if (!transport) {
     await spendGuard(llm.engine);

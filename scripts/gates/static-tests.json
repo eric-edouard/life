@@ -19,6 +19,7 @@
   "./scripts/gates/test-spawns.test.ts",
   "./scripts/gates/retiring.test.ts",
   "./scripts/gates/source-names.test.ts",
+  "./scripts/gates/dead-config.test.ts",
   "./scripts/gates/names.test.ts",
   "./scripts/gates/tool-names.test.ts",
   "./scripts/gates/plugin-release.test.ts",
@@ -61,5 +62,6 @@
   "./scripts/gates/data-migration-gate.test.ts",
   "./scripts/gates/night-cursors.test.ts",
   "./scripts/gates/model-stage-reruns.test.ts",
-  "./scripts/gates/swift-enums.test.ts"
+  "./scripts/gates/swift-enums.test.ts",
+  "./scripts/shared/test-temp.test.ts"
 ]

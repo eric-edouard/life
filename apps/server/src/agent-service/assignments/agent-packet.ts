@@ -24,13 +24,13 @@ import {
   PROJECT_NOTES_MAX,
   projectHeaderOf,
 } from "../../memory/identity/read-truth";
-import { lifeVoice } from "../../memory/ledger/instructions";
+import { lifeVoice } from "../../memory/matters/instructions";
 import { renderMatterDocument } from "../../memory/matters/matter-document";
 import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
-import { readPacketMatter } from "../../memory/matters/matter-list";
+import { readPacketMatter } from "../../memory/needs-owner/matter-list";
 import { RECIPIENT_RULE } from "../../memory/owner-requests/owner-request-pages";
 import { clip } from "../../memory/units/units";
 import { briefText } from "../../models/prompt-parts";
