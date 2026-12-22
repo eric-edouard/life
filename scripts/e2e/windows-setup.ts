@@ -525,6 +525,14 @@ try {
       .locator(".irow .why", { hasText: "no Google client" })
       .waitFor({ state: "visible", timeout: STEP_MS });
     await settle(tab, "6-sources-google");
+    // Refused, Google stays ticked and asked for: Skip is what leaves, back to the closing screen.
+    await tab
+      .locator("#go:enabled", { hasText: "Connect Google" })
+      .waitFor({ timeout: STEP_MS });
+    await tab.click("[data-skip-sources]");
+    await heading(tab, closingHeading);
+    await openClosingStep(tab, '[data-open-step="sources"]');
+    await heading(tab, "What should Life read?");
   }
   const planted = await tab.evaluate(async (): Promise<string> => {
     const reply = await fetch("/run", {

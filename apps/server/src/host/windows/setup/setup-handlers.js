@@ -12,6 +12,7 @@ import {
   hasEnabledSources,
   integrationWithId,
   invalidateYouConfirmation,
+  isAnswerOff,
   sources,
   stepAt,
   stepNow,
@@ -743,9 +744,7 @@ export function createSetupHandlers(rawCtx) {
       }
       const label = answer();
       goButton.hidden = label === null || label === "";
-      goButton.disabled =
-        Boolean(S.busy) ||
-        (stepNow() === "you" && (!S.name.trim() || invalidPhone(S.phone)));
+      goButton.disabled = isAnswerOff();
       goButton.textContent = label ?? "";
     };
     /** @type {HTMLInputElement | null} */
@@ -830,7 +829,6 @@ export function createSetupHandlers(rawCtx) {
     S.busy?.abort?.abort();
     if (canLeaveSources()) {
       S.busy = null;
-      S.picked.google = false;
       S.rowWhy.google = "Sign-in stopped. You can connect Google later.";
       draw();
     }

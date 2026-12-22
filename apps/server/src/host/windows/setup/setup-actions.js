@@ -243,7 +243,8 @@ export function createSetupActions(rawCtx) {
     return true;
   }
 
-  /** "Connect": Google's consent first, then every other ticked row becomes a source the helper reads.
+  /** "Connect": Google's consent first, then every other ticked row becomes a source the helper reads. A Google that didn't
+   * connect stays ticked, ready to try again, and holds back no other source.
    * @param {AbortSignal | undefined} signal */
   async function connectAll(signal) {
     const list = /** @type {{ id: string, state: string }[]} */ (sources());
@@ -256,7 +257,7 @@ export function createSetupActions(rawCtx) {
         if (email === "") {
           S.rowWhy.google =
             "Life needs your email address to sign in to Google.";
-          return;
+          continue;
         }
         const signedIn = await command(
           ["connect-google", email],
@@ -265,17 +266,17 @@ export function createSetupActions(rawCtx) {
           signal
         );
         if (signal?.aborted === true) {
-          return;
+          continue;
         }
-        S.picked.google = false;
         if (signedIn.code !== 0) {
           const err = signedIn.error ?? "";
           S.rowWhy.google =
             err !== ""
               ? err
               : "Google sign-in didn’t finish. You can try again later.";
-          return;
+          continue;
         }
+        S.picked.google = false;
         S.rowWhy.google = undefined;
         // `connect-google` already enabled gmail, appointmentsCalendar and todoList.
       } else if (x.id.startsWith("source:")) {

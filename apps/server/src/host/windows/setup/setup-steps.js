@@ -702,11 +702,7 @@ export function createStepsUI(ctx) {
       const hasAddress = Boolean(web.address);
       const hasPending = Boolean(web.pendingName);
       const current = firstNonEmpty(web.address, web.name, "A random name");
-      const currentLabel = hasPending
-        ? "Setting up"
-        : hasAddress
-          ? "Current address"
-          : "Proposed address";
+      const currentLabel = hasAddress ? "Current address" : "Proposed address";
       const copyCurrent = hasAddress
         ? `<button type="button" class="chip sm" data-copy-text="${esc(web.address)}">Copy</button>`
         : "";
@@ -716,9 +712,7 @@ export function createStepsUI(ctx) {
           : "This address is reserved for this PC."
         : "Life checks availability and reserves your choice after your iPhone proves this installation. If the name is taken, return to Web address in setup.";
       const notice = hasPending
-        ? `Finishing ${
-            web.pendingName ?? ""
-          }.hostedbyme.app. Life will retry automatically.`
+        ? "Life will retry automatically."
         : web.refused;
       const checked =
         (state.checkedName ?? "") !== "" && state.checkedName === state.webName;
@@ -733,7 +727,15 @@ export function createStepsUI(ctx) {
       const field = choose
         ? `<div class="field"><label for="web-name">Choose a name before .hostedbyme.app</label><input id="web-name" maxlength="30" placeholder="your-name" autocomplete="off" spellcheck="false" value="${esc(state.webName ?? "")}"></div><div class="chips chips-start">${action}${checked ? `<button type="button" class="chip" data-web="use">${hasAddress ? "Change address once" : "Use this name"}</button>` : ""}${keepCurrent}${web.customPick === true || (typeof web.customPick === "string" && web.customPick !== "") ? '<button type="button" class="chip" data-web="random">Use a random name</button>' : ""}</div>`
         : "";
-      return `${title}<div class="tile"><div class="kv"><span>${currentLabel}</span><span class="web-val"><b class="addr-inline">${esc(current)}</b>${copyCurrent}</span></div><div class="say">${details}</div><div class="priv">Names appear in public certificate logs. Checking sends the name to Life’s relay. A separate connector address stays unchanged.</div>${field}<div role="status" class="say">${esc(firstNonEmpty(state.webMessage, notice, web.renewFailed))}</div></div>`;
+      // The address that works now and the one on its way are two things: only the first can be copied.
+      const currentRow =
+        hasAddress || !hasPending
+          ? `<div class="kv"><span>${currentLabel}</span><span class="web-val"><b class="addr-inline">${esc(current)}</b>${copyCurrent}</span></div>`
+          : "";
+      const pendingRow = hasPending
+        ? `<div class="kv"><span>Setting up</span><b class="addr-inline">${esc(web.pendingName)}.hostedbyme.app</b></div>`
+        : "";
+      return `${title}<div class="tile">${currentRow}${pendingRow}<div class="say">${details}</div><div class="priv">Names appear in public certificate logs. Checking sends the name to Life’s relay. A separate connector address stays unchanged.</div>${field}<div role="status" class="say">${esc(firstNonEmpty(state.webMessage, notice, web.renewFailed))}</div></div>`;
     },
     pair() {
       const state =

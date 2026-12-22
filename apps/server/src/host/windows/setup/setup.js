@@ -27,6 +27,7 @@ import {
   FAR,
   hasEnabledSources,
   integrationWithId,
+  isAnswerOff,
   isFinished,
   isYouConfirmed,
   LANGS,
@@ -215,6 +216,8 @@ function takeApp(app) {
     }
     watchPhone();
   }
+  // Here and not in `draw`: a redraw waits while he types, and for the slower reads.
+  syncContact();
 }
 
 function go(by) {
@@ -379,14 +382,11 @@ function syncFooter() {
   /** @type {HTMLButtonElement} */
   const goButton = document.querySelector("#go");
   const label = answer();
-  const youInvalid =
-    stepNow() === "you" && (!S.name.trim() || invalidPhone(S.phone));
   goButton.hidden = !(label || S.busy);
+  goButton.disabled = isAnswerOff();
   if (S.busy) {
-    goButton.disabled = true;
     goButton.innerHTML = `<span class="spin"></span>${escHtml(S.busy.label)}<span class="clock" data-since="${S.busy.since}"></span>`;
   } else {
-    goButton.disabled = youInvalid;
     goButton.textContent = label ?? "";
   }
   /** @type {HTMLButtonElement} */
@@ -400,6 +400,29 @@ function syncFooter() {
     : "";
   if (status.innerHTML !== statusHtml) {
     status.innerHTML = statusHtml;
+  }
+}
+
+/** The page's controls that work without Life: what he copies, his own typing and closing the page. */
+const WORKS_ALONE =
+  "[data-copy], [data-copy-text], [data-clear-phone], [data-close-page]";
+
+/** The foot, and every control in the step that needs Life: off while it doesn't answer, back on at its next answer. */
+function syncContact() {
+  syncFooter();
+  const isLost = S.lost === true;
+  /** @type {NodeListOf<HTMLButtonElement | HTMLInputElement>} */
+  const controls = document.querySelectorAll(
+    "#body button, #body [data-setup-report]"
+  );
+  for (const el of controls) {
+    if (isLost && !el.disabled && !el.matches(WORKS_ALONE)) {
+      el.disabled = true;
+      el.dataset.lost = "";
+    } else if (!isLost && el.dataset.lost !== undefined) {
+      el.disabled = false;
+      delete el.dataset.lost;
+    }
   }
 }
 
@@ -429,7 +452,7 @@ function draw() {
   }
   handlers.fillProgress();
   handlers.tick();
-  syncFooter();
+  syncContact();
   const drawnMark = body.querySelector(".mark");
   if (drawnMark && !drawnMark.firstChild) {
     drawnMark.innerHTML = S.markSvg;
@@ -859,11 +882,32 @@ async function start() {
     void poll();
   }
 }
+const isTyping = () => document.activeElement instanceof HTMLInputElement;
+/** Whether the poll's account reads still wait on T3. */
+let isReadingAccounts = false;
+/** His accounts and a running sign-in, read beside the poll: these reads have no timeout. */
+async function pollAccounts() {
+  if (isReadingAccounts) {
+    return;
+  }
+  isReadingAccounts = true;
+  try {
+    await handlers.readAgentSignIn();
+    await readAgents(true);
+  } finally {
+    isReadingAccounts = false;
+  }
+  if (!isTyping()) {
+    draw();
+  }
+}
 /** The state again, one read after another, so a slow read never stacks up behind another. */
 async function poll() {
   if (shownStep() === "agents") {
-    await handlers.readAgentSignIn();
-    await readAgents(true);
+    takeApp(await readJson("/app"));
+    if (!S.lost) {
+      void pollAccounts();
+    }
   } else {
     await readState(shownStep() === "pair");
     if (
@@ -892,7 +936,7 @@ async function poll() {
         .catch(() => undefined);
     }
   }
-  if (!(document.activeElement instanceof HTMLInputElement)) {
+  if (!isTyping()) {
     draw();
   }
   setTimeout(poll, 3000);

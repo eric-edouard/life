@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 
-import type { Browser } from "playwright-core";
+import type { Browser, Page, Route } from "playwright-core";
 import { chromium } from "playwright-core";
 
 import { isObject } from "../../core/settings";
@@ -93,6 +93,22 @@ afterAll(async () => {
   await browser?.close();
   setup.close();
 });
+
+/** Saves the page in light and dark when `LIFE_CAPTURE_SETUP_DIR` names a folder outside the repo. */
+const captureOf = async (page: Page, name: string): Promise<void> => {
+  const dir = process.env.LIFE_CAPTURE_SETUP_DIR;
+  if (dir === undefined || dir === "") {
+    return;
+  }
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.waitForTimeout(400);
+    await page.screenshot({
+      fullPage: true,
+      path: `${dir}/${name}-${colorScheme}.png`,
+    });
+  }
+};
 
 test.skipIf(browser === null)(
   "the first step draws its mark and its answer with no page error",
@@ -272,7 +288,7 @@ test.skipIf(!browser)(
 );
 
 test.skipIf(!browser)(
-  "Google decline, retry, Cancel, and Back on the arrow all leave setup usable",
+  "Google decline and Cancel keep it ticked for another try, Skip and Back on the arrow still leave",
   async () => {
     if (!browser) {
       return;
@@ -328,13 +344,16 @@ test.skipIf(!browser)(
       await tick.click();
       await page.locator("#go").click();
       await page.getByText("Sign-in declined").waitFor();
-      expect(await tick.getAttribute("aria-checked")).toBe("false");
-      expect(await page.locator("#go").innerText()).toBe("Skip for now");
-      await tick.click();
+      expect(await tick.getAttribute("aria-checked")).toBe("true");
+      expect(await page.locator("#go").innerText()).toBe("Connect Google");
+      expect(await page.locator("#email").inputValue()).toBe(
+        "reader@example.com"
+      );
       await page.locator("#go").click();
       await page.locator("#cancel").click();
-      expect(await tick.getAttribute("aria-checked")).toBe("false");
-      await page.locator("#go").click();
+      await page.getByText("Sign-in stopped.").waitFor();
+      expect(await tick.getAttribute("aria-checked")).toBe("true");
+      await page.locator("[data-skip-sources]").click();
       await tick.waitFor({ state: "detached" });
       connected = true;
       await page.goto(sources);
@@ -360,6 +379,232 @@ test.skipIf(!browser)(
     }
   },
   18_000
+);
+
+for (const [how, email, reply] of [
+  ["refused", "reader@example.com", "error: Sign-in declined\nexit: 1"],
+  ["without an address", "", undefined],
+  ["cancelled", "reader@example.com", undefined],
+] as const) {
+  test.skipIf(!browser)(
+    `Google ${how} stays ticked while the other ticked source is saved`,
+    async () => {
+      if (!browser) {
+        return;
+      }
+      const page = await browser.newPage();
+      const never = Promise.withResolvers<void>();
+      let saved: string[] = ["voice"];
+      let asks = 0;
+      try {
+        page.setDefaultTimeout(4000);
+        await page.route("**/app", (route) =>
+          route.fulfill({ json: { started: true, owner: { email } } })
+        );
+        await page.route("**/settings", (route) =>
+          route.fulfill({ json: { sources: saved } })
+        );
+        await page.route("**/integrations", (route) =>
+          route.fulfill({
+            json: [
+              { group: "sources", id: "google", name: "Google", state: "off" },
+              {
+                group: "sources",
+                id: "source:git",
+                name: "Git",
+                state: saved.includes("git") ? "working" : "off",
+              },
+            ],
+          })
+        );
+        await page.route("**/run", async (route) => {
+          const args = runBodyOf(route.request().postDataJSON())?.args ?? [];
+          if (args[0] === "connect-google") {
+            asks++;
+            if (reply === undefined) {
+              await never.promise;
+            }
+            await route.fulfill({ body: reply ?? "exit: 1" }).catch(() => {
+              // The page dropped this request when he cancelled.
+            });
+            return;
+          }
+          if (args[0] === "settings" && args[2] === "sources") {
+            const sources: unknown = JSON.parse(args[3] ?? "[]");
+            saved = Array.isArray(sources) ? sources.map(String) : [];
+          }
+          await route.fulfill({ body: "{}\nexit: 0" });
+        });
+        await page.goto(setupPageUrlOf(setup.url, "sources"));
+        const google = page.locator('[data-src="google"]');
+        await google.click();
+        await page.locator('[data-src="source:git"]').click();
+        await page.locator("#go", { hasText: "Connect 2" }).click();
+        if (how === "cancelled") {
+          await page.locator("#cancel").click();
+        }
+        await page.locator('[data-src="source:git"] .ok').waitFor();
+        expect(saved).toEqual(["voice", "git"]);
+        expect(await google.getAttribute("aria-checked")).toBe("true");
+        expect(await google.locator(".why").count()).toBe(1);
+        expect(await page.locator("#go").innerText()).toBe("Connect Google");
+        expect(asks).toBe(email === "" ? 0 : 1);
+        await captureOf(page, `windows-7-google-${how.split(" ")[0]}`);
+        await page.locator("[data-skip-sources]").click();
+        await google.waitFor({ state: "detached" });
+      } finally {
+        never.resolve();
+        await page.close();
+      }
+    },
+    15_000
+  );
+}
+
+/** Setup's page over a made-up Life that can stop answering: refused outright, or a hang on his accounts alone. */
+const openOverLife = async (browserNow: Browser, step: string, app: object) => {
+  const page = await browserNow.newPage();
+  const life = { down: false };
+  const hung = Promise.withResolvers<void>();
+  page.setDefaultTimeout(8000);
+  const answers = (json: unknown) => (route: Route) =>
+    life.down ? route.abort() : route.fulfill({ json });
+  await page.route("**/app", answers(app));
+  await page.route("**/settings", answers({}));
+  await page.route("**/integrations", answers([]));
+  await page.route("**/run", async (route) => {
+    const args = runBodyOf(route.request().postDataJSON())?.args ?? [];
+    if (args[0] === "agent-service") {
+      if (life.down) {
+        await hung.promise;
+      }
+      await route
+        .fulfill({
+          body: `${JSON.stringify([
+            {
+              canSignIn: true,
+              enabled: true,
+              instanceId: "claudeAgent",
+              label: "Claude",
+            },
+          ])}\nexit: 0`,
+        })
+        .catch(() => {
+          // The page closed first.
+        });
+      return;
+    }
+    await (life.down
+      ? route.abort()
+      : route.fulfill({ body: '{"line":"Sample PC"}\nexit: 0' }));
+  });
+  await page.goto(step === "" ? setup.url : setupPageUrlOf(setup.url, step));
+  return { hung, life, page };
+};
+
+/** Whether each of `selectors` can be pressed now, once the page says Life is (or is no longer) answering. */
+const pressableOf = async (
+  page: Page,
+  isLost: boolean,
+  selectors: string[]
+) => {
+  await page
+    .locator("#status")
+    .waitFor({ state: isLost ? "visible" : "hidden" });
+  return await Promise.all(
+    selectors.map((selector) => page.locator(selector).first().isEnabled())
+  );
+};
+
+test.skipIf(!browser)(
+  "Life stops answering on Start: nothing that needs it can be pressed, and all of it comes back by itself",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const { life, page } = await openOverLife(browser, "", { started: false });
+    try {
+      const controls = ["#go", "[data-setup-report]"];
+      await page.getByText("Sample PC").waitFor();
+      expect(await pressableOf(page, false, controls)).toEqual([true, true]);
+      life.down = true;
+      expect(await pressableOf(page, true, controls)).toEqual([false, false]);
+      await page.locator("#go").click({ force: true });
+      expect(await page.locator("h2.q").innerText()).toBe("Welcome to Life");
+      await captureOf(page, "windows-6-start-lost");
+      const retry = page.locator("[data-retry-connection]");
+      expect(await retry.isEnabled()).toBe(true);
+      life.down = false;
+      await retry.click();
+      expect(await pressableOf(page, false, controls)).toEqual([true, true]);
+      await page.locator("#go").click();
+      await page.locator("h2.q", { hasText: "Is this you?" }).waitFor();
+    } finally {
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "Life stops answering while he types his name: the answer goes off and stays off, his words and focus stay",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const { life, page } = await openOverLife(browser, "", { started: false });
+    try {
+      await page.getByText("Sample PC").waitFor();
+      await page.locator("#go").click();
+      const name = page.locator("#name");
+      await name.fill("Sample");
+      expect(await pressableOf(page, false, ["#go"])).toEqual([true]);
+      life.down = true;
+      expect(await pressableOf(page, true, ["#go"])).toEqual([false]);
+      await name.pressSequentially(" Person");
+      expect(await page.locator("#go").isEnabled()).toBe(false);
+      await captureOf(page, "windows-6-you-lost");
+      await name.focus();
+      life.down = false;
+      // Nothing is pressed and the field keeps his focus: the next good read alone brings the answer back.
+      expect(await pressableOf(page, false, ["#go"])).toEqual([true]);
+      expect(await name.inputValue()).toBe("Sample Person");
+      expect(await page.evaluate(() => document.activeElement?.id ?? "")).toBe(
+        "name"
+      );
+      await page.locator("#go").click();
+      await name.waitFor({ state: "detached" });
+    } finally {
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "Life stops answering on the accounts page, whose own read hangs: seen, and back without a reload",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const { hung, life, page } = await openOverLife(browser, "agents", {
+      started: true,
+    });
+    try {
+      const controls = ["[data-agent-sign-in]", "#go"];
+      await page.locator("[data-agent-sign-in]").waitFor();
+      expect(await pressableOf(page, false, controls)).toEqual([true, true]);
+      life.down = true;
+      expect(await pressableOf(page, true, controls)).toEqual([false, false]);
+      await captureOf(page, "windows-6-accounts-lost");
+      life.down = false;
+      expect(await pressableOf(page, false, controls)).toEqual([true, true]);
+    } finally {
+      hung.resolve();
+      await page.close();
+    }
+  },
+  25_000
 );
 
 test.skipIf(!browser)(

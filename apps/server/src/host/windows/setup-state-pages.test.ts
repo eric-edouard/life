@@ -408,6 +408,31 @@ test("Windows shows public visibility and a separate confirmation for changing a
   expect(ui.address()).not.toContain("Check availability");
 });
 
+test("a name on its way sits beside the address that works, and only that one can be copied", () => {
+  const ui = createStepsUI({ S });
+  const rowOf = (label: string) =>
+    ui
+      .address()
+      .split('<div class="kv">')
+      .find((row) => row.startsWith(`<span>${label}</span>`)) ?? "";
+  S.web = {
+    address: "abcdef2345.hostedbyme.app",
+    canChange: true,
+    pendingName: "garden",
+  };
+  expect(rowOf("Current address")).toContain("abcdef2345.hostedbyme.app");
+  expect(rowOf("Current address")).toContain(
+    'data-copy-text="abcdef2345.hostedbyme.app"'
+  );
+  expect(rowOf("Setting up")).toContain("garden.hostedbyme.app");
+  expect(rowOf("Setting up")).not.toContain("abcdef2345");
+  // A first name on its way: there is no working address to show or copy yet.
+  S.web = { address: null, name: "abcdef2345", pendingName: "garden" };
+  expect(rowOf("Setting up")).toContain("garden.hostedbyme.app");
+  expect(rowOf("Proposed address")).toBe("");
+  expect(ui.address()).not.toContain("data-copy-text");
+});
+
 test("D7 Windows progressSteps tracks deferred sources -> far flow and hides dots on standalone outside pages", () => {
   S.app = { phonePaired: true, started: true };
   S.ints = [{ id: "ai", state: "working" }];
