@@ -403,7 +403,7 @@ export const voiceAddressOf = ({
 export function publicPortRoutes(
   voice = voiceAddressOf({ own: isOwnLife(), set: settings().voice?.url }),
   onPhonePaired: () => void = () => {
-    if (!hostPlatform.windows) {
+    if (hostPlatform.runsEmbedder) {
       syncEmbedderModel().catch((error: unknown) =>
         log("run.error", { ...errorOf(error), step: "http.embedder-on-pair" })
       );

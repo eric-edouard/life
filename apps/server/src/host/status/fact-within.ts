@@ -1,0 +1,93 @@
+import { setImmediate } from "node:timers/promises";
+
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
+
+// One fact of the overview, bounded in time. A slow or failing read costs its own fact, never the answer: `undefined`
+// means "could not be read", which the overview says or leaves out, never 0.
+
+/** How long the first read of a fact may hold the answer. */
+const WAIT_MS = 2500;
+/** A read running longer than this hangs: the next ask starts another. */
+const HUNG_MS = 60_000;
+/** A failed read is tried again after this, not on every poll. */
+const RETRY_MS = 10_000;
+
+interface FactTimes {
+  /** Read again at most this often. */
+  everyMs: number;
+  /** A value this young is served at once while it is read again. */
+  staleMs?: number;
+  waitMs?: number;
+}
+
+/** `read` as a fact: each ask gives its newest value within `waitMs`, or undefined. One read of it at a time. */
+export function factWithin<T>(
+  key: string,
+  read: () => Promise<T | undefined> | T | undefined,
+  { everyMs, staleMs = everyMs * 6, waitMs = WAIT_MS }: FactTimes
+): () => Promise<T | undefined> {
+  let value: T | undefined;
+  let at = Number.NEGATIVE_INFINITY;
+  let failedAt = Number.NEGATIVE_INFINITY;
+  let pending: { done: Promise<void>; since: number } | undefined;
+
+  const start = () => {
+    const since = performance.now();
+    const run = async () => {
+      // Lets a request in between two reads: this process also serves the phone.
+      await setImmediate();
+      let next: T | undefined;
+      let failed = Number.NEGATIVE_INFINITY;
+      try {
+        next = await read();
+      } catch (e) {
+        failed = performance.now();
+        log("source.read", {
+          ...errorOf(e),
+          ok: false,
+          what: `overview: ${key}`,
+        });
+      }
+      // A read replaced because it hung never overwrites the newer one's.
+      if (pending?.since === since) {
+        // What was true before it failed is not known to be true now.
+        value = next;
+        at = performance.now();
+        failedAt = failed;
+        pending = undefined;
+      }
+    };
+    pending = { done: run(), since };
+    return pending.done;
+  };
+  const valueWithin = (ms: number) =>
+    performance.now() - at < ms ? value : undefined;
+
+  return async () => {
+    const now = performance.now();
+    if (now - failedAt < RETRY_MS) {
+      return undefined;
+    }
+    if (now - at < everyMs && failedAt === Number.NEGATIVE_INFINITY) {
+      return value;
+    }
+    const done =
+      pending !== undefined && now - pending.since < HUNG_MS
+        ? pending.done
+        : start();
+    const stale = valueWithin(staleMs);
+    if (stale !== undefined) {
+      return stale;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      done,
+      new Promise<void>((late) => {
+        timer = setTimeout(late, waitMs);
+      }),
+    ]);
+    clearTimeout(timer);
+    return valueWithin(staleMs);
+  };
+}

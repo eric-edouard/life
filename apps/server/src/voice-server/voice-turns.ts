@@ -389,15 +389,23 @@ export const turnsBegun = (store: Store, from: string, to: string) =>
     .query<
       Pick<
         VoiceTurnRow,
-        "conversation_id" | "job_id" | "start_at" | "turn_index"
+        "conversation_id" | "end_at" | "job_id" | "start_at" | "turn_index"
       >,
       [string, string]
     >(
-      `select t.conversation_id, t.job_id, t.start_at, t.turn_index from turns t
+      `select t.conversation_id, t.end_at, t.job_id, t.start_at, t.turn_index from turns t
        join conversations c on c.id = t.conversation_id
        where ${LIVE} and t.start_at >= ? and t.start_at < ?`
     )
     .all(from, to);
+
+/** How many live conversations the store holds and when the first began: what the pendant has saved. */
+export const conversationsHeldIn = (store: Store) =>
+  store.db
+    .query<{ count: number; earliest: string | null }, []>(
+      `select count(*) as count, min(c.start_at) as earliest from conversations c where ${LIVE}`
+    )
+    .get() ?? { count: 0, earliest: null };
 
 /** The turns of a conversation between two instants (a unit's range; the whole conversation by default), in order. */
 export function turnsBetween(

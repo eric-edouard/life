@@ -202,7 +202,8 @@ The night, backup and bridge restart use the Mac's civil date and hour for their
   Subscription history releases the lock after each model call. With a fresh reading at or below reserve,
   another unit can start in the same 20-minute turn after rechecking the budget and allowance. With unknown usage
   it yields after one call until the next eligible half-hourly tick. A yield never counts as a retry. Metered history keeps its usual concurrency.
-  Manual imports serialize subscription calls and keep completed batches if interrupted. Run the import again to resume.
+  Manual imports serialize subscription calls, wait for memory's lock and keep completed batches if interrupted.
+  A ChatGPT or Claude import stopped partway goes on with `bun life import --continue <chatgpt|claude>`; an update waits for a running one.
   Embedded T3 supplies expiring, model-specific reserve decisions. A fresh high reading defers only unclaimed
   routine sweeps. Explicit deadlines, events, retries and starts stay eligible. T3 alone handles exhaustion and backups.
   Claude readings expire within five minutes. Codex lacks a guaranteed refresh at this pin, so early warnings are unknown.

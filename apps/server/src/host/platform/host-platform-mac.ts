@@ -1,5 +1,7 @@
 import { resolve } from "node:path";
 
+import type { LifeCommand } from "../../core/life-processes";
+import { isMac } from "../../core/platform";
 import { exec, execOk } from "../../core/proc";
 import { keepAppsOpen } from "./archive-mac";
 import { macCloudFolders } from "./backup-mac";
@@ -20,12 +22,26 @@ export const MAC_HOST: HostPlatform = {
   canRecognizeHere,
   cloudFolders: macCloudFolders,
   defaultArgs: (args) => args,
-  isClaudePageCaught: true,
-  installClaudeArgs: [
-    "bash",
-    "-c",
-    "curl -fsSL https://claude.ai/install.sh | bash",
-  ],
+  claudeSignIn: {
+    checksProgram: false,
+    installArgs: [
+      "bash",
+      "-c",
+      "curl -fsSL https://claude.ai/install.sh | bash",
+    ],
+    isLoginDirNamed: false,
+    isPageCaught: true,
+    loginArgs: [],
+    stdin: "ignore",
+  },
+  hearsDictation: true,
+  keepsVoice: "launchd",
+  localSpeechNeedsLanguages: false,
+  phoneNeedsReachableAddress: false,
+  runsEmbedder: true,
+  signsInToSites: true,
+  // A checkout on Linux takes this host too.
+  unlocksFromPhone: isMac,
   isCapableHere,
   keepAppsOpen,
   launchd: MAC_JOBS,
@@ -79,7 +95,7 @@ export const MAC_HOST: HostPlatform = {
     ["gateway"],
     ["watch"],
     ["chat-sync"],
-    ...(host.agentService ? [["agent-service"]] : []),
+    ...(host.agentService ? ([["agent-service"]] satisfies LifeCommand[]) : []),
   ],
   lifeExecutable: "life",
   windows: false,

@@ -266,7 +266,7 @@ writes `truth/`.
 ## imported.jsonl
 
 Which conversations of the owner's claude.ai and ChatGPT exports are about the owner's life, written by `bun life import
-<folder>` (the fast-tier model, once per conversation and prompt version, from its title and the start of the owner's pruned
+<file or folder>` (the fast-tier model, once per conversation and prompt version, from its title and the start of the owner's pruned
 messages), append-only: `{schemaVersion: 1, conversation, keep, why, hash?, madeBy, at}`. `conversation` is
 `<source>:<id>`; the latest line per conversation wins. `hash` is a hash of what the model read (the title and the start
 of the owner's pruned messages): a newer export judges a conversation again only when it differs. A line from before
@@ -875,6 +875,15 @@ the watcher's minute job (`host/owner-requests/done-seen.ts`).
 `LIFE_STATE_DIR/mac-steps-opened.json`: `{<step id>: {at, was}}`, the Mac steps last opened on his Mac (`openMacSetupStep`,
 `host/setup/mac-steps.ts`): when (ms), and the step's status then. A step reads `waiting` while its status is still `was` (not
 `done`), an hour at most. Rewritten whole on each opening, never migrated: machine state.
+
+## Unfinished imports (not in memory/)
+
+`LIFE_STATE_DIR/imports/<chatgpt|claude>.json`: `{source, folder, startedAt, done, total, days?}`, an import of his export that has
+not ended (`host/integrations/unfinished-imports.ts`; written by `host/backups/assistant-import.ts` alone): `folder` its
+unpacked export beside it (`unpacked-<12 hex>/`, its conversation files alone, `<folder>.lock` while a process uses it), `done` the
+conversations judged of the `total` it judges, `days` the first and last day to collect when it ends (`{from, to}`, those of an import it took the place of included). A new file of the same assistant takes a stopped import's place, its copy kept first. Rewritten whole as each call ends, removed with its folder when the import
+ends. `import.lock` is held while one runs, the assistant as its note. What is judged is in `imported.jsonl`: this file only counts and lets
+"Continue" find its export. Never exported, never migrated: machine state.
 
 ## Why the agent service parked (not in memory/)
 

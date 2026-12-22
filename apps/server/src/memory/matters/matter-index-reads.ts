@@ -1,6 +1,6 @@
 import type { SQLQueryBindings } from "bun:sqlite";
 
-import { DAY } from "../../core/clock";
+import { DAY, iso } from "../../core/clock";
 import type { MatterNow } from "../../records/matter-event";
 import { ASK_WITHIN_DAYS } from "../asks/opening-part";
 import { deletionsNow } from "../corrections/corrections";
@@ -204,6 +204,37 @@ export function readMatterByKey(
   const rows = queryMatters(where, d, file, [key], index);
   return rows ? rows.sort(byOpenedThenId)[0] : rows;
 }
+
+/** The matters that changed last, newest first, merged ones aside: what Life's window lists under Memory. */
+export const readLatestChangedMatters = (
+  limit: number,
+  d: Deletions = deletionsNow(),
+  file = MATTER_LOG,
+  index = indexFileOf(file)
+): { changedAt: string; id: string }[] | null =>
+  syncAndRead(d, file, index, (db) =>
+    db
+      .query<{ changed_at: number; id: string }, [number]>(
+        "select id, changed_at from matters where status != 'merged' order by changed_at desc limit ?"
+      )
+      .all(limit)
+      .map((r) => ({ changedAt: iso(r.changed_at), id: r.id }))
+  );
+
+/** The matters of these ids that are there; null when the log is unavailable. */
+export const readMattersByIds = (
+  ids: readonly string[],
+  d: Deletions = deletionsNow(),
+  file = MATTER_LOG,
+  index = indexFileOf(file)
+): MatterNow[] | null =>
+  queryMatters(
+    "status != 'merged' and id in (select value from json_each(?))",
+    d,
+    file,
+    [JSON.stringify(ids)],
+    index
+  );
 
 /** Indexed merge resolver: follow chains with a cycle guard, otherwise return the id unchanged. */
 export function readMergedInto(

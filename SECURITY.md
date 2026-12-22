@@ -12,6 +12,9 @@ agents that act for him. This page says what it protects and what it does not.
   versions.
 - The owner's claude.ai and ChatGPT exports are kept whole as export copies in `imports/` of his data (outside its
   git), the assistant's replies included; they are read as data, never as his words.
+  While one is imported, its conversation files are also unpacked in Life's state (`LIFE_STATE_DIR/imports`, this account
+  only, out of exports and backups), removed when the import ends. A .zip that points outside its folder, holds a link or
+  states an absurd size is refused (`sources/assistants/assistants-unpack.ts`).
 - A deletion he asks for (`delete_from_memory`) is a marker in `memory/corrections.jsonl`: what he deleted stops being
   read anywhere, but the words themselves stay where their sources hold them (the app's own store, the archive, the voice server)
   and in his data repo's git history and backups.

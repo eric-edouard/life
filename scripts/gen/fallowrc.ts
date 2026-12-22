@@ -405,6 +405,7 @@ const config = {
     "oxlint.config.ts",
     "rules/lint/life.ts",
     // Spawned by its race tests as a second process, by path.
+    "apps/server/src/test-data/import-stopped-process.ts",
     "apps/server/src/test-data/owner-requests-second-process.ts",
   ],
   ignoreUnresolvedImports: ["./tokens.css", "./cloud.js", "./plotly.js"],

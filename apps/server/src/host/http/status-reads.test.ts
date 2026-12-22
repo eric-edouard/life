@@ -669,3 +669,42 @@ test("agent-service-blocked-by-matter-rows: the agent service gets the running m
     await gateway.stop(true);
   }
 });
+
+test("Life's window: its three reads open to the app on this computer alone, and refuse a bad ask", async () => {
+  const paths = [
+    "/status/overview",
+    "/status/overview/activity?layer=memory",
+    "/status/overview/words?id=unit_000000000000",
+  ];
+  const authorization = `Bearer ${localKey()}`;
+  for (const path of paths) {
+    // No key; a paired app's or an agent's token; a website; a rebound name.
+    const asks: Parameters<typeof req>[1][] = [
+      {},
+      { headers: { authorization: "Bearer trn_made_up" } },
+      { headers: { authorization, origin: "https://evil.example" } },
+      { headers: { authorization }, host: `evil.example:${LOCAL_PORT}` },
+    ];
+    const refused = await Promise.all(
+      asks.map(async (init) => (await req(path, init)).status)
+    );
+    expect(refused).toEqual([401, 401, 403, 403]);
+    // Nothing of it on the port the phone, paired apps and agents reach.
+    expect(
+      (
+        await publicPortRoutes(undefined).request(
+          `http://life.example${path}`,
+          {
+            headers: { authorization },
+          }
+        )
+      ).status
+    ).toBe(404);
+  }
+  const ask = async (path: string) =>
+    (await req(path, { headers: { authorization } })).status;
+  expect(await ask("/status/overview/activity?layer=all")).toBe(400);
+  expect(await ask("/status/overview/words")).toBe(400);
+  expect(await ask("/status/overview/words?id=matter_1")).toBe(404);
+  expect(await ask("/status/overview/activity?layer=full")).toBe(200);
+});
