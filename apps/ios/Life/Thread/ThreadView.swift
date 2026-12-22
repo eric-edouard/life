@@ -398,22 +398,22 @@ struct ThreadView: View {
                     thread.keepsBottomOnGrowth = false
                 }
             } else {
-                // Release an active pin only after a user drag settles away from the pinned top so we never collapse
-                // trailing minHeight underneath an active finger.
-                if phase == .idle, hasUserScrolled, case .pinned = scrollMode, !isAtBottom {
+                // Reconcile mode once a user drag settles away from bottom (covering both `.bottom` drags up and
+                // `.pinned` unpinning without collapsing trailing minHeight underneath an active finger).
+                if phase == .idle, hasUserScrolled, !isAtBottom, scrollMode != .reading {
                     scrollMode = .reading
                     thread.keepsBottomOnGrowth = false
                 }
                 loadEarlierIfNeeded(firstID: timeline.lines.first?.turnID)
             }
         }
-        .onChange(of: thread.scroll.jump, initial: true) { old, jump in
+        .onChange(of: thread.scroll.jump, initial: true) { _, jump in
             guard let jump else { return }
             switch jump.target {
             case .bottom:
                 scrollMode = .bottom
                 thread.keepsBottomOnGrowth = true
-                scrollToBottom(lastID: timeline.lines.last?.turnID, animated: old != nil && viewportHeight > 0)
+                scrollToBottom(lastID: timeline.lines.last?.turnID, animated: viewportHeight > 0)
                 thread.scroll.clear(jump.token)
             case .pin(let id):
                 scrollMode = .pinned(id)
@@ -492,11 +492,18 @@ private struct SentBubbleArrival: ViewModifier {
             .scaleEffect(shouldAnimate && !reduceMotion ? 0.88 : 1, anchor: .bottomTrailing)
             .offset(y: shouldAnimate && !reduceMotion ? 48 : 0)
             .onAppear {
-                guard isNew, !isLanded else { return }
-                Motion.animate(reduceMotion ? Motion.standard : Motion.turn) {
-                    isLanded = true
-                }
+                landIfNeeded()
             }
+            .onChange(of: isNew) {
+                landIfNeeded()
+            }
+    }
+
+    private func landIfNeeded() {
+        guard isNew, !isLanded else { return }
+        Motion.animate(reduceMotion ? Motion.standard : Motion.turn) {
+            isLanded = true
+        }
     }
 }
 
