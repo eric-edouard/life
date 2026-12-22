@@ -47,6 +47,7 @@ import { writePassages } from "../../test-data/write-passages";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "../messaging/chat-marks";
 import { openChatChanges } from "../messaging/chat-sync";
 import { PORTAL_JOINS } from "../messaging/portal-joins";
+import { DRAFT_FILES_DIR } from "../owner-requests/draft-files";
 import { filesUnder, rowsIn, stage, stateInDataOf } from "./export";
 import { restore } from "./restore";
 
@@ -547,22 +548,25 @@ test("backup-attached-sqlite: a database the owner attached never stops a backup
   const bytes = makeOpaqueSqliteBytes();
   const whole = join(ASK_FILES_DIR, "a".repeat(64));
   const half = join(ASK_FILES_DIR, "made-up.part");
+  const drafted = join(DRAFT_FILES_DIR, "made-up", "shop.db");
   await mkdir(ASK_FILES_DIR, { recursive: true });
+  await mkdir(dirname(drafted), { recursive: true });
   try {
-    await Promise.all([writeFile(whole, bytes), writeFile(half, bytes)]);
+    await Promise.all([whole, half, drafted].map((f) => writeFile(f, bytes)));
     const [out, archive] = await Promise.all([
       mkdtemp(join(tmpdir(), "life-export-")),
       writeOpaqueArchive(bytes),
     ]);
     const m = await stage(join(out, "out"), archive);
     const hashOf = (file: string) =>
-      m.files.find((f) => f.path.endsWith(`/ask-files/${basename(file)}`))
-        ?.sha256;
+      m.files.find((f) => f.path.endsWith(`/${basename(file)}`))?.sha256;
     expect(hashOf(whole)).toBe(await sha256Of(whole));
+    expect(hashOf(drafted)).toBe(await sha256Of(whole));
     expect(hashOf(half)).toBeUndefined();
   } finally {
     rmSync(whole, { force: true });
     rmSync(half, { force: true });
+    rmSync(dirname(drafted), { force: true, recursive: true });
   }
 });
 

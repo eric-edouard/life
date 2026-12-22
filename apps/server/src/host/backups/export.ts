@@ -47,6 +47,7 @@ import { LOCK, locked } from "../../memory/store/memory-lock";
 import { ARCHIVED } from "../../memory/units/sources";
 import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
 import { storeFiles, WATCH } from "../../sources/voice-server/voice-store";
+import { DRAFT_FILES_DIR } from "../owner-requests/draft-files";
 import { isEmpty } from "../setup/init";
 
 // A whole copy of what Life holds, as a folder (`stage`): `bun life export <dir>`, the app's Export…, and the folder
@@ -332,14 +333,16 @@ export const readDataHead = async (data: string) =>
       ).trim()
     : null;
 
-/** The files he attached to his asks, inside Life's state: his bytes as they are, a broken database too. */
-const ASK_FILES_IN_STATE = pathIn(LIFE_STATE_DIR, ASK_FILES_DIR);
+/** The files he attached to his asks and drafts, inside Life's state: his bytes as they are, a broken database too. */
+const HIS_FILES_IN_STATE = [ASK_FILES_DIR, DRAFT_FILES_DIR].map((dir) =>
+  pathIn(LIFE_STATE_DIR, dir)
+);
 
 /** Whether `p` inside a staged folder is a Life SQLite store (never owner `data/`, `archive/media/`, `state/projects/`, or a file he attached). */
 const isLifeStorePath = (p: string): boolean =>
   (p.startsWith("state/") &&
     !p.startsWith(`state/${PROJECTS_IN_STATE}/`) &&
-    !p.startsWith(`state/${ASK_FILES_IN_STATE}/`)) ||
+    !HIS_FILES_IN_STATE.some((dir) => p.startsWith(`state/${dir}/`))) ||
   (p.startsWith("archive/") && !p.startsWith("archive/media/"));
 
 /** What a staged folder holds: lines per JSONL file of his data, rows per table of each Life store, the data's commit. */
