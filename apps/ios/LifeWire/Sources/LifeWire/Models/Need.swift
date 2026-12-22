@@ -80,6 +80,7 @@ extension RequestForOwner {
             label = try? c.decodeIfPresent(String.self, forKey: .label)
             text = try? c.decodeIfPresent(String.self, forKey: .text)
             name = try? c.decodeIfPresent(String.self, forKey: .name)
+            role = try? c.decodeIfPresent(String.self, forKey: .role)
             place = try? c.decodeIfPresent(String.self, forKey: .place)
             reminders = try? c.decodeIfPresent([Int].self, forKey: .reminders)
             vendor = try? c.decodeIfPresent(String.self, forKey: .vendor)
@@ -91,11 +92,9 @@ extension RequestForOwner {
             asksOther = try? c.decodeIfPresent(Bool.self, forKey: .asksOther)
             ref = try? c.decodeIfPresent(String.self, forKey: .ref)
             steps = try? c.decodeIfPresent([AccessStep].self, forKey: .steps)
-            func words(_ key: CodingKeys) -> String? {
-                (try? c.decodeIfPresent(String.self, forKey: key)) ?? nil
+            func link(_ key: CodingKeys) -> URL? {
+                (try? c.decodeIfPresent(String.self, forKey: key)).flatMap { $0.flatMap(URL.init(string:)) }
             }
-            func link(_ key: CodingKeys) -> URL? { words(key).flatMap(URL.init(string:)) }
-            role = words(.role)
             url = link(.url)
             googleMapsUrl = link(.googleMapsUrl)
             appleMapsUrl = link(.appleMapsUrl)

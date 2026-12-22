@@ -58,6 +58,12 @@ extension RequestForOwner {
         draft == nil ? contextBeyond([title, question]) : context?.wordsOrNil
     }
 
+    /// The option drawn as the card's one filled pill in the app: Life's recommendation, but none beside a call's
+    /// button, which comes first ("I called" waits quietly under it).
+    public var filledPick: String? {
+        needParts.contains { if case .call = $0 { true } else { false } } ? nil : recommended
+    }
+
     public var needParts: [NeedPart] {
         if let code = payCode { return [.payCode(code, rows: shownNeedRows)] }
         let needs = self.needs ?? []
