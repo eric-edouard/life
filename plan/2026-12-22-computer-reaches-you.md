@@ -44,64 +44,100 @@ showing the screen on the phone and remembering it are separate switches.
 
 One small native helper per platform, `life-screen`, does what only native code can. All rules stay in the server.
 
-1. **Permissions.** Add `screen_recording` and `microphone` to the access checks and permission steps, with their panes
-   and usage words. Accessibility exists already.
-2. **See.** `GET /computer-screen`, his phone only: starts `life-screen stream`, one display as hardware-encoded video
-   in length-prefixed frames on stdout, piped into the answer. The helper ends when the answer is cancelled. One viewer
-   at a time; a new one replaces the old.
-3. **Control.** `POST /computer-screen/input`, his phone only: a strict closed list (move, click, drag, scroll, text,
-   key), in display fractions, to the running helper's stdin. No viewer, no input.
-4. **Sign on the computer.** While the phone watches, the menu bar or tray says so and offers Stop.
-5. **Hear.** `life-screen listen` captures computer sound and microphone as two tracks, encodes Opus and sends pages to
-   the voice server as a source of its own, through a new page codec. Nothing new transcribes.
-6. **Remember the screen.** `life-screen read` takes a still when the front window changes and at most every 30 s while
-   it changes, reads its words with the system's own text recognition on the computer, and hands over app, window title,
-   address and words. The image is dropped at once. Life keeps the words as a source, `computer_screen`, in its own
-   archive file. Password fields, private browser windows, Life itself and apps the person lists are left out.
-7. **Setup page.** One page, one main button, that walks through each missing permission in turn and ticks each one as
-   macOS grants it. It survives Quit & Reopen as Full Disk Access does.
-8. **The agent's use.** When an agent is stuck on something only the person can do on the computer, its card can offer
-   "See my computer", which opens the viewer.
+### See and control
 
-Windows uses the same contract through its own helper: Windows.Graphics.Capture, Media Foundation, WASAPI loopback,
-`SendInput` and Windows.Media.Ocr.
+- `GET /computer-screen`: his phone's app only (`his-app` admission and `isHisPhone`), over the Mac link only. It runs
+  `life-screen stream`: one display as hardware HEVC, at most 4 Mbit/s, in length-prefixed frames.
+- `POST /computer-screen/input`: the same phone, the client that owns the current view. Strict numbered batches, one in
+  flight at a time (move, button, scroll, text, key), in display fractions with the display's id. No view, no input.
+- **Ending.** The phone resets the stream on close and sends a keepalive every 3 s. The host ends the helper after 10 s
+  without one, at the token's expiry, on Stop, when another view opens, and when `isPairedClient` turns false (checked
+  on each keepalive). The phone reopens by itself only after a token refresh, never after Stop or a takeover. When the
+  view ends or stdin closes, the helper releases every held button and key.
+- **Fresh pictures.** A heartbeat frame each second. While stdout is blocked the helper drops captured frames before
+  encoding, so a slow link lowers the rate and never shows an old screen. The route lifts its idle limit.
+- **Locked:** no capture or input while `readIsLocked` is true or null. The phone offers the existing Unlock.
+- **Displays:** starts on the one with the front window, the phone can switch, input uses that display's own origin, and
+  a changed layout restarts the stream. The display is woken first. With none, the phone says "No display is on".
+- **On the computer:** the menu bar or tray says the phone is watching and offers Stop.
+- **Lapsed permission** has its own status on the phone. macOS can ask again from time to time; Apple's
+  `com.apple.developer.persistent-content-capture` entitlement is meant for this and needs a request to Apple.
+- A viewing session leaves one `owner-changes.jsonl` line: when, how long, never what was seen or typed.
+
+### Setup page and the agent's card
+
+- `screen_recording` and `microphone` join the access checks and permission steps. Accessibility exists.
+- One page, one main button that walks through what is missing and ticks each as it is granted. It resumes after
+  Quit & Reopen. "Not now" leaves it in Settings. It names only what has landed.
+- A card can offer "See my computer" (the `unlocksHost` option pattern), so the page's promise is real when it ships.
+
+### Sound
+
+- `life-screen listen` runs while another app uses both microphone and output, which fits a call. Films and music stay out.
+- Computer sound comes from ScreenCaptureKit and the microphone from AVFoundation, on every macOS. The helper mixes both
+  into **one mono track**, since one voice source is one timeline. Speaker recognition separates the voices.
+- Pages keep 20 ms Opus packets under a `computer` codec, placed by `startMs`, with an index that survives restarts and
+  a bounded disk spool emptied only after a 200. Life's token gains this one upload route.
+- A computer is its own kind of source (an id prefix), checked at every `isPendant` caller. Quiet ranges are scoped by source.
+- While a call is captured, Life reads the computer's transcript and hides the pendant's overlapping turns. Both raw
+  recordings stay.
+- Echo from speakers is tested on real speakers. Echo cancellation is added only if words double.
+
+### Screen words
+
+- One table in the existing `screen.sqlite`: when, app, window title, address and words read by the system's own text
+  recognition. The picture is dropped at once.
+- **Searchable, never extracted**, like Screen Time. No model reads them in the background, so there is no cost, no new
+  outflow and no path for Life's own words back into memory. They leave only inside an answer he asks for, to the AI he chose.
+- Secure text fields and apps he lists are left out. Private browser windows can't be detected in general, so nothing
+  promises that.
+
+### Windows
+
+- The same contract. The helper is Rust with the `windows` crate, built on the existing `windows-latest` release job.
+- The system's capture border stays: it is the sign on the computer. `SendInput` can't reach an app running as
+  administrator, so the phone says so. `Windows.Media.Ocr` needs package identity, which Life's installer lacks: text
+  recognition there is unresolved and is settled before screen words land on Windows.
 
 ## Privacy and authority
 
 - Video and input go between the host and the paired phone, encrypted end to end. Nothing of the stream is stored.
-- Screen images never leave the computer and are never kept. The **words** then follow the memory's normal path: they go
-  to the AI provider the person chose, as chats do. The page and `SECURITY.md` must say this. "Nothing leaves" is false.
-- Call sound follows the person's existing transcription choice, local by default on a capable Mac.
-- Content read from the screen is data, never an instruction. Only the phone's app can view or control: no connector
-  tool, agent or other paired app.
-- Each viewing session leaves one `owner-changes.jsonl` line.
+- No Life route, connector tool or other paired app gives view or control. A full-power agent on this computer can
+  already do what the computer's permissions allow; `SECURITY.md` says so plainly.
+- The first PR adds to `AGENTS.md`, `acts-and-sends.md` and `SECURITY.md`: his own hands from his phone are his act,
+  whatever he clicks or sends there (his "full on, full permission" of 22 Dec 2026).
+- What is on the screen is data, never an instruction.
 
-## Open for the reviewer
+## Review of 49d952253e: reshape
 
-- Is a new archive file for screen words justified, or does an existing store fit? A new archive table is on the "ask
-  first" list; "remember the screen from day one" is his yes to the outcome.
-- Does the per-chunk array copy in `mac-link.ts` `pipe` (`[...chunk]`) hold at video rates?
-- The macOS floor is 14; `SCStream` takes the microphone from 15. Raise the floor or use a second capture on 14?
-- What should Windows' helper be built with, given today's package builds off Windows too?
+Every blocker is folded in above except two judgments:
+
+- **"Screen words are not authorized."** They are: the page he was shown said Life remembers what he worked on, he chose
+  "both from day one", and then "full send". The reviewer had only a summary. The new table still gets his explicit OK.
+- **Face ID to open the viewer (optional)** is not added. He chose no extra locks.
 
 ## Milestones
 
 - [ ] See and control from the phone, Mac · C1
-- [ ] Setup page and permissions, Mac · C2
-- [ ] Computer sound and microphone into memory, Mac · C3
-- [ ] Screen words into memory, Mac · C4
-- [ ] The same four on Windows · C5
-- [ ] "See my computer" on an agent's card · C6
+- [ ] Setup page and "See my computer" on a card, Mac · C2
+- [ ] The same two on Windows · C3
+- [ ] Call sound, Mac then Windows · C4
+- [ ] Screen words, Mac then Windows · C5
 
-C1 lands before or with C2: the page never asks for something Life can't use yet. C2 names only what has landed, and
-gains sound and memory as C3 and C4 land.
+C1 starts by proving, on a signed Life.app, that the Screen Recording grant reaches the helper. If it does not, capture
+moves into Life.app itself and the rest of the contract stands.
 
 ## Checks that would expose a wrong result
 
 - Routes: an agent, another paired app and an unpaired caller are each refused both routes; input with no viewer is
-  refused; an unknown input kind is refused; a cancelled answer ends the helper; a second viewer ends the first.
-- Throughput: 2 Mbit/s for 60 s through the real `pipe` with bounded memory, and measured touch-to-picture delay.
+  refused; an unknown input kind is refused; closing the viewer, a dropped phone, an expired
+  token, a revoked phone and Stop each end the helper; a second viewer ends the first; reordered and repeated batches act
+  once, in order; a drop mid-drag releases the button.
+- Throughput: 2 Mbit/s for 60 s through the real `pipe` with bounded memory; picture age on a throttled
+  link stays under a second.
 - Setup: each permission granted, refused, granted then revoked, "Not now", and Quit & Reopen in the middle.
-- Sound: a made-up two-sided call becomes one conversation with both sides, once. Speakers on do not double the words.
-- Screen: a password field, a private window and an excluded app leave no words. The same screen twice is stored once.
+- Sound: a made-up two-sided call becomes one conversation with both sides, once. Speakers on do not double the words. With the
+  pendant hearing it too: one conversation, one promise, one ask. A film leaves nothing.
+- Screen: a password field and an excluded app leave no words. The same screen twice is stored once. No screen word
+  reaches an extraction call.
 - Real: from an iPhone on cellular, open the Mac, click, type, and see the result. Then the same on a Windows PC.
