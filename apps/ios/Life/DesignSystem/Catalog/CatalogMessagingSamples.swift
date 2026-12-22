@@ -295,6 +295,7 @@ extension CatalogView {
                 HStack(spacing: Metrics.Spacing.m) {
                     NewMessagesPill(count: 1) {}
                     NewMessagesPill(count: 3) {}
+                    NewMessagesPill(count: nil) {}
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, Metrics.Spacing.m)
