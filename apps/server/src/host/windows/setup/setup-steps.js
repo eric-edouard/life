@@ -561,12 +561,12 @@ export function createStepsUI(ctx) {
           ? ""
           : aiReadinessTileOf(S, readAiIntegration?.());
       const later =
-        selected === "claude" &&
+        activePick !== undefined &&
         S.app?.started &&
         S.flows.ai?.why &&
         !running &&
         !S.needsAI
-          ? '<div class="chips"><button type="button" class="chip" data-skip>Set up Claude later</button></div><div class="priv">You can pair your phone now. Memory needs Claude. Return to setup from the Life tray icon to sign in.</div>'
+          ? `<div class="chips"><button type="button" class="chip" data-skip>Set up ${esc(activePick.name)} later</button></div><div class="priv">You can pair your phone now. Memory needs ${esc(activePick.name)}. Return to setup from the Life tray icon to sign in.</div>`
           : "";
       const codex = codexControls(S);
       const privacy =

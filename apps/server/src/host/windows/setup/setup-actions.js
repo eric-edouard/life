@@ -37,6 +37,7 @@ import {
  *   app: { started?: boolean } | null,
  *   backupKey: string | null,
  *   backupWhy: string,
+ *   busy: { abort: AbortController | null, label: string, since: number } | null,
  *   checkedFolders: boolean,
  *   checkedName: string,
  *   checkingComputer?: boolean,
@@ -264,12 +265,17 @@ export function createSetupActions(rawCtx) {
             "Life needs your email address to sign in to Google.";
           continue;
         }
+        S.rowWhy.google = undefined;
+        draw();
         const signedIn = await command(
           ["connect-google", email],
           undefined,
           undefined,
           signal
         );
+        if (signal?.reason === "left") {
+          return;
+        }
         if (signal?.aborted === true) {
           continue;
         }
@@ -289,6 +295,12 @@ export function createSetupActions(rawCtx) {
       }
     }
     if (added.length > 0) {
+      // Nothing is left to cancel, and leaving now would cut the save off.
+      if (S.busy !== null) {
+        S.busy.abort = null;
+        S.busy.label = "Connecting…";
+      }
+      draw();
       const current = S.settings.sources ?? [];
       await writeSetting("sources", [
         ...current,
@@ -309,6 +321,8 @@ export function createSetupActions(rawCtx) {
       draw();
       return;
     }
+    S.rowWhy.google = undefined;
+    draw();
     const signedIn = await command(
       ["connect-google", address],
       undefined,
