@@ -19,7 +19,7 @@ import {
 } from "../../records/chat-mark";
 import { ChatReadThroughFile } from "../../records/chat-read-through";
 import { isoDateTime } from "../../records/fields";
-import type { MessagingReads } from "../../sources/shared/contract";
+import type { MessagingReads } from "../../sources/shared/chat-contract";
 import type { ChatCursor } from "../../wire/chat-message";
 import { clientNameOf } from "../connector/oauth-store";
 import { recordOwnerChange } from "../health/owner-changes";

@@ -37,6 +37,9 @@ import Wire
         YesterdayNotifications.self, from: Data(wireText("life/read_settings_yesterday.json").utf8))
     #expect(yesterday.notifications.map(\.result) == [.pushed, .silent, .held])
     #expect(yesterday.notifications[0].letThroughBy?.count == 1 && yesterday.notifications[1].heldUntil != nil)
+    let other = yesterday.notifications[1].atLevels
+    #expect(other?.low.result == .pushed && other?.low.isAbout == true && other?.high.isAbout == nil)
+    #expect(yesterday.notifications[2].atLevels == nil)
 }
 
 @Test func openRouterSpendingKeepsChargedAndListPriceApart() throws {

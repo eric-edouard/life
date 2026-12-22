@@ -22,7 +22,7 @@ import type { Deletions } from "../memory/corrections/deletions";
 import { NO_DELETIONS } from "../memory/corrections/deletions";
 import { chatRefOf } from "../memory/refs/refs";
 import { CHAT_SEARCH } from "../memory/search/chat-search-index";
-import type { ChatTakes, SendPath } from "../sources/shared/contract";
+import type { ChatTakes, SendPath } from "../sources/shared/chat-contract";
 import { whatsappSource } from "../sources/whatsapp/whatsapp-source";
 import { fakeMessaging, fakePeople } from "./messaging-fake";
 

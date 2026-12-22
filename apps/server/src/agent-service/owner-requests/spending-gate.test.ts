@@ -83,6 +83,7 @@ const askStopCard = async (
       { id: "stop_here", label: "Stop here" },
     ],
     question: "Keep working on the made-up search?",
+    push: "none",
     recommended: "keep_going",
     subject,
     title: "Made-up spending stop",

@@ -12,6 +12,7 @@ import type {
   RegisteredAgents,
   WakeLine,
 } from "../host/agents/registered-agents";
+import type { AIAccountChanged } from "../host/http/tools/ai-account-tools";
 import type { IntegrationState } from "../host/integrations/integration-health";
 import type { Integration } from "../host/integrations/integrations";
 import type { ChatChange } from "../host/messaging/chat-changes";
@@ -20,6 +21,7 @@ import type { ChatRow } from "../host/messaging/chat-list";
 import type { NetworkReach } from "../host/messaging/network-reach";
 import type { removeAppointment } from "../host/outputs/appointments-calendar";
 import type { readOwnerRequestResult } from "../host/owner-requests/answer-result-view";
+import type { AtLevel } from "../host/owner-requests/yesterday-at-levels";
 import type { YesterdayNotification } from "../host/owner-requests/yesterday-notifications";
 import {
   AI_OVERVIEW_SOURCES,
@@ -96,6 +98,10 @@ type SendState = NonNullable<
 type TimelineItem = TimelineBody["items"][number];
 
 const ENUMS: Record<string, readonly string[]> = {
+  "AIAccountChanged.Result": valuesOf<AIAccountChanged["result"]>({
+    done: true,
+    unsure: true,
+  }),
   "AIAccountsOverview.Source": AI_OVERVIEW_SOURCES,
   "AIAccountsOverview.SwitchStatus": AI_OVERVIEW_SWITCH_STATUSES,
   "AccountPlanUsage.Unavailable":
@@ -335,6 +341,9 @@ const ENUMS: Record<string, readonly string[]> = {
   "WakeLine.Broken": valuesOf<
     NonNullable<Extract<WakeLine, { broken?: unknown }>["broken"]>
   >({ unknown_person: true }),
+  "YesterdayNotifications.Notification.AtLevel.Result": valuesOf<
+    AtLevel["result"]
+  >({ earlier: true, held: true, pushed: true, silent: true }),
   "YesterdayNotifications.Notification.Result": valuesOf<
     YesterdayNotification["result"]
   >({ held: true, pushed: true, silent: true }),

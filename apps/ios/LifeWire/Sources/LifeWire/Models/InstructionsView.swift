@@ -113,6 +113,8 @@ public struct Instruction: Decodable, Hashable, Sendable, Identifiable {
     public let label: String
     public let effect: String?
     public let text: String
+    /// How Life understood it, what starts and stops it included; none on a tap's line.
+    public let understood: String?
     /// His words that gave it.
     public let said: String
     public let at: Date
@@ -140,6 +142,13 @@ public struct Instruction: Decodable, Hashable, Sendable, Identifiable {
         return Self.isGlobalScope(scope) ? nil : scope
     }
 
+    /// Whether it holds, said only where Life knows: "Applies now" for a control in force, "Ended 14 Dec" past its end;
+    /// else nil, his words being a model's to weigh.
+    public func standing(at now: Date) -> String? {
+        if let until, until <= now { return "Ended \(until.formatted(.dateTime.day().month()))" }
+        return effect != nil && deciding == true ? "Applies now" : nil
+    }
+
     /// The subject a line is held to: its code effect's, else everything (his words reach where a model judges).
     public var subject: String { about ?? "all" }
     public var isAll: Bool { subject == "all" }
@@ -156,7 +165,7 @@ public struct Instruction: Decodable, Hashable, Sendable, Identifiable {
     public static let noEffect = "Life follows this"
 
     public func matches(_ search: String) -> Bool {
-        [name ?? "", scope, text, said].contains { $0.localizedCaseInsensitiveContains(search) }
+        [name ?? "", scope, text, said, understood ?? ""].contains { $0.localizedCaseInsensitiveContains(search) }
     }
 }
 

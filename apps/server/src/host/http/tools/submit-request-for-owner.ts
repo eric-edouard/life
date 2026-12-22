@@ -19,6 +19,7 @@ import { readSubmittedRequestVersion } from "../../../memory/needs-owner/submitt
 import { resolveDraft } from "../../../memory/owner-requests/draft-ask";
 import { chatKeyOf } from "../../../memory/owner-requests/draft-contest";
 import { askedOrRecentMailWarningOf } from "../../../memory/owner-requests/owner-request-preview";
+import { askFieldsProblemOf } from "../../../memory/owner-requests/owner-request-problems";
 import {
   OwnerRequestSubmission,
   TYPED_ONLY_REFUSAL,
@@ -122,15 +123,20 @@ export function submitRequestAtConnector(
         : {}),
       ...(cursor === undefined ? {} : { cursor }),
     }),
-    ask: (ask, isAcknowledged): Promise<Record<string, unknown>> => {
-      const files = withDraftFilesOf(ask.draft, agent);
-      return askedOrRecentMailWarningOf(
+    ask: async (ask, isAcknowledged): Promise<Record<string, unknown>> => {
+      const files = await withDraftFilesOf(ask.draft, agent);
+      return await askedOrRecentMailWarningOf(
         submitOwnerRequest(
           agent ?? OWNER_ASKER,
           files ? { ...ask, draft: files } : ask,
           undefined,
           undefined,
-          agent ? { acknowledgeRecentMail: isAcknowledged } : undefined
+          agent
+            ? {
+                acknowledgeRecentMail: isAcknowledged,
+                alsoRefuses: askFieldsProblemOf,
+              }
+            : undefined
         )
       );
     },
@@ -166,7 +172,10 @@ async function submitOwnerComposedMessage(
   }
   // One instant: the deadline is an hour from the same `now` `submitOwnerRequest` checks it against.
   const now = clock();
-  const draft = withDraftFilesOf(typed.draft, undefined) as MessageDraft;
+  const draft = (await withDraftFilesOf(
+    typed.draft,
+    undefined
+  )) as MessageDraft;
   // The chat resolved first, so the card names it as he knows it ("To Mai"), never the phone's chat key; read once.
   const stored = await resolveDraft(draft, now);
   const { id } = await submitOwnerRequest(

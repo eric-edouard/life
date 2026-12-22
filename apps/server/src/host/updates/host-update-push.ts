@@ -5,7 +5,7 @@ import { z } from "zod";
 import { HOUR, realTime } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { notifyPhone } from "../../sources/voice-server/voice-server-push";
+import { notifyPhone } from "../../phone-push/voice-server-push";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 import { readHostUpdateStatus } from "./host-update-status";

@@ -5,6 +5,7 @@
     "Onboarding.setupInterviewTab": "setup interview"
   },
   "enums": {
+    "AIAccountChanged.Result": ["done", "unsure"],
     "AIAccountsOverview.Source": [
       "custom",
       "hand_over",
@@ -219,6 +220,12 @@
     ],
     "UnreadFrom": ["his reply", "life", "network"],
     "WakeLine.Broken": ["unknown_person"],
+    "YesterdayNotifications.Notification.AtLevel.Result": [
+      "earlier",
+      "held",
+      "pushed",
+      "silent"
+    ],
     "YesterdayNotifications.Notification.Result": ["held", "pushed", "silent"]
   },
   "sessionKinds": [

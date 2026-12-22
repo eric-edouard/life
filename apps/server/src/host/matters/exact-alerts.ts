@@ -18,7 +18,7 @@ import {
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { MAX_PAGE } from "../../memory/store/page-cursor";
-import { notifyPhone } from "../../sources/voice-server/voice-server-push";
+import { notifyPhone } from "../../phone-push/voice-server-push";
 
 // Exact local alerts evaluated directly by the watcher without any Matters, model provider, or agent service.
 // Every match produces one opaque alert ID per `(instructionId, sourceEventId)`; pushes carry IDs only (zero private

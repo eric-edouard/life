@@ -43,6 +43,7 @@ private struct ServerEnums: Decodable {
     func words<T: UnknownTolerant>(_: T.Type) -> Set<String> { Set(T.allCases.map(\.rawValue)) }
     let server = try JSONDecoder().decode(ServerEnums.self, from: Data(wireText("life/server_enums.json").utf8))
     let phone: [String: Set<String>] = [
+        "AIAccountChanged.Result": words(AIAccountChanged.Result.self),
         "AIAccountsOverview.Source": words(AIAccountsOverview.Source.self),
         "AIAccountsOverview.SwitchStatus": words(AIAccountsOverview.SwitchStatus.self),
         "AccountPlanUsage.Unavailable": words(AccountPlanUsage.Unavailable.self),
@@ -101,6 +102,8 @@ private struct ServerEnums: Decodable {
         "ThreadWireEntry.Handed.Kind": words(ThreadWireEntry.Handed.Kind.self),
         "UnreadFrom": words(UnreadFrom.self),
         "WakeLine.Broken": words(WakeLine.Broken.self),
+        "YesterdayNotifications.Notification.AtLevel.Result": words(
+            YesterdayNotifications.Notification.AtLevel.Result.self),
         "YesterdayNotifications.Notification.Result": words(YesterdayNotifications.Notification.Result.self),
     ]
     // The phone's own values: `looking` while `answer_request_for_owner` runs, and `owner` until `by` goes.

@@ -383,8 +383,7 @@ describe("mint_pairing_code lifetime", () => {
 });
 
 test("revoking a phone clears its Live Activity tokens (clearAsks true only when last phone); revoking a non-phone app does not", async () => {
-  const pushMod =
-    await import("../../../sources/voice-server/voice-server-push");
+  const pushMod = await import("../../../phone-push/voice-server-push");
   const { spyOn } = await import("bun:test");
   const cleared: [string | undefined, { clearAsks?: boolean } | undefined][] =
     [];

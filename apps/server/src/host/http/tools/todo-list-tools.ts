@@ -29,7 +29,7 @@ import { sharedWrite } from "./shared-write";
 
 const ChangeTodoItemArgs = Change.extend({
   obs: ObservationId.optional().describe(
-    "Instead of `said`, for an add only (his auto-add permission): the obs_ id of his own spoken to-do or promise. Life checks it and quotes it; at most 3 a day, off once he undoes one."
+    "Instead of `said`, for an add only (his auto-add permission): the obs_ id of his own spoken to-do or promise. Life checks it and quotes it; at most 20 a day, off once he undoes one."
   ),
   said: AskedChange.shape.said.optional(),
 });

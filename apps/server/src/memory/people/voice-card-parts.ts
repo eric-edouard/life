@@ -1,15 +1,12 @@
 import { MIN } from "../../core/clock";
-import { readSpokenTurns } from "../../sources/voice-server/voice-server-conversations";
+import { readSpokenTurns } from "../../voice-server/voice-server-conversations";
 import {
   readJobMonths,
   readNamingQueueNow,
   voiceKey,
-} from "../../sources/voice-server/voice-server-speakers";
-import type { openStore } from "../../sources/voice-server/voice-store";
-import {
-  readStore,
-  withCaughtUpStore,
-} from "../../sources/voice-server/voice-store";
+} from "../../voice-server/voice-server-speakers";
+import type { openStore } from "../../voice-server/voice-store";
+import { readStore, withCaughtUpStore } from "../../voice-server/voice-store";
 import { READ_REPLIES } from "../store/memory-paths";
 import { voiceNames } from "../units/voice-units";
 import type { People } from "./read-people";

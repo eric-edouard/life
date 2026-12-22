@@ -1,7 +1,6 @@
 import { expect, setSystemTime, test } from "bun:test";
 
 import type { EventRow } from "../../agent-service-reads/agent-service-read";
-import { ENDS_WORK } from "../../host/http/tools/shared-write";
 import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
 import { register } from "../assignments/assignment-writes";
 import {
@@ -21,6 +20,7 @@ import {
 } from "../test-support/test-agent-service";
 import { nextWakeOf } from "../wakes/wake-rule";
 import { mainSessionToolsOf } from "./main-session-tools";
+import { ENDS_WORK } from "./registered-agent-tool";
 import { refusalOf } from "./turn-refusal";
 
 test("the main session's question wakes its agent at once; its turn ends only once his words are read, and the reply comes back", async () => {

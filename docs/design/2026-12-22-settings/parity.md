@@ -13,7 +13,7 @@ Taps start on the first screen of Settings. A range means the main choice first,
 | `reporting.diagnostics` | Privacy > Life’s developer | 2 | On or off |
 | `reporting.analytics` | Privacy > Life’s developer | 2 | On or off |
 | `reporting.setup` | Privacy > Life’s developer | 2 | On or off |
-| `preferences.minInterruptImpact` | Interruptions | 1 | Pick one: Urgent only, Important, Everything |
+| `preferences.minInterruptImpact` | Interruptions | 1 | Pick one: Only what I ask, Urgent only, Life decides (default) |
 | `preferences.cardDeadlineMarginHours` | Interruptions > More > Deadline margin | 3 | Any value, 0 to 48 |
 | `openAppAfterMinutes` | Pendant > More > Pendant alerts | 3 | Pick one: Off, 10 min, 15 min, 30 min, 60 min |
 | `phone.pendantBatteryWarning` | Pendant > More > Pendant alerts | 3 | Pick one: Off, 10%, 20%, 30% |

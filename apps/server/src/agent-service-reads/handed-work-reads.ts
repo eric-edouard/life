@@ -30,9 +30,9 @@ export interface HandedRow {
   record: HandedRecord;
 }
 
-/** Handed ask `entry` to `assignment`'s record name: the entry first, so his deletion of the entry finds each. */
-export const handedRecordName = (entry: number, assignment: string): string =>
-  `work:${entry}:${assignment}`;
+/** The record name of ask `ask` handed on from entry `entry`: the entry first, so his deletion of the entry finds each. */
+export const handedRecordName = (entry: number, ask: string): string =>
+  `work:${entry}:${ask}`;
 
 /** The handed asks of `assignment` still his and of this period, oldest first; past `after` (a subject's boundary) when given. */
 const handedRowsOf = (
@@ -44,14 +44,14 @@ const handedRowsOf = (
     .query<{ entry: number; record: string }, [string, number, string, string]>(
       `select h.entry_id as entry, c.value as record from handed_work h
         join thread_entry e on e.id = h.entry_id and e.deleted_at is null
-        join cursor c on c.name = 'work:' || h.entry_id || ':' || h.assignment_id
+        join cursor c on c.name = 'work:' || h.entry_id || ':' || h.ask
         where h.assignment_id = ?1 and h.rowid > ?2 and (?3 = '' or julianday(h.handed_at) >= julianday(?3))
         ${
           isRead
             ? `and exists (select 1 from event where assignment_id = ?1 and name = ?4 and event_id = json_extract(c.value, '$.ask') and (consumed_at is not null or dropped_at is not null or ${handedCountOf("event")} > 0))`
             : "and ?4 <> ''"
         }
-        order by h.handed_at, h.entry_id`
+        order by h.handed_at, h.rowid`
     )
     .all(assignment, after, requestedWorkSince() ?? "", ASK_TOLD)
     .map((r) => ({ entry: r.entry, record: JSON.parse(r.record) }));
@@ -75,9 +75,9 @@ export const undeliveredWork = (
       `select h.entry_id as entry, h.assignment_id as assignment, c.value as record from handed_work h
         join thread_entry e on e.id = h.entry_id and e.deleted_at is null
         join assignment s on s.id = h.assignment_id and s.closed_at is null
-        join cursor c on c.name = 'work:' || h.entry_id || ':' || h.assignment_id
+        join cursor c on c.name = 'work:' || h.entry_id || ':' || h.ask
         where ?1 = '' or julianday(h.handed_at) >= julianday(?1)
-        order by h.entry_id`
+        order by h.entry_id, h.rowid`
     )
     .all(requestedWorkSince() ?? "")
     .flatMap(({ assignment, entry, record }) => {
