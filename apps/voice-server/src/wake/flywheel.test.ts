@@ -401,7 +401,7 @@ describe("createWakeFlywheel", () => {
   test("python trainer counts distinct independent recordings, not raw WAV count", () => {
     const script = resolve(
       import.meta.dir,
-      "../../../../scripts/voice/retrain-wake-model.py"
+      "../../scripts/retrain-wake-model.py"
     );
     const pyState = join(root, "py-state");
     const wavDir = join(pyState, "in");
@@ -486,7 +486,7 @@ describe("createWakeFlywheel", () => {
   test("python trainer self-bootstraps train-config.yaml and requires offline public inputs instead of pendant_neg.npy", () => {
     const script = resolve(
       import.meta.dir,
-      "../../../../scripts/voice/retrain-wake-model.py"
+      "../../scripts/retrain-wake-model.py"
     );
     const freshState = join(root, "fresh-py-state");
     mkdirSync(freshState, { recursive: true });
@@ -564,7 +564,7 @@ describe("createWakeFlywheel", () => {
 
     const script = resolve(
       import.meta.dir,
-      "../../../../scripts/voice/retrain-wake-model.py"
+      "../../scripts/retrain-wake-model.py"
     );
     const prevHome = process.env.HOME;
     const prevEnc = process.env.LIVEKIT_WAKEWORD_ENCODERS;

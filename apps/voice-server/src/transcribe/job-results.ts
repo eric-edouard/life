@@ -21,7 +21,7 @@ import {
 } from "../store/index";
 import { back } from "./job-sends";
 import type { SubmitOutcome } from "./mai";
-import { PARSER_VERSION, parseTranscript } from "./mai";
+import { PARSER_VERSION, parseTranscript } from "./provider-transcript";
 import { rebuildTurnsIn } from "./turns";
 
 const NO_WORDS = { language_code: "und", language_probability: 0, words: [] };

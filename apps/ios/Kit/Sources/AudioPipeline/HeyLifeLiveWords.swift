@@ -454,14 +454,14 @@ public final class HeyLifeLiveWords: Sendable {
             guard now.ask == ask else { return .failure(.init("wrong_ask")) }
             guard !now.isStopped else { return .failure(.init("stopped")) }
             guard !now.hadQuietDrop else { return .failure(.init("quiet_drop")) }
-            let packets = Self.nonQuiet(now.packets, guard: quiet)
-            guard !packets.isEmpty, let bounds = Self.bounds(of: packets) else {
-                return .failure(.init("empty_packets"))
-            }
+            var packets = Self.nonQuiet(now.packets, guard: quiet)
+            guard !packets.isEmpty else { return .failure(.init("empty_packets")) }
             // Never auto-verify if quiet stripping cut off the middle or end of already-captured speech.
             guard now.packets[now.packets.count - packets.count].startMs == packets[0].startMs else {
                 return .failure(.init("quiet_cut"))
             }
+            if !now.isContinuation { packets = Self.contiguousIntoWake(packets, at: now.since) }
+            guard let bounds = Self.bounds(of: packets) else { return .failure(.init("empty_packets")) }
             let lastReceivedAt = packets.last?.receivedAt ?? .now
             if quiet?.isActiveDictation(lastReceivedAt) == true { return .failure(.init("active_dictation")) }
             // Never join separate pieces across any stripped quiet range (even a single 20 ms packet).
@@ -804,6 +804,17 @@ public final class HeyLifeLiveWords: Sendable {
                 quietRange.lowerBound.millis < packet.endMs && quietRange.upperBound.millis > packet.startMs
             }
         }
+    }
+
+    /// The packets from the last gap before the wake `at` on: audio lost before it holds none of his request, so only
+    /// the pre-roll that runs into the wake unbroken is kept. A packet of clock jitter is allowed, as for any gap.
+    private static func contiguousIntoWake(_ packets: [TimedPacket], at: Date) -> [TimedPacket] {
+        let latest = Int64((at.timeIntervalSince1970 * 1000).rounded()) + DeviceKind.packetMillis
+        let start = packets.indices.dropFirst().last {
+            packets[$0].startMs <= latest
+                && packets[$0].startMs - packets[$0 - 1].endMs > DeviceKind.packetMillis
+        }
+        return Array(packets[(start ?? 0)...])
     }
 
     private static func timedPackets(

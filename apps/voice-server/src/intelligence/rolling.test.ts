@@ -35,7 +35,7 @@ import {
   rangeOf,
   testDb,
 } from "../test-support/testing";
-import { PARSER_VERSION } from "../transcribe/mai";
+import { PARSER_VERSION } from "../transcribe/provider-transcript";
 import { rebuildTurns } from "../transcribe/turns";
 import { rollingVoices } from "./rolling";
 import { PROMPT_VERSION } from "./voices-call";

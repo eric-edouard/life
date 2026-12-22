@@ -27,7 +27,7 @@ import type { Config } from "../services";
 import { loadConfig, services } from "../services";
 import { logChange } from "../store/change-log";
 import { markDirty, pendantSources } from "../store/sources";
-import { PARSER_VERSION } from "../transcribe/mai";
+import { PARSER_VERSION } from "../transcribe/provider-transcript";
 import type { Heard } from "../transcribe/speech-service";
 import { rebuildTurns } from "../transcribe/turns";
 

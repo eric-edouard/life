@@ -4,9 +4,11 @@ import type { Db } from "@voice/db";
 import type { CutSpan } from "../cut/index";
 import { cutOggOpus, oggOpusSeconds } from "../cut/index";
 import { record } from "../store/index";
-import type { TranscriptionConfig } from "./config";
-import { parseTranscript, textOf, transcribeNow } from "./mai";
+import type { MaiUse, TranscriptionConfig } from "./config";
+import { effectiveTranscriber, maiDisallowed } from "./config";
+import { transcribeNow } from "./mai";
 import type { Priority, Unsent } from "./mai-slots";
+import { parseTranscript, textOf } from "./provider-transcript";
 import {
   maiRanges,
   routeIn,
@@ -14,13 +16,8 @@ import {
   uncut,
   unheardOf,
 } from "./route-turns";
-import type { Heard, MaiUse, Unanswered } from "./speech-service";
-import {
-  effectiveTranscriber,
-  maiDisallowed,
-  speechServiceSet,
-  transcribeBlock,
-} from "./speech-service";
+import type { Heard, Unanswered } from "./speech-service";
+import { speechServiceSet, transcribeBlock } from "./speech-service";
 
 /** Words as text, from a transcript in storage format. */
 export const textFrom = (raw: unknown) =>
