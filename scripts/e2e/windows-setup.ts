@@ -2,7 +2,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
-import type { Browser, Page } from "playwright-core";
+import type { Browser, Page, Response } from "playwright-core";
 import { chromium } from "playwright-core";
 import { z } from "zod";
 
@@ -12,11 +12,12 @@ import { pairPhone, proveCode, readGateway } from "./pair-fixture";
 
 // Windows setup's page, driven in Chromium on a disposable Windows runner with synthetic data: the 5-step first-run
 // flow (Welcome -> You -> AI -> Pair -> You're connected / Almost ready) plus deferred progressive steps opened from
-// the closing screen's persistent chips (Sources -> inline How far back, Voice & languages, Backup, Web address).
+// the closing screen's chips (under "More settings" when not featured): Sources -> inline How far back,
+// Voice & languages, Backup, Web address.
 // Each step is screenshotted at 1280×800 and 2560×1440 once it settles, fails on layout/opacity/clipping defects, and
 // emits structured onboarding timing metrics. Usage: `bun scripts/e2e/windows-setup.ts <setup.url> <screenshots dir>`
 // (the installed supervisor writes `setup.url`). With `--pair` the pairing step pairs a loopback phone
-// (`pair-fixture.ts`) instead of "Skip, pair later": see `pairStep`. Never run against a real person's Life.
+// (`pair-fixture.ts`) instead of "Pair later": see `pairStep`. Never run against a real person's Life.
 
 const USAGE =
   "Usage on a disposable runner: bun scripts/e2e/windows-setup.ts <setup.url> <screenshots dir> [--pair]";
@@ -47,7 +48,7 @@ const LAYOUT_MS = 300;
 /** Long enough for a step's clock (it ticks every second) to move. */
 const CLOCK_MS = 2200;
 
-/** How long a tap on "Show the code" may take to draw the QR and the code: the pilot never got them. */
+/** How long entering Pair or tapping a new-code button may take to draw the QR and the code: the pilot never got them. */
 const QR_MS = 15_000;
 /** A pairing code lives 5 minutes; the page hides it then (`showCode`'s timer). */
 const CODE_MS = 300_000;
@@ -183,33 +184,54 @@ const expectProgressLine = async (page: Page, where: string): Promise<void> => {
   }
 };
 
-/** The page's `/run` of `pair --link` on a tap of `[data-code]`: its link, once the QR and the code show within `QR_MS`. */
-const mintCode = async (page: Page, where: string): Promise<string> => {
-  const minted = page.waitForResponse(
-    (r) =>
-      r.url().endsWith("/run") &&
-      (r.request().postData() ?? "").includes('"pair","--link"'),
-    { timeout: QR_MS }
-  );
-  const tapped = clock().getTime();
-  await page.locator("[data-code]").first().click();
-  const said = await (await minted).text();
+/** Opens a deferred step from the closing screen, expanding "More settings" when the link lives inside it. */
+const openClosingStep = async (page: Page, selector: string): Promise<void> => {
+  const target = page.locator(selector).first();
+  if (!(await target.isVisible())) {
+    const more = page.locator("details.more-opts:not([open]) summary", {
+      hasText: "More settings",
+    });
+    if (await more.isVisible()) {
+      await more.click();
+    }
+  }
+  await target.waitFor({ state: "visible", timeout: STEP_MS });
+  await target.click();
+};
+
+const isPairLinkResponse = (r: Response): boolean =>
+  r.url().endsWith("/run") &&
+  (r.request().postData() ?? "").includes('"pair","--link"');
+
+/** A `pair --link` response (auto-minted on Pair entry or from a new-code tap): its link, once `#qr svg` and `.code b` show within `QR_MS`. */
+const waitForCode = async (
+  page: Page,
+  minted: Promise<Response | Error>,
+  startedAt: number,
+  where: string
+): Promise<string> => {
+  const reply = await minted;
+  if (reply instanceof Error) {
+    throw reply;
+  }
+  const said = await reply.text();
   const link = /life:\/\/pair\?\S+/u.exec(said)?.[0];
   if (link === undefined) {
     throw new Error(
       `${where}: no pairing link from pair --link (the pilot's "error on the pairing"): ${said.replaceAll(/phoneProof=[\w-]+/gu, "phoneProof=…").slice(-400)}`
     );
   }
+  const remaining = Math.max(1000, QR_MS - (clock().getTime() - startedAt));
   await page
     .locator("#qr svg")
     .waitFor({
       state: "visible",
-      timeout: QR_MS - (clock().getTime() - tapped),
+      timeout: remaining,
     })
     .catch(async () => {
       const why = await page.locator(".why").allTextContents();
       throw new Error(
-        `${where}: no QR within ${QR_MS / 1000} s of the tap; the page says: ${why.join(" | ")}`
+        `${where}: no QR within ${QR_MS / 1000} s of the request; the page says: ${why.join(" | ")}`
       );
     });
   const code = await page.locator(".code b").textContent();
@@ -217,9 +239,23 @@ const mintCode = async (page: Page, where: string): Promise<string> => {
     throw new Error(`${where}: the code shown (${code}) is not the QR's`);
   }
   process.stdout.write(
-    `${where}: QR and code drawn ${clock().getTime() - tapped} ms after the tap\n`
+    `${where}: QR and code drawn ${clock().getTime() - startedAt} ms after request start\n`
   );
   return link;
+};
+
+/** The page's `/run` of `pair --link` on a tap of the visible `[data-code]` button. */
+const mintCode = async (page: Page, where: string): Promise<string> => {
+  const button = page.locator("[data-code]:visible").first();
+  await button.waitFor({ state: "visible", timeout: QR_MS });
+  const minted = page
+    .waitForResponse(isPairLinkResponse, { timeout: QR_MS })
+    .catch((error: unknown) =>
+      error instanceof Error ? error : new Error(String(error))
+    );
+  const tapped = clock().getTime();
+  await button.click();
+  return waitForCode(page, minted, tapped, where);
 };
 
 /** The gateway's process and direct addresses once its link is bound, other than `not`'s. */
@@ -292,9 +328,13 @@ const metrics: WindowsSetupMetrics = {
  * code pairs the loopback phone through the sign-in, `phonePaired` flips and the closing screen shows; then one read
  * and one `search` (the compiled search worker, #2693) over `/mcp`.
  */
-const pairStep = async (page: Page): Promise<void> => {
-  const first = await mintCode(page, "4-pair-code");
-  const mintedAt = clock().getTime();
+const pairStep = async (
+  page: Page,
+  autoMinted: Promise<Response | Error>,
+  enteredAt: number
+): Promise<void> => {
+  const first = await waitForCode(page, autoMinted, enteredAt, "4-pair-code");
+  const mintedAt = enteredAt;
   await settle(page, "4-pair-code");
   const gateway = await gatewayOf(first);
   process.stdout.write(
@@ -435,6 +475,16 @@ try {
   });
   await later.waitFor({ state: "visible", timeout: STEP_MS });
   await settle(tab, "3-ai-later");
+  // Watch before leaving AI so the auto-minted `pair --link` response on Pair entry can never race ahead of the listener.
+  const autoMinted =
+    isPairing === true
+      ? tab
+          .waitForResponse(isPairLinkResponse, { timeout: QR_MS })
+          .catch((error: unknown) =>
+            error instanceof Error ? error : new Error(String(error))
+          )
+      : undefined;
+  const pairEnteredAt = clock().getTime();
   await later.click();
   metrics.userInterventions += 1;
 
@@ -443,10 +493,13 @@ try {
   metrics.launchToPairStepMs = Math.max(0, clock().getTime() - launchAt);
   await settle(tab, "4-pair");
   if (isPairing === true) {
-    await pairStep(tab);
+    if (autoMinted === undefined) {
+      throw new Error("4-pair-code: missing auto-mint response listener");
+    }
+    await pairStep(tab, autoMinted, pairEnteredAt);
   } else {
     // Without `--pair`, "Pair later" is available immediately and ends on "Almost ready".
-    const pairLater = tab.locator("[data-pair-later]").first();
+    const pairLater = tab.locator("[data-pair-later]:visible").first();
     await pairLater.waitFor({ state: "visible", timeout: STEP_MS });
     await settle(tab, "4-pair-later");
     await pairLater.click();
@@ -459,13 +512,13 @@ try {
   await heading(tab, closingHeading);
   await settle(tab, "5-done");
 
-  // 6. Deferred progressive setup: open each optional flow from the closing screen's persistent chips.
+  // 6. Deferred progressive setup: open each optional flow from the closing screen (or its "More settings" drawer).
   // 6a. Sources (Google no-client state + planted Gmail source -> wait for poll -> inline How far back).
-  await tab.locator('[data-open-step="sources"]').first().click();
+  await openClosingStep(tab, '[data-open-step="sources"]');
   await heading(tab, "What should Life read?");
   await settle(tab, "6-sources");
   await tab.click('[data-src="google"]');
-  await answer(tab, "Connect 1");
+  await answer(tab, "Connect Google");
   await tab
     .locator(".irow .why", { hasText: "no Google client" })
     .waitFor({ state: "visible", timeout: STEP_MS });
@@ -508,7 +561,7 @@ try {
   await heading(tab, closingHeading);
 
   // 6b. Voice & languages (works on both local-speech builds and cloud-only builds; skip back to closing screen).
-  await tab.locator('[data-open-step="langs"]').first().click();
+  await openClosingStep(tab, '[data-open-step="langs"]');
   await heading(tab, "Which languages are spoken around you?");
   const cloudSpeechBtn = tab.locator('[data-speech="mai"]');
   if (await cloudSpeechBtn.isVisible()) {
@@ -522,7 +575,7 @@ try {
   await heading(tab, closingHeading);
 
   // 6c. Encrypted backup (handles both no-folders `#go` Skip and discovered-folders `[data-skip]` chip).
-  await tab.locator('[data-open-step="backup"]').first().click();
+  await openClosingStep(tab, '[data-open-step="backup"]');
   await heading(tab, "Where should Life keep a copy?");
   await settle(tab, "9-backup");
   const skipBackup = tab
@@ -534,10 +587,7 @@ try {
   await heading(tab, closingHeading);
 
   // 6d. Custom web address (Settings-only, reachable via Web address chip).
-  await tab
-    .locator('[data-web="open"], [data-open-step="address"]')
-    .first()
-    .click();
+  await openClosingStep(tab, '[data-web="open"], [data-open-step="address"]');
   await heading(tab, "Your web address");
   await settle(tab, "10-address");
   await answer(tab, /^(Keep random address|Continue)$/u);
