@@ -279,6 +279,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "last Voice server identity; preserves upload state when reconnecting",
   "life.hostUpdateAttempt":
     "expected host version after an approved update tap so confirmation survives launch",
+  "life.hostUpdatePhoneHandoff":
+    "expected phone build after opening the store for an update so return checks completion across launch",
   lifeEndpoint: "paired connector endpoint; device-local pairing state",
   lightBrightnessLevel:
     "last brightness applied to this pendant; phone.pendantLight owns the setting",
