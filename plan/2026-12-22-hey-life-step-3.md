@@ -1,4 +1,4 @@
-# Hey Life step 3: why Life starts slowly, and the fix [FOR REVIEW]
+# Hey Life step 3: why Life starts slowly, and the fix [FOR RE-CHECK: change 1 passed and is built; change 2 is reshaped, no code yet]
 
 Created: 2026-12-22. Step 3 of `2026-12-22-hey-life-tandem.md` (branch `docs/hey-life-tandem`).
 Goal: once a request ends, the main session starts at once, and a Stop acts at once. Counts and times only. All times UTC.
@@ -8,21 +8,23 @@ Goal: once a request ends, the main session starts at once, and a Stop acts at o
 **The agent service freezes.** It is one process with one thread, and it re-reads the matter index hundreds of times in a
 row, each read writing to disk. While that runs, nothing else in it moves: no ask, no Stop, no news from T3.
 
-The request of 22 Dec, 20:13:
+The request of 22 Dec, 20:13. **The two waits marked "frozen" are inferred, not proven**: nobody was watching the process
+then. The times are read from the stores; that a freeze filled them is concluded from late timers (point 4 below) and
+from freezes seen live later that evening.
 
 | Part | Seconds | Where |
 | --- | --- | --- |
 | Ask received to turn opened | 0.2 | Life |
-| Turn opened to T3 called | **8.5** | Life, frozen. The step's own longest wait is 0.25 to 1 s |
+| Turn opened to T3 called | **8.5** | Life, frozen (inferred). The step's own longest wait is 0.25 to 1 s |
 | Instructions and tools given to T3 | 0.3 | T3, 0.02 s of work |
-| T3 ready to the message sent | **9.7** | Life, frozen. T3 did nothing for it in that time |
+| T3 ready to the message sent | **9.7** | Life, frozen (inferred). T3 did nothing for it in that time |
 | T3 taking the message | 0.2 | T3 |
 | Claude session opened | 0.4 | T3, cold |
 | Life's tools connected | 1.0 | Claude and Life's tool server |
 | First model output | 2.8 | Model |
-| **Total** | **23.1** | 18.2 frozen |
+| **Total** | **23.1** | 18.2 frozen (inferred) |
 
-The Stop, 23.0 s: 8.5 s frozen before T3 heard it, 0.4 s for T3 to stop the run and close it, 14.1 s frozen before Life
+The Stop, 23.0 s, its freezes inferred the same way: 8.5 s frozen before T3 heard it, 0.4 s for T3 to stop the run and close it, 14.1 s frozen before Life
 read that it had. The 10 s stop waits in `main-turn-end.ts` are not the cause.
 
 It is not the Mac's load. The one-minute load was 6.7 on 12 cores at that ask. (It reached 580 only minutes later.) Over 177 turns of the three days, load
@@ -48,8 +50,11 @@ The app installed at 19:09 on 22 Dec. After it, all 3 main session turns waited 
 reads for each queued event, for each of 42 open assignments, on every tick. #4619 made an old cost visible; the cost is
 in the read.
 
-**Not known:** which part of the tick makes the 1,700 reads. The small freeze every 5 s fits `wakeDue`; the long one fits
-the 30 s poll. Change 1 does not depend on it and also logs it. Three slow starts on 20 and 21 Dec (5.9, 6.0 and
+**What makes the 1,700 reads**, from the code and one count of the live cursor, not from a trace: `routeMatterWakes`
+(`wakes/arrival-route.ts`). At each 30 s poll it routes every kept watch wake again: 554 of them, on 35 matters. Each costs up to 3 reads, so
+at most 1,662. #4619 added one of them, for a wake whose matter has a worker. The small freeze every 5 s fits `wakeDue`. With change 1 a poll's reads
+cost about 0.1 s in all. A few lines could later spare one read per wake with no worker, by passing `matterNow` to
+`isMatterPausedOnStoppedAgent`. Three slow starts on 20 and 21 Dec (5.9, 6.0 and
 10.4 s) have no trace left. Neither do the slowest
 starts of 21 Dec (36 s on Claude, 47 and 50 s on Codex): the first part was quick, and what held the rest is unknown.
 
@@ -88,58 +93,74 @@ others can move it later. 56 of the 80 could be matched to one.
 
 ## What to build, in order
 
-### 1. A matter read stops writing (saves about 18 s of the 23, and 22 of the Stop's 23)
+### 1. A matter read stops writing (built; saves about 18 s of the 23, and 22 of the Stop's 23, if the inference holds)
 
-In `syncAndRead`: when the index already covers the log and the deletions, read it on the kept read-only connection
-(`readOnlyKept`), with no lock and no write. Otherwise, today's path, unchanged. The check exists (`isFileSyncNeeded`), and
-memory's other index already works this way. Measured on a copy of the real index: 0.02 ms a read.
+Branch `hey-life/matter-reads-do-not-write`. When the index already covers the log and the deletions, `syncAndRead` reads it
+on a read-only connection, with no lock and no write. Otherwise, today's locked path, unchanged.
 
 - "Covers" means: the same schema version, the log's stored cursor matches the file, and the `deletions` stamp equals the
-  one computed now. A log that is missing or empty still answers `null`.
-- `syncIndex` writes the stamp only when it changed.
-- The tick logs the name and time of any phase that takes over 1 s (`runPhases`). A phase that also waits for the network
-  can show there without freezing anything; the log says so by also giving how late a timer came.
-- Risk: a read that misses a new line or a deletion. The check runs on every read, so a read is never older than today's,
-  which also misses what is appended after it. Second risk: on Windows an open connection stops a corrupt index from
-  being deleted. Close the kept one before a rebuild, and test two processes on Windows.
-- Deletes: the write on every read. The rule in `memory.md` that each connection holds the lock changes to each
-  connection that writes.
-- Tests, failing first: 100 reads of an unchanged log leave the index file untouched and take no lock; a line appended by
-  another process is in the next read; a deletion hides its matter in the next read; an old version, a corrupt file and a
-  missing log behave as today; a phase over 1 s is logged once by name.
+  one computed now. The check and the rows are read in one transaction; the log is checked again after it, as before.
+- A missing, busy, corrupt, older or newer index takes the locked path. Each is tested.
+- Cost of a read, stamp included: 0.035 ms with no deletion and 0.062 ms with 90 (medians, made-up data, a busy Mac). His store holds about 90
+  deleted refs. The 0.02 ms given here before did not say how many deletions it covered.
+- Windows deletes no file any process holds open, so there each read opens and closes its own connection (0.1 ms, measured on the Mac). A
+  test has one process rebuild a corrupt index while another that has read it lives on and reads again.
+- `syncIndex` writes the stamp only when it changed. The tick logs any phase over 1 s by name, with how late a timer came.
 - Live proof: the port check above for 5 minutes with no answer slower than 0.5 s, then the next real asks and one Stop.
 
 If a phase still shows over 1 s after this, give the tick one shared matter read. Not before: it touches many callers.
 
-### 2. The conversation really stays warm (saves about 4 s on Codex, about 1.4 s on Claude)
+### 2. On Claude, no listening connection to Life's tools (saves about 1.4 s when it keeps a session warm)
 
-Patch 0015 only. At the end of a turn:
+Codex is out of this step. Patch 0015 and its guard stay as they are.
 
-- The listening connection (`subscriptions/listen`) carries notices and can run no tool. Close it and do not count it as
-  running work.
-- A refused connection or tool listing (`isDiscovery`, or `subscriptions/listen`) after the turn does not mark the session unsafe. It is
-  still refused.
-- A tool call still running, or one tried after the turn, unloads the session exactly as today.
-- Risk: this touches the guard that keeps one turn's tools from the next. Hence only these named methods, and an
-  independent security review. **Not known:** whether Claude reconnects to Life's tools by itself in the next turn after
-  being refused. Test that first, alone, on the pinned T3. If it does not, this change does not land for Claude.
-- Deletes: the unload and reload after nearly every turn.
-- Tests: a turn ended with only a listening connection reports nothing running, and the next turn calls a tool on the same
-  session; a late `tools/call` is refused and forces an unload; an old request never runs under the next turn's key; a
-  worker, a `reads` turn, a failed turn and a stopped turn still unload.
-- Live proof: two asks a minute apart, the second with no session opening in T3's trace.
+**The change.** Life's two tool servers say their tool list never changes: `capabilities: { tools: { listChanged: false } }`
+in `agent-tool-mcp.ts` (about line 172, `tools: {}` today) and `host/http/mcp.ts` (about line 97, no capabilities today).
+It is true: both are built again for each request and never send a list change. Confirmed in the installed SDK: the first
+tool registered sets `listChanged` to `true` unless the server said otherwise. Neither server registers resources or prompts,
+which have the same default.
 
-A stopped turn keeps unloading. That is the rule today, and it costs the next ask about 1.4 s on Claude.
+**Not proven:** that Claude then opens no listening connection. The reviewer read it in Claude's log text only. So the
+first test decides whether the rest is worth building.
 
-### 3. Load the conversation at the wake (saves about 1.4 s on the first ask after a long pause)
+**First test, live. Written down, not run:** not on this Mac during the relief.
 
-At the wake the phone already calls `keepMainSession`, which only checks the provider. It would also open the main
-session, so the opening happens while he speaks. T3 has no command to open a session without a message, so this needs a
-new T3 patch.
+1. The pinned T3 with real Claude, a made-up Life, both servers with the new capability.
+2. One main session turn that calls one tool on each server, then ends.
+3. Pass: no `subscriptions/listen` request reaches either server, `inFlightAtDisarm` is 0, `hadStrayWhileDisarmed` is false,
+   and nothing is refused in the 10 s after.
+4. The same turn without the change must show the listening connection. Otherwise the test proves nothing.
+5. Fail: change 2 stops here.
 
-Decide after 1 and 2 are live. What it saves depends on how long T3 keeps an idle session, which is not known: every Codex turn after
-more than 10 minutes was cold. If built: no message, no tool access and no turn before the ask; a wake that ends with no
-request leaves only a loaded session; two wakes open one. Risk: memory held for false wakes.
+**Also needed: nothing left running before a session is kept.** Checked in the code, and the gap is real. `canKeepWarm`
+(`t3-turn.ts`, about line 681) takes `stopOk`, which only says T3 accepted `thread.stop`. In the pinned T3 that command
+queues the interrupt of pending background work and returns; an interrupt that fails is only a warning in its log. So after the
+stop, Life reads the thread again and keeps the session only when T3 lists no pending background task and no running
+native subagent. A read that fails, or work still listed, unloads as today. It does not wait for the work to end.
+
+**Tests:**
+
+- A second turn reaches both servers on the same process, with a new turn key.
+- A background agent started in turn 1 cannot call a tool in turn 2.
+- Full, then `reads`, then full: the `reads` turn has the reader's tools only.
+- A late `tools/call` is refused and forces an unload.
+- Background work still listed after the stop, or a failed read of it, unloads.
+- A worker, a failed turn and a stopped turn still unload.
+
+**Live proof:** two asks a minute apart, the second with no session opening in T3's trace.
+
+**The limit: T3 unloads an idle Claude session after 2 minutes** (`DEFAULT_IDLE_TIMEOUT_MS`, `ProviderSessionManager.ts`).
+This change does not touch that. `agent-service.md` forbids an idle rule of Life's, so a longer window is the owner's decision.
+How soon a main session turn followed the end of the one before, counted read-only from the stored turns:
+
+| Within | 2 min | 5 min | 10 min | 20 min |
+| --- | --- | --- | --- | --- |
+| Since 20 Dec (182 turns) | 59 (32%) | 97 (53%) | 118 (65%) | 146 (80%) |
+| Since 16 Dec (225) | 69 (31%) | 110 (49%) | 134 (60%) | 168 (75%) |
+| Since 21 Nov (431) | 171 (40%) | 231 (54%) | 263 (61%) | 308 (71%) |
+
+These are the most a window could help, typed asks and both providers included. An ask that joined a running turn opened none and is not counted. A turn
+after a stopped or failed one starts cold whatever the window.
 
 ### Not in this step
 
@@ -148,11 +169,23 @@ request leaves only a loaded session; two wakes open one. Risk: memory held for 
 - **A separate process for asks**, a queue or a second runtime. Change 1 removes the freeze they would work around.
 - **Shorter stop waits.** They were not reached.
 
+## The main number after these land
+
+**Speech end to ask, split by path: hands-free or recording.** It is the largest part of the wait today (median 22 s, p90
+140 s), and neither change above touches it. #4722 and its neighbours do.
+
+- Hands-free: the thread entry has a `wake_start` and no ledger ask from the watcher. Five opened a turn since 20 Dec, too few to
+  split yet.
+- Recording: the ask came through the ledger from the watcher.
+- Give the median, the p90 and the count of each, and say how many asks could not be matched to a speech end.
+- To check first: the store must hold a speech end for a hands-free ask. `wake_start` is where he began.
+
 ## What to expect
 
-With 1 and 2, the request of 20:13 would have shown its first output about 3.5 s after the ask instead of 23 (5 s with 1 alone), and the
-Stop would have taken about 0.5 s. These are sums of the parts measured above, not a test. The model's own 2 to 4 s remains.
-Change 1 ends the freezes. It does little for an ask that met none, where the cold start and the model are the wait.
+With change 1, the request of 20:13 would have shown its first output about 5 s after the ask instead of 23, and the Stop
+would have taken about 0.5 s. Change 2 would take about 1.4 s more off an ask on Claude within 2 minutes of the last turn; the first
+ask after a longer pause stays cold. These are sums of the parts above, not a test, and they rest on the inferred
+freezes. The model's own 2 to 4 s remains. Change 1 does little for an ask that met no freeze.
 
 No current behavior is lost: same turns, same steering, same Stop, same tools, same send guard and same voice check.
 Everything here is plumbing in code; no judgement moves out of the model.
