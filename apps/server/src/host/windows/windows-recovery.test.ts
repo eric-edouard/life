@@ -298,7 +298,7 @@ test("explicit check reopens a suppressed cold-start target on desktop only", as
 test("recoveryWatcherArgsOf passes installed -Shape, target -TargetShape, and -RecoveryProtocol to recover-update.ps1", () => {
   const targetShape = "b".repeat(64);
   const args = recoveryWatcherArgsOf({
-    asset: { ...full, RecoveryProtocol: 2, RollbackShape: targetShape },
+    asset: { ...full, RollbackShape: targetShape },
     attemptId: "11111111-2222-4333-8444-555555555555",
     installedShape: shape,
     previousVersion: "1.2.2",
@@ -438,19 +438,10 @@ test.skipIf(process.platform !== "win32")(
   }
 );
 
-test("an update that changes stored data is offered, and its watcher runs the write-boundary protocol", () => {
-  const asset = { ...full, RollbackShape: "b".repeat(64) };
-  expect(isRecoverableFullAsset(asset, shape)).toBe(true);
-  const args = recoveryWatcherArgsOf({
-    asset,
-    attemptId: "a",
-    installedShape: shape,
-    parentId: 1,
-    previousVersion: "1.0.0",
-    scriptPath: "s.ps1",
-  });
-  expect(args[args.indexOf("-RecoveryProtocol") + 1]).toBe("2");
-  expect(args[args.indexOf("-TargetShape") + 1]).toBe("b".repeat(64));
+test("an update that changes stored data can be offered", () => {
+  expect(
+    isRecoverableFullAsset({ ...full, RollbackShape: "b".repeat(64) }, shape)
+  ).toBe(true);
 });
 
 test("Windows advertises only executable capabilities, omits unverified dataState on repairNeeded, and enforces bounded recovery retry and skip", async () => {
