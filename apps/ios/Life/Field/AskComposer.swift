@@ -18,10 +18,6 @@ struct PendantComposer {
 /// dictates, the cross replaces + and the sound meter fills the middle of the foot row. It uses the same run
 /// as every field's (`FieldDictationRun`); its keys are Kit's rule (`Composer.keys`).
 struct AskComposer<Plus: View>: View {
-    private static let stackedLineRange: ClosedRange<Int> = 1...8
-    private static let accessibilityLineRange: ClosedRange<Int> = 1...2
-    private static let inlineLineRange: ClosedRange<Int> = 1...1
-
     let prompt: String
     /// Predicted follow-up prompt offered in place of `prompt` when empty and not dictating; Space fills it.
     var promptSuggestion: String?
@@ -105,8 +101,10 @@ struct AskComposer<Plus: View>: View {
                     .focused(focused)
                     .lineLimit(
                         isStacked
-                            ? Self.stackedLineRange
-                            : (dynamicTypeSize.isAccessibilitySize ? Self.accessibilityLineRange : Self.inlineLineRange)
+                            ? Composer.stackedLineRange
+                            : (dynamicTypeSize.isAccessibilitySize
+                                ? Composer.accessibilityLineRange
+                                : Composer.inlineLineRange)
                     )
                     .fixedSize(horizontal: false, vertical: true)
                     .opacity(hidesTextField || arrivingWords != nil ? 0 : 1)
@@ -507,4 +505,10 @@ private struct PromptSuggestionPlaceholder: View {
         pillCache[key] = result
         return result
     }
+}
+
+extension Composer {
+    internal static let stackedLineRange: ClosedRange<Int> = 1...8
+    internal static let accessibilityLineRange: ClosedRange<Int> = 1...2
+    internal static let inlineLineRange: ClosedRange<Int> = 1...1
 }
