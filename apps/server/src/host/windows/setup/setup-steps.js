@@ -286,8 +286,7 @@ const aiStepAnswerOf = ({ S, aiIntegration }) => {
 
 const STEP_ANSWERS = {
   address: ({ S }) => addressAnswerOf(S),
-  agents: ({ S }) =>
-    AGENTS.signIn || S.flows.ai?.running === true ? null : "Done",
+  agents: () => (AGENTS.signIn ? null : "Done"),
   ai: aiStepAnswerOf,
   backup: ({ S }) => backupAnswerOf(S),
   computer: () => "Start",
@@ -302,6 +301,9 @@ const STEP_ANSWERS = {
 export function stepAnswerOf(id, ctx) {
   if ((id === "pair" || id === "agents") && ctx.S.app?.started === false) {
     return "Set up Life…";
+  }
+  if (id === "agents" && ctx.S.flows?.ai?.running === true) {
+    return null;
   }
   return STEP_ANSWERS[id]?.(ctx) ?? null;
 }
@@ -809,8 +811,8 @@ export function createStepsUI(ctx) {
             ? '<div class="tile"><div class="why">Transcription is paused. Life needs to check your saved model again. If files are missing, Life will download them.</div></div>'
             : "";
         const local = `<div class="say">Transcribe on this PC in ${esc(S.computer.localLanguages.join(", "))}. Other languages stay on this PC too.</div>${modelPicker}<div class="priv">${selected === S.computer.speech.model ? "Installed on this PC." : "Keep 12 GB free for setup. Life installs speech in the background. You can continue or close setup."}</div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`;
-        const mixed = `${mixedSpeechHtml(S)}${modelPicker}${selected === S.computer.speech.model ? "" : '<div class="priv">Keep 12 GB free for setup. Life installs speech in the background. You can continue or close setup.</div>'}${key}`;
         const cloud = `<div class="say">Life sends whole recordings to Microsoft Azure via OpenRouter.</div><div class="priv">Zero retention required. Charged by use. Vocabulary hints may include names.</div>${key}`;
+        const mixed = `${mixedSpeechHtml(S)}${modelPicker}${selected === S.computer.speech.model ? "" : '<div class="priv">Keep 12 GB free for setup. Life installs speech in the background. You can continue or close setup.</div>'}${key}`;
         return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><div class="vals">${pills}</div>${notice}<p class="lead">Choose how Life transcribes recordings.</p><div class="vals">${topOptions}</div><div class="tile">${{ hybrid: mixed, local, mai: cloud }[scope]}</div>${whyLine(S.saveWhy)}`;
       }
       return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">${pills}</div><div class="tile"><div class="say">This build offers cloud transcription only. If you choose it, Life sends whole recordings.</div>${key}<div class="priv">Sent to Microsoft Azure via OpenRouter with zero retention required, charged by use. Vocabulary hints may include names.</div></div>${whyLine(S.saveWhy)}`;

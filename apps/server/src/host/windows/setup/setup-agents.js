@@ -1125,6 +1125,7 @@ const agentMarkHtmlOf = (instanceId) => {
 export function agentsPage(rawState, memoryHtml = "") {
   const lead =
     '<p class="lead">Manage the accounts your agents run on and the account Life uses for memory.</p>';
+  const summary = overviewTileOf(aiOverviewOf(rawState));
   const heading =
     '<h3 class="grp">Agent accounts<small>If you have several, pick one in Settings › Agents › Agents run on.</small></h3>';
   const memory = `<h3 class="grp">Memory and summaries</h3>${memoryHtml}`;
@@ -1132,7 +1133,6 @@ export function agentsPage(rawState, memoryHtml = "") {
     rawState ?? {}
   );
   const off = flows?.ai?.running === true ? " inert" : "";
-  const summary = overviewTileOf(aiOverviewOf(rawState));
   if (AGENTS.rows === undefined) {
     return `${mark()}<h2 class="q">AI accounts</h2>${lead}${summary}${heading}<div class="say">${AGENTS.why === "" ? "Checking accounts…" : ""}</div>${whyLine(AGENTS.why)}${memory}`;
   }

@@ -28,12 +28,13 @@ If sign-in stalls, choose **Cancel** and **Try again**. After a failed attempt y
 **Set up Claude later** (or the account you picked) and pair your phone. Return to **Set up Life…** to finish signing in before using memory.
 
 ChatGPT and Claude also set the default for Ask Life unless you already chose one. DeepSeek alone covers memory only.
-For both at once, open **More options** and choose **Claude and DeepSeek**. After setup, change the memory AI under
-**Memory and summaries** in the same accounts page.
 If Ask Life needs another sign-in, open **Agent accounts…** from the **L** menu or **Agent accounts** on the last setup page.
 Find Claude and choose **Sign in** if needed. If the browser gives you a code, copy it, return to that same
 Life tab and paste it into the field under Claude. Choose **Continue**. Wait for **Signed in**, then try
 your question again. Leave other accounts alone. Never share a sign-in code.
+
+For DeepSeek memory with Claude agents, open **More options** and choose **Claude and DeepSeek**.
+After setup, change the memory AI under **Memory and summaries** on the accounts page.
 
 ## Pair your phone
 
