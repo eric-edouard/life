@@ -52,15 +52,12 @@ export const UV_MANAGED_PYTHON_ENV = {
   UV_PYTHON_PREFERENCE: "only-managed",
 } as const;
 
-/** gog (his Google accounts, Calendar, Contacts, Gmail send, Tasks; `core/gog.ts`), from its release: a folder holding the `gog` program. */
+/** gog (his Google accounts, Calendar, Contacts, Gmail send, Tasks; `core/gog.ts`), MIT: the Mac app builds it from its source at this release's commit (`scripts/packaging/bundled-tools.ts`). */
 export const GOG_VERSION = "0.48.0";
-export const gogRelease = (arch: "amd64" | "arm64"): Pin => ({
-  sha256:
-    arch === "arm64"
-      ? "a8c6142fcb9f41f0eff02ffef78298cbe4981061f149c2b3a42d5a13bad931bd"
-      : "423d8ac93530e13cd7cb599de2655db3262ddc763181996771d74188ffcefc5a",
-  url: `https://github.com/steipete/gogcli/releases/download/v${GOG_VERSION}/gogcli_${GOG_VERSION}_darwin_${arch}.tar.gz`,
-});
+export const GOG_SOURCE = {
+  commit: "f939ed37151af5b789ac08b98339fe8ddf880b09",
+  url: "https://github.com/steipete/gogcli",
+};
 
 /** imessage-cli (MIT, beeper/platform-imessage), iMessage automation's tool (`sources/imessage/imessage-app.ts`), from its release: downloaded once when he turns the automation on; the archive holds `imessage-cli`. */
 export const IMESSAGE_CLI_VERSION = "0.26.6";

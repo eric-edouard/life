@@ -31,6 +31,7 @@ import {
   bundledNotice,
   bundleGit,
   bundleGog,
+  checkAppMacOSMinimum,
   MACOS_MINIMUM,
 } from "./bundled-tools";
 import {
@@ -483,6 +484,8 @@ await timedStep("parallel parts", () =>
 await timedStep("bridges", () =>
   bundleBridges(join(helpers, "bridges"), BUILD_CACHE, sign)
 );
+
+await timedStep("macOS minimum", () => checkAppMacOSMinimum(app));
 
 await timedStep("sign and verify app", async () => {
   await signWith(appEntitlements, app);
