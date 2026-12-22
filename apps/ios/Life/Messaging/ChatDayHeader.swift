@@ -1,7 +1,7 @@
 import LifeUI
 import SwiftUI
 
-/// A day's pill as a section's header: in its place between days always; pinned at the top, only while the page moves,
+/// A day's name as a section's header: in its place between days always; pinned at the top, only while the page moves,
 /// fading once it rests, so it never sits on the message under it (as WhatsApp's floats).
 struct DayPill: View {
     let day: String
