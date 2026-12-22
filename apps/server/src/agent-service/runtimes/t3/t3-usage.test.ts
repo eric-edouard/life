@@ -49,7 +49,8 @@ test("a confirmed T3 backup takes Continue on the same thread, then hands back a
     expect(run.ref).toBe(ref);
     f.run(ref, id, "completed");
     // A turn that succeeded on the backup says so too: the primary never saw it.
-    expect(await run.ended).toMatchObject({ ok: true, usedBackup: exhausted });
+    const end = await run.ended;
+    expect([end.ok, end.usedBackup === true]).toEqual([true, exhausted]);
     exhausted = false;
   }
   expect(records).toEqual([backup]);

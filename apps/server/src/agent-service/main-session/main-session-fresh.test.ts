@@ -168,7 +168,7 @@ describe.each([
     await asked("The supplier deadline is Friday, never Monday", "Noted.");
     await asked("Ask Alder to compare them", "On it.");
     const { db } = t.agentService;
-    db.run(
+    seeding(db).run(
       "update thread_entry set words = null, answer = ? where id = (select max(id) from thread_entry)",
       ["y".repeat(5000)]
     );

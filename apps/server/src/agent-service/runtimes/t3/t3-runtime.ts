@@ -676,7 +676,9 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     return {
       ...run,
       ended: run.ended.then(async (end) => {
-        if (end.ok || end.failure !== "provider") return { ...end, usedBackup };
+        if (end.ok || end.failure !== "provider") {
+          return usedBackup ? { ...end, usedBackup } : end;
+        }
         const provider = providerFamilyOf(modelSelection.instanceId);
         const usage =
           end.providerFailure === "usage_limit"
