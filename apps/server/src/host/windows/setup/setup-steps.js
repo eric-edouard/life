@@ -570,10 +570,14 @@ export function createStepsUI(ctx) {
         : pc === false
           ? `<div class="say">Life couldn’t read this PC’s specs. You can still go on.</div><div class="chips chips-start"><button type="button" class="chip sm" data-retry-computer${S.checkingComputer === true ? " disabled" : ""}>${S.checkingComputer === true ? "Checking…" : "Check again"}</button></div>`
           : "";
+      const reportChecked =
+        typeof S.reportWanted === "boolean"
+          ? S.reportWanted
+          : S.settings.reporting?.setup !== false;
       const reportErr = S.saveWhy
         ? `<div class="why-row">${whyLine(S.saveWhy)}<button type="button" class="chip sm" data-retry-report>Try again</button></div>`
         : "";
-      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p><div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? (pc === false ? "Couldn’t read this PC" : "Reading this PC…"))}</b></div>${pcBody}</div><label class="priv"><input type="checkbox" data-setup-report${S.settings.reporting?.setup === false ? "" : " checked"}> Send setup progress (steps, errors, how long they take; never your data) to Life’s developer until setup is done</label>${reportErr}`;
+      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p><div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? (pc === false ? "Couldn’t read this PC" : "Reading this PC…"))}</b></div>${pcBody}</div><label class="priv"><input type="checkbox" data-setup-report${reportChecked ? " checked" : ""}> Send setup progress (steps, errors, how long they take; never your data) to Life’s developer until setup is done</label>${reportErr}`;
     },
     far() {
       if (!hasEnabledSources()) {

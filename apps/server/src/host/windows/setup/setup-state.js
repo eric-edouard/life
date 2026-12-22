@@ -99,6 +99,7 @@ export const S = {
   picked: {},
   popupBlocked: false,
   qrFailed: false,
+  reportWanted: null,
   returnStep: "",
   rowWhy: {},
   saveWhy: "",

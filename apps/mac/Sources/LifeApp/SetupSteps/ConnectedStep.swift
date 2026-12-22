@@ -148,6 +148,11 @@ struct ConnectedStep: View {
                     .multilineTextAlignment(.trailing)
                     .fixedSize(horizontal: false, vertical: true)
                 CopyChip(text: ready)
+            } else if setup.address.lastReadFailed {
+                Text("Couldn’t check")
+                    .font(Brand.sans(Brand.TextSize.line))
+                    .foregroundStyle(Brand.flag)
+                Chip(words: "Retry", small: true) { Task { await setup.address.read() } }
             } else if setup.address.pendingName != nil || setup.address.currentAddress != nil {
                 Text("Setting up…")
                     .font(Brand.sans(Brand.TextSize.line))
@@ -156,11 +161,6 @@ struct ConnectedStep: View {
                 Text("Checking…")
                     .font(Brand.sans(Brand.TextSize.line))
                     .foregroundStyle(Brand.muted)
-            } else if setup.address.lastReadFailed {
-                Text("Couldn’t check")
-                    .font(Brand.sans(Brand.TextSize.line))
-                    .foregroundStyle(Brand.flag)
-                Chip(words: "Retry", small: true) { Task { await setup.address.read() } }
             } else {
                 Text("Not set up")
                     .font(Brand.sans(Brand.TextSize.line))

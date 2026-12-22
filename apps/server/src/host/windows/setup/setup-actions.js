@@ -857,6 +857,8 @@ export function createSetupActions(rawCtx) {
     S.pairEpoch = epoch;
     clearTimeout(S.codeTimer);
     S.codeTimer = 0;
+    S.link = "";
+    S.code = "";
     S.loadingCode = true;
     S.codeExpired = false;
     S.qrFailed = false;

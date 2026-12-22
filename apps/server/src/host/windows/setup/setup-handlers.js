@@ -433,6 +433,9 @@ export function createSetupHandlers(rawCtx) {
     S.explicitStep = step;
     sessionStorage.setItem("step", step);
     sessionStorage.setItem("explicitStep", step);
+    if (step === "pair") {
+      enterPair(S.app);
+    }
     draw();
   }
 
@@ -575,9 +578,16 @@ export function createSetupHandlers(rawCtx) {
       return;
     }
     if (data.retryReport !== undefined) {
-      const box = document.querySelector("[data-setup-report]");
-      const wanted = box instanceof HTMLInputElement ? box.checked : true;
-      void actions.writeSetting("reporting.setup", wanted).then(draw);
+      const wanted =
+        typeof S.reportWanted === "boolean"
+          ? S.reportWanted
+          : S.settings.reporting?.setup !== false;
+      void actions.writeSetting("reporting.setup", wanted).then((ok) => {
+        if (ok) {
+          S.reportWanted = null;
+        }
+        draw();
+      });
       return;
     }
     if (data.retryWeb !== undefined) {
@@ -642,10 +652,6 @@ export function createSetupHandlers(rawCtx) {
         void actions.readFolders();
       } else if (data.openStep === "langs") {
         void actions.readVoiceKey().then(draw);
-      } else if (data.openStep === "pair") {
-        enterPair(S.app);
-        draw();
-        actions.maybeAutoShowCode();
       }
       return;
     }
@@ -727,9 +733,14 @@ export function createSetupHandlers(rawCtx) {
     const setupReport = body.querySelector("[data-setup-report]");
     if (setupReport !== null) {
       setupReport.onchange = () => {
-        void actions
-          .writeSetting("reporting.setup", setupReport.checked)
-          .then(draw);
+        const wanted = setupReport.checked;
+        S.reportWanted = wanted;
+        void actions.writeSetting("reporting.setup", wanted).then((ok) => {
+          if (ok) {
+            S.reportWanted = null;
+          }
+          draw();
+        });
       };
     }
     /** @type {HTMLInputElement | null} */

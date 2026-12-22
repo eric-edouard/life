@@ -1223,6 +1223,7 @@ test.skipIf(!browser)(
     });
     let paired = false;
     let certReady = false;
+    let pairMints = 0;
     try {
       page.setDefaultTimeout(4000);
       await page.route("**/app", (route) =>
@@ -1262,8 +1263,9 @@ test.skipIf(!browser)(
           });
         }
         if (args[0] === "pair") {
+          pairMints += 1;
           return await route.fulfill({
-            body: "life://pair?code=ABC123\nexit: 0",
+            body: `life://pair?code=ABC12${pairMints}\nexit: 0`,
           });
         }
         if (args[0] === "agent-service") {
@@ -1317,9 +1319,12 @@ test.skipIf(!browser)(
         });
       }
 
-      // 3. Click secondary Pair now -> pairing confirms -> You're connected with honest Setting up… web address (expires: null).
+      // 3. Click secondary Pair now -> mints exactly ONE new code (never 2 competing codes) -> pairing confirms -> You're connected.
+      expect(pairMints).toBe(1);
       await page.getByRole("button", { name: "Pair now", exact: true }).click();
       await page.locator("h2.q", { hasText: "Now your iPhone" }).waitFor();
+      await page.locator("#qr svg").waitFor();
+      expect(pairMints).toBe(2);
       paired = true;
       await page.locator("h2.q", { hasText: "You’re connected" }).waitFor({
         timeout: 6000,
@@ -1716,6 +1721,107 @@ test.skipIf(!browser)(
       await page.locator("[data-check-pair]").click();
       await page.getByText(/hasn’t confirmed pairing yet/).waitFor();
       expect(pairCalls).toBe(1);
+    } finally {
+      await page.close();
+    }
+  },
+  20_000
+);
+
+test.skipIf(!browser)(
+  "WP3 R2 Windows failed reporting opt-out retries with false and failed QR renewal clears stale code",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const page = await browser.newPage();
+    const reportWrites: string[] = [];
+    let failFirstReport = true;
+    let pairAttempts = 0;
+    try {
+      page.setDefaultTimeout(5000);
+      await page.route("**/app", (route) =>
+        route.fulfill({
+          json: { phonePaired: false, started: true },
+        })
+      );
+      await page.route("**/settings", (route) =>
+        route.fulfill({
+          json: {
+            engine: "claude",
+            reporting: { setup: true },
+            sources: [],
+          },
+        })
+      );
+      await page.route("**/integrations", (route) =>
+        route.fulfill({ json: [] })
+      );
+      await page.route("**/run", async (route) => {
+        const body = runBodyOf(route.request().postDataJSON());
+        const args = body?.args ?? [];
+        if (args[0] === "computer") {
+          await route.fulfill({
+            body: `${JSON.stringify({ capable: true, line: "16 GB · 200 GB free" })}\nexit: 0`,
+          });
+          return;
+        }
+        if (
+          args[0] === "settings" &&
+          args[1] === "set" &&
+          args[2] === "reporting.setup"
+        ) {
+          reportWrites.push(args[3] ?? "");
+          if (failFirstReport) {
+            failFirstReport = false;
+            await route.fulfill({ body: "error: disk busy\nexit: 1" });
+            return;
+          }
+          await route.fulfill({ body: "exit: 0" });
+          return;
+        }
+        if (args[0] === "pair" && args[1] === "--link") {
+          pairAttempts += 1;
+          if (pairAttempts === 1) {
+            await route.fulfill({ body: "life://pair?code=FIRST1\nexit: 0" });
+            return;
+          }
+          await route.fulfill({ body: "error: relay down\nexit: 1" });
+          return;
+        }
+        await route.fulfill({ body: "{}\nexit: 0" });
+      });
+
+      // 1. Unchecking setup reporting fails -> checkbox stays unchecked and Try again retries with "false".
+      await page.goto(setupPageUrlOf(setup.url, "computer"));
+      const box = page.locator("[data-setup-report]");
+      await box.waitFor();
+      expect(await box.isChecked()).toBe(true);
+      await box.uncheck();
+      await page.locator("[data-retry-report]").waitFor();
+      expect(reportWrites).toEqual(["false"]);
+      expect(await box.isChecked()).toBe(false);
+      await page.locator("[data-retry-report]").click();
+      await page.locator("[data-retry-report]").waitFor({ state: "detached" });
+      expect(reportWrites).toEqual(["false", "false"]);
+
+      // 2. Navigating to Pair mints FIRST1; clicking New code when renewal fails clears FIRST1 and shows Try again.
+      await page.goto(setupPageUrlOf(setup.url, "pair"));
+      await page.locator("#qr svg").waitFor();
+      expect(await page.locator(".code").innerText()).toContain("FIRST1");
+      await page.evaluate(() => {
+        const late = document.querySelector(".tile.late");
+        if (late instanceof HTMLElement) {
+          late.hidden = false;
+        }
+      });
+      await page.locator(".tile.late [data-code]").click();
+      await page.getByText("relay down").waitFor();
+      expect(await page.locator("#qr").count()).toBe(0);
+      expect(await page.locator(".code").count()).toBe(0);
+      await page
+        .getByRole("button", { name: "Try again", exact: true })
+        .waitFor();
     } finally {
       await page.close();
     }
