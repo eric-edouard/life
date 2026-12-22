@@ -1,7 +1,7 @@
 {
   "greeting.size": {
     "description": "Opening greeting and level-one answer heading size in points",
-    "default": "64",
+    "default": "48",
     "min": 11,
     "max": 96
   },

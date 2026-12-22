@@ -16,7 +16,7 @@ test("read_design_catalog is conditional and has no write arguments", async () =
     return JSON.parse(json.result.content[0].text);
   };
   const first = await read({});
-  expect(first.basics["greeting.size"]).toBe("64");
+  expect(first.basics["greeting.size"]).toBe("48");
   expect(first.basics["owner.alignment"]).toBe("right");
   expect(first).not.toHaveProperty("components");
   expect(first).not.toHaveProperty("draft");

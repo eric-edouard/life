@@ -246,7 +246,7 @@ export function extraDesignDecisionChecksOf({
         "--text-thread-body: 17px"
       );
       expect(read("assets/brand/tokens.css")).toContain(
-        "--text-thread-headline: 64px"
+        "--text-thread-headline: 48px"
       );
     },
     "thread-speaker-gap": () => {
