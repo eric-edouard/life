@@ -3,6 +3,8 @@ import { requestedWorkSince } from "../../core/settings";
 import type { MatterNow } from "../../records/matter-event";
 import type { EventFilter } from "../../records/registered-agent";
 import { deletionsNow } from "../corrections/corrections";
+import { isGone } from "../corrections/deletions";
+import { OWNER } from "../identity/read-truth";
 import type { OwnerInstruction } from "../ledger/instructions";
 import {
   decidingOf,
@@ -82,18 +84,24 @@ export function readFirstDirectAt(now = clock()): number | undefined {
     : undefined;
 }
 
-/** What `isStandingAskOf` reads of a matter's wake; `sender` and `chat` are stamped by code (`readWakingSender`). */
+/** What `isStandingAskOf` reads of a matter's wake; `sender` and `chat` are stamped by code (`withWakingSenders`). */
 export interface StandingAskWake {
-  source?: { at: string; channel?: string; chat?: string; sender?: string };
+  source?: {
+    at: string;
+    channel?: string;
+    chat?: string;
+    sender?: string;
+    sourceRef?: string;
+  };
   why: string;
 }
 
 /**
  * Whether wake `w` of `m` is his standing ask: his `direct` ("Start work on new messages immediately") holds, as his
  * instructions stand now, on who sent the waking message, its chat or this matter, and the message is no older than that
- * instruction or his requests-only period. Observer news alone: a watch's person trigger says nothing of what the message
- * serves. The people the model listed on the matter never grant it, but a refusal on any of them still holds. A reply
- * matter is Draft my replies' alone (`isAskedReplyOf`).
+ * instruction or his requests-only period, nor deleted since. Observer news alone: a watch's person trigger says nothing of
+ * what the message serves. The people and projects the model listed on the matter never grant it, but a refusal on any of
+ * them still holds. A reply matter is Draft my replies' alone (`isAskedReplyOf`).
  */
 export function isStandingAskOf(
   m: Pick<
@@ -107,7 +115,9 @@ export function isStandingAskOf(
   if (
     w.why !== "news" ||
     from?.sender === undefined ||
-    isReplyMatterKeyOf(m.matterKey)
+    from.sender === OWNER ||
+    isReplyMatterKeyOf(m.matterKey) ||
+    (from.sourceRef !== undefined && isGone(from.sourceRef, deletionsNow()))
   ) {
     return false;
   }
@@ -117,7 +127,6 @@ export function isStandingAskOf(
     channels,
     matter: m.id,
     people: [from.sender],
-    projects: m.projects,
   });
   const of = matterSubjectOf(m);
   const all = instructionsOn(lines, {

@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { CALL_ENDED, MESSAGE_RECEIVED } from "../events/events";
+import { refKeyOf } from "../memory/corrections/deletions";
 import type { StandingAgent } from "../memory/matters/held-matters";
 import { readMergedInto } from "../memory/matters/matter-index-reads";
 import { agentForMatterOf } from "../memory/matters/matter-list";
@@ -112,6 +113,18 @@ export const agentHasEventId = (
       "select 1 as ok from event e join assignment s on s.id = e.assignment_id where s.agent_id = ? and s.closed_at is null and e.event_id = ? limit 1"
     )
     .get(agentId, eventId) !== null;
+
+/** Whether a wake of assignment `assignment`'s matter already told it of the message or turn `ref`, as its watch hears one first. */
+export const isSourceToldTo = (
+  db: Database,
+  assignment: string,
+  ref: string
+): boolean =>
+  db
+    .query<{ ok: number }, [string, string, string]>(
+      "select 1 as ok from event where assignment_id = ? and name = 'matter.woke' and json_extract(payload, '$.source.sourceRef') in (?, ?) limit 1"
+    )
+    .get(assignment, ref, refKeyOf(ref)) !== null;
 
 /** How many of agent `id`'s last turns failed in a row (3 at most: `agentHealthOf`'s broken). */
 export const failedInARowOf = (db: Database, id: string) => {

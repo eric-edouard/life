@@ -53,7 +53,7 @@ export interface MatterWake {
   source?: {
     at: string;
     channel?: string;
-    /** The message's chat and its known sender, stamped by code on observer news (`readWakingSender`); absent: none to go by. */
+    /** The message's chat and its known sender, stamped by code on observer news (`withWakingSenders`); absent: none to go by. */
     chat?: string;
     sender?: string;
     sourceRef: string;

@@ -836,10 +836,16 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - Models misread: an observation is a model's reading with a checked quote, not a fact.
 - His agents act with his access (above), except on work a stranger's words alone started, which runs read-only. A
   person he said `direct` about ("Start work on new messages immediately") counts as the known person: their own new
-  message starts full-power work even while Only what I ask for is on (`isStandingAskOf`; its sender read by code from the
-  stored message or a settled speaker, never from a model's list). A stranger's message on that matter starts nothing,
-  never steers that turn, and makes a turn that carries it read-only. Every send still waits for his card. Off: "Not
-  directly" on that person, or remove the instruction. What only he can do is prepared on a card, never done for him.
+  message starts full-power work even while Only what I ask for is on (`isStandingAskOf`). Code reads its sender from the
+  stored message or a settled speaker: his word, his directory or his Contacts must say who it is, never Life's guess about
+  an unknown number, nor the people or projects a model listed. A message he deleted counts for nothing.
+  On work that runs only because of that instruction, a message of anyone he doesn't know (or one Life can't open) starts
+  nothing and never steers a full-power turn. The worker's own wait may bring it one: that turn is read-only, whoever the
+  matter names, and so is every later turn of the assignment, until one brings his own words to Life or a new message under
+  `direct`, and no stranger's beside it (`isLastWordStrangers`). Withdrawing the instruction gives back no power. That full
+  turn starts a fresh session, and reads the notes the read-only ones left as data, as it can read the stranger's message
+  itself. A recorded conversation or call he was in is not a stranger's message. Other work keeps the rule above. Every send
+  still waits for his card. Off: "Not directly" on that person, or remove the instruction. What only he can do is prepared on a card, never done for him.
 
 Only a verified phone token may omit `said` to claim a settings, design or setup tap, or supply a confirmation. Other connector clients carry his verbatim words in `said` and cannot manufacture a UI confirmation, and a paired agent app changes no setting; paired-app revocation through the connector requires the phone.
 

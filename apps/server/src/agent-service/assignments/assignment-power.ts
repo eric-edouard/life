@@ -5,15 +5,19 @@ import type {
   SelectedEvent,
 } from "../../agent-service-reads/agent-service-read";
 import {
-  hasStandingAsk,
+  isHisOwn,
   isStandingAskEvent,
+  readHandedByTurn,
+  readStandingAskOf,
 } from "../../agent-service-reads/requested-work";
+import { requestedWorkSince } from "../../core/settings";
 import type { MessagePayload } from "../../events/events";
 import { MESSAGE_RECEIVED } from "../../events/events";
 import type { MatterWake } from "../../host/matters/matter-waits";
 import { MATTER_WOKE } from "../../host/matters/matter-waits";
 import { sourceRefOf } from "../../memory/corrections/deletions";
 import { OWNER } from "../../memory/identity/read-truth";
+import { isStandingAskOf } from "../../memory/matters/matter-direct";
 import {
   readMatterById,
   readMergedInto,
@@ -21,19 +25,20 @@ import {
 import { isMatterAuthorizedForUnattendedWork } from "../../memory/matters/matter-subject";
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
+import { withWakingSenders } from "../../memory/people/read-waking-sender";
 import { parseRef } from "../../memory/refs/refs";
 import { isReplyMatterKeyOf } from "../../memory/replies/reply-matter";
 import { messageSenderOf } from "../../memory/units/message-by-id";
 import type { AgentPower } from "../runtimes/contract";
 
 // An agent's power matches who started its work (SECURITY.md, "Agents"; the owner's yes of 17 Dec 2026): work he opened,
-// a matter involving someone he knows or holding a step of his own, or one a message under his `direct` brought
-// (`isStandingAskOf`: its sender is the known person), runs as one of his sessions in full; work an
+// or a matter involving someone he knows or holding a step of his own, runs as one of his sessions in full; work an
 // unknown sender's words alone started runs read-only (`reads`) on every runtime, as does a reply matter any unknown
-// sender wrote in. Read per turn, never stored.
+// sender wrote in. Work his standing ask alone lets run (`readStandingAskOf`) is full only until a stranger's message
+// reaches it (`isLastWordStrangers`). Read per turn, never stored.
 
 /** The message event `e` tells of, as a ref: the one that came, or the one that woke its matter; none otherwise. */
-const messageRefOfEvent = (
+export const messageRefOfEvent = (
   e: Pick<SelectedEvent, "name" | "payload">
 ): string | undefined => {
   if (e.name === MESSAGE_RECEIVED) {
@@ -80,10 +85,51 @@ export const powerOf = (
     ? "full"
     : "reads";
 
+type MatterRead = NonNullable<ReturnType<typeof readMatterById>>;
+
+/**
+ * Whether, on work a standing ask authorizes, a stranger's message is newer than anything that could clear it. `turns` are
+ * the events of the turn about to run, then those each earlier turn was handed, newest first. The first to decide does: a
+ * message of no one he knows (a guess or one Life can't open included) makes its turn and every later one read-only, until
+ * a turn brings his own words (`isHisOwn`) or a message under his `direct` (`isStandingAskOf`) and no stranger's beside it.
+ */
+const isLastWordStrangers = (
+  turns: readonly (readonly Pick<SelectedEvent, "name" | "payload">[])[],
+  s: Pick<AssignmentRow, "matter_id">,
+  matter: MatterRead,
+  people: People
+): boolean =>
+  withWakingSenders(people, (senderOfRef) => {
+    for (const events of turns) {
+      let isCleared = false;
+      for (const e of events) {
+        const ref = messageRefOfEvent(e);
+        if (isHisOwn(e) || isStandingAskEvent(s, e)) {
+          isCleared = true;
+        } else if (ref !== undefined) {
+          const sent = senderOfRef(ref);
+          if (sent === undefined) {
+            return true;
+          }
+          // Her words heard by its worker's own wait are as new as those the observer brings.
+          isCleared ||= isStandingAskOf(matter, {
+            source: { ...sent, sourceRef: ref },
+            why: "news",
+          });
+        }
+      }
+      if (isCleared) {
+        return false;
+      }
+    }
+    return false;
+  });
+
 /**
  * `powerOf` assignment `s`, its matter and the people read now; `reads` for no assignment or a read that fails. On an
  * inferred reply matter, `events` handed to it count too: a stranger's message is `reads` before the observer reads it.
- * On any other matter that only his standing ask vouches for, one event from anyone he doesn't know is `reads` again.
+ * Where only his standing ask authorizes the work (under requests-only, or on a matter `powerOf` would not trust), it is
+ * `full` until a stranger's message reaches it (`isLastWordStrangers`); an ask since withdrawn grants nothing more.
  */
 export const readAssignmentPower = async (
   db: Database,
@@ -101,18 +147,31 @@ export const readAssignmentPower = async (
     const people = await readPeople();
     const matter =
       id === null ? undefined : readMatterById(readMergedInto()(id));
-    const isKnown = (e: (typeof events)[number]) =>
-      isStandingAskEvent(s, e) || isFromKnownWriter(e, people);
     if (
       matter?.origin === "inferred" &&
       isReplyMatterKeyOf(matter.matterKey) &&
-      !events.every(isKnown)
+      !events.every((e) => isFromKnownWriter(e, people))
     ) {
       return "reads";
     }
-    return hasStandingAsk(db, s) && events.every(isKnown)
+    const power = powerOf(s, matter, people);
+    const ask =
+      matter?.origin === "inferred" &&
+      (power === "reads" || requestedWorkSince() !== undefined)
+        ? readStandingAskOf(db, s)
+        : undefined;
+    if (!matter || ask === undefined) {
+      return power;
+    }
+    return (ask === "inForce" || power === "full") &&
+      !isLastWordStrangers(
+        [events, ...readHandedByTurn(db, s)],
+        s,
+        matter,
+        people
+      )
       ? "full"
-      : powerOf(s, matter, people);
+      : "reads";
   } catch {
     return "reads";
   }

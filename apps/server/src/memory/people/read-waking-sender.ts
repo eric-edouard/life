@@ -1,3 +1,6 @@
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
+import type { TurnsOfJob } from "../../sources/voice-server/voice-turns";
 import {
   parseTurnRef,
   withVoiceTurnLookup,
@@ -7,83 +10,117 @@ import { isGone } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
 import { parseRef } from "../refs/refs";
 import { readMessageById } from "../units/message-by-id";
-import { speakerOf } from "../units/units";
+import type { HandleFrom } from "../units/units";
 import type { People } from "./read-people";
-import { voicePersonOf } from "./who";
 
 /** Who sent what woke a matter, where and when, read from the stored message or recorded turn: facts, never a model's. */
 export interface WakingSender {
   at: string;
   /** The chat's key; none for a recorded turn. */
   chat?: string;
-  /** The person he knows who wrote or said it (`person:<id>`, as folded today). */
+  /** Who wrote or said it, as folded today: `OWNER`, or the person he knows (`person:<id>`). */
   sender: string;
 }
 
-type Senders = Pick<People, "isGuess" | "isKnownWriter" | "refOf" | "resolve">;
-
-/** A recorded turn's speaker, once the voice server has settled who it is (`basis`): a voice it can't name gives none. */
-function readTurnSpeaker(
-  ref: string,
-  people: Senders
-): WakingSender | undefined {
-  const named = parseTurnRef(ref);
-  if (!named || isGone(ref, deletionsNow())) {
-    return undefined;
-  }
-  const turn = withVoiceTurnLookup((turnsOf) =>
-    turnsOf(named.jobId).find((t) => t.turnIndex === named.turnIndex)
-  );
-  if (!turn || turn.owner || turn.basis === null || turn.personId === null) {
-    return undefined;
-  }
-  const sender = voicePersonOf(
-    (s) => people.resolve(s, "voice"),
-    turn.personId,
-    turn.name
-  );
-  return sender === null ? undefined : { at: turn.at, sender };
+/** A message or settled turn as its store holds it, before anyone reads who that is: `names` as written, best first. */
+export interface StoredWriting {
+  at: string;
+  chat?: string;
+  from: HandleFrom;
+  isHis: boolean;
+  names: string[];
 }
 
-function readMessageSender(
+type Senders = Pick<People, "isGuess" | "isKnownWriter" | "readingNow">;
+
+/** A recorded turn, once the voice server has settled who speaks (`basis`); none while its store can't be read. */
+function readStoredTurn(
   ref: string,
-  people: Senders
-): WakingSender | undefined {
-  const r = parseRef(ref);
-  if ("error" in r || r.kind !== "message") {
+  turnsOf: TurnsOfJob
+): StoredWriting | undefined {
+  const named = parseTurnRef(ref);
+  if (!named) {
     return undefined;
   }
-  const found = readMessageById(r);
-  if (!found.found) {
+  try {
+    const turn = turnsOf(named.jobId).find(
+      (t) => t.turnIndex === named.turnIndex
+    );
+    return turn && turn.basis !== null
+      ? {
+          at: turn.at,
+          from: "voice",
+          isHis: turn.owner,
+          names: [turn.personId, turn.name].flatMap((x) => x ?? []),
+        }
+      : undefined;
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "people.waking-sender" });
+    return undefined;
+  }
+}
+
+function readStoredMessage(ref: string): StoredWriting | undefined {
+  const r = parseRef(ref);
+  const found =
+    "error" in r || r.kind !== "message" ? undefined : readMessageById(r);
+  if (found?.found !== true) {
     return undefined;
   }
   const { event } = found;
   return {
     at: event.at,
     chat: event.chat,
-    // A phone number resolves only with the source it was written in.
-    sender: people.refOf(
-      speakerOf(r.source, event, () => null),
-      r.source
-    ),
+    from: event.source,
+    isHis: event.fromMe,
+    names: [event.sender],
   };
 }
 
-/**
- * Who sent the message (`msg:<source>|<id>`) or said the recorded turn (`<job>:<turn>[@<at>]`) `ref` names, when it is
- * someone he knows other than himself; none for a guess, a stranger or anything Life can't open now.
- */
-export function readWakingSender(
-  ref: string,
-  people: Senders
-): WakingSender | undefined {
-  const sent = ref.startsWith("msg:")
-    ? readMessageSender(ref, people)
-    : readTurnSpeaker(ref, people);
-  return sent &&
-    sent.sender !== OWNER &&
-    people.isKnownWriter(sent.sender) &&
-    !people.isGuess(sent.sender)
-    ? sent
+/** Whom `w` reads as today: him, or someone he knows by his word, `truth/` or his Contacts; none for Life's guess, however sure. */
+function senderOf(w: StoredWriting, people: Senders): string | undefined {
+  if (w.isHis) {
+    return OWNER;
+  }
+  const reading = w.names
+    .map((name) => people.readingNow(name, w.from))
+    .find((r) => r !== null);
+  return reading &&
+    reading.by !== "guess" &&
+    people.isKnownWriter(reading.ref) &&
+    !people.isGuess(reading.ref)
+    ? reading.ref
     : undefined;
 }
+
+/**
+ * Runs `read` with a reader of who sent the message (`msg:<source>|<id>`) or said the recorded turn
+ * (`<job>:<turn>[@<at>]`) a ref names: him or someone he knows, none for a guess, a stranger, what he deleted or anything
+ * Life can't open now. The voice store opens once at most, and a message `kept` holds is never opened again: its sender
+ * never changes, only whom that sender reads as.
+ */
+export const withWakingSenders = <T>(
+  people: Senders,
+  read: (senderOfRef: (ref: string) => WakingSender | undefined) => T,
+  kept = new Map<string, StoredWriting>()
+): T => {
+  const deletions = deletionsNow();
+  return withVoiceTurnLookup((turnsOf) =>
+    read((ref) => {
+      if (isGone(ref, deletions)) {
+        return undefined;
+      }
+      const isMessage = ref.startsWith("msg:");
+      const w =
+        kept.get(ref) ??
+        (isMessage ? readStoredMessage(ref) : readStoredTurn(ref, turnsOf));
+      if (w && isMessage) {
+        kept.set(ref, w);
+      }
+      const sender = w && senderOf(w, people);
+      return sender === undefined || w === undefined
+        ? undefined
+        : { at: w.at, ...(w.chat !== undefined && { chat: w.chat }), sender };
+    })
+  );
+};

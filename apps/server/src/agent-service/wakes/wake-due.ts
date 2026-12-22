@@ -24,6 +24,7 @@ import {
   assignmentForTurn,
   canResumeWork,
   isStandingAskEvent,
+  readStandingAskOf,
   readIsHeld,
 } from "../../agent-service-reads/requested-work";
 import { clock, MIN } from "../../core/clock";
@@ -41,11 +42,16 @@ import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
+import { isMatterAuthorizedForUnattendedWork } from "../../memory/matters/matter-subject";
+import { readPeople } from "../../memory/people/read-people";
 import { isReplyMatterKeyOf } from "../../memory/replies/reply-matter";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { readAgentTurnContext } from "../assignments/agent-packet";
-import { readAssignmentPower } from "../assignments/assignment-power";
+import {
+  messageRefOfEvent,
+  readAssignmentPower,
+} from "../assignments/assignment-power";
 import { forwardedWordsOf } from "../assignments/forwarded-ask";
 import { resumedRecordOf } from "../assignments/packet-records";
 import { isUnaskedReplyOf } from "../assignments/reply-assignment";
@@ -154,8 +160,12 @@ async function isRefusedOnItsMatter(
     !(
       isReplyMatterKeyOf(matter.matterKey) ||
       isExplicitWaitMatch ||
-      // His standing ask has its turn even beside a stranger's event: the turn is then read-only.
+      // His standing ask has its turn even beside a stranger's event, as does its worker's own deadline after one: the turn
+      // is then read-only. A stranger's event alone gets none.
       found.selectedEvents.some((e) => isStandingAskEvent(found.s, e)) ||
+      (found.selectedEvents.every((e) => messageRefOfEvent(e) === undefined) &&
+        readStandingAskOf(db, found.s) === "inForce") ||
+      isMatterAuthorizedForUnattendedWork(matter, await readPeople()) ||
       (await readAssignmentPower(db, found.s, found.selectedEvents)) === "full"
     )
   ) {
