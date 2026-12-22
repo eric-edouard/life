@@ -7686,17 +7686,17 @@
       "count": 1
     }
   },
-  "apps/server/src/models/providers/codex-binary.test.ts": {
+  "apps/server/src/models/providers/codex/codex-binary.test.ts": {
     "typescript/no-unsafe-argument": {
       "count": 1
     }
   },
-  "apps/server/src/models/providers/codex-binary.ts": {
+  "apps/server/src/models/providers/codex/codex-binary.ts": {
     "radix": {
       "count": 1
     }
   },
-  "apps/server/src/models/providers/codex-component-recovery.test.ts": {
+  "apps/server/src/models/providers/codex/codex-component-recovery.test.ts": {
     "promise/no-promise-in-callback": {
       "count": 1
     },
@@ -7707,12 +7707,12 @@
       "count": 3
     }
   },
-  "apps/server/src/models/providers/codex-component-stage.ts": {
+  "apps/server/src/models/providers/codex/codex-component-stage.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 2
     }
   },
-  "apps/server/src/models/providers/codex-component.test.ts": {
+  "apps/server/src/models/providers/codex/codex-component.test.ts": {
     "require-await": {
       "count": 8
     },
@@ -7720,12 +7720,12 @@
       "count": 2
     }
   },
-  "apps/server/src/models/providers/codex-component.ts": {
+  "apps/server/src/models/providers/codex/codex-component.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 3
     }
   },
-  "apps/server/src/models/providers/codex-probe.ts": {
+  "apps/server/src/models/providers/codex/codex-probe.ts": {
     "typescript/no-base-to-string": {
       "count": 2
     },
@@ -7733,12 +7733,12 @@
       "count": 1
     }
   },
-  "apps/server/src/models/providers/codex-trust.ts": {
+  "apps/server/src/models/providers/codex/codex-trust.ts": {
     "life/no-silent-catch": {
       "count": 1
     }
   },
-  "apps/server/src/models/providers/codex-verify.ts": {
+  "apps/server/src/models/providers/codex/codex-verify.ts": {
     "promise/catch-or-return": {
       "count": 1
     },
@@ -7746,12 +7746,12 @@
       "count": 1
     }
   },
-  "apps/server/src/models/providers/codex-windows-stage.ts": {
+  "apps/server/src/models/providers/codex/codex-windows-stage.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 2
     }
   },
-  "apps/server/src/models/providers/codex.ts": {
+  "apps/server/src/models/providers/codex/codex.ts": {
     "typescript/no-unsafe-member-access": {
       "count": 2
     },

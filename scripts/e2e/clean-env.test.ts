@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { LIFE_CODE_DIR } from "../../apps/server/src/core/paths";
 import { macLinkRelayModeOf } from "../../apps/server/src/host/http/mac-link";
-import { signInCodex } from "../../apps/server/src/models/providers/codex";
+import { signInCodex } from "../../apps/server/src/models/providers/codex/codex";
 import { execSyncResult } from "../shared/script-cli";
 import { createCleanEnv, installMarkerShim, readMarkerLog } from "./clean-env";
 import {

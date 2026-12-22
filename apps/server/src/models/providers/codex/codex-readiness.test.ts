@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { checkCodexHome, linkedCodexHome } from "../../core/codex-login";
+import { checkCodexHome, linkedCodexHome } from "../../../core/codex-login";
 import { askCodexWith, readCodexReadiness, signInCodex } from "./codex";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
 import type { CodexReadiness, CodexVerificationReport } from "./codex-verify";

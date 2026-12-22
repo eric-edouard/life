@@ -10,9 +10,9 @@ import {
 } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
-import { cliEnv } from "../../core/cli-env";
-import { LIFE_CODE_DIR } from "../../core/paths";
-import { HOME, isMac, WINDOWS } from "../../core/platform";
+import { cliEnv } from "../../../core/cli-env";
+import { LIFE_CODE_DIR } from "../../../core/paths";
+import { HOME, isMac, WINDOWS } from "../../../core/platform";
 
 interface BinaryIdentity {
   ctimeMs: number;

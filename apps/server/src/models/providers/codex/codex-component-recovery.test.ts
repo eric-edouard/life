@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { writeJson } from "../../core/files";
+import { writeJson } from "../../../core/files";
 import { installCodex } from "./codex-component";
 import type {
   CodexComponentStage,
@@ -331,7 +331,7 @@ describe("codex stage alignment and lock ACL", () => {
     const workflow = await readFile(
       join(
         import.meta.dir,
-        "../../../../../.github/workflows/windows-codex.yml"
+        "../../../../../../.github/workflows/windows-codex.yml"
       ),
       "utf8"
     );

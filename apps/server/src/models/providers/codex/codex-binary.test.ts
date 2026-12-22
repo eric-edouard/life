@@ -15,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { isMac } from "../../core/platform";
+import { isMac } from "../../../core/platform";
 import type {
   CodexBinaryOps,
   CodexRejectionCode,

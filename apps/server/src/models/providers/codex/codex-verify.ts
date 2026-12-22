@@ -4,11 +4,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { digest } from "../../core/hash";
-import { exec } from "../../core/proc";
-import type { Tokens } from "../model-call";
-import { add, failureOf, NONE } from "../model-call";
-import { tokenCountOf } from "./cli-engines";
+import { digest } from "../../../core/hash";
+import { exec } from "../../../core/proc";
+import type { Tokens } from "../../model-call";
+import { add, failureOf, NONE } from "../../model-call";
+import { tokenCountOf } from "../cli-engines";
 import type { StagedCodexBinary } from "./codex-binary";
 import { withCodexCatalog } from "./codex-catalog";
 import type { ProbeInjection, ProbeWorkspace } from "./codex-probe";

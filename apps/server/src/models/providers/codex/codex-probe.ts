@@ -2,7 +2,7 @@
 import { access, mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { Tokens } from "../model-call";
+import type { Tokens } from "../../model-call";
 
 interface ProbeInjection {
   item: Record<string, unknown>;
