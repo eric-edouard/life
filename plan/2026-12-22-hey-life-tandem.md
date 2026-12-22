@@ -241,7 +241,7 @@ when any turn of its span is still `unknown` after `NAMING_MS`. Life sees only h
 the voice server knows is a stranger's looks the same as a short "Don't" of his.
 - The voice server, which holds the voices, says it: `notOwner: true` on a turn in `/changes` that passes 1c's "clearly
   someone else" rule, through the same function. No threshold is written twice.
-- `whose` reads it as `other`. `spanFrom` then leaves the turn out and stops extending the join window, as for a named person.
+- `whose` reads it as `other`, and so does the feed's own `isOther`, for a turn marked before and named so later. `spanFrom` then leaves the turn out and stops extending the join window, as for a named person.
 - An `unknown` turn still refuses, as today. The case seen on 22 Dec (his turn at 0.903, then ten turns of other talk, one
   at 0.565) is an unsure voice, so 1d does not fix it: step 2's closed end does, by keeping that talk out.
 - Tests, made-up words: a stranger's turn after his is left out and does not extend the window; an unsure "Don't" refuses.
@@ -250,7 +250,7 @@ Also in step 1: land the relaunch resume. Proof: Kit and server tests, a run in 
 refusal cases above, then his real wakes: the share sent hands-free on the first try, against 1 of 19 today, no wake
 without an ending, and a check of every sent text against its recording for words that are not his or are missing.
 
-## Step 2, as it will be built (22 Dec, second version after plan review)
+## Step 2, as it will be built (22 Dec, after two plan reviews)
 
 **Goal.** The request closes when he turns to something else, not only when the room goes quiet. Only `over`. No early
 start, no steering, no held acts: those are steps 3 and 4. It builds on 1b and 1c, which land first.
@@ -288,14 +288,18 @@ route drops today. They count from the start of that preview's audio, and only w
 
 **The voice check hears the request only.** `verifiedWords` gets `through`, the cut. Packets that end after it are left out
 before the gap check, the quiet check and the sending. A quiet drop is kept with its time, so one after the cut refuses
-nothing and one before it still does. This holds for a quiet cut too.
+nothing and one before it still does. This holds for a quiet cut too, whose later packets stay kept for his follow-up.
 
 **Closed on both sides.** A closed ask takes nothing more in, wherever joining is decided today:
 - Phone, `HeyLifeAsks`: `speechEnded(isClosed: true)` closes the window. Then loud talk no longer turns "Transcribing" back
   into listening or cancels the voice check, `sentVerified` opens no follow-up, and a new "Hey Life" starts its own ask
-  even while the first is still being checked.
+  even while the first is still being checked. The two other ways back in are shut too: when the recording's entry arrives
+  (`reconcile`) and when he taps Send (`sent`), later talk is no uncovered rest of a closed ask, so Life's answer shows.
+  Both read the closed end itself, never `windowClosed`: that is also true once the listening time runs out, and a real
+  follow-up said before then must stay.
 - Voice server: the wake on the job's settings gains `speechEnd` and `closed`. An end that arrives after the job is done
-  updates that job and logs a change, instead of living in memory only. A closed wake is not joined by later jobs
+  updates that job and logs a change, instead of living in memory only. The end also marks the ask itself (`hey_life_ask`), so
+  an answer that beats the recording holds no Live Activity open. A closed wake is not joined by later jobs
   (`joinWakes`), and its Live Activity waits for no follow-up (`followUpPendingOf`, `followUpWaitMsOf`).
 - Life: the feed's `wakeRange` carries both fields and `voice.sqlite`, a copy of that feed, gains two columns the way
   `wake_start_at` did. `spanFrom`, `continuationStart`, `uncoveredTailOf` and `laterWordsOf` take no turn that starts after
@@ -305,7 +309,8 @@ nothing and one before it still does. This holds for a quiet cut too.
 - Absent means not closed, so old asks behave as they do today. Nothing stored is converted.
 
 **One change to the model call.** `begin` and `askOnce` write each call's input and the provider's raw reply to disk, and
-retry once on a timeout. An `ephemeral` call writes neither and does not retry. One option, because this call needs both. Its
+retry once on a timeout. An `ephemeral` call writes neither, with any
+provider (Codex answers through a file: it goes in the call's own temporary folder), and does not retry. One option, because this call needs both. Its
 spend and outcome are still logged.
 
 **What it can get wrong, and the bound.** A false `over` drops the end of his request, and "Don't" could be in it. Two in a row
@@ -323,7 +328,8 @@ requests at least as well. Not a flag: both run live from the first day.
 do not; an answer after a cancel, a new wake, a dictation or a quiet cut changes nothing; a slow answer never delays the
 quiet cut; a reworded, longer or shorter preview keeps every border; the voice check gets no audio past the cut, and a
 quiet drop past it refuses nothing; talk after a closed cut neither cancels the voice check nor opens a follow-up; a new
-"Hey Life" during the check is its own ask. Voice server: an end that arrives after the job is done reaches the feed; a
+"Hey Life" during the check is its own ask; after a closed cut with later talk, the recording's entry and a tapped Send show the answer and open
+no follow-up, while a follow-up said before the listening time ran out is kept. Voice server: an end that arrives after the job is done reaches the feed; a
 closed wake joins no later job and holds no Live Activity open. Server: the tool refuses
 any token but the phone's, refuses empty or oversized input, and gives no answer on junk, `0`, a number past the end, a timeout and a provider limit; a call leaves no file behind and is made once; lines
 that hold an instruction are only data. Watcher: after a closed end, later speech by him and by someone else does not join;
