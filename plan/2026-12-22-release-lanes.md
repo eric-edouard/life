@@ -14,7 +14,8 @@ from his phone on a public release (#4669), then follow main again.
   launchd starts no second run meanwhile, so nothing inside the script alone can fix it. A Mac swap takes about 5 min.
 - An agent running `build-and-swap.sh` itself skips the release checks and the records, can delete another run's build
   folder, and can be killed with its turn while no Life.app is in place.
-- `hold` stops every target.
+- `hold` stops every target, and so does the job's own hold when a rollback fails. On 22 Dec at 22:37 the phone's
+  install page was unreachable (a VPN cut the tailnet): the phone's failed recovery held the Mac and the relays too.
 
 ## Decisions
 
@@ -31,6 +32,11 @@ from his phone on a public release (#4669), then follow main again.
 - **D4 `hold [target] "<reason>"`, `resume [target]`.** Without a target, all of them, as today. A held target keeps
   its last released sha, so resume brings it to main's head.
 
+- **D5 A failed recovery holds its own lane.** The phone's holds the phone; the Mac's or a relay's holds the computer
+  lane, as `release-recovery-failed-holds` proves today. The mail names what is held.
+
+The offline guard of #4709 (the phone waits while this Mac is off the tailnet) lands first and moves into the phone lane.
+
 ## Not doing
 
 A queue, a daemon, parallel relays, or a change to `build-and-swap.sh`, `swap-life.sh` or `heavy.sh`.
@@ -39,7 +45,8 @@ A queue, a daemon, parallel relays, or a change to `build-and-swap.sh`, `swap-li
 
 - Fixture tests through the real script: a Mac landing is released while the phone lane's lock is live, and the
   reverse; `now mac` skips the rest and not a hold, a failed sha or an open turn; a held Mac leaves the relay and phone
-  releasing, and resumes to head; a locked or moved checkout waits, a diverged one fails.
+  releasing, and resumes to head; a locked or moved checkout waits, a diverged one
+  fails; a failed phone recovery leaves the Mac releasing.
 - Live after landing: reinstall the agents, then a Mac swap in the log during a phone build.
 
 ## Milestones
