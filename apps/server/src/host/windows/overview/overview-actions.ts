@@ -1,3 +1,5 @@
+import { MIN } from "../../../core/clock";
+import { oneAtATime } from "../../../core/lock";
 import { settings } from "../../../core/settings";
 import { SOURCES } from "../../../memory/units/sources";
 import type { OverviewAction } from "../../../wire/overview";
@@ -5,7 +7,7 @@ import type { SetupRunner } from "../../platform/children";
 import { openInBrowser } from "../../platform/children";
 import { WINDOWS_HOST } from "../../platform/host-platform-windows";
 import type { whatsappLive } from "../../platform/whatsapp-live";
-import { importEndOf } from "./export-upload";
+import { runImport } from "./export-upload";
 
 // What a button of the computer overview does on Windows: the same setup commands and pages the tray and setup already
 // have. The host names the action; the page only passes it back.
@@ -23,12 +25,16 @@ const sourceHere = (integration: string) =>
 
 /** What a press came to: a page of setup to show, or why it did not work. Neither: done. */
 export interface Pressed {
+  /** Done, and what an import could not read. */
+  note?: string;
   /** One of setup's pages (`WINDOWS_PAGES`). */
   page?: string;
   why?: string;
 }
 
 const NOT_HERE: Pressed = { why: "Life can’t do this on Windows." };
+/** How long a save may run: a hung one never holds up the next. */
+const SAVE_MS = MIN;
 /** An address, never a flag of the command it is given to. */
 const ADDRESS = /^[^\s-]\S*@\S+$/u;
 
@@ -46,6 +52,9 @@ export function overviewActions({
   run: SetupRunner;
   whatsapp: Pick<ReturnType<typeof whatsappLive>, "command"> | undefined;
 }) {
+  /** Each save writes the whole list of sources: the next one reads it only once this one is in. */
+  const inTurn = oneAtATime();
+
   /** One setup command; a page it opens (Google's) opens in his browser. */
   async function setUp(
     args: string[],
@@ -63,7 +72,9 @@ export function overviewActions({
       signal
     );
     if (code !== 0) {
-      return { why: error ?? otherwise };
+      return {
+        why: signal?.aborted === true ? otherwise : (error ?? otherwise),
+      };
     }
     onMutate?.();
     return {};
@@ -109,15 +120,18 @@ export function overviewActions({
         if (name === undefined) {
           return NOT_HERE;
         }
-        return await setUp(
-          [
-            "settings",
-            "set",
-            "sources",
-            JSON.stringify([...new Set([...settings().sources, name])]),
-            "--setup",
-          ],
-          "Life couldn’t turn this on."
+        return await inTurn(() =>
+          setUp(
+            [
+              "settings",
+              "set",
+              "sources",
+              JSON.stringify([...new Set([...settings().sources, name])]),
+              "--setup",
+            ],
+            "Life couldn’t turn this on.",
+            AbortSignal.timeout(SAVE_MS)
+          )
         );
       }
       case "retry": {
@@ -129,14 +143,11 @@ export function overviewActions({
           : { why: "Life couldn’t start this again." };
       }
       case "continue_import": {
-        const { why } = importEndOf(
-          await run(
-            ["import", "--continue", does.source],
-            undefined,
-            () => undefined
-          )
-        );
-        return why === undefined ? {} : { why };
+        const { isRefused: _, ...end } = await runImport(run, [
+          "--continue",
+          does.source,
+        ]);
+        return end;
       }
       default: {
         // `activity` and `import` are the page's own. `permission` is macOS's, and a browser gives no recordings' folder.

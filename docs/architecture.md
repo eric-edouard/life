@@ -405,7 +405,8 @@ checked (the owner's ruling of 28 Nov 2026). It reads `life app`, the settings a
 and runs setup's allowlisted commands (`children.ts` starts them); nothing else of Life serves a page.
 Its second page is Life's window there, the [computer overview](glossary.md) (`/overview`, `host/windows/overview/`), which
 the tray's Open Life opens: the gateway's answer passed on, drawn by the page, its buttons run by the server. Nothing opens
-it at login, after an update or a restart.
+it at login, after an update or a restart. A backup key he hasn't saved comes first: while the window can be seen, one that
+is made sends its tab to setup's Backup page.
 
 The phone's component gallery (Settings › Developer tools) and named screenshot routes share one registry of made-up samples.
 The gallery ships its answer-block metadata from the server's catalog and model guide without a runtime server call.

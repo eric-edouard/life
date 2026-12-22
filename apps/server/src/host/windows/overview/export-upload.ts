@@ -3,7 +3,12 @@ import { mkdirSync, rmSync, statfsSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 
-import { writeUpload } from "../../../agent-service-reads/ask-files";
+import { z } from "zod";
+
+import {
+  isDiskFull,
+  writeUpload,
+} from "../../../agent-service-reads/ask-files";
 import { MIN } from "../../../core/clock";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
@@ -25,17 +30,14 @@ const WAITS_MS = 30 * MIN;
 const TOO_LARGE = "This file is too large to be an export.";
 const UNREADABLE = "Life couldn’t read this file. Try again.";
 
-/** The last thing a page's import came to: why it did not end, in words. */
+/** What an import came to: nothing more to say, what it could not read, or why it did not end. */
 export interface ImportEnd {
   /** It was refused before anything was read. */
   isRefused?: boolean;
+  /** It ended, and says what of the export it could not read. */
+  note?: string;
   why?: string;
 }
-
-const isDiskFull = (error: unknown) =>
-  error instanceof Error &&
-  "code" in error &&
-  (error.code === "ENOSPC" || error.code === "EDQUOT");
 
 /** Why `bytes` don't fit in `dir`, in words; undefined when they do. */
 function roomProblemOf(bytes: number, dir: string, most: number) {
@@ -49,17 +51,47 @@ function roomProblemOf(bytes: number, dir: string, most: number) {
     : undefined;
 }
 
-/** How the import command ended, for the page: exit 2 is a refusal in words, 1 one that stopped partway. */
-export const importEndOf = ({
-  code,
-  error,
-}: Awaited<ReturnType<SetupRunner>>): ImportEnd =>
-  code === 0
-    ? {}
-    : {
-        isRefused: code === 2,
-        why: error ?? "The import stopped before the end.",
-      };
+/** Runs an import command: how it ended, and its answer, the last line it printed as JSON. */
+async function answerOf(
+  run: SetupRunner,
+  args: string[],
+  signal?: AbortSignal
+) {
+  let last = "";
+  const ended = await run(
+    ["import", ...args],
+    undefined,
+    (line) => {
+      last = line.trim() === "" ? last : line;
+    },
+    signal
+  );
+  let answer: unknown;
+  try {
+    answer = JSON.parse(last);
+  } catch {
+    // It answered nothing the page can read.
+  }
+  return { ...ended, answer };
+}
+
+const Noted = z.object({ note: z.string().min(1) });
+
+/** Imports to the end. Exit 2 is a refusal in words; any other failure's last line may be a program's own, never shown. */
+export async function runImport(
+  run: SetupRunner,
+  args: string[]
+): Promise<ImportEnd> {
+  const { answer, code, error } = await answerOf(run, args);
+  if (code === 0) {
+    const noted = Noted.safeParse(answer);
+    return noted.success ? { note: noted.data.note } : {};
+  }
+  const stopped = "The import stopped before the end.";
+  return code === 2
+    ? { isRefused: true, why: error ?? stopped }
+    : { why: stopped };
+}
 
 export function exportUploads({
   dir = EXPORT_UPLOADS_DIR,
@@ -147,23 +179,12 @@ export function exportUploads({
 
   /** What the export at `path` holds: the import command's own answer. */
   async function look(path: string, source: string, signal: AbortSignal) {
-    let last = "";
-    const { code } = await run(
-      ["import", path, "--source", source, "--dry"],
-      undefined,
-      (line) => {
-        last = line.trim() === "" ? last : line;
-      },
+    const { answer, code } = await answerOf(
+      run,
+      [path, "--source", source, "--dry"],
       signal
     );
-    if (code !== 0) {
-      return undefined;
-    }
-    try {
-      return ImportPreview.safeParse(JSON.parse(last)).data;
-    } catch {
-      return undefined;
-    }
+    return code === 0 ? ImportPreview.safeParse(answer).data : undefined;
   }
 
   return {
@@ -213,13 +234,7 @@ export function exportUploads({
       const { path, source } = waiting;
       take();
       try {
-        return importEndOf(
-          await run(
-            ["import", path, "--source", source],
-            undefined,
-            () => undefined
-          )
-        );
+        return await runImport(run, [path, "--source", source]);
       } finally {
         remove(path);
       }

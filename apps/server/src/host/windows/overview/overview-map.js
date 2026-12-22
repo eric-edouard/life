@@ -265,3 +265,5 @@ export function createMap(pick) {
     el,
   };
 }
+
+export default null;

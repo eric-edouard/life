@@ -4522,11 +4522,6 @@
       "count": 1
     }
   },
-  "apps/server/src/host/windows/overview/overview-page.ts": {
-    "import/default": {
-      "count": 5
-    }
-  },
   "apps/server/src/host/windows/setup-server.ts": {
     "import/default": {
       "count": 5

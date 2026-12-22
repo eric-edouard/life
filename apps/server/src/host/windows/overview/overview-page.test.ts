@@ -44,6 +44,7 @@ const dir = mkdtempSync(join(tmpdir(), "life-export-uploads-"));
 /** The made-up host: what it answers, and what was asked of it. */
 const host = {
   asked: [] as string[],
+  isKeyUnsaved: false,
   /** What an answer waits for. */
   held: Promise.resolve(),
   lines: activityPage as unknown,
@@ -93,6 +94,7 @@ const setup = serveSetup(
   } as unknown as ReturnType<typeof whatsappLive>,
   () => true,
   {
+    isKeyUnsaved: () => host.isKeyUnsaved,
     open: (url) => {
       host.opened.push(url);
       return Promise.resolve(true);
@@ -164,6 +166,7 @@ test("the page runs its own files alone, and everything but its files wants the 
     "/status/overview",
     "/status/overview/activity",
     "/status/overview/words?id=x",
+    "/overview/key-unsaved",
   ]) {
     expect((await fetch(`${origin}${path}`)).status).toBe(401);
   }
@@ -702,13 +705,110 @@ inBrowser(
     await nodeIn(page, "chatgpt").click();
     await panel.getByText("Import a new export").click();
     await panel.getByText("Reading. You can close this.").waitFor();
-    end({ code: 1, error: "The import stopped. Choose Continue." });
-    await panel.getByText("The import stopped. Choose Continue.").waitFor();
+    end({ code: 1, error: "at line 3 of parse.ts" });
+    await panel.getByText("The import stopped before the end.").waitFor();
+    expect(await panel.locator(".status.bad").count()).toBe(1);
     expect(host.ran.at(-1)).not.toContain("--dry");
     expect(errors).toEqual([]);
     await page.close();
   },
   30_000
+);
+
+inBrowser(
+  "what an import could not read stands on its node, not in red, once Import or Continue ends",
+  async () => {
+    const overview = stateOf("all-good");
+    const chatgpt = overview.sources.find((n) => n.id === "chatgpt");
+    if (!chatgpt) {
+      throw new Error("no chatgpt");
+    }
+    chatgpt.action = {
+      does: { kind: "import", source: "chatgpt" },
+      words: "Import a new export",
+    };
+    host.overview = overview;
+    const page = await drawn(await windowOf());
+    const panel = page.locator(".panel");
+    const note = panel.getByText("Life couldn’t read 3 conversations.");
+    /** Holds the next import: once it has begun, what ends it. */
+    const holdImport = () =>
+      new Promise<() => void>((begun) => {
+        host.run = (_args, _input, onLine) =>
+          new Promise((done) => {
+            begun(() => {
+              onLine(
+                JSON.stringify({
+                  failed: 0,
+                  note: "Life couldn’t read 3 conversations. Everything else is imported.",
+                })
+              );
+              done({ code: 0 });
+            });
+          });
+      });
+
+    await nodeIn(page, "chatgpt").click();
+    await panel.getByText("Import a new export").click();
+    await panel.locator("input").setInputFiles({
+      buffer: Buffer.from("made up"),
+      mimeType: "application/zip",
+      name: "my-export.zip",
+    });
+    await panel.locator(".count").waitFor();
+    const importing = holdImport();
+    await panel.getByText("Import", { exact: true }).click();
+    await panel.getByText("Reading. You can close this.").waitFor();
+    // It ends while he looks elsewhere, and is still there when he comes back.
+    await page.keyboard.press("Escape");
+    const ended = page.waitForResponse(`${origin}/overview/import`);
+    (await importing)();
+    await (await ended).finished();
+    await nodeIn(page, "chatgpt").click();
+    await note.waitFor();
+    expect(await panel.locator(".status.bad").count()).toBe(0);
+    expect(await panel.locator(".status").allInnerTexts()).toContain(
+      chatgpt.status
+    );
+    // Read once, it goes with the panel.
+    await page.keyboard.press("Escape");
+    await nodeIn(page, "chatgpt").click();
+    expect(await note.count()).toBe(0);
+    await page.keyboard.press("Escape");
+
+    chatgpt.action = {
+      does: { kind: "continue_import", source: "chatgpt" },
+      words: "Continue",
+    };
+    await nodeIn(page, "chatgpt").click();
+    const continuing = holdImport();
+    await panel.getByText("Continue", { exact: true }).click();
+    await panel.getByText("Importing…").waitFor();
+    (await continuing)();
+    await note.waitFor();
+    expect(await panel.locator(".status.bad").count()).toBe(0);
+    expect(host.ran.at(-1)).toEqual(["import", "--continue", "chatgpt"]);
+    expect(errors).toEqual([]);
+    await page.close();
+  },
+  20_000
+);
+
+inBrowser(
+  "a backup key that is made while the window is open takes him to setup, which shows it",
+  async () => {
+    const page = await drawn(await windowOf());
+    await page.waitForTimeout(400);
+    expect(page.url()).toBe(`${origin}/overview`);
+    host.isKeyUnsaved = true;
+    await page.waitForURL(`${origin}/`);
+    expect(await page.evaluate(() => sessionStorage.getItem("step"))).toBe(
+      "backup"
+    );
+    expect(errors).toEqual([]);
+    await page.close();
+  },
+  20_000
 );
 
 inBrowser(
@@ -878,6 +978,7 @@ inBrowser(
     expect(host.asked).toEqual(["/status/overview"]);
     answer();
     await page.getByText("Life isn’t answering").waitFor();
+    await page.getByText("or choose Open Life in the L menu").waitFor();
     hold();
     host.overview = stateOf("everything");
     await page.getByText("Try again").click();
@@ -891,7 +992,7 @@ inBrowser(
     ).toBe(true);
     await page.evaluate(() => sessionStorage.setItem("key", "wrong"));
     await page.reload();
-    await page.getByText("Choose Open Life in the L menu").waitFor();
+    await page.getByText("This page is no longer connected").waitFor();
     expect(errors).toEqual([]);
     await page.close();
   },

@@ -13,7 +13,7 @@ import {
 
 /** @typedef {import("../../../wire/overview").OverviewNode} OverviewNode */
 /** @typedef {Extract<import("../../../wire/overview").ImportPreview, { can: "import" }>} Found */
-/** What is under way on a node, and why his last press did not work. @typedef {{ busy?: string, problem?: string, canPressAgain?: boolean }} Work */
+/** What is under way on a node, why his last press did not work, and what a finished import could not read. @typedef {{ busy?: string, note?: string, problem?: string, canPressAgain?: boolean }} Work */
 /** Where one source's import is. @typedef {{ is: "choosing", why?: string } | { is: "looking" } | { is: "found" | "reading", file: string, id: string, found: Found }} ImportStage */
 
 /** @param {string} label @param {string} value */
@@ -97,6 +97,8 @@ export function detailOf({ act, close, node, work }) {
       work.busy !== undefined && spinner(),
       work.busy ?? work.problem ?? node.status
     ),
+    work.note !== undefined &&
+      h("p", { class: "status", role: "status" }, work.note),
     node.about !== "" && h("p", { class: "about" }, node.about),
     node.accounts.length > 0 &&
       h("ul", { class: "accounts" }, ...node.accounts.map(accountBar)),
@@ -239,3 +241,5 @@ export function importOf({ again, choose, close, name, stage, start }) {
     foot,
   ];
 }
+
+export default null;

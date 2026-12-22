@@ -210,3 +210,5 @@ export const closeButton = (label, press) =>
     { "aria-label": label, class: "close", click: press, type: "button" },
     glyph("close", 14)
   );
+
+export default null;

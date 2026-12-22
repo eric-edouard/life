@@ -318,3 +318,5 @@ export function createActivity({ back, read }) {
     },
   };
 }
+
+export default null;

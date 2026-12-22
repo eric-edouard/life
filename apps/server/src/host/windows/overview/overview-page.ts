@@ -11,6 +11,7 @@ import messengerMark from "../../../../../../assets/marks/networks/messenger.png
 import telegramMark from "../../../../../../assets/marks/networks/telegram.png" with { type: "file" };
 import { SECOND } from "../../../core/clock";
 import { OverviewAction } from "../../../wire/overview";
+import { isBackupKeyUnsaved } from "../../backups/backup";
 import { HEADERS, LOCAL_PORT, text } from "../../connector/connector-http";
 import { localKey } from "../../connector/local-key";
 import type { openInBrowser, SetupRunner } from "../../platform/children";
@@ -93,6 +94,7 @@ const readGateway = (path: string) =>
 
 /** What the window needs of this PC beyond setup's page: the supervisor gives `restart`, a test the rest. */
 export interface OverviewHost {
+  isKeyUnsaved?: () => boolean;
   open?: typeof openInBrowser;
   /** One of the gateway's local reads. */
   read?: (path: string) => Promise<Response>;
@@ -115,7 +117,13 @@ async function readBody(req: Request): Promise<unknown> {
 
 /** The window's routes. The setup server has checked the key and the `Host`; `isOwnPage` checks a POST's origin. */
 export function overviewRoutes({
-  host: { open, read = readGateway, restart, uploads } = {},
+  host: {
+    isKeyUnsaved = isBackupKeyUnsaved,
+    open,
+    read = readGateway,
+    restart,
+    uploads,
+  } = {},
   isOwnPage,
   onMutate,
   run,
@@ -155,6 +163,10 @@ export function overviewRoutes({
     });
   }
   app
+    // His backup's key was made and he hasn't said he saved it: the window gives way to setup's page, which shows it.
+    .get("/overview/key-unsaved", (c) =>
+      c.json({ isKeyUnsaved: isKeyUnsaved() })
+    )
     .use("/overview/*", async (c, next) =>
       isOwnPage(c.req.raw) ? await next() : text("not our page", 403)
     )

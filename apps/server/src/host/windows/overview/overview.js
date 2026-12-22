@@ -103,7 +103,8 @@ function noticeNow() {
   }
   if (failures >= (overview ? FAILURES_SHOWN : FAILURES_SHOWN_AT_START)) {
     return {
-      detail: "It may still be starting.",
+      detail:
+        "It may still be starting. Try again, or choose Open Life in the L menu, beside the clock.",
       retry: true,
       title: "Life isn’t answering",
     };
@@ -237,15 +238,20 @@ function drawPanel() {
   }
 }
 
+/** Leaves the open node: what its last press came to has been read. One that ends while its node is closed waits for him. */
+function leave() {
+  if (selected !== undefined && works.get(selected)?.busy === undefined) {
+    works.delete(selected);
+  }
+  selected = undefined;
+  importing = undefined;
+}
+
 /** @param {string} id */
 function open(id) {
   if (selected !== id) {
-    importing = undefined;
+    leave();
     selected = id;
-    const work = works.get(id);
-    if (work?.busy === undefined) {
-      works.delete(id);
-    }
   }
   draw();
   panel.scrollTop = 0;
@@ -256,8 +262,7 @@ function open(id) {
 
 function close() {
   const was = selected;
-  selected = undefined;
-  importing = undefined;
+  leave();
   draw();
   if (was !== undefined) {
     map.buttonOf(was)?.focus({ preventScroll: true });
@@ -277,8 +282,7 @@ function pick(id) {
 function showActivity(layer) {
   activity.el.hidden = layer === undefined;
   if (layer !== undefined) {
-    selected = undefined;
-    importing = undefined;
+    leave();
     activity.show(layer);
   }
   draw();
@@ -291,6 +295,22 @@ const busyWordsOf = (does) =>
     : does.kind === "continue_import"
       ? "Importing…"
       : "Connecting…";
+
+/** Setup's own page, in this tab: it leaves back here. @param {string} step */
+function showSetup(step) {
+  location.assign(`/#${key}&step=${encodeURIComponent(step)}`);
+}
+
+/** Keeps what a press or an import came to on its node. @param {string} id @param {{ note?: string, why?: string }} end */
+function endWork(id, { note, why }) {
+  if (why !== undefined) {
+    works.set(id, { problem: why });
+  } else if (note === undefined) {
+    works.delete(id);
+  } else {
+    works.set(id, { note });
+  }
+}
 
 /** Does what the node's one button says. @param {string} id */
 async function press(id) {
@@ -316,7 +336,7 @@ async function press(id) {
     stop,
   });
   draw();
-  /** @type {{ page?: string, why?: string }} */
+  /** @type {{ note?: string, page?: string, why?: string }} */
   let said;
   try {
     said = await post("/overview/press", does, stop.signal);
@@ -327,15 +347,10 @@ async function press(id) {
     return;
   }
   if (said.page !== undefined) {
-    // Setup's own page, in this tab: it leaves back here.
-    location.assign(`/#${key}&step=${encodeURIComponent(said.page)}`);
+    showSetup(said.page);
     return;
   }
-  if (said.why === undefined) {
-    works.delete(id);
-  } else {
-    works.set(id, { problem: said.why });
-  }
+  endWork(id, said);
   draw();
   void read();
 }
@@ -385,7 +400,7 @@ async function startImport(id) {
     return;
   }
   setStage(id, { ...stage, is: "reading" });
-  /** @type {{ isRefused?: boolean, why?: string }} */
+  /** @type {{ isRefused?: boolean, note?: string, why?: string }} */
   let end;
   try {
     end = await post("/overview/import", { id: stage.id });
@@ -401,9 +416,7 @@ async function startImport(id) {
   if (selected === id) {
     importing = undefined;
   }
-  if (end.why !== undefined) {
-    works.set(id, { problem: end.why });
-  }
+  endWork(id, end);
   draw();
   void read();
 }
@@ -454,6 +467,18 @@ async function read() {
   }
 }
 
+/** A backup's key he hasn't saved comes before anything here: one can be made long after he left setup. */
+async function giveWayToKey() {
+  try {
+    const answer = await call("/overview/key-unsaved");
+    if (answer.ok && (await answer.json()).isKeyUnsaved === true) {
+      showSetup("backup");
+    }
+  } catch {
+    // Asked again at the next read.
+  }
+}
+
 /** @type {ReturnType<typeof setInterval> | undefined} */
 let polling;
 function follow() {
@@ -464,6 +489,7 @@ function follow() {
     return;
   }
   const tick = () => {
+    void giveWayToKey();
     if (reading === 0) {
       void read();
     }
@@ -492,3 +518,5 @@ for (const name of ["dragover", "drop"]) {
 }
 draw();
 follow();
+
+export default null;
