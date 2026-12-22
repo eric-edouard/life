@@ -52,6 +52,7 @@ import {
   createStepsUI,
   invalidPhone,
   isBackupSet,
+  isKeyUnread,
   pageNow,
   speechScopeOf,
   speechStatusOf,
@@ -81,6 +82,7 @@ import { whatsappPanel, whatsappSetup } from "./setup-whatsapp.js";
  * @property {string | null} ai
  * @property {SetupApp | null} app
  * @property {string | null} backupKey
+ * @property {boolean} isKeyReadFailed
  * @property {string} backupWhy
  * @property {boolean} checkedBackup
  * @property {boolean} langsRead
@@ -194,11 +196,11 @@ async function readState(quick = false) {
       }),
   ]);
   settleFailedAi();
-  if (S.done && S.app?.backupKeyUnsaved === true) {
-    // A backup he stopped waiting for was made: its key comes first.
+  await actions.readUnsavedKey();
+  if (S.done && S.backupKey !== null) {
+    // A backup he stopped waiting for was made, or its key can be read again: it comes first.
     handlers.openExplicitStep("backup");
   }
-  await actions.readUnsavedKey();
 }
 /** Memory works on the pick he saved: a sign-in or a payment that landed after its failure, whose old words must go. */
 function settleFailedAi() {
@@ -448,7 +450,8 @@ function syncFooter() {
   const goButton = document.querySelector("#go");
   const label = answer();
   goButton.hidden = !(label || S.busy);
-  goButton.disabled = isAnswerOff();
+  goButton.disabled =
+    isAnswerOff() || (shownStep() === "voice" && voice.answers().isOff);
   if (S.busy) {
     // Built once per answer: a poll that rebuilt it would blank the clock and restart the spinner.
     const key = `${S.busy.since} ${S.busy.label}`;
@@ -629,6 +632,17 @@ function snapshot() {
   );
 }
 
+/** The key is saved: the page it came before (the tray's voice step), else the next step. */
+function leaveKey() {
+  const opened = sessionStorage.getItem("afterKey");
+  sessionStorage.removeItem("afterKey");
+  if (opened === "voice") {
+    handlers.openExplicitStep(opened);
+  } else {
+    go(1);
+  }
+}
+
 const actions = createSetupActions({
   S,
   codex,
@@ -638,6 +652,7 @@ const actions = createSetupActions({
   go,
   isFinished,
   json,
+  leaveKey,
   readAgents,
   readApp,
   readState,
@@ -988,7 +1003,8 @@ async function start() {
     sessionStorage.removeItem("explicitStep");
     sessionStorage.setItem("step", S.current);
   } else if (S.explicitStep === "voice" && S.app?.backupKeyUnsaved === true) {
-    // The key he hasn't saved comes first, also after a reload.
+    // The key he hasn't saved comes first, also after a reload, then the page he opened.
+    sessionStorage.setItem("afterKey", "voice");
     handlers.openExplicitStep("backup");
     await actions.readUnsavedKey();
   }
@@ -1077,7 +1093,12 @@ async function poll() {
     }
   } else {
     await readState(shownStep() === "pair");
-    if (shownStep() === "backup" && S.folders.length === 0 && !isBackupSet(S)) {
+    if (
+      shownStep() === "backup" &&
+      S.folders.length === 0 &&
+      !isBackupSet(S) &&
+      !isKeyUnread(S)
+    ) {
       void actions.readFolders(true);
     }
     if (shownStep() === "address" && isWebAddressSettling(S)) {

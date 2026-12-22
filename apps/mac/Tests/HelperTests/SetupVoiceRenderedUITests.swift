@@ -13,7 +13,9 @@ internal struct SetupVoiceRenderedUITests {
     /// What `life voice owner-…` answers, changed while a page is up.
     @MainActor
     private final class VoiceAnswers {
-        var turns: [String: Any] = ["state": "needed", "candidates": [[String: Any]](), "notice": NSNull()]
+        var turns: [String: Any] = [
+            "state": "needed", "candidates": [[String: Any]](), "isKeptHere": true, "notice": NSNull(),
+        ]
         var confirm: (code: Int32, out: [String: Any]) = (0, ["state": "added", "reason": NSNull()])
 
         func answer(_ verb: String) -> (Int32, [String: Any]) {
@@ -51,6 +53,7 @@ internal struct SetupVoiceRenderedUITests {
         for line in [words.listen.title, words.listen.lead, words.listen.hint, words.sentence] {
             #expect(page.says(line), "\(line)")
         }
+        await page.settle { page.setup.voice.isKeptHere }
         #expect(page.says("It can take a minute to reach this Mac. Your voice stays on it."))
         #expect(page.button("Skip for now") != nil && page.button("Back") != nil)
         try await page.capture("mac-voice-1-listen")
@@ -64,6 +67,11 @@ internal struct SetupVoiceRenderedUITests {
         #expect(page.button(words.confirm.no) != nil && page.button("Skip for now") == nil)
         try await page.capture("mac-voice-2-confirm")
 
+        // His yes is on a clip he played: before that it takes no tap.
+        #expect(page.button(words.confirm.yes)?.isAccessibilityEnabled?() == false)
+        _ = page.button(words.confirm.play)?.accessibilityPerformPress?()
+        await page.settle { page.setup.voice.isPlayed }
+        #expect(page.button(words.confirm.yes)?.isAccessibilityEnabled?() == true)
         answers.confirm = (2, [:])
         _ = page.button(words.confirm.yes)?.accessibilityPerformPress?()
         await page.settle { page.says(words.notSaved) }
@@ -78,6 +86,21 @@ internal struct SetupVoiceRenderedUITests {
         _ = page.button(words.known.answer)?.accessibilityPerformPress?()
         await page.settle { page.says("You’re connected") }
         #expect(page.setup.closingState == .connected)
+    }
+
+    @Test(
+        "teach-voice-stays-here: with audio sent to the cloud, or the choice unread, it never says his voice stays here",
+        arguments: [false, nil] as [Bool?])
+    internal func sentToTheCloud(isKeptHere: Bool?) async throws {
+        let answers: VoiceAnswers = .init()
+        answers.turns["isKeptHere"] = isKeptHere
+        let (page, words): (Page, TeachVoiceWords) = try await open(answers)
+        defer { page.close() }
+        await page.settle { page.says("It can take a minute to reach this Mac.") }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(page.says("It can take a minute to reach this Mac.") && !page.says(words.listen.privacy))
+        #expect(!page.setup.voice.isKeptHere)
+        try await page.capture("mac-voice-1-listen-cloud")
     }
 
     @Test(
@@ -97,6 +120,6 @@ internal struct SetupVoiceRenderedUITests {
             if let button = notice.button { #expect(page.button(button) != nil, "\(id)") }
             try await page.capture("mac-voice-3-\(id)")
         }
-        #expect(words.notices.count == 15)
+        #expect(words.notices.count == 16)
     }
 }

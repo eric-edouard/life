@@ -21,6 +21,7 @@ import {
   elapsedOf,
   invalidPhone,
   isBackupSet,
+  isKeyUnread,
   pageNow,
   progressOf,
 } from "./setup-steps.js";
@@ -916,6 +917,9 @@ export function createSetupHandlers(rawCtx) {
     backup: async () => {
       if (S.backupKey !== null && S.backupKey !== "") {
         await busy("Saving…", actions.savedKey);
+        return;
+      }
+      if (isKeyUnread(S)) {
         return;
       }
       if (isBackupSet(S)) {

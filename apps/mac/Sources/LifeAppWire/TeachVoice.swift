@@ -5,7 +5,7 @@ import Foundation
 
 public struct TeachVoiceWords: Codable, Equatable, Sendable {
     public struct Listen: Codable, Equatable, Sendable {
-        public let title, lead, hint, waiting, again, privacy, skip: String
+        public let title, lead, hint, waiting, again, wait, privacy, skip: String
     }
 
     public struct Confirm: Codable, Equatable, Sendable {
@@ -51,6 +51,8 @@ public struct OwnerVoiceHeard: Decodable, Sendable {
 
     public let state: String
     public let candidates: [OwnerVoiceTurn]
+    /// Every recording is transcribed on this computer (`isVoiceKeptHere`).
+    public let isKeptHere: Bool?
     public let notice: Notice?
 }
 

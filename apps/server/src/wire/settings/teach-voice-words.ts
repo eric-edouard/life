@@ -22,7 +22,8 @@ export type OwnerVoiceNoticeId =
   | "failed"
   | "not_set_up"
   | "nothing"
-  | "off";
+  | "off"
+  | "unread";
 
 interface Notice {
   /** The cream answer, on a notice that opens voice setup. */
@@ -83,7 +84,7 @@ const NOTICES: Record<OwnerVoiceNoticeId, Notice> = {
   },
   nothing: {
     isListening: true,
-    lead: "Check that your pendant is on and connected to your phone, then read the sentence again.",
+    lead: "Check that your pendant is on, not paused, and connected to your phone, then read the sentence again.",
     title: "Nothing has arrived yet",
   },
   off: {
@@ -111,6 +112,11 @@ const NOTICES: Record<OwnerVoiceNoticeId, Notice> = {
     lead: "Read the whole sentence, without a pause.",
     title: "That one was too short",
   },
+  unread: {
+    isListening: true,
+    lead: "Trying again.",
+    title: "Life couldn’t check",
+  },
 };
 
 export const TEACH_VOICE_WORDS = {
@@ -133,10 +139,11 @@ export const TEACH_VOICE_WORDS = {
     again: "Listening again…",
     hint: "Read this aloud, near your pendant, on your own",
     lead: "So “Hey Life” answers you and nobody else.",
-    privacy:
-      "It can take a minute to reach this {computer}. Your voice stays on it.",
+    /** After `wait`, only while every recording is transcribed on this computer. */
+    privacy: "Your voice stays on it.",
     skip: "Skip for now",
     title: "Teach Life your voice",
+    wait: "It can take a minute to reach this {computer}.",
     waiting: "Listening for it…",
   },
   notices: NOTICES,

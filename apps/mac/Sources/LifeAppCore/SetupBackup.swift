@@ -31,6 +31,11 @@ extension Setup {
         }
     }
 
+    /// A recovery key waits for him, and the page doesn't have it: nothing is done yet, and nothing may be started.
+    public var isKeyUnread: Bool {
+        supervisor.info?.backupKeyUnsaved == true && backupKey == nil && !saidKeySaved && !isBackupInFlight
+    }
+
     /// The key of a backup he hasn't said he saved, asked of the helper again: Life quit, the window closed, or he
     /// stopped waiting for it.
     func readUnsavedKey() async {
@@ -40,11 +45,15 @@ extension Setup {
             readingUnsavedKey = true
             defer { readingUnsavedKey = false }
             let kept = await host.run(["backup", "unsaved-key"])
-            guard kept.code == 0, backupKey == nil, !saidKeySaved else { return }
+            guard backupKey == nil, !saidKeySaved else { return }
+            let key = kept.code == 0 ? kept.out.trimmed : ""
+            isKeyReadFailed = key.isEmpty
+            guard !key.isEmpty else { return }
             backupWhy = nil
-            backupKey = kept.out.trimmed
+            backupKey = key
         }
         // Also a key read while another step showed: it is never left behind the closing screen.
+        if step == .voice { afterKey = .voice }
         if closingState != nil || step == .voice { jump(to: .backup) }
     }
 
@@ -114,8 +123,8 @@ extension Setup {
         }
         backupWhy = nil
         // Clearing the key removes Backup from the live steps. Move from Backup while it is still shown.
-        advance()
-        backupKey = nil
+        if let opened = afterKey { jump(to: opened) } else { advance() }
+        (backupKey, afterKey) = (nil, nil)
     }
 
     /// Whether a `backup start` helper run is currently executing in the background.

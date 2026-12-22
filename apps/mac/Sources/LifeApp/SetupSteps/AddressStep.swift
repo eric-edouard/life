@@ -235,7 +235,7 @@ struct AddressStep: View {
             if let pending = picker.pendingName {
                 finishing(pending)
             } else if let address = picker.readyAddress {
-                Part(at: 1) { Question("Your Life’s web address") }
+                Part(at: 1) { Question("Your Life is online") }
                 Part(at: 2) { Lead("Add it to Claude or ChatGPT whenever you like; your phone shows how.") }
                 Part(at: 3) {
                     Plate {

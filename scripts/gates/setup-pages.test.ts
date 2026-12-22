@@ -84,7 +84,8 @@ test("setup-page-parity: the catalog's pages are exactly Swift's SetupStep cases
   );
 });
 
-test("setup-page-parity: every page is drawn on Windows, or listed as the Mac's alone with its reason", (): void => {
+// Page names alone: what a page holds (its controls, words and failures) is compared by no test.
+test("setup-page-names: every page name of the catalog is drawn on Windows, or listed as the Mac's alone with its reason", (): void => {
   const drawn = Object.keys(createStepsUI({}));
   for (const page of ALL_SETUP_PAGES) {
     expect([page, drawn.includes(page)]).toEqual([page, !MAC_ONLY.has(page)]);

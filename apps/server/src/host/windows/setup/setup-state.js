@@ -52,6 +52,8 @@ export const S = {
   aiInterrupted: "",
   app: null,
   backupKey: null,
+  // The last read of a key he hasn't saved failed: the page says so, and asks again.
+  isKeyReadFailed: false,
   backupWhy: "",
   checkedFolders: false,
   checkingComputer: false,

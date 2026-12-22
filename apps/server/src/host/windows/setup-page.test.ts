@@ -88,7 +88,13 @@ const setup = serveSetup(
 );
 const browser: Browser | null = await chromium
   .launch({ channel: "chrome", headless: true })
-  .catch(() => null);
+  .catch((error: unknown) => {
+    // Hosted CI has Chrome: a page nobody opened there would pass unseen.
+    if (process.env.GITHUB_ACTIONS === "true") {
+      throw error;
+    }
+    return null;
+  });
 afterAll(async () => {
   await browser?.close();
   setup.close();
@@ -2856,6 +2862,58 @@ test.skipIf(!browser)(
       await page.goto(setupPageUrlOf(setup.url, "backup"));
       await page.getByText("Life already keeps a copy").waitFor();
       expect(await key.count()).toBe(0);
+    } finally {
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "A recovery key that can't be read says so, lets him leave it for later, and shows once it can",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    let isReadable = false;
+    let reads = 0;
+    const page = await openOver(
+      browser,
+      "backup",
+      {
+        app: { backupKeyUnsaved: true, phonePaired: true, started: true },
+        settings: { backup: { repository: DRIVE.path } },
+      },
+      (args) => {
+        if (args[1] !== "unsaved-key") {
+          return Promise.resolve(undefined);
+        }
+        reads += 1;
+        return Promise.resolve(
+          isReadable ? "sample-recovery-key\nexit: 0" : "exit: 1"
+        );
+      }
+    );
+    try {
+      await page
+        .getByText("Life couldn’t show your recovery key. Trying again…")
+        .waitFor();
+      expect(await page.getByText("Life already keeps a copy").count()).toBe(0);
+      expect(await page.locator("#go").isVisible()).toBe(false);
+      await captureOf(page, "windows-backup-key-unread");
+
+      await page.getByRole("button", { name: "Skip for now" }).click();
+      const closing = page.locator("h2.q", { hasText: "You’re connected" });
+      await closing.waitFor();
+      // Still asked for behind the closing screen, which stays until there is a key to show.
+      const before = reads;
+      while (reads < before + 2) {
+        await page.waitForTimeout(100);
+      }
+      expect(await closing.isVisible()).toBe(true);
+      isReadable = true;
+      await page.getByText("sample-recovery-key").waitFor();
+      await page.locator("#go:enabled", { hasText: "I saved it" }).waitFor();
     } finally {
       await page.close();
     }

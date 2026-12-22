@@ -83,6 +83,7 @@ test("teach-voice-only-since-opened: a turn from before the page opened is never
   expect(found).toEqual({
     candidates: [],
     checking: 2,
+    checkingSince: OPENED + 6 * SECOND,
     state: "needed",
     unavailable: [],
   });
@@ -139,6 +140,7 @@ test("a found turn keeps its range and words, an unusable one its reason", async
       { end: 9, jobId: JOB, start: 1, text: "Hello there", turnIndex: 0 },
     ],
     checking: 0,
+    checkingSince: null,
     state: "needed",
     unavailable: [{ jobId: JOB, reason: "too_short", turnIndex: 1 }],
   });
@@ -159,6 +161,13 @@ test("a known voice, no answer or nothing heard asks about no turn; a computer t
   close();
   close = () => {};
   expect(await readOwnerVoiceState()).toEqual({ state: "down" });
+});
+
+test("teach-voice-unread-is-not-down: a voice server that answers badly is unread, never said to be stopped", async () => {
+  const server = voiceServer({ "/owner-voice": () => ({}) });
+  close = () => server.close();
+  expect(await readOwnerVoiceState()).toEqual({ state: "unread" });
+  expect((await findOwnerVoiceTurns(OPENED)).state).toBe("unread");
 });
 
 test("teach-voice-saved-but-unanswered: a confirm that failed, or was answered already, is a success once Life knows the voice, and only then", async () => {

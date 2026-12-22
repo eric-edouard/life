@@ -45,13 +45,19 @@ struct VoiceStep: View {
                     .foregroundStyle(Brand.muted)
                 }
             }
-            if notice == nil { Part(at: 4) { PrivacyLine(onThisMac(words.listen.privacy)) } }
+            if notice == nil {
+                Part(at: 4) {
+                    let wait = onThisMac(words.listen.wait)
+                    if voice.isKeptHere { PrivacyLine("\(wait) \(words.listen.privacy)") } else { hint(wait) }
+                }
+            }
         }
     }
 
     private func confirm(_ words: TeachVoiceWords) -> some View {
         SetupPage(
-            setup: setup, answer: voice.isSaving ? "Saving…" : words.confirm.yes, isAnswerOn: !voice.isSaving,
+            setup: setup, answer: voice.isSaving ? "Saving…" : words.confirm.yes,
+            isAnswerOn: voice.isPlayed && !voice.isSaving,
             act: { Task { await voice.confirm() } }
         ) {
             Part(at: 0) { Question(words.confirm.title) }

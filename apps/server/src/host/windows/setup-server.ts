@@ -201,7 +201,6 @@ const WHOLE_COMMANDS = new Set([
   "sign-in claude",
   "sign-in claude install",
   "sign-in openrouter",
-  "voice start",
   "voice status",
 ]);
 
@@ -397,9 +396,12 @@ const READ_ONLY_COMMANDS = new Set([
 /** Commands that wait on him in a browser: Cancel, or leaving the page, stops them. Every other one that changes something
  * runs to its end once begun, so a tab closed or reloaded half-way never leaves half a setup, or a key nobody saw. */
 const STOPS_WITH_PAGE = new Set(["agent-service", "connect-google", "sign-in"]);
-/** How long a save may run: just past the page's own wait for it, so a hung one never holds up his next try. A backup
+/** How long a save may run: just past the page's own wait for it, or 5 minutes for Life's first setup and its AI, where
+ * the page has none, so a hung one never holds up his next try. A backup
  * being made has none: its key must reach him, however late. */
 const LIMITS_MS = new Map([
+  ["ai", 5 * MIN],
+  ["init", 5 * MIN],
   ["settings", MIN + 5 * SECOND],
   ["setup-languages", 2 * MIN + 5 * SECOND],
   ["voice", 50 * SECOND],
@@ -696,7 +698,7 @@ export function serveSetup(
     development: false,
     fetch: app.fetch,
     hostname: "127.0.0.1",
-    // A command can be silent for minutes (a sign-in waiting for his browser, `voice start`, a backup): never cut it.
+    // A command can be silent for minutes (a sign-in waiting for his browser, a backup): never cut it.
     idleTimeout: 0,
     port: 0,
   });

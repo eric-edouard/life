@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it, test } from "bun:test";
+import { afterAll, describe, expect, it, spyOn, test } from "bun:test";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -211,7 +211,6 @@ test("setup runs these commands and no others", () => {
     ["sign-in", "claude"],
     ["sign-in", "openrouter"],
     ["voice", "status"],
-    ["voice", "start"],
     ["setup-languages", JSON.stringify(["English", "Thai"]), "mai"],
     ["connect-google", "sam@example.com"],
     ["backup", "folders"],
@@ -618,6 +617,58 @@ describe("setup POST /run cancellation", (): void => {
 });
 
 describe("setup commands that change something", (): void => {
+  it.each([
+    ["init", "--name", "Sample"],
+    ["ai", "codex"],
+  ])("a hung %s %s ends, and the next try runs", async (...args) => {
+    const asked: number[] = [];
+    const timeout = spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      asked.push(ms);
+      return AbortSignal.abort();
+    });
+    let runs = 0;
+    const local = serveSetup(
+      (_args, _input, onLine, signal) => {
+        runs += 1;
+        if (runs > 1) {
+          onLine("made-up answer");
+          return Promise.resolve({ code: 0 });
+        }
+        // Hung: only its limit ends it.
+        return new Promise((resolve) => {
+          const end = () => resolve({ code: 1 });
+          if (signal?.aborted === true) {
+            end();
+          } else {
+            signal?.addEventListener("abort", end);
+          }
+        });
+      },
+      undefined,
+      quietReporter()
+    );
+    const localUrl = new URL(local.url);
+    const post = async () => {
+      const answer = await fetch(new URL("/run", localUrl), {
+        body: JSON.stringify({ args }),
+        headers: {
+          authorization: `Bearer ${localUrl.hash.slice(1)}`,
+          origin: localUrl.origin,
+        },
+        method: "POST",
+      });
+      return await answer.text();
+    };
+    try {
+      expect(await post()).toContain("exit: 1");
+      expect(await post()).toContain("made-up answer");
+      expect(asked).toContain(300_000);
+    } finally {
+      timeout.mockRestore();
+      local.close();
+    }
+  });
+
   it.each([
     ["init", "--name", "Sample"],
     ["backup", "start", "C:\\OneDrive"],

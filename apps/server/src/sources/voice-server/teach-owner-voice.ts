@@ -4,7 +4,11 @@ import { z } from "zod";
 
 import { DAY, SECOND } from "../../core/clock";
 import { OWNER_VOICE_REASONS } from "../../wire/settings/teach-voice-words";
-import { call, writeVoiceServer } from "./voice-server-call";
+import {
+  call,
+  voiceServerMissing,
+  writeVoiceServer,
+} from "./voice-server-call";
 import type { Store } from "./voice-store";
 import { readStore, storeFiles } from "./voice-store";
 import { LIVE } from "./voice-turns";
@@ -20,8 +24,11 @@ const MAX_EXACT_TURNS = 50;
 export const OwnerVoice = z.object({
   state: z.enum(["ready", "needed", "unavailable", "retry", "busy"]),
 });
-/** Whether Life knows the owner's voice, or `down` when the voice server gives no answer. */
-type OwnerVoiceState = z.infer<typeof OwnerVoice>["state"] | "down";
+/**
+ * Whether Life knows the owner's voice; `down` when no voice server runs here, `unread` when one gave no answer this
+ * time: too slow, or a failure.
+ */
+type OwnerVoiceState = z.infer<typeof OwnerVoice>["state"] | "down" | "unread";
 
 const Turn = z.object({ jobId: z.string(), turnIndex: z.number() });
 export const OwnerVoiceTurns = z.object({
@@ -42,14 +49,21 @@ export const OwnerVoiceConfirmed = z.object({
   state: z.enum(["added", "refused"]),
 });
 
+/** Nothing is set up to answer, or nothing listens there. */
+const isNotRunning = (error: unknown) =>
+  voiceServerMissing() !== undefined ||
+  (error instanceof Error &&
+    "code" in error &&
+    (error.code === "ConnectionRefused" || error.code === "ECONNREFUSED"));
+
 export async function readOwnerVoiceState(): Promise<{
   state: OwnerVoiceState;
 }> {
   try {
     const answer = await call("/owner-voice", { timeoutS: 10 });
     return { state: OwnerVoice.parse(answer).state };
-  } catch {
-    return { state: "down" };
+  } catch (error) {
+    return { state: isNotRunning(error) ? "down" : "unread" };
   }
 }
 
@@ -87,7 +101,7 @@ export function turnsSaidSince({ db }: Store, since: number) {
       )
       .sort((a, b) => b.start - a.start || b.turnIndex - a.turnIndex)
       .slice(0, MAX_EXACT_TURNS)
-      .map(({ jobId, turnIndex }) => ({ jobId, turnIndex }))
+      .map(({ end, jobId, turnIndex }) => ({ end, jobId, turnIndex }))
   );
 }
 
@@ -105,13 +119,19 @@ const readTurnsSaidSince = (since: number, dir?: string) => {
 
 /**
  * What was heard since `since`: the turns he can play (`candidates`, newest first), those that cannot teach a voice and why
- * (`unavailable`, newest first), and how many the voice server has not judged yet (`checking`). No turn at all means nothing arrived.
+ * (`unavailable`, newest first), and how many the voice server has not judged yet (`checking`), the oldest said at
+ * `checkingSince`. No turn at all means nothing arrived.
  */
 export async function findOwnerVoiceTurns(since: number, dir?: string) {
-  const none = { candidates: [], checking: 0, unavailable: [] };
+  const none = {
+    candidates: [],
+    checking: 0,
+    checkingSince: null,
+    unavailable: [],
+  };
   const { state } = await readOwnerVoiceState();
   // Any other state can still learn one: a computer that only recognizes voices says `unavailable` until it knows his.
-  if (state === "ready" || state === "down") {
+  if (state === "ready" || state === "down" || state === "unread") {
     return { ...none, state };
   }
   const turns = readTurnsSaidSince(since, dir);
@@ -120,12 +140,17 @@ export async function findOwnerVoiceTurns(since: number, dir?: string) {
   }
   const { candidates, unavailable = [] } = OwnerVoiceTurns.parse(
     await call("/owner-voice/candidates", {
-      body: { exact: true, turns },
+      body: {
+        exact: true,
+        turns: turns.map(({ jobId, turnIndex }) => ({ jobId, turnIndex })),
+      },
       timeoutS: 30,
     })
   );
   const placeOf = (t: { jobId: string; turnIndex: number }) =>
     turns.findIndex((x) => x.jobId === t.jobId && x.turnIndex === t.turnIndex);
+  const judged = new Set([...candidates, ...unavailable].map(placeOf));
+  const unjudged = turns.filter((_turn, place) => !judged.has(place));
   return {
     candidates: candidates.map(({ end, jobId, start, turnIndex, words }) => ({
       end,
@@ -134,7 +159,9 @@ export async function findOwnerVoiceTurns(since: number, dir?: string) {
       text: words.map((w) => w.text.trim()).join(" "),
       turnIndex,
     })),
-    checking: turns.length - candidates.length - unavailable.length,
+    checking: unjudged.length,
+    checkingSince:
+      unjudged.length === 0 ? null : Math.min(...unjudged.map((t) => t.end)),
     state,
     unavailable: unavailable.toSorted((a, b) => placeOf(a) - placeOf(b)),
   };

@@ -17,6 +17,7 @@ import Testing
     var asked: [[String]] = []
     var played: [Data?] = []
     var isVisible = true
+    var canPlay = true
     let replay: Replay
     private(set) lazy var setup: Setup = makeSetup()
 
@@ -37,7 +38,7 @@ import Testing
             }, isWindowVisible: { self.isVisible },
             playClip: {
                 self.played.append($0)
-                return true
+                return self.canPlay
             })
     }
 
@@ -84,8 +85,10 @@ import Testing
         try await helper.until { setup.voice.screen == .confirm }
         #expect(helper.asked.last == ["owner-clip", VoiceHelper.job, "3"])
         #expect(setup.voice.turn?.text == "Sentence 3" && setup.voiceQuietAnswer == "Not me")
+        await setup.voice.confirm()
+        #expect(helper.count("owner-confirm") == 0 && !setup.voice.isPlayed)
         setup.voice.play()
-        #expect(helper.played.last == Data("RIFF".utf8))
+        #expect(setup.voice.isPlayed && helper.played.last == Data("RIFF".utf8))
 
         await setup.voice.confirm()
         #expect(setup.voice.screen == .known && setup.voiceQuietAnswer == nil)
@@ -126,6 +129,7 @@ import Testing
         helper.answers["owner-confirm"] = (2, "")
         setup.jump(to: .voice)
         try await helper.until { setup.voice.screen == .confirm }
+        setup.voice.play()
         await setup.voice.confirm()
         #expect(setup.voice.screen == .confirm && setup.voice.saveFailed)
         helper.answers["owner-confirm"] = (0, #"{"state":"refused","reason":"overlap"}"#)
@@ -138,9 +142,26 @@ import Testing
         helper.answers["owner-turns"] = (0, VoiceHelper.heard([1], notice: #"{"id":"downloading","line":"40%"}"#))
         try await helper.until { setup.voice.notice?.line == "40%" }
         helper.answers["owner-turns"] = (1, "")
-        try await helper.until { setup.voice.notice?.id == "down" }
+        try await helper.until { setup.voice.notice?.id == "unread" }
         helper.answers["owner-turns"] = (0, VoiceHelper.heard([], state: "ready"))
         try await helper.until { setup.voice.screen == .known }
+    }
+
+    @Test("teach-voice-clip-unplayable: a clip that can't be played can't be answered for, and isn't offered again")
+    func unplayable() async throws {
+        let helper = try VoiceHelper()
+        defer { helper.close() }
+        let setup: Setup = helper.setup
+        await helper.replay.supervisor.refresh()
+        helper.canPlay = false
+        helper.answers["owner-turns"] = (0, VoiceHelper.heard([1]))
+        setup.jump(to: .voice)
+        try await helper.until { setup.voice.screen == .confirm }
+        setup.voice.play()
+        #expect(setup.voice.screen == .listen && setup.voice.notice?.id == "no_audio" && !setup.voice.isPlayed)
+        let asked = helper.count("owner-turns")
+        try await helper.until { helper.count("owner-turns") > asked + 2 }
+        #expect(setup.voice.screen == .listen && helper.count("owner-clip") == 1)
     }
 
     @Test("teach-voice-polling: nothing is read for a window he can't see, once the step is left or the window closed")
@@ -207,6 +228,12 @@ import Testing
         await helper.replay.supervisor.refresh()
         helper.setup.openPage("voice")
         #expect(helper.setup.step == .backup && helper.asked.isEmpty)
+        // Saved: the page he had opened comes back, and the helper's older answer doesn't take it away.
+        await helper.setup.refresh()
+        #expect(helper.setup.backupKey == "MADE-UP-KEY")
+        await helper.setup.savedKey()
+        await helper.setup.refresh()
+        #expect(helper.setup.step == .voice && helper.setup.backupKey == nil && helper.setup.closingState == nil)
 
         let pairing = try VoiceHelper(paired: false)
         defer { pairing.close() }
