@@ -490,7 +490,7 @@ public final class HostUpdates {
             let decision = HostUpdate.Decision(status: shown, action: action)
         else { return }
         let isTwoDevice: Bool
-        if case .computerFirst(thenPhone: true, _) = coordination {
+        if case .computerFirst(thenPhone: true) = coordination {
             isTwoDevice = true
         } else {
             isTwoDevice = false

@@ -1,4 +1,3 @@
-import { verify as cryptoVerify } from "node:crypto";
 import {
   existsSync,
   lstatSync,
@@ -28,114 +27,11 @@ const semver = /^(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}$/;
 const hex = /^[a-f0-9]{64}$/;
 export const MIGRATION_STALL_LIMIT_MS = 120 * SECOND;
 
-/** Signed release metadata independently authenticating upgrade eligibility and protocol compatibility. */
-export interface SignedReleaseMetadata {
-  platform: "mac" | "windows";
-  recoveryProtocol: number;
-  rollbackShape: string;
-  sha256: string;
-  size: number;
-  targetPhoneProtocolRange?: string;
-  targetProtocolRange?: string;
-  version: string;
-}
-
-const canonicalReleaseMetadataOf = (m: SignedReleaseMetadata): string =>
-  JSON.stringify({
-    platform: m.platform,
-    recoveryProtocol: m.recoveryProtocol,
-    rollbackShape: m.rollbackShape.toLowerCase(),
-    sha256: m.sha256.toLowerCase(),
-    size: m.size,
-    ...(m.targetPhoneProtocolRange === undefined
-      ? {}
-      : { targetPhoneProtocolRange: m.targetPhoneProtocolRange }),
-    ...(m.targetProtocolRange === undefined
-      ? {}
-      : { targetProtocolRange: m.targetProtocolRange }),
-    version: m.version,
-  });
-
-/**
- * Verifies an Ed25519 signature over canonical release metadata so remote install eligibility never relies
- * solely on unauthenticated feed fields or same-feed hashes.
- */
-export function verifySignedReleaseMetadata(
-  metadata: SignedReleaseMetadata,
-  signatureBase64: string,
-  publicKeyPem: string
-): boolean {
-  if (
-    !semver.test(metadata.version) ||
-    !hex.test(metadata.rollbackShape.toLowerCase()) ||
-    !hex.test(metadata.sha256.toLowerCase()) ||
-    !Number.isSafeInteger(metadata.size) ||
-    metadata.size <= 0 ||
-    !Number.isSafeInteger(metadata.recoveryProtocol) ||
-    metadata.recoveryProtocol < 1
-  ) {
-    return false;
-  }
-  try {
-    return cryptoVerify(
-      null,
-      Buffer.from(canonicalReleaseMetadataOf(metadata), "utf8"),
-      publicKeyPem,
-      Buffer.from(signatureBase64, "base64")
-    );
-  } catch {
-    return false;
-  }
-}
-
-/** Pinned release-metadata Ed25519 public key (PEM) supplied at build/rehearsal time, if configured. */
-const releaseMetadataPublicKey = (override?: string): string | undefined => {
-  const raw = override ?? process.env.LIFE_RELEASE_METADATA_PUBLIC_KEY;
-  return raw !== undefined && raw.trim().length > 0 ? raw.trim() : undefined;
-};
-
-/**
- * Verifies signed release metadata carried on a Windows `FeedAsset` against `publicKeyPem`.
- * Returns `true` only when the signature is present and valid over canonical release fields.
- */
-export function verifyFeedAssetMetadata(
-  asset: FeedAsset,
-  publicKeyPem = releaseMetadataPublicKey()
-): boolean {
-  if (
-    publicKeyPem === undefined ||
-    asset.ReleaseMetadataSignature === undefined ||
-    asset.RollbackShape === undefined
-  ) {
-    return false;
-  }
-  return verifySignedReleaseMetadata(
-    {
-      platform: "windows",
-      recoveryProtocol: asset.RecoveryProtocol ?? 2,
-      rollbackShape: asset.RollbackShape,
-      sha256: asset.SHA256,
-      size: asset.Size,
-      ...(asset.TargetPhoneProtocolRange === undefined
-        ? {}
-        : { targetPhoneProtocolRange: asset.TargetPhoneProtocolRange }),
-      ...(asset.TargetProtocolRange === undefined
-        ? {}
-        : { targetProtocolRange: asset.TargetProtocolRange }),
-      version: asset.Version,
-    },
-    asset.ReleaseMetadataSignature,
-    publicKeyPem
-  );
-}
-
 export function isRecoverableFullAsset(
   asset: FeedAsset,
-  installedShape: string,
-  options: { publicKeyPem?: string } = {}
+  installedShape: string
 ) {
-  const targetShape = asset.RollbackShape?.toLowerCase() ?? "";
-  const baseValid =
+  return (
     semver.test(asset.Version) &&
     asset.Type === "Full" &&
     asset.PackageId === "LifeApp" &&
@@ -146,26 +42,8 @@ export function isRecoverableFullAsset(
     asset.Size > 0 &&
     hex.test(asset.SHA256.toLowerCase()) &&
     hex.test(installedShape) &&
-    hex.test(targetShape);
-  if (!baseValid) {
-    return false;
-  }
-  const publicKeyPem = releaseMetadataPublicKey(options.publicKeyPem);
-  const protocol = asset.RecoveryProtocol ?? 1;
-  // Whenever signed metadata is present or a pinned release key is configured, verify authenticity first.
-  const hasSignedMetadata =
-    asset.ReleaseMetadataSignature !== undefined || publicKeyPem !== undefined;
-  const authenticated = hasSignedMetadata
-    ? verifyFeedAssetMetadata(asset, publicKeyPem)
-    : false;
-  if (hasSignedMetadata && !authenticated) {
-    return false;
-  }
-  // Cross-shape schema-changing upgrades require authenticated protocol v2+ release metadata.
-  if (targetShape !== installedShape) {
-    return protocol >= 2 && authenticated;
-  }
-  return true;
+    hex.test(asset.RollbackShape?.toLowerCase() ?? "")
+  );
 }
 
 /** Builds the exact PowerShell watcher argv used by `armRecovery`, carrying installed shape, target shape and protocol. */
@@ -178,7 +56,6 @@ export function recoveryWatcherArgsOf(input: {
   asset: FeedAsset;
 }): string[] {
   const targetShape = input.asset.RollbackShape ?? input.installedShape;
-  const recoveryProtocol = input.asset.RecoveryProtocol ?? 2;
   return [
     "-NoProfile",
     "-NonInteractive",
@@ -205,7 +82,7 @@ export function recoveryWatcherArgsOf(input: {
     "-TargetShape",
     targetShape,
     "-RecoveryProtocol",
-    String(recoveryProtocol),
+    "2",
     "-ParentId",
     String(input.parentId),
   ];

@@ -759,11 +759,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   `GET /host-update` and post capability-gated decisions: Update, Later or Skip bound to a fresh host-issued `offerId`;
   Retry or Skip bound to a fresh host-issued `recoveryOfferId` on a recoverable failure; or an explicit Check request
   (`{ action: "check" }`). No generic client or agent.
-  Only versions, protocol range, authenticated target compatibility ranges (`targetProtocolRange`, optional `targetPhoneProtocolRange`),
+  Only versions, protocol range,
   pilot build, platform, approved plain-text notes, closed status phase plus optional progress/stage/reason/data-safety refinements
   (`attemptId`, `stage`, `startedAt`, `stageAt`, `progress`, `reason`, `requiredBytes`, `dataState`, `capabilities`, `lastCheckedAt`),
   deferral and opaque host-issued IDs reach the phone. Commands carry only the action and opaque host-issued ID — never a
-  phone-supplied target version, URL, path or installer command. The local updater rechecks eligibility and authenticated release metadata.
+  phone-supplied target version, URL, path or installer command. The local updater rechecks eligibility. What a package must prove: on the Mac, its EdDSA signature and the same signing team;
+  on Windows, whose packages are unsigned, the feed's SHA-256 over HTTPS, as for an update accepted at the PC.
   With `updateChecks` off or unreadable/unknown (fail closed via the independent permission mirror), a paired phone
   receives the local `Life-Protocol` header alone; offers, remote lookups and all `POST /host-update` actions are refused (`403`).
   Host health and recovery files remain local.

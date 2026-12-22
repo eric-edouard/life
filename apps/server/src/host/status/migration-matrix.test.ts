@@ -632,8 +632,6 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
         stageAt: at - 100,
         startedAt: at - 1000,
         target: "0.15.0",
-        targetPhoneProtocolRange: "1-2",
-        targetProtocolRange: "1-2",
       })
     );
     const richRes = await app.request("/host-update", {

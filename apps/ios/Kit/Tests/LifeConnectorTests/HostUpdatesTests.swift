@@ -183,59 +183,15 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
     #expect(updates.inboxWaitingCount == 0)
 }
 
-@Test func twoDeviceOrderingRespectsAuthenticatedProtocolRangesAndSafeComputerFirstFallback() throws {
-    let newerPhone = PhoneVersionFit(
-        range: "1-1", pilot: "20261222.1200", installed: "20261221.1200", supported: 1...1)
-    func hostWith(targetProto: String?, phoneProto: String?) throws -> HostUpdate {
-        let tp = targetProto.map { "\"targetProtocolRange\":\"\($0)\"," } ?? ""
-        let pp = phoneProto.map { "\"targetPhoneProtocolRange\":\"\($0)\"," } ?? ""
-        let json = """
-            {"platform":"mac","phase":"available","current":"0.14.0","target":"0.15.0",
-            \(tp)\(pp)
-            "offerId":"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"}
-            """
-        return try JSONDecoder().decode(HostUpdate.self, from: Data(json.utf8))
+@Test func twoDevicesUpdateTheComputerFirstUnlessItAlreadyNeedsANewerPhone() {
+    func order(hostRange: String) -> UpdateCoordination {
+        UpdateCoordination.resolve(
+            phone: PhoneVersionFit(
+                range: hostRange, pilot: "20261222.1200", installed: "20261221.1200", supported: 1...1),
+            hostStatus: nil, hasComputerUpdate: true)
     }
-
-    // Compatible target (1-2 overlaps installed 1-1): computer first.
-    #expect(
-        UpdateCoordination.resolve(
-            phone: newerPhone,
-            hostStatus: try hostWith(targetProto: "1-2", phoneProto: "1-2"),
-            hasComputerUpdate: true
-        ) == .computerFirst(thenPhone: true, reconnectNote: false)
-    )
-    // Target requires newer phone (2-2) AND authenticated targetPhoneProtocolRange overlaps running host (1-2 overlaps 1-1): iPhone first!
-    #expect(
-        UpdateCoordination.resolve(
-            phone: newerPhone,
-            hostStatus: try hostWith(targetProto: "2-2", phoneProto: "1-2"),
-            hasComputerUpdate: true
-        ) == .phoneFirst
-    )
-    // Target requires newer phone (2-2) WITHOUT targetPhoneProtocolRange (or non-overlapping 2-2): SAFE computer-first fallback!
-    #expect(
-        UpdateCoordination.resolve(
-            phone: newerPhone,
-            hostStatus: try hostWith(targetProto: "2-2", phoneProto: nil),
-            hasComputerUpdate: true
-        ) == .computerFirst(thenPhone: true, reconnectNote: true)
-    )
-    #expect(
-        UpdateCoordination.resolve(
-            phone: newerPhone,
-            hostStatus: try hostWith(targetProto: "2-2", phoneProto: "2-2"),
-            hasComputerUpdate: true
-        ) == .computerFirst(thenPhone: true, reconnectNote: true)
-    )
-    // Unknown targetProtocolRange (older host): safe computer-first fallback.
-    #expect(
-        UpdateCoordination.resolve(
-            phone: newerPhone,
-            hostStatus: try hostWith(targetProto: nil, phoneProto: nil),
-            hasComputerUpdate: true
-        ) == .computerFirst(thenPhone: true, reconnectNote: false)
-    )
+    #expect(order(hostRange: "1-1") == .computerFirst(thenPhone: true))
+    #expect(order(hostRange: "2-2") == .phoneFirst)
 }
 
 @MainActor @Test func disconnectTimelineProgressPersistenceAndCapabilityDecisions() async throws {
@@ -388,7 +344,7 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
         #expect(updates.status?.phase == status.phase)
     }
 
-    // 2. Current phone <-> future richer host: all 13 additive refinements + unknown future keys/stages decode cleanly.
+    // 2. Current phone <-> future richer host: all additive refinements + unknown future keys/stages decode cleanly.
     let futureJson = """
         {"platform":"mac","phase":"checking","current":"0.15.0","target":"0.16.0",
         "attemptId":"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
@@ -396,7 +352,6 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
         "progress":{"completed":2,"total":5,"unit":"steps"},
         "reason":"futureReason","requiredBytes":2048000000,"dataState":"futureDataState",
         "lastCheckedAt":1797948000200,"capabilities":["check","retry","skip","futureCap"],
-        "targetProtocolRange":"1-3","targetPhoneProtocolRange":"1-3",
         "brandNewFutureKey":{"nested":true}}
         """
     let decoded = try JSONDecoder().decode(HostUpdate.self, from: Data(futureJson.utf8))
@@ -405,8 +360,6 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
     #expect(decoded.progress?.completed == 2)
     #expect(decoded.progress?.total == 5)
     #expect(decoded.supports("check"))
-    #expect(decoded.targetProtocolRange == "1-3")
-    #expect(decoded.targetPhoneProtocolRange == "1-3")
 }
 
 @MainActor @Test func coordinatedTwoDeviceStepTwoPersistsAndNeverPromptsPhoneForUpdateComputer() async throws {
@@ -447,13 +400,18 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
 }
 
 /// Every phase and stage the computer publishes: its step, or none when nothing sure can be said.
-@MainActor @Test(arguments: [
-    ("downloading", nil, HostUpdates.Step.download), ("waiting", "preparing", .download), ("waiting", nil, .install),
-    ("installing", nil, .install), ("checking", "preparing", .data), ("checking", "backingUp", .data),
-    ("checking", "migrating", .data), ("checking", "verifying", .check), ("checking", nil, .check),
-    ("checking", "restarting", nil), ("checking", "recovering", nil), ("current", nil, nil), ("available", nil, nil),
-    ("desktop", nil, nil), ("updated", nil, nil), ("failed", nil, nil), ("rolledBack", nil, nil), ("manual", nil, nil),
-] as [(String, String?, HostUpdates.Step?)])
+@MainActor
+@Test(
+    arguments: [
+        ("downloading", nil, HostUpdates.Step.download), ("waiting", "preparing", .download),
+        ("waiting", nil, .install),
+        ("installing", nil, .install), ("checking", "preparing", .data), ("checking", "backingUp", .data),
+        ("checking", "migrating", .data), ("checking", "verifying", .check), ("checking", nil, .check),
+        ("checking", "restarting", nil), ("checking", "recovering", nil), ("current", nil, nil),
+        ("available", nil, nil),
+        ("desktop", nil, nil), ("updated", nil, nil), ("failed", nil, nil), ("rolledBack", nil, nil),
+        ("manual", nil, nil),
+    ] as [(String, String?, HostUpdates.Step?)])
 func anUpdatesStepFollowsWhatTheComputerSaid(phase: String, stage: String?, step: HostUpdates.Step?) async throws {
     let name = UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: name))

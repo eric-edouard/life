@@ -92,8 +92,6 @@ import Sparkle
         target: String,
         notes: String?,
         eligible: Bool,
-        targetProtocolRange: String? = nil,
-        targetPhoneProtocolRange: String? = nil,
         reply: @escaping (SPUUserUpdateChoice) -> Void
     ) -> UUID {
         let old = answer
@@ -102,8 +100,6 @@ import Sparkle
         status = UpdateStatus(
             current: status.current, phase: eligible ? "available" : "desktop", target: target,
             notes: notes.map { String(decoding: $0.utf16.prefix(1999), as: UTF16.self) },
-            targetProtocolRange: targetProtocolRange,
-            targetPhoneProtocolRange: targetPhoneProtocolRange,
             capabilities: eligible ? ["check", "skip"] : ["check"],
             lastCheckedAt: Files.now)
         if eligible { rotate() }

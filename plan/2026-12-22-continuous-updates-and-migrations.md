@@ -269,6 +269,8 @@ All four approvals granted explicitly by the owner in this thread:
 3. **Approved — Remote phone-update enablement across storage-migrating releases:** Authorize replacing the empty Mac `rehearsed` allowlist and disabled Windows `recoveryProven` flag with the rehearsed write-boundary recovery protocol + authenticated release metadata once the Proof & Verification Matrix passes on both platforms.
 4. **Approved — Prompt changes (if any) & unified strict/unhobbled data-shape gating:** Add a deterministic, unhobbled, unified data-shape gate (`scripts/gates/data-migration-gate.test.ts` + concise single-directive rules in `.claude/rules/memory.md` / `AGENTS.md`) so safe additive changes pass automatically with zero ceremony while any breaking durable-shape change that could break existing users fails loudly with clear, unified instructions pointing to the exact owner migration step and parity test.
 
+**Changed 2026-12-22 (owner):** the separate signed release metadata and the target protocol ranges it carried are removed. No release ever carried them, so every update that changed a data file was refused from the phone. Mac updates keep Sparkle's EdDSA signature and the signing-team check; Windows keeps the feed's SHA-256, the same trust as an update accepted at the PC. Two-device ordering is computer first. The Mac switch is one constant, like Windows. Mac stays off: there is no spare Mac for the last check.
+
 ---
 
 ## Proof & Verification Matrix (Required Before Remote Enablement)

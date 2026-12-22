@@ -14,10 +14,6 @@ const VERSION = z
   .string()
   .max(64)
   .regex(/^\d+\.\d+\.\d+$/u);
-const PROTOCOL_RANGE = z
-  .string()
-  .max(32)
-  .regex(/^[1-9]\d{0,8}-[1-9]\d{0,8}$/u);
 export const OFFER = z.uuidv4().lowercase();
 export const HOST_UPDATE_CAPABILITIES = ["check", "retry", "skip"] as const;
 /** Closed `HostUpdate.Phase` enum decoded by shipped iOS clients: never add values here (use optional refinement fields). */
@@ -60,8 +56,6 @@ const Status = z.strictObject({
   stageAt: z.number().int().positive().optional(),
   startedAt: z.number().int().positive().optional(),
   target: VERSION.optional(),
-  targetPhoneProtocolRange: PROTOCOL_RANGE.optional(),
-  targetProtocolRange: PROTOCOL_RANGE.optional(),
 });
 export type HostUpdateStatus = Omit<z.infer<typeof Status>, "at">;
 /** Only a fresh publication by this machine's updater, never phone-supplied release metadata. */

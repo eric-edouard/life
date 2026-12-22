@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { generateKeyPairSync, sign as cryptoSign } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,8 +13,6 @@ import {
   publishWindows,
   recoveryWatcherArgsOf,
   takeDecision,
-  verifyFeedAssetMetadata,
-  verifySignedReleaseMetadata,
 } from "./windows-recovery";
 
 const shape = "a".repeat(64);
@@ -29,12 +26,12 @@ const full: FeedAsset = {
   RollbackShape: shape,
 };
 
-test("only an exact Full with the installed store shape can qualify without signed v2 metadata, release defaults off", () => {
+test("only an exact Full with a known store shape can qualify, release defaults off", () => {
   expect(isRecoverableFullAsset(full, shape)).toBe(true);
   expect(mayOffer(full)).toBe(false);
   for (const patch of [
     { RollbackShape: undefined },
-    { RollbackShape: "b".repeat(64) },
+    { RollbackShape: "bad" },
     { Type: "Delta" },
     { FileName: "LifeApp-1.2.4-full.nupkg" },
     { FileName: "C:bad" },
@@ -441,65 +438,19 @@ test.skipIf(process.platform !== "win32")(
   }
 );
 
-test("isRecoverableFullAsset wires verifySignedReleaseMetadata for authenticated cross-shape upgrades and rejects tampered metadata", () => {
-  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-  const pubPem = publicKey.export({ format: "pem", type: "spki" }).toString();
-  const nextShape = "b".repeat(64);
-  const metadata = {
-    platform: "windows" as const,
-    recoveryProtocol: 2,
-    rollbackShape: nextShape,
-    sha256: full.SHA256.toLowerCase(),
-    size: full.Size,
-    targetPhoneProtocolRange: "1-2",
-    targetProtocolRange: "1-2",
-    version: full.Version,
-  };
-  const canonical = JSON.stringify({
-    platform: metadata.platform,
-    recoveryProtocol: metadata.recoveryProtocol,
-    rollbackShape: metadata.rollbackShape,
-    sha256: metadata.sha256,
-    size: metadata.size,
-    targetPhoneProtocolRange: metadata.targetPhoneProtocolRange,
-    targetProtocolRange: metadata.targetProtocolRange,
-    version: metadata.version,
+test("an update that changes stored data is offered, and its watcher runs the write-boundary protocol", () => {
+  const asset = { ...full, RollbackShape: "b".repeat(64) };
+  expect(isRecoverableFullAsset(asset, shape)).toBe(true);
+  const args = recoveryWatcherArgsOf({
+    asset,
+    attemptId: "a",
+    installedShape: shape,
+    parentId: 1,
+    previousVersion: "1.0.0",
+    scriptPath: "s.ps1",
   });
-  const sig = cryptoSign(
-    null,
-    Buffer.from(canonical, "utf8"),
-    privateKey
-  ).toString("base64");
-
-  expect(verifySignedReleaseMetadata(metadata, sig, pubPem)).toBe(true);
-  const signedAsset: FeedAsset = {
-    ...full,
-    RecoveryProtocol: 2,
-    ReleaseMetadataSignature: sig,
-    RollbackShape: nextShape,
-    TargetPhoneProtocolRange: "1-2",
-    TargetProtocolRange: "1-2",
-  };
-  expect(verifyFeedAssetMetadata(signedAsset, pubPem)).toBe(true);
-  // Authenticated v2 metadata unlocks cross-shape upgrades (nextShape !== installed shape).
-  expect(
-    isRecoverableFullAsset(signedAsset, shape, { publicKeyPem: pubPem })
-  ).toBe(true);
-  // Tampering any signed field or removing signature with pinned key fails closed.
-  expect(
-    isRecoverableFullAsset(
-      { ...signedAsset, TargetProtocolRange: "2-2" },
-      shape,
-      { publicKeyPem: pubPem }
-    )
-  ).toBe(false);
-  expect(
-    isRecoverableFullAsset(
-      { ...signedAsset, ReleaseMetadataSignature: undefined },
-      shape,
-      { publicKeyPem: pubPem }
-    )
-  ).toBe(false);
+  expect(args[args.indexOf("-RecoveryProtocol") + 1]).toBe("2");
+  expect(args[args.indexOf("-TargetShape") + 1]).toBe("b".repeat(64));
 });
 
 test("Windows advertises only executable capabilities, omits unverified dataState on repairNeeded, and enforces bounded recovery retry and skip", async () => {
@@ -550,8 +501,6 @@ test("Windows advertises only executable capabilities, omits unverified dataStat
       phase?: string;
       recoveryOfferId?: string;
       target?: string;
-      targetPhoneProtocolRange?: string;
-      targetProtocolRange?: string;
     }
     const published: PublishedStatus[] = [];
     const decisions = new Map<string, "later" | "retry" | "skip" | "update">();
@@ -664,48 +613,6 @@ test("Windows advertises only executable capabilities, omits unverified dataStat
     await Bun.sleep(20);
     expect(retried).toBe(true);
     expect(armCount).toBe(1);
-
-    // 4. Authenticated targetProtocolRange & targetPhoneProtocolRange are forwarded ONLY when metadata signature verifies.
-    const rangePublished: PublishedStatus[] = [];
-    let allowMeta = true;
-    const rangedAsset: FeedAsset = {
-      ...full,
-      TargetPhoneProtocolRange: "1-2",
-      TargetProtocolRange: "2-2",
-    };
-    const rangeLoop = updateLoopOf(
-      { isIdle: () => false, quit: () => undefined },
-      {
-        check: () => Promise.resolve(rangedAsset),
-        download: () => Promise.resolve("C:\\packages\\unused.nupkg"),
-        handoffOf: () => undefined,
-        phone: {
-          arm: () => Promise.resolve(() => true),
-          eligible: () => true,
-          enabled: () => true,
-          publish: (fields) => {
-            rangePublished.push(fields);
-          },
-          refused: () => undefined,
-          result: () => undefined,
-          take: () => undefined,
-          verifyMetadata: () => allowMeta,
-        },
-      }
-    );
-    await rangeLoop.look();
-    rangeLoop.heartbeat();
-    expect(rangePublished.at(-1)).toMatchObject({
-      phase: "available",
-      targetPhoneProtocolRange: "1-2",
-      targetProtocolRange: "2-2",
-    });
-    allowMeta = false;
-    rangeLoop.heartbeat();
-    expect("targetProtocolRange" in (rangePublished.at(-1) ?? {})).toBe(false);
-    expect("targetPhoneProtocolRange" in (rangePublished.at(-1) ?? {})).toBe(
-      false
-    );
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }

@@ -28,11 +28,11 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - run: bun install --frozen-lockfile --ignore-scripts
-      # The one lock this lifts, in this checkout alone: which updates the watcher takes. An unsigned build can't name its
+      # The one lock this lifts, in this checkout alone: the recovery switch. An unsigned build can't name its
       # signing team either, so it takes the previous app's, which every check of the apps still holds them to.
       - name: Build the watcher with recovery on
         run: |
-          perl -0pi -e 's/let pairs: Set<String> = \[\]\n\s*return pairs\.contains\([^\n]*\)/return true/ or die "allowlist moved"' apps/mac/Sources/MacRecovery/Transaction.swift
+          perl -0pi -e 's/recoveryProven = false/recoveryProven = true/ or die "switch moved"' apps/mac/Sources/MacRecovery/Transaction.swift
           perl -0pi -e 's/Files\.team\(tx\.executable, app: false\)/Files.team(tx.backup, app: true)/ or die "team check moved"' apps/mac/Sources/LifeRecovery/main.swift
           bun scripts/packaging/app.ts --sparkle
           swift build -c release --product LifeRecovery --package-path apps/mac

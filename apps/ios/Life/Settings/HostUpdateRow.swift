@@ -93,7 +93,7 @@ struct HostUpdateRow: View {
             return "Your \(device) is up to date"
         }
         switch updates.coordination {
-        case .computerFirst(thenPhone: true, _), .phoneFirst:
+        case .computerFirst(thenPhone: true), .phoneFirst:
             return "Your \(device) and iPhone"
         case .phoneOnly:
             return "This iPhone"

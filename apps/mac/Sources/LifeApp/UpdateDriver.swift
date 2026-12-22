@@ -148,55 +148,20 @@ extension MacUpdates: SPUUserDriver {
         }
         let installedShape = Files.shape(Files.app) ?? ""
         let targetShape = (item.propertiesDictionary["sparkle:rollbackShape"] as? String) ?? installedShape
-        let rawProtocol = item.propertiesDictionary["sparkle:recoveryProtocol"] as? String
-        let recoveryProtocol = rawProtocol.flatMap(Int.init) ?? 2
         let shape = installedShape.isEmpty ? targetShape : installedShape
         let tx = Transaction(
             old: session.status.current, target: target, shape: shape,
             targetShape: targetShape.isEmpty ? nil : targetShape,
-            recoveryProtocol: recoveryProtocol)
-        let verifiedTargetProto: String?
-        let verifiedPhoneProto: String?
-        let metadataOk: Bool
-        if let sig = item.propertiesDictionary["sparkle:releaseMetadataSignature"] as? String {
-            if let sha = item.propertiesDictionary["sparkle:sha256"] as? String,
-                let pubKey = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String
-            {
-                let targetProto = item.propertiesDictionary["sparkle:targetProtocolRange"] as? String
-                let phoneProto = item.propertiesDictionary["sparkle:targetPhoneProtocolRange"] as? String
-                let metadata = SignedReleaseMetadata(
-                    recoveryProtocol: recoveryProtocol,
-                    rollbackShape: targetShape,
-                    sha256: sha,
-                    size: item.contentLength,
-                    targetPhoneProtocolRange: phoneProto,
-                    targetProtocolRange: targetProto,
-                    version: target
-                )
-                metadataOk = metadata.verify(signatureBase64: sig, publicKeyBase64: pubKey)
-                verifiedTargetProto = metadataOk ? targetProto : nil
-                verifiedPhoneProto = metadataOk ? phoneProto : nil
-            } else {
-                metadataOk = false
-                verifiedTargetProto = nil
-                verifiedPhoneProto = nil
-            }
-        } else {
-            metadataOk = targetShape == shape
-            verifiedTargetProto = nil
-            verifiedPhoneProto = nil
-        }
+            recoveryProtocol: 2)
         let allowed =
             !suppressed && automatic && state.stage == .notDownloaded && !item.isInformationOnlyUpdate
             && item.installationType == "application" && item.versionString == target
-            && metadataOk && Bundle.main.bundleURL.path == Files.app.path && tx.eligible(size: item.contentLength)
+            && Bundle.main.bundleURL.path == Files.app.path && tx.eligible(size: item.contentLength)
         session.candidate = allowed ? tx : nil
         session.size = item.contentLength
         let id = session.offer(
             target: target, notes: item.itemDescriptionFormat == "plain-text" ? item.itemDescription : nil,
             eligible: allowed,
-            targetProtocolRange: verifiedTargetProto,
-            targetPhoneProtocolRange: verifiedPhoneProto,
             reply: reply)
         standard.showUpdateFound(with: item, state: state) { [weak self] choice in
             guard let self, let winner = self.session.take(id) else { return }

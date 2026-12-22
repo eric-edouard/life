@@ -122,7 +122,7 @@ struct UpdatesPage: View {
     private var stepEyebrow: String? {
         if updates.isTwoDeviceStepTwo { return "Step 2 of 2" }
         switch updates.coordination {
-        case .computerFirst(thenPhone: true, _), .phoneFirst:
+        case .computerFirst(thenPhone: true), .phoneFirst:
             return "Step 1 of 2"
         default:
             return nil
@@ -204,18 +204,16 @@ struct UpdatesPage: View {
 
         switch updates.coordination {
         case .phoneFirst:
-            return updates.phone?.advice == .updatePhone
-                ? "Update this iPhone to reconnect Life"
-                : "First, update this iPhone"
+            return "Update this iPhone to reconnect Life"
         case .phoneOnly:
             return updates.phone?.advice == .updatePhone
                 ? "Update this iPhone to reconnect Life"
                 : "Update Life on this iPhone"
-        case .computerFirst(thenPhone: true, _):
+        case .computerFirst(thenPhone: true):
             return updates.phone?.advice == .updateComputer
                 ? "Update your \(device) to reconnect Life"
                 : "First, update your \(device)"
-        case .computerFirst(thenPhone: false, _), .computerOnly:
+        case .computerFirst(thenPhone: false), .computerOnly:
             if updates.phone?.advice == .updateComputer {
                 return "Update your \(device) to reconnect Life"
             }
@@ -258,7 +256,9 @@ struct UpdatesPage: View {
             switch updates.status?.phase {
             case .downloading: return "You can leave this screen. Life will keep updating on your \(device)."
             case .waiting:
-                if updates.isWaitingForClickOnMac { return "Life is downloaded. Choose Install and Relaunch to continue." }
+                if updates.isWaitingForClickOnMac {
+                    return "Life is downloaded. Choose Install and Relaunch to continue."
+                }
                 return "Life is finishing its current work before restarting."
             case .installing: return "Your \(device) will reconnect when Life restarts."
             case .checking:
@@ -315,11 +315,9 @@ struct UpdatesPage: View {
         switch updates.coordination {
         case .phoneFirst, .phoneOnly:
             return phoneStoreInstruction
-        case .computerFirst(thenPhone: true, reconnectNote: true):
-            return "First, update your \(device). Then update this iPhone to reconnect."
-        case .computerFirst(thenPhone: true, reconnectNote: false):
+        case .computerFirst(thenPhone: true):
             return "Life will restart briefly on your \(device), then we’ll update this iPhone."
-        case .computerFirst(thenPhone: false, _), .computerOnly:
+        case .computerFirst(thenPhone: false), .computerOnly:
             if updates.isAcceptedOnComputerOnly {
                 return "Install this one from your \(device). You can follow it here."
             }

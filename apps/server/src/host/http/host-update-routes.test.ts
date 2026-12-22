@@ -212,15 +212,11 @@ test("capability-gated check, retry, and offer-bound skip enforce host capabilit
   f.publish({
     capabilities: ["check", "retry", "skip"],
     lastCheckedAt: f.status.at - 1000,
-    targetPhoneProtocolRange: "1-2",
-    targetProtocolRange: "1-2",
   });
   const get = await f.request("phone");
   expect(get.status).toBe(200);
   expect(await get.json()).toMatchObject({
     capabilities: ["check", "retry", "skip"],
-    targetPhoneProtocolRange: "1-2",
-    targetProtocolRange: "1-2",
   });
 
   // Check queues check.json cleanly.

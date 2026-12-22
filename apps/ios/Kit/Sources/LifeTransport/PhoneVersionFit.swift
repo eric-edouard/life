@@ -47,13 +47,13 @@ public struct PhoneVersionFit: Sendable, Equatable {
     }
 }
 
-/// Safe two-device update ordering using authenticated protocol ranges (never disconnecting the controlling phone).
+/// Which device updates first: the computer, unless it already needs a newer phone (never disconnecting the controlling phone).
 public enum UpdateCoordination: Sendable, Equatable {
     case upToDate
     case checking
     case computerOnly
     case phoneOnly
-    case computerFirst(thenPhone: Bool, reconnectNote: Bool)
+    case computerFirst(thenPhone: Bool)
     case phoneFirst
 
     public static func resolve(
@@ -69,31 +69,14 @@ public enum UpdateCoordination: Sendable, Equatable {
 
         // Running host already incompatible: protocol compatibility takes precedence.
         if phone?.advice == .updateComputer {
-            return hasPhoneUpdate ? .computerFirst(thenPhone: true, reconnectNote: false) : .computerOnly
+            return hasPhoneUpdate ? .computerFirst(thenPhone: true) : .computerOnly
         }
         if phone?.advice == .updatePhone {
             return hasComputerUpdate ? .phoneFirst : .phoneOnly
         }
 
         if hasComputerUpdate && hasPhoneUpdate {
-            guard let supported = phone?.supportedRange,
-                let targetRange = PhoneVersionFit.parseRange(hostStatus?.targetProtocolRange)
-            else {
-                // Unknown target protocol range: fall back safely to computer first.
-                return .computerFirst(thenPhone: true, reconnectNote: false)
-            }
-            if targetRange.lowerBound > supported.upperBound {
-                // Target computer requires a newer phone. Only update iPhone first when authenticated
-                // targetPhoneProtocolRange overlaps the running host's Life-Protocol; else safe computer-first fallback.
-                if let hostRange = phone?.hostRange,
-                    let targetPhoneRange = PhoneVersionFit.parseRange(hostStatus?.targetPhoneProtocolRange),
-                    hostRange.overlaps(targetPhoneRange)
-                {
-                    return .phoneFirst
-                }
-                return .computerFirst(thenPhone: true, reconnectNote: true)
-            }
-            return .computerFirst(thenPhone: true, reconnectNote: false)
+            return .computerFirst(thenPhone: true)
         }
 
         if hasComputerUpdate { return .computerOnly }

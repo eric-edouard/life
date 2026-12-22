@@ -41,8 +41,6 @@ public struct HostUpdate: Decodable, Sendable, Equatable {
     public let reason: String?
     public let requiredBytes: Int64?
     public let dataState: String?
-    public let targetProtocolRange: String?
-    public let targetPhoneProtocolRange: String?
     public let capabilities: [String]?
     public let lastCheckedAt: Int64?
     private let offerId: String?

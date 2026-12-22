@@ -111,12 +111,9 @@ extension Transaction {
     public var migrationFile: URL { folder.appending(path: "migration.json") }
     public var writeBoundaryAckFile: URL { folder.appending(path: "write-boundary.ack") }
 
-    // Only pairs proven by a signed, stapled /Applications rehearsal may be added here until Phase 5 unlocks
-    // authenticated release metadata + write-boundary recovery rehearsals.
-    public var rehearsed: Bool {
-        let pairs: Set<String> = []
-        return pairs.contains("\(old):\(target):\(shape)")
-    }
+    // Off until the installed rehearsals in docs/releasing.md pass. Never a runtime switch.
+    private static let recoveryProven = false
+    public var rehearsed: Bool { Self.recoveryProven }
 
     public func eligible(size: UInt64) -> Bool {
         var st = stat()

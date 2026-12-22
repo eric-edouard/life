@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import LifeAppWire
 import Sparkle
@@ -260,35 +259,6 @@ import Testing
                 == .updated)
     }
 
-    @Test func signedReleaseMetadataVerifiesEd25519AndRejectsTampering() throws {
-        let key = Curve25519.Signing.PrivateKey()
-        let pub = key.publicKey.rawRepresentation.base64EncodedString()
-        let meta = SignedReleaseMetadata(
-            recoveryProtocol: 2,
-            rollbackShape: String(repeating: "b", count: 64),
-            sha256: String(repeating: "c", count: 64),
-            size: 123_456,
-            targetPhoneProtocolRange: "1-2",
-            targetProtocolRange: "1-2",
-            version: "1.2.3"
-        )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        let sig = try key.signature(for: encoder.encode(meta)).base64EncodedString()
-        #expect(meta.verify(signatureBase64: sig, publicKeyBase64: pub))
-        let tampered = SignedReleaseMetadata(
-            recoveryProtocol: 2,
-            rollbackShape: String(repeating: "d", count: 64),
-            sha256: meta.sha256,
-            size: meta.size,
-            targetPhoneProtocolRange: meta.targetPhoneProtocolRange,
-            targetProtocolRange: meta.targetProtocolRange,
-            version: meta.version
-        )
-        #expect(!tampered.verify(signatureBase64: sig, publicKeyBase64: pub))
-        #expect(!meta.verify(signatureBase64: "invalid", publicKeyBase64: pub))
-    }
-
     @Test func capabilitiesAreNarrowedAndStaleStageClearsOnFail() throws {
         let root = try isolated()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -309,7 +279,8 @@ import Testing
         #expect(session.status.capabilities == ["check"])
     }
 
-    @Test("mac-updates-local-progress: an install accepted on the Mac shows its bytes, waits for the click, never sticks")
+    @Test(
+        "mac-updates-local-progress: an install accepted on the Mac shows its bytes, waits for the click, never sticks")
     func localInstallIsFollowed() throws {
         let root = try isolated()
         defer { try? FileManager.default.removeItem(at: root) }
