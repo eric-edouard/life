@@ -28,7 +28,7 @@ struct OverviewHost {
 
 extension OverviewHost {
     static func mac(supervisor: Supervisor) -> Self {
-        func read<T: Decodable & Sendable>(_ path: String) async -> Result<T, HelperReadFailure> {
+        func read<T: Decodable>(_ path: String) async -> Result<T, HelperReadFailure> where T: Sendable {
             guard let status = supervisor.info?.status else { return .failure(.unreachable) }
             return await status.readResult(path)
         }
