@@ -589,8 +589,6 @@ struct RootView: View {
                     (.info, "You’re offline", "Life will hear your pendant when you’re back.")
                 case .macNotAnswering:
                     (.warning, "Your computer isn’t answering", "Life will hear your pendant once it’s back.")
-                case .macBehind:
-                    (.info, "Your computer is catching up", "Life will hear your pendant shortly.")
                 case .pendantDropped:
                     (.warning, "Pendant disconnected", "Life will hear your request once it syncs.")
                 case .liveLost:

@@ -258,12 +258,6 @@
     },
     "sha256": "7250bf39b7cfa515629b080e20e8a4bcbcdbb1cfd868a7c33ab841be4276c853"
   },
-  "apps/voice-quiet/Sources/QuietCore/Helper.swift": {
-    "contracts": {
-      "n4-cost-fields": "ordinary-language-or-other-field"
-    },
-    "sha256": "54a2e945b94233ec22da0fae4314ddcc9244d2e7c6bb89772007d0d283616047"
-  },
   "apps/voice-server/openapi.json": {
     "contracts": {
       "n4-cost-fields": "speech-billing-outcome"

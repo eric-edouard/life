@@ -29,8 +29,6 @@ extension ServerClient {
     /// The feed's single values from the last complete pull (`LibraryStore.feedState`).
     public struct FeedState: Sendable, Equatable, Decodable {
         public struct Mac: Sendable, Equatable, Decodable {
-            /// Since when the owner has been dictating to the Mac; `nil` when not.
-            public var dictatingSince: Date?
             public var llm: MacLLM?
         }
 

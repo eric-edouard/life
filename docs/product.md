@@ -141,7 +141,7 @@ reason at reading weight, its action as the bubble's pill) draws the same words 
 `HeyLifeMark`).
 While it listens and until Life's entry has his words, his words so far show too: in the thread as the words of his own bubble,
 and as the last two lines on the Lock Screen. The paired computer previews them about once a second from the pendant
-(`POST /dictation/hey-life`, local Parakeet), held while he may be dictating to his Mac; they stay on the phone, never
+(`POST /dictation/hey-life`, local Parakeet); they stay on the phone, never
 in a push. With no computer's speech service (Windows) only the states show. While he is dictating on the phone (or
 whenever a candidate or live page overlaps a stored quiet range), the phone suppresses "Hey Life" wake triggers, live
 previews, verified auto-sends, and open continuation listening so phone dictation never opens a second ask.

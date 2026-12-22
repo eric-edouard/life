@@ -40,7 +40,6 @@ flowchart TB
 
   subgraph host["The owner's Mac (Life.app)"]
     Server["apps/server<br/>Bun · Hono · SQLite · audio folder"]
-    Mac["apps/voice-quiet<br/>Mac helper"]
   end
   Identity["apps/identity<br/>speaker embeddings (optional)"]
   Android["Android phone (apps/android)<br/>drains an Omi, sends raw pages"]
@@ -69,7 +68,6 @@ flowchart TB
   Android -- "raw pages, device token (docs/voice/sync.md)" --> Server
   Server -. "silent push" .-> SyncStore
   Server --> Identity
-  Mac <-->|"WebSocket: dictation, summaries"| Server
   Life -- "REST, read or corrections token (docs/voice/voice-source.md)" --> Server
 ```
 
@@ -115,9 +113,7 @@ the expanded notification (type, motion, glyphs, Life's words, a card's blocks a
 
 **The server** owns everything after capture: audio blocks in its audio store (a folder), transcription jobs, words in capture time,
 grouping into conversations, speakers and people, chapters and summaries, places, search by meaning, and the REST
-surface for readers (`docs/voice/voice-source.md`). `apps/voice-identity` turns voice excerpts into embeddings and keeps no audio. The Mac helper is a
-sensor: it reports which processes have the microphone on and when the Mac sleeps, which the server turns
-into quiet ranges (`apps/voice-server/src/mac/quiet-dictation.ts`). The server runs its model calls itself on the
+surface for readers (`docs/voice/voice-source.md`). `apps/voice-identity` turns voice excerpts into embeddings and keeps no audio. The server runs its model calls itself on the
 selected ChatGPT or Claude subscription (`mac/model-calls.ts`, through `apps/server/src/models/voice-model-call.ts`). For a thin phone (the Android app), the server also does
 the phone's part: `apps/voice-server/src/thin-phone/` holds Kit's capture rules, ported on purpose, and turns raw pages into
 the same speech fragments (its `README.md`).
@@ -229,9 +225,8 @@ saving, then Saved, or goes back with the server's reason.
 
 **A rule the phone and server both apply.** Avoid it: the server decides. One is left, with its cases in
 `fixtures/`, read by both test suites: the time map (`TimeMap.swift`, `transcript.ts` `captureMillis`,
-`time-map.json`). The Mac's vouching is the server's alone, and the phone doesn't wait for it. The server checks it
-twice on purpose: the cutter closes no block past it (a late quiet range costs one fragment), and the job worker's
-`claim`, the final check before dispatch, holds a job until it (a range after the block closed withdraws the job). A new shared rule needs its cases in `fixtures/`.
+`time-map.json`). Quiet ranges are the server's to check, twice on purpose: the cutter withdraws a fragment one touches
+(a late range costs one fragment), and the job worker's `claim`, the final check before dispatch, withdraws the job. A new shared rule needs its cases in `fixtures/`.
 
 See [Life’s check selection](../operations.md#the-check) for how shared fixtures affect publication.
 
@@ -265,10 +260,8 @@ Everything the owner reads is on the phone, so every screen works offline and op
   admission transaction by the one writer (`cutter.ts` `holderOf`); a job's pages are its fragments'. The phone sends whole pages from its cursor around the
   pages the server holds; the same fragment sent again answers the same row, and a held page is refused (409). Old
   jobs keep their keys. The cutter is the only way a job is made.
-- **Dictation is stored, never processed.** The raw packs on the server (the phone's backup) hold everything the
-  Pendant heard, dictation to the Mac included, and a speech fragment may hold dictation the Mac hasn't reported yet
-  until its block closes. Only jobs, with the quiet ranges of the Mac's dictation and
-  of audio played out loud cut out, reach MAI, `apps/voice-identity` or a model. A button press grants
+- **A quiet range is stored, never processed.** The raw packs on the server (the phone's backup) hold everything the
+  Pendant heard. Only jobs, with the quiet ranges cut out, reach MAI, `apps/voice-identity` or a model. A button press grants
   [no exception](decisions.md).
 - **One owner per fact.** The server owns conversations, words, speakers and summaries; the phone caches them and
   sends the owner's edits as requests. Never run the app on a copy of the phone's data with the production token.

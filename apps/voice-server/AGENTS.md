@@ -7,7 +7,6 @@ records and turns it into searchable, listenable conversations, with a server th
 - `apps/android`: the thin Android app: pairs, drains an Omi, sends raw pages; the server renders them by Kit's
   rules, ported in `apps/voice-server/src/thin-phone/` (kept on purpose: Android is in the pipeline).
 - `apps/voice-server`: Bun, Hono, Drizzle and one SQLite file, plus an audio folder.
-- `apps/voice-quiet`: the Mac helper (dictation ranges), run by Life.app's voice jobs (`apps/server/src/host/processes/voice.ts`).
 - `apps/voice-identity`: the optional Python speaker-embedding service.
 - `packages/voice-db`: the server's database (schema, migrations, `connect`).
 
@@ -30,10 +29,9 @@ bun run check                                      # affected checks
 bun run fix                                        # format (bun fmt and swift format)
 bun run --cwd apps/voice-server test ./src/reads/feed-contract.test.ts   # one server test file
 swift test --package-path apps/ios/Kit --scratch-path .build/kit --filter WireTests   # one Kit suite
-swift test --package-path apps/voice-quiet --scratch-path .build/voice-quiet  # the Mac helper
 (cd apps/android && ./gradlew testDebugUnitTest assembleDebug)   # the Android app (outside the gate)
 bun run ios:project                                # regenerate the Xcode project after editing project.yml
-bun run events --since 30m [prefix]                # the server's, the phone's and the Mac's events in time order
+bun run events --since 30m [prefix]                # the server's and the phone's events in time order
 ```
 
 See [the check](../../docs/operations.md#the-check) for check selection and failure logs.
@@ -61,12 +59,11 @@ Break one of these and audio is lost, paid for twice, leaked or acted on.
   ahead of waiting work, never cutting a send under way); a send that may have been billed keeps its slot until
   settled. A send's clocks run from its POST (`request_sent_at`), and a wait for a slot ends before reconcile would take
   the job for one cut off.
-- **Mac dictation is stored, never processed.** The raw backup holds it; jobs leave out the Mac's quiet ranges, checked
-  in the cutter and again in the worker's `claim` and at each send, so no provider, `apps/voice-identity` or model gets it.
-  There is no exception: the Pendant's button asks nothing of an AI (`docs/voice/decisions.md`). The Mac's watermark and the
-  ranges are read again where audio leaves: when Silero takes a piece, before a block's job is admitted, at each send
-  and before each identity request; a piece refused or failed resumes there, the pieces before it kept, so nothing goes
-  twice. Dictation on the phone: the iPhone excludes the padded interval (#802).
+- **A quiet range is stored, never processed.** The raw backup holds its audio; jobs leave it out, checked in the cutter
+  and again in the worker's `claim` and at each send, so no provider, `apps/voice-identity` or model gets it. There is no
+  exception: the Pendant's button asks nothing of an AI (`docs/voice/decisions.md`). A piece refused or failed resumes
+  there, the pieces before it kept, so nothing goes twice. Dictation on the phone: the iPhone excludes the padded
+  interval (#802). Dictation to the computer is ordinary speech (the owner's decision of 22 Dec 2026).
   Omi has no clock anchors, so apply it to placed live and ring timestamps. An inaccurate stamp can miss overlap.
   The phone stores the stretch on its own clock up to the 10-minute cap before the microphone
   opens (a crash leaves at most 10 minutes of the Pendant's speech unprocessed), cut to what was recorded and queued
@@ -133,7 +130,7 @@ Routes are in `src/routes/<domain>.ts` (Hono with Zod OpenAPI schemas); the logi
 beside it; a thin phone's pipeline, Kit's rules ported on purpose, is `src/thin-phone/` (its `README.md`). The database is `packages/voice-db` (`@voice/db`): the Drizzle schema of one SQLite file (`DATABASE_PATH`) in
 `src/schema`, the committed migrations in `src/migrations`, applied at boot, and `connect`. Nothing but the server
 uses it, and the notes below hold for it.
-Model calls go to the Mac over its socket (`mac-socket.ts`), and `openapi.json` is the contract the phone is checked
+`openapi.json` is the contract the phone is checked
 against. What the server owns and what the phone copies: `docs/voice/sync.md`.
 
 ## How to

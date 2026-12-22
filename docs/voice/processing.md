@@ -121,17 +121,10 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
 
 What never reaches MAI:
 
-- **Dictation to the Mac.** The Mac's quiet ranges, read from the feed's rows in the cache, are cut out of fragments.
-  Which apps count is the server's list (`apps/voice-server/src/mac/quiet-dictation.ts`): Mac bundle ids, with their helper processes, and Windows
-  images (`*.exe`, any case) from their own table. When unsure whether an app is voice input, it is on the list:
-  matching too much only holds audio back, matching too little sends dictation to be processed.
-  The phone doesn't wait for the Mac, so a dictation it hasn't reported yet can be in a fragment. The server joins no
-  fragment until the Mac vouches for its block's end (its watermark, `docs/voice/sync.md`), and its job worker is still the
-  gate to MAI (`jobs.ts` `claim`). A fragment a range touches is withdrawn unread, its audio leaves the audio store,
-  and the feed says it went (`removed`, kind `job`, the fragment's id); the phone moves its cursor back and sends those
-  pages again with the range cut out. Every word from the Mac (and every range its events close) starts the worker, so a
-  block held for the Mac goes as soon as it vouches. It shows `macAway` while a refused event blocks it. The raw packs and the fragments waiting for
-  their block do hold the dictation: they are stored, never processed.
+- **A quiet range,** read from the feed's rows in the cache, is cut out of fragments, and the server's job worker is the
+  gate to MAI (`jobs.ts` `claim`). A fragment a range touches is withdrawn unread, its audio leaves the audio store, and
+  the feed says it went (`removed`, kind `job`, the fragment's id); the phone moves its cursor back and sends those
+  pages again with the range cut out. The raw packs hold it: stored, never processed.
 - **Dictation on the phone** (#802): the iPhone drops pendant audio heard during a dictation before upload, by its own
   clock, so it never reaches the server (`docs/voice/sync.md`, quiet ranges from dictation).
 - **Recordings the app plays out loud** (speaker, AirPlay, a car or a Bluetooth speaker; not headphones, told from
@@ -147,11 +140,11 @@ Details of each step are in [`docs/voice/transcription-server.md`](transcription
 
 1. **Fragments stored, blocks cut, a job created.** Each fragment goes to the audio store. The server closes a source's
    open fragments into a block itself (`cutter.ts`): at 2 minutes of speech, on a pause of 5 s the phone saw
-   (`sentThrough`) once it holds a minute, or 30 s after its last speech with nothing kept since, by its own clock. A
-   closed block waits for the Mac's word; a fragment bought already is covered (its audio leaves, its pages stay
+   (`sentThrough`) once it holds a minute, or 30 s after its last speech with nothing kept since, by its own clock. In a
+   closed block, a fragment bought already is covered (its audio leaves, its pages stay
    held) and one a quiet range touches withdrawn (its audio leaves, the phone sends its pages again); the other
    fragments are joined into one job, `queued`. A block that fails three times (`block.failed`) is withdrawn too. The
-   worker's `claim` checks the Mac and the quiet ranges again before it sends: a range that came after the block
+   worker's `claim` checks the quiet ranges again before it sends: a range that came after the block
    closed withdraws the whole job.
 2. **The worker transcribes it** from the audio store. It saves the returned words and speaker turns.
 3. **Turns.** Each transcript becomes turns in capture time (`turns`), through the job's time map. A conversation's
@@ -186,10 +179,9 @@ whose battery died keeps the push going until the phone's app restarts. The phon
 ### Waiting reasons
 
 A conversation that isn't finished says why in the feed (`waiting.reason`, `since`), and the app says it as a
-sentence. While a job over it isn't completed, the reason is `transcriptionOff`. Otherwise, `macAway` while a refused event blocks the Mac's
-watermark (`docs/voice/sync.md`), `phoneQuiet`
-when heard-through is more than 10 minutes behind and before the conversation's end while the Pendant records (audio of
-it the phone hasn't sent), and, with AI on, for a conversation with words that is still open or due (The voices read,
+sentence. While a job over it isn't completed, the reason is `transcriptionOff`. Otherwise, `phoneQuiet` when
+heard-through is more than 10 minutes behind and before the conversation's end while the Pendant records (audio of it
+the phone hasn't sent), and, with AI on, for a conversation with words that is still open or due (The voices read,
 below), `macAway` (its voices wait for the engine).
 
 ### Pausing transcription and AI
@@ -240,7 +232,7 @@ By default (`phone.dictation`: `apple` in Settings → General → Dictation), i
 
 When the owner chooses **Mac** (`phone.dictation`: `host`), the Life and Messaging composers stream accumulated Ogg Opus previews (`X-Preview: 1`, ~450 ms cadence, append-only stable-prefix display) and the complete recording after stop to `POST /dictation/composer` (device token only). Only the loopback speech helper (`POST /dictate`) can answer it, running Parakeet Ultra directly with **full voice-pipeline priority** (background `/transcribe` and `/embed-ranges` yield between stages and 30 s Parakeet slices, and `voice-server` defers new background dispatches while composer dictation is active). Previews run Parakeet alone; finals add single-pass clip-level VoxLingua107 so unsupported languages are rejected without short `< 1 s` turns vetoing a valid recording.
 
-While a "Hey Life" ask listens, the phone keeps a bounded volatile 4 s live packet pre-roll in RAM (excluding historical catch-up and unbounded timestamps, cleared across pairing, source, permission or capture changes), seeds once from packets intersecting `wake.start - 0.5 s` onward with actual packet bounds for `from`..`to`, and posts the pendant's frames to `POST /dictation/hey-life` about once a second to show the words in the ask's bubble and Live Activity. The route hears them as a composer preview (Parakeet only, never MAI) after the same Mac check as the pipeline: no quiet range touches them and the Mac vouches through their end (it asks the Mac for fresh proof and waits up to 1 s), else 503 `held`; audio longer than its `from`..`to` (at most 10 minutes) is held too, since its stamps would not bound it. It strips all text before the matched greeting and withholds unanchored, clipped, or bare greetings (empty `text`), keeping later follow-up sentences intact. The real ask still comes from the marked job; a wake's `/transcribe` and `/embed-ranges` run at interactive priority, so a preview never holds them.
+While a "Hey Life" ask listens, the phone keeps a bounded volatile 4 s live packet pre-roll in RAM (excluding historical catch-up and unbounded timestamps, cleared across pairing, source, permission or capture changes), seeds once from packets intersecting `wake.start - 0.5 s` onward with actual packet bounds for `from`..`to`, and posts the pendant's frames to `POST /dictation/hey-life` about once a second to show the words in the ask's bubble and Live Activity. The route hears them as a composer preview (Parakeet only, never MAI) after the same check as the pipeline: no quiet range touches them, else 503 `held`; audio longer than its `from`..`to` (at most 10 minutes) is held too, since its stamps would not bound it. It strips all text before the matched greeting and withholds unanchored, clipped, or bare greetings (empty `text`), keeping later follow-up sentences intact. The real ask still comes from the marked job; a wake's `/transcribe` and `/embed-ranges` run at interactive priority, so a preview never holds them.
 
 When the owner chooses **Remote (MAI)** (`phone.dictation`: `remote`), the Life and Messaging composers record with **no live streaming** (staying folded in one-row mode when empty) and send the complete recording after stop to `POST /dictation/composer/remote` (device token only), calling Microsoft MAI (`microsoft/mai-transcribe-2.5`) on Azure via OpenRouter (`zdr: true`, `data_collection: "deny"`, no redirects, `diarize: false`) over the shared MAI slot allocator at interactive priority. Authorized solely by `LIFE_REMOTE_DICTATION_GRANTED=1` + `OPENROUTER_API_KEY` without widening Pendant cloud transcription scope.
 
@@ -268,7 +260,7 @@ caller-supplied turns (such as refused wakes) with the newest 200 unnamed "Maybe
 last 30 days, cuts overlapping or stretched-word turns down to their longest clean single-speaker
 run of at least 3.05 s at 16 kHz (`cleanClipRange`, leaving safety margin above the 48,000-sample
 minimum in `apps/voice-identity`), runs the full confirm validation (not media, not attributed to
-another person, no quiet range or unvouched audio in its block, playable Ogg covering the clip
+another person, no quiet range in its block, playable Ogg covering the clip
 range, current model and local speech available, no owner answer yet, and ended at least 2 minutes
 ago), ranks them by recency then length, and pre-embeds any candidate without an exact-bounds cached
 sample sequentially in memory under a shared 20 s deadline (up to 8, writing nothing to SQLite, and
@@ -280,8 +272,7 @@ highlighting. If the model or identity service is unavailable, unembedded clips 
 skips the "Maybe you" union and the 2-per-conversation / 8-total caps, returning verdicts for only
 the requested turns as `{ candidates, unavailable }`: `unavailable` lists only turns definitively
 ineligible under the same rules, while turns not evaluated because the model/identity service is
-unavailable, transcription is paused, audio storage is unreachable, a turn is too recent or
-unvouched, or the 20 s embed budget ran out appear in neither list so the client retries later.
+unavailable, transcription is paused, audio storage is unreachable, a turn is too recent, or the 20 s embed budget ran out appear in neither list so the client retries later.
 `POST /owner-voice/confirm` (device token,
 required `{ jobId, turnIndex, start, end }`) revalidates the same rules (requiring at least 48,000
 samples at 16 kHz), checks the clip range against the server's derivation (within 50 ms, else
@@ -501,9 +492,8 @@ the Mac and on the 5-minute tick, one bounded pass per source (`page-processing.
    held open is labeled again from its first page, whose pages were never marked labeled. Apple's
    sound classifier has no portable equivalent: speech is Silero's alone, and what is audible the energy
    detector's (each second's level). Limitless pages wait for their decoder.
-2. **The server's VAD never hears dictation.** Only audio before the Mac's watermark (`vouchedThrough`, the one the
-   cutter uses) is labeled, so every dictation in it is already a quiet range, and no packet a quiet range touches is
-   decoded or given to Silero: it is silence there, never read. A range the Mac reports later, over audio already
+2. **The server's VAD never hears a quiet range.** No packet one touches is
+   decoded or given to Silero: it is silence there, never read. A range that comes later, over audio already
    labeled, withdraws the fragment as for the iPhone, and its audio is never decoded again: the cut reads the stored
    labels.
 3. **Cut.** From the source's cursor (`sources.pages_cut_from`), the iPhone's uploader exactly: kept speech (1 s

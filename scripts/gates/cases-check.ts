@@ -32,21 +32,13 @@ const SERVER_TESTS_DIR = "apps/server/src/";
 const KIT_TESTS = "apps/ios/Kit/Tests/";
 const LIFE_WIRE_TESTS = "apps/ios/LifeWire/Tests/";
 const MAC_TESTS = "apps/mac/Tests/";
-const VOICE_QUIET_TESTS = "apps/voice-quiet/Tests/";
-const SWIFT_TEST_DIRS = [
-  KIT_TESTS,
-  LIFE_WIRE_TESTS,
-  MAC_TESTS,
-  VOICE_QUIET_TESTS,
-] as const;
+const SWIFT_TEST_DIRS = [KIT_TESTS, LIFE_WIRE_TESTS, MAC_TESTS] as const;
 const ELIGIBLE_TEST_ROOTS = [
   "apps/server/src",
   "apps/ios/Kit/Tests",
   "apps/ios/LifeWire/Tests",
   "apps/mac/Tests",
-  "apps/voice-quiet/Tests",
 ] as const;
-const FORMER_QUIET_PATH = /^apps\/mac-(?=quiet\/)/u;
 const MAIN = "refs/remotes/origin/main";
 const GIT_TIMEOUT_MS = 10_000;
 
@@ -57,11 +49,7 @@ const textOf = (path: string): string | null =>
     : null;
 
 const normalizeCheckPath = (check: string | null): string | null =>
-  check === null
-    ? null
-    : check
-        .replace("apps/voice/apps/", "apps/")
-        .replace(FORMER_QUIET_PATH, "apps/voice-");
+  check === null ? null : check.replace("apps/voice/apps/", "apps/");
 
 const isServerTestPath = (check: string | null): boolean =>
   check !== null &&
@@ -304,7 +292,7 @@ const checkOwnerCases = async ({
         if (canDeferPostSnapshot(check, id)) {
           deferred.push(file);
         } else {
-          testProblem = `its test ${c.check} is not in ${SERVER_TESTS_DIR}, ${KIT_TESTS}, ${LIFE_WIRE_TESTS}, ${MAC_TESTS} or ${VOICE_QUIET_TESTS}, or no test there names it${heldOnMainHintOf(repoRoot, check ?? "", id)}`;
+          testProblem = `its test ${c.check} is not in ${SERVER_TESTS_DIR}, ${KIT_TESTS}, ${LIFE_WIRE_TESTS} or ${MAC_TESTS}, or no test there names it${heldOnMainHintOf(repoRoot, check ?? "", id)}`;
         }
       }
       return [

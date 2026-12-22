@@ -49,7 +49,6 @@ private func opens(_ url: URL) -> ScreenLink? {
         .liveLost: "Live listening stopped. Life will hear it once your pendant syncs.",
         .offline: "You’re offline. Life will hear this when you’re back.",
         .macNotAnswering: "Your computer isn’t answering. Life will hear this when it’s back.",
-        .macBehind: "Your computer hasn’t caught up with your words yet. Life will hear this once it does.",
         .uploadFailed: "This phone couldn’t send your words. It will try again.",
         .transcriptionOff: "Transcription is off, so Life can’t hear requests.",
         .wakeRefused: "Hey Life is off on your computer.",
@@ -283,24 +282,8 @@ private func opens(_ url: URL) -> ScreenLink? {
 
 @Test func whatHoldsTheVoiceServersWordsEndsAnAskAsItShould() {
     #expect(LatestTurns.Wordless.Blocker.transcriptionOff.heyLifeEnd == .transcriptionOff)
-    #expect(LatestTurns.Wordless.Blocker.macAway.heyLifeEnd == .macBehind)
     #expect(LatestTurns.Wordless.Blocker.unknown.heyLifeEnd == nil)
     #expect(HeyLifeEnd.transcriptionOff.isFinal)
-    #expect(!HeyLifeEnd.macBehind.isFinal)
-}
-
-@Test func aDelayTheServerReportsCountsOnlyIfItStillHoldsAWhileLater() async throws {
-    func confirmed(_ reads: [LatestTurns.Wordless.Blocker?]) async throws -> (HeyLifeEnd?, [TimeInterval]) {
-        let reads = Mutex(reads)
-        let waited = Mutex<[TimeInterval]>([])
-        let end = try await HeyLifeEnd.confirmed(
-            read: { reads.withLock { $0.removeFirst() } }, wait: { at in waited.withLock { $0.append(at) } })
-        return (end, waited.withLock { $0 })
-    }
-    #expect(try await confirmed([.transcriptionOff]) == (.transcriptionOff, []))
-    #expect(try await confirmed([nil]) == (nil, []))
-    #expect(try await confirmed([.macAway, .macAway]) == (.macBehind, [HeyLifeEnd.holds]))
-    #expect(try await confirmed([.macAway, nil]) == (nil, [HeyLifeEnd.holds]))
 }
 
 @Test func theToastSaysAnEndOnceAndAnyStateBeforeTheEntryEveryTime() {

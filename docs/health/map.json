@@ -750,7 +750,6 @@
       "kinds": ["frontend", "native"],
       "scope": [
         "apps/mac/**",
-        "apps/voice-quiet/**",
         "scripts/gates/swift-*.ts",
         "scripts/gates/design-system.test.ts",
         "scripts/gates/wire-fixtures.test.ts",
@@ -8667,8 +8666,6 @@
         "include": [
           "apps/mac/Package.swift",
           "apps/mac/Sources/**",
-          "apps/voice-quiet/Package.swift",
-          "apps/voice-quiet/Sources/**",
           "apps/ios/LifeWire/Package.swift",
           "apps/ios/LifeWire/Sources/LifeWire/Models/Integration.swift",
           "assets/brand/tokens.css",
@@ -8678,7 +8675,6 @@
           "apps/server/src/host/commands/settings-command.ts",
           "apps/server/src/host/settings/*.ts",
           "apps/server/src/host/processes/supervised.ts",
-          "apps/voice-quiet/Tests/QuietCoreTests/HelperTests.swift",
           "apps/ios/LifeWire/Sources/Wire/*.swift",
           "apps/server/src/core/settings.ts",
           "apps/server/src/host/setup/init.ts"
@@ -8742,8 +8738,6 @@
         "include": [
           "apps/mac/Package.swift",
           "apps/mac/Sources/**",
-          "apps/voice-quiet/Package.swift",
-          "apps/voice-quiet/Sources/**",
           "apps/ios/LifeWire/Package.swift",
           "apps/ios/LifeWire/Sources/LifeWire/Models/Integration.swift",
           "assets/brand/tokens.css",
@@ -8753,7 +8747,6 @@
           "apps/server/src/host/commands/settings-command.ts",
           "apps/server/src/host/settings/*.ts",
           "apps/server/src/host/processes/supervised.ts",
-          "apps/voice-quiet/Tests/QuietCoreTests/HelperTests.swift",
           "apps/ios/LifeWire/Sources/Wire/*.swift",
           "apps/server/src/core/settings.ts",
           "apps/server/src/host/setup/init.ts"
@@ -8802,8 +8795,6 @@
         "include": [
           "apps/mac/Package.swift",
           "apps/mac/Sources/**",
-          "apps/voice-quiet/Package.swift",
-          "apps/voice-quiet/Sources/**",
           "apps/ios/LifeWire/Package.swift",
           "apps/ios/LifeWire/Sources/LifeWire/Models/Integration.swift",
           "assets/brand/tokens.css",
@@ -8813,7 +8804,6 @@
           "apps/server/src/host/commands/settings-command.ts",
           "apps/server/src/host/settings/*.ts",
           "apps/server/src/host/processes/supervised.ts",
-          "apps/voice-quiet/Tests/QuietCoreTests/HelperTests.swift",
           "apps/ios/LifeWire/Sources/Wire/*.swift",
           "apps/server/src/core/settings.ts",
           "apps/server/src/host/setup/init.ts"
@@ -8964,8 +8954,6 @@
         "include": [
           "apps/mac/Package.swift",
           "apps/mac/Sources/**",
-          "apps/voice-quiet/Package.swift",
-          "apps/voice-quiet/Sources/**",
           "apps/ios/LifeWire/Package.swift",
           "apps/ios/LifeWire/Sources/LifeWire/Models/Integration.swift",
           "assets/brand/tokens.css",
@@ -8975,7 +8963,6 @@
           "apps/server/src/host/commands/settings-command.ts",
           "apps/server/src/host/settings/*.ts",
           "apps/server/src/host/processes/supervised.ts",
-          "apps/voice-quiet/Tests/QuietCoreTests/HelperTests.swift",
           "apps/ios/LifeWire/Sources/Wire/*.swift",
           "apps/server/src/core/settings.ts",
           "apps/server/src/host/setup/init.ts"

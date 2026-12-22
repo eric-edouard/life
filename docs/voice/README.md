@@ -39,8 +39,7 @@ and it never pays twice for the same audio.
 - **Listening that follows the words:** the transcript lights as audio plays; tap a line to jump there.
 - **Who spoke:** speaker recognition that only learns from your own answers, and one short list of voices to name.
 - **Limitless Pendant controls:** hold the button to pause or resume recording.
-- **Dictation stays out:** when you dictate to your Mac, the recorder hears it too; the voice server keeps that audio but never
-  sends it to a transcriber or a model.
+- **Phone dictation stays out:** what the recorder hears while you dictate on your iPhone is never transcribed twice.
 - **Glances:** widgets, Control Center, Shortcuts and a Watch app, each showing the recorder's last report with its
   age.
 - **Your data, portable:** an open export format, encrypted daily backups of the server, and a read API for other
@@ -53,12 +52,10 @@ flowchart LR
   P(["Pendant or Omi"]) -- "Bluetooth" --> I["iPhone<br/>stores every page, uploads speech"]
   subgraph Mac["Your Mac · Life.app"]
     S["voice server<br/>SQLite · audio folder"]
-    H["Mac helper"]
   end
   I -- "Mac link, tailnet or your domain" --> S
   S -- "speech blocks" --> E["Local or MAI<br/>transcription"]
   S <-- "who each voice is" --> C["Claude or ChatGPT<br/>your subscription"]
-  H -- "when you dictate" --> S
   S -- "read API" --> R["Readers such as Life"]
   S -. "words, summaries" .-> I
 ```
@@ -105,8 +102,8 @@ bun scripts/packaging/app.ts          # builds Life.app (ad hoc signed without L
 Move it to Applications and open it. To bring in earlier recordings, choose **Imports** → **Voice recordings…**
 in Life’s menu. The phone reaches the Mac over the Mac link carried by its
 pairing QR (iroh, encrypted end to end), and Life's connector for other clients goes on your tailnet with
-`bun life connect`. Life.app then keeps the voice server and the Mac
-helper running as launchd jobs (`apps/server/src/host/processes/voice.ts`), even while Life is closed. Under **Settings ›
+`bun life connect`. Life.app then keeps the voice server
+running as a launchd job (`apps/server/src/host/processes/voice.ts`), even while Life is closed. Under **Settings ›
 Voice**, sign voice in to ChatGPT in the browser (Life carries its own Codex); with Claude, it uses the Claude Code login
 Life already has. Turn on the daily backup and keep its password somewhere safe.
 
@@ -169,7 +166,6 @@ Contributor and agent rules, with the invariants no change may break: [AGENTS.md
 | [Providers](providers.md)                          | What each outside service sees and keeps                                      |
 | [Voice-source contract](voice-source.md)           | The read API for other programs                                               |
 | [Design](design.md)                                | The look and each screen                                                      |
-| [The Mac helper](../../apps/voice-quiet/README.md) | How it runs, its sign-in, its log                                             |
 
 ## Security
 

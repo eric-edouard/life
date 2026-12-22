@@ -411,7 +411,6 @@
     "voice-conversation-states-keyset-sweep",
     "voice-naming-one-build-in-flight",
     "voice-queue-and-backup-bounded",
-    "voice-quiet-fifo-ordering",
     "voice-run-takes-launchd-stamps",
     "voice-truth-resync-not-consumed-by-index",
     "wait-holds-deleted-words-hidden",
@@ -427,6 +426,7 @@
     "write-list-doc"
   ],
   "retired": {
+    "voice-quiet-fifo-ordering": "Owner ruling 22 Dec 2026 (nuke voice-quiet): the Mac helper that queued those events was removed.",
     "desk-web-fetch-shared-home": "Owner ruling 18 Dec 2026 (no legacy in the building phase; .claude/rules/agent-service.md): runtimes/web-fetch.ts had no callers and was removed.",
     "pi-session-repair-tail-bounded": "Owner ruling 18 Dec 2026 (no legacy in the building phase; .claude/rules/agent-service.md): the code this held was removed; agents run on the embedded T3.",
     "desk-pi-spend-incremental-cursor": "Owner ruling 18 Dec 2026 (no legacy in the building phase; .claude/rules/agent-service.md): the code this held was removed; agents run on the embedded T3.",

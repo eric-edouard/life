@@ -78,10 +78,6 @@ private let now = Date(timeIntervalSince1970: 1_750_000_000)
         #expect(journey(pages: 900, wordless: .init(blockedBy: .transcriptionOff)).standing == .transcriptionOff)
     }
 
-    @Test func soundWaitingOnTheMacSaysSo() {
-        #expect(journey(wordless: .init(queuedSeconds: 90, blockedBy: .macAway)).standing == .waitsForMac)
-    }
-
     @Test func wordsLateForAnyReasonAreSaid() {
         let old = now - 11 * 60
         #expect(

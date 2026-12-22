@@ -229,7 +229,6 @@ describe("app contributor guides", (): void => {
     "apps/ios/AGENTS.md",
     "apps/voice-server/AGENTS.md",
     "apps/voice-identity/AGENTS.md",
-    "apps/voice-quiet/CLAUDE.md",
   ];
 
   it("allows guidance while keeping runtime prompts and publication paths protected", (): void => {

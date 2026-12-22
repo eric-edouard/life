@@ -178,22 +178,21 @@
       "title": "Does Voice share that sign-in?",
       "trigger": "The user runs `bun life voice sign-in-chatgpt`, clicks \"Sign in for voice summaries\" in Mac setup, or enables `voice.ai` summaries on recorded transcripts.",
       "outcome": "Voice sign-in installs/verifies managed Codex first and invokes login under a dedicated `CODEX_HOME` inside `dirname(SECRETS.voiceSecrets)/codex`, keeping existing login files intact. When `voice.ai` is switched on (`false` by default), the voice server runs headless `claude -p` or `codex exec` with tools and workspace features disabled to say who each voice is.",
-      "limits": "Voice AI summaries and dedicated ChatGPT voice sign-in exist only on macOS (`voice-quiet` helper is absent on Windows, and Windows setup lacks the voice sign-in card). Prompt execution fails closed if the staged Codex binary fails isolation checks.",
+      "limits": "Voice AI summaries and dedicated ChatGPT voice sign-in are offered only in macOS setup (Windows setup lacks the voice sign-in card). Prompt execution fails closed if the staged Codex binary fails isolation checks.",
       "sources": [
         "apps/server/src/host/commands/voice-command.ts:61",
         "apps/server/src/host/processes/voice.ts:549",
         "apps/mac/Sources/LifeApp/SetupSteps/AIStep.swift:102",
         "apps/mac/Sources/LifeAppCore/SetupAI.swift:320",
         "apps/voice-server/src/mac/providers.ts:13",
-        "apps/voice-quiet/Sources/QuietCore/Codex.swift:18"
+        "apps/server/src/models/voice-model-call.ts:1"
       ],
       "tests": [
         "apps/server/src/host/commands/voice-command.test.ts:59",
         "apps/server/src/host/commands/voice-command.test.ts:89",
-        "apps/voice-quiet/Tests/QuietCoreTests/CodexConsumerTests.swift:51",
-        "apps/voice-quiet/Tests/QuietCoreTests/CodexConsumerTests.swift:83"
+        "apps/server/src/models/voice-model-call.test.ts:1"
       ],
-      "proof": "Voice command and Swift consumer tests verify dedicated `CODEX_HOME` isolation, login preservation on failure, and staged binary isolation verification with mocked runners.",
+      "proof": "Voice command and model call tests verify dedicated `CODEX_HOME` isolation, login preservation on failure, and staged binary isolation verification with mocked runners.",
       "behaviors": ["speech", "quiet"],
       "journeys": ["J011", "J018", "J019"],
       "answer": "If you choose ChatGPT for Voice summaries on Mac, sign in separately. Connecting Codex for memory or workers does not automatically connect summaries."

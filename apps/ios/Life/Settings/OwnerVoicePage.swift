@@ -738,7 +738,7 @@ private struct OwnerVoiceSetup: View {
 
     private func prompt() {
         stage = .prompt
-        guard sync.library != nil, sync.macDictatingSince == nil,
+        guard sync.library != nil,
             let request = VoicePreflight(
                 status: pendant.status, paired: pendant.knownPeripheral, kind: CaptureStore.pairedKind, now: .now)
         else { return }

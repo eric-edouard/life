@@ -388,7 +388,7 @@
     "docs/voice/SECURITY.md:13 references optional hosted S3 bucket storage for voice audio blocks and archive backups, whereas apps/voice-server/src/store/audio-store.ts:47 documents S3 storage as retired and enforces local AUDIO_DIR.",
     "delete_from_memory in apps/server/src/memory/corrections/delete-from-memory.ts hides records without purging underlying source apps, archive databases, voice audio, git history, or backups, and instructions.jsonl keeps deleted lines hidden only on read.",
     "Check the effective networking settings of installed helpers on each platform. A default in an individual service may differ from the host launch configuration.",
-    "Windows hosts lack local speech recognition, voice-identity, embedder, and voice-quiet helper, forcing Voice transcription to rely solely on cloud mai and excluding on-device local transcription.",
+    "Windows hosts lack local speech recognition, voice-identity and embedder, forcing Voice transcription to rely solely on cloud mai and excluding on-device local transcription.",
     "A restricted model route does not constrain every tool the agent can use. Review each helper and its destinations separately. See SECURITY.md:99."
   ],
   "outside": [

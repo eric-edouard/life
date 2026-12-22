@@ -162,7 +162,7 @@ export async function pageProcessingBench() {
         ? Promise.reject(failure)
         : original(req, () => {
             const packets = packetsNow();
-            sent.push(...(packets ?? []).map((p) => p.at));
+            sent.push(...packets.map((p) => p.at));
             return packets;
           });
     });

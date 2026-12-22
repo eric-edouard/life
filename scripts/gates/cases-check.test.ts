@@ -130,11 +130,8 @@ describe("cases-check post-snapshot promotion deferral", () => {
       "apps/ios/Kit/Tests/RenamedFeatureTests.swift",
       "// Regression case: renamed-swift\n@Test\nfunc renamedSwift() {}\n"
     );
-    // 4. Legacy path normalized to apps/voice-quiet/Tests/
-    f.writeRepoFile(
-      "apps/voice-quiet/Tests/QuietTests.swift",
-      "// legacy-quiet\n"
-    );
+    // 4. Legacy path normalized to apps/server/src/
+    f.writeRepoFile("apps/server/src/nested.test.ts", "// legacy-nested\n");
     const mainHead = f.commit("post-snapshot tests");
     f.setOriginMain(mainHead);
     git(f.repoRoot, ["checkout", "-q", "--detach", snap]);
@@ -143,7 +140,7 @@ describe("cases-check post-snapshot promotion deferral", () => {
       ["direct-later", "apps/server/src/direct.test.ts"],
       ["moved-server", "apps/server/src/old-location.test.ts"],
       ["renamed-swift", "apps/ios/Kit/Tests/OriginalFeatureTests.swift"],
-      ["legacy-quiet", "apps/mac-quiet/Tests/QuietTests.swift"],
+      ["legacy-nested", "apps/voice/apps/server/src/nested.test.ts"],
     ] as const) {
       f.writeDataFile(`docs/evals/audits/${id}.md`, "audit\n");
       f.writeCase(id, { check });
@@ -157,7 +154,7 @@ describe("cases-check post-snapshot promotion deferral", () => {
     expect(res.problems).toStrictEqual([]);
     expect(res.deferred.toSorted()).toStrictEqual([
       "direct-later.json",
-      "legacy-quiet.json",
+      "legacy-nested.json",
       "moved-server.json",
       "renamed-swift.json",
     ]);

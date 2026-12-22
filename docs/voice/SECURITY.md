@@ -16,7 +16,7 @@ secrets live, what an attacker could do with each piece, what Life does about it
 | Phone field dictation (default `phone.dictation: "apple"`)                                                                                                                                                                            | Apple on-device Speech (`SpeechAnalyzer`) on the iPhone after stop (no live streaming). Only when Apple can't hear it (an error, nothing, or doubtful words): that recording once to the paired computer's `/dictation/transcript`, which may send it on to MAI under `hybrid` (nonlocal turns) or `mai`; never Apple's servers.                                                                                                         | Local PCM recovery journal (`lifelog/dictation-recovery/`, excluded from iCloud backup) deleted as soon as words land, on discard, or after 7 days unlanded. Apple's `AssetInventory` may fetch the locale's model asset once if missing (no audio sent). |
 | Composer streaming and final recording (`phone.dictation: "host"`, `POST /dictation/composer`)                                                                                                                                        | Local Parakeet Ultra (`POST /dictate`) with full voice-pipeline priority. Accumulated previews (`X-Preview: 1`) and the final recording. No redirects or provider fallback.                                                                 | In-memory non-empty final answer for ten minutes; previews and errors never cached. Finals check clip-level language.                                                                                                             |
 | Composer final recording (`phone.dictation: "remote"`, `POST /dictation/composer/remote`)                                                                                                                                             | Microsoft MAI (`microsoft/mai-transcribe-2.5`) on Azure via OpenRouter (`zdr: true`, `data_collection: "deny"`, no redirects), gated by `LIFE_REMOTE_DICTATION_GRANTED=1`. Final recording after stop (no live preview).                 | Independent of Pendant cloud scope. In-memory non-empty final answer for ten minutes; errors never cached.                                                                                                                       |
-| "Hey Life" live words (`POST /dictation/hey-life`) | Local Parakeet Ultra (`POST /dictate`, preview only) on the pendant's frames since the wake, about once a second while the ask listens. Held while a quiet range touches them or the Mac has not vouched through their end after a fresh proof; refused while `heyLife` or transcription is off. | Nothing kept or cached; words shown only on his phone, never in a push. |
+| "Hey Life" live words (`POST /dictation/hey-life`) | Local Parakeet Ultra (`POST /dictate`, preview only) on the pendant's frames since the wake, about once a second while the ask listens. Held while a quiet range touches them; refused while `heyLife` or transcription is off. | Nothing kept or cached; words shown only on his phone, never in a push. |
 | Other phone fields in host or remote mode                                                                                                                                                                                             | Same scope and recipient as pendant blocks after stop (`POST /dictation/transcript`).                                                                                                                                                       | The server keeps no audio.                                                                                                                                                                                                        |
 | Pushes: ids only (the owner's yes of 28 Nov 2026): a push kind from a fixed list, a push level, opaque push ids; an alert's words are fixed per kind ("Life needs your answer", "Open Life"…), never what was said, a name or a count | Apple's push service, from an install holding the app's own APNs key; from any other install, Life's push relay (`life-push.fly.dev`) with the phone's push token, which signs them with that key and keeps none                            | Apple's terms; a background push carries no text; the relay logs a kind and 8 characters of the token                                                                                                                             |
 | The phone's proof of the install (App Attest, #1745), once per pairing until the Mac has its web address                                                                                                                              | Apple's App Attest service: a key the phone makes for it and a hash of the relay's challenge, the Mac's id and its Let's Encrypt account; Apple answers a certificate for that key, which the phone hands the Mac and the Mac the web relay | Apple's terms; no person, words or device name; nothing when App Attest is unsupported                                                                                                                                            |
@@ -31,7 +31,7 @@ where the device token writes `/apple-health` and Life's scoped `life` token rea
 
 - **The iPhone:** its device token in the Keychain, this device only (`AfterFirstUnlockThisDeviceOnly`); the server's
   address in the app's defaults. Only the verified phone can use `reconnect_messaging_network` for added bridges. See [bridge sign-in](../use/bridges.md).
-- **The Mac** keeps the voice tokens and the helper's Claude sign-in in
+- **The Mac** keeps the voice tokens in
   `~/Library/Application Support/Life/voice-quiet/secrets.json` (mode 0600 in a 0700 folder).
   Life's helper mints the tokens and writes this file. On Mac, Codex uses the private Life memory home for linked ChatGPT accounts. Separate voice logins stay beside this file until explicitly linked.
   The pairing QR includes the phone's device token. Life calls the server with its scoped `lifeToken`.
@@ -59,8 +59,6 @@ the server compares its hash.
   owner's explicit corrections (titles, speakers, people). Both see every transcript and the location history. Life
   mints no reader token: the voice server still honours a `corrections` token hash if one is set by hand
   (`CORRECTIONS_TOKEN_HASH`, `bun run --cwd apps/voice-server mint-token corrections`).
-- The **Mac token** opens only the helper's socket, which carries the dictation ranges and no transcript text. A
-  stolen one could vouch for the Mac without sending ranges, which would let dictation reach MAI.
 
 **Network exposure.** The server listens on 127.0.0.1 only.
 
@@ -86,9 +84,9 @@ settings, MCP servers or web access, the transcript is sent as quoted data, and 
 schema whose claims cite real turns. The worst a spoken attack can do is a wrong title or summary, which the owner
 can see and regenerate. Readers such as Life must treat the voice server's text the same way.
 
-**Dictation.** When the owner dictates to the Mac, the recorder hears it. The Mac helper reports those ranges, and
-the server cuts them from every block before MAI, the identity service or a model sees it, checking twice.
-The raw backup still holds them, on your own disk.
+**Dictation.** When the owner dictates to the computer, the recorder hears it, and it is transcribed under the same
+settings as other speech, cloud speech included when enabled (the owner's decision of 22 Dec 2026). Ranges stored
+before then stay out of every block, their words hidden.
 
 The iPhone excludes the padded times of phone dictation from pendant speech. Omi has no clock anchors, so Life
 uses the time it places on live and stored audio. If that time is wrong, the pendant's copy of dictated words

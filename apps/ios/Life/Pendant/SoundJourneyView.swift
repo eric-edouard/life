@@ -161,7 +161,6 @@ extension SoundJourney.Standing {
         case .wordsLate(let since?):
             "Transcription delayed · oldest from \(since.formatted(date: .omitted, time: .shortened))"
         case .wordsLate(nil): "Transcription delayed"
-        case .waitsForMac: "Waiting for your computer"
         case .transcriptionOff: "Transcription is off. Audio is saved."
         case .computerAway: "Computer offline · uploads paused"
         case .notPaired: "No computer connected"

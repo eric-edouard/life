@@ -29,9 +29,9 @@ A self-running memory of one person's life (the owner), built on the owner's Mac
 Notes, git and imported assistant chats: sources → units → episodes → observations → people and area pages, plus an
 always-on archive of deleted messages and old note versions. The host runs as Life.app on macOS and life.exe on Windows. A checkout is for development.
 
-Voice, Life's voice layer (the pendant pipeline: the phone app, the voice server, the Mac helper), lives in
-`apps/ios`, `apps/voice-server`, `apps/voice-identity`, `apps/voice-quiet`, `apps/android` and `packages/voice-db`.
-Its pipeline rules are in `apps/voice-server/AGENTS.md`; read them before changing any of these or `scripts/voice/`. Life.app runs the voice server and the Mac helper as launchd jobs
+Voice, Life's voice layer (the pendant pipeline: the phone app, the voice server), lives in
+`apps/ios`, `apps/voice-server`, `apps/voice-identity`, `apps/android` and `packages/voice-db`.
+Its pipeline rules are in `apps/voice-server/AGENTS.md`; read them before changing any of these or `scripts/voice/`. Life.app runs the voice server as a launchd job
 (`apps/server/src/host/processes/voice.ts`). The voice server runs as its own process; Life reads it only through its
 REST contract (`apps/voice-server/openapi.json`), never its code or its database; the voice server may use
 Life's `core/` and one entry of `models/` (`voice-model-call.ts`). Only instants cross that contract: a local day is Life's to bound (`zoneAt`). The phone app is a client

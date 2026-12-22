@@ -161,13 +161,11 @@ reverse it, change its entry here in the same commit.
 - **The voice server runs its own model call (22 Dec 2026).** The socket that carried it dated from a server on another
   machine; both run on one Mac. The server calls the CLI through the one entry it may import of Life's `models/`
   (`voice-model-call.ts`), which keeps the empty folder and no-tools flags. Claude uses Life's own login, so no token is
-  pasted for voice. Supersedes the runner half of the next entry; the sensor half goes next (the owner's decision).
-- **The Mac helper is a sensor and a runner (October 22).** It reports raw facts (the processes with the microphone on,
-  sleep) and runs the CLI it is told to, reporting the raw output; which apps count as dictation, the padding and
-  limits, and what a CLI's output means, are the server's (`quiet-dictation.ts`, `mac-llm.ts`). So a helper for
-  another platform is a thin port, and one rule has one copy. What must stay on the machine stays: the empty folder
-  and no-tools flags (the server could otherwise run tools on the Mac), the outbox until acked, and the subscription
-  readings, filtered to percentages before they leave.
+  pasted for voice.
+- **Dictation to the computer is ordinary speech (22 Dec 2026, the owner).** A Mac helper used to watch which app had the
+  microphone, and no audio was transcribed until it vouched for it. It cost a program, a socket, an outbox and a wait on
+  every block, for one kind of dictation: the pendant hears plenty of dictation on the phone and elsewhere already. The
+  readers judge what was said to whom. Ranges stored before then keep hiding their words.
 - **A run reads only the voices (15 Nov 2026, prompt version 12).** Chapters, per-chapter summaries, title, TLDR and AI
   splits are gone; old runs and chapter rows stay as stored (`latestSummary`), and no table is dropped. Both engines
   answer one strict JSON schema; output that fails the checks is kept as `invalid` and kept until its words change (the owner's Generate: since 18 Nov 2026 this path is gone). A run keeps each usable answer, so
@@ -190,14 +188,13 @@ reverse it, change its entry here in the same commit.
   classifier would have heard as noise. Fragments are the original Opus packets, not re-encoded as the iPhone does:
   no encoder to carry, no second loss, a few tens of ms at a stretch's edge rounded inward to whole packets, so nothing
   a quiet range covers is ever kept.
-- **The server's VAD never hears dictation.** A page source is labeled only up to the Mac's watermark, and a packet a
-  quiet range touches is never decoded: Silero hears silence there. The iPhone labels on the phone, which is the
-  owner's own device; the server is not, so the rule holds with no exception for speech detection.
-- **Dictation is stored, never processed.** The Mac helper reports when the owner dictates to the Mac; the ranges
-  the server makes of it are cut from every job before MAI, `apps/voice-identity` or a model sees it, checked in the cutter and again in the
-  worker's `claim`, and the watermark and the ranges are read again where audio leaves (when Silero takes a piece,
-  before a block's job is admitted, at each send, before each identity request). The raw backup holds everything the
-  Pendant heard. No exception: the Pendant's button no longer sends anything to an AI.
+- **The server's VAD never hears a quiet range.** A packet one touches is never decoded: Silero hears silence there.
+  The iPhone labels on the phone, which is the owner's own device; the server is not, so the rule holds with no
+  exception for speech detection.
+- **A quiet range is stored, never processed.** It is cut from every job before MAI, `apps/voice-identity` or a model
+  sees it, checked in the cutter and again in the worker's `claim`, and read again where audio leaves (before a block's
+  job is admitted, at each send, before each identity request). The raw backup holds everything the Pendant heard. No
+  exception: the Pendant's button no longer sends anything to an AI.
 - **Dictation on the phone: the device that knows the clock decides (21 Nov 2026).** The iPhone drops pendant audio
   heard during a dictation (#802): it keeps the dictation as a local quiet range on its own clock, the clock that places
   the pendant's audio, and excludes that interval from speech uploads. The same active dictation state and stored quiet
@@ -277,9 +274,9 @@ reverse it, change its entry here in the same commit.
   24 Oct 2026; Life now signs its own (Life's `oauth.ts`, approved by a pairing code on the Mac), so the issuer, its
   pages, `AUTH_SECRET`, `LIFE_URL` and the `auth_*` tables went. A reader reaches lifelog only with its own `read` or
   `corrections` token.
-- **Events trace each chain.** Every step the owner relies on (pushes, the Mac socket, quiet ranges, uploads,
+- **Events trace each chain.** Every step the owner relies on (pushes, quiet ranges, uploads,
   transcription, what the phone saw) is an event of ids, states, counts and status codes, kept 14 days; `bun run events`
-  reads them in time order beside the Mac helper's log.
+  reads them in time order.
   The phone's own outages are its events: `life.call.failed` (a call that streams no progress, with its tool and kind),
   `maclink.dropped` and `maclink.redialed` (a Mac link the Mac dropped, then the dial the next request made for it, by
   the Mac's id prefix): `bun run events maclink`, `bun run events life.call`. A card's push the notification extension

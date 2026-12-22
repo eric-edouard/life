@@ -45,7 +45,7 @@ import {
   affectedRun,
   checkLaneOf,
   hasPassed,
-  macPushTargetsOf,
+  isMacPushTested,
   proofKey,
   proofMissReasonOf,
   readCheckChanges,
@@ -372,11 +372,10 @@ if (hasProof) {
 } else if (swift) {
   // The Swift builds and tests and xcodebuild each take every core: one after another, so they and the server tests are not
   // all starved at once (load 188 with 0% idle at a landing, 21 Nov). On a diff-aware landing (not --full), run only the
-  // Swift packages touched by the diff (wire/contract changes still run all 5).
+  // Swift packages touched by the diff (wire/contract changes still run them all).
   const SERIAL = SWIFT_SERIAL.filter(
-    (
-      name: "swift test" | "swift test mac" | "swift test life" | "xcodebuild"
-    ): boolean => fullFlag || !changed || files.some(targets[name])
+    (name: "swift test" | "swift test life" | "xcodebuild"): boolean =>
+      fullFlag || !changed || files.some(targets[name])
   );
   for (const [name, cmd] of Object.entries(macSteps)) {
     if (!AFTER_TS.has(name)) {
@@ -396,9 +395,9 @@ if (hasProof) {
   if (process.platform === "darwin" && files.some(isPhoneFile)) {
     steps.xcodebuild = macSteps.xcodebuild;
   }
-  // And one touching the Mac's Swift (Life.app, the voice's Mac helper) builds and tests it: minutes, not the phone's chain.
-  for (const name of macPushTargetsOf(files, targets)) {
-    steps[name] = macSteps[name];
+  // And one touching Life.app builds and tests it: minutes, not the phone's chain.
+  if (isMacPushTested(files, targets["swift test life"])) {
+    steps["swift test life"] = macSteps["swift test life"];
   }
   // A landing lints every Swift file whatever its diff touches (seconds): main never holds a file the next Swift push fails on.
   if (process.platform === "darwin" && landing && files.some(isSwiftRead)) {
@@ -559,22 +558,8 @@ if (postTest.length > 0) {
   procs.push(...postProcs);
   await Promise.all(postProcs.map(judgeInWave(postProcs)));
 }
-// The two small Mac packages share eight compiler jobs; all other Swift stages remain serialized.
-const after = Object.entries(steps).filter(
-  ([name]: [string, string[]]): boolean => AFTER_TS.has(name)
-);
-const macEntries = after.filter(([name]: [string, string[]]): boolean =>
-  ["swift test mac", "swift test life"].includes(name)
-);
-for (const entry of after) {
-  if (["swift test mac", "swift test life"].includes(entry[0])) {
-    if (entry !== macEntries[0]) {
-      continue;
-    }
-    const macProcs = macEntries.map(start);
-    procs.push(...macProcs);
-    await Promise.all(macProcs.map(judgeInWave(macProcs)));
-  } else {
+for (const entry of Object.entries(steps)) {
+  if (AFTER_TS.has(entry[0])) {
     const proc = start(entry);
     procs.push(proc);
     await judgeInWave([proc])(proc);
