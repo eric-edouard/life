@@ -192,6 +192,11 @@ describe("yesterday's notifications", () => {
       notificationOf({ ...card, withdrawn: { at } }, [held], [], DAY);
     expect(settledAt("2026-12-20T09:00:00.000Z")).toBeUndefined();
     expect(settledAt("2026-12-21T09:00:00.000Z")?.result).toBe("silent");
+    // The payment watcher saw it paid: over too, though he never answered.
+    const doneSeen = { at: "2026-12-21T12:00:00.000Z", state: "seen" };
+    expect(notificationOf({ ...card, doneSeen }, [held], [], DAY)?.result).toBe(
+      "silent"
+    );
   });
 
   test("a card sent back, his typed card and his own edit are not notifications", () => {

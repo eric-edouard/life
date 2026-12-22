@@ -138,7 +138,7 @@ public struct YesterdayNotifications: Decodable, Sendable, Equatable {
             }
 
             public let result: Result
-            /// True when what is stored can't settle it (his moment then, a muted chat): say "About".
+            /// True for a likely result, not a sure one: what would have followed isn't known. Say "About".
             public let isAbout: Bool?
         }
 

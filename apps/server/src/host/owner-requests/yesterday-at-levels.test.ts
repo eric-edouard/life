@@ -39,59 +39,60 @@ const levels = (
   card: Pick<GateFacts, "deadline" | "push">,
   lines: Delivered[],
   real: AtLevel["result"],
-  more: Partial<StoredFacts> & { settledAt?: number } = {}
+  more: Partial<StoredFacts> = {}
 ) => {
   const all = atLevelsOf({ at: iso(hour(9)), ...card }, lines, real, {
     effectsAt: () => ({}),
     from,
     holds,
-    isNotUsefulNow: false,
-    reach: "sure",
     to,
-    wordsChangedAt: [],
     ...more,
   });
   return all && [said(all.high), said(all.medium), said(all.low)];
 };
 
 describe("yesterday at each level: Urgent only, Important, Everything", () => {
-  test("a push asked for a good moment waits at Urgent only: past the day, or until its deadline nears that day", () => {
+  test("a push asked for a good moment waits at Urgent only: about, past the day or until its deadline nears that day", () => {
     const far = { deadline: iso(hour(60)), push: "good_moment" } as const;
     expect(
       levels(far, [look(9, { ...far, level: "medium" })], "pushed")
-    ).toEqual(["held", "pushed", "pushed"]);
+    ).toEqual(["about held", "pushed", "pushed"]);
+    // Regression: it buzzed at 9:00 and he answered, or his payment was seen, at noon. Neither says what he would have
+    // done without the buzz, so Urgent only is never a sure `silent` nor a sure `pushed`.
     const near = { ...far, deadline: iso(hour(20)) };
-    const real = [look(9, { ...near, level: "medium" })];
-    expect(levels(near, real, "pushed")).toEqual([
-      "pushed",
-      "pushed",
-      "pushed",
-    ]);
-    // Answered at noon: at Urgent only it would still have been waiting.
-    expect(levels(near, real, "pushed", { settledAt: hour(12) })).toEqual([
-      "silent",
-      "pushed",
-      "pushed",
-    ]);
+    expect(
+      levels(near, [look(9, { ...near, level: "medium" })], "pushed")
+    ).toEqual(["about pushed", "pushed", "pushed"]);
   });
 
-  test("one asked to stay quiet would push at Everything: sure when any moment that day would do, about when it might not have come in time", () => {
+  test("one asked to stay quiet would push at Everything, about; one pushed there is surely silent at the others", () => {
     const card = { deadline: iso(hour(60)), push: "none" } as const;
-    const quiet = [look(9, { ...card, level: "medium" })];
-    expect(levels(card, quiet, "silent")).toEqual([
-      "silent",
-      "silent",
-      "pushed",
-    ]);
-    // Asked at 20:00: a bad moment could have held it past midnight, and nothing stored says whether there was one.
     expect(
-      levels(card, [look(20, { ...card, level: "medium" })], "silent")
+      levels(card, [look(9, { ...card, level: "medium" })], "silent")
     ).toEqual(["silent", "silent", "about pushed"]);
-    expect(levels(card, quiet, "silent", { settledAt: hour(12) })).toEqual([
-      "silent",
-      "silent",
-      "about pushed",
-    ]);
+    expect(
+      levels(card, [look(9, { ...card, level: "low" })], "pushed")
+    ).toEqual(["silent", "silent", "pushed"]);
+  });
+
+  test("regression: a batch, then a bad moment past midnight that nothing stored tells, is never a sure push at Everything", () => {
+    const card = { deadline: iso(hour(60)), push: "none" } as const;
+    expect(
+      levels(card, [look(9, { ...card, level: "medium" })], "silent", {
+        effectsAt: () => ({ batchAt: hour(18) }),
+      })
+    ).toEqual(["silent", "silent", "about pushed"]);
+  });
+
+  test("a batch he has since deleted leaves no level sure of the push it held", () => {
+    const card = { deadline: iso(hour(60)), push: "good_moment" } as const;
+    expect(
+      levels(
+        card,
+        [look(9, { ...card, batchAt: hour(18), level: "medium" })],
+        "held"
+      )
+    ).toBeUndefined();
   });
 
   test("what no level changes is the same at each: urgent, his words, a sensitive subject", () => {
@@ -113,16 +114,6 @@ describe("yesterday at each level: Urgent only, Important, Everything", () => {
     }
   });
 
-  test("his later words are followed: a quiet said at noon still holds what Urgent only was keeping", () => {
-    const card = { deadline: iso(hour(20)), push: "good_moment" } as const;
-    expect(
-      levels(card, [look(9, { ...card, level: "medium" })], "pushed", {
-        effectsAt: (at) => (at >= hour(12) ? { effect: "quiet" } : {}),
-        wordsChangedAt: [hour(12)],
-      })
-    ).toEqual(["silent", "pushed", "pushed"]);
-  });
-
   test("a push that would have gone the day before is `earlier`, never yesterday's", () => {
     const card = { deadline: iso(hour(20)), push: "good_moment" } as const;
     const evening = look(-10, { ...card, askedAt: hour(-10), level: "high" });
@@ -132,26 +123,6 @@ describe("yesterday at each level: Urgent only, Important, Everything", () => {
       "about earlier",
       "about earlier",
     ]);
-  });
-
-  test("a chat muted now, or a push that never got out, is about", () => {
-    const card = { deadline: iso(hour(60)), push: "none" } as const;
-    const quiet = [look(9, { ...card, level: "medium" })];
-    expect(levels(card, quiet, "silent", { reach: "muted" })?.[2]).toBe(
-      "about silent"
-    );
-    expect(levels(card, quiet, "silent", { reach: "unknown" })?.[2]).toBe(
-      "about pushed"
-    );
-  });
-
-  test("a matter he has since marked not useful makes a later push about", () => {
-    const card = { deadline: iso(hour(20)), push: "good_moment" } as const;
-    expect(
-      levels(card, [look(9, { ...card, level: "medium" })], "pushed", {
-        isNotUsefulNow: true,
-      })
-    ).toEqual(["about pushed", "pushed", "pushed"]);
   });
 
   test("nothing is said of a card whose line no level explains", () => {
