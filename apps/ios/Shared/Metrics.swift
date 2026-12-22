@@ -249,6 +249,17 @@ public enum Metrics {
         public static let chain: CGFloat = 150
         public static let linkedLaptop: CGFloat = 96
         public static let linkedThing: CGFloat = 84
+        /// What he shares: a source's tile and its column, a source and the computer on the map, the lines in and out.
+        public static let sourceIcon: CGFloat = 58
+        public static let sourceTile: CGFloat = 76
+        public static let mapIcon: CGFloat = 30
+        public static let mapLaptop: CGFloat = 190
+        public static let mapInflow: CGFloat = 52
+        public static let mapOutflow: CGFloat = 90
+        /// The AI a made-up message goes to.
+        public static let exampleDisc: CGFloat = 76
+        /// One column of switches.
+        public static let switchColumn: CGFloat = 58
     }
 
     /// Life's compact tab bar under the field.

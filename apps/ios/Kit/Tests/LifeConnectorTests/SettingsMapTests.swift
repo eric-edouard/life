@@ -45,6 +45,9 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
         #expect(SettingsMap.place(of: setting.key, in: view) != nil, "\(setting.key) opens nowhere")
         switch SettingsMap.home(of: setting.key, in: setting.section) {
         case .page: break
+        case .privacy(let part):
+            let listed = SettingsMap.groups(of: part, in: view.settings).flatMap(\.entries).flatMap(\.keys)
+            #expect(listed.contains(setting.key) != SettingsMap.isInPlace(setting.key), "\(setting.key) is on no page")
         case .more, .developer: #expect(rows.contains(setting.key), "\(setting.key) is on no page")
         case .section(let id, let area):
             #expect(area.sections.contains(id), "\(setting.key)'s section \(id) is on no area")
@@ -71,6 +74,8 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
     #expect(SettingsMap.place(of: "host", in: view)?.path == [.section("host")])
     #expect(SettingsMap.place(of: "pendant", in: view)?.path == [.section("pendant")])
     #expect(SettingsMap.place(of: "ai-usage", in: view)?.path == [.area(.aiUsage)])
+    #expect(SettingsMap.place(of: "sources", in: view)?.path == [.area(.privacy), .privacy(.sources)])
+    #expect(SettingsMap.place(of: "profile", in: view)?.path == [.area(.privacy), .privacy(.aboutYou)])
     #expect(SettingsMap.place(of: "nothing", in: view) == nil)
     for (raw, page) in [("connection", PhonePage.connection), ("diagnostics", .diagnostics)] {
         #expect(SettingsPlace(raw) == .phone(page))

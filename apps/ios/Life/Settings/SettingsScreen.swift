@@ -91,6 +91,7 @@ struct SettingsPageView: View {
         switch page {
         case .area(.interruptions): InterruptionsPage()
         case .area(.automation): AutomationPage()
+        case .area(.privacy): PrivacyPage()
         case .area(let area): UndrawnAreaPage(area: area)
         case .more(let area): SettingsMorePage(area: area)
         case .defaults(let area): SettingsDefaultsPage(area: area)
@@ -100,11 +101,12 @@ struct SettingsPageView: View {
         case .value(let key): SettingValuePage(key: key)
         case .phone(let phonePage): phonePage.view { door.openSettings(.phone($0)) }
         case .history: InstructionsHistoryPage()
-        case .vault: VaultPage()
+        case .vault: SavedLoginsPage()
         case .updates: UpdatesPage()
         case .ownerVoice: OwnerVoicePage()
         case .textAndSpacing: TextAndSpacingPage()
         case .profile(let part): ProfilePage(part: part)
+        case .privacy(let part): PrivacyPartView(part: part)
         case .agent(let id): AgentPage(id: id)
         case .reconnectNetwork(let source, let label): NetworkReconnectPage(source: source, label: label)
         case .chatFilter(let id): ChatFilterPage(id: id)
