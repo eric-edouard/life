@@ -27,7 +27,6 @@ const holdAt = (cardId: string, at: Date): void => {
   recordDelivered(
     cardId,
     {
-      readings: { importance: 2 },
       rules: ["bad moment"],
       until: new Date(at.getTime() + HOLD_HOURS * HOUR).toISOString(),
       verdict: "hold",
@@ -98,7 +97,7 @@ describe("assignment held-card withdrawal (babysit-2026-12-13-withdraw-held-card
         "matter_00000000c001",
         "First held?"
       );
-      expect(stateOf(first.cardId, NOW)).toBe("held");
+      expect(stateOf(first.cardId, NOW)).toBe("open");
       await withdrawOpenRequests(
         first.agentService.db,
         first.row,
@@ -120,21 +119,21 @@ describe("assignment held-card withdrawal (babysit-2026-12-13-withdraw-held-card
     }
   });
 
-  it("withdraws orphaned held cards when an assignment is closed", async () => {
+  it("keeps a Matter card whose push is held when its assignment is closed: it is in his inbox like a delivered one", async () => {
     setSystemTime(NOW);
     try {
       const { agentService, cardId, row } = await setupHeldAssignment(
         "matter_00000000c002",
         "Second held?"
       );
-      expect(stateOf(cardId, NOW)).toBe("held");
+      expect(stateOf(cardId, NOW)).toBe("open");
       seeding(agentService.db).run(
         "update assignment set closed_at = ? where id = ?",
         [NOW.toISOString(), row.id]
       );
       const reached = await withdrawOrphanedRequests(agentService.db);
-      expect(reached).toContain(cardId);
-      expect(stateOf(cardId, NOW)).toBe("withdrawn");
+      expect(reached).not.toContain(cardId);
+      expect(stateOf(cardId, NOW)).toBe("open");
     } finally {
       setSystemTime();
     }

@@ -354,9 +354,11 @@ outside the lock, schemaVersion 3, by `kind`:
   its observations by an `outdated` correction); nothing left open counts as ended. With none 31 minutes after his
   answer, it never ended (worked out when read).
 - `delivered` (`recordDelivered`, the gate's): `id`, `at`, `verdict` (`deliver`, `hold` with `until`, `send_back`), `silent`
-  (a delivered card never pushed), and the record `note`, `readings`, `rules`, read by nothing that decides. The latest
-  stands; `deliveryOf` reads it: held until `until` or sent back, a card is in no list; an agent's card with `ask` and no
-  line is `pending` (open until the gate's tick); a card before the gate is delivered.
+  (a delivered card never pushed), `note` (what a sent-back card's agent is told), `rules` (what decided it) and, on lines
+  before 22 Dec 2026, `readings`, no longer read. The latest stands; `deliveryOf` reads it: a hold delays only the push, so
+  the card stays open and in his lists (but one held with the rule `face id inline`); once `until` passed, or with no line on
+  an agent's card with `ask`, it is `pending`, its push for the gate to decide; sent back, it is in no list; a card before the
+  gate is delivered. The first line that shows it dates it in his thread.
 - `answer-withdrawn` (`withdrawAnswer`, his Undo through `answer_request_for_owner`): `id`, `at`, `unsent` (the sent message Life
   deleted for everyone first), `removed` (the calendar event Life removed first: a later `adds` writes again). It voids his answer as `not sent:` does: the card is open again.
 - `parts-deleted` (`recordPartsDeleted`, his Undo, once it deleted any message of its send): `id`, `at`, `deleted` (every

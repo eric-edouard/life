@@ -3333,5 +3333,13 @@
     "before": ["10"],
     "key": "const:MAX_ASK_FILES",
     "ruling": "Owner ruling 22 Dec 2026 (\"As long as we have like you know nice progress bars for all of these things then we it's not a problem, right? People own their own machine. We shouldn't we shouldn't have no say about like deterministic arbitrary values\", plan/2026-12-22-any-size-files.md): an ask takes any number of files."
+  },
+  {
+    "after": null,
+    "before": [
+      "\"Say what this rests on (who said it, where, when) so he can tell it is true, or don't ask.\""
+    ],
+    "key": "const:WEAK_NOTE",
+    "ruling": "Unreachable since the gate's second model judge was retired: its evidence was always \"strong\", so no card was sent back with this note. Its dead branch went with the gate's rewrite in PR 1 of the owner's settings plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md)."
   }
 ]

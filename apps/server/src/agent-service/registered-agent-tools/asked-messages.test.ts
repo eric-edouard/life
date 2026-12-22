@@ -267,7 +267,7 @@ test("a card to approve over a worker's draft: his card is open at once, the wor
   expect(isHeard(old.id)).toBe(true);
 });
 
-test("a worker's draft held by the gate, and one waiting on it, are withdrawn with the rest", async () => {
+test("a worker's draft whose push the gate holds, and one waiting on it, are withdrawn with the rest", async () => {
   const { his, newWorker } = world();
   const held = await newWorker()("Landing soon");
   const waiting = await newWorker()("Landing later");
@@ -282,7 +282,7 @@ test("a worker's draft held by the gate, and one waiting on it, are withdrawn wi
       verdict: "hold",
     },
   ]);
-  expect(stateNow(held.id)).toBe("held");
+  expect(stateNow(held.id)).toBe("open");
   await his("We land at six");
   expect([stateNow(held.id), stateNow(waiting.id)]).toEqual([
     "withdrawn",

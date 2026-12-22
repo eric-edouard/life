@@ -208,10 +208,9 @@ named: its send goes only while that answer stands and the stored draft still ha
   (private, uncertain, below his `minInterruptImpact`: `matterGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
   says so). `askOfStep` is the one rule for his steps: it blocks when
   due within his `askWithinDays` (3 by default).
-- An agent's card pushes once, when the gate delivers it (`agent-service/owner-requests/gate.ts`); Life's own requests push nothing. Time-sensitive only within his `urgentWithinHours` (3 by default) of its deadline, else per his `interrupt` or `quiet` instruction
+- An agent's card pushes once, when the gate delivers it (`gateVerdictOf`, `agent-service/owner-requests/gate.ts`: one pure rule over its `push`, his `minInterruptImpact`, his words and his moment); a hold delays that push, never the card (the owner's plan of 22 Dec 2026); Life's own requests push nothing. Time-sensitive only within his `urgentWithinHours` (3 by default) of its deadline, else per his `interrupt` instruction; his `quiet` makes it passive, near its deadline too
   (`pushLevelOf`, by the one precedence `effectOf`: by time, a later narrower line replacing a broader one, a
-  refusal beating a grant), never for a sensitive subject; low importance or weak evidence only under
-  his `interrupt`. A card into a chat whose notifications are `off` (`chatNotifyOf`: chat over person over network, a
+  refusal beating a grant), never for a sensitive subject. A card into a chat whose notifications are `off` (`chatNotifyOf`: chat over person over network, a
   Life mute counting as off) never pushes and one into a `quiet` chat is passive, both decided in `pushNew`, which both
   card paths reach (the whole look and, while a run holds the lock, the requests' own lines). None of his words go
   through Apple.

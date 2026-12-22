@@ -6,7 +6,11 @@ import { eventOf } from "../asks/needs";
 import { chatKeyOf, isPending } from "./draft-contest";
 import { sendLimitMs } from "./draft-send-parts";
 import { ADD_LIMIT_MS, addNeverEndedOf } from "./owner-request-add";
-import { deliveryOf } from "./owner-request-delivery";
+import {
+  BAD_MOMENT,
+  deliveryOf,
+  isFaceIdInlineHold,
+} from "./owner-request-delivery";
 import type { CardAct, SubmittedRequestFold } from "./owner-request-store";
 import { readSubmittedRequestEventsSinceSeq } from "./owner-request-store";
 import { DROP_ICONS } from "./request-submission";
@@ -18,6 +22,7 @@ import {
 } from "./send-outcome";
 import type {
   AnswerWithdrawn,
+  Delivered,
   DoneSeen,
   DraftEdited,
   Ended,
@@ -135,6 +140,21 @@ const LATEST = new Set([
   "revision-asked",
 ]);
 
+/** `d` dated by the gate's verdict `l`: the first that showed the card, and a bad moment's start while it lasts. */
+function withDeliveryTimes(
+  { badMomentSince, ...d }: Omit<SubmittedRequestForOwner, "state">,
+  l: Delivered
+): Omit<SubmittedRequestForOwner, "state"> {
+  const isHidden = l.verdict === "send_back" || isFaceIdInlineHold(l);
+  return {
+    ...d,
+    ...(d.shownAt !== undefined || isHidden ? {} : { shownAt: l.at }),
+    ...(l.verdict === "hold" && l.rules?.includes(BAD_MOMENT) === true
+      ? { badMomentSince: badMomentSince ?? l.at }
+      : {}),
+  };
+}
+
 /** `d` with its line `l` read: the first answer, withdrawal and end stand; a `not sent:` outcome voids the answer. */
 function withLine(
   d: Omit<SubmittedRequestForOwner, "state">,
@@ -143,7 +163,12 @@ function withLine(
   const field = FIELD_OF[l.kind as keyof typeof FIELD_OF];
   if (field) {
     // The gate's verdict and his mark: the latest stands; any other: the first.
-    return LATEST.has(l.kind) || !d[field] ? { ...d, [field]: l } : d;
+    return LATEST.has(l.kind) || !d[field]
+      ? {
+          ...(l.kind === "delivered" ? withDeliveryTimes(d, l) : d),
+          [field]: l,
+        }
+      : d;
   }
   switch (l.kind) {
     case "answered":

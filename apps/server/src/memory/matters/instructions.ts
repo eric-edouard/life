@@ -14,6 +14,7 @@ import { deletionsNow } from "../corrections/corrections";
 import type { Deletions, HoldsDeleted } from "../corrections/deletions";
 import { isGone } from "../corrections/deletions";
 import { MEMORY } from "../store/memory-paths";
+import { interruptionLevelLine } from "./interruption-level";
 import { readMergedInto } from "./matter-index-reads";
 
 // What he wants of Life, in his words (an instruction: "draft for anyone whose number ends in 3", "keep it short"),
@@ -569,12 +570,17 @@ export const lifeVoice = () => briefText("life-voice.v1");
 
 /**
  * What holds on every request a session makes (an agent's or the main session's), read fresh each time so it never
- * fades in a long session or at a compaction: Life's voice, then his standing instructions (`standingInstructionsFor`).
+ * fades in a long session or at a compaction: Life's voice, his standing instructions (`standingInstructionsFor`), then,
+ * for an agent, his interruption level (the main session's cards answer his ask: no level holds them).
  */
 export const readInForce = (
   step: Exclude<StandingStep, "observer"> = "agent",
   now = clock()
 ) =>
-  [lifeVoice(), standingInstructionsFor({ step }, now).block]
+  [
+    lifeVoice(),
+    standingInstructionsFor({ step }, now).block,
+    step === "agent" ? interruptionLevelLine() : "",
+  ]
     .filter(Boolean)
     .join("\n\n");

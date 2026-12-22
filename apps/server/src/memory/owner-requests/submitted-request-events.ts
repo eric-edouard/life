@@ -224,7 +224,8 @@ export const DELIVERED_NOTE_MAX = 500;
 /**
  * The gate's verdict on an agent's card (bundle E writes it): `deliver`, `hold` until `until`, or `send_back` to its
  * agent; `silent`, a delivered card never pushed (a sensitive subject). Only those are read back (`deliveryOf`); the
- * gate's `note`, `readings` and `rules` are a record for later learning and decide nothing. The latest line stands.
+ * gate's `note` is a record. `rules` say what decided: only the inline Face ID hold and a bad moment's are read back.
+ * `readings` are on older lines alone. The latest line stands.
  */
 export const Delivered = z
   .object({
@@ -396,6 +397,10 @@ export type SubmittedRequestForOwner = Omit<
   answer?: Answered;
   /** The gate's latest verdict (`deliveryOf` reads it); none before the gate, or for a card it never read. */
   delivered?: Delivered;
+  /** When the gate first made it visible (a delivery, or a hold that doesn't hide it), from its `delivered` lines. */
+  shownAt?: string;
+  /** When the bad moment its latest `delivered` lines hold it for began: his longest hold counts from it. */
+  badMomentSince?: string;
   /** Life's newest look: the one his answer's look made, a `seen` that settled the card, or a `not_found` that voided his answer (the card is open again). */
   doneSeen?: DoneSeen;
   end?: Ended;
