@@ -143,7 +143,8 @@ doc named.
   only a card's send into its one room or, after the one-room join proof passed, `chat-sync`'s joins of invited
   portals and double puppeting per network, off again by code on a failed proof (`--fail`); a failed join skipped by code
   for that room alone, not retried while still invited; his read receipts and typing on networks
-  he switched on; unlocking his Mac on his Face ID from his phone's app (his yes of 21 Dec 2026). `acts-and-sends.md`.
+  he switched on; unlocking his Mac on his Face ID from his phone's app (his yes of 21 Dec 2026); his own hands on his
+  computer from his phone's app, over the Mac link only (his "full control" of 22 Dec 2026). `acts-and-sends.md`.
 - **Sends: Life sends only a card's draft exactly as shown, on his answer to its outgoing option, into the one chat
   named**, once, never retried, through its own bridges, Messages.app, or Gmail via gog; a typed card is his own card,
   answered by his Send; the main session's own card asked on his explicit ask in that turn (`sendNow`) is answered at
@@ -228,6 +229,6 @@ normal publication rules would refuse it. Verify the remote result. The exceptio
 - Cover fixes with regression cases. Measure prompt changes on relevant cases. Prove reprocessing on the smallest useful copy first.
 - Prefer a single implementation and preserve [layer boundaries](.claude/rules/one-way.md). Tests use fixtures independent of live remotes.
 - Keep automatic runner tests synthetic, read-only and secret-free on published main. Only the release workflow signs releases.
-- Land on main on review and a shown outcome, then move on; the promoter runs full suites before production (`docs/releasing.md`, "Promotion"). Hosted CI is there when the Mac is busy: Swift builds, gates and suites run on GitHub's runners on demand ([What you can run](CONTRIBUTING.md#what-you-can-run)).
+- Land on main on review and a shown outcome, then move on; the promoter runs full suites before production (`docs/releasing.md`, "Promotion"). **Suites run on hosted CI, never on the Mac:** push your branch and dispatch its group; run only single test files locally ([What you can run](CONTRIBUTING.md#what-you-can-run)).
 - Style findings print as `listed:` for daily cleanup and never block merges or releases; builds, tests, privacy, security, invariants, risk-type lint, new past-due waivers and baseline/ceiling rises still block (`scripts/gates/finding-classes.ts`, [What blocks](CONTRIBUTING.md#what-blocks)).
 - When pairing from a worktree set `LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state"` so keys stay out of the worktree.

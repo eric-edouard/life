@@ -24,7 +24,7 @@ jobs:
   warm:
     name: Build production unsigned and save its release caches
     if: github.ref == 'refs/heads/main'
-    # A nightly warm-up waits for the main Mac slot: the account's fifth macOS slot stays free for promotion.
+    # A nightly warm-up waits in main's Mac group.
     concurrency:
       group: mac-slot-main
       queue: max

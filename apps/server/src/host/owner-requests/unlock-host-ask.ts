@@ -1,5 +1,5 @@
-import { isMac } from "../../core/platform";
 import { settings } from "../../core/settings";
+import { hostPlatform } from "../platform/host-platform";
 import { readIsLocked, readUnlock } from "../platform/unlock-mac";
 import {
   FACE_ID_DEADLINE_MS,
@@ -69,7 +69,7 @@ const readLockNow = async () => {
 
 /** Why no unlock can be asked now (not macOS, his switch off, not installed, not locked), else undefined. */
 async function unavailableWhyOf({
-  isMacHost = isMac,
+  isMacHost = hostPlatform.unlocksFromPhone,
   isSwitchOn = () => settings().host?.unlockFromPhone === true,
   readLock = readLockNow,
 }: UnlockHost): Promise<string | undefined> {

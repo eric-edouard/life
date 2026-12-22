@@ -7,6 +7,7 @@ import { log, logFileOf } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { requestedWorkSince } from "../core/settings";
+import { recordSpan } from "../core/trace";
 import { TICK_STEP } from "../host/health/crash-card";
 import { INSTRUCTIONS } from "../memory/matters/instructions";
 import { OWNER_REQUESTS } from "../memory/owner-requests/submitted-request-events";
@@ -145,11 +146,34 @@ interface TickPhase {
  */
 const failing = new Map<string, string>();
 
+/** A phase this long is logged (`runPhases`). */
+const SLOW_PHASE_MS = SECOND;
+const BEAT_MS = 100;
+
+/** Times a phase from here: its length, and how late a timer came meanwhile (this process answered nobody for that long). */
+function timePhase() {
+  const start = performance.now();
+  let last = start;
+  let lateMs = 0;
+  const beat = () => {
+    const at = performance.now();
+    lateMs = Math.max(lateMs, at - last - BEAT_MS);
+    last = at;
+  };
+  const beats = setInterval(beat, BEAT_MS);
+  return () => {
+    clearInterval(beats);
+    beat();
+    return { lateMs: Math.round(lateMs), ms: last - start };
+  };
+}
+
 /**
  * Runs `phases` in table order, a poll phase only when the poll is due. One that throws is logged as a `run.error` of
  * step `agent-service.tick.<name>` (once per phase, error and day; `agent-service.step_recovered` once it runs again; the crash card
  * counts it), and the rest still run. A guard's failure ends them instead and rejects (the helper crashes, as it always
- * did): its later phases would undo what it guards.
+ * did): its later phases would undo what it guards. One over a second is a `perf.span` of the same step: its length, and
+ * how much of it froze the process (`lateMs`), not only waited.
  */
 export async function runPhases(
   phases: readonly TickPhase[],
@@ -164,8 +188,11 @@ export async function runPhases(
       )
   );
   for (const { name, run, isGuard } of due) {
+    const timed = timePhase();
+    let ok = false;
     try {
       await run(agentService, inputs);
+      ok = true;
       if (failing.delete(name)) {
         log("agent-service.step_recovered", { step: `${TICK_STEP}${name}` });
       }
@@ -182,6 +209,11 @@ export async function runPhases(
           command: "agent-service",
           step: `${TICK_STEP}${name}`,
         });
+      }
+    } finally {
+      const { lateMs, ms } = timed();
+      if (ms > SLOW_PHASE_MS) {
+        recordSpan(`${TICK_STEP}${name}`, ms, { counters: { lateMs }, ok });
       }
     }
   }

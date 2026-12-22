@@ -1,0 +1,45 @@
+# The iPhone app
+
+Reference: the folders of the iPhone app, and where to start.
+
+The app has two tabs, Life and Messaging, one field to ask with, and a pendant to look after. These folders draw it.
+The logic without a screen is next door, in `../Kit` and `../LifeWire`.
+
+| Folder            | What it holds                                                               |
+| ----------------- | --------------------------------------------------------------------------- |
+| `Root/`           | The app itself: its launch, its tabs, and what may open over them.          |
+| `Connector/`      | The phone's line to Life: every read, and every tap that changes something. |
+| `DesignSystem/`   | The parts every screen is made of, and the gallery that shows them.         |
+| `Thread/`         | The Life tab: the conversation, its answers, "Hey Life" as it runs.         |
+| `Blocks/`         | The richer pieces of an answer: a table, a place, a timeline, a question.   |
+| `Items/`          | Cards and matters: what Life asks, and what it is following.                |
+| `Field/`          | The field at the bottom: typing, files, a preview of what was dictated.     |
+| `Dictation/`      | Speaking instead of typing, in every field.                                 |
+| `Messaging/`      | The Messaging tab: the list of chats, a chat, its messages.                 |
+| `People/`         | A person, as a row, a chip or a card.                                       |
+| `Profile/`        | The page on one person.                                                     |
+| `AgentWork/`      | What the agents are working on right now.                                   |
+| `ComputerScreen/` | Seeing the owner's computer, and controlling it, from the phone.            |
+| `Playback/`       | Playing a recording.                                                        |
+| `Pendant/`        | Pairing the pendant, bringing its sound in, and how it is doing.            |
+| `Sync/`           | Sends the sound to the owner's computer, and brings back what is new.       |
+| `Connection/`     | Whether the phone reaches Life, and pairing it.                             |
+| `Onboarding/`     | The first run.                                                              |
+| `Settings/`       | Every setting.                                                              |
+| `Export/`         | Backup and restore, on the phone.                                           |
+| `Health/`         | Apple Health, and reporting the app's own errors.                           |
+| `Intents/`        | "Am I recording?", asked of Siri or Shortcuts.                              |
+| `Siri/`           | Life's tools for Siri.                                                      |
+| `Toasts/`         | The short messages at the top.                                              |
+| `Sounds/`         | The three sounds of "Hey Life".                                             |
+| `E2E/`            | A made-up Life for the tests that tap through the app.                      |
+
+The other three are pictures: the app's icon and the marks of networks and links.
+
+## Where to start
+
+- What opens, and from where: `Root/RootView.swift`.
+- What a tap does: `Connector/LifeStore+Actions.swift`.
+- What Life's answer looks like: `Thread/AnswerView.swift`.
+- A new screen: open Settings › Developer tools on the phone, and build from the gallery.
+- The rules for changing it: [the app's rules](../AGENTS.md).

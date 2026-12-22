@@ -4,7 +4,8 @@ import { dirname, join } from "node:path";
 
 import { DAY } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
-import type { ChatTakes, Descriptor } from "../../sources/shared/contract";
+import type { ChatTakes } from "../../sources/shared/chat-contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import { readChatUnits } from "../people/person-units";
 import { readPeople } from "../people/read-people";
 import type { TitledChat } from "../people/titled-chats";

@@ -43,10 +43,12 @@ import { execOk } from "../../core/proc";
 import { SECRET_DIRS, SECRETS } from "../../core/secret";
 import { copyDb, openReadOnly } from "../../core/sqlite";
 import { DERIVED_STORES } from "../../memory/derived-stores";
+import { SEND_FILES_DIR } from "../../memory/owner-requests/send-files";
 import { LOCK, locked } from "../../memory/store/memory-lock";
 import { ARCHIVED } from "../../memory/units/sources";
 import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
-import { storeFiles, WATCH } from "../../sources/voice-server/voice-store";
+import { storeFiles, WATCH } from "../../voice-server/voice-store";
+import { IMPORTS_DIR } from "../integrations/unfinished-imports";
 import { DRAFT_FILES_DIR } from "../owner-requests/draft-files";
 import { isEmpty } from "../setup/init";
 
@@ -61,7 +63,7 @@ export const FORMAT = 1;
 export const pathIn = (dir: string, p: string) => slashed(relative(dir, p));
 
 /**
- * In Life's state but never exported: rebuilt (every store memory derives, `DERIVED_STORES`, the chat files' cache, `chat-sync`'s changes and their stamp, what his chat filters made of each chat, open-chat leases, `imessage-cli`), the watcher's store (copied whole on its own), the
+ * In Life's state but never exported: rebuilt (every store memory derives, `DERIVED_STORES`, the chat files' cache, `chat-sync`'s changes and their stamp, what his chat filters made of each chat, open-chat leases, `imessage-cli`), an unfinished import's unpacked export (`IMPORTS_DIR`: his file is still where he chose it), the watcher's store (copied whole on its own), the
  * secrets and the embedded T3 server's whole base folder (its settings, sign-ins, provider homes, journals; named in `leftOut`).
  */
 /** Ephemeral updater, recovery, and migration-backup folders inside Life's state: never exported or restored. */
@@ -83,10 +85,12 @@ const KEPT_OUT = [
   CHAT_LEASES,
   IMESSAGE_CLI_DIR,
   VISUALS_STATE_DIR,
+  SEND_FILES_DIR,
   EMBEDDED_T3_BASE,
   HOST_UPDATE_STATE,
   MIGRATIONS_BACKUP_STATE,
   INSTRUCTIONS_V1_BACKUP_STATE,
+  IMPORTS_DIR,
   ...Object.values(SECRETS),
   ...Object.values(SECRET_DIRS),
 ].map((p) => pathIn(LIFE_STATE_DIR, p));
@@ -101,7 +105,7 @@ export const NEVER_RESTORED_PREFIXES = [
 ] as const;
 /** Temporary migration backup files at Life's own designated state locations (never inside project/data/archive folders). */
 export const isMigrationBackupFile = (p: string): boolean =>
-  /^(?:settings\.json\.before-flash-[^/]+|agent-service\/agent-service-before-[^/]+)$/u.test(
+  /^(?:settings\.json\.before-(?:flash|conversion)-[^/]+|agent-service\/agent-service-before-[^/]+)$/u.test(
     p
   );
 /** Whether `p`, a path in Life's state, is kept out or inside a kept-out folder. */

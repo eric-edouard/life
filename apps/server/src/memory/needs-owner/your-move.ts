@@ -48,8 +48,6 @@ type MoveStep = Pick<MatterStepNow, "at" | "day" | "kind" | "when" | "with">;
 
 /** How your-move cards and automatic assignment gate open steps, with his day. */
 export interface MoveGate {
-  /** His `askWithinDays` (`askOfStep`); absent, its default. */
-  askWithinDays?: number;
   /** Each matter's matter gate (`matterGatesOf`): `hidden` or `quiet`. */
   matterGateOf?: (matter: string) => "hidden" | "quiet" | undefined;
   today: string;
@@ -60,9 +58,8 @@ export function moveGateNow(
   stored: readonly GateMatter[],
   today: string
 ): MoveGate {
-  const { askWithinDays, minInterruptImpact } = readPreferences();
+  const { minInterruptImpact } = readPreferences();
   return {
-    askWithinDays,
     matterGateOf: matterGatesOf(stored, clock(), minInterruptImpact),
     today,
   };
@@ -82,7 +79,7 @@ type AskedMatter = Pick<MatterView, "id"> & {
 const askOf =
   (c: MoveGate, v: AskedMatter) =>
   (_s: Step & MoveStep, due: string | undefined) => {
-    const base = askOfStep(due, c.today, c.askWithinDays);
+    const base = askOfStep(due, c.today);
     const gate = c.matterGateOf?.(v.id);
     if (v.nextStep?.kind === "wait_event" || gate === "hidden") {
       return { ...base, isBlocking: false, isMoveHidden: true };

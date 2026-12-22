@@ -17,6 +17,7 @@ const compare = (a: string, b: string): number => a.localeCompare(b);
 const stepSchema = z.object({
   env: z.record(z.string(), z.string()).optional(),
   id: z.string().optional(),
+  if: z.string().optional(),
   run: z.string().optional(),
   with: z.record(z.string(), z.unknown()).optional(),
 });
@@ -100,8 +101,9 @@ const addDynamicNonPromoteGroups = (
   runner: string
 ): void => {
   for (const ref of SAMPLE_REFS) {
-    for (const runId of ["100", "101", ""]) {
-      target.add(macConcurrencyGroupOf({ ref, runId, runner }));
+    const group = macConcurrencyGroupOf({ ref, runner });
+    if (group !== "") {
+      target.add(group);
     }
   }
 };
@@ -154,6 +156,18 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       expect(step).toBeDefined();
       expect(step?.with?.["lookup-only"]).toBe(true);
     }
+    // `linux` runs voice and application, so it reuses their proof; it never runs apple.
+    for (const [group, isInLinux] of [
+      ["voice", true],
+      ["application", true],
+      ["apple", false],
+    ] as const) {
+      for (const id of [`proof-${group}-full`, `proof-${group}`]) {
+        const step = workflow.jobs.plan.steps.find((s) => s.id === id);
+        expect(step?.if).toContain(`inputs.group == '${group}'`);
+        expect(step?.if?.includes("inputs.group == 'linux'")).toBe(isInLinux);
+      }
+    }
     const runChecks = workflow.jobs.check.steps.find(
       (s) => s.id === "run-checks"
     );
@@ -168,7 +182,7 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     );
   });
 
-  it("bounds non-promotion macOS jobs across every workflow to at most 4 of 5 slots", async () => {
+  it("groups main, release and promotion Mac jobs and never makes one branch's Life CI Mac check wait for another's", async () => {
     const workflowDir = ".github/workflows";
     const files = (await readdir(workflowDir))
       .filter((name) => name.endsWith(".yml") || name.endsWith(".yaml"))
@@ -207,12 +221,14 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     // Literal job identifiers: github.job is null during concurrency evaluation.
     expect(audit.matrixFallbacks).toHaveLength(2);
     for (const { group, jobId } of audit.matrixFallbacks) {
+      expect(group).toContain("matrix.concurrencyGroup || ");
       expect(group).toContain(`unbounded-{0}-${jobId}-{1}`);
       expect(group).not.toContain("github.job");
     }
     expect(audit.plannedMacGroups).toHaveLength(1);
     for (const group of audit.plannedMacGroups) {
       expect(group).toContain("needs.plan.outputs.mac_packaged_concurrency");
+      expect(group).toContain("unbounded-{0}-mac-packaged");
       expect(group).not.toContain(MAC_PROMOTE_SLOT_GROUP);
     }
     expect(audit.staticLiteralGroups).toHaveLength(7);
@@ -232,9 +248,7 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       "windows-codex.yml:t3-stage",
       "windows-t3-isolation.yml:stage",
     ]);
-    // Account cap is 5 hosted macOS slots; repository non-promotion cap is <= 4 so slot 5 stays open for promote/*.
-    // The one exception: a release's or rehearsal's Windows stage has its own slot instead of queueing behind Life
-    // CI's; a promotion may wait behind it. Only that job may use the group.
+    // Branches have no group: groups by run id left Macs unused while several runs waited in one (23 Dec 2026). Only a release's Windows stage may use its own group.
     const RELEASE_STAGE_GROUP = "mac-slot-release-stage";
     const stageGroupJobs = [...parsedWorkflows].flatMap(([file, workflow]) =>
       Object.entries(workflow.jobs)
@@ -243,7 +257,9 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     );
     expect(stageGroupJobs).toStrictEqual(["release.yml:stage"]);
     audit.nonPromoteMacGroups.delete(RELEASE_STAGE_GROUP);
-    expect(audit.nonPromoteMacGroups.size).toBeLessThanOrEqual(4);
-    expect(audit.nonPromoteMacGroups.has(MAC_PROMOTE_SLOT_GROUP)).toBe(false);
+    expect([...audit.nonPromoteMacGroups].sort(compare)).toStrictEqual([
+      "mac-slot-main",
+      "mac-slot-release",
+    ]);
   });
 });

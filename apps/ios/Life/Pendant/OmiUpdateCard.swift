@@ -26,7 +26,11 @@ struct OmiUpdateSection: View {
     var body: some View {
         let update = capture.omiUpdate
         if isPairing, update.isCheckingAtSetup {
-            ProgressView("Checking pendant firmware…")
+            HStack(spacing: Metrics.Spacing.s) {
+                Spinner(size: .small).foregroundStyle(Palette.fg)
+                Text("Checking pendant firmware…").font(.line).foregroundStyle(Palette.muted)
+            }
+            .accessibilityElement(children: .combine)
         } else if isShown, let shown = OmiUpdateCard.Shown(update: update, status: capture.status) {
             if startsFolded, !isUnfolded, shown.state == .idle, shown.offer == .update {
                 OmiUpdateRow(from: shown.from, to: shown.to) { Motion.animate(Motion.standard) { isUnfolded = true } }
@@ -228,7 +232,7 @@ struct OmiUpdateCard: View {
         case .uploading(let sent, let total):
             let fraction = total > 0 ? min(1, Double(sent) / Double(total)) : 0
             HStack(spacing: Metrics.Spacing.m) {
-                ProgressView(value: fraction).tint(Palette.fg)
+                ProgressBar(value: fraction)
                 Text(fraction.formatted(.percent.precision(.fractionLength(0))))
                     .font(.line).monospacedDigit().foregroundStyle(Palette.muted)
                     .contentTransition(.numericText())

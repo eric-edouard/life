@@ -3,7 +3,7 @@ import { z } from "zod";
 import { daysBefore } from "../../core/clock";
 import { readJson } from "../../core/files";
 import { isoDateTime } from "../../records/fields";
-import type { Recorded } from "../../sources/voice-server/voice-server-recorded";
+import type { Recorded } from "../../voice-server/voice-server-recorded";
 import { RECORDED_DAYS } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
 

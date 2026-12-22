@@ -2,8 +2,6 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
 
 import { setSettings, settings } from "../../core/settings";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { openStore } from "../../sources/voice-server/voice-store";
 import {
   conversation,
   pageFixture,
@@ -11,6 +9,9 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
+import { apply } from "../../voice-server/voice-server-feed";
+import { openStore } from "../../voice-server/voice-store";
 import { cutOf } from "../corrections/deletions";
 import { readFetch } from "../lookups/words";
 import { openById } from "../reads/open-by-id";
@@ -163,7 +164,7 @@ const open = (jobId = "job-call") => {
       })),
     })
   );
-  store.db.run("update turns set end_at = null where turn_index = 6");
+  voiceDbOf(store).run("update turns set end_at = null where turn_index = 6");
   return store;
 };
 
@@ -258,7 +259,7 @@ test("cut to a call: a turn ref opens at the span's first turn, and a page on ke
   );
   // Page two through fetch's entry, from a caught-up store.
   const live = openStore();
-  live.db.run("update feed_state set refolding = 0 where id = 1");
+  voiceDbOf(live).run("update feed_state set refolding = 0 where id = 1");
   apply(
     live,
     pageFixture({
@@ -270,7 +271,7 @@ test("cut to a call: a turn ref opens at the span's first turn, and a page on ke
       })),
     })
   );
-  live.db.close();
+  live.close();
   const second = await openById(
     "c-call-live",
     1,

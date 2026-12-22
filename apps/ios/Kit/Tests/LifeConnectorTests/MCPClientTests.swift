@@ -298,9 +298,14 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
         defer { try? FileManager.default.removeItem(at: download) }
         return try Data(contentsOf: download)
     }
-    #expect(try await mcp.uploadFile(file, type: "image/jpeg", for: target, sent: { _ in /* Unread. */ }) == "file_a")
+    let chat = ChatRef(source: "line", key: "!kít:life.local")
+    let kept = try await mcp.uploadFile(
+        file, type: "image/jpeg", chat: chat, for: target, sent: { _ in /* Unread. */ })
+    #expect(kept == "file_a")
     let sent = try #require(seen.withLock { $0.last })
     #expect(sent.method == "POST" && sent.url.path.hasSuffix("/files") && sent.body == Data("abc".utf8))
+    // The chat it is for, never in the address.
+    #expect(header(sent, "x-life-chat")?.removingPercentEncoding == chat.description && sent.url.query == nil)
     #expect(header(sent, "content-type") == "image/jpeg" && header(sent, "authorization") == "Bearer access-2")
     #expect(try read(await mcp.readFile("file_a", for: target)) == Data("abc".utf8))
     #expect(try #require(seen.withLock { $0.last }).url.absoluteString.hasSuffix("/files/file_a"))
@@ -315,15 +320,17 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     #expect(
         try read(await mcp.readCardFile("dec_000000000001", index: 1, thumb: true, for: target)) == Data("pdf".utf8))
     #expect(try #require(seen.withLock { $0.last }).url.query == "form=thumb")
-    // The Mac's own words when its disk is full; nothing for a minute reads as a dropped connection.
-    for (status, error) in [(507, MCPError.failed("The Mac’s disk is full.")), (408, .streamDropped)] {
+    // Life's own words when the Mac's disk is full or his chat can't take it; nothing for a minute reads as a dropped
+    // connection.
+    let full = MCPError.failed("The Mac’s disk is full.")
+    for (status, error) in [(507, full), (422, full), (408, .streamDropped)] {
         let refusing = newHost()
         let refused = client(host: refusing) { _ in
             Reply(status: status, chunks: [Data("The Mac’s disk is full.".utf8)])
         }
         await #expect(throws: error) {
             try await refused.uploadFile(
-                file, type: "image/jpeg", for: PairingTarget(origin: testURL("https://\(refusing)")),
+                file, type: "image/jpeg", chat: nil, for: PairingTarget(origin: testURL("https://\(refusing)")),
                 sent: { _ in /* Unread. */ })
         }
     }

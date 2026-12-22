@@ -1,8 +1,8 @@
 import { DAY, MIN, SECOND } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { log } from "../../core/log";
-import { lastSeen } from "../../sources/voice-server/voice-server-feed";
-import type { Store } from "../../sources/voice-server/voice-store";
+import { lastSeen } from "../../voice-server/voice-server-feed";
+import type { Store } from "../../voice-server/voice-store";
 
 export const NAMING_MS = 40_000;
 export const WAIT_S = 60;

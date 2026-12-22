@@ -23,7 +23,9 @@ const DOORS: Record<string, string> = {
     "the agent packet's and a resumed wake's fact line",
   "host/matters/matter-rows.ts": "matter rows' cache key",
   "host/setup/settings-view.ts": "read_settings' fact line",
+  "host/status/activity-page.ts": "Activity's lines, cards and task names",
   "host/status/host-activity.ts": "what came in, per source",
+  "memory/matters/matter-titles.ts": "a task's name in Life's window",
   "memory/needs-owner/matter-list.ts":
     "read_matters, read_matter, auto-assignment",
   "memory/reads/changes.ts": "read_observation, read_memory_changes",

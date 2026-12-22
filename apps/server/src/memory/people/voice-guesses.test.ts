@@ -5,9 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { setSettings, settings } from "../../core/settings";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
-import { readConversations } from "../../sources/voice-server/voice-turns";
 import { unit as makeUnit } from "../../test-data/record-fixtures";
 import {
   conversation,
@@ -16,6 +13,9 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
+import type { NamingQueueItem } from "../../voice-server/voice-server-speakers";
+import { readConversations } from "../../voice-server/voice-turns";
 import type { Truth } from "../identity/read-truth";
 import { readFetch } from "../lookups/words";
 import { READ_REPLIES } from "../store/memory-paths";

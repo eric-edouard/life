@@ -17,6 +17,7 @@ import { releasePath, takeOwned } from "../../core/lock";
 import { MatterEvent } from "../../records/matter-event";
 import { projectMatterLog } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
+import { removeProjection } from "../store/projection";
 import { indexFileOf } from "./matter-index";
 import {
   readMatterById,
@@ -133,6 +134,14 @@ const PARSES_PER_WRITE = 3;
 const A = "matter_00000000001a";
 const B = "matter_00000000001b";
 const C = "matter_00000000001c";
+/** Runs `script` in another process. */
+const runChild = (script: string) =>
+  Bun.spawn([process.execPath, "-e", script], {
+    stderr: "pipe",
+    stdin: "pipe",
+    stdout: "pipe",
+  });
+
 it("matter-index-incremental & matter-append-reads-index-not-log: each write folds only its own lines, and reads as the whole log does", () => {
   const s = setup();
   s.open(A);
@@ -456,13 +465,8 @@ it("matter-index-concurrent-grow: a missing matter during grow forces a full reb
     const byId = readMatterById(${JSON.stringify(A)}, NO_DELETIONS, ${JSON.stringify(s.file)}, ${JSON.stringify(s.index)})?.lifecycle;
     console.log(JSON.stringify({ byId, open }));
   `;
-  const runChild = () =>
-    Bun.spawn([process.execPath, "-e", script], {
-      stderr: "pipe",
-      stdout: "pipe",
-    });
-  const p1 = runChild();
-  const p2 = runChild();
+  const p1 = runChild(script);
+  const p2 = runChild(script);
   const [c1, c2] = await Promise.all([p1.exited, p2.exited]);
   const [o1, o2] = await Promise.all([
     new Response(p1.stdout).text(),
@@ -472,6 +476,8 @@ it("matter-index-concurrent-grow: a missing matter during grow forces a full reb
   expect(c2).toBe(0);
   expect(JSON.parse(o1)).toEqual({ byId: "open", open: [A, B] });
   expect(JSON.parse(o2)).toEqual({ byId: "open", open: [A, B] });
+  // What they brought into the index is in this process's next read, whose connection stayed open.
+  expect(s.read().map((m) => m.id)).toEqual([A, B]);
 });
 it("matter-index-keeps-log-order: touching an older matter keeps open matters and due watches in log order, matching the full fold", () => {
   const s = setup();
@@ -536,6 +542,36 @@ it("matter-index-due-watches: an open matter whose watch's until passed", () => 
       )
       .map((m) => m.id)
   ).toEqual([A]);
+});
+it("matter-index-rebuild-while-held: one process rebuilds a corrupt index another has read and reads again", async () => {
+  const s = setup();
+  s.open(A);
+  s.read();
+  const reader = runChild(`
+    const { readSync } = await import("node:fs");
+    const { NO_DELETIONS } = await import(${JSON.stringify(join(import.meta.dir, "../corrections/deletions.ts"))});
+    const { readOpenMatters } = await import(${JSON.stringify(join(import.meta.dir, "matter-index-reads.ts"))});
+    const read = () => console.log(readOpenMatters(NO_DELETIONS, ${JSON.stringify(s.file)}, ${JSON.stringify(s.index)}).map((m) => m.id).join());
+    read();
+    readSync(0, Buffer.alloc(1), 0, 1, null);
+    read();
+  `);
+  const lines = reader.stdout.getReader();
+  const line = async () =>
+    new TextDecoder().decode((await lines.read()).value).trim();
+  try {
+    expect(await line()).toBe(A);
+    removeProjection(s.index);
+    writeFileSync(s.index, "not a sqlite database");
+    // The rebuild deletes the file while the reader lives.
+    s.open(B);
+    expect(s.read().map((m) => m.id)).toEqual([A, B]);
+  } finally {
+    await reader.stdin.write("x");
+    await reader.stdin.end();
+  }
+  expect(await line()).toBe(`${A},${B}`);
+  expect(await reader.exited).toBe(0);
 });
 it("matter-index-corrupt-recovery-lock: a competing process protects corrupt db files until recovery owns the lock", async () => {
   const s = setup();

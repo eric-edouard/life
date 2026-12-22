@@ -5,8 +5,6 @@ import { SECOND } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { turnRef } from "../../sources/voice-server/voice-turns";
 import {
   conversation,
   turnFixture as fed,
@@ -14,6 +12,8 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
+import { turnRef } from "../../voice-server/voice-turns";
 import { ask, readAskForRef } from "../acts/asks";
 import { hear } from "./hear-wake-words";
 import type { Pending } from "./hearing-queue";

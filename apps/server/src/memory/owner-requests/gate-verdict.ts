@@ -3,6 +3,7 @@ import type { Preferences } from "../../core/preferences";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { instructionsFor } from "../matters/instructions";
 import { decidingBetween, decidingOf } from "../matters/instructions";
+import { CARD_MAX_HOLD_HOURS } from "../matters/interruption-level";
 import { nextTimeOfDayAt } from "./later-time";
 import { BAD_MOMENT } from "./owner-request-delivery";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
@@ -13,21 +14,10 @@ type Instruction = ReturnType<typeof instructionsFor>[number];
 // it reads now and writes the verdict; Settings' "Yesterday" runs it again on what was stored
 // (`host/owner-requests/yesterday-at-levels.ts`).
 
-/** His hold preferences (`cardMaxHoldHours`, `cardDeadlineMarginHours`), in ms. */
-interface CardHolds {
-  deadlineMargin: number;
-  maxHold: number;
-}
-/** `preferences` as the gate takes them. Pure. */
-export const cardHoldsOf = (
-  p: Pick<Required<Preferences>, "cardDeadlineMarginHours" | "cardMaxHoldHours">
-): CardHolds => ({
-  deadlineMargin: p.cardDeadlineMarginHours * HOUR,
-  maxHold: p.cardMaxHoldHours * HOUR,
-});
+/** The longest a bad moment, or his usual reply hour, holds a push. */
+export const MAX_HOLD = CARD_MAX_HOLD_HOURS * HOUR;
 /** A margin of 0 still pushes before the deadline, never once it passed. */
 const LEAST_MARGIN = 5 * MIN;
-const DEFAULT_HOLDS = cardHoldsOf(PREFERENCE_DEFAULTS);
 
 /** What code decides; `rules` are the limits and effects that decided it, `decidedBy` his instructions behind them. */
 export type GateVerdict = { decidedBy?: string[]; rules: string[] } & (
@@ -50,8 +40,6 @@ export interface GateFacts {
   decidedBy?: Readonly<Record<string, string[]>>;
   /** `interrupt` or `quiet` in force on it, by the one precedence (`effectOf`). */
   effect?: "interrupt" | "quiet";
-  /** His hold preferences (`cardHoldsOf`); his defaults when left out. */
-  holds?: CardHolds;
   /** It follows what he just did (`followUpsOf`). */
   isFollowUp?: boolean;
   /** He marked its matter not useful (his bad mark on one of its cards). */
@@ -59,8 +47,10 @@ export interface GateFacts {
   isSensitive?: boolean;
   /** His interruption level; the default when left out. */
   level?: Preferences["minInterruptImpact"];
+  /** His `cardDeadlineMarginHours`; the default when left out. */
+  marginHours?: number;
   now: Date;
-  /** The asker's; none asked: `now` when due within his longest hold, else `none`. */
+  /** The asker's; none asked: `now` when due within `MAX_HOLD`, else `none`. */
   push?: SubmittedRequestForOwner["push"];
   /** When the `quiet` holding it ends, when his words named a time. */
   quietUntil?: number;
@@ -80,13 +70,12 @@ export function gateVerdictOf(f: GateFacts): GateVerdict {
  * matter he marked not useful (but by his `interrupt` or on a follow-up). His `quiet` holds it as long as it lasts, its deadline included. His `interrupt` pushes
  * it. A follow-up to what he just did pushes at any level and moment, but one asked `none`. Then the asker's `push` at his level: `none` never pushes, but at Everything, where it reads as
  * `good_moment`; `good_moment` waits for its deadline's margin at Urgent only. What is left waits for his `batch` moment, a
- * bad moment (`maxHold` at most) and, but for `now`, his reply hour; `now` waits for none that its deadline comes before.
+ * bad moment (`MAX_HOLD` at most) and, but for `now`, his reply hour; `now` waits for none that its deadline comes before.
  * No wait but `quiet` goes past the margin before its deadline: there it pushes, even in a bad moment.
  */
 function verdictOf(f: GateFacts): GateVerdict {
   const now = f.now.getTime();
   const deadline = Date.parse(f.deadline);
-  const { deadlineMargin, maxHold } = f.holds ?? DEFAULT_HOLDS;
   const isFollowUp = f.isFollowUp === true && f.push !== "none";
   const never = neverPushedOf(f, isFollowUp, deadline <= now);
   if (never) {
@@ -106,7 +95,7 @@ function verdictOf(f: GateFacts): GateVerdict {
     };
   }
   const level = f.level ?? PREFERENCE_DEFAULTS.minInterruptImpact;
-  const asked = f.push ?? (deadline - now <= maxHold ? "now" : "none");
+  const asked = f.push ?? (deadline - now <= MAX_HOLD ? "now" : "none");
   if (asked === "none" && level !== "low") {
     return {
       rules: [f.push ? "inbox only" : "no push asked"],
@@ -115,13 +104,14 @@ function verdictOf(f: GateFacts): GateVerdict {
     };
   }
   const isUrgent = asked === "now";
-  const margin = deadline - Math.max(deadlineMargin, LEAST_MARGIN);
+  const marginHours =
+    f.marginHours ?? PREFERENCE_DEFAULTS.cardDeadlineMarginHours;
+  const margin = deadline - Math.max(marginHours * HOUR, LEAST_MARGIN);
   const [wait] = waitsOf(f, {
     deadline,
     isUrgent,
     level,
     margin,
-    maxHold,
     now,
   });
   if (!wait) {
@@ -161,13 +151,12 @@ function waitsOf(
     isUrgent: boolean;
     level: Preferences["minInterruptImpact"];
     margin: number;
-    maxHold: number;
     now: number;
   }
 ) {
   const isWaiting = (at: number | undefined): at is number =>
     at !== undefined && at > c.now && !(c.isUrgent && c.deadline < at);
-  const badEnds = (f.badSince ?? c.now) + c.maxHold;
+  const badEnds = (f.badSince ?? c.now) + MAX_HOLD;
   return [
     ...(isWaiting(f.batchAt) ? [{ at: f.batchAt, rule: "batch" }] : []),
     ...(isWaiting(f.badUntil) && badEnds > c.now
@@ -178,7 +167,7 @@ function waitsOf(
       : []),
     ...(!c.isUrgent &&
     isWaiting(f.replyAt) &&
-    f.replyAt - (f.askedAt ?? c.now) <= c.maxHold
+    f.replyAt - (f.askedAt ?? c.now) <= MAX_HOLD
       ? [{ at: f.replyAt, rule: "reply time" }]
       : []),
   ].toSorted((a, b) => b.at - a.at);

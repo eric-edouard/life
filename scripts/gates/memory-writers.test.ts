@@ -94,6 +94,7 @@ const STATE = "state:";
 const LOCKS = new Set([
   `${STORE}memory-lock:locked`,
   `${STORE}memory-lock:nightLocked`,
+  `${STORE}memory-lock:lockedWhenFree`,
   `${ROOT}host/commands/memory-command:runLockedStep`,
 ]);
 const FUNCTION_INIT = new Set(

@@ -5,7 +5,7 @@ import { clock } from "../../core/clock";
 import { newestIn, writeJson } from "../../core/files";
 import { SourceName } from "../../core/source-name";
 import { Unit } from "../../records/unit";
-import type { Store } from "../../sources/voice-server/voice-store";
+import type { Store } from "../../voice-server/voice-store";
 import { loadTruth, TRUTH } from "../identity/read-truth";
 import { UNITS, VOICE_TRUTH_STAMP } from "../store/memory-paths";
 import { unitDays } from "../time/zone-time";

@@ -43,6 +43,8 @@ enum OutsideThread {
     case photos(picked: ([AskAttachment]) -> Void)
     /// The camera, for one photo.
     case camera(picked: (UIImage) -> Void)
+    /// His computer's screen and his hands on it, over everything (`ComputerScreenPage`).
+    case computerScreen
     /// One file, full page (his ask's or a card's), the system's Quick Look of it.
     case file(FilePresentation)
     /// One private artifact preview, pushed from a `life:artifact:<id>/<rev>` link (`ArtifactPreviewPage`).
@@ -92,6 +94,7 @@ extension OutsideThread: TabbedPage {
     var tab: AppTab? {
         switch self {
         case .archivedChats, .chatPage: .messaging
+        case .draftLanding(let landing): landing.name == nil ? nil : .messaging
         default: nil
         }
     }
@@ -120,7 +123,15 @@ extension OutsideThread: TabbedPage {
 
     /// A chat page: its composer at the bottom, the tabs hide (in regular width the page hides the system's itself,
     /// `ChatPage`'s `.toolbar(.hidden, for: .tabBar)`).
-    var hidesTabs: Bool { if case .chatPage = self { true } else { false } }
+    var hidesTabs: Bool {
+        switch self {
+        case .chatPage: true
+        case .draftLanding(let landing): landing.name != nil
+        default: false
+        }
+    }
+
+    var isLanding: Bool { if case .draftLanding = self { true } else { false } }
 }
 
 /// What is open over each tab, kept by `TabbedPages` (Kit, where it is tested); the door adds only SwiftUI's animation.
@@ -273,6 +284,7 @@ private struct ModalLevel: ViewModifier {
     let level: Int
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.pageZoom) private var zoom
+    @Environment(LifeStore.self) private var life
 
     private var top: OutsideThreadDoor.Shown? {
         let list = door.modals
@@ -290,7 +302,7 @@ private struct ModalLevel: ViewModifier {
     private var fullScreen: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
         switch top.what {
-        case .camera: return top
+        case .camera, .computerScreen: return top
         default: return nil
         }
     }
@@ -298,7 +310,7 @@ private struct ModalLevel: ViewModifier {
     private var sheet: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
         switch top.what {
-        case .camera, .confirm, .filesPicker: return nil
+        case .camera, .computerScreen, .confirm, .filesPicker: return nil
         default: return top
         }
     }
@@ -376,6 +388,8 @@ private struct ModalLevel: ViewModifier {
                 if let image { picked(image) }
             }
             .ignoresSafeArea()
+        case .computerScreen:
+            ComputerScreenPage(api: life.api) { door.closeModal(from: level) }
         case .chatInfo(let target):
             ChatInfoSheet(target: target).fittedSheet()
         case .messageVersions(let message):

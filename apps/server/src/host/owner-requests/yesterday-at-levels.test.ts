@@ -4,7 +4,6 @@ import { HOUR, iso } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { GateFacts } from "../../memory/owner-requests/gate-verdict";
 import {
-  cardHoldsOf,
   gateVerdictOf,
 } from "../../memory/owner-requests/gate-verdict";
 import type { Delivered } from "../../memory/owner-requests/submitted-request-events";
@@ -15,7 +14,7 @@ import { atLevelsOf } from "./yesterday-at-levels";
 const from = Date.parse("2026-12-21T00:00:00.000Z");
 const to = from + 24 * HOUR;
 const hour = (h: number) => from + h * HOUR;
-const holds = cardHoldsOf(PREFERENCE_DEFAULTS);
+const marginHours = PREFERENCE_DEFAULTS.cardDeadlineMarginHours;
 
 /** The gate's line at `h` hours, from the facts it had. */
 const look = (h: number, facts: Omit<GateFacts, "now">): Delivered => {
@@ -44,7 +43,7 @@ const levels = (
   const all = atLevelsOf({ at: iso(hour(9)), ...card }, lines, real, {
     effectsAt: () => ({}),
     from,
-    holds,
+    marginHours,
     to,
     ...more,
   });

@@ -18,13 +18,13 @@ import type { Descriptor } from "../sources/shared/contract";
 import {
   pickedUpCallEndOf,
   recordingsOf,
-} from "../sources/voice-server/voice-server-speech";
+} from "../voice-server/voice-server-speech";
 import {
   readStore,
   storeFiles,
   WATCH,
   withStore,
-} from "../sources/voice-server/voice-store";
+} from "../voice-server/voice-store";
 import { EVENT_CHANNELS } from "./event-channels";
 import type { Matchable } from "./event-match";
 import type { ListenedSource, MessagePayload } from "./events";
@@ -191,7 +191,7 @@ function pickedUpSpansOf(rings: string[], watchDir: string) {
       what: "picked-up calls",
     });
   } finally {
-    store?.db.close();
+    store?.close();
   }
   return spans;
 }

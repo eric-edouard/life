@@ -249,7 +249,7 @@
   {
     "args": [
       "\\bADDED_COLUMNS\\b",
-      "apps/server/src/sources/voice-server/voice-store.ts"
+      "apps/server/src/voice-server/voice-store.ts"
     ],
     "due": "2026-12-24",
     "issue": 2872,

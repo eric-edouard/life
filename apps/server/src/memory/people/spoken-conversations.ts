@@ -1,7 +1,7 @@
 import { CONVERSATION_ENDS_AFTER } from "../../core/quiet";
-import { voiceKey } from "../../sources/voice-server/voice-server-speakers";
-import type { VoiceTurn } from "../../sources/voice-server/voice-turns";
-import { authorOf, turnRef } from "../../sources/voice-server/voice-turns";
+import { voiceKey } from "../../voice-server/voice-server-speakers";
+import type { VoiceTurn } from "../../voice-server/voice-turns";
+import { authorOf, turnRef } from "../../voice-server/voice-turns";
 import { OWNER } from "../identity/read-truth";
 import { localDate, time } from "../time/zone-store";
 import { voiceUnitId } from "../units/unit-ids";

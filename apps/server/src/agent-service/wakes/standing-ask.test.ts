@@ -22,8 +22,13 @@ import {
   setSettings,
   writeSettings,
 } from "../../core/settings";
-import { EVENT_CHANNELS } from "../../events/event-channels";
 import type { EventChannel } from "../../events/event-channels";
+import {
+  CONVERSATION_RECORDED,
+  EVENT_CHANNELS,
+  PAYMENT_BOOKED,
+  STAY_ARRIVED,
+} from "../../events/event-channels";
 import type { ListenedSource } from "../../events/events";
 import {
   lookForMatterWaits,
@@ -48,10 +53,11 @@ import {
   MATTER_LOG,
 } from "../../memory/store/memory-paths";
 import type { SourceEvent } from "../../records/source";
-import { openStore, storeFiles } from "../../sources/voice-server/voice-store";
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
+import { openStore, storeFiles } from "../../voice-server/voice-store";
 import { RUN_FAILURE } from "../../wire/main-session-wire";
 import { tick } from "../agent-service-cycle";
 import { reconcileAgentService } from "../agent-turns/recover-agent-turns";
@@ -127,12 +133,12 @@ const write = (
 const say = (n: number, basis: "recognized" | null, person = "test-ana") => {
   const at = clock().toISOString();
   const store = openStore();
-  store.db.run(
+  voiceDbOf(store).run(
     `insert into turns (job_id, turn_index, conversation_id, start_at, end_at, person_id, person_name, is_owner, speaker_basis)
      values ('job-1', ?, 'c1', ?, ?, ?, 'Test Ana', 0, ?)`,
     [n, at, at, person, basis]
   );
-  store.db.close();
+  store.close();
   return {
     at,
     channel: "voice",
@@ -907,10 +913,10 @@ for (const [names, about, power] of [
   });
 }
 
-for (const [channel, ref] of [
-  ["payments", "payments:p1"],
-  ["places", "places:2026-11-18T09:10:00.000Z/arrived"],
-  ["voice", undefined],
+for (const [channel, name, ref] of [
+  ["payments", PAYMENT_BOOKED, "payments:p1"],
+  ["places", STAY_ARRIVED, "places:2026-11-18T09:10:00.000Z/arrived"],
+  ["voice", CONVERSATION_RECORDED, undefined],
 ] as const) {
   for (const about of [PARENT, "person:inf_guess"]) {
     it(
@@ -950,7 +956,7 @@ for (const [channel, ref] of [
             about: "",
             beat: 0,
             block: () => null,
-            event: `${channel}.test`,
+            event: name,
             hasPeople: channel === "voice",
             hasPoint: false,
             isBusy: false,
