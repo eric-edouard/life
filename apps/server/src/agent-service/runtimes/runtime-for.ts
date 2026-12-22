@@ -1,4 +1,7 @@
-import { readAgentChoices } from "../../agent-service-reads/agent-choices";
+import {
+  builtInProgramNameOf,
+  readAgentChoices,
+} from "../../agent-service-reads/agent-choices";
 import type { AgentRow } from "../../agent-service-reads/agent-service-read";
 import {
   readActiveAgentRuntimes,
@@ -64,16 +67,12 @@ export const programLabelOf = (instanceId: string): string => {
   if (known !== undefined && known !== "") {
     return known;
   }
-  if (instanceId === "codex") {
-    return "Codex";
-  }
-  if (instanceId === "claudeAgent" || instanceId === "claude") {
-    return "Claude";
-  }
-  if (instanceId === "pi") {
-    return "Pi";
-  }
-  return instanceId;
+  // An id from before T3's instances (`claude`) still reads as its program.
+  return (
+    builtInProgramNameOf(
+      instanceId === "claude" ? "claudeAgent" : instanceId
+    ) ?? instanceId
+  );
 };
 
 /** Why `runtime` can't run now: its own block, or none the agent service drives by that name. */

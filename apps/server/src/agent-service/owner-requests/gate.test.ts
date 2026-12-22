@@ -13,10 +13,14 @@ import { join } from "node:path";
 
 import * as requestAssignments from "../../agent-service-reads/owner-request-assignment-reads";
 import { clock, HOUR, iso, MIN } from "../../core/clock";
-import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import type { GateFacts } from "../../memory/owner-requests/gate-verdict";
+import {
+  effectsOf,
+  gateVerdictOf,
+} from "../../memory/owner-requests/gate-verdict";
 import { nextTimeOfDayAt } from "../../memory/owner-requests/later-time";
 import {
   deliveryOf,
@@ -28,13 +32,7 @@ import { agentQuestionsNow } from "../../memory/owner-requests/submitted-request
 import { replyHourOf } from "../../memory/people/exchange-counts";
 import * as run from "../../memory/runs/run";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import type { GateFacts } from "./gate";
-import {
-  cardHoldsOf,
-  checkPendingOwnerRequests,
-  effectsOf,
-  gateVerdictOf,
-} from "./gate";
+import { checkPendingOwnerRequests } from "./gate";
 
 const turnReads: typeof import("../../agent-service-reads/agent-service-turn-reads") =
   await import("../../agent-service-reads/agent-service-turn-reads");
@@ -292,28 +290,16 @@ describe("the interruption level: when each card pushes", () => {
     expect(saidOf({ ...reply, deadline: at(6) })).toBe("hold 3: reply time");
   });
 
-  // The owner's decision of 19 Dec 2026: the gate's hold numbers are his preferences, today's values by default.
-  it("his own hold numbers are what the gate uses; a margin of 0 still pushes before the deadline", () => {
-    const holds = cardHoldsOf({
-      cardDeadlineMarginHours: 1,
-      cardMaxHoldHours: 6,
-    });
+  it("his deadline margin is what the gate uses; a margin of 0 still pushes before the deadline", () => {
     const f = { badUntil: hoursOn(20), push: "good_moment" } as const;
-    expect(saidOf({ ...f, holds: cardHoldsOf(PREFERENCE_DEFAULTS) })).toBe(
-      saidOf(f)
+    expect(saidOf({ ...f, marginHours: 3 })).toBe(saidOf(f));
+    expect(saidOf({ ...f, deadline: at(4), marginHours: 1 })).toBe(
+      "hold 3: bad moment"
     );
-    expect(saidOf({ ...f, holds })).toBe("hold 6: bad moment");
-    expect(saidOf({ ...f, deadline: at(4), holds })).toBe("hold 3: bad moment");
-    expect(saidOf({ deadline: at(7), holds })).toBe("silent: no push asked");
-    const never = cardHoldsOf({
-      cardDeadlineMarginHours: 0,
-      cardMaxHoldHours: 0,
-    });
-    expect(saidOf({ ...f, holds: never })).toBe("push: good moment");
     const last = gateVerdictOf({
       deadline: at(48),
-      holds: never,
       level: "high",
+      marginHours: 0,
       now,
       push: "good_moment",
     });
@@ -402,9 +388,11 @@ test("a batch counts from the later of the ask and his words; a quiet's end is t
   const askedAt = new Date(at(-30));
   expect(effectsOf([line("batch", at(-60), { times })], askedAt)).toEqual({
     batchAt: nextTimeOfDayAt(times, askedAt) ?? 0,
+    decidedBy: { batch: ["ins_000000000001"] },
   });
   expect(effectsOf([line("batch", at(-1), { times })], askedAt)).toEqual({
     batchAt: nextTimeOfDayAt(times, new Date(at(-1))) ?? 0,
+    decidedBy: { batch: ["ins_000000000001"] },
   });
   expect(
     effectsOf(
@@ -414,7 +402,7 @@ test("a batch counts from the later of the ask and his words; a quiet's end is t
       ],
       askedAt
     )
-  ).toEqual({ effect: "quiet", quietUntil: hoursOn(4) });
+  ).toMatchObject({ effect: "quiet", quietUntil: hoursOn(4) });
 });
 
 afterEach(() => rmSync(OWNER_REQUESTS, { force: true }));

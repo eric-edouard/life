@@ -35,7 +35,7 @@ import {
 } from "./index/memory-reads";
 import { readUnitQuoteDaysIndexed } from "./index/memory-store";
 import { readLedgerForTodoPrefix } from "./ledger/ledger-store";
-import { instructionsHolding } from "./matters/instructions";
+import { instructionsNow } from "./matters/instructions";
 import { matterEventsReachedOf } from "./matters/matter-events";
 import { readUnmergedMatters } from "./matters/matter-index-reads";
 import { withdrawRequestsForDeletedSources } from "./needs-owner/submit-owner-request";
@@ -86,6 +86,12 @@ export interface DeletionHostReads {
   addOnShownDerivedOf: ShownDerivedReader;
   thread?: DeletionThreadReads;
 }
+
+/** The ids of the instructions in force whose words (`said`, `text`, `scope`) hold what a deletion removes: the door's preview. */
+const instructionsHolding = (holds: HoldsDeleted) =>
+  instructionsNow().flatMap((i) =>
+    holds([i.said, i.text, i.scope], []) ? [i.id] : []
+  );
 
 /** What goes alone when named, its own copy and nothing it rests on: his instruction line, his entry on the thread. */
 const isAloneOf = (kind: string) =>

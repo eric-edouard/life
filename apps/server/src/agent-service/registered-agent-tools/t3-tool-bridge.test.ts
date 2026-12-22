@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { openTurn } from "../../agent-service-reads/agent-service-read";
 import { HOUR } from "../../core/clock";
+import { agentToolPortHandler } from "../agent-tool-port";
 import {
   register,
   setAssignmentWakeConditions,
@@ -26,7 +27,6 @@ import {
   setup,
 } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
-import { agentToolRequestHandler } from "./agent-tool-server";
 
 // The embedded T3's per-turn tool authority, end to end on this side: the real agent tool server, the real stdio
 // bridge (`t3-tool-shim.ts`) as T3 starts it, made-up agents and turns. A bridge started for turn A keeps A's credential
@@ -155,7 +155,7 @@ test("a stale bridge from turn A is refused while turn B's bridge on the same th
     runtime: "fake",
   });
   const server = Bun.serve({
-    fetch: (req) => agentToolRequestHandler(t.agentService)(req),
+    fetch: (req) => agentToolPortHandler(t.agentService)(req),
     hostname: "127.0.0.1",
     port: 0,
   });
@@ -200,7 +200,7 @@ test("a stale bridge from turn A is refused while turn B's bridge on the same th
   // The credentials reloaded (the store reopened, as on a helper restart): turn B's old bridge is refused too.
   const reloaded = { ...t.agentService, db: openAgentServiceStore(t.path) };
   const server2 = Bun.serve({
-    fetch: (req) => agentToolRequestHandler(reloaded)(req),
+    fetch: (req) => agentToolPortHandler(reloaded)(req),
     hostname: "127.0.0.1",
     port: 0,
   });
@@ -244,7 +244,7 @@ test("a claim is refused for a wrong secret, an unarmed thread, a door it doesn'
 
 test("the claim route takes only a POST with no Origin", async () => {
   const t = setup();
-  const handle = agentToolRequestHandler(t.agentService);
+  const handle = agentToolPortHandler(t.agentService);
   armT3Tools("thread-test-3", "agt_test", "trn_test");
   const body = JSON.stringify({
     door: "mcp",

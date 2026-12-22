@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 
 import * as reporting from "../../../core/developer-reporting";
+import { T3CallFailed } from "./t3-client";
 import type { ProviderSetupClient } from "./t3-provider-setup";
 import {
   ProviderSetupAsk,
@@ -449,6 +450,186 @@ describe("T3's refusals", () => {
     expect(t3RefusalDetailOf("gave no answer in 60 s")).toBe(
       "gave no answer in 60 s"
     );
+  });
+});
+
+describe("saved resets and usage access", () => {
+  const usageLimits = {
+    checkedAt: "2026-12-22T08:00:00.000Z",
+    credentialFingerprint: "fingerprint-one",
+    windows: [],
+  };
+  const withUsage = (over: Record<string, unknown>) => ({
+    ...config,
+    providers: config.providers.map((p) =>
+      p.instanceId === "beta_2"
+        ? { ...p, usageLimits: { ...usageLimits, ...over } }
+        : p
+    ),
+  });
+  const saved = withUsage({
+    resetCredits: { availableCount: 2, nextCreditId: "credit_1" },
+  });
+  const spend = (answers: Record<string, unknown>, creditId?: string) => {
+    const { calls, client } = fakeT3(answers);
+    const done = runProviderSetup(client, {
+      confirmed: true,
+      ...(creditId === undefined ? {} : { creditId }),
+      instanceId: "beta_2",
+      op: "use-saved-reset",
+    });
+    return {
+      done,
+      spent: () => calls.filter((c) => c.tag === "provider.consumeResetCredit"),
+    };
+  };
+
+  test("both need his confirmation", () => {
+    for (const op of ["use-saved-reset", "allow-usage-access"]) {
+      expect(
+        ProviderSetupAsk.safeParse({ instanceId: "beta_2", op }).success
+      ).toBe(false);
+      expect(
+        ProviderSetupAsk.safeParse({
+          confirmed: true,
+          instanceId: "beta_2",
+          op,
+        }).success
+      ).toBe(true);
+    }
+  });
+
+  test("one saved reset is spent once, the one he saw, on that account", async () => {
+    const { done, spent } = spend(
+      {
+        "provider.consumeResetCredit": { outcome: "reset" },
+        "server.getConfig": saved,
+      },
+      "credit_1"
+    );
+    await done;
+    expect(spent().map((c) => c.payload)).toEqual([
+      { creditId: "credit_1", instanceId: "beta_2" },
+    ]);
+  });
+
+  test("none saved, a reset that is gone, or an account T3 reads no usage of spends nothing", async () => {
+    const ok = { "provider.consumeResetCredit": { outcome: "reset" } };
+    for (const [current, creditId, why] of [
+      [withUsage({}), undefined, "no saved reset left"],
+      [saved, "credit_0", "saved resets changed"],
+      [config, undefined, "can't read this account's usage"],
+    ] as const) {
+      const { done, spent } = spend(
+        { ...ok, "server.getConfig": current },
+        creditId
+      );
+      await expect(done).rejects.toThrow(why);
+      expect(spent()).toEqual([]);
+    }
+  });
+
+  test("several kinds of reset and none named is asked again, never picked for him", async () => {
+    const option = (creditId: string) => ({
+      availableCount: 1,
+      creditId,
+      description: "Refills it",
+      label: creditId,
+    });
+    const { done, spent } = spend({
+      "server.getConfig": withUsage({
+        resetCredits: {
+          availableCount: 2,
+          options: [option("week"), option("model")],
+        },
+      }),
+    });
+    await expect(done).rejects.toThrow("choose one");
+    expect(spent()).toEqual([]);
+  });
+
+  test("each of T3's outcomes that reset nothing says so, asked once", async () => {
+    for (const [outcome, why] of [
+      ["nothingToReset", "nothing to reset yet"],
+      ["noCredit", "no saved reset left"],
+      ["alreadyRedeemed", "already used"],
+      ["something-new", "can't tell whether"],
+    ] as const) {
+      const { done, spent } = spend({
+        "provider.consumeResetCredit": { outcome },
+        "server.getConfig": saved,
+      });
+      await expect(done).rejects.toThrow(why);
+      expect(spent()).toHaveLength(1);
+    }
+  });
+
+  test("a lost answer is unsure and never asked again; T3's refusal keeps its words", async () => {
+    for (const [error, why] of [
+      [
+        new T3CallFailed("gave no answer in 60 s", "lost"),
+        "can't tell whether",
+      ],
+      [new T3CallFailed('{"detail":"Turned off."}', "refused"), "Turned off."],
+    ] as const) {
+      const { calls, client } = fakeT3({ "server.getConfig": saved });
+      const rpc = client.rpc;
+      client.rpc = (tag, payload) =>
+        tag === "provider.consumeResetCredit"
+          ? rpc(tag, payload).then(() => {
+              throw error;
+            })
+          : rpc(tag, payload);
+      await expect(
+        runProviderSetup(client, {
+          confirmed: true,
+          instanceId: "beta_2",
+          op: "use-saved-reset",
+        })
+      ).rejects.toThrow(why);
+      expect(
+        calls.filter((c) => c.tag === "provider.consumeResetCredit")
+      ).toHaveLength(1);
+    }
+  });
+
+  test("usage access keeps the stored account and is written only where T3 asks for it", async () => {
+    const asked = fakeT3({
+      "server.getConfig": withUsage({ needsUsageAccess: true }),
+    });
+    const ask = {
+      confirmed: true,
+      instanceId: "beta_2",
+      op: "allow-usage-access",
+    } as const;
+    await runProviderSetup(asked.client, ask);
+    expect(
+      asked.calls.filter((c) => c.tag === "server.updateSettings")
+    ).toEqual([
+      {
+        payload: {
+          patch: {},
+          providerInstanceMutation: {
+            instance: {
+              displayName: "Beta work",
+              driver: "beta",
+              enabled: true,
+              usageAccess: "allowed",
+            },
+            instanceId: "beta_2",
+            operation: "upsert",
+          },
+        },
+        tag: "server.updateSettings",
+      },
+    ]);
+    const unasked = fakeT3({ "server.getConfig": withUsage({}) });
+    await expect(runProviderSetup(unasked.client, ask)).rejects.toThrow(
+      "doesn't need usage access"
+    );
+    expect(
+      unasked.calls.filter((c) => c.tag === "server.updateSettings")
+    ).toEqual([]);
   });
 });
 

@@ -511,6 +511,55 @@ function convertFlash(raw: unknown) {
   return changed;
 }
 
+/** The pacing numbers that are now constants of their rules (his yes of 22 Dec 2026). */
+const RETIRED_NUMBERS = [
+  "askWithinDays",
+  "autoAddDaily",
+  "cardMaxHoldHours",
+  "eventWakeGapMinutes",
+  "notNowHoldHours",
+  "ownPromiseWaitHours",
+  "urgentWithinHours",
+  "wakeSettleSeconds",
+];
+
+/** One-time drop of `RETIRED_NUMBERS`; the backup keeps their values. */
+function dropRetiredNumbers(raw: unknown) {
+  if (!(isObject(raw) && isObject(raw.preferences))) return false;
+  const before = Object.entries(raw.preferences);
+  const kept = before.filter(([k]) => !RETIRED_NUMBERS.includes(k));
+  if (kept.length === before.length) return false;
+  if (kept.length > 0) raw.preferences = Object.fromEntries(kept);
+  else delete raw.preferences;
+  return true;
+}
+
+const convertSettings = (raw: unknown) => {
+  const flash = convertFlash(raw);
+  return dropRetiredNumbers(raw) || flash;
+};
+
+const WithDailyTodoLimit = z.object({
+  preferences: z.object({ autoAddDaily: z.number().int().min(0).max(20) }),
+});
+const OLD_DAILY_DEFAULT = 3;
+
+/** The daily limit on automatic to-dos he had set, still in `path` and not its old default; read before it is dropped. */
+export function readRetiredDailyTodoLimit(path: string): number | undefined {
+  let raw: unknown;
+  try {
+    raw = rawSettings(path);
+  } catch {
+    // Corrupt settings stop the migration itself, with its own error.
+    return undefined;
+  }
+  const read = WithDailyTodoLimit.safeParse(raw);
+  return read.success &&
+    read.data.preferences.autoAddDaily !== OLD_DAILY_DEFAULT
+    ? read.data.preferences.autoAddDaily
+    : undefined;
+}
+
 const rawSettings = (path: string): unknown =>
   existsSync(path) ? JSON.parse(readFileSync(path, "utf-8")) : {};
 
@@ -521,7 +570,7 @@ export function needsSettingsMigration(path = SETTINGS): boolean {
   }
   try {
     const copy: unknown = JSON.parse(readFileSync(path, "utf-8"));
-    return convertFlash(copy);
+    return convertSettings(copy);
   } catch {
     return false;
   }
@@ -553,12 +602,12 @@ export function migrateSettingsFile(
   }
   return withSyncLock(join(dirname(path), "settings.lock"), () => {
     const raw = rawSettings(path);
-    const changed = convertFlash(raw);
+    const changed = convertSettings(raw);
     const parsed = Settings.parse(raw);
     if (changed) {
       copyFileSync(
         path,
-        `${path}.before-flash-${crypto.randomUUID()}`,
+        `${path}.before-conversion-${crypto.randomUUID()}`,
         constants.COPYFILE_EXCL
       );
       writeSettings(path, raw);

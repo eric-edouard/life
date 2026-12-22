@@ -1,0 +1,144 @@
+import { z } from "zod";
+
+// The overview: Life's window on the computer it runs on. The host decides every word, state and button here, once;
+// Life.app and Windows' page draw it and decide nothing (`plan/2026-12-22-computer-overview.md`). `fixtures/overview/`
+// holds made-up answers in this shape: both apps are tested against them, so neither can miss a state the other shows.
+
+/** What pressing a node's one button does. Each app already has a native way for every kind; none sends or deletes. */
+export const OverviewAction = z.discriminatedUnion("kind", [
+  /** Sign in to a messaging network, or again to one Google account (`account`: its address). A first Google account is
+   * added on setup's `sources` page, which asks for the address. */
+  z.strictObject({
+    account: z.string().nullable(),
+    kind: z.literal("sign_in"),
+    with: z.string().min(1),
+  }),
+  /** Turn a source on: the integration's id. */
+  z.strictObject({
+    kind: z.literal("turn_on"),
+    integration: z.string().min(1),
+  }),
+  /** Open the system's own permission pane. */
+  z.strictObject({
+    kind: z.literal("permission"),
+    permission: z.literal("full_disk_access"),
+  }),
+  /** Choose an export and see what is new in it before anything runs. */
+  z.strictObject({ kind: z.literal("import"), source: z.string().min(1) }),
+  /** The import that stopped partway goes on from where it was. */
+  z.strictObject({
+    kind: z.literal("continue_import"),
+    source: z.string().min(1),
+  }),
+  /** Voice recordings, from a folder Life exported. */
+  z.strictObject({ kind: z.literal("import_recordings") }),
+  /** Older WhatsApp chats, from the phone's own copy. */
+  z.strictObject({ kind: z.literal("older_chats") }),
+  /** Start again a part of Life that stopped: the supervisor's name for it. */
+  z.strictObject({ kind: z.literal("retry"), part: z.string().min(1) }),
+  /** Activity, on one layer. */
+  z.strictObject({
+    kind: z.literal("activity"),
+    layer: z.enum(["capture", "memory", "agents"]),
+  }),
+  /** One of setup's pages (`SETUP_PAGES`). */
+  z.strictObject({ kind: z.literal("page"), page: z.string().min(1) }),
+]);
+export type OverviewAction = z.infer<typeof OverviewAction>;
+
+export const OverviewNode = z.strictObject({
+  /** What this is, in one plain sentence. */
+  about: z.string(),
+  /** How much is left of each AI account. `level`: 0 to 1; null when there is no honest full, and then no bar. */
+  accounts: z.array(
+    z.strictObject({
+      isAgents: z.boolean(),
+      left: z.string(),
+      level: z.number().min(0).max(1).nullable(),
+      name: z.string(),
+      use: z.string(),
+      words: z.string(),
+    })
+  ),
+  action: z
+    .strictObject({ does: OverviewAction, words: z.string().min(1) })
+    .nullable(),
+  /** Items dated today. A dot moves when this grows between two reads, never otherwise. */
+  arrived: z.number().int().min(0),
+  facts: z.array(z.strictObject({ label: z.string(), value: z.string() })),
+  /** Neighbours of one group sit together. */
+  group: z.number().int(),
+  /** `unknown`: it could not be read, which is neither well nor broken. */
+  health: z.enum(["ok", "off", "connecting", "broken", "unknown"]),
+  /** An icon both apps have, by name. */
+  icon: z.string().min(1),
+  id: z.string().min(1),
+  /** The few words beside its name on the map. */
+  line: z.string(),
+  name: z.string().min(1),
+  /** What leaves this computer because of it. */
+  privacy: z.string().nullable(),
+  recent: z.array(
+    z.strictObject({
+      id: z.string(),
+      isFailure: z.boolean(),
+      when: z.string(),
+      words: z.string(),
+    })
+  ),
+  recentTitle: z.string().nullable(),
+  /** How it is, in one sentence; what is wrong when it is broken. */
+  status: z.string(),
+});
+export type OverviewNode = z.infer<typeof OverviewNode>;
+
+export const Overview = z.strictObject({
+  detail: z.string(),
+  headline: z.string().min(1),
+  /** What Life does with it, on the right. */
+  life: z.array(OverviewNode),
+  /** The first node that needs him: its button is at the top. Every broken node's line is red. */
+  needsHim: z.string().nullable(),
+  observedAt: z.string(),
+  /** What comes in, on the left. */
+  sources: z.array(OverviewNode),
+});
+export type Overview = z.infer<typeof Overview>;
+
+/** One line of Activity in plain words. `opens`: the units whose words it shows; `raw`: the log's own line. */
+export const ActivityWords = z.strictObject({
+  at: z.string(),
+  detail: z.string().nullable(),
+  id: z.string(),
+  isFailure: z.boolean(),
+  layer: z.enum(["capture", "memory", "agents", "host"]),
+  opens: z.array(z.string()),
+  raw: z.record(z.string(), z.unknown()),
+  /** How many times in a row it did the same. */
+  times: z.number().int().min(1),
+  words: z.string().min(1),
+});
+export type ActivityWords = z.infer<typeof ActivityWords>;
+
+export const ActivityPage = z.strictObject({
+  cursor: z.string().nullable(),
+  lines: z.array(ActivityWords),
+});
+export type ActivityPage = z.infer<typeof ActivityPage>;
+
+/** What an export holds, before anything is read by a model or kept. `refused`: why it can't be imported, in words. */
+export const ImportPreview = z.discriminatedUnion("can", [
+  z.strictObject({
+    can: z.literal("import"),
+    file: z.string().min(1),
+    /** Conversations already in Life. */
+    known: z.number().int().min(0),
+    /** New or changed conversations. */
+    new: z.number().int().min(0),
+    source: z.string().min(1),
+    /** What reading them uses: "About $0.90", "Included in your Claude plan", or "Unknown". */
+    usage: z.string().min(1),
+  }),
+  z.strictObject({ can: z.literal("not"), refused: z.string().min(1) }),
+]);
+export type ImportPreview = z.infer<typeof ImportPreview>;

@@ -347,9 +347,17 @@ public struct AIAccountsOverview: Decodable, Sendable, Equatable {
     }
 
     public struct Memory: Decodable, Sendable, Equatable {
+        /// The memory's own login's reading, never one of `accounts`; nil when unknown.
+        public struct Usage: Decodable, Sendable, Equatable {
+            public let usedPercent: Double
+            public let resetsAt: Date?
+        }
+
         public let provider: String
+        public let engine: String?
         public let status: String?
         public let isPausedReserve: Bool?
+        public let usage: Usage?
     }
 
     public struct SwitchState: Decodable, Sendable, Equatable {
@@ -363,6 +371,8 @@ public struct AIAccountsOverview: Decodable, Sendable, Equatable {
         public let configured: String
         public let source: Source
         public let hasNoAccount: Bool?
+        /// The row of `accounts` it runs on.
+        public let instanceId: String?
         public let status: String?
         public let `switch`: SwitchState?
     }
@@ -371,6 +381,7 @@ public struct AIAccountsOverview: Decodable, Sendable, Equatable {
         public let effective: String
         public let configured: String
         public let hasNoAccount: Bool?
+        public let instanceId: String?
         public let status: String?
     }
 
@@ -380,6 +391,8 @@ public struct AIAccountsOverview: Decodable, Sendable, Equatable {
     public let askLife: AskLife
     public let agents: Agents
     public let backup: String?
+    /// Each signed-in account's plan usage; nil before T3 is read.
+    public let accounts: [AccountPlanUsage]?
 }
 
 /// Life's answer to `read_settings`: the sections in the screen's order, every setting, and the parts beside them
@@ -387,6 +400,8 @@ public struct AIAccountsOverview: Decodable, Sendable, Equatable {
 public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesParties, VersionedRead {
     public let version: String?
     public let aiOverview: AIAccountsOverview?
+    public let automation: Automation?
+    public let yesterday: YesterdayNotifications?
 
     public struct Section: Decodable, Hashable, Sendable, Identifiable {
         public let id: String
@@ -432,13 +447,15 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
 
     private enum CodingKeys: String, CodingKey {
         case version, aiOverview, sections, settings, macSteps, macStepWords, pairedApps, connectorAddress, profile,
-            hostPower, hostUnlock
+            hostPower, hostUnlock, automation, yesterday
     }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(String.self, forKey: .version)
         aiOverview = try c.decodeIfPresent(AIAccountsOverview.self, forKey: .aiOverview)
+        automation = try c.decodeIfPresent(Automation.self, forKey: .automation)
+        yesterday = try c.decodeIfPresent(YesterdayNotifications.self, forKey: .yesterday)
         sections = try c.decode([Section].self, forKey: .sections)
         macSteps = try c.decodeIfPresent([MacStep].self, forKey: .macSteps) ?? []
         macStepWords = try c.decodeIfPresent(MacStepWords.self, forKey: .macStepWords)

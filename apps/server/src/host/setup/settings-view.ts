@@ -55,6 +55,7 @@ import {
 import {
   autoAddReason,
   keysNear,
+  readAutomation,
   readValuesNow,
 } from "../settings/setting-values";
 import { macStepsOf, readMacStepStatuses } from "./mac-steps";
@@ -526,6 +527,7 @@ export async function readSettingsView(
     ...((includes("ai") || includes("agents")) && aiOverview !== undefined
       ? { aiOverview }
       : {}),
+    ...(includes("agents") && { automation: readAutomation(current) }),
     ...(visibleSteps.length > 0 && {
       macSteps: visibleSteps.map(({ page, permission: _, ...m }) => ({
         ...m,

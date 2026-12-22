@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, test } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -30,7 +30,7 @@ import {
   summaryLine,
 } from "./conversation-summaries";
 import { conversationSummaries } from "./conversation-summaries-writer";
-import { readReplies } from "./read-replies";
+import { READS, readReplies } from "./read-replies";
 
 // Made-up conversations: turns of 1,000 characters, him then another voice, a minute apart. A conversation is `job-<n>`.
 const NOW = new Date("2026-10-20T10:00:00.000Z");
@@ -626,6 +626,72 @@ describe("summary-validation-stamp-ignores-newer-turns", () => {
       );
     }
   });
+});
+
+test("summary-stamp-counts-only-new-lines: the stamp kept as a file grows is the one read from every line, on appended, replaced and non-UTC lines", async () => {
+  const { file, cursor } = storeFiles();
+  const where = join(dir, "stamp-running");
+  const month = join(where, "2026-10.jsonl");
+  const line = (at: string, read = "conversation_summary") =>
+    `${JSON.stringify({
+      at: SEEN,
+      madeBy: {
+        engine: "claude",
+        model: "test",
+        prompt: READS.conversation_summary.prompt,
+        run: "r1",
+      },
+      messages: [`voice|job-stamp-1#0@${at} speaker_0`],
+      promptDigest: "0123456789abcdef",
+      read,
+      reply: read === "voice_naming" ? { voices: [] } : { summary: "s" },
+      schemaVersion: 1,
+      starts: [0],
+    })}\n`;
+  const at = (t: number) => new Date(STAMP_BASE_MS + t * MIN).toISOString();
+  const stamps: string[] = [];
+  const checked = () => {
+    const now = readSummaryValidationStamp(where);
+    // Lists never counted before: every line read again.
+    const whole = readReplies(where).map((lines) => [...lines]);
+    expect(now).toBe(readSummaryValidationStamp(where, whole));
+    stamps.push(now);
+    return now;
+  };
+  try {
+    seedStampStore(() => openStore());
+    await mkdir(where, { recursive: true });
+    expect(checked()).toStartWith("true/empty/");
+    await writeFile(month, line(at(9), "voice_naming"));
+    expect(checked()).toStartWith("true/empty/");
+    await appendFile(month, line(at(2)));
+    const first = checked();
+    // An earlier summary moves nothing; a later one does, in this month's file or another's.
+    await appendFile(month, line(at(1)));
+    expect(checked()).toBe(first);
+    await appendFile(month, line(at(4)));
+    const later = checked();
+    expect(later).not.toBe(first);
+    await writeFile(join(where, "2026-11.jsonl"), line(at(6)));
+    expect(checked()).not.toBe(later);
+    await rm(join(where, "2026-11.jsonl"));
+    expect(checked()).toBe(later);
+    // Replaced by a shorter file: the lines it no longer has count no more.
+    await writeFile(month, line(at(2)));
+    expect(checked()).toBe(first);
+    // An instant that is not UTC can't be compared as text: every turn counts.
+    await appendFile(month, line("2026-10-05T17:00:00.000+07:00"));
+    const every = checked();
+    expect(stamps.slice(0, -1)).not.toContain(every);
+    await appendFile(month, line(at(5)));
+    expect(checked()).toBe(every);
+  } finally {
+    await Promise.all(
+      [file, `${file}-wal`, `${file}-shm`, cursor, where].map((p) =>
+        rm(p, { force: true, recursive: true })
+      )
+    );
+  }
 });
 
 test("one summary per backfill turn resumes from the stored part", async () => {

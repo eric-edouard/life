@@ -38,7 +38,7 @@
         "apps/server/src/models/llm.ts:102",
         "apps/server/src/models/llm.ts:198",
         "apps/server/src/models/providers/claude.ts:235",
-        "apps/server/src/models/providers/codex.ts:602",
+        "apps/server/src/models/providers/codex/codex.ts:602",
         "apps/server/src/agent-service/wakes/wake-due.ts:341"
       ],
       "tests": [
@@ -86,7 +86,7 @@
         "apps/server/src/memory/runs/spends.ts:206",
         "apps/server/src/memory/runs/spends.ts:291",
         "apps/server/src/models/providers/claude.ts:128",
-        "apps/server/src/models/providers/codex.ts:114"
+        "apps/server/src/models/providers/codex/codex.ts:114"
       ],
       "tests": [
         "apps/server/src/memory/runs/spends.test.ts:1",
@@ -173,7 +173,7 @@
         "apps/server/src/agent-service/main-session/main-session-fresh.ts:23",
         "apps/server/src/agent-service/main-session/main-session-fresh.ts:40",
         "apps/server/src/agent-service/main-session/main-session-fresh.ts:188",
-        "apps/server/src/models/providers/codex.ts:582"
+        "apps/server/src/models/providers/codex/codex.ts:582"
       ],
       "tests": [
         "apps/server/src/agent-service/runtimes/t3/t3-runtime.test.ts:1",
@@ -350,7 +350,7 @@
     "budget.monthlyUsd never hard-stops agent work or nightly jobs: wakeDue only delays non-answer workers by 1 hour and runNightly never calls spendGuard (apps/server/src/agent-service/wakes/wake-due.ts:349, apps/server/src/host/night/nightly.ts:355).",
     "Pre-turn vs in-turn stop asymmetry and dead config: spendingStopNow hardcodes isImportant false making IMPORTANT_TIMES unreachable, spendingGateOf exempts worker answer wakes that spendingStopInTurn still stops, and spendingStopOf parses any number as USD regardless of currency (apps/server/src/agent-service/owner-requests/spending-stop.ts:210, apps/server/src/agent-service/owner-requests/spending-stop.ts:245, apps/server/src/agent-service/owner-requests/spending-stop.ts:265, apps/server/src/host/health/spending.ts:347).",
     "askOnce retries once on timed_out even if the upstream router host already billed tokens, and creditsNow can return zero when balance metadata is empty or unreadable (apps/server/src/models/llm.ts:276, apps/server/src/models/providers/api-engines.ts:121, docs/plans/2026-12-06-pilot-go-live-checklist.md:47).",
-    "Missing or approximate spend instrumentation: embedder, Apple Photos OCR, and AppleSpeechDictation log no spend lines; Voice model runs report cached tokens as zero; TOKEN_PRICES lacks long-context and cache-write rates; Codex gpt-6.1-sol 272k context size is unverified; closed day files freeze permanently after 7 settle days (apps/server/src/core/embedder.ts:65, apps/server/src/sources/photos/photos.ts:41, apps/server/src/memory/runs/spends.ts:320, apps/server/src/core/prices.ts:41, apps/server/src/models/providers/codex.ts:582, apps/server/src/host/health/spending.ts:220).",
+    "Missing or approximate spend instrumentation: embedder, Apple Photos OCR, and AppleSpeechDictation log no spend lines; Voice model runs report cached tokens as zero; TOKEN_PRICES lacks long-context and cache-write rates; Codex gpt-6.1-sol 272k context size is unverified; closed day files freeze permanently after 7 settle days (apps/server/src/core/embedder.ts:65, apps/server/src/sources/photos/photos.ts:41, apps/server/src/memory/runs/spends.ts:320, apps/server/src/core/prices.ts:41, apps/server/src/models/providers/codex/codex.ts:582, apps/server/src/host/health/spending.ts:220).",
     "spareQuota bypasses the 75 percent quota reserve whenever workload differs from readEngine, and llm comments still claim quota checks are Codex-only while Claude implements readClaudeQuota (apps/server/src/memory/runs/schedule.ts:106, apps/server/src/models/llm.ts:195, apps/server/src/models/providers/claude.ts:235).",
     "backfillEstimateOf counts input tokens only at an unmeasured 2M tokens/hour rate and omits output tokens, cache hits, photo describer calls, and Voice transcription (apps/server/src/host/night/backfill.ts:50, apps/server/src/host/night/backfill.ts:75).",
     "withAgentSpending and readMatterSpending silently skip turn spending when agent-service.sqlite fails to open, while direct day reads throw rather than show zero (apps/server/src/host/status/spending-read.ts:248, apps/server/src/host/status/spending-read.ts:276)."

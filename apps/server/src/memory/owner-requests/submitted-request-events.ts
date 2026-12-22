@@ -230,6 +230,8 @@ export const DELIVERED_NOTE_MAX = 500;
 export const Delivered = z
   .object({
     at: isoDateTime,
+    /** His instructions that decided it, since 22 Dec 2026: a record for Settings' "Yesterday" alone; none when none did, or on an older line. */
+    decidedBy: z.array(InstructionId).min(1).optional(),
     id: SubmittedRequestId,
     kind: z.literal("delivered"),
     note: z.string().min(1).max(DELIVERED_NOTE_MAX).optional(),

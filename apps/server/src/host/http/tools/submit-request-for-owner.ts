@@ -122,9 +122,9 @@ export function submitRequestAtConnector(
         : {}),
       ...(cursor === undefined ? {} : { cursor }),
     }),
-    ask: (ask, isAcknowledged): Promise<Record<string, unknown>> => {
-      const files = withDraftFilesOf(ask.draft, agent);
-      return askedOrRecentMailWarningOf(
+    ask: async (ask, isAcknowledged): Promise<Record<string, unknown>> => {
+      const files = await withDraftFilesOf(ask.draft, agent);
+      return await askedOrRecentMailWarningOf(
         submitOwnerRequest(
           agent ?? OWNER_ASKER,
           files ? { ...ask, draft: files } : ask,
@@ -166,7 +166,10 @@ async function submitOwnerComposedMessage(
   }
   // One instant: the deadline is an hour from the same `now` `submitOwnerRequest` checks it against.
   const now = clock();
-  const draft = withDraftFilesOf(typed.draft, undefined) as MessageDraft;
+  const draft = (await withDraftFilesOf(
+    typed.draft,
+    undefined
+  )) as MessageDraft;
   // The chat resolved first, so the card names it as he knows it ("To Mai"), never the phone's chat key; read once.
   const stored = await resolveDraft(draft, now);
   const { id } = await submitOwnerRequest(

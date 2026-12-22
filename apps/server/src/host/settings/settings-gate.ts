@@ -3,10 +3,12 @@ import { z } from "zod";
 import { SECOND } from "../../core/clock";
 import type { EngineChoice } from "../../core/engine";
 import { isOn, off } from "../../core/outputs";
+import { notDone } from "../../core/refused";
 import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
 import {
   isObject,
+  Settings as SettingsSchema,
   setSettings,
   settings,
   VoiceTranscriber,
@@ -19,6 +21,18 @@ import { dayNow } from "../../memory/time/zone-store";
 import { SOURCES } from "../../memory/units/sources";
 import type { OwnerChangeFrom } from "../../records/owner-change";
 import { writeVoiceServer } from "../../sources/voice-server/voice-server-call";
+import type { AutomationUndo } from "../../wire/settings/automation-level";
+import {
+  agentServiceRestoredOf,
+  AUTOMATION_LEVEL,
+  AUTOMATION_LEVELS,
+  automationLevelOf,
+  AutomationLevelValue,
+  automationUndoOf,
+  DEFAULT_AUTOMATION_LEVEL,
+  levelChangesOf,
+  undoChangesOf,
+} from "../../wire/settings/automation-level";
 import type {
   SettingChange,
   SettingDefinition,
@@ -43,7 +57,12 @@ import {
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { clearDisplayProbes } from "./display-probes";
-import { keysNear, readValuesNow, switchOf } from "./setting-values";
+import {
+  automationPartsNow,
+  keysNear,
+  readValuesNow,
+  switchOf,
+} from "./setting-values";
 
 // The gate: his one way to change a setting, from every door (the screen, Ask Life, `bun life settings`, setup and a
 // card), and the only writer; they are read in `setup/settings-view.ts`. It looks each key up on the list
@@ -226,11 +245,121 @@ async function syncVoiceAfterSettings(
  * His change to one or more settings, from `from`, allowed by `allowedBy` (his words, his tap, his answer). Refused,
  * changing nothing, when a key is not a setting, a value does not fit, a `typed` setting comes on spoken words or through an agent, or a
  * change that needs his confirm comes without it, or the voice server refuses its part. The voice server is written
- * first (`writeVoice`), then settings.json's changes at once, in one whole write; then one owner change per key.
+ * first (`writeVoice`), then the ledger, then settings.json's changes at once, in one whole write (which, failing, puts
+ * the ledger back); then one owner change per key. `automationLevel` alone stands for its four settings
+ * (`wire/settings/automation-level.ts`).
  * Returns each setting as it now stands, with its default.
  */
 export async function changeSetting(...a: Parameters<typeof changeSettingOf>) {
   return (await changeSettingOf(...a)).map(({ changed: _, ...now }) => now);
+}
+
+const refusalOfZod = (error: unknown) =>
+  error instanceof z.ZodError
+    ? new TypeError(`Not done: ${z.prettifyError(error)}`, { cause: error })
+    : error;
+
+/** Refuses settings the schema would, writing nothing; a part gone (`undefined`) is no part. */
+function settingsParsed(next: Record<string, unknown>) {
+  const parsed = SettingsSchema.safeParse(
+    Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined))
+  );
+  if (!parsed.success) {
+    throw refusalOfZod(parsed.error);
+  }
+}
+
+/** After a settings write that failed, the ledger's settings as they were; one that can't be is named, never hidden. */
+async function putLedgerBack(
+  written: readonly { key: string; on: boolean; was: boolean }[],
+  error: unknown
+) {
+  for (const { key, on, was } of written.filter((w) => w.on !== w.was)) {
+    try {
+      await setAutoAdd(was, "put back: the rest of his change failed");
+    } catch {
+      throw new Error(
+        `Only partly done: \`${key}\` is now ${on ? "on" : "off"}, and nothing else changed (${error instanceof Error ? error.message : String(error)}).`,
+        { cause: error }
+      );
+    }
+  }
+}
+
+/** One changed setting as it now stands; `undo`, and the `note` of what an Undo could not put back, only on the automation level's own row. */
+interface ChangedSetting {
+  changed: boolean;
+  default: unknown;
+  key: string;
+  note?: string;
+  undo?: AutomationUndo;
+  value: unknown;
+}
+
+/** The automation level's change: the parts that differ, through the same gate, and what puts them back. */
+async function changeAutomationLevel(
+  value: unknown,
+  allowedBy: string,
+  from: OwnerChangeFrom,
+  confirmed?: SettingConfirmed
+): Promise<ChangedSetting[]> {
+  const parsed = AutomationLevelValue.safeParse(
+    value ?? DEFAULT_AUTOMATION_LEVEL
+  );
+  if (!parsed.success) {
+    throw notDone(
+      `\`${AUTOMATION_LEVEL}\` takes ${AUTOMATION_LEVELS.map((l) => l.id).join(", ")}, or the \`undo\` a change of it returned.`
+    );
+  }
+  const current = settings();
+  const now = automationPartsNow(current);
+  const hasTodoApp = off("todoList") === undefined;
+  const undone = typeof parsed.data === "string" ? undefined : parsed.data.undo;
+  if (undone !== undefined && from !== "tap") {
+    throw notDone("only his tap on Undo puts a level back.");
+  }
+  // A stale Undo would switch back on what he turned off since.
+  if (
+    undone !== undefined &&
+    levelChangesOf(undone.level, now, hasTodoApp).length > 0
+  ) {
+    throw notDone("your settings changed since.");
+  }
+  const changes =
+    typeof parsed.data === "string"
+      ? levelChangesOf(parsed.data, now, hasTodoApp)
+      : undoChangesOf(parsed.data.undo, now, hasTodoApp);
+  const changed =
+    changes.length === 0
+      ? []
+      : await changePartsOf(
+          changes,
+          allowedBy,
+          from,
+          // His tap on Undo only puts back what he had: no second "Are you sure?".
+          undone === undefined ? confirmed : { by: "tap" },
+          undefined,
+          undone?.agentService
+        );
+  const saved = settings();
+  return [
+    {
+      // Its parts say what moved.
+      changed: false,
+      default: DEFAULT_AUTOMATION_LEVEL,
+      key: AUTOMATION_LEVEL,
+      ...(changes.length > 0 &&
+        typeof parsed.data === "string" && {
+          undo: automationUndoOf(parsed.data, changes, current, now.autoAdd),
+        }),
+      ...(undone?.autoAdd === true &&
+        !hasTodoApp && {
+          note: "Adding to-dos by itself stays off: connect a to-do app to turn it back on.",
+        }),
+      value: automationLevelOf(automationPartsNow(saved), hasTodoApp),
+    },
+    ...changed,
+  ];
 }
 
 /** The one writer of a setting (see `changeSetting`), also saying of each whether its value moved. */
@@ -240,7 +369,34 @@ export async function changeSettingOf(
   from: OwnerChangeFrom,
   confirmed?: SettingConfirmed,
   setupChoice?: EngineChoice
-) {
+): Promise<ChangedSetting[]> {
+  const level = changes.find((c) => c.key === AUTOMATION_LEVEL);
+  if (level === undefined) {
+    return await changePartsOf(
+      changes,
+      allowedBy,
+      from,
+      confirmed,
+      setupChoice
+    );
+  }
+  if (changes.length > 1) {
+    throw notDone(
+      `\`${AUTOMATION_LEVEL}\` sets several settings, so change it alone.`
+    );
+  }
+  return await changeAutomationLevel(level.value, allowedBy, from, confirmed);
+}
+
+/** `restored`: `agentService` as an automation level's Undo puts it back, in place of its switches' own setters. */
+async function changePartsOf(
+  changes: readonly SettingChange[],
+  allowedBy: string,
+  from: OwnerChangeFrom,
+  confirmed?: SettingConfirmed,
+  setupChoice?: EngineChoice,
+  restored?: AutomationUndo["agentService"]
+): Promise<ChangedSetting[]> {
   if (changes.length === 0) {
     throw new Error("Not done: name a setting to change.");
   }
@@ -263,7 +419,12 @@ export async function changeSettingOf(
         `Not done: \`${def.key}\` needs his "Are you sure?" first: his tap in Settings, or \`--yes\` in the terminal.`
       );
     }
-    if (def.store === "ledger" && off("todoList")) {
+    // Turning auto-add off only takes authority away: it needs no app.
+    if (
+      def.store === "ledger" &&
+      Boolean(value ?? def.default) &&
+      off("todoList")
+    ) {
       throw new Error(`Not done: ${off("todoList")}`);
     }
   }
@@ -290,16 +451,48 @@ export async function changeSettingOf(
       );
     }
   }
-  await writeVoice(checked, from);
   const inFile = checked.filter(({ def }) => def.store === "settings");
+  const nextOf = (now: Record<string, unknown>) => {
+    const isRestored = (key: string) =>
+      restored !== undefined && key.split(".")[0] === "agentService";
+    const next = inFile
+      .filter(({ def }) => !isRestored(def.key))
+      .reduce<Record<string, unknown>>(
+        (all, { def, value }) => settingsWithOf(all, def, value),
+        now
+      );
+    return restored === undefined
+      ? next
+      : {
+          ...next,
+          agentService: agentServiceRestoredOf(next.agentService, restored),
+        };
+  };
+  const inLedger = checked.flatMap(({ def, value }, i) =>
+    def.store === "ledger"
+      ? [
+          {
+            key: def.key,
+            on: Boolean(value ?? def.default),
+            was: before[i] === true,
+          },
+        ]
+      : []
+  );
+  if (inLedger.length > 0 && inFile.length > 0) {
+    // The two stores share no transaction: what settings.json would refuse is refused before the ledger's line.
+    settingsParsed(nextOf(current));
+  }
+  await writeVoice(checked, from);
+  // The ledger goes first: its line can be put back by another, a settings write only by guessing.
+  for (const { on } of inLedger) {
+    await setAutoAdd(on, allowedBy);
+  }
   let saved = current;
   if (inFile.length > 0) {
     try {
       setSettings((now) => {
-        const next = inFile.reduce<Record<string, unknown>>(
-          (all, { def, value }) => settingsWithOf(all, def, value),
-          now
-        );
+        const next = nextOf(now);
         // The setup command precedes sign-in. Record only intent, never credentials or a guessed model.
         // Check the latest settings under the writer lock so a concurrent manual choice wins.
         if (
@@ -326,12 +519,8 @@ export async function changeSettingOf(
         );
       });
     } catch (error) {
-      if (error instanceof z.ZodError) {
-        throw new TypeError(`Not done: ${z.prettifyError(error)}`, {
-          cause: error,
-        });
-      }
-      throw error;
+      await putLedgerBack(inLedger, error);
+      throw refusalOfZod(error);
     }
     saved = settings();
     if (inFile.some(({ def }) => def.key === "updateChecks")) {
@@ -350,14 +539,6 @@ export async function changeSettingOf(
     }
   }
   await syncVoiceAfterSettings(checked, from, saved);
-  // One ledger setting today (`autoAdd`): its lines append in order.
-  await Promise.all(
-    checked
-      .filter(({ def }) => def.store === "ledger")
-      .map(({ def, value }) =>
-        setAutoAdd(Boolean(value ?? def.default), allowedBy)
-      )
-  );
   const after = await readValuesNow(
     checked.map(({ def }) => def),
     saved
