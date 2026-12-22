@@ -14,7 +14,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 
 import { STORE_VERSION } from "../../agent-service-reads/agent-service-shape";
 import { ASK_FILES_DIR } from "../../agent-service-reads/ask-files";
@@ -112,8 +112,18 @@ const isKeptOut = (p: string) =>
 const PROJECTS_IN_STATE = pathIn(LIFE_STATE_DIR, PROJECT_WORK_FOLDERS);
 /** Inside a project's work folder, never exported: its `.git` (history is not backed up: life#1607), its secret files (any name starting `.env`) and its installed packages and build caches (its agent reinstalls packages after a restore; the owner, 28 Nov 2026). */
 const PROJECT_KEPT_OUT = /(^|\/)(node_modules|\.git|\.cache|\.env[^/]*)(\/|$)/;
-/** Life's own leftovers and half-uploaded files, never exported; a project's files of these names are its own, and kept. */
-const KEPT_OUT_END = [".bak", ".lock", ".part", ".tmp"];
+/** Life's own leftovers, never exported; a project's or a draft's files of these names are its own, and kept. */
+const KEPT_OUT_END = [".bak", ".lock", ".tmp"];
+/** Whether the state file `from`, outside any project, is Life's own leftover or half uploaded: a draft's file has the name he gave it. */
+const isLeftover = (from: string): boolean => {
+  if (from.startsWith(join(DRAFT_FILES_DIR, sep))) {
+    return false;
+  }
+  return (
+    KEPT_OUT_END.some((e) => from.endsWith(e)) ||
+    (from.startsWith(join(ASK_FILES_DIR, sep)) && from.endsWith(".part"))
+  );
+};
 /** A store's files beside it: its copy (`copyDb`) is one whole file, and a rollback journal left beside it would be rolled onto that copy at its first open. */
 const DB_SIDE_FILES = ["-wal", "-shm", "-journal"];
 // SQLite file format sections 3 and 4.1. A project may also have a plain file named like a journal.
@@ -234,7 +244,7 @@ const stageFile = (
 ): "skip" | "copy" => {
   if (
     isDbSideFile(from, isProject, stores) ||
-    (!isProject && KEPT_OUT_END.some((e) => from.endsWith(e)))
+    (!isProject && isLeftover(from))
   ) {
     return "skip";
   }

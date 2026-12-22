@@ -548,11 +548,14 @@ test("backup-attached-sqlite: a database the owner attached never stops a backup
   const bytes = makeOpaqueSqliteBytes();
   const whole = join(ASK_FILES_DIR, "a".repeat(64));
   const half = join(ASK_FILES_DIR, "made-up.part");
-  const drafted = join(DRAFT_FILES_DIR, "made-up", "shop.db");
+  // A draft's file keeps the name he gave it, even one Life's own leftovers have.
+  const drafts = ["shop.db", "film.part", "notes.bak"].map((name) =>
+    join(DRAFT_FILES_DIR, "made-up", name)
+  );
   await mkdir(ASK_FILES_DIR, { recursive: true });
-  await mkdir(dirname(drafted), { recursive: true });
+  await mkdir(join(DRAFT_FILES_DIR, "made-up"), { recursive: true });
   try {
-    await Promise.all([whole, half, drafted].map((f) => writeFile(f, bytes)));
+    await Promise.all([whole, half, ...drafts].map((f) => writeFile(f, bytes)));
     const [out, archive] = await Promise.all([
       mkdtemp(join(tmpdir(), "life-export-")),
       writeOpaqueArchive(bytes),
@@ -561,12 +564,13 @@ test("backup-attached-sqlite: a database the owner attached never stops a backup
     const hashOf = (file: string) =>
       m.files.find((f) => f.path.endsWith(`/${basename(file)}`))?.sha256;
     expect(hashOf(whole)).toBe(await sha256Of(whole));
-    expect(hashOf(drafted)).toBe(await sha256Of(whole));
+    const hash = await sha256Of(whole);
+    expect(drafts.map(hashOf)).toEqual(drafts.map(() => hash));
     expect(hashOf(half)).toBeUndefined();
   } finally {
     rmSync(whole, { force: true });
     rmSync(half, { force: true });
-    rmSync(dirname(drafted), { force: true, recursive: true });
+    rmSync(join(DRAFT_FILES_DIR, "made-up"), { force: true, recursive: true });
   }
 });
 
