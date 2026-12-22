@@ -50,6 +50,8 @@ const MAC_BRANCH_SLOT_GROUPS = [
   "mac-slot-branch-0",
   "mac-slot-branch-1",
   "mac-slot-branch-2",
+  "mac-slot-branch-3",
+  "mac-slot-branch-4",
 ] as const;
 const MAC_MAIN_SLOT_GROUP = "mac-slot-main";
 const MAC_RELEASE_SLOT_GROUP = "mac-slot-release";
@@ -297,7 +299,7 @@ const isWindowsCheckPlanned = ({
 };
 
 // What a Mac packaged build or onboarding change touches: promotion always runs `mac-packaged`, and scoped
-// branch dispatches touching these paths run it too without slowing main landings or exceeding the 5-slot cap.
+// branch dispatches touching these paths run it too without slowing main landings.
 const MAC_PACKAGED_PATHS =
   /^(?:apps\/mac\/|apps\/server\/src\/host\/(?:platform|health|connector|updates|processes|bridges|messaging|setup|status)\/|apps\/server\/src\/host\/http\/(?:(?:channel-events|event|owner-request-events)[^/]*|(?:mac-link|status-reads)\.ts)$|apps\/server\/src\/core\/(?:git|helper-environment|paths|platform|lock|proc)\.ts$|apps\/server\/src\/models\/providers\/codex-|apps\/voice-server\/scripts\/build-server\.ts$|scripts\/packaging\/(?:app|bundled-tools|embedded-t3|google-client|helper|reporting-flags|rollback-shape)|scripts\/release\/(?:release|check-mac-)|scripts\/e2e\/(?:clean-env|packaged-onboarding|pair-fixture)\.ts$|\.github\/workflows\/(?:portable|release)\.yml$|bun\.lock$)/u;
 

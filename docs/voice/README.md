@@ -136,8 +136,7 @@ the Pendant screen.
 See [Contributing](../../CONTRIBUTING.md) for isolated setup and [the check](../operations.md#the-check) for scope and prerequisites.
 
 ```sh
-bun run check                                # affected checks
-bun run check --full                         # all suites available on this platform
+gh workflow run portable.yml --ref <branch> -f group=voice   # the suite, on hosted CI
 bun run fix                                  # format
 bun run --cwd apps/voice-server test ./src/reads/feed-contract.test.ts
 swift test --package-path apps/ios/Kit --scratch-path .build/kit

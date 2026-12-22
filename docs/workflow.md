@@ -218,7 +218,7 @@ in its final message, and the thread settles.
 | 21 Dec | A batch failing only on regression cases main already holds picks the commits the cases gate names and rechecks without a coordinator, each commit once; new cases landing during a recheck can repeat it, off the 8-round cap. Batch 9db7ca48 spent three of six rounds naming such commits. | `plan/2026-12-21-held-cases-recheck.md`, `heldCasesRecheckOf` |
 | 22 Dec | The iPhone and the Mac release in separate lanes: an iPhone build held the Mac for up to an hour, and its failed recovery held every target. A failed recovery now holds its own lane; the kill switch still holds all (narrows #3278). | `plan/2026-12-22-release-lanes.md` D1, D5 |
 | 22 Dec | The owner: agents may ask for his Mac's update at once (`tools/release-main.sh now mac`), skipping the 10-minute rest, at most every 15 minutes. His Mac can pause alone, so he can test an update approved from his phone on a public release. | `plan/2026-12-22-release-lanes.md` D4, D6 |
-| 22 Dec | Suites run on hosted CI, busy Mac or not: optional hosted CI left the Mac at load 780 with ten jobs queued. Branches get a third Mac slot. | `CONTRIBUTING.md` |
+| 22 Dec | Suites run on hosted CI, busy Mac or not: optional hosted CI left the Mac at load 780 with ten jobs queued. Branches can use all five hosted Macs. | `CONTRIBUTING.md` |
 
 Next: [Contributing](../CONTRIBUTING.md) for the exact door rules, [Releasing](releasing.md) for promotion and
 releases, [the maintainer reference](builders.md) for locks and uncertain writes.
