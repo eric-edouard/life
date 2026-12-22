@@ -241,6 +241,10 @@ local key on the public port (`docs/architecture.md`, "Pages").
 One exception, on Windows: setup's page (`host/windows/setup-server.ts`, its files under `setup/`) on 127.0.0.1, on a port
 of the system's choosing, behind the local key, with its own `Host` and the page's own origin checked. It serves setup's
 own files and reads, and runs setup's commands and nothing else (`isSetupCommand`). Never a page for anything but him.
+Life's window (`/overview`, `overview/`) is a page of the same server, under the same checks: it passes on the gateway's
+three overview reads, runs only what an `OverviewAction` names (`overview-actions.ts`: setup's commands, setup's pages,
+starting a stopped part again) and imports an export he gives it. It never sends, deletes or shows a word as markup, and
+no action of it is an agent's.
 
 ## Life signs its own tokens
 

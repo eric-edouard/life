@@ -106,6 +106,7 @@ test("the menu the tray reads is one JSON line, and its clicks are the four it k
   expect(JSON.parse(message)).toEqual({ ...menu, diagnostics: NO_DIAGNOSTICS });
   expect(clickOf('{"click":"pair-an-app"}')).toBe("pair-an-app");
   expect(clickOf('{"click":"set-up-life"}')).toBe("set-up-life");
+  expect(clickOf('{"click":"open-life"}')).toBe("open-life");
   expect(clickOf('{"click":"quit"}')).toBe("quit");
   expect(clickOf('{"click":"agent-accounts"}')).toBe("agent-accounts");
   // A step `tray.ps1` never writes is not one of its clicks.
@@ -387,7 +388,12 @@ test("the diagnostics summary holds fixed words alone: no name, address, reason 
   expect(saved.summary).toMatchObject({
     activeFailureIds: ["minute"],
     integrations: [
-      { group: "sources", id: "source:notes", needsSignIn: false, state: "broken" },
+      {
+        group: "sources",
+        id: "source:notes",
+        needsSignIn: false,
+        state: "broken",
+      },
     ],
     phonePaired: false,
     platform: "windows",

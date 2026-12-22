@@ -26,6 +26,7 @@ import {
   CHAT_CHANGES_WRITTEN,
   CHAT_FILTER_READINGS,
   CHAT_LEASES,
+  EXPORT_UPLOADS_DIR,
   EMBEDDED_T3_BASE,
   IMESSAGE_CLI_DIR,
   LIFE_STATE_DIR,
@@ -109,6 +110,8 @@ test("an export holds everything with its checksum and counts, and never a secre
     openChatChanges(CHAT_CHANGES).close();
     writeFileSync(CHAT_CHANGES_WRITTEN, "");
     writeFileSync(CHAT_LEASES, "{}");
+    mkdirSync(EXPORT_UPLOADS_DIR, { recursive: true });
+    writeFileSync(join(EXPORT_UPLOADS_DIR, "export-made-up.zip"), "zip");
     writeFileSync(CHAT_FILTER_READINGS, "{}");
     mkdirSync(IMESSAGE_CLI_DIR, { recursive: true });
     writeFileSync(join(IMESSAGE_CLI_DIR, "imessage-cli"), "bin");
@@ -180,6 +183,7 @@ test("an export holds everything with its checksum and counts, and never a secre
     // chat-sync's changes and their stamp, his chat filters' readings, open-chat leases and imessage-cli are rebuilt: never exported.
     expect(paths.some((p) => p.startsWith("state/chat-changes."))).toBe(false);
     expect(paths).not.toContain("state/chat-leases.json");
+    expect(paths.some((p) => p.startsWith("state/export-uploads"))).toBe(false);
     expect(paths).not.toContain("state/chat-filter-readings.json");
     expect(paths.some((p) => p.startsWith("state/imessage-cli/"))).toBe(false);
     expect(paths).toEqual(

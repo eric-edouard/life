@@ -100,6 +100,24 @@ test("a child that stopped starts again after the delay, while it is still wante
   expect(started).toEqual([["archive"], ["watch"], ["archive"]]);
 });
 
+test("Try again on a child starts it now, running or waiting out its delay, and only one Life keeps", async () => {
+  const { children, machine, started } = fakeMachine(
+    answerOf({ supervised: [["voice", "run", "server"]] })
+  );
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  expect(supervisor.restart("voice run server")).toBe(true);
+  expect(started).toHaveLength(2);
+  machine.wait = () => new Promise(() => undefined);
+  children.at(-1)?.ended();
+  await later();
+  expect(started).toHaveLength(2);
+  expect(supervisor.restart("voice run server")).toBe(true);
+  expect(started).toHaveLength(3);
+  expect(supervisor.restart("chat-sync")).toBe(false);
+  expect(started).toHaveLength(3);
+});
+
 test("a child crashing again and again waits twice as long each time, up to 5 minutes, as the Mac's", async () => {
   const { children, machine, started, waited } = fakeMachine(
     answerOf({ supervised: [["gateway"]] })
@@ -989,11 +1007,11 @@ describe("D2 instant Windows startup setup open and recovery", () => {
             probed.push(url);
             return Promise.resolve();
           },
-          stepOf: () => "pair",
+          urlOf: (url) => `${url}&step=pair`,
         })
       ).toBe("activated");
       expect(probed).toEqual(["http://127.0.0.1:41234/"]);
-      // It opens where Set up Life would.
+      // It opens where Open Life would.
       expect(opened).toEqual([
         "http://127.0.0.1:41234/#secret-fragment&step=pair",
       ]);

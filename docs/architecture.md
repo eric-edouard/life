@@ -403,6 +403,9 @@ One window on a page: on Windows, setup (`host/windows/setup-server.ts`, a Hono 
 `life.exe`, on `127.0.0.1` alone, every call but the page's files behind the local key and its own origin and `Host`
 checked (the owner's ruling of 28 Nov 2026). It reads `life app`, the settings and the integrations in its own process,
 and runs setup's allowlisted commands (`children.ts` starts them); nothing else of Life serves a page.
+Its second page is Life's window there, the [computer overview](glossary.md) (`/overview`, `host/windows/overview/`), which
+the tray's Open Life opens: the gateway's answer passed on, drawn by the page, its buttons run by the server. Nothing opens
+it at login, after an update or a restart.
 
 The phone's component gallery (Settings › Developer tools) and named screenshot routes share one registry of made-up samples.
 The gallery ships its answer-block metadata from the server's catalog and model guide without a runtime server call.

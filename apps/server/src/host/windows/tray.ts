@@ -105,14 +105,16 @@ export function trayMenuOf(
 export const trayMessageOf = (menu: TrayMenu, diagnostics: Diagnostics) =>
   JSON.stringify({ ...menu, diagnostics });
 
-/** The steps a tray click can ask the supervisor for: the only four `tray.ps1` writes. */
+/** The steps a tray click can ask the supervisor for: the only five `tray.ps1` writes. */
 export type TrayClick =
   | "agent-accounts"
+  | "open-life"
   | "pair-an-app"
   | "quit"
   | "set-up-life";
 
-const CLICK = /^\{"click":"(agent-accounts|pair-an-app|quit|set-up-life)"\}$/;
+const CLICK =
+  /^\{"click":"(agent-accounts|open-life|pair-an-app|quit|set-up-life)"\}$/;
 
 /** The step a line from the tray asks for, or none when it is not a click of its own. */
 export function clickOf(line: string): TrayClick | undefined {

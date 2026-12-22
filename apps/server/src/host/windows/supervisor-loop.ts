@@ -230,6 +230,22 @@ export function supervisorOf(machine: SupervisorMachine) {
     return run;
   }
 
+  /** His "Try again" on one child: it starts now, whether it runs or waits out its delay. False when none is wanted. */
+  function restart(name: string): boolean {
+    const args = wanted.get(name);
+    if (isQuitting || args === undefined) {
+      return false;
+    }
+    const running = children.get(name);
+    if (running) {
+      machine.stop(running);
+      children.delete(name);
+    }
+    crashes.delete(name);
+    keep(name, args);
+    return true;
+  }
+
   /** The nightly's due run: one that still runs is left to finish (its own lock would refuse a second). */
   function nightlyNow() {
     if (isQuitting || !answer.started || nightly !== null) {
@@ -315,6 +331,7 @@ export function supervisorOf(machine: SupervisorMachine) {
     minute,
     nightly: nightlyNow,
     reconcile,
+    restart,
     stop,
   };
 }

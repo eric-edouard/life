@@ -301,3 +301,5 @@ Everything this host takes in, works out and does, at three levels (`host/status
 - Items are counted by their own date with his deletions applied and hidden sources left out. An edit, a regrouped conversation or old mail fetched today is not new today, and an imported export is its import's run, not its messages' old dates.
 - A source that fails is in `unreadable`, never logged by this read: a refresh would fill the log it shows.
 - A line about deleted or hidden words stays, since it holds none of them. Its words do not open.
+
+On Windows, Life's window is a page and can't call this port (no `Origin` passes): the setup server passes `/status/overview`, `/status/overview/activity` and `/status/overview/words` on to it, and nothing else (`host/windows/overview/overview-page.ts`).

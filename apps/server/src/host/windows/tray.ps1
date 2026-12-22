@@ -4,7 +4,7 @@ param([string]$Icon, [string]$BrokenIcon, [int]$SupervisorPid, [string]$Exe, [st
 # Life's tray: the Windows supervisor's menu (the Mac's menu bar here). It reads the supervisor's menu on its stdin, one
 # JSON line ("rows" of text, dot and line, whether anything is broken, and any pending "update" offer), draws it, shows
 # a nonblocking native update prompt when offered or reopened from the menu, and writes its clicks/decisions on stdout,
-# one JSON line each: {"click":"agent-accounts"}, {"click":"set-up-life"}, {"click":"pair-an-app"}, {"click":"quit"},
+# one JSON line each: {"click":"open-life"}, {"click":"agent-accounts"}, {"click":"set-up-life"}, {"click":"pair-an-app"}, {"click":"quit"},
 # or {"update":{"action":"accept"|"later","version":"..."}}. Run by the supervisor, never by hand.
 # The supervisor writes its menu every minute; silent for three, it is frozen, and the menu offers "Restart Life" itself.
 # Its state goes to Logs\tray.log (started, menu, frozen, restart-clicked, diagnostics-copied or -failed, update-*), so
@@ -486,6 +486,9 @@ function Show($line) {
     [Console]::Out.Flush()
   }
   [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+  $open = New-Object System.Windows.Forms.ToolStripMenuItem("Open Life")
+  $open.add_Click({ Click "open-life" })
+  [void]$menu.Items.Add($open)
   $agents = New-Object System.Windows.Forms.ToolStripMenuItem("AI accounts" + [char]0x2026)
   $agents.add_Click({ Click "agent-accounts" })
   [void]$menu.Items.Add($agents)

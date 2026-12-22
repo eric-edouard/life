@@ -104,10 +104,10 @@ export async function storeAskFile(
 }
 
 /** Writes `body` to `file` as it comes, hashing it; its reader is let go however it ends. */
-async function writeUpload(
+export async function writeUpload(
   body: ReadableStream<Uint8Array>,
   file: FileHandle,
-  idleMs: number
+  idleMs = UPLOAD_IDLE_MS
 ): Promise<{ hex: string; size: number } | { refused: UploadRefusal }> {
   const hasher = sha256Hasher();
   const reader = body.getReader();
