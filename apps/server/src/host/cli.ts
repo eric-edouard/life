@@ -1,6 +1,4 @@
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 
 import { ProtocolError } from "@modelcontextprotocol/server";
 import { Command, CommanderError } from "commander";
@@ -16,13 +14,6 @@ import { settings } from "../core/settings";
 import { OWNER_WRITES, UNDER_AGENT_ENV } from "../core/write-allowlists";
 import { PollParams } from "../events/events";
 import { integrity, loadTruth } from "../memory/identity/read-truth";
-import {
-  dryImportFolder,
-  exportSourceOf,
-  isMemoryImport,
-  keepExport,
-  NOT_AN_EXPORT,
-} from "../memory/intake/imports";
 import { dayRange } from "../memory/time/zone-store";
 import { entryLine } from "../records/ledger-entry";
 import { checks } from "../todo-list/backend";
@@ -34,8 +25,6 @@ import {
 } from "./acts/change-directory-entry";
 import { AskedChange, changeAskedTodoItem } from "./acts/change-todo-item";
 import { stage } from "./backups/export";
-import { importData } from "./backups/import-data";
-import { restore } from "./backups/restore";
 import { buildArchiveCommand } from "./commands/archive-command";
 import { buildBackupCommand } from "./commands/backup-command";
 import { buildBridgeCommand } from "./commands/bridge-command";
@@ -55,8 +44,9 @@ import {
   buildAgentsCommand,
 } from "./commands/grants-command";
 import { buildImessageAutomationCommand } from "./commands/imessage-automation-command";
+import { IMPORT_OPTIONS, importCommand } from "./commands/import-command";
 import { buildInstructionsCommand } from "./commands/instructions-command";
-import { buildMemoryCommand, runLockedStep } from "./commands/memory-command";
+import { buildMemoryCommand } from "./commands/memory-command";
 import { buildSettingsCommand } from "./commands/settings-command";
 import { buildSignInCommand } from "./commands/sign-in-command";
 import { buildVoiceCommand, voiceCommand } from "./commands/voice-command";
@@ -89,7 +79,6 @@ import {
   engineChangesOf,
   init,
   initialChangesOf,
-  isSetUp,
   normalizePhone,
 } from "./setup/init";
 import { setupLanguages } from "./setup/setup-languages";
@@ -502,45 +491,9 @@ export function buildProgram(
     return 0;
   });
 
-  addSub(
-    program,
-    "import <folder>",
-    slot,
-    async (dir: string, opts: { dry?: boolean }) => {
-      if (existsSync(join(dir, "manifest.json"))) {
-        if (opts.dry) {
-          console.error(
-            "--dry counts an assistant export; a Life export is checked as it is imported"
-          );
-          return 2;
-        }
-        const r = await restore(dir);
-        console.log(
-          `Life: ${r.files} files imported, checked and counted.${typeof r.kept === "string" && r.kept.length > 0 ? ` The archive at ${r.kept} was kept as it was.` : ""}${r.notRestored ? ` Never restored: ${r.notRestored.files} files of ${r.notRestored.folder} (the embedded T3 server's folder).` : ""} Give by hand: ${Object.values(r.leftOut).flat().join("; ")}`
-        );
-        return 0;
-      }
-      const source = exportSourceOf(dir);
-      if (!source) {
-        console.error(NOT_AN_EXPORT);
-        return 2;
-      }
-      if (opts.dry) {
-        return await dryImportFolder(dir, source);
-      }
-      if (!isSetUp()) {
-        console.error(
-          "Start Life first (or import a Life export): an export of his goes into a set-up Life"
-        );
-        return 2;
-      }
-      if (!isMemoryImport(source)) {
-        return (await keepExport(dir, source)).isRefused ? 2 : 0;
-      }
-      return await runLockedStep(() => importData(dir, source));
-    },
-    { options: ["--dry"] }
-  );
+  addSub(program, "import [path]", slot, importCommand, {
+    options: IMPORT_OPTIONS,
+  });
 
   program
     .command("init")

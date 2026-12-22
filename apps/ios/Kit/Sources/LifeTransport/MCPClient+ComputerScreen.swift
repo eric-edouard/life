@@ -1,0 +1,84 @@
+import Foundation
+import LifeWire
+import MacLink
+import Synchronization
+
+/// His computer's screen and his hands on it: straight on the Mac link, the only way Life gives them. `URLSession` would
+/// let the whole link go when he closes the viewer, and hears nothing while his computer wakes.
+extension MCPClient {
+    /// The computer draws at least once a second; its first picture may wait for its display to wake.
+    private static let screenIdle = Duration.seconds(20)
+    /// Under the 10 s of silence after which the computer ends the view itself.
+    private static let inputIdle = Duration.seconds(8)
+
+    func viewComputerScreen(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws {
+        struct Reading {
+            var status = 0
+            var parser = ComputerScreen.Parser()
+            var failure: (any Error)?
+        }
+        _ = try await files(
+            method: "GET", path: "computer-screen", type: nil, timeout: Self.readTimeoutSeconds, for: nil,
+            words: { (_: Void) in "" },
+            exchange: { request in
+                let reading = Mutex(Reading())
+                let answer = try await Self.exchange(request, idle: Self.screenIdle) { head in
+                    reading.withLock { $0.status = head.statusCode }
+                    if head.statusCode == 200, let view = head.value(forHTTPHeaderField: "x-life-view") {
+                        hear(.opened(view))
+                    }
+                } body: { data in
+                    let heard = reading.withLock { reading -> [ComputerScreen.Heard] in
+                        guard reading.status == 200, reading.failure == nil else { return [] }
+                        do { return try reading.parser.take(data) } catch {
+                            reading.failure = error
+                            return []
+                        }
+                    }
+                    for one in heard { hear(one) }
+                }
+                if let failure = reading.withLock({ $0.failure }) { throw failure }
+                return ((), answer)
+            })
+    }
+
+    func sendComputerScreenInput(_ batch: ComputerScreen.Batch) async throws {
+        let body = try JSONEncoder().encode(batch)
+        _ = try await files(
+            method: "POST", path: "computer-screen/input", type: "application/json", timeout: Self.readTimeoutSeconds,
+            for: nil, words: { (_: Void) in "" },
+            exchange: { request in
+                var request = request
+                request.httpBody = body
+                let answer = try await Self.exchange(request, idle: Self.inputIdle)
+                // The view is over there, or never was.
+                if answer.statusCode == 409 { throw MCPError.refused("Your computer’s screen is no longer open here.") }
+                return ((), answer)
+            })
+    }
+
+    private static func exchange(
+        _ request: URLRequest, idle: Duration,
+        response: @escaping @Sendable (HTTPURLResponse) -> Void = { _ in /* Its status is enough. */ },
+        body: @escaping @Sendable (Data) -> Void = { _ in /* Its status is enough. */ }
+    ) async throws -> HTTPURLResponse {
+        guard let macLink = request.macLink else { throw MCPError.failed(Self.linkOnly) }
+        let head = Mutex<HTTPURLResponse?>(nil)
+        do {
+            try await MacLinkDialer.shared.exchange(request, with: macLink, idle: idle) { answer in
+                head.withLock { $0 = answer }
+                response(answer)
+            } body: {
+                body($0)
+            }
+        } catch { throw MCPError.of(error) }
+        guard let answer = head.withLock({ $0 }) else { throw MCPError.streamDropped }
+        switch answer.statusCode {
+        case 403: throw MCPError.failed(Self.linkOnly)
+        case 404: throw MCPError.failed("Update Life on your computer to see it from here.")
+        default: return answer
+        }
+    }
+
+    private static let linkOnly = "Your computer shows its screen only to an iPhone paired by its QR code."
+}

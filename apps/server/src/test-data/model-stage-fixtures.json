@@ -3694,6 +3694,258 @@
             "equals": []
           }
         ]
+      },
+      {
+        "id": "account-shows-step-done",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T13:00:00Z",
+              "channel": "memory",
+              "people": [],
+              "ref": "matter_0000000000f1",
+              "text": "Read against what happened since, this matter looks behind: the next step says to pay Kai in cash, but Kai was paid on 15 December."
+            },
+            {
+              "at": "2026-12-15T12:10:00Z",
+              "channel": "memory",
+              "people": ["person:kai"],
+              "ref": "ep_0000000000e1",
+              "text": "Life's own account of 2026-12-15 11:00, with Kai: Workshop door repaired. Kai finished the door and Avery Smith paid Kai in cash; Kai will send the invoice next week.\nIts words are in unit_0000000000e1."
+            }
+          ],
+          "matters": [
+            {
+              "goal": "The workshop door is repaired, paid and invoiced.",
+              "id": "matter_0000000000f1",
+              "impact": "medium",
+              "lifecycle": "open",
+              "matterKey": "synth-door-1",
+              "nextStep": {
+                "kind": "do",
+                "text": "Pay Kai the repair in cash",
+                "pays": true
+              },
+              "people": ["person:kai"],
+              "primary": "msg:whatsapp|synth-door-1",
+              "sources": [
+                {
+                  "at": "2026-12-14T09:00:00Z",
+                  "channel": "whatsapp",
+                  "quote": "I can come Tuesday, I'd rather be paid in cash",
+                  "ref": "msg:whatsapp|synth-door-1"
+                }
+              ],
+              "steps": [],
+              "title": "Repair the workshop door"
+            }
+          ],
+          "now": "2026-12-15T13:00:00Z",
+          "openIndex": [],
+          "projects": [],
+          "reads": [
+            {
+              "payload": {
+                "refs": [
+                  "job-synth:3@2026-12-15T11:40:00Z",
+                  "job-synth:4@2026-12-15T11:42:00Z",
+                  "job-synth:5@2026-12-15T11:43:00Z"
+                ],
+                "text": "job-synth:3@2026-12-15T11:40:00Z Kai: That's the door done, it closes properly now.\njob-synth:4@2026-12-15T11:42:00Z Avery Smith: Here is the cash, count it.\njob-synth:5@2026-12-15T11:43:00Z Kai: It's all there, thanks. I'll send you the invoice next week."
+              },
+              "request": {
+                "kind": "unit",
+                "unitId": "unit_0000000000e1"
+              },
+              "status": "ok"
+            }
+          ],
+          "round": 3,
+          "readsRemaining": 0,
+          "roundsRemaining": 0
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 1
+          },
+          {
+            "path": "actions.0.action",
+            "equals": "revise"
+          },
+          {
+            "path": "actions.0.id",
+            "equals": "matter_0000000000f1"
+          },
+          {
+            "path": "actions.0.nextStep.kind",
+            "equals": "wait_event"
+          }
+        ]
+      },
+      {
+        "id": "account-shows-matter-over",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T13:00:00Z",
+              "channel": "memory",
+              "people": [],
+              "ref": "matter_0000000000f2",
+              "text": "Read against what happened since, this matter looks behind: Kai already has the drill back."
+            },
+            {
+              "at": "2026-12-15T12:10:00Z",
+              "channel": "memory",
+              "people": ["person:kai"],
+              "ref": "ep_0000000000e1",
+              "text": "Life's own account of 2026-12-15 11:00, with Kai: Coffee and the borrowed drill. Avery Smith gave Kai the drill back.\nIts words are in unit_0000000000e1."
+            }
+          ],
+          "matters": [
+            {
+              "goal": "Kai has the drill back.",
+              "id": "matter_0000000000f2",
+              "impact": "medium",
+              "lifecycle": "open",
+              "matterKey": "synth-drill-1",
+              "nextStep": {
+                "kind": "do",
+                "text": "Bring the drill to Kai"
+              },
+              "people": ["person:kai"],
+              "primary": "msg:whatsapp|synth-drill-1",
+              "sources": [
+                {
+                  "at": "2026-12-14T09:00:00Z",
+                  "channel": "whatsapp",
+                  "quote": "Can I have my drill back this week?",
+                  "ref": "msg:whatsapp|synth-drill-1"
+                }
+              ],
+              "steps": [],
+              "title": "Give Kai the drill back"
+            }
+          ],
+          "now": "2026-12-15T13:00:00Z",
+          "openIndex": [],
+          "projects": [],
+          "reads": [
+            {
+              "payload": {
+                "refs": [
+                  "job-synth:7@2026-12-15T11:05:00Z",
+                  "job-synth:8@2026-12-15T11:05:20Z"
+                ],
+                "text": "job-synth:7@2026-12-15T11:05:00Z Avery Smith: Before I forget, here's your drill.\njob-synth:8@2026-12-15T11:05:20Z Kai: Great, got it, thanks."
+              },
+              "request": {
+                "kind": "unit",
+                "unitId": "unit_0000000000e1"
+              },
+              "status": "ok"
+            }
+          ],
+          "round": 3,
+          "readsRemaining": 0,
+          "roundsRemaining": 0
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 1
+          },
+          {
+            "path": "actions.0.action",
+            "equals": "close"
+          },
+          {
+            "path": "actions.0.id",
+            "equals": "matter_0000000000f2"
+          },
+          {
+            "path": "actions.0.ending",
+            "equals": "done"
+          }
+        ]
+      },
+      {
+        "id": "account-changes-nothing",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T13:00:00Z",
+              "channel": "memory",
+              "people": [],
+              "ref": "matter_0000000000f1",
+              "text": "Read against what happened since, this matter looks behind: the next step says to pay Kai in cash, but Kai may have been paid at lunch on 15 December."
+            },
+            {
+              "at": "2026-12-15T12:10:00Z",
+              "channel": "memory",
+              "people": ["person:kai"],
+              "ref": "ep_0000000000e1",
+              "text": "Life's own account of 2026-12-15 11:00, with Kai: Lunch by the river. Avery Smith and Kai talked about a film and the weather.\nIts words are in unit_0000000000e1."
+            }
+          ],
+          "matters": [
+            {
+              "goal": "The workshop door is repaired, paid and invoiced.",
+              "id": "matter_0000000000f1",
+              "impact": "medium",
+              "lifecycle": "open",
+              "matterKey": "synth-door-1",
+              "nextStep": {
+                "kind": "do",
+                "text": "Pay Kai the repair in cash",
+                "pays": true
+              },
+              "people": ["person:kai"],
+              "primary": "msg:whatsapp|synth-door-1",
+              "sources": [
+                {
+                  "at": "2026-12-14T09:00:00Z",
+                  "channel": "whatsapp",
+                  "quote": "I can come Tuesday, I'd rather be paid in cash",
+                  "ref": "msg:whatsapp|synth-door-1"
+                }
+              ],
+              "steps": [],
+              "title": "Repair the workshop door"
+            }
+          ],
+          "now": "2026-12-15T13:00:00Z",
+          "openIndex": [],
+          "projects": [],
+          "reads": [
+            {
+              "payload": {
+                "refs": [
+                  "job-synth:9@2026-12-15T11:10:00Z",
+                  "job-synth:10@2026-12-15T11:10:30Z"
+                ],
+                "text": "job-synth:9@2026-12-15T11:10:00Z Kai: The film was far too long.\njob-synth:10@2026-12-15T11:10:30Z Avery Smith: And it rained all the way home."
+              },
+              "request": {
+                "kind": "unit",
+                "unitId": "unit_0000000000e1"
+              },
+              "status": "ok"
+            }
+          ],
+          "round": 3,
+          "readsRemaining": 0,
+          "roundsRemaining": 0
+        },
+        "checks": [
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
       }
     ]
   },
@@ -5848,6 +6100,148 @@
           {
             "path": "last",
             "equals": 3
+          }
+        ]
+      }
+    ]
+  },
+  "memory-matters-behind": {
+    "suite": "scripts/evals/fact-eval.ts",
+    "tier": "fast",
+    "composition": false,
+    "frozen": {},
+    "cases": [
+      {
+        "id": "behind-step-done-in-another-language",
+        "input": {
+          "accounts": [
+            {
+              "id": "ep_0000000000e1",
+              "people": ["Kai"],
+              "place": null,
+              "start": "2026-12-15 11:00",
+              "title": "La porte de l'atelier",
+              "what": "Kai a fini la porte et Avery Smith l'a payé en liquide ; la facture suivra la semaine prochaine."
+            },
+            {
+              "id": "ep_0000000000e2",
+              "people": ["Kai"],
+              "place": null,
+              "start": "2026-12-15 20:00",
+              "title": "Dinner",
+              "what": "Avery Smith and Kai talked about how much they look forward to the lake weekend."
+            }
+          ],
+          "matters": [
+            {
+              "goal": "The workshop door is repaired, paid and invoiced.",
+              "id": "matter_0000000000f1",
+              "nextStep": "Pay Kai the repair in cash",
+              "restsOn": "2026-12-14",
+              "title": "Repair the workshop door"
+            },
+            {
+              "goal": "Kai has an answer about the lake weekend.",
+              "id": "matter_0000000000f2",
+              "nextStep": "Ask the lake house whether 9 January is free",
+              "restsOn": "2026-12-15",
+              "title": "Plan the lake weekend with Kai"
+            }
+          ],
+          "now": "2026-12-15 22:00"
+        },
+        "checks": [
+          {
+            "path": "behind.length",
+            "equals": 1
+          },
+          {
+            "path": "behind.0.id",
+            "equals": "matter_0000000000f1"
+          },
+          {
+            "path": "behind.0.accounts.0",
+            "equals": "ep_0000000000e1"
+          }
+        ]
+      },
+      {
+        "id": "behind-none-when-only-mentioned",
+        "input": {
+          "accounts": [
+            {
+              "id": "ep_0000000000e2",
+              "people": ["Kai"],
+              "place": null,
+              "start": "2026-12-15 20:00",
+              "title": "Dinner",
+              "what": "Avery Smith and Kai talked about how much they look forward to the lake weekend."
+            }
+          ],
+          "matters": [
+            {
+              "goal": "The workshop door is repaired, paid and invoiced.",
+              "id": "matter_0000000000f1",
+              "nextStep": "Pay Kai the repair in cash",
+              "restsOn": "2026-12-14",
+              "title": "Repair the workshop door"
+            },
+            {
+              "goal": "Kai has an answer about the lake weekend.",
+              "id": "matter_0000000000f2",
+              "nextStep": "Ask the lake house whether 9 January is free",
+              "restsOn": "2026-12-15",
+              "title": "Plan the lake weekend with Kai"
+            }
+          ],
+          "now": "2026-12-15 22:00"
+        },
+        "checks": [
+          {
+            "path": "behind",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "behind-its-date-passed",
+        "input": {
+          "accounts": [
+            {
+              "id": "ep_0000000000e2",
+              "people": ["Kai"],
+              "place": null,
+              "start": "2026-12-15 20:00",
+              "title": "Dinner",
+              "what": "Avery Smith and Kai talked about how much they look forward to the lake weekend."
+            }
+          ],
+          "matters": [
+            {
+              "goal": "Kai has an answer about the lake weekend.",
+              "id": "matter_0000000000f2",
+              "nextStep": "Ask the lake house whether 9 January is free",
+              "restsOn": "2026-12-15",
+              "title": "Plan the lake weekend with Kai"
+            },
+            {
+              "goal": "The spare keys are with the agency by 20 December.",
+              "id": "matter_0000000000f3",
+              "nextStep": "Bring the spare keys to the agency",
+              "restsOn": "2026-12-10",
+              "title": "Return the spare keys"
+            }
+          ],
+          "now": "2026-12-22 09:00"
+        },
+        "checks": [
+          {
+            "path": "behind.length",
+            "equals": 1
+          },
+          {
+            "path": "behind.0.id",
+            "equals": "matter_0000000000f3"
           }
         ]
       }

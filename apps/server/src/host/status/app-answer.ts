@@ -9,6 +9,7 @@ import { connectorOrigin, LOCAL_PORT } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
+import { runningImport } from "../integrations/unfinished-imports";
 import { setupLanguageNamesOf } from "../platform/computer";
 import { speechModeOf } from "../platform/computer-facts";
 import { hostPlatform } from "../platform/host-platform";
@@ -75,7 +76,7 @@ const ownerInfo = () => {
 /**
  * What `life app` answers: whether Life is set up, whether a phone is paired, the status page the gateway serves on this
  * Mac with the key that opens it (`localKey`), and the helper commands a host keeps running with how often it runs the
- * nightly and restarts a stopped command (`supervisedOf`), whether Life.app opens at login (`openAtLogin`) and whether its
+ * nightly and restarts a stopped command (`supervisedOf`), whether an export is being imported (`importRunning`: an update waits), whether Life.app opens at login (`openAtLogin`) and whether its
  * Sparkle looks for updates (`updateChecks`), both applied as they change, the setup catalog its setup window draws
  * (`SETUP_CATALOG`), and where an assistant adds Life (`connectorAddress`, the phone's own rule, `connectorAddressOf`:
  * the connector's `<origin>/mcp`, null while it is off or only this Mac reaches it), shown on `Pair an app…`.
@@ -98,6 +99,7 @@ export function appAnswer() {
       JSON.stringify(current.connector ?? {}),
       64
     ),
+    importRunning: runningImport() !== null,
     nightlyCommand: [...NIGHTLY_COMMAND],
     nightlyEveryMinutes: NIGHTLY_EVERY_MINUTES,
     openAtLogin: current.openAtLogin !== false,
