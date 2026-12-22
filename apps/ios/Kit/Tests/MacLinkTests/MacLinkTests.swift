@@ -702,16 +702,18 @@ private func upload(
     request.httpMethod = "POST"
     request.httpBodyStream = InputStream(data: Data(repeating: 7, count: bytes))
     request.setValue("\(bytes)", forHTTPHeaderField: "Content-Length")
-    // Written by the exchange's callbacks, read only once it has ended.
-    nonisolated(unsafe) var (status, body, sent): (Int?, String, [Int64]) = (nil, "", [])
+    let told = Mutex<(status: Int?, body: String, sent: [Int64])>((nil, "", []))
     try await MacLinkExchange.run(request, over: stream, idle: idle) {
-        sent.append($0)
+        let count = $0
+        told.withLock { $0.sent.append(count) }
     } response: {
-        status = $0.statusCode
+        let status = $0.statusCode
+        told.withLock { $0.status = status }
     } body: {
-        body += String(bytes: $0, encoding: .utf8) ?? ""
+        let text = String(bytes: $0, encoding: .utf8) ?? ""
+        told.withLock { $0.body += text }
     }
-    return (status, body, sent)
+    return told.withLock { $0 }
 }
 
 @Test func anUploadTellsEachPieceUntilTheWhole() async throws {
