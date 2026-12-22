@@ -29,7 +29,9 @@ import XCTest
         // The field gives up the keyboard, which hides the tabs.
         app.staticTexts["Editing draft"].swipeDown()
         tap(AID.messagingTab)
+        vanishes(text("What you shared waits"), "the first notice")
         leaveAndComeBack()
+        appears(text("What you shared waits"), "the notice again, over another tab")
         tap(AID.lifeTab)
         appears(words, "the draft he is still editing")
         XCTAssertTrue((words.value as? String ?? "").contains("Thanks!"))
@@ -44,5 +46,6 @@ import XCTest
         other.activate()
         XCTAssertTrue(other.wait(for: .runningForeground, timeout: 20))
         app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20))
     }
 }
