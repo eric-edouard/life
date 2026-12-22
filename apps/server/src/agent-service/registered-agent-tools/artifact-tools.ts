@@ -29,7 +29,10 @@ import { turnsIn } from "../main-session/main-session-turn-state";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
-import { registeredAgentTool } from "./registered-agent-tool";
+import {
+  agentToolCapabilitiesOf,
+  registeredAgentTool,
+} from "./registered-agent-tool";
 
 // Agent tools for web pages (stored as artifacts): draft one, publish it at the owner's own web address, take it down, read and change the
 // defaults. Agents supply content without starting servers, browsers or installers. Publishing needs the owner's own
@@ -99,7 +102,9 @@ function requireOwnerRequest(
   turn: { id: number } | null | undefined,
   { ask, said }: { ask?: string; said?: string }
 ): void {
-  if (agentOf(agentService.db, s.agent_id)?.role === "main") {
+  if (
+    agentToolCapabilitiesOf(agentOf(agentService.db, s.agent_id)).requiresSaid
+  ) {
     const active = requireFullMainTurn(agentService, turn);
     if (!hasCurrentTurnQuote(active.words, said)) {
       throw notDone(
@@ -240,9 +245,9 @@ export function artifactToolsOf(
       says: [
         "Store a private draft of a web page (`markdown` or `html`; `life:artifact:<id>/<rev>`), then `publish_web_page` when the owner asked for a page. Making a page takes minutes: the main session hands it to a worker, which publishes it too, and does only a quick fix itself. Before writing `html`, load the `frontend-design` skill, unless the owner asked for another skill or look.",
         [
-          "Looks: the owner's own words and standing instructions win over the skill and over this (no skill tool: read `~/.agents/skills/frontend-design/SKILL.md`). Design for this very subject, from a phone's width up, in light and dark, by touch and by keyboard. Life's own look is the ground you start from (its colours, type and spacing as CSS variables, body padding, headings, links, tables): keep its calm where the subject asks for nothing else, and override what the design does not want, like the padding on a full-bleed page or a game that must fit the screen. Life adds the footer after the page, its mark included: never draw one yourself, and leave it room.",
+          "Looks: the owner's own words and standing instructions win over the skill and over this (no skill tool: read `~/.agents/skills/frontend-design/SKILL.md`). Design for this very subject, from a phone's width up, in light and dark, by touch and by keyboard. Life's own look is the ground to start from (its colours, type and spacing as CSS variables, body padding, headings, links, tables): keep its calm where the subject asks for nothing else, and override what the design does not want, like the padding on a full-bleed page or a game that must fit the screen. Life adds the footer after the page, its mark included: never draw another, and leave it room.",
           "Use the project's own brand when the page is for one of the owner's projects, with `useLifeTheme` off in `style`. `style` changes this page only, never the owner's defaults.",
-          "`html` runs your own inline scripts, canvas and Web Audio: games, calculators and charts all work. It is one self-contained page: nothing loads from the network (scripts, fonts, images, fetch), and it can't save anything between visits (no storage, cookies, forms or alert dialogs). Put scripts and styles inline and pass images in `assets`, used by their `path` in `<img src>`. `warnings` names each thing that will not load: fix it and draft again with the same `artifactId`.",
+          "`html` runs its own inline scripts, canvas and Web Audio: games, calculators and charts all work. It is one self-contained page: nothing loads from the network (scripts, fonts, images, fetch), and it can't save anything between visits (no storage, cookies, forms or alert dialogs). Put scripts and styles inline and pass images in `assets`, used by their `path` in `<img src>`. `warnings` names each thing that will not load: fix it and draft again with the same `artifactId`.",
           "`markdown` is for reports: links work, scripts do not run.",
           "`previewLink` opens it privately on the owner's phone.",
         ].join(" "),
