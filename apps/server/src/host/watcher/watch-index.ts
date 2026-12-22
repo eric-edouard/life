@@ -38,10 +38,8 @@ const indexLocked = async <
     return { built, changed };
   });
   // Which units memory wrote, by source: ids only, and no count of messages (a regrouped or edited one is not new).
-  for (const [source, units] of Map.groupBy(
-    done?.built.written ?? [],
-    (u) => u.source
-  )) {
+  const written = done?.built ? done.built.written : [];
+  for (const [source, units] of Map.groupBy(written, (u) => u.source)) {
     log("memory.units", { source, units: units.map((u) => u.id) });
   }
   if (done?.changed) {

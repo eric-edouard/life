@@ -17,7 +17,8 @@ import * as sources from "../../memory/units/sources";
 import * as unitWriter from "../../memory/units/unit-writer";
 import { Unit } from "../../records/unit";
 import { unit } from "../../test-data/record-fixtures";
-import { publishToday } from "./watch-index";
+import { voiceStore } from "../../test-data/store-fixtures";
+import { publishToday, syncVoiceIndex } from "./watch-index";
 
 it("voice-off-staleness-reindex: a truth edit reprojects kept unit names even while voice is off", async (): Promise<void> => {
   const file = join(TRUTH, "people.yaml");
@@ -93,6 +94,14 @@ it("units-in-the-log: what memory wrote is logged by source as ids alone, and a 
     ];
     expect(lines()).toMatchObject(expected);
     await publishToday();
+    expect(lines()).toHaveLength(2);
+    // Nothing new from the voice server: no unit is read or written.
+    const store = voiceStore();
+    try {
+      expect(await syncVoiceIndex(store, null)).toBeNull();
+    } finally {
+      store.db.close();
+    }
     expect(lines()).toHaveLength(2);
   } finally {
     published.mockRestore();
