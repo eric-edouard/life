@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { readVoiceServerStatus } from "../../apps/server/src/sources/voice-server/voice-server-status";
+import { readVoiceServerStatus } from "../../apps/server/src/voice-server/voice-server-status";
 import { VOICE_SUPPORT_DIR } from "./ota-signing";
 import { phoneNameOf } from "./ota-view";
 

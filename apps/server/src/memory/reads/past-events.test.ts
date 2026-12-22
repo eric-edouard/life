@@ -259,7 +259,7 @@ test("read_day and the incremental Past calendar use the recorded fold; an unres
     },
   ]);
   const configured = spyOn(
-    await import("../../sources/voice-server/voice-server-call"),
+    await import("../../voice-server/voice-server-call"),
     "voiceServerMissing"
   ).mockReturnValue(undefined);
   const money = spyOn(
@@ -397,7 +397,7 @@ test("all-day episodes with null start and end stay published and are never dele
 
 test("voice-refold-past-events-readable: unavailable optional voice links do not stop calendar descriptions", async () => {
   const sources = await import("../units/sources");
-  const stores = await import("../../sources/voice-server/voice-store");
+  const stores = await import("../../voice-server/voice-store");
   const on = spyOn(sources, "listening").mockReturnValue(true);
   const read = spyOn(stores, "withCaughtUpStore").mockRejectedValue(
     new Error("voice feed is refolding")

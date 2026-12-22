@@ -10,11 +10,11 @@ import type { StoreShape } from "../../core/sqlite";
 import { openNativeStore } from "../../core/sqlite";
 import type { SourceEvent } from "../../records/source";
 import type { Holding, Newest, NewRow, SentMail } from "../shared/contract";
-import { isSentToAny } from "../shared/contract";
 import {
   INCOMING_LIMIT,
   normalizedRecipientsOf,
   normalizeMessageId,
+  isSentToAny,
 } from "../shared/normalize";
 import {
   isSkippedMailbox,

@@ -19,10 +19,10 @@ import {
   MATTER_LOG,
 } from "../../../memory/store/memory-paths";
 import { LedgerEntry } from "../../../records/ledger-entry";
-import * as speakers from "../../../sources/voice-server/voice-server-speakers";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { action } from "../../../test-data/record-fixtures";
 import { seedMatterEvents } from "../../../test-data/test-matters";
+import * as speakers from "../../../voice-server/voice-server-speakers";
 import { readAgentsOnMatter } from "../../agents/registered-agents";
 import {
   matterRequestsForOwnerOf,

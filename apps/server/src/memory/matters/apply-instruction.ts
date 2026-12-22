@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import type { z } from "zod";
 
 import { clock } from "../../core/clock";
@@ -208,6 +210,24 @@ export function appendOwnerInstruction(r: z.input<typeof InstructionRequest>) {
     const source = revisionSourceOf(request, now);
     const effect = revisedControlOf(request, source);
     const end = until ?? (restore === undefined ? source?.until : undefined);
+    const expires =
+      end === undefined || end === "never"
+        ? undefined
+        : end === "now"
+          ? at
+          : end;
+    // A reading is of the whole line: dropped when its words, control or expiry change without a new one. Ending it
+    // now changes none of what it meant.
+    const isReadingKept =
+      source?.text === text &&
+      source.scope === scope &&
+      (end === "now" ||
+        isDeepStrictEqual(
+          [source.effect, Date.parse(source.until ?? "")],
+          [effect, Date.parse(expires ?? "")]
+        ));
+    const understood =
+      request.understood ?? (isReadingKept ? source.understood : undefined);
     const line: OwnerInstruction = {
       at,
       id: newId("ins"),
@@ -215,12 +235,12 @@ export function appendOwnerInstruction(r: z.input<typeof InstructionRequest>) {
       scope,
       text,
       said,
+      ...(understood !== undefined && { understood }),
       ...(via && { via }),
       ...(replaces && { replaces }),
       ...(alsoReplaces && { alsoReplaces }),
       ...(effect && { effect }),
-      ...(end !== undefined &&
-        end !== "never" && { until: end === "now" ? at : end }),
+      ...(expires !== undefined && { until: expires }),
     };
     appendJsonl(INSTRUCTIONS, OwnerInstruction, [line]);
     return line;

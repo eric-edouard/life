@@ -13,6 +13,7 @@ import { SCOPES } from "./auth";
 import type { LifeServer } from "./mcp-tool";
 import { lifeServerOf, tool } from "./mcp-tool";
 import { AGENT_TOOLS } from "./tools/agent-tools";
+import { AI_ACCOUNT_TOOLS } from "./tools/ai-account-tools";
 import { APPOINTMENT_TOOLS } from "./tools/appointment-tools";
 import { DESIGN_TOOLS } from "./tools/design-tools";
 import { EVENT_TOOLS, registerEvents } from "./tools/event-tools";
@@ -58,6 +59,7 @@ export const CONNECTOR_TOOLS = [
   ...EVENT_TOOLS,
   ...PAIRING_TOOLS,
   ...HOST_TOOLS,
+  ...AI_ACCOUNT_TOOLS,
   ...SHARED_WRITES.map(connectorWriteOf),
 ];
 

@@ -5,8 +5,8 @@ import type { FileEntry } from "../../records/file-entry";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
-import { openStore, withStore } from "../../sources/voice-server/voice-store";
-import { LIVE, turnPlace } from "../../sources/voice-server/voice-turns";
+import { openStore, withStore } from "../../voice-server/voice-store";
+import { hasLiveConversation, turnPlace } from "../../voice-server/voice-turns";
 import type { VisualBody } from "../../wire/answer-blocks";
 import type { RequestNeed } from "../asks/needs";
 import { needRefsOf } from "../asks/needs";
@@ -334,15 +334,7 @@ async function findConversation(id: string, open = openStore) {
   if (isSourceHidden("voice")) {
     return miss(hiddenRecordWordsOf(id));
   }
-  return (await withStore(
-    (store) =>
-      store.db
-        .query(
-          `select 1 from conversations c join turns t on t.conversation_id = c.id where ${LIVE} and c.id = ? limit 1`
-        )
-        .get(id),
-    open
-  ))
+  return (await withStore((store) => hasLiveConversation(store, id), open))
     ? hit({ kind: "conversation" })
     : miss(`no conversation ${id}`);
 }
