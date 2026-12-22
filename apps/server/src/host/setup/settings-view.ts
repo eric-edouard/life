@@ -23,7 +23,7 @@ import {
 import { goalsOf } from "../../records/owner-text";
 import { ownerNameOf } from "../../records/people-file";
 import {
-  backendOf,
+  hasTimedAlarms,
   reminderChoices,
   reminderZone,
   readListAccess,
@@ -442,10 +442,7 @@ export async function readSettingsView(
   const { todoList } = current;
   const listOn = isTodoListAvailable(todoList, windows);
   // A timed alarm rings in this zone.
-  const zone =
-    listOn && backendOf(todoList).can.has("alarms")
-      ? ` ${reminderZone()}.`
-      : "";
+  const zone = listOn && hasTimedAlarms(todoList) ? ` ${reminderZone()}.` : "";
   const destinationCaptions = new Map([
     ["todoList", choicesNow.list + zone + (listOn ? " " + access : "")],
     [

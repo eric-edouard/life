@@ -16,7 +16,7 @@ let built: { b: TodoListBackend; of: unknown } | undefined;
 type TodoListSetting = NonNullable<Settings["todoList"]>;
 
 /** The backend a setting names, made once per settings read. A new one without its case does not compile. */
-export function backendOf(a: TodoListSetting): TodoListBackend {
+function backendOf(a: TodoListSetting): TodoListBackend {
   if (built?.of !== a) built = { b: made(a), of: a };
   return built.b;
 }
@@ -35,6 +35,10 @@ export function backend(): TodoListBackend {
   }
   return backendOf(a);
 }
+
+/** Whether the set list rings timed alarms, on or off. */
+export const hasTimedAlarms = (list: TodoListSetting) =>
+  backendOf(list).can.has("alarms");
 
 /** Configuration never proves current access. The same facts reach Settings and both tool servers. */
 export function reminderChoices(windows = WINDOWS) {

@@ -115,6 +115,60 @@ export const targetOf = (file: string, spec: string) => {
   return path.replace(SOURCE_EXTENSION, "");
 };
 
+/** The nodes in one of a node's lists (`specifiers`, `arguments`), none when it has none. */
+export const nodesAt = (node: SyntaxNode, key: string): SyntaxNode[] => {
+  const list = node[key];
+  return Array.isArray(list) ? list.filter(isNode) : [];
+};
+
+/** One import or re-export: the names it takes, or `undefined` when it holds the whole module (`* as`, `import()`, `require()`). */
+const namesTakenBy = (node: SyntaxNode): string[] | undefined => {
+  if (
+    node.type !== "ImportDeclaration" &&
+    node.type !== "ExportNamedDeclaration"
+  ) {
+    return undefined;
+  }
+  const names: string[] = [];
+  for (const { imported, local, type } of nodesAt(node, "specifiers")) {
+    const name = nameOf(type === "ImportSpecifier" ? imported : local);
+    if (
+      name === undefined ||
+      !(type === "ImportSpecifier" || type === "ExportSpecifier")
+    ) {
+      return undefined;
+    }
+    names.push(name);
+  }
+  return names;
+};
+
+/**
+ * Whether `file` can use any of `names` of a module whose path ends in `module`: named, aliased or re-exported, or by
+ * holding the whole module, in every form `importsOf` sees. An `import type` can call nothing.
+ */
+export const takesFrom = (
+  file: string,
+  text: string,
+  module: string,
+  names: readonly string[]
+) =>
+  text.includes(module.split("/").at(-1) ?? module) &&
+  nodesOf(text, file).some((node) => {
+    if (
+      node.importKind === "type" ||
+      node.exportKind === "type" ||
+      node.type === "TSImportType" ||
+      !importsOf([node]).some((spec) =>
+        targetOf(file, spec).endsWith(`/${module}`)
+      )
+    ) {
+      return false;
+    }
+    const taken = namesTakenBy(node);
+    return taken === undefined || taken.some((name) => names.includes(name));
+  });
+
 // Preserve quoted URLs and comment-like strings; Swift block comments can nest.
 const SWIFT_TOKEN = /(#*)("""|")|\/\*|\/\/[^\n]*/g;
 function blockCommentEnd(text: string, start: number) {

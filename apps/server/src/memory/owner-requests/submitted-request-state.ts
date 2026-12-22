@@ -513,8 +513,8 @@ export const askerStateOf = (
 ): SubmittedRequestState => (isPastDeadlineOf(d, now) ? "lapsed" : d.state);
 
 /** Every act an answer can do, in the order a refusal names them. The one list: a `Record<Act, …>` missing one of them does not compile. */
-export const ACTS = ["send", "add", "end", "look"] as const;
-export type Act = (typeof ACTS)[number];
+export const OWNER_ANSWER_ACTS = ["send", "add", "end", "look"] as const;
+export type Act = (typeof OWNER_ANSWER_ACTS)[number];
 
 const isStepClosingReplyOf = (
   d: Pick<SubmittedRequestForOwner, "draft" | "matter" | "origin" | "subject">,

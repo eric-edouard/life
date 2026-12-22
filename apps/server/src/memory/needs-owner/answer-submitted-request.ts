@@ -45,7 +45,7 @@ import {
 } from "../owner-requests/submitted-request-events";
 import type { Act } from "../owner-requests/submitted-request-state";
 import {
-  ACTS,
+  OWNER_ANSWER_ACTS,
   actDueOf,
   actOf,
   actOfOption,
@@ -86,7 +86,7 @@ function actProblemOf(
     look: !can.canLook && `Life looks for a step done ${own}`,
     send: via !== "connector" && via !== "ask" && `a draft is sent ${own}`,
   };
-  const refused = ACTS.find(
+  const refused = OWNER_ANSWER_ACTS.find(
     (act) => acts.includes(act) && refusals[act] !== false
   );
   return refused !== undefined && refusals[refused];
