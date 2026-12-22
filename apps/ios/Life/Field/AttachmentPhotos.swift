@@ -12,10 +12,11 @@ struct AttachmentPhotos: View {
     @State private var reading: Task<Void, Never>?
     @State private var problem: String?
     @State private var partial: [AskAttachment] = []
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.zero) {
-            // First in the sheet, with nothing over it: the system pushes a view above it into the status bar.
+            // First in the sheet, with nothing over it: the picker draws its own header, and one more would double it.
             picker
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                 if let problem {
@@ -26,19 +27,15 @@ struct AttachmentPhotos: View {
                             .buttonStyle(.pill(.quiet, size: .row))
                     }
                 }
-                HStack(spacing: Metrics.Spacing.s) {
-                    Button(PhoneCopy.cancel) { cancel() }
-                        .buttonStyle(.pill(.quiet, isCompactWidth: true))
-                    Button("Files") { chooseFiles() }
-                        .buttonStyle(.pill(.quiet, isCompactWidth: true))
-                        .disabled(reading != nil)
-                        .accessibilityLabel("Choose from Files")
-                    Button(selection.isEmpty ? GlanceCopy.add : "\(GlanceCopy.add) \(selection.count)") {
-                        loadSelection()
+                // At accessibility sizes three pills on a row would break their words: Add takes its own.
+                if size.isAccessibilitySize {
+                    addPill
+                    HStack(spacing: Metrics.Spacing.s) { otherPills }
+                } else {
+                    HStack(spacing: Metrics.Spacing.s) {
+                        otherPills
+                        addPill
                     }
-                    .buttonStyle(.pill(.filled, isBusy: reading != nil))
-                    .disabled(selection.isEmpty)
-                    .accessibilityIdentifier("photos.add")
                 }
             }
             .padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.l)
@@ -48,6 +45,22 @@ struct AttachmentPhotos: View {
         // picker is drawn by the Photos service on the system's own ground, so the sheet takes that one, not Life's.
         .presentationBackground(Color(uiColor: .systemBackground))
         .onDisappear { reading?.cancel() }
+    }
+
+    @ViewBuilder private var otherPills: some View {
+        Button(PhoneCopy.cancel) { cancel() }
+            .buttonStyle(.pill(.quiet, isCompactWidth: true))
+        Button("Files") { chooseFiles() }
+            .buttonStyle(.pill(.quiet, isCompactWidth: true))
+            .disabled(reading != nil)
+            .accessibilityLabel("Choose from Files")
+    }
+
+    private var addPill: some View {
+        Button(selection.isEmpty ? GlanceCopy.add : "\(GlanceCopy.add) \(selection.count)") { loadSelection() }
+            .buttonStyle(.pill(.filled, isBusy: reading != nil))
+            .disabled(selection.isEmpty)
+            .accessibilityIdentifier("photos.add")
     }
 
     private var picker: some View {
