@@ -112,7 +112,7 @@ const RELEASE_FILES = new Set([
   "scripts/gates/check-swift-targets.ts",
   "scripts/gates/swift-check-steps.ts",
   "scripts/gates/outgoing.ts",
-  // The L's MARK_SCALE, which the app package draws its mark at (`scripts/packaging/app.ts`).
+  // The L's MARK_SCALE (read from tokens.css), which the app package draws its mark at (`scripts/packaging/app.ts`).
   "scripts/gen/life-l.ts",
 ]);
 export const isReleasePath = (file: string): boolean =>
@@ -428,6 +428,7 @@ export const DESIGN_TESTS = [
   "./scripts/gates/marks.test.ts",
   "./scripts/gates/ui-copy.test.ts",
   "./scripts/gates/brand.test.ts",
+  "./scripts/gen/life-l.test.ts",
   "./scripts/gates/retiring.test.ts",
 ];
 
