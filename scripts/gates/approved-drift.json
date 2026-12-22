@@ -3333,5 +3333,29 @@
     "before": ["10"],
     "key": "const:MAX_ASK_FILES",
     "ruling": "Owner ruling 22 Dec 2026 (\"As long as we have nice progress bars for all of these things then it's not a problem. People own their own machine. We shouldn't have no say about deterministic arbitrary values.\", plan/2026-12-22-any-size-files.md): an ask takes any number of files."
+  },
+  {
+    "after": ["25000000"],
+    "before": ["100000000"],
+    "key": "const:FILE_MAX",
+    "ruling": "Owner ruling 22 Dec 2026 (\"As long as we have nice progress bars for all of these things then it's not a problem. People own their own machine. We shouldn't have no say about deterministic arbitrary values.\", plan/2026-12-22-any-size-files.md): a draft takes files of any size and number; only Gmail's and each network's own limits stay."
+  },
+  {
+    "after": null,
+    "before": ["10"],
+    "key": "const:MAX_FILES",
+    "ruling": "Owner ruling 22 Dec 2026 (\"As long as we have nice progress bars for all of these things then it's not a problem. People own their own machine. We shouldn't have no say about deterministic arbitrary values.\", plan/2026-12-22-any-size-files.md): a draft takes files of any size and number; only Gmail's and each network's own limits stay."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not asked: that message holds more words or files than a draft can send.",
+    "ruling": "Owner ruling 22 Dec 2026 (\"As long as we have nice progress bars for all of these things then it's not a problem. People own their own machine. We shouldn't have no say about deterministic arbitrary values.\", plan/2026-12-22-any-size-files.md): a draft takes files of any size and number; only Gmail's and each network's own limits stay."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${path} isn't a file Life can send (regular files of at most ${FILE_MAX / 1e6} MB together).",
+    "ruling": "Owner ruling 22 Dec 2026 (\"As long as we have nice progress bars for all of these things then it's not a problem. People own their own machine. We shouldn't have no say about deterministic arbitrary values.\", plan/2026-12-22-any-size-files.md): a draft takes files of any size and number; only Gmail's and each network's own limits stay."
   }
 ]
