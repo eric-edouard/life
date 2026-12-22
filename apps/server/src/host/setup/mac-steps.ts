@@ -7,7 +7,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { OUTPUTS } from "../../core/outputs";
 import { LIFE_STATE_DIR, TEST } from "../../core/paths";
-import { isMac, notifyArgs } from "../../core/platform";
+import { notifyArgs } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { refuseOutwardInCopy } from "../../core/replay";
 import { readOpenRouterKey } from "../../core/secret";
@@ -34,7 +34,7 @@ import { isWorkingOrConnecting } from "../integrations/integration-health";
 import { integrationsNow } from "../integrations/integrations";
 import { readBackupTarget } from "../platform/backup-target";
 import { effectiveVoiceTranscriberOf } from "../platform/computer";
-import { hostPlatform } from "../platform/host-platform";
+import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { readAccessNow } from "../platform/mac-access";
 import { readUnlock } from "../platform/unlock-mac";
 
@@ -98,7 +98,9 @@ export const transcriptionStepStatus = (
     if (!capable) {
       return "needed";
     }
-    return windows && !hasLanguages ? "needed" : "done";
+    return hostPlatformFor(windows).localSpeechNeedsLanguages && !hasLanguages
+      ? "needed"
+      : "done";
   }
   return readOpenRouterKey() !== undefined && hasLanguages ? "done" : "needed";
 };
@@ -160,7 +162,7 @@ export async function readMacStepStatuses(
     needs((s): boolean => s.id === "power")
       ? hostPlatform.power.read()
       : undefined,
-    needs((s): boolean => s.id === "unlock") && isMac
+    needs((s): boolean => s.id === "unlock") && hostPlatform.unlocksFromPhone
       ? readUnlock()
       : undefined,
   ]);

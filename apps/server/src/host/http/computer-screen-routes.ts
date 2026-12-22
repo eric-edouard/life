@@ -1,0 +1,72 @@
+import type { Context } from "hono";
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+
+import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
+import type { Admitted } from "./auth";
+import { createComputerScreen, ScreenBatch } from "./computer-screen";
+import { isOverMacLink } from "./mac-link";
+import { isHisPhone, signInJsonOf } from "./sign-in-routes";
+
+// His computer on his phone (his "full on, full permission" of 22 Dec 2026): `GET /computer-screen` streams it and
+// `POST /computer-screen/input` carries his hands, his phone's app only (the `phone` claim) and over the Mac link only:
+// his phone's own token through the tunnel is refused. Never a connector tool, never an agent.
+
+const BAD_REQUEST = 400;
+const FORBIDDEN = 403;
+const CONFLICT = 409;
+const TOO_LARGE = 413;
+const INPUT_BYTES = 64 * 1024;
+
+/** Why a call is refused, or undefined for his phone over the Mac link. Asked before anything reads the body. */
+const refusalOf = (c: Context<Admitted>) =>
+  !isHisPhone(c)
+    ? text("his phone's app only", FORBIDDEN)
+    : isOverMacLink(c.env, c.req.raw)
+      ? undefined
+      : text("over the Mac link only", FORBIDDEN);
+
+/** `GET /computer-screen` and `POST /computer-screen/input`. */
+export const computerScreenRoutes = (
+  screen = createComputerScreen()
+): Hono<Admitted> =>
+  new Hono<Admitted>()
+    .get("/computer-screen", (c) => {
+      const refused = refusalOf(c);
+      if (refused) {
+        return refused;
+      }
+      // A still screen says little: the view has its own end, never the port's idle limit.
+      liftIdleLimit(c);
+      const { clientId, expiresAt } = c.get("auth");
+      const view = screen.open({ clientId, expiresAt });
+      // The phone gone: Bun says so here even when nothing is being written.
+      c.req.raw.signal.addEventListener("abort", () => view.close("closed"), {
+        once: true,
+      });
+      return new Response(view.body, {
+        headers: {
+          ...HEADERS,
+          "content-type": "application/octet-stream",
+          "x-life-view": view.id,
+        },
+      });
+    })
+    .post(
+      "/computer-screen/input",
+      async (c, next) => refusalOf(c) ?? (await next()),
+      bodyLimit({
+        maxSize: INPUT_BYTES,
+        onError: (): Response => text("too large", TOO_LARGE),
+      }),
+      async (c) => {
+        const batch = ScreenBatch.safeParse(await signInJsonOf(c));
+        if (!batch.success) {
+          return text("not an input batch", BAD_REQUEST);
+        }
+        const taken = screen.take(c.get("auth").clientId, batch.data);
+        return taken === "taken" || taken === "repeated"
+          ? Response.json({ taken }, { headers: HEADERS })
+          : text(taken, CONFLICT);
+      }
+    );

@@ -1,5 +1,9 @@
-import LifeUI
 import SwiftUI
+
+// The Watch app draws it too, and links no LifeUI (it compiles the palette and metrics itself).
+#if canImport(LifeUI)
+    import LifeUI
+#endif
 
 /// Life's one spinner (the design's, never the system's bars): a 2 pt ring in `tint` and a quarter arc with round ends in
 /// the colour of what it sits in (`foregroundStyle`: `fg` on a quiet button, `on` on the filled one, `ai` for an agent),

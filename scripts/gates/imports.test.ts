@@ -6,13 +6,12 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
 import { SourceName } from "../../apps/server/src/core/source-name";
+import { takesFrom, TEST_FILE } from "./gate-source.test";
 
 const listedTest = test.skipIf(!process.env.LIFE_LISTED);
 
 const FROM = /\bfrom\s+"(\.{1,2}\/[^"]+)"/g;
 const SPEC = /\bfrom\s+"([^"]+)"/g;
-const NAMED = /import\s*\{([^}]*)\}\s*from\s*"([^"]+)"/g;
-const SPACE = /\s+/;
 const REMCTL = /"bin",\s*"remctl"/;
 const GOG = /"gog"/;
 const GH = /"gh"/;
@@ -106,24 +105,19 @@ const texts = () => new Map(codeUnder("apps/server/src"));
 const withScripts = () =>
   new Map([...codeUnder("apps/server/src"), ...codeUnder("scripts")]);
 
-/** The files that import any of `names` (aliased too) from a path ending in `module`. */
+/** The files that can call any of `names` of a path ending in `module` (`takesFrom`). */
 const importers = (names: string[], module: string, among = texts()) =>
-  [...among.keys()].filter((f) =>
-    [...(among.get(f) ?? "").matchAll(NAMED)].some(
-      ([, what = "", path = ""]) =>
-        path.endsWith(`/${module}`) &&
-        what
-          .split(",")
-          .some((w) => names.includes(w.trim().split(SPACE)[0] ?? ""))
-    )
-  );
+  [...among]
+    .filter(([f, text]) => takesFrom(f, text, module, names))
+    .map(([f]) => f);
 const running = (program: RegExp, among = texts()) =>
   [...among.keys()].filter((f) => program.test(among.get(f) ?? ""));
 
 // 2 Nov 2026: the agent boards wrote his Reminders beside `changeTodoItem`, so the minute pass read each of their items back as
 // his new to-do and the board added it again: 147 copies in 85 minutes. One writer: only `changeTodoItem` reaches a backend.
 test("only changeTodoItem writes his to-do list: it alone imports the backend, only the backend imports its implementations, and only they run remctl or gog tasks", () => {
-  expect(importers(["backend", "write"], "backend")).toEqual([
+  // Every other export of it that can write: `todo-list-writers.test.ts`.
+  expect(importers(["backend", "write"], "todo-list/backend")).toEqual([
     "apps/server/src/host/acts/change-todo-item.ts",
   ]);
   expect([
@@ -674,7 +668,12 @@ test("no two of the server's files export a function of the same name", () => {
 
 // askOnce requires reads from readsOf, so each memory call names its inputs.
 test("every model call is made in a known file, and every memory call goes through askOnce with reads made by readsOf", () => {
-  expect(importers(["askOnce"], "llm", withScripts()).toSorted()).toEqual([
+  // A test harness holds the whole module to stub it.
+  expect(
+    importers(["askOnce"], "llm", withScripts())
+      .filter((f) => !TEST_FILE.test(f))
+      .toSorted()
+  ).toEqual([
     "apps/server/src/memory/runs/run.ts",
     "apps/server/src/memory/runs/tally.ts",
     "apps/server/src/models/describer.ts",

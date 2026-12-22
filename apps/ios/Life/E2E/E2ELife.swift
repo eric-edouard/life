@@ -219,6 +219,8 @@ import LifeTransport
         /// Seconds between the lines of that answer, which then comes as it is written: a step, its words a few at a time,
         /// then its block (for watching motion).
         var pace: Double?
+        /// Seconds a read tool takes to answer, by tool, so a run can look at a screen while it loads.
+        var slow: [String: Double]?
         var steerWords: String?
         /// Life's own answer to the steered words, given while the answer under way goes on.
         internal var steerAnswer: String?
@@ -701,7 +703,9 @@ import LifeTransport
             let token = meta["progressToken"] as? String
             let key = meta["life/answerKey"] as? String
             func ended(_ text: String, isError: Bool = false, lines: [Any] = [], pace: Double? = nil) -> Reply {
-                guard let token else { return Reply(chunks: [Data(Self.message(text, isError: isError).utf8)]) }
+                guard let token else {
+                    return Reply(chunks: [Data(Self.message(text, isError: isError).utf8)], pace: pace)
+                }
                 return Self.stream(
                     lines.map { Self.progress(token, $0) } + [Self.message(text, isError: isError)], pace: pace)
             }
@@ -814,7 +818,7 @@ import LifeTransport
                 } else {
                     log(["tool": tool, "bytes": text.utf8.count])
                 }
-                return ended(text)
+                return ended(text, pace: held.scenario.slow?[tool])
             }
         }
     }

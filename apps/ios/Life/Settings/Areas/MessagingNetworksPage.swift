@@ -98,7 +98,7 @@ struct MessagingNetworksPage: View {
             }
             NetworkRows(networks: networks) { door.openSettings(.messagingNetwork($0.source)) }
         }
-        .refreshable { await life.refreshNetworks() }
+        .refreshes { await life.refreshNetworks() }
         .task { await life.refreshNetworks() }
     }
 }

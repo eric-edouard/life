@@ -1,6 +1,6 @@
 import type { AutomationAct } from "../../core/imessage-automation";
+import type { ChatTakes } from "../shared/chat-contract";
 import { NO_MESSAGE_ACTS } from "../shared/chat-takes";
-import type { ChatTakes } from "../shared/contract";
 
 /** What Messages.app sends by osascript besides text: files, each its own message, then its text; no reply, reaction or mention. */
 const TAKES: ChatTakes = {

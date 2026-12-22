@@ -1,0 +1,237 @@
+import Foundation
+import LifeWire
+import Observation
+
+/// One look at his computer, from his tap to its end: what is shown, and his hands' batches, one on its way at a time.
+/// It opens again by itself only where his token ran out; every other end waits for his tap.
+@preconcurrency @MainActor @Observable public final class ComputerScreenView {
+    public enum Phase: Equatable, Sendable {
+        case connecting, live
+        case ended(ComputerScreen.Ending)
+        /// The way there failed, in words.
+        case lost(String)
+    }
+
+    /// What draws the pictures (`ComputerScreenPicture`, the app's); false where it needs a whole one first.
+    public var draw: (@MainActor (ComputerScreen.Heard) -> Bool)?
+    public private(set) var phase = Phase.connecting
+    public private(set) var screen: ComputerScreen.Screen?
+
+    /// Acknowledgements travel alone at most this often.
+    private static let ackEvery = Duration.milliseconds(120)
+    private static let retryAfter = Duration.milliseconds(400)
+    private static let tries = 3
+    /// The server's own bounds on one batch and one text.
+    private static let mostInputs = 64
+    static let longestText = 2000
+    /// With one text past it, a batch stays well under the 64 KB the server reads.
+    private static let mostWords = 4000
+    /// A hand this far ahead of the link has lost it.
+    private static let mostWaiting = 1000
+
+    @ObservationIgnored private let api: any LifeAPI
+    @ObservationIgnored private let wait: @Sendable (Duration) async throws -> Void
+    @ObservationIgnored private var reading: Task<Void, Never>?
+    @ObservationIgnored private var sending: Task<Void, Never>?
+    @ObservationIgnored private var ackSoon: Task<Void, Never>?
+    @ObservationIgnored private var view: String?
+    @ObservationIgnored private var batches = 0
+    @ObservationIgnored private var waiting: [ComputerScreen.Input] = []
+    @ObservationIgnored private var asked: (display: UInt32?, refresh: Bool) = (nil, false)
+    @ObservationIgnored private var drawn: UInt32?
+    @ObservationIgnored private var acked: UInt32?
+
+    @preconcurrency
+    public init(
+        api: any LifeAPI, wait: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) { (self.api, self.wait) = (api, wait) }
+
+    /// Opens the view, or opens it again after an end.
+    public func open() {
+        stop()
+        phase = .connecting
+        let (heard, sink) = AsyncStream<ComputerScreen.Heard>.makeStream()
+        reading = Task { [weak self, api] in
+            let call = Task {
+                defer { sink.finish() }
+                try await api.viewComputerScreen { sink.yield($0) }
+            }
+            await withTaskCancellationHandler {
+                for await one in heard {
+                    guard !Task.isCancelled, let self else { break }
+                    self.hear(one)
+                }
+            } onCancel: {
+                call.cancel()
+            }
+            // Ended here too when this view was let go of without a `close`.
+            call.cancel()
+            let result = await call.result
+            guard !Task.isCancelled, let self, !self.isOver else { return }
+            if case .failure(let error) = result {
+                self.end(.lost(MCPError.of(error).reason))
+            } else {
+                self.end(.lost("The connection to your computer dropped."))
+            }
+        }
+    }
+
+    /// His Close, or the app left: the computer is told, so it lets go at once rather than when the link times out.
+    public func close() async {
+        let ended = view.map { ComputerScreen.Batch(view: $0, batch: batches + 1, end: true) }
+        end(.ended(.closed))
+        // Lost is fine: the stream's own end, or the computer's 10 s of silence, says the same.
+        if let ended { _ = try? await api.sendComputerScreenInput(ended) }
+    }
+
+    // MARK: His hands
+
+    public func act(_ inputs: [ComputerScreen.Input]) {
+        guard phase == .live, screen?.canControl == true else { return }
+        for input in inputs {
+            if let joined = waiting.last?.joined(by: input) {
+                waiting[waiting.count - 1] = joined
+            } else {
+                waiting.append(input)
+            }
+        }
+        guard waiting.count <= Self.mostWaiting else {
+            end(.lost("The connection to your computer dropped."))
+            return
+        }
+        send()
+    }
+
+    /// His words, in pieces the server takes; one key with `modifiers` held is a shortcut, whole words are only typed.
+    public func type(_ text: String, holding modifiers: [ComputerScreen.Modifier] = []) {
+        if let shortcut = ComputerScreen.Input.shortcut(text, modifiers) {
+            act([shortcut])
+            return
+        }
+        var rest = Substring(text)
+        var pieces: [ComputerScreen.Input] = []
+        while !rest.isEmpty {
+            var piece = rest.prefix(Self.longestText)
+            // The server counts UTF-16, where one character can be many.
+            while piece.utf16.count > Self.longestText, piece.count > 1 { piece = piece.prefix(piece.count / 2) }
+            pieces.append(.text(String(piece)))
+            rest = rest[piece.endIndex...]
+        }
+        act(pieces)
+    }
+
+    public func show(display: UInt32) {
+        guard phase == .live, display != screen?.display else { return }
+        asked.display = display
+        send()
+    }
+
+    // MARK: The stream
+
+    private var isOver: Bool {
+        switch phase {
+        case .connecting, .live: false
+        case .ended, .lost: true
+        }
+    }
+
+    private func hear(_ heard: ComputerScreen.Heard) {
+        guard !isOver else { return }
+        switch heard {
+        case .opened(let id): view = id
+        case .screen(let shown):
+            // What his hands did on the display before is dropped, but never a button let go: the computer may hold it.
+            waiting.removeAll { $0.kind != .button || $0.isDown == true }
+            (screen, phase) = (shown, .live)
+            _ = draw?(heard)
+        case .format: _ = draw?(heard)
+        case .picture(let picture):
+            if draw?(heard) == false { asked.refresh = true }
+            drawn = picture.seq
+            acknowledgeSoon()
+        case .ended(.expired) where drawn != nil:
+            // Only his token ran out: the next call brings a fresh one.
+            open()
+        case .ended(let why): end(.ended(why))
+        }
+    }
+
+    private func acknowledgeSoon() {
+        guard ackSoon == nil else { return }
+        ackSoon = Task { [weak self, wait] in
+            try? await wait(Self.ackEvery)
+            guard !Task.isCancelled, let self else { return }
+            self.ackSoon = nil
+            self.send()
+        }
+    }
+
+    private func end(_ phase: Phase) {
+        stop()
+        self.phase = phase
+    }
+
+    private func stop() {
+        for task in [reading, sending, ackSoon] { task?.cancel() }
+        (reading, sending, ackSoon) = (nil, nil, nil)
+        (view, batches, waiting, asked, drawn, acked) = (nil, 0, [], (nil, false), nil, nil)
+    }
+
+    // MARK: Batches
+
+    /// What there is to say, or nil.
+    private func next() -> ComputerScreen.Batch? {
+        guard let view, !waiting.isEmpty || asked.display != nil || asked.refresh || drawn != acked else { return nil }
+        batches += 1
+        var batch = ComputerScreen.Batch(view: view, batch: batches)
+        if drawn != acked { (batch.ack, acked) = (drawn, drawn) }
+        if let display = asked.display {
+            batch.showDisplay = display
+        } else if !waiting.isEmpty {
+            batch.display = screen?.display
+            var (count, words) = (0, 0)
+            while count < min(waiting.count, Self.mostInputs), words <= Self.mostWords {
+                words += waiting[count].text?.utf16.count ?? 0
+                count += 1
+            }
+            batch.inputs = Array(waiting.prefix(count))
+            waiting.removeFirst(count)
+        }
+        if asked.refresh { batch.refresh = true }
+        asked = (nil, false)
+        return batch
+    }
+
+    /// One batch at a time, so they arrive in order and a slow link gathers his moves instead of queueing them.
+    private func send() {
+        guard sending == nil, view != nil else { return }
+        sending = Task { [weak self] in
+            while !Task.isCancelled, let batch = self?.next() {
+                guard await self?.deliver(batch) == true else { return }
+            }
+            guard !Task.isCancelled else { return }
+            self?.sending = nil
+        }
+    }
+
+    /// The same batch, asked again while its answer was lost; false once this view is over.
+    private func deliver(_ batch: ComputerScreen.Batch) async -> Bool {
+        for attempt in 1...Self.tries {
+            do {
+                try await api.sendComputerScreenInput(batch)
+                return !Task.isCancelled
+            } catch {
+                guard !Task.isCancelled else { return false }
+                // The view is over there: its stream says why.
+                if case .refused = MCPError.of(error) { return false }
+                guard attempt < Self.tries else {
+                    end(.lost(MCPError.of(error).reason))
+                    return false
+                }
+                try? await wait(Self.retryAfter)
+                guard !Task.isCancelled else { return false }
+            }
+        }
+        return false
+    }
+}

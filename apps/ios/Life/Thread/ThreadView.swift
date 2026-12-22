@@ -272,7 +272,16 @@ struct ThreadView: View {
 
     /// Nothing said yet: the setup interview's question on a first run, else a calm mark.
     @ViewBuilder private var empty: some View {
-        if onboarding.record.isBegun, let step = onboarding.next, step == .setupInterview {
+        if life.cards.read.value == nil {
+            // Not read yet: whether anything was said is unknown (`pageLoading` stands over it).
+            switch life.cards.read.phase {
+            case .failed(let why): PageLoadNotice.failed(why) { Task { await life.refreshItems() } }
+            // This read alone got no answer; with all of Life out of reach the app's toast says it.
+            case .unreachable where !life.isOutOfReach:
+                PageLoadNotice.unreachable { Task { await life.refreshItems() } }
+            default: EmptyView()
+            }
+        } else if onboarding.record.isBegun, let step = onboarding.next, step == .setupInterview {
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                 MarkdownView(text: step.why + " **" + step.question + "**", isAnswer: true)
                     .fixedSize(horizontal: false, vertical: true)
@@ -286,7 +295,7 @@ struct ThreadView: View {
                     })
             }
             .appears(Motion.arrives)
-        } else if life.cards.read.value != nil {
+        } else {
             VStack(spacing: Metrics.Spacing.m) {
                 Glyph(.life, size: Metrics.tapTarget).foregroundStyle(Palette.muted)
                 Text("Ask Life anything").font(.threadCaption).foregroundStyle(Palette.muted)
@@ -378,6 +387,7 @@ struct ThreadView: View {
         .contentMargins(
             .trailing, hasTrailingSideBar ? Metrics.Spacing.xs : catalog.number("thread.gutter"), for: .scrollContent
         )
+        .pageLoading(timeline.lines.isEmpty && life.cards.read.isAwaitingFirstValue && !life.isOutOfReach)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollBounceBehavior(.always, axes: .vertical)
         .scrollDismissesKeyboard(.interactively)

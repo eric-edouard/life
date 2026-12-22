@@ -12,8 +12,9 @@ import { refuseOutwardInCopy } from "../../core/replay";
 import { readMessagingSignals } from "../../core/settings";
 import { thrownErrorOf } from "../../core/thrown-error";
 import { enabledSources } from "../../memory/units/sources";
+import type { SendPath } from "../../sources/shared/chat-contract";
 import { windowProblemOf } from "../../sources/shared/chat-takes";
-import type { Descriptor, SendPath } from "../../sources/shared/contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import { recordOwnerChange } from "../health/owner-changes";
 import { changeLocalChatState, chatOf, readIdOf } from "./chat-marks";
 
