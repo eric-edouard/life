@@ -5,13 +5,13 @@ import { linesOf } from "../../core/file-lines";
 import { readSettings, setSettings } from "../../core/settings";
 import { Published } from "../../records/publication";
 import type { Unit } from "../../records/unit";
-import { apply, poll } from "../../sources/voice-server/voice-server-feed";
-import { openStore, WATCH } from "../../sources/voice-server/voice-store";
 import {
   conversation as feedConversation,
   pageFixture,
   voiceServer,
 } from "../../test-data/store-fixtures";
+import { apply, poll } from "../../voice-server/voice-server-feed";
+import { openStore, WATCH } from "../../voice-server/voice-store";
 import { heldDaysOf } from "../episodes/episodes";
 import { loadTruth } from "../identity/read-truth";
 import { PUBLICATIONS, UNITS } from "../store/memory-paths";

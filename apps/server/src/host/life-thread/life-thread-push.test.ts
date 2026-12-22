@@ -14,14 +14,14 @@ import { pushIdOf } from "../../core/push-id";
 import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import { setSettings } from "../../core/settings";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { openStore, storeFiles } from "../../sources/voice-server/voice-store";
 import {
   conversation,
   pageFixture,
   turnFixture,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
+import { openStore, storeFiles } from "../../voice-server/voice-store";
 import { ask as recordAsk, readAskForRef } from "../acts/asks";
 import { endSilentMarkedWakes } from "../watcher/marked-wake-ends";
 import { readLifeConversation } from "./life-thread";

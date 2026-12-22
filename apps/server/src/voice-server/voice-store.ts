@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { LIFE_STATE_DIR } from "../../core/paths";
-import { openReadOnly, openWritable } from "../../core/sqlite";
+import { LIFE_STATE_DIR } from "../core/paths";
+import { openReadOnly, openWritable } from "../core/sqlite";
 
 // Life's local store of the voice server's feed (derived/watch/voice.sqlite, `voice-server-feed.ts` folds pages into it):
 // the conversations, who spoke each turn and when, and the hearing's marks, never the words.

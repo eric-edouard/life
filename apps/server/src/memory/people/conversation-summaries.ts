@@ -8,18 +8,14 @@ import { redact } from "../../core/redact";
 import { isPromptFamily } from "../../models/prompt-parts";
 import type { ModelAnalysisResult } from "../../records/model-analysis-result";
 import { SUMMARY_READ } from "../../records/model-analysis-result";
-import { readSpokenTurns } from "../../sources/voice-server/voice-server-conversations";
+import { readSpokenTurns } from "../../voice-server/voice-server-conversations";
 import {
   openStore,
   readStore,
   storeFiles,
   withCaughtUpStore,
-} from "../../sources/voice-server/voice-store";
-import {
-  LIVE,
-  parseTurnRef,
-  turnRef,
-} from "../../sources/voice-server/voice-turns";
+} from "../../voice-server/voice-store";
+import { LIVE, parseTurnRef, turnRef } from "../../voice-server/voice-turns";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { deletedAtOf, isCut, isGone } from "../corrections/deletions";

@@ -2,9 +2,9 @@ import type { Database } from "bun:sqlite";
 
 import { z } from "zod";
 
-import { clock, HOUR } from "../../core/clock";
-import { readJson, writeJson } from "../../core/files";
-import type { Descriptor } from "../shared/contract";
+import { clock, HOUR } from "../core/clock";
+import { readJson, writeJson } from "../core/files";
+import type { Descriptor } from "../sources/shared/contract";
 import { call, voiceServerMissing } from "./voice-server-call";
 import type { Store } from "./voice-store";
 import { parseTurnRef, turnRef } from "./voice-turns";

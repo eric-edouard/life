@@ -4,14 +4,14 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import type { MarkedWakeEnd } from "../../records/ledger-entry";
-import type { Store } from "../../sources/voice-server/voice-store";
+import type { Store } from "../../voice-server/voice-store";
 import {
   turnRef,
   turnsBetween,
   type VoiceTurnRow,
   voiceTurnOf,
   whose,
-} from "../../sources/voice-server/voice-turns";
+} from "../../voice-server/voice-turns";
 import { ask, readAskForRef } from "../acts/asks";
 import { NAMING_MS, type Pending } from "./hearing-queue";
 

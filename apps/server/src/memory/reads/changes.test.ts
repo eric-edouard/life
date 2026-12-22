@@ -12,8 +12,6 @@ import { InferredPerson } from "../../records/inferred-person";
 import { isListed, LedgerEntry } from "../../records/ledger-entry";
 import { Observation } from "../../records/observation";
 import { Supersession } from "../../records/supersession";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import * as voiceStores from "../../sources/voice-server/voice-store";
 import { action, unit } from "../../test-data/record-fixtures";
 import {
   conversation,
@@ -21,6 +19,8 @@ import {
   turnFixture,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
+import * as voiceStores from "../../voice-server/voice-store";
 import {
   CORRECTIONS,
   EXTRACTED,

@@ -3,12 +3,9 @@ import type { Engine } from "../../core/engine";
 import { log } from "../../core/log";
 import type { SourceName } from "../../core/source-name";
 import type { Unit } from "../../records/unit";
-import type { Store } from "../../sources/voice-server/voice-store";
-import {
-  requireCaughtUp,
-  withStore,
-} from "../../sources/voice-server/voice-store";
-import { readConversations } from "../../sources/voice-server/voice-turns";
+import type { Store } from "../../voice-server/voice-store";
+import { requireCaughtUp, withStore } from "../../voice-server/voice-store";
+import { readConversations } from "../../voice-server/voice-turns";
 import { deletionsNow } from "../corrections/corrections";
 import type { Truth } from "../identity/read-truth";
 import {

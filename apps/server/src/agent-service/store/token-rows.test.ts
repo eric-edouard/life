@@ -10,7 +10,7 @@ import {
   readAgentSection,
   tokenRowsOf,
 } from "../../host/agents/registered-agents";
-import * as speakers from "../../sources/voice-server/voice-server-speakers";
+import * as speakers from "../../voice-server/voice-server-speakers";
 import { seeding } from "../test-support/test-agent-service";
 import { openAgentServiceStore } from "./agent-service-writes";
 

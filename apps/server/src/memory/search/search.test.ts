@@ -18,9 +18,6 @@ import type { ModelAnalysisResult } from "../../records/model-analysis-result";
 import { SUMMARY_READ } from "../../records/model-analysis-result";
 import type { Observation } from "../../records/observation";
 import type { Unit } from "../../records/unit";
-import { readSpokenTurns } from "../../sources/voice-server/voice-server-conversations";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { openStore, storeFiles } from "../../sources/voice-server/voice-store";
 import { buildIndex } from "../../test-data/build-index";
 import { countReads } from "../../test-data/read-counter";
 import { madeBy } from "../../test-data/record-fixtures";
@@ -29,6 +26,9 @@ import {
   pageFixture,
   turnFixture,
 } from "../../test-data/store-fixtures";
+import { readSpokenTurns } from "../../voice-server/voice-server-conversations";
+import { apply } from "../../voice-server/voice-server-feed";
+import { openStore, storeFiles } from "../../voice-server/voice-store";
 import { readCorrections } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { cutOf, NO_DELETIONS } from "../corrections/deletions";
@@ -201,7 +201,7 @@ test("search survives an absent or broken voice store without creating or modify
     "embedQuery"
   ).mockResolvedValue({});
   const voice = spyOn(
-    await import("../../sources/voice-server/voice-server-search"),
+    await import("../../voice-server/voice-server-search"),
     "searchVoice"
   ).mockResolvedValue([
     {
@@ -270,7 +270,7 @@ test("a voice hit is shown under a ref that opens its moment, never a turn's num
     "embedQuery"
   ).mockResolvedValue({});
   const voice = spyOn(
-    await import("../../sources/voice-server/voice-server-search"),
+    await import("../../voice-server/voice-server-search"),
     "searchVoice"
   ).mockResolvedValue([
     {

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Push } from "@life/push-relay/push";
 import { z } from "zod";
 
-import { AppleHealthPage } from "../health/apple-health-sync";
+import { AppleHealthPage } from "../sources/health/apple-health-sync";
 import {
   OwnerVoice,
   OwnerVoiceClip,
@@ -28,7 +28,7 @@ import { VoiceServerStatus } from "./voice-server-status";
 import { Transcript } from "./voice-server-transcript";
 
 // The voice server's published contract, in this repo, kept current by the gate's openapi step.
-const CONTRACT = join(import.meta.dir, "../../../../voice-server/openapi.json");
+const CONTRACT = join(import.meta.dir, "../../../voice-server/openapi.json");
 
 interface Json {
   $ref?: string;

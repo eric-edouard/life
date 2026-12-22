@@ -27,11 +27,8 @@ import {
 import { localTime } from "../../memory/time/zone-store";
 import { listening } from "../../memory/units/sources";
 import { briefText } from "../../models/prompt-parts";
-import { latestLiveConversationBefore } from "../../sources/voice-server/voice-server-conversations";
-import {
-  readCaughtUpStore,
-  storeFiles,
-} from "../../sources/voice-server/voice-store";
+import { latestLiveConversationBefore } from "../../voice-server/voice-server-conversations";
+import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";
 import type {
   MainSessionAsk,
   MainSessionScreen,

@@ -13,9 +13,6 @@ import * as gather from "../../memory/units/gather";
 import * as registry from "../../memory/units/sources";
 import { LedgerEntry } from "../../records/ledger-entry";
 import { Unit } from "../../records/unit";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { openStore, WATCH } from "../../sources/voice-server/voice-store";
-import { turnRef } from "../../sources/voice-server/voice-turns";
 import { buildIndex } from "../../test-data/build-index";
 import { ana } from "../../test-data/draft-sources";
 import { action, unit } from "../../test-data/record-fixtures";
@@ -24,6 +21,9 @@ import {
   pageFixture,
   turnFixture,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
+import { openStore, WATCH } from "../../voice-server/voice-store";
+import { turnRef } from "../../voice-server/voice-turns";
 import {
   ActivityQuery,
   layerOf,

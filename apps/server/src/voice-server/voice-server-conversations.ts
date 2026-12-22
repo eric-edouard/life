@@ -1,4 +1,4 @@
-import { DAY } from "../../core/clock";
+import { DAY } from "../core/clock";
 import type { Store } from "./voice-store";
 import type { VoiceTurn, VoiceTurnRow } from "./voice-turns";
 import { LIVE, nameOf, voiceTurnOf } from "./voice-turns";

@@ -13,21 +13,17 @@ import { transcripts } from "../memory/units/unit-words";
 import { payments } from "../payments/backend";
 import type { Payment, PaymentsBackend } from "../payments/contract";
 import type { EventFilter } from "../records/registered-agent";
-import type { Stay } from "../sources/voice-server/voice-server-places";
-import { visits } from "../sources/voice-server/voice-server-places";
-import type { Store } from "../sources/voice-server/voice-store";
+import type { Stay } from "../voice-server/voice-server-places";
+import { visits } from "../voice-server/voice-server-places";
+import type { Store } from "../voice-server/voice-store";
 import {
   readStore,
   storeFiles,
   WATCH,
   withStore,
-} from "../sources/voice-server/voice-store";
-import type { VoiceTurn } from "../sources/voice-server/voice-turns";
-import {
-  LIVE,
-  turnRef,
-  turnsBetween,
-} from "../sources/voice-server/voice-turns";
+} from "../voice-server/voice-store";
+import type { VoiceTurn } from "../voice-server/voice-turns";
+import { LIVE, turnRef, turnsBetween } from "../voice-server/voice-turns";
 import type { Matchable } from "./event-match";
 import { matcherOf } from "./event-match";
 

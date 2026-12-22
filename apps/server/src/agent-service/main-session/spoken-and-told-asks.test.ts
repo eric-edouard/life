@@ -28,17 +28,17 @@ import { hear } from "../../host/watcher/hear-wake-words";
 import { readFetch } from "../../memory/lookups/words";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { localTime, time } from "../../memory/time/zone-store";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import * as push from "../../sources/voice-server/voice-server-push";
-import * as speakers from "../../sources/voice-server/voice-server-speakers";
-import { openStore } from "../../sources/voice-server/voice-store";
-import { turnRef } from "../../sources/voice-server/voice-turns";
+import * as push from "../../phone-push/voice-server-push";
 import {
   pageFixture,
   turnFixture,
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
+import * as speakers from "../../voice-server/voice-server-speakers";
+import { openStore } from "../../voice-server/voice-store";
+import { turnRef } from "../../voice-server/voice-turns";
 import {
   CUT_BY_RESTART,
   WAKE_ALREADY_ASKED,

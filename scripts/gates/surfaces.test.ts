@@ -447,7 +447,7 @@ test("capture-archive-store-ownership: only archive-store.ts owns archive DDL an
     .filter(
       ({ file }) =>
         file.startsWith(`${ROOT}sources/`) &&
-        !file.startsWith(`${ROOT}sources/voice-server/`) &&
+        !file.startsWith(`${ROOT}voice-server/`) &&
         !ARCHIVE_WRITERS.has(file) &&
         !NON_ARCHIVE_SQLITE_SOURCES.has(file)
     )
@@ -547,7 +547,7 @@ test("capture-native-store-opener-gate: native external SQLite stores open only 
     .filter(
       ({ file }) =>
         file.startsWith(`${ROOT}sources/`) &&
-        !file.startsWith(`${ROOT}sources/voice-server/`) &&
+        !file.startsWith(`${ROOT}voice-server/`) &&
         !OWN_SQLITE_READERS.has(file)
     )
     .flatMap(({ file, nodes }) =>

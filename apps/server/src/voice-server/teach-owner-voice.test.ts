@@ -5,8 +5,8 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { MIN, SECOND } from "../../core/clock";
-import { voiceServer } from "../../test-data/store-fixtures";
+import { MIN, SECOND } from "../core/clock";
+import { voiceServer } from "../test-data/store-fixtures";
 import {
   confirmOwnerVoice,
   findOwnerVoiceTurns,

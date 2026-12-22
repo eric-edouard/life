@@ -4,7 +4,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import type { InferredPerson } from "../../records/inferred-person";
 import { Person } from "../../records/people-file";
 import type { SourceEvent } from "../../records/source";
-import { openStore, storeFiles } from "../../sources/voice-server/voice-store";
+import { openStore, storeFiles } from "../../voice-server/voice-store";
 import { OWNER } from "../identity/read-truth";
 import { knownTestOf } from "../refs/ref-kinds";
 import { withWakingSenders } from "./read-waking-sender";

@@ -21,10 +21,6 @@ import * as sources from "../../memory/units/sources";
 import * as unitWriter from "../../memory/units/unit-writer";
 import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
 import {
-  apply,
-  markPressHandled,
-} from "../../sources/voice-server/voice-server-feed";
-import {
   conversation as conversationFixture,
   turnFixture as fed,
   pageFixture,
@@ -32,6 +28,7 @@ import {
   voiceStore,
 } from "../../test-data/store-fixtures";
 import * as todoList from "../../todo-list/backend";
+import { apply, markPressHandled } from "../../voice-server/voice-server-feed";
 import { readJobStatuses } from "../health/job-status";
 import type { WatcherHealth } from "../health/watcher-health";
 import * as report from "../outputs/report";

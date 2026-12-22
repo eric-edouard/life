@@ -7,8 +7,6 @@ import { readSettings, setSettings } from "../../core/settings";
 import type { Closeness } from "../../records/closeness-line";
 import { Correction } from "../../records/correction";
 import type { SourceEvent } from "../../records/source";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { openStore, WATCH } from "../../sources/voice-server/voice-store";
 import { chatDays } from "../../test-data/closeness-oracle";
 import { periodWorld } from "../../test-data/period-world";
 import {
@@ -18,6 +16,8 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
+import { openStore, WATCH } from "../../voice-server/voice-store";
 import { organizationTestOf } from "../refs/ref-kinds";
 import { pagePath } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";

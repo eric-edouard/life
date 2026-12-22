@@ -17,16 +17,16 @@ import {
 import {
   markPressHandled,
   previousHandledPressAt,
-} from "../../sources/voice-server/voice-server-feed";
-import type { TranscriptTurn } from "../../sources/voice-server/voice-server-transcript";
-import type { Store } from "../../sources/voice-server/voice-store";
+} from "../../voice-server/voice-server-feed";
+import type { TranscriptTurn } from "../../voice-server/voice-server-transcript";
+import type { Store } from "../../voice-server/voice-store";
 import {
   LIVE,
   turnRef,
   turnsBetween,
   whose,
   writeMarks,
-} from "../../sources/voice-server/voice-turns";
+} from "../../voice-server/voice-turns";
 import { ask, readAskForRef, readLatestSpokenAsk } from "../acts/asks";
 import type { Turn } from "./hear-wake-words";
 import { wakeOf, wakeWords } from "./hear-wake-words";

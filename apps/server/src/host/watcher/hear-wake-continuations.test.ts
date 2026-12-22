@@ -3,7 +3,6 @@ import { rm } from "node:fs/promises";
 
 import { readTasks } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
-import { apply, poll } from "../../sources/voice-server/voice-server-feed";
 import {
   conversation,
   turnFixture as fed,
@@ -11,6 +10,7 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { apply, poll } from "../../voice-server/voice-server-feed";
 import { hear } from "./hear-wake-words";
 import { fold } from "./hearing-queue";
 import type { Pending } from "./hearing-queue";

@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 
 import { z } from "zod";
 
-import { DAY, SECOND } from "../../core/clock";
+import { DAY, SECOND } from "../core/clock";
 import { call, writeVoiceServer } from "./voice-server-call";
 import type { Store } from "./voice-store";
 import { readStore, storeFiles } from "./voice-store";

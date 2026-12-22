@@ -15,8 +15,6 @@ import { CONNECTOR_WRITES } from "../../core/write-allowlists";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readPlacesVisited } from "../../memory/people/places";
 import { readToldLife, TOLD_LIFE } from "../../memory/units/told-life";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import type { Stay } from "../../sources/voice-server/voice-server-places";
 import { CONNECTOR_TOOL_SIGNATURES } from "../../test-data/connector/connector-tool-signatures";
 import {
   mcpConnector as connector,
@@ -36,6 +34,8 @@ import {
   turnFixture,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
+import type { Stay } from "../../voice-server/voice-server-places";
 import { requestsForReaderOf } from "../inbox/inbox";
 import { acceptsGzip, buildServer, maybeGzipMcpResponse } from "./mcp";
 import { capabilitiesAtConnector, notHis, withinBudgetOf } from "./mcp-tool";

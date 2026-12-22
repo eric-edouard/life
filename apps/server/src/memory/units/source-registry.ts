@@ -11,11 +11,11 @@ import { phoneSource } from "../../sources/phone/phone";
 import { photosSource } from "../../sources/photos/photos";
 import { screenSource } from "../../sources/screen/screen";
 import type { Descriptor } from "../../sources/shared/contract";
-import { voiceSource } from "../../sources/voice-server/voice-server-feed";
 import {
   linkedWhatsappSource,
   whatsappSource,
 } from "../../sources/whatsapp/whatsapp-source";
+import { voiceSource } from "../../voice-server/voice-server-feed";
 import { agentSource } from "./agent-source";
 import { toldLifeSource } from "./told-life";
 

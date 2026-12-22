@@ -38,7 +38,7 @@ const paths = {
   ],
   originals: [
     "apps/server/src/memory/{units,time,intake,store}/**",
-    "apps/server/src/sources/voice-server",
+    "apps/server/src/voice-server",
     "apps/server/src/host/watcher/watch*",
   ],
   reconstruct: [

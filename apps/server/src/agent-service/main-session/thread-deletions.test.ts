@@ -21,15 +21,15 @@ import {
 } from "../../memory/matters/instructions";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { openStore, WATCH } from "../../sources/voice-server/voice-store";
-import { turnRef } from "../../sources/voice-server/voice-turns";
 import {
   conversation,
   pageFixture,
   turnFixture,
   voiceServer,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
+import { openStore, WATCH } from "../../voice-server/voice-store";
+import { turnRef } from "../../voice-server/voice-turns";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import {
   askedOf,

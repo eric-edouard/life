@@ -7,7 +7,7 @@ import {
   pageFixture,
   turnFixture,
   voiceServer,
-} from "../../test-data/store-fixtures";
+} from "../test-data/store-fixtures";
 import { apply } from "./voice-server-feed";
 import {
   answerNamingQueue,

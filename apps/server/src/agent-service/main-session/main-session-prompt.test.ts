@@ -10,14 +10,14 @@ import { recordDelivered } from "../../memory/owner-requests/owner-request-deliv
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { localTime } from "../../memory/time/zone-store";
 import { Correction } from "../../records/correction";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { openStore, storeFiles } from "../../sources/voice-server/voice-store";
 import {
   conversation,
   pageFixture,
   turnFixture,
   voiceServer,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
+import { openStore, storeFiles } from "../../voice-server/voice-store";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { seeding } from "../test-support/test-agent-service";
 import { messageOf, steeredOf } from "./main-session-prompt";

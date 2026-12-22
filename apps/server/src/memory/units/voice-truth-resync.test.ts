@@ -2,8 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { Store } from "../../sources/voice-server/voice-store";
 import { voiceStore } from "../../test-data/store-fixtures";
+import type { Store } from "../../voice-server/voice-store";
 import { TRUTH } from "../identity/read-truth";
 import { hasTruthChanged, reindex } from "../search/index-writer";
 import { UNITS, VOICE_TRUTH_STAMP } from "../store/memory-paths";

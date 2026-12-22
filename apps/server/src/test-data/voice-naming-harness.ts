@@ -16,8 +16,8 @@ import {
 import type { Step } from "../memory/runs/run";
 import { stamp } from "../models/llm";
 import type { SourceEvent } from "../records/source";
-import { apply } from "../sources/voice-server/voice-server-feed";
-import { openStore } from "../sources/voice-server/voice-store";
+import { apply } from "../voice-server/voice-server-feed";
+import { openStore } from "../voice-server/voice-store";
 import {
   conversation,
   pageFixture,

@@ -3,12 +3,12 @@ import { mkdtempDisposable } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { readJson } from "../../core/files";
+import { readJson } from "../core/files";
 import {
   pageFixture,
   turnFixture,
   voiceServer,
-} from "../../test-data/store-fixtures";
+} from "../test-data/store-fixtures";
 import { apply, poll } from "./voice-server-feed";
 import { openStore } from "./voice-store";
 

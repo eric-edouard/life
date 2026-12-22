@@ -4,19 +4,16 @@ import { errorOf } from "../../core/log-line";
 import { settings } from "../../core/settings";
 import type { SourceEvent } from "../../records/source";
 import { readCalendarEvents } from "../../sources/calendar/google-calendar-events";
-import type { Stay } from "../../sources/voice-server/voice-server-places";
-import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
+import type { Stay } from "../../voice-server/voice-server-places";
+import type { NamingQueueItem } from "../../voice-server/voice-server-speakers";
 import {
   ownAnswerOf,
   readNamingQueueNow,
   readSpeakerVoices,
   voiceKey,
   voiceNamesOf,
-} from "../../sources/voice-server/voice-server-speakers";
-import {
-  readStore,
-  withCaughtUpStore,
-} from "../../sources/voice-server/voice-store";
+} from "../../voice-server/voice-server-speakers";
+import { readStore, withCaughtUpStore } from "../../voice-server/voice-store";
 import { observationStatusOf } from "../corrections/status-folds";
 import { readObservationsForDays } from "../index/memory-reads";
 import { chunks } from "../runs/run";

@@ -8,7 +8,7 @@ import { clock, DAY } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings } from "../../core/settings";
-import * as voices from "../../sources/voice-server/voice-server-speakers";
+import * as voices from "../../voice-server/voice-server-speakers";
 import * as iconPicks from "../ledger/icon-picks";
 import { editDraftByHand } from "../needs-owner/hand-edit";
 import {

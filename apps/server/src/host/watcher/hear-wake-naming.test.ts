@@ -5,11 +5,6 @@ import { SECOND } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { readTasks } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import {
-  readConversations,
-  turnRef,
-} from "../../sources/voice-server/voice-turns";
 import {
   conversation,
   turnFixture as fed,
@@ -17,6 +12,8 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
+import { readConversations, turnRef } from "../../voice-server/voice-turns";
 import { hear } from "./hear-wake-words";
 import { resumed } from "./hearing-queue";
 import { endSilentMarkedWakes } from "./marked-wake-ends";

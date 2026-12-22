@@ -6,7 +6,6 @@ import { rm } from "node:fs/promises";
 import { SECOND } from "../../core/clock";
 import { readTasks } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
-import { apply } from "../../sources/voice-server/voice-server-feed";
 import {
   conversation,
   turnFixture as fed,
@@ -14,6 +13,7 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
 import type { Turn } from "./hear-wake-words";
 import { hear, spansIn } from "./hear-wake-words";
 

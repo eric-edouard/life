@@ -2,8 +2,6 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
 
 import { setSettings, settings } from "../../core/settings";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { openStore } from "../../sources/voice-server/voice-store";
 import {
   conversation,
   pageFixture,
@@ -11,6 +9,8 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
+import { openStore } from "../../voice-server/voice-store";
 import { cutOf } from "../corrections/deletions";
 import { readFetch } from "../lookups/words";
 import { openById } from "../reads/open-by-id";

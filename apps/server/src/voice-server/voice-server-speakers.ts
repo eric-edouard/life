@@ -2,9 +2,9 @@ import { existsSync } from "node:fs";
 
 import { z } from "zod";
 
-import { DAY } from "../../core/clock";
-import { log } from "../../core/log";
-import { errorOf } from "../../core/log-line";
+import { DAY } from "../core/clock";
+import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
 import {
   call,
   voiceServerMissing,

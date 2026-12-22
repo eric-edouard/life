@@ -620,7 +620,7 @@ for (const landed of [true, false]) {
       });
       const shared = spyOn(reminders, "shared").mockResolvedValue(false);
       const voice = spyOn(
-        await import("../../sources/voice-server/voice-store"),
+        await import("../../voice-server/voice-store"),
         "withStore"
       ).mockResolvedValue(true);
       const auto = (n: number, title: string) =>

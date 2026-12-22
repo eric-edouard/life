@@ -1,8 +1,8 @@
-import { iso, MIN } from "../../core/clock";
+import { iso, MIN } from "../core/clock";
 import {
   CONVERSATION_ENDS_AFTER,
   RECORDING_ENDS_ON_SILENCE_AFTER,
-} from "../../core/quiet";
+} from "../core/quiet";
 import type { Store } from "./voice-store";
 import { LIVE, OVERLAPS, overlapArgs, turnRef } from "./voice-turns";
 

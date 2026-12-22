@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 
-import { HOUR, iso } from "../../core/clock";
-import type { LedgerEntry } from "../../records/ledger-entry";
+import { HOUR, iso } from "../core/clock";
+import type { LedgerEntry } from "../records/ledger-entry";
 import { readStore, type Store, storeFiles } from "./voice-store";
 
 // The recorded turns and conversations Life reads from its store of the voice server's feed, and the hearing's marks.

@@ -5,8 +5,6 @@ import { appendJsonl } from "../../core/jsonl";
 import { readTasks } from "../../memory/ledger/read-ledger";
 import { CORRECTIONS, LEDGER } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
-import type { StoredPress } from "../../sources/voice-server/voice-server-feed";
-import { apply } from "../../sources/voice-server/voice-server-feed";
 import {
   conversation,
   turnFixture as fed,
@@ -14,6 +12,8 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import type { StoredPress } from "../../voice-server/voice-server-feed";
+import { apply } from "../../voice-server/voice-server-feed";
 import { boundedTurnText, hearPress } from "./hear-press";
 import { hear } from "./hear-wake-words";
 import { drainPendingPresses } from "./watch";

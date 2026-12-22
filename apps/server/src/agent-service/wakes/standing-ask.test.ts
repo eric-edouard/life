@@ -48,10 +48,10 @@ import {
   MATTER_LOG,
 } from "../../memory/store/memory-paths";
 import type { SourceEvent } from "../../records/source";
-import { openStore, storeFiles } from "../../sources/voice-server/voice-store";
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
+import { openStore, storeFiles } from "../../voice-server/voice-store";
 import { RUN_FAILURE } from "../../wire/main-session-wire";
 import { tick } from "../agent-service-cycle";
 import { reconcileAgentService } from "../agent-turns/recover-agent-turns";
