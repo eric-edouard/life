@@ -29,8 +29,7 @@ public struct CallBox: View {
             if canCall { callButton }
         }
         .padding(Metrics.Spacing.l)
-        // Plain paper, not `cardGlass`: the button is this card's one glass, and glass on glass reads flat.
-        .background(Palette.paper, in: .rect(cornerRadius: Metrics.Radius.block))
+        .cardGlass()
     }
 
     private var callButton: some View {
@@ -38,9 +37,9 @@ public struct CallBox: View {
             openURL(call.url)
         } label: {
             LifeIcon("phone", size: Metrics.callDisc * 0.45)
-                .foregroundStyle(Palette.fg)
+                .foregroundStyle(Palette.on)
                 .frame(width: Metrics.callDisc, height: Metrics.callDisc)
-                .glassEffect(.regular.tint(Palette.fg.opacity(Metrics.Opacity.wash)).interactive(), in: .circle)
+                .glassEffect(.regular.tint(Palette.fg.opacity(Metrics.Opacity.callTint)).interactive(), in: .circle)
                 .contentShape(.circle)
         }
         .buttonStyle(.plain).accessibilityLabel("Call \(call.name)")
