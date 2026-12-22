@@ -11,7 +11,9 @@ or 11 on an x64 PC and the link the person who gave you Life sent you.
 Life starts every time you sign in. It carries its own git, Google command line, restic and voice server, so you install
 nothing else.
 
-Click the **L** to see how Life is doing: its rows,
+Click the **L** to see how Life is doing: its rows, with **Try again** under a failure of Life's own,
+**Imports** to add older WhatsApp chats or voice recordings exported from another Life,
+**Voice** to export your recordings to a folder,
 **Agent accounts…** to sign in the AI accounts your agents run on,
 **Set up Life…** to reopen setup,
 **Pair an app…** to pair your phone or another app,

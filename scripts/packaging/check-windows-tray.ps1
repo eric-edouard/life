@@ -93,7 +93,7 @@ Set-Content -LiteralPath (Join-Path $logs 'life-gateway.log') -Value 'made-up ga
 $fake = Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile -Command Start-Sleep -Seconds 900' -WindowStyle Hidden -PassThru
 $dir = Join-Path $PWD 'apps\server\src\host\windows'
 $psi = New-Object System.Diagnostics.ProcessStartInfo 'powershell.exe'
-$psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$dir\tray.ps1`" -Icon `"$dir\tray.ico`" -BrokenIcon `"$dir\tray-broken.ico`" -SupervisorPid $($fake.Id) -Exe `"$env:SystemRoot\System32\whoami.exe`" -Logs `"$logs`" -FrozenAfterTicks 40"
+$psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$dir\tray.ps1`" -Icon `"$dir\tray.ico`" -BrokenIcon `"$dir\tray-broken.ico`" -SupervisorPid $($fake.Id) -Exe `"$env:SystemRoot\System32\whoami.exe`" -Logs `"$logs`" -FrozenAfterTicks 60"
 $psi.UseShellExecute = $false
 $psi.RedirectStandardInput = $true
 $psi.RedirectStandardOutput = $true
@@ -101,7 +101,7 @@ $tray = [System.Diagnostics.Process]::Start($psi)
 $clicks = $tray.StandardOutput.ReadToEndAsync()
 try {
   WaitFor 'the tray to start' 30 { (TrayStates) -contains 'started' } | Out-Null
-  $tray.StandardInput.WriteLine('{"broken":false,"diagnostics":{"events":[{"at":"2026-01-01T00:00:00.000Z","operation":"minute","outcome":"failed","step":"supervisor"}],"summary":{"platform":"windows","schemaVersion":1}},"rows":[{"dot":"ok","text":"Example source"}]}')
+  $tray.StandardInput.WriteLine('{"broken":false,"diagnostics":{"events":[{"at":"2026-01-01T00:00:00.000Z","operation":"minute","outcome":"failed","step":"supervisor"}],"summary":{"platform":"windows","schemaVersion":1}},"rows":[{"dot":"broken","failure":{"canRetry":true,"id":"nightly"},"text":"Example failure"},{"dot":"ok","text":"Example source"}]}')
   $tray.StandardInput.Flush()
   WaitFor 'menu in tray.log' 10 { (TrayStates) -contains 'menu' } | Out-Null
 
@@ -183,7 +183,11 @@ try {
   Shot 'menu-live'
   ClickItem $agents
   ClickItem (OpenMenu "Pair an app$ellipsis")
-  # Then silent: 40 ticks of 400 ms, so frozen within seconds; 30 s is the bound.
+  # Under a failure, "Try again"; Imports and Voice are there, their folder windows never opened here.
+  $retry = OpenMenu '      Try again'
+  foreach ($name in @('Imports', 'Voice')) { if (-not (MenuItem $name)) { throw "The menu has no '$name'" } }
+  ClickItem $retry
+  # Then silent: 60 ticks of 400 ms, so frozen within seconds; 30 s is the bound.
   $states = WaitFor 'menu then frozen in tray.log' 30 {
     $s = TrayStates
     $m = [array]::IndexOf($s, 'menu')
@@ -223,3 +227,4 @@ try {
 }
 if ($clicks.Result -notmatch '\{"click":"agent-accounts"\}') { throw 'AI accounts wrote no click to the supervisor' }
 if ($clicks.Result -notmatch '\{"click":"pair-an-app"\}') { throw 'Pair an app wrote no click to the supervisor' }
+if ($clicks.Result -notmatch '\{"click":"failure-retry:nightly"\}') { throw 'Try again wrote no click to the supervisor' }

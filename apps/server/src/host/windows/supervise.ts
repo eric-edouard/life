@@ -54,17 +54,29 @@ import { runStartupAdmission } from "../updates/startup-admission";
 import { enableWhatsapp } from "./connect-whatsapp";
 import { diagnosticsRecordOf } from "./diagnostics";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
+import { recordingsJobOf } from "./recordings";
 import { serveSetup } from "./setup-server";
 import { answerWithin, MENU_READ_MS, supervisorOf } from "./supervisor-loop";
-import type { TrayClick, TrayMenu, TrayUpdate, TrayUpdateAction } from "./tray";
+import type {
+  RecordingsPick,
+  TrayClick,
+  TrayFailure,
+  TrayFailureClick,
+  TrayMenu,
+  TrayUpdate,
+  TrayUpdateAction,
+} from "./tray";
 import {
   clickOf,
+  failureClickOf,
   handoffAckOf,
   handoffClickOf,
   handoffDismissOf,
+  recordingsPickOf,
   trayMenuOf,
   trayMessageOf,
   updateActionOf,
+  withFailures,
 } from "./tray";
 import trayBrokenIcon from "./tray-broken.ico" with { type: "file" };
 import trayIcon from "./tray.ico" with { type: "file" };
@@ -386,7 +398,12 @@ export function trayStepOf(
       return undefined;
     }
   }
-  return { "agent-accounts": "agents", "pair-an-app": "pair" }[click];
+  return {
+    "agent-accounts": "agents",
+    // An exported chat is imported there, linked or not: the Mac's older chats come through its link instead.
+    "older-whatsapp-chats": "sources",
+    "pair-an-app": "pair",
+  }[click];
 }
 
 /** How often the Windows supervisor checks `computer-handoffs.json` for newly queued steps so ack latency stays under ~2s. */
@@ -442,20 +459,32 @@ export function trayHandoffWritesOf(refreshTrayMenu: () => void) {
   };
 }
 
-/** Routes one line emitted by `tray.ps1` (menu click, handoff ack/click/dismiss, or update prompt action). Pure dispatch. */
+/** Routes one line emitted by `tray.ps1` (menu click, failure retry/dismiss, recordings folder, handoff ack/click/dismiss, or update prompt action). Pure dispatch. */
 export function dispatchTrayLine(
   line: string,
   handlers: {
     onClick: (click: TrayClick) => void;
+    onFailureClick: (click: TrayFailureClick) => void;
     onHandoffAck: (ids: string[]) => void;
     onHandoffClick: (id: string) => void;
     onHandoffDismiss: (id: string) => void;
+    onRecordingsPick: (pick: RecordingsPick) => void;
     onUpdateAction: (action: TrayUpdateAction) => void;
   }
 ): void {
   const click = clickOf(line);
   if (click) {
     handlers.onClick(click);
+    return;
+  }
+  const failureClick = failureClickOf(line);
+  if (failureClick) {
+    handlers.onFailureClick(failureClick);
+    return;
+  }
+  const recordingsPick = recordingsPickOf(line);
+  if (recordingsPick) {
+    handlers.onRecordingsPick(recordingsPick);
     return;
   }
   const ack = handoffAckOf(line);
@@ -502,6 +531,13 @@ export function handleWindowsHandoffClick(
   }
   openAction(id).catch(failedAt("handoff_open"));
 }
+
+/** The integrations couldn't be read: the Mac's words. */
+const CONNECTIONS_UNREAD: TrayFailure = {
+  canRetry: true,
+  id: "integrations",
+  reason: "Life couldn’t read its connection status.",
+};
 
 /** The tray's clicks and handoff acknowledgements, one JSON line each on its stdout. */
 async function readClicks(
@@ -622,6 +658,7 @@ export async function superviseCommand(): Promise<number> {
       return child;
     },
     now: realTime,
+    onFailures: () => tell(lastMenu),
     stop: stopChild,
     wait: (ms) => Bun.sleep(ms),
   });
@@ -664,6 +701,17 @@ export async function superviseCommand(): Promise<number> {
   // frozen supervisor. Any current update offer is merged on every write so menu refreshes never clear it.
   let lastMenu: TrayMenu = { broken: false, rows: [] };
   let trayOpen = true;
+  /** The integrations' last read failed or never answered: the menu shows the ones before it. */
+  let isMenuUnread = false;
+  const recordings = recordingsJobOf({
+    onChange: () => tell(lastMenu),
+    onError: (error) => {
+      log("run.error", { ...errorOf(error), step: "windows.recordings" });
+    },
+    run: runHelper,
+    whileServerStopped: (task) =>
+      supervisor.whileStopped("voice run server", task),
+  });
   let readUpdate: () => TrayUpdate | undefined = () => undefined;
   const tell = (menu: TrayMenu) => {
     // The minute that starts an update can finish after Quit closes the pipe. EPIPE would kill Velopack's wait target.
@@ -673,7 +721,15 @@ export async function superviseCommand(): Promise<number> {
     const base: TrayMenu = { broken: menu.broken, rows: menu.rows };
     lastMenu = base;
     const update = readUpdate();
-    const message: TrayMenu = update === undefined ? base : { ...base, update };
+    const message: TrayMenu = {
+      ...withFailures(base, [
+        ...supervisor.failures(),
+        ...(isMenuUnread ? [CONNECTIONS_UNREAD] : []),
+        ...recordings.failures(),
+      ]),
+      ...(recordings.isRunning() && { recordingsRunning: true }),
+      ...(update === undefined ? {} : { update }),
+    };
     const { phonePaired, started } = supervisor.latestAnswer();
     tray.stdin.write(
       `${trayMessageOf(message, diagnostics.summary({ phonePaired, started }))}\n`
@@ -716,7 +772,9 @@ export async function superviseCommand(): Promise<number> {
   // acceptance for that version, at the first idle minute (setup done, no nightly running).
   const updates = updateLoopOf({
     isIdle: () =>
-      supervisor.latestAnswer().started && !supervisor.isNightlyRunning(),
+      supervisor.latestAnswer().started &&
+      !supervisor.isNightlyRunning() &&
+      !recordings.isRunning(),
     onChange: () => {
       tell(lastMenu);
       updates.heartbeat();
@@ -761,8 +819,25 @@ export async function superviseCommand(): Promise<number> {
     }
   }, 5 * SECOND);
 
+  // The menu reads the integrations, some over the network: one that fails or never answers keeps the tray's last menu.
+  const menuNow = async (): Promise<TrayMenu> => {
+    try {
+      let isLate = false;
+      const menu = await answerWithin(supervisor.menu(), MENU_READ_MS, () => {
+        isLate = true;
+        failedAt("menu_timeout")(new Error("tray menu read timed out"));
+        return lastMenu;
+      });
+      isMenuUnread = isLate;
+      return menu;
+    } catch (error) {
+      isMenuUnread = true;
+      failedAt("menu_read")(error);
+      return lastMenu;
+    }
+  };
   const refreshTrayMenu = () => {
-    supervisor.menu().then(tell).catch(failedAt("menu_read"));
+    menuNow().then(tell).catch(failedAt("menu_read"));
   };
 
   const handoffWrites = trayHandoffWritesOf(refreshTrayMenu);
@@ -777,6 +852,16 @@ export async function superviseCommand(): Promise<number> {
         void page.open(trayStepOf(click));
       }
     },
+    onFailureClick: ({ action, id }) => {
+      if (action === "dismiss") {
+        recordings.dismiss(id);
+      } else {
+        void supervisor
+          .retry(id)
+          .catch(failedAt("reconcile"))
+          .then(refreshTrayMenu);
+      }
+    },
     onHandoffAck: (ids) => handoffWrites.ack(ids),
     onHandoffClick: (id) => {
       handleWindowsHandoffClick(id, {
@@ -787,6 +872,9 @@ export async function superviseCommand(): Promise<number> {
       });
     },
     onHandoffDismiss: (id) => handoffWrites.dismiss(id),
+    onRecordingsPick: (pick) => {
+      void recordings.start(pick);
+    },
     onUpdateAction: (action) => {
       if (
         action.prompt !== updates.trayUpdate()?.prompt ||
@@ -813,13 +901,7 @@ export async function superviseCommand(): Promise<number> {
     void initialSetup.onReconcile(first);
   }
   let lastHandoffsVersion = computerHandoffsVersionOf(readComputerHandoffs());
-  // The menu reads the integrations, some over the network: one that never answers keeps the tray's last menu.
-  const menuNow = () =>
-    answerWithin(supervisor.menu(), MENU_READ_MS, () => {
-      failedAt("menu_timeout")(new Error("tray menu read timed out"));
-      return lastMenu;
-    });
-  tell(await menuNow().catch(() => lastMenu));
+  tell(await menuNow());
   reached("menu_told");
   supervisor.nightly();
   void updates.look();

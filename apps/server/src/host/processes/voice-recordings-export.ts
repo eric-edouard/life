@@ -38,7 +38,8 @@ export function recordingsLineOf(verb: string, code: number, stdout: string) {
 
 /**
  * `voice-server export|import <folder>` with only the recordings' paths, as one plain line. An import stops the server
- * first (the server refuses an install that holds recordings) and starts voice again after.
+ * first (the server refuses an install that holds recordings) and starts voice again after; on Windows the server is the
+ * supervisor's child, which keeps it stopped meanwhile (`whileStopped`, `host/windows/supervisor-loop.ts`).
  */
 export async function exportRecordings(
   verb: "export" | "import",
