@@ -210,9 +210,9 @@ struct RichVisualView: View {
                 ZStack(alignment: .topLeading) {
                     // Show the width-matched snapshot only while WebKit is painting/reloading (never underneath a
                     // live painted visual, which would ghost interactive updates). On a fresh uncached visual, cross-fade
-                    // smoothly from the portrait loading canvas into the painted WebView.
-                    if let snapshot = cachedSnapshot {
-                        if !lifecycle.hasPainted {
+                    // smoothly from the portrait loading canvas into the painted WebView and unmount TimelineView after paint.
+                    if !lifecycle.hasPainted {
+                        if let snapshot = cachedSnapshot {
                             Color.clear
                                 .frame(minWidth: 0, maxWidth: .infinity)
                                 .frame(height: effectiveHeight)
@@ -222,11 +222,11 @@ struct RichVisualView: View {
                                         .scaledToFill()
                                 }
                                 .clipped()
+                        } else {
+                            VisualLoadingCanvas(height: effectiveHeight)
+                                .transition(.opacity)
+                                .allowsHitTesting(false)
                         }
-                    } else {
-                        VisualLoadingCanvas(height: effectiveHeight)
-                            .opacity(lifecycle.hasPainted ? 0 : 1)
-                            .allowsHitTesting(false)
                     }
 
                     if let ruleList {
