@@ -295,6 +295,26 @@ const failPickConflict = async (
   pinned: string,
   failure: PickFailure
 ): Promise<PromotionState> => {
+  if (failure.kind === "infra") {
+    const infra = (state.infra ?? 0) + 1;
+    const why = `git error while rebuilding picked candidate for ${shortOf(pinned)} (${shortOf(failure.sha)})`;
+    await io.log(`FAILED ${shortOf(pinned)} (infra): ${why}`);
+    if (infra > MAX_INFRA_RETRIES) {
+      return escalate(
+        io,
+        { ...state, infra, pinned },
+        `infrastructure failed ${infra} times: ${why} (${failure.detail})`
+      );
+    }
+    // Preserve `repair`, `pinned`, and `recheck` so the next step retries the pick without consuming a repair attempt.
+    return save(io, {
+      ...state,
+      infra,
+      note: why,
+      phase: "idle",
+      pinned,
+    });
+  }
   const { repair } = state;
   if (repair === undefined) {
     return escalate(

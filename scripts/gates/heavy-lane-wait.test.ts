@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { testWorkspace } from "../shared/test-workspace";
@@ -49,10 +49,11 @@ describe("heavy lane wait", (): void => {
     }
   });
 
-  it("lets a priority release waiter jump ahead of a non-priority release waiter and reaps stale priority markers", async () => {
+  it("lets TestFlight's production priority release lane jump ahead of a non-priority release waiter and reaps stale priority markers", async () => {
     using state = testWorkspace();
     // A stale release.priority.<dead-pid> marker is reaped and does not block a non-priority release job.
-    writeFileSync(join(state.path, "release.priority.999999"), "");
+    const staleMarker = join(state.path, "release.priority.999999");
+    writeFileSync(staleMarker, "");
     expect(
       Bun.spawnSync(["bash", "tools/heavy.sh", "true"], {
         env: {
@@ -64,13 +65,41 @@ describe("heavy lane wait", (): void => {
         timeout: 15_000,
       }).exitCode
     ).toBe(0);
+    expect(existsSync(staleMarker)).toBe(false);
 
     const holder = queuedJob(state.path, "release");
     try {
       await readUntil(holder.stdout, "READY");
       const normalWaiter = queuedJob(state.path, "release");
-      const priorityWaiter = queuedJob(state.path, "release", {
-        HEAVY_PRIORITY: "1",
+      // Exercise the real production wiring: testflight-delivery.ts -> inHeavyLane("release", ..., { priority: true }) -> tools/heavy.sh.
+      const tfEntry = join(state.path, "enter-tf-release.ts");
+      const tfModule = join(
+        import.meta.dir,
+        "../release/testflight-delivery.ts"
+      );
+      writeFileSync(
+        tfEntry,
+        [
+          `import { realDeliveryIo } from ${JSON.stringify(tfModule)};`,
+          "await realDeliveryIo().enterReleaseLane();",
+          "console.log('READY');",
+          "for await (const _ of Bun.stdin.stream()) break;",
+          "",
+        ].join("\n")
+      );
+      const priorityWaiter = Bun.spawn([process.execPath, tfEntry], {
+        env: {
+          ...process.env,
+          HEAVY_HELD: "",
+          HEAVY_LANE: "",
+          HEAVY_PRIORITY: "",
+          LIFE_HEAVY_POLL: "0.1",
+          LIFE_TOOLS_STATE: state.path,
+        },
+        stderr: "pipe",
+        stdin: "pipe",
+        stdout: "pipe",
+        timeout: 20_000,
       });
       try {
         await Promise.all([

@@ -218,6 +218,8 @@ describe("promotion rehearsal: picked recheck, conflicting pick", () => {
     expect(conflictDoc).toContain(batch);
     expect(conflictDoc).toContain(conflictingFix);
     expect(conflictDoc).toContain("server-test");
+    expect(conflictDoc).toContain("CONFLICT");
+    expect(conflictDoc).toContain("bad.md");
 
     // Supersede the conflicting fix under the same cause ID with a clean fix onto pinned (a new file that applies cleanly).
     const adaptedFix = await landReviewed(r, "adapted.md", "cleanly pickable");
@@ -254,6 +256,48 @@ describe("promotion rehearsal: picked recheck, conflicting pick", () => {
     const escalated = await step(r);
     expect(escalated).toMatchObject({ phase: "escalated", pinned: batch });
     expect(escalated.note).toContain("server-test failed 2 attempts");
+  });
+
+  it("treats transient Git failures during pick rebuild as infra without consuming the repair budget", async () => {
+    await using r = await rehearsalOf();
+    const { batch, fix } = await repairBehindBrokenWork(r);
+    const real = ioOf(r);
+    let failedCommitTreeOnce = false;
+    const flakyGit = {
+      ...real,
+      git: (
+        args: string[],
+        cwd?: string,
+        timeoutMs?: number,
+        env?: Record<string, string | undefined>
+      ) => {
+        if (!failedCommitTreeOnce && args[0] === "commit-tree") {
+          failedCommitTreeOnce = true;
+          throw new Error("git commit-tree: transient object store I/O error");
+        }
+        return real.git(args, cwd, timeoutMs, env);
+      },
+    };
+    const retried = await stepPromotion(flakyGit, { isNow: false });
+    expect(retried).toMatchObject({
+      infra: 1,
+      phase: "idle",
+      pinned: batch,
+      recheck: fix,
+    });
+    expect(retried.repair?.causes[0]).toMatchObject({
+      failed: 0,
+      id: "server-test",
+      status: "fixed",
+    });
+    expect(retried.repair?.rounds).toBe(1);
+    // Next step succeeds and promotes the exact picked candidate without relaunching repair.
+    const recheck = await step(r);
+    expect(recheck).toMatchObject({ phase: "hosted", pinned: batch });
+    finishRun(r, "success");
+    const promoted = await step(r);
+    expect(tip(r, "production")).toBe(promoted.lastPromoted?.head ?? "");
+    expect(repairs(r)).toHaveLength(1);
   });
 });
 

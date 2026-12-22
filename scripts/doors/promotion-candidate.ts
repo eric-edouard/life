@@ -159,16 +159,47 @@ const recheckWithProduction = (
     : firstParentLineOf(io, pin, tips.main).find(hasProduction);
 };
 
-/** One fix picked onto `onto` by plumbing; a fix whose parent is `onto` is taken as is. Throws on a conflict. */
+interface PickFailure {
+  detail: string;
+  kind: "conflict" | "infra";
+  sha: string;
+}
+
+type PickResult =
+  | { kind: "conflict" | "infra"; detail: string; sha: string }
+  | { kind: "picked"; sha: string };
+
+class PickConflictError extends Error {
+  constructor(detail: string) {
+    super(detail);
+    this.name = "PickConflictError";
+  }
+}
+
+/** One fix picked onto `onto` by plumbing; a fix whose parent is `onto` is taken as is. Throws PickConflictError on merge conflict. */
 const pickOnto = (io: Io, onto: string, fix: string): string => {
   const parent = io.git(["rev-parse", `${fix}^`]);
   if (parent === onto) {
     return fix;
   }
-  const tree =
-    io
-      .git(["merge-tree", "--write-tree", "--merge-base", parent, onto, fix])
-      .split("\n")[0] ?? "";
+  let treeOut: string;
+  try {
+    treeOut = io.git([
+      "merge-tree",
+      "--write-tree",
+      "--merge-base",
+      parent,
+      onto,
+      fix,
+    ]);
+  } catch (error) {
+    const detail = String(error);
+    if (detail.includes("CONFLICT")) {
+      throw new PickConflictError(detail);
+    }
+    throw error;
+  }
+  const tree = treeOut.split("\n")[0] ?? "";
   const message = io.git(["log", "-1", "--format=%B", fix]);
   // Preserve fix identity and timestamps so re-picking the same prefix yields the same SHA across rounds.
   const [an = "", ae = "", ad = "", cn = "", ce = "", cd = ""] = io
@@ -196,19 +227,10 @@ const pickOnto = (io: Io, onto: string, fix: string): string => {
   );
 };
 
-interface PickFailure {
-  detail: string;
-  sha: string;
-}
-
-type PickResult =
-  | { kind: "conflict"; detail: string; sha: string }
-  | { kind: "picked"; sha: string };
-
 /**
  * The repaired batch's own candidate: its pin plus only its fixes, picked in main's first-parent order (a fix already in
- * the pin is skipped). Returns a conflict with the exact offending SHA when a fix is off main's first-parent line, is a
- * merge commit, or conflicts with the pinned snapshot.
+ * the pin is skipped). Returns `conflict` for genuine merge conflicts / merge commits / off-first-parent fixes, and
+ * `infra` for transient Git failures so infrastructure errors never consume the repair budget.
  */
 const pickedCandidateOf = (
   io: Io,
@@ -224,7 +246,7 @@ const pickedCandidateOf = (
     } catch (error) {
       return {
         detail: `could not resolve commit: ${String(error)}`,
-        kind: "conflict",
+        kind: "infra",
         sha: raw,
       };
     }
@@ -233,7 +255,17 @@ const pickedCandidateOf = (
     }
   }
   const uniqueFixes = [...new Set(resolvedFixes)];
-  const firstParentSet = new Set(firstParentLineOf(io, pin, main));
+  let line: string[];
+  try {
+    line = firstParentLineOf(io, pin, main);
+  } catch (error) {
+    return {
+      detail: `could not read first-parent line: ${String(error)}`,
+      kind: "infra",
+      sha: pin,
+    };
+  }
+  const firstParentSet = new Set(line);
   const offLine = uniqueFixes.find(
     (sha: string): boolean => !firstParentSet.has(sha)
   );
@@ -244,19 +276,25 @@ const pickedCandidateOf = (
       sha: offLine,
     };
   }
-  const ordered = firstParentLineOf(io, pin, main).filter((sha: string) =>
-    uniqueFixes.includes(sha)
-  );
-  const mergeFix = ordered.find(
-    (fix: string): boolean =>
-      io.git(["rev-list", "--parents", "-n", "1", fix]).split(" ").length !== 2
-  );
-  if (mergeFix !== undefined) {
-    return {
-      detail: "merge commit cannot be cherry-picked onto the pinned snapshot",
-      kind: "conflict",
-      sha: mergeFix,
-    };
+  const ordered = line.filter((sha: string) => uniqueFixes.includes(sha));
+  for (const fix of ordered) {
+    let parents: string[];
+    try {
+      parents = io.git(["rev-list", "--parents", "-n", "1", fix]).split(" ");
+    } catch (error) {
+      return {
+        detail: `could not inspect commit parents: ${String(error)}`,
+        kind: "infra",
+        sha: fix,
+      };
+    }
+    if (parents.length !== 2) {
+      return {
+        detail: "merge commit cannot be cherry-picked onto the pinned snapshot",
+        kind: "conflict",
+        sha: fix,
+      };
+    }
   }
   let candidate = pin;
   for (const fix of ordered) {
@@ -265,7 +303,7 @@ const pickedCandidateOf = (
     } catch (error) {
       return {
         detail: String(error),
-        kind: "conflict",
+        kind: error instanceof PickConflictError ? "conflict" : "infra",
         sha: fix,
       };
     }
@@ -298,7 +336,11 @@ const promotionRecheckOf = (
       }
       dropPickedRef(io);
       return {
-        pickFailure: { detail: picked.detail, sha: picked.sha },
+        pickFailure: {
+          detail: picked.detail,
+          kind: picked.kind,
+          sha: picked.sha,
+        },
         pinned,
       };
     }

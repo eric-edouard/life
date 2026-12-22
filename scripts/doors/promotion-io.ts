@@ -67,7 +67,10 @@ const gitIn = (
     timeoutMs
   );
   if (res.code !== 0) {
-    throw new Error(`git ${args.join(" ")}: ${res.stderr.trim()}`);
+    const detail = [res.stderr.trim(), res.stdout.trim()]
+      .filter(Boolean)
+      .join("\n");
+    throw new Error(`git ${args.join(" ")}: ${detail}`);
   }
   return res.stdout.trim();
 };
