@@ -50,7 +50,8 @@ in the read.
 
 **Not known:** which part of the tick makes the 1,700 reads. The small freeze every 5 s fits `wakeDue`; the long one fits
 the 30 s poll. Change 1 does not depend on it and also logs it. Three slow starts on 20 and 21 Dec (5.9, 6.0 and
-10.4 s) have no trace left. Neither do the slowest Codex starts of 21 Dec (36, 47 and 50 s), which were slow after Life called T3.
+10.4 s) have no trace left. Neither do the slowest
+starts of 21 Dec (36 s on Claude, 47 and 50 s on Codex): the first part was quick, and what held the rest is unknown.
 
 ## The second cause: the conversation is never warm on Claude
 
