@@ -1,4 +1,4 @@
-# Messaging that feels as good as the best chat apps [REVIEWING]
+# Messaging that feels as good as the best chat apps [AMENDING]
 
 Created: 2026-12-23
 Updated: 2026-12-23
@@ -160,6 +160,41 @@ Performance on the Duo once the Mac is quiet: no idle frames, no hitch over 33 m
 
 Tonight builds and suites run on hosted CI only. What needs the phone is listed as unproven until it is seen there.
 
+## Amendments from the plan review (these win over the text above)
+
+Independent review of `d632465bb1`, 23 Dec 2026: "reshape", seven gaps, all accepted.
+
+1. **Dropping a draft must not block the next one.** `take-over` hands the whole matter to the owner and
+   `repeatProblemOf` then refuses a new draft. His explicit ask for a draft counts as handing it back, on and off a
+   matter. Regression case: drop, ask again, get a draft. **Open with the owner:** "Discard" (this draft only, with Undo)
+   in place of "Cancel draft". Lane D starts on his answer; no other lane depends on it.
+2. **D5.** Only the non-outgoing drop is queued, with its `cardVersion`. Never Send, an edit or a `revise` (`SendTap.delivery`
+   queues any option when it has no request: close that). `ChatSends` keeps "dropped at version X" and hides the draft until
+   a page read drops it or Life refuses. The page is read again after the flush. The button works while out of reach
+   (`isHeld`). `later()` has the same lost-tap bug.
+3. **P1.** Opening does a full read with no `resume`. Held messages inside the fresh page's range that it lacks are removed (an
+   erased message never stays). No overlap: replace, as now. `mineAtOpen` is still set.
+4. **L5.** A pairing change and `reread` clear picture files and memory. Writes are fenced by an epoch, as
+   `ReadCache.WriteGate`. File protection is set explicitly. Test a read that lands after the wipe.
+5. **L1.** One unfiltered base page per row mode, filtered locally; no page per filter. A filter change resets version and
+   cursors, pages only after the new read lands, and that read replaces every page. The base is cleared wherever
+   `list.cache` is.
+6. **Draft slot, in the foundation.** A stable slot id made at the sparkle tap that adopts the card's ref. One bubble view with
+   the same metrics while thinking, drafted and sending. Swept versions live in a store. One page-store call sets the
+   anchor before the foot grows, and never when he reads above. The landed message is another row: match its geometry.
+7. **Ownership.** Foundation: head and day views out of `ChatPage`, one picture cache and all its callers, `draftAskID` into
+   `DraftReply`. R: `InboxTab`, `OutsideThread`, and one shared toolbar that L places in `MessagingTab`. D:
+   `LifeStore+Actions`, `SendTap`, `HeardWords`, `CardFullScreenView`, `MatterFullScreenView`, `NotificationCardView`, the
+   server's draft options and `owner-request-problems`. H: `NotSentBubble`, `FileBubble`, `VoiceNoteBubble`, `DeletedLine`,
+   `ChatTile`. Catalog, `AccessibilityIDs`, copy files, `Metrics`, `Motion` and shared docs: lanes send lines, the
+   coordinator applies them.
+
+Also: rail buttons are added by `OverlayPage` on pushed pages, never on the Pendant or Settings pages, with zoom ids unique
+per page. H2 uses one `ToolbarItemGroup` with the system's glass. The sweep reuses `HeardWordsText`. One early Duo screen
+settles the rail's order and overflow. Proof adds: drop then draft again; reconnect after an offline drop; a message erased
+while closed; a picture read after a new pairing; filtering after page two; a draft growing while he reads above; a draft
+scrolled away and back.
+
 ## Not in this change
 
 Replies, attachments and voice messages beyond what exists; messages kept on disk (the privacy rule stands, so after a
@@ -167,7 +202,7 @@ restart the first open of a chat outside the preloaded ones still waits for the 
 
 ## Milestones
 
-- [ ] Plan reviewed · M01
+- [x] Plan reviewed · M01
 - [ ] Foundation · M02
 - [ ] Chat list · M03
 - [ ] Chat page opening · M04
