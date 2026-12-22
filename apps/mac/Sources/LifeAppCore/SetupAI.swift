@@ -40,11 +40,14 @@ extension Setup {
         guard !isAIBusy, agentSignIn == nil else { return nil }
         if confirmingDeepSeek { return "Continue with DeepSeek" }
         if flows["ai"]?.done == true { return "Continue" }
-        if supervisor.info?.started == true, flows["ai"] == nil, aiIntegration?.state == .working {
+        if supervisor.info?.started == true, flows["ai"] == nil || flows["ai"]?.failed == true, isSavedAIWorking {
             return "Continue"
         }
         return nil
     }
+
+    /// The server says the saved pick works. Until a new pick is saved, its state is still the AI before it.
+    private var isSavedAIWorking: Bool { aiIntegration?.state == .working && !needsAICommand }
 
     /// Where a provider's card stands. A setup that failed or was cancelled leaves `ai` set, so only a finished flow or a
     /// saved engine that works reads "In use".
@@ -72,6 +75,7 @@ extension Setup {
     /// Whether a failed/cancelled provider sign-in after `init` can be deferred so the user can still pair their phone.
     public var canDeferAISetup: Bool {
         supervisor.info?.started == true && !isAIBusy && !needsAICommand && flows["ai"]?.failed == true
+            && !isSavedAIWorking
     }
     /// Short display name for the currently picked AI provider (used for `"Set up <Provider> later"`).
     public var aiProviderName: String {
@@ -101,10 +105,14 @@ extension Setup {
             supervisor.info?.aiOverview?.memory.provider
             ?? catalog?.aiPicks.first { $0.id == engine }?.name
             ?? engine
-        if let flow, flow.failed {
+        // A payment or sign-in that lands after the failure is the newer truth.
+        if let flow, flow.failed, !isSavedAIWorking {
             return .notReady(flow.why ?? "Memory sign-in did not finish.")
         }
-        if let integration = aiIntegration, integration.state == .broken {
+        // Never signed in, it waits on him; just signed in, the server's own check can still be a minute old.
+        if let integration = aiIntegration,
+            integration.state == .broken || (integration.state == .waitingOnUser && flow?.done != true)
+        {
             return .notReady(integration.why ?? "\(providerLabel) needs attention for memory.")
         }
         if let memory = supervisor.info?.aiOverview?.memory, memory.isPausedReserve == true {

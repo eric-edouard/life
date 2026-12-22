@@ -37,6 +37,7 @@ import {
  *   app: { started?: boolean } | null,
  *   backupKey: string | null,
  *   backupWhy: string,
+ *   busy: { abort: AbortController | null, label: string, since: number } | null,
  *   checkedFolders: boolean,
  *   checkedName: string,
  *   checkingComputer?: boolean,
@@ -228,18 +229,20 @@ export function createSetupActions(rawCtx) {
    * @param {string} key
    * @param {unknown} value */
   async function writeSetting(key, value) {
-    const wrote = await command([
-      "settings",
-      "set",
-      key,
-      JSON.stringify(value),
-      "--setup",
-    ]);
+    // Nothing on the page can stop a save, so one that hangs ends by itself.
+    const timeout = AbortSignal.timeout(60_000);
+    const wrote = await command(
+      ["settings", "set", key, JSON.stringify(value), "--setup"],
+      undefined,
+      undefined,
+      timeout
+    );
     await readState(true);
     if (wrote.code !== 0) {
       const detail = wrote.error ?? "";
-      S.saveWhy =
-        detail !== ""
+      S.saveWhy = timeout.aborted
+        ? "Life took too long to save that."
+        : detail !== ""
           ? `Life couldn't save that: ${detail}`
           : "Life couldn't save that.";
       return false;
@@ -252,6 +255,7 @@ export function createSetupActions(rawCtx) {
    * connect stays ticked, ready to try again, and holds back no other source.
    * @param {AbortSignal | undefined} signal */
   async function connectAll(signal) {
+    S.saveWhy = "";
     const list = /** @type {{ id: string, state: string }[]} */ (sources());
     const on = list.filter((x) => S.picked[x.id] && x.state === "off");
     /** @type {string[]} */
@@ -264,12 +268,17 @@ export function createSetupActions(rawCtx) {
             "Life needs your email address to sign in to Google.";
           continue;
         }
+        S.rowWhy.google = undefined;
+        draw();
         const signedIn = await command(
           ["connect-google", email],
           undefined,
           undefined,
           signal
         );
+        if (signal?.reason === "left") {
+          return;
+        }
         if (signal?.aborted === true) {
           continue;
         }
@@ -289,6 +298,12 @@ export function createSetupActions(rawCtx) {
       }
     }
     if (added.length > 0) {
+      // Nothing is left to cancel, and leaving now would cut the save off.
+      if (S.busy !== null) {
+        S.busy.abort = null;
+        S.busy.label = "Connecting…";
+      }
+      draw();
       const current = S.settings.sources ?? [];
       await writeSetting("sources", [
         ...current,
@@ -309,6 +324,8 @@ export function createSetupActions(rawCtx) {
       draw();
       return;
     }
+    S.rowWhy.google = undefined;
+    draw();
     const signedIn = await command(
       ["connect-google", address],
       undefined,

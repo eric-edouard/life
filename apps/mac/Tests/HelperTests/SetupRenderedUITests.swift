@@ -1174,7 +1174,7 @@ internal struct SetupRenderedUITests {
             Integration.self,
             from: Data(
                 """
-                {"id":"ai","group":"ai","name":"Claude","icon":"claude","privacy":"Local","state":"working","requirements":[]}
+                {"id":"ai","group":"ai","name":"Claude","icon":"claude","privacy":"Local","state":"waiting_on_user","requirements":[]}
                 """.utf8))
         let notes: Integration = try RenderedSetupHarness.makeIntegration(
             id: "source:notes", name: "Apple Notes", state: "working",

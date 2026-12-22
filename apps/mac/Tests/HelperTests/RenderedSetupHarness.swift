@@ -58,12 +58,14 @@ internal enum RenderedSetupHarness {
         return try JSONDecoder.life().decode(Integration.self, from: encoded)
     }
 
-    internal static func makeSupervisor(info: Info, integrations: [Integration]) -> Supervisor {
+    internal static func makeSupervisor(
+        info: Info, integrations: @autoclosure @escaping @MainActor () -> [Integration]
+    ) -> Supervisor {
         Supervisor(
             readInfo: { .success(info) },
             process: { _ in Process() },
             refreshVoice: { 0 },
-            readIntegrations: { _ in .success(integrations) },
+            readIntegrations: { _ in .success(integrations()) },
             readHandoffs: { _, _, waitMs in
                 if waitMs > 0 { try? await Task.sleep(for: .milliseconds(waitMs)) }
                 return .success(ComputerHandoffsReply(handoffs: [], version: "0"))
