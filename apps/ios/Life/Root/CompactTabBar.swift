@@ -112,11 +112,22 @@ private final class TracklessSegmentedControl: UISegmentedControl {
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         let previous = indexAtTouchDown
         super.touchesEnded(touches, with: event)
-        if let touch = touches.first, bounds.contains(touch.location(in: self)),
+        guard let touch = touches.first, bounds.contains(touch.location(in: self)),
             previous != UISegmentedControl.noSegment, selectedSegmentIndex == previous
-        {
+        else { return }
+        let tapped = segment(at: touch.location(in: self).x)
+        if tapped == previous {
             onReselect?()
+        } else {
+            // The control ignores a tap shorter than about a tenth of a second.
+            selectedSegmentIndex = tapped
+            sendActions(for: .valueChanged)
         }
+    }
+
+    private func segment(at x: CGFloat) -> Int {
+        let fromLeft = min(Int(x / bounds.width * CGFloat(numberOfSegments)), numberOfSegments - 1)
+        return effectiveUserInterfaceLayoutDirection == .rightToLeft ? numberOfSegments - 1 - fromLeft : fromLeft
     }
 }
 
@@ -144,10 +155,6 @@ private struct CompactTabSegment: UIViewRepresentable {
             action: #selector(Coordinator.tabSelected(_:)),
             for: .valueChanged
         )
-        // The control itself ignores a tap shorter than about a tenth of a second.
-        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
-        tap.cancelsTouchesInView = false
-        control.addGestureRecognizer(tap)
         return control
     }
 
@@ -172,15 +179,6 @@ private struct CompactTabSegment: UIViewRepresentable {
             let index = control.selectedSegmentIndex
             guard parent.tabs.indices.contains(index) else { return }
             parent.selection = parent.tabs[index]
-        }
-
-        @MainActor @objc func tapped(_ tap: UITapGestureRecognizer) {
-            guard let control = tap.view as? UISegmentedControl, control.bounds.width > 0 else { return }
-            let share = tap.location(in: control).x / control.bounds.width
-            let index = min(max(Int(share * CGFloat(parent.tabs.count)), 0), parent.tabs.count - 1)
-            guard control.selectedSegmentIndex != index else { return }
-            control.selectedSegmentIndex = index
-            tabSelected(control)
         }
     }
 }
