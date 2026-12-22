@@ -441,10 +441,11 @@ struct RootView: View {
 
     /// Circular Liquid Glass arrow-down button that floats above the composer (and above `AgentWorkPill` when shown)
     /// once scrolled more than one screen height above the bottom of the main Life thread. Lives in `lifeStack`'s
-    /// `ZStack(alignment: .bottom)` (never offset outside `safeAreaBar`'s bounds) so touches always reach the button.
+    /// `ZStack(alignment: .bottom)` (never offset outside `safeAreaBar`'s bounds) so touches always reach the button,
+    /// and uses `ToastHost`'s exact `GlassTravel` transition inside `GlassEffectContainer`.
     @ViewBuilder private var scrollToBottomButton: some View {
         let isShown = door.selectedTab == .life && thread.showsScrollToBottom && !isPhraseShown
-        Group {
+        GlassEffectContainer {
             if isShown {
                 Button {
                     thread.scroll.go(.bottom)
@@ -458,11 +459,7 @@ struct RootView: View {
                 .glassEffect(.bar.interactive(), in: .circle)
                 .accessibilityLabel("Scroll to bottom")
                 .padding(.bottom, Metrics.Spacing.xs)
-                .transition(
-                    .scale(scale: 0.72)
-                        .combined(with: .opacity)
-                        .combined(with: .move(edge: .bottom))
-                )
+                .appears(AnyTransition(GlassTravel(edge: .bottom)))
             }
         }
         .motion(Motion.toast, value: isShown)

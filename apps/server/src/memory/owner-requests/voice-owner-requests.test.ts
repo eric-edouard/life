@@ -55,6 +55,34 @@ test("a voice card lists each guess known today with its why, null for a guess m
   ] as never);
 });
 
+test("voiceConfirmationsOf formats dated clip quotes and day using localDate", () => {
+  const item = {
+    clips: [
+      {
+        at: "2026-10-14T10:00:05.000Z",
+        audio: { end: 4, jobId: "job-1", start: 1 },
+        text: "See you at noon",
+        until: null,
+      },
+    ],
+    conversations: 1,
+    evidence: [{ at: "2026-10-14T10:00:05.000Z", text: "See you at noon" }],
+    guessed: [],
+    id: "v-dated",
+    isLikely: false,
+    kind: "new_person",
+    likely: [],
+    name: null,
+    personId: null,
+    voices: [{ conversationId: "c1", jobId: "job-1", speakerLabel: "A" }],
+    words: 10,
+  } as unknown as GuessedQueueItem;
+  const [card] = voiceConfirmationsOf(people, [item]);
+  expect(card?.day).toBe(localDate("2026-10-14T10:00:05.000Z"));
+  expect(card?.quote?.text).toBe("See you at noon");
+  expect(card?.quote?.where).toContain("a recorded conversation,");
+});
+
 test("a clip or an evidence line of a recording he deleted words in never reaches a card, however it was indexed", () => {
   const item = {
     clips: [
@@ -310,7 +338,7 @@ test("clips[].before requires jobId and turnIndex, resolves by in Life from pers
   const item: GuessedQueueItem = {
     clips: [parsedClip, ownerClip, voiceOnlyClip, unnamedClip],
     conversations: 1,
-    evidence: [],
+    evidence: [{ at: "2026-10-14T10:00:05.000Z", text: "See you at noon" }],
     guessed: [],
     id: "v-before",
     isLikely: false,
