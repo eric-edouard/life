@@ -98,8 +98,10 @@ private struct VoiceOffer: View {
                     }
                 }
             } else if isOnboarding && !skipped && !isOpen && status == .waiting && sync.voiceChecks.hasProfile != true {
-                Text("Voice setup isn’t ready yet. You can continue and check Settings › Your voice later.")
-                    .font(.line).foregroundStyle(Palette.muted)
+                Text(
+                    "Voice setup isn’t ready yet. You can continue and check Settings › Pendant › More › Voice recognition later."
+                )
+                .font(.line).foregroundStyle(Palette.muted)
             }
         }
         .onAppear { skipped = VoiceSetupSkipped.isSkipped(server: offer.dismissalID) }

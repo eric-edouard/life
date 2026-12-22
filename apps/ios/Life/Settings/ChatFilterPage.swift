@@ -4,7 +4,7 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// One chat filter (Settings → Messaging, "Keep out of my list"): its words, whether it is on, the chats it keeps out now,
+/// One chat filter (Settings’ Chat filters): its words, whether it is on, the chats it keeps out now,
 /// each with why and "Keep in my list", and Remove. With no id, the page that adds one.
 struct ChatFilterPage: View {
     /// The filter's id; nil: a new one.

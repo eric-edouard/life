@@ -113,7 +113,7 @@ test("his word on a matter gives it to the agent that takes it; a bad start is r
       })
     )?.error
   ).toBe(
-    "nope does not answer: nope is not an instance the agent service runs: pick another in Settings › Agents"
+    "nope does not answer: nope is not an instance the agent service runs: pick another in Settings › AI usage"
   );
   agent =
     (await applied({ action: "start", folder, name: "Test bakery" }))

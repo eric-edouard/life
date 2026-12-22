@@ -158,11 +158,11 @@ describe("messaging integration evidence", () => {
       imessage: { state: "connecting" },
       whatsapp: {
         state: "signed_out",
-        why: "On your phone, open Life → Settings → Messaging.",
+        why: "On your phone, open Life → Settings → Phone → More → Messaging networks.",
       },
       line: {
         state: "signed_out",
-        why: "On your phone, open Life → Settings → Messaging.",
+        why: "On your phone, open Life → Settings → Phone → More → Messaging networks.",
       },
     });
   });

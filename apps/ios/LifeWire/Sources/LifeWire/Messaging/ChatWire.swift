@@ -253,7 +253,7 @@ public struct ChatList: Decodable, Sendable, Equatable {
     public let earlier: String?
     public let unreadChats: Int
     public let archivedCount: Int
-    /// His chat filters (Settings → Messaging) and what each does now; none when absent.
+    /// His chat filters (Settings’ Chat filters) and what each does now; none when absent.
     @DefaultEmpty public var filters: [ListedChatFilter]
     /// Who reads it.
     public let owner: Owner

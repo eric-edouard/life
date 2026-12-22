@@ -82,7 +82,7 @@ struct ChatListScreen: View {
             if list.hasNoSource {
                 ChatListEmpty(
                     title: "Connect your chats",
-                    message: "Open Settings → Messaging to see your networks.")
+                    message: "Open Settings → Phone → More → Messaging networks to see your networks.")
             } else if list.rows.isEmpty {
                 ChatListEmpty(title: empty.title, message: empty.message)
             }

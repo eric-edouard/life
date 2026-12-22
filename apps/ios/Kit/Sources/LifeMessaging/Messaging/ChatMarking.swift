@@ -152,7 +152,7 @@ extension ChatListStore {
         return true
     }
 
-    // MARK: Notify and signals beyond one chat (Settings → Messaging, the info sheet; §8.3)
+    // MARK: Notify and signals beyond one chat (Settings’ Messaging networks, the info sheet; §8.3)
 
     /// How `scope` notifies as he sees it: his newest pick here, else `read`'s (nil: the default).
     public func notify(of scope: NotifyScope, read: ChatNotify?) -> ChatNotify? { notified[scope] ?? read }

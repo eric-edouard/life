@@ -38,7 +38,7 @@ struct AgentsStep: View {
                 VStack(alignment: .leading, spacing: Brand.Spacing.s) {
                     GroupHeading(
                         words: "Agent accounts",
-                        note: "If you have several, pick one in Settings › Agents › Agents run on.")
+                        note: "If you have several, pick one in Settings › AI usage › Agent AI.")
                     accounts
                     if let why = setup.agentsWhy {
                         Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)

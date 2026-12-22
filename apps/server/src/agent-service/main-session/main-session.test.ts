@@ -81,7 +81,7 @@ afterAll(() => setSettings({ agentService: null }));
 
 const main = () => agentInRole(t.agentService.db, "main");
 
-test("fresh-install-no-choice: with nothing picked, his ask answers that he picks one in Settings › Agents, and no agent starts", async () => {
+test("fresh-install-no-choice: with nothing picked, his ask answers that he picks one in Settings › AI usage, and no agent starts", async () => {
   setSettings({ agentService: {} });
   expect(await keepMainSession(t.agentService)).toBe(NO_AGENT_CHOICE);
   expect(t.fake.interactiveChecks).toBe(0);

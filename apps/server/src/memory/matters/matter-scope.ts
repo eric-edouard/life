@@ -79,5 +79,5 @@ export function scopeRefusalOf(scope: readonly string[], instanceId: string) {
   const allowed = scopeRecipientsOf(scope);
   return allowed === undefined || allowed.includes(instanceId)
     ? undefined
-    : `${instanceId} may not see work in ${scope.join(", ")}: its agent choices allow only ${allowed.join(", ") || "no instance"} (Settings › Agents, per scope)`;
+    : `${instanceId} may not see work in ${scope.join(", ")}: its agent choices allow only ${allowed.join(", ") || "no instance"} (Settings › AI usage › More › AI by project)`;
 }

@@ -254,7 +254,7 @@ import LifeTransport
             var used: Set<Int> = []
             /// An answered ask's first result: a repeat of the same answer gets it, under any key.
             var answered: [String: String] = [:]
-            /// What Settings → Messaging wrote and Life kept: each network's notify level (nil: the default) and each
+            /// What Settings’ Messaging networks wrote and Life kept: each network's notify level (nil: the default) and each
             /// signal's per network, served by every later `read_chat_list` (`kept(in:)`).
             var notify: [String: String?] = [:]
             var signals: [String: [String: Bool]] = [:]
@@ -516,7 +516,7 @@ import LifeTransport
             return String(decoding: (try? JSONSerialization.data(withJSONObject: whole)) ?? Data(), as: UTF8.self)
         }
 
-        /// A Settings → Messaging or info sheet write (`change_setting` of `messaging.<signal>`, a notify pick's
+        /// A Settings’ Messaging networks or info sheet write (`change_setting` of `messaging.<signal>`, a notify pick's
         /// `change_local_chat_state`, a chat's, a person's or a network's): the step's refusal, else kept, answered in its
         /// recorded fixture's shape with what Life now keeps. Nil: another call.
         private func settingWrite(
@@ -571,7 +571,7 @@ import LifeTransport
             return changes.isEmpty ? nil : Dictionary(changes) { $1 }
         }
 
-        /// A chat list read with what Settings → Messaging wrote here over its networks' notify and signals.
+        /// A chat list read with what Settings’ Messaging networks wrote here over its networks' notify and signals.
         private static func kept(in read: String) -> String {
             let (notify, signals) = state.withLock { ($0?.notify ?? [:], $0?.signals ?? [:]) }
             guard var list = object(read), var reach = list["networkReach"] as? [[String: Any]] else { return read }

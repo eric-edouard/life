@@ -50,14 +50,14 @@ extension ListedReach {
         return reach.availability
     }
 
-    /// Whether Settings → Messaging highlights this network's availability in the flag colour.
+    /// Whether Settings’ Messaging networks highlights this network's availability in the flag colour.
     public func isFlaggedInSettings(in integration: Integration?) -> Bool {
         if reach.state == .connecting { return false }
         return reach.state == .signedOut || (reach.state == .down && !reach.reads)
             || integration?.needsSignIn == true
     }
 
-    /// Detail note under a WhatsApp card in Settings → Messaging: connection issues or holdings.
+    /// Detail note under a WhatsApp card in Settings’ Messaging networks: connection issues or holdings.
     public func settingsNote(in integration: Integration?) -> (text: String, isFlagged: Bool)? {
         guard source == "whatsapp" else { return nil }
         if reach.state == .down || reach.state == .signedOut {

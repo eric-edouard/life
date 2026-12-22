@@ -783,7 +783,7 @@ private struct EntryView: View {
 
     private static func failureActionLabel(_ action: MainSessionFailureAction) -> String? {
         switch action {
-        case .openAgentsSettings: "Settings › Agents"
+        case .openAgentsSettings: "Settings › AI usage"
         case .openAIAccounts: "AI accounts on your computer"
         case .signInOnComputer: "Sign in on your computer"
         case .unknown: nil

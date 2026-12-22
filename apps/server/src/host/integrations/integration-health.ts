@@ -142,7 +142,7 @@ const unmetRequirementHealthOf = (
     state: "waiting_on_user",
     tone: "bad",
     why: canPhoneReconnect
-      ? "On your phone, open Life → Settings → Messaging."
+      ? "On your phone, open Life → Settings → Phone → More → Messaging networks."
       : requirementWhyOf(unmet),
     word: "can't read",
   };

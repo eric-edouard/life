@@ -92,7 +92,7 @@ Switching between cloud and local speech reuses what is installed.
 ## Teach Life your voice
 
 Recording a phrase needs local speech: its check that only one person speaks uses the local models.
-Once local speech is ready, open **Settings → Your voice** on the paired iPhone.
+Once local speech is ready, open **Settings → Pendant → More → Voice recognition** on the paired iPhone.
 Choose **Start with pendant** and wait for **Speak now**, or record on the iPhone. Read the phrase alone,
 listen back, confirm it’s just you and save. Life keeps a voice reference on the PC.
 
