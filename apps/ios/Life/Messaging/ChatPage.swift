@@ -48,8 +48,11 @@ struct ChatPage: View {
     }
     private var chat: ChatPageChat? { page.read.value?.chat }
 
-    /// His field under the page (§10.5).
-    private var composer: some View { ChatComposer(target: presentation.target, isMenuOpen: focus != nil) }
+    /// His field under the page (§10.5), with transparent top room so iOS 26's `.soft` edge blur extends higher.
+    private var composer: some View {
+        ChatComposer(target: presentation.target, isMenuOpen: focus != nil)
+            .padding(.top, Metrics.Spacing.l)
+    }
 
     var body: some View {
         content
@@ -57,9 +60,7 @@ struct ChatPage: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
             .chatPageHead(head, pictures: headPictures)
-            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
-                composer.padding(.top, Metrics.Spacing.l)
-            }
+            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { composer }
             .task {
                 // Back from Life, or back from another page of this chat: the store is still open.
                 guard !didOpen || !page.isOpen else { return }

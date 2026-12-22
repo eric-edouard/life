@@ -295,13 +295,14 @@ struct RootView: View {
 
     private var lifeStack: some View {
         PageRouter(path: Bindable(door).lifePath) {
-            ZStack {
+            ZStack(alignment: .bottom) {
                 Palette.bg.ignoresSafeArea()
                 OnboardingAmbientGlow()
                 ThreadView(thread: thread, isInterviewShown: $isInterviewShown)
                     .id(life.parties.generation.current)
                     .environment(\.isTopLayer, door.isTopLayer(nil, in: .life))
                     .environment(\.isInThread, true)
+                scrollToBottomButton
             }
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) { topControls }
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }
@@ -419,8 +420,9 @@ struct RootView: View {
 
     /// The Life tab's bottom bar, on the thread or under `page`: the field, the compact tabs under it. Nothing is drawn
     /// behind them: content softens in the scroll's own edge and shows through their glass, as on a chat page (owner,
-    /// 17 Dec 2026). The floating scroll-to-bottom button sits as an overlay above the bar so showing or hiding it never
-    /// changes `safeAreaBar`'s measured height (`docs/design/thread-scroll-acceptance.md` #4).
+    /// 17 Dec 2026). The floating scroll-to-bottom button lives in `lifeStack`'s `ZStack(alignment: .bottom)` so it
+    /// stays inside hit-testable bounds without ever changing `safeAreaBar`'s measured height
+    /// (`docs/design/thread-scroll-acceptance.md` #4).
     private func bottomBar(under page: OutsideThread? = nil) -> some View {
         let hasComposer: Bool =
             switch page {
@@ -433,18 +435,15 @@ struct RootView: View {
             if hasComposer { askField }
             CompactTabsSlot()
         }
-        .overlay(alignment: .top) {
-            scrollToBottomButton(under: page)
-                .offset(y: -(Metrics.disc + Metrics.Spacing.s))
-        }
         // Transparent top breathing room extends iOS 26's native `.soft` scroll edge blur higher above the composer.
         .padding(.top, hasComposer ? Metrics.Spacing.l : Metrics.Spacing.zero)
     }
 
     /// Circular Liquid Glass arrow-down button that floats above the composer (and above `AgentWorkPill` when shown)
-    /// once scrolled more than one screen height above the bottom of the main Life thread.
-    @ViewBuilder private func scrollToBottomButton(under page: OutsideThread?) -> some View {
-        let isShown = page == nil && door.selectedTab == .life && thread.showsScrollToBottom && !isPhraseShown
+    /// once scrolled more than one screen height above the bottom of the main Life thread. Lives in `lifeStack`'s
+    /// `ZStack(alignment: .bottom)` (never offset outside `safeAreaBar`'s bounds) so touches always reach the button.
+    @ViewBuilder private var scrollToBottomButton: some View {
+        let isShown = door.selectedTab == .life && thread.showsScrollToBottom && !isPhraseShown
         Group {
             if isShown {
                 Button {
@@ -458,6 +457,7 @@ struct RootView: View {
                 .buttonStyle(.plain)
                 .glassEffect(.bar.interactive(), in: .circle)
                 .accessibilityLabel("Scroll to bottom")
+                .padding(.bottom, Metrics.Spacing.xs)
                 .transition(
                     .scale(scale: 0.72)
                         .combined(with: .opacity)
@@ -465,8 +465,6 @@ struct RootView: View {
                 )
             }
         }
-        .frame(maxWidth: .infinity)
-        .allowsHitTesting(isShown)
         .motion(Motion.toast, value: isShown)
     }
 

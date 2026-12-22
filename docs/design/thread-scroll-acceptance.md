@@ -23,5 +23,5 @@ Reference grid for any change touching `ThreadView`, `LifeThread` scroll/pinning
 - **Single scroll owner:** `ThreadScrollState` (`LifeThreadState`) wired into `ThreadView` is the sole owner of scroll intent and `.defaultScrollAnchor(..., for: .sizeChanges)`.
 - **No keyboard scroll hack:** `safeAreaBar` + `.defaultScrollAnchor(.bottom, for: .sizeChanges)` in `.bottom` mode alone handle keyboard and composer height changes — never add a `keyboardWillShowNotification` `scrollTo`.
 - **Geometry reports facts, never breaks a pin:** A short pinned answer can geometrically touch the bottom while still intentionally `.pinned(id)`.
-- **Floating `↓` never resizes `safeAreaBar`:** Render `scrollToBottomButton` as an overlay above `bottomBar`, not as a height-changing `VStack` child.
+- **Floating `↓` never resizes `safeAreaBar` and stays inside hit-testable bounds:** Render `scrollToBottomButton` inside `lifeStack`'s `ZStack(alignment: .bottom)` (never as a `VStack` child of `bottomBar` and never negatively offset outside `safeAreaBar`'s hit-test frame).
 - **Reuse built-in composer chrome:** All composer banners and draft/reply bars go through `AskField` (`FieldBar`, `ComposerErrorCard`, `PendantNoticeLine`) — never detached floating boxes or bespoke composer animations.

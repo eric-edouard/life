@@ -393,7 +393,7 @@ struct ThreadView: View {
             thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
             switch jump.target {
             case .bottom:
-                scrollToBottom(lastID: timeline.lines.last?.turnID, animated: viewportHeight > 0)
+                scrollToBottom(animated: viewportHeight > 0)
                 thread.scroll.clear(jump.token)
             case .pin(let id):
                 sentBubbleID = id
@@ -419,18 +419,13 @@ struct ThreadView: View {
         }
     }
 
-    private func scrollToBottom(lastID: UUID?, animated: Bool) {
+    private func scrollToBottom(animated: Bool) {
         Task { @MainActor in
-            // Yield one frame so LazyVStack finishes materializing rows after cold launch or background resume
-            // (avoids SwiftUI scrolling into unmeasured empty space when tapping a notification or Live Activity).
+            // Yield one frame so LazyVStack finishes materializing rows after cold launch or background resume.
+            // Always target `edge: .bottom` (never `id: lastID`) so scrolling back from screens above works even when
+            // the last lazy row is currently unmaterialized off-screen.
             await Task.yield()
-            let scroll = {
-                if let lastID {
-                    position.scrollTo(id: lastID, anchor: .bottom)
-                } else {
-                    position.scrollTo(edge: .bottom)
-                }
-            }
+            let scroll = { position.scrollTo(edge: .bottom) }
             if animated {
                 Motion.animate(Motion.standard, scroll)
             } else {
