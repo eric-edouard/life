@@ -387,7 +387,11 @@ export function trayStepOf(
       return undefined;
     }
   }
-  return { "agent-accounts": "agents", "pair-an-app": "pair" }[click];
+  return {
+    "agent-accounts": "agents",
+    "pair-an-app": "pair",
+    "teach-your-voice": "voice",
+  }[click];
 }
 
 /** How often the Windows supervisor checks `computer-handoffs.json` for newly queued steps so ack latency stays under ~2s. */

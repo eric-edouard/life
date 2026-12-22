@@ -55,13 +55,14 @@ import {
   speechStatusOf,
   stepAnswerOf,
 } from "./setup-steps.js";
+import { voiceStep } from "./setup-voice.js";
 import { whatsappPanel, whatsappSetup } from "./setup-whatsapp.js";
 
 /**
  * @typedef {{ path: string, name?: string }} SetupFolder
  * @typedef {{ abort: AbortController | null, label: string, since: number }} SetupBusy
  * @typedef {{ running?: boolean, at?: number, lines?: { controller?: AbortController }[], cancellable?: boolean, done?: boolean, why?: string }} SetupFlow
- * @typedef {{ speechJob?: {id:string, model:string, state:string, since:number, line:string}, backupKeyUnsaved?: boolean, owner?: { name?: string, email?: string, languages?: string[], phone?: string }, phonePaired?: boolean, phonePairProblem?: string, started?: boolean, setup?: { aiPicks?: { id: string }[] } }} SetupApp
+ * @typedef {{ speechJob?: {id:string, model:string, state:string, since:number, line:string}, backupKeyUnsaved?: boolean, owner?: { name?: string, email?: string, languages?: string[], phone?: string }, phonePaired?: boolean, phonePairProblem?: string, started?: boolean, transcriptionStatus?: string, setup?: { aiPicks?: { id: string }[] } }} SetupApp
  * @typedef {{ speech?: boolean | { model?: string, recheck?: string }, model?: string, recheck?: string, suggestedName?: string }} SetupComputer
  * @typedef {{ id: string, state?: string, group?: string, isHiddenInSetup?: boolean }} SetupIntegration
  * @typedef {{ sources?: string[], backup?: { repository: string } | null, voice?: { transcriber?: string }, connector?: { origin?: string } }} SetupSettings
@@ -336,10 +337,27 @@ const stepContext = {
   S,
   sources,
 };
-const STEPS_UI = createStepsUI(stepContext);
+/** @type {ReturnType<typeof voiceStep>} */
+const voice = voiceStep({
+  busy,
+  command,
+  draw,
+  leave: finish,
+  open: (step) => {
+    handlers.openExplicitStep(step);
+    if (step === "langs") {
+      void actions.readVoiceKey().then(draw);
+    }
+  },
+  shown: () => String(shownStep()),
+});
+const STEPS_UI = { ...createStepsUI(stepContext), voice: voice.page };
 const whatsapp = whatsappSetup(draw, () => shownStep() === "sources");
 /** The one cream answer at the foot, or none while the step has nothing to answer. */
-const answer = () => stepAnswerOf(shownStep(), stepContext);
+const answer = () =>
+  shownStep() === "voice"
+    ? voice.answers().go
+    : stepAnswerOf(shownStep(), stepContext);
 /** The page shown: the closing screen once setup is done, else the step he is on. */
 const shownStep = () => (S.done ? "done" : stepNow());
 
@@ -380,6 +398,8 @@ function enterDrawnStep(step) {
     actions.maybeAutoShowCode();
   } else if (step === "sources") {
     void whatsapp.poll();
+  } else if (step === "voice") {
+    voice.enter();
   }
 }
 
@@ -421,10 +441,10 @@ function syncFooter() {
     S.flows.ai !== undefined &&
     S.flows.ai.running === true;
   back.hidden =
-    (S.current !== "far" && stepAt() <= 0) ||
+    (shownStep() !== "voice" &&
+      ((S.current !== "far" && stepAt() <= 0) || isAlone())) ||
     (S.app?.started !== true && S.explicitStep === "pair") ||
     claudeRunning ||
-    isAlone() ||
     Boolean(S.busy) ||
     S.done;
   /** @type {HTMLButtonElement} */
@@ -447,8 +467,13 @@ function syncFooter() {
   cancel.hidden = S.busy === null || S.busy.abort === null;
   /** @type {HTMLButtonElement} */
   const skip = document.querySelector("#skip");
-  skip.hidden =
-    shownStep() !== "backup" || Boolean(S.backupKey) || isBackupSet(S);
+  const isVoice = shownStep() === "voice";
+  const skipWords = isVoice ? voice.answers().skip : "Skip for now";
+  skip.textContent = skipWords;
+  skip.classList.toggle("quiet", isVoice);
+  skip.hidden = isVoice
+    ? skipWords === null || Boolean(S.busy)
+    : shownStep() !== "backup" || Boolean(S.backupKey) || isBackupSet(S);
   skip.disabled = S.busy !== null || S.lost === true;
   /** @type {HTMLElement} */
   const status = document.querySelector("#status");
@@ -497,6 +522,7 @@ function draw() {
   const entering = step !== drawnStep;
   drawnStep = step;
   if (entering) {
+    voice.stop();
     enterDrawnStep(step);
   }
   const chat = step === "sources" ? whatsappPanel(whatsapp.view) : "";
@@ -596,7 +622,7 @@ async function busy(label, run, cancellable = false) {
 /** The state as one string: what a redraw depends on (the page's and the agents page's), so a poll that changed
  * nothing keeps his focus and his scroll. */
 function snapshot() {
-  return JSON.stringify([S, AGENTS, whatsapp.view], (key, value) =>
+  return JSON.stringify([S, AGENTS, whatsapp.view, voice.view], (key, value) =>
     key === "drawn" ||
     typeof value === "function" ||
     value instanceof AbortController
@@ -620,6 +646,16 @@ const actions = createSetupActions({
 });
 
 const { writeSetting } = actions;
+
+/** The voice step when Life doesn't know his voice, else `otherwise`: never over a backup key he hasn't saved.
+ * @param {() => void} otherwise */
+async function offerVoiceOr(otherwise) {
+  if (S.app?.backupKeyUnsaved === true) {
+    otherwise();
+  } else {
+    await voice.offerOr(otherwise);
+  }
+}
 
 async function startVoice() {
   S.saveWhy = "";
@@ -665,7 +701,12 @@ async function startVoice() {
       return;
     }
   }
-  go(1);
+  // Before a phone is paired no pendant can reach Life: the step waits for it.
+  if (S.app?.phonePaired === true) {
+    await offerVoiceOr(() => go(1));
+  } else {
+    go(1);
+  }
 }
 
 // MARK: - Agent accounts
@@ -781,6 +822,9 @@ document.addEventListener("click", (event) => {
   if (button === null || button.hidden || button.disabled) {
     return;
   }
+  if (shownStep() === "voice" && voice.tap(button)) {
+    return;
+  }
   if (button.id === "go") {
     handlers.answered();
   } else if (button.id === "back") {
@@ -803,7 +847,12 @@ function watchPhone() {
     return;
   }
   if (notePhoneOnPairStep(S.app)) {
-    finish();
+    // Without voice set up there is no sentence to hear: he meets the step once it is.
+    if (S.app?.transcriptionStatus === "done") {
+      void offerVoiceOr(finish);
+    } else {
+      finish();
+    }
   }
 }
 
@@ -919,6 +968,17 @@ async function start() {
       .catch(() => undefined);
   }
   initSpeechChoice();
+  // "Teach Life your voice…" in the tray before Life is set up: setup itself goes on.
+  if (S.explicitStep === "voice" && S.app && S.app.started !== true) {
+    S.explicitStep = "";
+    S.current = "computer";
+    sessionStorage.removeItem("explicitStep");
+    sessionStorage.setItem("step", S.current);
+  } else if (S.explicitStep === "voice" && S.app?.backupKeyUnsaved === true) {
+    // The key he hasn't saved comes first, also after a reload.
+    handlers.openExplicitStep("backup");
+    await actions.readUnsavedKey();
+  }
   if (stepNow() === "backup") {
     await actions.readFolders();
   }

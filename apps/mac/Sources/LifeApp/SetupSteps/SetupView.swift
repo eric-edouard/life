@@ -80,6 +80,7 @@ struct SetupView: View {
             case .address: AddressStep(setup: setup)
             case .agents: AgentsStep(setup: setup)
             case .unlock: UnlockStep(setup: setup)
+            case .voice: VoiceStep(setup: setup)
             }
         }
     }

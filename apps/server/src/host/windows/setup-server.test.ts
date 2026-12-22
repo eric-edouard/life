@@ -424,6 +424,7 @@ test("setup serves setup.js and every module it imports as JavaScript", async ()
       "/setup-actions.js",
       "/setup-handlers.js",
       "/setup-run.js",
+      "/setup-voice.js",
       "/setup-whatsapp.js",
       "/setup-state.js",
       "/setup-steps.js",
@@ -620,6 +621,7 @@ describe("setup commands that change something", (): void => {
     ["init", "--name", "Sample"],
     ["backup", "start", "C:\\OneDrive"],
     ["settings", "set", "sources", "[]", "--setup"],
+    ["voice", "owner-confirm", "{}"],
   ])(
     "%s %s outlives a closed tab, and the reloaded page's next one waits for it",
     async (...args): Promise<void> => {
@@ -676,6 +678,48 @@ describe("setup commands that change something", (): void => {
       }
     }
   );
+});
+
+test("teach-voice-tab-closed: the voice step's reads stop with the page", async () => {
+  const started = Promise.withResolvers<void>();
+  const stopped = Promise.withResolvers<void>();
+  const local = serveSetup(
+    (_args, _input, _onLine, signal) => {
+      started.resolve();
+      return new Promise((resolve) => {
+        signal?.addEventListener("abort", () => {
+          stopped.resolve();
+          resolve({ code: 1 });
+        });
+      });
+    },
+    undefined,
+    quietReporter()
+  );
+  const localUrl = new URL(local.url);
+  const tab = new AbortController();
+  try {
+    const read = fetch(new URL("/run", localUrl), {
+      body: JSON.stringify({
+        args: ["voice", "owner-turns", "2026-12-22T10:00:00.000Z"],
+      }),
+      headers: {
+        authorization: `Bearer ${localUrl.hash.slice(1)}`,
+        origin: localUrl.origin,
+      },
+      method: "POST",
+      signal: tab.signal,
+    }).then(
+      (r) => r.text(),
+      () => "tab closed"
+    );
+    await started.promise;
+    tab.abort();
+    expect(await read).toBe("tab closed");
+    await stopped.promise;
+  } finally {
+    local.close();
+  }
 });
 
 test("Windows setup flow sets flow.done on completion and unlocks AI Continue, voice key field, and step answers", async () => {

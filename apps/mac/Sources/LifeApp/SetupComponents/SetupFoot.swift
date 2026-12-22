@@ -21,7 +21,9 @@ struct SetupFoot: View {
         let steps = setup.progressSteps
         HStack(spacing: Brand.Spacing.m) {
             if setup.canGoBack {
-                back.disabled(setup.startingBackup || setup.savingFar || setup.sourceProgress != nil || setup.isAIBusy)
+                back.disabled(
+                    setup.startingBackup || setup.savingFar || setup.sourceProgress != nil || setup.isAIBusy
+                        || setup.voice.isSaving)
             }
             if steps.count > 1 {
                 HStack(spacing: Brand.Spacing.compact) {
@@ -46,6 +48,9 @@ struct SetupFoot: View {
             }
             if setup.step == .backup && setup.backupKey == nil && setup.backupRepository == nil {
                 Chip(words: "Skip for now") { setup.advance() }.disabled(setup.startingBackup)
+            }
+            if setup.step == .voice, let quiet = setup.voiceQuietAnswer {
+                QuietChip(words: quiet) { setup.leaveVoiceScreen() }.disabled(setup.voice.isSaving)
             }
             if let answer {
                 Button(answer, action: act).buttonStyle(CreamButton()).disabled(!isAnswerOn)

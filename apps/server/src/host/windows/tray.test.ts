@@ -99,7 +99,7 @@ test("the icon carries the flag's dot while anything is broken, even one that is
   ).toBe(false);
 });
 
-test("the menu the tray reads is one JSON line, and its clicks are the four it knows", () => {
+test("the menu the tray reads is one JSON line, and its clicks are the five it knows", () => {
   const menu = trayMenuOf([integration({ name: "Google", state: "working" })]);
   const message = trayMessageOf(menu, NO_DIAGNOSTICS);
   expect(message).not.toContain("\n");
@@ -108,6 +108,7 @@ test("the menu the tray reads is one JSON line, and its clicks are the four it k
   expect(clickOf('{"click":"set-up-life"}')).toBe("set-up-life");
   expect(clickOf('{"click":"quit"}')).toBe("quit");
   expect(clickOf('{"click":"agent-accounts"}')).toBe("agent-accounts");
+  expect(clickOf('{"click":"teach-your-voice"}')).toBe("teach-your-voice");
   // A step `tray.ps1` never writes is not one of its clicks.
   expect(clickOf('{"click":"setup"}')).toBeUndefined();
   // A child's own output is never a click.
@@ -387,7 +388,12 @@ test("the diagnostics summary holds fixed words alone: no name, address, reason 
   expect(saved.summary).toMatchObject({
     activeFailureIds: ["minute"],
     integrations: [
-      { group: "sources", id: "source:notes", needsSignIn: false, state: "broken" },
+      {
+        group: "sources",
+        id: "source:notes",
+        needsSignIn: false,
+        state: "broken",
+      },
     ],
     phonePaired: false,
     platform: "windows",

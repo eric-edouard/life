@@ -268,7 +268,7 @@ internal struct SetupBlockersRenderedUITests {
 
 /// What the made-up helper answers, changed while a page is up.
 @MainActor
-private final class FakeHelper {
+internal final class FakeHelper {
     var refuses: Bool = false
     var folders: String = "[]"
     var backupStarts: Int = 0
@@ -277,7 +277,7 @@ private final class FakeHelper {
 
 /// One setup page in a real window, read through accessibility.
 @MainActor
-private final class Page {
+internal final class Page {
     let setup: Setup
     let supervisor: Supervisor
     let window: NSWindow
