@@ -73,7 +73,8 @@ export interface AgentWorkNow {
   running: AgentWork[];
 }
 
-const clip = (s: string, max: number) => {
+/** The first line of `s`, in at most `max` units. */
+export const clip = (s: string, max: number) => {
   const line = s.split("\n")[0]?.trim() ?? "";
   return line.length > max
     ? `${sliceWellFormedOf(line, max - 1).trimEnd()}…`

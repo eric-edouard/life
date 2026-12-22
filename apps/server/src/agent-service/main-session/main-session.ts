@@ -56,8 +56,10 @@ import { oweThreadPush } from "../store/thread-push-queue";
 import {
   latestRootThreadEntryOf,
   linkThreadEntryTurn,
+  recordThreadEntryProgress,
   unlinkThreadEntryTurn,
 } from "../store/thread-writes";
+import { postLiveActivities, trackLiveActivity } from "./live-activities";
 import { carriedOf, freshenSession } from "./main-session-fresh";
 import { hearAnswer, recordMainTurnSpan } from "./main-session-lines";
 import type { Ask } from "./main-session-prompt";
@@ -93,7 +95,6 @@ import {
   recordTold,
   wakeEntryOf,
 } from "./thread-entries";
-import { pushHeyLifeState } from "./thread-pushes";
 
 export { storedAnswerOf } from "./stored-ask-answers";
 
@@ -892,6 +893,15 @@ export function askLife(
   const hearers = new Set([hear]);
   left?.addEventListener("abort", () => hearers.delete(hear));
   const say = (l: MainSessionLine) => {
+    if (l.kind === "step" && isEntryOpen(agentService.db, entry)) {
+      // Only a grounded tool step, so the thread and his Live Activity show real progress.
+      recordThreadEntryProgress(agentService.db, entry, {
+        at: clock().toISOString(),
+        verb: l.verb,
+        what: l.what,
+      });
+      void postLiveActivities(agentService.db);
+    }
     lines.push(l);
     for (const h of hearers) {
       h(l);
@@ -900,10 +910,9 @@ export function askLife(
   let isAsked = false;
   const received = clock().getTime();
   const entry = stored?.entry ?? openEntry(agentService.db, ask);
-  if (ask.wakeStart !== undefined && stored === undefined) {
-    // His tapped wake's Live Activity moves to "Life is answering" at once, with the words he sent.
-    void pushHeyLifeState(agentService.db, entry);
-  }
+  // His Live Activity moves to "Life is answering" at once, with the words he sent.
+  trackLiveActivity(agentService.db, ask, entry);
+  void postLiveActivities(agentService.db);
   // His phone says where his ask stands, never "thinking" before anything thinks (his word of 4 Dec 2026).
   say({ kind: "status", state: "received" });
   const handle: ActiveAsk = {
@@ -942,6 +951,7 @@ export function askLife(
       if (key && !isAsked && !handle.abort.signal.aborted) {
         byKey.delete(key);
       }
+      void postLiveActivities(agentService.db);
       return answered;
     });
   if (key) {

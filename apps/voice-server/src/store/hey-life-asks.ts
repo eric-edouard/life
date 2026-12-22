@@ -22,6 +22,7 @@ import {
   between,
   desc,
   eq,
+  gt,
   gte,
   inArray,
   isNotNull,
@@ -176,6 +177,14 @@ export const readWakeStartsInRange = (
 
 export const readHeyLifeAsk = (db: Db, askId: string) =>
   db.select().from(heyLifeAsk).where(eq(heyLifeAsk.askId, askId)).get() ?? null;
+
+/** Whether an ask, typed or by voice, was asked after `askedAt`: the newest alone may start an activity. */
+export const hasNewerAsk = (db: Db, askedAt: number) =>
+  db
+    .select({ askId: heyLifeAsk.askId })
+    .from(heyLifeAsk)
+    .where(gt(heyLifeAsk.wakeStart, new Date(askedAt)))
+    .get() !== undefined;
 
 /**
  * Keeps `push` as ask `askId`'s latest state (opening the ask, with `wake`, if no wake of it was marked): the number

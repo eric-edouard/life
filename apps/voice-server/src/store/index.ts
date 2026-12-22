@@ -283,6 +283,7 @@ export {
   dropHeyLifeToken,
   followUpPendingOf,
   HEY_LIFE_LONGEST_LISTENING_MS,
+  hasNewerAsk,
   heyLifeJoinsUntilOf,
   heyLifeNow,
   keepHeyLifeState,

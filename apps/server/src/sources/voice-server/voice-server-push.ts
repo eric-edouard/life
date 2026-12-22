@@ -1,8 +1,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
-import type { HeyLifePhase, Push } from "@life/push-relay/push";
-import type { z } from "zod";
+import type { ActivityAround, EntryPhase, Push } from "@life/push-relay/push";
 
 import { clock } from "../../core/clock";
 import { readJson } from "../../core/files";
@@ -71,25 +70,33 @@ export async function notifyPhone(push: Push) {
     });
 }
 
-/**
- * A Hey Life ask's state for its Live Activity on his phone, through the voice server (`POST /notifications/hey-life`),
- * which sends it to that wake's activity or holds it until the phone hands the activity's token over. The words he
- * asked, Life's step, the answer's first line or its end's line leave the Mac this way (the owner's ruling of 21 Dec
- * 2026; SECURITY.md, "What leaves the Mac"). Whether the voice server took it (sent or held): false is retried by the
- * caller. Never throws.
- */
-export async function notifyHeyLife(state: {
+/** What his Live Activity is told of one ask: by voice, named by a wake's start; typed in the app, by his phone's id. */
+export interface LiveActivityUpdate {
+  around: ActivityAround;
+  ask: { wakeStart: string } | { askedAt: string; id: string };
   asked?: string;
-  phase: z.infer<typeof HeyLifePhase>;
-  wakeStart: string;
-}) {
+  isDeleted?: true;
+  isEnd: boolean;
+  /** Worth Apple's budget: a new step or an outcome, never agents alone or a sign of life. */
+  isNews: boolean;
+  phase: EntryPhase;
+}
+
+/**
+ * What Life is doing about an ask, for its Live Activity on his phone, through the voice server
+ * (`POST /notifications/live-activity`), which sends it to that ask's activity or holds it until the phone hands the
+ * activity's token over. The words he asked, Life's step, the answer's first line or its end's line, and his agents'
+ * steps, titles and providers leave the Mac this way (the owner's rulings of 21 and 22 Dec 2026; SECURITY.md, "What
+ * leaves the Mac"). Whether the voice server took it (sent or held): false is retried by the caller. Never throws.
+ */
+export async function notifyLiveActivity(update: LiveActivityUpdate) {
   if (voiceServerMissing() !== undefined) {
     return false;
   }
   return await writeVoiceServer({
-    body: state,
+    body: update,
     method: "POST",
-    path: "/notifications/hey-life",
+    path: "/notifications/live-activity",
   })
     .then(
       (answer) =>
@@ -99,7 +106,11 @@ export async function notifyHeyLife(state: {
         answer.stored === true
     )
     .catch((e: unknown) => {
-      log("voice.write", { ...errorOf(e), phase: "failed", what: "heyLife" });
+      log("voice.write", {
+        ...errorOf(e),
+        phase: "failed",
+        what: "liveActivity",
+      });
       return false;
     });
 }

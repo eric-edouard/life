@@ -30,7 +30,7 @@ test("voice-reader-route-contract: explicit DEVICE rights cover the real phone a
     .filter(
       (r) =>
         r !== "POST /notifications" &&
-        r !== "POST /notifications/hey-life" &&
+        r !== "POST /notifications/live-activity" &&
         r !== "PUT /notifications/live-activity-token" &&
         r !== "DELETE /notifications/live-activity-tokens"
     );
@@ -60,7 +60,7 @@ test("voice-reader-route-contract: explicit DEVICE rights cover the real phone a
     )
   ).toEqual(["PUT /notifications/push-token"]);
   expect(DEVICE).not.toContain("POST /notifications");
-  expect(DEVICE).not.toContain("POST /notifications/hey-life");
+  expect(DEVICE).not.toContain("POST /notifications/live-activity");
   expect(DEVICE).not.toContain("PUT /notifications/live-activity-token");
   expect(DEVICE).not.toContain("DELETE /notifications/live-activity-tokens");
 });
