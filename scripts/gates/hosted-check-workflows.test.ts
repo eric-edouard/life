@@ -215,7 +215,7 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       expect(group).toContain("needs.plan.outputs.mac_packaged_concurrency");
       expect(group).not.toContain(MAC_PROMOTE_SLOT_GROUP);
     }
-    expect(audit.staticLiteralGroups).toHaveLength(8);
+    expect(audit.staticLiteralGroups).toHaveLength(9);
     for (const group of audit.staticLiteralGroups) {
       expect(group).not.toContain("${{");
     }
@@ -228,6 +228,7 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       "portable.yml:check",
       "portable.yml:mac-packaged",
       "release-cache.yml:warm",
+      "release.yml:rehearse-recovery",
       "release.yml:release",
       "release.yml:stage",
       "windows-codex.yml:t3-stage",

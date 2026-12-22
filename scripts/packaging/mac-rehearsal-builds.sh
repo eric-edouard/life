@@ -2,16 +2,18 @@
 # The three apps the Mac update rehearsal updates between (rehearse-mac-update.ts), on a disposable runner only:
 #   mac-rehearsal-builds.sh <out>
 # 1.0.0 is installed; 1.0.1 stores data differently and can be told to fail; 1.0.2 stores it as 1.0.0 does.
-# This checkout alone lifts two locks: the recovery switch, and the signing team, which an ad hoc build doesn't have.
+# This checkout alone turns the recovery switch on. An ad hoc build has no signing team, so there the team check gives a
+# constant; with LIFE_SIGN_IDENTITY (release.yml's signed rehearsal) the real check stays.
 set -euo pipefail
-[[ ${GITHUB_ACTIONS:-} == true && $(uname) == Darwin ]] || { echo "Only run on a disposable Mac runner." >&2; exit 1; }
+[[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && $(uname) == Darwin ]] || { echo "Only run on a disposable Mac runner." >&2; exit 1; }
 out=$1
 mkdir -p "$out"
 swift=apps/mac/Sources/MacRecovery/Transaction.swift
 admission=apps/server/src/host/updates/startup-admission.ts
 
 perl -0pi -e 's/recoveryProven = false/recoveryProven = true/ or die "switch moved"' $swift
-perl -0pi -e 's/(    public static func )team(\(_ url: URL, app: Bool\) throws -> String \{\n)/$1team$2        _ = try FileManager.default.attributesOfItem(atPath: url.path)\n        return "rehearsal"\n    }\n\n$1signedTeam$2/ or die "team check moved"' $swift
+[[ -n ${LIFE_SIGN_IDENTITY:-} ]] ||
+  perl -0pi -e 's/(    public static func )team(\(_ url: URL, app: Bool\) throws -> String \{\n)/$1team$2        _ = try FileManager.default.attributesOfItem(atPath: url.path)\n        return "rehearsal"\n    }\n\n$1signedTeam$2/ or die "team check moved"' $swift
 
 # An update key for this run alone: Sparkle's format is the Ed25519 seed.
 read -r seed LIFE_SPARKLE_KEY < <(bun -e '
@@ -59,3 +61,17 @@ TS
 build 1.0.1
 [[ $(<"$out/1.0.0/shape") == "$(<"$out/1.0.2/shape")" ]] || { echo "1.0.2 should store data as 1.0.0 does" >&2; exit 1; }
 [[ $(<"$out/1.0.0/shape") != "$(<"$out/1.0.1/shape")" ]] || { echo "1.0.1 should store data differently" >&2; exit 1; }
+# macOS keeps a permission or a Keychain item for whoever satisfies the requirement of the app it was given to.
+if [[ -n ${LIFE_SIGN_IDENTITY:-} ]]; then
+  for version in 1.0.0 1.0.1; do ditto -x -k "$out/$version/Life-$version.zip" "$RUNNER_TEMP/signed-$version"; done
+  for part in "" /Contents/Helpers/life /Contents/Helpers/LifeRecovery; do
+    old="$RUNNER_TEMP/signed-1.0.0/Life.app$part" new="$RUNNER_TEMP/signed-1.0.1/Life.app$part"
+    for pair in "$old|$new" "$new|$old"; do
+      rule=$(codesign -d -r- "${pair%|*}" 2>/dev/null | sed -n 's/^designated => //p')
+      [[ $rule == *"subject.OU"* ]] || { echo "No team in the requirement of Life.app$part" >&2; exit 1; }
+      codesign --verify -R="$rule" "${pair#*|}" || { echo "Life.app$part isn't the same app to macOS" >&2; exit 1; }
+    done
+  done
+  rm -rf "$RUNNER_TEMP"/signed-*
+  echo "macOS sees the same app in every version, both ways"
+fi

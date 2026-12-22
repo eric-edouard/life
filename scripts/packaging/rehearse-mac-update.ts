@@ -56,6 +56,7 @@ const started = realTime();
 
 if (
   process.env.GITHUB_ACTIONS !== "true" ||
+  process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
   process.platform !== "darwin" ||
   existsSync(APP)
 ) {
@@ -580,9 +581,39 @@ async function rehearse() {
   await phone.close();
 }
 
+/** The runner as it was, so the signed rehearsal can run a second mode where its builds must stay. */
+async function cleanUp() {
+  run(["osascript", "-e", 'quit app id "app.life.mac"']);
+  for (const name of readdirSync(AGENTS).filter((file) =>
+    /^(?:com\.ericedouard\.life|app\.life\.mac)\./u.test(file)
+  )) {
+    run([
+      "launchctl",
+      "bootout",
+      `gui/${process.getuid?.()}/${name.replace(/\.plist$/u, "")}`,
+    ]);
+    rmSync(join(AGENTS, name));
+  }
+  run(["pkill", "-f", `^${APP}/`]);
+  await until(
+    "Life to stop",
+    90,
+    () => pidsOf(`^${APP}/Contents/`).length === 0
+  );
+  for (const left of [
+    APP,
+    SUPPORT,
+    join(homedir(), "Library/Caches/app.life.mac"),
+  ]) {
+    rmSync(left, { force: true, recursive: true });
+  }
+  run(["defaults", "delete", "app.life.mac"]);
+}
+
 const server = serveFeed();
 try {
   await rehearse();
+  await cleanUp();
   say(`PASSED: ${mode}`);
 } catch (error) {
   report(error);
