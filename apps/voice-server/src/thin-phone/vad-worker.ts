@@ -5,6 +5,7 @@
 // stream), so labels never restart where a batch ends (docs/decisions.md, "A thin phone's pages").
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { env, InferenceSession, Tensor } from "onnxruntime-web";
 import * as opus from "opus-decoder";
@@ -39,13 +40,9 @@ function silero() {
     const gluePath = join(BUNDLED_ASSETS_DIR, "ort-wasm-simd-threaded.mjs");
     if (existsSync(wasmPath) && existsSync(gluePath)) {
       env.wasm.wasmBinary = await Bun.file(wasmPath).bytes();
-      env.wasm.wasmPaths = {
-        mjs: URL.createObjectURL(
-          new Blob([await Bun.file(gluePath).text()], {
-            type: "text/javascript",
-          })
-        ),
-      };
+      // The glue from its own file URL, never a blob: Bun gives a blob module `import.meta.url = "file:///blob:…"`,
+      // which the glue's `fileURLToPath` refuses on Windows, and Silero never loaded there.
+      env.wasm.wasmPaths = { mjs: pathToFileURL(gluePath).href };
     }
     return await InferenceSession.create(
       await Bun.file(resolveModelPath()).bytes()

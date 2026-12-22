@@ -296,7 +296,7 @@ export const hasQuota = (engine?: Engine) =>
  * `input` (as JSON) the whole user message. Code assembles everything the model sees, so the call stays small.
  * `context` (as JSON) is appended to the system prompt: the same for every call of a run, so it is cached.
  * The input and the reply are kept in `dir`, so anything made from a call can be checked against exactly what the
- * model read. `images` (JPEG or PNG paths) follow the input, in order. Returns the reply's JSON; every call, failed or
+ * model read (an `ephemeral` call keeps neither, whoever answers it). `images` (JPEG or PNG paths) follow the input, in order. Returns the reply's JSON; every call, failed or
  * not, is one `model.run` line, with what it read (`reads`, by source: a call that names none is refused before it is
  * made) and, through a router, what each router it tried took (`spentByRouter`: dollars, tokens, whether every try was priced).
  */
@@ -312,7 +312,8 @@ export async function askOnce(
   if ("kind" in opts) {
     return await timedLocalModel("describer", 1, () => askLocalPhoto(opts));
   }
-  const { dir, llm, reads } = opts;
+  const { llm, reads } = opts;
+  const dir = opts.ephemeral ? undefined : opts.dir;
   if (!Object.values(reads).some((n) => (n ?? 0) > 0)) {
     throw new Error(
       `a model call names what it reads: ${opts.prompt} named nothing`
@@ -333,19 +334,24 @@ export async function askOnce(
     effort: llm.effort,
     reads,
   };
-  await mkdir(dir, { recursive: true });
-  await Bun.write(join(dir, "input.json"), JSON.stringify(opts.input, null, 1));
+  if (dir !== undefined) {
+    await mkdir(dir, { recursive: true });
+    await Bun.write(
+      join(dir, "input.json"),
+      JSON.stringify(opts.input, null, 1)
+    );
+  }
   const started = performance.now();
   const ms = () => Math.round(performance.now() - started);
   let fields: Answer["fields"];
   try {
     const answer = await PROVIDERS[llm.engine].ask({
+      deadline: opts.timeoutMs && started + opts.timeoutMs,
       dir,
       images: opts.images ?? [],
       input: opts.input,
       llm,
       system,
-      timeoutMs: opts.timeoutMs,
     });
     ({ fields } = answer);
     if (answer.refusal) {
@@ -366,6 +372,7 @@ export async function askOnce(
     // Marked, so every catch above logs it by its type too (a thrown string becomes such an error).
     if (
       opts.timeoutMs &&
+      !opts.ephemeral &&
       e instanceof Error &&
       e.name === "timed_out" &&
       !retried

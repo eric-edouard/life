@@ -252,6 +252,15 @@ export function t3RefusalOf(
     : classified.detail;
 }
 
+/** T3 names API keys, Bedrock and custom endpoints itself (other clouds have no type), then passes on whatever Claude calls
+ * the plan ("max", "Claude Ultra"). So refuse what is not a personal paid plan: a list of accepted names locks out the next one. */
+const isClaudeSubscription = (type: unknown) =>
+  typeof type === "string" &&
+  type !== "" &&
+  !/api|bedrock|customendpoint|enterprise|free|team/u.test(
+    type.toLowerCase().replaceAll(/[\s_-]+/gu, "")
+  );
+
 /** Only the primary subscription named in setup. T3 reports API keys and custom endpoints separately.
  * Check the same fresh snapshot as the model, including on resumed turns. Manual picks stay available. */
 function setupRefusalOf(
@@ -266,23 +275,9 @@ function setupRefusalOf(
       p.auth.status === "authenticated"
   );
   const account = accounts[0];
-  // T3 forwards Claude's raw subscriptionType. Match the Pro/Max spellings its label accepts.
   const type = account?.auth.type;
   const subscription =
-    picked === "codex"
-      ? account?.auth.type === "chatgpt"
-      : typeof type === "string" &&
-        [
-          "pro",
-          "max",
-          "maxplan",
-          "max5",
-          "max20",
-          "claudeprosubscription",
-          "claudemaxsubscription",
-          "claudemax5xsubscription",
-          "claudemax20xsubscription",
-        ].includes(type.toLowerCase().replaceAll(/[\s_-]+/g, ""));
+    picked === "codex" ? type === "chatgpt" : isClaudeSubscription(type);
   if (
     accounts.length !== 1 ||
     account?.instanceId !== id ||

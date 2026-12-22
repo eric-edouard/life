@@ -1,6 +1,7 @@
 // The codex engine: `codex exec` on his ChatGPT subscription, with no tools, from a home of Life's own; and how full
 // his Codex plan is. Also holds injectable verified-binary execution and typed readiness helpers.
-import { lstat, mkdir } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { z } from "zod";
@@ -10,7 +11,7 @@ import { checkCodexHome, memoryCodexHome } from "../../core/codex-login";
 import { isMac } from "../../core/platform";
 import { exec, firstLine } from "../../core/proc";
 import type { ModelCall, Provider, Quota, Tier } from "../model-call";
-import { AI_VALUE, failureOf } from "../model-call";
+import { AI_VALUE, failureOf, leftMs } from "../model-call";
 import { CLI_CALLS_AT_ONCE, runModelCli } from "./cli-engines";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
 import {
@@ -71,7 +72,7 @@ const runAskCodex = async (
   fields: { tokens: ReturnType<typeof codexTokens> | undefined };
   text: string;
 }> => {
-  const { dir, images, input, llm, system, timeoutMs } = call;
+  const { dir, images, input, llm, system } = call;
   if (!(await Bun.file(join(codexHome, "auth.json")).exists())) {
     // codex refuses a CODEX_HOME that doesn't exist, even to log in.
     await mkdir(codexHome, { recursive: true });
@@ -81,48 +82,57 @@ const runAskCodex = async (
     );
   }
   if (isMac) checkCodexHome(codexHome);
-  const reply = join(dir, "codex.txt");
-  const events = await withCodexCatalog(
-    binary,
-    llm.model,
-    timeoutMs,
-    (catalog) =>
-      runModelCli(
-        "codex",
-        (cwd: string): string[] =>
-          codexMemoryArgsOf({
-            catalog,
-            binary,
-            cwd,
-            effort: llm.effort,
-            images,
-            model: llm.model,
-            reply,
-            system,
-          }),
-        {
-          classifyError: (info: {
-            code: number;
-            killed: number | string | null;
-            stderr: string;
-            stdout: string;
-            timedOut: boolean;
-          }): Error | undefined =>
-            classifyCodexError({ ...info, model: llm.model, source }),
-          env: { ...cliEnv(), CODEX_HOME: codexHome },
-          stdin: JSON.stringify(input),
-          timeoutMs,
-        }
-      )
-  );
-  return {
-    fields: {
-      tokens: events.includes('"turn.completed"')
-        ? codexTokens(events)
-        : undefined,
-    },
-    text: await Bun.file(reply).text(),
-  };
+  // Codex answers through a file: with no folder to keep it in, one of the call's own, gone as it ends.
+  const own =
+    dir === undefined ? await mkdtemp(join(tmpdir(), "life-llm-")) : undefined;
+  const reply = join(dir ?? own ?? "", "codex.txt");
+  try {
+    const events = await withCodexCatalog(
+      binary,
+      llm.model,
+      leftMs(call),
+      (catalog) =>
+        runModelCli(
+          "codex",
+          (cwd: string): string[] =>
+            codexMemoryArgsOf({
+              catalog,
+              binary,
+              cwd,
+              effort: llm.effort,
+              images,
+              model: llm.model,
+              reply,
+              system,
+            }),
+          {
+            classifyError: (info: {
+              code: number;
+              killed: number | string | null;
+              stderr: string;
+              stdout: string;
+              timedOut: boolean;
+            }): Error | undefined =>
+              classifyCodexError({ ...info, model: llm.model, source }),
+            env: { ...cliEnv(), CODEX_HOME: codexHome },
+            stdin: JSON.stringify(input),
+            timeoutMs: leftMs(call),
+          }
+        )
+    );
+    return {
+      fields: {
+        tokens: events.includes('"turn.completed"')
+          ? codexTokens(events)
+          : undefined,
+      },
+      text: await Bun.file(reply).text(),
+    };
+  } finally {
+    if (own !== undefined) {
+      await rm(own, { force: true, recursive: true });
+    }
+  }
 };
 
 const askCodex = (
@@ -283,6 +293,7 @@ const askCodexWith = async (
   if (!resolved.ok) {
     throw failureOf(resolved.kind, resolved.message);
   }
+  leftMs(call);
   const report = deps.verifyBinary
     ? await deps.verifyBinary(resolved.binary, call.llm.model, call.llm.effort)
     : await verifyCodexBinary(resolved.binary, {

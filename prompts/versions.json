@@ -68,6 +68,11 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage first-turn: 2/2 passed (live claude/sonnet, fabricated inputs)",
     "sha256": "f594364d401492043b1c875f9a388d8f66416e4e47c6bf435f19f074b88e4ec1"
   },
+  "hey-life-request-end.v1.md": {
+    "receipt": "prompts/rechecks/hey-life-request-end.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage hey-life-request-end: 10/10 passed on the instant tier the tool uses (live OpenRouter, fabricated inputs)",
+    "sha256": "7aa5b17dcd18b636dcb7014d4d4512e9bb2a39fa6ff2679cfbf428542eac6827"
+  },
   "import-keep.v1.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "9b121d65697cc42f7733b7d03aa13ddb366d2a106936049806fad9d0b5951a3f"

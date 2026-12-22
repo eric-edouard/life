@@ -2,7 +2,7 @@
 
 Created: 2026-12-22
 Updated: 2026-12-22
-PRs: A messages #4617 (landed), C call card #4621 (landed), B standing asks #4619 (landed); follow-ups: silent failure notice, prompt trims, two unloaded iPhone views
+PRs: A messages #4617 (landed), C call card #4621 (landed), B standing asks #4619 (landed); follow-ups landed: silent failure notice #4643, prompt trims #4642, two unloaded iPhone views #4645
 
 ## Goal
 
@@ -180,3 +180,4 @@ not seen was added, so no third pass; each PR gets its own independent review.
 - [x] Standing asks landed · B01
 - [x] Call card landed · C01
 - [ ] His existing instruction amended and live behavior read · L01
+  - Amended to `direct` on 22 Dec 2026, 20:11, on the released build; a read-only run of `isStandingAskOf` over the stored messages starts work for that person's (chat and voice) and nobody else's. Open: read what the next real ask, and the next message he asks for, do live (check on 23 Dec)

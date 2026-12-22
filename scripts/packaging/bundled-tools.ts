@@ -7,20 +7,20 @@ import {
   cachedDownload,
   GIT_SOURCE,
   GIT_VERSION,
+  GOG_SOURCE,
   GOG_VERSION,
-  gogRelease,
 } from "@life/server/src/core/pinned";
 import { exec, execOk } from "@life/server/src/core/proc";
 import { NETWORKS } from "@life/server/src/sources/shared/networks";
 
 import { parseScriptArgs } from "../shared/script-cli";
 
-// The programs Life runs that a new Mac does not have, built or fetched at a pinned version for Life.app (scripts/packaging/app.ts):
+// The programs Life runs that a new Mac does not have, built at a pinned version for Life.app (scripts/packaging/app.ts):
 // git (macOS has none until the developer tools are installed, #1515) and gog in `Helpers/tools/bin`, one folder on the
 // PATH of the helper and its agents (`apps/mac/Sources/LifeApp/Helper.swift`), and each messaging bridge in
 // `Helpers/bridges/<network>` (`bundledBridge`, `host/messaging/bridges.ts`), so nothing is built with `go` on the user's Mac.
 // Each is for the build machine's chip. A bridge's pinned git ref is in `NETWORKS` (`ref`, a release tag or full commit SHA): bump one there to ship a newer
-// bridge. Built git and bridge binaries are cached unsigned under `<cache>` (`git-*`, `bridges-bin/*`) so repeat builds only copy and sign.
+// bridge. Built binaries are cached unsigned under `<cache>` (`git-*`, `gog-*`, `bridges-bin/*`) so repeat builds only copy and sign.
 // A checkout builds the bridges alone: `bun scripts/packaging/bundled-tools.ts <folder>`, then `LIFE_BRIDGES_DIR=<folder>`.
 
 /** Programs git runs as separate files that we keep: the rest of its install is scripts, extra tools and the manual. */
@@ -38,11 +38,38 @@ const MACOS_TARGET = {
 
 /** Throws when the program `file` needs a newer macOS than `MACOS_MINIMUM`, or does not say which it needs. */
 async function checkMacOSMinimum(file: string) {
-  const needs = /\bminos (\S+)/.exec(await execOk(["otool", "-l", file]))?.[1];
-  if (!needs || Number.parseFloat(needs) > Number(MACOS_MINIMUM)) {
+  // One per chip in a universal file; `LC_VERSION_MIN_MACOSX` is how programs built for macOS 10.13 and older say it.
+  const needs = [
+    ...(await execOk(["otool", "-l", file])).matchAll(
+      /\bminos (\S+)|LC_VERSION_MIN_MACOSX\n.*\n\s*version (\S+)/gu
+    ),
+  ].map((m) => m[1] ?? m[2] ?? "");
+  const newer = needs.find((v) => Number.parseFloat(v) > Number(MACOS_MINIMUM));
+  if (needs.length === 0 || newer !== undefined) {
     throw new Error(
-      `${file} needs macOS ${needs ?? "(unknown)"}, Life.app opens on ${MACOS_MINIMUM}`
+      `${file} needs macOS ${newer ?? "(unknown)"}, Life.app opens on ${MACOS_MINIMUM}`
     );
+  }
+}
+
+/** The first four bytes of a macOS program or library: one chip, or universal. */
+const MACH_O = new Set(["cffaedfe", "cafebabe", "cafebabf"]);
+
+/** Throws when any program or library in the folder `app` needs a newer macOS than Life.app opens on, whoever built it. */
+export async function checkAppMacOSMinimum(app: string) {
+  const entries = await readdir(app, { recursive: true, withFileTypes: true });
+  for (const entry of entries) {
+    const file = join(entry.parentPath, entry.name);
+    if (
+      entry.isFile() &&
+      MACH_O.has(
+        Buffer.from(await Bun.file(file).slice(0, 4).arrayBuffer()).toString(
+          "hex"
+        )
+      )
+    ) {
+      await checkMacOSMinimum(file);
+    }
   }
 }
 
@@ -128,17 +155,6 @@ export async function bundleGit(tools: string, cache: string, sign: Sign) {
       (f) => sign(f)
     )
   );
-}
-
-/** gog, from its pinned release, into `tools/bin`. */
-export async function bundleGog(tools: string, cache: string, sign: Sign) {
-  const pin = gogRelease(process.arch === "arm64" ? "arm64" : "amd64");
-  await mkdir(join(tools, "bin"), { recursive: true });
-  await execOk([
-    ...["tar", "-xzf", await cachedDownload(pin, cache)],
-    ...["-C", join(tools, "bin"), "gog"],
-  ]);
-  await sign(join(tools, "bin", "gog"));
 }
 
 const COMMIT_SHA = /^[0-9a-f]{40}$/i;
@@ -279,11 +295,54 @@ export async function bundleBridges(dest: string, cache: string, sign?: Sign) {
   );
 }
 
+const GOG_GO_BUILD = [
+  ...["go", "build", "-p", "2", "-trimpath"],
+  `-ldflags=-s -w -X github.com/openclaw/gogcli/internal/cmd.version=v${GOG_VERSION}`,
+];
+
+/** gog, from its pinned source, into `tools/bin`: its own release needs macOS 15. Built once per source, flags, macOS target, chip, Go and C compiler, as the bridges are. */
+export async function bundleGog(tools: string, cache: string, sign: Sign) {
+  const compilers = await Promise.all([
+    execOk(["go", "version"]),
+    execOk(["cc", "--version"]),
+  ]);
+  const key = digest(
+    "sha256",
+    JSON.stringify([
+      GOG_SOURCE,
+      GOG_GO_BUILD,
+      MACOS_TARGET,
+      process.arch,
+      compilers,
+    ]),
+    16
+  );
+  const built = join(cache, `gog-${GOG_VERSION}-${key}`);
+  if (!existsSync(built)) {
+    const src = join(cache, `gog-src-${GOG_SOURCE.commit}`);
+    const partial = `${built}.partial`;
+    await mkdir(cache, { recursive: true });
+    await cloneAtRef(GOG_SOURCE.url, GOG_SOURCE.commit, src);
+    await rm(partial, { force: true });
+    await execOk([...GOG_GO_BUILD, "-o", partial, "./cmd/gog"], {
+      cwd: src,
+      // cgo on, as in gog's own Mac release.
+      env: { ...process.env, ...MACOS_TARGET, CGO_ENABLED: "1" },
+      timeout: 1_800_000,
+    });
+    await checkMacOSMinimum(partial);
+    await rename(partial, built);
+  }
+  await mkdir(join(tools, "bin"), { recursive: true });
+  await copyFile(built, join(tools, "bin", "gog"));
+  await sign(join(tools, "bin", "gog"));
+}
+
 /** The licences and sources a copy of these programs carries (GPL v2 for git, AGPL for the mautrix bridges). */
 export const bundledNotice = () =>
   [
     `git ${GIT_VERSION}, GPL v2: built unchanged from ${GIT_SOURCE.url}`,
-    `gog ${GOG_VERSION}, MIT: https://github.com/steipete/gogcli/tree/v${GOG_VERSION}`,
+    `gog ${GOG_VERSION}, MIT: built unchanged from ${GOG_SOURCE.url}/tree/${GOG_SOURCE.commit}`,
     ...NETWORKS.map(
       (n) =>
         `${n.label} bridge ${n.ref}, AGPL v3 (mautrix) or its own licence: built unchanged from https://github.com/${n.repo}/tree/${n.ref}`

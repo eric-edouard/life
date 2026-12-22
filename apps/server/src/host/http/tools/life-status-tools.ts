@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { notDone } from "../../../core/refused";
 import { changeFeed } from "../../../memory/reads/changes";
 import { readSystemResourceSamples, runs } from "../../../memory/runs/run-log";
 import { MAX_PAGE } from "../../../memory/store/page-cursor";
@@ -7,6 +8,10 @@ import { isoDateTime } from "../../../records/fields";
 import { readActionLog } from "../../agents/action-log";
 import { integrationsNow } from "../../integrations/integrations";
 import { readHeyLifeReadiness } from "../../status/hey-life-readiness";
+import {
+  HeyLifeLines,
+  readHeyLifeRequestEnd,
+} from "../../status/hey-life-request-end";
 import { lifeStatus } from "../../status/life";
 import { connectorTool } from "../mcp-tool";
 
@@ -15,7 +20,8 @@ const optionalFilter = z.string().optional();
 // The connector's reads of Life itself: its status, its runs and memory changes, what it did on his word
 // (`read_action_log`, `host/agents/action-log.ts`, each act with the words of his that allowed it), and the design catalog;
 // and, his token only, his Mac's setup (`read_integrations`, `host/integrations/integrations.ts`, the same read Life.app's menu and
-// setup and `bun life bridge` use) and what loads it (`read_system_resource_samples`). Nothing stored.
+// setup and `bun life bridge` use) and what loads it (`read_system_resource_samples`); and, for his phone alone, where a
+// "Hey Life" request ends (`read_hey_life_request_end`). Nothing stored.
 
 const page = {
   cursor: optionalFilter.describe(
@@ -108,6 +114,29 @@ export const LIFE_STATUS_TOOLS = [
     says: [
       "Hey Life readiness and missed wake turns for his phone (JSON): 7-day wake counts, provider times, voice reachability, and 30-day refs.",
       "Hey Life readiness for his phone, local and deterministic (JSON): `observedAt`; `wakes` (`verified`, `refusedForVoice`, `windowDays` 7, deduplicated by wake start); `provider` (`lastAnswerAt`, `lastFailureAt` from main-session run ends); `voiceServerReachable`; and `missedWakeTurns` (`{jobId, turnIndex, at}[]` over 30 days, continuations and superseded ends dropped, no words).",
+    ],
+    surfaces: ["connector"],
+  }),
+  connectorTool({
+    access: "read",
+    input: z.strictObject({
+      lines: HeyLifeLines.describe(
+        "The live words since the wake, oldest first, one line a stretch"
+      ),
+    }),
+    isHisOnly: true,
+    name: "read_hey_life_request_end",
+    run: async ({ lines }, caller) => {
+      if (caller.isHisPhone !== true) {
+        throw notDone(
+          "only his phone's Life app may ask where a request ends."
+        );
+      }
+      return await readHeyLifeRequestEnd(lines);
+    },
+    says: [
+      'Where a "Hey Life" request ends, for his phone while it listens (JSON).',
+      'Where a "Hey Life" request ends, for his phone while it listens (JSON): `last`, the number of the last of `lines` (from 1) still said to Life, or null for no answer (a failure, a limit, over 3 seconds). One call of his provider\'s fastest model, shown the lines alone; nothing is kept.',
     ],
     surfaces: ["connector"],
   }),

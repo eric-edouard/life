@@ -16,7 +16,7 @@ import {
   extractJson,
   failureOf,
   imageBlock,
-  MODEL_TIMEOUT_MS,
+  leftMs,
   NONE,
 } from "../model-call";
 import { readOpenRouterHosts } from "./openrouter-catalog";
@@ -118,10 +118,10 @@ export function routesOf(spec: string, engine: string) {
 
 /**
  * One call through the engine's routes with his keys, at each route's effort, one host at a time, streamed, within
- * MODEL_TIMEOUT_MS. A host that may fail alone (a stall, a cut stream, a reply not JSON like a refusal, a 429, a 5xx, no
+ * the call's time (`leftMs`), finding its hosts included. A host that may fail alone (a stall, a cut stream, a reply not JSON like a refusal, a 429, a 5xx, no
  * answer) gives way to the next: a router's own fallback acts only before output begins (29 Oct 2026: refuseless died
  * mid-reply). Any other failure (no key, no credit, another host) skips that router's hosts. Every host's tokens, cost and
- * refusal are kept, its reply in the call's folder.
+ * refusal are kept, its reply in the call's folder when it has one.
  */
 const expandSingleRoute = async (route: Route): Promise<Route[]> => {
   if (
@@ -194,7 +194,7 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
     stream: true,
     stream_options: { include_usage: true },
   };
-  const deadline = AbortSignal.timeout(call.timeoutMs ?? MODEL_TIMEOUT_MS);
+  const deadline = AbortSignal.timeout(leftMs(call));
   const refusals: string[] = [];
   let tokens: Tokens | undefined;
   // What each router tried took, in the order tried: its hosts' dollars and tokens, and whether every try sent its cost
@@ -213,10 +213,12 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
         { ...body, reasoning_effort: effort },
         deadline
       );
-      await Bun.write(
-        join(call.dir, `${router}-${slug(host)}.json`),
-        JSON.stringify(reply)
-      );
+      if (call.dir !== undefined) {
+        await Bun.write(
+          join(call.dir, `${router}-${slug(host)}.json`),
+          JSON.stringify(reply)
+        );
+      }
       answer = answerOf(route, reply);
       // A stream that ends unfinished, with an error, or not JSON: another host may do better.
       isForAnother =
@@ -247,6 +249,11 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
       return answer;
     }
     refusals.push(`${host}: ${answer.refusal}`);
+    if (isForAnother && deadline.aborted) {
+      // Out of time: no other host is asked.
+      answer.failure = "timed_out";
+      break;
+    }
     if (!isForAnother) {
       break;
     }

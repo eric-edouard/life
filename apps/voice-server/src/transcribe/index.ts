@@ -8,6 +8,7 @@ export {
   composerDictation,
   composerRemoteDictation,
   fieldDictation,
+  type HeardWord,
   type Said,
 } from "./field-dictation";
 export { type JobWorker, jobWorker } from "./jobs";

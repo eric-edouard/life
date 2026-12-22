@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { GOG_SOURCE } from "@life/server/src/core/pinned";
 import { execOk } from "@life/server/src/core/proc";
 import { NETWORKS } from "@life/server/src/sources/shared/networks";
 
@@ -105,23 +106,23 @@ const setupStubBridgeEnv = async (
   return { cache, calls, stubs };
 };
 
+const runWithStubs = (stubs: string, code: string): Promise<string> =>
+  execOk([process.execPath, "-e", code], {
+    env: Object.fromEntries([
+      ...Object.entries(Bun.env),
+      ["PATH", `${stubs}:${Bun.env.PATH ?? ""}`],
+    ]),
+  });
+
 const runBundleWithStubs = async (
   stubs: string,
   dest: string,
   cache: string
 ): Promise<string[]> => {
   const mod = join(import.meta.dir, "bundled-tools.ts");
-  const env: Record<string, string | undefined> = Object.fromEntries([
-    ...Object.entries(Bun.env),
-    ["PATH", `${stubs}:${Bun.env.PATH ?? ""}`],
-  ]);
-  const out = await execOk(
-    [
-      process.execPath,
-      "-e",
-      `import { bundleBridges } from ${JSON.stringify(mod)}; const signed = []; await bundleBridges(${JSON.stringify(dest)}, ${JSON.stringify(cache)}, async (f) => { signed.push(f); }); console.log(signed.sort().join("\\n"));`,
-    ],
-    { env }
+  const out = await runWithStubs(
+    stubs,
+    `import { bundleBridges } from ${JSON.stringify(mod)}; const signed = []; await bundleBridges(${JSON.stringify(dest)}, ${JSON.stringify(cache)}, async (f) => { signed.push(f); }); console.log(signed.sort().join("\\n"));`
   );
   return out.trim().split("\n").filter(Boolean);
 };
@@ -168,5 +169,75 @@ describe("bundleBridges binary cache", () => {
     } finally {
       await rm(dir, { force: true, recursive: true });
     }
+  });
+});
+
+describe("macOS minimum of what Life.app carries", () => {
+  const mod = JSON.stringify(join(import.meta.dir, "bundled-tools.ts"));
+
+  it("builds gog once from its pinned source, and refuses one that needs a newer macOS", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "gog-build-"));
+    try {
+      const { cache, calls, stubs } = await setupStubBridgeEnv(dir);
+      await mkdir(join(cache, `gog-src-${GOG_SOURCE.commit}`));
+      const bundle = (name: string) =>
+        runWithStubs(
+          stubs,
+          `import { bundleGog } from ${mod}; await bundleGog(${JSON.stringify(join(dir, name))}, ${JSON.stringify(cache)}, async () => {});`
+        );
+      await bundle("one");
+      await bundle("two");
+      expect(existsSync(join(dir, "two", "bin", "gog"))).toBe(true);
+      expect((await readFile(calls, "utf8")).trim()).toBe("./cmd/gog");
+
+      await writeStub(stubs, "cc", 'echo "cc-stub-2"');
+      await writeStub(stubs, "otool", 'echo "    minos 15.0"');
+      await expect(bundle("three")).rejects.toThrow("needs macOS 15.0");
+      expect(existsSync(join(dir, "three", "bin", "gog"))).toBe(false);
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("refuses an app holding any program that needs a newer macOS, on either chip", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "app-minimum-"));
+    try {
+      const { stubs } = await setupStubBridgeEnv(dir);
+      const app = join(dir, "Life.app");
+      await mkdir(join(app, "Helpers"), { recursive: true });
+      await writeFile(join(app, "notes.txt"), "not a program");
+      await writeFile(
+        join(app, "Helpers", "tool"),
+        Buffer.from("cafebabe00000002", "hex")
+      );
+      const check = () =>
+        runWithStubs(
+          stubs,
+          `import { checkAppMacOSMinimum } from ${mod}; await checkAppMacOSMinimum(${JSON.stringify(app)});`
+        );
+      const says = (...lines: string[]) =>
+        writeStub(
+          stubs,
+          "otool",
+          lines.map((line) => `echo "${line}"`).join("\n")
+        );
+      await says("    minos 11.0", "    minos 14.0");
+      await check();
+      await says("cmd LC_VERSION_MIN_MACOSX", "cmdsize 16", "  version 10.12");
+      await check();
+      await says("    minos 11.0", "    minos 15.0");
+      await expect(check()).rejects.toThrow("needs macOS 15.0");
+      await says("nothing about macOS");
+      await expect(check()).rejects.toThrow("needs macOS (unknown)");
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("the app's build scans everything it holds, before the app is signed", async () => {
+    const build = await readFile(join(import.meta.dir, "app.ts"), "utf8");
+    const scan = build.indexOf("checkAppMacOSMinimum(app)");
+    expect(scan).toBeGreaterThan(build.indexOf("bundleBridges(join("));
+    expect(scan).toBeLessThan(build.indexOf("signWith(appEntitlements, app)"));
   });
 });

@@ -1,8 +1,18 @@
 name: Windows install & Codex proof
 # Life CI calls it on promotion and on branch runs that touch Windows (hosted-plan.ts `windows`); also runnable alone.
+# With a published release's tag it installs that public file instead of building one:
+# `gh workflow run windows-codex.yml --ref v0.1.0 -f release=v0.1.0`.
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      release:
+        description: A published release's tag, to check its public Windows installer (run it from that tag)
+        type: string
+        default: ""
   workflow_call: {}
+
+env:
+  RELEASE: ${{ inputs.release }}
 
 permissions:
   contents: read
@@ -10,6 +20,7 @@ permissions:
 jobs:
   unit:
     name: Windows tray desktop probe
+    if: inputs.release == ''
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -35,6 +46,7 @@ jobs:
           if-no-files-found: warn
   update:
     name: Update installed Windows Life from N to N+1 (${{ matrix.mode }})
+    if: inputs.release == ''
     strategy:
       fail-fast: false
       matrix:
@@ -98,6 +110,7 @@ jobs:
           if-no-files-found: warn
   windows:
     name: Verify Windows Codex signature & loopback
+    if: inputs.release == ''
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -461,6 +474,7 @@ jobs:
   # The staged T3 is cached by its pin (across platforms): the Mac job runs only when the pin's build changed.
   t3-lookup:
     name: Look up the staged Windows T3
+    if: inputs.release == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -558,11 +572,38 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
+  # The file a person downloads: attested as built by the release workflow from this very tag, so its bytes are the
+  # ones that were checked. The jobs after it then use the tag's own scripts on it.
+  published:
+    name: Download the public Windows installer
+    if: inputs.release != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # No `attestations: read`: a public repository's need none, and Life CI, which calls this file, could not start with it.
+    steps:
+      - name: Download it and check who built it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ "$GITHUB_REF" = "refs/tags/$RELEASE" ] || { echo "Run this from the tag: --ref $RELEASE" >&2; exit 1; }
+          file="LifeApp-${RELEASE#v}-win-Setup.exe"
+          curl --fail --location --silent --show-error --create-dirs --output "releases/$file" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE/$file"
+          sha256sum "releases/$file"
+          gh attestation verify "releases/$file" --repo "$GITHUB_REPOSITORY" --source-ref "$GITHUB_REF" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-installer
+          path: releases
+          retention-days: 3
+          if-no-files-found: error
+
   installed:
     name: Install as the pilot did and drive setup in Chromium
-    needs: installer
+    needs: [installer, published]
     # Explicit: a skipped `t3-stage` (a cache hit) would otherwise skip this job too.
-    if: "!cancelled() && needs.installer.result == 'success'"
+    if: "!cancelled() && (needs.installer.result == 'success' || needs.published.result == 'success')"
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -593,7 +634,7 @@ jobs:
       - name: Install without --silent; Velopack starts Life; icon and version
         timeout-minutes: 8
         run: |
-          $version = bun -e 'import { DEFAULT_VERSION } from "./apps/server/src/host/windows/update"; console.log(DEFAULT_VERSION)'
+          $version = if ($env:RELEASE) { $env:RELEASE.TrimStart('v') } else { bun -e 'import { DEFAULT_VERSION } from "./apps/server/src/host/windows/update"; console.log(DEFAULT_VERSION)' }
           ./scripts/e2e/windows-install.ps1 -Releases "$env:RUNNER_TEMP/windows-installer" -Version $version.Trim() -Icon apps/server/src/host/windows/tray.ico
       - name: Drive setup in Chromium at two sizes
         timeout-minutes: 15
@@ -630,8 +671,8 @@ jobs:
   # ask must come back answered, and an ask the model answers with a send must come back with the send guard's refusal.
   ask-life:
     name: Ask Life in the installed app on ${{ matrix.instance }} and a loopback model; a send refused
-    needs: installer
-    if: "!cancelled() && needs.installer.result == 'success'"
+    needs: [installer, published]
+    if: "!cancelled() && (needs.installer.result == 'success' || needs.published.result == 'success')"
     runs-on: windows-latest
     timeout-minutes: 45
     strategy:
@@ -692,7 +733,7 @@ jobs:
       - name: Install without --silent; Velopack starts Life
         timeout-minutes: 8
         run: |
-          $version = bun -e 'import { DEFAULT_VERSION } from "./apps/server/src/host/windows/update"; console.log(DEFAULT_VERSION)'
+          $version = if ($env:RELEASE) { $env:RELEASE.TrimStart('v') } else { bun -e 'import { DEFAULT_VERSION } from "./apps/server/src/host/windows/update"; console.log(DEFAULT_VERSION)' }
           ./scripts/e2e/windows-install.ps1 -Releases "$env:RUNNER_TEMP/windows-installer" -Version $version.Trim() -Icon apps/server/src/host/windows/tray.ico
       - name: Set up Life, ask it, then ask it to send
         timeout-minutes: 15
@@ -722,8 +763,8 @@ jobs:
 
   paired:
     name: Pair a loopback phone with life.exe offline
-    needs: installer
-    if: "!cancelled() && needs.installer.result == 'success'"
+    needs: [installer, published]
+    if: "!cancelled() && (needs.installer.result == 'success' || needs.published.result == 'success')"
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -757,7 +798,7 @@ jobs:
       - name: Install without --silent, as the installed tier does
         timeout-minutes: 8
         run: |
-          $version = bun -e 'import { DEFAULT_VERSION } from "./apps/server/src/host/windows/update"; console.log(DEFAULT_VERSION)'
+          $version = if ($env:RELEASE) { $env:RELEASE.TrimStart('v') } else { bun -e 'import { DEFAULT_VERSION } from "./apps/server/src/host/windows/update"; console.log(DEFAULT_VERSION)' }
           ./scripts/e2e/windows-install.ps1 -Releases "$env:RUNNER_TEMP/windows-installer" -Version $version.Trim() -Icon apps/server/src/host/windows/tray.ico
       - name: Check optional Hey Life setup with the installed voice server
         run: bun scripts/packaging/check-windows-wake.ts "$env:LOCALAPPDATA/LifeApp/current/life.exe"

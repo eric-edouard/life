@@ -89,12 +89,29 @@ export const imageBlock = async (path: string) => ({
 
 /** One call as a runner gets it. */
 export interface ModelCall {
-  dir: string;
+  /** When the whole call is over (`performance.now()`), its steps before the model included; read through `leftMs`. */
+  deadline?: number;
+  /** Where the runner keeps the reply as it came; none for an `ephemeral` call: nothing of it stays on disk. */
+  dir?: string;
   images: string[];
   input: unknown;
   llm: Llm;
   system: string;
-  timeoutMs?: number;
+}
+
+/**
+ * What is left of `call`'s time, in ms (`MODEL_TIMEOUT_MS` when it names no deadline). A runner asks as it starts each
+ * step: once the time is up it throws `timed_out`, so nothing more is started or sent.
+ */
+export function leftMs({ deadline }: Pick<ModelCall, "deadline">): number {
+  if (deadline === undefined) {
+    return MODEL_TIMEOUT_MS;
+  }
+  const left = Math.ceil(deadline - performance.now());
+  if (left <= 0) {
+    throw failureOf("timed_out", "the call's time ran out before it was sent");
+  }
+  return left;
 }
 /**
  * A runner's reply: its text, and what the log records of the call besides the time. `refusal`: it answered, but the
@@ -114,6 +131,8 @@ export interface AskOnceOptions {
   callParts?: readonly string[];
   context?: unknown;
   dir: string;
+  /** Nothing of the call stays on disk, neither its input nor its reply, and a timeout is not asked again. Still logged. */
+  ephemeral?: boolean;
   images?: string[];
   input: unknown;
   llm: Llm;
@@ -123,6 +142,7 @@ export interface AskOnceOptions {
   run: string;
   /** Already composed standing instructions for a fabricated-copy evaluation only. */
   system?: string;
+  /** The whole call's time, its provider's steps before the model included. */
   timeoutMs?: number;
 }
 

@@ -44,6 +44,7 @@ const CHALLENGE = `Bearer resource_metadata="${metadata}", scope="life:read offl
 const HIS_ONLY = [
   "read_integrations",
   "read_hey_life_readiness",
+  "read_hey_life_request_end",
   "read_system_resource_samples",
   "read_model_spending",
   "read_life_conversation",
@@ -239,8 +240,15 @@ test("a call logs who asked, its arguments' names, and what surfaced without its
 
 test("his token only: an agent's read of read_system_resource_samples or read_model_spending is refused", async () => {
   const call = async (over: Record<string, unknown>, name: string) =>
-    (await rpc(await token(over), "tools/call", { arguments: {}, name })).json
-      .result;
+    (
+      await rpc(await token(over), "tools/call", {
+        arguments:
+          name === "read_hey_life_request_end"
+            ? { lines: ["Hey Life, call Ana"] }
+            : {},
+        name,
+      })
+    ).json.result;
   for (const agent of await Promise.all(
     HIS_ONLY.map((n) => call({ id: "agt_made" }, n))
   )) {

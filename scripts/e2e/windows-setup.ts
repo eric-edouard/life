@@ -517,12 +517,15 @@ try {
   await openClosingStep(tab, '[data-open-step="sources"]');
   await heading(tab, "What should Life read?");
   await settle(tab, "6-sources");
-  await tab.click('[data-src="google"]');
-  await answer(tab, "Connect Google");
-  await tab
-    .locator(".irow .why", { hasText: "no Google client" })
-    .waitFor({ state: "visible", timeout: STEP_MS });
-  await settle(tab, "6-sources-google");
+  // A published build carries Life's real Google client: a click there would start a real sign-in.
+  if ((Bun.env.RELEASE ?? "") === "") {
+    await tab.click('[data-src="google"]');
+    await answer(tab, "Connect Google");
+    await tab
+      .locator(".irow .why", { hasText: "no Google client" })
+      .waitFor({ state: "visible", timeout: STEP_MS });
+    await settle(tab, "6-sources-google");
+  }
   const planted = await tab.evaluate(async (): Promise<string> => {
     const reply = await fetch("/run", {
       body: JSON.stringify({

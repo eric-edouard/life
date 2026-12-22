@@ -137,31 +137,37 @@ export function trackProcessingSteps(
  * folder `LIFE_STATE_DIR/memory/runs/<step>-<run>` and the counters every step reports (`stats`).
  * `ask` is one model call, counted; `attempt` runs a piece of work whose failure costs only that piece (counted and
  * logged, not thrown: the next run retries it); `error` logs a failure that costs nothing; `end` logs the run as ended
- * and returns the step's summary.
+ * and returns the step's summary. `ephemeral`: its calls leave nothing on disk and are asked once (`askOnce`), so it
+ * has no folder.
  */
 export async function begin(
   step: string,
   tier: Tier,
   fields: Record<string, unknown>,
-  engine?: Engine
+  engine?: Engine,
+  { ephemeral = false }: { ephemeral?: boolean } = {}
 ) {
   const llm = llmFor(tier, engine);
   const model = llmSpec(llm);
   const rec = recordRun(`memory.${step}`, { ...fields, model });
   const { now, run } = rec;
   const dir = join(OUT, "runs", `${step}-${run}`);
-  await mkdir(dir, { recursive: true });
+  if (!ephemeral) {
+    await mkdir(dir, { recursive: true });
+  }
   const stats = { calls: 0, failed: 0 };
   // What the owner says Life may keep (truth/me.md): every call of a prompt that has the sentence gets it in its context.
   const mayKeep = readMayKeep();
   const keeps = (prompt: string) => mayKeep !== undefined && hasMayKeep(prompt);
   return {
-    async ask(opts: Omit<Parameters<typeof askOnce>[0], "llm" | "run">) {
+    async ask(
+      opts: Omit<Parameters<typeof askOnce>[0], "ephemeral" | "llm" | "run">
+    ) {
       const given = keeps(opts.prompt) && {
         callParts: [...(opts.callParts ?? []), MAY_KEEP],
         context: { ...(opts.context as object | undefined), mayKeep },
       };
-      const json = await askOnce({ ...opts, ...given, llm, run });
+      const json = await askOnce({ ...opts, ...given, ephemeral, llm, run });
       stats.calls += 1;
       return json;
     },

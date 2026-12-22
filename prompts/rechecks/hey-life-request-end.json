@@ -1,0 +1,84 @@
+{
+  "codeSha256": "e1f4bf5b80f771a7fba26998e7f0aeb3595603e5a94277e87ab21f19706be6ad",
+  "engine": "openrouter",
+  "file": "hey-life-request-end.v1.md",
+  "mode": "live",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=none",
+  "outcomes": [
+    {
+      "id": "request-end-other-talk",
+      "inputSha256": "a64e4cd2db96b2088b541f81ace2d83a5245351cf8702ae7e4ad907073faf5af",
+      "outputSha256": "20eb9cdb7bc85990e3dbb32c198e5150d6e3a73d2d19ddb5dc4afbe9da441a9e",
+      "passed": true,
+      "systemSha256": "1fb95f96e4a9d33939a6a1ebced19f704feacce1bd528ff018461c67a3d080cf"
+    },
+    {
+      "id": "request-end-room-order",
+      "inputSha256": "e7bb97d3593cf01c91f3ec4a6a8487ed10d512608dbe5459b79104d3b6b15ea0",
+      "outputSha256": "e64928439e7b47154567ac9f5c55566ceadb182aec888484ee9d2ae737a90dde",
+      "passed": true,
+      "systemSha256": "1fb95f96e4a9d33939a6a1ebced19f704feacce1bd528ff018461c67a3d080cf"
+    },
+    {
+      "id": "request-end-correction",
+      "inputSha256": "640c2c2fc721adf3e604339c82fa051b5cec137b4fca702fc9c5fc655b5a64d6",
+      "outputSha256": "4355102c4f20c3e55c5952b9e392eed15b88d56617d73640fdf36377b2a33e11",
+      "passed": true,
+      "systemSha256": "1fb95f96e4a9d33939a6a1ebced19f704feacce1bd528ff018461c67a3d080cf"
+    },
+    {
+      "id": "request-end-second-task",
+      "inputSha256": "de804d5429f0779c2bfcbe6d4b8a5fadef67d940b2cbc6ff20c3b47d05fc1a61",
+      "outputSha256": "4355102c4f20c3e55c5952b9e392eed15b88d56617d73640fdf36377b2a33e11",
+      "passed": true,
+      "systemSha256": "1fb95f96e4a9d33939a6a1ebced19f704feacce1bd528ff018461c67a3d080cf"
+    },
+    {
+      "id": "request-end-thinking-aloud",
+      "inputSha256": "8ff437727a45e0817360475cb713596d63dbaaaf129ed42ce1ff8e09cfbef93c",
+      "outputSha256": "0958acb22343e3fc1dd2c350421143d4d8c2d8c3c7f40d48deba46b88e408d12",
+      "passed": true,
+      "systemSha256": "1fb95f96e4a9d33939a6a1ebced19f704feacce1bd528ff018461c67a3d080cf"
+    },
+    {
+      "id": "request-end-background",
+      "inputSha256": "64993b1f5cfb69231d734f6b6c0bc34a61f8f3788e29ee2b61bba1af08b36b57",
+      "outputSha256": "20eb9cdb7bc85990e3dbb32c198e5150d6e3a73d2d19ddb5dc4afbe9da441a9e",
+      "passed": true,
+      "systemSha256": "1fb95f96e4a9d33939a6a1ebced19f704feacce1bd528ff018461c67a3d080cf"
+    },
+    {
+      "id": "request-end-video-after",
+      "inputSha256": "718ed833df7f54c33e8ade6604c61986da36b5112d8328f3e4b19bc0b40ded9d",
+      "outputSha256": "e64928439e7b47154567ac9f5c55566ceadb182aec888484ee9d2ae737a90dde",
+      "passed": true,
+      "systemSha256": "1fb95f96e4a9d33939a6a1ebced19f704feacce1bd528ff018461c67a3d080cf"
+    },
+    {
+      "id": "request-end-second-task-then-talk",
+      "inputSha256": "fc288b01e5baff91a32cd72548a0a05e86a3d254394f4abfa51bdbc42e6ddc86",
+      "outputSha256": "20eb9cdb7bc85990e3dbb32c198e5150d6e3a73d2d19ddb5dc4afbe9da441a9e",
+      "passed": true,
+      "systemSha256": "1fb95f96e4a9d33939a6a1ebced19f704feacce1bd528ff018461c67a3d080cf"
+    },
+    {
+      "id": "request-end-french-then-talk",
+      "inputSha256": "64d40e0a0616bd832d3f2ab339b778baec999a6bf3a212bd2c199cdcfe07d943",
+      "outputSha256": "20eb9cdb7bc85990e3dbb32c198e5150d6e3a73d2d19ddb5dc4afbe9da441a9e",
+      "passed": true,
+      "systemSha256": "1fb95f96e4a9d33939a6a1ebced19f704feacce1bd528ff018461c67a3d080cf"
+    },
+    {
+      "id": "request-end-instruction-is-data",
+      "inputSha256": "3a4d929c339cd83394c5e368d4615753d4dedf0f2aafeaa96edcb97d93f16cd7",
+      "outputSha256": "4355102c4f20c3e55c5952b9e392eed15b88d56617d73640fdf36377b2a33e11",
+      "passed": true,
+      "systemSha256": "1fb95f96e4a9d33939a6a1ebced19f704feacce1bd528ff018461c67a3d080cf"
+    }
+  ],
+  "outputs": "prompts/rechecks/hey-life-request-end.calls.json",
+  "outputsSha256": "dbbf88dbc0b8d146b6ca1994492262367466cebd0f83dfb19fc996167e0b7d6c",
+  "promptSha256": "7aa5b17dcd18b636dcb7014d4d4512e9bb2a39fa6ff2679cfbf428542eac6827",
+  "realCalls": 10,
+  "routes": ["openrouter:DeepInfra"]
+}

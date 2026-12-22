@@ -507,7 +507,7 @@ async function evaluateCase(
   const { LIFE_STATE_DIR } = await import("@life/server/src/core/paths");
   const { readsOf } = await import("@life/server/src/memory/runs/run");
   const { spendGuard } = await import("@life/server/src/host/status/spending");
-  const llm = llmFor("main");
+  const llm = llmFor(STAGES[stage]?.tier ?? "main");
   if (!transport) {
     await spendGuard(llm.engine);
   }
@@ -580,7 +580,7 @@ export async function evaluateStage(
   }
   const routeProblem = transport
     ? undefined
-    : primaryRouteProblemOf(llmFor("main"));
+    : primaryRouteProblemOf(llmFor(fixture.tier ?? "main"));
   if (routeProblem) {
     throw new Error(routeProblem);
   }

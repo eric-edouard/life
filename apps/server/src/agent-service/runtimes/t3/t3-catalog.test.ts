@@ -418,6 +418,11 @@ test("setup subscription requires the primary signed-in account and one declared
     ["claudeAgent", "claude_max_20x_subscription"],
     ["claudeAgent", "claude_pro_subscription"],
     ["claudeAgent", "claude_max_subscription"],
+    // Regression case (#4632): T3 passes on a plan name Life had not listed.
+    ["claudeAgent", "Claude Ultra"],
+    ["claudeAgent", "Claude Pro"],
+    ["claudeAgent", "Claude Max"],
+    ["claudeAgent", "a plan named tomorrow"],
   ] as const) {
     const account = {
       ...provider,
@@ -457,6 +462,42 @@ test("setup subscription requires the primary signed-in account and one declared
       ],
     ])
       await expect(check(...accounts)).rejects.toThrow(SelectionRefused);
+  }
+});
+
+test("a Claude account that is not a personal paid plan never runs setup's pick", async () => {
+  // Vertex, Foundry and gateways come without a type.
+  for (const type of [
+    undefined,
+    "",
+    "apiKey",
+    "Claude API",
+    "bedrock",
+    "customEndpoint",
+    "free",
+    "team",
+    "enterprise",
+    "Claude Free",
+    "Claude Team",
+    "Claude Enterprise",
+    "claude_team_subscription",
+    "team_premium",
+  ]) {
+    const account = {
+      ...provider,
+      auth: { status: "authenticated", type },
+      driver: "claudeAgent",
+      instanceId: "claudeAgent",
+    };
+    await expect(
+      requireT3Selection(
+        {
+          config: () => Promise.resolve({ ...config, providers: [account] }),
+        },
+        { instanceId: "claudeAgent", setupProvider: "claudeAgent" }
+      ),
+      String(type)
+    ).rejects.toThrow("Claude Pro or Max");
   }
 });
 

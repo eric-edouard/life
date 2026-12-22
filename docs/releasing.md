@@ -261,7 +261,22 @@ row while Sparkle offers the update, and installs only when the user accepts. Re
 
 For a local build only, run
 `LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=x.y.z bun scripts/release/release.ts build`.
-This signs and notarizes into `dist/`. Only the approved GitHub tag job publishes.
+This signs and notarizes into `dist/`. The approved GitHub tag job publishes. Windows is published by nothing else: its install
+check runs only on GitHub's Windows runner. When GitHub has no free Mac, a Mac release may be published by hand, on his word
+"release", and only the exact files that passed:
+
+From a clean checkout of the release's tag, with no `dist/windows`, in the order of `release.yml`'s release and publish jobs:
+
+1. Approved notes: `GITHUB_REF=refs/tags/v<version> GITHUB_SHA=<tag's commit> LIFE_VERSION=<version> bun scripts/release/release-notes.ts verify > dist/approved-notes.md`.
+2. Put them and the rollback marker in the update feed, then check both: `bun scripts/release/embed-release-notes.ts --version <version>
+   --notes dist/approved-notes.md --appcast dist/updates/appcast.xml`, then `bun scripts/release/check-rollback-shape.ts` with the
+   publish job's variables, `MAC_RESULT=success` and `WINDOWS_RESULT=skipped`.
+3. Run `scripts/release/check-mac-update.ts` and `scripts/release/check-mac-dmg.ts` on those files. A failure ends the release.
+4. `bun scripts/release/release-assets.ts carry` with the same variables, so the last Windows files stay in the release. Without them
+   Windows loses its download and its updates.
+5. `gh release create v<version> --draft --verify-tag --notes-file dist/approved-notes.md` with the nine files of
+   `dist/release-assets.txt`. Compare each uploaded file's SHA-256 with the checked one's, then publish the draft.
+
 Both scripts print a `[<seconds>s] <phase>` line per phase (`timedStep`): `release.ts` for the app build, the zip's notarization,
 the DMG and the appcast; `app.ts` for each concurrently built part (their times overlap), the bridges and the final signing.
 
@@ -295,6 +310,10 @@ New downloads are named `LifeApp-<version>-win-Setup.exe` and `LifeApp-<version>
 builds are unsigned by the owner's choice (19 Dec 2026): Azure Artifact Signing certifies individuals only in the US
 and Canada, so SmartScreen shows "Unknown publisher" until a certificate exists. One publish job runs after both platforms: a Windows failure publishes nothing, so `releases/latest` never
 loses its Windows feed. When Windows builds are disabled, the last published Windows packages and feed remain available.
+
+After a Windows release, check the file people download: `gh workflow run windows-codex.yml --ref v<version> -f release=v<version>`
+downloads the public installer, verifies its attestation, then installs it on clean Windows runners and drives setup, pairing
+and Ask Life with made-up data. It never touches Google: that build carries the real client.
 
 Life CI runs the [Windows install & Codex proof](../.github/workflows/windows-codex.yml) on promotion, on full
 dispatches and on scoped branch dispatches that touch Windows paths (`hosted-plan.ts`), or alone with
@@ -346,7 +365,7 @@ in the release's notes.
 Merge gates run locally. The synthetic jobs (promotion batches, main's Swift cache refresh) request no signing credentials. Only
 `.github/workflows/release.yml` runs `scripts/release/release.ts` on GitHub's macOS runner for
 selected Mac builds on public minor tags. The publish job attests the ZIP and DMG and only then
-publishes, so anyone can check that a file was built from that tag by that workflow:
+publishes, so anyone can check that a file was built from that tag by that workflow (a Mac file published by hand has none):
 `gh attestation verify Life-<version>.dmg --repo eric-edouard/life`. Use public minor tags such as `v1.2.0`. Prerelease suffixes are rejected. Run it manually from `production` with a numeric `x.y.z` version for a dry run. Its Windows runtime `stage` job has its own macOS slot (`mac-slot-release-stage`) instead of queueing behind Life CI's; a promotion may wait behind it. Windows distribution stays off unless the maintainer explicitly enables the LIFE_WINDOWS_RELEASE repository variable for tags (see [Windows builds](#windows-builds)). The Mac runner selects Xcode 26.3 and Go 1.27.4 with automatic compiler switching disabled. Before opening the signing keychain it checks the packaging tools, parses the three Swift manifests and installs Homebrew’s `librsvg` for `rsvg-convert`. A local check with Xcode 27.2 does not prove the hosted build. This rehearsal signs and notarizes the Mac build without attesting or publishing it. Every Mac build then proves on the runner that the new app passes Gatekeeper with its ticket stapled, that the latest published release accepts it as its update (the zip's EdDSA signature under that release's own key and the same signer, both required where Sparkle accepts either, so a deliberate key or signer change needs this step changed too; a higher version, so a rehearsal's version must be above the latest release's) and that the previous release still installs, which is the rollback since Sparkle never downgrades (`scripts/release/check-mac-update.ts`). A latest release that stops passing Gatekeeper fails every later run until the step is changed. Run one before the first tag. The `release-manual` environment accepts only branch `production` and starts signing without a reviewer once dispatched. The `release-tags` environment accepts only tags matching `v*` and stays reviewer-protected so nothing signs or publishes unattended. His word "release" approves it through `tools/promote.sh release` (see [Each release](#each-release)). Keep administrator bypass disabled. Both environments need the same seven secrets. Repository copies still exist during migration, so other workflows could still request them. Keep PR jobs disabled until removal and access tests are complete.
 
 - Secrets: `DEVELOPER_ID_P12_BASE64` and `DEVELOPER_ID_P12_PASSWORD` (the Developer ID Application certificate, exported

@@ -1,5 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -7,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { MODEL_ENV } from "../core/cli-env";
 import { repoFiles } from "../core/git";
@@ -39,6 +40,7 @@ import {
   quotaOf,
 } from "./providers/codex";
 import { codexTokens } from "./providers/codex-verify";
+import * as catalog from "./providers/openrouter-catalog";
 
 test("the engine is the one chosen; a Life set up before the choice keeps claude", () => {
   expect(readEngine({ engine: "openrouter" } as Settings)).toBe("openrouter");
@@ -369,7 +371,8 @@ test.each([
   "a CLI that fails (exit %d, signal %s) before its timeout logs cli_error, never its words",
   async (exit, signal) => {
     const spawned = spyOn(Bun, "spawn").mockImplementation((() => ({
-      exited: Promise.resolve(exit),
+      // A failing run here is one whose time ran out.
+      exited: exit ? Bun.sleep(150).then(() => exit) : Promise.resolve(0),
       signalCode: signal,
       stderr: new Response("the words of the call").body,
       stdout: new Response("").body,
@@ -403,14 +406,17 @@ interface Run {
   /** Its folder had nothing in it. */
   empty: boolean;
   env: Record<string, string>;
+  timeout?: number;
 }
 
-const fakeCatalog = (): {
+const fakeCatalog = (
+  ms = 0
+): {
   exited: Promise<number>;
   stderr: Response["body"];
   stdout: Response["body"];
 } => ({
-  exited: Promise.resolve(0),
+  exited: Bun.sleep(ms).then(() => 0),
   stderr: new Response("").body,
   stdout: new Response('{"models":[{"slug":"m","base_instructions":""}]}').body,
 });
@@ -429,27 +435,36 @@ const writeFixtureReply = (argv: string[]): void => {
 };
 
 /** One claude call then one codex call, each CLI faked where it is spawned, with secrets in the environment. */
-async function spawnBoth() {
+async function spawnBoth(
+  opts: { ephemeral?: boolean; timeoutMs?: number } = {},
+  exit = 0,
+  catalogMs = 0,
+  expected?: unknown[]
+) {
   const fakeCodex = spyOn(codexProvider, "ask").mockImplementation((call) =>
     askCodexWith(call, { binary: "fixture-codex" })
   );
   const runs: Run[] = [];
+  const dirs: string[] = [];
+  const replies: unknown[] = [];
   const spawned = spyOn(Bun, "spawn").mockImplementation(((
     argv: string[],
-    o: { cwd: string; env: Record<string, string> }
+    o: { cwd: string; env: Record<string, string>; timeout?: number }
   ) => {
     if (argv.includes("--bundled")) {
-      return fakeCatalog();
+      return fakeCatalog(catalogMs);
     }
     runs.push({
       argv,
       cwd: o.cwd,
       empty: readdirSync(o.cwd).length === 0,
       env: o.env,
+      timeout: o.timeout,
     });
     writeFixtureReply(argv);
     return {
-      exited: Promise.resolve(0),
+      // A failing run here is one whose time ran out.
+      exited: exit ? Bun.sleep(150).then(() => exit) : Promise.resolve(0),
       signalCode: null,
       stderr: new Response("").body,
       stdout: Response.json(fixtureReply).body,
@@ -466,15 +481,18 @@ async function spawnBoth() {
   }
   try {
     for (const engine of ["claude", "codex"] as const) {
+      const dir = mkdtempSync(join(tmpdir(), "life-flags-"));
+      dirs.push(dir);
       const reply = await askOnce({
-        dir: mkdtempSync(join(tmpdir(), "life-flags-")),
+        dir,
         input: { a: 1 },
         llm: { engine, model: "m" },
         prompt: "eval-judge.v4",
         reads: { memory: 1 } as CallReads,
         run: "r",
-      });
-      expect(reply).toEqual({ ok: true });
+        ...opts,
+      }).catch((error: Error) => error.name);
+      replies.push(reply);
     }
   } finally {
     fakeCodex.mockRestore();
@@ -482,8 +500,9 @@ async function spawnBoth() {
     files.mockRestore();
     process.env = env;
   }
-  expect(runs).toHaveLength(2);
-  return runs as [Run, Run];
+  const each = exit ? "timed_out" : { ok: true };
+  expect(replies).toEqual(expected ?? [each, each]);
+  return { dirs, runs };
 }
 
 const after = (argv: string[], flag: string) => argv[argv.indexOf(flag) + 1];
@@ -499,7 +518,14 @@ const DISABLED_CODEX_TOOLS = [
 ];
 
 test("a model call has no tools, no MCP, no settings, no secrets, and runs in an empty folder outside the repo and his data", async () => {
-  const [claude, codex] = await spawnBoth();
+  const { dirs, runs } = await spawnBoth();
+  expect(runs).toHaveLength(2);
+  const [claude, codex] = runs as [Run, Run];
+  // An ordinary call keeps what it was shown and what came back.
+  expect(dirs.map((d) => readdirSync(d).toSorted())).toEqual([
+    ["claude.jsonl", "input.json"],
+    ["codex.txt", "input.json"],
+  ]);
   // A subscription call is not billed: claude's list-price equivalent is worked out when read (memory/runs/spends.ts).
   const [claudeLine] = readFileSync(
     join(LOG_DIR, `${new Date().toISOString().slice(0, 10)}.jsonl`),
@@ -547,6 +573,155 @@ test("a model call has no tools, no MCP, no settings, no secrets, and runs in an
       expect(inside(r.cwd, root)).toBe(false);
     }
   }
+});
+
+/** The folders a run's CLIs were given to write in. */
+const foldersOf = (runs: Run[]) =>
+  runs.flatMap(({ argv, cwd }) =>
+    argv.includes("-o") ? [cwd, dirname(after(argv, "-o") ?? "")] : [cwd]
+  );
+
+test("an ephemeral call to a model CLI keeps nothing on disk, answered or failed, and is still logged", async () => {
+  const { dirs, runs } = await spawnBoth({ ephemeral: true });
+  expect(runs).toHaveLength(2);
+  expect(dirs.flatMap((d) => readdirSync(d))).toEqual([]);
+  // Codex answers through a file: in a folder of the call's own, gone with it.
+  expect(foldersOf(runs)).toHaveLength(3);
+  expect(foldersOf(runs).filter((d) => existsSync(d))).toEqual([]);
+  expect(
+    logEvents(logFileOf(new Date().toISOString()), "model.run")
+      .slice(-2)
+      .map((l) => [l.engine, l.ok])
+  ).toEqual([
+    ["claude", true],
+    ["codex", true],
+  ]);
+  // 143: how a CLI ends when its time is up.
+  const cut = await spawnBoth({ ephemeral: true, timeoutMs: 100 }, 143);
+  expect(cut.runs).toHaveLength(2);
+  expect(cut.dirs.flatMap((d) => readdirSync(d))).toEqual([]);
+  expect(foldersOf(cut.runs).filter((d) => existsSync(d))).toEqual([]);
+  // Any other call asks once more when its time runs out.
+  expect((await spawnBoth({ timeoutMs: 100 }, 143)).runs).toHaveLength(4);
+});
+
+test("an ephemeral call to an API engine keeps nothing on disk, and is asked once when its time runs out", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-ephemeral-"));
+  const old = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "made-up";
+  const reply = {
+    choices: [{ delta: { content: '{"ok":true}' }, finish_reason: "stop" }],
+    provider: "deepinfra",
+    usage: { completion_tokens: 1, cost: 0.1, prompt_tokens: 1 },
+  };
+  const fetched = spyOn(globalThis, "fetch").mockImplementation((() =>
+    Promise.resolve(
+      new Response(`data: ${JSON.stringify(reply)}\n\ndata: [DONE]\n\n`)
+    )) as unknown as typeof fetch);
+  const ask = (opts: { ephemeral?: boolean; timeoutMs?: number }) =>
+    askOnce({
+      dir,
+      input: { a: 1 },
+      llm: {
+        engine: "openrouter",
+        model: `openrouter:${FLASH_MODEL}@deepinfra/fp8,morph/fp8=none`,
+      },
+      prompt: "eval-judge.v4",
+      reads: { memory: 1 } as CallReads,
+      run: "r",
+      ...opts,
+    });
+  try {
+    expect(await ask({ ephemeral: true })).toEqual({ ok: true });
+    expect(readdirSync(dir)).toEqual([]);
+    fetched.mockClear();
+    fetched.mockImplementation(
+      ((_: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () =>
+            reject(new Error("aborted"))
+          );
+        })) as unknown as typeof fetch
+    );
+    await expect(ask({ ephemeral: true, timeoutMs: 20 })).rejects.toThrow(
+      "time ran out"
+    );
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(readdirSync(dir)).toEqual([]);
+  } finally {
+    fetched.mockRestore();
+    process.env.OPENROUTER_API_KEY = old;
+    if (old === undefined) {
+      delete process.env.OPENROUTER_API_KEY;
+    }
+  }
+});
+
+test("one-deadline: a slow host list on OpenRouter uses up the call's time, and the words are never sent after it", async () => {
+  const hosts = spyOn(catalog, "readOpenRouterHosts").mockImplementation(
+    async () => {
+      await Bun.sleep(150);
+      return { hosts: ["deepinfra/fp8"] } as Awaited<
+        ReturnType<typeof catalog.readOpenRouterHosts>
+      >;
+    }
+  );
+  const fetched = spyOn(globalThis, "fetch").mockImplementation((() =>
+    Promise.resolve(new Response("busy", { status: 503 }))) as never);
+  const old = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "made-up";
+  const ask = (timeoutMs: number, at = "auto:balanced") =>
+    askOnce({
+      dir: "unused",
+      ephemeral: true,
+      input: { a: 1 },
+      llm: {
+        engine: "openrouter",
+        model: `openrouter:${FLASH_MODEL}@${at}=none`,
+      },
+      prompt: "eval-judge.v4",
+      reads: { memory: 1 } as CallReads,
+      run: "r",
+      timeoutMs,
+    }).catch((error: Error) => error.name);
+  try {
+    expect(await ask(50)).toBe("timed_out");
+    expect(fetched).not.toHaveBeenCalled();
+    // With time left it goes.
+    expect(await ask(5000)).toBe("http_503");
+    expect(fetched).toHaveBeenCalledTimes(1);
+
+    // A host that fails once the time is up is the last: no other is tried or logged as tried.
+    fetched.mockClear();
+    fetched.mockImplementation((async () => {
+      await Bun.sleep(100);
+      return new Response("busy", { status: 503 });
+    }) as never);
+    const today = logFileOf(new Date().toISOString());
+    const retries = logEvents(today, "model.retry").length;
+    expect(await ask(50, "deepinfra/fp8,morph/fp8")).toBe("timed_out");
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(logEvents(today, "model.retry")).toHaveLength(retries);
+  } finally {
+    hosts.mockRestore();
+    fetched.mockRestore();
+    process.env.OPENROUTER_API_KEY = old;
+    if (old === undefined) {
+      delete process.env.OPENROUTER_API_KEY;
+    }
+  }
+});
+
+test("one-deadline: Codex's own catalog read uses up the call's time, and no program starts after it", async () => {
+  const slow = await spawnBoth({ ephemeral: true, timeoutMs: 400 }, 0, 200);
+  // Claude has no step before it: nearly all its time; Codex what its catalog left.
+  expect(slow.runs.map((r) => (r.timeout ?? 0) > 300)).toEqual([true, false]);
+  expect(slow.runs[1]?.timeout).toBeLessThanOrEqual(200);
+  const late = await spawnBoth({ ephemeral: true, timeoutMs: 100 }, 0, 200, [
+    { ok: true },
+    "timed_out",
+  ]);
+  expect(late.runs).toHaveLength(1);
 });
 
 const SECRETISH = /KEY|TOKEN|SECRET/i;
