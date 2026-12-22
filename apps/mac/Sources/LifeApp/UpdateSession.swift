@@ -72,6 +72,7 @@ import Sparkle
             notes: notes.map { String(decoding: $0.utf16.prefix(1999), as: UTF16.self) },
             targetProtocolRange: targetProtocolRange,
             targetPhoneProtocolRange: targetPhoneProtocolRange,
+            capabilities: eligible ? ["check", "skip"] : ["check"],
             lastCheckedAt: Files.now)
         if eligible { rotate() }
         publish()
@@ -113,6 +114,7 @@ import Sparkle
         status.startedAt = Files.now
         status.stage = "preparing"
         status.stageAt = Files.now
+        status.capabilities = ["check"]
         status.phase = "waiting"
         publish()
     }
@@ -125,7 +127,8 @@ import Sparkle
                 HelperRead.log(error)
             }
         }
-        status.phase = "failed"; status.offerId = nil; publish()
+        status.phase = "failed"; status.stage = nil; status.progress = nil
+        status.offerId = nil; status.capabilities = ["check"]; publish()
     }
 
     func reset() {

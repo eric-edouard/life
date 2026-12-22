@@ -288,4 +288,24 @@ import Testing
         #expect(!tampered.verify(signatureBase64: sig, publicKeyBase64: pub))
         #expect(!meta.verify(signatureBase64: "invalid", publicKeyBase64: pub))
     }
+
+    @Test func capabilitiesAreNarrowedAndStaleStageClearsOnFail() throws {
+        let root = try isolated()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = UpdateSession(root: root)
+        #expect(session.status.capabilities == ["check"])
+        _ = session.offer(target: "1.2.3", notes: nil, eligible: false) { _ in _ = () }
+        #expect(session.status.capabilities == ["check"])
+        _ = session.offer(target: "1.2.3", notes: nil, eligible: true) { _ in _ = () }
+        #expect(session.status.capabilities == ["check", "skip"])
+        let tx = Transaction(old: "1.0.0", target: "1.2.3", shape: "")
+        session.begin(tx)
+        #expect(session.status.stage == "preparing")
+        #expect(session.status.capabilities == ["check"])
+        session.fail()
+        #expect(session.status.phase == "failed")
+        #expect(session.status.stage == nil)
+        #expect(session.status.progress == nil)
+        #expect(session.status.capabilities == ["check"])
+    }
 }

@@ -45,19 +45,28 @@ extension MacUpdates: SPUUserDriver {
                     session.status.stage = "recovering"
                 case .updated:
                     session.status.phase = "updated"
+                    session.status.stage = nil
+                    session.status.progress = nil
                     session.status.dataState = "verified"
                 case .rolledBack:
                     session.status.phase = "rolledBack"
+                    session.status.stage = nil
+                    session.status.progress = nil
                     session.status.dataState = "restored"
                 case .repairNeeded:
                     session.status.phase = "manual"
                     session.status.stage = "recovering"
-                    session.status.dataState = "backupVerified"
+                    session.status.progress = nil
+                    session.status.dataState = nil
                 case .failed:
                     session.status.phase = "failed"
-                    session.status.dataState = "untouched"
+                    session.status.stage = nil
+                    session.status.progress = nil
+                    session.status.dataState = tx.hasCrossedWriteBoundary ? nil : "untouched"
                 case .manual:
                     session.status.phase = "manual"
+                    session.status.stage = nil
+                    session.status.progress = nil
                 default:
                     session.status.phase = "checking"
                 }
@@ -72,10 +81,20 @@ extension MacUpdates: SPUUserDriver {
             return
         }
         standard.dismissUpdateInstallation()
-        if choice == .later || choice == .skip {
+        if choice == .later {
             session.status.deferred = true
             session.status.phase = "desktop"
-            reply(choice == .skip ? .skip : .dismiss)
+            session.status.capabilities = ["check"]
+            reply(.dismiss)
+            return
+        }
+        if choice == .skip {
+            session.status.deferred = nil
+            session.status.target = nil
+            session.status.notes = nil
+            session.status.phase = "current"
+            session.status.capabilities = ["check"]
+            reply(.skip)
             return
         }
         let tx = Transaction(
@@ -97,6 +116,8 @@ extension MacUpdates: SPUUserDriver {
                 guard automatic, session.remote?.id == tx.id, let active = Transaction.active,
                     active.id == tx.id, active.phase == .installing
                 else { throw RecoveryError.unsafe }
+                session.status.stage = nil
+                session.status.progress = nil
                 session.status.phase = "downloading"; session.publish()
                 reply(.install)
             } catch { session.fail(); reply(.dismiss) }
@@ -191,6 +212,8 @@ extension MacUpdates: SPUUserDriver {
         // Sparkle documents that dismissing here permits installation on quit. Skip cancels it.
         guard !session.ready, session.status.phase != "failed" else { reply(.skip); return }
         session.ready = true
+        session.status.stage = nil
+        session.status.progress = nil
         session.status.phase = "waiting"; session.publish()
         Task {
             guard await idle(tx), let supervisor, let active = Transaction.active, active.id == tx.id,
@@ -203,6 +226,7 @@ extension MacUpdates: SPUUserDriver {
             guard automatic, session.remote?.id == tx.id, Transaction.active?.phase == .installing else {
                 resumeWorkers(); session.fail(); reply(.skip); return
             }
+            session.status.stage = nil
             session.status.phase = "installing"; session.publish()
             reply(.install)
         }

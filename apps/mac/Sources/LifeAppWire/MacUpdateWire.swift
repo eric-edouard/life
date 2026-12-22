@@ -32,7 +32,7 @@ public struct UpdateStatus: Codable, Sendable {
     public var dataState: String?
     public var targetProtocolRange: String?
     public var targetPhoneProtocolRange: String?
-    public var capabilities: [String]? = ["check", "retry", "skip"]
+    public var capabilities: [String]? = ["check"]
     public var recoveryOfferId: String?
     public var lastCheckedAt: Int64?
     public var at: Int64 = 0
@@ -55,7 +55,7 @@ public struct UpdateStatus: Codable, Sendable {
         dataState: String? = nil,
         targetProtocolRange: String? = nil,
         targetPhoneProtocolRange: String? = nil,
-        capabilities: [String]? = ["check", "retry", "skip"],
+        capabilities: [String]? = ["check"],
         recoveryOfferId: String? = nil,
         lastCheckedAt: Int64? = nil,
         at: Int64 = 0

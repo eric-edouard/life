@@ -265,3 +265,60 @@ test("capability-gated check, retry, and offer-bound skip enforce host capabilit
     ).status
   ).toBe(400);
 });
+
+test("live migration.json stage and step progress override coarse publisher stage during checking", async () => {
+  const root = mkdtempSync(join(tmpdir(), "test-host-update-overlay-"));
+  const dir = join(root, "host-update");
+  try {
+    const at = realTime();
+    const attemptId = crypto.randomUUID();
+    const app = admittedPort(
+      hostUpdateRoutes({
+        dir,
+        enabled: () => true,
+        now: () => at,
+        pilot: () => undefined,
+        paired: (id) => id === "phone",
+      }),
+      verify
+    );
+    writeJson(join(dir, "status.json"), {
+      at,
+      current: "1.2.3",
+      phase: "checking",
+      platform: "mac",
+      progress: { completed: 0, total: 1, unit: "steps" },
+      stage: "preparing",
+      stageAt: at - 5000,
+      target: "1.3.0",
+    });
+    writeJson(join(dir, "transaction.json"), {
+      id: attemptId,
+      phase: "migrating",
+      recoveryProtocol: 2,
+      target: "1.3.0",
+    });
+    writeJson(join(dir, attemptId, "migration.json"), {
+      at: at - 500,
+      attempt: attemptId,
+      requestWriteBoundary: true,
+      stage: "migrating",
+      step: 2,
+      total: 4,
+      version: "1.3.0",
+    });
+    const res = await app.request("/host-update", {
+      headers: { authorization: "Bearer phone" },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      attemptId,
+      phase: "checking",
+      progress: { completed: 2, total: 4, unit: "steps" },
+      stage: "migrating",
+      stageAt: at - 500,
+    });
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});

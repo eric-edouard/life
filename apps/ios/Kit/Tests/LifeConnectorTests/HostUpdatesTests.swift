@@ -267,8 +267,95 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
     #expect(updates.disconnectStage(at: start.addingTimeInterval(120)) == .takingLonger(elapsedSeconds: 120))
     #expect(updates.disconnectStage(at: start.addingTimeInterval(700), isPhoneOffline: true) == .phoneOffline)
 
-    // Honest TestFlight handoff verification.
+    // Honest TestFlight handoff verification persists across relaunch until the target build actually installs.
     updates.markPhoneHandoffOpened(expectedBuild: "20261222.1200", at: start)
     #expect(updates.phoneHandoffUnfinished(installedBuild: "20261221.1200"))
-    #expect(!updates.phoneHandoffUnfinished(installedBuild: "20261222.1200"))
+    let relaunched = HostUpdates(defaults: defaults)
+    _ = await relaunched.refresh(paired) { _, _ in .inactive() }
+    #expect(relaunched.phoneHandoffUnfinished(installedBuild: "20261221.1200"))
+    #expect(!relaunched.phoneHandoffUnfinished(installedBuild: "20261222.1200"))
+}
+
+@MainActor @Test func manualCheckRequiresFreshLookupAndProtocolOnly204NeverClaimsUpToDate() async throws {
+    let name = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let paired = PairedLife(origin: testURL("https://example.invalid"), clientID: "phone-1", generation: 1)
+    let updates = HostUpdates(defaults: defaults)
+
+    // Protocol-only 204 (.inactive) never claims "up to date".
+    let checkOnly = PhoneVersionFit(range: "1-1", pilot: nil, installed: nil)
+    _ = await updates.refresh(paired) { _, _ in .inactive(checkOnly) }
+    #expect(!updates.isConfirmedUpToDate)
+
+    // Passive refresh with current status does not invent a manual check result; explicit check waits for lastCheckedAt.
+    let before = try JSONDecoder().decode(
+        HostUpdate.self,
+        from: Data(
+            """
+            {"platform":"mac","phase":"current","current":"0.14.0",
+            "capabilities":["check"],"lastCheckedAt":1000}
+            """.utf8))
+    let after = try JSONDecoder().decode(
+        HostUpdate.self,
+        from: Data(
+            """
+            {"platform":"mac","phase":"current","current":"0.14.0",
+            "capabilities":["check"],"lastCheckedAt":2000}
+            """.utf8))
+    _ = await updates.refresh(paired) { _, _ in .status(before) }
+    #expect(!updates.lastCheckConfirmed)
+
+    actor PollCounter {
+        var count = 0
+        func next() -> Int {
+            count += 1
+            return count
+        }
+    }
+    let counter = PollCounter()
+    await updates.checkNow(for: paired, pollDelayNanoseconds: 0) { _, decision in
+        if decision != nil { return .received }
+        let n = await counter.next()
+        return .status(n >= 2 ? after : before)
+    }
+    #expect(updates.lastCheckConfirmed)
+    #expect(updates.isConfirmedUpToDate)
+}
+
+@MainActor @Test func coordinatedTwoDeviceStepTwoPersistsAndNeverPromptsPhoneForUpdateComputer() async throws {
+    let name = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let paired = PairedLife(origin: testURL("https://example.invalid"), clientID: "phone-1", generation: 1)
+    let updates = HostUpdates(defaults: defaults)
+
+    let newerPhone = PhoneVersionFit(
+        range: "1-1", pilot: "20261222.1200", installed: "20261221.1200", supported: 1...1)
+    let offer = try snapshot("available")
+    _ = await updates.refresh(paired) { _, _ in .status(offer, newerPhone) }
+    await updates.choose(.update, status: offer, for: paired) { _, _ in .received }
+    // Even after the computer finishes updating (and leaves available), Step 2 persists across relaunch!
+    let reopened = HostUpdates(defaults: defaults)
+    _ = await reopened.refresh(paired) { _, _ in .status(try snapshot("updated", "2.0.0"), newerPhone) }
+    #expect(reopened.needsPhoneUpdate)
+    #expect(reopened.isTwoDeviceStepTwo)
+
+    // When phone advice is .updateComputer (host older than phone), NEVER claim phone needs an update!
+    let hostTooOld = PhoneVersionFit(range: "1-1", pilot: nil, installed: nil, supported: 2...2)
+    _ = await reopened.refresh(paired) { _, _ in .status(try snapshot("updated", "2.0.0"), hostTooOld) }
+    #expect(!reopened.needsPhoneUpdate)
+    #expect(!reopened.isTwoDeviceStepTwo)
+
+    // Concrete download/install phases never let stale lastKnownStage linger.
+    let preparing = try JSONDecoder().decode(
+        HostUpdate.self,
+        from: Data(
+            """
+            {"platform":"mac","phase":"checking","current":"1.0.0","target":"2.0.0","stage":"preparing"}
+            """.utf8))
+    _ = await reopened.refresh(paired) { _, _ in .status(preparing) }
+    #expect(reopened.lastKnownStage == "preparing")
+    _ = await reopened.refresh(paired) { _, _ in .status(try snapshot("downloading")) }
+    #expect(reopened.lastKnownStage == nil)
 }

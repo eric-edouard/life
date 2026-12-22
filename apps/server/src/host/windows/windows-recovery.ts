@@ -279,8 +279,8 @@ interface Transaction {
   id: string;
   watcher: number;
 }
-function transaction() {
-  const file = join(dir, "transaction.json");
+function transaction(folder = dir) {
+  const file = join(folder, "transaction.json");
   if (!existsSync(file)) {
     return undefined;
   }
@@ -297,11 +297,11 @@ export function markRefused(asset: FeedAsset) {
     target: asset.Version,
   });
 }
-export function outcome() {
-  const t = transaction();
+export function outcome(folder = dir) {
+  const t = transaction(folder);
   if (!t || ["updated", "rolledBack", "failed"].includes(t.phase)) {
     const failed = readSmall<{ old: string; target: string }>(
-      join(dir, "refused.json")
+      join(folder, "refused.json")
     );
     if (failed?.old === windowsVersion && semver.test(failed.target)) {
       return { phase: "failed", target: failed.target };
@@ -329,7 +329,6 @@ export function outcome() {
     }
     case "repairNeeded": {
       return {
-        dataState: "backupVerified",
         phase: "manual",
         stage: "recovering",
         target,
@@ -420,9 +419,18 @@ export function mayOffer(asset: FeedAsset) {
   }
 }
 
-export function publishWindows(status: object) {
-  writeJsonRetried(join(dir, "status.json"), {
-    capabilities: ["check", "retry", "skip"],
+export function publishWindows(status: object, folder = dir) {
+  const capabilities: ("check" | "retry" | "skip")[] = ["check"];
+  if (
+    "recoveryOfferId" in status &&
+    typeof status.recoveryOfferId === "string"
+  ) {
+    capabilities.push("retry", "skip");
+  } else if ("offerId" in status && typeof status.offerId === "string") {
+    capabilities.push("skip");
+  }
+  writeJsonRetried(join(folder, "status.json"), {
+    capabilities,
     ...status,
     platform: "windows",
     current: windowsVersion,

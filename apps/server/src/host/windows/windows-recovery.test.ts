@@ -4,11 +4,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { readJson } from "../../core/files";
 import type { FeedAsset } from "./feed-asset";
 import { updateLoopOf } from "./update";
 import {
   isRecoverableFullAsset,
   mayOffer,
+  outcome,
+  publishWindows,
   recoveryWatcherArgsOf,
   takeDecision,
   verifyFeedAssetMetadata,
@@ -497,4 +500,165 @@ test("isRecoverableFullAsset wires verifySignedReleaseMetadata for authenticated
       { publicKeyPem: pubPem }
     )
   ).toBe(false);
+});
+
+test("Windows advertises only executable capabilities, omits unverified dataState on repairNeeded, and enforces bounded recovery retry and skip", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "test-win-recovery-cap-"));
+  try {
+    // 1. repairNeeded journal NEVER claims backupVerified without evidence.
+    writeFileSync(
+      join(dir, "transaction.json"),
+      JSON.stringify({
+        id: crypto.randomUUID(),
+        old: "1.0.0",
+        phase: "repairNeeded",
+        target: "1.2.3",
+      })
+    );
+    expect(outcome(dir)).toEqual({
+      phase: "manual",
+      stage: "recovering",
+      target: "1.2.3",
+    });
+
+    // 2. publishWindows advertises capabilities strictly matching executable actions.
+    publishWindows({ phase: "current" }, dir);
+    expect(
+      readJson<{ capabilities?: string[] }>(join(dir, "status.json"))
+        ?.capabilities
+    ).toEqual(["check"]);
+
+    const offerId = crypto.randomUUID();
+    publishWindows({ offerId, phase: "available", target: "1.2.3" }, dir);
+    expect(
+      readJson<{ capabilities?: string[] }>(join(dir, "status.json"))
+        ?.capabilities
+    ).toEqual(["check", "skip"]);
+
+    const recoveryOfferId = crypto.randomUUID();
+    publishWindows(
+      { phase: "rolledBack", recoveryOfferId, target: "1.2.3" },
+      dir
+    );
+    expect(
+      readJson<{ capabilities?: string[] }>(join(dir, "status.json"))
+        ?.capabilities
+    ).toEqual(["check", "retry", "skip"]);
+
+    // 3. updateLoopOf issues a real recoveryOfferId on rolledBack, executes retry, and permanently skips a skipped version until newer arrives.
+    type PublishedStatus = Parameters<typeof publishWindows>[0];
+    const published: PublishedStatus[] = [];
+    const decisions = new Map<string, "later" | "retry" | "skip" | "update">();
+    let feed: FeedAsset | undefined = full;
+    let armCount = 0;
+    const loop = updateLoopOf(
+      {
+        isIdle: () => true,
+        quit: (handoff) => {
+          void handoff();
+        },
+      },
+      {
+        check: () => Promise.resolve(feed),
+        download: () =>
+          Promise.resolve("C:\\packages\\LifeApp-1.2.3-full.nupkg"),
+        handoffOf: () => () => Promise.resolve(),
+        phone: {
+          arm: () => {
+            armCount += 1;
+            return Promise.resolve(() => true);
+          },
+          eligible: () => true,
+          enabled: () => true,
+          publish: (fields) => {
+            published.push(fields);
+          },
+          refused: () => undefined,
+          result: () => ({
+            dataState: "restored",
+            phase: "rolledBack",
+            target: "1.2.3",
+          }),
+          take: (id) => {
+            const d = decisions.get(id);
+            decisions.delete(id);
+            return d;
+          },
+        },
+      }
+    );
+
+    await loop.look();
+    loop.heartbeat();
+    const rolledBackStatus = published.at(-1);
+    expect(rolledBackStatus?.phase).toBe("rolledBack");
+    expect(typeof rolledBackStatus?.recoveryOfferId).toBe("string");
+
+    // Skipping via recoveryOfferId clears rolledBack back to current and suppresses 1.2.3 on future scheduled checks.
+    decisions.set(String(rolledBackStatus?.recoveryOfferId), "skip");
+    loop.heartbeat();
+    expect(published.at(-1)?.phase).toBe("current");
+    await loop.look();
+    loop.heartbeat();
+    expect(published.at(-1)?.phase).toBe("current");
+
+    // A newer release supersedes the skipped version immediately.
+    feed = { ...full, FileName: "LifeApp-1.3.0-full.nupkg", Version: "1.3.0" };
+    await loop.look();
+    loop.heartbeat();
+    expect(published.at(-1)?.phase).toBe("available");
+    expect(published.at(-1)?.target).toBe("1.3.0");
+
+    // Retrying via recoveryOfferId triggers accept + arm cleanly.
+    feed = full;
+    let retried = false;
+    const retryLoop = updateLoopOf(
+      {
+        isIdle: () => true,
+        quit: (handoff) => {
+          retried = true;
+          void handoff();
+        },
+      },
+      {
+        check: () => Promise.resolve(full),
+        download: () =>
+          Promise.resolve("C:\\packages\\LifeApp-1.2.3-full.nupkg"),
+        handoffOf: () => () => Promise.resolve(),
+        phone: {
+          arm: () => {
+            armCount += 1;
+            return Promise.resolve(() => true);
+          },
+          eligible: () => true,
+          enabled: () => true,
+          publish: (fields) => {
+            published.push(fields);
+          },
+          refused: () => undefined,
+          result: () => ({
+            dataState: "restored",
+            phase: "rolledBack",
+            target: "1.2.3",
+          }),
+          take: (id) => {
+            const d = decisions.get(id);
+            decisions.delete(id);
+            return d;
+          },
+        },
+      }
+    );
+    await retryLoop.look();
+    retryLoop.heartbeat();
+    const retryId = String(published.at(-1)?.recoveryOfferId);
+    expect(retryId).not.toBe("undefined");
+    decisions.set(retryId, "retry");
+    retryLoop.heartbeat();
+    await Bun.sleep(20);
+    expect(retried).toBe(true);
+    expect(armCount).toBe(1);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
 });

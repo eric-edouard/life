@@ -3,7 +3,9 @@ import LifeReadState
 import LifeTransport
 import LifeUI
 import LifeWire
+import StoreKit
 import SwiftUI
+import UIKit
 
 /// Single phone-first update stage shared by Inbox and Settings (`SettingsPath.updates`).
 /// Reuses existing navigation stack (zero modals/banners), remains reachable even when MCP reads fail,
@@ -12,11 +14,43 @@ struct UpdatesPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(\.openURL) private var openURL
     @State private var expandedNotes = false
+    @State private var distributionChannel: DistributionChannel = .unknown
+
+    private enum DistributionChannel {
+        case appStore
+        case testFlight
+        case unknown
+    }
 
     private var updates: HostUpdates { life.hostUpdates }
     private var device: String { updates.deviceLabel }
+    private var isPhoneOffline: Bool { !life.hasPath }
     private var installedBuild: String? {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+    }
+
+    /// Distribution channel verified from StoreKit's `AppTransaction.shared` (`.sandbox` = TestFlight)
+    /// or explicit pilot build header when running a local/dev build.
+    private var isTestFlightChannel: Bool {
+        switch distributionChannel {
+        case .testFlight: true
+        case .appStore: false
+        case .unknown: updates.phone?.pilotBuild != nil
+        }
+    }
+
+    private var phoneStoreTitle: String {
+        isTestFlightChannel ? "Open TestFlight" : "Open App Store"
+    }
+
+    private var phoneStoreURL: URL? {
+        URL(string: isTestFlightChannel ? "itms-beta://" : "https://apps.apple.com/")
+    }
+
+    private var phoneStoreInstruction: String {
+        isTestFlightChannel
+            ? "Choose Life in TestFlight, then tap Update. Open Life again when it finishes."
+            : "Tap Update in the App Store, then open Life again when it finishes."
     }
 
     var body: some View {
@@ -36,8 +70,7 @@ struct UpdatesPage: View {
                             Spinner(size: .small)
                         }
                         Text(headline)
-                            .font(.title2)
-                            .fontWeight(.semibold)
+                            .font(.profileName)
                             .foregroundStyle(Palette.fg)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -62,14 +95,29 @@ struct UpdatesPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             updates.markCompletedVisited()
-            refreshNow()
+            passiveRefresh()
+        }
+        .task {
+            await detectDistributionChannel()
+        }
+        .onChange(of: headline) { _, next in
+            UIAccessibility.post(notification: .announcement, argument: next)
+        }
+    }
+
+    private func detectDistributionChannel() async {
+        guard let result = try? await AppTransaction.shared else { return }
+        switch result {
+        case .verified(let tx), .unverified(let tx, _):
+            distributionChannel = (tx.environment == .sandbox) ? .testFlight : .appStore
         }
     }
 
     private var stepEyebrow: String? {
+        if updates.isTwoDeviceStepTwo { return "Step 2 of 2" }
         switch updates.coordination {
         case .computerFirst(thenPhone: true, _), .phoneFirst:
-            return updates.status?.phase == .updated ? "Step 2 of 2" : "Step 1 of 2"
+            return "Step 1 of 2"
         default:
             return nil
         }
@@ -77,16 +125,15 @@ struct UpdatesPage: View {
 
     private var showCompleteCheckmark: Bool {
         if updates.isInProgress || updates.checkingNow || updates.needsRecoveryAttention { return false }
-        if updates.status?.phase == .updated { return true }
-        return updates.coordination == .upToDate
-            && (updates.status?.phase == .current || updates.phone?.isKnown == true)
+        if updates.status?.phase == .updated && !updates.needsPhoneUpdate { return true }
+        return updates.isConfirmedUpToDate
     }
 
     private var headline: String {
         if updates.checkingNow { return "Checking for updates…" }
         if updates.sending { return "Starting the update…" }
 
-        let disconnect = updates.disconnectStage(isPhoneOffline: life.isOutOfReach)
+        let disconnect = updates.disconnectStage(isPhoneOffline: isPhoneOffline)
         if updates.isInProgress {
             switch disconnect {
             case .phoneOffline:
@@ -102,22 +149,22 @@ struct UpdatesPage: View {
             case .connected:
                 break
             }
-            if let stage = updates.lastKnownStage {
-                switch stage {
+            // Prioritize concrete phase for downloading/waiting/installing; consult stage only inside checking or fallback.
+            switch updates.status?.phase {
+            case .downloading: return "Downloading Life…"
+            case .waiting: return "Finishing up…"
+            case .installing: return "Installing Life…"
+            case .checking:
+                switch updates.lastKnownStage {
                 case "preparing": return "Getting ready…"
                 case "backingUp": return "Making a safety copy…"
                 case "restarting": return "Restarting Life…"
                 case "migrating": return "Updating your data…"
                 case "verifying": return "Checking everything…"
-                default: break
+                default: return "Checking everything…"
                 }
-            }
-            switch updates.status?.phase {
-            case .downloading: return "Downloading Life…"
-            case .waiting: return "Finishing up…"
-            case .installing: return "Installing Life…"
-            case .checking: return "Checking everything…"
-            default: return "Updating Life…"
+            default:
+                return "Updating Life…"
             }
         }
 
@@ -142,7 +189,8 @@ struct UpdatesPage: View {
         }
 
         if updates.status?.phase == .updated {
-            if updates.phone?.advice != nil { return "Your \(device) is updated" }
+            if updates.needsPhoneUpdate { return "Your \(device) is updated" }
+            if updates.phone?.advice == .updateComputer { return "Update your \(device) to reconnect Life" }
             return "Life is updated"
         }
 
@@ -167,7 +215,7 @@ struct UpdatesPage: View {
         case .checking:
             return "Checking which update you need…"
         case .upToDate:
-            return "Life is up to date"
+            return updates.isConfirmedUpToDate ? "Life is up to date" : "Updates on your \(device)"
         }
     }
 
@@ -175,7 +223,7 @@ struct UpdatesPage: View {
         if updates.checkingNow { return "Checking this iPhone and your \(device)." }
         if updates.sending { return "Waiting for your \(device) to confirm." }
 
-        let disconnect = updates.disconnectStage(isPhoneOffline: life.isOutOfReach)
+        let disconnect = updates.disconnectStage(isPhoneOffline: isPhoneOffline)
         if updates.isInProgress {
             switch disconnect {
             case .phoneOffline:
@@ -191,22 +239,21 @@ struct UpdatesPage: View {
             case .connected:
                 break
             }
-            if let stage = updates.lastKnownStage {
-                switch stage {
+            switch updates.status?.phase {
+            case .downloading: return "You can leave this screen. Life will keep updating on your \(device)."
+            case .waiting: return "Life is finishing its current work before restarting."
+            case .installing: return "Your \(device) will reconnect when Life restarts."
+            case .checking:
+                switch updates.lastKnownStage {
                 case "preparing": return "Checking that your \(device) has everything it needs."
                 case "backingUp": return "Life is saving a copy of your data before updating it."
                 case "restarting": return "A short break in the connection is expected."
                 case "migrating": return "Your safety copy is ready. This may take a little longer."
                 case "verifying": return "Life is back. We’re making sure everything works."
-                default: break
+                default: return "Life is back. We’re making sure everything works."
                 }
-            }
-            switch updates.status?.phase {
-            case .downloading: return "You can leave this screen. Life will keep updating on your \(device)."
-            case .waiting: return "Life is finishing its current work before restarting."
-            case .installing: return "Your \(device) will reconnect when Life restarts."
-            case .checking: return "Life is back. We’re making sure everything works."
-            default: return "You can leave this screen. Life will keep updating on your \(device)."
+            default:
+                return "You can leave this screen. Life will keep updating on your \(device)."
             }
         }
 
@@ -226,9 +273,7 @@ struct UpdatesPage: View {
             case "backupVerified":
                 return "Your safety copy is ready."
             default:
-                return status.phase == .manual
-                    ? "Open Life on your \(device) to continue."
-                    : "Nothing on your \(device) was lost. Check Life on your \(device) or try again."
+                return "Open Life on your \(device) to check what happened and continue."
             }
         }
 
@@ -237,8 +282,11 @@ struct UpdatesPage: View {
         }
 
         if updates.status?.phase == .updated {
-            if updates.phone?.advice != nil {
-                return "Now update Life on this iPhone. Choose Life in TestFlight, then tap Update."
+            if updates.needsPhoneUpdate {
+                return "Now update Life on this iPhone. \(phoneStoreInstruction)"
+            }
+            if updates.phone?.advice == .updateComputer {
+                return "Open Life on your \(device) to finish updating."
             }
             if let version = updates.status?.current {
                 return "Your \(device) is running Life \(version)."
@@ -248,7 +296,7 @@ struct UpdatesPage: View {
 
         switch updates.coordination {
         case .phoneFirst, .phoneOnly:
-            return "Choose Life in TestFlight, then tap Update. Open Life again when it finishes."
+            return phoneStoreInstruction
         case .computerFirst(thenPhone: true, reconnectNote: true):
             return "First, update your \(device). Then update this iPhone to reconnect."
         case .computerFirst(thenPhone: true, reconnectNote: false):
@@ -263,7 +311,10 @@ struct UpdatesPage: View {
         case .checking:
             return "Checking this iPhone and your \(device)."
         case .upToDate:
-            return "Your iPhone and \(device) work together."
+            if updates.isConfirmedUpToDate {
+                return "Your iPhone and \(device) work together."
+            }
+            return "Check for updates in Life on your \(device)."
         }
     }
 
@@ -338,59 +389,69 @@ struct UpdatesPage: View {
         if let paired = life.pairedLife, let exchange = life.hostExchange {
             VStack(spacing: Metrics.Spacing.s) {
                 if updates.isInProgress {
-                    if case .takingLonger = updates.disconnectStage(isPhoneOffline: life.isOutOfReach) {
-                        ActionPill(title: "Check again", isFilled: false) { refreshNow() }
-                    } else if case .prolongedSilence = updates.disconnectStage(isPhoneOffline: life.isOutOfReach) {
-                        ActionPill(title: "Check again", isFilled: false) { refreshNow() }
+                    let stage = updates.disconnectStage(isPhoneOffline: isPhoneOffline)
+                    if case .takingLonger = stage {
+                        ActionPill(title: "Check again", isFilled: false) { passiveRefresh() }
+                            .disabled(isPhoneOffline)
+                    } else if case .prolongedSilence = stage {
+                        ActionPill(title: "Check again", isFilled: false) { passiveRefresh() }
+                            .disabled(isPhoneOffline)
                     }
                 } else if updates.needsRecoveryAttention, let status = updates.status {
                     if status.supports("retry"), status.recoveryOffer != nil {
                         ActionPill(title: "Try again") {
                             Task { await updates.choose(.retry, status: status, for: paired, exchange: exchange) }
                         }
-                        .disabled(life.isOutOfReach)
+                        .disabled(isPhoneOffline)
                     } else {
-                        ActionPill(title: "Check again") { refreshNow() }
+                        ActionPill(title: "Check again") { passiveRefresh() }
+                            .disabled(isPhoneOffline)
                     }
                     if status.supports("skip"), status.recoveryOffer != nil {
                         ActionPill(title: "Skip this version", isFilled: false) {
                             Task { await updates.choose(.skip, status: status, for: paired, exchange: exchange) }
                         }
-                        .disabled(life.isOutOfReach)
+                        .disabled(isPhoneOffline)
                     }
                 } else if updates.coordination == .phoneFirst || updates.coordination == .phoneOnly
-                    || (updates.status?.phase == .updated && updates.phone?.advice != nil)
+                    || updates.isTwoDeviceStepTwo
                 {
-                    if let url = URL(string: "itms-beta://") {
-                        ActionPill(title: "Open TestFlight") {
+                    if let url = phoneStoreURL {
+                        ActionPill(title: phoneStoreTitle) {
                             updates.markPhoneHandoffOpened(expectedBuild: updates.phone?.pilotBuild)
                             openURL(url)
                         }
                     }
-                    ActionPill(title: "Check again", isFilled: false) { refreshNow() }
+                    ActionPill(title: "Check again", isFilled: false) { passiveRefresh() }
+                        .disabled(isPhoneOffline)
                 } else if updates.canChoose, let status = updates.status {
                     let buttonTitle =
                         updates.coordination == .computerOnly ? "Update" : "Update \(device)"
                     ActionPill(title: buttonTitle) {
                         Task { await updates.choose(.update, status: status, for: paired, exchange: exchange) }
                     }
-                    .disabled(life.isOutOfReach)
+                    .disabled(isPhoneOffline)
                     if status.deferred != true {
                         ActionPill(title: UICopy.later, isFilled: false) {
                             Task { await updates.choose(.later, status: status, for: paired, exchange: exchange) }
                         }
-                        .disabled(life.isOutOfReach)
+                        .disabled(isPhoneOffline)
                     }
                 } else {
-                    ActionPill(title: "Check for updates", isFilled: false) { refreshNow() }
-                        .disabled(updates.checkingNow || life.isOutOfReach)
+                    ActionPill(title: "Check for updates", isFilled: false) { explicitCheck() }
+                        .disabled(updates.checkingNow || isPhoneOffline)
                 }
             }
             .frame(maxWidth: .infinity)
         }
     }
 
-    private func refreshNow() {
+    private func passiveRefresh() {
+        guard let paired = life.pairedLife, let exchange = life.hostExchange else { return }
+        Task { await updates.refreshNow(for: paired, exchange: exchange) }
+    }
+
+    private func explicitCheck() {
         guard let paired = life.pairedLife, let exchange = life.hostExchange else { return }
         Task { await updates.checkNow(for: paired, exchange: exchange) }
     }

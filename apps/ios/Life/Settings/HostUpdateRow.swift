@@ -57,7 +57,7 @@ struct HostUpdateRow: View {
                             }
                         }
                     }
-                    .disabled(life.isOutOfReach)
+                    .disabled(!life.hasPath)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

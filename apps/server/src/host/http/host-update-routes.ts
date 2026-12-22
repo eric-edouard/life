@@ -73,20 +73,25 @@ function withMigrationOverlay(
   dir: string,
   status: HostUpdateStatus
 ): HostUpdateStatus {
-  if (status.phase !== "checking" || status.stage !== undefined) {
+  if (status.phase !== "checking") {
     return status;
   }
   const { active, progress } = readMigrationProgress(dirname(dir));
   if (!active || !progress) {
     return status;
   }
-  const stage = progress.stage === "preflight" ? "preparing" : progress.stage;
+  const stage =
+    progress.stage === "preflight"
+      ? "preparing"
+      : progress.stage === "failed"
+        ? "recovering"
+        : progress.stage;
   return {
     ...status,
     ...(status.attemptId === undefined && OFFER.safeParse(active.id).success
       ? { attemptId: active.id }
       : {}),
-    ...(progress.step !== undefined && status.progress === undefined
+    ...(progress.step !== undefined
       ? {
           progress: {
             completed: progress.step,
@@ -96,7 +101,7 @@ function withMigrationOverlay(
         }
       : {}),
     stage,
-    ...(status.stageAt === undefined ? { stageAt: progress.at } : {}),
+    stageAt: progress.at,
   };
 }
 
