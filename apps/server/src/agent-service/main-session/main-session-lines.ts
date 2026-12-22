@@ -398,7 +398,11 @@ export function hearAnswer(
   const say = (l: MainSessionLine) => {
     if (l.kind === "step") {
       lastStep = `${l.verb} ${l.what}`;
-    } else if (l.kind === "words" || l.kind === "block") {
+    } else if (
+      l.kind === "words" ||
+      l.kind === "block" ||
+      l.kind === "block_loading"
+    ) {
       lastStep = undefined;
     }
     sayLine(l);

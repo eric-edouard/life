@@ -474,4 +474,100 @@ describe("visual block", () => {
       "block:visual",
     ]);
   });
+
+  test("blockSplitter handles life:visual:loading marker across all split boundaries, whitespace/CRLF, buffered chunks, and tool resets", () => {
+    const run = (chunks: string[]) => {
+      const events: string[] = [];
+      const s = blockSplitter({
+        block: (b) => {
+          events.push(`block:${b.kind}`);
+        },
+        opening: (kind) => {
+          events.push(`opening:${kind}`);
+        },
+        words: (w) => {
+          if (w.trim()) events.push(`words:${w.trim()}`);
+        },
+      });
+      for (const c of chunks) {
+        s.push(c);
+      }
+      s.end();
+      return events;
+    };
+
+    const body = JSON.stringify({ fallback: "ok", html: "<p>hi</p>" });
+
+    // Every split position for plain, indented, quoted, trailing-space, and CRLF markers: stripped, opens once.
+    for (const marker of [
+      "life:visual:loading\n",
+      "  life:visual:loading  \n",
+      "> life:visual:loading \n",
+      "life:visual:loading\r\n",
+    ]) {
+      for (let i = 1; i < marker.length; i += 1) {
+        const events = run([
+          marker.slice(0, i),
+          marker.slice(i),
+          `\`\`\`life:visual\n${body}\n\`\`\`\n`,
+        ]);
+        expect(events).toStrictEqual(["opening:visual", "block:visual"]);
+      }
+    }
+
+    // Marker followed by streamed opening fence emits opening ONCE (no duplicate).
+    expect(
+      run(["life:visual:loading\n\n", "```life:visual\n", `${body}\n`, "```\n"])
+    ).toStrictEqual(["opening:visual", "block:visual"]);
+
+    // Buffered single chunk with marker + complete block (both trailing newline and EOF): stripped, no opening flash.
+    expect(
+      run([`life:visual:loading\n\n\`\`\`life:visual\n${body}\n\`\`\`\n`])
+    ).toStrictEqual(["block:visual"]);
+    expect(
+      run([`life:visual:loading\n\n\`\`\`life:visual\n${body}\n\`\`\``])
+    ).toStrictEqual(["block:visual"]);
+
+    // Mid-line prose, ordinary "life ..." prose, and life:msg: refs pass through untouched.
+    expect(
+      run([
+        "Life is good.\n",
+        "life is short.\n",
+        "Check life:msg:whatsapp|1 for details.\n",
+        "Use life:visual:loading inside prose.\n",
+      ])
+    ).toStrictEqual([
+      "words:Life is good.",
+      "words:life is short.",
+      "words:Check life:msg:whatsapp|1 for details.",
+      "words:Use life:visual:loading inside prose.",
+    ]);
+
+    // Trailing marker at EOF with no newline is stripped silently.
+    expect(run(["Hello.\n", "life:visual:loading"])).toStrictEqual([
+      "words:Hello.",
+    ]);
+
+    // Tool-boundary end() resets pendingVisualLoading and visualLoadingNotified so a later ordinary answer never reopens it.
+    const events: string[] = [];
+    const s = blockSplitter({
+      block: (b) => {
+        events.push(`block:${b.kind}`);
+      },
+      opening: (kind) => {
+        events.push(`opening:${kind}`);
+      },
+      words: (w) => {
+        if (w.trim()) events.push(`words:${w.trim()}`);
+      },
+    });
+    s.push("life:visual:loading\n");
+    s.end();
+    s.push("Just a plain answer.\n");
+    s.end();
+    expect(events).toStrictEqual([
+      "opening:visual",
+      "words:Just a plain answer.",
+    ]);
+  });
 });

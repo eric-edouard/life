@@ -525,6 +525,23 @@ const MAY_OPEN = /^(?: {0,3}>\s?)* {0,3}(?:[`~]|$)/;
 const LIFE_FENCE = /(`{3,}|~{3,})\s*life:/;
 /** Where a line's words may start a marker: from its first fence character on, they wait for the line's end. */
 const FENCE_CHAR = /[`~]/;
+/** Standalone pre-fence signal emitted before a `life:visual` fence so buffered-fence models trigger the loading canvas early. */
+const VISUAL_LOADING_MARKER = "life:visual:loading";
+const isVisualLoadingLine = (raw: string): boolean =>
+  raw.replace(QUOTE, "").trim() === VISUAL_LOADING_MARKER;
+const mayBeVisualLoadingLine = (raw: string): boolean => {
+  const stripped = raw.replace(QUOTE, "").replace(/^[ \t]+/, "");
+  if (stripped.length === 0) {
+    return true;
+  }
+  if (VISUAL_LOADING_MARKER.startsWith(stripped)) {
+    return true;
+  }
+  return (
+    stripped.startsWith(VISUAL_LOADING_MARKER) &&
+    /^[ \t\r]*$/.test(stripped.slice(VISUAL_LOADING_MARKER.length))
+  );
+};
 
 /**
  * Splits a stream of Markdown into its words and its fenced blocks as they come: `words` hears the text outside a
@@ -538,6 +555,9 @@ export function blockSplitter(on: {
 }) {
   let line = "";
   let isLineStart = true;
+  let pendingVisualLoading = false;
+  let visualLoadingNotified = false;
+  let closedVisualInChunk = false;
   let fence: {
     body: string[];
     close: RegExp;
@@ -554,11 +574,21 @@ export function blockSplitter(on: {
     if (fence) {
       const unquoted = whole.replace(QUOTE, "");
       if (fence.close.test(unquoted)) {
-        on.block({ json: fence.body.join("\n"), kind: fence.kind });
+        const closedKind = fence.kind;
+        on.block({ json: fence.body.join("\n"), kind: closedKind });
         fence = null;
+        if (closedKind === "visual") {
+          pendingVisualLoading = false;
+          visualLoadingNotified = false;
+          closedVisualInChunk = true;
+        }
       } else {
         fence.body.push(unquoted);
       }
+      return;
+    }
+    if (isVisualLoadingLine(whole)) {
+      pendingVisualLoading = true;
       return;
     }
     const open = OPEN.exec(whole.replace(QUOTE, ""));
@@ -571,6 +601,32 @@ export function blockSplitter(on: {
       words(`${whole}\n`);
     }
   };
+  const flushOpening = () => {
+    // Fire `opening` only when a fence or pre-fence visual marker remains genuinely open after this chunk
+    // (never for a buffered complete block, including one whose closing fence sits at EOF without a trailing newline).
+    if (fence) {
+      if (!fence.notified && !fence.close.test(line.replace(QUOTE, ""))) {
+        fence.notified = true;
+        if (fence.kind !== "visual" || !visualLoadingNotified) {
+          if (fence.kind === "visual") {
+            visualLoadingNotified = true;
+            pendingVisualLoading = false;
+          }
+          on.opening?.(fence.kind);
+        }
+      }
+      return;
+    }
+    if (
+      pendingVisualLoading &&
+      !visualLoadingNotified &&
+      !closedVisualInChunk
+    ) {
+      visualLoadingNotified = true;
+      pendingVisualLoading = false;
+      on.opening?.("visual");
+    }
+  };
   return {
     end() {
       if (fence && line) {
@@ -580,14 +636,18 @@ export function blockSplitter(on: {
       }
       if (fence) {
         on.block({ json: fence.body.join("\n"), kind: fence.kind }, true);
-      } else if (line) {
+      } else if (line && !isVisualLoadingLine(line)) {
         words(line);
       }
       line = "";
       fence = null;
       isLineStart = true;
+      pendingVisualLoading = false;
+      visualLoadingNotified = false;
+      closedVisualInChunk = false;
     },
     push(chunk: string) {
+      closedVisualInChunk = false;
       const parts = chunk.split("\n");
       const rest = parts.pop() ?? "";
       for (const part of parts) {
@@ -600,18 +660,12 @@ export function blockSplitter(on: {
         isLineStart = true;
       }
       const all = line + rest;
-      if (fence || (isLineStart && MAY_OPEN.test(all))) {
+      if (
+        fence ||
+        (isLineStart && (MAY_OPEN.test(all) || mayBeVisualLoadingLine(all)))
+      ) {
         line = all;
-        // Fire `opening` only when a fence remains genuinely open after this chunk (never for a buffered complete
-        // block, including one whose closing fence sits at EOF without a trailing newline).
-        if (
-          fence &&
-          !fence.notified &&
-          !fence.close.test(line.replace(QUOTE, ""))
-        ) {
-          fence.notified = true;
-          on.opening?.(fence.kind);
-        }
+        flushOpening();
         return;
       }
       // Mid-line words stream up to a fence character; from it, the line waits for its end, so a marker split across
@@ -620,6 +674,7 @@ export function blockSplitter(on: {
       words(at < 0 ? all : all.slice(0, at));
       line = at < 0 ? "" : all.slice(at);
       isLineStart = false;
+      flushOpening();
     },
   };
 }

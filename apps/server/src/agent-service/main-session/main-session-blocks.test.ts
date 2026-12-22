@@ -514,6 +514,73 @@ describe("visual block", () => {
       await checkBuffered(`${fenced("visual", payload)}\n`);
       await checkBuffered(fenced("visual", payload).trimEnd());
 
+      // Pre-fence `life:visual:loading` marker emitted before a buffered visual fires `block_loading` once,
+      // strips the marker from the stored reply, and works after leading blank lines + reaction emoji.
+      const marked = await asked("Show marked visual", (r) => {
+        t.fake.hear(r, {
+          kind: "words",
+          text: "👍\n\nlife:visual:loading\n\n",
+        });
+        t.fake.hear(r, {
+          kind: "words",
+          text: `${fenced("visual", payload)}\n`,
+        });
+      });
+      expect(marked.lines.filter((l) => l.kind === "block_loading")).toEqual([
+        { kind: "block_loading", type: "visual" },
+      ]);
+      expect(marked.lines.filter((l) => l.kind === "block")).toEqual([
+        { block: expectedBody, kind: "block", type: "visual" },
+      ]);
+      expect(marked.answer).toMatchObject({
+        kind: "reply",
+        text: fenced("visual", expectedBody).trim(),
+      });
+
+      // A repeated identical tool step after `block_loading` is NOT suppressed (clears the loading canvas).
+      const afterStep = await asked("Repeat tool after loading", (r) => {
+        t.fake.hear(r, {
+          args: { query: "coffee" },
+          id: "call_1",
+          kind: "working",
+          state: "in_progress",
+          title: "search",
+        });
+        t.fake.hear(r, {
+          id: "call_1",
+          kind: "working",
+          state: "completed",
+          title: "search",
+        });
+        t.fake.hear(r, { kind: "words", text: "life:visual:loading\n" });
+        t.fake.hear(r, {
+          args: { query: "coffee" },
+          id: "call_2",
+          kind: "working",
+          state: "in_progress",
+          title: "search",
+        });
+        t.fake.hear(r, {
+          id: "call_2",
+          kind: "working",
+          state: "completed",
+          title: "search",
+        });
+        t.fake.hear(r, { kind: "words", text: "Plain answer." });
+      });
+      expect(afterStep.lines.filter((l) => l.kind === "step").length).toBe(2);
+      expect(afterStep.answer).toMatchObject({
+        kind: "reply",
+        text: "Plain answer.",
+      });
+
+      // Also verify `checkedTextOf` strips `life:visual:loading`.
+      const stripped = await checkedTextOf(
+        t.agentService.db,
+        `life:visual:loading\n\n${fenced("visual", payload)}`
+      );
+      expect(stripped.text).toBe(fenced("visual", expectedBody).trim());
+
       // Also verify non-streaming checkedTextOf (used by follow-ups & delegated late replies).
       const late = await checkedTextOf(
         t.agentService.db,
