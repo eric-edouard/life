@@ -166,7 +166,7 @@ struct UpdatesPage: View {
             switch updates.status?.phase {
             case .downloading: return "Downloading Life…"
             case .waiting:
-                if updates.isWaitingForClickOnMac { return "Ready to install" }
+                if updates.isWaitingForClickOnMac { return "Finish on your computer" }
                 return updates.status?.stage == "preparing" ? "Getting ready…" : "Finishing up…"
             case .installing: return "Installing Life…"
             case .checking:
@@ -265,7 +265,7 @@ struct UpdatesPage: View {
             switch updates.status?.phase {
             case .downloading: return "You can leave this screen. Life will keep updating on your \(device)."
             case .waiting:
-                if updates.isWaitingForClickOnMac { return "Choose Install and Relaunch on your computer." }
+                if updates.isWaitingForClickOnMac { return "Life is downloaded. Choose Install and Relaunch to continue." }
                 return "Life is finishing its current work before restarting."
             case .installing: return "Your \(device) will reconnect when Life restarts."
             case .checking:
@@ -294,7 +294,7 @@ struct UpdatesPage: View {
             }
             switch status.dataState {
             case "restored", "untouched", "verified":
-                return "Your data is safe."
+                return "Your data is safe. Your \(device) is running Life \(status.current). You can try again there."
             case "backupVerified":
                 return "Your safety copy is ready."
             default:
@@ -373,7 +373,7 @@ struct UpdatesPage: View {
     private func progressWords(_ progress: HostUpdate.Progress, fraction: Double) -> String {
         switch progress.unit {
         case .bytes: "\(Int((fraction * 100).rounded()))% downloaded"
-        case .steps: "\(progress.completed) of \(progress.total ?? progress.completed) done"
+        case .steps: "\(progress.completed) of \(progress.total ?? progress.completed) data updates done"
         }
     }
 
@@ -421,7 +421,7 @@ struct UpdatesPage: View {
 
     @ViewBuilder private var releaseNotesSection: some View {
         if let status = updates.status, let notes = status.notes, !notes.isEmpty,
-            status.target != nil, !updates.isInProgress
+            status.target != nil, !updates.isInProgress, !updates.needsRecoveryAttention
         {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 Text("What’s new")
@@ -444,7 +444,8 @@ struct UpdatesPage: View {
 
     private var versionMetadataSection: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            if let version = updates.lastVersion {
+            // Mid-update the version is about to change; the steps say where it is.
+            if !updates.isInProgress, let version = updates.lastVersion {
                 Text("\(updates.status?.platform == .windows ? "PC" : "Computer") version \(version)")
                     .font(.line)
                     .foregroundStyle(Palette.muted)
