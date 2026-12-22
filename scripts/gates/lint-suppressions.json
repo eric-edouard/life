@@ -5910,7 +5910,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 12
+      "count": 11
     },
     "typescript/strict-void-return": {
       "count": 1
@@ -8402,7 +8402,7 @@
       "count": 2
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 4
+      "count": 3
     },
     "typescript/prefer-nullish-coalescing": {
       "count": 2

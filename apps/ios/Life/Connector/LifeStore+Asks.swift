@@ -17,14 +17,14 @@ extension LifeStore {
     }
 
     /// Starts sending an attachment to Life's Mac, bound to the pairing active when it was picked (`target`), so a re-pair
-    /// never uploads bytes to the new Mac. A chat's file then stays only on Life's Mac (SECURITY S1); his asks' files keep
-    /// a copy here for the thread.
-    func upload(_ attachment: AskAttachment, for target: PairedLife?, isChat: Bool) {
+    /// never uploads bytes to the new Mac. A chat's file then stays only on Life's Mac (SECURITY S1), and goes only if
+    /// `chat` takes it; his asks' files keep a copy here for the thread.
+    func upload(_ attachment: AskAttachment, for target: PairedLife?, isChat: Bool, chat: ChatRef?) {
         let life = target ?? pairedLife
         let (name, type, size) = (attachment.name, attachment.mime, attachment.upload.byteCount)
         uploads.start(attachment.upload, keptAt: isChat ? nil : { Self.keptFile($0) }) { [weak self] file, sent in
             guard let self, let life, life.generation == parties.generation.current else { throw MCPError.notPaired }
-            let id = try await api.uploadFile(file, type: type, for: life.target, sent: sent)
+            let id = try await api.uploadFile(file, type: type, chat: chat, for: life.target, sent: sent)
             return ThreadFile(id: id, name: name, type: type, size: size)
         }
     }

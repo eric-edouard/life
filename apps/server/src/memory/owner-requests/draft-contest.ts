@@ -110,9 +110,12 @@ export const chatKeyOf = (
     d.draft.chat
   )}`;
 
+/** The ids of each running send whose messages the network has all taken, by card: his own before their outcome line (this process's). */
+export const handedIds = new Map<string, readonly string[]>();
+
 /**
  * His own sends into `d`'s chat (`chatKeyOf`) whose outcome came from the second `since` starts, by the ids `read`
- * gives them (their path's `messageIdOf`): "someone wrote since" leaves them out (`wroteSince`), so his card's own
+ * gives them, and those still waiting for one (`handedIds`) (their path's `messageIdOf`): "someone wrote since" leaves them out (`wroteSince`), so his card's own
  * send never blocks the next one. Every answered card's, his typed cards' and the agents' cards he sent.
  */
 export function ownIdsOf(
@@ -127,12 +130,12 @@ export function ownIdsOf(
   return new Set(
     list.flatMap((x) => {
       const chat = x.draft?.chat;
-      return key &&
-        chat &&
-        x.send &&
-        Date.parse(x.send.at) >= from &&
-        chatKeyOf(x, sources) === key
-        ? eventIdsOf(x.send).map((id) => path?.messageIdOf?.(chat, id) ?? id)
+      const ids = [
+        ...(handedIds.get(x.id) ?? []),
+        ...(x.send && Date.parse(x.send.at) >= from ? eventIdsOf(x.send) : []),
+      ];
+      return key && chat && ids.length > 0 && chatKeyOf(x, sources) === key
+        ? ids.map((id) => path?.messageIdOf?.(chat, id) ?? id)
         : [];
     })
   );

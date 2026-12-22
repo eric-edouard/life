@@ -43,6 +43,7 @@ import { execOk } from "../../core/proc";
 import { SECRET_DIRS, SECRETS } from "../../core/secret";
 import { copyDb, openReadOnly } from "../../core/sqlite";
 import { DERIVED_STORES } from "../../memory/derived-stores";
+import { SEND_FILES_DIR } from "../../memory/owner-requests/send-files";
 import { LOCK, locked } from "../../memory/store/memory-lock";
 import { ARCHIVED } from "../../memory/units/sources";
 import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
@@ -83,6 +84,7 @@ const KEPT_OUT = [
   CHAT_LEASES,
   IMESSAGE_CLI_DIR,
   VISUALS_STATE_DIR,
+  SEND_FILES_DIR,
   EMBEDDED_T3_BASE,
   HOST_UPDATE_STATE,
   MIGRATIONS_BACKUP_STATE,
