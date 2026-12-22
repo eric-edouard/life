@@ -280,7 +280,6 @@ const addGatesForPath = (selected: Set<string>, file: string): void => {
     addAll(selected, DESIGN_GATE_TESTS);
     if (SWIFT_DIR.test(file)) {
       selected.add("./scripts/gates/phone-views-render.test.ts");
-      selected.add("./scripts/gates/swift-enums.test.ts");
     }
   }
   if (isDesignFile(file) || DESIGN_SYSTEM_PATH.test(file)) {

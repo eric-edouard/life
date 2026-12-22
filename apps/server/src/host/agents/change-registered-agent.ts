@@ -154,7 +154,7 @@ function startResult(
 ) {
   const reason = s ? startFailure(s) : null;
   const isStarted = stages.length === START_STAGES.length;
-  let state = "unconfirmed";
+  let state: "not_started" | "started" | "unconfirmed" = "unconfirmed";
   if (reason) {
     state = "not_started";
   } else if (isStarted) {
@@ -246,7 +246,7 @@ async function waitForChange(
       return {
         action: change.action,
         agent: done.agent_id ?? change.agent ?? null,
-        state: "done",
+        state: "done" as const,
       };
     }
     await Bun.sleep(POLL_MS);
@@ -254,7 +254,7 @@ async function waitForChange(
   return {
     action: change.action,
     agent: change.agent ?? null,
-    state: "unconfirmed",
+    state: "unconfirmed" as const,
   };
 }
 
@@ -322,7 +322,7 @@ export async function changeRegisteredAgent(
       action: "hand_over",
       agent: change.agent ?? null,
       move: line.id,
-      state: "asked",
+      state: "asked" as const,
     };
   }
   return isStart

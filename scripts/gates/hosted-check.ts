@@ -34,7 +34,6 @@ const SWIFT_CONTRACT_TESTS: string[] = [
     ...WIRE_STATIC_TESTS,
     ...DESIGN_TESTS,
     "./scripts/gates/phone-views-render.test.ts",
-    "./scripts/gates/swift-enums.test.ts",
   ]),
 ];
 

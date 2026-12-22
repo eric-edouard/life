@@ -73,7 +73,8 @@ public actor DerivedAudioWorker {
         }
         var completed = 0
         while !Task.isCancelled, canRunHeavyWork(), backgroundMeter?.admit() == true,
-            let job = try? await store.claimJob()
+            // Pages of an unknown device wait for a build that reads them.
+            let job = try? await store.claimJob(of: DeviceKind.allCases.map(\.deviceID))
         {
             do {
                 try await process(job, finished: finished)

@@ -113,7 +113,7 @@ func status(at seconds: Double) -> CaptureStatus {
     await #expect(throws: URLError.self) { try await driver.run(run) }
     let first = RebuildServer.hosts.withLock { $0[host]?.requests ?? [] }.map(\.path)
     #expect(first.firstIndex(of: "/quiet-ranges") ?? .max < first.firstIndex(of: "/changes") ?? .min, "\(first)")
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").isEmpty)
     #expect(try await fixture.library.outbox().isEmpty)
     #expect(try await fixture.library.feedCursor() == nil)
     #expect(try await fixture.library.unsentLocations(limit: 10).fixes.count == 1)
@@ -124,7 +124,7 @@ func status(at seconds: Double) -> CaptureStatus {
     let order = Array(RebuildServer.hosts.withLock { $0[host]?.requests ?? [] }.map(\.path).dropFirst(before))
     #expect(order.firstIndex(of: "/changes") ?? .max < order.firstIndex(of: "/location-history") ?? .min, "\(order)")
     try await driver.run(run)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 1)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").count == 1)
     #expect(try await fixture.library.outbox().isEmpty)
     #expect(try await fixture.library.feedCursor() == "1")
     #expect(try await fixture.library.unsentLocations(limit: 10).fixes.isEmpty)
@@ -211,11 +211,11 @@ func status(at seconds: Double) -> CaptureStatus {
     }
     await #expect(throws: URLError.self) { try await driver.run(status(at: 400)) }
     #expect(try await fixture.library.feedCursor() == "1")
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").isEmpty)
     // Once the feed's end is reached, speech goes.
     RebuildServer.hosts.withLock { $0[host]?.feed = #"{"cursor":"2","more":false}"# }
     try await driver.run(status(at: 400))
-    #expect(!RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty)
+    #expect(!RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").isEmpty)
 }
 
 @Test(.timeLimit(.minutes(1)))
@@ -232,12 +232,12 @@ func aBackupItemInFlightNeverHoldsARunAndADroppedOneGoesNextRound() async throws
         capture: .init(worker: fixture.worker, uploader: uploader))
 
     // The pack's upload takes as long as a 64 MB one on a slow link. A run meanwhile sends its speech and pulls.
-    let pack = "/backup/packs/pendant-1/1"
+    let pack = "/backup/packs/limitless-pendant/1"
     RebuildServer.hold(host, pack)
     let round = Task { try await uploader.backUp() }
     await RebuildServer.waitForRequest(host, "PUT", pack)
     try await driver.run(status(at: 400))
-    #expect(!RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty)
+    #expect(!RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").isEmpty)
     #expect(try await fixture.library.feedCursor() == "1")
 
     // The connection drops under it: the round stops, the pack still owed, and the next round sends it.
@@ -261,10 +261,10 @@ func aBackupItemInFlightNeverHoldsARunAndADroppedOneGoesNextRound() async throws
     let uploader = try makeUploader(fixture, host: host)
     // Speech still going on as far as the Pendant vouches: nothing goes.
     try await uploader.run(savedThrough: FactsBuilder.savedThrough(status(at: 50)))
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").isEmpty)
     // The status the Pendant pushes as its detector stops: the page being written is all it holds.
     try await uploader.run(savedThrough: FactsBuilder.savedThrough(status(at: 54.5)))
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
     #expect(sent.count == 1, "not at the next sound")
     #expect(try segments(try #require(sent.first).body) == [[base, base + 51_000]])
 }
@@ -278,13 +278,14 @@ func aBackupItemInFlightNeverHoldsARunAndADroppedOneGoesNextRound() async throws
     try await fixture.label(speech: [0..<70, 72..<100])
     let uploader = try makeUploader(fixture, host: host)
     try await uploader.run(savedThrough: at(53).date)
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
-    #expect(sent.map(\.path) == ["/sources/pendant-1/speech/0"])
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
+    #expect(sent.map(\.path) == ["/sources/limitless-pendant/speech/0"])
     #expect(try metadata(sent[0].body)["pages"] as? [[Int]] == [[0, 70]])
     #expect(try segments(sent[0].body) == [[base, base + 71_000]])
     // The rest waits for a pause; the timeline tells the server where it starts.
     #expect(try await uploader.status()?.unsent == .seconds(29))
-    let timeline = try json(try #require(RebuildServer.requests(host, "PUT", "/sources/pendant-1/timeline").last).body)
+    let timeline = try json(
+        try #require(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/timeline").last).body)
     #expect(try seconds(timeline["sentThrough"]) == 71)
 }
 
@@ -295,7 +296,7 @@ func aBackupItemInFlightNeverHoldsARunAndADroppedOneGoesNextRound() async throws
     try await fixture.store(40..<60)
     let uploader = try makeUploader(fixture, host: host)
     try await uploader.run(savedThrough: at(400).date)
-    let first = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    let first = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
     #expect(try first.map { try metadata($0.body)["pages"] as? [[Int]] } == [[[0, 19], [40, 59]]])
     // Pages 20 to 39 come in a later drain (or a held page is repaired), below the cursor.
     let fragment = RebuildServer.fragment(0)
@@ -304,7 +305,7 @@ func aBackupItemInFlightNeverHoldsARunAndADroppedOneGoesNextRound() async throws
     }
     try await fixture.store(20..<40)
     try await uploader.run(savedThrough: at(400).date)
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
     #expect(sent.count == 2, "\(sent.map(\.path))")
     #expect(try metadata(try #require(sent.last).body)["pages"] as? [[Int]] == [[20, 39]], "the sent pages stay")
 }
@@ -391,9 +392,11 @@ func aBackupItemInFlightNeverHoldsARunAndADroppedOneGoesNextRound() async throws
     try await fixture.store(0..<10)
     let uploader = try makeUploader(fixture, host: host)
     try await uploader.run(savedThrough: nil)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/timeline").isEmpty, "nothing vouched for yet")
+    #expect(
+        RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/timeline").isEmpty, "nothing vouched for yet")
     try await uploader.run(savedThrough: nil, savedPage: 6)
-    let body = try json(try #require(RebuildServer.requests(host, "PUT", "/sources/pendant-1/timeline").last).body)
+    let body = try json(
+        try #require(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/timeline").last).body)
     #expect(try seconds(body["heardThrough"]) == 3, "page 6's start, less the 3 s margin")
 }
 
@@ -405,6 +408,7 @@ func aBackupItemInFlightNeverHoldsARunAndADroppedOneGoesNextRound() async throws
     try await fixture.store(20..<25)
     let uploader = try makeUploader(fixture, host: host)
     try await uploader.run(savedThrough: nil, savedPage: 8)
-    let body = try json(try #require(RebuildServer.requests(host, "PUT", "/sources/pendant-1/timeline").last).body)
+    let body = try json(
+        try #require(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/timeline").last).body)
     #expect(try seconds(body["heardThrough"]) == 1, "page 4's start, less the 3 s margin; page 20 is never reached")
 }
