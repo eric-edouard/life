@@ -54,7 +54,7 @@ const EmbedderToggleBody = z.object({ enabled: z.boolean() }).strict();
 const ActivityContentQuery = z
   .object({
     from: z.coerce.number().int().min(0).optional(),
-    id: z.string().max(200),
+    id: z.string().min(1).max(200),
   })
   .strict();
 

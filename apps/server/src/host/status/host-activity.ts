@@ -409,7 +409,11 @@ export async function readActivityEvents(q: Query, dir = LOG_DIR) {
     more && oldest ? Date.parse(oldest.at) : Number.NEGATIVE_INFINITY;
   const { lines, next, reached } = readLines(q, days, floor, dir);
   // The acts the log is not read back to yet come with the page that is.
-  const from = Math.max(reached, floor);
+  // Never later than this page began: processes append slightly out of order, and an act shown would come back.
+  const from = Math.min(
+    before === undefined ? Number.POSITIVE_INFINITY : Date.parse(before),
+    Math.max(reached, floor)
+  );
   const shown = acts.filter((a) => Date.parse(a.at) >= from);
   const isEnd = !next && !more;
   return {

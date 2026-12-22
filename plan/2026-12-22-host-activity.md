@@ -83,3 +83,5 @@ A tracing library, a trace id, a second log or database, one line per tick of ev
 22 Dec 2026, Gemini Neon on c5e2fd2b6: reshape, one blocker: the archive's copy count takes edits, deletions, attachments and backfill, so it is not a count of arrivals. Settled by deletion: no arrival line at all, items are counted from their own dates when read. Its notes on act ids, page boundaries, `ref`s and `isHisPhone` are taken. The id chain and `content` through `readFetch` were confirmed buildable as written.
 
 22 Dec 2026, Gemini Neon on #4656 at 5aaeddefa849: blocked on paging and cost, access clean. Taken: a page merges the log and the acts under one limit and ends only when both do; the voice count reads the day's turns alone; a hidden source is never read; an act's id survives another's deletion; deleted and hidden units tested for real.
+
+22 Dec 2026, Gemini Neon on 501323ffafbe: the first findings settled, one new blocker: lines out of order could move the acts' cursor forward and repeat an act. Taken with its fix and its case as a test.

@@ -259,6 +259,22 @@ test("acts past the log's end, or with no log at all, still page to the last, `l
   expect(pages.every((p) => p.length <= 4)).toBe(true);
 });
 
+test("lines written slightly out of order never bring an act back on a later page", async () => {
+  mkdirSync(dirname(LEDGER), { recursive: true });
+  appendJsonl(LEDGER, LedgerEntry, [
+    action({ at: "2026-10-16T09:00:00.000Z" }),
+    action({ at: "2026-10-16T10:00:02.000Z", id: "entry_bbbbbbbbbbbb" }),
+  ]);
+  log(
+    "2026-10-16",
+    ["00.000", "02.500", "03.000", "01.000", "05.000"].map((s) =>
+      line(`2026-10-16T10:00:${s}Z`, "mcp.call")
+    )
+  );
+  const ids = (await readAll({ limit: "2" })).flat().map((e) => e.id);
+  expect([ids.length, new Set(ids).size]).toStrictEqual([7, 7]);
+});
+
 test("days whose files hold no whole line never end the log early", async () => {
   for (const day of ["2026-10-14", "2026-10-15", "2026-10-16"]) {
     writeFileSync(join(dir, `${day}.jsonl`), '{"kind":"torn');
