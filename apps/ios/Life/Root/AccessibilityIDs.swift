@@ -55,6 +55,15 @@ enum AID {
     static let instructionsHistory = "settings.instructions.history"
     static let instructionsAdd = "settings.instructions.add"
 
+    // His computer's screen (`ComputerScreenPage`) and its row on the computer's settings
+    static let computerScreenRow = "host.screen.open"
+    static let computerScreenSurface = "computerScreen.surface"
+    static let computerScreenClose = "computerScreen.close"
+    static let computerScreenOpen = "computerScreen.open"
+    static let computerScreenUnlock = "computerScreen.unlock"
+    static let computerScreenKeyboard = "computerScreen.keyboard"
+    static let computerScreenDisplays = "computerScreen.displays"
+
     // The notices at the top of the thread (`Notices`)
     static let noticeOutOfReach = "notice.outOfReach"
     static let noticeBack = "notice.back"

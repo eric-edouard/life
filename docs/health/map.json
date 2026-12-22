@@ -412,6 +412,7 @@
         ".claude/rules/one-way.md",
         "scripts/gates/imports.test.ts",
         "scripts/gates/layer-homes.test.ts",
+        "scripts/gates/folder-pages.test.ts",
         "scripts/gates/bounded-caches.test.ts",
         "scripts/gates/voice-zones.test.ts",
         "scripts/gates/zones-and-cycles.test.ts",

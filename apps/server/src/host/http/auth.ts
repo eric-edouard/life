@@ -141,6 +141,8 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/unlock/key",
     "/unlock/challenge",
     "/unlock/grant",
+    "/computer-screen",
+    "/computer-screen/input",
     "/vault/1password",
     "/vault/1password/connect",
     "/vault/1password/disconnect",
