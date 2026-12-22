@@ -65,6 +65,7 @@ extension Transaction {
         parked.phase = parked.hasCrossedWriteBoundary ? .repairNeeded : .manual
         parked.since = Files.now
         do { try Files.saveDurably(parked, file) } catch { HelperRead.log(error) }
+        if parked.hasCrossedWriteBoundary { Files.remove(folder.appending(path: "Previous")) }
         parked.removeJob()
     }
 }

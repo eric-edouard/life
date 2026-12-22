@@ -169,6 +169,39 @@ import Testing
         #expect(try resume(.manual, installed: "1.0.0", stable: true) == .manual)
     }
 
+    @Test("mac-updates-slow-download: a slow download never uses up the time to install")
+    func slowDownload() {
+        var tx = Transaction(old: "1.0.0", target: "1.1.0", shape: "")
+        let minute: Int64 = 60000
+        func elapsed(_ minutes: Int64, install: Int64? = nil) -> Int64 {
+            tx.elapsed(now: tx.since + minutes * minute, installingSince: install.map { tx.since + $0 * minute })
+        }
+        #expect(elapsed(10) == 10 * minute)
+        tx.phase = .installing
+        #expect(elapsed(50) == 0 && elapsed(60) == 10 * minute)
+        #expect(elapsed(55, install: 54) == minute)
+        // Left over from before this phase: not this hand-over.
+        #expect(elapsed(20, install: -1) == 0)
+        #expect(tx.elapsed(now: tx.since - 1, installingSince: nil) < 0)
+        #expect(tx.canHandOver(now: tx.since + 57 * minute) && !tx.canHandOver(now: tx.since + 58 * minute))
+        tx.phase = .preflight
+        #expect(elapsed(10, install: 9) == 10 * minute && !tx.canHandOver(now: tx.since))
+    }
+
+    @Test("mac-updates-offer: what is offered again, and never without both store shapes")
+    func offer() {
+        func suppressed(_ prior: Transaction.Phase?, refused: Bool = false, asked: Bool = true) -> Bool {
+            Transaction.isSuppressed(prior: prior, refused: refused, userInitiated: asked)
+        }
+        #expect(!suppressed(.failed) && suppressed(.failed, asked: false))
+        #expect(suppressed(.rolledBack) && suppressed(.manual) && suppressed(.repairNeeded))
+        #expect(!suppressed(nil) && suppressed(nil, refused: true) && !suppressed(.updated))
+        let shape = String(repeating: "a", count: 64)
+        #expect(Transaction(old: "1", target: "2", shape: shape, feedShape: shape).hasShapes)
+        #expect(!Transaction(old: "1", target: "2", shape: shape, feedShape: nil).hasShapes)
+        #expect(!Transaction(old: "1", target: "2", shape: nil, feedShape: shape).hasShapes)
+    }
+
     @Test("mac-updates-what-is-life: only Life's own jobs, processes and installer count")
     func whatIsLife() {
         let voice: [String: Any] = [
@@ -190,7 +223,10 @@ import Testing
         #expect(!LifeProcesses.isInstaller(executable: progress, arguments: [progress, "/Applications/Other.app"]))
         #expect(!LifeProcesses.isInstaller(executable: progress, arguments: []))
 
-        #expect(LifeProcesses.isFromApp(executable: "/Applications/Life.app/Contents/Resources/t3/node"))
+        let node = "/Applications/Life.app/Contents/Resources/t3/bin/node"
+        #expect(LifeProcesses.isFromApp(executable: node) && LifeProcesses.isLentTool(executable: node))
+        // A command of Life's may be an import: never ended.
+        #expect(!LifeProcesses.isLentTool(executable: "/Applications/Life.app/Contents/Helpers/life"))
         #expect(!LifeProcesses.isFromApp(executable: "/Applications/Life.app.old/Contents/Helpers/life"))
         #expect(LifeProcesses.arguments(getpid()) == CommandLine.arguments)
         #expect(LifeProcesses.path(getpid()) != nil)
@@ -230,10 +266,15 @@ import Testing
         // Nobody watches and no watcher starts.
         heal()
         #expect(Files.read(Transaction.self, file)?.phase == .manual && started == 1)
+        let previous = folder.appending(path: "Previous")
+        try Files.prepare(previous)
+        heal()
+        #expect(FileManager.default.fileExists(atPath: previous.path))
         tx.writeBoundaryAt = Files.now
         try Files.saveDurably(tx, file)
         heal()
         #expect(Files.read(Transaction.self, file)?.phase == .repairNeeded)
+        #expect(!FileManager.default.fileExists(atPath: previous.path))
         heal()
         #expect(started == 2)
 

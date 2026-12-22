@@ -97,7 +97,7 @@ private struct Watch {
     mutating func tick() throws {
         let now = Files.now
         guard now >= tx.since else { throw RecoveryError.unsafe }
-        let elapsed = now - tx.since
+        let elapsed = tx.elapsed(now: now, installingSince: Files.read(Int64.self, tx.installFile))
         let cancelled = Files.read(UUID.self, tx.folder.appending(path: "cancel")) == tx.id
         if tx.phase == .prepared {
             if cancelled || elapsed >= 300000 {
@@ -175,8 +175,14 @@ private func run() throws {
     guard let lock = held else { return }
     defer { close(lock) }
     // Read again now that nobody else can settle it.
-    guard let tx = Transaction.active, tx.id == found.id, !tx.phase.terminal else { return }
+    guard let tx = Transaction.active, tx.id == found.id else { return }
     var watch = Watch(tx: tx)
+    // Settled, but the watcher died before it opened Life again.
+    if tx.phase.terminal {
+        watch.finish()
+        Files.remove(tx.plist)
+        return
+    }
     do {
         watch.team = try Files.team(tx.executable, app: false)
         if tx.hasCrossedWriteBoundary {

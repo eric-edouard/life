@@ -132,6 +132,11 @@ extension Transaction {
         FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/LaunchAgents/\(label).plist")
     }
 
+    /// What the feed offers. A feed that doesn't say how the release stores data gives no shape, never the installed one.
+    public init(old: String, target: String, shape: String?, feedShape: String?) {
+        self.init(old: old, target: target, shape: shape ?? "", targetShape: feedShape ?? "", recoveryProtocol: 2)
+    }
+
     public init(
         old: String, target: String, shape: String, targetShape: String? = nil, recoveryProtocol: Int? = nil
     ) {
@@ -142,6 +147,8 @@ extension Transaction {
     }
 
     public var migrationFile: URL { folder.appending(path: "migration.json") }
+    /// When Life handed over to the installer.
+    public var installFile: URL { folder.appending(path: "install") }
     public var writeBoundaryAckFile: URL { folder.appending(path: "write-boundary.ack") }
 
     // Off until the installed rehearsals in docs/releasing.md pass. Never a runtime switch.
@@ -151,8 +158,7 @@ extension Transaction {
     public func eligible(size: UInt64) -> Bool {
         var st = stat()
         guard rehearsed, size > 0, size < 1 << 34, old != target,
-            shape.wholeMatch(of: /[0-9a-f]{64}/) != nil,
-            effectiveTargetShape.wholeMatch(of: /[0-9a-f]{64}/) != nil,
+            hasShapes,
             Files.shape(Files.app) == shape,
             Files.app.resolvingSymlinksInPath().path == Files.app.path,
             lstat(Files.app.path, &st) == 0, st.st_uid == getuid(), access(Files.app.path, W_OK) == 0,

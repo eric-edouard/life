@@ -33,6 +33,11 @@ public enum LifeProcesses {
         executable.hasPrefix(app.path + "/") && !executable.contains("/Sparkle.framework/")
     }
 
+    /// The Node that Life lends to agents' tools. What an agent left running on it is no command of Life's.
+    static func isLentTool(executable: String, app: URL = Files.app) -> Bool {
+        executable == app.path + "/Contents/Resources/t3/bin/node"
+    }
+
     public static func path(_ pid: Int32) -> String? {
         var bytes = [UInt8](repeating: 0, count: 4096)
         let n = proc_pidpath(pid, &bytes, UInt32(bytes.count))
@@ -124,9 +129,11 @@ public enum LifeProcesses {
     }
 
     /// Life's helpers have stopped: unloads its jobs, then waits for the rest. False when something of the old version
-    /// keeps running, which could still write in its own format once the new one has converted the data.
+    /// keeps running, which could still write in its own format once the new one has converted the data. Only an agent's
+    /// leftover tool is asked to end: a browser helper runs until the next restart, and would fail every update.
     public static func clear() -> Bool {
         guard stopJobs() else { return false }
+        for process in readable() where isLentTool(executable: process.executable) { kill(process.pid, SIGTERM) }
         for _ in 0..<100 {
             if running().isEmpty { return true }
             Thread.sleep(forTimeInterval: 0.2)

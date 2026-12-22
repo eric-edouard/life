@@ -140,19 +140,16 @@ extension MacUpdates: SPUUserDriver {
         let target = item.displayVersionString
         let current = session.status.current
         let prior = Transaction.active.flatMap { $0.rehearsed && $0.target == target ? $0.phase : nil }
-        // A failed update never installed anything, so his own check may offer it again.
-        let suppressed =
-            prior.map { [.rolledBack, .manual, .repairNeeded].contains($0) || $0 == .failed && !state.userInitiated }
-            ?? (RefusedRelease.target(for: current, root: session.root) == target)
+        let suppressed = Transaction.isSuppressed(
+            prior: prior, refused: RefusedRelease.target(for: current, root: session.root) == target,
+            userInitiated: state.userInitiated)
         if suppressed && !state.userInitiated {
             reply(.dismiss)
             return
         }
-        // A feed that doesn't say how the release stores data can't prove a rollback safe: `eligible` refuses it.
         let tx = Transaction(
-            old: current, target: target, shape: Files.shape(Files.app) ?? "",
-            targetShape: item.propertiesDictionary["sparkle:rollbackShape"] as? String ?? "",
-            recoveryProtocol: 2)
+            old: current, target: target, shape: Files.shape(Files.app),
+            feedShape: item.propertiesDictionary["sparkle:rollbackShape"] as? String)
         let allowed =
             !suppressed && automatic && state.stage == .notDownloaded && !item.isInformationOnlyUpdate
             && item.installationType == "application" && item.versionString == target
@@ -195,15 +192,25 @@ extension MacUpdates: SPUUserDriver {
                 await supervisor.drainForUpdate()
             else { session.fail(); reply(.skip); return }
             drained = true
-            guard await Self.clearLife(), automatic, session.remote?.id == tx.id,
-                Transaction.active?.phase == .installing
-            else {
+            guard await Self.clearLife(), automatic, session.remote?.id == tx.id, handOver(tx) else {
                 resumeWorkers(); session.fail(); reply(.skip); return
             }
             session.status.stage = nil
             session.status.phase = "installing"; session.publish()
             reply(.install)
         }
+    }
+
+    /// Tells the watcher the installer takes over now, so its ten minutes count from here.
+    private func handOver(_ tx: Transaction) -> Bool {
+        guard let active = Transaction.active, active.id == tx.id, active.canHandOver(now: Files.now) else {
+            return false
+        }
+        do { try Files.save(Files.now, tx.installFile) } catch {
+            HelperRead.log(error)
+            return false
+        }
+        return true
     }
 
     private func resumeWorkers() {
