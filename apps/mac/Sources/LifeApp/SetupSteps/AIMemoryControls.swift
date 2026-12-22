@@ -242,6 +242,10 @@ internal struct AIMemoryControls: View {
                 FlowLinesView(flow: flow, cancel: flow.cancellable ? { setup.cancelFlow("ai") } : nil) {
                     Task { await setup.runFlow("ai") }
                 }
+                if !showsLinkControls, setup.canDeferAISetup {
+                    QuietChip(words: "Set up \(setup.aiProviderName) later") { setup.advance() }
+                        .padding(.leading, Brand.Spacing.flowIndent)
+                }
             }
         }
     }

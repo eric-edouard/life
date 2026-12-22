@@ -35,25 +35,23 @@ struct ConnectedStep: View {
                             "Life stays in your menu bar. Click the L icon any time for status, sources or settings."
                         )
                     }
-                    if isConnected {
-                        let featured = setup.nextUsefulAction?.step
-                        Part(at: 6) {
-                            WrapLayout(spacing: Brand.Spacing.s) {
-                                if featured != .sources {
-                                    QuietChip(words: "Sources") { setup.openFromClosing(.sources) }
-                                }
-                                if featured != .langs {
-                                    QuietChip(words: "Voice & languages") { setup.openFromClosing(.langs) }
-                                }
-                                if featured != .backup {
-                                    QuietChip(words: "Backup") { setup.openFromClosing(.backup) }
-                                }
-                                if featured != .agents {
-                                    QuietChip(words: "AI accounts") { setup.openFromClosing(.agents) }
-                                }
-                                if featured != .address {
-                                    QuietChip(words: "Web address") { setup.openFromClosing(.address) }
-                                }
+                    Part(at: 6) {
+                        let featured: SetupStep? = isConnected ? setup.nextUsefulAction?.step : nil
+                        WrapLayout(spacing: Brand.Spacing.s) {
+                            if featured != .sources {
+                                QuietChip(words: "Sources") { setup.openFromClosing(.sources) }
+                            }
+                            if featured != .langs {
+                                QuietChip(words: "Voice & languages") { setup.openFromClosing(.langs) }
+                            }
+                            if featured != .backup {
+                                QuietChip(words: "Backup") { setup.openFromClosing(.backup) }
+                            }
+                            if featured != .agents {
+                                QuietChip(words: "AI accounts") { setup.openFromClosing(.agents) }
+                            }
+                            if featured != .address {
+                                QuietChip(words: "Web address") { setup.openFromClosing(.address) }
                             }
                         }
                     }

@@ -108,7 +108,10 @@ struct MessagingStep: View {
             if integration.needsSignIn == true {
                 Chip(words: "Sign back in", small: true) { setup.openNetworkSignIn(integration) }
             } else {
-                Text("!").font(Brand.sans(Brand.TextSize.line, Brand.Weight.bold)).foregroundStyle(Brand.flag)
+                Chip(words: setup.restartingBridge == integration.id ? "Retrying…" : "Retry", small: true) {
+                    Task { await setup.restartBridge(integration) }
+                }
+                .disabled(setup.restartingBridge != nil)
             }
         case .off:
             Chip(words: "Connect", small: true) { setup.openNetworkSignIn(integration) }

@@ -645,7 +645,7 @@ export function createStepsUI(ctx) {
         ? `<div class="qr" id="qr"></div>${codeLine}`
         : `<button type="button" class="chip" data-code>Show the code</button>${whyLine(S.saveWhy)}`;
       const scan = originWhy
-        ? `<div class="num">${badge}Set a reachable HTTPS address first</div><div class="why">${esc(originWhy)}</div><div class="field"><label for="origin">HTTPS address (tunnel)</label><input id="origin" placeholder="https://life.example.com" value="${esc(S.origin)}" autocomplete="off"></div><div class="chips"><button type="button" class="chip" data-save-origin>Save address</button></div>${whyLine(S.originWhy)}`
+        ? `<div class="num">${badge}Set a reachable HTTPS address first</div><div class="why">${esc(originWhy)}</div><div class="field"><label for="origin">HTTPS address (tunnel)</label><input id="origin" placeholder="https://life.example.com" value="${esc(S.origin)}" autocomplete="off"></div><div class="chips"><button type="button" class="chip" data-save-origin>Save address</button>${pairedAtEntry ? "" : '<button type="button" class="chip quiet" data-pair-later>Pair later</button>'}</div>${whyLine(S.originWhy)}`
         : `${heading}${qrBlock}`;
       if (pairedAtEntry) {
         return `${mark()}<h2 class="q">Pair an app</h2><p class="lead">Scan with Life on your iPhone, or type the pairing code in any app you connect.</p><div class="qrw">${scan}</div>`;

@@ -42,7 +42,10 @@ struct LangsStep: View {
         let cloudAll = setup.languageMode == .mai
         Tile {
             if setup.languageReadFailure != nil {
-                Chip(words: "Try again") { Task { await setup.retryLanguages() } }
+                HStack(spacing: Brand.Spacing.row) {
+                    Chip(words: "Try again") { Task { await setup.retryLanguages() } }
+                    QuietChip(words: "Skip, I don't have a pendant") { setup.advance() }
+                }
             } else if setup.languageMode == nil || setup.modeLanguages != setup.langs {
                 Sentence("Checking…")
             } else {

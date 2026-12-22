@@ -38,16 +38,34 @@ extension Setup {
     public func startBackup() async {
         guard !startingBackup, !checkingFolders, let folder else { return }
         startingBackup = true
-        defer { startingBackup = false }
-        let made = await host.run(["backup", "start", folder.path])
-        guard made.code == 0 else {
-            backupWhy = "Life couldn’t make a backup here. Check folder access or choose another drive."
-            return
-        }
         backupWhy = nil
-        backupKey = made.out.trimmed
-        await readSettings(refreshVoice: false)
-        await refreshVoiceConfiguration()
+        let targetPath = folder.path
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let made = await self.host.run(["backup", "start", targetPath])
+            guard !Task.isCancelled else { return }
+            self.startingBackup = false
+            self.backupTask = nil
+            guard made.code == 0 else {
+                self.backupWhy = "Life couldn’t make a backup here. Check folder access or choose another drive."
+                return
+            }
+            self.backupWhy = nil
+            self.backupKey = made.out.trimmed
+            await self.readSettings(refreshVoice: false)
+            await self.refreshVoiceConfiguration()
+        }
+        backupTask = task
+        await task.value
+    }
+
+    /// Cancels an in-flight backup initialization so a stalled cloud mount never traps BackupStep.
+    public func cancelBackup() {
+        guard startingBackup else { return }
+        backupTask?.cancel()
+        backupTask = nil
+        startingBackup = false
+        backupWhy = "Backup setup was cancelled."
     }
 
     /// "I saved it": the key leaves the page, and the next step comes (or closing if backup was the last step).

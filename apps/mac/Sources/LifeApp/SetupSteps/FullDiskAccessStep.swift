@@ -28,6 +28,7 @@ struct FullDiskAccessStep: View {
                             recheckFullDiskAccess()
                         }
                         .disabled(setup.isCheckingFullDiskAccess)
+                        QuietChip(words: "Copy diagnostics…") { SetupView.exportDiagnostics(for: setup) }
                     }
                     if let why = setup.fullDiskAccessWhy {
                         Text(why)

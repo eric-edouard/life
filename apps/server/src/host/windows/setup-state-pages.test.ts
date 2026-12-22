@@ -437,3 +437,33 @@ test("Windows pre-init external AI entry and Back from pair cannot bypass YouSte
   expect(aiCommand()).toEqual(["ai", "claude"]);
   S.explicitStep = "";
 });
+
+test("Windows pair step keeps Pair later available even when phonePairProblem is set", () => {
+  const prevApp = S.app;
+  const prevPaired = S.pairedAtEntry;
+  S.app = {
+    phonePaired: false,
+    phonePairProblem: "Set your custom HTTPS tunnel address before pairing.",
+    started: true,
+  };
+  S.pairedAtEntry = false;
+  const html = createStepsUI({
+    LANGS,
+    S,
+    phoneOriginProblem: () => S.app?.phonePairProblem ?? "",
+  }).pair();
+  expect(html).toContain("Set a reachable HTTPS address first");
+  expect(html).toContain("data-save-origin");
+  expect(html).toContain("data-pair-later");
+  // Returning "Pair an app" (already paired at entry) still omits "Pair later".
+  S.pairedAtEntry = true;
+  const returningHtml = createStepsUI({
+    LANGS,
+    S,
+    phoneOriginProblem: () => S.app?.phonePairProblem ?? "",
+  }).pair();
+  expect(returningHtml).toContain("data-save-origin");
+  expect(returningHtml).not.toContain("data-pair-later");
+  S.app = prevApp;
+  S.pairedAtEntry = prevPaired;
+});

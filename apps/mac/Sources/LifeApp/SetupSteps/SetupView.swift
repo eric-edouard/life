@@ -31,7 +31,7 @@ struct SetupView: View {
                     Text(failure.reason).font(Brand.sans(Brand.TextSize.line))
                     HStack(spacing: Brand.Spacing.s) {
                         Chip(words: "Try again") { Task { await setup.start() } }
-                        QuietChip(words: "Copy diagnostics…") { exportDiagnostics() }
+                        QuietChip(words: "Copy diagnostics…") { SetupView.exportDiagnostics(for: setup) }
                     }
                 } else {
                     Spinner()
@@ -60,7 +60,7 @@ struct SetupView: View {
         }
     }
 
-    private func exportDiagnostics() {
+    internal static func exportDiagnostics(for setup: Setup) {
         let downloads: URL =
             FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory

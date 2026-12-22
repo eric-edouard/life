@@ -6,7 +6,11 @@ import SwiftUI
 
 /// Step 7, how far back: what his sources already hold, one range priced in nights and dollars, and his pick as the OK.
 struct FarStep: View {
+    private static let slowThresholdSeconds: TimeInterval = 90
+
     let setup: Setup
+    @State private var loadingSince: Date = Date()
+    @State private var isRechecking: Bool = false
 
     private func submit() { Task { await setup.submitFar() } }
 
@@ -54,16 +58,49 @@ struct FarStep: View {
                     if setup.canImportWhatsApp {
                         Part(at: 2) { WhatsAppHistoryTile(setup: setup) }
                     }
-                    Part(at: 3) {
-                        HStack(spacing: Brand.Spacing.row) {
-                            Spinner()
-                            Text("Reading what your sources hold…").font(Brand.sans(Brand.TextSize.line))
-                                .foregroundStyle(Brand.muted)
-                        }
-                    }
+                    Part(at: 3) { loadingFallback }
                 }
             }
         }
+        .onAppear { loadingSince = Date() }
+    }
+
+    private var loadingFallback: some View {
+        TimelineView(.periodic(from: loadingSince, by: 1)) { context in
+            let elapsed = max(0, context.date.timeIntervalSince(loadingSince))
+            VStack(alignment: .leading, spacing: Brand.Spacing.s) {
+                HStack(spacing: Brand.Spacing.row) {
+                    Spinner()
+                    Text("Reading what your sources hold…")
+                        .font(Brand.sans(Brand.TextSize.line))
+                        .foregroundStyle(Brand.muted)
+                    if elapsed >= 5 {
+                        Text(Self.clockText(elapsed))
+                            .font(Brand.mono(Brand.FontSize.small))
+                            .foregroundStyle(Brand.muted)
+                    }
+                }
+                if elapsed >= Self.slowThresholdSeconds {
+                    Sentence("This is taking longer than usual. You can skip for now and Life will start from today.")
+                }
+                HStack(spacing: Brand.Spacing.s) {
+                    Chip(words: "Skip for now") { setup.advance() }
+                    QuietChip(words: isRechecking ? "Checking…" : "Check again") {
+                        Task {
+                            isRechecking = true
+                            await setup.supervisor.refreshIntegrations()
+                            isRechecking = false
+                        }
+                    }
+                    .disabled(isRechecking)
+                }
+            }
+        }
+    }
+
+    private static func clockText(_ elapsed: TimeInterval) -> String {
+        let total = Int(elapsed)
+        return String(format: "%d:%02d", total / 60, total % 60)
     }
 
     /// The three ranges, priced by the helper: Life's pick comes from the server (`choice.pick`).

@@ -45,6 +45,8 @@ public final class Setup {
 
     // Step 1: this Mac.
     public internal(set) var mac: Computer?
+    public internal(set) var macReadFailed = false
+    public internal(set) var checkingComputer = false
     // Step 2: him.
     public var name = NSFullUserName()
     public var email = ""
@@ -80,6 +82,8 @@ public final class Setup {
     internal var codexUsesInitialSetup = false
     internal var flowTasks: [String: Task<Void, Never>] = [:]
     internal var codexTask: Task<Void, Never>?
+    internal var backupTask: Task<Void, Never>?
+    public internal(set) var restartingBridge: String?
     // Step 4: his languages, and OpenRouter readiness when cloud transcription is chosen.
     public var langs: Set<String> = []
     public var languageMode: LanguageMode?
@@ -331,8 +335,13 @@ public final class Setup {
         poll()
         if mac == nil {
             switch await host.computer() {
-            case .success(let computer): mac = computer; supervisor.report(nil, for: .computer)
-            case .failure(let failure): supervisor.report(failure, for: .computer)
+            case .success(let computer):
+                mac = computer
+                macReadFailed = false
+                supervisor.report(nil, for: .computer)
+            case .failure(let failure):
+                macReadFailed = true
+                supervisor.report(failure, for: .computer)
             }
         }
         await refresh()
@@ -354,6 +363,9 @@ public final class Setup {
         codexTask?.cancel()
         codexTask = nil
         codexUsesInitialSetup = false
+        backupTask?.cancel()
+        backupTask = nil
+        startingBackup = false
         address.stop()
         supervisor.clearSetupFailures()
     }

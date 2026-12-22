@@ -34,6 +34,14 @@ extension Setup {
     public var isAIRunning: Bool { flows["ai"]?.running == true }
     /// Whether any AI provider, Codex, or agent account change is currently running.
     public var isAIBusy: Bool { isAIRunning || isCodexBusy || isAskingAgents }
+    /// Whether a failed/cancelled provider sign-in after `init` can be deferred so the user can still pair their phone.
+    public var canDeferAISetup: Bool {
+        supervisor.info?.started == true && !isAIBusy && !needsAICommand && flows["ai"]?.failed == true
+    }
+    /// Short display name for the currently picked AI provider (used for `"Set up <Provider> later"`).
+    public var aiProviderName: String {
+        catalog?.aiPicks.first { $0.id == ai?.rawValue }?.name ?? "AI"
+    }
     /// Whether the AI step should show Codex update, removal and model controls.
     public var showsCodexControls: Bool {
         if let ai { return ai == .codexCLI && flows["ai"]?.done == true && !isAIRunning }

@@ -55,8 +55,18 @@ struct BackupStep: View {
                     }
                 }
                 Part(at: 4) {
-                    Chip(words: "Skip for now") { setup.advance() }
-                        .disabled(setup.startingBackup)
+                    if setup.startingBackup {
+                        HStack(spacing: Brand.Spacing.row) {
+                            Spinner()
+                            Text("Creating encrypted backup…")
+                                .font(Brand.sans(Brand.TextSize.line))
+                                .foregroundStyle(Brand.muted)
+                            Spacer(minLength: Brand.Size.none)
+                            Chip(words: "Cancel", small: true) { setup.cancelBackup() }
+                        }
+                    } else {
+                        Chip(words: "Skip for now") { setup.advance() }
+                    }
                 }
                 Part(at: 5) { PrivacyLine("Only a locked copy goes there. Its key stays with you.") }
             }

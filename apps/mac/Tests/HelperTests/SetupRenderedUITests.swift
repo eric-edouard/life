@@ -1131,6 +1131,136 @@ internal struct SetupRenderedUITests {
         #expect(backupText.contains("iCloud Drive"))
         try await capture("mac-backup.png")
     }
+
+    @Test("rendered-stuck-state-recovery: all 8 Mac recovery paths stay actionable")
+    @MainActor func renderedStuckStateRecoveryPathsStayActionable() async throws {
+        RenderedSetupHarness.launchAppOnce
+        let suite: String = "test.setup.rendered.stuck.\(UUID().uuidString)"
+        let defaults: UserDefaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let decoder: JSONDecoder = .life()
+        let brokenBridge: Integration = try decoder.decode(
+            Integration.self,
+            from: Data(
+                """
+                {"id":"network:whatsapp","group":"messaging","name":"WhatsApp","icon":"whatsapp","network":"whatsapp",\
+                "privacy":"Local","state":"broken","why":"Bridge stopped unexpectedly.","needsSignIn":false,"requirements":[]}
+                """.utf8))
+        let aiNoFar: Integration = try decoder.decode(
+            Integration.self,
+            from: Data(
+                """
+                {"id":"ai","group":"ai","name":"Claude","icon":"claude","privacy":"Local","state":"working","requirements":[]}
+                """.utf8))
+        let notes: Integration = try RenderedSetupHarness.makeIntegration(
+            id: "source:notes", name: "Apple Notes", state: "working",
+            overrides: ["sourceName": "notes", "holds": "120 notes"])
+
+        let info: Info = try RenderedSetupHarness.makeInfo(
+            started: true, paired: false, fullDiskAccess: false)
+        let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(
+            info: info, integrations: [aiNoFar, notes, brokenBridge])
+        defer { supervisor.stop() }
+
+        let computer: Computer = try JSONDecoder().decode(
+            Computer.self,
+            from: Data(#"{"capable":true,"line":"Apple M3 · 32 GB","localLanguages":["English"]}"#.utf8))
+        var computerAttempts: Int = 0
+        var backupGate: CheckedContinuation<SetupHost.Ran, Never>?
+        let host: SetupHost = RenderedSetupHarness.makeHost(
+            defaults: defaults,
+            stream: { _, _ in 1 },
+            computer: {
+                computerAttempts += 1
+                return computerAttempts == 1 ? .failure(.unreachable) : .success(computer)
+            },
+            languageMode: { _, _ in .failure(.unreachable) }
+        ) { args, _ in
+            if args == ["backup", "folders"] {
+                return (0, #"[{"name":"iCloud Drive","path":"/tmp/icloud","free":"120 GB"}]"#, "")
+            }
+            if args.first == "backup", args.dropFirst().first == "start" {
+                return await withCheckedContinuation { cont in backupGate = cont }
+            }
+            if args == ["settings"] { return (0, #"{"engine":"claude","sources":["notes"]}"#, "") }
+            if args == ["backup", "check"] { return (0, #"{"ready":false}"#, "") }
+            if args == ["voice", "status"] { return (0, #"{"openRouterKey":false}"#, "") }
+            return (0, "{}", "")
+        }
+        let setup: Setup = .init(supervisor: supervisor, step: .computer, host: host)
+        defer { setup.pause() }
+        await setup.start()
+
+        let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
+        let window: NSWindow = .init(
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        defer { window.orderOut(nil) }
+        window.contentView = hosting
+        window.orderBack(nil)
+
+        // 1. ComputerStep shows fallback copy + Try again when `life computer` fails, and recovers on retry.
+        await RenderedSetupHarness.pump(hosting)
+        let computerText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(computerText.contains("Life couldn’t read this Mac’s specs. You can still go on."))
+        #expect(RenderedSetupHarness.findButton(named: "Try again", in: hosting) != nil)
+        await setup.retryComputer()
+        #expect(setup.mac != nil && !setup.macReadFailed)
+
+        // 2. FullDiskAccessStep exposes quiet "Copy diagnostics…" without weakening the gate.
+        setup.jump(to: .fullDiskAccess)
+        await RenderedSetupHarness.pump(hosting)
+        #expect(RenderedSetupHarness.findButton(named: "Copy diagnostics…", in: hosting) != nil)
+
+        // 3. AIStep exposes "Set up Claude later" after a post-init sign-in failure.
+        setup.jump(to: .ai)
+        await setup.pick(.claude)
+        await RenderedSetupHarness.pump(hosting)
+        #expect(setup.canDeferAISetup)
+        #expect(RenderedSetupHarness.findButton(named: "Set up Claude later", in: hosting) != nil)
+
+        // 4. ConnectedStep ("Almost ready") keeps quiet deferred chips accessible.
+        setup.jump(to: .pair)
+        setup.advance()
+        await RenderedSetupHarness.pump(hosting)
+        #expect(RenderedSetupHarness.findButton(named: "Sources", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Backup", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "AI accounts", in: hosting) != nil)
+
+        // 5. MessagingStep shows Retry for broken bridges without needsSignIn.
+        setup.openFromClosing(.messaging)
+        await RenderedSetupHarness.pump(hosting)
+        #expect(RenderedSetupHarness.findButton(named: "Retry", in: hosting) != nil)
+
+        // 6. FarStep offers Skip for now + Check again while howFarBack is nil.
+        setup.jump(to: .far)
+        await RenderedSetupHarness.pump(hosting)
+        #expect(RenderedSetupHarness.findButton(named: "Skip for now", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Check again", in: hosting) != nil)
+
+        // 7. LangsStep keeps "Skip, I don't have a pendant" visible on capability read failure.
+        setup.openFromClosing(.langs)
+        await setup.readLanguageMode()
+        await RenderedSetupHarness.pump(hosting)
+        #expect(setup.languageReadFailure != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Try again", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Skip, I don't have a pendant", in: hosting) != nil)
+
+        // 8. BackupStep offers Cancel while startingBackup is in flight, and cancelBackup resets state cleanly.
+        setup.openFromClosing(.backup)
+        await setup.readFolders()
+        let startTask: Task<Void, Never> = Task { await setup.startBackup() }
+        try? await Task.sleep(for: .milliseconds(50))
+        await RenderedSetupHarness.pump(hosting)
+        #expect(setup.startingBackup)
+        #expect(RenderedSetupHarness.findButton(named: "Cancel", in: hosting) != nil)
+        setup.cancelBackup()
+        #expect(!setup.startingBackup)
+        #expect(setup.backupWhy == "Backup setup was cancelled.")
+        backupGate?.resume(returning: (1, "", ""))
+        await startTask.value
+    }
 }
 
 private struct RenderedAddressGateway: WebAddressGateway {

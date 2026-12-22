@@ -37,13 +37,21 @@ struct ComputerStep: View {
             }
             Part(at: 3) {
                 Tile {
-                    LabeledValue(value: setup.mac?.line ?? "Reading this Mac…") { Text("This Mac") }
+                    LabeledValue(
+                        value: setup.mac?.line ?? (setup.macReadFailed ? "Couldn’t read this Mac" : "Reading this Mac…")
+                    ) { Text("This Mac") }
                     if let mac = setup.mac {
                         Sentence(
                             mac.capable
                                 ? "It can hear your voice itself."
                                 : "This Mac can’t transcribe speech locally yet. If you turn on cloud transcription, whole recordings go to Microsoft Azure via OpenRouter with zero retention required."
                         )
+                    } else if setup.macReadFailed {
+                        Sentence("Life couldn’t read this Mac’s specs. You can still go on.")
+                        Chip(words: setup.checkingComputer ? "Checking…" : "Try again", small: true) {
+                            Task { await setup.retryComputer() }
+                        }
+                        .disabled(setup.checkingComputer)
                     }
                 }
             }
