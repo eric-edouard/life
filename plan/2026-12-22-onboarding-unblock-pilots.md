@@ -79,24 +79,28 @@ The owner picked option A on 22 December: setup teaches the voice through the pe
 - On Windows, voice recognition runs only with local transcription (`supervised` in `host-platform-windows.ts` needs `useLocalSpeech` and `readSpeechModel()`). With cloud transcription nothing can recognize the owner, so a voice step alone would not make "Hey Life" work.
 - `/owner-voice`, `/owner-voice/candidates` and `/owner-voice/confirm` exist and are open to the phone's token only. By hand on a pilot PC they were enough.
 
+- With no turns sent, `/owner-voice/candidates` returns nothing for an owner Life has never heard (`owner-voice-recovery.ts`, `maybeYouTurns`). It must be asked about exact turns.
+- A turn under two minutes old is refused (`MIN_TURN_AGE_MS`). Neither the code, its pull requests nor the voice server's rules give a reason.
+- `capable` in `computer-facts.ts` means "can transcribe locally": Macs under 16 GB run no recognition either.
+
 **Decisions**
 
-- **Recognition (E1).** Windows installs and runs voice recognition whenever it runs the voice server, whatever transcribes. With cloud transcription it downloads the recognition models only, not Parakeet, through the existing speech installation, progress and repair. Cloud consent does not change: recognition stays on the PC.
-- **Calls (E2).** Life's own token gains exactly those three routes, through the existing `call` and `writeVoiceServer` lists. The setup server exposes four fixed actions behind its local key and own-origin check: state, candidates, clip, confirm. The page never sees a voice token, a free path or an address.
-- **Finding the sentence.** The page notes the candidates present when it opens and shows the newest one that was not there. No word matching: the owner listens and confirms. "Not me" goes on to the next new one or listens again. Nothing is saved before "That's me".
-- **States.** Each reason `confirm` can give, recognition still downloading, no pendant paired, the voice server down and no new clip after two minutes says what to do next. "Skip for now" always works. Polling stops when the page is hidden or left.
-- **Where.** After pairing on Windows, and later from the tray. Screens and words are the picked board's.
-- **Mac (E3).** Same step in the Mac's setup, same words and actions, so an Android owner on a Mac is not stuck either. An owner whose voice Life already knows never sees it on either computer.
-- **Refusal words (E4).** `VOICE_NOT_SET_UP` names a place that exists for the reader: the computer's setup when the asking phone is not an iPhone.
+- **Recognition (E1).** A recognition-only mode of `apps/voice-identity` loads, checks and serves only the speaker model (46 MB, against about 3.1 GB with Parakeet). `/transcribe` and `/dictate` refuse cleanly in it. It runs wherever the voice server runs without local transcription: Windows with cloud transcription, and Macs under 16 GB. "Can recognize a voice" becomes its own fact beside `capable`; language and transcription choices keep reading `capable`. Setup starts the download with the transcription choice, and an existing cloud install starts it when the supervisor next runs, with the existing progress and repair. The free-space check follows the mode's real size. Memory and CPU are measured on GitHub's Windows runner and reported.
+- **Finding the sentence (E2).** The page's opening time bounds it: Life asks its own voice store for turns that started after it, and sends those with `exact: true`. An older clip can never be offered. No word matching: the owner listens and confirms. "Not me" goes to the next new turn, or listens again. Nothing is saved before "That's me".
+- **Voice server.** The two-minute rule goes for exact lookups and for confirm; it stays for the iPhone's own search. `unavailable` gains the `reason`. No new turn means still listening, a turn in neither list means still checking, a reason shows what to do next.
+- **Calls.** Life's own token gains the three owner-voice routes and `GET /transcripts/{jobId}/audio`: the phone's token opens far more. Both setups use the same `life voice` helper commands (state, find, clip, confirm); no setup page sees a token. Audio is cut to the offered clip before it leaves the helper, because the stored block may hold other people. The confirm command is in `OWNER_WRITES`, so no agent can save another voice as the owner's. `docs/voice/SECURITY.md`, `acts-and-sends.md` and the token tests say the same.
+- **States.** Recognition downloading or unavailable, voice server down, nothing heard after five minutes, and every `confirm` reason say what to do next. "Skip for now" always works. Polling stops when the page is hidden or left.
+- **Where (E3).** After pairing on Windows and on the Mac, and later from the tray and the menu bar. Never shown to an owner whose voice Life already knows, so an iPhone owner who taught it in the app is not asked twice. Screens and words are the picked board's.
+- **Refusal words (E4).** One sentence for everyone, since Life does not know the asking phone's kind: "Life hasn't recognized your voice yet, so it can't act on "Hey Life". Teach it in Life's setup on your computer, or in Settings › Your voice on iPhone."
 
-**Checks:** a cloud-transcription Windows setup starts recognition; the token opens those routes and still refuses the phone's others; a foreign origin and a missing key are refused; each state above rendered in Chromium and through `RenderedSetupHarness`; an old candidate is never offered as the new one; "Not me" saves nothing.
+**Checks:** one end-to-end test with no known owner, one new turn, find, confirm, `ready`; a turn from before the page opened is never offered; the clip holds only the offered range; an agent is refused confirm; the token opens those routes and still refuses the phone's others; a cloud Windows setup starts recognition and still offers no local transcription; each state rendered in Chromium and through `RenderedSetupHarness`; "Not me" saves nothing.
 
 ### F. Mac and Windows parity (D09)
 
 Evidence: `setup-pages.test.ts` compares page names only, then takes Windows' missing pages from a hand-written `MAC_ONLY` list with no reasons. Behaviour, failure states and words are compared by nothing, and this plan's own section C was written per platform, which is how Windows' twins of rows 2 and 5 were missed.
 
 - One side-by-side pass over every setup page and every failure state, from code. Each difference is fixed, or is a real operating system difference and says so.
-- The smallest lasting check: each page Windows does not draw carries its reason beside `MAC_ONLY`; the failure states both must handle are one shared list in the setup catalog, and each platform's existing rendered tests must cover every entry. No third UI layer and no shared renderer.
+- What keeps it aligned: `MAC_ONLY` becomes a map from page to its reason; each parity fix has a regression test on both sides; `surfaces.md` gains one line, that a setup fix names its twin on the other platform or says why there is none. The voice step's states and words live in the setup catalog, read by both. No shared list of every failure: it would only hold what someone thought to list.
 - Messaging networks do not run on Windows at all (`bridges: false`). The pass reports what it would take; building it is its own plan.
 
 ## Not in this plan
@@ -109,9 +113,11 @@ Opus 5.6 at `98bd46a9db`: reshape, six blockers, all taken above. It cleared #45
 
 Recheck at `0a6f133f90`: A's code and all of C may start; reshape on two release lines (the public check against the real Google client, the Windows files a hand release must carry). Both taken; PR A's reviewer checks them.
 
+E and F at `7281857c61`: reshape, seven blockers, all taken above. The largest: a new owner's sentence would never have been found.
+
 ## Order and next action
 
-A, B and C landed. Next: review E and F, then build E and the parity fixes; D once a candidate carries them.
+A, B and C landed. Next: recheck E and F, then build E and the parity fixes; D once a candidate carries them.
 
 ## Milestones
 
