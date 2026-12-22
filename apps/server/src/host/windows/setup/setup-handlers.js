@@ -17,12 +17,18 @@ import {
   stepAt,
   stepNow,
 } from "./setup-state.js";
-import { elapsedOf, invalidPhone, pageNow, progressOf } from "./setup-steps.js";
+import {
+  elapsedOf,
+  invalidPhone,
+  isBackupSet,
+  pageNow,
+  progressOf,
+} from "./setup-steps.js";
 
 /**
  * @typedef {{
  *   ai: string | null,
- *   app: { speechJob?: { id: string }, started?: boolean } | null,
+ *   app: { backupKeyUnsaved?: boolean, speechJob?: { id: string }, started?: boolean } | null,
  *   backupKey: string | null,
  *   busy: { abort: AbortController | null, label: string, since: number } | null,
  *   checkedName: string,
@@ -33,7 +39,7 @@ import { elapsedOf, invalidPhone, pageNow, progressOf } from "./setup-steps.js";
  *   explicitStep: string,
  *   extraGoogle: string,
  *   far: string | null,
- *   flows: Record<string, { at?: number, lines?: { controller?: AbortController }[] } | undefined>,
+ *   flows: Record<string, { at?: number, cancelled?: boolean, lines?: { controller?: AbortController }[] } | undefined>,
  *   folder: { path: string } | null,
  *   folders: { path: string }[],
  *   keepsAwake: boolean,
@@ -62,6 +68,8 @@ import { elapsedOf, invalidPhone, pageNow, progressOf } from "./setup-steps.js";
  *     changeAiAccount: () => void,
  *     checkPhone: () => Promise<void>,
  *     confirmAi: (choice: string) => void,
+ *     disableSource: (id: string) => Promise<void>,
+ *     savedKey: () => Promise<void>,
  *     connectAll: (signal?: AbortSignal) => Promise<void>,
  *     connectAnotherGoogle: (signal?: AbortSignal) => Promise<void>,
  *     leaveAddress: () => void,
@@ -135,9 +143,6 @@ export function createSetupHandlers(rawCtx) {
     setSignIn,
     startVoice,
   } = ctx;
-
-  const canLeaveSources = () =>
-    stepNow() === "sources" && S.busy !== null && S.busy.abort !== null;
 
   /** The tab reserved on his Sign in tap (a browser blocks a later open), kept until T3 names the page or the sign-in ends.
    * @type {Window | null} */
@@ -419,12 +424,22 @@ export function createSetupHandlers(rawCtx) {
     return true;
   }
 
-  /** A ticked source's row, only while it is off: a row that is on shows ticked and stays.
+  /** A source's tick: toggles while it is off, and turns off one that never finished ('connecting', or waiting on him).
+   * One that works, or broke after it did, stays.
    * @param {string} id */
   function toggleSource(id) {
     const x = /** @type {{ state?: string } | undefined} */ (
       /** @type {unknown} */ (integrationWithId(id))
     );
+    if (
+      (x?.state === "connecting" || x?.state === "waiting_on_user") &&
+      id.startsWith("source:")
+    ) {
+      S.rowWhy[id] = undefined;
+      S.picked[id] = false;
+      void busy("Saving your choices…", () => actions.disableSource(id));
+      return;
+    }
     if (x?.state !== "off") {
       return;
     }
@@ -687,10 +702,11 @@ export function createSetupHandlers(rawCtx) {
     if (agentTap(el) || handleSpeechTap(data)) {
       return;
     }
-    if (data.cancel === "ai" && (S.ai === "claude" || S.ai === "openrouter")) {
-      const flow = S.flows.ai;
-      flow?.lines?.[flow.at ?? 0]?.controller?.abort();
-      return;
+    if (data.cancel === "ai" && S.flows.ai !== undefined) {
+      // Taken at once, also while the pick's own command runs before the first line: it ends the setup after it.
+      S.flows.ai.cancelled = true;
+      S.flows.ai.lines?.[S.flows.ai.at ?? 0]?.controller?.abort();
+      draw();
     }
     if (
       codex.isCodexTap(el) ||
@@ -826,15 +842,12 @@ export function createSetupHandlers(rawCtx) {
     }
   }
 
-  /** Cancel stops Google's sign-in alone: the foot stays busy until the other ticked sources are saved. Back
-   * (`isLeaving`) stops the whole answer, and nothing is saved.
-   * @param {boolean} [isLeaving] */
-  function cancelAnswer(isLeaving = false) {
-    S.busy?.abort?.abort(isLeaving ? "left" : undefined);
-    if (canLeaveSources()) {
-      if (isLeaving) {
-        S.busy = null;
-      }
+  /** Cancel stops Google's sign-in alone: the foot stays busy until the other ticked sources are saved. */
+  function cancelAnswer() {
+    const abort = S.busy?.abort ?? null;
+    const isGoogle = stepNow() === "sources" && abort !== null;
+    abort?.abort();
+    if (isGoogle) {
       S.rowWhy.google = "Sign-in stopped. You can connect Google later.";
       draw();
     }
@@ -898,13 +911,19 @@ export function createSetupHandlers(rawCtx) {
     },
     backup: async () => {
       if (S.backupKey !== null && S.backupKey !== "") {
-        S.backupKey = null;
+        await busy("Saving…", actions.savedKey);
+        return;
+      }
+      if (isBackupSet(S)) {
         go(1);
         return;
       }
       await busy("Setting up the copy…", actions.startBackup);
     },
-    computer: () => go(1),
+    computer: () => {
+      reportStep("computer", true);
+      go(1);
+    },
     far: async () => {
       if (hasEnabledSources() !== true) {
         go(1);
@@ -979,9 +998,9 @@ export function createSetupHandlers(rawCtx) {
 
   return {
     answered,
-    canLeaveSources,
     cancelAnswer,
     fillProgress,
+    openExplicitStep,
     readAgentSignIn,
     tick,
     wire,

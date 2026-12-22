@@ -2,9 +2,21 @@
 // the AI's picks and the command a pick runs. Its lists are the setup catalog's (`SETUP_CATALOG`). No drawing and no request here: `setup.js` does both.
 
 import SETUP_CATALOG from "./setup-catalog.js";
-import { cleanPhone, E164, invalidPhone, pageNow } from "./setup-steps.js";
+import {
+  cleanPhone,
+  E164,
+  invalidPhone,
+  isBackupSet,
+  pageNow,
+} from "./setup-steps.js";
 
-const MAC_ONLY = new Set(["full_disk_access", "messaging", "power", "unlock"]);
+/** The Mac's pages Windows has none of, each with why: any other page of the catalog must be here too. */
+export const MAC_ONLY = new Map([
+  ["full_disk_access", "Windows asks no permission to read his own files."],
+  ["messaging", "On Windows, WhatsApp links on the Sources page."],
+  ["power", "On Windows, Always on is on the About you page."],
+  ["unlock", "Unlocking from iPhone needs a macOS plug-in."],
+]);
 
 /** First-run pages on Windows in catalog order (`pair` follows `ai`; `address` and `agents` are outside-only). */
 export const FIRST_RUN_STEPS = SETUP_CATALOG.firstRunPages.filter(
@@ -77,10 +89,14 @@ export const S = {
   folder: null,
   folders: [],
   hasBackup: false,
+  // `backup check` answered: until then "not ready" is not known.
+  checkedBackup: false,
   ints: [],
   keepsAwake: storage?.getItem("keepsAwake") !== "false",
   key: "",
   langs: {},
+  // The pills started from his saved languages, or from this PC's when none are saved.
+  langsRead: false,
   link: "",
   loadingCode: false,
   lost: false,
@@ -269,6 +285,7 @@ export function nextStep() {
  * Before initialization (`started === false`), AI cannot be reached before YouStep has disclosed Always On power. */
 export function stepNow() {
   const all = live();
+  /** @type {string} */
   let candidate;
   if (
     S.explicitStep !== "" &&
@@ -299,13 +316,25 @@ export function isAnswerOff() {
     (stepNow() === "backup" &&
       !done &&
       (backupKey ?? "") === "" &&
-      folder === null) ||
+      folder === null &&
+      !isBackupSet(S)) ||
     (stepNow() === "you" && (name.trim() === "" || invalidPhone(phone)))
   );
 }
 
 /** The step's place among the ones he still has to answer. */
 export const stepAt = () => live().indexOf(String(stepNow()));
+
+/** A page opened by itself (the closing screen, the tray, a Mac step): Back has nowhere to go, and its answer closes it. */
+export const isAlone = () => {
+  const { explicitStep } = /** @type {{ explicitStep: string }} */ (S);
+  return (
+    explicitStep !== "" &&
+    explicitStep === stepNow() &&
+    explicitStep !== "far" &&
+    !FIRST_RUN_STEPS.some((step) => step === explicitStep)
+  );
+};
 
 /** Progress dots shown in the footer: first-run steps during initial setup, `sources -> far` during deferred source
  * connection, and empty on standalone outside pages (backup, langs, address, agents). */
@@ -354,7 +383,10 @@ export const hasEnabledSources = () => {
 };
 
 /** The cloud a copy would go to, by the folder's first name: what may never read his key. */
-export const provider = () => S.folder?.name?.split(" ")[0] ?? "Life";
+export const provider = () => {
+  const { folder } = /** @type {{ folder: { name?: string } | null }} */ (S);
+  return folder?.name?.split(" ")[0] ?? "your cloud";
+};
 
 /** The range "How far back" would read from: Life's pick from the server until he picks another. */
 export function picked() {

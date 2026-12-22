@@ -19,7 +19,7 @@ extension Setup {
         switch HelperRead.parse(UnlockAnswer.self, code: ran.code, out: ran.out) {
         case .success(let answer) where (answer.installed ?? answer.removed) == true:
             saveWhy = nil
-            if let next = SetupStep.moved(from: step, by: 1, live: live) { explicit = nil; keep(next) }
+            advance()
         case .success(let answer) where answer.declined == true:
             saveWhy = "macOS needs your password to change this. Try again when you’re at your Mac."
         case .success, .failure:

@@ -43,9 +43,11 @@ func answer(
     started: Bool = true, paired: Bool = true, login: Bool = false, checks: Bool = false,
     wanted: [[String]] = [["archive"]],
     fingerprint: String = "initial", gateway: String = "initial",
-    fullDiskAccess: Bool? = true
+    fullDiskAccess: Bool? = true, backupKeyUnsaved: Bool = false, languages: [String]? = nil
 ) throws -> Info {
     let commands = String(decoding: try JSONEncoder().encode(wanted), as: UTF8.self)
+    // An array of plain words prints as JSON.
+    let owner = languages.map { #"{"name":"Sample Owner","languages":\#($0)}"# } ?? "null"
     let setup = String(decoding: try JSONEncoder().encode(try setupCatalog()), as: UTF8.self)
     let fdaJson: String = fullDiskAccess.map { $0 ? "true" : "false" } ?? "null"
     return
@@ -56,6 +58,7 @@ func answer(
                 {"started":\(started),"phonePaired":\(paired),"fullDiskAccess":\(fdaJson),"nightlyEveryMinutes":30,"restartAfterSeconds":5,
                  "gatewayCommand":["gateway"],"nightlyCommand":["memory","nightly"],
                  "supervised":\(commands),"status":{"url":"http://invalid.test/","key":"made-up"},
+                 "backupKeyUnsaved":\(backupKeyUnsaved),"owner":\(owner),
                  "openAtLogin":\(login),"updateChecks":\(checks),"settingsFingerprint":"\(fingerprint)","gatewayFingerprint":"\(gateway)",
                  "setup":\(setup)}
                 """.utf8))

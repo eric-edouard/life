@@ -23,7 +23,7 @@ internal enum RenderedSetupHarness {
 
     internal static func makeInfo(
         started: Bool, paired: Bool, aiOverview: [String: Any]? = nil, fullDiskAccess: Bool? = true,
-        transcriptionStatus: String? = nil
+        transcriptionStatus: String? = nil, merging extra: [String: Any] = [:]
     ) throws -> Info {
         let raw: Data = try Data(contentsOf: wireFixturesDir.appending(path: "life_app.json"))
         var obj: [String: Any] = try #require(JSONSerialization.jsonObject(with: raw) as? [String: Any])
@@ -38,6 +38,7 @@ internal enum RenderedSetupHarness {
         obj["supervised"] = []
         obj["status"] = ["key": "made-up", "url": "http://invalid.test/"]
         if let aiOverview { obj["aiOverview"] = aiOverview }
+        obj.merge(extra) { _, new in new }
         let encoded: Data = try JSONSerialization.data(withJSONObject: obj)
         return try JSONDecoder.life().decode(Info.self, from: encoded)
     }

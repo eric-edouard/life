@@ -77,6 +77,7 @@ enum SetupWindow {
         window.center()
         self.window = window
         self.setup = setup
+        if step == nil { setup.openPage(nil) }
         // However it closes (his hand, the phone pairing), the window stops reading the helper: nothing runs for a window
         // nobody sees.
         NotificationCenter.default.addObserver(
@@ -134,7 +135,9 @@ extension SetupHost {
         let progress = SetupProgress { await Helper.run($0) }
         return SetupHost(
             progress: progress,
-            run: { await Helper.run($0, input: $1) },
+            run: {
+                $0.first == "connect-google" ? await Helper.runCancellable($0) : await Helper.run($0, input: $1)
+            },
             stream: { await Helper.stream($0, $1) },
             computer: { await Helper.computer() },
             languageMode: { await Helper.languageMode(languages: $0, capable: $1) },

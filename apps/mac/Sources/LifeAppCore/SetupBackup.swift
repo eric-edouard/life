@@ -31,7 +31,22 @@ extension Setup {
         }
     }
 
-    /// "Back up here": the helper mints the key and prints it once; that key is the page's whole body until he saved it.
+    /// The key of a backup he hasn't said he saved, asked of the helper again: Life quit, the window closed, or he
+    /// stopped waiting for it.
+    func readUnsavedKey() async {
+        guard supervisor.info?.backupKeyUnsaved == true, backupKey == nil, !saidKeySaved, !isBackupInFlight,
+            !readingUnsavedKey
+        else { return }
+        readingUnsavedKey = true
+        defer { readingUnsavedKey = false }
+        let kept = await host.run(["backup", "unsaved-key"])
+        guard kept.code == 0, backupKey == nil, !saidKeySaved else { return }
+        backupWhy = nil
+        backupKey = kept.out.trimmed
+        if closingState != nil { jump(to: .backup) }
+    }
+
+    /// "Back up here": the helper mints the key and prints it; that key is the page's whole body until he saved it.
     /// Never discards a late successful key after cancel or window close, and never spawns overlapping `backup start` runs.
     public func startBackup() async {
         guard !startingBackup, !checkingFolders else { return }
@@ -56,6 +71,7 @@ extension Setup {
                 let wasCancelled = self.backupCancelled
                 self.backupCancelled = false
                 self.backupWhy = nil
+                self.saidKeySaved = false
                 self.backupKey = made.out.trimmed
                 if wasCancelled && (self.step != .backup || self.closingState != nil) {
                     self.jump(to: .backup)
@@ -84,9 +100,17 @@ extension Setup {
             "Stopped waiting. Backup setup continues in the background, and Life will show your recovery key if it finishes."
     }
 
-    /// "I saved it": the key leaves the page, and the next step comes (or closing if backup was the last step).
-    public func savedKey() {
-        guard backupKey != nil else { return }
+    /// "I saved it": Life never shows the key again, and the next step comes (or closing if backup was the last step).
+    /// The key stays on the page until that is written.
+    public func savedKey() async {
+        guard backupKey != nil, !saidKeySaved else { return }
+        saidKeySaved = true
+        guard await host.run(["backup", "key-saved"]).code == 0 else {
+            saidKeySaved = false
+            backupWhy = "Life couldn’t save that. Try again."
+            return
+        }
+        backupWhy = nil
         // Clearing the key removes Backup from the live steps. Move from Backup while it is still shown.
         advance()
         backupKey = nil
@@ -103,8 +127,7 @@ extension Setup {
 
     /// The cloud a copy would go to, by the folder's first name: what may never read his key.
     public var provider: String {
-        guard let folder else { return "Life" }
-        return folder.name.components(separatedBy: " ").first ?? "Life"
+        folder?.name.components(separatedBy: " ").first ?? "your cloud"
     }
 
 }

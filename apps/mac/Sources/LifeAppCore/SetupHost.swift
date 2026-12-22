@@ -63,7 +63,7 @@ public struct SetupHost {
     func run(_ args: [String], input: String? = nil) async -> Ran {
         let end = args.first == "connect-google" ? progress.start(.google, at: .sources) : nil
         let result = await runHelper(args, input)
-        end?(result.code == 0 ? .ok : .failed)
+        end?(result.code == 0 ? .ok : Task.isCancelled ? .cancelled : .failed)
         return result
     }
 

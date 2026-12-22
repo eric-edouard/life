@@ -1,5 +1,8 @@
 // Codex management controls, AI accounts rendering, and shared HTML helpers for the Windows setup page (`setup.js`).
 
+/** A setup he stopped: what he can do now, by the buttons' own names. */
+export const CANCELLED = "Cancelled. Try again, or press Change account.";
+
 /** @param {unknown} text */
 export const esc = (text) =>
   (typeof text === "string" ||
@@ -353,17 +356,17 @@ const updateCodexWait = (ctx, line, text) => {
 /** @param {CodexCtx} ctx
  * @param {{ wait: string, why: string }} line
  * @param {{ aborted?: boolean, code: number, error?: string }} out */
-const finishCodexInstallLine = async (ctx, line, out) => {
+const finishCodexInstallLine = (ctx, line, out) => {
   if (out.aborted === true) {
-    return { ok: false, why: "Cancelled." };
+    return { ok: false, why: CANCELLED };
   }
   if (out.code !== 0) {
     const why =
       out.error !== undefined && out.error !== "" ? out.error : line.why;
     return { ok: false, why };
   }
+  // The models load only when he asks for them (Refresh models): trying each one takes a while, and Life is ready now.
   patchCodex(ctx.state, { codexStatus: "", codexWhy: "" });
-  await loadCodexModels(ctx);
   return { ok: true };
 };
 
@@ -382,7 +385,7 @@ const runCodexInstallLine = async (ctx, line) => {
       (text) => updateCodexWait(ctx, line, text),
       controller.signal
     );
-    return await finishCodexInstallLine(ctx, line, out);
+    return finishCodexInstallLine(ctx, line, out);
   } finally {
     Object.assign(ctx.aborts, { ai: undefined });
   }
