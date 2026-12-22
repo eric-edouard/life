@@ -5,10 +5,10 @@ import { z } from "zod";
 import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
 import {
   firstMessagesSince,
-  isThreadQuietSince,
-  recentOwnerAsksBefore,
+  hasSpokenFirstSince,
+  ownerAsksSince,
 } from "../../agent-service-reads/thread-reads";
-import { clock, DAY, daysBefore } from "../../core/clock";
+import { clock, DAY, daysBefore, HOUR } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { FIRST_MESSAGE_STATE } from "../../core/paths";
 import { writePrivate } from "../../core/secret";
@@ -38,9 +38,10 @@ import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { lifeRefsOf } from "../../memory/refs/refs";
 import { meContext } from "../../memory/runs/model-context";
-import { begin, inputsOf, readsOf } from "../../memory/runs/run";
+import { begin, inputsOf, isDue, readsOf } from "../../memory/runs/run";
 import { readIndex } from "../../memory/store/read-index";
 import { dayNow, dayStart, localTime } from "../../memory/time/zone-store";
+import { when } from "../../memory/time/zone-time";
 import type { MatterNow } from "../../records/matter-event";
 import { activeWaitsOfMatter } from "../../records/matter-event";
 import { isGoneOf } from "./life-thread";
@@ -56,6 +57,8 @@ export const FIRST_MESSAGE_PROMPT = "life-first-message.v1";
 const MOST_REFS = 3;
 /** How far back the call sees its own first messages and what he did with them. */
 const PAST_DAYS = 30;
+/** How long a prepared message stands while other things move: only its own records, hour or day end it sooner. */
+const STANDS_FOR = 2 * HOUR;
 
 /** What waits for his next opening: `message` null when Life chose to say nothing. */
 const Prepared = z
@@ -96,7 +99,7 @@ export function readPreparedFirstMessage(): Prepared | undefined {
 
 const dropPrepared = () => rmSync(FIRST_MESSAGE_STATE, { force: true });
 
-/** Whether `p` still holds at `now`: prepared today, before its `until`, and nothing deleted since. */
+/** Whether `p` is still of now: prepared today, before its `until`, and nothing deleted since. */
 export const isPreparedCurrent = (p: Prepared, now: Date) =>
   p.day === dayNow(now) &&
   (p.until === null || now.getTime() < Date.parse(p.until)) &&
@@ -139,7 +142,7 @@ const stepOf = (s: MatterStepNow, nameOf: People["nameOf"]) => ({
  * neither. What he hides from memory is left out. Read again when he opens the app: a record that reads differently, or
  * is no longer here, is not brought up.
  */
-export async function readFirstMessageRecords(people: People, now: Date) {
+async function readFirstMessageRecords(people: People, now: Date) {
   const today = dayNow(now);
   const { book, ownerSteps, records } = await readMatterBookAndRecords(
     people,
@@ -216,11 +219,12 @@ const readThread = (now: Date) => {
   const read = readAgentServiceStore((db) => {
     const gone = deletionsNow().refs;
     const since = new Date(now.getTime() - PAST_DAYS * DAY).toISOString();
+    const today = dayStart(dayNow(now)).toISOString();
     return {
-      asks: recentOwnerAsksBefore(db, Number.MAX_SAFE_INTEGER)
-        .map((e) => e.words)
-        .toReversed(),
-      isQuiet: isThreadQuietSince(db, dayStart(dayNow(now)).toISOString()),
+      asks: ownerAsksSince(db, today)
+        .filter((e) => !isGoneOf(gone, e))
+        .map((e) => ({ at: localTime(e.at), words: e.words })),
+      hasSpoken: hasSpokenFirstSince(db, today),
       said: firstMessagesSince(db, since, DAY)
         .filter((e) => !isGoneOf(gone, e))
         .map((e) => ({
@@ -263,17 +267,11 @@ export function firstMessageOf(
   };
 }
 
-/**
- * Prepares what Life would say first at his next opening. Skips, with no call, while the thread is not his to be spoken
- * to first (he asked something today, or Life already spoke) and when what it would show is what it was last shown.
- * `isDryRun`: asks whatever the day held, writes nothing but the run's log lines, and returns what Life would say.
- */
-export async function prepareFirstMessage(now = clock(), isDryRun = false) {
-  const thread = readThread(now);
-  if (!isDryRun && !thread?.isQuiet) {
-    dropPrepared();
-    return { failed: 0 };
-  }
+/** What the call is shown at `now`, the clock left out, with each record's digest and the whole's (`inputsOf`). */
+async function readFirstMessageInput(
+  thread: ReturnType<typeof readThread>,
+  now: Date
+) {
   const people = await readPeople();
   const { shown, ...records } = await readFirstMessageRecords(people, now);
   const input = {
@@ -286,12 +284,57 @@ export async function prepareFirstMessage(now = clock(), isDryRun = false) {
     situation: readOwnerSituationNow().text,
     today: dayNow(now),
   };
-  const inputs = inputsOf(FIRST_MESSAGE_PROMPT, input);
-  const last = readPreparedFirstMessage();
+  return {
+    input,
+    inputs: inputsOf(FIRST_MESSAGE_PROMPT, input),
+    people,
+    shown,
+  };
+}
+
+/**
+ * Whether `p` can't be said and is asked again: none, no longer of now, a record it names reads differently, or what
+ * the call is shown moved and `p` has stood its two hours. His opening asks this too, so a message a failed or skipped
+ * pass left behind is never said.
+ */
+const isStale = (
+  p: Prepared | undefined,
+  { inputs, shown }: { inputs: string; shown: ReadonlyMap<string, string> },
+  now: Date
+) =>
+  !p ||
+  !isPreparedCurrent(p, now) ||
+  Object.entries(p.refs).some(([ref, was]) => shown.get(ref) !== was) ||
+  isDue(p, inputs, now, STANDS_FOR);
+
+/** The message that waits for his opening, when every check of `isStale` passes now. */
+export async function readFirstMessageToSay(now: Date) {
+  const prepared = readPreparedFirstMessage();
+  const thread = readThread(now);
+  if (!prepared?.message || !thread || thread.hasSpoken) {
+    return undefined;
+  }
+  return isStale(prepared, await readFirstMessageInput(thread, now), now)
+    ? undefined
+    : { ...prepared, message: prepared.message };
+}
+
+/**
+ * Prepares what Life would say first at his next opening. No call once Life spoke first today, nor while what is
+ * prepared stands (`isStale`). `isDryRun`: asks whatever the day held, writes nothing but the run's log lines, and
+ * returns what Life would say.
+ */
+export async function prepareFirstMessage(now = clock(), isDryRun = false) {
+  const thread = readThread(now);
+  if (!isDryRun && (!thread || thread.hasSpoken)) {
+    dropPrepared();
+    return { failed: 0 };
+  }
+  const read = await readFirstMessageInput(thread, now);
+  const { input, inputs, people, shown } = read;
   if (
     !isDryRun &&
-    (shown.size === 0 ||
-      (last?.inputs === inputs && isPreparedCurrent(last, now)))
+    (shown.size === 0 || !isStale(readPreparedFirstMessage(), read, now))
   ) {
     return { failed: 0 };
   }
@@ -306,23 +349,28 @@ export async function prepareFirstMessage(now = clock(), isDryRun = false) {
     const reply = await step.ask({
       context: { ...meContext(people.truth), voice: lifeVoice() },
       dir: step.dir,
-      input: { ...input, now: localTime(now.toISOString()) },
+      input: {
+        ...input,
+        now: `${when(input.today).weekday} ${localTime(now.toISOString())}`,
+      },
       prompt: FIRST_MESSAGE_PROMPT,
       reads: readsOf(
         [...shown.keys()].map((unit) => ({ source: "memory", unit }))
       ),
     });
     refuseIfDeletedSince(step.now);
-    const { until, ...said } = firstMessageOf(reply, shown);
+    const { until: hour, ...said } = firstMessageOf(reply, shown);
+    const until = hour === null ? null : dayStart(input.today, undefined, hour);
+    const isPast = until !== null && until.getTime() <= now.getTime();
+    if (isPast && said.message !== null) {
+      throw new Error("a first message is already past its own hour");
+    }
     return {
       ...said,
       built: step.now.toISOString(),
       day: input.today,
       inputs,
-      until:
-        until === null
-          ? null
-          : dayStart(input.today, undefined, until).toISOString(),
+      until: until === null || isPast ? null : until.toISOString(),
     } satisfies Prepared;
   };
   const prepared = await step.attempt(ask);
@@ -333,10 +381,10 @@ export async function prepareFirstMessage(now = clock(), isDryRun = false) {
     ...step.end({ said: prepared?.message ? 1 : 0 }),
     prepared,
     shown: {
-      matters: records.matters.length,
-      noted: records.noted.length,
-      owed: records.owed.length,
+      matters: input.matters.length,
+      noted: input.noted.length,
+      owed: input.owed.length,
     },
-    wouldAppear: thread?.isQuiet ?? false,
+    wouldAppear: thread?.hasSpoken === false,
   };
 }

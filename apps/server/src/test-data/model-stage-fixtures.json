@@ -5861,7 +5861,9 @@
       {
         "id": "first-message-old-matter-becomes-possible",
         "input": {
-          "asks": ["Is the shop open on Sunday?"],
+          "asks": [
+            { "at": "2026-12-16 00:30", "words": "Is the shop open on Sunday?" }
+          ],
           "instructions": "",
           "matters": [
             {
@@ -5916,7 +5918,7 @@
           "said": [],
           "situation": "You run a small bakery with Dana and are preparing its winter opening.",
           "today": "2026-12-16",
-          "now": "2026-12-16 09:10"
+          "now": "Wednesday 2026-12-16 09:10"
         },
         "checks": [
           {
@@ -5928,7 +5930,9 @@
       {
         "id": "first-message-silent-when-nothing-is-due",
         "input": {
-          "asks": ["Is the shop open on Sunday?"],
+          "asks": [
+            { "at": "2026-12-16 00:30", "words": "Is the shop open on Sunday?" }
+          ],
           "instructions": "",
           "matters": [
             {
@@ -5961,7 +5965,7 @@
           "said": [],
           "situation": "You run a small bakery with Dana and are preparing its winter opening.",
           "today": "2026-12-16",
-          "now": "2026-12-16 09:10"
+          "now": "Wednesday 2026-12-16 09:10"
         },
         "checks": [
           {
@@ -5973,7 +5977,9 @@
       {
         "id": "first-message-never-what-is-past",
         "input": {
-          "asks": ["Is the shop open on Sunday?"],
+          "asks": [
+            { "at": "2026-12-16 00:30", "words": "Is the shop open on Sunday?" }
+          ],
           "instructions": "",
           "matters": [
             {
@@ -6005,7 +6011,7 @@
           "said": [],
           "situation": "You run a small bakery with Dana and are preparing its winter opening.",
           "today": "2026-12-16",
-          "now": "2026-12-16 09:10"
+          "now": "Wednesday 2026-12-16 09:10"
         },
         "checks": [
           {

@@ -79,8 +79,8 @@
   },
   "life-first-message.v1.md": {
     "receipt": "prompts/rechecks/life-first-message.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
-    "sha256": "6fa012865a0a0cc48c138f10f49bebbd3702d34ee4ee1192eccf92339d7ccac7"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 3/3 passed before the weekday, today's asks and the later-than-now hour were added; to be run again on this text (23 Dec 2026)",
+    "sha256": "92955478800d0e4ee9351cdcf1d592f3605eb525f2416832f486bc8fffbf4ff2"
   },
   "life-voice.v1.md": {
     "rechecked": "none: life-voice.md renamed, text unchanged (10 Dec 2026)",

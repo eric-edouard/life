@@ -28,6 +28,7 @@ import { readLifeConversation } from "../../host/life-thread/life-thread";
 import * as indexReads from "../../memory/matters/matter-index-reads";
 import * as mattersMod from "../../memory/matters/matters";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
+import { dayStart, localTime } from "../../memory/time/zone-store";
 import * as models from "../../models/llm";
 import { Correction } from "../../records/correction";
 import type { MatterNow } from "../../records/matter-event";
@@ -86,6 +87,12 @@ const reply = (message: string | null, until: string | null = null) =>
 const shownInput = () =>
   (ask.mock.calls.at(-1)?.[0] as unknown as { input: Record<string, never> })
     .input as Record<string, unknown>;
+/** That instant on the day of `NOW`, and the clock set to it. */
+const at = (hm: string) => {
+  const instant = dayStart("2026-12-16", undefined, hm);
+  setSystemTime(instant);
+  return instant;
+};
 const opened = (now = NOW) => speakFirstOnOpen(service, now);
 const entries = () =>
   service.db
@@ -185,21 +192,75 @@ test("life-first-message-once: his opening puts the prepared message in the thre
   expect(latestAskedAtOf(service.db)).toBeNull();
   // The next day may say one again, and the call sees what it said.
   const next = new Date("2026-12-17T09:00:00Z");
+  setSystemTime(next);
   await prepareFirstMessage(next);
   expect(shownInput().said).toMatchObject([{ reactions: [], said: SAID }]);
   expect(await opened(next)).toBe(true);
 });
 
-test("a pass asks again when what it is shown changed, and not at all once he asked something today", async () => {
-  await prepareFirstMessage(NOW);
+test("life-first-message-stands: what else moves asks again only after two hours; its own record or hour at once", async () => {
+  await prepareFirstMessage(at("09:00"));
   observations = [...observations, noted("obs_00000000000c", "Rain on Friday")];
-  await prepareFirstMessage(NOW);
+  await prepareFirstMessage(at("10:30"));
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(readPreparedFirstMessage()?.message).toBe(SAID);
+  await prepareFirstMessage(at("11:00"));
   expect(ask).toHaveBeenCalledTimes(2);
-  asks("What time is it?", "2026-12-16T08:00:00.000Z");
-  expect(await opened()).toBe(false);
-  await prepareFirstMessage(NOW);
+  // Unchanged, it stands all day.
+  await prepareFirstMessage(at("18:00"));
   expect(ask).toHaveBeenCalledTimes(2);
+  // The record it names moved: at once.
+  book = book.map((v) => (v.id === BOAT ? { ...v, name: "Boat, paid" } : v));
+  reply(SAID, "19:00");
+  await prepareFirstMessage(at("18:10"));
+  expect(ask).toHaveBeenCalledTimes(3);
+  await prepareFirstMessage(at("18:40"));
+  expect(ask).toHaveBeenCalledTimes(3);
+  // Its hour passed.
+  reply(null);
+  await prepareFirstMessage(at("19:00"));
+  expect(ask).toHaveBeenCalledTimes(4);
+});
+
+test("life-first-message-early-ask: one ask at 00:30 silences nothing, the call is shown it with its time", async () => {
+  asks("What time is it?", "2026-12-16T00:30:00.000Z");
+  await prepareFirstMessage(NOW);
+  expect(shownInput().asks).toEqual([
+    { at: localTime("2026-12-16T00:30:00.000Z"), words: "What time is it?" },
+  ]);
+  expect(shownInput().now).toBe(`Wednesday ${localTime(NOW.toISOString())}`);
+  expect(await opened()).toBe(true);
+});
+
+test("life-first-message-left-behind: a message whose replacement failed or never ran is not said once what it was shown changed", async () => {
+  await prepareFirstMessage(at("09:00"));
+  observations = [...observations, noted("obs_00000000000c", "Rain on Friday")];
+  // No pass ran (the reserve), then one failed.
+  expect(await opened(at("11:30"))).toBe(false);
+  ask.mockRejectedValue(new Error("made-up failure"));
+  expect((await prepareFirstMessage(at("11:30"))).failed).toBe(1);
+  expect(await opened(at("11:31"))).toBe(false);
+  expect(entries()).toEqual([]);
+  reply(SAID);
+  await prepareFirstMessage(at("12:00"));
+  expect(await opened(at("12:01"))).toBe(true);
+});
+
+test("an hour already past is refused with a message and dropped with silence", async () => {
+  const past = localTime(new Date(NOW.getTime() - 60_000).toISOString()).slice(
+    -5
+  );
+  reply(SAID, past);
+  expect((await prepareFirstMessage(NOW)).failed).toBe(1);
   expect(readPreparedFirstMessage()).toBeUndefined();
+  reply(null, past);
+  await prepareFirstMessage(NOW);
+  expect(readPreparedFirstMessage()).toMatchObject({
+    message: null,
+    until: null,
+  });
+  await prepareFirstMessage(NOW);
+  expect(ask).toHaveBeenCalledTimes(2);
 });
 
 test("silence is kept like a message: the thread opens as usual and the same inputs ask nothing", async () => {
@@ -282,6 +343,7 @@ test("a matter he put off to a later day or dismissed is not shown; one asleep s
       watch: { ends: false, expects: "the letter", triggers: [], until },
     }),
   ];
+  rmSync(FIRST_MESSAGE_STATE, { force: true });
   await prepareFirstMessage(NOW);
   expect(shownInput().matters).toMatchObject([{ asleepUntil: undefined }]);
 });
@@ -309,8 +371,11 @@ test("a reply naming nothing, too much or what it was not shown is refused, neve
   expect(await opened()).toBe(false);
 });
 
-test("the dry run says what Life would say and keeps nothing, even after he asked something today", async () => {
-  asks("What time is it?", "2026-12-16T08:00:00.000Z");
+test("the dry run says what Life would say and keeps nothing, even after Life spoke first today", async () => {
+  await prepareFirstMessage(NOW);
+  await opened();
+  rmSync(FIRST_MESSAGE_STATE);
+  ask.mockClear();
   const said = await prepareFirstMessage(NOW, true);
   expect(said).toMatchObject({
     prepared: { message: SAID, refs: { [BOAT]: expect.any(String) } },
@@ -318,7 +383,7 @@ test("the dry run says what Life would say and keeps nothing, even after he aske
   });
   expect(ask.mock.calls[0]?.[0]).toMatchObject({ ephemeral: true });
   expect(existsSync(FIRST_MESSAGE_STATE)).toBe(false);
-  expect(entries()).toEqual([]);
+  expect(entries()).toHaveLength(1);
 });
 
 test("his opening goes through the main session's path, starts no turn, and his next ask is told what Life said, whole", async () => {
@@ -344,6 +409,13 @@ test("his opening goes through the main session's path, starts no turn, and his 
   });
 
   const [first] = entries();
+  // However many late replies came after it, it is still told.
+  for (let i = 0; i < 12; i += 1) {
+    service.db.run(
+      "insert into thread_entry (asked_at, answered_at, answer, refs, follows) values (?1, ?1, ?2, '[]', ?3)",
+      [`2026-12-16T09:01:${10 + i}.000Z`, `Late reply ${i}`, first?.id ?? 0]
+    );
+  }
   const now = asks("yes, do that", "2026-12-16T09:05:00.000Z");
   const { text } = messageOf(service.db, { words: "yes, do that" }, now);
   expect(text).toContain(
@@ -352,7 +424,9 @@ test("his opening goes through the main session's path, starts no turn, and his 
       -1
     )
   );
-  expect(exchangesBefore(service.db, now, 5)[0]?.kind).toBe("first_message");
+  expect(exchangesBefore(service.db, now, 20).at(-1)?.kind).toBe(
+    "first_message"
+  );
 });
 
 test("the thread shows it as Life's answer with no words of his, its links as they are", async () => {

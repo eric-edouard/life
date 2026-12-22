@@ -251,13 +251,22 @@ export const noticesOf = (db: Database) =>
     )
     .all();
 
-/** Whether he has asked Life nothing since `sinceIso` and Life has not spoken first: a deleted entry of either counts. */
-export const isThreadQuietSince = (db: Database, sinceIso: string) =>
+/** Whether Life has spoken first since `sinceIso`: a deleted entry counts. */
+export const hasSpokenFirstSince = (db: Database, sinceIso: string) =>
   db
     .query(
-      `select 1 from thread_entry e where e.asked_at >= ? and (e.kind is not null or e.words is not null or ${isAskSqlOf("e")}) limit 1`
+      "select 1 from thread_entry where kind = 'first_message' and asked_at >= ? limit 1"
     )
-    .get(sinceIso) === null;
+    .get(sinceIso) !== null;
+
+/** What he asked Life since `sinceIso`, and his last 10 asks whatever their age, oldest first, not deleted. */
+export const ownerAsksSince = (db: Database, sinceIso: string) =>
+  db
+    .query<{ at: string; id: number; refs: string; words: string }, [string]>(
+      `with asks as (select id, asked_at as at, refs, words from thread_entry where words != '' and deleted_at is null)
+       select * from asks where at >= ? or id in (select id from asks order by id desc limit 10) order by id`
+    )
+    .all(sinceIso);
 
 /** Life's first messages since `sinceIso`, oldest first, not deleted: what each said, his reactions, and the first words he asked Life in the `withinMs` after it. */
 export const firstMessagesSince = (

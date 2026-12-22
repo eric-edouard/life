@@ -163,9 +163,15 @@ const postedSinceOf = (db: AgentService["db"], entry: number) => {
         ? { reply: { entry: e.id, start: (e.answer ?? "").slice(0, 200) } }
         : { lifeSpokeFirst: { entry: e.id, said: e.answer } }),
     }));
+  const byTime = (a: { at: string }, b: { at: string }) =>
+    Date.parse(a.at) - Date.parse(b.at);
+  // The newest ones, and what Life said first however much came after it.
+  const newest = new Set(
+    [...cards, ...replies].toSorted(byTime).slice(-POSTED)
+  );
   const posted = [...cards, ...replies]
-    .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
-    .slice(-POSTED);
+    .filter((p) => "lifeSpokeFirst" in p || newest.has(p))
+    .toSorted(byTime);
   return {
     posted: posted.map((p) => ({ ...p, at: localTime(p.at) })),
     told: posted.flatMap((p) => ("card" in p ? [p.card.ref] : [])),

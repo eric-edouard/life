@@ -1807,7 +1807,7 @@ figure its cites don't hold.
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [life-first-message](#life-first-message) | v1 | Last in the day pass and the night, step `first message`, when what it is shown changed and nothing was said today (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
+| [life-first-message](#life-first-message) | v1 | Last in the day pass and the night, step `first message`, until Life spoke first today: when nothing is prepared, what is prepared no longer holds, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
 | [matter-visual](#matter-visual) | v1 | On host startup and watcher ticks for eligible open Matters without a current briefing (`backfillOpenMatterVisuals`, `memory/matters/matter-visual-backfill.ts`). |
 | [memory-appointments](#memory-appointments) | v3 | Night step `appointments`, while `appointmentsCalendar` is on; also `life memory appointments`. |
 | [memory-icons](#memory-icons) | v1 | Night step `icons`; by day by the watcher for open matters and asks with none (`pickIconsOnArrival`). |
@@ -1819,11 +1819,11 @@ figure its cites don't hold.
 | | |
 |---|---|
 | File | [prompts/life-first-message.v1.md](../prompts/life-first-message.v1.md), v1 |
-| Used when | Last in the day pass and the night, step `first message`, when what it is shown changed and nothing was said today (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Used when | Last in the day pass and the night, step `first message`, until Life spoke first today: when nothing is prepared, what is prepared no longer holds, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 3/3 passed before the weekday, today's asks and the later-than-now hour were added; to be run again on this text (23 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/host/life-thread/first-message.ts](../apps/server/src/host/life-thread/first-message.ts) |
 | Frame | [A model call](#ask-frame) |
-| Shown | Input: `now`, `today`, his `situation`, the open `matters`, what he owes on none (`owed`), what was `noted` since yesterday on none of these, what Life `said` first before and what he did next, his last `asks`, his standing `instructions`. Context: `me`, `areas`, Life's `voice`. |
+| Shown | Input: `now` with its weekday, `today`, his `situation`, the open `matters`, what he owes on none (`owed`), what was `noted` since yesterday on none of these, what Life `said` first before and what he did next, his last `asks` and today's, his standing `instructions`. Context: `me`, `areas`, Life's `voice`. |
 | Parts | none |
 | Params | `{{language}}`, `{{owner}}` |
 
@@ -1836,7 +1836,7 @@ You are the part of Life that may speak first, to {{owner}}. When {{owner}} next
 
 Judge it whole, as someone who knows {{owner}}'s life would. One to three things that matter now, in whatever way they matter: something that can't wait, something that just became possible, something from weeks ago that today makes a good moment for. Age alone says nothing: an old matter can be exactly right, and a new one can be noise.
 
-Saying nothing is a normal, good answer. Say nothing when nothing is worth {{owner}}'s attention over whatever {{owner}} opened Life for, when Life is already carrying it and {{owner}} can change nothing, or when you would only repeat yourself. What you said before and what {{owner}} did next show what helps: what {{owner}} acted on, reacted well to, ignored or put off.
+Saying nothing is a normal, good answer. Say nothing when nothing is worth {{owner}}'s attention over whatever {{owner}} opened Life for, when Life is already carrying it and {{owner}} can change nothing, or when you would only repeat yourself. What you said before and what {{owner}} did next show what helps: what {{owner}} acted on, reacted well to, ignored or put off. What {{owner}} already asked about today needs no reminder unless something changed.
 
 Never bring up what is over, moot or past its moment, even when a record still calls it open. If the records leave you unsure whether it still stands, leave it out.
 
@@ -1848,13 +1848,13 @@ The context: `me` (who {{owner}} is), `areas`, and `voice`, how Life talks to {{
 
 The user message:
 
-- `now` and `today`: local time.
+- `now` (with its weekday) and `today`: local time.
 - `situation`: where {{owner}} stands, as Life last wrote it.
 - `matters`: what Life follows. `next` is what moves it now, `open` its open steps, `last` its newest step, `waitsFor` what it waits on, `asleepUntil` when nothing is expected before then, `putOff` when {{owner}} said later, `uncertain` when Life only infers it.
 - `owed`: what {{owner}} said or was asked to do that no matter holds.
 - `noted`: what Life noticed since yesterday that is on none of these.
 - `said`: what you said first on earlier days, with {{owner}}'s `reactions` and `nextAsk`, what {{owner}} asked Life in the day after.
-- `asks`: the last things {{owner}} asked Life, in {{owner}}'s words.
+- `asks`: the last things {{owner}} asked Life and everything asked today, in {{owner}}'s words, each with its local time.
 - `instructions`: {{owner}}'s standing instructions.
 
 ## The message
@@ -1864,7 +1864,7 @@ The user message:
 - Only what the records say. Say what you know, then what would help, which can be something {{owner}} answers with "yes, do that". Never say you did or will do something, whatever `voice` says: nothing happens until {{owner}} answers.
 - Plain words. No dash as punctuation, no name of Life's insides, no id outside a link.
 
-`until`: the local time today, `HH:MM`, from which your answer would be wrong or useless (a call before 15:00: `15:00`). `null` when it holds all day. For silence, when it would be worth looking again, or `null`.
+`until`: the local time today, `HH:MM`, later than `now`, from which your answer would be wrong or useless (a call before 15:00: `15:00`). `null` when it holds all day. For silence, when it would be worth looking again, or `null`.
 
 ## Output
 
