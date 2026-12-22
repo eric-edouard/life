@@ -52,9 +52,9 @@ import {
   startT3Server,
   T3ServerRefused,
 } from "./t3-server";
-import { readT3With, t3BridgeSecret, t3ThreadRecordOf } from "./t3-tool-claims";
+import { readT3With, t3ThreadRecordOf } from "./t3-tool-claims";
 import type { T3ToolDoor } from "./t3-tool-wire";
-import { T3_CLAIM_PATH, T3_TOOL_ENV } from "./t3-tool-wire";
+import { T3_CLAIM_PATH } from "./t3-tool-wire";
 import type { ActiveT3Turn, RunningT3, T3TurnDeps } from "./t3-turn";
 import { runT3Turn } from "./t3-turn";
 import { readT3Usage } from "./t3-usage";

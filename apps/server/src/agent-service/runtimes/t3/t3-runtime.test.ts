@@ -718,6 +718,8 @@ test("cancelled queued steer reports cancelled instead of first run success, and
   f2.play("life-main-id_1", {
     kind: "snapshot",
     projection: {
+      messages: [],
+      providerThreads: [],
       providerTurns: [],
       runs: [
         {
@@ -759,6 +761,7 @@ test("cancelled queued steer reports cancelled instead of first run success, and
         },
       ],
     },
+    sequence: 4,
   });
   const end2 = await run2.ended;
   expect(end2.ok).toBe(true);

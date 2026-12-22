@@ -736,6 +736,7 @@ export async function runT3Turn(
             type: "run.updated",
           },
           kind: "event",
+          sequence: 0,
         });
         for (const buffered of replay) {
           if (follower.ended) break;
@@ -745,6 +746,7 @@ export async function runT3Turn(
           follower.hear({
             event: { payload: queuedRun, type: "run.updated" },
             kind: "event",
+            sequence: 0,
           });
         }
       } else if (nextQueuedSteerRun() === undefined) {

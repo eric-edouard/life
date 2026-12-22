@@ -48,7 +48,11 @@ describe.skipIf(EMBEDDED_DIR === undefined || EMBEDDED_DIR.length === 0)(
       const port = await freePort();
       const server = await startT3Server(REAL_T3_SERVER_DEPS, {
         base,
-        env: { ...process.env },
+        env: Object.fromEntries(
+          Object.entries(process.env).filter(
+            (entry): entry is [string, string] => entry[1] !== undefined
+          )
+        ),
         files: embeddedT3FilesOf(dir),
         port,
         settings: {
