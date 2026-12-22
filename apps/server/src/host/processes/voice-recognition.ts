@@ -1,0 +1,114 @@
+import { MIN, realTime } from "../../core/clock";
+import { isOwnLife } from "../../core/platform";
+import { readVoiceSecrets } from "../../sources/voice-server/voice-server-call";
+import { speechModeOf } from "../platform/computer-facts";
+import type { SpeechServiceRecord } from "./speech-install";
+import {
+  IDENTITY_URL,
+  readSpeechRecord,
+  RESTARTS_WITHIN,
+} from "./speech-install";
+import type { VoiceInputs } from "./voice";
+import {
+  canRunVoiceServerOf,
+  identityHomeOf,
+  isVoiceAnswering,
+  readVoiceInputs,
+  voicePathsHere,
+} from "./voice";
+
+/**
+ * Whether this computer can recognize a voice now, as setup shows it. `ready` says the speaker model answers, never
+ * that Life knows his voice. A `failed` one is tried again by the host itself. `off` is his own choice.
+ */
+export type VoiceRecognition =
+  | { state: "downloading"; line: string; percent?: number }
+  | { state: "failed"; reason: string }
+  | { state: "off" }
+  | { state: "ready" };
+
+/** An install writes its line every 2 seconds, so one silent for this long has stopped. */
+const INSTALL_SILENT = MIN;
+/** The service loads its models and checks them before it answers. */
+const START_WITHIN = 5 * MIN;
+const STARTS_BEFORE_FAILED = 3;
+
+/** What a service that doesn't answer is doing, from the last thing it or its install wrote. Pure. */
+export function recognitionOfRecord(
+  record: SpeechServiceRecord | undefined,
+  now: number
+): VoiceRecognition {
+  if (record === undefined) {
+    return { line: "Preparing voice recognition…", state: "downloading" };
+  }
+  if (record.state === "failed") {
+    return { reason: record.reason, state: "failed" };
+  }
+  const age = now - record.at;
+  if (record.state === "installing") {
+    if (age > INSTALL_SILENT) {
+      return { reason: "Voice recognition setup stopped.", state: "failed" };
+    }
+    const percent = /\((\d+)%\)$/u.exec(record.line)?.[1];
+    return {
+      line: record.line,
+      ...(percent !== undefined && { percent: Number(percent) }),
+      state: "downloading",
+    };
+  }
+  const isRestarting =
+    (record.starts ?? 0) >= STARTS_BEFORE_FAILED &&
+    now - (record.startedAt ?? now) < RESTARTS_WITHIN;
+  return isRestarting || age > START_WITHIN
+    ? { reason: "Voice recognition doesn’t start.", state: "failed" }
+    : { line: "Starting voice recognition…", state: "downloading" };
+}
+
+/** Null when this computer has nothing to recognize with: unsupported, or no transcription chosen that would use it. */
+export async function voiceRecognitionOf(
+  v: VoiceInputs,
+  {
+    isAnswering = () => isVoiceAnswering(IDENTITY_URL),
+    now = realTime(),
+    record = readSpeechRecord(identityHomeOf(v.at)),
+  } = {}
+): Promise<VoiceRecognition | null> {
+  // Windows can transcribe only once its speech is installed: until then, choosing it is what recognition waits for.
+  const isInstallingLocal =
+    v.windows && v.recognizes && !v.capable && v.transcriber === "local";
+  const isUsed =
+    isInstallingLocal ||
+    (canRunVoiceServerOf(v) &&
+      speechModeOf({ ...v, speakers: true }) !== undefined);
+  if (!isUsed) {
+    return null;
+  }
+  if (!v.speakers) {
+    return { state: "off" };
+  }
+  if (isInstallingLocal && record === undefined) {
+    return { reason: "Local speech isn’t installed.", state: "failed" };
+  }
+  if (!isInstallingLocal && (await isAnswering())) {
+    return { state: "ready" };
+  }
+  return recognitionOfRecord(record, now);
+}
+
+/** Read from his own Life alone: another one's service would answer on the same port. */
+export async function readVoiceRecognition(
+  at = voicePathsHere(),
+  isOwn = isOwnLife()
+): Promise<VoiceRecognition | null> {
+  if (!isOwn) {
+    return null;
+  }
+  return await voiceRecognitionOf(
+    await readVoiceInputs(
+      at,
+      readVoiceSecrets(),
+      () => Promise.resolve(""),
+      () => Promise.resolve(undefined)
+    )
+  );
+}

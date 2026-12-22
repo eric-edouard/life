@@ -47,6 +47,7 @@ export const WINDOWS_HOST: HostPlatform = {
     "-Command",
     "irm https://claude.ai/install.ps1 | iex",
   ],
+  canRecognizeHere: () => hasSpeechBundle(),
   isCapableHere: () => !!readSpeechModel(),
   speech: {
     bundled: hasSpeechBundle,
@@ -98,7 +99,9 @@ export const WINDOWS_HOST: HostPlatform = {
     ["gateway"],
     ["watch"],
     ...(host.agentService ? [["agent-service"]] : []),
-    ...(host.canRunVoiceServer && host.useLocalSpeech && readSpeechModel()
+    ...(host.canRunVoiceServer &&
+    host.speechMode &&
+    installedSpeech(host.speechMode)
       ? [["voice", "run", "identity"]]
       : []),
     ...(host.canRunVoiceServer ? [["voice", "run", "server"]] : []),

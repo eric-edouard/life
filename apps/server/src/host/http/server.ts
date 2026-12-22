@@ -36,6 +36,7 @@ import { liveActivityRoutes } from "./live-activity-routes";
 import { startMacLinkOnceKeyed } from "./mac-link";
 import { createMcp } from "./mcp";
 import {
+  ANY_BODY,
   connectorOriginSafe,
   createPromotableGateway,
   minimalGatewayRoutes,
@@ -153,7 +154,7 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
     // The web address's TLS end forwards to the same promotable dispatcher, so promotion needs no TLS restart.
     startWebAddress((tls) => {
       void web?.stop();
-      web = listenFetch(WEB_PORT, gw.fetch, undefined, PUBLIC_IDLE_S, tls);
+      web = listenFetch(WEB_PORT, gw.fetch, ANY_BODY, PUBLIC_IDLE_S, tls);
     });
   }
 
@@ -397,7 +398,7 @@ export const voiceAddressOf = ({
 
 /**
  * The connector's parts: its issuer, /mcp (behind Life's own tokens) and Life's brand, bodies up to 256 KiB; Ask Life's
- * files (`/files`, his token, up to 25 MiB); a chat message's files (`/chat-files`, his token); the phone's web address proof (`/web-address/proof`, his token); his card's sign-in form (`/sign-in`, `/sign-in/code`, his phone's app only); his phone's onboarding steps (`/reporting/phone`, his phone's app only); and the voice server's routes under `/voice` (`voiceAddressOf`).
+ * files (`/files`, his token, any size); a chat message's files (`/chat-files`, his token); the phone's web address proof (`/web-address/proof`, his token); his card's sign-in form (`/sign-in`, `/sign-in/code`, his phone's app only); his phone's onboarding steps (`/reporting/phone`, his phone's app only); and the voice server's routes under `/voice` (`voiceAddressOf`).
  */
 export function publicPortRoutes(
   voice = voiceAddressOf({ own: isOwnLife(), set: settings().voice?.url }),
@@ -426,7 +427,7 @@ export function publicPortRoutes(
   if (voice) {
     routes.all("/voice/*", forwardToVoice(voice));
   }
-  // Ask Life's files keep their own cap, so they come before Life's own.
+  // Ask Life's files have no cap and the others here their own, so they come before Life's.
   routes
     .route("/", artifactRoutes())
     .route("/", askFileRoutes())

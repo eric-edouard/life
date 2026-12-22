@@ -3,14 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Hono } from "hono";
-import { bodyLimit } from "hono/body-limit";
 
 import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
 import {
   liveAskFileOf,
-  MAX_ASK_FILE_BYTES,
   storeAskFile,
 } from "../../agent-service-reads/ask-files";
+import type { UploadRefusal } from "../../agent-service-reads/ask-files";
 import { MAX_FILES } from "../../memory/asks/draft";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { readVerifiedFile } from "../../memory/owner-requests/draft-send-parts";
@@ -19,13 +18,13 @@ import {
   readAll,
 } from "../../memory/owner-requests/submitted-request-state";
 import { SubmittedRequestId } from "../../memory/refs/ref-kinds";
-import { text } from "../connector/connector-http";
+import { liftIdleLimit, text } from "../connector/connector-http";
 import { isGoneOf } from "../owner-requests/life-thread";
 import type { Admitted } from "./auth";
 import { chatFilesDepsNow, posterInto } from "./chat-files-routes";
 
 // Ask Life's files on the connector (his ask of 5 Dec 2026), his app's token only, never a paired agent's: `POST /files`
-// keeps the body's bytes (up to 25 MiB, its own cap before Life's 256 KiB one) and answers `{id, size}`, which his
+// keeps the body's bytes, of any size, as they come (before Life's 256 KiB cap) and answers `{id, size}`, which his
 // next `ask_life` names in `files`; `GET /files/<id>` gives back the bytes of a file an entry of his thread
 // still shows, as a download; `GET /files/<card>/<n>` the bytes of a card's draft's file `n` (his ask of 8 Dec 2026),
 // only as stamped when asked and while his deletion hides neither the card nor its step; `?form=thumb` a picture of it
@@ -35,24 +34,31 @@ import { chatFilesDepsNow, posterInto } from "./chat-files-routes";
 
 const ID = /^file_[0-9a-f]{64}$/;
 
+/** Each refused upload's answer; the phone shows the full disk's words as they are. */
+const REFUSED = {
+  cut: ["the file came short", 400],
+  "disk full": ["The Mac’s disk is full.", 507],
+  empty: ["empty", 400],
+  stalled: ["no byte came for a minute", 408],
+} as const satisfies Record<UploadRefusal, readonly [string, number]>;
+
 /** `/files`, his own app's token only (`PUBLIC_PORT_ROUTES`). */
 export function askFileRoutes() {
   return new Hono<Admitted>()
-    .post(
-      "/files",
-      bodyLimit({
-        maxSize: MAX_ASK_FILE_BYTES,
-        onError: () => text("over 25 MiB", 413),
-      }),
-      async (c) => {
-        const bytes = new Uint8Array(await c.req.arrayBuffer());
-        if (bytes.byteLength === 0) {
-          return text("empty", 400);
-        }
-        return c.json(await storeAskFile(bytes));
+    .post("/files", async (c) => {
+      liftIdleLimit(c);
+      const length = c.req.header("content-length");
+      const kept = await storeAskFile(c.req.raw.body, {
+        length: length === undefined ? undefined : Number(length),
+      });
+      if ("refused" in kept) {
+        const [why, status] = REFUSED[kept.refused];
+        return text(why, status);
       }
-    )
+      return c.json(kept);
+    })
     .get("/files/:id", (c) => {
+      liftIdleLimit(c);
       const id = c.req.param("id");
       const gone = deletionsNow().refs;
       const read = ID.test(id)
@@ -68,6 +74,7 @@ export function askFileRoutes() {
       return downloadOf(Bun.file(file.path), file.name, file.type);
     })
     .get("/files/:card/:n", async (c) => {
+      liftIdleLimit(c);
       const card = c.req.param("card");
       const n = Number(c.req.param("n"));
       const stored =

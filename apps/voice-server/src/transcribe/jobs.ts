@@ -70,7 +70,7 @@ import { maiSlots } from "./mai-slots";
 import { parseTranscript } from "./provider-transcript";
 import type { Route } from "./route-turns";
 import { routeIn, transcriptOf } from "./route-turns";
-import { speechServiceSet, transcribeBlock } from "./speech-service";
+import { isSpeechServiceTranscribing, transcribeBlock } from "./speech-service";
 import { wakeClipOf } from "./transcript";
 
 // A block heard at the speech service stops waiting for a MAI slot this long before its cut-off, so reconcile
@@ -654,7 +654,7 @@ export function jobWorker(
     }
     return transcriberNow(config) === "mai"
       ? maiDisallowed(config, "mai") === null
-      : speechServiceSet(config);
+      : isSpeechServiceTranscribing(config);
   };
 
   // Release legacy unsent credit-wait jobs only when cloud operation is explicitly authorized.

@@ -9,10 +9,11 @@ import {
   statSync,
   utimesSync,
 } from "node:fs";
+import { type FileHandle, open } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { clock, DAY } from "../core/clock";
-import { sha256Hex } from "../core/hash";
+import { sha256Hasher } from "../core/hash";
 import { AGENT_SERVICE_STORE } from "../core/paths";
 import type { AskFile } from "../wire/main-session-wire";
 
@@ -27,8 +28,8 @@ import type { AskFile } from "../wire/main-session-wire";
 /** Where the bytes are: `<sha256>`, nothing else. */
 export const ASK_FILES_DIR = join(dirname(AGENT_SERVICE_STORE), "ask-files");
 
-/** The largest file the upload takes. */
-export const MAX_ASK_FILE_BYTES = 25 * 1024 * 1024;
+/** How long an upload may send nothing before it is given up: it may last as long as its bytes keep coming. */
+const UPLOAD_IDLE_MS = 60_000;
 
 /** How long bytes no ask holds are kept: his phone uploads while he writes, then asks. */
 const UNCLAIMED_FOR = DAY;
@@ -39,23 +40,110 @@ const HEX = /^[0-9a-f]{64}$/;
 export const askFilePathOf = (id: string) =>
   join(ASK_FILES_DIR, id.slice("file_".length));
 
-/** Keeps `bytes` once by their sha256: their id and size. The same bytes again keep the file and renew its upload time. */
-export async function storeAskFile(bytes: Uint8Array) {
-  const hex = sha256Hex(bytes);
-  const id = `file_${hex}`;
-  const path = askFilePathOf(id);
-  if (existsSync(path)) {
-    // Uploaded again: its unclaimed day starts now, and a deletion before now frees it no more.
-    const now = clock();
-    utimesSync(path, now, now);
-  } else {
-    mkdirSync(ASK_FILES_DIR, { mode: 0o700, recursive: true });
-    // Its own part per write: two uploads of the same bytes at once never share one.
-    const part = `${path}.${randomUUID()}.part`;
-    await Bun.write(part, bytes);
-    renameSync(part, path);
+/** Why an upload was not kept: only these, never its size. */
+export type UploadRefusal = "cut" | "disk full" | "empty" | "stalled";
+
+/**
+ * Keeps an upload's bytes once by their sha256, written as they come and never held whole: their id and size. The same
+ * bytes again keep the file and renew its upload time. Refused, or failed in any way, it leaves nothing: `length` is
+ * what its sender said it holds.
+ */
+export async function storeAskFile(
+  body: ReadableStream<Uint8Array> | null,
+  {
+    idleMs = UPLOAD_IDLE_MS,
+    length,
+  }: { idleMs?: number; length?: number | undefined } = {}
+): Promise<{ id: string; size: number } | { refused: UploadRefusal }> {
+  if (!body) {
+    return { refused: "empty" };
   }
-  return { id, size: bytes.byteLength };
+  // Its own part per write: two uploads of the same bytes at once never share one.
+  const part = join(ASK_FILES_DIR, `${randomUUID()}.part`);
+  try {
+    mkdirSync(ASK_FILES_DIR, { mode: 0o700, recursive: true });
+    const file = await open(part, "wx", 0o600);
+    let written: Awaited<ReturnType<typeof writeUpload>>;
+    try {
+      written = await writeUpload(body, file, idleMs);
+    } finally {
+      await file.close();
+    }
+    if ("refused" in written) {
+      return written;
+    }
+    const { hex, size } = written;
+    if (size === 0) {
+      return { refused: "empty" };
+    }
+    if (length !== undefined && size !== length) {
+      return { refused: "cut" };
+    }
+    const id = `file_${hex}`;
+    const path = askFilePathOf(id);
+    if (existsSync(path)) {
+      // Uploaded again: its unclaimed day starts now, and a deletion before now frees it no more.
+      const now = clock();
+      utimesSync(path, now, now);
+    } else {
+      renameSync(part, path);
+    }
+    return { id, size };
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      (error.code === "ENOSPC" || error.code === "EDQUOT")
+    ) {
+      return { refused: "disk full" };
+    }
+    throw error;
+  } finally {
+    rmSync(part, { force: true });
+  }
+}
+
+/** Writes `body` to `file` as it comes, hashing it; its reader is let go however it ends. */
+async function writeUpload(
+  body: ReadableStream<Uint8Array>,
+  file: FileHandle,
+  idleMs: number
+): Promise<{ hex: string; size: number } | { refused: UploadRefusal }> {
+  const hasher = sha256Hasher();
+  const reader = body.getReader();
+  // Never waited on (a stalled sender would hold it), and nothing to do if it fails.
+  const letGo = () => Promise.allSettled([reader.cancel()]);
+  const sender = { isStalled: false };
+  // It ends the read under way. Never a race against one lasting promise: that would hold every chunk read.
+  const timer = setTimeout(() => {
+    sender.isStalled = true;
+    void letGo();
+  }, idleMs);
+  let size = 0;
+  try {
+    for (;;) {
+      timer.refresh();
+      // It fails when the sender goes away mid-body.
+      const read = await reader.read().catch(() => "cut" as const);
+      if (sender.isStalled) {
+        return { refused: "stalled" };
+      }
+      if (read === "cut") {
+        return { refused: read };
+      }
+      if (read.done) {
+        return { hex: hasher.digest("hex"), size };
+      }
+      hasher.update(read.value);
+      for (let at = 0; at < read.value.byteLength;) {
+        at += (await file.write(read.value, at)).bytesWritten;
+      }
+      size += read.value.byteLength;
+    }
+  } finally {
+    clearTimeout(timer);
+    void letGo();
+  }
 }
 
 /** Whether every file's bytes are here: what an ask must hold before it is asked. */
@@ -142,8 +230,9 @@ export function sweepAskFiles(db: Database) {
   for (const name of readdirSync(ASK_FILES_DIR)) {
     const path = join(ASK_FILES_DIR, name);
     const h = HEX.test(name) ? held.get(`file_${name}`) : undefined;
-    const uploadedAt = statSync(path).mtimeMs;
-    if (h?.isLive === 1) {
+    const uploadedAt = statSync(path, { throwIfNoEntry: false })?.mtimeMs;
+    // Gone while it looked: an upload's part, kept or refused since.
+    if (uploadedAt === undefined || h?.isLive === 1) {
       continue;
     }
     if (uploadedAt < before || uploadedAt <= Date.parse(h?.deletedAt ?? "")) {

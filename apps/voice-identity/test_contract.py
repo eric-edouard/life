@@ -3,7 +3,9 @@
 import gc
 import json
 import socket
+import subprocess
 import sys
+import textwrap
 import threading
 import time
 import unittest
@@ -781,6 +783,93 @@ def heard_fixture(**changes) -> dict:
     }
     heard.update(changes)
     return heard
+
+
+class RecognitionOnly(unittest.TestCase):
+    """The mode is read once at import, so each case runs in a Python of its own."""
+
+    def python(self, code, **env):
+        kept = {k: v for k, v in os.environ.items() if not k.startswith(("LIFE_SPEECH_", "SPEECH_"))}
+        return subprocess.run(
+            [sys.executable, "-c", code], env={**kept, **env}, cwd=Path(app.__file__).parent, capture_output=True,
+            text=True, timeout=60,
+        )
+
+    def passes(self, code):
+        done = self.python(textwrap.dedent(code), LIFE_SPEECH_MODE="recognition")
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_it_downloads_verifies_and_loads_the_speaker_model_alone(self):
+        self.passes("""
+            import os, sys, tempfile
+            from pathlib import Path
+            from types import SimpleNamespace
+            from unittest.mock import patch
+            import app
+            asked, loaded = [], []
+            with tempfile.TemporaryDirectory() as root, patch.object(app, "MODEL_DIR", root):
+                assert app.missing_models() == ["mect-b2"]
+                def snapshot_download(repo, *, revision, local_dir, allow_patterns):
+                    asked.append(repo)
+                    Path(local_dir).mkdir()
+                    Path(local_dir, *allow_patterns).write_bytes(b"weights")
+                    Path(app.antspeaker_path()).mkdir()
+                with patch.dict(sys.modules, huggingface_hub=SimpleNamespace(snapshot_download=snapshot_download)):
+                    app.download()
+                assert asked == ["AntResearch/AntSpeaker"], asked
+                assert app.missing_models() == []
+                there = dict.fromkeys(("soundfile", "torch", "torchaudio"), SimpleNamespace())
+                with patch.dict(sys.modules, **there, onnx_asr=None, onnxruntime=None):
+                    app.verify()
+                with patch.dict(sys.modules, {**there, "torch": None}):
+                    try:
+                        app.verify()
+                    except ImportError:
+                        pass
+                    else:
+                        raise AssertionError("verified without its runtime")
+            def load(name):
+                return lambda: loaded.append(name) or name
+            app.Models(loaders={n: load(n) for n in ("speaker", "voxlingua", "nemotron", "parakeet")})
+            assert loaded == ["speaker"], loaded
+        """)
+
+    def test_it_serves_recognition_and_refuses_what_transcribes(self):
+        self.passes("""
+            import json, socket, threading, urllib.error, urllib.request
+            import app
+            app.Handler.secret = b"s" * 16
+            app.Handler.models = object()
+            app.read_audio = lambda data, **_: (_ for _ in ()).throw(ValueError("read"))
+            app.Server.address_family = socket.AF_INET
+            server = app.Server(("127.0.0.1", 0), app.Handler)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            def status(path, body=b"x", secret="s" * 16):
+                request = urllib.request.Request(
+                    f"http://127.0.0.1:{server.server_port}{path}", body, {"X-Identity-Secret": secret})
+                try:
+                    return urllib.request.urlopen(request, timeout=10).status
+                except urllib.error.HTTPError as error:
+                    return error.code
+            assert status("/health", None) == 200
+            assert status("/owner-voice", None) == 200
+            assert status("/embed-ranges") == 400  # its audio is read, so it is served
+            for path in ("/transcribe", "/dictate", "/owner-voice"):
+                assert status(path) == 409, path
+                assert status(path, secret="wrong") == 401, path
+        """)
+
+    def test_an_unknown_mode_fails_loudly(self):
+        done = self.python("import app", LIFE_SPEECH_MODE="voices")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("LIFE_SPEECH_MODE", done.stderr)
+
+    def test_the_offline_check_needs_its_two_voices_told_apart(self):
+        samples = [0.0] * (11 * app.SAMPLE_RATE)
+        for second, fine in (([0.0, 1.0], True), ([1.0, 0.0], False)):
+            voices = iter(([1.0, 0.0], [0.9, 0.1], second))
+            with patch.object(app, "embed", lambda models, clip: next(voices)):
+                self.assertEqual(app.voice_problems(None, samples) == [], fine)
 
 
 class FixtureProof(unittest.TestCase):

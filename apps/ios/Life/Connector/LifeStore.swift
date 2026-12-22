@@ -97,6 +97,8 @@ final class LifeStore {
     let messaging: MessagingStore
     /// Each chat page's composer, by chat: the one copy its field, `messaging` and RootView read.
     let composers = ComposerStore<AskAttachment>()
+    /// Every composer's files on their way to Life's Mac, whatever page he is on.
+    @ObservationIgnored let uploads: Uploads
 
     /// What an action acts on: the store makes every key itself, so a screen cards for the state of what it shows.
     nonisolated enum ActionKey: Hashable, Sendable {
@@ -168,6 +170,16 @@ final class LifeStore {
         self.approve = approve
         let api = api ?? MCPLifeAPI(client: MCPClient(session: LifeSession(store: tokens)))
         self.api = api
+        uploads = Uploads(
+            stayAwake: {
+                let awake = Awake()
+                awake.id = UIApplication.shared.beginBackgroundTask(withName: "uploads") { awake.end() }
+                return awake.end
+            },
+            keepUnlocked: { UIApplication.shared.isIdleTimerDisabled = $0 },
+            failed: { [toasts] why in
+                toasts.post(Toast(mark: .clip, title: why), about: .notice("upload"), stay: .seconds(5))
+            })
         parties = PartyBook(pictures: PictureCache(directory: pictures, api: api), generation: PairingGeneration())
         personStore = ReadStore(generation: parties.generation, capacity: Self.pagesKept)
         mattersStore = ReadStore(generation: parties.generation, capacity: Self.pagesKept)
@@ -678,6 +690,7 @@ final class LifeStore {
         ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)
         thread.startOver()
         cards.startOver()
+        uploads.startOver()
         dropFiles(except: [])
         designReadStore.startOver()
         personStore.startOver()

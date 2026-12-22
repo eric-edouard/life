@@ -21,7 +21,7 @@ private struct Desk {
 @Test func aShareIsSeenOnlyOnceItIsWholeAndOnlyUntilItIsTaken() throws {
     let desk = try Desk()
     let draft = try desk.inbox.begin(now: noon)
-    try draft.add(desk.file("plan.pdf"), at: 0, named: nil, isPicture: false)
+    try draft.add(desk.file("plan.pdf"), at: 0, named: nil)
     #expect(desk.inbox.waiting().isEmpty)
     #expect(try draft.finish(words: [" https://a.test ", ""]))
     let share = try #require(desk.inbox.waiting().first)
@@ -44,7 +44,7 @@ private struct Desk {
     let draft = try desk.inbox.begin(now: noon)
     let photo = try desk.file("image.heic")
     for (index, name) in ["Beach", "Beach", "a/b", ".hidden", nil].enumerated() {
-        try draft.add(photo, at: index, named: name, isPicture: true)
+        try draft.add(photo, at: index, named: name)
     }
     #expect(try draft.finish(words: []))
     #expect(
@@ -55,17 +55,32 @@ private struct Desk {
 @Test func whatLifeCannotTakeIsRefusedUncopied() throws {
     let desk = try Desk()
     let draft = try desk.inbox.begin(now: noon)
-    let large = try desk.file("film.mov", bytes: SharedInbox.largest + 1)
-    #expect(throws: SharedInbox.Refusal.tooLarge) { try draft.add(large, at: 0, named: nil, isPicture: false) }
-    #expect(throws: SharedInbox.Refusal.folder) { try draft.add(desk.folder, at: 1, named: nil, isPicture: false) }
+    #expect(throws: SharedInbox.Refusal.folder) { try draft.add(desk.folder, at: 1, named: nil) }
     let missing = desk.folder.appending(path: "gone.pdf")
-    #expect(throws: SharedInbox.Refusal.unreadable) { try draft.add(missing, at: 2, named: nil, isPicture: false) }
+    #expect(throws: SharedInbox.Refusal.unreadable) { try draft.add(missing, at: 2, named: nil) }
+    let locked = try desk.file("locked.pdf")
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+    #expect(throws: SharedInbox.Refusal.unreadable) { try draft.add(locked, at: 3, named: nil) }
     #expect(try !draft.finish(words: []))
     #expect(desk.inbox.waiting().isEmpty)
-    // The app shrinks a picture, whatever its size.
-    let next = try desk.inbox.begin(now: noon)
-    try next.add(large, at: 0, named: nil, isPicture: true)
-    #expect(try next.finish(words: []))
+}
+
+@Test func aFullPhoneIsSaidAsOne() {
+    let noSpace = NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC))
+    let wrapped = NSError(domain: NSCocoaErrorDomain, code: 512, userInfo: [NSUnderlyingErrorKey: noSpace])
+    for error in [CocoaError(.fileWriteOutOfSpace) as any Error, noSpace, wrapped] {
+        #expect(SharedInbox.Refusal(error) == .full)
+    }
+    #expect(SharedInbox.Refusal(CocoaError(.fileReadNoPermission)) == .unreadable)
+}
+
+@Test func manyItemsKeepTheirOrder() throws {
+    let desk = try Desk()
+    let draft = try desk.inbox.begin(now: noon)
+    let photo = try desk.file("image.heic")
+    for index in 0..<120 { try draft.add(photo, at: index, named: "\(index)") }
+    #expect(try draft.finish(words: []))
+    #expect(desk.inbox.waiting().first?.files.map(\.lastPathComponent) == (0..<120).map { "\($0).heic" })
 }
 
 @Test func onlyAShareLeftHalfWrittenForADayIsRemoved() throws {
@@ -80,13 +95,13 @@ private struct Desk {
 @Test(arguments: [
     (
         ["com.apple.live-photo", "public.heic", "com.apple.quicktime-movie"],
-        SharedItem.file(type: "public.heic", isPicture: true)
+        SharedItem.file(type: "public.heic")
     ),
-    (["com.apple.quicktime-movie"], .file(type: "com.apple.quicktime-movie", isPicture: false)),
-    (["com.adobe.pdf", "public.file-url"], .file(type: "com.adobe.pdf", isPicture: false)),
-    (["public.plain-text", "public.file-url"], .file(type: "public.plain-text", isPicture: false)),
-    (["public.file-url"], .file(type: "public.item", isPicture: false)),
-    (["public.vcard"], .file(type: "public.vcard", isPicture: false)),
+    (["com.apple.quicktime-movie"], .file(type: "com.apple.quicktime-movie")),
+    (["com.adobe.pdf", "public.file-url"], .file(type: "com.adobe.pdf")),
+    (["public.plain-text", "public.file-url"], .file(type: "public.plain-text")),
+    (["public.file-url"], .file(type: "public.item")),
+    (["public.vcard"], .file(type: "public.vcard")),
     (["public.url", "public.plain-text"], .link),
     (["public.utf8-plain-text"], .text),
     (["public.folder", "public.file-url"], .folder),
@@ -100,7 +115,7 @@ func eachItemGoesAsTheFirstOfItsTypesThatFits(types: [String], item: SharedItem)
     let draft = try desk.inbox.begin(now: noon)
     draft.discard()
     #expect(throws: SharedInbox.Refusal.unreadable) {
-        try draft.add(desk.file("late.pdf"), at: 0, named: nil, isPicture: false)
+        try draft.add(desk.file("late.pdf"), at: 0, named: nil)
     }
     #expect(try FileManager.default.contentsOfDirectory(atPath: desk.folder.appending(path: "inbox").path).isEmpty)
 }

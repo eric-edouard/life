@@ -25,6 +25,9 @@ import { createIssuer } from "./oauth";
 
 const BODY = 256 * 1024;
 
+/** The public and web listeners' body cap, over Bun's 128 MiB: none, as each route caps its own (`/files` has none). */
+export const ANY_BODY = Number.MAX_SAFE_INTEGER;
+
 const JsonObject = z.record(z.string(), z.unknown());
 
 const mirroredOriginOf = (
@@ -146,6 +149,7 @@ export function createPromotableGateway(
     fetch: (request, srv) => dispatch(request, srv),
     hostname: "127.0.0.1",
     idleTimeout,
+    maxRequestBodySize: ANY_BODY,
     port,
   });
   return {

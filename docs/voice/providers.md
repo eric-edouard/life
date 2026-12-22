@@ -41,6 +41,10 @@ VoxLingua107, Parakeet Ultra). No outside provider sees audio or embeddings for 
 **Running it**
 
 - On a capable Mac, Life runs it on `127.0.0.1` with its own secret. Turning off speaker recognition keeps Parakeet running.
+- Where the cloud transcribes and the computer can't (Windows, a Mac under 16 GB), Life runs it with
+  `LIFE_SPEECH_MODE=recognition`: the speaker model alone (46 MB) and `/embed-ranges`. `/transcribe`, `/dictate` and
+  `POST /owner-voice` answer 409. The server gets `IDENTITY_TRANSCRIPTION=off` with it, so work that needs words waits
+  instead of failing.
 - Elsewhere build `apps/voice-identity/Dockerfile`, or run it with `uv` (`apps/voice-identity/AGENTS.md`), on a host the server
   reaches. On it set `IDENTITY_SECRET` (a long random string), `PORT` (8000 by default) and, to listen on one address
   only, `HOST` (every address by default).

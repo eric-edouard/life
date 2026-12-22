@@ -25,7 +25,8 @@ Sending in `AskField` while an Ask, Matter or Profile is open goes through `Life
 it has one, else Ask Life with the item), then `door.closeOverlays()`. A draft's Edit and "Change something…" chips use the same field, the app's
 one text input (`ThreadRequests.draftEdit`: `answer_request_for_owner` `edit`, or `revise` under "What do you want to change?"). Its words and keys are `AskComposer` (`Life/Field/AskComposer.swift`); which
 key shows and when the words take their own row are Kit's (`Composer`). Each attachment uploads to Life's `POST /files`
-the moment he picks it (`AskAttachment`: photos as JPEG 0.8, long edge at most 3072 px); the phone's copy
+the moment he picks it (`AskAttachment`: photos as JPEG 0.8, long edge at most 3072 px, any other file cloned as it is, never
+held in memory), through the app's one queue (`LifeStore.uploads`, Kit's `Uploads`), so leaving a page stops nothing; its tile alone reads `Upload.share`. The phone's copy
 (`LifeStore.keptFile`) goes once no entry of `read_life_conversation` shows it.
 
 A pill answers by its option's id, never its words (`AnswerPills.Answer`). A failure shows Kit's line as is

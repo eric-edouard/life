@@ -96,3 +96,16 @@ import Testing
     #expect(PageTempFiles.fileExtension(of: Data("%PDF-1.7".utf8)) == "pdf")
     #expect(PageTempFiles.fileExtension(of: Data("plain words".utf8)) == nil)
 }
+
+/// A download is moved into its page's folder, never read whole, and named by its first bytes.
+@Test func aDownloadedFileIsMovedAndNamedByItsFirstBytes() async throws {
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let download = root.appending(path: "download")
+    try Data("%PDF-1.7 words".utf8).write(to: download)
+    let file = try await PageTempFiles(root: root).file("dec_1/0", named: "Quote", page: UUID(), download: { download })
+    #expect(file.lastPathComponent == "Quote.pdf")
+    #expect(try Data(contentsOf: file) == Data("%PDF-1.7 words".utf8))
+    #expect(!FileManager.default.fileExists(atPath: download.path))
+}

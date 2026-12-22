@@ -652,11 +652,13 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - The connector's sign-in page (`host/http/oauth.ts`, where an assistant is paired) loads Life's font from Google
   Fonts (its stylesheet starts with `assets/brand/tokens.css`, which imports it: `fonts.googleapis.com`, `fonts.gstatic.com`): the browser that opens it tells Google its IP address and
   the font, nothing of his.
-- On Windows, choosing to install a local speech model downloads managed Python from Astral
+- On Windows, installing a local speech model, or choosing cloud transcription (which needs voice recognition on the
+  PC, off with `voice.speakers`), downloads managed Python from Astral
   (`releases.astral.sh` or `github.com`), frozen packages from PyPI (`pypi.org`, `files.pythonhosted.org`),
   pinned model files from Hugging Face and speaker code from GitHub. These requests expose the PC's IP
   and requested files. The offline check uses a bundled sample. Inference uses local files.
-  Skip the speech step to avoid these downloads. Cloud transcription requires its own selection.
+  Skip the speech step to avoid these downloads. Cloud transcription requires its own selection. A Mac under 16 GB
+  fetches the same software and the speaker model from the same hosts once cloud transcription is chosen.
 - Downloads, which carry nothing of his but the Mac's IP address: the local semantic search model (EmbeddingGemma-300M,
   ~318 MB, `EMBEDDER_FILE`, `host/processes/embedder-model.ts`) downloaded on demand on macOS as soon as setup is
   complete and a phone is paired (`isSetUp() && hasPairedPhone()`) from Hugging Face
