@@ -7,8 +7,10 @@ import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
 import { connectorOrigin, LOCAL_PORT } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 import { hasPairedPhone } from "../connector/oauth-store";
+import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 import { speechModeOf } from "../platform/computer-facts";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
+import { readFullDiskAccessBootstrap } from "../platform/mac-access";
 import {
   GATEWAY_COMMAND,
   NIGHTLY_COMMAND,
@@ -18,11 +20,9 @@ import {
 } from "../processes/supervised";
 import { canRunVoiceServerOf, voicePathsHere } from "../processes/voice";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
-import { connectorAddressOf } from "../settings/settings-gate";
 import { isSetUp } from "../setup/init";
-import { readFullDiskAccessBootstrap } from "../setup/mac-access";
 import { transcriptionStepStatus } from "../setup/mac-steps";
-import { isUpdateChecksAllowed } from "./update-checks-policy";
+import { connectorAddressOf } from "../setup/settings-view";
 
 // `life app`'s answer, one object: the Mac app reads it as the helper's JSON, the Windows host calls it in process.
 // Neither keeps a copy of what a host keeps running or how often it runs the nightly.

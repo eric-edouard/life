@@ -17,13 +17,13 @@ import { z } from "zod";
 
 import { realTime } from "../../apps/server/src/core/clock";
 import { exec, killTree } from "../../apps/server/src/core/proc";
-import { bytesUnder } from "../../apps/server/src/host/processes/speech-install";
+import { bytesUnder } from "../../apps/server/src/host/platform/speech-install";
 import {
   installedSpeech,
   readSpeechModel,
   speechEnvironment,
   speechPaths,
-} from "../../apps/server/src/host/windows/speech-windows";
+} from "../../apps/server/src/host/platform/speech-windows";
 import { execSyncResult } from "../shared/script-cli";
 
 if (!(process.env.GITHUB_ACTIONS === "true" && process.platform === "win32")) {
@@ -184,7 +184,14 @@ async function checkRecognition() {
   if (!installed || readSpeechModel(at) !== undefined) {
     throw new Error("Life did not record recognition alone.");
   }
+  const cache = join(at.home, "cache");
   const again = await lifeRun(["install-speech", "recognition"], MIN);
+  // An update's recheck: the receipt no longer holds, the files do. uv would make its cache again if it ran.
+  rmSync(at.recognition);
+  const recheckMs = await lifeRun(["install-speech", "recognition"], 6 * MIN);
+  if (existsSync(cache) || !installedSpeech("recognition", at)) {
+    throw new Error("Recognition's recheck failed or left uv's cache.");
+  }
   const proof = await exec([at.python, at.app, "check"], {
     env: installed.env,
     timeout: 10 * MIN,
@@ -259,11 +266,12 @@ async function checkRecognition() {
       "| --- | --- |",
       `| install from nothing | ${seconds(installMs)} |`,
       `| install when already there | ${seconds(again)} |`,
+      `| recheck, without uv's cache | ${seconds(recheckMs)} |`,
       `| disk taken by it all | ${mb(taken)} |`,
       ...[
         ["environment", at.venv],
         ["Python", join(at.home, "python")],
-        ["uv's cache", join(at.home, "cache")],
+        ["uv's cache", cache],
         ["speaker model", model],
       ].map(([what, dir]) => `| ${what} | ${mb(bytesUnder(dir ?? ""))} |`),
       ...rows.map(([what, value]) => `| ${what} | ${value} |`),
@@ -285,8 +293,8 @@ timings.push([
   "install-speech (software, model and file verification)",
   installMs,
 ]);
-if (readSpeechModel(at) !== MODEL) {
-  throw new Error("Life did not record a checked model.");
+if (readSpeechModel(at) !== MODEL || existsSync(join(at.home, "cache"))) {
+  throw new Error("Life did not record a checked model, or left uv's cache.");
 }
 const checkBegan = realTime();
 const proof = await exec([at.python, at.app, "check"], {

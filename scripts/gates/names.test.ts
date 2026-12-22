@@ -55,7 +55,7 @@ const CAPS: Record<string, Record<string, number>> = {
     "decisionName:agentQuestionCheckOf": 3,
     "decisionName:check": 5,
   },
-  "apps/server/src/host/owner-requests/life-thread.ts": {
+  "apps/server/src/host/life-thread/life-thread.ts": {
     "decisionName:agentQuestionCheckOf": 3,
   },
   "apps/server/src/host/matters/correct-matter.ts": {

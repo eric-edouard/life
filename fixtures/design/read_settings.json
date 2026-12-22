@@ -149,7 +149,7 @@
           "value": "medium"
         },
         {
-          "label": "Only the biggest",
+          "label": "Urgent only",
           "value": "high"
         }
       ],
@@ -158,10 +158,10 @@
       },
       "default": "medium",
       "info": {
-        "default": "Important, so high-stakes items reach you while everyday errands wait silently.",
-        "effect": "Pick Only the biggest to keep minor errands quiet in your inbox, or Everything to get a push for every card that opens.",
+        "default": "Important, so what matters reaches you when you're free and the rest waits in your inbox.",
+        "effect": "Pick Urgent only to hear just what can't wait and what is nearly due, or Everything to hear about every card at a good moment.",
         "title": "Interrupt level",
-        "what": "The smallest matter importance allowed to send you a push notification."
+        "what": "Which of Life's cards may buzz your phone. Every card is in your inbox at once, whatever you pick."
       },
       "isChanged": true,
       "key": "preferences.minInterruptImpact",

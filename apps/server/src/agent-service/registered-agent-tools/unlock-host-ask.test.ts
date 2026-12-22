@@ -12,13 +12,13 @@ import { OWNER_ASKER } from "../../core/life-names";
 import type { Caller } from "../../host/connector/tool-call";
 import { connectorCallerOf } from "../../host/http/tools/shared-write";
 import { submitRequestAtConnector } from "../../host/http/tools/submit-request-for-owner";
+import { readOpenRequestForOwner } from "../../host/inbox/inbox";
 import { answerWithResult } from "../../host/owner-requests/answer-result";
 import {
   FACE_ID_DEADLINE_MS,
   faceIdRequestOf,
   requestOwnerFaceId,
 } from "../../host/owner-requests/face-id-check";
-import { readOpenRequestForOwner } from "../../host/owner-requests/inbox";
 import type { UnlockHost } from "../../host/owner-requests/unlock-host-ask";
 import {
   askOwnerToUnlockHost,

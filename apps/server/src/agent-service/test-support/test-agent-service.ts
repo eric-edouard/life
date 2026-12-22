@@ -132,6 +132,7 @@ export function setup() {
   const path = join(dir, "agent-service.sqlite");
   const agentService: AgentService = {
     db: openAgentServiceStore(path),
+    ownerSituation: () => Promise.resolve({ built: "", text: "" }),
     runningMatters: () => Promise.resolve({ matters: [] }),
     runtimes: { fake: fake.runtime },
     sources: [chatSource(messages)],

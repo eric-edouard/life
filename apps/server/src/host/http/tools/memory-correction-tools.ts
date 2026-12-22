@@ -8,6 +8,7 @@ import {
   forward,
 } from "../../../sources/voice-server/voice-server-corrections";
 import { deleteFromMemoryAndTodoItems } from "../../acts/deletion-door";
+import { deletionThreadReads } from "../../life-thread/life-thread";
 import { correctByHisWord, isHisOnly } from "../../matters/correct-matter";
 import { notHis } from "../mcp-tool";
 import { sharedWrite } from "./shared-write";
@@ -136,6 +137,7 @@ export const DELETE_FROM_MEMORY = sharedWrite({
     // even when his list app then refuses removing its to-do items.
     await deleteFromMemoryAndTodoItems(
       { ...request, said: caller.hisWords(request.said) },
+      deletionThreadReads,
       () => caller.acted({ kind: "done", what: "Deleted from your memory" })
     ),
   says: [

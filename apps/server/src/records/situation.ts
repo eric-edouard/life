@@ -11,14 +11,14 @@ import { MadeBy } from "./fields";
 export const SituationPart = z
   .object({
     cites: z.array(z.string().min(1)).min(1),
-    markdown: z.string().min(1).max(2000),
+    markdown: z.string().min(1),
   })
   .strict();
 export type SituationPart = z.infer<typeof SituationPart>;
 
 /**
  * A situation: where things stand with a person or an organization (`person:<id>`, him included), a project underway
- * (its id) or a matter (its id), the page he sees when opening it. Read nightly from what its step was shown and
+ * (its id) or a matter (its id), the page he sees when opening it. Read through the day from what its step was shown and
  * rewritten whole when its inputs change (`inputs`, their hash), never from its own last version.
  */
 export const Situation = z
@@ -28,7 +28,7 @@ export const Situation = z
     madeBy: MadeBy,
     parts: z.array(SituationPart).min(1),
     schemaVersion: z.literal(2),
-    /** Every ref the call was shown (its episodes, steps, records, units, payments, page, story), cited or not: what a deletion reaching any of them hides it for. */
+    /** Every ref the call was shown (its episodes with their units and facts, steps, records, payments, page, story), cited or not: what a deletion reaching any of them hides it for. */
     shown: z.array(z.string()),
     subject: z.string().min(1),
   })

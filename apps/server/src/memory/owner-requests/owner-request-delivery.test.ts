@@ -10,7 +10,11 @@ import {
   rateSubmittedRequest,
   withdrawAnswer,
 } from "./owner-request-after-answer";
-import { deliveryOf, recordDelivered } from "./owner-request-delivery";
+import {
+  deliveryOf,
+  FACE_ID_INLINE,
+  recordDelivered,
+} from "./owner-request-delivery";
 import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
@@ -47,7 +51,7 @@ const stateOf = (id: string, at = NOW) =>
 beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 afterEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 
-test("an agent's card not gated yet is pending yet open; held it is in no list until its time; sent back it never is; delivered, open", async () => {
+test("an agent's card not gated yet is pending yet open; a hold delays only its push, never the card; sent back it is in no list; delivered, open", async () => {
   const { id } = await card();
   const read = () => {
     const d = agentQuestionsNow(NOW).find((x) => x.id === id);
@@ -57,11 +61,11 @@ test("an agent's card not gated yet is pending yet open; held it is in no list u
     return d;
   };
   expect(deliveryOf(read(), NOW)).toEqual({ state: "pending" });
-  // Ungated 10 minutes on (the agent service off, its tick failing): delivered all the same, never pending forever, and with no
-  // push: the gate never read it (case ungated-card-pushes). A card the gate never reads keeps its push.
+  // Ungated 10 minutes on (the agent service off, its tick failing): in his inbox all the same, its push still the gate's
+  // to decide (case ungated-card-pushes: never pushed before the gate read it). A card the gate never reads keeps its push.
   expect(deliveryOf(read(), later(10 * 60_000))).toEqual({
-    silent: true,
-    state: "delivered",
+    state: "pending",
+    visibleInInbox: true,
   });
   expect(
     deliveryOf({ at: NOW.toISOString(), delivered: undefined }, NOW)
@@ -73,16 +77,23 @@ test("an agent's card not gated yet is pending yet open; held it is in no list u
   recordDelivered(
     id,
     {
-      readings: { importance: 2 },
       until: later(HOUR).toISOString(),
       verdict: "hold",
     },
     NOW
   );
-  expect(stateOf(id)).toBe("held");
+  expect(deliveryOf(read(), NOW)).toEqual({
+    state: "held",
+    until: later(HOUR).toISOString(),
+    visibleInInbox: true,
+  });
+  expect(stateOf(id)).toBe("open");
   expect(stateOf(id, later(HOUR))).toBe("open");
   // Any hold that ended goes back to the gate (pending), never straight to his phone.
-  expect(deliveryOf(read(), later(HOUR))).toEqual({ state: "pending" });
+  expect(deliveryOf(read(), later(HOUR))).toEqual({
+    state: "pending",
+    visibleInInbox: true,
+  });
   recordDelivered(
     id,
     {
@@ -92,12 +103,26 @@ test("an agent's card not gated yet is pending yet open; held it is in no list u
     },
     NOW
   );
-  expect(deliveryOf(read(), later(HOUR))).toEqual({ state: "pending" });
-  // Not read again 10 minutes after it ended (the agent service off): delivered, with no push.
-  expect(deliveryOf(read(), later(HOUR + 10 * 60_000))).toEqual({
-    silent: true,
-    state: "delivered",
+  expect(deliveryOf(read(), later(HOUR))).toEqual({
+    state: "pending",
+    visibleInInbox: true,
   });
+  // Read however late (the agent service off, the computer asleep): no push is lost.
+  expect(deliveryOf(read(), later(DAY))).toEqual({
+    state: "pending",
+    visibleInInbox: true,
+  });
+  // The one hold that hides its card: a Face ID check his phone confirms inline.
+  recordDelivered(
+    id,
+    {
+      rules: [FACE_ID_INLINE],
+      until: later(HOUR).toISOString(),
+      verdict: "hold",
+    },
+    NOW
+  );
+  expect(stateOf(id)).toBe("held");
   recordDelivered(id, { silent: true, verdict: "deliver" }, NOW);
   expect(deliveryOf(read(), NOW)).toEqual({
     silent: true,

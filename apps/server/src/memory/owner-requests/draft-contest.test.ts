@@ -8,7 +8,7 @@ import { editDraftByHand } from "../needs-owner/hand-edit";
 import { askRevision } from "../needs-owner/owner-request-revision";
 import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { CONTEST_WAIT, openCardsByChat } from "./draft-contest";
-import { deliveredAtOf } from "./owner-request-delivery";
+import { deliveredAtOf, recordDelivered } from "./owner-request-delivery";
 import { OWNER_REQUESTS } from "./submitted-request-events";
 import { settledBetween } from "./submitted-request-windows";
 import { agentQuestionsNow } from "./submitted-requests";
@@ -329,7 +329,7 @@ test("thread-card-above-ask: the revision of a card that went ungated past its w
   const revisedAt = later(2 * 60 * MIN);
   try {
     setSystemTime(NOW);
-    // An agent's card the gate never read: delivered by the fallback, with no line of its own.
+    // An agent's card the gate never read: in his inbox past its wait, with no line of its own.
     const held = await ask(HOLDER, NOW, { ask: "Reply to the group" });
     setSystemTime(revisedAt);
     await askRevision(held.id, "Warmer", revisedAt);
@@ -347,6 +347,29 @@ test("thread-card-above-ask: the revision of a card that went ungated past its w
   } finally {
     setSystemTime();
   }
+});
+
+test("the change he asked for on a card whose push is held comes with no push: he is looking at it", async () => {
+  const held = await ask(HOLDER, NOW, { ask: "Reply to the group" });
+  recordDelivered(
+    held.id,
+    {
+      rules: ["good moment"],
+      until: later(60 * MIN).toISOString(),
+      verdict: "hold",
+    },
+    NOW
+  );
+  await askRevision(held.id, "Warmer", later(MIN));
+  const { id } = await ask(HOLDER, later(2 * MIN), {
+    ask: "Reply to the group",
+    changed: ["edit:words"],
+    revises: held.id,
+  });
+  expect(of(id, later(2 * MIN))?.delivered).toMatchObject({
+    silent: true,
+    verdict: "deliver",
+  });
 });
 
 test("openCardsByChat keys each pending card with a chat draft by its channel and chat; settled cards and mail are left out", () => {

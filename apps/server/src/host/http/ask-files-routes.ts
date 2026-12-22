@@ -20,7 +20,7 @@ import {
 import { SubmittedRequestId } from "../../memory/refs/ref-kinds";
 import { enabledSources } from "../../memory/units/sources";
 import { liftIdleLimit, text } from "../connector/connector-http";
-import { isGoneOf } from "../owner-requests/life-thread";
+import { isGoneOf } from "../life-thread/life-thread";
 import type { Admitted } from "./auth";
 import { chatFilesDepsNow, posterInto } from "./chat-files-routes";
 

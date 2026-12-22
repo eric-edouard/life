@@ -12,6 +12,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
 import { clock } from "../../core/clock";
+import type { EngineChoice } from "../../core/engine";
 import { dataGitOut } from "../../core/git";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { systemZone } from "../../core/platform";
@@ -22,6 +23,7 @@ import { noteZones } from "../../memory/time/note-zones";
 import { readZoneHere } from "../../memory/time/zone-store";
 import { SOURCES } from "../../memory/units/sources";
 import type { SettingChange } from "../../wire/settings/setting-definitions";
+import { listRow } from "../acts/change-directory-entry";
 
 // A new install's data: the smallest truth that validates (only the owner), his zone from now on, and the data repo
 // the nightly commits to. Everything else is learned from his sources; goals, people and projects come when he says.
@@ -32,14 +34,6 @@ export interface Owner {
   phone: string[];
 }
 
-/** What `bun life init --engine` offers: memory on Claude, Codex or OpenRouter, or memory on OpenRouter and the agent service on Claude. */
-export const ENGINE_CHOICES = [
-  "claude",
-  "codex",
-  "openrouter",
-  "both",
-] as const;
-export type EngineChoice = (typeof ENGINE_CHOICES)[number];
 /** Sources that need nothing from the owner and are on from day one (`Descriptor.defaultOn`). */
 export const DEFAULT_SOURCES: readonly SourceName[] = SOURCES.filter(
   (s) => s.defaultOn
@@ -78,7 +72,7 @@ export function engineChangesOf(
 }
 
 /**
- * What `life init` changes once: the engine's, the zero-setup sources, the memory language, an explicit always-on
+ * What `life init` changes once: the engine's, Draft my replies where no agent choice was ever made, the zero-setup sources, the memory language, an explicit always-on
  * choice when given, and on a capable Mac (`capableLocalVoice`) local-only voice (`voice.transcriber = "local"` and
  * `"voice"` in `sources`, never writing inferred languages to `truth/people.yaml`).
  */
@@ -99,6 +93,10 @@ export function initialChangesOf(
   ];
   return [
     ...engineChangesOf(choice, before),
+    // With agents just turned on, a fresh install stands at the automation level "Asks first".
+    ...(before.agentService === undefined
+      ? [{ key: "messaging.agentReplies", value: true }]
+      : []),
     ...(language ? [{ key: "memoryLanguage", value: language }] : []),
     ...(neverSleep === undefined
       ? []
@@ -109,9 +107,6 @@ export function initialChangesOf(
     { key: "sources", value: sources },
   ];
 }
-
-/** One row of a truth/ list: a JSON flow mapping, which is YAML. */
-export const listRow = (x: unknown) => `  - ${JSON.stringify(x)}`;
 
 const yaml = (key: string, list: unknown[]) =>
   `schemaVersion: 1\n${key}: ${list.length ? `\n${list.map(listRow).join("\n")}` : "[]"}\n`;

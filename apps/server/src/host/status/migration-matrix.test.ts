@@ -25,18 +25,18 @@ import { LIFE_CODE_DIR, selfCommandOf } from "../../core/paths";
 import { readSettings } from "../../core/settings";
 import { readOAuthState } from "../connector/oauth-store";
 import { bootGateway } from "../gateway";
+import {
+  writeConnectorOriginPolicy,
+  writeUpdateChecksPolicy,
+} from "../health/update-checks-policy";
 import { admittedPort, SCOPE } from "../http/auth";
 import type { Verify } from "../http/auth";
 import { hostUpdateRoutes } from "../http/host-update-routes";
 import { createIssuer } from "../http/oauth";
+import { readMigrationProgress } from "../updates/recovery-handshake";
+import { runStartupAdmission } from "../updates/startup-admission";
 import type { FeedAsset } from "../windows/feed-asset";
 import { updateLoopOf } from "../windows/update";
-import { readMigrationProgress } from "./recovery-handshake";
-import { runStartupAdmission } from "./startup-admission";
-import {
-  writeConnectorOriginPolicy,
-  writeUpdateChecksPolicy,
-} from "./update-checks-policy";
 
 const dirs: string[] = [];
 const mk = () => {

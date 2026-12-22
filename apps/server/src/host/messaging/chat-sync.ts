@@ -30,8 +30,13 @@ import {
 } from "../../sources/matrix/matrix-service";
 import type { Descriptor } from "../../sources/shared/contract";
 import type { ReadThrough } from "../../wire/chat-message";
+import {
+  isPortalJoinGateOpen,
+  PORTAL_JOINS,
+  readPortalJoins,
+} from "../bridges/portal-joins";
+import { supervisedJob } from "../health/job-status";
 import { readNetworkIntegrationReads } from "../integrations/integrations";
-import { supervisedJob } from "../watcher/job-status";
 import type { ChatChangedFact } from "./chat-changes";
 import { CHANGES_FILE_ID, CHAT_CHANGES_SCHEMA } from "./chat-changes";
 import { drainChanged } from "./chat-fold";
@@ -39,11 +44,6 @@ import { readChatLeases } from "./chat-leases";
 import { chatOf } from "./chat-marks";
 import type { NetworkReach } from "./network-reach";
 import { networkReachesOf, recordNetworkReaches } from "./network-reach";
-import {
-  isPortalJoinGateOpen,
-  PORTAL_JOINS,
-  readPortalJoins,
-} from "./portal-joins";
 
 // `chat-sync` (`bun life chat-sync`, supervised on the Mac only): the one writer of `chat-changes.sqlite`, the
 // `chat.changed` facts his app's held poll reads. Its producers, each on its own trigger so none waits on another:

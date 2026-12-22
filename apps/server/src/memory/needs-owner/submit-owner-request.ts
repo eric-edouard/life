@@ -32,6 +32,7 @@ import {
   waitingOnOf,
   waitsOf,
 } from "../owner-requests/draft-contest";
+import { FACE_ID_INLINE } from "../owner-requests/owner-request-delivery";
 import {
   RecentOwnerMailWarning,
   requestShownOf,
@@ -627,9 +628,6 @@ const faceIdDeliveryOf = (
     ? { rules: ["face id"], verdict: "deliver" as const }
     : { rules: [FACE_ID_INLINE], until: heldUntil, verdict: "hold" as const }),
 });
-
-/** The rule of a Face ID check held while his phone's Ask Life confirms it inline. */
-export const FACE_ID_INLINE = "face id inline";
 
 /** A card's `requestForOwner.asked` line, after the `requestForOwner.withdrawn` lines of the cards it takes the place of. */
 function logAsked(

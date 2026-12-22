@@ -1,3 +1,4 @@
+import { SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
@@ -44,12 +45,13 @@ import {
   voiceNaming,
 } from "../../memory/people/voice-naming";
 import { dayRecords } from "../../memory/reads/day-records";
+import { withCallsAlone } from "../../memory/runs/run";
 import { reindex } from "../../memory/search/index-writer";
 import { unlockedFor } from "../../memory/store/memory-lock";
 import { dayNow, lastDays } from "../../memory/time/zone-store";
 import { isDay } from "../../memory/time/zone-time";
 import type { Evidence } from "../../memory/units/gather";
-import { DAYS, hearChatVoiceNotes } from "../../memory/units/gather";
+import { DAYS, gather, hearChatVoiceNotes } from "../../memory/units/gather";
 import { rebuildPassages } from "../../memory/units/passage-rebuild";
 import { writeRecordedDays } from "../../memory/units/recorded-days-writer";
 import { listening } from "../../memory/units/sources";
@@ -667,6 +669,54 @@ async function runNightProcessing(
   return results;
 }
 
+/** What the day pass runs, in order: from what arrived to the index, then the situations, which readers check against it. */
+const DAY_STEPS = [
+  "units",
+  "episodes",
+  "extract",
+  // Before the situations: a reader shows a part once the episodes it cites are in the index.
+  "index",
+  "project-situations",
+  "situations",
+] as const satisfies readonly ProcessingStepName[];
+
+/**
+ * The steps of the day pass, over one gathering of its window. No file is described here (the watcher describes today's
+ * on arrival), so its units are gathered and published under one hold of the lock. One failing is logged and the rest
+ * run: a day that can't be read never freezes the pages. Memory's lock is let go for each model call, one at a time,
+ * waiting as long as it takes to have it back.
+ */
+async function runDayProcessing(
+  steps: Pick<NightStepTracker, "step">,
+  ctx: NightProcessingContext & Required<Pick<NightProcessingContext, "window">>
+) {
+  return await withCallsAlone(
+    (call) =>
+      unlockedFor(call, {
+        everyMs: SECOND,
+        waitMs: Number.POSITIVE_INFINITY,
+      }),
+    async () => {
+      ctx.evidence = await gather(ctx.window, await peopleIn(ctx), {
+        files: false,
+      });
+      let failed = 0;
+      for (const name of DAY_STEPS) {
+        try {
+          await steps.step(
+            name,
+            () => processingStepOf(name).run(ctx) as Promise<{ failed: number }>
+          );
+        } catch (error) {
+          failed += 1;
+          log("run.error", { ...errorOf(error), step: `memory.day.${name}` });
+        }
+      }
+      return { failed };
+    }
+  );
+}
+
 export type {
   NightOutcome,
   ProcessingStep,
@@ -682,5 +732,6 @@ export {
   PROCESSING_STEPS,
   prepareYearWork,
   processingStepOf,
+  runDayProcessing,
   runNightProcessing,
 };

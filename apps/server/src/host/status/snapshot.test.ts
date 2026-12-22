@@ -3,10 +3,10 @@ import { expect, spyOn, test } from "bun:test";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { WINDOWS } from "../../core/platform";
 import { voiceServer } from "../../test-data/store-fixtures";
+import { crashCard } from "../health/crash-card";
 import { quietestAt, toneOf } from "../integrations/integration-health";
 import { alertKeyOf, redCards } from "../outputs/report";
-import * as macAccess from "../setup/mac-access";
-import { crashCard } from "./crash-card";
+import * as macAccess from "../platform/mac-access";
 import { snapshot } from "./snapshot";
 
 // The regression case names this file: the rule now lives in `integration-health.ts`, the card that shows it here.

@@ -11,7 +11,7 @@ import * as draftSend from "../../memory/owner-requests/draft-send";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { storedCardVersionNow } from "../../test-data/card-version";
-import * as inbox from "./inbox";
+import * as inbox from "../inbox/inbox";
 import { sendCardOnHisAsk } from "./send-on-his-ask";
 
 // Made-up people, chats and ids throughout. Send on his ask (the owner's ruling of 21 Dec 2026): the main session's

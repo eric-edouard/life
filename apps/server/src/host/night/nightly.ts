@@ -1,7 +1,7 @@
 import { rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { clock, DAY, daysBefore, iso } from "../../core/clock";
+import { clock, DAY, daysBefore, iso, SECOND } from "../../core/clock";
 import { filesIn } from "../../core/files";
 import { holder, isOtherLife } from "../../core/lock";
 import { LOG_DIR, log, logDays, recentEvents } from "../../core/log";
@@ -15,7 +15,7 @@ import { readPeople } from "../../memory/people/read-people";
 import { screenLine } from "../../memory/reads/screen-blocks";
 import { readSourceUse, sourceUseLine } from "../../memory/reads/source-use";
 import type { Metered, RunRecorder } from "../../memory/runs/run";
-import { metered, trackProcessingSteps } from "../../memory/runs/run";
+import { ended, metered, trackProcessingSteps } from "../../memory/runs/run";
 import type { Run } from "../../memory/runs/run-log";
 import { runs, spendLines } from "../../memory/runs/run-log";
 import {
@@ -25,12 +25,13 @@ import {
   isOutOfTries,
   quotaLine,
   spareQuota,
+  readHeadroom,
   readState,
   recordState,
   scheduleAt,
 } from "../../memory/runs/schedule";
 import { commitMemory } from "../../memory/store/commit-memory";
-import { locked, nightLocked } from "../../memory/store/memory-lock";
+import { isLocked, locked, nightLocked } from "../../memory/store/memory-lock";
 import { OUT } from "../../memory/store/memory-paths";
 import { noteZone } from "../../memory/time/note-zones";
 import {
@@ -52,7 +53,10 @@ import { checks } from "../../todo-list/backend";
 import { lastNeedsYouOf } from "../agents/agent-service-health";
 import { readAgentSection } from "../agents/registered-agents";
 import { backup, backupLine } from "../backups/backup";
-import { healBridges } from "../messaging/bridges";
+import { healBridges } from "../bridges/bridges";
+import { supervisedJob } from "../health/job-status";
+import { writeSpendingDays } from "../health/spending";
+import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 import { syncPast } from "../outputs/past-calendar";
 import type { Mail } from "../outputs/report";
 import {
@@ -66,16 +70,13 @@ import {
 } from "../outputs/report";
 import { ARCHIVE_LOOKBACK, openIncidents } from "../processes/archive";
 import { snapshot } from "../status/snapshot";
-import { writeSpendingDays } from "../status/spending";
-import { isUpdateChecksAllowed } from "../status/update-checks-policy";
-import { supervisedJob } from "../watcher/job-status";
 import { backfill } from "./backfill";
 import {
   listedActionsForNight,
   readRequestsForNightReport,
 } from "./night-reads";
 import type { NightOutcome } from "./processing-steps";
-import { runNightProcessing } from "./processing-steps";
+import { runDayProcessing, runNightProcessing } from "./processing-steps";
 
 /** The report's Actions: what Life did in the last 24 h and what stops it from acting. Never fails the night: a failure is one more problem. */
 async function acted(now: Date, rec: Pick<RunRecorder, "error">) {
@@ -185,12 +186,49 @@ export const isBackfillTurn = (
 ): boolean =>
   tick.hour >= FIRST_HOUR && night?.date === tick.date && night.status === "ok";
 
+/** How long the day pass waits for memory to be free before leaving it to the next tick. */
+const BUSY_WAIT_S = 60;
+
+/**
+ * The day pass (docs/glossary.md): the steps that say what is true now (`runDayProcessing`) over the night's own window,
+ * each asking nothing when its inputs did not move. It holds the night's lock throughout, and memory's only between
+ * model calls, one at a time, waiting as long as it takes to have it back: what arrives, a correction and a deletion never
+ * wait for a model, and nothing is written without the lock. It fails nothing: a failure is logged and the next tick resumes.
+ */
+export async function dayPass(
+  days: number,
+  tick: ReturnType<typeof scheduleAt>
+) {
+  // Once the last night is good: over the reserve, today waits for the next one.
+  if (readState(tick)?.status !== "ok" || (await readHeadroom()) === "over") {
+    return;
+  }
+  // The watcher holds memory a few seconds at a time: waiting it out beats losing half an hour.
+  for (let waited = 0; isLocked() && waited < BUSY_WAIT_S; waited += 1) {
+    await Bun.sleep(SECOND);
+  }
+  if (isLocked()) {
+    log("run.error", { error: "memory busy", step: "memory.day" });
+    return;
+  }
+  const { now } = tick;
+  const window = lastDays(now, days);
+  await nightLocked(async () => {
+    const rec = await metered("memory.day", { ...window });
+    return await ended(rec, () =>
+      runDayProcessing(trackProcessingSteps(rec), { now, window })
+    );
+  }).catch((e: unknown) =>
+    log("run.error", { ...errorOf(e), step: "memory.day" })
+  );
+}
+
 /**
  * Repo map, episodes (who the unknown people are too), extract, pages, index, then one commit "Memory: <date>" and one report email. A failed
  * step stops the run with nothing committed; the next run resumes (every step caches). launchd starts it every 30
  * minutes; unless `force`, a start does nothing before 05:00, once the day is ok, or after 3 failures (schedule.ts), and
- * a failure email goes once no try is left (`isOutOfTries`). Today, before its night, is the watcher's
- * (`publishTodayUnits`): its units, raw, no episodes or facts until the night (his decision, 11 Nov 2026). Then the daily backup, when it is due
+ * a failure email goes once no try is left (`isOutOfTries`). A tick with no night due runs the day pass (`dayPass`),
+ * so today has its episodes, facts and situations within the half hour (his words of 22 Dec 2026). Then the daily backup, when it is due
  * (`afterNightDue`: the night is done, on this tick or before).
  */
 async function runNightly(
@@ -231,6 +269,9 @@ async function runNightly(
     code =
       (await nightLocked(() => runNight(days, tick, force, emit)))?.failed ??
       Number(force);
+  }
+  if (!isNight) {
+    await dayPass(days, tick);
   }
   // The Past calendar follows the episodes each tick, those ending in the last 3 days, and the whole of it after the
   // night (past-calendar.ts); a failure only logs, the next tick tries again.

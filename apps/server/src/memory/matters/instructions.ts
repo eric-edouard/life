@@ -14,6 +14,7 @@ import { deletionsNow } from "../corrections/corrections";
 import type { Deletions, HoldsDeleted } from "../corrections/deletions";
 import { isGone } from "../corrections/deletions";
 import { MEMORY } from "../store/memory-paths";
+import { interruptionLevelLine } from "./interruption-level";
 import { readMergedInto } from "./matter-index-reads";
 
 // What he wants of Life, in his words (an instruction: "draft for anyone whose number ends in 3", "keep it short"),
@@ -461,6 +462,17 @@ export function decidingOf<I extends Ranked>(
   );
 }
 
+/** The lines that decide a grant against its refusal (`decidingOf`), his `direct` read as the grant where it means it. Pure. */
+export const decidingBetween = <I extends Ranked>(
+  list: readonly I[],
+  grant: Effect,
+  refusal: Effect
+) =>
+  decidingOf(DIRECT_MEANS.has(grant) ? withDirectOf(list, grant) : list, [
+    grant,
+    refusal,
+  ]);
+
 /**
  * Whether the grant (`drafts`, `interrupt`) or its refusal (`no-drafts`, `quiet`) holds among `list` (`decidingOf`):
  * across the lines left a refusal beats a grant; undefined when neither is given. Pure.
@@ -470,13 +482,10 @@ export function effectOf(
   grant: Effect,
   refusal: Effect
 ): boolean | undefined {
-  const deciding: Ranked[] = decidingOf(
-    DIRECT_MEANS.has(grant) ? withDirectOf(list, grant) : list,
-    [grant, refusal]
-  );
+  const deciding = decidingBetween(list, grant, refusal);
   return deciding.length === 0
     ? undefined
-    : !deciding.some((i) => i.effect?.kind === refusal);
+    : !deciding.some((i) => i.effect.kind === refusal);
 }
 
 /**
@@ -495,10 +504,10 @@ export const isDirectOn = (list: readonly Ranked[]) =>
   effectOf(list, "direct", "no-direct") === true;
 
 /** `list` with each deciding `direct` line read as `grant`, at its own time and subject, while `direct` holds. Pure. */
-function withDirectOf(
-  list: readonly Ranked[],
+function withDirectOf<I extends Ranked>(
+  list: readonly I[],
   grant: Effect
-): readonly Ranked[] {
+): readonly I[] {
   if (!isDirectOn(list)) {
     return list;
   }
@@ -569,12 +578,17 @@ export const lifeVoice = () => briefText("life-voice.v1");
 
 /**
  * What holds on every request a session makes (an agent's or the main session's), read fresh each time so it never
- * fades in a long session or at a compaction: Life's voice, then his standing instructions (`standingInstructionsFor`).
+ * fades in a long session or at a compaction: Life's voice, his standing instructions (`standingInstructionsFor`), then,
+ * for an agent, his interruption level (the main session's cards answer his ask: no level holds them).
  */
 export const readInForce = (
   step: Exclude<StandingStep, "observer"> = "agent",
   now = clock()
 ) =>
-  [lifeVoice(), standingInstructionsFor({ step }, now).block]
+  [
+    lifeVoice(),
+    standingInstructionsFor({ step }, now).block,
+    step === "agent" ? interruptionLevelLine() : "",
+  ]
     .filter(Boolean)
     .join("\n\n");

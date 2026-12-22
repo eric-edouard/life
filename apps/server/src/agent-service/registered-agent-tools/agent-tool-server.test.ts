@@ -15,7 +15,7 @@ import { recentEvents } from "../../core/log";
 import * as platform from "../../core/platform";
 import { setSettings } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
-import { ask as recordAsk } from "../../host/owner-requests/asks";
+import { ask as recordAsk } from "../../host/acts/asks";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readAgentTurnContext } from "../assignments/agent-packet";
 import { register } from "../assignments/assignment-writes";

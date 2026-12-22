@@ -39,7 +39,7 @@ import { Correction } from "../../records/correction";
 import { FactCheckAnswer } from "../../records/fact-check-answer";
 import { LedgerEntry } from "../../records/ledger-entry";
 import { action } from "../../test-data/record-fixtures";
-import { OWNER_CHANGES } from "../settings/owner-changes";
+import { OWNER_CHANGES } from "../health/owner-changes";
 import { changeSetting } from "../settings/settings-gate";
 import { readActionLog } from "./action-log";
 

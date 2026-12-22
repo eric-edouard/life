@@ -15,9 +15,15 @@ import type { IndexedSource } from "../../memory/search/chat-search-index";
 import type { MatrixSyncAnswer as SyncAnswer } from "../../sources/matrix/matrix-service";
 import type { Descriptor } from "../../sources/shared/contract";
 import { fakeMessaging } from "../../test-data/messaging-fake";
+import * as bridges from "../bridges/bridges";
+import {
+  PORTAL_JOINS,
+  portalJoinsAfter,
+  readPortalJoins,
+  recordPortalJoinProof,
+} from "../bridges/portal-joins";
 import { buildChatSyncCommand } from "../commands/chat-sync-command";
 import { runCommander } from "../commands/cli-output";
-import * as bridges from "./bridges";
 import type { ChatSyncDeps } from "./chat-sync";
 import * as chatSync from "./chat-sync";
 import {
@@ -33,12 +39,6 @@ import {
   startChatSync,
   TYPING_MS,
 } from "./chat-sync";
-import {
-  PORTAL_JOINS,
-  portalJoinsAfter,
-  readPortalJoins,
-  recordPortalJoinProof,
-} from "./portal-joins";
 
 const dirs: string[] = [];
 

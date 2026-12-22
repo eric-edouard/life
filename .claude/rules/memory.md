@@ -33,7 +33,7 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `icon-picks.jsonl` | `memory/ledger/pick-icons.ts:pickIcons` | single synchronous append calls |
 | `imported.jsonl` | `memory/intake/record-imported.ts:recordImported` | always |
 | `instructions.jsonl` | `memory/matters/apply-instruction.ts:appendOwnerInstruction`, `memory/matters/convert-instructions-v2.ts:convertInstructionsToV2` | single synchronous append calls |
-| `ledger.jsonl` | `host/acts/change-todo-item.ts:attempt`, `host/acts/change-todo-item.ts:changeTodoItem`, `host/acts/change-todo-item.ts:setAutoAdd`, `host/owner-requests/asks.ts:ask`, `host/watcher/todo-list-read.ts:readTodoList` | single synchronous append calls |
+| `ledger.jsonl` | `host/acts/change-todo-item.ts:attempt`, `host/acts/change-todo-item.ts:changeTodoItem`, `host/acts/change-todo-item.ts:setAutoAdd`, `host/acts/asks.ts:ask`, `host/watcher/todo-list-read.ts:readTodoList` | single synchronous append calls |
 | `matter-log.jsonl` | `memory/matters/matter-writer.ts:appendMatterEvents` | single synchronous append calls |
 | `observations/*` | `memory/observations/record-reading.ts:recordReading` | always |
 | `pages/rejects.json` | `memory/pages/pages.ts:buildOne` | always |
@@ -208,10 +208,9 @@ named: its send goes only while that answer stands and the stored draft still ha
   (private, uncertain, below his `minInterruptImpact`: `matterGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
   says so). `askOfStep` is the one rule for his steps: it blocks when
   due within his `askWithinDays` (3 by default).
-- An agent's card pushes once, when the gate delivers it (`agent-service/owner-requests/gate.ts`); Life's own requests push nothing. Time-sensitive only within his `urgentWithinHours` (3 by default) of its deadline, else per his `interrupt` or `quiet` instruction
+- An agent's card pushes once, when the gate delivers it (`gateVerdictOf`, `agent-service/owner-requests/gate.ts`: one pure rule over its `push`, his `minInterruptImpact`, his words and his moment); a hold delays that push, never the card (the owner's plan of 22 Dec 2026); Life's own requests push nothing. Time-sensitive only within his `urgentWithinHours` (3 by default) of its deadline, else per his `interrupt` instruction; his `quiet` makes it passive, near its deadline too
   (`pushLevelOf`, by the one precedence `effectOf`: by time, a later narrower line replacing a broader one, a
-  refusal beating a grant), never for a sensitive subject; low importance or weak evidence only under
-  his `interrupt`. A card into a chat whose notifications are `off` (`chatNotifyOf`: chat over person over network, a
+  refusal beating a grant), never for a sensitive subject. A card into a chat whose notifications are `off` (`chatNotifyOf`: chat over person over network, a
   Life mute counting as off) never pushes and one into a `quiet` chat is passive, both decided in `pushNew`, which both
   card paths reach (the whole look and, while a run holds the lock, the requests' own lines). None of his words go
   through Apple.
@@ -237,6 +236,9 @@ named: its send goes only while that answer stands and the stored draft still ha
 - A summary is redone only on new evidence for its subject: its `inputs` digest holds only that evidence, up to its
   newest (the story: to the last closed year), never today's date, page text or other summaries. Also in it: a history
   month's in-person conversations; a situation's page digest and persona.
+- A situation is rebuilt whole by the day pass and the night (`dayPass`), never edited, with no length limit. Its `shown`
+  holds the units and facts behind its episodes; what it reads leaves out anything told from deleted words, and a
+  deletion since the read refuses the write (`refuseIfDeletedSince`), as for episodes.
 - A night reads only what is new: its window since its cursor or digest, and closed periods' summaries.
   Only an explicit backfill reads the whole history. A digest holds refs, never names.
 - `callCharsOf` bounds one call; it is not a budget. A summary growing with the years is built from closed periods'

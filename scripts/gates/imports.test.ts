@@ -345,9 +345,9 @@ test("his settings have one writer: setSettings is imported by the gate and the 
       .toSorted()
   ).toEqual([
     "apps/server/src/host/backups/backup.ts",
+    "apps/server/src/host/bridges/bridges.ts",
     "apps/server/src/host/http/tailscale.ts",
     "apps/server/src/host/http/web-address.ts",
-    "apps/server/src/host/messaging/bridges.ts",
     "apps/server/src/host/settings/reporting-consents.ts",
     "apps/server/src/host/settings/settings-gate.ts",
     "apps/server/src/host/setup/setup-reporting.ts",
@@ -363,8 +363,8 @@ test("his settings have one writer: setSettings is imported by the gate and the 
     "apps/server/src/host/http/tools/setting-tools.ts",
     "apps/server/src/host/owner-requests/answer-result.ts",
     "apps/server/src/host/setup/connect-google.ts",
-    "apps/server/src/host/setup/connect-whatsapp.ts",
     "apps/server/src/host/setup/setup-languages.ts",
+    "apps/server/src/host/windows/connect-whatsapp.ts",
   ]);
 });
 

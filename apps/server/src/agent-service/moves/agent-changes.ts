@@ -25,7 +25,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { selectionKeyOf } from "../../core/model-selection";
 import { requestedWorkSince, settings } from "../../core/settings";
-import { asksFor } from "../../host/owner-requests/asks";
+import { asksFor } from "../../host/acts/asks";
 import {
   readScopeOfMatter,
   scopeRecipientsOf,

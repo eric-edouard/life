@@ -304,7 +304,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the project's `entry`, its `matters` (`status`, steps), `today`. Context: the owner and their areas.",
     subgroup: "Matters",
-    when: "Night step `project situations`; also `life memory project-situations`.",
+    when: "Day pass and night step `project situations`; also `life memory project-situations`.",
   },
   "memory-rule-matches": {
     input:
@@ -314,9 +314,9 @@ export const CATALOG: Record<string, Entry> = {
   },
   "memory-situation": {
     input:
-      "Input: the person's `episodes`, `page`, `persona`, `story`, `today`. Context: the directory.",
+      "Input: the person's `episodes` (the last ten days' with their `facts`), `page`, `persona`, `story`, `today`. Context: the directory.",
     subgroup: "People",
-    when: "Night step `situations`.",
+    when: "Day pass and night step `situations`; the owner's own is given to the main session with each ask.",
   },
   "memory-voice-naming": {
     input:

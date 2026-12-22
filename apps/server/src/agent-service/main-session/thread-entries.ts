@@ -2,7 +2,7 @@ import { SPOKEN_KEY } from "../../agent-service-reads/thread-reads";
 import { clock, HOUR } from "../../core/clock";
 import { WAKE_TOLERANCE_MS } from "../../core/quiet";
 import { REPLY_REACTED } from "../../events/events";
-import { spokenAsksOf } from "../../host/owner-requests/life-thread";
+import { spokenAsksOf } from "../../host/life-thread/life-thread";
 import type { MainSessionAsk } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import {

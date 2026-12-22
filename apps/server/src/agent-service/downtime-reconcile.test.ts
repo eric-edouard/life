@@ -5,7 +5,7 @@ import { HOUR } from "../core/clock";
 import { AGENT_SERVICE_ID } from "../core/life-names";
 import { setSettings } from "../core/settings";
 import { ASK_TOLD } from "../events/events";
-import { ask } from "../host/owner-requests/asks";
+import { ask } from "../host/acts/asks";
 import { LEDGER } from "../memory/store/memory-paths";
 import * as push from "../sources/voice-server/voice-server-push";
 import { tick } from "./agent-service-cycle";

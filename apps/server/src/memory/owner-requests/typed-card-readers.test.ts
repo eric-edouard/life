@@ -49,7 +49,7 @@ it("typed-card-readers: only designated readers include owner-composed messages"
   expect(callers).toEqual(Object.keys(KEEPERS).sort());
   for (const reader of [
     "agent-service/main-session/main-session-prompt.ts",
-    "host/owner-requests/life-thread.ts",
+    "host/life-thread/life-thread.ts",
     "host/owner-requests/owner-request-push.ts",
   ]) {
     expect(callers).not.toContain(reader);

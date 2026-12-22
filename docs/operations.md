@@ -161,13 +161,19 @@ The night, backup and bridge restart use the Mac's civil date and hour for their
   exchanges finished in the night's days without a stored reply (after the histories; a failure costs its call only). Before turning it on or moving `from` back: `bun life memory histories --from YYYY-MM`
   prints the people, months, calls and a token ceiling, with no model; `bun life memory exchange-reads [--days n]` prints the
   calls and exchanges pending in those days, and `--force` asks them. After the exchange reads the night summarises the spoken conversations of the last 7 days that qualify (40 calls a night across all passes, newest first, a part after the first waiting for the one before; a failure costs its call only and is not retried that night). `bun life memory conversation-summaries [--from YYYY-MM-DD]` prints the conversations and parts pending with no model; `--force` asks them, with no cap when `--from` is given. The first run (`--from 2026-09-07 --force`, once, no cap) runs on the ordinary `engine`: about $1.10 to $1.50 (his OK of 15 Nov 2026). With his `voiceNaming` setting on, right after the summaries, the night guesses who each unnamed voice group is for the parts of those conversations, of any conversation holding a queued naming card, and of a short one near a call or a message in the 2 hours before it (reading, with `appointmentsCalendar` set, his calendar's events of each part's day through `gog`, Life's own left out: an event overlapping a part offers its guests and their organizations' people; `voice_naming`, stored in `memory/read-replies/`, shown only as a voice guess; 40 calls a night, queued cards first then newest first; long parts > 200 lines are excerpted around unnamed voices (`excerptPartOf`), and parts whose unnamed voices all belong to recurring queue groups already at `sure` consensus are skipped; at 10 years of data, a night's voice naming reads only the pending parts' days for calendar/photos/visits (chunked per 7 days), the pending parts' `[at, until]` span for `readScreen`, the 90-day chat/heard window for context, and only the UTC months (plus prior-month boundary) of pending queued jobs via `readVoiceGuessesOfMonths` — never scanning all of `read-replies/`; a failure costs its call only; an older voice server without `/speakers/voices` fails the step with "needs a newer voice server" and the night goes on). `bun life memory voice-naming [--from YYYY-MM-DD]` prints the parts and calls pending with no model; `--force` asks them, with no cap when `--from` is given; `--again` asks parts again even when a reply is stored (the newest is the current one).
-- **Today** is no tick's: the watcher builds today's units from every source every 5 minutes
+- **The day pass** (`dayPass`, the owner's words of 22 Dec 2026; it replaces "no midday runs" of 11 Nov 2026): each half-hourly
+  tick with no night due, once the last night is good, runs `units`, `episodes`, `extract`, `index`,
+  `project-situations` and `situations` over the night's own window (`runDayProcessing`), so today's conversations are episodes, facts
+  and situations within about half an hour. Every step asks nothing when its inputs did not move. It holds the night's
+  lock throughout and memory's only between model calls, one at a time (`withCallsAlone`), so arrivals, corrections and
+  deletions never wait for a model; a deletion since the words were read refuses the write (`refuseIfDeletedSince`). Over
+  the reserve or offline, today waits. A failed step is logged (`memory.day.<step>`), the rest run, the next tick resumes.
+  It sends no report and commits nothing: the night does both.
+- **Today's units** are the watcher's: it builds today's units from every source every 5 minutes
   (`gather`); its one model call describes today's new files (`message-file-description`, at most 100 a day, never
   awaited by the tick): search finds a message by its words within 5 minutes and by its meaning within 10 more (the
-  embed timer). A file over the limit, failed, or landed after its day stays a tag until the night, and today has no episodes, facts or Past calendar events, until the
-  night reads the day (his decision, 11 Nov 2026: the midday runs read each day three times for about 11% of the
-  tokens). A source that fails keeps its units and is retried 5 minutes later (`watch.today` in the log).
-- **A day read again** (the night): only its new units go in full, those with no verdict on their current
+  embed timer). A file over the limit, failed, or landed after its day stays a tag until the night. A source that fails keeps its units and is retried 5 minutes later (`watch.today` in the log).
+- **A day read again** (the day pass and the night): only its new units go in full, those with no verdict on their current
   content by the episodes prompt (or `reread` since); the rest go as stubs (title, times, the verdict's reason), never
   fetched. The day's episodes as they stand are the state; the reply adds or changes some and names those gone. A chat-day
   with one new message is new as a whole for the episodes step (ponytail: per message would need a record of what was
@@ -379,7 +385,7 @@ Privacy & Security → Automation). macOS asks at the first send; a refusal read
 chat.db must stay readable (Full Disk Access, as for reading). A file is written to a fresh folder under
 `~/Pictures/Life sends` for the send and removed after it.
 
-Named background jobs use `host/watcher/job-status.ts`: one in-flight run per job, with its cadence and status timeout.
+Named background jobs use `host/health/job-status.ts`: one in-flight run per job, with its cadence and status timeout.
 Each writes one machine record under `LIFE_STATE_DIR/jobs`, retaining last success and failure independently.
 Status derives a stuck warning from the pending start and timeout, even offline; it never releases a live lock.
 A dead pending pid is a failure, not healthy. A missing record is unknown. The service locks and app's existing
@@ -687,8 +693,8 @@ policy (P).
 
 Everything is in the CLI (`bun life memory …`), and the connector's tools are the same reads:
 
-- `search <words> [--from d --to d]`: opens with the situations of the people it names, else his own (when no
-  day bounds it), then the other situations' lines citing an episode it shows; then episodes, observations (each says who spoke when not the
+- `search <words> [--from d --to d]`: opens with the situations of the people it names, then
+  the other situations' lines, his own too, citing an episode it shows; then episodes, observations (each says who spoke when not the
   owner: "by" a sender, "heard as" a voice), units (a section says when it is cut at 12), the voice server's exact spoken words
   (the best 20, each with its first turn's ref, which opens and plays that moment, and its conversation's id), chat passages (the best 10), note versions and messages to AI assistants, then mail (no newsletters nor Life's own,
   the best 5 thread-days). These sections read collected passages of any age, never raw source scans. `--from`/`--to` bound every section. Each
@@ -711,7 +717,7 @@ Everything is in the CLI (`bun life memory …`), and the connector's tools are 
 - `person [name] [--before d] [--part now|latest|reach|page|persona|story|year|month|evidence] [--span YYYY[-MM] | <n>]`:
   the connector's `read_people_and_organizations`. With a name, the `now` part as JSON (`personNowOf`: who they are,
   closeness, reach, details, communication style, episodes, situation, open matters, `knows`), within about 6,000
-  characters, `more` counting what it left out; `latest` their newest exchanges as JSON, five a page; `reach` every account they are reached on as JSON, a page within 6,000 characters (the end of a long Contacts label cut, never a handle or link), `--span <n>` the number of accounts to skip (`now`'s `moreReach` and each page's `next` name the refs, e.g. `fetch person:ana/reach/18`); the other parts
+  characters and the situation whole on top, `more` counting what it left out; `latest` their newest exchanges as JSON, five a page; `reach` every account they are reached on as JSON, a page within 6,000 characters (the end of a long Contacts label cut, never a handle or link), `--span <n>` the number of accounts to skip (`now`'s `moreReach` and each page's `next` name the refs, e.g. `fetch person:ana/reach/18`); the other parts
   prose of about 6,000 characters, each ending with its next reads, which `fetch` opens too. `--before` pages back
   `evidence` and `latest`. No name: the list, closest first. An unknown name is looked for among the voice server's speakers
   and near names.

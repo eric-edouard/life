@@ -9,8 +9,8 @@ import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-ev
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { storedCardVersionNow } from "../../test-data/card-version";
+import { readPendingOwnerRequests } from "../inbox/inbox";
 import { answerWithResult, editDraftWithVersion } from "./answer-result";
-import { readPendingOwnerRequests } from "./inbox";
 
 // His hand edit on the same card (plan 2026-12-18-unified-draft, decision 1): an old phone keeps working, since the
 // answer says `edited`, the same ref, its new version and an open card; and his edit ends a Later on it.

@@ -92,7 +92,7 @@ export interface Copied {
 export interface AppStore {
   /** The app that writes it, kept open; none for a bridge (the bridges' one job keeps it running). */
   app?: string;
-  /** Single implementer (WhatsApp): current capture-blocking issue on the bridge archive, if any (`host/messaging/bridge-check.ts`). */
+  /** Single implementer (WhatsApp): current capture-blocking issue on the bridge archive, if any (`host/bridges/bridge-check.ts`). */
   captureIssue?: () => string | undefined;
   copies: string;
   /** Copies what is new into the archive (a chat's `messages` mark `MESSAGES_ARRIVED`, its `chatRows` `CHATS_CHANGED`), none for a store Life no longer copies. A copy over the network is async: the archive never waits on it to copy the other stores. */
@@ -408,7 +408,7 @@ export interface FileBytesReader {
   read: (file: SourceFile) => Buffer | undefined | Promise<Buffer | undefined>;
 }
 
-/** Single implementer (iMessage): runs the live Messages.app automation self-test (`host/setup/mac-access.ts`). */
+/** Single implementer (iMessage): runs the live Messages.app automation self-test (`host/platform/mac-access.ts`). */
 export type AutomationProver = (ownHandles: readonly string[]) => Promise<
   {
     act: "edit" | "reaction" | "read" | "reply" | "typing" | "unsend";
@@ -451,7 +451,7 @@ export type Descriptor = {
     idOfMessage: (message: string) => string | undefined;
     readSkipped: (ids: readonly string[]) => ReadonlySet<string>;
   };
-  /** Single implementer (WhatsApp): linked-device archive appender and text-upload import door (`host/windows/whatsapp-live.ts`, `host/windows/whatsapp-import.ts`, `host/setup/connect-whatsapp.ts`). */
+  /** Single implementer (WhatsApp): linked-device archive appender and text-upload import door (`host/platform/whatsapp-live.ts`, `host/windows/whatsapp-import.ts`, `host/windows/connect-whatsapp.ts`). */
   linked?: {
     append: (value: unknown, archive?: string) => boolean;
     keepExport: (path: string, ctx: ExportContext) => KeptExport;
@@ -479,7 +479,7 @@ export type Descriptor = {
     ) => WaitingPhoto[];
     writeDescriptions: (rows: PhotoDescriptionRow[], path?: string) => void;
   };
-  /** Single implementer (iMessage): runs the live Messages.app automation self-test (`host/setup/mac-access.ts`). */
+  /** Single implementer (iMessage): runs the live Messages.app automation self-test (`host/platform/mac-access.ts`). */
   proveAutomation?: AutomationProver;
   /** Full imported conversation by id (`claude`, `chatgpt`), for `memory/lookups/find-refs.ts` and `memory/lookups/words.ts`. */
   readConversation?: (id: string) => ExportConversation | undefined;

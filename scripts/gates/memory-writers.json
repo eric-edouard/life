@@ -92,7 +92,7 @@
       "host/acts/change-todo-item.ts:attempt",
       "host/acts/change-todo-item.ts:changeTodoItem",
       "host/acts/change-todo-item.ts:setAutoAdd",
-      "host/owner-requests/asks.ts:ask",
+      "host/acts/asks.ts:ask",
       "host/watcher/todo-list-read.ts:readTodoList"
     ]
   },

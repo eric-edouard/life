@@ -10,13 +10,13 @@ import type {
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { DAY } from "../../core/clock";
 import { SIGN_IN_FILES } from "../../core/paths";
+import { readOpenRequestForOwner } from "../../host/inbox/inbox";
 import { undoAnswer } from "../../host/owner-requests/answer-undo";
-import { readOpenRequestForOwner } from "../../host/owner-requests/inbox";
-import type { SiteRead } from "../../host/owner-requests/sign-in-by-his-word";
+import type { SiteRead } from "../../host/site-sign-in/sign-in-by-his-word";
 import {
   readSignedInSite,
   signInByHisWord,
-} from "../../host/owner-requests/sign-in-by-his-word";
+} from "../../host/site-sign-in/sign-in-by-his-word";
 import { recordCorrection } from "../../memory/corrections/record-corrections";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
@@ -45,7 +45,7 @@ let gate: Promise<void> | undefined;
 mock.module("../../memory/asks/sign-in-ready", () => ({
   canSignInNow: (): boolean => true,
 }));
-mock.module("../../host/owner-requests/site-sign-in", () => ({
+mock.module("../../host/site-sign-in/site-sign-in", () => ({
   signInOnSite: ({
     onClosed,
     url,
@@ -79,7 +79,7 @@ mock.module("../../host/owner-requests/site-sign-in", () => ({
 }));
 
 class MadeUpOffSite extends Error {}
-mock.module("../../host/owner-requests/signed-in-page", () => ({
+mock.module("../../host/site-sign-in/signed-in-page", () => ({
   fetchOnSite: (): Promise<unknown> =>
     Promise.resolve({
       bytes: new TextEncoder().encode("%PDF made up"),

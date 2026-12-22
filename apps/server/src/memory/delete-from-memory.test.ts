@@ -13,12 +13,17 @@ import { Unit } from "../records/unit";
 import { buildIndex } from "../test-data/build-index";
 import { projectMatterLog } from "../test-data/test-matters";
 import { writePassages } from "../test-data/write-passages";
-import { readCorrections } from "./corrections/corrections";
+import {
+  deletionsNow,
+  readCorrections,
+  refuseIfDeletedSince,
+} from "./corrections/corrections";
 import type { HoldsDeleted } from "./corrections/deletions";
 import {
   cutOf,
   deletionDigestOf,
   dependentsOf,
+  isHiddenUntilRedone,
   shownKeyOf,
 } from "./corrections/deletions";
 import {
@@ -694,6 +699,7 @@ it("search finds the id for a deletion, then drops it on confirmation", async ()
     expect(await search("lantern", {}, () => [])).toContain(fact.id);
     const ask = { refs: [fact.id], said: "forget the lantern" };
     const named = await deleteFromMemory(ask, NO_ADD_ON_SHOWN);
+    const before = new Date();
     await deleteFromMemory(
       {
         ...ask,
@@ -705,6 +711,18 @@ it("search finds the id for a deletion, then drops it on confirmation", async ()
       1
     );
     expect(await search("lantern", {}, () => [])).not.toContain(fact.id);
+    // Whoever said it, his own page was shown it: hidden until redone. And a page being written meanwhile is refused.
+    expect(
+      isHiddenUntilRedone(
+        shownKeyOf.situation("person:me"),
+        before.toISOString(),
+        deletionsNow()
+      )
+    ).toBe(true);
+    expect(() => refuseIfDeletedSince(before)).toThrow("read again");
+    expect(() =>
+      refuseIfDeletedSince(new Date(Date.now() + 1000))
+    ).not.toThrow();
   } finally {
     rmSync(OBSERVATIONS, { force: true, recursive: true });
     rmSync(CORRECTIONS, { force: true });

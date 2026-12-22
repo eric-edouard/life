@@ -1,6 +1,6 @@
 import { clock } from "../../core/clock";
 import {
-  deliveryOf,
+  isPushToCome,
   recordDelivered,
 } from "../owner-requests/owner-request-delivery";
 import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
@@ -13,8 +13,9 @@ import { recordDoneSeen } from "./answer-submitted-request";
 
 /**
  * The gate's verdict on card `id` (`recordDelivered`), written only while the card, read again in the owner-requests
- * turn, is still open and waiting for the gate at `now` (the gate's tick): an answer, a withdrawal or his edit that
- * landed since the gate read it wins, and nothing is written (undefined).
+ * turn, is still open and its push still to come at `now` (the gate's tick; a visible hold too: a changed instruction or
+ * level reads it again): an answer, a withdrawal or his edit that landed since the gate read it wins, and nothing is
+ * written (undefined). An inline Face ID check stays its waiter's until its hold ends.
  */
 export function recordDeliveredIfPending(
   id: string,
@@ -29,7 +30,7 @@ export function recordDeliveredIfPending(
       stateOf(d, now) !== "open" ||
       // His hand edit is his own answer to its moment (amendment O): never delivered, so never pushed, by the gate.
       d.handEditedAt !== undefined ||
-      deliveryOf(d, now).state !== "pending"
+      !isPushToCome(d, now)
     ) {
       return undefined;
     }

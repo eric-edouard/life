@@ -22,7 +22,7 @@ import { isoDateTime } from "../../records/fields";
 import type { MessagingReads } from "../../sources/shared/contract";
 import type { ChatCursor } from "../../wire/chat-message";
 import { clientNameOf } from "../connector/oauth-store";
-import { recordOwnerChange } from "../settings/owner-changes";
+import { recordOwnerChange } from "../health/owner-changes";
 import {
   ChatFilterChange,
   chatFiltersOf,

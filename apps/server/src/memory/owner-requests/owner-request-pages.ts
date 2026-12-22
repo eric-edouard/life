@@ -5,6 +5,7 @@ import {
   LIFE_ACT_ICONS,
 } from "../../wire/answer-icon";
 import { NEED_KINDS, NEED_KINDS_LINE, needPageOf } from "../asks/needs";
+import { interruptionLevelLine } from "../matters/interruption-level";
 import { ASK_PAGE } from "../refs/ref-kinds";
 import { CHANGES, DONE_SEEN_BY } from "./request-submission";
 
@@ -66,6 +67,9 @@ export function readAskPage(id: string) {
   const name = ASK_PAGE.exec(id)?.[1] ?? "";
   if (name === "owner_request") {
     return `${readRequestRules()}\n\nPages: ${ASK_DETAIL_PAGES.join(", ")}`;
+  }
+  if (name === "push") {
+    return `${(PAGES.push ?? "").replaceAll("{{owner}}", readOwnerName())}\n\n${interruptionLevelLine()}`;
   }
   const page = Object.hasOwn(PAGES, name) ? PAGES[name] : needPageOf(name);
   return page?.includes("{{owner}}")

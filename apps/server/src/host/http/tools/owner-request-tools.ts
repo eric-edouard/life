@@ -12,6 +12,8 @@ import { isOwnerComposedMessage } from "../../../memory/owner-requests/submitted
 import { readAll } from "../../../memory/owner-requests/submitted-request-state";
 import { MAX_PAGE } from "../../../memory/store/page-cursor";
 import { isoDateTime } from "../../../records/fields";
+import { readPendingOwnerRequests } from "../../inbox/inbox";
+import { readLifeConversation } from "../../life-thread/life-thread";
 import {
   answerWithResult,
   editDraftWithVersion,
@@ -20,8 +22,6 @@ import {
 import { AFTER_ANSWER, afterAnswer } from "../../owner-requests/answer-undo";
 import { ConnectorDraft } from "../../owner-requests/draft-files";
 import { requestOwnerFaceId } from "../../owner-requests/face-id-check";
-import { readPendingOwnerRequests } from "../../owner-requests/inbox";
-import { readLifeConversation } from "../../owner-requests/life-thread";
 import { askOwnerToUnlockHost } from "../../owner-requests/unlock-host-ask";
 import { connectorTool, IfNot } from "../mcp-tool";
 import {

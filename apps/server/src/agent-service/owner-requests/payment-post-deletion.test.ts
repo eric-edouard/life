@@ -7,15 +7,15 @@ import { clock, DAY, MIN, SECOND } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { readSettings, setSettings } from "../../core/settings";
 import { openReadOnly } from "../../core/sqlite";
-import { matterRowsNowOf } from "../../host/matters/matter-rows";
 import {
   readOpenRequestForOwner,
   readOpenRequests,
   readOpenRequestsAndKey,
   readPendingOwnerRequests,
   requestsForReaderOf,
-} from "../../host/owner-requests/inbox";
-import { readLifeConversation } from "../../host/owner-requests/life-thread";
+} from "../../host/inbox/inbox";
+import { readLifeConversation } from "../../host/life-thread/life-thread";
+import { matterRowsNowOf } from "../../host/matters/matter-rows";
 import {
   readPaymentEvidenceProblem,
   withoutUnsafePaymentDetails,

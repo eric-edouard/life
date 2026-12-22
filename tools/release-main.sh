@@ -159,6 +159,9 @@ SEEN=$(cut -d' ' -f2 $ST/main.seen)
 # landed. Each long step below has a time limit (`timeout` signals its whole tree); a timeout fails like any error.
 prs() { git log --first-parent --format='%s' $1..$HEAD | pr_numbers |
   while read n; do gh pr view $n --json title,state -q "select(.state==\"MERGED\") | \"#$n \" + .title" 2>/dev/null; done | grep -v '^#[0-9]* Land train' }
+# The install page is served over Tailscale alone. Offline there (a VPN cuts it), a good build fails its check, then so does
+# the restored one, which would hold every target (22 Dec 2026). Only a clear "offline" counts.
+phone_offline() { [[ $(timeout 10 tailscale status --json 2>/dev/null | jq -r .Self.Online 2>/dev/null) == false ]] }
 # The targets whose files changed since their last release (release-targets.zsh); one with nothing to do moves to HEAD
 # silently. Held before any check or build: the Mac for 15 min after open agent turns held its swap, the phone for 15 min
 # after its last build began, even a failed one.
@@ -177,6 +180,9 @@ for t in $RELEASE_TARGETS; do
   fi
   if [[ $t == phone && -s $ST/phone.at ]] && (( NOW - $(<$ST/phone.at) < 900 )); then
     HELD+=("phone waits 15 min since the last phone build"); continue
+  fi
+  if [[ $t == phone ]] && phone_offline; then
+    HELD+=("phone waits: this Mac is offline in Tailscale (is a VPN on?)"); continue
   fi
   DUE+=($t)
 done
@@ -297,6 +303,9 @@ release_phone() {
       print $HEAD >$ST/phone.released; rm -f $ST/phone.rollbacks $ST/phone.rollback-alert
       version=$(print -r -- $out | grep -E '^Life ' | tail -1)
       say "phone released ${HEAD:0:9}: $version $link"
+    # curl's own error means the previous download is back in place and only the check could not reach it.
+    elif [[ $out == *OTA_RECOVERY_FAILED* && $out == *"curl: ("* ]] && phone_offline; then
+      say "phone waits: this Mac went offline in Tailscale during the build of ${HEAD:0:9}; the previous download is back"
     else
       local outcome=failed reason="build failed"
       [[ $out == *OTA_* ]] && reason="download verification failed"

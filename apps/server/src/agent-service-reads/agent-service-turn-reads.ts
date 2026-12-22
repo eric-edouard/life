@@ -11,7 +11,7 @@ import {
   HIS_ASK_CAUSES,
 } from "./agent-service-read";
 
-// The agent service store's turns as spending reads them (`host/status/spending.ts`, the nightly's token rows), and how long handed work
+// The agent service store's turns as spending reads them (`host/health/spending.ts`, the nightly's token rows), and how long handed work
 // takes (`estimateOf`): beside `agent-service-read.ts`, read-only. A turn keeps its matter at claim.
 
 /** Historical runtime is frozen at conversion, including unknown providers. */

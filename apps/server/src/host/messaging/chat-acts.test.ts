@@ -19,7 +19,7 @@ import {
 import type { Descriptor, SendPath } from "../../sources/shared/contract";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { fakeMessaging } from "../../test-data/messaging-fake";
-import { OWNER_CHANGES } from "../settings/owner-changes";
+import { OWNER_CHANGES } from "../health/owner-changes";
 import { actInChatByHisWord, CHAT_ACT_REFUSAL } from "./chat-acts";
 import {
   CHAT_MARKS,

@@ -1,6 +1,5 @@
 import { join } from "node:path";
 
-import { wordCountOf } from "../../core/clip-words";
 import { filesIn, readJson } from "../../core/files";
 import {
   MAY_KEEP,
@@ -15,7 +14,7 @@ import { readMayKeep } from "../identity/read-truth";
 import type { People } from "../people/read-people";
 import { lifeRefsOf } from "../refs/refs";
 import { replyLines } from "../runs/run";
-import { MEMORY, situationPath } from "../store/memory-paths";
+import { MEMORY, SITUATIONS, situationPath } from "../store/memory-paths";
 import { locate, unsupportedNumbersOf } from "../units/quote-check";
 
 // The situations' one set of rules (docs/glossary.md: situation): a person's, a project's and a matter's are written by
@@ -73,8 +72,8 @@ export const situationPartsNow = (
   return live ? partsCitingOnly(stored.parts, live) : stored.parts;
 };
 
-export const SITUATION_PROMPT = "memory-situation.v5";
-export const PROJECT_SITUATION_PROMPT = "memory-project-situation.v2";
+export const SITUATION_PROMPT = "memory-situation.v6";
+export const PROJECT_SITUATION_PROMPT = "memory-project-situation.v3";
 
 /** A project's situation parts a reader may show: those resting only on `held`, the steps of the matters under it now (`projectStepRefsOf`). */
 export const readProjectSituationNow = (
@@ -170,8 +169,7 @@ function wordsByRefOf(input: unknown, shown: ReadonlySet<string>) {
 export function situationPartsOf(
   reply: unknown,
   shown: ReadonlySet<string>,
-  input: unknown,
-  maxWords: number
+  input: unknown
 ) {
   const lines = stringsOf(input);
   const { free, owned } = wordsByRefOf(input, shown);
@@ -192,29 +190,8 @@ export function situationPartsOf(
   if (parts.length === 0) {
     throw new Error("no part rests only on what the call was shown");
   }
-  return withinWords(parts, maxWords);
+  return parts;
 }
-
-/**
- * The parts, in order, that fit `maxWords` together, the prompt's "never more than" (4 of 10 project situations ran
- * over on 5 Dec 2026): a part that would run over is left out whole, never cut, so a checked quote or link stays as
- * checked. None fits: a failed call, like `situationPartsOf`'s.
- */
-export const withinWords = (parts: SituationPart[], maxWords: number) => {
-  let words = 0;
-  const kept = parts.filter((p) => {
-    const more = wordCountOf(p.markdown);
-    if (words + more > maxWords) {
-      return false;
-    }
-    words += more;
-    return true;
-  });
-  if (kept.length === 0) {
-    throw new Error(`no part fits ${maxWords} words`);
-  }
-  return kept;
-};
 
 /** The project a matter shows under: of its projects in his directory, the first underway (`isUnderway`), else the first; none when his directory holds none of them. */
 export const projectOf =
@@ -255,22 +232,25 @@ export function readProjectSituationsNow(
   });
 }
 /**
- * The project and matter situations, each with every ref its call was shown, cited or not (`Situation.shown`: ids only,
- * never its words): one is reached when a deletion reaches any of them, their fact or their unit; a matter's also when its
- * matter is named.
+ * The stored situations, a person's and a project's, each with every ref its call was shown, cited or not
+ * (`Situation.shown`: ids only, never its words): one is reached when a deletion reaches any of them, their fact or
+ * their unit.
  */
 export const readShownSituations = async () => {
-  const of = async (
-    dir: string,
-    key: (id: string) => string,
-    also: (id: string) => string[]
-  ) =>
+  const of = async (dir: string, key: (id: string) => string) =>
     (await filesIn(dir, ".json")).flatMap((f) => {
-      const id = f.slice(0, -".json".length);
       const stored = Situation.safeParse(readJson(join(dir, f)));
       return stored.success
-        ? [{ id: key(id), units: [...also(id), ...stored.data.shown] }]
+        ? [
+            {
+              id: key(f.slice(0, -".json".length)),
+              units: stored.data.shown,
+            },
+          ]
         : [];
     });
-  return await of(PROJECT_SITUATIONS, shownKeyOf.projectSituation, () => []);
+  return [
+    ...(await of(PROJECT_SITUATIONS, shownKeyOf.projectSituation)),
+    ...(await of(SITUATIONS, (id) => shownKeyOf.situation(`person:${id}`))),
+  ];
 };

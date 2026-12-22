@@ -14,6 +14,9 @@ import {
 
 const HOST = "apps/server/src/host/";
 const COMPOSITION = `${HOST}platform/host-platform.ts`;
+/** The Windows implementation: its folder, and its half of `platform/`, which `host-platform.ts` alone selects. */
+const WINDOWS_CODE =
+  /\/host\/(?:windows\/|platform\/(?:[a-z-]+-windows|children|job-object|phone-link|whatsapp-live)\.ts$)/u;
 const files = readGateCode([HOST]);
 const known = new Set(files.map((f): string => f.file));
 const CONFIG = JSON.parse(
@@ -50,10 +53,10 @@ const importProblems = (file: string, source: string): string[] =>
       ) {
         return ["job imports command"];
       }
-      return to.startsWith(`${HOST}windows/`) &&
+      return WINDOWS_CODE.test(to) &&
         file !== COMPOSITION &&
         !(file === `${HOST}cli.ts` && to === `${HOST}windows/supervise.ts`) &&
-        !file.startsWith(`${HOST}windows/`)
+        !WINDOWS_CODE.test(file)
         ? ["shared host imports Windows implementation"]
         : [];
     });
@@ -99,12 +102,16 @@ test("host-boundaries: every host family has its own zone and command/Windows im
       CONFIG.boundaries.zones.filter((z): boolean => z.name !== "host-windows")
     )
   ).toStrictEqual(["windows"]);
-  expect(
-    importProblems(
-      `${HOST}watcher/watch.ts`,
-      'import {WINDOWS_HOST} from "../windows/host-platform-windows"'
-    )
-  ).toStrictEqual(["shared host imports Windows implementation"]);
+  for (const [file, spec] of [
+    ["watcher/watch.ts", "../platform/host-platform-windows"],
+    ["watcher/watch.ts", "../platform/children"],
+    ["watcher/watch.ts", "../windows/tray"],
+    ["platform/never-sleep.ts", "./job-object"],
+  ]) {
+    expect(
+      importProblems(`${HOST}${file}`, `import {x} from "${spec}"`)
+    ).toStrictEqual(["shared host imports Windows implementation"]);
+  }
   expect(
     importProblems(
       `${HOST}watcher/watch.ts`,

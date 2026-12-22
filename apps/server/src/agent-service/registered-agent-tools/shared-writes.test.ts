@@ -14,6 +14,7 @@ import {
   writeSettings,
 } from "../../core/settings";
 import type { Caller } from "../../host/connector/tool-call";
+import { OWNER_CHANGES } from "../../host/health/owner-changes";
 import { descriptionOf, saysOf } from "../../host/http/mcp-tool";
 import { CHANGE_LOCAL_CHAT_STATE } from "../../host/http/tools/messaging-tools";
 import { SUBMIT_REQUEST_FOR_OWNER } from "../../host/http/tools/owner-request-tools";
@@ -26,7 +27,6 @@ import {
   CHAT_READ_THROUGH,
   readChatMarks,
 } from "../../host/messaging/chat-marks";
-import { OWNER_CHANGES } from "../../host/settings/owner-changes";
 import { TYPED_ONLY_REFUSAL } from "../../memory/owner-requests/request-submission";
 import { OwnerChange } from "../../records/owner-change";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";

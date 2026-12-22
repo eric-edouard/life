@@ -4,8 +4,8 @@ import { holder } from "../../core/lock";
 import { AGENT_SERVICE_PARKED } from "../../core/paths";
 import { isActiveAgentStatus } from "../../wire/agent-status";
 import { agentsNow } from "../agents/agents-now";
-import type { Card } from "./card";
-import { firstOf } from "./card";
+import type { Card } from "../health/card";
+import { firstOf } from "../health/card";
 
 // The status card "Agents": the agent service's helper and its registered agents, read from its store read-only (no matter
 // book). Red when the agent service is on and a store step failed since its helper started (it parks, for days if nothing starts

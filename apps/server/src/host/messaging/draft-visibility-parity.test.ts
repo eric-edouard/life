@@ -9,6 +9,7 @@ import {
   draftVisibilityOf,
   isShownTo,
 } from "../../memory/owner-requests/draft-visibility";
+import { FACE_ID_INLINE } from "../../memory/owner-requests/owner-request-delivery";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
@@ -22,16 +23,6 @@ import { cardsStampOf, readVisibleCards } from "./chat-draft-visibility";
 const NOW = new Date("2026-12-09T12:00:00.000Z");
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
 const ahead = (ms: number) => new Date(NOW.getTime() + ms).toISOString();
-/** A good-moment hold the gate keeps visible: urgent, important, actionable, strong evidence. */
-const VISIBLE_HOLD = {
-  readings: {
-    canActNow: true,
-    evidence: "strong",
-    importance: "high",
-    urgency: "high",
-  },
-  rules: ["bad moment"],
-};
 
 const delivered = (
   id: string,
@@ -90,18 +81,19 @@ const CASES: { card: Card; hiddenBy: DraftHiddenBy["why"][]; name: string }[] =
     {
       card: cardOf(3, {
         delivered: delivered("dec_000000000003", {
+          rules: [FACE_ID_INLINE],
           until: ahead(MIN),
           verdict: "hold",
         }),
         state: "held",
       }),
       hiddenBy: ["held"],
-      name: "held",
+      name: "held unseen (an inline Face ID check)",
     },
     {
       card: cardOf(4, {
         delivered: delivered("dec_000000000004", {
-          ...VISIBLE_HOLD,
+          rules: ["quiet"],
           until: ahead(MIN),
           verdict: "hold",
         }),
@@ -207,7 +199,7 @@ it("draft-readers-table: every reader shows each case as the one rule says (one 
     answered: ["lifeThread"],
     deleted: [],
     delivered: all,
-    held: [],
+    "held unseen (an inline Face ID check)": [],
     "his typed card": all,
     later: ["readMatter", "matterRow", "inbox", "lifeThread"],
     pending: ["readMatter", "matterRow", "inbox"],

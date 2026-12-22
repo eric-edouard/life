@@ -315,6 +315,12 @@ test("spend lines: every run of the window that called a model, oldest first, a 
       }),
       runOf("memory.nightly/n", "2026-10-28T01:00:00.000Z", { use: t(3000) }),
       runOf("memory.files/q", "2026-10-28T02:00:00.000Z", { use: null }),
+      runOf("memory.day/a", "2026-10-28T10:00:00.000Z", { use: t(2000) }),
+      runOf("memory.extract/a1", "2026-10-28T10:01:00.000Z", {
+        processingRun: "memory.day/a",
+        use: t(2000),
+      }),
+      runOf("memory.day/b", "2026-10-28T10:30:00.000Z", { use: t(4000) }),
       runOf("memory.backfill/old", "2026-10-26T13:00:00.000Z"),
     ],
     "2026-10-27T09:30:00.000Z",
@@ -325,6 +331,7 @@ test("spend lines: every run of the window that called a model, oldest first, a 
     "  episodes: 1k tokens (0k cached)",
     "  pages: 2k tokens (0k cached)",
     expect.stringMatching(IMPORT_LINE),
+    "Model use, 2 passes through the day: 6k tokens (0k cached)",
   ]);
 });
 

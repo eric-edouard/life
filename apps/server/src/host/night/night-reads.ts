@@ -18,7 +18,7 @@ import type { LedgerEntry } from "../../records/ledger-entry";
 import { isListed } from "../../records/ledger-entry";
 import type { Observation } from "../../records/observation";
 import { TOP_AT } from "../../records/unit";
-import { readInboxRequestsForOwner } from "../owner-requests/inbox";
+import { readInboxRequestsForOwner } from "../inbox/inbox";
 
 /** The nightly report's Actions rows: listed ledger actions from the last 24 h. */
 export const listedActionsForNight = (

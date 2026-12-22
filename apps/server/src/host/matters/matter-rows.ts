@@ -16,7 +16,7 @@ import {
   readOpenRequestsAndKey,
   requestWithEventZones,
   SHOWN_NAMING_WAIT_MS,
-} from "../owner-requests/inbox";
+} from "../inbox/inbox";
 
 // A matter row as every reader gives it (`read_matters`, `read_matter`, the agent service's count, a person's read): the row with
 // how many of its open requests for the owner are in his `now` part and whether it needs him, over his open requests for the owner read once (`readOpenRequests`).

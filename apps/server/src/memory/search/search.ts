@@ -579,7 +579,6 @@ export async function search(
       words,
       (cited) => readEpisodesByIds(cited, corrections, INDEX, 0),
       new Set(found.map((m) => m.id)),
-      !hasDayBound(asked),
       extraSituationRefs
     ),
     voice,
@@ -634,14 +633,13 @@ export async function search(
 
 /**
  * The situations a search opens with, so its hits are read knowing where things stand: whole, those of the people
- * `words` name (him aside), else his own when the search is about now (`isNow`: no days bound it); then, from every
- * other situation, the parts citing an episode the search shows (`shown`). `episodes`: those there are.
+ * `words` name (him aside); then, from every other situation, his own too (as long as his life is busy, one read away),
+ * the parts citing an episode the search shows (`shown`). `episodes`: those there are.
  */
 export async function readSituations(
   words: string,
   episodes: StandingEpisodes | ((cited: string[]) => StandingEpisodes),
   shown: ReadonlySet<string>,
-  isNow: boolean,
   extraSituationRefs: (ref: string) => readonly string[]
 ) {
   const { names, nameOf, refOf, truth } = await readPeople();
@@ -649,11 +647,10 @@ export async function readSituations(
     directoryPartiesOf(truth).find((p) => `person:${p.id}` === ref)?.aliases ??
     [];
   const refs = await readSituationRefs();
-  const mentioned = refs.filter(
+  const whole = refs.filter(
     (ref) =>
       ref !== OWNER && holdsName(words, [names.get(ref), ...aliases(ref)])
   );
-  const whole = mentioned.length > 0 || !isNow ? mentioned : [OWNER];
   const title = (ref: string) =>
     ref === OWNER
       ? `${readOwnerName()}'s situation`

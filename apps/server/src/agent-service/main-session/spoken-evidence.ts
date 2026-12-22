@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
 
 import { ownerWorkSince } from "../../core/settings";
-import { readAsksForRefs } from "../../host/owner-requests/asks";
-import { isGoneOf } from "../../host/owner-requests/life-thread";
+import { readAsksForRefs } from "../../host/acts/asks";
+import { isGoneOf } from "../../host/life-thread/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { isCut, isGone } from "../../memory/corrections/deletions";
 import { askEntryOf } from "./thread-entries";

@@ -5,7 +5,7 @@ import { HOUR, MIN } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
-import { JOB_FAILURE_LOOP } from "../watcher/job-status";
+import { JOB_FAILURE_LOOP } from "../health/job-status";
 import { jobCards } from "./job-cards";
 import { lifeStatus } from "./life";
 
