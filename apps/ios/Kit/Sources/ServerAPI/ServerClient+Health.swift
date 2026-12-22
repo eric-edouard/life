@@ -4,15 +4,19 @@ import Foundation
 extension ServerClient {
     // MARK: Health
 
-    /// Looks up a client pinned to the current pairing, or nil while unpaired.
-    public typealias ReportClientProvider = @Sendable () -> ServerClient?
+    /// Looks up a client pinned to the current pairing, or nil while unpaired. A struct, never a bare closure: a
+    /// closure read out of a `Mutex` comes back wrapped once more on each read, until calling it overflows the stack.
+    public struct ReportClientProvider: Sendable {
+        public let client: @Sendable () -> ServerClient?
+        public init(client: @escaping @Sendable () -> ServerClient?) { self.client = client }
+    }
 
-    /// Resolve the current pairing on a fresh dispatch stack. Both Keychain and Mac link parsing have
-    /// faulted on the reporting task's stack. Never reuse a client across deliveries.
-    public static func forReportDelivery(_ makeClient: @escaping ReportClientProvider) async -> ServerClient {
+    /// Resolve the current pairing off the reporting task: the Keychain read blocks. Never reuse a client across
+    /// deliveries.
+    public static func forReportDelivery(_ provider: ReportClientProvider) async -> ServerClient {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
-                continuation.resume(returning: makeClient() ?? .unpaired)
+                continuation.resume(returning: provider.client() ?? .unpaired)
             }
         }
     }

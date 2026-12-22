@@ -5,12 +5,15 @@ import Synchronization
 /// counts only, never content.
 public enum AppEvents {
     public typealias Sink = @Sendable (String, [String: String]) -> Void
-    private static let installed = Mutex<Sink>({ _, _ in })
+    /// Boxed: a bare closure read out of a `Mutex` comes back wrapped once more on each read, until calling it
+    /// overflows the stack.
+    private struct Installed: Sendable { let sink: Sink }
+    private static let installed = Mutex(Installed { _, _ in })
 
     /// Set at launch, before any store sends (`LifeApp`'s `AppDelegate.init`, each `NotificationService`'s init).
     public static var sink: Sink {
-        get { installed.withLock { $0 } }
-        set { installed.withLock { $0 = newValue } }
+        get { installed.withLock { $0 }.sink }
+        set { installed.withLock { $0 = Installed(sink: newValue) } }
     }
 
     /// One event of a chain the owner relies on: `EventReporter` caps and sends it.
