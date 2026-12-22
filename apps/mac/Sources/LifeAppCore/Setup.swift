@@ -94,6 +94,8 @@ public final class Setup {
     public var needsAICommand = false
     /// Engine configured in `settings.json`, when read.
     public internal(set) var configuredEngine: String?
+    /// Where voice is transcribed (`voice.transcriber`), once chosen.
+    private var transcriber: String?
     /// Compatible models reported by the managed Codex binary.
     public internal(set) var codexModels: [CodexMemoryModel] = []
     /// Model currently selected by the owner during Codex setup.
@@ -181,6 +183,8 @@ public final class Setup {
     public internal(set) var backupRepository: String?
     public internal(set) var checkingPair = false
     public internal(set) var pairCheckNote: String?
+    /// A code has shown for three minutes and no phone paired: the page says what to check.
+    public internal(set) var isPairLate = false
     public internal(set) var checkingFolders = false
     public internal(set) var checkedFolders = false
     public internal(set) var startingBackup = false
@@ -275,6 +279,16 @@ public final class Setup {
             return status != "done"
         }
         return !sources.contains("voice")
+    }
+
+    /// Where his voice notes are transcribed, for the closing screen: nil while voice isn't set up.
+    public var voiceWhere: String? {
+        guard sources.contains("voice"), !needsTranscriptionSetup else { return nil }
+        return switch transcriber {
+        case "local": "Voice notes are transcribed here on this Mac."
+        case "mai": "Voice notes are transcribed in the cloud, as you chose."
+        default: "Voice notes are transcribed as you chose in setup."
+        }
     }
 
     /// Deterministic next useful action over verified host state for the `"You're connected"` closing screen.
@@ -486,6 +500,7 @@ public final class Setup {
         hasBackup = ready
         backupRepository = read.backup?.repository
         configuredEngine = read.engine
+        transcriber = read.voice?.transcriber
         sources = read.sources ?? []
         if let answered = read.host?.neverSleep, neverSleepAnswered == nil {
             keepsAwake = answered

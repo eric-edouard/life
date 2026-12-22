@@ -86,7 +86,7 @@ import {
  * sends only while setup is unfinished and `reporting.setup` is on. */
 let reporter: SetupReporter | undefined;
 
-/** What the tray's "Copy diagnostics…" saves: this start's stages, failures and last-read integrations. */
+/** What the tray's "Save diagnostics" saves: this start's stages, failures and last-read integrations. */
 const diagnostics = diagnosticsRecordOf();
 
 /** The supervisor's own log, its stages and failures one line each. A `life-` log: the process logs' one rotation rule bounds it (`process-logs.ts`). */
@@ -387,11 +387,16 @@ export function trayStepOf(
       return undefined;
     }
   }
-  return {
-    "agent-accounts": "agents",
-    "pair-an-app": "pair",
-    "teach-your-voice": "voice",
-  }[click];
+  switch (click) {
+    case "agent-accounts":
+      return "agents";
+    case "pair-an-app":
+      return "pair";
+    case "teach-your-voice":
+      return "voice";
+    default:
+      return click.slice("step:".length);
+  }
 }
 
 /** How often the Windows supervisor checks `computer-handoffs.json` for newly queued steps so ack latency stays under ~2s. */

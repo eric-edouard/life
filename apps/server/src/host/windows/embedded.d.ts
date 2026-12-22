@@ -204,6 +204,22 @@ declare module "*.ttf" {
   export default path;
 }
 
+declare module "*/setup-address.js" {
+  export function createAddressActions(ctx: {
+    S: Record<string, unknown>;
+    command: (
+      args: string[],
+      input?: string,
+      onLine?: (line: string) => void
+    ) => Promise<{ code: number; out: string }>;
+    draw: () => void;
+    json: (text: string) => unknown;
+    leave: () => void;
+  }): { answerAddress: () => Promise<void> };
+  const path: string;
+  export default path;
+}
+
 declare module "*/setup-whatsapp.js" {
   const path: string;
   export default path;

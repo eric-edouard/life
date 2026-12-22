@@ -12,7 +12,7 @@ Life starts every time you sign in. It carries its own git, Google command line,
 nothing else.
 
 Click the **L** to see how Life is doing: its rows,
-**Agent accounts…** to sign in the AI accounts your agents run on,
+**AI accounts…** to sign in the AI accounts your agents run on,
 **Set up Life…** to reopen setup,
 **Pair an app…** to pair your phone or another app,
 **Teach Life your voice…** so “Hey Life” answers you alone,
@@ -29,7 +29,7 @@ If sign-in stalls, choose **Cancel** and **Try again**. After a failed attempt y
 **Set up Claude later** (or the account you picked) and pair your phone. Return to **Set up Life…** to finish signing in before using memory.
 
 ChatGPT and Claude also set the default for Ask Life unless you already chose one. DeepSeek alone covers memory only.
-If Ask Life needs another sign-in, open **Agent accounts…** from the **L** menu or **Agent accounts** on the last setup page.
+If Ask Life needs another sign-in, open **AI accounts…** from the **L** menu or **AI accounts** on the last setup page.
 Find Claude and choose **Sign in** if needed. If the browser gives you a code, copy it, return to that same
 Life tab and paste it into the field under Claude. Choose **Continue**. Wait for **Signed in**, then try
 your question again. Leave other accounts alone. Never share a sign-in code.

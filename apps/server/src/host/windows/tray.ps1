@@ -8,7 +8,7 @@ param([string]$Icon, [string]$BrokenIcon, [int]$SupervisorPid, [string]$Exe, [st
 # or {"update":{"action":"accept"|"later","version":"..."}}. Run by the supervisor, never by hand.
 # The supervisor writes its menu every minute; silent for three, it is frozen, and the menu offers "Restart Life" itself.
 # Its state goes to Logs\tray.log (started, menu, frozen, restart-clicked, diagnostics-copied or -failed, update-*), so
-# a frozen supervisor is seen even once it is gone; "Copy diagnostics..." zips the supervisor's last fixed summary to Downloads itself. Nothing is uploaded.
+# a frozen supervisor is seen even once it is gone; "Save diagnostics" zips the supervisor's last fixed summary to Downloads itself. Nothing is uploaded.
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
@@ -94,7 +94,7 @@ function CopyDiagnostics {
 }
 
 function AddDiagnostics {
-  $item = New-Object System.Windows.Forms.ToolStripMenuItem("Copy diagnostics" + [char]0x2026)
+  $item = New-Object System.Windows.Forms.ToolStripMenuItem("Save diagnostics")
   $item.add_Click({ CopyDiagnostics })
   [void]$menu.Items.Add($item)
 }
@@ -434,6 +434,9 @@ function Show($line) {
       $acked += $hid
       $activeHandoffIds[$hid] = $true
       $incomingHandoffs += $row
+    } elseif (Prop $row 'step') {
+      $item.Tag = [string]$row.step
+      $item.add_Click({ param($sender, $e) Click ("step:" + $sender.Tag) })
     }
     [void]$menu.Items.Add($item)
     if ($row.line) {
