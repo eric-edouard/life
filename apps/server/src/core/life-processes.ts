@@ -10,7 +10,7 @@ interface LifeProcess {
   isService: boolean;
   /** The activity layer of its runs. */
   layer: Layer;
-  /** The process its runs' log lines are filed under. */
+  /** A log group of its own, or `memory`: `categoryOf` (`log-line.ts`) files a step by its first word when that is a group. */
   logGroup: "agent-service" | "archive" | "chat-sync" | "memory" | "watch";
   /** The first word of its `life` command, and of its runs' steps. */
   name: string;

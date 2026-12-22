@@ -8,6 +8,7 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import type { SyntaxNode } from "./gate-source.test";
 import {
   nameOf,
+  nodesAt,
   nodesIn,
   nodesOf,
   readCode,
@@ -63,10 +64,19 @@ const ASKS_THE_PLATFORM: string[] = [
 ];
 
 const ANSWERS = new Set(["WINDOWS", "isMac", "isWindowsHost"]);
+const OS = /^(?:node:)?os$/u;
+/** `core/platform.ts`, held whole (`import * as p`). */
+const PLATFORM = /\/platform(?:\.ts)?$/u;
 
 const isQuestion = (node: SyntaxNode): boolean => {
-  if (node.type === "ImportSpecifier") {
-    return ANSWERS.has(nameOf(node.imported) ?? "");
+  if (node.type === "ImportDeclaration") {
+    const from = nameOf(node.source) ?? "";
+    return nodesAt(node, "specifiers").some(({ imported, type }) => {
+      const name = nameOf(imported) ?? "";
+      return type === "ImportSpecifier"
+        ? ANSWERS.has(name) || (OS.test(from) && name === "platform")
+        : PLATFORM.test(from);
+    });
   }
   if (
     node.type === "MemberExpression" ||
@@ -76,7 +86,8 @@ const isQuestion = (node: SyntaxNode): boolean => {
     const asked = nameOf(node.property);
     return (
       (of === "process" && asked === "platform") ||
-      (of === "hostPlatform" && asked === "windows")
+      (of === "hostPlatform" && asked === "windows") ||
+      (of === "os" && asked === "platform")
     );
   }
   // `const { windows } = hostPlatform`
@@ -108,6 +119,9 @@ test("only the host's own files ask which system Life runs on", () => {
 
 test("every way of asking is seen, and a capability is not one", () => {
   for (const code of [
+    'import * as p from "../core/platform";',
+    'import { platform } from "node:os";',
+    'import os from "node:os"; const x = os.platform();',
     'import { isMac } from "../core/platform";',
     'import { WINDOWS as onPc } from "../core/platform";',
     'const x = process.platform === "win32";',
