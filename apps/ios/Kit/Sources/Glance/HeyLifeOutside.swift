@@ -85,10 +85,18 @@ public struct HeyLifeOutside: Equatable, Sendable {
         let step = ask.activityStep(after: sent, at: sentAt, now: now)
         guard step != .skip else { return [] }
         if case .ended = ask.phase, mode == .activity, let computers { return handBack(to: computers, now: now) }
-        // Away, his computer's state stands: an end the phone alone sees neither shows over it nor closes it.
-        if case .end = step, mode == .activity, sight.isWorkRunning != true, isComputersToEnd(ask, sight), let computers
-        {
-            return handBack(to: computers, now: now)
+        if mode == .activity, !sight.isInFront, let computers, let known = computers.entry {
+            // Away, the phone's word on an entry is old: his computer's outcome, or its newer entry, stands.
+            if let entry = ask.entry, entry < known || (entry == known && computers.isFinal) {
+                return handBack(to: computers, now: now)
+            }
+            // Words on their way whose join window merely closed say nothing new.
+            var last = sent
+            last?.acceptsContinuation = ask.acceptsContinuation
+            if !ask.hasEntry, last == ask {
+                sent = ask
+                return []
+            }
         }
         let isNewPhase = sent?.phase != ask.phase
         (sent, sentAt) = (ask, now)

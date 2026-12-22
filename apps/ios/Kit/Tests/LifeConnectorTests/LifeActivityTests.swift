@@ -238,6 +238,8 @@ private let away = HeyLifeOutside.Sight(isWorkRunning: nil, isInFront: false)
     let start = held()
     var (outside, asking) = (start.outside, start.asking)
     let pushed = start.pushed
+    // As the thread says it of any ask with an entry; a pushed state never does.
+    asking.acceptsContinuation = false
     asking.phase = .answered(entry: 4, firstLine: "On it.")
     let later = t0.addingTimeInterval(30)
     #expect(outside.follow(asking, sight: away, now: later) == [.update(pushed)])
@@ -288,6 +290,31 @@ private let away = HeyLifeOutside.Sight(isWorkRunning: nil, isInFront: false)
     #expect(outside.follow(asking, sight: away, now: t0.addingTimeInterval(20)) == [.update(pushed)])
     #expect(outside.pushed(pushed, now: t0.addingTimeInterval(300)) == [])
     #expect(outside.activityEnded(id: asking.id, now: t0.addingTimeInterval(400)) == [])
+}
+
+@Test func awayTheNewerOfThePhonesWordAndHisComputersStands() {
+    let later = t0.addingTimeInterval(20)
+    // The phone last read it answering; his computer has answered since.
+    var (outside, asking, pushed) = held()
+    asking.phase = .answering(entry: 4, step: nil)
+    #expect(outside.follow(asking, sight: away, now: later) == [.update(pushed)])
+
+    // The phone streamed the answer; his computer's last word is still the step before it.
+    outside = HeyLifeOutside()
+    asking.phase = .transcribing
+    _ = outside.follow(asking, now: t0)
+    _ = outside.started(now: t0)
+    pushed.phase = .answering(entry: 4, step: nil)
+    _ = outside.pushed(pushed, now: t0)
+    asking.phase = .answered(entry: 4, firstLine: "On it.")
+    #expect(outside.follow(asking, sight: away, now: later) == [.update(asking)])
+
+    // Follow-up words sent, his computer already on them, and only the join window closes.
+    (outside, asking, pushed) = held()
+    (asking.isContinuation, asking.sent, asking.acceptsContinuation) = (true, "and call the garage", true)
+    _ = outside.follow(asking, sight: away, now: t0.addingTimeInterval(5))
+    asking.acceptsContinuation = false
+    #expect(outside.follow(asking, sight: away, now: later) == [])
 }
 
 @Test func speechPushedAsItsOwnEntryWhileHeIsAwayShowsThatEntry() {
