@@ -144,9 +144,9 @@ public struct YesterdayNotifications: Decodable, Sendable, Equatable {
 
         /// By `preferences.minInterruptImpact`'s values.
         public struct AtLevels: Decodable, Sendable, Equatable {
+            public let asked: AtLevel
             public let high: AtLevel
             public let medium: AtLevel
-            public let low: AtLevel
         }
 
         public let id: String

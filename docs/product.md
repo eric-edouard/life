@@ -393,18 +393,24 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - An agent's card is in his inbox at once; when it buzzes follows his choice (`minInterruptImpact`) and what its asker
   asked (`push`):
 
-  | Asked | Urgent only | Important (default) | Everything |
+  | Asked | Only what I ask | Urgent only | Life decides (default) |
   | --- | --- | --- | --- |
-  | `now` | buzzes | buzzes | buzzes |
-  | `good_moment` | only near its deadline | at a good moment | at a good moment |
-  | `none` | never | never | at a good moment |
+  | `now` | never | buzzes | buzzes |
+  | `good_moment` | never | only near its deadline | at a good moment |
+  | `none` | never | never | never |
+
+  Under Only what I ask a card waits quietly in Life, even at its deadline. What he asked for still reaches him at every
+  choice: his "interrupt", the follow-up to what he just did, his main session's cards, and a card that answers an ask of
+  his ("tell me when the plumber replies"), at a good moment. Its agent names the ask (`answersAsk`); code finds it, in
+  his own words, on that very work and not finished (`answeredAskProblemOf`), or refuses the card. An agent's Face ID
+  check waits too, unless it follows what he just did.
 
   An agent's new card always says which; one asked without it (his main session's, Life's own, an older card) counts as `now` within 12 hours of the deadline (`CARD_MAX_HOLD_HOURS`), else `none`. A meeting, a Focus,
   a call or his `batch` time makes a buzz wait, 12 hours at most for a busy moment; 3 hours before the deadline
   (`cardDeadlineMarginHours`) it buzzes anyway. His `quiet` stops it, even at the deadline, and its end releases it; his
   "interrupt" buzzes it at any level. Changing his choice or his words acts on cards already waiting. A sensitive
   subject never buzzes, nor a matter he marked not useful unless his "interrupt" covers it. What follows up on what he
-  just did buzzes at once, unless its asker chose `none`.
+  just did buzzes at once, unless its asker chose `none`. The choice never slows Life's own work (`workLevelOf`).
 - Settings → Notifications → Notification wording lets the owner change each push title and body independently.
   Include `{original}` to keep the usual text inside a custom line. Remove a field to restore its default.
   The paired iPhone applies the wording after reading settings. Requests keep their actual question or draft.

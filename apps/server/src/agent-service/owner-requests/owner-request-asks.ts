@@ -34,6 +34,7 @@ import {
 } from "../../memory/owner-requests/submitted-requests";
 import type { AgentService } from "../store/agent-service-writes";
 import { markTurnHeard } from "../store/agent-service-writes";
+import { answeredAskProblemOf } from "./answered-ask";
 import { readOwnerRequestHome } from "./owner-request-home";
 import { recordSpendingStopRequest, spendingStopTurnOf } from "./spending-stop";
 
@@ -226,6 +227,14 @@ export async function submitAgentRequest(
   const { home, matter, subject } = stop
     ? await readOwnerRequestHome(db, { ...s, matter_id: stop.matter_id })
     : await readOwnerRequestHome(db, s, ask.subject);
+  // Against the assignment the card will belong to: all the gate can check again later.
+  const askProblem =
+    ask.answersAsk === undefined
+      ? undefined
+      : answeredAskProblemOf(agentService, home.id, ask.answersAsk);
+  if (askProblem !== undefined) {
+    throw notDone(`${askProblem}. Leave \`answersAsk\` out and ask again.`);
+  }
   const link = agentOf(db, id)?.link;
   // His Drop or take-over, whoever asked (`isDroppedOf`, `isTakenOverOf`); his silence and a withdrawal are the agent's to
   // judge from its context, never a refusal. A Face ID check never blocks or is blocked by prior matter drops.

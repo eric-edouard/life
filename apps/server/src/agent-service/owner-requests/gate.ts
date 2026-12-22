@@ -43,11 +43,12 @@ import { dayNow, dayStart, zoneNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
 import type { AgentService } from "../store/agent-service-writes";
 import { queue, saveCursor } from "../store/agent-service-writes";
+import { answeredAskProblemOf } from "./answered-ask";
 import type { TickCards } from "./owner-request-asks";
 import { tickCardsOf } from "./owner-request-asks";
 
 // Deterministic delivery gate on every agent's card, code alone. It decides one thing, when the card pushes: from its
-// asker's `push`, his interruption level (`minInterruptImpact`), his instructions (`interrupt`, `quiet`, `batch`) and his
+// asker's `push`, his interruption level (`minInterruptImpact`), the ask of his it answers, his instructions (`interrupt`, `quiet`, `batch`) and his
 // moment (`ownerMomentNow`). A hold delays the push only: the card is in his inbox from the first look (`deliveryOf`).
 
 /**
@@ -217,7 +218,10 @@ export async function checkPendingOwnerRequests(
     for (const d of due) {
       const isRecorded = await gateCardOrRetry(
         d,
-        followUps.has(d.id),
+        {
+          isFollowUp: followUps.has(d.id),
+          isHisAsk: () => isHisAskOf(agentService, d, cards.owners.get(d.id)),
+        },
         moment,
         now
       );
@@ -232,10 +236,10 @@ export async function checkPendingOwnerRequests(
 
 /** `gateCard`; one that fails never holds the others, nor loses its push: it shows, and is read again (`RETRY_AFTER`). False when even that could not be written. */
 async function gateCardOrRetry(
-  ...[d, isFollowUp, moment, now]: Parameters<typeof gateCard>
+  ...[d, asked, moment, now]: Parameters<typeof gateCard>
 ) {
   try {
-    await gateCard(d, isFollowUp, moment, now);
+    await gateCard(d, asked, moment, now);
     return true;
   } catch (error: unknown) {
     const onError = (e: unknown) =>
@@ -289,6 +293,16 @@ const didSendBackInvalidPaymentCard = async (
   return true;
 };
 
+/** Whether card `d` answers an ask of his `owner`, its assignment, still works on: its claim checked again now, never trusted from when it was asked. */
+const isHisAskOf = (
+  service: AgentService,
+  d: SubmittedRequestForOwner,
+  owner: string | undefined
+) =>
+  d.answersAsk !== undefined &&
+  owner !== undefined &&
+  answeredAskProblemOf(service, owner, d.answersAsk) === undefined;
+
 /** Whether `v` only repeats the hold `d` is already under, for the same instructions: nothing to write, it is read again when that one ends. */
 const isSameHold = (d: SubmittedRequestForOwner, v: GateVerdict, now: Date) =>
   v.verdict === "hold" &&
@@ -304,7 +318,7 @@ const isSameHold = (d: SubmittedRequestForOwner, v: GateVerdict, now: Date) =>
  */
 async function gateCard(
   d: SubmittedRequestForOwner,
-  isFollowUp: boolean,
+  asked: { isFollowUp: boolean; isHisAsk: () => boolean },
   moment: Awaited<ReturnType<typeof ownerMomentNow>>,
   now: Date
 ) {
@@ -319,6 +333,7 @@ async function gateCard(
   const preferences = readPreferences();
   const askedAt = new Date(d.at);
   const replyAt = replyAtOf(d.draft, askedAt);
+  const isHisAsk = asked.isHisAsk();
   // An inline Face ID check he left: its asker waits in the turn, so it pushes as one asked outside Ask Life does.
   const v: GateVerdict = isFaceIdInlineHold(d.delivered)
     ? { rules: ["face id"], verdict: "deliver" }
@@ -329,7 +344,8 @@ async function gateCard(
           : { badSince: Date.parse(d.badMomentSince) }),
         ...(moment.badUntil === undefined ? {} : { badUntil: moment.badUntil }),
         deadline: d.deadline,
-        isFollowUp,
+        isFollowUp: asked.isFollowUp,
+        isHisAsk,
         isNotUseful:
           d.matter !== undefined &&
           readMatterById(readMergedInto()(d.matter))?.feedback === "not_useful",
@@ -343,7 +359,7 @@ async function gateCard(
   if (isSameHold(d, v, now)) {
     return;
   }
-  await recordDeliveredIfPending(d.id, v, now);
+  await recordDeliveredIfPending(d.id, { ...v, isHisAsk }, now);
   log("agent-service.gate", {
     requestForOwner: d.id,
     rules: v.rules,
