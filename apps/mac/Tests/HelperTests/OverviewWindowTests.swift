@@ -1,0 +1,198 @@
+import AppKit
+import LifeAppCore
+import LifeAppWire
+import LifeWire
+import Testing
+@testable import LifeApp
+
+/// The window around the map: when it reads, what moves, what it says without an answer, and what is left once closed.
+@MainActor
+@Suite("Overview window", .serialized)
+internal struct OverviewWindowTests {
+    @Test("overview-reads-while-seen: every tick while it can be seen, never behind, and again when it comes back")
+    internal func readsOnlyWhileSeen() async throws {
+        let fake = try FakeOverview("all-good")
+        fake.model.start()
+        await FakeOverview.eventually("the first read") { fake.reads == 1 }
+        fake.ticks = 2
+        await FakeOverview.eventually("two more") { fake.reads == 3 }
+        fake.model.stop()
+        fake.ticks = 5
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(fake.reads == 3)
+        fake.ticks = 0
+        fake.model.start()
+        await FakeOverview.eventually("one at once") { fake.reads == 4 }
+        fake.model.stop()
+    }
+
+    @Test("overview-arrivals: a dot only for a source that received something between two reads")
+    internal func movesOnlyWhatArrived() async throws {
+        func answer(_ change: (inout [String: Any]) -> Void) throws -> OverviewState {
+            let file = URL(filePath: #filePath).deletingLastPathComponent()
+                .appending(path: "../../../../fixtures/overview/all-good.json").standardized
+            var whole = try #require(
+                JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+            var sources = try #require(whole["sources"] as? [[String: Any]])
+            change(&sources[0])
+            whole["sources"] = sources
+            return try JSONDecoder.life().decode(
+                OverviewState.self, from: JSONSerialization.data(withJSONObject: whole))
+        }
+        let fake = try FakeOverview("all-good")
+        let first = try answer { $0["arrived"] = 3 }
+        fake.overview = .success(first)
+        await fake.model.read()
+        #expect(fake.model.arrivals.isEmpty)
+        // The same count, and other words: nothing arrived.
+        fake.overview = .success(
+            try answer {
+                $0["arrived"] = 3; $0["line"] = "3 messages"
+            })
+        await fake.model.read()
+        #expect(fake.model.arrivals.isEmpty)
+        // A new day starts the count again: nothing arrived.
+        fake.overview = .success(try answer { $0["arrived"] = 0 })
+        await fake.model.read()
+        #expect(fake.model.arrivals.isEmpty)
+        fake.overview = .success(try answer { $0["arrived"] = 2 })
+        await fake.model.read()
+        #expect(fake.model.arrivals.map(\.source) == [first.sources[0].id])
+        fake.ticks = 1
+        await FakeOverview.eventually("the dot is gone once it is in") { fake.model.arrivals.isEmpty }
+    }
+
+    @Test("overview-starting-and-lost: starting while nothing answered, not answering after, then the map again")
+    internal func saysWhenLifeDoesNotAnswer() async throws {
+        let fake = try FakeOverview("all-good")
+        let good = fake.overview
+        fake.overview = .failure(.unreachable)
+        #expect(fake.model.notice == .starting)
+        await fake.model.read()
+        #expect(fake.model.notice == .starting)
+        fake.overview = good
+        await fake.model.read()
+        #expect(fake.model.notice == nil)
+        // A gateway that restarts keeps the map; one that stays silent does not.
+        fake.overview = .failure(.unreachable)
+        for _ in 0..<3 { await fake.model.read() }
+        #expect(fake.model.notice == nil)
+        await fake.model.read()
+        #expect(fake.model.notice?.title == "Life isn’t answering")
+
+        let drawn = DrawnOverview(fake.model)
+        defer { drawn.close() }
+        await drawn.settle()
+        fake.overview = good
+        try drawn.press("Try again", in: drawn.view)
+        await FakeOverview.eventually("the map is back") { fake.model.notice == nil }
+    }
+
+    @Test("overview-close-lets-go: closed, no view, no model and no read is left")
+    internal func closingLetsGo() async throws {
+        RenderedSetupHarness.launchAppOnce
+        OverviewWindow.activate = {
+            // a test never comes to the front
+        }
+        weak var model: OverviewModel?
+        weak var content: NSView?
+        var reads: () -> Int = { 0 }
+        try await {
+            let fake = try FakeOverview("all-good")
+            model = fake.model
+            reads = { [weak fake] in fake?.reads ?? 0 }
+            OverviewWindow.show(model: fake.model, in: NSWindow.life(NSSize(width: 1100, height: 818), resizable: true))
+            content = OverviewWindow.window?.contentView
+            #expect(OverviewWindow.window?.contentView != nil && OverviewWindow.model != nil)
+            await FakeOverview.eventually("it reads") { fake.reads > 0 }
+            OverviewWindow.seen(false)
+            OverviewWindow.close()
+        }()
+        #expect(OverviewWindow.window == nil && OverviewWindow.model == nil)
+        await FakeOverview.eventually("the model and its views are gone") { model == nil && content == nil }
+        #expect(reads() == 0)
+    }
+
+    @Test("overview-setup-end: setup's last page keeps its window, and Show Life opens the map in it")
+    internal func setupEndsInTheMap() async throws {
+        for end in [Setup.ClosingState.connected, .pairLater] {
+            let fake = try FakeOverview("new", end: .ended(end))
+            await fake.model.read()
+            let drawn = DrawnOverview(fake.model)
+            await drawn.settle()
+            let words = drawn.words(in: drawn.view)
+            #expect(words.contains(end == .connected ? "You’re connected" : "Almost ready"))
+            #expect(drawn.part("node.whatsapp") == nil)
+            try drawn.press("Show Life", in: drawn.view)
+            await drawn.settle()
+            #expect(fake.model.notice == nil && drawn.part("node.whatsapp") != nil)
+            drawn.close()
+        }
+    }
+
+    // MARK: - Activity
+
+    @Test("overview-activity-drawn: every line in plain words, its log line whole, its words or that they were deleted")
+    internal func drawsActivity() async throws {
+        let fake = try FakeOverview("all-good")
+        let page: ActivityPage = try FakeOverview.fixture("activity")
+        fake.pages["status/overview/activity"] = .success(page)
+        await fake.model.read()
+        fake.model.showsActivity = true
+        let drawn = DrawnOverview(fake.model)
+        defer { drawn.close() }
+        await drawn.settle()
+        await FakeOverview.eventually("the lines are read") { fake.model.lines.count == page.lines.count }
+        await drawn.settle()
+        let words = drawn.words(in: drawn.view).joined(separator: "\n")
+        for line in page.lines {
+            #expect(words.contains(line.words))
+            if let detail = line.detail { #expect(words.contains(detail)) }
+        }
+        #expect(page.lines.contains { $0.raw.pretty.contains("\"kind\" : \"memory.units\"") })
+
+        fake.words = ["a": .success("Made-up words"), "gone": .success(nil)]
+        #expect(await fake.model.words(of: ["a", "gone"]) == ["Made-up words"])
+        #expect(await fake.model.words(of: ["gone"]) == [])
+        // One that could not be read is never said to be deleted.
+        #expect(await fake.model.words(of: ["a", "unreadable"]) == nil)
+    }
+
+    @Test("overview-activity-pages: the next page follows, a new line comes on top, none twice")
+    internal func pagesActivity() async throws {
+        let whole: ActivityPage = try FakeOverview.fixture("activity")
+        let fake = try FakeOverview("all-good")
+        fake.pages["status/overview/activity?layer=full"] = .success(
+            ActivityPage(cursor: "a+b&c", lines: Array(whole.lines[1..<3])))
+        fake.pages["status/overview/activity?layer=full&cursor=a%2Bb%26c"] = .success(
+            ActivityPage(cursor: nil, lines: Array(whole.lines[2...])))
+        fake.model.layer = .full
+        await FakeOverview.eventually("the first page") { fake.model.lines.count == 2 }
+        fake.model.readMoreActivity()
+        await FakeOverview.eventually("the second") { fake.model.lines == Array(whole.lines[1...]) }
+        let asked = fake.asked.count
+        fake.model.readMoreActivity()
+        #expect(fake.asked.count == asked)
+
+        fake.pages["status/overview/activity?layer=full"] = .success(
+            ActivityPage(cursor: "a+b&c", lines: Array(whole.lines[0..<3])))
+        fake.model.showsActivity = true
+        fake.model.start()
+        await FakeOverview.eventually("the new line is on top") { fake.model.lines == whole.lines }
+        fake.model.stop()
+    }
+
+    @Test("overview-activity-failed: a page that can't be read says so and is tried again")
+    internal func retriesActivity() async throws {
+        let fake = try FakeOverview("all-good")
+        await fake.model.read()
+        fake.model.showsActivity = true
+        let drawn = DrawnOverview(fake.model)
+        defer { drawn.close() }
+        await FakeOverview.eventually("it fails") { fake.model.hasActivityFailed }
+        await drawn.settle()
+        fake.pages["status/overview/activity"] = .success(try FakeOverview.fixture("activity"))
+        try drawn.press("Try again", in: drawn.view)
+        await FakeOverview.eventually("the lines are read") { !fake.model.lines.isEmpty }
+    }
+}

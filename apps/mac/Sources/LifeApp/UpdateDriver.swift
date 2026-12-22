@@ -173,7 +173,10 @@ extension MacUpdates: SPUUserDriver {
         guard let tx = session.remote else {
             session.awaitRelaunch()
             standard.showReady { [weak self] choice in
-                if choice == .install { self?.session.beginLocalInstall() }
+                if choice == .install {
+                    self?.session.beginLocalInstall()
+                    LaunchOrigin.markUpdate()
+                }
                 reply(choice)
             }
             return
@@ -197,6 +200,7 @@ extension MacUpdates: SPUUserDriver {
             }
             session.status.stage = nil
             session.status.phase = "installing"; session.publish()
+            LaunchOrigin.markUpdate()
             reply(.install)
         }
     }
@@ -248,6 +252,7 @@ extension MacUpdates: SPUUserDriver {
         standard.showUpdateNotFoundWithError(error, acknowledgement: acknowledgement)
     }
     func showUpdaterError(_ error: any Error, acknowledgement: @escaping () -> Void) {
+        LaunchOrigin.forgetUpdate()
         if session.remote != nil { session.fail(); resumeWorkers(); acknowledgement(); return }
         if session.status.target != nil { session.fail() }
         standard.showUpdaterError(error, acknowledgement: acknowledgement)

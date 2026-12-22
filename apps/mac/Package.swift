@@ -1,5 +1,5 @@
 // swift-tools-version: 6.2
-// Life.app: the menu-bar app that runs Life's helper (updated by Sparkle), its rules in LifeAppCore, and life-eventkit,
+// Life.app: the app that runs Life's helper (updated by Sparkle), its rules in LifeAppCore, and life-eventkit,
 // the permissions helper an access card checks and asks through, and the Past calendar on an Apple calendar through
 // EventKit (`scripts/packaging/app.ts` assembles the bundle).
 import PackageDescription

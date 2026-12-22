@@ -21,6 +21,8 @@ helpers_ready() {
   [[ "$off" = true || "$off" = 1 ]] && return 0
   pgrep -f "Life.app/Contents/Helpers/life ${service}([[:space:]]|$)" >/dev/null
 }
+# In the background and marked as a machine's launch: Life opens no window (`LaunchArgument.byMachine`, MacRecovery).
+open_life() { open -g $APPS/Life.app --args --by-machine; }
 had_backup=0
 [[ -d "$MACHINE/naming-backup" ]] && had_backup=1
 rollback() {
@@ -31,7 +33,7 @@ rollback() {
   fi
   echo "$1: rolling back"
   osascript -e 'quit app "Life"'; sleep 8; pkill -f "^$APPS/Life.app/Contents/Helpers/life "
-  if rm -rf $APPS/Life.app && mv $APPS/Life-previous.app $APPS/Life.app && open $APPS/Life.app &&
+  if rm -rf $APPS/Life.app && mv $APPS/Life-previous.app $APPS/Life.app && open_life &&
     [[ $(plutil -extract CFBundleVersion raw -o - "$APPS/Life.app/Contents/Info.plist") == $PREVIOUS ]]; then
     START=$(date -u +%Y-%m-%dT%H:%M:%S)
     for i in {1..120}; do
@@ -71,7 +73,7 @@ START=$(date -u +%Y-%m-%dT%H:%M:%S)
 # Copy beside the build, then one rename into place: once LaunchServices registers a half-copied Life.app, App Management
 # denies the release job's writes inside it (the 20 Dec 2026 rollback). The build folder is on /Applications' volume.
 INCOMING="${NEW:h}/Life-incoming"
-rm -rf "$INCOMING" && ditto "$NEW" "$INCOMING" && mv "$INCOMING" $APPS/Life.app && open $APPS/Life.app
+rm -rf "$INCOMING" && ditto "$NEW" "$INCOMING" && mv "$INCOMING" $APPS/Life.app && open_life
 [[ $(plutil -extract CFBundleVersion raw -o - "$APPS/Life.app/Contents/Info.plist") == $EXPECTED ]] || rollback "BUNDLE VERSION MISMATCH"
 up=0
 # Up to 10 min: the app runs this release's memory migrations (each committed in his data repo) before any helper starts.

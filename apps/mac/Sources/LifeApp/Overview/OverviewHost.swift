@@ -1,0 +1,86 @@
+import AppKit
+import Foundation
+import LifeAppCore
+import LifeAppWire
+import UniformTypeIdentifiers
+
+/// What the overview does outside its own state: the gateway's reads, the helper, other windows and System Settings.
+/// Life.app passes the real ones; tests pass fakes and check their effect.
+@MainActor
+struct OverviewHost {
+    var overview: () async -> Result<OverviewState, HelperReadFailure>
+    var activity: (ActivityPage.Layer, String?) async -> Result<ActivityPage, HelperReadFailure>
+    /// One unit's words; nil once they were deleted.
+    var words: (String) async -> Result<String?, HelperReadFailure>
+    var run: ([String]) async -> Helper.CommandResult
+    /// System Settings.
+    var open: (URL) -> Void
+    /// A messaging network's sign-in window: the network, its title, whether its server is still to download.
+    var signIn: (String, String, Bool, @escaping @MainActor () -> Void) -> Void
+    /// Setup's window, at one of its pages.
+    var showSetup: (String) -> Void
+    var chooseExport: () async -> URL?
+    var chooseRecordings: () async -> URL?
+    /// The window back in front, after his browser.
+    var activate: () -> Void
+    var sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+}
+
+extension OverviewHost {
+    static func mac(supervisor: Supervisor) -> Self {
+        func read<T: Decodable & Sendable>(_ path: String) async -> Result<T, HelperReadFailure> {
+            guard let status = supervisor.info?.status else { return .failure(.unreachable) }
+            return await status.readResult(path)
+        }
+        return Self(
+            overview: { await read("status/overview") },
+            activity: { await read(activityPath($0, cursor: $1)) },
+            words: { id in
+                let answer: Result<ActivityWords, HelperReadFailure> = await read(
+                    path("status/overview/words", ["id": id]))
+                switch answer {
+                case .success(let unit): return .success(unit.text)
+                case .failure(.http(404)): return .success(nil)
+                case .failure(let failure): return .failure(failure)
+                }
+            },
+            run: { await Helper.run($0) },
+            open: {
+                // macOS's "Quit & Reopen" then comes back to the map, never to a page setup kept.
+                UserDefaults.standard.removeObject(forKey: Setup.returningFromSettings)
+                NSWorkspace.shared.open($0)
+            },
+            signIn: { network, title, isDownloadingServer, done in
+                NetworkSignInWindow.show(
+                    network: network, title: title, isDownloadingServer: isDownloadingServer, supervisor: supervisor,
+                    onDone: done)
+            },
+            showSetup: { SetupWindow.show(supervisor: supervisor, step: $0) },
+            chooseExport: {
+                await OverviewWindow.choose(
+                    message: "Choose the export you downloaded.", types: [.zip, .json, .folder], canChooseFiles: true)
+            },
+            chooseRecordings: {
+                await OverviewWindow.choose(
+                    message: "Choose a folder made by Export recordings…", types: [.folder], canChooseFiles: false)
+            },
+            activate: { OverviewWindow.focus() })
+    }
+
+    static func activityPath(_ layer: ActivityPage.Layer, cursor: String?) -> String {
+        var query: [String: String] = [:]
+        if layer != .all { query["layer"] = layer.rawValue }
+        query["cursor"] = cursor
+        return path("status/overview/activity", query)
+    }
+
+    /// A read's path, its values escaped whole: a `+` or an `&` inside one stays part of it.
+    private static func path(_ path: String, _ query: [String: String]) -> String {
+        guard !query.isEmpty else { return path }
+        let plain = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+        let words = query.sorted { $0.key > $1.key }.map { name, value in
+            "\(name)=\(value.addingPercentEncoding(withAllowedCharacters: plain) ?? "")"
+        }
+        return "\(path)?\(words.joined(separator: "&"))"
+    }
+}

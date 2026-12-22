@@ -42,7 +42,7 @@ internal struct LoginItemTests {
         var openedLoginItems: Bool = false
         supervisor.loginItemNeedsApproval = true
         supervisor.onOpenLoginItems = { openedLoginItems = true }
-        let hosting: NSHostingView<MenuBar> = .init(rootView: MenuBar(supervisor: supervisor, updates: nil))
+        let hosting: NSHostingView<MenuBar> = .init(rootView: MenuBar.made(supervisor))
         let window: NSWindow = .init(
             contentRect: NSRect(x: 0, y: 0, width: Brand.Size.menuWidth, height: 360),
             styleMask: [.titled, .closable], backing: .buffered, defer: false)

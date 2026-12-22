@@ -99,8 +99,8 @@ Build it with `bun scripts/packaging/app.ts`:
 bun scripts/packaging/app.ts          # builds Life.app (ad hoc signed without LIFE_SIGN_IDENTITY)
 ```
 
-Move it to Applications and open it. To bring in earlier recordings, choose **Imports** → **Voice recordings…**
-in Life’s menu. The phone reaches the Mac over the Mac link carried by its
+Move it to Applications and open it. To bring in earlier recordings, choose **Pendant**, then **Import recordings**
+in Life’s window. The phone reaches the Mac over the Mac link carried by its
 pairing QR (iroh, encrypted end to end), and Life's connector for other clients goes on your tailnet with
 `bun life connect`. Life.app then keeps the voice server
 running as a launchd job (`apps/server/src/host/processes/voice.ts`), even while Life is closed. Under **Settings ›
