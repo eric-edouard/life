@@ -13,6 +13,7 @@ import { hiddenSourcesNow } from "../corrections/hidden-sources";
 import { hiddenIdsIn } from "../index/hidden-source-reads";
 import { inputsOf } from "../runs/run";
 import { readIndex } from "../store/read-index";
+import { isEligibleForMatterReview } from "./matter-events";
 import { isStepHiddenOf } from "./matter-hidden-sources";
 import type { MatterView } from "./matters";
 
@@ -51,6 +52,7 @@ export type MatterVisualStored = Pick<
   | "control"
   | "deadline"
   | "lifecycle"
+  | "mergedInto"
   | "primary"
   | "sources"
   | "steps"
@@ -192,7 +194,7 @@ export function isMatterVisualEligible(
   gone: ReadonlySet<string> = deletionsNow().refs,
   hidden: readonly string[] = hiddenSourcesNow()
 ): boolean {
-  if (!stored || stored.lifecycle === "closed" || stored.bodySuppressed) {
+  if (!stored || !isEligibleForMatterReview(stored) || stored.bodySuppressed) {
     return false;
   }
   if (view.status === "done" || view.status === "dormant") {
