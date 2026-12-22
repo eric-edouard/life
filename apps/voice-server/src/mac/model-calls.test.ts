@@ -14,6 +14,7 @@ import {
   intelligenceRuns,
 } from "@voice/db/schema";
 import { eq as is } from "drizzle-orm";
+import { z } from "zod";
 
 import { createApp } from "../app";
 import { rollingVoices } from "../intelligence/rolling";
@@ -90,15 +91,21 @@ beforeEach(() => {
   serve();
 });
 
+const request = async (path: string, init?: RequestInit) =>
+  z
+    .looseObject({})
+    .parse(await (await app.request(path, { headers: auth, ...init })).json());
+const put = (body: Record<string, unknown>) =>
+  request("/switches", { body: JSON.stringify(body), method: "PUT" });
+
 // Waits for `ok` to hold; the test timeout bounds it.
 async function until<T>(read: () => T | Promise<T>, ok: (value: T) => boolean) {
-  while (true) {
-    const value = await read();
-    if (ok(value)) {
-      return value;
-    }
+  let value = await read();
+  while (!ok(value)) {
     await Bun.sleep(10);
+    value = await read();
   }
+  return value;
 }
 
 // What `claude -p --output-format json` prints for an answer.
@@ -220,14 +227,6 @@ test("where no program runs the calls, nothing starts; a server that can run the
 });
 
 test("switches: AI off, a run waits and goes once AI is back on; transcription back on nudges the phone", async () => {
-  const put = async (body: Record<string, boolean>) =>
-    await (
-      await app.request("/switches", {
-        body: JSON.stringify(body),
-        headers: auth,
-        method: "PUT",
-      })
-    ).json();
   const off = {
     ai: false,
     engine: "claude",
@@ -238,13 +237,12 @@ test("switches: AI off, a run waits and goes once AI is back on; transcription b
     transcription: false,
   };
   expect(await put({ ai: false, transcription: false })).toEqual(off);
-  const changes = await (
-    await app.request("/changes", { headers: auth })
-  ).json();
-  expect(changes.switches).toEqual({
-    ...off,
-    heyLifeModelSha: null,
-    heyLifeThreshold: 0.94,
+  expect(await request("/changes")).toMatchObject({
+    switches: {
+      ...off,
+      heyLifeModelSha: null,
+      heyLifeThreshold: 0.94,
+    },
   });
 
   const id = conversation();
@@ -297,16 +295,16 @@ const LATER = {
     reason: "limit",
   },
 } as const;
-for (const [what, { output, reason }] of Object.entries(LATER)) {
-  test(`${what} leaves the run waiting, the feed says why, and the run resumes once it passed`, async () => {
+test.each(Object.entries(LATER))(
+  "%s leaves the run waiting, the feed says why, and the run resumes once it passed",
+  async (_, { output, reason }) => {
     answer = () => output;
     const id = conversation();
     await summarize(id);
     await settledRun(id, "waiting");
-    const feed = await (
-      await app.request("/changes", { headers: auth })
-    ).json();
-    expect(feed.mac.llm).toEqual({ able: false, reason });
+    expect(await request("/changes")).toMatchObject({
+      mac: { llm: { able: false, reason } },
+    });
     // Held back: the next conversation asks nothing. The other engine is free.
     const [before, other] = [asked.length, conversation()];
     await summarize(other);
@@ -319,8 +317,8 @@ for (const [what, { output, reason }] of Object.entries(LATER)) {
     await s.rolling.drain();
     await settledRun(id);
     expect(runsOf(id)).toHaveLength(1);
-  });
-}
+  }
+);
 
 test("a run that breaks fails its call at once and holds nothing back", async () => {
   answer = () => ({ canRetryLater: false, unrun: "it broke" });
@@ -339,15 +337,10 @@ test("a run that breaks fails its call at once and holds nothing back", async ()
 });
 
 test("Codex uses medium reasoning and stamps every call; a switch doesn't rerun valid work", async () => {
-  const engine = async (to: string) =>
-    await (
-      await app.request("/switches", {
-        body: JSON.stringify({ engine: to }),
-        headers: auth,
-        method: "PUT",
-      })
-    ).json();
-  expect(await engine("codex")).toMatchObject({ ai: true, engine: "codex" });
+  expect(await put({ engine: "codex" })).toMatchObject({
+    ai: true,
+    engine: "codex",
+  });
   const id = conversation();
   await summarize(id);
   const run = await settledRun(id);
@@ -368,7 +361,7 @@ test("Codex uses medium reasoning and stamps every call; a switch doesn't rerun 
       model: "gpt-6.1-sol",
     });
   }
-  await engine("claude");
+  await put({ engine: "claude" });
   await summarize(id);
   expect(runsOf(id)).toHaveLength(1);
 });

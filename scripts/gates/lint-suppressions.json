@@ -2337,7 +2337,7 @@
   },
   "apps/server/src/host/commands/voice-command.ts": {
     "no-console": {
-      "count": 10
+      "count": 9
     },
     "typescript/unbound-method": {
       "count": 1
@@ -9568,9 +9568,6 @@
     },
     "typescript/strict-boolean-expressions": {
       "count": 6
-    },
-    "typescript/strict-void-return": {
-      "count": 1
     }
   },
   "apps/voice-server/src/intelligence/rolling.test.ts": {
@@ -9619,43 +9616,6 @@
       "count": 1
     }
   },
-  "apps/voice-server/src/mac/llm-dispatch.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 1
-    },
-    "typescript/strict-void-return": {
-      "count": 1
-    }
-  },
-  "apps/voice-server/src/mac/mac-llm.test.ts": {
-    "promise/catch-or-return": {
-      "count": 1
-    },
-    "typescript/no-floating-promises": {
-      "count": 1
-    },
-    "typescript/no-unnecessary-condition": {
-      "count": 1
-    },
-    "typescript/no-unsafe-argument": {
-      "count": 3
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 4
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 6
-    },
-    "typescript/no-unsafe-return": {
-      "count": 1
-    },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    },
-    "typescript/unbound-method": {
-      "count": 5
-    }
-  },
   "apps/voice-server/src/mac/mac-llm.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 1
@@ -9669,12 +9629,6 @@
   },
   "apps/voice-server/src/mac/mac-socket.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 3
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 1
-    },
-    "typescript/unbound-method": {
       "count": 2
     }
   },

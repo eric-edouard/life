@@ -75,7 +75,7 @@ test("voices are read from the update on only where no run was ever valid", asyn
     join(MIGRATIONS, "20261222170916_dusty_lizard.sql")
   ).text();
   const [, setStart = ""] = sql.split("--> statement-breakpoint");
-  const startAfter = (states: string[]) => {
+  const startAfter = (states: ("failed" | "valid" | "waiting")[]) => {
     const db = connect(":memory:");
     try {
       migrateDb(db);
@@ -98,7 +98,7 @@ test("voices are read from the update on only where no run was ever valid", asyn
             model: "m",
             promptVersion: 12,
             provider: "claude-code",
-            state: state as "valid",
+            state,
             turns: [],
           })
           .run();
@@ -114,7 +114,7 @@ test("voices are read from the update on only where no run was ever valid", asyn
     }
   };
   expect(startAfter(["waiting", "valid"])).toBeNull();
-  for (const never of [[], ["failed", "waiting"]]) {
+  for (const never of [[], ["failed" as const, "waiting" as const]]) {
     expect(Math.abs(Number(startAfter(never)) - Date.now())).toBeLessThan(
       10_000
     );

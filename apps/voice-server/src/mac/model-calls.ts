@@ -107,9 +107,9 @@ export function modelCalls(
         return await ask(call);
       } finally {
         // The slot goes to the next in line, else it is free.
-        const next = queue.shift();
-        if (next) {
-          next();
+        const startNext = queue.shift();
+        if (startNext) {
+          startNext();
         } else {
           running -= 1;
         }

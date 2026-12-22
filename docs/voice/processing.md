@@ -190,7 +190,7 @@ sentence. While a job over it isn't completed, the reason is `transcriptionOff`.
 watermark (`docs/voice/sync.md`), `phoneQuiet`
 when heard-through is more than 10 minutes behind and before the conversation's end while the Pendant records (audio of
 it the phone hasn't sent), and, with AI on, for a conversation with words that is still open or due (The voices read,
-below), `macAway` (its summary waits for the Mac).
+below), `macAway` (its voices wait for the engine).
 
 ### Pausing transcription and AI
 
@@ -413,13 +413,13 @@ conversation's title, TLDR and chapters (`latestSummary`, `runs.ts`), and nothin
 such run has a null title and TLDR and no chapter.
 
 The read runs only on the Mac, on the selected ChatGPT or Claude subscription; nothing sends it to a paid API. A call is
-waiting, not failed, when the Mac is away. Owner titles are never replaced.
+waiting, not failed, while the engine is signed out, missing or at its limit. Owner titles are never replaced.
 
 **One rule, one kind of run** (`rolling.ts`, `intelligence.ts`, `voices-call.ts`). Every read is a roll. A live
 conversation grouped on the server, of talk, is **due** when its words differ from what its last finished roll read
 (`conversations.turns_fp`: its turn keys, and whether it was open), or when its latest run waits. However late its words
-came (held audio, the phone offline), it is read once they are there, and it shows `macAway` while the Mac is
-gone. With AI on, due conversations roll after each grouping, when the Mac wakes, and every 5 minutes while it is there,
+came (held audio, the phone offline), it is read once they are there, and it shows `macAway` while the
+engine can't answer. With AI on, due conversations roll after each grouping and every 5 minutes while it can,
 three at a time, newest first. A drain looks only at the conversations the change log touched since the last one and
 those left due, never at the whole archive. At most one roll per conversation runs; a request during a roll makes one
 more after it. Each due-conversation read accepts at most 50 candidates and returns at most 50 rows (or its smaller requested limit); the caller pages the remainder. Job claims seek the queued-job eligibility index in attempt/creation order, verified against the production query with `EXPLAIN QUERY PLAN`.

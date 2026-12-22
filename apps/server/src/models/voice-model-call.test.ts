@@ -158,7 +158,19 @@ test("Codex runs voice's arguments on voice's login once its isolation check pas
 printf '%s\\n' "$@" > ${seen}; echo "$CODEX_HOME" >> ${seen}
 while [ $# -gt 0 ]; do [ "$1" = -o ] && printf final > "$2"; shift; done; printf events`
   );
-  const binary = { stagedPath } as never;
+  const binary = {
+    identity: {
+      ctimeMs: 1,
+      dev: 1,
+      ino: 1,
+      mtimeMs: 1,
+      path: stagedPath,
+      sha256: "",
+      size: 1,
+    },
+    sourcePath: stagedPath,
+    stagedPath,
+  };
   const verified: unknown[] = [];
   let ok = true;
   const run = () =>
@@ -171,7 +183,18 @@ while [ $# -gt 0 ]; do [ "$1" = -o ] && printf final > "$2"; shift; done; printf
         root: join(home, "component"),
         verify: (_, ctx) => {
           verified.push(ctx);
-          return Promise.resolve({ detail: "a tool showed", ok } as never);
+          return Promise.resolve({
+            callerMode: "voice" as const,
+            detail: "a tool showed",
+            executedTools: [],
+            exitCode: 0,
+            exposedTools: [],
+            finalText: "",
+            leakedSentinels: [],
+            model: "gpt-made-up",
+            ok,
+            persistedSessions: [],
+          });
         },
       }
     );

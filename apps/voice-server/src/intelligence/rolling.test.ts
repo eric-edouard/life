@@ -392,7 +392,7 @@ test("with a start point, only talk ending after it is due: new words and waitin
   if (!c) {
     throw new Error("no conversation");
   }
-  const readFrom = (at: Date | null) => {
+  const dueFrom = (start: Date | null) => {
     env.db.delete(processingSwitches).run();
     env.db
       .insert(processingSwitches)
@@ -400,15 +400,15 @@ test("with a start point, only talk ending after it is due: new words and waitin
         ai: true,
         openAppAfterMinutes: 0,
         transcription: true,
-        voicesReadFrom: at,
+        voicesReadFrom: start,
       })
       .run();
     return dueConversations(env.db, [c.id]).length;
   };
   const check = () => {
-    expect(readFrom(null)).toBe(1);
-    expect(readFrom(new Date(c.captureEndedAt.getTime() - 1))).toBe(1);
-    expect(readFrom(c.captureEndedAt)).toBe(0);
+    expect(dueFrom(null)).toBe(1);
+    expect(dueFrom(new Date(c.captureEndedAt.getTime() - 1))).toBe(1);
+    expect(dueFrom(c.captureEndedAt)).toBe(0);
   };
   check();
   env.db
