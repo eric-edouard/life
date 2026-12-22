@@ -246,6 +246,7 @@ export const RESERVED_LIFE_OPTION_IDS: ReadonlySet<string> = new Set([
   "handle-it",
   "no-reply",
   "discard",
+  "take-over",
 ]);
 
 /** Picks a guaranteed-unique id starting from `base` so Life's synthesized options never collide with any existing option id on a stored card. */
