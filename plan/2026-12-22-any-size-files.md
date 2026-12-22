@@ -31,8 +31,10 @@ file of any size and any number of them, sees how far each upload is, and the on
    public and web listeners raise Bun's body cap; every other route keeps its own `bodyLimit`. Only his own app's token
    reaches the route, checked before a byte is read, as now. The sweep skips a part that goes while it looks.
 2. **The link.** When writing the body fails, `MacLinkExchange` reads the answer before calling the connection lost, so
-   a 401 is renewed and a 507 is said. Each write and read fails when it moves nothing for 60 s and ends at once on
-   cancel; the request's own timeout no longer counts for an upload. `pipe` reports bytes written; a pairing without the
+   a 401 is renewed and a 507 is said in the Mac's words. On the Mac, `mac-link.ts` lets the answer drain when Bun stops
+   taking the body, instead of destroying the socket and resetting the stream; only a lost phone destroys it. Each write and read fails when it moves nothing for 60 s and ends at once on
+   cancel; the request's own timeout no longer counts for an upload
+   over the link, and stays the idle limit without it. `pipe` reports bytes written; a pairing without the
    link reports `URLSession`'s own count.
 3. **Phone.** An attachment holds a file on disk, not `Data`: a picked photo's JPEG, or a copy of the file (a clone on
    the same volume, so free). One small `Uploads`, owned by `LifeStore`, holds the queue (three at once), each task, its
@@ -44,9 +46,12 @@ file of any size and any number of them, sees how far each upload is, and the on
    ten times a second, so the composer never moves with it.
 5. **Leaving Life.** An upload cut by leaving starts again by itself when he is back, from the beginning. `shortcut:`
    resuming from the last byte comes if real use shows large files being cut.
-6. **Drafts.** `FILE_MAX` goes from `draft-ask.ts`; a draft's files are stamped and checked by streaming their hash,
+   Reading a file back (`readFile`, `readCardFile`) goes to disk, with the same 60 s idle limit instead of 10 s.
+6. **Drafts, a second PR.** `Outgoing`'s files carry `size`, which Gmail's and the networks' refusals read instead of
+   `bytes.length`, so they still refuse when the card is asked. `FILE_MAX` goes from `draft-ask.ts`; a draft's files are stamped and checked by streaming their hash,
    served from disk, and copied without holding the server (a clone where the disk can).
-7. **Count.** The ten-item limits go: phone, share sheet, ask and draft. The share's slots sort by number. A picture
+   `shortcut:` the send itself still reads the file whole; the networks' own limits bound it.
+7. **Count.** The ten-item limits go: phone, share sheet and ask, then the draft's with 6. The share's slots sort by number. A picture
    from Files gets its tile picture without being decoded whole.
 8. **Kept: limits that are not Life's.** Gmail's own message limit, and each chat network's, with their own words at the
    send.
@@ -58,6 +63,8 @@ file of any size and any number of them, sees how far each upload is, and the on
   route still refuses its limit, with a length and chunked.
 - Kit tests: progress rises to the whole, a stalled stream fails at 60 s and a slow one does not, cancel stops at once; a 401 and a
   507 sent mid-body come back as themselves; leaving a page keeps its upload; removing deletes the file.
+- Mac link test: a refusal sent mid-body reaches the phone's side whole. Draft tests: a file over Gmail's limit and one
+  over a network's are refused when asked, without reading them.
 - Simulator: a 500 MB file from Files and from the share sheet, its ring moving; twelve photos; remove midway; leave
   and come back midway. Memory of the app and the share extension read during the first.
 - `SECURITY.md` and `acts-and-sends.md` where they name the cap.
