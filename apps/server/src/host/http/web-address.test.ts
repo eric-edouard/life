@@ -1,5 +1,6 @@
 import { describe, expect, it, spyOn, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -414,6 +415,21 @@ describe("web-address-status-and-hourly-regressions", () => {
 const FIRST_WATCH_TIME = new Date("2026-12-18T10:00:00Z");
 
 describe("web-address-hourly-regressions", () => {
+  it("host-update-web-address-waits: writes and asks nothing before an update's write boundary", async () => {
+    using fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response()
+    );
+    const saved = readWebAddressState();
+    try {
+      writePrivate(statePath, JSON.stringify({}));
+      await hourly(() => true);
+      expect(readFileSync(statePath, "utf-8")).toBe("{}");
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      writePrivate(statePath, JSON.stringify(saved));
+    }
+  });
+
   it("web-address-hourly-runs-cert-spotter-on-renew-error: runs Cert Spotter even when renewal fails", async () => {
     using now = spyOn(clockModule, "clock").mockReturnValue(FIRST_WATCH_TIME);
     using cert = spyOn(Client.prototype, "auto").mockRejectedValue(

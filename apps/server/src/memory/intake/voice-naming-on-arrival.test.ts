@@ -193,7 +193,7 @@ test("at the day's cap no call is made, and the conversation stays unexamined fo
   expect(examined.size).toBe(0);
 });
 
-test("an open conversation whose work returns no calls (already sure) is marked examined and does not re-poll on subsequent passes", async () => {
+test("an open conversation whose work returns no calls (already read) is marked examined and does not re-poll on subsequent passes", async () => {
   const examined = new Set<string>();
   let workCalls = 0;
   const voice = voiceRead(false);

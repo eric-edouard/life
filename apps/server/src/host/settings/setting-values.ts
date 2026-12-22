@@ -1,12 +1,21 @@
 import { z } from "zod";
 
+import { off } from "../../core/outputs";
 import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { call } from "../../sources/voice-server/voice-server-call";
+import type { AutomationParts } from "../../wire/settings/automation-level";
+import {
+  AUTOMATION_LEVELS,
+  automationLevelOf,
+  levelChangesOf,
+} from "../../wire/settings/automation-level";
 import type { SettingDefinition } from "../../wire/settings/setting-definitions";
 import {
+  changeRulesOf,
   SETTING_DEFINITIONS,
+  settingDefinitionOf,
   settingValueOf,
 } from "../../wire/settings/setting-definitions";
 import { autoAddOffOf } from "../acts/change-todo-item";
@@ -27,6 +36,47 @@ export const autoAddReason = (defs: readonly SettingDefinition[]) =>
   defs.some((d) => d.store === "ledger")
     ? autoAddOffOf(readLedger())
     : undefined;
+
+/** The four settings an automation level is, as they read now. */
+export const automationPartsNow = (current: Settings): AutomationParts => {
+  const isOnNow = (key: string) => {
+    const def = settingDefinitionOf(key);
+    return def !== undefined && settingValueOf(def, current) === true;
+  };
+  return {
+    agentService: isOnNow("agentService"),
+    "agentService.requestedWorkSince": isOnNow(
+      "agentService.requestedWorkSince"
+    ),
+    autoAdd: autoAddReason(SETTING_DEFINITIONS) === undefined,
+    "messaging.agentReplies": isOnNow("messaging.agentReplies"),
+  };
+};
+
+/** The automation level as his screen reads it: which one stands, and what each sets. */
+export function readAutomation(current: Settings) {
+  const now = automationPartsNow(current);
+  const hasTodoApp = off("todoList") === undefined;
+  return {
+    level: automationLevelOf(now, hasTodoApp),
+    levels: AUTOMATION_LEVELS.map(({ id, label, parts }) => ({
+      id,
+      label,
+      // Whether choosing it asks "Are you sure?" first, by its parts' own rules.
+      needsConfirm: levelChangesOf(id, now, hasTodoApp).some(
+        ({ key, value }) => {
+          const def = settingDefinitionOf(key);
+          return (
+            def !== undefined &&
+            changeRulesOf(def, !(value === true), value).has("confirm")
+          );
+        }
+      ),
+      parts,
+    })),
+    needsTodoApp: !hasTodoApp,
+  };
+}
 
 /** The voice server's switch a voice setting is: its key's last part. */
 export const switchOf = (key: string) => {

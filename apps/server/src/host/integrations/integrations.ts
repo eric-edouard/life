@@ -746,9 +746,10 @@ export interface IntegrationsDeps {
   voiceStatus?: typeof voiceStatus;
 }
 
-const readEngineCheckFor = (
+/** `target`'s check, asked at most once a minute whoever reads it. */
+export const readEngineCheckFor = (
   target: Engine,
-  deps: IntegrationsDeps
+  deps: IntegrationsDeps = {}
 ): ReturnType<typeof readEngineCheck> =>
   deps.readEngineCheck === undefined
     ? cached(`engine check:${target}`, MIN, () => readEngineCheck(target))

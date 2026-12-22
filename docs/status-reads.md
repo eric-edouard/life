@@ -120,6 +120,7 @@ is the watcher's `resource.sample` line (`sampleResources`, `host/watcher/resour
 |---|---|
 | `time` | when it was taken (UTC) |
 | `procs` | per group of Life's processes, `[cpu %, rss MB]`: `life.<command>`, `voice.<helper>`, `embedder`, `describer`, `foundation`, `homeserver`, `bridge.<network>`, `agents` (the agent service's embedded T3 server, by its bundled `bin/node`: every registered agent's runtime and every tool it runs, all agents together). A process is known by the program at the start of its command line (a bridge by `LIFE_BRIDGE`, set at launch), never by words in its arguments, and counts under its nearest named ancestor; anything else is left out. The environment is read only for the bridges (a second, targeted `ps -E`) |
+| `footprintMb` | the same groups' physical footprint in MB (`proc_pid_rusage`): what each really costs, compressed and swapped pages included, which RSS leaves out. Absent on older samples; a group none of whose processes could be read is left out. macOS only, like the sample itself: Windows takes none |
 | `load` | 1, 5 and 15 minute load |
 | `memFree`, `swapMb`, `diskFreeGb` | free memory (%), swap used, free disk |
 | `battery`, `power` | battery %, `ac` or `battery` |
@@ -139,7 +140,10 @@ models at $0) and `estimatedListPriceCost` (his Claude and Codex plans' tokens a
 `{amount, currency: "USD", basis}`. `today` and `month` are metered; `days` each day held (the current month: the 1st to
 today, read live until the night rolls a day up into `LIFE_STATE_DIR/spending/<day>.json`; a past month: its day files
 only); `byProvider` (`meteredUsageCost` or `estimatedListPriceCost`, `tokens`, `hasCompleteCostData`: false when one of its spends came without its
-amount, what was reported still counting); `byKind` (`night`, `daytime`, `agents` (their models), `web_search` (their searches, its own row), `voice`; the agents in `tokens` and `estimatedListPriceCost`, the rest `meteredUsageCost`); `topMatters`, at most 5 by tokens, with `tokens` and `estimatedListPriceCost` (a turn's matter is its assignment's). Reads at
+amount, what was reported still counting); `byKind` (`night`, `daytime`, `agents` (their models), `web_search` (their searches, its own row), `voice`; the agents in `tokens` and `estimatedListPriceCost`, the rest `meteredUsageCost`); `topMatters`, at most 5 by tokens, with `tokens` and `estimatedListPriceCost` (a turn's matter is its assignment's);
+`openRouter` when anything of his runs on it: `creditLeft` (only with OpenRouter as his engine: the check `read_integrations`
+makes), `memoryAndVoice` (metered, with `monthEnd` after four closed days: their pace, from the month's first day with any, carried to its end) and `agents`
+(at list price: the embedded T3 reports no charge, so it is never added to metered dollars). Reads at
 most one month: its day files, live days and the agent service's turns ended in it (`turn_by_ended`). `read_registered_agents`
 gives each agent its current session's `spending` (`since`, `tokens`, `estimatedListPriceCost`, `provider`), `read_matter` its
 agents' turns' (`tokens`, `estimatedListPriceCost`).

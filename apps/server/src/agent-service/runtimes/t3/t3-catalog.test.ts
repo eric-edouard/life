@@ -14,6 +14,7 @@ import { clock } from "../../../core/clock";
 import type { SelectionOption } from "../../../core/model-selection";
 import { ModelSelection } from "../../../core/model-selection";
 import {
+  planUsagesOf,
   agentChoicesOf,
   readT3Catalog,
   readT3Refusal,
@@ -587,4 +588,77 @@ test("a removed OpenRouter default cannot silently become the first Pi model", a
   expect(catalog[0]?.models.map((m) => [m.slug, m.isDefault])).toEqual([
     [flash, false],
   ]);
+});
+
+test("each signed-in account's plan usage is its own row, with no email, token or fingerprint, and unknown shapes left out", () => {
+  const usageLimits = {
+    checkedAt: "2026-12-22T08:00:00.000Z",
+    credentialFingerprint: "fingerprint-one",
+    externalUsage: { label: "Elsewhere", url: "https://example.test/usage" },
+    resetCredits: { availableCount: 1, nextCreditId: "credit_1" },
+    unavailable: { message: "token sk-made-up", reason: "probeFailed" },
+    windows: [
+      {
+        id: "five_hour",
+        kind: "session",
+        label: "5 hours",
+        resetsAt: "2026-12-22T12:00:00.000Z",
+        usedPercent: 40,
+      },
+      { id: "new", kind: "hourly", label: "New kind", usedPercent: 1 },
+      { id: "odd", kind: "other", label: "a@example.test", usedPercent: 1 },
+    ],
+  };
+  const usages = planUsagesOf({
+    ...config,
+    providers: [
+      {
+        ...provider,
+        auth: { email: "one@example.test", status: "authenticated" },
+        displayName: "one@example.test",
+        usageLimits,
+      },
+      {
+        ...provider,
+        instanceId: "studio_two",
+        status: "warning",
+        usageLimits: { ...usageLimits, resetCredits: undefined, windows: [] },
+      },
+      {
+        ...provider,
+        auth: { status: "unauthenticated" },
+        instanceId: "signed_out",
+        usageLimits,
+      },
+      { ...provider, instanceId: "unread" },
+      { ...provider, instanceId: "odd", usageLimits: "a shape unknown" },
+    ],
+  });
+  expect(usages).toEqual([
+    {
+      checkedAt: "2026-12-22T08:00:00.000Z",
+      driver: "unfamiliar",
+      instanceId: "studio_one",
+      savedResets: { count: 1, nextCreditId: "credit_1" },
+      unavailable: "probeFailed",
+      windows: [
+        {
+          id: "five_hour",
+          kind: "session",
+          label: "5 hours",
+          resetsAt: "2026-12-22T12:00:00.000Z",
+          usedPercent: 40,
+        },
+      ],
+    },
+    {
+      checkedAt: "2026-12-22T08:00:00.000Z",
+      driver: "unfamiliar",
+      instanceId: "studio_two",
+      label: "Studio",
+      unavailable: "probeFailed",
+      windows: [],
+    },
+  ]);
+  expect(JSON.stringify(usages)).not.toMatch(/@|fingerprint|sk-|https:/);
 });

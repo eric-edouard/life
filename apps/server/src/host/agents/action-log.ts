@@ -321,7 +321,10 @@ function* instructionActsGen(
       }
       yield {
         act: "instruction",
-        allowedBy: i.said,
+        allowedBy:
+          i.via === "converted"
+            ? "a daily limit he had set, not his words"
+            : i.said,
         at: i.at,
         ref: i.id,
         what: clip(

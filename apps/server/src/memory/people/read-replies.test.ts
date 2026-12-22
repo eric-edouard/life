@@ -1,17 +1,30 @@
-import { afterAll, beforeAll, describe, expect, it, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  spyOn,
+  test,
+} from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { ModelAnalysisResult } from "../../records/model-analysis-result";
+import { BoundedCache } from "../../core/cached";
+import { ModelAnalysisResult } from "../../records/model-analysis-result";
+import { Verdict } from "../../records/verdict";
+import { readAppendedLatest } from "../store/appended-reads";
 import {
   hasReplyFor,
   READS,
   readConfirmedArrivals,
+  readReplies,
   readRepliesOfRead,
   readReplyIndex,
 } from "./read-replies";
 import { storeReply } from "./store-reply";
+import { voiceGuessesOf } from "./voice-guesses";
 
 /** A made-up 16-hex digest. */
 const FAKE_HASH = "0123456789abcdef";
@@ -600,5 +613,114 @@ describe("read-replies-rejects-unknown-read", () => {
     );
     expect(() => readRepliesOfRead("voice_naming", typoDir)).toThrow();
     expect(() => readRepliesOfRead("voice_naming", nonStringDir)).toThrow();
+  });
+});
+
+const MB = 2 ** 20;
+const MADE_BY = { engine: "claude", model: "test", prompt: "p.v1", run: "r1" };
+const AT = "2026-10-05T10:00:00.000Z";
+const storedLine = (over: object) =>
+  `${JSON.stringify({
+    at: AT,
+    madeBy: MADE_BY,
+    messages: [`voice|job#0@${AT} speaker_0`],
+    promptDigest: FAKE_HASH,
+    schemaVersion: 1,
+    starts: [0],
+    ...over,
+  })}\n`;
+
+describe("fold-cache-holds-what-is-read-in-turn", () => {
+  it("parses each file once when the summaries, verdicts and voice namings are read in turn, however large together", async () => {
+    // Together past the 64 MiB every other cache may hold: the size at which each read evicted the next.
+    const summaries = storedLine({
+      read: "conversation_summary",
+      reply: { summary: "s".repeat(24 * MB) },
+    });
+    const named = `voice|job#0@${AT} ${"n".repeat(28 * MB)}`;
+    const unnamed = `voice|job#1@${AT} voice:speaker_1`;
+    const naming = storedLine({
+      messages: [named, unnamed],
+      read: "voice_naming",
+      reply: { voices: [] },
+    });
+    const where = join(dir, "in-turn");
+    const verdicts = join(dir, "in-turn-verdicts.jsonl");
+    await mkdir(where, { recursive: true });
+    await writeFile(join(where, "2026-10.jsonl"), summaries + naming);
+    await writeFile(
+      verdicts,
+      `${JSON.stringify({
+        area: null,
+        hash: FAKE_HASH,
+        importance: 2,
+        madeBy: MADE_BY,
+        reason: "r".repeat(20 * MB),
+        schemaVersion: 1,
+        topics: [],
+        type: "news",
+        unit: "unit_000000000001",
+        when: null,
+      })}\n`
+    );
+    const parsed = [
+      spyOn(ModelAnalysisResult, "parse"),
+      spyOn(Verdict, "parse"),
+    ];
+    try {
+      const pass = () => [
+        readRepliesOfRead("conversation_summary", where),
+        readAppendedLatest(verdicts, Verdict, (v) => v.unit),
+        readRepliesOfRead("voice_naming", where),
+      ];
+      const first = pass();
+      const again = [pass(), pass()];
+      expect(parsed.map((p) => p.mock.calls.length)).toEqual([2, 1]);
+      for (const rows of again) {
+        expect(rows.every((r, i) => Bun.deepEquals(r, first[i]))).toBe(true);
+      }
+    } finally {
+      for (const p of parsed) {
+        p.mockRestore();
+      }
+    }
+  });
+
+  it("keeps of a voice naming line only the keys no one had named, in their places, and weighs only that; its guesses are those of the whole line", async () => {
+    const named = `voice|job#0@${AT} ${"n".repeat(MB)}`;
+    const unnamed = `voice|job#1@${AT} voice:speaker_1`;
+    const where = join(dir, "kept-keys");
+    await mkdir(where, { recursive: true });
+    await writeFile(
+      join(where, "2026-10.jsonl"),
+      storedLine({
+        messages: [named, unnamed],
+        read: "voice_naming",
+        reply: {
+          voices: [
+            {
+              confidence: "likely",
+              lines: [1],
+              person: "person:ada",
+              voice: "V1",
+            },
+          ],
+        },
+      })
+    );
+    const weighed = spyOn(BoundedCache.prototype, "set");
+    try {
+      const [kept] = readRepliesOfRead("voice_naming", where).flat();
+      const [whole] = readReplies(where).flat();
+      if (!(kept && whole)) {
+        throw new Error("the line must be read");
+      }
+      expect(kept).toEqual({ ...whole, messages: ["", unnamed] });
+      expect(voiceGuessesOf(kept)).toHaveLength(1);
+      expect(voiceGuessesOf(kept)).toEqual(voiceGuessesOf(whole));
+      expect(weighed.mock.calls[0]?.[2]).toBeLessThan(1000);
+    } finally {
+      weighed.mockRestore();
+    }
   });
 });

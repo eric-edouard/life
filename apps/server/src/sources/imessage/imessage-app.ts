@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { constants } from "node:fs";
+import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import { clock } from "../../core/clock";
@@ -20,6 +21,7 @@ import {
   windowProblemOf,
 } from "../shared/chat-takes";
 import type { Outgoing, SendPath } from "../shared/contract";
+import { fileWaitMs } from "../shared/file-wait";
 import { DB, messageIdOf, textFromAttributedBody, toAppleNs } from "./imessage";
 import type { CliRun } from "./imessage-app-automation";
 import {
@@ -42,7 +44,7 @@ import { automationTakesOf } from "./imessage-takes";
  * macOS asks nothing for; if Messages ever refuses it, the send reads `not sent` and this is the knob.
  */
 const STAGING = join(HOME, "Pictures", "Life sends");
-/** How long a text is waited for; a file's upload gets three times as much, as the Matrix send's 60 s does. */
+/** How long a text is waited for; a file gets three times as much, as the Matrix send's 60 s does, then its size's own time (`fileWaitMs`). */
 export const CONFIRM_MS = 20_000;
 const POLL_MS = 500;
 const NO_ACCESS = "-1743";
@@ -110,12 +112,14 @@ export function messagesApp({
           )
           .get(chat)?.guid
     );
+  /** `onShown` hears its row's guid once, as Messages writes it, before it is sent. */
   /** The message of mine in chat `guid`, since `from`, that carries `text` or a file named `name`: waited for until Messages marks it sent (or reports an error). */
   const confirmed = async (
     guid: string,
     from: bigint,
     what: { name: string } | { text: string },
-    end: number
+    end: number,
+    onShown?: (guid: string) => void
   ): Promise<string> => {
     const rows = read((db) =>
       db
@@ -139,6 +143,9 @@ export function messagesApp({
     if (row?.error) {
       throw notSent(`Messages reports error ${row.error}`);
     }
+    if (row) {
+      onShown?.(row.guid);
+    }
     if (row?.sent) {
       return row.guid;
     }
@@ -148,13 +155,14 @@ export function messagesApp({
       );
     }
     await Bun.sleep(pollMs);
-    return await confirmed(guid, from, what, end);
+    return await confirmed(guid, from, what, end, row ? undefined : onShown);
   };
   /** Tells Messages to send `what` into chat `guid`, and waits to see it. */
   const tell = async (
     guid: string,
-    what: { name: string; path: string } | { text: string },
-    onHanded?: () => void
+    what: { name: string; path: string; size: number } | { text: string },
+    onHanded?: () => void,
+    onShown?: (guid: string) => void
   ) => {
     const from = toAppleNs(clock());
     const file = "path" in what;
@@ -184,37 +192,53 @@ export function messagesApp({
       guid,
       from,
       file ? { name: what.name } : what,
-      performance.now() + (file ? 3 : 1) * confirmMs
+      performance.now() +
+        (file ? fileWaitMs(3 * confirmMs, what.size) : confirmMs),
+      onShown
     );
   };
-  /** Writes `file` to a fresh folder of its own Messages can read, sends it into chat `guid`, then removes the folder. */
+  /** Clones `file` into a fresh folder of its own Messages can read, sends it into chat `guid`, then removes the folder. */
   const tellFile = async (
     guid: string,
     file: NonNullable<Outgoing["files"]>[number],
-    onHanded: () => void
+    onHanded: () => void,
+    onShown: (guid: string) => void
   ) => {
     await mkdir(staging, { recursive: true });
     const folder = await mkdtemp(join(staging, "send-"));
     const name = basename(file.name);
     try {
-      await Bun.write(join(folder, name), file.bytes);
-      return await tell(guid, { name, path: join(folder, name) }, onHanded);
+      const path = join(folder, name);
+      await copyFile(file.path, path, constants.COPYFILE_FICLONE);
+      return await tell(
+        guid,
+        { name, path, size: file.size },
+        onHanded,
+        onShown
+      );
     } finally {
       await rm(folder, { force: true, recursive: true });
     }
   };
   /** Each file of `d`, then its text, by osascript: each waited for before the next, so a same-named file's row is never taken for the next (`from`). */
-  const tellParts = async (guid: string, d: Outgoing, onHanded: () => void) => {
+  const tellParts = async (
+    guid: string,
+    d: Outgoing,
+    onHanded: () => void,
+    onShown: (ids: string[], isLast: boolean) => void
+  ) => {
     const parts = [
       ...(d.files ?? []).map((f) => ({ file: f })),
       ...(d.text ? [{ text: d.text }] : []),
     ];
     const ids: string[] = [];
-    for (const part of parts) {
+    for (const [i, part] of parts.entries()) {
+      const shown = (id: string) =>
+        onShown([messageIdOf(id)], i === parts.length - 1);
       try {
         const id = await ("file" in part
-          ? tellFile(guid, part.file, onHanded)
-          : tell(guid, { text: part.text }, onHanded));
+          ? tellFile(guid, part.file, onHanded, shown)
+          : tell(guid, { text: part.text }, onHanded, shown));
         ids.push(messageIdOf(id));
       } catch (e) {
         throw ids.length === 0
@@ -263,9 +287,11 @@ export function messagesApp({
           .map((r) => r.id)
       ),
     limitMs: (d) => {
-      const files = d.files?.length ?? 0;
-      const texts = d.text || d.reaction ? 1 : 0;
-      return (files + texts) * HAND_OVER_MS + (3 * files + texts) * confirmMs;
+      const text = d.text || d.reaction ? HAND_OVER_MS + confirmMs : 0;
+      return (d.files ?? []).reduce(
+        (ms, f) => ms + HAND_OVER_MS + fileWaitMs(3 * confirmMs, f.size),
+        text
+      );
     },
     markRead: (chat) => markChatRead(targetOf(chat, "").guid, DONE),
     // The handles Messages keeps for the chat, each address once whatever its service, and him.
@@ -308,7 +334,9 @@ export function messagesApp({
           ),
         ];
       }
-      return await tellParts(guid, d, once);
+      return await tellParts(guid, d, once, (ids, isLast) =>
+        handed?.(ids, isLast)
+      );
     },
     takes,
     typing: async (chat, on) => {
