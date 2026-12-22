@@ -134,11 +134,7 @@ Left to the owner, because each costs speed: restarting speaker recognition when
 - Live: on the owner's Mac after the automatic update, every fact read against its source.
 
 ## Order
-<<<<<<< HEAD
 The contract lands first. Then P1, P2 and P3 side by side; P4 after P1 and #4712; P5 beside them. The Settings thread owns the phone's Settings and #4702.
-=======
-The contract lands first. Then P1, P2 and P3 side by side; P4 after P1 and #4712; P5 after P1. The Settings thread owns the phone's Settings and #4702.
->>>>>>> origin/main
 
 ## Not in this plan
 Replacing setup's Sources and Messaging pages; the phone app rebuilt on the Mac; settings on the Mac; memory browsing; a live stream; sounds; telemetry; reading the owner's exports; revoking old pairings.
