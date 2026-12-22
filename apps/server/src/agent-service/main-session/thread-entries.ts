@@ -4,7 +4,10 @@ import { REPLY_REACTED } from "../../events/events";
 import { spokenAsksOf } from "../../host/owner-requests/life-thread";
 import type { MainSessionAsk } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
-import { queue } from "../store/agent-service-writes";
+import {
+  queue,
+  runAgentServiceTransaction,
+} from "../store/agent-service-writes";
 import {
   insertCancelledWakeEntry,
   insertLateReplyEntry,
@@ -161,7 +164,7 @@ export const cancelWakeEntry = (
   wakeStart: string,
   sentAt?: string
 ): { alreadyAskedKey?: string; id: number } =>
-  db.transaction(() => {
+  runAgentServiceTransaction(db, () => {
     const at = sentAt ?? clock().toISOString();
     const existing = wakeEntryOf(db, wakeStart, at);
     if (existing !== undefined) {
@@ -175,7 +178,7 @@ export const cancelWakeEntry = (
       return { id: existing };
     }
     return { id: insertCancelledWakeEntry(db, { at, wakeStart }) };
-  })();
+  });
 
 /**
  * An entry with no words of his that follows his ask `entry` while it stands (not deleted): `checked`, its words and

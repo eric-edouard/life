@@ -2041,10 +2041,10 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
         },
         () => {}
       );
-      expect(racing.kind).toBe("error");
-      if (racing.kind === "error") {
-        expect(racing.code).toBe("wake_already_asked");
-      }
+      expect(racing).toMatchObject({
+        code: "wake_already_asked",
+        kind: "error",
+      });
 
       // A later batch upload for the same wake — even with a turn spoken after cancelAt — is dropped.
       n += 1;
