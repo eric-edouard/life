@@ -13,7 +13,6 @@ extension Setup {
     /// His pick saved: always on asks for his password once (the helper's `never-sleep grant`, macOS' own prompt), then the
     /// setting; a refused prompt keeps the step with its words. Sleep as usual saves the setting off.
     public func submitPower() async {
-        let next = SetupStep.moved(from: step, by: 1, live: live)
         if keepsAwake {
             grantingNeverSleep = true
             let ran = await host.run(["settings", "never-sleep", "grant"])
@@ -26,6 +25,6 @@ extension Setup {
             }
         }
         guard await writeSetting("host.neverSleep", keepsAwake) else { return }
-        if let next { explicit = nil; keep(next) }
+        advance()
     }
 }

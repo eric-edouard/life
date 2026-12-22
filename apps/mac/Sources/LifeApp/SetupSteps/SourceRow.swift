@@ -57,7 +57,8 @@ struct SourceRow: View {
             case .working: Text("✓").foregroundStyle(Brand.ok)
             case .broken: Text("!").foregroundStyle(Brand.flag)
             case .connecting: Spinner()
-            case .waitingOnUser: Text("In System Settings").foregroundStyle(Brand.ai)
+            case .waitingOnUser:
+                Text(integration.id == "google" ? "Waiting" : "In System Settings").foregroundStyle(Brand.ai)
             default: Text("")
             }
         }

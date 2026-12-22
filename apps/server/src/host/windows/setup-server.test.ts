@@ -98,6 +98,7 @@ test("the app's answer and the settings come back as JSON, with the key", async 
   const app = SetupAppJson.parse(await (await read("/app")).json());
   expect(Object.keys(app).toSorted()).toEqual([
     "aiOverview",
+    "backupKeyUnsaved",
     "connectorAddress",
     "fullDiskAccess",
     "gatewayCommand",
@@ -614,6 +615,69 @@ describe("setup POST /run cancellation", (): void => {
   );
 });
 
+describe("setup commands that change something", (): void => {
+  it.each([
+    ["init", "--name", "Sample"],
+    ["backup", "start", "C:\\OneDrive"],
+    ["settings", "set", "sources", "[]", "--setup"],
+  ])(
+    "%s %s outlives a closed tab, and the reloaded page's next one waits for it",
+    async (...args): Promise<void> => {
+      const started = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const ended = Promise.withResolvers<void>();
+      let running = 0;
+      let most = 0;
+      let isStopped = false;
+      const local = serveSetup(
+        async (_args, _input, onLine, signal) => {
+          running += 1;
+          most = Math.max(most, running);
+          signal?.addEventListener("abort", () => {
+            isStopped = true;
+          });
+          started.resolve();
+          await release.promise;
+          onLine("made-up answer");
+          running -= 1;
+          ended.resolve();
+          return { code: 0 };
+        },
+        undefined,
+        quietReporter()
+      );
+      const localUrl = new URL(local.url);
+      const post = (signal?: AbortSignal) =>
+        fetch(new URL("/run", localUrl), {
+          body: JSON.stringify({ args }),
+          headers: {
+            authorization: `Bearer ${localUrl.hash.slice(1)}`,
+            origin: localUrl.origin,
+          },
+          method: "POST",
+          signal,
+        }).then((r) => r.text());
+      try {
+        const tab = new AbortController();
+        const first = post(tab.signal).catch(() => "tab closed");
+        await started.promise;
+        tab.abort();
+        expect(await first).toBe("tab closed");
+        const second = post();
+        await Bun.sleep(30);
+        expect(isStopped).toBe(false);
+        release.resolve();
+        await ended.promise;
+        expect(await second).toContain("made-up answer");
+        expect([isStopped, most]).toEqual([false, 1]);
+      } finally {
+        release.resolve();
+        local.close();
+      }
+    }
+  );
+});
+
 test("Windows setup flow sets flow.done on completion and unlocks AI Continue, voice key field, and step answers", async () => {
   interface FlowLine {
     run: () => boolean | Promise<boolean>;
@@ -720,10 +784,10 @@ test("Windows setup flow sets flow.done on completion and unlocks AI Continue, v
   ).toBe("Continue");
   expect(
     sourcesAnswerOf([{ id: "google", state: "broken" }], { google: true })
-  ).toBe("Continue, fix 1 later");
+  ).toBe("Continue, finish 1 later");
   expect(
     sourcesAnswerOf([{ id: "google", state: "waiting_on_user" }], {})
-  ).toBe("Continue, fix 1 later");
+  ).toBe("Continue, finish 1 later");
   expect(stepAnswerOf("far", ctx())).toBe("Continue");
   expect(stepAnswerOf("far", { ...ctx(), hasEnabledSources: () => true })).toBe(
     "Read the last year"
@@ -747,6 +811,10 @@ test("the page reports a step only from its own origin, with the key, and only o
       headers: { authorization: `Bearer ${bearer}`, origin },
       method: "POST",
     });
+  // Start, which draws the report's ID: nothing leaves before it.
+  expect((await postEvent({ step: "you" })).status).toBe(204);
+  expect(reported).toEqual([]);
+  expect((await postEvent({ step: "computer" })).status).toBe(204);
   reported.length = 0;
   expect(
     (await postEvent({ step: "you" }, at("/").origin, "nope")).status
@@ -757,11 +825,9 @@ test("the page reports a step only from its own origin, with the key, and only o
   expect((await postEvent({ step: "Avery's diary" })).status).toBe(400);
   expect(reported).toEqual([]);
   expect((await postEvent({ step: "you" })).status).toBe(204);
-  expect(
-    reported
-      .filter((r) => r.event !== "setup_started")
-      .map((r) => [r.event, r.properties.step])
-  ).toStrictEqual([["setup_step", "you"]]);
+  expect(reported.map((r) => [r.event, r.properties.step])).toStrictEqual([
+    ["setup_step", "you"],
+  ]);
 });
 
 test("a /run command is reported by its fixed name, its outcome and seconds, never its arguments", async () => {

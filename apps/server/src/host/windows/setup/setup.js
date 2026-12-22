@@ -27,6 +27,7 @@ import {
   FAR,
   hasEnabledSources,
   integrationWithId,
+  isAlone,
   isAnswerOff,
   isFinished,
   isYouConfirmed,
@@ -49,6 +50,7 @@ import {
 import {
   createStepsUI,
   invalidPhone,
+  isBackupSet,
   pageNow,
   speechStatusOf,
   stepAnswerOf,
@@ -59,10 +61,10 @@ import { whatsappPanel, whatsappSetup } from "./setup-whatsapp.js";
  * @typedef {{ path: string, name?: string }} SetupFolder
  * @typedef {{ abort: AbortController | null, label: string, since: number }} SetupBusy
  * @typedef {{ running?: boolean, at?: number, lines?: { controller?: AbortController }[], cancellable?: boolean, done?: boolean, why?: string }} SetupFlow
- * @typedef {{ speechJob?: {id:string, model:string, state:string, since:number, line:string}, owner?: { name?: string, email?: string, phone?: string }, phonePaired?: boolean, phonePairProblem?: string, started?: boolean, setup?: { aiPicks?: { id: string }[] } }} SetupApp
+ * @typedef {{ speechJob?: {id:string, model:string, state:string, since:number, line:string}, backupKeyUnsaved?: boolean, owner?: { name?: string, email?: string, languages?: string[], phone?: string }, phonePaired?: boolean, phonePairProblem?: string, started?: boolean, setup?: { aiPicks?: { id: string }[] } }} SetupApp
  * @typedef {{ speech?: boolean | { model?: string, recheck?: string }, model?: string, recheck?: string, suggestedName?: string }} SetupComputer
  * @typedef {{ id: string, state?: string, group?: string, isHiddenInSetup?: boolean }} SetupIntegration
- * @typedef {{ sources?: string[], backup?: unknown, voice?: { transcriber?: string }, connector?: { origin?: string } }} SetupSettings
+ * @typedef {{ sources?: string[], backup?: { repository: string } | null, voice?: { transcriber?: string }, connector?: { origin?: string } }} SetupSettings
  * @typedef {{ address?: string | null, name?: string | null, canChange?: boolean, pendingName?: string | null, refused?: string | null, customPick?: string | boolean | null, renewFailed?: string | null }} SetupWeb
  * @typedef {Object} SetupPageState
  * @property {SetupWeb | null} web
@@ -73,6 +75,8 @@ import { whatsappPanel, whatsappSetup } from "./setup-whatsapp.js";
  * @property {SetupApp | null} app
  * @property {string | null} backupKey
  * @property {string} backupWhy
+ * @property {boolean} checkedBackup
+ * @property {boolean} langsRead
  * @property {boolean} checkedFolders
  * @property {boolean} checkingFolders
  * @property {string} code
@@ -181,6 +185,27 @@ async function readState(quick = false) {
         }
       }),
   ]);
+  settleFailedAi();
+  if (S.done && S.app?.backupKeyUnsaved === true) {
+    // A backup he stopped waiting for was made: its key comes first.
+    handlers.openExplicitStep("backup");
+  }
+  await actions.readUnsavedKey();
+}
+/** Memory works on the pick he saved: a sign-in or a payment that landed after its failure, whose old words must go. */
+function settleFailedAi() {
+  const flow = S.flows.ai;
+  const ai = /** @type {{ state?: string } | undefined} */ (aiIntegration());
+  if (
+    flow !== undefined &&
+    (flow.why ?? "") !== "" &&
+    flow.running !== true &&
+    S.needsAI !== true &&
+    S.app?.started === true &&
+    ai?.state === "working"
+  ) {
+    Object.assign(flow, { done: true, why: "" });
+  }
 }
 let appReads = 0;
 let appTaken = 0;
@@ -226,6 +251,13 @@ function takeApp(app) {
       }
       if (!S.phone && app.owner.phone) {
         S.phone = app.owner.phone;
+      }
+    }
+    if (!S.langsRead) {
+      S.langsRead = true;
+      const saved = /** @type {SetupApp} */ (app).owner?.languages ?? [];
+      if (saved.length > 0) {
+        S.langs = Object.fromEntries(saved.map((name) => [name, true]));
       }
     }
     watchPhone();
@@ -392,7 +424,8 @@ function syncFooter() {
     (S.current !== "far" && stepAt() <= 0) ||
     (S.app?.started !== true && S.explicitStep === "pair") ||
     claudeRunning ||
-    (Boolean(S.busy) && !handlers.canLeaveSources()) ||
+    isAlone() ||
+    Boolean(S.busy) ||
     S.done;
   /** @type {HTMLButtonElement} */
   const goButton = document.querySelector("#go");
@@ -414,7 +447,8 @@ function syncFooter() {
   cancel.hidden = S.busy === null || S.busy.abort === null;
   /** @type {HTMLButtonElement} */
   const skip = document.querySelector("#skip");
-  skip.hidden = shownStep() !== "backup" || Boolean(S.backupKey);
+  skip.hidden =
+    shownStep() !== "backup" || Boolean(S.backupKey) || isBackupSet(S);
   skip.disabled = S.busy !== null || S.lost === true;
   /** @type {HTMLElement} */
   const status = document.querySelector("#status");
@@ -505,6 +539,20 @@ function patch(body, html, entering) {
   const next = [...template.content.children];
   const nextSources = next.map((el) => el.outerHTML);
   const drawn = drawnSources;
+  if (entering !== true) {
+    // A panel he opened stays open: what he pressed in it answers there.
+    const panels = [
+      .../** @type {HTMLElement} */ (body).querySelectorAll("details"),
+    ];
+    for (const [i, el] of template.content
+      .querySelectorAll("details")
+      .entries()) {
+      el.open ||=
+        i < panels.length &&
+        panels[i].open &&
+        panels[i].className === el.className;
+    }
+  }
   // The entrance is decoration only: it never plays in a hidden tab, and its class goes after 0.7 s whatever the
   // browser did with the animation, so a throttled or frozen timeline can never leave a step invisible.
   if (entering) {
@@ -567,6 +615,7 @@ const actions = createSetupActions({
   isFinished,
   json,
   readAgents,
+  readApp,
   readState,
 });
 
@@ -583,13 +632,18 @@ async function startVoice() {
   const names = JSON.stringify(
     Object.keys(S.langs).filter((name) => S.langs[name])
   );
-  const saved = await command([
-    "setup-languages",
-    names,
-    local ? "local" : "mai",
-  ]);
+  // Nothing on the page can stop it, so one that hangs ends by itself (its twin in `setup-server.ts` ends the helper).
+  const limit = AbortSignal.timeout(120_000);
+  const saved = await command(
+    ["setup-languages", names, local ? "local" : "mai"],
+    undefined,
+    undefined,
+    limit
+  );
   if (saved.code !== 0) {
-    S.saveWhy = saved.error || "Life could not save that.";
+    S.saveWhy = limit.aborted
+      ? "Life took too long to save that."
+      : saved.error || "Life could not save that.";
     draw();
     return;
   }
@@ -730,9 +784,6 @@ document.addEventListener("click", (event) => {
   if (button.id === "go") {
     handlers.answered();
   } else if (button.id === "back") {
-    if (handlers.canLeaveSources()) {
-      handlers.cancelAnswer(true);
-    }
     go(-1);
   } else if (button.id === "skip") {
     go(1);
