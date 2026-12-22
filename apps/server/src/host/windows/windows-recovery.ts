@@ -1,3 +1,4 @@
+import { verify as cryptoVerify } from "node:crypto";
 import {
   existsSync,
   lstatSync,
@@ -25,6 +26,232 @@ const dir = join(LIFE_STATE_DIR, "host-update");
 export const windowsVersion = process.env.LIFE_VERSION ?? "0.1.0";
 const semver = /^(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}$/;
 const hex = /^[a-f0-9]{64}$/;
+export const MIGRATION_STALL_LIMIT_MS = 120 * SECOND;
+
+/** Signed release metadata independently authenticating upgrade eligibility and protocol compatibility. */
+export interface SignedReleaseMetadata {
+  platform: "mac" | "windows";
+  recoveryProtocol: number;
+  rollbackShape: string;
+  sha256: string;
+  size: number;
+  targetPhoneProtocolRange?: string;
+  targetProtocolRange?: string;
+  version: string;
+}
+
+const canonicalReleaseMetadataOf = (m: SignedReleaseMetadata): string =>
+  JSON.stringify({
+    platform: m.platform,
+    recoveryProtocol: m.recoveryProtocol,
+    rollbackShape: m.rollbackShape.toLowerCase(),
+    sha256: m.sha256.toLowerCase(),
+    size: m.size,
+    ...(m.targetPhoneProtocolRange === undefined
+      ? {}
+      : { targetPhoneProtocolRange: m.targetPhoneProtocolRange }),
+    ...(m.targetProtocolRange === undefined
+      ? {}
+      : { targetProtocolRange: m.targetProtocolRange }),
+    version: m.version,
+  });
+
+/**
+ * Verifies an Ed25519 signature over canonical release metadata so remote install eligibility never relies
+ * solely on unauthenticated feed fields or same-feed hashes.
+ */
+export function verifySignedReleaseMetadata(
+  metadata: SignedReleaseMetadata,
+  signatureBase64: string,
+  publicKeyPem: string
+): boolean {
+  if (
+    !semver.test(metadata.version) ||
+    !hex.test(metadata.rollbackShape.toLowerCase()) ||
+    !hex.test(metadata.sha256.toLowerCase()) ||
+    !Number.isSafeInteger(metadata.size) ||
+    metadata.size <= 0 ||
+    !Number.isSafeInteger(metadata.recoveryProtocol) ||
+    metadata.recoveryProtocol < 1
+  ) {
+    return false;
+  }
+  try {
+    return cryptoVerify(
+      null,
+      Buffer.from(canonicalReleaseMetadataOf(metadata), "utf8"),
+      publicKeyPem,
+      Buffer.from(signatureBase64, "base64")
+    );
+  } catch {
+    return false;
+  }
+}
+
+export interface WindowsMigrationProgress {
+  at: number;
+  attempt: string;
+  error?: string;
+  requestWriteBoundary: boolean;
+  stage: "backingUp" | "failed" | "migrating" | "preflight" | "verifying";
+  step?: number;
+  total?: number;
+  version: string;
+}
+
+export type WindowsRecoveryPhase =
+  | "failed"
+  | "installing"
+  | "manual"
+  | "migrating"
+  | "preflight"
+  | "prepared"
+  | "repairNeeded"
+  | "restarting"
+  | "restored"
+  | "restoring"
+  | "rolledBack"
+  | "updated"
+  | "validating";
+
+/**
+ * Pure write-boundary-aware state transition for Windows recovery (mirrors Mac `Observation.swift`).
+ * Once `writeBoundaryAt` is stamped (or `phase === "migrating"`), rollback (`"restoring"`) is permanently forbidden.
+ */
+export function nextWindowsRecoveryPhase(input: {
+  elapsedMs: number;
+  installed: "missing" | "new" | "old" | "other";
+  migration?: WindowsMigrationProgress;
+  migrationHeartbeatAt?: number;
+  nowMs: number;
+  phase: WindowsRecoveryPhase;
+  recoveryProtocol?: number;
+  shape: string;
+  stable: boolean;
+  target: string;
+  targetShape?: string;
+  attemptId: string;
+  writeBoundaryAt?: number;
+}): WindowsRecoveryPhase {
+  const {
+    attemptId,
+    elapsedMs,
+    installed,
+    migration,
+    migrationHeartbeatAt,
+    nowMs,
+    phase,
+    recoveryProtocol = 1,
+    shape,
+    stable,
+    target,
+    targetShape,
+    writeBoundaryAt,
+  } = input;
+  const terminal: readonly WindowsRecoveryPhase[] = [
+    "failed",
+    "updated",
+    "rolledBack",
+    "manual",
+    "repairNeeded",
+  ];
+  if (terminal.includes(phase)) {
+    return phase;
+  }
+  const crossed =
+    writeBoundaryAt !== undefined ||
+    phase === "migrating" ||
+    phase === "repairNeeded";
+  if (elapsedMs < 0 || installed === "other") {
+    return crossed ? "repairNeeded" : "manual";
+  }
+  const expired = elapsedMs >= 600_000;
+  const effectiveTargetShape = targetShape ?? shape;
+  const matching =
+    migration?.attempt === attemptId && migration.version === target
+      ? migration
+      : undefined;
+  const safeRollback = !crossed && effectiveTargetShape === shape;
+
+  switch (phase) {
+    case "installing": {
+      if (installed === "new") {
+        return recoveryProtocol >= 2 ? "preflight" : "validating";
+      }
+      if (installed === "missing") {
+        return expired ? "restoring" : "installing";
+      }
+      return expired ? "restarting" : "installing";
+    }
+    case "preflight": {
+      if (installed !== "new") {
+        return expired ? "restoring" : "preflight";
+      }
+      if (matching?.stage === "failed") {
+        return "restoring";
+      }
+      if (matching?.requestWriteBoundary === true) {
+        return "migrating";
+      }
+      if (matching?.stage === "verifying") {
+        return "validating";
+      }
+      if (matching === undefined && stable) {
+        return "updated";
+      }
+      return expired ? "restoring" : "preflight";
+    }
+    case "migrating": {
+      if (installed !== "new" || matching?.stage === "failed") {
+        return "repairNeeded";
+      }
+      if (matching?.stage === "verifying") {
+        return "validating";
+      }
+      const lastBeat =
+        matching?.at ?? migrationHeartbeatAt ?? nowMs - elapsedMs;
+      if (nowMs < lastBeat || nowMs - lastBeat >= MIGRATION_STALL_LIMIT_MS) {
+        return "repairNeeded";
+      }
+      return "migrating";
+    }
+    case "validating": {
+      if (installed === "new" && stable) {
+        return "updated";
+      }
+      if (expired) {
+        return safeRollback ? "restoring" : "repairNeeded";
+      }
+      return "validating";
+    }
+    case "restoring": {
+      if (crossed) {
+        return "repairNeeded";
+      }
+      if (installed === "old") {
+        return "restored";
+      }
+      return elapsedMs >= 120_000 ? "manual" : "restoring";
+    }
+    case "restarting":
+    case "restored": {
+      if (installed === "old" && stable) {
+        return phase === "restored" ? "rolledBack" : "failed";
+      }
+      return expired ? "manual" : phase;
+    }
+    case "prepared":
+    case "failed":
+    case "updated":
+    case "rolledBack":
+    case "manual":
+    case "repairNeeded": {
+      return phase;
+    }
+  }
+  return phase;
+}
+
 export function isRecoverableFullAsset(asset: FeedAsset, shape: string) {
   return (
     semver.test(asset.Version) &&
@@ -142,11 +369,14 @@ export function outcome() {
         ? { phase: t.phase, target }
         : undefined;
     }
-    case "manual": {
-      return { phase: t.phase, target };
+    case "manual":
+    case "repairNeeded": {
+      return { phase: "manual", target };
     }
     case "prepared":
     case "installing":
+    case "preflight":
+    case "migrating":
     case "validating":
     case "restoring":
     case "restarting": {

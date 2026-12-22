@@ -99,12 +99,20 @@ extension Transaction {
         FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/LaunchAgents/\(label).plist")
     }
 
-    public init(old: String, target: String, shape: String) {
+    public init(
+        old: String, target: String, shape: String, targetShape: String? = nil, recoveryProtocol: Int? = nil
+    ) {
         let now = Files.now
-        self.init(id: UUID(), old: old, target: target, shape: shape, started: now, since: now)
+        self.init(
+            id: UUID(), old: old, target: target, shape: shape, targetShape: targetShape,
+            recoveryProtocol: recoveryProtocol, started: now, since: now)
     }
 
-    // Only pairs proven by a signed, stapled /Applications rehearsal may be added here.
+    public var migrationFile: URL { folder.appending(path: "migration.json") }
+    public var writeBoundaryAckFile: URL { folder.appending(path: "write-boundary.ack") }
+
+    // Only pairs proven by a signed, stapled /Applications rehearsal may be added here until Phase 5 unlocks
+    // authenticated release metadata + write-boundary recovery rehearsals.
     public var rehearsed: Bool {
         let pairs: Set<String> = []
         return pairs.contains("\(old):\(target):\(shape)")

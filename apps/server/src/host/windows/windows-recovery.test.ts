@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { generateKeyPairSync, sign as cryptoSign } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,7 +9,9 @@ import { updateLoopOf } from "./update";
 import {
   isRecoverableFullAsset,
   mayOffer,
+  nextWindowsRecoveryPhase,
   takeDecision,
+  verifySignedReleaseMetadata,
 } from "./windows-recovery";
 
 const shape = "a".repeat(64);
@@ -328,3 +331,156 @@ test.skipIf(process.platform !== "win32")(
     expect(parse.exitCode).toBe(0);
   }
 );
+
+test("Windows write-boundary recovery allows rollback before first write and forbids rollback after write boundary", () => {
+  const attemptId = crypto.randomUUID();
+  const oldShape = "a".repeat(64);
+  const newShape = "b".repeat(64);
+  const base = {
+    attemptId,
+    elapsedMs: 1000,
+    installed: "new" as const,
+    nowMs: 1_000_000,
+    recoveryProtocol: 2,
+    shape: oldShape,
+    stable: false,
+    target: "1.2.3",
+    targetShape: newShape,
+  };
+
+  // Installing -> preflight under protocol v2.
+  expect(nextWindowsRecoveryPhase({ ...base, phase: "installing" })).toBe(
+    "preflight"
+  );
+  // Failure BEFORE write boundary rolls back cleanly.
+  expect(
+    nextWindowsRecoveryPhase({
+      ...base,
+      migration: {
+        at: base.nowMs,
+        attempt: attemptId,
+        error: "disk full",
+        requestWriteBoundary: false,
+        stage: "failed",
+        version: "1.2.3",
+      },
+      phase: "preflight",
+    })
+  ).toBe("restoring");
+  // Requesting write boundary enters migrating.
+  expect(
+    nextWindowsRecoveryPhase({
+      ...base,
+      migration: {
+        at: base.nowMs,
+        attempt: attemptId,
+        requestWriteBoundary: true,
+        stage: "migrating",
+        step: 1,
+        total: 3,
+        version: "1.2.3",
+      },
+      phase: "preflight",
+    })
+  ).toBe("migrating");
+  // Slow migration (>10 min) with fresh heartbeat stays migrating (never rolls back).
+  expect(
+    nextWindowsRecoveryPhase({
+      ...base,
+      elapsedMs: 900_000,
+      migration: {
+        at: base.nowMs - 10_000,
+        attempt: attemptId,
+        requestWriteBoundary: true,
+        stage: "migrating",
+        step: 2,
+        total: 3,
+        version: "1.2.3",
+      },
+      phase: "migrating",
+      writeBoundaryAt: base.nowMs - 890_000,
+    })
+  ).toBe("migrating");
+  // Stalled or failed migration AFTER write boundary parks in repairNeeded (NEVER restoring).
+  expect(
+    nextWindowsRecoveryPhase({
+      ...base,
+      elapsedMs: 900_000,
+      migration: {
+        at: base.nowMs - 130_000,
+        attempt: attemptId,
+        requestWriteBoundary: true,
+        stage: "migrating",
+        version: "1.2.3",
+      },
+      phase: "migrating",
+      writeBoundaryAt: base.nowMs - 890_000,
+    })
+  ).toBe("repairNeeded");
+  // Validating timeout after write boundary -> repairNeeded (NEVER restoring); unchanged shape without boundary -> restoring.
+  expect(
+    nextWindowsRecoveryPhase({
+      ...base,
+      elapsedMs: 600_000,
+      phase: "validating",
+      writeBoundaryAt: base.nowMs - 590_000,
+    })
+  ).toBe("repairNeeded");
+  expect(
+    nextWindowsRecoveryPhase({
+      ...base,
+      elapsedMs: 600_000,
+      phase: "validating",
+      targetShape: oldShape,
+    })
+  ).toBe("restoring");
+});
+
+test("verifySignedReleaseMetadata authenticates Ed25519 release metadata and rejects tampered or malformed fields", () => {
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const pubPem = publicKey.export({ format: "pem", type: "spki" }).toString();
+  const metadata = {
+    platform: "windows" as const,
+    recoveryProtocol: 2,
+    rollbackShape: "b".repeat(64),
+    sha256: "c".repeat(64),
+    size: 123_456,
+    targetPhoneProtocolRange: "1-2",
+    targetProtocolRange: "1-2",
+    version: "1.2.3",
+  };
+  const canonical = JSON.stringify({
+    platform: metadata.platform,
+    recoveryProtocol: metadata.recoveryProtocol,
+    rollbackShape: metadata.rollbackShape,
+    sha256: metadata.sha256,
+    size: metadata.size,
+    targetPhoneProtocolRange: metadata.targetPhoneProtocolRange,
+    targetProtocolRange: metadata.targetProtocolRange,
+    version: metadata.version,
+  });
+  const sig = cryptoSign(
+    null,
+    Buffer.from(canonical, "utf8"),
+    privateKey
+  ).toString("base64");
+  expect(verifySignedReleaseMetadata(metadata, sig, pubPem)).toBe(true);
+  // Tampering any field (version, rollbackShape, protocol range, size) fails verification.
+  expect(
+    verifySignedReleaseMetadata(
+      { ...metadata, rollbackShape: "d".repeat(64) },
+      sig,
+      pubPem
+    )
+  ).toBe(false);
+  expect(
+    verifySignedReleaseMetadata(
+      { ...metadata, targetProtocolRange: "2-2" },
+      sig,
+      pubPem
+    )
+  ).toBe(false);
+  expect(verifySignedReleaseMetadata(metadata, "not-a-valid-sig", pubPem)).toBe(
+    false
+  );
+});

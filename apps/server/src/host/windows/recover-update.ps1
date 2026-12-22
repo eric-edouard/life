@@ -1,6 +1,7 @@
 # Windows PowerShell 5.1. Independent of current, including after logout or interrupted replacement.
 param([string]$Attempt, [string]$Old, [string]$Target, [string]$PackageName,
-      [string]$Digest, [long]$Bytes, [string]$Shape, [int]$ParentId)
+      [string]$Digest, [long]$Bytes, [string]$Shape, [int]$ParentId,
+      [string]$TargetShape = '', [int]$RecoveryProtocol = 1)
 $ErrorActionPreference = 'Stop'
 $local = [Environment]::GetFolderPath('LocalApplicationData')
 $root = Join-Path $local 'LifeApp'
@@ -98,8 +99,10 @@ function Assert-Package {
   try {
     $entries = @($zip.Entries | Where-Object { ($_.FullName -replace '\\', '/') -match '^lib/[^/]+/resources/rollback-shape\.txt$' })
     if ($entries.Count -ne 1 -or $entries[0].Length -gt 128) { throw 'Missing staged shape' }
+    $expectedTargetShape = if ($TargetShape) { $TargetShape } else { $Shape }
+    if ($expectedTargetShape -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid target shape' }
     $reader = [IO.StreamReader]::new($entries[0].Open())
-    try { if ($reader.ReadToEnd().Trim() -cne $Shape) { throw 'Incompatible store' } }
+    try { if ($reader.ReadToEnd().Trim() -cne $expectedTargetShape) { throw 'Incompatible store' } }
     finally { $reader.Dispose() }
     $apps = @($zip.Entries | Where-Object { ($_.FullName -replace '\\', '/') -match '^lib/[^/]+/life\.exe$' })
     if ($apps.Count -ne 1) { throw 'Invalid staged executable' }
@@ -181,6 +184,47 @@ function Stop-Replacement {
   }
   if ((App-Processes) -or (Installer-Active)) { throw 'Install still active' }
 }
+function Wait-Migration {
+  $migFile = Join-Path $work 'migration.json'
+  $ackFile = Join-Path $work 'write-boundary.ack'
+  $stallMs = 120000
+  $preflightUntil = (NowMs) + 600000
+  while ($true) {
+    $now = NowMs
+    $mig = $null
+    if (Test-Path -LiteralPath $migFile) {
+      try { $mig = Read-State $migFile } catch { $mig = $null }
+      if ($mig -and ($mig.attempt -ne $t.id -or $mig.version -ne $t.target)) { $mig = $null }
+    }
+    if ($t.phase -eq 'preflight') {
+      if ($mig -and $mig.stage -eq 'failed') { return 'rollback' }
+      if ($mig -and $mig.requestWriteBoundary) {
+        $t.writeBoundaryAt = $now
+        $t.migrationHeartbeatAt = $now
+        Save-Phase 'migrating'
+        [IO.File]::WriteAllText($ackFile, ('"' + $t.id + '"'))
+        continue
+      }
+      if ($mig -and $mig.stage -eq 'verifying') { return 'validate' }
+      try {
+        if ((Healthy $t.target) -and !$mig) { return 'validate' }
+      } catch { }
+      if ($now -ge $preflightUntil) { return 'rollback' }
+    } elseif ($t.phase -eq 'migrating') {
+      if ((Identity) -ne 'new') { return 'repairNeeded' }
+      if ($mig -and $mig.stage -eq 'failed') { return 'repairNeeded' }
+      if ($mig -and $mig.stage -eq 'verifying') { return 'validate' }
+      if ($mig -and $mig.at -gt $t.migrationHeartbeatAt) {
+        $t.migrationHeartbeatAt = $mig.at
+        Save-Phase 'migrating'
+      }
+      if ($now -lt $t.migrationHeartbeatAt -or ($now - $t.migrationHeartbeatAt) -ge $stallMs) { return 'repairNeeded' }
+    } else {
+      return 'validate'
+    }
+    Start-Sleep -Seconds 2
+  }
+}
 function Recover {
   $until = (NowMs) + 600000
   while (Installer-Active) {
@@ -188,11 +232,23 @@ function Recover {
     Start-Sleep -Seconds 2
   }
   $installed = Identity
-  if ($installed -eq 'new' -and $t.phase -in @('installing','validating')) {
-    Save-Phase 'validating'
-    if ((Wait-Healthy $t.target) -and (Identity) -eq 'new') { return 'updated' }
-    Save-Phase 'restoring'
+  if ($installed -eq 'new' -and $t.phase -in @('installing','preflight','migrating','validating')) {
+    if ($t.phase -eq 'installing' -and $t.recoveryProtocol -ge 2) { Save-Phase 'preflight' }
+    if ($t.phase -in @('preflight','migrating')) {
+      $migOutcome = Wait-Migration
+      if ($migOutcome -eq 'repairNeeded') { return 'repairNeeded' }
+      if ($migOutcome -eq 'validate') { Save-Phase 'validating' }
+    } else {
+      Save-Phase 'validating'
+    }
+    if ($t.phase -eq 'validating') {
+      if ((Wait-Healthy $t.target) -and (Identity) -eq 'new') { return 'updated' }
+      # Never roll back an older executable over data after the write boundary or a shape change.
+      if ($t.writeBoundaryAt -or ($t.targetShape -and $t.targetShape -cne $t.shape)) { return 'repairNeeded' }
+      Save-Phase 'restoring'
+    }
   }
+  if ($t.writeBoundaryAt) { return 'repairNeeded' }
   if ((Identity) -ne 'old') {
     if ($t.phase -eq 'restarting') { throw 'Restore already attempted' }
     $t.restored = $true
@@ -241,8 +297,10 @@ try {
       $tree = Fingerprint $current
       Copy-Verified $current $backup $tree
       if ((Sha256-File "$root\packages\$PackageName") -ne $Digest -or (Installer-Active)) { throw 'Package or installer changed' }
-      $t = [pscustomobject]@{id=$Attempt; old=$Old; target=$Target; oldHash=(Sha256-File $exe);
-        newHash=$newHash; restored=$false; tree=$tree; start=(NowMs); watcher=$PID; phase='prepared'}
+      $effectiveTargetShape = if ($TargetShape) { $TargetShape } else { $Shape }
+      $t = [pscustomobject]@{id=$Attempt; old=$Old; target=$Target; shape=$Shape; targetShape=$effectiveTargetShape;
+        recoveryProtocol=$RecoveryProtocol; writeBoundaryAt=$null; migrationHeartbeatAt=$null;
+        oldHash=(Sha256-File $exe); newHash=$newHash; restored=$false; tree=$tree; start=(NowMs); watcher=$PID; phase='prepared'}
       $command = '"' + $PSHOME + '\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $PSCommandPath + '"'
       if ($command.Length -gt 259) { throw 'Login command too long' }
       if (!(Test-Path -LiteralPath $run)) { $null = New-Item -Path $run }
@@ -262,7 +320,11 @@ try {
       $backup = Join-Path $work 'previous'
     }
     try { $result = Recover }
-    catch { Save-Phase 'manual'; throw }
+    catch {
+      if ($t -and $t.writeBoundaryAt) { Save-Phase 'repairNeeded' }
+      else { Save-Phase 'manual' }
+      throw
+    }
     Save-Phase $result
     Remove-ItemProperty -LiteralPath $run -Name LifeRecovery -ErrorAction SilentlyContinue
   } finally { $lock.Dispose() }

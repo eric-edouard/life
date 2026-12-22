@@ -21,7 +21,8 @@ extension MacUpdates: SPUUserDriver {
                 [tx.old, tx.target].contains(session.status.current)
             {
                 session.status.target = tx.target
-                session.status.phase = tx.phase.terminal ? tx.phase.rawValue : "checking"
+                session.status.phase =
+                    tx.phase == .repairNeeded ? "manual" : (tx.phase.terminal ? tx.phase.rawValue : "checking")
             }
         }
         defer { session.publish() }
@@ -77,7 +78,8 @@ extension MacUpdates: SPUUserDriver {
         let target = item.displayVersionString
         let suppressed =
             Transaction.active.map { prior in
-                prior.rehearsed && prior.target == target && [.rolledBack, .manual, .failed].contains(prior.phase)
+                prior.rehearsed && prior.target == target
+                    && [.rolledBack, .manual, .failed, .repairNeeded].contains(prior.phase)
             } ?? false
         if suppressed && !state.userInitiated {
             reply(.dismiss)

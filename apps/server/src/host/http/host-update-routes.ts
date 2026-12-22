@@ -7,11 +7,11 @@ import { z } from "zod";
 import { realTime, SECOND } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { settings } from "../../core/settings";
 import { HEADERS, text } from "../connector/connector-http";
 import { isPhoneClient, readOAuthState } from "../connector/oauth-store";
 import { OFFER, readHostUpdateStatus } from "../status/host-update-status";
 import { pilotBuild } from "../status/pilot-build";
+import { isUpdateChecksAllowed } from "../status/update-checks-policy";
 import type { Admitted } from "./auth";
 import { isHisPhone, signInBodyLimit, signInJsonOf } from "./sign-in-routes";
 
@@ -49,7 +49,7 @@ function publishDecision(
 
 const local = {
   dir: DIR,
-  enabled: () => settings().updateChecks !== false,
+  enabled: () => isUpdateChecksAllowed(),
   now: realTime,
   pilot: pilotBuild,
   paired: (client: string) => isPhoneClient(readOAuthState(), client),

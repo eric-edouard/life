@@ -1,0 +1,137 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { z } from "zod";
+
+import { realTime } from "../../core/clock";
+import { LIFE_STATE_DIR } from "../../core/paths";
+import { PUBLIC_PORT, text } from "../connector/connector-http";
+import { isPairedClient } from "../connector/oauth-store";
+import { isUpdateChecksAllowed } from "../status/update-checks-policy";
+import type { Admitted } from "./auth";
+import { admittedPort, ownerTokens } from "./auth";
+import { hostUpdateRoutes } from "./host-update-routes";
+import { createIssuer } from "./oauth";
+
+// Continuous authenticated minimal gateway: boots before preflight/migration, stays reachable throughout
+// Preflight -> Migrating -> Verifying (and in diagnostic mode on failure), and promotes atomically in-place
+// to full connector routes with zero port drop. Never depends on strict `settings()` or `memory/` readers.
+
+const BODY = 256 * 1024;
+
+const JsonObject = z.record(z.string(), z.unknown());
+
+/**
+ * Reads connector origin from raw `settings.json` without strict Zod parsing so minimal gateway
+ * can authenticate the paired phone even if `settings.json` needs migration or failed parsing.
+ * Returns `undefined` when the owner explicitly turned the connector off.
+ */
+export function connectorOriginSafe(
+  stateDir = LIFE_STATE_DIR,
+  port = PUBLIC_PORT
+): string | undefined {
+  const fallback = `http://127.0.0.1:${port}`;
+  const file = join(stateDir, "settings.json");
+  if (!existsSync(file)) {
+    return fallback;
+  }
+  try {
+    const parsed = JsonObject.safeParse(JSON.parse(readFileSync(file, "utf8")));
+    if (!parsed.success) {
+      return fallback;
+    }
+    const conn = parsed.data.connector;
+    if (conn === false) {
+      return undefined;
+    }
+    const connObj = JsonObject.safeParse(conn);
+    if (connObj.success) {
+      if (connObj.data.off === true) {
+        return undefined;
+      }
+      if (
+        typeof connObj.data.origin === "string" &&
+        URL.canParse(connObj.data.origin)
+      ) {
+        return connObj.data.origin.replace(/\/+$/u, "");
+      }
+    }
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Builds the minimal authenticated Hono app serving only OAuth refresh/discovery and `/host-update`
+ * (fail-closed on `updateChecks`) for the paired native phone. Zero new public routes.
+ */
+export function minimalGatewayRoutes(
+  options: {
+    hostUpdateDir?: string;
+    isPaired?: (clientId: string) => boolean;
+    origin?: string;
+    stateDir?: string;
+  } = {}
+): Hono {
+  const stateDir = options.stateDir ?? LIFE_STATE_DIR;
+  const origin = options.origin ?? connectorOriginSafe(stateDir);
+  if (origin === undefined) {
+    return new Hono().all("*", () => text("connector is off", 503));
+  }
+  const resource = `${origin}/mcp`;
+  const life = createIssuer(origin, resource);
+  const verify = ownerTokens({
+    isPaired: options.isPaired ?? isPairedClient,
+    issuer: life.issuer,
+    jwks: life.jwks,
+    ownerSub: life.owner,
+    resource,
+  });
+
+  const routes = new Hono<Admitted>()
+    .route(
+      "/",
+      hostUpdateRoutes({
+        dir: options.hostUpdateDir ?? join(stateDir, "host-update"),
+        enabled: () => isUpdateChecksAllowed(stateDir),
+        now: realTime,
+        paired: options.isPaired ?? isPairedClient,
+        pilot: () => undefined,
+      })
+    )
+    .use(bodyLimit({ maxSize: BODY }))
+    .route("/", life.app);
+
+  return admittedPort(routes, verify).notFound(() => text("not found", 404));
+}
+
+/**
+ * Starts one loopback listener initially serving `initial` (minimal gateway), and lets the caller
+ * atomically swap to `full` once startup admission and verification complete — zero port drop.
+ */
+export function createPromotableGateway(
+  initial: Hono,
+  port = PUBLIC_PORT,
+  idleTimeout = 120
+) {
+  let active = initial;
+  const server = Bun.serve({
+    development: false,
+    fetch: (request) => active.fetch(request),
+    hostname: "127.0.0.1",
+    idleTimeout,
+    port,
+  });
+  return {
+    port: server.port,
+    promote(full: Hono) {
+      active = full;
+    },
+    stop() {
+      void server.stop(true);
+    },
+  };
+}

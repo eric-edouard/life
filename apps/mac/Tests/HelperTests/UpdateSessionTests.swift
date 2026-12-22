@@ -185,4 +185,77 @@ import Testing
         #expect(!sample(192000, gateway: 9, serving: 9))
         #expect(!sample(300000, gateway: 9, serving: 9))
     }
+
+    @Test func writeBoundaryRecoveryProtectsMigratedData() throws {
+        let oldShape = String(repeating: "a", count: 64)
+        let newShape = String(repeating: "b", count: 64)
+        var tx = Transaction(
+            old: "1.0.0", target: "1.1.0", shape: oldShape, targetShape: newShape, recoveryProtocol: 2)
+        // 1. Installing lands in preflight under protocol v2.
+        tx.phase = .installing
+        #expect(
+            tx.nextPhase(
+                elapsed: 1000, quiet: true, installed: "1.1.0", cancelled: false, running: false, stable: false)
+                == .preflight)
+        // 2. Crash or failure BEFORE write boundary still rolls back cleanly.
+        tx.phase = .preflight
+        let failedPreflight = MigrationProgress(
+            attempt: tx.id, version: "1.1.0", stage: "failed", requestWriteBoundary: false, at: tx.since + 5000,
+            error: "disk full")
+        #expect(
+            tx.nextPhase(
+                elapsed: 5000, quiet: true, installed: "1.1.0", cancelled: false, running: false, stable: false,
+                migration: failedPreflight, now: tx.since + 5000) == .restoring)
+        // 3. Requesting the write boundary enters migrating.
+        let req = MigrationProgress(
+            attempt: tx.id, version: "1.1.0", stage: "migrating", requestWriteBoundary: true, step: 1, total: 3,
+            at: tx.since + 6000)
+        #expect(
+            tx.nextPhase(
+                elapsed: 6000, quiet: true, installed: "1.1.0", cancelled: false, running: false, stable: false,
+                migration: req, now: tx.since + 6000) == .migrating)
+        // 4. Slow migration (> 10 min) with a fresh heartbeat stays in migrating and NEVER rolls back.
+        tx.phase = .migrating
+        tx.writeBoundaryAt = tx.since + 6000
+        let slowElapsed: Int64 = 900_000
+        let aliveBeat = MigrationProgress(
+            attempt: tx.id, version: "1.1.0", stage: "migrating", requestWriteBoundary: true, step: 2, total: 3,
+            at: tx.since + slowElapsed - 10_000)
+        #expect(
+            tx.nextPhase(
+                elapsed: slowElapsed, quiet: true, installed: "1.1.0", cancelled: false, running: false, stable: false,
+                migration: aliveBeat, now: tx.since + slowElapsed) == .migrating)
+        // 5. Stalled or failed migration AFTER write boundary parks in repairNeeded (NEVER restoring).
+        let stalledBeat = MigrationProgress(
+            attempt: tx.id, version: "1.1.0", stage: "migrating", requestWriteBoundary: true, step: 2, total: 3,
+            at: tx.since + slowElapsed - 130_000)
+        #expect(
+            tx.nextPhase(
+                elapsed: slowElapsed, quiet: true, installed: "1.1.0", cancelled: false, running: false, stable: false,
+                migration: stalledBeat, now: tx.since + slowElapsed) == .repairNeeded)
+        let failedMigration = MigrationProgress(
+            attempt: tx.id, version: "1.1.0", stage: "failed", requestWriteBoundary: true, at: tx.since + slowElapsed,
+            error: "schema step failed")
+        #expect(
+            tx.nextPhase(
+                elapsed: slowElapsed, quiet: true, installed: "1.1.0", cancelled: false, running: false, stable: false,
+                migration: failedMigration, now: tx.since + slowElapsed) == .repairNeeded)
+        // 6. Verifying expires into repairNeeded (never restoring) after write boundary crossed; succeeds on stable.
+        let verifyingBeat = MigrationProgress(
+            attempt: tx.id, version: "1.1.0", stage: "verifying", requestWriteBoundary: true, step: 3, total: 3,
+            at: tx.since + slowElapsed)
+        #expect(
+            tx.nextPhase(
+                elapsed: slowElapsed, quiet: true, installed: "1.1.0", cancelled: false, running: false, stable: false,
+                migration: verifyingBeat, now: tx.since + slowElapsed) == .validating)
+        tx.phase = .validating
+        #expect(
+            tx.nextPhase(
+                elapsed: 600_000, quiet: true, installed: "1.1.0", cancelled: false, running: false, stable: false)
+                == .repairNeeded)
+        #expect(
+            tx.nextPhase(
+                elapsed: 120_000, quiet: true, installed: "1.1.0", cancelled: false, running: false, stable: true)
+                == .updated)
+    }
 }
