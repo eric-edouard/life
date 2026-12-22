@@ -206,7 +206,7 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
       true
     );
 
-    // Case C: simultaneous desktop accept + phone decision on one offer yields a single install handoff (never double-applies).
+    // Case C: simultaneous desktop accept + phone decision on one offer yields a single install handoff in BOTH race orders.
     const fullAsset: FeedAsset = {
       FileName: "LifeApp-1.2.3-full.nupkg",
       PackageId: "LifeApp",
@@ -216,55 +216,68 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
       Type: "Full",
       Version: "1.2.3",
     };
-    const published: { offerId?: string; phase?: string }[] = [];
-    const decisions = new Map<string, "later" | "retry" | "skip" | "update">();
-    let downloads = 0;
-    let handoffs = 0;
-    const loop = updateLoopOf(
-      {
-        isIdle: () => true,
-        quit: (handoff) => {
-          handoffs += 1;
-          void handoff();
-        },
-      },
-      {
-        check: () => Promise.resolve(fullAsset),
-        download: async () => {
-          downloads += 1;
-          await Bun.sleep(15);
-          return "C:\\packages\\LifeApp-1.2.3-full.nupkg";
-        },
-        handoffOf: () => () => Promise.resolve(),
-        phone: {
-          arm: () => Promise.resolve(() => true),
-          eligible: () => true,
-          enabled: () => true,
-          publish: (fields) => {
-            published.push(fields);
-          },
-          refused: () => undefined,
-          result: () => undefined,
-          take: (id) => {
-            const d = decisions.get(id);
-            decisions.delete(id);
-            return d;
+    for (const order of ["phone-first", "desktop-first"] as const) {
+      const published: { offerId?: string; phase?: string }[] = [];
+      const decisions = new Map<
+        string,
+        "later" | "retry" | "skip" | "update"
+      >();
+      let downloads = 0;
+      let handoffs = 0;
+      const loop = updateLoopOf(
+        {
+          isIdle: () => true,
+          quit: (handoff) => {
+            handoffs += 1;
+            void handoff();
           },
         },
+        {
+          check: () => Promise.resolve(fullAsset),
+          download: async () => {
+            downloads += 1;
+            await Bun.sleep(15);
+            return "C:\\packages\\LifeApp-1.2.3-full.nupkg";
+          },
+          handoffOf: () => () => Promise.resolve(),
+          phone: {
+            arm: () => Promise.resolve(() => true),
+            eligible: () => true,
+            enabled: () => true,
+            publish: (fields) => {
+              published.push(fields);
+            },
+            refused: () => undefined,
+            result: () => undefined,
+            take: (id) => {
+              const d = decisions.get(id);
+              decisions.delete(id);
+              return d;
+            },
+          },
+        }
+      );
+      await loop.look();
+      loop.heartbeat();
+      const issuedOfferId = published.at(-1)?.offerId;
+      expect(typeof issuedOfferId).toBe("string");
+      decisions.set(String(issuedOfferId), "update");
+
+      if (order === "phone-first") {
+        // Phone decision is genuinely consumed first and starts download; racing desktop accept is a no-op.
+        loop.heartbeat();
+        await loop.accept("1.2.3");
+      } else {
+        // Desktop accept wins first; racing phone heartbeat is ignored.
+        const desktopPromise = loop.accept("1.2.3");
+        loop.heartbeat();
+        await desktopPromise;
       }
-    );
-    await loop.look();
-    loop.heartbeat();
-    const issuedOfferId = published.at(-1)?.offerId;
-    expect(typeof issuedOfferId).toBe("string");
-    // Phone submits "update" for the exact offer while desktop simultaneously clicks Accept.
-    decisions.set(String(issuedOfferId), "update");
-    const desktopPromise = loop.accept("1.2.3");
-    loop.heartbeat();
-    await desktopPromise;
-    await Bun.sleep(25);
-    expect(downloads).toBe(1);
-    expect(handoffs).toBe(1);
+      expect(decisions.size).toBe(order === "phone-first" ? 0 : 1);
+      await Bun.sleep(30);
+      expect(downloads).toBe(1);
+      expect(handoffs).toBe(1);
+    }
   });
 
   test("2. slow migration advances live heartbeat through migrating -> verifying, and a second admission run is a strict idempotent no-op", async () => {
