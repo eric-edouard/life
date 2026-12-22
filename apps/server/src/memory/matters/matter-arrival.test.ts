@@ -653,6 +653,44 @@ describe("activity-chain", () => {
     }
   });
 
+  const [turn, turnAt] = [
+    "pendant-1:3",
+    "pendant-1:3@2026-12-02T09:00:00.000Z",
+  ];
+  it.each([
+    [turnAt, turn],
+    [turnAt, turnAt],
+  ])(
+    "a voice turn shown as %s and cited as %s names its unit",
+    async (shown, cited) => {
+      const log = spyOn(logs, "log");
+      const voice = { ...askItem, channel: "voice", unitId: askUnit };
+      const answer = JSON.stringify(await contractAsk())
+        .replaceAll(askItem.ref, cited)
+        .replaceAll('"whatsapp"', '"voice"');
+      try {
+        await screenChunk(
+          [
+            { ...voice, ref: shown },
+            { ...voice, ref: "pendant-1:4", unitId: otherUnit },
+          ],
+          join(tempDir(), "matter-log.jsonl"),
+          (r) => r,
+          {
+            now: NOW,
+            observerAsk: () => Promise.resolve(JSON.parse(answer)),
+            readers: stubReaders,
+          }
+        );
+        expect(written(log)).toMatchObject([
+          ["matter.written", { units: [askUnit] }],
+        ]);
+      } finally {
+        log.mockRestore();
+      }
+    }
+  );
+
   it("a write refused as busy names nothing", async () => {
     const locks = await import("../../core/lock");
     const lock = spyOn(locks, "withSyncLock").mockImplementation(() => {

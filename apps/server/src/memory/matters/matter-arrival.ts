@@ -363,11 +363,12 @@ function isOutOfTries(chunk: readonly MatterBatchItem[]): boolean {
   return isOut;
 }
 
-/** The records one event cites. */
-const refsOfEvent = (e: MatterEvent): string[] => [
-  ...("primary" in e ? [e.primary.ref] : []),
-  ...("refs" in e ? e.refs.map((r) => r.ref) : []),
-];
+/** The records one event cites, each as written and in its canonical key (a voice turn with or without its instant). */
+const refsOfEvent = (e: MatterEvent): string[] =>
+  [
+    ...("primary" in e ? [e.primary] : []),
+    ...("refs" in e ? e.refs : []),
+  ].flatMap((r) => [r.ref, sourceRefOf(r.channel, r.ref)]);
 
 /** One line per matter written, with the units of this chunk its new events cite: never the ones the observer only read. */
 function logWritten(
@@ -379,7 +380,11 @@ function logWritten(
     log("matter.written", {
       matter,
       units: unitsOf(
-        chunk.filter((i) => cited.has(i.ref) || cited.has(i.unitId ?? ""))
+        chunk.filter((i) =>
+          [i.ref, sourceRefOf(i.channel, i.ref), i.unitId ?? ""].some((ref) =>
+            cited.has(ref)
+          )
+        )
       ),
     });
   }
