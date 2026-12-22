@@ -10,29 +10,29 @@ import {
   secretOf,
 } from "../../sources/voice-server/voice-server-call";
 import { readActiveAgentOf } from "../agents/registered-agents";
+import { NetworkSignIn, signInToNetwork } from "../bridges/network-sign-in";
 import { HEADERS, LOCAL_PORT, text } from "../connector/connector-http";
 import { localAdmission } from "../connector/local-key";
 import { isPairedPhoneClient } from "../connector/oauth-store";
 import { integrationsNow } from "../integrations/integrations";
 import { readMatterRowsNow } from "../matters/matter-rows";
-import { NetworkSignIn, signInToNetwork } from "../messaging/network-sign-in";
-import { readSignedInSite } from "../owner-requests/sign-in-by-his-word";
-import { SiteUse } from "../owner-requests/signed-in-site-call";
-import { readEmbedderModelStatus } from "../processes/embedder-model";
-import { changeSetting } from "../settings/settings-gate";
 import {
   acknowledgeComputerHandoffs,
   clearComputerHandoff,
   readComputerHandoffsReply,
-} from "../setup/computer-handoffs";
+} from "../platform/computer-handoffs";
+import { readEmbedderModelStatus } from "../processes/embedder-model";
+import { changeSetting } from "../settings/settings-gate";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
+import { readSignedInSite } from "../site-sign-in/sign-in-by-his-word";
+import { SiteUse } from "../site-sign-in/signed-in-site-call";
 import {
   ActivityQuery,
   readActivityContent,
   readActivityEvents,
   readActivitySummary,
 } from "../status/host-activity";
-import { readMigrationProgress } from "../status/recovery-handshake";
+import { readMigrationProgress } from "../updates/recovery-handshake";
 import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
 
 const HandoffAckBody = z
@@ -46,7 +46,7 @@ const EmbedderToggleBody = z.object({ enabled: z.boolean() }).strict();
 // - `GET /status/activity` (one day by the hour), `/status/activity/events` (every line), `/status/activity/content` (the
 //   words behind one): everything this host does (`host/status/host-activity.ts`), for the app on this computer alone.
 // - `GET /status/embedder`, `POST /status/embedder`: disk-derived on-demand semantic search model download status and tap-initiated Pause/Resume via `settings-gate.ts`.
-// - `POST /network/sign-in`: one local bridge sign-in step (`host/messaging/network-sign-in.ts`), never on `/mcp`.
+// - `POST /network/sign-in`: one local bridge sign-in step (`host/bridges/network-sign-in.ts`), never on `/mcp`.
 // - `GET /web-address`, `POST /web-address`: the web address's status and setup's asks (`web-address.ts`): only the
 //   gateway holds the Mac link the relay is asked through.
 // - `POST /sign-in/use`: the agent tool server's use of a card's signed-in browser (`readSignedInSite`), which lives here;

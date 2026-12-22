@@ -10,7 +10,7 @@ import {
   automationReadOf,
   readAccessNow,
   startMessagesAutomationCheck,
-} from "../setup/mac-access";
+} from "../platform/mac-access";
 import type { ExitSlot } from "./cli-output";
 import { addSub } from "./cli-output";
 

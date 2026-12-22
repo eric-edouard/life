@@ -27,7 +27,6 @@ import { EVENT_CHANNELS } from "../../events/event-channels";
 import type { Party } from "../../memory/identity/party";
 import { readDirectoryChangesSince } from "../../memory/identity/read-truth";
 import { readOpenMatters } from "../../memory/matters/matter-index-reads";
-import { readMattersForAutomaticAssignment } from "../../memory/matters/matter-list";
 import { matterFinderOf } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
 import {
@@ -35,6 +34,7 @@ import {
   readMatterBook,
   readMatterBookAndRecords,
 } from "../../memory/matters/matters";
+import { readMattersForAutomaticAssignment } from "../../memory/needs-owner/matter-list";
 import { ownerRequestsHearingOf } from "../../memory/owner-requests/draft-contest";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import {
@@ -50,8 +50,8 @@ import { sourceOf } from "../../memory/units/sources";
 import { activeWaitsOfMatter } from "../../records/matter-event";
 import type { EventFilter } from "../../records/registered-agent";
 import { hasMessageKeys } from "../../records/registered-agent";
+import { readOpenRequestsAndKey } from "../inbox/inbox";
 import { matterRowsNowOf } from "../matters/matter-rows";
-import { readOpenRequestsAndKey } from "../owner-requests/inbox";
 import type { Health } from "./agent-health";
 import { agentServiceHealthOf, STANDING_ROLES } from "./agent-health";
 import { healthRowsOf, peopleRowsOf } from "./agent-service-health";

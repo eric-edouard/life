@@ -7,18 +7,18 @@ import type {
 import { readComputerHandoff } from "../../memory/asks/computer-handoff";
 import { accessOf } from "../../memory/asks/needs";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
-import { hostPlatform } from "../platform/host-platform";
 import {
   clearComputerHandoff,
   updateComputerHandoff,
-} from "./computer-handoffs";
+} from "../platform/computer-handoffs";
+import { hostPlatform } from "../platform/host-platform";
 import {
   messagesAutomationDetailOf,
   messagesAutomationStepsOf,
   readAccessNow,
   showAccessStepOnMac,
   startMessagesAutomationCheck,
-} from "./mac-access";
+} from "../platform/mac-access";
 import { macStepsOf } from "./mac-steps";
 
 /**

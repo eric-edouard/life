@@ -267,6 +267,8 @@ release_mac() {
     done
     # An open agent turn holds the swap: nothing changed, so it is tried again after 15 min, never marked failed.
     [[ $out == *DRAIN_BUSY* ]] && { date +%s >$ST/mac.busy-at; say "mac waits for open agent turns (${HEAD:0:9})"; return }
+    # Another agent's pull moved the checkout during this pass, so nothing was built: the next tick takes the new head.
+    [[ $out == HEAD_CHANGED ]] && { MOVED=1; say "mac waits for the next tick: the checkout moved past ${HEAD:0:9}"; return }
     if (( swap_rc == 0 )) && [[ $out == *SWAP_OK* ]]; then
       print $HEAD >$ST/mac.released; rm -f $ST/mac.busy-at; print -r -- "${HEAD:0:9} at $(date '+%F %T')" >$ST/mac.swapped; rm -f $ST/mac.rollbacks $ST/mac.rollback-alert; say "mac released ${HEAD:0:9}: $(print -r -- $out | grep SWAP_OK)"
     else
@@ -333,11 +335,12 @@ The previous version, $previous, has been restored and verified." restored "$pre
 }
 release_web() { release_relay; }
 
+MOVED=0
 for t in $DUE; do
   [[ -s $ST/hold ]] && { say "held: $(<$ST/hold); ${t} and after wait"; break }
   from=$(<$ST/$t.released)
   "release_$t"
 done
 # A finished pass restarts the 15-minute clock for whatever is still due (the phone's 15-minute spacing), but a build of
-# the phone alone never restarts it for the targets it left waiting.
-(( ${#REST} )) || rm -f $ST/due.since
+# the phone alone never restarts it for the targets it left waiting, nor does a Mac the moving checkout skipped.
+(( ${#REST} || MOVED )) || rm -f $ST/due.since

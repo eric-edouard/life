@@ -1,19 +1,20 @@
 import { z } from "zod";
 
 import { notDone } from "../../../core/refused";
-import { DeletionRequest } from "../../../memory/corrections/delete-from-memory";
+import { DeletionRequest } from "../../../memory/delete-from-memory";
 import {
   Fix,
   FORWARD_KINDS,
   forward,
 } from "../../../sources/voice-server/voice-server-corrections";
 import { deleteFromMemoryAndTodoItems } from "../../acts/deletion-door";
+import { deletionThreadReads } from "../../life-thread/life-thread";
 import { correctByHisWord, isHisOnly } from "../../matters/correct-matter";
 import { notHis } from "../mcp-tool";
 import { sharedWrite } from "./shared-write";
 
 // His corrections to his memory, on his word (`correct_memory`), and his deletions from it (`delete_from_memory`,
-// `memory/corrections/delete-from-memory.ts`, a preview first).
+// `memory/delete-from-memory.ts`, a preview first).
 
 /** His words of this ask, verbatim, as the agent tool server takes them. */
 const OWNER_WORDS_AT_AGENT_TOOL = z.string().min(1).max(8000);
@@ -136,6 +137,7 @@ export const DELETE_FROM_MEMORY = sharedWrite({
     // even when his list app then refuses removing its to-do items.
     await deleteFromMemoryAndTodoItems(
       { ...request, said: caller.hisWords(request.said) },
+      deletionThreadReads,
       () => caller.acted({ kind: "done", what: "Deleted from your memory" })
     ),
   says: [

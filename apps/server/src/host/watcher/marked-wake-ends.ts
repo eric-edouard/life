@@ -12,7 +12,7 @@ import {
   voiceTurnOf,
   whose,
 } from "../../sources/voice-server/voice-turns";
-import { ask, readAskForRef } from "../owner-requests/asks";
+import { ask, readAskForRef } from "../acts/asks";
 import { NAMING_MS, type Pending } from "./hearing-queue";
 
 // A wake his phone marked ("On it") always ends with something he sees (`.claude/rules/agent-service.md`, "Every spoken ask

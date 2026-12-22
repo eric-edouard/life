@@ -31,6 +31,10 @@ describe("Windows install proof planning", () => {
       "apps/server/src/host/http/mac-link.ts",
       "apps/server/src/host/connector/oauth-store.ts",
       "apps/server/src/host/status/app-answer.ts",
+      "apps/server/src/host/http/event-stream.ts",
+      "apps/server/src/host/health/update-checks-policy.ts",
+      "apps/server/src/host/platform/host-platform-windows.ts",
+      "apps/server/src/host/updates/startup-admission.ts",
       "apps/server/src/models/providers/codex-package.ts",
       "apps/whatsapp-link/main.go",
       "scripts/e2e/windows-setup.ts",
@@ -151,6 +155,20 @@ describe("hosted CI Mac packaged onboarding proof planning (M5)", () => {
       { ...dispatch, changedFiles: ["scripts/packaging/bundled-tools.ts"] },
       true,
     ],
+    ...[
+      "apps/server/src/host/bridges/bridges.ts",
+      "apps/server/src/host/health/safe-read.ts",
+      "apps/server/src/host/http/event-poll.ts",
+      "apps/server/src/host/platform/computer-handoffs.ts",
+      "apps/server/src/host/updates/recovery-handshake.ts",
+    ].map(
+      (file) =>
+        [
+          `scoped branch touching ${file}`,
+          { ...dispatch, changedFiles: [file] },
+          true,
+        ] as const
+    ),
     [
       "scoped branch touching unrelated docs",
       { ...dispatch, changedFiles: ["docs/glossary.md"] },

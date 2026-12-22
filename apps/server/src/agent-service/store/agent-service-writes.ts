@@ -33,7 +33,7 @@ import { openWritable } from "../../core/sqlite";
 import type { EventChannel } from "../../events/event-channels";
 import type { ListenedSource } from "../../events/events";
 import { ASK_TOLD, requestAnswerEventMatchOf } from "../../events/events";
-import type { MatterRow } from "../../memory/matters/matter-list";
+import type { MatterRow } from "../../memory/needs-owner/matter-list";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import type { AgentWait, QuietLine } from "../../records/registered-agent";
 import type { Runtime } from "../runtimes/contract";

@@ -27,11 +27,11 @@ import {
   readLedgerNearDay,
 } from "../ledger/ledger-store";
 import { readLedger } from "../ledger/read-ledger";
-import { observationsNow } from "../observations/observations-now";
 import {
   submitOwnerRequest,
   withdrawRequestsForDeletedSources,
-} from "../owner-requests/submit-owner-request";
+} from "../needs-owner/submit-owner-request";
+import { observationsNow } from "../observations/observations-now";
 import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
 import { readAll } from "../owner-requests/submitted-request-state";
 import {

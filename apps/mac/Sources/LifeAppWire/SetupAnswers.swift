@@ -62,7 +62,7 @@ public struct AutomationAct: Decodable, Equatable, Sendable {
     }
 }
 
-/// `life imessage-automation` (`automationReadOf`, `host/setup/mac-access.ts`): the permissions, the acts proven on this build,
+/// `life imessage-automation` (`automationReadOf`, `host/platform/mac-access.ts`): the permissions, the acts proven on this build,
 /// and whether a proof of another build waits on a new check.
 public struct AutomationRead: Decodable, Sendable {
     public let acts: [String]

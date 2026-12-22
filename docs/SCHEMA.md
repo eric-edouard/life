@@ -354,9 +354,11 @@ outside the lock, schemaVersion 3, by `kind`:
   its observations by an `outdated` correction); nothing left open counts as ended. With none 31 minutes after his
   answer, it never ended (worked out when read).
 - `delivered` (`recordDelivered`, the gate's): `id`, `at`, `verdict` (`deliver`, `hold` with `until`, `send_back`), `silent`
-  (a delivered card never pushed), and the record `note`, `readings`, `rules`, read by nothing that decides. The latest
-  stands; `deliveryOf` reads it: held until `until` or sent back, a card is in no list; an agent's card with `ask` and no
-  line is `pending` (open until the gate's tick); a card before the gate is delivered.
+  (a delivered card never pushed), `note` (what a sent-back card's agent is told), `rules` (what decided it) and, on lines
+  before 22 Dec 2026, `readings`, no longer read. The latest stands; `deliveryOf` reads it: a hold delays only the push, so
+  the card stays open and in his lists (but one held with the rule `face id inline`); once `until` passed, or with no line on
+  an agent's card with `ask`, it is `pending`, its push for the gate to decide; sent back, it is in no list; a card before the
+  gate is delivered. The first line that shows it dates it in his thread.
 - `answer-withdrawn` (`withdrawAnswer`, his Undo through `answer_request_for_owner`): `id`, `at`, `unsent` (the sent message Life
   deleted for everyone first), `removed` (the calendar event Life removed first: a later `adds` writes again). It voids his answer as `not sent:` does: the card is open again.
 - `parts-deleted` (`recordPartsDeleted`, his Undo, once it deleted any message of its send): `id`, `at`, `deleted` (every
@@ -460,7 +462,7 @@ never his.
 
 ## instructions.jsonl
 
-What he wants of Life, append-only, one synchronous line each under the short instruction lock (`appendOwnerInstruction`, `memory/ledger/apply-instruction.ts`,
+What he wants of Life, append-only, one synchronous line each under the short instruction lock (`appendOwnerInstruction`, `memory/matters/apply-instruction.ts`,
 called only by `applyInstruction`): `{schemaVersion: 2, id: "ins_…", at, scope, text, said, effect?, until?, replaces?, alsoReplaces?, via?}`;
 `via: "tap"` when he set it on his screen (`said` his typed words or the row's sentence; older lines lack it). `scope` is
 where it holds, in words (1–300 characters: "everything", "the shop's supplier orders"), read by the model deciding;
@@ -540,7 +542,7 @@ Sections, in order:
 
 To-dos stay observations (their `type`): Reminders are written only by actions on the owner's clear request (`ledger.jsonl`).
 `read_day` lists as due the open matters (`matterOf`: a promise, a wait or a to-do is open until its newest has an ending; a lone promise or to-do the owner said, at any importance, or a lone importance-3 wait, is a matter of one) whose `when` is that day or up to a week before
-(`dueOf`, then `openItems` in `apps/server/src/memory/reads/open-items.ts`; the owner's choice of 20 Oct: what the owner said, not what a mail asks of the owner), with
+(`dueOf`, then `openItems` in `apps/server/src/memory/lookups/open-items.ts`; the owner's choice of 20 Oct: what the owner said, not what a mail asks of the owner), with
 the owner's to-do items, waiting items and the replies the owner owes; an undated one shows the day after it was said and 3 days
 after, then is stale, never due. It is the one place code checks `speaker`, against the rule above,
 because it only narrows a list the owner reads: the owner's to-do in a voice that the voice server left unnamed is missed. Rules code enforces:
@@ -653,7 +655,7 @@ confirmed. A refusal holds in every calendar. No appointment citing every fact o
 ## ledger.jsonl
 
 What Life did outside itself on the owner's clear request (appended by `changeTodoItem`, `apps/server/src/host/acts/change-todo-item.ts`), what the owner changed in
-Reminders by hand (read back by the watcher, `apps/server/src/host/watcher/todo-list-changes.ts`), and the owner's asks of his agents (`apps/server/src/host/owner-requests/asks.ts`):
+Reminders by hand (read back by the watcher, `apps/server/src/host/watcher/todo-list-changes.ts`), and the owner's asks of his agents (`apps/server/src/host/acts/asks.ts`):
 `{schemaVersion: 1, id, at, kind, instruction?: {ref, quote, at}, why, target, before?, after, result, error?, via, timing?}`.
 
 - `id`: `entry_` + 12 hex of SHA-1 over `ref | kind | normalized title` (an ask: its `after.title`, which is none now; a split hashed its
@@ -853,7 +855,7 @@ its own `<log>.sqlite`; an explicit cache path wins.
 ## The Mac's access statuses (not in memory/)
 
 `LIFE_STATE_DIR/access-statuses.json`: `{statuses: {accessibility, calendars, contacts, full_disk_access, photos}, freeGb}`,
-each status `done`, `missing` or `refused`, as the permissions helper last read them (`host/setup/mac-access.ts`'s `readAccessNow`,
+each status `done`, `missing` or `refused`, as the permissions helper last read them (`host/platform/mac-access.ts`'s `readAccessNow`,
 on the watcher's minute while an access card or Messages handoff is active, and on his "Show on my computer"). Rewritten whole when it changes, never
 migrated: machine state, from which an access card's steps are worked out when read (`memory/asks/access.ts`).
 
@@ -861,7 +863,7 @@ migrated: machine state, from which an access card's steps are worked out when r
 
 `LIFE_STATE_DIR/computer-handoffs.json`: `[{id, title, detail?, steps?: [{check, status, text}], action, requestedAt, acknowledgedAt}]`,
 the steps sent from his phone ("Show on my computer") to Life's menu bar on macOS or system tray on Windows (`memory/asks/computer-handoff.ts`,
-written through the single file-locked writer in `host/setup/computer-handoffs.ts`, `computer-handoffs.json.lock`). Machine state, never memory:
+written through the single file-locked writer in `host/platform/computer-handoffs.ts`, `computer-handoffs.json.lock`). Machine state, never memory:
 `acknowledgedAt` is `null` (`pending`) until the desktop UI acknowledges holding the step (`shown`), and only an explicit click on his computer
 runs `action` (`host/setup/open-computer-handoff.ts`). Stale entries whose cards lapsed, were withdrawn, deferred, or resolved are cleared by
 the watcher's minute job (`host/owner-requests/done-seen.ts`).
@@ -909,7 +911,7 @@ door it came through: `agent`, `tap`, `typed`, `spoken`, `terminal`, `setup`, `c
 `designCatalogAt().change` (`host/design/design-catalog-store.ts`), `changeDirectoryEntry` (`host/acts/change-directory-entry.ts`), `changeLocalChatState` (`host/messaging/chat-marks.ts`), `recordFilterReadings` (`host/messaging/chat-filters.ts`), `revokePairedApp`
 (`host/http/oauth.ts`) and, for his phone's
 settings (applied by his phone), the main session's `change_setting` agent tool server, through
-`recordOwnerChange` (`host/settings/owner-changes.ts`); read only by the action log (`host/agents/action-log.ts`). Never rewritten or
+`recordOwnerChange` (`host/health/owner-changes.ts`); read only by the action log (`host/agents/action-log.ts`). Never rewritten or
 migrated.
 
 ## Chat marks (not in memory/)
@@ -949,7 +951,7 @@ by the client's removal, carried as the `phone` claim on its tokens), the signin
 `phoneIds` (the endpoint ids of the phones that proved a pairing code).
 
 `LIFE_STATE_DIR/1password.json` (`SECRETS.onePassword`, mode 0600, out of every export and backup; written by
-`connectOnePassword` in `host/owner-requests/one-password-vault.ts` and deleted on Disconnect): `{token, vaultId,
+`connectOnePassword` in `host/site-sign-in/one-password-vault.ts` and deleted on Disconnect): `{token, vaultId,
 vaultName}`, the connected read-only 1Password service account scoped to one vault.
 
 ## The agent service's store (not in memory/)

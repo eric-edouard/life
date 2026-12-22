@@ -7,16 +7,16 @@ import {
   publicPagePathOf,
   readArtifactCapabilities,
   readPublicPageOrigin,
-} from "../../host/outputs/artifact-context";
+} from "../../host/artifacts/artifact-context";
 import {
   publishArtifact,
   takeDownArtifact,
-} from "../../host/outputs/artifact-publication";
-import { ArtifactRejectedError } from "../../host/outputs/artifact-render";
+} from "../../host/artifacts/artifact-publication";
+import { ArtifactRejectedError } from "../../host/artifacts/artifact-render";
 import {
   saveArtifactDraft,
   updateArtifactPreferences,
-} from "../../host/outputs/artifact-store";
+} from "../../host/artifacts/artifact-store";
 import { folded, locate } from "../../memory/units/quote-check";
 import {
   ArtifactDraftInput,

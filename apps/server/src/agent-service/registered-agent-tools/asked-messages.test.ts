@@ -11,17 +11,17 @@ import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { OWNER_ASKER } from "../../core/life-names";
 import { SUBMIT_REQUEST_FOR_OWNER } from "../../host/http/tools/owner-request-tools";
-import * as inbox from "../../host/owner-requests/inbox";
+import * as inbox from "../../host/inbox/inbox";
 import { cursorAt } from "../../memory/asks/draft";
-import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
-import { INSTRUCTIONS } from "../../memory/ledger/instructions";
-import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
-import { withdrawDraftsAnsweredInChat } from "../../memory/owner-requests/answered-himself";
+import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
+import { INSTRUCTIONS } from "../../memory/matters/instructions";
+import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
+import { withdrawDraftsAnsweredInChat } from "../../memory/needs-owner/answered-himself";
+import { editDraftByHand } from "../../memory/needs-owner/hand-edit";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { CONTEST_WAIT } from "../../memory/owner-requests/draft-contest";
 import { wroteSince } from "../../memory/owner-requests/draft-send";
-import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
 import { typedRequestOf } from "../../memory/owner-requests/request-submission";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import {
   Delivered,
   OWNER_REQUESTS,
@@ -267,7 +267,7 @@ test("a card to approve over a worker's draft: his card is open at once, the wor
   expect(isHeard(old.id)).toBe(true);
 });
 
-test("a worker's draft held by the gate, and one waiting on it, are withdrawn with the rest", async () => {
+test("a worker's draft whose push the gate holds, and one waiting on it, are withdrawn with the rest", async () => {
   const { his, newWorker } = world();
   const held = await newWorker()("Landing soon");
   const waiting = await newWorker()("Landing later");
@@ -282,7 +282,7 @@ test("a worker's draft held by the gate, and one waiting on it, are withdrawn wi
       verdict: "hold",
     },
   ]);
-  expect(stateNow(held.id)).toBe("held");
+  expect(stateNow(held.id)).toBe("open");
   await his("We land at six");
   expect([stateNow(held.id), stateNow(waiting.id)]).toEqual([
     "withdrawn",

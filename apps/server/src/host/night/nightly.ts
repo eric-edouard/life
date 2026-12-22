@@ -6,12 +6,12 @@ import { filesIn } from "../../core/files";
 import { holder, isOtherLife } from "../../core/lock";
 import { LOG_DIR, log, logDays, recentEvents } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { convertInstructionsAtStart } from "../../memory/ledger/convert-instructions-v2";
 import { readLedger } from "../../memory/ledger/read-ledger";
+import { doneOf } from "../../memory/lookups/read-open-items";
+import { convertInstructionsAtStart } from "../../memory/matters/convert-instructions-v2";
 import { readMatterBook } from "../../memory/matters/matters";
 import { readBirthdaysNear } from "../../memory/people/details";
 import { readPeople } from "../../memory/people/read-people";
-import { doneOf } from "../../memory/reads/read-open-items";
 import { screenLine } from "../../memory/reads/screen-blocks";
 import { readSourceUse, sourceUseLine } from "../../memory/reads/source-use";
 import type { Metered, RunRecorder } from "../../memory/runs/run";
@@ -52,7 +52,10 @@ import { checks } from "../../todo-list/backend";
 import { lastNeedsYouOf } from "../agents/agent-service-health";
 import { readAgentSection } from "../agents/registered-agents";
 import { backup, backupLine } from "../backups/backup";
-import { healBridges } from "../messaging/bridges";
+import { healBridges } from "../bridges/bridges";
+import { supervisedJob } from "../health/job-status";
+import { writeSpendingDays } from "../health/spending";
+import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 import { syncPast } from "../outputs/past-calendar";
 import type { Mail } from "../outputs/report";
 import {
@@ -66,9 +69,6 @@ import {
 } from "../outputs/report";
 import { ARCHIVE_LOOKBACK, openIncidents } from "../processes/archive";
 import { snapshot } from "../status/snapshot";
-import { writeSpendingDays } from "../status/spending";
-import { isUpdateChecksAllowed } from "../status/update-checks-policy";
-import { supervisedJob } from "../watcher/job-status";
 import { backfill } from "./backfill";
 import {
   listedActionsForNight,

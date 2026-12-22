@@ -1,7 +1,6 @@
 import { resolve } from "node:path";
 
 import { exec, execOk } from "../../core/proc";
-import { showAccessStepOnMac } from "../setup/mac-access";
 import { keepAppsOpen } from "./archive-mac";
 import { macCloudFolders } from "./backup-mac";
 import {
@@ -11,6 +10,7 @@ import {
 } from "./computer-mac";
 import type { HostPlatform } from "./host-platform-contract";
 import { MAC_JOBS } from "./launchd-mac";
+import { showAccessStepOnMac } from "./mac-access";
 import { MAC_POWER } from "./power-mac";
 
 const SETUP_LINK = "life-setup";

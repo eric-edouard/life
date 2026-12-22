@@ -20,13 +20,13 @@ import { pushIdOf } from "../../core/push-id";
 import { cursorAt } from "../../memory/asks/draft";
 import * as corrections from "../../memory/corrections/corrections";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
-import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
-import { INSTRUCTIONS } from "../../memory/ledger/instructions";
-import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
+import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
+import { INSTRUCTIONS } from "../../memory/matters/instructions";
+import { editDraftByHand } from "../../memory/needs-owner/hand-edit";
+import * as checks from "../../memory/needs-owner/owner-request-model";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
-import * as checks from "../../memory/owner-requests/owner-request-model";
 import { typedRequestOf } from "../../memory/owner-requests/request-submission";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import * as memoryLock from "../../memory/store/memory-lock";
@@ -179,7 +179,7 @@ test("a voice card whose question changes (a new suggested person, a grown group
   ]);
 });
 
-test("a delivered card's push: time-sensitive within 3 hours of its deadline, else lowered by quiet, raised by interrupt", () => {
+test("a delivered card's push: time-sensitive within 3 hours of its deadline, unless his quiet lowers it, raised by interrupt", () => {
   const now = clock();
   const at = (hours: number) => ({
     deadline: new Date(now.getTime() + hours * 3_600_000).toISOString(),
@@ -193,7 +193,9 @@ test("a delivered card's push: time-sensitive within 3 hours of its deadline, el
     effect: { about: "all", kind: "interrupt" },
   } as const;
   const onVisa = { about: "matter:visa", kind: "interrupt" } as const;
-  expect(pushLevelOf(at(2), [quiet], now)).toBe("time-sensitive");
+  expect(pushLevelOf(at(2), [], now)).toBe("time-sensitive");
+  // His quiet holds at the deadline too (the owner's plan of 22 Dec 2026).
+  expect(pushLevelOf(at(2), [quiet], now)).toBe("passive");
   expect(pushLevelOf(at(5), [], now)).toBe("active");
   // A passed deadline is urgent no more (card-past-deadline): the card stays his, its asker already took its silence.
   expect(pushLevelOf(at(-1), [], now)).toBe("active");

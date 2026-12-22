@@ -112,7 +112,7 @@ const RELEASE_FILES = new Set([
   "scripts/gates/check-swift-targets.ts",
   "scripts/gates/swift-check-steps.ts",
   "scripts/gates/outgoing.ts",
-  // The L's MARK_SCALE, which the app package draws its mark at (`scripts/packaging/app.ts`).
+  // The L's MARK_SCALE (read from tokens.css), which the app package draws its mark at (`scripts/packaging/app.ts`).
   "scripts/gen/life-l.ts",
 ]);
 export const isReleasePath = (file: string): boolean =>
@@ -322,6 +322,15 @@ const nonProductionEdgesOf = (
   ]),
 ];
 
+/** Whether a PR's files can raise a baseline, a ceiling or what a fallow zone may import: the check and the door judge those. */
+export const canRaiseBaselines = (files: readonly string[]) =>
+  files.some(
+    (f) =>
+      f.startsWith("scripts/gates/") ||
+      f.includes("baseline") ||
+      f === ".fallowrc.json"
+  );
+
 export const nonProductionStepsOf = (
   steps: Record<string, string[]>,
   files: string[],
@@ -343,10 +352,7 @@ export const nonProductionStepsOf = (
   const edges = nonProductionEdgesOf(files, hasSwiftConfig);
   const { scrub = [] } = steps;
   const kept: Record<string, string[] | false | undefined> = {
-    baselines:
-      files.some(
-        (f) => f.startsWith("scripts/gates/") || f.includes("baseline")
-      ) && steps.baselines,
+    baselines: canRaiseBaselines(files) && steps.baselines,
     // Whole repo every time: a few seconds, and bun lint holds each file to its own suppression count.
     lint:
       (lintable.length > 0 ||
@@ -428,6 +434,7 @@ export const DESIGN_TESTS = [
   "./scripts/gates/marks.test.ts",
   "./scripts/gates/ui-copy.test.ts",
   "./scripts/gates/brand.test.ts",
+  "./scripts/gen/life-l.test.ts",
   "./scripts/gates/retiring.test.ts",
 ];
 
@@ -620,9 +627,7 @@ const needsLive = (
   files: string[]
 ): boolean => {
   if (name === "baselines") {
-    return files.some(
-      (f) => f.startsWith("scripts/gates/") || f.includes("baseline")
-    );
+    return canRaiseBaselines(files);
   }
   if (name === "voice eval") {
     return scope.voice;

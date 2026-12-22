@@ -16,7 +16,7 @@ import { MIN } from "../../core/clock";
 import { requestedWorkSince, setSettings } from "../../core/settings";
 import { WORK_REPORTED } from "../../events/events";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
-import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
+import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
 import { openAssignment, register } from "../assignments/assignment-writes";

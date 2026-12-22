@@ -3,8 +3,8 @@ import { askTimingOf } from "../../agent-service-reads/thread-reads";
 import { HOUR, MIN } from "../../core/clock";
 import type { LogEvent } from "../../core/log";
 import { storeFiles } from "../../sources/voice-server/voice-store";
+import type { Card } from "../health/card";
 import { readHearingOutage } from "../watcher/hearing-queue";
-import type { Card } from "./card";
 
 // Alert thresholds only. Never expire work or stop retrying a transcript.
 const DELIVERY = 5 * MIN;

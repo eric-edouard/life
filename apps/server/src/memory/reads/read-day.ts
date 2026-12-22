@@ -22,6 +22,7 @@ import { tiesNow } from "../identity/ties";
 import { withoutHiddenEpisodes } from "../index/hidden-source-reads";
 import { readEpisodesOverlapping } from "../index/memory-reads";
 import { readLedgerNearDay } from "../ledger/ledger-store";
+import { dueContext, dueOf } from "../lookups/read-open-items";
 import type { MatterBookAndRecords } from "../matters/matters";
 import type { HeldSummary } from "../people/conversation-summaries";
 import {
@@ -53,7 +54,6 @@ import { readCoverage } from "../units/coverage";
 import { episodeRangesOf, readEpisodeSpans } from "../units/episode-span";
 import { asData } from "../units/unit-lines";
 import { byTime, euros, paid, paymentLine, placedOn } from "./payments";
-import { dueContext, dueOf } from "./read-open-items";
 
 // `bun life memory day <date>` and the connector's `read_day`: what happened that day (its episodes), what is due, its
 // units (recorded conversations among them), its key observations and what Life changed.

@@ -94,11 +94,11 @@ const hasDraft = (card: Record<string, unknown>) => {
 
 it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, read_registered_agents and read_people_and_organization_pictures answer what Kit's models decode", async () => {
   const requestsForOwner =
-    await import("../../memory/owner-requests/owner-request-model");
+    await import("../../memory/needs-owner/owner-request-model");
   const who = await import("../../memory/people/read-people");
   const book = await import("../../memory/matters/matters");
   const icons = await import("../../memory/ledger/icon-picks");
-  const items = await import("../../memory/reads/read-open-items");
+  const items = await import("../../memory/lookups/read-open-items");
   const msgById = await import("../../memory/units/message-by-id");
   const agents = await import("../agents/registered-agents");
   // On: the transfer's look is a payment's (`doneSeenByOf`).

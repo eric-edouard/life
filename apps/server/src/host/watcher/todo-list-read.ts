@@ -7,7 +7,7 @@ import { LEDGER } from "../../memory/store/memory-paths";
 import { LedgerEntry } from "../../records/ledger-entry";
 import { pull, watchedTodoListFiles } from "../../todo-list/backend";
 import { endStepsOfTodoLines } from "../acts/change-todo-item";
-import { supervisedJob } from "./job-status";
+import { supervisedJob } from "../health/job-status";
 import { inbound, lagLeftOf, readTodoLedger } from "./todo-list-changes";
 
 // His changes in his to-do list (apps/server/src/todo-list) recorded as state: read when its store changes (hourly

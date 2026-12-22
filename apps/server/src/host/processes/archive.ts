@@ -23,8 +23,8 @@ import {
   MESSAGES_ARRIVED,
 } from "../../sources/archive/archived";
 import type { Copied } from "../../sources/shared/contract";
+import { supervisedJob } from "../health/job-status";
 import { hostPlatform } from "../platform/host-platform";
-import { supervisedJob } from "../watcher/job-status";
 import { readRunning } from "./running-code";
 
 // Keeps every WhatsApp, LINE, Telegram, Instagram, Messenger and LinkedIn message the bridges

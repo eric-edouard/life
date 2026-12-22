@@ -31,7 +31,7 @@
         "docs/use/windows.md:6",
         "scripts/packaging/windows.ts:46",
         "apps/server/src/host/windows/setup-server.ts:348",
-        "apps/server/src/host/windows/host-platform-windows.ts:12",
+        "apps/server/src/host/platform/host-platform-windows.ts:12",
         "apps/server/src/host/windows/velopack.ts:15",
         "apps/server/src/host/windows/update.ts:188",
         "apps/server/src/host/windows/launch-at-login.ts:14",
@@ -108,15 +108,15 @@
       "sources": [
         "apps/mac/Sources/LifeAppCore/SetupLanguages.swift:19",
         "apps/mac/Sources/LifeAppCore/SetupLanguages.swift:99",
-        "apps/server/src/host/setup/computer.ts:24",
-        "apps/server/src/host/setup/computer.ts:52",
+        "apps/server/src/host/platform/computer.ts:24",
+        "apps/server/src/host/platform/computer.ts:52",
         "apps/server/src/host/setup/setup-languages.ts:88",
         "apps/server/src/host/windows/setup/setup-steps.js:610"
       ],
       "tests": [
         "apps/mac/Tests/LifeAppCoreTests/SetupFlowTests.swift:294",
         "apps/mac/Tests/LifeAppCoreTests/SetupFlowTests.swift:570",
-        "apps/server/src/host/setup/computer.test.ts:62",
+        "apps/server/src/host/platform/computer.test.ts:62",
         "apps/server/src/host/setup/mac-steps.test.ts:91",
         "apps/server/src/host/windows/setup-state.test.ts:96",
         "apps/server/src/host/windows/setup-state.test.ts:145"
@@ -139,13 +139,13 @@
         "apps/mac/Sources/LifeAppCore/SetupFar.swift:25",
         "apps/server/src/host/setup/connect-google.ts:44",
         "apps/server/src/host/setup/connect-google.ts:100",
-        "apps/server/src/host/setup/mac-access.ts:95"
+        "apps/server/src/host/platform/mac-access.ts:95"
       ],
       "tests": [
         "apps/mac/Tests/LifeAppCoreTests/SetupFlowTests.swift:239",
         "apps/mac/Tests/LifeAppCoreTests/SetupFlowTests.swift:520",
         "apps/server/src/host/setup/connect-google.test.ts:71",
-        "apps/server/src/host/setup/mac-access.test.ts:48",
+        "apps/server/src/host/platform/mac-access.test.ts:48",
         "apps/server/src/host/windows/setup-state.test.ts:53"
       ],
       "proof": "Inspected tests verify source write refusals, backfillFrom persistence, gog keyring/scope validation with fake gog, and Access prompt handoff with a fake EventKit helper. Live Google OAuth, macOS TCC restarts, and messaging bridge logins were not run live.",
@@ -165,7 +165,7 @@
         "apps/server/src/host/backups/backup.ts:129",
         "apps/server/src/host/backups/export.ts:62",
         "apps/server/src/host/backups/restore.ts:127",
-        "apps/server/src/host/windows/backup-windows.ts:5",
+        "apps/server/src/host/platform/backup-windows.ts:5",
         "docs/use/backup.md:30"
       ],
       "tests": [
@@ -405,14 +405,14 @@
     }
   ],
   "gaps": [
-    "Windows setup page filter mismatch and missing Mac-parity steps: apps/server/src/host/windows/host-platform-windows.ts:12 restricts WINDOWS_PAGES to ai, langs, sources, backup, and pair (omitting computer, you, far, messaging, address), while apps/server/src/host/windows/setup/setup-state.js:8 only filters messaging and address, leaving Windows without messaging bridges or a built-in hostedbyme.app web address.",
-    "Windows phone pairing requires an undocumented HTTPS tunnel prerequisite: apps/server/src/host/windows/host-platform-windows.ts:47 returns no Mac Link address and apps/server/src/host/connector/connector-http.ts:107 blocks loopback pairing without Mac Link, forcing Windows users to supply a manual https:// tunnel URL in setup (apps/server/src/host/windows/setup/setup-steps.js:645), which docs/use/windows.md:14 does not mention.",
+    "Windows setup page filter mismatch and missing Mac-parity steps: apps/server/src/host/platform/host-platform-windows.ts:12 restricts WINDOWS_PAGES to ai, langs, sources, backup, and pair (omitting computer, you, far, messaging, address), while apps/server/src/host/windows/setup/setup-state.js:8 only filters messaging and address, leaving Windows without messaging bridges or a built-in hostedbyme.app web address.",
+    "Windows phone pairing requires an undocumented HTTPS tunnel prerequisite: apps/server/src/host/platform/host-platform-windows.ts:47 returns no Mac Link address and apps/server/src/host/connector/connector-http.ts:107 blocks loopback pairing without Mac Link, forcing Windows users to supply a manual https:// tunnel URL in setup (apps/server/src/host/windows/setup/setup-steps.js:645), which docs/use/windows.md:14 does not mention.",
     "Windows pilot builds are unsigned and lack voice ChatGPT sign-in controls: docs/use/windows.md:7 and .github/workflows/release.yml:133 ship unsigned Windows Setup.exe/nupkg artifacts (triggering SmartScreen on install and every update), and apps/server/src/host/windows/setup/setup-steps.js:213 omits the separate voice ChatGPT login present on Mac at apps/mac/Sources/LifeAppCore/SetupAI.swift:320.",
     "Mac pilot installation vs planned release and missing GUI controls: docs/use/install.md:3 requires building from source today while DMG/TestFlight are marked Once released, and Life.app still lacks UI for Tailscale connect (docs/use/connect.md:24), Mac-to-Mac move/export (docs/use/move.md:6), and power settings like memoryLanguage and reposFolder (docs/use/settings.md:3).",
     "Android cannot pair via Mac Link (iroh) and lacks guided onboarding: apps/android/app/src/main/kotlin/com/ericedouard/life/Pairing.kt:76 refuses Mac-Link-only pairing QR codes with NEEDS_MAC_LINK, and apps/android/app/src/main/kotlin/com/ericedouard/life/MainActivity.kt:41 has no multi-step permissions onboarding, setup interview, or Limitless/Watch support.",
     "Memory language vs profile languages split: apps/mac/Sources/LifeAppCore/SetupAI.swift:19 seeds memoryLanguage silently from the Mac OS locale during init, while Step 4 (apps/server/src/host/setup/setup-languages.ts:13) writes spoken languages to truth/people.yaml; memoryLanguage has no GUI editor on Mac or iOS and must be changed via CLI (docs/use/settings.md:74).",
     "Apple Health permission refusal is invisible during iOS setup: apps/ios/LifeWire/Sources/LifeWire/Onboarding.swift:256 and apps/ios/Life/Onboarding/OnboardingFlowView.swift:497 treat HealthKit .asked as complete immediately, leaving denied Health access undetected until the next morning's read.",
-    "iMessage automation check does not auto-resume after System Settings grant: apps/server/src/host/setup/mac-access.ts:133 opens Accessibility/Automation panes and returns asked, requiring the user to manually tap Check Messages again in apps/mac/Sources/LifeAppCore/SetupSources.swift:223 (unlike iOS OnboardingFlowView.swift:523 which refreshes automatically on foreground)."
+    "iMessage automation check does not auto-resume after System Settings grant: apps/server/src/host/platform/mac-access.ts:133 opens Accessibility/Automation panes and returns asked, requiring the user to manually tap Check Messages again in apps/mac/Sources/LifeAppCore/SetupSources.swift:223 (unlike iOS OnboardingFlowView.swift:523 which refreshes automatically on foreground)."
   ],
   "outside": [
     "Apple Watch companion app, complications, and WatchConnectivity relay (apps/ios/Watch/App/LifeWatchApp.swift:41 and apps/ios/Life/Pendant/WatchRelay.swift:29) have no automated unit or UI tests in the repository; live Watch delivery remains unverified.",

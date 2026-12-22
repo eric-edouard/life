@@ -53,7 +53,7 @@ const platformTargetsOf = (
     return { mac: true };
   }
   if (
-    /^(?:apps\/server\/src\/host\/windows\/|scripts\/packaging\/windows)/u.test(
+    /^(?:apps\/server\/src\/host\/(?:windows\/|platform\/(?:backup-windows|children|computer-windows|host-platform-windows|job-object|open-page|phone-link|power-windows|speech-windows|whatsapp-live)\.)|scripts\/packaging\/windows)/u.test(
       path
     )
   ) {

@@ -1,9 +1,9 @@
 import { MIN, SECOND } from "../../core/clock";
+import type { Child } from "../platform/children";
 import {
   NIGHTLY_EVERY_MINUTES,
   RESTART_AFTER_SECONDS,
 } from "../processes/supervised";
-import type { Child } from "./children";
 import type { TrayMenu } from "./tray";
 
 /** How long Quit lets a running nightly end on its own before stopping it: it may be writing memory. */

@@ -782,7 +782,11 @@ test("with a service that only recognizes voices, a confirmed turn is embedded a
   const { app } = buildApp({ IDENTITY_TRANSCRIPTION: "off" });
   const read = async (): Promise<unknown> =>
     (await app.request("/owner-voice", { headers: auth })).json();
-  expect(await read()).toEqual({ exemplars: 0, state: "unavailable" });
+  expect(await read()).toEqual({
+    exemplars: 0,
+    state: "unavailable",
+    takesRecordings: false,
+  });
   const res = await post(app, "/owner-voice/confirm", {
     end: 11,
     jobId,
@@ -794,5 +798,9 @@ test("with a service that only recognizes voices, a confirmed turn is embedded a
     state: "added",
   });
   expect(embedCalls).toEqual([{ priority: "interactive", ranges: [[4, 11]] }]);
-  expect(await read()).toEqual({ exemplars: 1, state: "ready" });
+  expect(await read()).toEqual({
+    exemplars: 1,
+    state: "ready",
+    takesRecordings: false,
+  });
 });

@@ -17,7 +17,7 @@ import {
   voiceStore,
 } from "../../test-data/store-fixtures";
 import type { Truth } from "../identity/read-truth";
-import { readFetch } from "../reads/words";
+import { readFetch } from "../lookups/words";
 import { READ_REPLIES } from "../store/memory-paths";
 import { voiceUnitId } from "../units/unit-ids";
 import { voiceLines, voiceText } from "../units/unit-words";

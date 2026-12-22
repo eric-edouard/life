@@ -32,9 +32,29 @@ public struct OwnerVoiceStatus: Sendable, Decodable, Equatable {
     /// Owner exemplar count for the current model; `nil` on older hosts that omit it.
     public let exemplars: Int?
 
-    public init(state: OwnerVoiceState, exemplars: Int? = nil) {
+    /// `false` where the computer can't learn a voice from a recording; `nil` where it can, and on older hosts.
+    public let takesRecordings: Bool?
+
+    public init(state: OwnerVoiceState, exemplars: Int? = nil, takesRecordings: Bool? = nil) {
         self.state = state
         self.exemplars = exemplars
+        self.takesRecordings = takesRecordings
+    }
+
+    public var canRecord: Bool { takesRecordings != false }
+
+    /// What more he can do when a thin voice has too few clips to confirm.
+    public var fewClipsLine: String {
+        canRecord
+            ? "Confirm a few more clips when prompted."
+            : "Teach Life more of your voice in Life’s setup on your computer."
+    }
+
+    /// Why the voice can't be set up from here (`unavailable`), and what he does instead.
+    public var unavailableLine: String {
+        canRecord
+            ? "Voice setup needs local speech recognition running on your computer."
+            : "This computer can’t learn from a recording here. Teach it in Life’s setup on your computer."
     }
 
     /// True only when a profile exists (`ready`) and the host explicitly reports fewer than 3 exemplars.

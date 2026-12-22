@@ -1,14 +1,14 @@
-import { readMailStyleNow } from "../../memory/communication-styles/record-style-wants";
-import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
-import { needsYouOf, openMatters } from "../../memory/matters/matter-list";
-import { requestsOnMatterOf } from "../../memory/owner-requests/owner-request-model";
-import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
-import { sentDraftsNow } from "../../memory/owner-requests/submitted-requests";
 import {
   HOW_ASKED,
   isInboxRequestForOwner,
   nowCountOf,
-} from "../../memory/reads/opening-part";
+} from "../../memory/asks/opening-part";
+import { readMailStyleNow } from "../../memory/communication-styles/record-style-wants";
+import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
+import { needsYouOf, openMatters } from "../../memory/needs-owner/matter-list";
+import { requestsOnMatterOf } from "../../memory/needs-owner/owner-request-model";
+import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
+import { sentDraftsNow } from "../../memory/owner-requests/submitted-requests";
 import { deepLinkOf } from "../../memory/refs/refs";
 import { readPerson } from "../../personal/person-parts";
 import {
@@ -16,7 +16,7 @@ import {
   readOpenRequestsAndKey,
   requestWithEventZones,
   SHOWN_NAMING_WAIT_MS,
-} from "../owner-requests/inbox";
+} from "../inbox/inbox";
 
 // A matter row as every reader gives it (`read_matters`, `read_matter`, the agent service's count, a person's read): the row with
 // how many of its open requests for the owner are in his `now` part and whether it needs him, over his open requests for the owner read once (`readOpenRequests`).

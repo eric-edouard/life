@@ -4,7 +4,7 @@ import type { Payment } from "../../payments/contract";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
 import type { AnswerBlock } from "../../wire/answer-blocks";
 import { BLOCKS, parseBlock, valueProblemOf } from "../../wire/answer-blocks";
-import { defaultObserverReaders } from "../matters/matter-observer-readers";
+import { defaultObserverReaders } from "../observer/matter-observer-readers";
 import { stayChunksOf } from "../people/places";
 import { readPaymentDays } from "./payments-read";
 

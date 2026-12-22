@@ -268,9 +268,9 @@
       "sources": [
         "apps/server/src/memory/runs/schedule.ts:91",
         "apps/server/src/memory/runs/schedule.ts:106",
-        "apps/server/src/host/status/spending.ts:279",
-        "apps/server/src/host/status/spending.ts:305",
-        "apps/server/src/host/status/spending.ts:347",
+        "apps/server/src/host/health/spending.ts:279",
+        "apps/server/src/host/health/spending.ts:305",
+        "apps/server/src/host/health/spending.ts:347",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:1",
         "apps/server/src/host/night/backfill.ts:75",
         "apps/server/src/host/integrations/integrations.ts:165"
@@ -278,8 +278,8 @@
       "tests": [
         "apps/server/src/test-data/model-policy.test.ts:52",
         "apps/server/src/test-data/model-policy.test.ts:80",
-        "apps/server/src/host/status/spending.test.ts:42",
-        "apps/server/src/host/status/spending.test.ts:157",
+        "apps/server/src/host/health/spending.test.ts:42",
+        "apps/server/src/host/health/spending.test.ts:157",
         "apps/server/src/agent-service/owner-requests/spending-stop.test.ts:27"
       ],
       "proof": "Policy, spending, and iOS tests confirm 75% weekly cutoff, `undefined` quota bypass in `spareQuota`, 2%/6% turn stops bypassed by direct asks, metered vs estimated separation, and nightly backfill deferral on quota exhaustion.",

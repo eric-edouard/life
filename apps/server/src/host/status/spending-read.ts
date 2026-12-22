@@ -12,13 +12,17 @@ import type { Basis, TurnSpent } from "../../memory/runs/spends";
 import { spendOfTurn } from "../../memory/runs/spends";
 import { dayNow, dayRange } from "../../memory/time/zone-store";
 import type { RegisteredAgents } from "../agents/registered-agents";
-import type { DaySpending, KindSpending, ProviderSpending } from "./spending";
+import type {
+  DaySpending,
+  KindSpending,
+  ProviderSpending,
+} from "../health/spending";
 import {
   meteredUsageCostOf,
   readDaySpends,
   readModelSpendingDay,
   spendingOf,
-} from "./spending";
+} from "../health/spending";
 
 // `read_model_spending` and the `spending` of an agent's and a matter's reads (decision 83's wire, canvas v126): metered
 // usage cost and his plans' tokens at list price (`estimatedListPriceCost`) are two bases, never summed. Agents and matters: their

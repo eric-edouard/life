@@ -50,6 +50,7 @@ private struct VoiceOffer: View {
     @Environment(\.scenePhase) private var scene
     @State private var status: OwnerVoiceState.Invitation?
     @State private var skipped = false
+    @State private var canRecord = true
 
     private var isOpen: Bool {
         door.modals.contains { if case .settings(.ownerVoice) = $0.what { true } else { false } }
@@ -71,7 +72,7 @@ private struct VoiceOffer: View {
             if offersSetup {
                 if isThinOffer {
                     Text("Confirm your voice").font(.heading)
-                    Text("Confirm a few clips or record one with your pendant.")
+                    Text(canRecord ? "Confirm a few clips or record one with your pendant." : "Confirm a few clips.")
                         .font(.line).foregroundStyle(Palette.muted)
                     HStack {
                         Button("Review clips") {
@@ -132,6 +133,7 @@ private struct VoiceOffer: View {
                 reply = nil
             }
             guard !Task.isCancelled, sync.pairedServerID == offer.server else { return }
+            canRecord = reply?.canRecord != false
             if let reply, reply.state == .ready || reply.state == .needed {
                 sync.voiceChecks.resolve(ticket, hasProfile: reply.state == .ready, isThin: reply.isThin)
             }
@@ -447,6 +449,7 @@ private struct OwnerVoiceSetup: View {
 
     @ViewBuilder private var thinReadySection: some View {
         let hasEnoughClips = candidates.count >= OwnerVoiceCandidate.minimumToOffer
+        let canRecord = hasKnownPendant && voiceStatus?.canRecord != false
         VStack(spacing: Metrics.Spacing.xl) {
             VStack(spacing: Metrics.Spacing.m) {
                 Text("Confirm your voice")
@@ -473,15 +476,15 @@ private struct OwnerVoiceSetup: View {
                     .buttonStyle(.pill(.filled))
                     .accessibilityIdentifier("ownerVoice.listenRequests")
                 }
-                if hasKnownPendant {
+                if canRecord {
                     Button("Record with pendant") {
                         startAddingPendantSample()
                     }
                     .buttonStyle(.pill(hasEnoughClips ? .quiet : .filled))
                     .accessibilityIdentifier("ownerVoice.addPendantSample")
                 }
-                if !checkingCandidates && !hasEnoughClips && !hasKnownPendant {
-                    Text("Confirm a few more clips when prompted.")
+                if !checkingCandidates && !hasEnoughClips && !canRecord {
+                    Text((voiceStatus ?? OwnerVoiceStatus(state: .ready)).fewClipsLine)
                         .font(.line).foregroundStyle(thinSecondaryInk)
                 }
             }
@@ -526,7 +529,8 @@ private struct OwnerVoiceSetup: View {
                     },
                     onFinished: { total in
                         if let total {
-                            let updated = OwnerVoiceStatus(state: .ready, exemplars: total)
+                            let updated = OwnerVoiceStatus(
+                                state: .ready, exemplars: total, takesRecordings: voiceStatus?.takesRecordings)
                             voiceStatus = updated
                             sync.voiceChecks.resolve(
                                 sync.voiceChecks.begin(), hasProfile: true, isThin: updated.isThin)
@@ -699,7 +703,7 @@ private struct OwnerVoiceSetup: View {
                 wakeSeeds = WakeSeedStatus(state: .unavailable, count: 0, target: 3)
                 feedbackEnabled = demoFixture.feedbackEnabled
                 if demoFixture.status.state == .unavailable {
-                    fail("Voice setup needs local speech recognition running on your computer.")
+                    fail(demoFixture.status.unavailableLine)
                 } else {
                     enterReadyState()
                 }
@@ -1000,7 +1004,7 @@ private struct OwnerVoiceSetup: View {
             candidates = []
             checkingCandidates = false
             reportStage("unavailable")
-            fail("Voice setup needs local speech recognition running on your computer.")
+            fail(status.unavailableLine)
         case .unknown: fail("Update Life on your iPhone and computer to set up your voice.")
         }
     }

@@ -63,6 +63,7 @@ afterAll(() => worker.stop(true));
 const OwnerVoiceReply = z.object({
   exemplars: z.int().min(0),
   state: z.string(),
+  takesRecordings: z.literal(false).optional(),
 });
 
 function client(extra: Record<string, string> = {}) {
@@ -176,16 +177,28 @@ test("a service that only recognizes voices takes no sample, and still says a kn
     expect(await recognizing(body)).toEqual({
       exemplars: 0,
       state: "unavailable",
+      takesRecordings: false,
     });
   }
   answer = () => Response.json(good);
-  await client()(audio);
-  expect(await recognizing()).toEqual({ exemplars: 1, state: "ready" });
+  expect(await client()(audio)).toEqual({ exemplars: 1, state: "ready" });
+  expect(await recognizing()).toEqual({
+    exemplars: 1,
+    state: "ready",
+    takesRecordings: false,
+  });
   expect(await recognizing(secondAudio)).toEqual({
     exemplars: 1,
     state: "unavailable",
+    takesRecordings: false,
   });
   expect(uploads - before).toBe(1);
+  // Not running: whether it takes recordings is not what is wrong.
+  const stopped = client({
+    IDENTITY_TRANSCRIPTION: "off",
+    IDENTITY_URL: "http://127.0.0.1:1",
+  });
+  expect(await stopped()).toEqual({ exemplars: 0, state: "unavailable" });
 });
 
 test("refuse uncertain, invalid or incompatible features and ambiguous owners", async () => {

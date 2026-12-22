@@ -45,7 +45,7 @@ public struct Info: Decodable, Sendable {
     public let transcriptionStatus: String?
 }
 
-/// What this computer is (`life computer`, `apps/server/src/host/setup/computer.ts`): its line for setup's first step, whether
+/// What this computer is (`life computer`, `apps/server/src/host/platform/computer.ts`): its line for setup's first step, whether
 /// it can hear his voice itself, and which languages local speech handles.
 public struct Computer: Decodable, Sendable {
     public let line: String

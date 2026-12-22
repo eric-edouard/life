@@ -10,7 +10,6 @@ import type { ReadAt } from "./baselines";
 import {
   baseInventoryOf,
   baselineRisesOf,
-  canRaiseBaselines,
   checkBaselinesMerge,
   CODE_TABLES,
   datedProblemsOf,
@@ -19,6 +18,7 @@ import {
   risesOf,
   tableOf,
 } from "./baselines";
+import { canRaiseBaselines } from "./check-scope";
 
 const nowhere = () => false;
 

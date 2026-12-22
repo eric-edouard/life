@@ -16,7 +16,7 @@ import { shortNameOf } from "../../agent-service-reads/move-read";
 import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { requestedWorkSince } from "../../core/settings";
 import { entryId } from "../../host/acts/change-todo-item";
-import { conversationAroundOf } from "../../host/owner-requests/life-thread";
+import { conversationAroundOf } from "../../host/life-thread/life-thread";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { renderMatterDocument } from "../../memory/matters/matter-document";
 import {

@@ -23,7 +23,7 @@ import {
   budgetOf,
   monthBudgetOf,
   spendingStopOf,
-} from "../../host/status/spending";
+} from "../../host/health/spending";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import { readSubmittedRequestsByIds } from "../../memory/owner-requests/submitted-requests";

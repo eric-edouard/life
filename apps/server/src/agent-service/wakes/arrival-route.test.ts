@@ -19,8 +19,8 @@ import { MATTER_HANDED_BACK } from "../../events/events";
 import type { MatterWake } from "../../host/matters/matter-waits";
 import { MATTER_WOKE } from "../../host/matters/matter-waits";
 import { NO_DELETIONS, sourceRefOf } from "../../memory/corrections/deletions";
-import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
-import { INSTRUCTIONS, readInForce } from "../../memory/ledger/instructions";
+import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
+import { INSTRUCTIONS, readInForce } from "../../memory/matters/instructions";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import {
   deliveriesFileOf,

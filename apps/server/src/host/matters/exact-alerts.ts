@@ -14,7 +14,7 @@ import {
   exactAlertsNow,
   instructionsNow,
   instructionsOn,
-} from "../../memory/ledger/instructions";
+} from "../../memory/matters/instructions";
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { MAX_PAGE } from "../../memory/store/page-cursor";

@@ -10,10 +10,10 @@ import type { Truth } from "../../memory/identity/read-truth";
 import type { RecentVoice } from "../../memory/intake/arrival-intake";
 import { readRecentVoice } from "../../memory/intake/arrival-intake";
 import { nameVoicesOnArrival } from "../../memory/intake/voice-naming-on-arrival";
-import { convertInstructionsAtStart } from "../../memory/ledger/convert-instructions-v2";
 import { askItemsOf, ICON_PICKS } from "../../memory/ledger/icon-picks";
 import { pickIconsOnArrival } from "../../memory/ledger/pick-icons";
-import { runMatterArrival } from "../../memory/matters/matter-arrival";
+import { findRef, readsOnce } from "../../memory/lookups/find-refs";
+import { convertInstructionsAtStart } from "../../memory/matters/convert-instructions-v2";
 import { recordInboxDelivered } from "../../memory/matters/matter-delivery";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { backfillOpenMatterVisuals } from "../../memory/matters/matter-visual-backfill";
@@ -21,14 +21,14 @@ import {
   matterBookStampOf,
   readMatterBook,
 } from "../../memory/matters/matters";
-import { withdrawDraftsAnsweredInChat } from "../../memory/owner-requests/answered-himself";
-import { backfillOpenAskVisuals } from "../../memory/owner-requests/ask-visual-backfill";
+import { withdrawDraftsAnsweredInChat } from "../../memory/needs-owner/answered-himself";
 import {
   shownClipsForQueueOf,
   shownClipsOf,
-} from "../../memory/owner-requests/voice-owner-requests";
+} from "../../memory/needs-owner/voice-owner-requests";
+import { runMatterArrival } from "../../memory/observer/matter-arrival";
+import { backfillOpenAskVisuals } from "../../memory/owner-requests/ask-visual-backfill";
 import type { readPeople } from "../../memory/people/read-people";
-import { findRef, readsOnce } from "../../memory/reads/find-refs";
 import { parseRef } from "../../memory/refs/refs";
 import {
   arrivalsGate,
@@ -48,8 +48,11 @@ import {
   unhandledPresses,
 } from "../../sources/voice-server/voice-server-feed";
 import { openStore } from "../../sources/voice-server/voice-store";
+import { supervisedJob } from "../health/job-status";
+import type { WatcherHealth } from "../health/watcher-health";
+import { readWatcherHealth, WATCHER_HEALTH } from "../health/watcher-health";
+import { readOpenRequests } from "../inbox/inbox";
 import { hostObserverReaders } from "../matters/observer-readers";
-import { readOpenRequests } from "../owner-requests/inbox";
 import {
   OWNER_REQUESTS_TRIGGER,
   pushNewRequestsIfChanged,
@@ -68,13 +71,10 @@ import {
   saveHearings,
   TRIES,
 } from "./hearing-queue";
-import { supervisedJob } from "./job-status";
 import { endSilentMarkedWakes } from "./marked-wake-ends";
 import { startTodoListRead } from "./todo-list-read";
 import { earliest, publishToday, syncVoiceIndex } from "./watch-index";
 import { appointmentsEvery, WATCH_JOBS } from "./watch-jobs";
-import type { WatcherHealth } from "./watcher-health";
-import { readWatcherHealth, WATCHER_HEALTH } from "./watcher-health";
 
 // `bun life watch` (kept running by the app): long-polls the voice server's change feed into the store and, when a page changed
 // anything, rewrites the voice units from where it touched and their index rows; the whole index when a unit went

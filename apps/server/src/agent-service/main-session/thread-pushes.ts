@@ -8,7 +8,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pushIdOf } from "../../core/push-id";
 import { WAKE_TOLERANCE_MS } from "../../core/quiet";
-import { isGoneOf, spokenAsksOf } from "../../host/owner-requests/life-thread";
+import { isGoneOf, spokenAsksOf } from "../../host/life-thread/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import type { HeyLifePhaseInput } from "../../sources/voice-server/hey-life-state";
 import { heyLifeStateOf } from "../../sources/voice-server/hey-life-state";

@@ -335,7 +335,7 @@ test("lost-result-after-refusal: his ask handed to work its scope now refuses ge
     new Date().toISOString(),
     "ask-made-up-1",
   ]);
-  // A card of the worker's still held for a better moment: no answer could reach it once its assignment closes.
+  // A card of the worker's whose push still waits: his in his inbox, so it outlives its assignment like a delivered one.
   const row = assignmentOf(db, assignment);
   if (!row) {
     throw new Error("Test: no assignment");
@@ -354,16 +354,13 @@ test("lost-result-after-refusal: his ask handed to work its scope now refuses ge
     title: "Made-up ask",
   });
   recordDelivered(card, {
-    readings: { importance: 2 },
     rules: ["bad moment"],
     until: new Date(Date.now() + HOUR).toISOString(),
     verdict: "hold",
   });
-  expect(agentQuestionsNow().find((d) => d.id === card)?.state).toBe("held");
+  expect(agentQuestionsNow().find((d) => d.id === card)?.state).toBe("open");
   expect(await turn()).toMatchObject({ kind: "settled" });
-  expect(agentQuestionsNow().find((d) => d.id === card)?.state).toBe(
-    "withdrawn"
-  );
+  expect(agentQuestionsNow().find((d) => d.id === card)?.state).toBe("open");
   expect(assignmentOf(db, assignment)?.closed_at).toBeTruthy();
   expect(
     db

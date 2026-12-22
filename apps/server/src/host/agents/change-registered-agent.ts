@@ -18,9 +18,9 @@ import { readMatterBook } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/people/read-people";
 import { dayNow } from "../../memory/time/zone-store";
 import { AgentChange } from "../../records/registered-agent";
+import { ask } from "../acts/asks";
 import { requested } from "../acts/change-todo-item";
 import type { ProgressStep, ToolCall } from "../connector/tool-call";
-import { ask } from "../owner-requests/asks";
 
 // His word about a registered agent, from a chat (`change_registered_agent`): one ask of the agent service (`AGENT_SERVICE_ID`) in
 // the ledger, with the change it names (`after.agentChange`). The connector starts nothing: the agent service applies it within a

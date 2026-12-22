@@ -12,17 +12,17 @@ import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { notDone } from "../../core/refused";
 import type { StoredDraft } from "../../memory/asks/draft";
+import type { AgentChecks } from "../../memory/needs-owner/submit-owner-request";
+import {
+  cardsSeenNow,
+  submitOwnerRequest,
+} from "../../memory/needs-owner/submit-owner-request";
 import { isPending } from "../../memory/owner-requests/draft-contest";
 import {
   agentRequestOf,
   askFieldsProblemOf,
 } from "../../memory/owner-requests/owner-request-problems";
 import type { OwnerRequestSubmission } from "../../memory/owner-requests/request-submission";
-import type { AgentChecks } from "../../memory/owner-requests/submit-owner-request";
-import {
-  cardsSeenNow,
-  submitOwnerRequest,
-} from "../../memory/owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   isDroppedOf,

@@ -217,7 +217,7 @@ it("the night skips publishUnits when a source failed and publishes before episo
 });
 
 it("checks that cannot be read are logged and the report has none: the night is not failed", async (): Promise<void> => {
-  const mods = await import("../../memory/owner-requests/owner-request-model");
+  const mods = await import("../../memory/needs-owner/owner-request-model");
   const broke = spyOn(mods, "readRequestsForOwner").mockRejectedValue(
     new Error("boom")
   );
@@ -237,7 +237,7 @@ it("checks that cannot be read are logged and the report has none: the night is 
 
 // His word of 16 Nov 2026: "is this done?" is load. The email never asks an ending check; every other check stays.
 it("the report's checks leave out the ending checks, keep every other one", async (): Promise<void> => {
-  const mods = await import("../../memory/owner-requests/owner-request-model");
+  const mods = await import("../../memory/needs-owner/owner-request-model");
   const of = (kind: "ending" | "person", ref: string) =>
     ({ group: kind, guess: ref, kind, ref }) as never;
   const listed = spyOn(mods, "readRequestsForOwner").mockResolvedValue([
@@ -312,7 +312,7 @@ it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep r
   const [lock, mods] = [
     await import("../../memory/store/memory-lock"),
     {
-      arrival: await import("../../memory/matters/matter-arrival"),
+      arrival: await import("../../memory/observer/matter-arrival"),
       contacts: await import("../../memory/people/contact-people-writer"),
       episodes: await import("../../memory/episodes/episodes"),
       extract: await import("../../memory/observations/extract"),
@@ -324,7 +324,7 @@ it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep r
       projects: await import("../../memory/pages/project-situations"),
       recorded: await import("../../memory/units/recorded-days-writer"),
       settings: await import("../../core/settings"),
-      sweep: await import("../../memory/matters/matter-sweep"),
+      sweep: await import("../../memory/observer/matter-sweep"),
       who: await import("../../memory/people/read-people"),
       writer: await import("../../memory/units/unit-writer"),
     },

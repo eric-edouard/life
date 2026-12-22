@@ -3,7 +3,10 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { agentInRole } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
 import { readSettings, setSettings } from "../../core/settings";
-import { instructionsNow, readInForce } from "../../memory/ledger/instructions";
+import {
+  instructionsNow,
+  readInForce,
+} from "../../memory/matters/instructions";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   askedOf,

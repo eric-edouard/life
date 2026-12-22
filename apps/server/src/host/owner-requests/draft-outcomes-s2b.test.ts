@@ -15,6 +15,10 @@ import { recordCorrection } from "../../memory/corrections/record-corrections";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { deliveriesFileOf } from "../../memory/matters/matter-delivery";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
+import {
+  readSubmittedRequestVersion,
+  readSubmittedRequestVersionAndClosures,
+} from "../../memory/needs-owner/submitted-request-version-reads";
 import { agentRequestOf } from "../../memory/owner-requests/owner-request-problems";
 import { STALE_OWNER_REQUEST } from "../../memory/owner-requests/owner-request-version";
 import {
@@ -27,10 +31,6 @@ import {
   isTakenOverOf,
   readAll,
 } from "../../memory/owner-requests/submitted-request-state";
-import {
-  readSubmittedRequestVersion,
-  readSubmittedRequestVersionAndClosures,
-} from "../../memory/owner-requests/submitted-request-version-reads";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import {
   CORRECTIONS,
@@ -40,10 +40,10 @@ import {
 import { LedgerEntry } from "../../records/ledger-entry";
 import { action } from "../../test-data/record-fixtures";
 import { seedMatterEvents } from "../../test-data/test-matters";
+import { readPendingOwnerRequests } from "../inbox/inbox";
 import { readVisibleCards } from "../messaging/chat-draft-visibility";
 import { answerWithResult } from "./answer-result";
 import { undoOf } from "./answer-undo";
-import { readPendingOwnerRequests } from "./inbox";
 
 const must = <T>(value: T | undefined): T => {
   if (value === undefined) {

@@ -42,7 +42,7 @@ try {
     HOMESERVER_YAML,
     homeserverInstallStepsOf,
     runInstallStep,
-  } = await import("../../apps/server/src/host/messaging/bridges");
+  } = await import("../../apps/server/src/host/bridges/bridges");
   const { untilAnswers } = await import("../../apps/server/src/core/proc");
   const dir = dirname(HOMESERVER_YAML);
   if (!dir.startsWith(root)) {

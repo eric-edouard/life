@@ -15,11 +15,11 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { findRef, readsOnce } from "../lookups/find-refs";
+import { readFetch } from "../lookups/words";
 import { parseRef } from "../refs/refs";
 import { INDEX, UNITS } from "../store/memory-paths";
-import { findRef, readsOnce } from "./find-refs";
 import { day as readDay } from "./read-day";
-import { readFetch } from "./words";
 
 // On-demand lookback for live Hey Life asks: fetch by conversation ID with at/until before daily units exist
 // (including across midnight, pending transcripts, dictation/retired/hidden exclusions), plus read_day for processed history.

@@ -11,22 +11,24 @@ import { readMatterBookAndRecords } from "../../memory/matters/matters";
 import type {
   OwnerAnswer,
   StartAgent,
-} from "../../memory/owner-requests/answer-owner-request";
+} from "../../memory/needs-owner/answer-owner-request";
 import {
   answerRequestForOwner,
   LATER,
   liftLaterOf,
-} from "../../memory/owner-requests/answer-owner-request";
-import type { EndByHisWord } from "../../memory/owner-requests/answer-submitted-request";
+} from "../../memory/needs-owner/answer-owner-request";
+import type { EndByHisWord } from "../../memory/needs-owner/answer-submitted-request";
+import type { BubbleEdit } from "../../memory/needs-owner/hand-edit";
+import { editDraftByHand } from "../../memory/needs-owner/hand-edit";
+import { resolveOptionClosureOf } from "../../memory/needs-owner/owner-request-context";
+import { askRevision } from "../../memory/needs-owner/owner-request-revision";
+import { agentQuestionCheckOf } from "../../memory/needs-owner/submitted-request-summary";
+import { readVersionClosures } from "../../memory/needs-owner/submitted-request-version-reads";
 import {
   STEP,
   sendLimitMs,
 } from "../../memory/owner-requests/draft-send-parts";
-import type { BubbleEdit } from "../../memory/owner-requests/hand-edit";
-import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
 import { ADD_LIMIT_MS } from "../../memory/owner-requests/owner-request-add";
-import { resolveOptionClosureOf } from "../../memory/owner-requests/owner-request-context";
-import { askRevision } from "../../memory/owner-requests/owner-request-revision";
 import { STALE_WORDS } from "../../memory/owner-requests/owner-request-version";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import type {
@@ -45,8 +47,6 @@ import {
   LOOK_LIMIT_MS,
   readAll,
 } from "../../memory/owner-requests/submitted-request-state";
-import { agentQuestionCheckOf } from "../../memory/owner-requests/submitted-request-summary";
-import { readVersionClosures } from "../../memory/owner-requests/submitted-request-version-reads";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeople } from "../../memory/people/read-people";
 import { dayNow } from "../../memory/time/zone-store";
@@ -59,6 +59,7 @@ import {
   WAIT_MS,
 } from "../agents/change-registered-agent";
 import type { Caller, ProgressStep, ToolCall } from "../connector/tool-call";
+import { readOpenRequestForOwner } from "../inbox/inbox";
 import {
   closedStepOf,
   endByHisWord,
@@ -70,12 +71,12 @@ import {
   noteCardPartSent,
 } from "../messaging/card-sends-in-flight";
 import { freshenChannel } from "../messaging/chat-sync";
-import { changeSetting } from "../settings/settings-gate";
-import { clearComputerHandoff } from "../setup/computer-handoffs";
+import { clearComputerHandoff } from "../platform/computer-handoffs";
 import {
   checkMessagesAutomation,
   showMessagesAutomationOnComputer,
-} from "../setup/mac-access";
+} from "../platform/mac-access";
+import { changeSetting } from "../settings/settings-gate";
 import {
   changedOf,
   computerHandoffOfLines,
@@ -84,7 +85,6 @@ import {
   readOwnerRequestResult,
 } from "./answer-result-view";
 import { lookForDone } from "./done-seen";
-import { readOpenRequestForOwner } from "./inbox";
 import { addEventByHisWord } from "./owner-request-event-calendar";
 
 /** An answer's call: `isHisPhone`, his phone's own app, alone runs what only his tap may (the Messages check). */

@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 
 import { writeJson } from "../../core/files";
 import * as party from "../../memory/identity/party";
-import * as requestsForOwner from "../../memory/owner-requests/owner-request-model";
+import * as requestsForOwner from "../../memory/needs-owner/owner-request-model";
 import { promptNameNow } from "../../memory/pages/situation-parts";
 import { readPeople } from "../../memory/people/read-people";
 import { reindex } from "../../memory/search/index-writer";

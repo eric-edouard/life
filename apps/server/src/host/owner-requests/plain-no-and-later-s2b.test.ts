@@ -5,8 +5,8 @@ import { DAY, HOUR } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
 import { HOME_ARRIVAL } from "../../memory/intake/arrival-home";
-import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
-import { INSTRUCTIONS } from "../../memory/ledger/instructions";
+import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
+import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import { deliveriesFileOf } from "../../memory/matters/matter-delivery";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
@@ -28,8 +28,8 @@ import {
 import { LedgerEntry } from "../../records/ledger-entry";
 import { action } from "../../test-data/record-fixtures";
 import { seedMatterEvents } from "../../test-data/test-matters";
+import { readPendingOwnerRequests } from "../inbox/inbox";
 import { answerWithResult } from "./answer-result";
-import { readPendingOwnerRequests } from "./inbox";
 
 const NOW = new Date("2026-12-18T10:00:00.000Z");
 

@@ -4,8 +4,8 @@ import type { Browser, Page, Route } from "playwright-core";
 import { chromium } from "playwright-core";
 
 import { isObject } from "../../core/settings";
+import { setupPageUrlOf } from "../platform/children";
 import { createSetupReporter } from "../setup/setup-reporting";
-import { setupPageUrlOf } from "./children";
 import { serveSetup } from "./setup-server";
 import { trayStepOf } from "./supervise";
 

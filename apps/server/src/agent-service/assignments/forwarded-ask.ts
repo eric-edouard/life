@@ -9,7 +9,7 @@ import { asDataOf } from "../../core/data-tag";
 import { notDone, Refused } from "../../core/refused";
 import { ownerWorkSince } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
-import { shownEntryOf } from "../../host/owner-requests/life-thread";
+import { shownEntryOf } from "../../host/life-thread/life-thread";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";

@@ -15,16 +15,16 @@ import { DAY } from "../../core/clock";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { readCorrections } from "../../memory/corrections/corrections";
+import type { InboxRequestForOwner } from "../../memory/needs-owner/owner-request-model";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import { agentQuestionVersionOf } from "../../memory/needs-owner/submitted-request-summary";
+import { readSubmittedRequestVersion } from "../../memory/needs-owner/submitted-request-version-reads";
 import { notSentOf } from "../../memory/owner-requests/owner-request-after-answer";
-import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "../../memory/owner-requests/requests-for-owner";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
-import { agentQuestionVersionOf } from "../../memory/owner-requests/submitted-request-summary";
-import { readSubmittedRequestVersion } from "../../memory/owner-requests/submitted-request-version-reads";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { voiceConfirmationRefOf } from "../../memory/people/voice-guesses";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
@@ -99,7 +99,7 @@ beforeEach(async () => {
   rmSync(CORRECTIONS, { force: true });
   guesses = [];
   listed = spyOn(
-    await import("../../memory/owner-requests/owner-request-model"),
+    await import("../../memory/needs-owner/owner-request-model"),
     "readRequestsForOwner"
   ).mockImplementation(async () => [
     ...(await Promise.all(

@@ -1,9 +1,9 @@
 import { HOUR } from "../../core/clock";
 import { isOn } from "../../core/outputs";
 import { localTime } from "../../memory/time/zone-store";
-import { JOB_FAILURE_LOOP } from "../watcher/job-status";
-import type { Card } from "./card";
-import { firstOf } from "./card";
+import type { Card } from "../health/card";
+import { firstOf } from "../health/card";
+import { JOB_FAILURE_LOOP } from "../health/job-status";
 import type { lifeStatus } from "./life";
 
 type Backup = Awaited<ReturnType<typeof lifeStatus>>["backup"];

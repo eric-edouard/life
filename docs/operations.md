@@ -267,7 +267,7 @@ across the complete passage run, including neighboring days outside the requeste
 day waits whole. Boundary source reads are shared once per source and interval. Vectors are pruned only when every
 enabled source is available and the passages' collected windows are complete.
 
-Every derived store is listed once (`DERIVED_STORES`, `memory/store/derived-stores.ts`; `.claude/rules/derived.md`). To build
+Every derived store is listed once (`DERIVED_STORES`, `memory/derived-stores.ts`; `.claude/rules/derived.md`). To build
 them again, under memory's lock (each moved aside, built again by its step or left for its next read, the old copy
 deleted on success and put back on a failure):
 
@@ -379,7 +379,7 @@ Privacy & Security → Automation). macOS asks at the first send; a refusal read
 chat.db must stay readable (Full Disk Access, as for reading). A file is written to a fresh folder under
 `~/Pictures/Life sends` for the send and removed after it.
 
-Named background jobs use `host/watcher/job-status.ts`: one in-flight run per job, with its cadence and status timeout.
+Named background jobs use `host/health/job-status.ts`: one in-flight run per job, with its cadence and status timeout.
 Each writes one machine record under `LIFE_STATE_DIR/jobs`, retaining last success and failure independently.
 Status derives a stuck warning from the pending start and timeout, even offline; it never releases a live lock.
 A dead pending pid is a failure, not healthy. A missing record is unknown. The service locks and app's existing
@@ -727,4 +727,4 @@ Read a source directly only if the CLI is unavailable: `MACHINE_DIR/archive/` (`
 
 ### Development assets
 
-`bun scripts/gen/tray-icons.ts` regenerates the Windows tray icons; `bun scripts/gen/life-l.ts` every text copy of Life's L (`docs/brand.md`, "The mark"). `bun scripts/evals/icon-cases.ts --check` validates made-up icon cases without a model call. The former voices command is retired; voice naming is part of the nightly pipeline above.
+`bun scripts/gen/draw-life-l.ts` redraws Life's L everywhere, icons and pictures (`assets/brand/README.md`). `bun scripts/evals/icon-cases.ts --check` validates made-up icon cases without a model call. The former voices command is retired; voice naming is part of the nightly pipeline above.
