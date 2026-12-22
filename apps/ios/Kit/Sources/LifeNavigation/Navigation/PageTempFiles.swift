@@ -19,7 +19,7 @@ public struct PageTempFiles: Sendable {
         read: () async throws -> Data
     ) async throws -> URL {
         try await file(token, named: name, page: page, isolation: isolation) {
-            let bytes = root.appending(path: UUID().uuidString)
+            let bytes = URL.temporaryDirectory.appending(path: UUID().uuidString)
             try await read().write(to: bytes, options: Self.protection)
             return bytes
         }
