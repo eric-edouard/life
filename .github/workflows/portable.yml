@@ -522,7 +522,7 @@ jobs:
     uses: ./.github/workflows/windows-codex.yml
 
   # Mac packaged onboarding & Codex trust proof: promotion, mac-e2e dispatch, and branch runs touching Mac packaging/onboarding.
-  # Shares the bounded mac-slot-promote / mac-slot-branch-* concurrency groups to stay within the 5-slot macOS runner cap.
+  # Shares the mac-slot-promote / mac-slot-branch-* concurrency groups.
   mac-packaged:
     name: Mac packaged onboarding & Codex proof
     needs: plan

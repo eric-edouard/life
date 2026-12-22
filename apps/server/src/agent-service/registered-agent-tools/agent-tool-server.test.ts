@@ -138,6 +138,7 @@ const ask = (question: string) => ({
     { id: "no", label: "No" },
   ],
   question,
+  push: "none",
   recommended: "yes",
   title: "a test",
 });
@@ -524,6 +525,7 @@ test("a matter's cap is its latest budget: at it the line offers one more step f
             context: "Spent 6.00 of 5.00; next stop 11.00.",
             deadline: new Date(Date.now() + 86_400_000).toISOString(),
             options,
+            push: "now",
             question: "Continuer le site de la boulangerie ?",
             recommended,
             title: "Bakery site spending stop",

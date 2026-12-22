@@ -32,8 +32,8 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `histories/*` | `personal/histories.ts:write` | always |
 | `icon-picks.jsonl` | `memory/ledger/pick-icons.ts:pickIcons` | single synchronous append calls |
 | `imported.jsonl` | `memory/intake/record-imported.ts:recordImported` | always |
-| `instructions.jsonl` | `memory/matters/apply-instruction.ts:appendOwnerInstruction`, `memory/matters/convert-instructions-v2.ts:convertInstructionsToV2` | single synchronous append calls |
-| `ledger.jsonl` | `host/acts/change-todo-item.ts:attempt`, `host/acts/change-todo-item.ts:changeTodoItem`, `host/acts/change-todo-item.ts:setAutoAdd`, `host/acts/asks.ts:ask`, `host/watcher/todo-list-read.ts:readTodoList` | single synchronous append calls |
+| `instructions.jsonl` | `memory/matters/apply-instruction.ts:appendOwnerInstruction`, `memory/matters/convert-daily-todo-limit.ts:convertDailyTodoLimit`, `memory/matters/convert-instructions-v2.ts:convertInstructionsToV2` | single synchronous append calls |
+| `ledger.jsonl` | `host/acts/change-todo-item.ts:attempt`, `host/acts/change-todo-item.ts:changeTodoItem`, `host/acts/change-todo-item.ts:setAutoAdd`, `host/acts/asks.ts:ask`, `host/watcher/todo-list-read.ts:readTodoList`, `memory/matters/convert-daily-todo-limit.ts:convertDailyTodoLimit` | single synchronous append calls |
 | `matter-log.jsonl` | `memory/matters/matter-writer.ts:appendMatterEvents` | single synchronous append calls |
 | `observations/*` | `memory/observations/record-reading.ts:recordReading` | always |
 | `pages/rejects.json` | `memory/pages/pages.ts:buildOne` | always |
@@ -66,6 +66,7 @@ What each writer is for, and a line is never rewritten:
   readers (`instructionsFor`, `instructionsNow`), as words by every deciding model (`standingInstructionsFor`), and
   whole by the action log (`readActionLog`, each line with his words). Its v1 → v2 conversion
   (`convertInstructionsToV2`, his yes of 17 Dec 2026) runs once at Life's start (`convertInstructionsAtStart`, before the watcher, the night and the agent service), whole, under the lock with a backup, then is deleted.
+  `convertDailyTodoLimit` (his yes of 22 Dec 2026) appends one line at Life's start, before the settings drop `autoAddDaily`: his recorded words, else Life's own line marked `via: "converted"`; a limit of 0 is one `auto_add` off line in `ledger.jsonl` instead.
 - `publications.jsonl`: `recordPublication`, from `publishUnits`.
 - `icon-picks.jsonl`: `pickIcons` (`memory/ledger/pick-icons.ts`; matters' and asks' icons, steps' lines).
 - `matter-versions.jsonl`: retired history, never read or written; `init` makes none. Old corrections' version keys
@@ -207,8 +208,8 @@ named: its send goes only while that answer stands and the stored draft still ha
   ending check (`isInboxRequestForOwner`) and a your move card the matter gate hides (his snooze or Later); a quiet one
   (private, uncertain, below his `minInterruptImpact`: `matterGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
   says so). `askOfStep` is the one rule for his steps: it blocks when
-  due within his `askWithinDays` (3 by default).
-- An agent's card pushes once, when the gate delivers it (`gateVerdictOf`, `memory/owner-requests/gate-verdict.ts`, run by `agent-service/owner-requests/gate.ts`: one pure rule over its `push`, his `minInterruptImpact`, his words and his moment); a hold delays that push, never the card (the owner's plan of 22 Dec 2026); Life's own requests push nothing. Time-sensitive only within his `urgentWithinHours` (3 by default) of its deadline, else per his `interrupt` instruction; his `quiet` makes it passive, near its deadline too
+  due within `ASK_WITHIN_DAYS` (3).
+- An agent's card pushes once, when the gate delivers it (`gateVerdictOf`, `memory/owner-requests/gate-verdict.ts`, run by `agent-service/owner-requests/gate.ts`: one pure rule over its `push`, his `minInterruptImpact`, his words and his moment); a hold delays that push, never the card (the owner's plan of 22 Dec 2026); Life's own requests push nothing. Time-sensitive only within 3 hours of its deadline, else per his `interrupt` instruction; his `quiet` makes it passive, near its deadline too
   (`pushLevelOf`, by the one precedence `effectOf`: by time, a later narrower line replacing a broader one, a
   refusal beating a grant), never for a sensitive subject. A card into a chat whose notifications are `off` (`chatNotifyOf`: chat over person over network, a
   Life mute counting as off) never pushes and one into a `quiet` chat is passive, both decided in `pushNew`, which both

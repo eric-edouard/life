@@ -334,7 +334,7 @@ Query-plan fixtures explain disposable-store reads and single-statement writes. 
 correlated subqueries are named by reader, with exact counts. Native schemas are shared with their reader tests;
 archive schemas use their production openers. Source fixtures match the registry's SQLite readers one-to-one.
 
-[Publication](../CONTRIBUTING.md) checks affected inputs locally. Nightly QA runs broader coverage.
+Suites run on [hosted CI](../CONTRIBUTING.md#what-you-can-run), and in full on promotion.
 
 Messaging's phone stores own their reads: `ChatListStore` joins page-one reads of the same shape, independently of
 its callers' tasks; `MessagingStore` prefetches the top six newest chat pages sequentially into memory without read

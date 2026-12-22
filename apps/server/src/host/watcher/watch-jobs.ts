@@ -5,6 +5,7 @@ import { TEST } from "../../core/paths";
 import { isMac, isOwnLife } from "../../core/platform";
 import { setSettings, settings } from "../../core/settings";
 import { recordSignIns } from "../../memory/owner-requests/fix-owner-requests";
+import { sweepSendFiles } from "../../memory/owner-requests/send-files";
 import { writePersonPictures } from "../../memory/people/person-pictures";
 import { readSearchedTexts } from "../../memory/search/index-writer";
 import { embedderNow, embedNew } from "../../memory/search/vectors";
@@ -385,6 +386,7 @@ const WATCH_JOB_DEFINITIONS: {
   },
   appointments,
   { every: HOUR, name: "watch.draft-files", run: sweepDraftFiles },
+  { every: HOUR, name: "watch.send-files", run: sweepSendFiles },
   {
     every: HOUR,
     name: "watch.paused-imports",
