@@ -31,8 +31,8 @@ from his phone on a public release (#4669), then follow main again.
   tick checks memory first.
 - **D3 One checkout.** The phone lane holds the computer lane's lock (waiting up to 10 min for it) through the
   fast-forward and the checks, then frees it before it builds, so the checks never run twice at once and an old-format run mid phone build is respected. The computer lane never waits
-  for the phone. A failed fast-forward is a failure only off main or diverged from it; a failed check is one only if
-  the checkout is still at that head. Otherwise the next tick takes it.
+  for the phone. A failed fast-forward is a failure off main, diverged from it, or stuck for 30 min; a failed check
+  is a wait only if a pull moved the checkout to another commit of main.
 - **D4 `now mac` only asks.** It writes main's sha to `mac.now` and runs `launchctl kickstart` (never `-k`), so an
   agent's death never interrupts a swap. A request skips the 10 min rest, for the Mac alone; the relays keep theirs.
   Checks, open turns, memory, holds and one failure per sha all stand. It goes once 15 min have passed since the last
@@ -47,7 +47,8 @@ from his phone on a public release (#4669), then follow main again.
   already under way, then prints the commit the Mac runs: only a public release containing it may be installed, since an
   older app can't read newer data. A build stopped by the hold is a wait: no
   failure, mail or repair. `resume mac` forgets the last failure once and leaves a mark that makes the Mac due at an
-  unchanged head, without the 10 min rest. A new failure stops retries as usual; only a good swap drops the mark.
+  unchanged head, without the 10 min rest, but never within 15 min of a swap. The first attempt drops the mark: after
+  a failure the Mac follows the usual rules, at its next change on main.
 - **D7 `install <mail-to>`** adds the phone agent, leaves an unchanged loaded agent alone, and refuses to replace a
   changed one while its lane is running.
 

@@ -79,6 +79,8 @@ interface ReleaseTimingOptions {
 interface ReleaseOptions extends ReleaseFaultOptions, ReleaseTimingOptions {
   /** Prepares the state folder just before the first tick. */
   before?: (at: { first: string; head: string; state: string }) => unknown;
+  /** launchd answers that both lanes' agents are loaded. */
+  agentsLoaded?: boolean;
   /** The lane that ticks, else the computer's. */
   lane?: "phone";
   /** A command line `pgrep` finds running, matched against the script's own pattern. */
@@ -105,6 +107,7 @@ async function installReleaseStubs(
   calls: string,
   opts: Pick<
     ReleaseOptions,
+    | "agentsLoaded"
     | "checksFail"
     | "hasRepairAgent"
     | "macHeadMoves"
@@ -137,7 +140,10 @@ async function installReleaseStubs(
     ["gh", "resend", "claude"].map((name) => stub(name, "exit 1"))
   );
   // Never the real ones: launchctl would start the owner's own release job.
-  await stub("launchctl", '[ "$1" != print ]');
+  await stub(
+    "launchctl",
+    opts.agentsLoaded === true ? "exit 0" : '[ "$1" != print ]'
+  );
   await stub("sleep", "exit 0");
   await stub("pgrep", `printf '%s\\n' '${opts.running ?? ""}' | grep -qE "$2"`);
   await stub(
@@ -235,6 +241,7 @@ async function seedReleaseCommit(
 }
 
 export async function release({
+  agentsLoaded,
   before,
   diverged,
   lane,
@@ -283,6 +290,7 @@ export async function release({
   ]);
   const calls = join(root, "calls");
   const { launcher, stub } = await installReleaseStubs(root, stubs, calls, {
+    agentsLoaded,
     checksFail,
     hasRepairAgent,
     macHeadMoves,
@@ -414,6 +422,15 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
     deployed:
       existsSync(calls) && readFileSync(calls, "utf8").includes("fly deploy"),
     head,
+    /** Another landing on main, of one file; the checkout stays behind. */
+    land: async (file: string) => {
+      const at = await git(repo, "rev-parse", "HEAD");
+      await writeFile(join(repo, file), "landed");
+      await git(repo, "add", ".");
+      await git(repo, "commit", "-qm", `lands ${file}`);
+      await git(repo, "push", "-q", "origin", "HEAD:main");
+      await git(repo, "reset", "-q", "--hard", at);
+    },
     output: stdout + stderr,
     calls: existsSync(calls) ? readFileSync(calls, "utf8") : "",
     /** Every call so far, the later runs' included. */
@@ -421,6 +438,7 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
     read,
     /** Runs the script again on the same machine: another tick, or a command. */
     run,
+    state,
   };
 }
 

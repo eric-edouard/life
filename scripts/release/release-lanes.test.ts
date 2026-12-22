@@ -1,11 +1,12 @@
 import { describe, expect, test as it } from "bun:test";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 
 import { FIXTURE_NOW, release } from "./release-main-fixture";
 
 const SPACING_S = 900;
+const STUCK_S = 1800;
 const SWAPS = /^build-and-swap /gmu;
 const PHONE_BUILD =
   "/made-up/bun /made-up/life/scripts/release/install-phone-ota.ts --compile-on github";
@@ -197,6 +198,48 @@ describe("release-mac-pause", () => {
     expect(result.read("mac.failed")).toBe(result.head);
   });
 
+  it.concurrent("release-mac-resume: a swap that failed after a resume is never repeated by landings that leave the Mac alone", async () => {
+    const failsAfterResume = async (isReleased: boolean) => {
+      const result = await release({
+        before: async ({ head, state }) => {
+          await writeFile(join(state, "mac.hold"), "a test\n");
+          if (isReleased) {
+            await writeFile(join(state, "mac.released"), `${head}\n`);
+          }
+        },
+        diverged: false,
+        macEnds: "SWAP_ROLLBACK_OK previous 0.0.1",
+      });
+      await result.run("resume", "mac");
+      await result.run("tick");
+      await result.land("b.txt");
+      await result.run("tick");
+      return swapsIn(result.callsNow());
+    };
+    expect(
+      await Promise.all([failsAfterResume(true), failsAfterResume(false)])
+    ).toEqual([1, 1]);
+  });
+
+  it.concurrent("release-resume-typo: a mistyped target lifts nothing", async () => {
+    const result = await release({ diverged: false, held: "a made-up hold" });
+    for (const args of [["maac"], ["recovery"], ["mac", "recovry"]]) {
+      expect((await result.run("resume", ...args)).code).toBe(1);
+    }
+    expect(result.read("hold")).toBe("a made-up hold");
+  });
+
+  it.concurrent("release-hold-waits-out-a-swap: holding the Mac during a swap says to install nothing yet", async () => {
+    const result = await release({ diverged: false });
+    const swapping = `${process.pid}\n`;
+    await writeFile(join(result.state, "mac.swapping"), swapping);
+    const held = await result.run("hold", "mac", "a test");
+    expect(held.code).toBe(1);
+    expect(held.stdout).toContain("install nothing yet");
+    await writeFile(join(result.state, "mac.swapping"), "999999\n");
+    expect((await result.run("hold", "mac", "a test")).code).toBe(0);
+  });
+
   it.concurrent("release-hold-stops-a-build: a build the hold stopped is a wait, with no failure, mail or repair", async () => {
     const result = await release({
       diverged: false,
@@ -223,10 +266,62 @@ describe("release-shared-checkout", () => {
     expect(result.read("waiting")).toContain("could not move");
     expect(result.calls).not.toContain("repair-agent");
   });
+
+  it.concurrent("release-checkout-stuck-tells: a checkout stuck for 30 min starts a repair and mails once", async () => {
+    // regression case: release-checkout-stuck-tells
+    const result = await release({
+      before: async ({ state }) => {
+        await writeFile(join(state, "../repo/.git/index.lock"), "");
+        await writeFile(join(state, "ff.since"), `${FIXTURE_NOW - STUCK_S}\n`);
+      },
+      diverged: false,
+      hasRepairAgent: true,
+    });
+    await result.run("tick");
+    expect(result.read("ff.failed")).toBe(result.head);
+    expect(result.callsNow().match(/^repair-agent /gmu)).toHaveLength(1);
+    expect(result.callsNow().match(/^resend /gmu)).toHaveLength(1);
+    await rm(join(result.state, "../repo/.git/index.lock"));
+    await result.run("tick");
+    expect(result.read("ff.since")).toBe("");
+    expect(result.read("relay.released")).toBe(result.head);
+  });
+
+  it.concurrent("release-lock-takeover: a dead lane's lock is taken over, and a live one's never freed", async () => {
+    const lockOf = (pid: number) =>
+      release({
+        before: async ({ state }) => {
+          await mkdir(join(state, "lock"));
+          await writeFile(join(state, "lock/pid"), `${pid}\n`);
+        },
+        diverged: false,
+      });
+    const [dead, live] = await Promise.all([
+      lockOf(999_999),
+      lockOf(process.pid),
+    ]);
+    expect(dead.read("relay.released")).toBe(dead.head);
+    expect(dead.read("lock/pid")).toBe("");
+    expect(live.read("relay.released")).not.toBe(live.head);
+    expect(live.read("lock/pid")).toBe(String(process.pid));
+  });
 });
 
 describe("release-install", () => {
-  it.concurrent("release-install-lanes: both lanes get their agent, and a running lane is never stopped", async () => {
+  it.concurrent("release-install-running: a changed agent is replaced, but never while its lane runs", async () => {
+    const result = await release({ agentsLoaded: true, diverged: false });
+    await holdLock(result.state, "lock");
+    const refused = await result.run("install", "owner@example.invalid");
+    expect(refused.code).toBe(1);
+    expect(result.callsNow()).not.toContain("bootout");
+    await rm(join(result.state, "lock"), { recursive: true });
+    expect((await result.run("install", "owner@example.invalid")).code).toBe(0);
+    expect(result.callsNow().match(/^launchctl bootout /gmu)).toHaveLength(2);
+    await result.run("install", "owner@example.invalid");
+    expect(result.callsNow().match(/^launchctl bootout /gmu)).toHaveLength(2);
+  });
+
+  it.concurrent("release-install-lanes: both lanes get their agent", async () => {
     const result = await release({ diverged: false });
     const installed = await result.run("install", "owner@example.invalid");
     expect(installed.code).toBe(0);

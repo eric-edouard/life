@@ -340,6 +340,7 @@
     "release-big-diff-releases",
     "release-check-runs-own-flows",
     "release-checkout-locked-waits",
+    "release-checkout-stuck-tells",
     "release-exact-sha-e2e-required",
     "release-failure-starts-one-repair",
     "release-hold-stops-everything",
