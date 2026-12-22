@@ -17,7 +17,7 @@ import { linesFromEnd } from "../../memory/runs/run-log";
 import { decode, encode, MAX_PAGE, PAGE } from "../../memory/store/page-cursor";
 import { dayNow, dayRanges, localTime } from "../../memory/time/zone-store";
 import { readSourceEvents } from "../../memory/units/gather";
-import { listening, quietly, readySources } from "../../memory/units/sources";
+import { listening, readySources } from "../../memory/units/sources";
 import { isoDate, UnitId } from "../../records/fields";
 import {
   readCaughtUpStore,
@@ -161,6 +161,20 @@ const hourOf = (at: string) => localTime(at).slice(0, 13);
 
 // ── a day, by the hour ────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** A source's read that failed is in the answer (`unreadable`), never the log: a screen's refresh would fill the log it shows. */
+const unlogged = async <T>(
+  source: string,
+  read: () => Promise<T[]> | T[],
+  failed: string[]
+): Promise<T[]> => {
+  try {
+    return await read();
+  } catch {
+    failed.push(source);
+    return [];
+  }
+};
+
 /**
  * What came in on `ranges`, each by its own instant: a message fetched late, edited or regrouped is never new. An
  * imported export comes in whole the day he drops it in, not on its messages' dates, and reading one parses it all: the
@@ -170,7 +184,7 @@ async function readItemsIn(ranges: ReturnType<typeof dayRanges>) {
   const hidden = hiddenSourcesNow();
   const { failed, read } = await readSourceEvents(
     ranges,
-    quietly,
+    unlogged,
     readySources().filter((s) => s.imported !== true)
   );
   const items = read

@@ -283,8 +283,9 @@ Everything this host takes in, works out and does, at three levels (`host/status
 | Route | Answers |
 |---|---|
 | `GET /status/activity?day=2026-12-22` | One local day (today by default) by hour, layer (`capture`, `memory`, `agents`, `host`) and source: `items` that came in, `units` of memory written, log `lines` and `failures`. `unreadable` names the sources that could not be read, so a missing count is never a quiet day. |
-| `GET /status/activity/events?cursor=&limit=&layer=&source=&id=` | Every log line, newest first, whole under `line`, with what Life did on his word between them (`kind: "act"`). `id` keeps the lines that name a unit, matter or run. A page may be short or empty: read on until `cursor` is null. No words. |
+| `GET /status/activity/events?cursor=&limit=&layer=&source=&id=` | Every log line, newest first, whole under `line`, with what Life did on his word between them (`kind: "act"`). `id` keeps the lines that name a unit, matter or run. A page may be short or empty: read on until `cursor` is null. No words of a message or an act; a failed line has its error as the log keeps it, which can name an account or a path. |
 | `GET /status/activity/content?id=&from=` | The words behind a unit id a line names (as `fetch` reads it, a page at a time from `from`) or an act's event id. |
 
 - Items are counted by their own date with his deletions applied and hidden sources left out. An edit, a regrouped conversation or old mail fetched today is not new today, and an imported export is its import's run, not its messages' old dates.
-- A line about deleted or hidden words stays, since it holds ids and counts alone. Its words do not open.
+- A source that fails is in `unreadable`, never logged by this read: a refresh would fill the log it shows.
+- A line about deleted or hidden words stays, since it holds none of them. Its words do not open.

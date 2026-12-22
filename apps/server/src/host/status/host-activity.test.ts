@@ -4,11 +4,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { appendJsonl } from "../../core/jsonl";
+import * as logs from "../../core/log";
 import { setSettings } from "../../core/settings";
 import * as words from "../../memory/reads/words";
 import { LEDGER } from "../../memory/store/memory-paths";
 import * as gather from "../../memory/units/gather";
-import { sourceOf } from "../../memory/units/sources";
+import * as registry from "../../memory/units/sources";
 import { LedgerEntry } from "../../records/ledger-entry";
 import { ana } from "../../test-data/draft-sources";
 import { action } from "../../test-data/record-fixtures";
@@ -73,7 +74,7 @@ test("a day by the hour: items by their own date and source, units written and f
   const at = (h: number) => new Date(2026, 9, 16, h, 5).toISOString();
   const readOf = (name: "line" | "whatsapp", hours: number[]) => ({
     events: hours.map((h) => ana({ at: at(h) })),
-    s: { ...sourceOf(name), read: () => [] },
+    s: { ...registry.sourceOf(name), read: () => [] },
   });
   const sources = spyOn(gather, "readSourceEvents").mockResolvedValue({
     failed: ["gmail"],
@@ -225,5 +226,25 @@ test("a unit's words come through fetch's own reader, a page at a time; any othe
     expect(fetched).toHaveBeenCalledTimes(1);
   } finally {
     fetched.mockRestore();
+  }
+});
+
+test("a source that fails is answered, never logged: a refresh would fill the log it shows", async () => {
+  const logged = spyOn(logs, "log");
+  const ready = spyOn(registry, "readySources").mockReturnValue([
+    {
+      ...registry.sourceOf("line"),
+      read: () => {
+        throw new Error("locked");
+      },
+    },
+  ]);
+  try {
+    const { hours, unreadable } = await readActivitySummary("2026-10-16", dir);
+    expect([hours, unreadable]).toStrictEqual([[], ["line"]]);
+    expect(logged).not.toHaveBeenCalled();
+  } finally {
+    ready.mockRestore();
+    logged.mockRestore();
   }
 });
