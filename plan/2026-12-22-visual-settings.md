@@ -24,10 +24,10 @@ Settings a person understands at a glance: one simple choice on top, a picture o
 When prose and design differ, the design wins; the decisions below win over both. Values in the design are made up. The page code (`V`, `SH`, `st…` functions) gives exact geometry, words and states: read it, don't guess from pictures.
 
 **Native first.** Copy the composition, not the web widgets:
-- Liquid Glass (`Glass.bar`, `soft-glass-composer`) for the back and close buttons, the "Ask for any change" pill, the selector and floating actions. Content cards stay quiet solid fills, no borders or shadows.
+- **Liquid Glass wherever it earns its place** (the owner, 22 Dec: "throughout the settings", "definitely" the level selectors): selectors, back and close, the "Ask for any change" pill, Undo and floating actions, steppers, primary buttons in sheets, the sheets. Glass means "you can touch this": text and example pictures stay plain, with no borders or shadows, and never glass on glass.
 - System navigation with swipe back and zoom from the tapped picture; `.sheet` with detents; `Toggle`, `Stepper`, `DatePicker`, `ColorPicker`, `Menu`; system scroll edges, haptics and keyboard.
 - The one selector is one shared view: a glass capsule with a sliding choice. The example under it has no fill, no chevron and no button trait, so it can't be read as tappable.
-- Pictures (pendant, phone, laptop, tanks, flows, bars, lock screen) are SwiftUI `Shape`/`Canvas` with `Palette` colors. No bitmaps, no web view. They animate only when the choice changes, with Reduce Motion respected.
+- Pictures (pendant, phone, laptop, usage bars, flows, lock screen) are SwiftUI `Shape`/`Canvas` with `Palette` colors. No bitmaps, no web view. They animate only when the choice changes, with Reduce Motion respected.
 - DM Sans for large titles, SF Pro for the rest, `Metrics` spacing, Dynamic Type up to accessibility sizes (pictures shrink or stack, words never clip), 44 pt targets, one VoiceOver sentence per picture.
 
 ## Decisions (the owner, 22 Dec 2026)
@@ -42,6 +42,7 @@ When prose and design differ, the design wins; the decisions below win over both
 8. **AI usage comes from T3.** No plumbing of Life's own where T3 already reads it. Memory and agents are shown apart. Real dollars and list-price estimates are never added. Unknown stays "Unknown". One account's quota is never shown as another's.
 9. **When an AI account runs out,** Life offers the backup, and switches by itself only when the person already chose one in T3 (today's behavior).
 10. **Computer:** Unlock and Sleep only. Backup and connection show as state with one fix, not as preferences.
+11. **AI usage is horizontal bars,** one per account, filled by what is left. No tanks, no waves (22 Dec 2026). A credit gets a bar only when its full amount is known.
 
 Stays in code, whatever a model judges: a push is never held past its deadline margin, unless his own words say so; spending limits; sensitive subjects never push; nothing is sent or paid without a yes; a flood of to-dos or agent turns is stopped.
 
