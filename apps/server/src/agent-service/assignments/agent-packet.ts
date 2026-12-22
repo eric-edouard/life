@@ -69,13 +69,13 @@ function contractOf(id: string, isOwn: boolean) {
 const BLOCK_GUIDE = Object.keys(BLOCKS).join(", ");
 
 /**
- * The main session's brief (`prompts/main-session.v23.md`): what it is, how it answers and acts, read at each call so his
+ * The main session's brief (`prompts/main-session.v24.md`): what it is, how it answers and acts, read at each call so his
  * name stays current. His words come in each message after it. Its `answerFirst` (`prompts/answer-first.v3.md`) is how
  * an answer opens; regression (4 Dec 2026): asked who his usual taxi was, the answer drafted the card first, then
  * retold the draft at length instead of naming her.
  */
 export const readMainBrief = () =>
-  briefText("main-session.v23", [], {
+  briefText("main-session.v24", [], {
     answerFirst: briefText("answer-first.v3"),
     blockGuide: BLOCK_GUIDE,
     designHelper: JSON.stringify({

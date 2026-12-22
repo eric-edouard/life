@@ -139,6 +139,87 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     #expect(life.askedKeys.withLock { $0.count } == 2)
 }
 
+/// Each answer to his ask begins once (its haptic), however many words, tools or parts it has, and whole or streamed;
+/// words sharing an earlier ask's answer, a failure, a stop and history begin none.
+@MainActor @Test func anAnswerBeginsOnceAndHistoryNever() async throws {
+    let life = FakeLife()
+    let thread = LifeThread(api: life)
+    func ask(_ lines: [String], _ end: String) async throws {
+        life.asked = { progress in
+            for line in lines { progress(Data(line.utf8)) }
+            return end
+        }
+        let id = try #require(thread.ask("Hello", screen: MainSessionScreen()))
+        try await until { ![.sending, .waiting].contains(thread.entries.first { $0.id == id }?.phase) }
+    }
+    func reply(_ entry: Int, _ text: String) -> String {
+        #"{"kind":"reply","entry":\#(entry),"text":"\#(text)","refs":[],"acts":[]}"#
+    }
+    let words = #"{"kind":"words","text":"Friday "}"#
+    let step = #"{"kind":"step","verb":"Reading","what":"the card"}"#
+    try await ask([step, words, words, step, words], reply(4, "Friday works."))
+    #expect(thread.answersBegun == 1)
+    try await ask([], reply(5, "Whole."))
+    #expect(thread.answersBegun == 2)
+    try await ask([#"{"kind":"thinking","entry":6,"replyEntry":5}"#, words], reply(6, ""))
+    #expect(thread.answersBegun == 2 && thread.asksFailed == 0)
+    try await ask([step], #"{"kind":"error","what":"Try again."}"#)
+    #expect(thread.answersBegun == 2 && thread.asksFailed == 1)
+    thread.adopt([try wireEntry(1, words: "Old", answer: "Then.")])
+    #expect(thread.answersBegun == 2 && thread.asksFailed == 1)
+    #expect(thread.asksSent == 4)
+
+    // A read on reconnect settles what the stream didn't: felt too, a shared follow-up's aside.
+    life.asked = { _ in throw MCPError.offline }
+    func settled(_ entry: Int, answer: String? = nil, error: String? = nil, replyEntry: Int? = nil) async throws {
+        let id = try #require(thread.ask("Later \(entry)", screen: MainSessionScreen()))
+        try await until { thread.entries.first { $0.id == id }?.phase == .waiting }
+        var record = try wireEntry(entry, words: "Later \(entry)", answer: answer, error: error)
+        record.askKey = life.askedKeys.withLock { $0.last ?? nil }
+        record.replyEntry = replyEntry
+        for _ in 0..<2 { thread.adopt([record]) }
+    }
+    try await settled(7, answer: "Friday.")
+    #expect(thread.answersBegun == 3 && thread.asksFailed == 1)
+    try await settled(8, error: "Try again.")
+    #expect(thread.answersBegun == 3 && thread.asksFailed == 2)
+    try await settled(9, answer: "Friday.", replyEntry: 7)
+    #expect(thread.answersBegun == 3 && thread.asksFailed == 2)
+    // An answer already on screen when the stream dropped was felt then.
+    life.asked = { progress in
+        progress(Data(words.utf8))
+        throw MCPError.offline
+    }
+    let id = try #require(thread.ask("Cut off", screen: MainSessionScreen()))
+    try await until { thread.live[id]?.connection == .offline }
+    #expect(thread.answersBegun == 4)
+    var cutOff = try wireEntry(10, words: "Cut off", answer: "Friday works.")
+    cutOff.askKey = life.askedKeys.withLock { $0.last ?? nil }
+    // Its call ends just after its words show.
+    try await until {
+        thread.adopt([cutOff])
+        return thread.entries.first { $0.id == id }?.phase == .answered
+    }
+    #expect(thread.answersBegun == 4 && thread.asksFailed == 2)
+}
+
+/// An ask of an earlier launch that Life answered meanwhile is history by the time this launch reads it.
+@MainActor @Test func anAskOfAnEarlierLaunchIsNeverFeltAsItsAnswerIsRead() async throws {
+    let life = FakeLife()
+    life.asked = { _ in throw MCPError.offline }
+    let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "thread-\(UUID())"))
+    let first = LifeThread(api: life, cache: cache)
+    first.ask("Hello", screen: MainSessionScreen())
+    try await until { first.entries.first?.phase == .waiting }
+    await first.savesWritten()
+    let restored = LifeThread(api: life, cache: cache)
+    var record = try wireEntry(4, words: "Hello", answer: "Done.")
+    record.askKey = life.askedKeys.withLock { $0.last ?? nil }
+    restored.adopt([record])
+    #expect(restored.entries.map(\.phase) == [.answered])
+    #expect(restored.answersBegun == 0 && restored.asksSent == 0)
+}
+
 @MainActor @Test func filesGoWithAnAskEvenAloneAndIntoAMattersConversation() async throws {
     let life = FakeLife()
     life.asked = { _ in #"{"kind":"reply","entry":9,"text":"A receipt.","refs":[],"acts":[]}"# }

@@ -55,15 +55,14 @@ struct Dictating: ViewModifier {
         content
             .motion(target == .composer ? nil : Motion.standard, value: dictation.phase)
             .motion(Motion.standard, value: dictation.problem)
-            .sensoryFeedback(trigger: dictation.phase) { old, new in
+            // The start's tap is the microphone's, as the finger goes down (`DictationMic`).
+            .haptic(trigger: dictation.phase) { old, new in
                 switch (old, new) {
-                case (.rest, .starting): .impact(weight: .medium)
                 case (.starting, .writing), (.listening, .writing): .impact(weight: .light)
                 default: nil
                 }
             }
-            .sensoryFeedback(.success, trigger: dictation.landed)
-            .sensoryFeedback(.error, trigger: dictation.problem) { _, new in new != nil }
+            .haptic(.error, trigger: dictation.problem) { _, new in new != nil }
             .onAppear {
                 configure()
                 restorePendingIfComposer()
@@ -87,7 +86,10 @@ struct Dictating: ViewModifier {
             }
             .onChange(of: dictation.landed) { _, landed in
                 if let landed {
+                    let asked = life?.thread.asksSent
                     run.land(landed, in: $text, target: effectiveTarget, send: send)
+                    // Words sent to Life as they land are felt as the ask they became (`RootView`).
+                    if life?.thread.asksSent == asked { Haptics.play(.success) }
                 }
             }
     }

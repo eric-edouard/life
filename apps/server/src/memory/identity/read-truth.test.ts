@@ -35,6 +35,7 @@ import type { Truth } from "./read-truth";
 import {
   integrity,
   loadTruth,
+  projectHeaderOf,
   projectPeopleAndChatsOf,
   readDirectoryChangesSince,
 } from "./read-truth";
@@ -127,6 +128,15 @@ describe("integrity", () => {
     schemaVersion: 1,
     status: "active",
     ...over,
+  });
+
+  test("a project's line names its repos, and says nothing of them when it has none", () => {
+    expect(projectHeaderOf(project("shop"))).toBe(
+      "Project shop (shop, active)"
+    );
+    expect(
+      projectHeaderOf(project("shop", { repos: ["shop-site", "shop-app"] }))
+    ).toBe("Project shop (shop, active); repos: shop-site, shop-app");
   });
 
   test("a project in an area that is not listed, or with a chat that is not, is refused", () => {

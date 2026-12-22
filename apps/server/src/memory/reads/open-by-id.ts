@@ -39,7 +39,7 @@ import { readChatsPage, readFetch } from "./words";
  * turn `readFetch`'s. `fromTurn` and `limit` page a conversation only, and `within` (`at`, `until`) cuts a recording only.
  */
 export async function openById(
-  id: string,
+  given: string,
   from: number | undefined,
   limit: number | undefined,
   readPerson: (
@@ -50,6 +50,8 @@ export async function openById(
   within: FetchOptions = {},
   toolPages: ReadonlyMap<string, string> = new Map()
 ): Promise<string | Record<string, unknown>> {
+  // A card, a goal or an answer links a ref as `life:<ref>`: the link opens like the ref.
+  const id = given.startsWith("life:") ? given.slice(5) : given;
   const ref = parseRef(id);
   if ("error" in ref) {
     return asData([`(${ref.error})`]);

@@ -22,11 +22,15 @@ private func ask(_ phase: HeyLifeState.Phase, level: Double? = nil) -> HeyLifeSt
     HeyLifeState(wakes: [wake(0)], phase: phase, joinsUntil: t0.addingTimeInterval(16), level: level)
 }
 
-private func entry(_ id: Int, at: TimeInterval, wakeStart: TimeInterval? = nil) throws -> ThreadWireEntry {
+private func entry(
+    _ id: Int, at: TimeInterval, wakeStart: TimeInterval? = nil, answer: String? = nil, askKey: String? = nil
+) throws -> ThreadWireEntry {
     var json: [String: Any] = [
         "id": id, "at": t0.addingTimeInterval(at).timeIntervalSinceReferenceDate, "words": "Made-up ask",
         "handed": [], "reactions": [], "refs": [],
     ]
+    json["answer"] = answer
+    json["askKey"] = askKey
     if let wakeStart { json["wakeStart"] = t0.addingTimeInterval(wakeStart).timeIntervalSinceReferenceDate }
     return try JSONDecoder.json().decode(ThreadWireEntry.self, from: JSONSerialization.data(withJSONObject: json))
 }
@@ -385,6 +389,54 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(request.wroteAt == MainSessionRequest.instant(t0.addingTimeInterval(2)))
     // A second tap sends nothing.
     #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
+}
+
+/// Its answer is counted once as it lands, however often it is read; one Life had before the wake, never.
+@MainActor @Test func aSpokenAnswerBeginsOnceAndHistoryNever() async throws {
+    var time = t0
+    let thread = LifeThread(api: FakeLife(), cache: nil, now: { time })
+    let old = try entry(3, at: -60, wakeStart: -62, answer: "Then.")
+    thread.adopt([old])
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    thread.adopt([old, try entry(4, at: 2, wakeStart: 0)])
+    #expect(thread.heyLife.shown?.phase == .answering(entry: 4, step: nil) && thread.answersBegun == 0)
+    for _ in 0..<2 { thread.adopt([old, try entry(4, at: 2, wakeStart: 0, answer: "Friday.")]) }
+    #expect(thread.answersBegun == 1 && thread.asksSent == 0)
+    // A noise reopens listening, hears no words and falls back to the same answer once its window closes.
+    time = t0.addingTimeInterval(20)
+    thread.heardLevel(0.9, at: t0.addingTimeInterval(3))
+    #expect(thread.heyLife.shown?.phase == .listening)
+    try await until { thread.heyLife.shown?.phase == .answered(entry: 4, firstLine: "Friday.") }
+    #expect(thread.answersBegun == 1)
+}
+
+/// Words he sent from the phone are counted by their own row, and their "Hey Life" ask adds nothing.
+@MainActor @Test func aSpokenAskSentFromThePhoneBeginsItsAnswerOnce() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"kind":"reply","entry":9,"text":"Added.","refs":[],"acts":[]}"# }
+    let thread = LifeThread(api: life, cache: nil, now: { t0 })
+    func send(_ words: String, at start: TimeInterval) throws {
+        thread.noteSpokenWake(start: t0.addingTimeInterval(start), end: t0.addingTimeInterval(start + 1))
+        let ask = try #require(thread.heyLifeBubble?.id)
+        thread.heardWords(
+            words, start: t0.addingTimeInterval(start), end: t0.addingTimeInterval(start + 2), ask: ask)
+        try #require(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    }
+    try send("Add test oat milk", at: 0)
+    try await until { thread.entries.first?.phase == .answered }
+    let key = life.askedKeys.withLock { $0.last ?? nil }
+    let record = try entry(9, at: 2, wakeStart: 0, answer: "Added.", askKey: key)
+    thread.adopt([record])
+    #expect(thread.heyLife.shown?.phase == .answered(entry: 9, firstLine: "Added."))
+    #expect(thread.answersBegun == 1 && thread.asksSent == 0)
+    // Settled by a read instead of its stream: still once.
+    life.asked = { _ in throw MCPError.offline }
+    try send("Water test plants", at: 100)
+    try await until { thread.entries.last?.phase == .waiting }
+    let laterKey = life.askedKeys.withLock { $0.last ?? nil }
+    thread.adopt([record, try entry(10, at: 102, wakeStart: 100, answer: "Noted.", askKey: laterKey)])
+    #expect(thread.heyLife.shown?.phase == .answered(entry: 10, firstLine: "Noted."))
+    #expect(thread.answersBegun == 2)
 }
 
 @MainActor @Test func aTapLifeAlreadyHasForThatWakeLeavesOnlyItsEntry() async throws {
