@@ -91,3 +91,20 @@ private struct Desk {
 func eachItemGoesAsTheFirstOfItsTypesThatFits(types: [String], item: SharedItem) {
     #expect(SharedItem(types: types) == item)
 }
+
+@Test func anItemThatArrivesAfterCancelLeavesNothingBehind() throws {
+    let desk = try Desk()
+    let draft = try desk.inbox.begin(now: noon)
+    draft.discard()
+    #expect(throws: SharedInbox.Refusal.unreadable) {
+        try draft.add(desk.file("late.pdf"), at: 0, named: nil, isPicture: false)
+    }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: desk.folder.appending(path: "inbox").path).isEmpty)
+}
+
+@Test func whatWaitsStaysOutOfBackups() throws {
+    let desk = try Desk()
+    _ = try desk.inbox.begin(now: noon)
+    let folder = URL(filePath: desk.folder.appending(path: "inbox").path)
+    #expect(try folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+}

@@ -13,19 +13,26 @@ import XCTest
         XCTAssertFalse(calls().contains { $0["tool"] as? String == "ask_life" })
     }
 
-    /// Back in the app on a card, the share brings the main chat forward; a draft he is editing keeps its page.
+    /// Back in the app on a card, the share brings the main chat forward; a draft he is editing keeps its page and his
+    /// words, even while he looks at another tab.
     func testAShareWaitsForTheDraftHeIsEditing() {
-        launch("C1", extraArguments: ["-e2eShare", "away"])
-        appears(field, "the thread")
-        step(1)
-        tap(AID.inboxTab)
-        tap(AID.askRow(Self.ask))
+        launch("C3", extraArguments: ["-e2eShare", "away"])
+        openTheAsk()
         tapAtRest(app.buttons["Edit"])
         let words = element(AID.askHandEdit(Self.ask))
         appears(words, "the draft's words in the field")
+        appears(app.keyboards.firstMatch, "the keyboard")
+        app.typeText(" Thanks!")
         leaveAndComeBack()
-        appears(words, "the draft he is still editing")
+        appears(text("What you shared waits"), "why the share is not there yet")
         XCTAssertFalse(picture.exists)
+        // The field gives up the keyboard, which hides the tabs.
+        app.staticTexts["Editing draft"].swipeDown()
+        tap(AID.messagingTab)
+        leaveAndComeBack()
+        tap(AID.lifeTab)
+        appears(words, "the draft he is still editing")
+        XCTAssertTrue((words.value as? String ?? "").contains("Thanks!"))
         tapAtRest(app.buttons["Cancel edit"])
         vanishes(words, "the edit, cancelled")
         leaveAndComeBack()

@@ -39,7 +39,8 @@ nonisolated public struct SharedInbox: Sendable {
             // A folder of its own: two items may have one name.
             let slot = hidden.appending(path: String(format: "%02d", index))
             do {
-                try FileManager.default.createDirectory(at: slot, withIntermediateDirectories: true)
+                // Without its parents: an item that arrives after Cancel must not bring the folder back.
+                try FileManager.default.createDirectory(at: slot, withIntermediateDirectories: false)
                 try FileManager.default.copyItem(
                     at: file, to: slot.appending(path: Self.fileName(name, of: file), directoryHint: .notDirectory))
             } catch {
@@ -83,6 +84,10 @@ nonisolated public struct SharedInbox: Sendable {
         let id = "\(Int(now.timeIntervalSince1970 * 1000))-\(UUID().uuidString)"
         let draft = Draft(hidden: folder.appending(path: ".\(id)"), whole: folder.appending(path: id))
         try FileManager.default.createDirectory(at: draft.hidden, withIntermediateDirectories: true)
+        // His own files on their way: never in an iCloud backup.
+        var (folder, values) = (folder, URLResourceValues())
+        values.isExcludedFromBackup = true
+        try folder.setResourceValues(values)
         return draft
     }
 

@@ -750,11 +750,18 @@ struct RootView: View {
     }
 
     /// Something shared from another app waits: the main chat comes forward, where its field takes it
-    /// (`AskField.takeShares`). An open draft edit or a name being typed keeps its page, and the share waits for it.
+    /// (`AskField.takeShares`). A draft being edited or a name being typed keeps its page, on whichever tab and under
+    /// whatever page it is, and the share waits for it.
     private func showShare() {
-        guard !showsDedicatedOnboarding, activeDraftEdit == nil, activeNamingRef == nil,
+        guard !showsDedicatedOnboarding, !door.isTopLayer(nil, in: .life),
             !SharedInbox(folder: AppGroup.shares).waiting().isEmpty
         else { return }
+        guard life.cards.draftEdit() == nil, life.cards.naming == nil else {
+            life.toasts.post(
+                Toast(mark: .clip, title: "What you shared waits in the Life chat"), about: .notice("share"),
+                stay: .seconds(5))
+            return
+        }
         toThread(animated: false)
         thread.scroll.go(.bottom)
     }
