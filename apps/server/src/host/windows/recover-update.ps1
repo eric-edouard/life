@@ -79,6 +79,7 @@ function Read-Journal {
   $aside = "$journal.unreadable"
   if (Test-Path -LiteralPath $aside) { [IO.File]::Delete($aside) }
   [IO.File]::Move($journal, $aside)
+  try { throw 'Unreadable recovery journal moved aside' } catch { Write-RecoveryError $_ }
   return $null
 }
 # Each attempt keeps a whole copy of the app. Settled ones need only their small records.
@@ -202,6 +203,16 @@ function Identity {
   if ($hash -eq $t.newHash) { return 'new' }
   throw 'Unrelated installed app'
 }
+# A scanner may hold a file of a fresh copy for a moment, and Windows then refuses to move its folder.
+function Move-Folder($from, $to) {
+  for ($i = 0; ; $i++) {
+    try { [IO.Directory]::Move($from, $to); return }
+    catch {
+      if ($i -eq 30) { throw }
+      Start-Sleep -Seconds 2
+    }
+  }
+}
 function Stop-Replacement {
   if (App-Processes) {
     $h = Read-State "$dir\helpers.json"
@@ -282,7 +293,7 @@ function Recover {
   }
   if ($t.writeBoundaryAt) { return 'repairNeeded' }
   if ((Identity) -ne 'old') {
-    if ($t.phase -eq 'restarting') { throw 'Restore already attempted' }
+    if ($t.phase -eq 'restarting' -and (Identity) -ne 'missing') { throw 'Restore already attempted' }
     $t.restored = $true
     Save-Phase 'restoring'
     if ((Fingerprint $backup) -ne $t.tree) { throw 'Last good copy changed' }
@@ -294,8 +305,13 @@ function Recover {
     } elseif ((Fingerprint $ready) -ne $t.tree) { throw 'Incomplete restore' }
     Stop-Replacement
     if ((Identity) -eq 'old') { throw 'Install changed during restore' }
-    if (Test-Path -LiteralPath $current) { [IO.Directory]::Move($current,"$work\failed") }
-    [IO.Directory]::Move($ready,$current)
+    if (Test-Path -LiteralPath $current) { Move-Folder $current "$work\failed" }
+    try { Move-Folder $ready $current }
+    catch {
+      # Any app beats none: put the replaced one back.
+      if (!(Test-Path -LiteralPath $current) -and (Test-Path -LiteralPath "$work\failed")) { Move-Folder "$work\failed" $current }
+      throw
+    }
     if ((Identity) -ne 'old' -or (Fingerprint $current) -ne $t.tree) { throw 'Restored copy mismatch' }
   }
   if (!(App-Processes)) {
@@ -354,8 +370,12 @@ if ($MyInvocation.InvocationName -ne '.') {
       }
       try { $result = Recover }
       catch {
+        # With no app installed, nothing else can finish this: stay unsettled, so the next login tries again.
+        if (!(Test-Path -LiteralPath $exe)) { throw }
         if ($t -and $t.writeBoundaryAt) { Save-Phase 'repairNeeded' }
         else { Save-Phase 'manual' }
+        # Whatever is installed serves, and tells the phone.
+        if (!(App-Processes)) { Start-Process -FilePath $exe -WorkingDirectory $current }
         throw
       }
       Save-Phase $result

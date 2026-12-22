@@ -265,7 +265,7 @@ export function blankThreadEntries(
     }
     return ids.reduce((n, id) => {
       clearProgress.run(`thread_progress:${id}`);
-      clearProgress.run(`thread_speech_start:${id}`);
+      // `thread_speech_start` stays, like `wake_start`: without it a deleted follow-up reads as its wake cancelled.
       question.run(id);
       unowe.run(`work:${id}`);
       unname.run(id);
@@ -342,11 +342,12 @@ export const tappedWakeEntriesSinceOf = (db: Database, sinceIso: string) =>
         id: number;
         isCancelled: number;
         sentAt: string | null;
+        speechStart: string | null;
         wakeStart: string;
       },
       [string]
     >(
-      "select id, wake_start as wakeStart, wake_sent_at as sentAt, asked_at as askedAt, (deleted_at is not null and words = '') as isCancelled from thread_entry where wake_start is not null and asked_at >= ? order by isCancelled desc, id desc"
+      "select id, wake_start as wakeStart, wake_sent_at as sentAt, speech.value as speechStart, asked_at as askedAt, (deleted_at is not null and words = '') as isCancelled from thread_entry left join cursor speech on speech.name = 'thread_speech_start:' || thread_entry.id where wake_start is not null and asked_at >= ? order by isCancelled desc, id desc"
     )
     .all(sinceIso);
 
@@ -358,10 +359,16 @@ export const threadEntriesAskedBetweenOf = (
 ) =>
   db
     .query<
-      { askKey: string | null; id: number; wakeStart: string | null },
+      {
+        askKey: string | null;
+        id: number;
+        isCancelled: number;
+        speechStart: string | null;
+        wakeStart: string | null;
+      },
       [string, string]
     >(
-      "select id, ask_key as askKey, wake_start as wakeStart from thread_entry where asked_at >= ? and asked_at <= ?"
+      "select id, ask_key as askKey, wake_start as wakeStart, speech.value as speechStart, (deleted_at is not null and words = '') as isCancelled from thread_entry left join cursor speech on speech.name = 'thread_speech_start:' || thread_entry.id where asked_at >= ? and asked_at <= ?"
     )
     .all(fromIso, toIso);
 

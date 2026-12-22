@@ -852,8 +852,9 @@ const aiOverviewOf = (rawState) => {
 /** @param {string} engine
  * @param {AIOverview | undefined} overview
  * @param {{ why?: string, state?: string } | undefined} aiInt
- * @param {{ done?: boolean, why?: string } | undefined} flow */
-const memoryReadinessOf = (engine, overview, aiInt, flow) => {
+ * @param {{ done?: boolean, why?: string } | undefined} flow
+ * @param {boolean} needsAI the pick isn't saved yet, so `aiInt` is still the AI before it */
+const memoryReadinessOf = (engine, overview, aiInt, flow, needsAI) => {
   const label =
     overview?.memory.provider ??
     (engine === "codex"
@@ -861,11 +862,16 @@ const memoryReadinessOf = (engine, overview, aiInt, flow) => {
       : engine === "openrouter"
         ? "DeepSeek"
         : "Claude");
-  if (flow?.why !== undefined && flow.why !== "") {
-    // The failed line above already says why.
-    return { kind: "not_ready", label: "Not ready" };
+  // A payment or sign-in that lands after the failure is the newer truth.
+  const isOver = aiInt?.state === "working" && !needsAI;
+  if (flow?.why !== undefined && flow.why !== "" && !isOver) {
+    return { detail: flow.why, kind: "not_ready", label: "Not ready" };
   }
-  if (aiInt?.state === "broken") {
+  // Never signed in, it waits on him; just signed in, the server's own check can still be a minute old.
+  if (
+    aiInt?.state === "broken" ||
+    (aiInt?.state === "waiting_on_user" && flow?.done !== true)
+  ) {
     return {
       detail: aiInt.why ?? `${label} needs attention for memory.`,
       kind: "not_ready",
@@ -1020,7 +1026,7 @@ export const aiReadinessOf = (rawState, aiInt) => {
     return null;
   }
   const state =
-    /** @type {{ ai?: string | null, app?: { started?: boolean } | null, flows?: { ai?: { done?: boolean, running?: boolean, why?: string } }, settings?: { engine?: string } | null }} */ (
+    /** @type {{ ai?: string | null, app?: { started?: boolean } | null, flows?: { ai?: { done?: boolean, running?: boolean, why?: string } }, needsAI?: boolean, settings?: { engine?: string } | null }} */ (
       rawState
     );
   const flow = state.flows?.ai;
@@ -1044,7 +1050,13 @@ export const aiReadinessOf = (rawState, aiInt) => {
   const overview = aiOverviewOf(rawState);
   return {
     agents: agentsReadinessOf(engine, overview),
-    memory: memoryReadinessOf(engine, overview, aiInt, flow),
+    memory: memoryReadinessOf(
+      engine,
+      overview,
+      aiInt,
+      flow,
+      state.needsAI === true
+    ),
   };
 };
 
@@ -1070,8 +1082,13 @@ export const aiReadinessTileOf = (rawState, aiInt) => {
       : kind === "not_ready"
         ? ' class="flag"'
         : "";
+  // The step's failed line, above the tile, already says why.
+  const { flows } = /** @type {{ flows?: { ai?: { why?: string } } }} */ (
+    rawState
+  );
   const memDetail =
-    readiness.memory.detail !== undefined
+    readiness.memory.detail !== undefined &&
+    readiness.memory.detail !== flows?.ai?.why
       ? `<div class="why">${esc(readiness.memory.detail)}</div>`
       : "";
   let agentsFooter = "";

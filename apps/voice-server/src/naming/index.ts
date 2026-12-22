@@ -9,6 +9,7 @@ export {
   exactOwnerVoiceCandidates,
   OWNER_VOICE_REFUSAL_REASONS,
   ownerVoiceCandidates,
+  ownerVoiceClip,
 } from "./owner-voice-recovery";
 export { readSpeakerVoices } from "./sounds-like";
 export { VOICE_SCOPES } from "./voice-map";

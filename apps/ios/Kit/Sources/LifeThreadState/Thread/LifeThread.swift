@@ -181,6 +181,9 @@ public final class LifeThread {
             if let was, was.id != isNow?.id { onSpokenWakeSettled?() }
             if oldValue.shown != heyLife.shown { onHeyLifeChange?(heyLife.shown) }
             if hasNewSpokenAnswer(since: oldValue.shown) { answersBegun += 1 }
+            if let onWakeEnded, oldValue.endings != heyLife.endings {
+                heyLife.endings.filter { !oldValue.endings.contains($0) }.forEach(onWakeEnded)
+            }
             scheduleHeyLifeChange()
         }
     }
@@ -207,6 +210,8 @@ public final class LifeThread {
     public var askJoinGap: TimeInterval = 15
     /// The newest ask no longer waits to be picked up after a relaunch: he sent or cancelled it, its entry landed or it ended.
     @ObservationIgnored public var onSpokenWakeSettled: (() -> Void)?
+    /// One wake ended, once a wake (`HeyLifeAsks.endings`).
+    @ObservationIgnored public var onWakeEnded: ((HeyLifeWakeEnding) -> Void)?
     /// A new entry that could be the waiting ask's but carries no wake start: counts wakes Life never matched.
     @ObservationIgnored public var traceHeyLife: (([String: String]) -> Void)?
     @ObservationIgnored private var heyLifeChange: Task<Void, Never>?
@@ -363,7 +368,7 @@ public final class LifeThread {
         deletedKeys.removeAll()
         pendingWakeCancels.removeAll()
         awaitedWake = nil
-        heyLife = HeyLifeAsks()
+        heyLife.startOver()
         for key in traces.keys { endTrace(key, .reset) }
         (
             pending, wire, reacted, live, stopped, retried, changes, known, rowIDs, exchangeReveal, pinnedEntryID,
@@ -949,8 +954,8 @@ public final class LifeThread {
     }
 
     /// His tap on Send in the "Hey Life" bubble: the live words he sees, verbatim, go to Life as his ask now, keyed by
-    /// the active wake and stamped with the actual submitted preview audio bounds (`speechStart = audioStart`,
-    /// `wroteAt = audioEnd`), so any speech after that snapshot remains uncovered and continues seamlessly.
+    /// the active wake and stamped with the actual submitted preview audio bounds (`speechStart = audioStart`, the wake
+    /// at the latest: only a follow-up starts after its wake; `wroteAt = audioEnd`), so any speech after that snapshot remains uncovered and continues seamlessly.
     @discardableResult public func sendHeyLifeWords(screen: MainSessionScreen) -> UUID? {
         guard let shown = heyLife.shown, shown.canSend,
             let preview = heyLife.sendablePreviewBounds(for: shown.id)
@@ -958,14 +963,16 @@ public final class LifeThread {
         let key = UUID().uuidString
         guard let bounds = heyLife.sent(ask: shown.id, words: preview.words, localKey: key) else { return nil }
         return ask(
-            preview.words, screen: screen, wakeStart: bounds.wakeStart, speechStart: bounds.start, at: bounds.end,
+            preview.words, screen: screen, wakeStart: bounds.wakeStart,
+            speechStart: min(bounds.start, bounds.wakeStart),
+            at: bounds.end,
             key: key)
     }
 
     /// His speech for the ask `ask` ended at `speechEnd` and the paired computer verified `words` as his
     /// (`HeyLifeLiveWords.verifiedWords`): those words, never the bubble's live ones, go as his ask even if live
     /// preview words never arrived, keyed by the active wake and carrying the actual submitted audio bounds
-    /// (`speechStart = audioStart`, `wroteAt = audioEnd`, defaulting to wake/speechEnd). Hearing stays armed through
+    /// (`speechStart = audioStart`, the wake at the latest; `wroteAt = audioEnd`, defaulting to wake/speechEnd). Hearing stays armed through
     /// `joinsUntil` so follow-up speech opens a continuation without resubmitting or double-acting on this ask.
     @discardableResult public func sendHeyLifeWords(
         _ words: String, ask id: UUID, speechEnd: Date, audioStart: Date? = nil, audioEnd: Date? = nil
@@ -975,6 +982,7 @@ public final class LifeThread {
             return nil
         }
         if shown.isContinuation == true {
+            guard let wake = heyLife.followedWake(of: id) else { return nil }
             let start = audioStart ?? shown.activeStartedAt ?? speechEnd
             let end = max(start, audioEnd ?? speechEnd)
             let key = UUID().uuidString
@@ -982,9 +990,9 @@ public final class LifeThread {
                 heyLife.sentVerifiedContinuation(
                     ask: id, words: words, speechEnd: speechEnd, audioStart: start, audioEnd: end, localKey: key)
             else { return nil }
-            // Stamp the continuation interval's own `[start, end]` as `wakeStart`/`wroteAt` so it steers the active
-            // turn without colliding with the root wake AND deduplicates the host's later batch continuation span.
-            return ask(words, screen: MainSessionScreen(), wakeStart: start, speechStart: start, at: end, key: key)
+            // A follow-up: the wake it follows and its own `[start, end]`, which Life matches it by, so it steers the
+            // turn without passing for that wake's first send and the recording's later span of it opens nothing.
+            return ask(words, screen: MainSessionScreen(), wakeStart: wake, speechStart: start, at: end, key: key)
         }
         guard let wake = shown.activeWakeStart else { return nil }
         let start = audioStart ?? wake
@@ -996,7 +1004,7 @@ public final class LifeThread {
                 localKey: key)
         else { return nil }
         return ask(
-            words, screen: MainSessionScreen(), wakeStart: wake, speechStart: start, at: end, key: key)
+            words, screen: MainSessionScreen(), wakeStart: wake, speechStart: min(start, wake), at: end, key: key)
     }
 
     /// Called synchronously when the owner cancels an active "Hey Life" wake so the app can abort in-flight verification.

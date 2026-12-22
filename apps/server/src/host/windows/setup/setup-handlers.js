@@ -6,7 +6,7 @@ import {
   isAgentRows,
   isAgentStep,
 } from "./setup-agents.js";
-import { readJson, reportStep } from "./setup-run.js";
+import { reportStep } from "./setup-run.js";
 import {
   enterPair,
   hasEnabledSources,
@@ -90,11 +90,11 @@ import { elapsedOf, invalidPhone, pageNow, progressOf } from "./setup-steps.js";
  *   finish: () => void,
  *   go: (by: number) => void,
  *   providersAsk: (ask: Record<string, unknown>, isRead?: boolean) => Promise<unknown>,
+ *   readApp: () => Promise<void>,
  *   readAgents: (isPoll?: boolean) => Promise<void>,
  *   readState: (quick?: boolean) => Promise<void>,
  *   setSignIn: (flow: typeof AGENTS.signIn) => void,
  *   startVoice: () => Promise<void>,
- *   takeApp: (app: unknown) => void
  * }} SetupHandlersCtx
  */
 
@@ -130,10 +130,10 @@ export function createSetupHandlers(rawCtx) {
     go,
     providersAsk,
     readAgents,
+    readApp,
     readState,
     setSignIn,
     startVoice,
-    takeApp,
   } = ctx;
 
   const canLeaveSources = () =>
@@ -436,6 +436,7 @@ export function createSetupHandlers(rawCtx) {
   /** @param {string} step */
   function openExplicitStep(step) {
     S.done = false;
+    S.saveWhy = "";
     reportStep(step);
     sessionStorage.removeItem("done");
     S.current = step;
@@ -460,7 +461,7 @@ export function createSetupHandlers(rawCtx) {
               ? ["cancel-speech", job.id]
               : ["retry-speech", job.id]
           );
-          takeApp(await readJson("/app"));
+          await readApp();
         });
       }
       return true;
@@ -647,7 +648,7 @@ export function createSetupHandlers(rawCtx) {
 
   /** @param {HTMLElement} el */
   function tap(el) {
-    if (canLeaveSources()) {
+    if (stepNow() === "sources" && S.busy !== null) {
       return;
     }
     const data = el.dataset;
@@ -825,10 +826,15 @@ export function createSetupHandlers(rawCtx) {
     }
   }
 
-  function cancelAnswer() {
-    S.busy?.abort?.abort();
+  /** Cancel stops Google's sign-in alone: the foot stays busy until the other ticked sources are saved. Back
+   * (`isLeaving`) stops the whole answer, and nothing is saved.
+   * @param {boolean} [isLeaving] */
+  function cancelAnswer(isLeaving = false) {
+    S.busy?.abort?.abort(isLeaving ? "left" : undefined);
     if (canLeaveSources()) {
-      S.busy = null;
+      if (isLeaving) {
+        S.busy = null;
+      }
       S.rowWhy.google = "Sign-in stopped. You can connect Google later.";
       draw();
     }

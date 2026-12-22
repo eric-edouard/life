@@ -5,16 +5,17 @@ import UniformTypeIdentifiers
 /// group. The share extension writes it under a hidden name and renames it once whole, so the app never sees half a
 /// share; the app deletes it once its composer holds the items.
 nonisolated public struct SharedInbox: Sendable {
-    /// How many items one share brings, as many as an ask carries.
-    public static let most = 10
-    /// The largest file Life takes. A picture may be larger: the app shrinks it.
-    public static let largest = 25 * 1024 * 1024
     /// A share left half-written this long will never be whole.
     static let abandonedAfter: TimeInterval = 24 * 3600
     private static let wordsFile = "words.txt"
 
     /// Why an item stayed out.
-    public enum Refusal: Error, Equatable, Sendable { case tooLarge, folder, unreadable }
+    public enum Refusal: Error, Equatable, Sendable {
+        case folder, full, unreadable
+
+        /// What stopped a copy.
+        public init(_ error: any Error) { self = error.isOutOfSpace ? .full : .unreadable }
+    }
 
     /// One share, whole.
     public struct Share: Equatable, Sendable, Identifiable {
@@ -31,20 +32,21 @@ nonisolated public struct SharedInbox: Sendable {
         let whole: URL
 
         /// Copies `file` in as item `index`, never reading it into memory.
-        public func add(_ file: URL, at index: Int, named name: String?, isPicture: Bool) throws(Refusal) {
-            let values = try? file.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
+        public func add(_ file: URL, at index: Int, named name: String?) throws(Refusal) {
+            let values = try? file.resourceValues(forKeys: [.isDirectoryKey])
             guard let values else { throw .unreadable }
             guard values.isDirectory != true else { throw .folder }
-            guard isPicture || (values.fileSize ?? 0) <= SharedInbox.largest else { throw .tooLarge }
             // A folder of its own: two items may have one name.
-            let slot = hidden.appending(path: String(format: "%02d", index))
+            let slot = hidden.appending(path: String(index))
             do {
                 // Without its parents: an item that arrives after Cancel must not bring the folder back.
                 try FileManager.default.createDirectory(at: slot, withIntermediateDirectories: false)
                 try FileManager.default.copyItem(
                     at: file, to: slot.appending(path: Self.fileName(name, of: file), directoryHint: .notDirectory))
             } catch {
-                throw .unreadable
+                // Half a file, or its empty place, is nothing to share.
+                try? FileManager.default.removeItem(at: slot)
+                throw Refusal(error)
             }
         }
 
@@ -95,10 +97,10 @@ nonisolated public struct SharedInbox: Sendable {
     public func waiting() -> [Share] {
         names().filter { !$0.hasPrefix(".") }.sorted().map { id in
             let share = folder.appending(path: id)
-            let entries = ((try? FileManager.default.contentsOfDirectory(atPath: share.path)) ?? []).sorted()
-            let files = entries.filter { $0 != Self.wordsFile }.flatMap { slot in
+            let slots = ((try? FileManager.default.contentsOfDirectory(atPath: share.path)) ?? []).compactMap(Int.init)
+            let files = slots.sorted().flatMap { slot in
                 (try? FileManager.default.contentsOfDirectory(
-                    at: share.appending(path: slot), includingPropertiesForKeys: nil)) ?? []
+                    at: share.appending(path: String(slot)), includingPropertiesForKeys: nil)) ?? []
             }
             let words = try? String(contentsOf: share.appending(path: Self.wordsFile), encoding: .utf8)
             return Share(id: id, files: files, words: words)
@@ -123,7 +125,7 @@ nonisolated public struct SharedInbox: Sendable {
 /// How one shared item goes to Life, from the types it offers: the first that fits of picture, movie or file, link, text.
 /// A Live Photo is its picture, a web page its link.
 nonisolated public enum SharedItem: Equatable, Sendable {
-    case file(type: String, isPicture: Bool)
+    case file(type: String)
     case link
     case text
     case folder
@@ -133,15 +135,15 @@ nonisolated public enum SharedItem: Equatable, Sendable {
         func first(_ parent: UTType) -> String? { known.first { $0.1.conforms(to: parent) }?.0 }
         let isOnDisk = known.contains { $0.1.conforms(to: .fileURL) }
         if let picture = first(.image) {
-            self = .file(type: picture, isPicture: true)
+            self = .file(type: picture)
         } else if let movie = first(.movie) {
-            self = .file(type: movie, isPicture: false)
+            self = .file(type: movie)
         } else if first(.folder) != nil {
             self = .folder
         } else if let file = known.first(where: { Self.isFile($0.1, isOnDisk: isOnDisk) })?.0 {
-            self = .file(type: file, isPicture: false)
+            self = .file(type: file)
         } else if isOnDisk {
-            self = .file(type: UTType.item.identifier, isPicture: false)
+            self = .file(type: UTType.item.identifier)
         } else if first(.url) != nil {
             self = .link
         } else if first(.text) != nil {
@@ -155,5 +157,16 @@ nonisolated public enum SharedItem: Equatable, Sendable {
     private static func isFile(_ type: UTType, isOnDisk: Bool) -> Bool {
         guard type.conforms(to: .data), !type.conforms(to: .url) else { return false }
         return isOnDisk || type.conforms(to: .vCard) || type.conforms(to: .calendarEvent) || !type.conforms(to: .text)
+    }
+}
+
+nonisolated extension Error {
+    /// The phone's disk is full.
+    public var isOutOfSpace: Bool {
+        let error = self as NSError
+        return switch (error.domain, error.code) {
+        case (NSCocoaErrorDomain, CocoaError.fileWriteOutOfSpace.rawValue), (NSPOSIXErrorDomain, Int(ENOSPC)): true
+        default: (error.userInfo[NSUnderlyingErrorKey] as? any Error)?.isOutOfSpace ?? false
+        }
     }
 }

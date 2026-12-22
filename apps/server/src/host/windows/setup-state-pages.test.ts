@@ -231,7 +231,7 @@ describe("windows-setup-closing", () => {
     expect(page).not.toMatch(/setTimeout\(\(\) => \{\s*window\.close\(\)/);
     expect(page).toContain('reportStep("done")');
     // One hung read never holds the others: `/app` lands on its own and checks the phone at once.
-    expect(page).toContain('readJson("/app").then(takeApp)');
+    expect(page).toContain("await Promise.all([\n    readApp(),");
     expect(page).not.toContain(
       "const [app, settings, integrations] = await Promise.all"
     );

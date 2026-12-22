@@ -724,3 +724,37 @@ private func page(
     #expect(await verifyTask.value == nil)
     #expect(cancelReasons.withLock { $0 } == ["cancelled"])
 }
+
+// The gap check starts at the wake: audio lost before it cuts the pre-roll there, never the request.
+@Test func aGapBeforeTheWakeCutsThePreRollAndOneAfterItStillRefuses() async throws {
+    /// Verifies stretches of 20 ms packets, each `[from, from + count * 20 ms)` in seconds around the wake.
+    func verify(_ stretches: [(from: TimeInterval, count: Int)]) async -> (HeyLifeLiveWords.VerifiedWords?, String?) {
+        let live = HeyLifeLiveWords(every: .seconds(60))
+        let hearings = Hearings()
+        let ask = UUID()
+        let why = Mutex<String?>(nil)
+        live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
+        for (index, stretch) in stretches.enumerated() {
+            let start = wakeAt.addingTimeInterval(stretch.from)
+            live.observe(
+                packets: packets(count: stretch.count),
+                deviceTimeMillis: Int64((start.timeIntervalSince1970 * 1000).rounded()),
+                receivedAt: start.addingTimeInterval(Double(stretch.count) * 0.02), pageIndex: UInt64(600 + index))
+        }
+        let verified = await live.verifiedWords(
+            ask: ask, within: .seconds(10), onSkip: { reason in why.withLock { $0 = reason } },
+            verify: Verdicts("Hey Life, call the bank").verify)
+        return (verified, why.withLock { $0 })
+    }
+    // Lost before the wake: what is left starts after the last gap, contiguous pre-roll kept.
+    let cut = await verify([(-0.5, 5), (-0.375, 5), (-0.125, 100)])
+    #expect(cut.0?.audioStart == wakeAt.addingTimeInterval(-0.125))
+    #expect(cut.0?.audioEnd == wakeAt.addingTimeInterval(1.875))
+    // The first packet back starts within one packet of the wake.
+    #expect(await verify([(-0.5, 10), (0.02, 100)]).0?.audioStart == wakeAt.addingTimeInterval(0.02))
+    // No gap: the whole pre-roll stays.
+    #expect(await verify([(-0.5, 125)]).0?.audioStart == wakeAt.addingTimeInterval(-0.5))
+    // Lost over the wake itself, or after it: his words may be missing.
+    #expect(await verify([(-0.5, 10), (0.1, 100)]).1 == "packet_gap_400ms")
+    #expect(await verify([(-0.5, 5), (-0.1, 55), (1.2, 50)]).1 == "packet_gap_200ms")
+}

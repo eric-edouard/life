@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 
-import { storeAskFile } from "../../agent-service-reads/ask-files";
 import { MIN } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/life-names";
 import type { MessageDraft } from "../../memory/asks/draft";
@@ -13,6 +12,7 @@ import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-req
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { keepAskFile } from "../../test-data/keep-ask-file";
 import {
   ConnectorDraft,
   DRAFT_FILES_DIR,
@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 const uploaded = async (bytes: string, name: string, type = "image/jpeg") => {
-  const { id } = await storeAskFile(new TextEncoder().encode(bytes));
+  const { id } = await keepAskFile(bytes);
   const draft = withDraftFilesOf(
     {
       channel: "line",
@@ -129,7 +129,7 @@ test("a bad upload id is refused, and an agent naming an upload is refused", asy
     to: "!kit:life.local",
   });
   expect(bad.success).toBe(false);
-  const { id } = await storeAskFile(new TextEncoder().encode("agent photo"));
+  const { id } = await keepAskFile("agent photo");
   expect(() =>
     withDraftFilesOf(
       {

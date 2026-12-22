@@ -25,7 +25,7 @@ import {
   voiceId,
 } from "../store/index";
 import type { quietIn, WakeMark } from "../store/index";
-import { textOf } from "./mai";
+import { textOf } from "./provider-transcript";
 
 // Capture instant (epoch ms) of a prepared-audio position. A position before an interval's start
 // (in a separator) moves forward to it, as the client's TimeMap rounds turn starts. Cases both

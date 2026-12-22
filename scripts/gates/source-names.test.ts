@@ -84,15 +84,25 @@ test("no code outside sources/ branches on a source's name", () => {
   ).toEqual({});
 });
 
-test("Messaging's host files (host/chat-*.ts) name no source at all", () => {
+test("Messaging's host files (host/messaging/chat-*.ts) name no source at all", () => {
   // `AGENT_WORD` is also the role a reader or a draft is by (`by: "agent"`), not a network the files could branch on.
   const networks = SourceName.options.filter((n) => n !== AGENT_WORD);
   const named = new RegExp(`["'\`](?:${networks.join("|")})["'\`|]`);
-  const found = repoFiles(LIFE_CODE_DIR, ["apps/server/src/host"], [".ts"])
-    .filter(
-      (f) =>
-        f.startsWith("apps/server/src/host/chat-") && !f.endsWith(".test.ts")
+  const files = repoFiles(
+    LIFE_CODE_DIR,
+    ["apps/server/src/host"],
+    [".ts"]
+  ).filter(
+    (f) =>
+      f.startsWith("apps/server/src/host/messaging/chat-") &&
+      !f.endsWith(".test.ts")
+  );
+  // regression case: source-names-scans-messaging. A moved folder once left this list empty, and the test passing.
+  expect(files).not.toBeEmpty();
+  expect(named.test('if (network === "line")')).toBe(true);
+  expect(
+    files.filter((f) =>
+      named.test(readFileSync(join(LIFE_CODE_DIR, f), "utf8"))
     )
-    .filter((f) => named.test(readFileSync(join(LIFE_CODE_DIR, f), "utf8")));
-  expect(found).toEqual([]);
+  ).toEqual([]);
 });

@@ -75,9 +75,9 @@ jobs:
         with:
           path: ~/.dotnet/tools
           key: dotnet-vpk-1.2.161-${{ runner.os }}
-      - name: Enable the isolated Windows recovery rehearsal for these two test builds
+      - name: Test the recovery script
         if: matrix.mode == 'recovery'
-        run: ./scripts/packaging/enable-windows-recovery-proof.ps1
+        run: bun test --timeout 120000 apps/server/src/host/windows/windows-recovery.test.ts
       # N, then N+1 beside it: each build starts from an empty dist/windows, so N's release is moved out first.
       - name: Package N and N+1 without signing or publishing
         timeout-minutes: 15

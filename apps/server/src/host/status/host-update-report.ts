@@ -44,8 +44,8 @@ const stepKeyOf = (step: string, target?: string, attemptId?: string) =>
   `${step} ${target} ${attemptId}`;
 
 /**
- * Tells the developer, once, that an update is parked for repair: the start that finds it so refuses to go on, so the
- * watcher that reports the rest never runs.
+ * Tells the developer, once, that an update is parked for repair: if the start that finds it so fails too, the watcher
+ * that reports the rest never runs.
  */
 export function reportParkedUpdate(
   parked: { id: string; target?: string },
@@ -60,7 +60,7 @@ export function reportParkedUpdate(
       writeJson(host.reported, { ...last, step });
     }
   } catch (error) {
-    // The refusal itself must still be thrown.
+    // A report never holds the start.
     log("run.error", { ...errorOf(error), step: "host-update.report" });
   }
 }

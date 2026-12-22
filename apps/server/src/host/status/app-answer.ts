@@ -7,6 +7,7 @@ import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
 import { connectorOrigin, LOCAL_PORT } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 import { hasPairedPhone } from "../connector/oauth-store";
+import { speechModeOf } from "../platform/computer-facts";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import {
   GATEWAY_COMMAND,
@@ -26,19 +27,32 @@ import { isUpdateChecksAllowed } from "./update-checks-policy";
 // `life app`'s answer, one object: the Mac app reads it as the helper's JSON, the Windows host calls it in process.
 // Neither keeps a copy of what a host keeps running or how often it runs the nightly.
 
-/** Windows supervises the same server that the launch table permits. */
-const canRunVoiceServer = () => {
+/** Windows supervises what the launch table permits: the voice server, and what the speech service runs beside it. */
+export const readSupervisedVoice = () => {
   try {
-    const current = settings();
-    return canRunVoiceServerOf({
+    const { phone, voice } = settings();
+    const capable = hostPlatform.isCapableHere();
+    const canRunVoiceServer = canRunVoiceServerOf({
       at: voicePathsHere(),
-      capable: hostPlatform.isCapableHere(),
+      capable,
       openRouterKey: readOpenRouterKey(),
-      phoneDictation: current.phone?.dictation,
-      transcriber: current.voice?.transcriber,
+      phoneDictation: phone?.dictation,
+      transcriber: voice?.transcriber,
     });
+    return {
+      canRunVoiceServer,
+      speechMode: canRunVoiceServer
+        ? speechModeOf({
+            capable,
+            recognizes: hostPlatform.canRecognizeHere(),
+            speakers: voice?.speakers !== false,
+            transcriber: voice?.transcriber,
+            windows: hostPlatform.windows,
+          })
+        : undefined,
+    };
   } catch {
-    return false;
+    return { canRunVoiceServer: false };
   }
 };
 
@@ -87,8 +101,7 @@ export function appAnswer() {
     status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },
     supervised: supervisedOf({
       agentService,
-      canRunVoiceServer: canRunVoiceServer(),
-      useLocalSpeech: current.voice?.transcriber !== "mai",
+      ...readSupervisedVoice(),
       windows: hostPlatform.windows,
     }),
     transcriptionStatus: transcriptionStepStatus(current),

@@ -225,7 +225,7 @@ const aiStepAnswerOf = ({ S, aiIntegration }) => {
   if (
     S.app?.started === true &&
     S.flows.ai?.running !== true &&
-    !S.flows.ai?.why &&
+    (S.needsAI !== true || !S.flows.ai?.why) &&
     aiIntegration?.()?.state === "working"
   ) {
     return "Continue";
@@ -561,12 +561,13 @@ export function createStepsUI(ctx) {
           ? ""
           : aiReadinessTileOf(S, readAiIntegration?.());
       const later =
-        selected === "claude" &&
+        activePick !== undefined &&
         S.app?.started &&
         S.flows.ai?.why &&
         !running &&
-        !S.needsAI
-          ? '<div class="chips"><button type="button" class="chip" data-skip>Set up Claude later</button></div><div class="priv">You can pair your phone now. Memory needs Claude. Return to setup from the Life tray icon to sign in.</div>'
+        !S.needsAI &&
+        readAiIntegration?.()?.state !== "working"
+          ? `<div class="chips"><button type="button" class="chip" data-skip>Set up ${esc(activePick.name)} later</button></div><div class="priv">You can pair your phone now. Memory needs ${esc(activePick.name)}. Return to setup from the Life tray icon to sign in.</div>`
           : "";
       const codex = codexControls(S);
       const privacy =
@@ -1067,7 +1068,7 @@ export function createStepsUI(ctx) {
       const skip = hasTicked
         ? `<div class="chips"><button type="button" class="chip" data-skip-sources${busy !== null && busy !== undefined ? " disabled" : ""}>Skip for now</button></div>`
         : "";
-      return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${skip}`;
+      return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${whyLine(S.saveWhy)}${skip}`;
     },
     you() {
       const { computer, email, keepsAwake, name, phone, youReviewNotice } =

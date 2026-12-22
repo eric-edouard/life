@@ -12,16 +12,34 @@ import { dirname, join } from "node:path";
 import { HOUR, iso, MIN, realTime } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { releasePath, takeOwned } from "../../core/lock";
+import { errorOf } from "../../core/log-line";
 import { UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
 import { APP_MACHINE_DIR } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { settings } from "../../core/settings";
+import type { SpeechMode } from "../platform/computer-facts";
+import {
+  bytesUnder,
+  clearSpeechRecord,
+  downloadLineOf,
+  recordInstallFailed,
+  recordInstalling,
+  SPEAKER_BYTES,
+  tickingWhile,
+} from "../processes/speech-install";
 
 // This receipt belongs to the installed models on this computer, separate from the
 // owner's transcription consent. A different service or lock requires a new check.
 type Model = "ultra" | "v3";
 export const isSpeechModel = (value: unknown): value is Model =>
   value === "ultra" || value === "v3";
+
+/** What can be installed here: local transcription with one Parakeet, which recognizes voices too, or recognition alone. */
+export type Choice = Model | "recognition";
+const isChoice = (value: unknown): value is Choice =>
+  value === "recognition" || isSpeechModel(value);
+/** The two Parakeets share the folder with the models both use. */
+const isShared = (file: string) => !file.startsWith("parakeet-");
 
 export function speechPaths(
   root = dirname(process.execPath),
@@ -49,6 +67,8 @@ export function speechPaths(
     home,
     project,
     python: join(venv, "Scripts", "python.exe"),
+    // Recognition's own receipt: a Parakeet's says what he chose to transcribe with, and this one never does.
+    recognition: join(home, "recognition.json"),
     uv: join(root, "uv.exe"),
     venv,
   };
@@ -66,40 +86,49 @@ export const hasSpeechBundle = (at = speechPaths()) =>
     join(at.project, "fixtures", "two-voices.ogg"),
   ].every(existsSync);
 
+/** The files a receipt names, all there at their size, for this build's service. */
+function isInstalledAs(
+  saved: { build?: string; files?: unknown } | undefined,
+  at: Paths
+) {
+  if (
+    !saved ||
+    saved.build !== at.build ||
+    !hasSpeechBundle(at) ||
+    !existsSync(at.python) ||
+    !Array.isArray(saved.files) ||
+    saved.files.length === 0
+  ) {
+    return false;
+  }
+  try {
+    return saved.files.every(
+      ([file, size]) =>
+        typeof file === "string" &&
+        !file.includes("..") &&
+        !file.includes(":") &&
+        size > 0 &&
+        statSync(join(at.home, "model", file)).size === size
+    );
+  } catch {
+    // Removed or incomplete model. Setup can repair it.
+    return false;
+  }
+}
+
 export function readSpeechModel(at = speechPaths()): Model | undefined {
   const saved = readJson<{ build?: string; model?: unknown; files?: unknown }>(
     at.active
   );
-  if (
-    !saved ||
-    saved.build !== at.build ||
-    !isSpeechModel(saved.model) ||
-    !hasSpeechBundle(at) ||
-    !existsSync(at.python)
-  ) {
-    return undefined;
-  }
-  if (!Array.isArray(saved.files) || saved.files.length === 0) {
-    return undefined;
-  }
-  try {
-    if (
-      saved.files.every(
-        ([file, size]) =>
-          typeof file === "string" &&
-          !file.includes("..") &&
-          !file.includes(":") &&
-          size > 0 &&
-          statSync(join(at.home, "model", file)).size === size
-      )
-    ) {
-      return saved.model;
-    }
-  } catch {
-    // Removed or incomplete model. Setup can repair it.
-  }
-  return undefined;
+  return isSpeechModel(saved?.model) && isInstalledAs(saved, at)
+    ? saved.model
+    : undefined;
 }
+
+/** What recognition alone can run on: its own install, or a Parakeet's, which holds the same speaker model. */
+export const isRecognitionInstalled = (at = speechPaths()) =>
+  isInstalledAs(readJson(at.recognition), at) ||
+  readSpeechModel(at) !== undefined;
 
 /** A remembered choice is a hint for setup, never permission to start an unchecked model. */
 export function speechToRecheck(at = speechPaths()) {
@@ -125,7 +154,11 @@ function removeSupersededEnvironments(at: Paths) {
   }
 }
 
-export function speechEnvironment(at: Paths, model: Model, offline: boolean) {
+export function speechEnvironment(
+  at: Paths,
+  choice: Choice,
+  offline: boolean
+): Record<string, string> {
   const env: Record<string, string> = {};
   for (const key of [
     "SystemRoot",
@@ -152,7 +185,9 @@ export function speechEnvironment(at: Paths, model: Model, offline: boolean) {
     HF_HUB_DISABLE_IMPLICIT_TOKEN: "1",
     HF_HUB_DISABLE_TELEMETRY: "1",
     HF_HUB_DOWNLOAD_TIMEOUT: "120",
-    LIFE_SPEECH_MODEL: model,
+    ...(choice === "recognition"
+      ? { LIFE_SPEECH_MODE: choice }
+      : { LIFE_SPEECH_MODEL: choice }),
     MODEL_DIR: join(at.home, "model"),
     PYTHONNOUSERSITE: "1",
     PYTHONUTF8: "1",
@@ -171,66 +206,54 @@ export function speechEnvironment(at: Paths, model: Model, offline: boolean) {
   };
 }
 
-export function installedSpeech() {
-  const at = speechPaths();
-  const model = readSpeechModel(at);
-  return model
-    ? { binary: at.python, env: speechEnvironment(at, model, true) }
+/** How the service starts in `mode`, once what it needs is installed. */
+export function installedSpeech(mode: SpeechMode, at = speechPaths()) {
+  const choice =
+    mode === "full"
+      ? readSpeechModel(at)
+      : isRecognitionInstalled(at)
+        ? "recognition"
+        : undefined;
+  return choice
+    ? { binary: at.python, env: speechEnvironment(at, choice, true) }
     : undefined;
 }
 
-/** What `app.py download` fetches for each model, in bytes, from the pinned revisions (the Parakeet, the speaker,
- * language and diarization models): the download's progress is the model folder's size against this. */
-const DOWNLOAD_BYTES: Record<string, number> = {
+/** What `app.py download` fetches for each choice, in bytes, from the pinned revisions: the Parakeet, the speaker,
+ * language and diarization models, or the speaker model alone. The release's speech check reads `ultra`'s line. */
+const DOWNLOAD_BYTES: Record<Choice, number> = {
+  recognition: SPEAKER_BYTES,
   ultra: 3_077_583_961,
   v3: 3_080_179_139,
 };
 
-/** The size of what `model`'s download fills under `dir`, partial files included: the shared models and this model's
- * Parakeet, never the other model's (both share the folder); 0 when it is not there yet. */
-const bytesUnder = (dir: string, model: string) => {
-  let total = 0;
-  try {
-    for (const file of new Bun.Glob("**/*").scanSync({
-      cwd: dir,
-      dot: true,
-      onlyFiles: true,
-    })) {
-      if (
-        file.startsWith("parakeet-") &&
-        !file.startsWith(`parakeet-${model}-`)
-      ) {
-        continue;
-      }
-      try {
-        total += statSync(join(dir, file)).size;
-      } catch {
-        // A partial file renamed into place between the scan and the read.
-      }
-    }
-  } catch {
-    // The folder is created by the download itself.
+/** What each choice needs: the free space asked for before a first install (Python
+ * and its packages, uv's cache of them and the models), the files that are its own, and how long the check may take
+ * (recognition's imports torch, slow the first time on a cold disk). */
+const NEEDS: Record<
+  Choice,
+  {
+    checkTimeout: number;
+    freeGb: number;
+    owns: (file: string) => boolean;
   }
-  return total;
+> = {
+  recognition: {
+    checkTimeout: 5 * MIN,
+    freeGb: 4,
+    owns: (file) => file.startsWith("mect-b2"),
+  },
+  ultra: {
+    checkTimeout: MIN,
+    freeGb: 12,
+    owns: (file) => isShared(file) || file.startsWith("parakeet-ultra-"),
+  },
+  v3: {
+    checkTimeout: MIN,
+    freeGb: 12,
+    owns: (file) => isShared(file) || file.startsWith("parakeet-v3-"),
+  },
 };
-
-const GB = 1024 ** 3;
-
-/** A download's line: what is on disk of what is coming, and its share as a trailing `(NN%)` for the page's bar. */
-export const downloadLineOf = (have: number, total: number) =>
-  `Downloading speech models… ${(have / GB).toFixed(1)} of ${(total / GB).toFixed(1)} GB (${Math.min(99, Math.floor((have / total) * 100))}%)`;
-
-const CHECK_TIMEOUT = MIN;
-
-/** `work`, with `tick` every `every` ms until it ends: the page hears something while a step is silent. */
-async function ticking<T>(work: Promise<T>, tick: () => void, every = 2000) {
-  const timer = setInterval(tick, every);
-  try {
-    return await work;
-  } finally {
-    clearInterval(timer);
-  }
-}
 
 type SpeechRun = (
   args: string[],
@@ -244,14 +267,14 @@ type SpeechRun = (
 
 async function verifySpeechFiles(
   at: ReturnType<typeof speechPaths>,
-  model: Model,
+  choice: Choice,
   report: (step: string) => void,
   run: SpeechRun
 ): Promise<{ ok: boolean; problem: string }> {
   report("Checking speech files and software…");
   const r = await run([at.python, at.app, "verify"], {
-    env: speechEnvironment(at, model, true),
-    timeout: CHECK_TIMEOUT,
+    env: speechEnvironment(at, choice, true),
+    timeout: NEEDS[choice].checkTimeout,
   });
   try {
     writeFileSync(
@@ -270,20 +293,24 @@ async function verifySpeechFiles(
 function isSpeechModelCached(
   at: ReturnType<typeof speechPaths>,
   root: string,
-  model: string,
+  choice: Choice,
   damaged: boolean
 ): boolean {
   return (
     !damaged &&
     existsSync(at.python) &&
     existsSync(root) &&
-    readdirSync(root).some((name) => name.startsWith(`parakeet-${model}-`))
+    readdirSync(root).some((name) =>
+      name.startsWith(
+        choice === "recognition" ? "mect-b2" : `parakeet-${choice}-`
+      )
+    )
   );
 }
 
 async function syncAndDownloadSpeech(
   at: ReturnType<typeof speechPaths>,
-  model: Model,
+  choice: Choice,
   previous: string | undefined,
   env: Record<string, string>,
   root: string,
@@ -292,11 +319,16 @@ async function syncAndDownloadSpeech(
   space: () => { bavail: number; bsize: number }
 ): Promise<void> {
   const { bavail, bsize } = space();
-  if (bavail * bsize < 12 * 1024 ** 3) {
-    throw new Error("Free 12 GB on this PC and try again.");
+  const { freeGb, owns } = NEEDS[choice];
+  if (bavail * bsize < freeGb * 1024 ** 3) {
+    throw new Error(`Free ${freeGb} GB on this PC and try again.`);
   }
   if (previous === undefined) {
-    report("Preparing local speech…");
+    report(
+      choice === "recognition"
+        ? "Preparing voice recognition…"
+        : "Preparing local speech…"
+    );
     const synced = await run(
       [
         at.uv,
@@ -316,13 +348,10 @@ async function syncAndDownloadSpeech(
       );
     }
   }
-  const total = DOWNLOAD_BYTES[model] ?? 0;
-  report(
-    total
-      ? downloadLineOf(bytesUnder(root, model), total)
-      : "Downloading speech models…"
-  );
-  const downloaded = await ticking(
+  const progress = () =>
+    report(downloadLineOf(bytesUnder(root, owns), DOWNLOAD_BYTES[choice]));
+  progress();
+  const downloaded = await tickingWhile(
     run(
       [
         at.python,
@@ -334,28 +363,24 @@ async function syncAndDownloadSpeech(
         timeout: HOUR,
       }
     ),
-    () => {
-      if (total) {
-        report(downloadLineOf(bytesUnder(root, model), total));
-      }
-    }
+    progress
   );
   if (downloaded.code !== 0) {
     throw new Error(
       "The speech download didn’t finish. Check your connection and try again."
     );
   }
-  const checked = await verifySpeechFiles(at, model, report, run);
+  const checked = await verifySpeechFiles(at, choice, report, run);
   if (!checked.ok) {
     throw new Error(
-      `${checked.problem || "Life couldn’t verify the speech files or software."} Try again or choose another model.`
+      `${checked.problem || "Life couldn’t verify the speech files or software."} ${choice === "recognition" ? "Try again." : "Try again or choose another model."}`
     );
   }
 }
 
 function collectSpeechFiles(
   root: string,
-  model: string
+  choice: Choice
 ): (readonly [string, number])[] {
   const files = Array.from(
     new Bun.Glob("**/*").scanSync({ cwd: root, onlyFiles: true })
@@ -363,28 +388,34 @@ function collectSpeechFiles(
     .filter(
       (file) =>
         !(file.includes("__pycache__") || file.includes(".cache")) &&
-        (!file.startsWith("parakeet-") || file.startsWith(`parakeet-${model}-`))
+        NEEDS[choice].owns(file)
     )
     .map((file) => [file, statSync(join(root, file)).size] as const)
     .filter(([, size]) => size > 0);
-  if (!files.some(([name]) => name.startsWith(`parakeet-${model}-`))) {
+  const own = choice === "recognition" ? "mect-b2" : `parakeet-${choice}-`;
+  if (!files.some(([name]) => name.startsWith(own))) {
     throw new Error("Life couldn’t find the speech files. Try again.");
   }
   return files;
 }
 
-// Privacy: on the local setup tap only, uv downloads Python from Astral and locked
-// packages from PyPI. The service downloads pinned files from Hugging Face and
+/** Whether his transcription choice still wants what is being installed. */
+const isStillChosen = (choice: Choice) =>
+  settings().voice?.transcriber ===
+  (choice === "recognition" ? "mai" : "local");
+
+// Privacy: on his choice of a transcription alone (local, or the cloud's for recognition), uv downloads Python from
+// Astral and locked packages from PyPI. The service downloads pinned files from Hugging Face and
 // GitHub. No recordings, account credentials or model traffic during inference.
 export async function installSpeech(
-  model: string,
+  choice: string,
   report: (step: string) => void,
   at = speechPaths(),
   run: SpeechRun = exec,
   space: () => { bavail: number; bsize: number } = () => statfsSync(at.home),
-  stillLocal = () => settings().voice?.transcriber === "local"
+  isWanted: (choice: Choice) => boolean = isStillChosen
 ) {
-  if (!(isSpeechModel(model) && hasSpeechBundle(at))) {
+  if (!(isChoice(choice) && hasSpeechBundle(at))) {
     throw new Error("This build has no matching local speech model.");
   }
   mkdirSync(at.home, { recursive: true });
@@ -395,36 +426,72 @@ export async function installSpeech(
       "Life is already setting up speech. Wait a moment, then try again."
     );
   }
+  let line = "";
+  const tell = (step: string) => {
+    line = step;
+    recordInstalling(at.home, step);
+    report(step);
+  };
   try {
-    const previous = readSpeechModel(at);
-    if (previous === model) {
-      return;
-    }
-    const saved = readJson<{ build?: string; model?: string }>(at.active);
-    const damaged = saved?.build === at.build && saved?.model === model;
-    const env = speechEnvironment(at, model, false);
-    const root = env.MODEL_DIR;
-    // A cached model must work even when offline or short on space.
-    const cached = isSpeechModelCached(at, root, model, damaged);
-    if (!(cached && (await verifySpeechFiles(at, model, report, run)).ok)) {
-      await syncAndDownloadSpeech(
-        at,
-        model,
-        previous,
-        env,
-        root,
-        report,
-        run,
-        space
-      );
-    }
-    const files = collectSpeechFiles(root, model);
-    if (!stillLocal()) {
-      throw new Error("Local transcription is no longer selected.");
-    }
-    writeJson(at.active, { build: at.build, files, model });
-    removeSupersededEnvironments(at);
+    // Between two lines too, so a step that says nothing is told apart from an install that was stopped.
+    await tickingWhile(
+      installLocked(choice, tell, at, run, space, isWanted),
+      () => {
+        if (line) {
+          recordInstalling(at.home, line);
+        }
+      }
+    );
+    clearSpeechRecord(at.home);
+  } catch (error) {
+    recordInstallFailed(at.home, errorOf(error).error);
+    throw error;
   } finally {
     releasePath(lock, owner);
   }
+}
+
+async function installLocked(
+  choice: Choice,
+  report: (step: string) => void,
+  at: Paths,
+  run: SpeechRun,
+  space: () => { bavail: number; bsize: number },
+  isWanted: (choice: Choice) => boolean
+) {
+  const previous = readSpeechModel(at);
+  if (
+    choice === "recognition" ? isRecognitionInstalled(at) : previous === choice
+  ) {
+    return;
+  }
+  const receipt = choice === "recognition" ? at.recognition : at.active;
+  const saved = readJson<{ build?: string; model?: string }>(receipt);
+  const damaged = saved?.build === at.build && saved?.model === choice;
+  const env = speechEnvironment(at, choice, false);
+  const root = join(at.home, "model");
+  // A cached model must work even when offline or short on space.
+  const cached = isSpeechModelCached(at, root, choice, damaged);
+  if (!(cached && (await verifySpeechFiles(at, choice, report, run)).ok)) {
+    await syncAndDownloadSpeech(
+      at,
+      choice,
+      previous,
+      env,
+      root,
+      report,
+      run,
+      space
+    );
+  }
+  const files = collectSpeechFiles(root, choice);
+  if (!isWanted(choice)) {
+    throw new Error(
+      choice === "recognition"
+        ? "Cloud transcription is no longer selected."
+        : "Local transcription is no longer selected."
+    );
+  }
+  writeJson(receipt, { build: at.build, files, model: choice });
+  removeSupersededEnvironments(at);
 }
