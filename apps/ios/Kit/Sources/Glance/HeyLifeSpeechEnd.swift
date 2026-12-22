@@ -1,18 +1,18 @@
 import Foundation
 
 /// Where his speech after a "Hey Life" wake ended, heard from the Pendant's live pages' loudness, frame by frame: the
-/// end of the last loud frame, once he spoke `spoken` past `after` and `quiet` (2 s) of quiet follows, or once he spoke
+/// end of the last loud frame, once he spoke `spoken` past `after` and `quiet` (1.6 s) of quiet follows, or once he spoke
 /// `spoken` past `quickAfter` and `quickQuiet` (1 s) follows with Smart Turn calling his turn `complete` (each quiet
 /// frame from `quickQuiet` is an `Ask` for it, answered through `decided`).
 ///
 /// On a wake's first cut, `after` is `wake.start` (including the triggering page, so a short question mostly inside the
-/// detector interval still cuts at 2 s) while `quickAfter` is `wake.end` (so a greeting plus pause never cuts early at
+/// detector interval still cuts at 1.6 s) while `quickAfter` is `wake.end` (so a greeting plus pause never cuts early at
 /// 1 s). Re-armed (`next`), both start at the last cut. Loudness is a guess, like `HeyLifeState.speechLevel`; an early
 /// end is cheap, since his next words re-arm the ask (`next`). The phone cuts his ask there (`Uploader.noteCut`), the
 /// server closes its block there, and the ask says "Transcribing" (`HeyLifeAsks.speechEnded`).
 public struct HeyLifeSpeechEnd: Sendable, Equatable {
-    /// How long a quiet after his speech ends it: the voice server's own wake pause (`WAKE_PAUSE_MS`), so a thinking
-    /// pause ("remind me to… call the bank") never cuts his ask in two.
+    /// How long a quiet after his speech ends it: 1.6 s (tighter than the voice server's 2 s `WAKE_PAUSE_MS`), so a
+    /// thinking pause ("remind me to… call the bank") rarely cuts his ask in two.
     public static let quiet: TimeInterval = 1.6
     /// How long a quiet ends his speech when Smart Turn says his turn is complete. 1 s, not 0.6 s: on his past asks
     /// (`scripts/voice/score-smart-turn.py`, 21 Dec 2026) 0.6 s split 28% of them, he spoke on within a second; 1 s,
@@ -79,7 +79,7 @@ public struct HeyLifeSpeechEnd: Sendable, Equatable {
     }
 
     /// Where his next speech end is heard from once he speaks on after this one (re-armed): after the end it said,
-    /// for both the plain 2 s rule and Smart Turn's 1 s rule.
+    /// for both the plain 1.6 s rule and Smart Turn's 1 s rule.
     public var next: HeyLifeSpeechEnd? { ended.map { HeyLifeSpeechEnd(after: $0) } }
 
     /// One live page or seeded chunk, starting at `start` on the capture clock, with each `frame`'s level (0 to 1,

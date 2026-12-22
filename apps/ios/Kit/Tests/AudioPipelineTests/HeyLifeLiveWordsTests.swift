@@ -556,7 +556,7 @@ private func page(
     #expect(request.from == wakeAt && request.to == wakeAt.addingTimeInterval(2))
 }
 
-@Test func freshPreviewAndStraddlingRehearHearOnlyUncoveredAudioWithoutAutoVerifyingContinuation() async throws {
+@Test func freshPreviewAndStraddlingRehearHearAndVerifyOnlyUncoveredContinuationAudio() async throws {
     let live = HeyLifeLiveWords(every: .milliseconds(10))
     let hearings = Hearings()
     let ask = UUID()
@@ -582,10 +582,17 @@ private func page(
     #expect(lastPreview.words == "and book a taxi")
     #expect(lastPreview.audioStart == wakeAt.addingTimeInterval(2))
     #expect(lastPreview.audioEnd == wakeAt.addingTimeInterval(3))
-    // Continuations never run /dictation/hey-life/verified auto-submission.
-    let verdicts = Verdicts("should not verify")
-    #expect(await live.verifiedWords(ask: ask, within: .seconds(5), verify: verdicts.verify) == nil)
-    #expect(verdicts.asked.withLock { $0.isEmpty })
+    // Continuations verify only their uncovered audio for fast owner-voice steering (#4519).
+    let verdicts = Verdicts("and book a taxi")
+    let verified = await live.verifiedWords(ask: ask, within: .seconds(5), verify: verdicts.verify)
+    #expect(verified?.text == "and book a taxi")
+    #expect(verified?.audioStart == wakeAt.addingTimeInterval(2))
+    #expect(verified?.audioEnd == wakeAt.addingTimeInterval(3))
+    let asked = verdicts.asked.withLock { $0 }
+    #expect(asked.count == 1)
+    let request = try #require(asked.first)
+    #expect(request.from == wakeAt.addingTimeInterval(2))
+    #expect(request.to == wakeAt.addingTimeInterval(3))
 }
 
 @Test func silentRehearNotifiesEmptyWhileRealWordsDoNotAndSecondWakeReseedsFromPreRoll() async throws {

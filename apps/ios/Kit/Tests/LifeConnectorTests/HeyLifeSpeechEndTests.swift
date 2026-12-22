@@ -27,12 +27,13 @@ private func isNear(_ date: Date?, _ seconds: TimeInterval) -> Bool {
 private let allLoud = page { _ in true }
 private let allQuiet = page { _ in false }
 
-@Test func hisSpeechEndsAtItsLastLoudFrameOnceTwoSecondsOfQuietFollow() throws {
+@Test func hisSpeechEndsAtItsLastLoudFrameOnceQuietFollows() throws {
     var end = HeyLifeSpeechEnd(after: t0.addingTimeInterval(1.5))
-    // Greeting, then his ask from 1.5 s to 4.3 s, then quiet: 1.7 s of it is no end yet, 3.2 s is.
-    let said = hear(&end, [allLoud, allLoud, page { $0 < 13 }, allQuiet, allQuiet])
-    #expect(said.prefix(4).allSatisfy { $0 == nil })
-    #expect(isNear(said[4], 4.3))
+    // Greeting, then his ask from 1.5 s to 4.3 s, then quiet: 1.5 s of it is no end yet, 1.6 s is.
+    let said = hear(&end, [allLoud, allLoud, page { $0 < 13 }])
+    #expect(said.allSatisfy { $0 == nil })
+    #expect(end.heard(start: t0.addingTimeInterval(4.5), levels: page(frames: 13) { _ in false }) == nil)
+    #expect(isNear(end.heard(start: t0.addingTimeInterval(5.8), levels: page(frames: 1) { _ in false }), 4.3))
     // Said once.
     #expect(end.heard(start: t0.addingTimeInterval(7.5), levels: allQuiet) == nil)
 }
@@ -127,41 +128,45 @@ private let allQuiet = page { _ in false }
 private func hisAskThenQuiet() -> HeyLifeSpeechEnd {
     var end = HeyLifeSpeechEnd(after: t0.addingTimeInterval(1.5))
     _ = hear(&end, [allLoud, allLoud, page { $0 < 13 }])
-    #expect(end.heard(start: t0.addingTimeInterval(4.5), levels: allQuiet) == nil)
+    // 1.5 s of quiet (4.3..5.8 s): under the 1.6 s plain cut, so Smart Turn still gets 1.0..1.5 s asks.
+    #expect(end.heard(start: t0.addingTimeInterval(4.5), levels: page(frames: 13) { _ in false }) == nil)
     return end
 }
 
 @Test func eachQuietFrameFromOneSecondAsksSmartTurnWhetherHisTurnIsComplete() {
     let end = hisAskThenQuiet()
-    // Quiet from 0.3 s to 1.7 s on this page: only 1 s to 1.7 s ask.
-    #expect(end.asks.count == 8)
+    // Quiet from 0.3 s to 1.5 s on this page: only 1.0 s to 1.5 s ask.
+    #expect(end.asks.count == 6)
     #expect(end.asks.first.map { isNear($0.at, 5.3) && isNear($0.speechEnd, 4.3) } == true)
-    #expect(end.asks.allSatisfy { $0.quiet >= HeyLifeSpeechEnd.quickQuiet - 0.001 && $0.quiet < 2 })
+    #expect(
+        end.asks.allSatisfy {
+            $0.quiet >= HeyLifeSpeechEnd.quickQuiet - 0.001 && $0.quiet < HeyLifeSpeechEnd.quiet
+        })
 }
 
-@Test func smartTurnSayingCompleteEndsHisSpeechAfterOneSecondNotTwo() throws {
+@Test func smartTurnSayingCompleteEndsHisSpeechAfterOneSecondNotPlainQuiet() throws {
     var end = hisAskThenQuiet()
     let ask = try #require(end.asks.first)
     #expect(isNear(end.decided(ask, probability: 0.8), 4.3))
     #expect(end.endedBySmartTurn)
     // Said once: neither the model nor the quiet says it again; his next words re-arm after it.
     #expect(end.decided(ask, probability: 0.9) == nil)
-    #expect(end.heard(start: t0.addingTimeInterval(6), levels: allQuiet) == nil)
+    #expect(end.heard(start: t0.addingTimeInterval(5.8), levels: allQuiet) == nil)
     #expect(end.next.map { isNear($0.after, 4.3) } == true)
 }
 
-@Test func smartTurnUnsureLeavesHisSpeechToTheTwoSecondQuiet() throws {
+@Test func smartTurnUnsureLeavesHisSpeechToThePlainQuiet() throws {
     var end = hisAskThenQuiet()
     for ask in end.asks { #expect(end.decided(ask, probability: HeyLifeSpeechEnd.complete - 0.01) == nil) }
-    #expect(isNear(end.heard(start: t0.addingTimeInterval(6), levels: allQuiet), 4.3))
+    #expect(isNear(end.heard(start: t0.addingTimeInterval(5.8), levels: allQuiet), 4.3))
     #expect(!end.endedBySmartTurn)
 }
 
 @Test func anAnswerAfterHeSpokeAgainEndsNothing() throws {
     var end = hisAskThenQuiet()
     let ask = try #require(end.asks.first)
-    // He spoke on at 6.5 s before the model's answer came back.
-    _ = end.heard(start: t0.addingTimeInterval(6), levels: page { $0 >= 5 })
+    // He spoke on at 6.3 s before the model's answer came back.
+    _ = end.heard(start: t0.addingTimeInterval(5.8), levels: page { $0 >= 5 })
     #expect(end.decided(ask, probability: 0.99) == nil)
     #expect(end.ended == nil)
 }
@@ -186,9 +191,9 @@ private func hisAskThenQuiet() -> HeyLifeSpeechEnd {
     #expect(end.heard(start: t0.addingTimeInterval(1.5), levels: page { $0 >= 9 }) == nil)
     #expect(end.asks.isEmpty)
     #expect(end.ended == nil)
-    // Question continues 3.0..4.3 s, then quiet 4.3..6.0 s (1.7 s quiet): now quickLoudFor >= 0.5 s, Smart Turn asks!
+    // Question continues 3.0..4.3 s, then quiet 4.3..5.8 s (1.5 s quiet < 1.6 s): Smart Turn asks!
     #expect(end.heard(start: t0.addingTimeInterval(3.0), levels: page { $0 < 13 }) == nil)
-    #expect(end.heard(start: t0.addingTimeInterval(4.5), levels: allQuiet) == nil)
+    #expect(end.heard(start: t0.addingTimeInterval(4.5), levels: page(frames: 13) { _ in false }) == nil)
     let firstAsk = try #require(end.asks.first)
     #expect(isNear(firstAsk.at, 5.3) && isNear(firstAsk.speechEnd, 4.3))
     #expect(isNear(end.decided(firstAsk, probability: 0.85), 4.3))
@@ -252,12 +257,12 @@ private func hisAskThenQuiet() -> HeyLifeSpeechEnd {
     #expect(isNear(short.heard(start: t0.addingTimeInterval(3.0), levels: allQuiet), 1.6))
     #expect(!short.endedBySmartTurn)
 
-    // 2. Bare greeting alone inside [0..1.2 s]: produces a 2 s cut (never 1 s), never a Smart Turn ask.
+    // 2. Bare greeting alone inside [0..1.2 s]: produces a 1.6 s cut (never 1 s), never a Smart Turn ask.
     var bare = HeyLifeSpeechEnd(after: t0, quickAfter: t0.addingTimeInterval(1.5))
     #expect(bare.heard(start: t0, levels: page { $0 < 12 }) == nil)
-    #expect(bare.heard(start: t0.addingTimeInterval(1.5), levels: allQuiet) == nil)
+    #expect(bare.heard(start: t0.addingTimeInterval(1.5), levels: page(frames: 12) { _ in false }) == nil)
     #expect(bare.asks.isEmpty)
-    #expect(isNear(bare.heard(start: t0.addingTimeInterval(3.0), levels: allQuiet), 1.2))
+    #expect(isNear(bare.heard(start: t0.addingTimeInterval(2.7), levels: allQuiet), 1.2))
     #expect(!bare.endedBySmartTurn)
 }
 
@@ -298,15 +303,15 @@ private func hisAskThenQuiet() -> HeyLifeSpeechEnd {
     #expect(underFloor.decided(fakeAsk, probability: 0.99) == nil)
     #expect(underFloor.ended == nil)
 
-    // 2. Missing model (no verdict applied): asks are emitted at 1 s, then plain 2 s quiet ends cleanly.
+    // 2. Missing model (no verdict applied): asks are emitted from 1.0..1.5 s, then plain 1.6 s quiet ends cleanly.
     var missing = HeyLifeSpeechEnd(after: t0, quickAfter: t0.addingTimeInterval(1.5))
     #expect(missing.heard(start: t0, levels: allLoud) == nil)
     #expect(missing.heard(start: t0.addingTimeInterval(1.5), levels: allLoud) == nil)
     #expect(missing.heard(start: t0.addingTimeInterval(3.0), levels: page { $0 < 13 }) == nil)
-    #expect(missing.heard(start: t0.addingTimeInterval(4.5), levels: allQuiet) == nil)
+    #expect(missing.heard(start: t0.addingTimeInterval(4.5), levels: page(frames: 13) { _ in false }) == nil)
     #expect(!missing.asks.isEmpty)
-    // Model missing/failed: decided() never called; next quiet page ends via 2 s fallback.
-    #expect(isNear(missing.heard(start: t0.addingTimeInterval(6.0), levels: allQuiet), 4.3))
+    // Model missing/failed: decided() never called; next quiet page ends via 1.6 s fallback.
+    #expect(isNear(missing.heard(start: t0.addingTimeInterval(5.8), levels: allQuiet), 4.3))
     #expect(!missing.endedBySmartTurn)
 
     // 3. Stale verdict after re-arm (`next`) never ends the re-armed turn.

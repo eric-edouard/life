@@ -86,14 +86,15 @@ private func opens(_ url: URL) -> ScreenLink? {
     }
 }
 
-@Test func onlyListeningDrawsTheLevelAndSaysHeCanKeepTalking() {
+@Test func onlyListeningDrawsTheLevelWithNoSubline() {
     let listening = HeyLifePresentation(ask(.listening, level: 0.6))
     #expect(listening.level == 0.6)
-    #expect(listening.subline == "You can keep talking.")
+    #expect(listening.title == "Listening…")
+    #expect(listening.subline == nil)
     for phase: HeyLifeState.Phase in [.transcribing, .answering(entry: 1, step: nil), .ended(.offline)] {
         let shown = HeyLifePresentation(ask(phase, level: 0.6))
         #expect(shown.level == nil)
-        #expect(shown.subline != "You can keep talking.")
+        #expect(shown.title != "Listening…")
     }
 }
 
@@ -480,7 +481,10 @@ private func opens(_ url: URL) -> ScreenLink? {
     thread.heardLevel(0.9, at: t0.addingTimeInterval(5))
     #expect(thread.heyLife.shown?.phase == .listening)
     #expect(thread.heyLife.shown?.isContinuation == true)
+    #expect(thread.heyLifeBubble == nil)
+    thread.heardWords("and check the hotel", start: t0.addingTimeInterval(5), end: t0.addingTimeInterval(6.5), ask: ask)
     #expect(thread.heyLifeBubble?.id == ask)
+    #expect(thread.heyLifeBubble?.words == "and check the hotel")
     #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
     #expect(life.askedRequests.withLock { $0.count } == 1)
 }
