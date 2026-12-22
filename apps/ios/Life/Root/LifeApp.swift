@@ -77,6 +77,8 @@ struct LifeApp: App {
                         page: page,
                         scrolled: rest.dropFirst().first.flatMap(Double.init).map { CGFloat($0) } ?? 0
                     )
+                    .overlay(alignment: .top) { ToastHost() }
+                    .environment(appDelegate.life.toasts)
                     .stores(of: appDelegate)
                 } else {
                     CatalogView().stores(of: appDelegate)

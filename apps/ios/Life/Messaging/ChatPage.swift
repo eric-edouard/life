@@ -315,7 +315,7 @@ struct ChatPage: View {
                 MessageBubble(tone: .theirs, look: .of(chat.networks.first)) { TypingDots() }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, Metrics.Spacing.s)
+            .padding(.top, Metrics.Spacing.row)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(page.typing.formatted(.list(type: .and))) typing")
             .transition(Motion.appears)
