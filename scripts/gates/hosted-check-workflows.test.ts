@@ -17,6 +17,7 @@ const compare = (a: string, b: string): number => a.localeCompare(b);
 const stepSchema = z.object({
   env: z.record(z.string(), z.string()).optional(),
   id: z.string().optional(),
+  if: z.string().optional(),
   run: z.string().optional(),
   with: z.record(z.string(), z.unknown()).optional(),
 });
@@ -154,6 +155,18 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       const step = workflow.jobs.plan.steps.find((s) => s.id === id);
       expect(step).toBeDefined();
       expect(step?.with?.["lookup-only"]).toBe(true);
+    }
+    // `linux` runs voice and application, so it reuses their proof; it never runs apple.
+    for (const [group, isInLinux] of [
+      ["voice", true],
+      ["application", true],
+      ["apple", false],
+    ] as const) {
+      for (const id of [`proof-${group}-full`, `proof-${group}`]) {
+        const step = workflow.jobs.plan.steps.find((s) => s.id === id);
+        expect(step?.if).toContain(`inputs.group == '${group}'`);
+        expect(step?.if?.includes("inputs.group == 'linux'")).toBe(isInLinux);
+      }
     }
     const runChecks = workflow.jobs.check.steps.find(
       (s) => s.id === "run-checks"
