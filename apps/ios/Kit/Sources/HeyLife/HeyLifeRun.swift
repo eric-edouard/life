@@ -448,7 +448,7 @@ public final class HeyLifeRun {
             }
             needs.log("hey_life.auto_send_skipped", ["sinceSpeechEndS": since, "why": reason])
             if reason == "held" {
-                // Mac dictation quiet range held this wake; batch upload will also hold it, so clear the composer.
+                // A quiet range held this wake; batch upload will also hold it, so clear the composer.
                 needs.dismissHeld(ask)
             }
             return

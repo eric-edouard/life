@@ -591,17 +591,22 @@ export const hasVoiceJobs = () =>
 
 /**
  * An upgrade's one step for the Mac helper retired on 22 December 2026 (`voice-quiet`): its launchd job stopped and
- * removed, then the files only it wrote. The folder stays: voice's secrets and its ChatGPT sign-in are in it.
+ * removed, then the files only it wrote. The folder stays: voice's secrets and its ChatGPT sign-in are in it. What
+ * fails is logged and tried again at the next start, never in voice's way.
  */
 export async function removeRetiredVoiceJob(
   stop = stopVoiceJob,
   folder = dirname(SECRETS.voiceSecrets)
 ) {
-  if (existsSync(plistOf("voice-quiet", "", []).path)) {
-    await stop("voice-quiet");
-  }
-  for (const name of ["outbox.json", "codex-runtime", "claude-usage.json"]) {
-    rmSync(join(folder, name), { force: true, recursive: true });
+  try {
+    if (existsSync(plistOf("voice-quiet", "", []).path)) {
+      await stop("voice-quiet");
+    }
+    for (const name of ["outbox.json", "codex-runtime", "claude-usage.json"]) {
+      rmSync(join(folder, name), { force: true, recursive: true });
+    }
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "voice.retired-job" });
   }
 }
 

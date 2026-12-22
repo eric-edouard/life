@@ -1,6 +1,7 @@
 import { describe, expect, test as it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 import {
+  existsSync,
   chmodSync,
   mkdirSync,
   mkdtempSync,
@@ -438,6 +439,12 @@ it("voice-quiet-retired: an upgrade stops the retired helper's job, also when it
     ]) {
       writeFileSync(join(folder, name), "{}");
     }
+    // A job launchd won't let go never stops voice from starting; its files wait for the next start.
+    await removeRetiredVoiceJob(
+      () => Promise.reject(new Error("still listed")),
+      folder
+    );
+    expect(existsSync(join(folder, "outbox.json"))).toBe(true);
     await removeRetiredVoiceJob(stop, folder);
     expect(stopped).toStrictEqual(["voice-quiet"]);
     expect(readdirSync(folder).toSorted()).toStrictEqual([

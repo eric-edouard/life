@@ -11,8 +11,8 @@ records and turns it into searchable, listenable conversations, with a server th
 - `packages/voice-db`: the server's database (schema, migrations, `connect`).
 
 Folded into Life's repo on 24 Oct 2026 (Life's root `AGENTS.md`): one Bun workspace, one TypeScript config and one gate,
-`bun run check` at Life's root, which selects affected steps below (the Swift ones on a Mac when a branch touches the phone, the
-helper or what they read). The Android app is outside the gate. Its TypeScript follows Life's base, which
+`bun run check` at Life's root, which selects affected steps below (the Swift ones on a Mac when a branch touches the phone
+or what it reads). The Android app is outside the gate. Its TypeScript follows Life's base, which
 adds the unused-code rules and drops voice's `exactOptionalPropertyTypes`. Commands and inline file paths run from Life's root; Voice documentation is in `docs/voice/`.
 
 These pipeline rules apply to all Voice apps and packages; each app also has its own `AGENTS.md`. Read `docs/voice/architecture.md` before a change that crosses apps, and
