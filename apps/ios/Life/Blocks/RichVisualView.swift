@@ -305,48 +305,16 @@ struct RichVisualView: View {
                             allowsScroll: overflowsHorizontally || effectiveHeight >= RichVisualWebKit.maxHeight,
                             onMetrics: { metrics in
                                 overflowsHorizontally = metrics.overflowsHorizontally
-                                let moves = lifecycle.receiveHeight(
-                                    metrics.height, hasKnownHeight: measuredHeight != nil)
-                                guard
-                                    moves,
-                                    RichVisualWebKit.shouldApplyPostPaintHeight(
-                                        current: measuredHeight,
-                                        next: metrics.height,
-                                        hasPainted: lifecycle.hasPainted
-                                    )
-                                else { return }
-                                let shouldAnimate = cachedSnapshot == nil && !reduceMotion && !lifecycle.hasPainted
-                                if shouldAnimate {
-                                    withAnimation(.easeInOut(duration: 0.35)) {
-                                        measuredHeight = metrics.height
-                                        lifecycle.markMeasuredHeight()
-                                    }
-                                } else {
-                                    var tx = Transaction()
-                                    tx.disablesAnimations = true
-                                    withTransaction(tx) {
-                                        measuredHeight = metrics.height
-                                        lifecycle.markMeasuredHeight()
-                                    }
+                                if !lifecycle.hasPainted {
+                                    advance { $0.holdHeight(metrics.height) }
+                                } else if RichVisualWebKit.shouldApplyPostPaintHeight(
+                                    current: measuredHeight, next: metrics.height, hasPainted: true)
+                                {
+                                    measuredHeight = metrics.height
                                 }
                             },
                             onCommittedPaint: {
-                                if !lifecycle.hasPainted {
-                                    // Kept only here: a height after the paint can be a part he opened.
-                                    let resting = lifecycle.heldHeight
-                                    if let resting {
-                                        RichVisualHeightStore.shared.store(resting, for: cacheKey, digest: digest)
-                                    }
-                                    if cachedSnapshot != nil || reduceMotion {
-                                        measuredHeight = resting ?? measuredHeight
-                                        lifecycle.markFinishedNavigation()
-                                    } else {
-                                        withAnimation(.easeInOut(duration: 0.35)) {
-                                            measuredHeight = resting ?? measuredHeight
-                                            lifecycle.markFinishedNavigation()
-                                        }
-                                    }
-                                }
+                                if !lifecycle.hasPainted { advance { $0.markFinishedNavigation() } }
                             },
                             onTrustedLink: { bareRef in
                                 if let url = URL.lifeOpen(bareRef) {
@@ -412,6 +380,21 @@ struct RichVisualView: View {
             // Only time on screen counts: WebKit draws nothing in the background.
             guard visual != nil, scenePhase == .active else { return }
             await waitForRenderTimeout(generation: lifecycle.reloadGeneration)
+        }
+    }
+
+    /// Takes one step toward the reveal. The step that paints moves the row once, to its resting height, as the placeholder
+    /// and the visual cross-fade; nothing moves before it.
+    private func advance(_ step: (inout RichVisualLifecycle) -> Void) {
+        var next = lifecycle
+        step(&next)
+        let resting = next.hasPainted ? next.heldHeight : nil
+        // Kept only here: a height after the paint can be a part he opened.
+        if let resting { RichVisualHeightStore.shared.store(resting, for: cacheKey, digest: digest) }
+        let fades = next.hasPainted && cachedSnapshot == nil && !reduceMotion
+        withAnimation(fades ? .easeInOut(duration: 0.35) : nil) {
+            lifecycle = next
+            measuredHeight = resting ?? measuredHeight
         }
     }
 
