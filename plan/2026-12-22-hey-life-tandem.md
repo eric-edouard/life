@@ -236,6 +236,12 @@ The speaker label is only a guess, so each rule asks the voice as well:
   bystander's "Hey Life"; a bystander speaking right after his; "Don't" in a short turn of its own; a word between two
   speakers; a request cut in the middle.
 
+**1d. The recording refuses for the same reason (added 22 Dec, not yet reviewed).** `verified` in `hear-wake-words.ts`
+refuses the whole ask when any turn of its span is still `unknown` after `NAMING_MS`. Seen on 22 Dec: the request's turn
+was his (0.903), ten turns of other talk followed, one of them unknown (0.565), and everything was refused. The
+recording gets 1c's rule: a turn clearly someone else's is cut, an unsure one that could hold his words still refuses,
+and talk after his request ended does not count as part of it. Regression case with made-up words. Its own plan review.
+
 Also in step 1: land the relaunch resume. Proof: Kit and server tests, a run in the simulator, the 8 replays and the
 refusal cases above, then his real wakes: the share sent hands-free on the first try, against 1 of 19 today, no wake
 without an ending, and a check of every sent text against its recording for words that are not his or are missing.
