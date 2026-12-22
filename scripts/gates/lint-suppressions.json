@@ -832,7 +832,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 6
+      "count": 4
     }
   },
   "apps/server/src/agent-service/owner-requests/held-card-push.test.ts": {
