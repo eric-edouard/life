@@ -619,6 +619,7 @@ public final class Setup {
     }
 
     public func back() {
+        guard !savingFar else { return }
         if inSourceFlow {
             if step == .far {
                 explicit = .messaging

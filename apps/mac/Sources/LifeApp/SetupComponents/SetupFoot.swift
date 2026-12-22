@@ -20,7 +20,9 @@ struct SetupFoot: View {
     var body: some View {
         let steps = setup.progressSteps
         HStack(spacing: Brand.Spacing.m) {
-            if setup.canGoBack { back.disabled(setup.startingBackup || setup.sourceProgress != nil || setup.isAIBusy) }
+            if setup.canGoBack {
+                back.disabled(setup.startingBackup || setup.savingFar || setup.sourceProgress != nil || setup.isAIBusy)
+            }
             if steps.count > 1 {
                 HStack(spacing: Brand.Spacing.compact) {
                     ForEach(steps, id: \.self) { step in

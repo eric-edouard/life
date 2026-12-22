@@ -721,10 +721,9 @@ export function createStepsUI(ctx) {
         !hasAddress && state.app?.phonePaired !== true
           ? '<button type="button" class="chip" data-web="save">Save for pairing</button>'
           : '<button type="button" class="chip" data-web="check">Check availability</button>';
-      const keepCurrent =
-        hasAddress && (state.webName ?? "") !== ""
-          ? '<button type="button" class="chip quiet" data-web="keep">Keep current address</button>'
-          : "";
+      const keepCurrent = hasAddress
+        ? `<button type="button" class="chip quiet" data-web="keep"${(state.webName ?? "") === "" ? " hidden" : ""}>Keep current address</button>`
+        : "";
       const field = choose
         ? `<div class="field"><label for="web-name">Choose a name before .hostedbyme.app</label><input id="web-name" maxlength="30" placeholder="your-name" autocomplete="off" spellcheck="false" value="${esc(state.webName ?? "")}"></div><div class="chips chips-start">${action}${checked ? `<button type="button" class="chip" data-web="use">${hasAddress ? "Change address once" : "Use this name"}</button>` : ""}${keepCurrent}${web.customPick === true || (typeof web.customPick === "string" && web.customPick !== "") ? '<button type="button" class="chip" data-web="random">Use a random name</button>' : ""}</div>`
         : "";

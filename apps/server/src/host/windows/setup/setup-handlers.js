@@ -703,6 +703,10 @@ export function createSetupHandlers(rawCtx) {
       S.webMessage = "";
       S.checkedName = "";
       body.querySelector('[data-web="use"]')?.remove();
+      const keepBtn = body.querySelector('[data-web="keep"]');
+      if (keepBtn instanceof HTMLElement) {
+        keepBtn.hidden = webInput.value === "";
+      }
       const status = body.querySelector('[role="status"]');
       if (status !== null) {
         status.textContent = "";

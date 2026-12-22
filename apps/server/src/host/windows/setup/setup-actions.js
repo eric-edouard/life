@@ -101,6 +101,8 @@ export function createSetupActions(rawCtx) {
   } = ctx;
 
   async function readWebStatus() {
+    const hadPending =
+      typeof S.web?.pendingName === "string" && S.web.pendingName !== "";
     S.webState = "checking";
     const result = await command(["web-address", "status"]);
     const parsed = result.code === 0 ? json(result.out) : null;
@@ -112,6 +114,13 @@ export function createSetupActions(rawCtx) {
     if (S.web === null) {
       S.webMessage =
         "Life couldn’t read the address. Reopen setup to try again.";
+    } else if (
+      (hadPending &&
+        !(typeof S.web.pendingName === "string" && S.web.pendingName !== "")) ||
+      S.webMessage ===
+        "Life couldn’t read the address. Reopen setup to try again."
+    ) {
+      S.webMessage = "";
     }
   }
 

@@ -494,3 +494,46 @@ test("Windows pair step keeps Pair later available even when phonePairProblem is
   S.app = prevApp;
   S.pairedAtEntry = prevPaired;
 });
+
+test("WP4 R2 Windows readWebStatus clears stale refusal when pending rename resolves and Keep current address renders hidden until typing", async () => {
+  const { createSetupActions } = await import("./setup/setup-actions.js");
+  S.web = {
+    address: "https://old123.hostedbyme.app",
+    canChange: true,
+    pendingName: "fresh-name",
+  };
+  S.webMessage = "Temporary refusal";
+  S.webName = "";
+  const actions = createSetupActions({
+    S,
+    codex: { codexLines: () => [] },
+    command: () =>
+      Promise.resolve({
+        code: 0,
+        out: JSON.stringify({
+          address: "https://fresh-name.hostedbyme.app",
+          canChange: false,
+          expires: "2027-03-01T00:00:00Z",
+          pendingName: null,
+        }),
+      }),
+    draw: () => undefined,
+    finish: () => undefined,
+    go: () => undefined,
+    isFinished: () => false,
+    json: (text: string) => JSON.parse(text),
+    readState: () => Promise.resolve(),
+  });
+  await actions.readWebStatus();
+  expect(S.webMessage).toBe("");
+  expect(S.web?.address).toBe("https://fresh-name.hostedbyme.app");
+
+  S.web = { address: "https://old123.hostedbyme.app", canChange: true };
+  S.webName = "";
+  const html = createStepsUI({
+    LANGS,
+    S,
+    phoneOriginProblem: () => "",
+  }).address();
+  expect(html).toContain('data-web="keep" hidden');
+});

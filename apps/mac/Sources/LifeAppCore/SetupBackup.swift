@@ -67,7 +67,10 @@ extension Setup {
                 await self.refreshVoiceConfiguration()
                 return
             }
-            if !self.backupCancelled {
+            if self.backupCancelled {
+                self.backupCancelled = false
+                self.backupWhy = "Backup setup didn’t finish. You can try again."
+            } else {
                 self.backupWhy = "Life couldn’t make a backup here. Check folder access or choose another drive."
             }
         }

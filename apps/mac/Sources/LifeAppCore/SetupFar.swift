@@ -35,6 +35,7 @@ extension Setup {
         let next = SetupStep.moved(from: step, by: 1, live: liveNow)
         guard await writeSetting("backfillFrom", day) else { return }
         await supervisor.refresh()
+        guard step == .far else { return }
         if isLast {
             advance()
         } else if let next {
