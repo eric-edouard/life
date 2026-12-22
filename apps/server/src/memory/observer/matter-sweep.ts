@@ -47,6 +47,8 @@ import { defaultObserverReaders } from "./matter-observer-readers";
 export const MIN_SWEEP_MATTERS = 25;
 export const SWEEP_NIGHTS = 7;
 const RETRY_AFTER = DAY;
+/** When a matter whose drop was refused (`protected`) is looked at again: its proof rarely comes overnight. */
+const REFUSED_DROP_AFTER = SWEEP_NIGHTS * DAY;
 
 /** When an active matter is next due: its stored dates (`datedLookAtOf`) or `askLookOf`. */
 export const dueAtOf = (m: GateMatter, prefs?: AskPreferences) =>
@@ -157,8 +159,7 @@ export function quietSteplessClosuresOf(
 
 /**
  * What a look leaves on `m` as it stands after it: when it was made, the rules it was made under, the reason it judged,
- * and the next look. A look still ahead stays; `isRetry` comes back tomorrow, and so does a matter just judged `none`,
- * which only a later look may let go (`isLettingGoProtected`).
+ * and the next look. `isRetry` comes back tomorrow; else a look still ahead stays, and with none `restFor` later.
  */
 function lookMarkOf(
   m: GateMatter,
@@ -167,6 +168,7 @@ function lookMarkOf(
     isRetry: boolean;
     now: Date;
     policyHash?: string;
+    restFor?: number;
   }
 ): MatterEventDraft {
   const nowMs = look.now.getTime();
@@ -174,7 +176,6 @@ function lookMarkOf(
     at && Date.parse(at) > nowMs ? at : undefined;
   const followedFor =
     m.followedFor === undefined ? look.followedFor : undefined;
-  const tomorrow = iso(nowMs + RETRY_AFTER);
   return {
     at: look.now.toISOString(),
     by: "code",
@@ -183,9 +184,9 @@ function lookMarkOf(
     matterId: m.id,
     nextLook:
       aheadOf(m.snoozedUntil) ??
-      (look.isRetry ? tomorrow : undefined) ??
+      (look.isRetry ? iso(nowMs + RETRY_AFTER) : undefined) ??
       aheadOf(m.nextLook) ??
-      (followedFor === "none" ? tomorrow : null),
+      (look.restFor === undefined ? null : iso(nowMs + look.restFor)),
     ...(followedFor && { followedFor }),
     ...(look.policyHash !== undefined && { policyHash: look.policyHash }),
     refs: sourcesOfMatter(m).slice(0, 6),
@@ -269,6 +270,14 @@ async function lookAtOneMatter(
         m.lookedAt &&
         Date.parse(m.lookedAt) > ctx.now.getTime() - 2 * RETRY_AFTER
       );
+    // Just judged optional: only a later look may let it go (`isLettingGoProtected`).
+    const isNowOptional =
+      m.followedFor === undefined &&
+      (after.followedFor ?? res.followedFor) === "none";
+    const isDropRefused = refused.some(
+      (x) => x.draft.matterId === m.id && x.reason === "protected"
+    );
+    const refusedRest = isDropRefused ? REFUSED_DROP_AFTER : undefined;
     ctx.commitDrafts(
       [
         lookMarkOf(after, {
@@ -276,6 +285,7 @@ async function lookAtOneMatter(
           isRetry,
           now: ctx.now,
           policyHash: ctx.policyHashFor(after),
+          restFor: isNowOptional ? RETRY_AFTER : refusedRest,
         }),
       ],
       undefined,

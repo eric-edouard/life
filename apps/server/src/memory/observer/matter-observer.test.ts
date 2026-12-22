@@ -807,8 +807,8 @@ test("followed-for-never-lowered & todo-note-read-before-close: a revise keeps o
       },
       now: NOW,
       readers: stubReaders({
-        todoNote: (ref) =>
-          ref === ITEM ? "Hang it on the kitchen wall" : undefined,
+        todoNotes: () =>
+          Promise.resolve(new Map([[ITEM, "Hang it on the kitchen wall"]])),
       }),
     }
   );
@@ -818,4 +818,44 @@ test("followed-for-never-lowered & todo-note-read-before-close: a revise keeps o
     title: "Fix the shelf with the new brackets",
   });
   expect(JSON.stringify(shown)).toContain("Hang it on the kitchen wall");
+});
+
+test("arrivals-never-judge-optional: `none` on a matter not judged is ignored with an arrival, kept from a look at the matter itself", async () => {
+  const matter = matterNowFixture({
+    at: "2026-12-01T09:00:00Z",
+    goal: "The shelf is fixed",
+    id: "matter_000000000b02",
+    origin: "inferred",
+    primary: { at: "2026-12-01T09:00:00Z", ref: "msg:whatsapp|b3" },
+    steps: [{ kind: "to_do", ref: "msg:whatsapp|b3" }],
+  });
+  const judgedWith = async (items: MatterBatchItem[]) => {
+    const res = await observeMatter(
+      { items, matters: [matter] },
+      {
+        ask: () =>
+          Promise.resolve({
+            actions: [
+              {
+                action: "revise",
+                followedFor: "none",
+                id: matter.id,
+                sources: [
+                  { at: "2026-12-01T09:00:00Z", ref: "msg:whatsapp|b3" },
+                ],
+                title: "Fix the shelf",
+              },
+            ],
+          }),
+        now: NOW,
+        readers: stubReaders({
+          source: () => Promise.resolve({ text: "The shelf is loose" }),
+        }),
+      }
+    );
+    expect(res.applied[0]?.title).toBe("Fix the shelf");
+    return res.applied[0]?.followedFor;
+  };
+  expect(await judgedWith([item()])).toBeUndefined();
+  expect(await judgedWith([])).toBe("none");
 });

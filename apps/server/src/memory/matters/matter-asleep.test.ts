@@ -1,10 +1,12 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, test } from "bun:test";
 
-import { clock, DAY } from "../../core/clock";
+import { clock, DAY, HOUR } from "../../core/clock";
 import type { MatterSeed } from "../../test-data/test-matters";
 import { matterNowFixture } from "../../test-data/test-matters";
 import { rankedMatters } from "../needs-owner/matter-list";
+import { dayNow } from "../time/zone-store";
 import { asleepUntilOf, isAsleep } from "./matter-asleep";
+import { matterBookOf } from "./matters";
 
 // Asleep (plan 2026-12-22-quiet-attention, PR 2): waiting on an event until a date, with nothing due before it.
 
@@ -31,7 +33,7 @@ const isSleeping = (over: Partial<MatterSeed> = {}, now = NOW) =>
   isAsleep(sleeping(over), now);
 
 test("asleep-until-its-date: a wait with a date ahead sleeps, and wakes at that date", () => {
-  expect(asleepUntilOf(sleeping())).toBe(UNTIL);
+  expect(asleepUntilOf(sleeping(), NOW)).toBe(UNTIL);
   expect(isSleeping()).toBe(true);
   expect(isSleeping({}, new Date(UNTIL))).toBe(false);
 });
@@ -72,49 +74,71 @@ test("closed-is-not-asleep: only an open matter sleeps", () => {
   expect(isSleeping({ closed: { ending: "done" } })).toBe(false);
 });
 
+test("several-waits-wake-at-the-first: the earliest date still ahead counts, a past one does not", () => {
+  const m = sleeping();
+  const wait = (until: string) => ({
+    ends: false,
+    expects: "The parcel",
+    since: "2026-12-01T09:00:00Z",
+    triggers: [{ from_me: false, person: "person:test-sam" }],
+    until,
+  });
+  const soon = "2026-12-12T09:00:00Z";
+  const waits = {
+    late: wait(UNTIL),
+    past: wait("2026-12-05T09:00:00Z"),
+    soon: wait(soon),
+  };
+  expect(asleepUntilOf({ ...m, waits }, NOW)).toBe(soon);
+  expect(asleepUntilOf({ ...m, waits }, new Date(soon))).toBe(UNTIL);
+  expect(
+    asleepUntilOf({ ...m, deadline: "2026-12-15T09:00:00Z", waits }, NOW)
+  ).toBe(soon);
+});
+
 test("asleep-leaves-the-running-list: `running` leaves it out until its date, `open` keeps it", async () => {
-  const items = await import("../lookups/read-open-items");
-  const rank = spyOn(items, "rankContextOf").mockReturnValue({
-    goals: [],
-    levels: new Map(),
-  });
-  const at = clock().getTime();
-  const view = (id: string, asleepUntil?: number) => ({
-    areas: [],
-    ...(asleepUntil && { asleepUntil: new Date(asleepUntil).toISOString() }),
-    id,
-    lifecycle: "open",
-    name: id,
-    openSteps: [],
-    owedTo: [],
-    projects: [],
-    status: "moving",
-    steps: [],
-    waitingOn: [],
-    with: [],
-  });
-  const book = [
-    view("matter_00000000a501", at + DAY),
-    view("matter_00000000a502", at - DAY),
-    view("matter_00000000a503"),
-  ] as never;
-  const people = {
-    nameOf: (r: string) => r,
-    truth: { areas: [], me: { goals: "", text: "" }, projects: [] },
-  } as never;
-  const idsIn = async (state: "running" | "open") =>
-    (
-      await rankedMatters({ state }, () => Promise.resolve({ book }), people)
-    ).ranked
-      .map((m) => m.id)
-      .toSorted((a, b) => a.localeCompare(b));
-  try {
-    expect(await idsIn("running")).toEqual([
-      "matter_00000000a502",
-      "matter_00000000a503",
-    ]);
-    expect(await idsIn("open")).toHaveLength(3);
-  } finally {
-    rank.mockRestore();
-  }
+  const now = clock();
+  const iso = (ms: number) => new Date(now.getTime() + ms).toISOString();
+  const matter = (id: string, until: string) =>
+    sleeping({
+      at: iso(-HOUR),
+      id,
+      primary: { at: iso(-HOUR), ref: `msg:whatsapp|${id}` },
+      steps: [
+        { kind: "waiting_on_someone", ref: `msg:whatsapp|${id}`, text: "It" },
+      ],
+      watch: {
+        ends: false,
+        expects: "The parcel",
+        triggers: [{ from_me: false, person: "person:test-sam" }],
+        until,
+      },
+    });
+  const book = matterBookOf(
+    [
+      matter("matter_00000000a501", iso(DAY)),
+      matter("matter_00000000a502", iso(-HOUR / 2)),
+    ],
+    {
+      episodeOf: new Map(),
+      isMailer: () => false,
+      ledger: [],
+      observations: [],
+      refOf: (r) => r,
+      retired: new Map(),
+      todoItems: [],
+    },
+    dayNow(now)
+  );
+  const idsIn = async (state: "running" | "open") => {
+    const { ranked } = await rankedMatters({ state }, () =>
+      Promise.resolve({ book })
+    );
+    return ranked.map((m) => m.id).toSorted((a, b) => a.localeCompare(b));
+  };
+  expect(await idsIn("running")).toEqual(["matter_00000000a502"]);
+  expect(await idsIn("open")).toEqual([
+    "matter_00000000a501",
+    "matter_00000000a502",
+  ]);
 });

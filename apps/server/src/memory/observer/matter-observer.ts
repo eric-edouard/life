@@ -158,7 +158,7 @@ function arrivalViewOf(view: ReturnType<typeof matterViewOf>, since: number) {
 
 async function readMatterViews(
   matters: readonly MatterNow[],
-  readers: Pick<ObserverReaders, "openSteps" | "todoNote">,
+  readers: Pick<ObserverReaders, "openSteps" | "todoNotes">,
   roundNotes?: ReadonlyMap<string, { benefit?: string; delayCost?: string }>,
   items: readonly MatterBatchItem[] = []
 ) {
@@ -166,9 +166,10 @@ async function readMatterViews(
     return [];
   }
   const shown = await readers.openSteps();
+  const notes = await readers.todoNotes?.();
   const withNote = (s: ShownStep): ShownStep => {
-    const note = readers.todoNote?.(s.ref);
-    return note ? { ...s, note } : s;
+    const note = notes?.get(s.ref);
+    return note === undefined ? s : { ...s, note };
   };
   const touches = touchOf(items);
   const since = Math.min(...items.map((item) => Date.parse(item.at)));
@@ -194,7 +195,7 @@ async function lookUpMatters(
   req: Extract<ReadRequest, { kind: "matter" }>,
   lookup: readonly MatterNow[],
   byId: Map<string, MatterNow>,
-  readers: Pick<ObserverReaders, "openSteps" | "todoNote">,
+  readers: Pick<ObserverReaders, "openSteps" | "todoNotes">,
   roundNotes?: ReadonlyMap<string, { benefit?: string; delayCost?: string }>
 ): Promise<ObserverReadResult> {
   const { person } = req;

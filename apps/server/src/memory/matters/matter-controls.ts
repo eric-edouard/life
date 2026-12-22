@@ -15,12 +15,18 @@ import { isDerivedRefOf } from "../refs/refs";
 import { MATTER_LOG } from "../store/memory-paths";
 import type { InstructionMatterOps } from "./apply-instruction";
 import { recordMatterDelivered } from "./matter-delivery";
-import { isActionableStepKind, isOpenMatter, stepOfRef } from "./matter-events";
+import {
+  isActionableStepKind,
+  isClosingMatter,
+  isOpenMatter,
+  stepOfRef,
+} from "./matter-events";
 import {
   readMatterById,
   readMatterWithEvents,
   readOpenMatters,
 } from "./matter-index-reads";
+import { isLedgerRef } from "./matter-protection";
 import type { MatterEventDraft } from "./matter-writer";
 import { appendMatterEvents } from "./matter-writer";
 import type { IsMoveEndBack, MoveEnded } from "./move-ended";
@@ -229,26 +235,50 @@ const stepEndingsOf = (
 };
 
 /**
- * Code's close of `m` when his tick or removal (`proofRef`) is of the item that raised it, no step holds that item and
- * none is left to do: the fold closes a matter only on a step's ending (case typed-item-ticked-closes).
+ * Code's close of `m` on his tick or removal of a to-do item (`proofRef`), once no step is left to do, where the fold
+ * closes nothing by itself: an open matter that item raised with no step holding it (case typed-item-ticked-closes), or
+ * a closing one the item raised or is a step of (case closing-matter-closes-on-his-tick).
  */
-const raisingItemCloseOf = (
+const closeOnTickOf = (
   m: MatterNow,
   ended: readonly RecordEnded[]
 ): Draft[] => {
-  const r = ended.find((x) => x.proofRef && x.ref === m.primary.ref);
-  return r?.proofRef &&
+  const his = ended.flatMap(({ at, dropped, proofRef, ref }) =>
+    proofRef !== undefined && isLedgerRef(ref)
+      ? [{ at, dropped, proofRef, ref, step: stepOfRef(m, ref)?.id }]
+      : []
+  );
+  const ticked = new Map(
+    his.map((r) => [r.step, r.dropped ? "dropped" : "done"] as const)
+  );
+  const act = his.find(
+    (r) =>
+      r.ref === m.primary.ref || (isClosingMatter(m) && r.step !== undefined)
+  );
+  const endings = m.steps
+    .filter((s) => isActionableStepKind(s.kind))
+    .map((s) => s.ending ?? ticked.get(s.id));
+  const isClosedByFold =
     isOpenMatter(m) &&
-    !m.steps.some((s) => !s.ending && isActionableStepKind(s.kind))
-    ? [
-        {
-          by: "code",
-          ending: r.dropped ? "dropped" : "done",
-          kind: "closed",
-          refs: [{ at: r.at, ref: r.proofRef }],
-        },
-      ]
-    : [];
+    m.steps.some((s) => s.ending === undefined && ticked.has(s.id));
+  if (
+    act === undefined ||
+    isClosedByFold ||
+    !(isOpenMatter(m) || isClosingMatter(m)) ||
+    endings.includes(undefined)
+  ) {
+    return [];
+  }
+  const isDropped =
+    endings.length > 0 ? endings.every((e) => e === "dropped") : act.dropped;
+  return [
+    {
+      by: "code",
+      ending: isDropped ? "dropped" : "done",
+      kind: "closed",
+      refs: [{ at: act.at, ref: act.proofRef }],
+    },
+  ];
 };
 
 /**
@@ -267,11 +297,10 @@ export function endStepsOnRecords(
   const file = o.file ?? MATTER_LOG;
   const at = (o.now ?? clock()).toISOString();
   return readOpenMatters(undefined, file, o.index).flatMap((m) => {
-    const steps = stepEndingsOf(m, ended, o.by);
-    const drafts =
-      steps.length === 0 && o.by === "code"
-        ? raisingItemCloseOf(m, ended)
-        : steps;
+    const drafts = [
+      ...stepEndingsOf(m, ended, o.by),
+      ...(o.by === "code" ? closeOnTickOf(m, ended) : []),
+    ];
     try {
       return drafts.length > 0 && appendHis(m.id, drafts, { at, file }).matter
         ? [m.id]

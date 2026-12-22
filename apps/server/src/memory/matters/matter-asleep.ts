@@ -15,30 +15,33 @@ type Waiting = Pick<
 >;
 
 /**
- * Until when an open matter may sleep: the furthest `until` of its watches while its next step waits on an event, with
- * no deadline and no open step due before it. None: awake, a wait with only a trigger too (nothing would bring it
- * back). Pure.
+ * Until when an open matter sleeps: the earliest `until` still ahead of its waits (the first one brings it back), while
+ * its next step waits on an event and no deadline or open step is due before it. None: awake, a wait with only a
+ * trigger too (nothing would bring it back). Pure.
  */
-export function asleepUntilOf(m: Waiting): string | undefined {
+export function asleepUntilOf(m: Waiting, now: Date): string | undefined {
   if (!isOpenMatter(m) || m.nextStep?.kind !== "wait_event") {
-    return;
+    return undefined;
   }
-  const deadline = m.deadline ? Date.parse(m.deadline) : undefined;
-  return activeWaitsOfMatter(m)
+  const until = activeWaitsOfMatter(m)
     .flatMap(([, w]) => w.until ?? [])
-    .filter(
-      (until) =>
-        (deadline === undefined || deadline >= Date.parse(until)) &&
-        !m.steps.some((s) => !s.ending && s.due && s.due < localDate(until))
-    )
+    .filter((u) => Date.parse(u) > now.getTime())
     .toSorted((a, b) => Date.parse(a) - Date.parse(b))
-    .at(-1);
+    .at(0);
+  if (until === undefined) {
+    return undefined;
+  }
+  const day = localDate(until);
+  const isDueBefore =
+    Date.parse(m.deadline ?? until) < Date.parse(until) ||
+    m.steps.some((s) => s.ending === undefined && (s.due ?? day) < day);
+  return isDueBefore ? undefined : until;
 }
 
-/** Whether `until` (`asleepUntilOf`, a `MatterView`'s `asleepUntil`) is still ahead. Pure. */
+/** Whether `until` (a `MatterView`'s `asleepUntil`) is still ahead. Pure. */
 export const isAsleepUntil = (until: string | undefined, now: Date) =>
   until !== undefined && Date.parse(until) > now.getTime();
 
 /** Whether `m` is asleep (glossary "asleep matter"): the one check of what leaves the running list, the digest and the cards (which hide every `wait_event`) until its wait ends or a trigger wakes it. Pure. */
 export const isAsleep = (m: Waiting, now: Date) =>
-  isAsleepUntil(asleepUntilOf(m), now);
+  asleepUntilOf(m, now) !== undefined;

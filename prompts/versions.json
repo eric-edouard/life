@@ -160,7 +160,7 @@
   "memory-matter-observer.v19.md": {
     "receipt": "prompts/rechecks/memory-matter-observer.json",
     "rechecked": "pending: scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer has not run on v19",
-    "sha256": "374420e848fe295f8c2890dfc9378c4fea579219f7ddd6bfa3ff8ddb3b755523"
+    "sha256": "6d0165c1069fa323828544f05cd8331366367190e08095f56dfe665bed26bf0e"
   },
   "memory-mentions.v2.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",

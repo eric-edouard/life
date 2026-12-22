@@ -11,7 +11,7 @@ import { isRawReadOf } from "./matter-support";
 // (`isProtectedMatter`). Checked by the writer on new events, never by the fold, so a rebuild keeps past closures.
 
 /** Whether `ref` names a line of his to-do ledger. Pure. */
-const isLedgerRef = (ref: string) => {
+export const isLedgerRef = (ref: string) => {
   const r = parseRef(ref);
   return !("error" in r) && r.kind === "matter";
 };

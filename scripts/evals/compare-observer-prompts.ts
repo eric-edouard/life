@@ -2,12 +2,20 @@
 // (plan 2026-12-22-quiet-attention, PR 2). The sample stays outside the repo and is given by path. Its reads are cut at
 // each item's arrival. Run it on a scratch owner folder (`LIFE_OWNER_DATA_DIR`, whose `truth/people.yaml` names the
 // owner, and `LIFE_STATE_DIR`): `askOnce` refuses a composed prompt on his own data.
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  realpathSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 
+import { sha256Hex } from "@life/server/src/core/hash";
 import { logDays, logEvents } from "@life/server/src/core/log";
 import { spendGuard } from "@life/server/src/host/health/spending";
 import type { MatterBatchItem } from "@life/server/src/memory/matters/matter-candidates";
+import { isOpenMatter } from "@life/server/src/memory/matters/matter-events";
 import { relevantMattersOf } from "@life/server/src/memory/matters/matter-subject";
 import type { FreshRead } from "@life/server/src/memory/matters/matter-support";
 import {
@@ -137,7 +145,9 @@ export function readersOf({ records }: SampleItem): ObserverReaders {
     payments: (req) =>
       answer(
         req,
-        req.query ? matching(ofKind("payment"), req.query) : ofKind("payment")
+        req.query === undefined
+          ? ofKind("payment")
+          : matching(ofKind("payment"), req.query)
       ),
     projects: () => Promise.resolve([]),
     search: (req) => answer(req, matching(records, req.query)),
@@ -153,10 +163,17 @@ export function readersOf({ records }: SampleItem): ObserverReaders {
   };
 }
 
+const Tokens = z.object({
+  input: z.number().default(0),
+  output: z.number().default(0),
+});
+
 const Verdict = z.strictObject({
   arm: z.enum(["old", "new"]),
+  /** What it was asked with (`digestOf`): a verdict of another prompt, engine or item is never reused. */
+  digest: z.string(),
   error: z.string().optional(),
-  /** Whether the item was followed: a matter opened, or one of his moved by it. */
+  /** Whether a matter still open at the end was opened by the item, or cites it. */
   isFollowed: z.boolean(),
   heldBack: z.boolean(),
   id: z.string(),
@@ -168,9 +185,17 @@ const Verdict = z.strictObject({
   opened: z.boolean(),
   rejected: z.number(),
   rounds: z.number(),
-  tokens: z.strictObject({ input: z.number(), output: z.number() }),
+  tokens: Tokens,
 });
 export type Verdict = z.infer<typeof Verdict>;
+
+/** What a verdict rests on: the prompt's text, the engine and its model, and the item. */
+export const digestOf = (
+  system: string,
+  llm: { engine: string; model: string },
+  item: SampleItem
+) =>
+  sha256Hex(JSON.stringify([system, llm.engine, llm.model, item])).slice(0, 16);
 
 type AskPrompt = (
   payload: unknown,
@@ -181,14 +206,20 @@ type AskPrompt = (
 /** One item under one prompt. A reply counts only where a reply was owed: any other kind is judged on its other matters. */
 export async function judge(
   sample: SampleItem,
-  arm: Verdict["arm"],
+  { arm, digest }: Pick<Verdict, "arm" | "digest">,
   ask: AskPrompt,
   tokensOf: (run: string) => Promise<Verdict["tokens"]>
 ): Promise<Verdict> {
   const item = cutAtArrival(sample);
   const run = `observer-compare-${crypto.randomUUID()}`;
   const now = new Date(item.arrivedAt);
-  const head = { arm, heldBack: item.heldBack, id: item.id, kind: item.kind };
+  const head = {
+    arm,
+    digest,
+    heldBack: item.heldBack,
+    id: item.id,
+    kind: item.kind,
+  };
   try {
     const res = await observeMatter(
       {
@@ -207,8 +238,20 @@ export async function judge(
       throw new Error("unreadable answer");
     }
     const had = new Set(item.matters.map((m) => m.id));
-    const counted = res.applied.filter(
-      (m) => isReplyMatterKeyOf(m.matterKey) === (item.kind === "reply")
+    const refs = new Set(item.items.map((i) => i.ref));
+    const citing = new Set(
+      res.events
+        .filter((e) => "refs" in e && e.refs.some((r) => refs.has(r.ref)))
+        .map((e) => e.matterId)
+    );
+    // Each matter as the answer leaves it: one closed by it, or only touched, is not followed.
+    const counted = [
+      ...new Map(res.applied.map((m) => [m.id, m] as const)).values(),
+    ].filter(
+      (m) =>
+        isOpenMatter(m) &&
+        (!had.has(m.id) || citing.has(m.id)) &&
+        isReplyMatterKeyOf(m.matterKey) === (item.kind === "reply")
     );
     return {
       ...head,
@@ -225,7 +268,7 @@ export async function judge(
   } catch (error) {
     return {
       ...head,
-      error: (error as Error).message,
+      error: error instanceof Error ? error.message : String(error),
       isFollowed: false,
       matters: [],
       opened: false,
@@ -273,23 +316,36 @@ const loggedTokensOf = async (run: string): Promise<Verdict["tokens"]> => {
   const calls = days
     .flatMap((day) => logEvents(day, "model.run"))
     .filter((e) => e.run === run);
-  const sum = (key: "input" | "output") =>
-    calls.reduce(
-      (n, e) =>
-        n + ((e.tokens as Partial<Verdict["tokens"]> | undefined)?.[key] ?? 0),
-      0
-    );
-  return { input: sum("input"), output: sum("output") };
+  const tokens = calls.map((e) => Tokens.parse(e.tokens ?? {}));
+  return {
+    input: tokens.reduce((n, t) => n + t.input, 0),
+    output: tokens.reduce((n, t) => n + t.output, 0),
+  };
 };
 
-/** The verdicts already in `file`, so a stopped run goes on where it was; a failed one is asked again. */
-export const doneIn = (file: string): Verdict[] =>
+/** Whether `file` would land in a checkout of Life, where a private verdict could be committed. */
+export const isInCheckout = (file: string) => {
+  let dir = realpathSync(dirname(resolve(file)));
+  while (!existsSync(join(dir, "prompts", "versions.json"))) {
+    if (dir === dirname(dir)) {
+      return false;
+    }
+    dir = dirname(dir);
+  }
+  return true;
+};
+
+/** The verdicts already in `file` asked with one of `digests`, so a stopped run goes on where it was; a failed one is asked again. */
+export const doneIn = (
+  file: string,
+  digests: ReadonlySet<string>
+): Verdict[] =>
   existsSync(file)
     ? readFileSync(file, "utf-8")
         .split("\n")
         .filter(Boolean)
         .map((l) => Verdict.parse(JSON.parse(l)))
-        .filter((v) => v.error === undefined)
+        .filter((v) => v.error === undefined && digests.has(v.digest))
     : [];
 
 if (import.meta.main) {
@@ -306,36 +362,46 @@ if (import.meta.main) {
       "Usage: bun scripts/evals/compare-observer-prompts.ts <sample.json> --old <prompt.md> [--new <prompt.md>] --out <verdicts.jsonl> [--one <item id>] [--engine <engine>]\nStart with --one: it runs one item under both prompts and prints the tokens it took.",
   });
   const [file] = positionals;
-  if (!(file && values.old && values.out)) {
+  const { old, one, out } = values;
+  if (file === undefined || old === undefined || out === undefined) {
     throw new Error("give the sample, --old and --out (see --help)");
   }
-  const { out } = values;
+  if (isInCheckout(out)) {
+    throw new Error(
+      "--out holds private verdicts: give a path outside the repo"
+    );
+  }
   const llm = llmFor(
     "main",
-    values.engine ? Engine.parse(values.engine) : undefined
+    values.engine === undefined ? undefined : Engine.parse(values.engine)
   );
   const systemOf = (path: string) => promptTextOf(readFileSync(path, "utf-8"));
   const systems = {
     new: systemOf(values.new ?? `prompts/${MATTER_OBSERVER_PROMPT}.md`),
-    old: systemOf(values.old),
+    old: systemOf(old),
   };
   const sample = parseSample(readFileSync(file, "utf-8")).filter(
-    (i) => values.one === undefined || i.id === values.one
+    (i) => one === undefined || i.id === one
   );
   if (sample.length === 0) {
-    throw new Error(`no item ${values.one}`);
+    throw new Error(`no item ${one}`);
   }
   // Every item is cut before the first call: a bad sample spends nothing.
   for (const item of sample) {
     cutAtArrival(item);
   }
-  const done = doneIn(out);
-  const jobs = sample.flatMap((item) =>
-    (["old", "new"] as const)
-      .filter((arm) => !done.some((v) => v.id === item.id && v.arm === arm))
-      .map((arm) => ({ arm, item }))
+  const all = sample.flatMap((item) =>
+    (["old", "new"] as const).map((arm) => ({
+      arm,
+      digest: digestOf(systems[arm], llm, item),
+      item,
+    }))
   );
-  const verdicts = done.filter((v) => sample.some((i) => i.id === v.id));
+  const verdicts = doneIn(out, new Set(all.map((j) => j.digest)));
+  // Both arms share a digest when given the same text: the arm is checked too.
+  const jobs = all.filter(
+    (j) => !verdicts.some((v) => v.digest === j.digest && v.arm === j.arm)
+  );
   let next = 0;
   const work = async () => {
     while (next < jobs.length) {
@@ -347,7 +413,7 @@ if (import.meta.main) {
       await spendGuard(llm.engine);
       const verdict = await judge(
         job.item,
-        job.arm,
+        job,
         (input, _round, run) =>
           askOnce({
             // Never written to: nothing private is left beside the verdicts.
@@ -365,20 +431,31 @@ if (import.meta.main) {
       );
       verdicts.push(verdict);
       appendFileSync(out, `${JSON.stringify(verdict)}\n`, { mode: 0o600 });
-      console.error(`${verdicts.length} of ${sample.length * 2} judged`);
+      process.stderr.write(`${verdicts.length} of ${all.length} judged\n`);
     }
   };
   await Promise.all(Array.from({ length: AT_ONCE }, work));
-  console.log(
-    JSON.stringify(
+  process.stdout.write(
+    `${JSON.stringify(
       {
         engine: `${llm.engine}/${llm.model}`,
         prompts: reportOf(verdicts),
-        ...(values.one && { verdicts }),
+        // Titles and errors may hold his words: they stay in the file.
+        ...(one === undefined
+          ? {}
+          : {
+              verdicts: verdicts.map((v) => ({
+                arm: v.arm,
+                followedFor: v.matters.map((m) => m.followedFor),
+                isFailed: v.error !== undefined,
+                isFollowed: v.isFollowed,
+                tokens: v.tokens,
+              })),
+            }),
       },
       null,
       2
-    )
+    )}\n`
   );
   // An item left unjudged proves nothing: never read as a pass.
   process.exitCode = verdicts.some((v) => v.error !== undefined) ? 1 : 0;
