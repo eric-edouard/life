@@ -51,6 +51,32 @@
       }
     },
     "withOptionalFields": {
+      "agentReportSenders": ["alerts@agents.example.test"],
+      "agentService": {
+        "autoUpdateProviders": false,
+        "backgroundCompaction": true,
+        "defaultSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5"
+        },
+        "keepAwake": true,
+        "off": false,
+        "promptSuggestions": true,
+        "setupProvider": "codex"
+      },
+      "appointmentsCalendar": {
+        "account": "owner@example.test",
+        "calendar": "primary"
+      },
+      "backfillEngine": "claude",
+      "backfillFrom": "2026-10-01",
+      "backup": {
+        "off": false,
+        "repository": "~/made-up-backup"
+      },
+      "budget": {
+        "monthlyUsd": 25
+      },
       "connector": {
         "off": true,
         "origin": "https://life.example.test"
@@ -58,10 +84,25 @@
       "describePhotos": {
         "from": "2026-10-01"
       },
+      "deviceNames": {
+        "device-1": "Made-up Mac"
+      },
       "engine": "claude",
+      "githubRepos": ["example-org/example-repo"],
+      "host": {
+        "neverSleep": true,
+        "unlockFromPhone": false
+      },
+      "lifeChat": "!life:matrix.local",
+      "mail": {
+        "from": "alerts@life.example.test",
+        "to": "owner@example.test"
+      },
       "memory": {
         "hiddenSources": ["notes"]
       },
+      "memoryLanguage": "English",
+      "memoryTier": "main",
       "messaging": {
         "agentReplies": false,
         "readReceipts": {
@@ -70,6 +111,50 @@
         "typing": {
           "whatsapp": false
         }
+      },
+      "openAtLogin": true,
+      "openrouter": {
+        "speed": "balanced"
+      },
+      "pastCalendar": {
+        "calendar": "Life"
+      },
+      "payments": {
+        "backend": "money",
+        "payWith": [
+          {
+            "app": {
+              "name": "Example Pay",
+              "url": "https://pay.example.test/open"
+            },
+            "currency": "USD"
+          }
+        ]
+      },
+      "personal": {
+        "aboutMe": {},
+        "histories": {
+          "from": "2026-09"
+        },
+        "personas": {},
+        "relationships": {}
+      },
+      "phone": {
+        "appearance": "auto",
+        "dictation": "apple",
+        "messagingRows": "chat",
+        "siri": true
+      },
+      "preferences": {},
+      "reporting": {},
+      "reposFolder": "~/Work",
+      "search": {
+        "semanticModel": true
+      },
+      "sources": ["voice", "whatsapp"],
+      "subscriptionReservePercent": 75,
+      "todoList": {
+        "backend": "reminders"
       },
       "updateChecks": false,
       "voice": {

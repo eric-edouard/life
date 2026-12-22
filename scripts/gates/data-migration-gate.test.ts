@@ -167,7 +167,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       expect(OwnerInstruction.safeParse(JSON.parse(raw)).success).toBe(true);
     }
 
-    // Frozen v0.14 settings (current, optional-fields coverage, + legacy Flash OpenRouter) parse/convert strictly.
+    // Frozen v0.14 settings (current, full optional-fields coverage across all 36 v0.14 keys, + legacy Flash OpenRouter) parse/convert strictly.
     expect(
       checkFrozenRecord(
         "v0.14:settings.json",
@@ -182,6 +182,34 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
         fixture.settings.withOptionalFields
       )
     ).toBeUndefined();
+    // Every top-level key shipped in v0.14 is represented in `withOptionalFields` (future additive optional keys remain zero-ceremony).
+    const coveredSettingsKeys = new Set(
+      Object.keys(fixture.settings.withOptionalFields)
+    );
+    expect(coveredSettingsKeys.size).toBeGreaterThanOrEqual(36);
+    const omittedProblems = Object.keys(Settings.shape)
+      .filter((key) => coveredSettingsKeys.has(key))
+      .map((shippedKey) => {
+        const omitted = Settings.omit({ [shippedKey]: true } as Record<
+          string,
+          true
+        >);
+        return {
+          problem: checkFrozenRecord(
+            `v0.14:settings.json(omit:${shippedKey})`,
+            omitted,
+            fixture.settings.withOptionalFields
+          ),
+          shippedKey,
+        };
+      })
+      .filter(
+        ({ problem }) =>
+          !(
+            problem?.includes("Breaking durable-shape change detected") ?? false
+          )
+      );
+    expect(omittedProblems).toStrictEqual([]);
     // Category A (additive .optional() field) passes automatically with zero ceremony.
     const additiveSettings = Settings.extend({
       futureOptionalFlag: z.boolean().optional(),
@@ -193,15 +221,21 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
         fixture.settings.withOptionalFields
       )
     ).toBeUndefined();
-    // Regression self-test: removing an existing user-configurable optional field (`updateChecks`) fails loudly.
-    const removedOptional = Settings.omit({ updateChecks: true });
-    const removedProblem = checkFrozenRecord(
-      "v0.14:settings.json(optional)",
-      removedOptional,
-      fixture.settings.withOptionalFields
-    );
-    expect(removedProblem).toContain("Breaking durable-shape change detected");
-    expect(removedProblem).toContain(".claude/rules/memory.md");
+    // Explicit regression checks for `budget` and `updateChecks` removal.
+    for (const removed of [
+      Settings.omit({ budget: true }),
+      Settings.omit({ updateChecks: true }),
+    ]) {
+      const removedProblem = checkFrozenRecord(
+        "v0.14:settings.json(optional)",
+        removed,
+        fixture.settings.withOptionalFields
+      );
+      expect(removedProblem).toContain(
+        "Breaking durable-shape change detected"
+      );
+      expect(removedProblem).toContain(".claude/rules/memory.md");
+    }
     using dir = testWorkspace();
     const legacyPath = join(dir.path, "settings.json");
     writeFileSync(
