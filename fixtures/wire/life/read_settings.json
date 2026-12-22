@@ -558,7 +558,10 @@
       "isChanged": false,
       "key": "phone.dictation",
       "label": "Dictation",
-      "rules": ["typed", "leaves"],
+      "rules": [
+        "typed",
+        "leaves"
+      ],
       "section": "general",
       "value": "apple"
     },
@@ -577,7 +580,9 @@
       "isChanged": false,
       "key": "reporting.diagnostics",
       "label": "Share error reports",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "general",
       "value": true
     },
@@ -596,7 +601,9 @@
       "isChanged": false,
       "key": "reporting.analytics",
       "label": "Share feature usage",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "general",
       "value": true
     },
@@ -615,7 +622,9 @@
       "isChanged": false,
       "key": "reporting.setup",
       "label": "Share setup progress",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "general",
       "value": true
     },
@@ -628,10 +637,10 @@
       },
       "default": 3,
       "info": {
-        "default": "3 days, giving you enough time to act without crowding your inbox early.",
+        "default": "3 days, giving you enough time to act without crowding you early.",
         "effect": "Raise it to 7 days to plan a week early, or lower it to 1 day to see only tomorrow's deadlines.",
         "title": "Ask ahead",
-        "what": "How many days before a due date Life surfaces a step you owe in your inbox."
+        "what": "How many days before a due date Life shows you a step you owe."
       },
       "isChanged": false,
       "key": "preferences.askWithinDays",
@@ -687,10 +696,10 @@
       },
       "default": "medium",
       "info": {
-        "default": "Important, so what matters reaches you when you're free and the rest waits in your inbox.",
+        "default": "Important, so what matters reaches you when you're free and the rest waits quietly in Life.",
         "effect": "Pick Urgent only to hear just what can't wait and what is nearly due, or Everything to hear about every card at a good moment.",
         "title": "Interrupt level",
-        "what": "Which of Life's cards may buzz your phone. Every card is in your inbox at once, whatever you pick."
+        "what": "Which of Life's cards may buzz your phone. The rest wait quietly in Life."
       },
       "isChanged": false,
       "key": "preferences.minInterruptImpact",
@@ -734,7 +743,7 @@
         "default": "12 hours, so a card held overnight still buzzes the next morning.",
         "effect": "Lower it to be notified sooner; set to 0 to be notified even in a busy moment.",
         "title": "Longest card hold",
-        "what": "The longest a busy moment, like a meeting or a Focus, holds back a card's notification. The card itself is in your inbox at once."
+        "what": "The longest a busy moment, like a meeting or a Focus, holds back a card's notification. The card itself waits quietly in Life."
       },
       "isChanged": false,
       "key": "preferences.cardMaxHoldHours",
@@ -944,7 +953,10 @@
       "isChanged": true,
       "key": "mail",
       "label": "Mac alerts",
-      "rules": ["leaves", "disable"],
+      "rules": [
+        "leaves",
+        "disable"
+      ],
       "section": "notifications",
       "value": {
         "from": "alerts@life.example.test",
@@ -994,7 +1006,9 @@
       "isChanged": false,
       "key": "messaging.agentReplies",
       "label": "Draft my replies",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "messaging",
       "value": false
     },
@@ -1151,7 +1165,9 @@
               "fields": [
                 {
                   "editor": {
-                    "choices": ["reminders"],
+                    "choices": [
+                      "reminders"
+                    ],
                     "kind": "choice"
                   },
                   "key": "backend",
@@ -1173,7 +1189,9 @@
                 },
                 {
                   "editor": {
-                    "choices": ["google"],
+                    "choices": [
+                      "google"
+                    ],
                     "kind": "choice"
                   },
                   "key": "backend",
@@ -1198,7 +1216,10 @@
       "isChanged": true,
       "key": "todoList",
       "label": "To-do list",
-      "rules": ["leaves", "disable"],
+      "rules": [
+        "leaves",
+        "disable"
+      ],
       "section": "todosAndCalendar",
       "value": {
         "backend": "reminders"
@@ -1218,7 +1239,9 @@
       "isChanged": false,
       "key": "autoAdd",
       "label": "Auto-add to-dos",
-      "rules": ["disable"],
+      "rules": [
+        "disable"
+      ],
       "section": "todosAndCalendar",
       "value": false
     },
@@ -1281,7 +1304,9 @@
       "isChanged": false,
       "key": "appointmentsCalendar",
       "label": "Appointments calendar",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "todosAndCalendar",
       "value": null
     },
@@ -1356,7 +1381,9 @@
       "isChanged": false,
       "key": "pastCalendar",
       "label": "Past days calendar",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "todosAndCalendar",
       "value": null
     },
@@ -1497,7 +1524,9 @@
       "isChanged": false,
       "key": "phone.siri",
       "label": "Siri",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "general",
       "value": true
     },
@@ -1532,7 +1561,9 @@
       "isChanged": false,
       "key": "phone.androidSyncOn",
       "label": "Pendant sync",
-      "rules": ["typed"],
+      "rules": [
+        "typed"
+      ],
       "section": "pendant",
       "value": false
     },
@@ -1553,7 +1584,10 @@
       "needs": "pendant",
       "key": "transcription",
       "label": "Transcribe audio",
-      "rules": ["leaves", "disable"],
+      "rules": [
+        "leaves",
+        "disable"
+      ],
       "section": "pendant",
       "value": null
     },
@@ -1644,7 +1678,9 @@
       "needs": "pendant",
       "key": "voice.heyLifeTranscriber",
       "label": "Transcribe “Hey Life” with",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "pendant",
       "value": "local"
     },
@@ -1662,7 +1698,9 @@
       "isChanged": false,
       "key": "voice.speakers",
       "label": "Speaker recognition",
-      "rules": ["disable"],
+      "rules": [
+        "disable"
+      ],
       "section": "pendant",
       "value": true
     },
@@ -1824,7 +1862,9 @@
       "isChanged": true,
       "key": "sources",
       "label": "Enabled sources",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "sources",
       "unit": {
         "isBefore": false,
@@ -1968,7 +2008,10 @@
       "isChanged": false,
       "key": "memory.hiddenSources",
       "label": "Hidden from memory",
-      "rules": ["typed", "confirm"],
+      "rules": [
+        "typed",
+        "confirm"
+      ],
       "section": "sources",
       "unit": {
         "isBefore": false,
@@ -1991,7 +2034,9 @@
       "isChanged": false,
       "key": "backfillFrom",
       "label": "History start",
-      "rules": ["confirm"],
+      "rules": [
+        "confirm"
+      ],
       "section": "sources",
       "value": null
     },
@@ -2054,7 +2099,9 @@
         "isBefore": false,
         "word": "senders"
       },
-      "value": ["alerts@agents.example.test"]
+      "value": [
+        "alerts@agents.example.test"
+      ]
     },
     {
       "caption": "Builds your memory. Choose who answers Ask Life in Agents.",
@@ -2094,7 +2141,9 @@
         "id": "ai",
         "status": "waiting"
       },
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "ai",
       "value": "claude"
     },
@@ -2184,7 +2233,9 @@
       "isChanged": false,
       "key": "openrouter.speed",
       "label": "OpenRouter routing",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "ai",
       "value": "balanced"
     },
@@ -2205,7 +2256,9 @@
       "isChanged": true,
       "key": "budget.monthlyUsd",
       "label": "Monthly limit",
-      "rules": ["disable"],
+      "rules": [
+        "disable"
+      ],
       "section": "ai",
       "unit": {
         "isBefore": true,
@@ -2347,7 +2400,9 @@
       "isChanged": false,
       "key": "backfillEngine",
       "label": "Backfill provider",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "ai",
       "value": null
     },
@@ -2406,7 +2461,9 @@
       "isChanged": false,
       "key": "agentService.claudeLogin",
       "label": "Claude login",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "ai",
       "value": null
     },
@@ -2426,7 +2483,9 @@
       "isChanged": false,
       "key": "search.semanticModel",
       "label": "Semantic search model",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "ai",
       "value": true
     },
@@ -2444,7 +2503,9 @@
       "isChanged": false,
       "key": "agentService",
       "label": "Run agents",
-      "rules": ["disable"],
+      "rules": [
+        "disable"
+      ],
       "section": "agents",
       "value": false
     },
@@ -2462,7 +2523,9 @@
       "isChanged": false,
       "key": "agentService.requestedWorkSince",
       "label": "Only what I ask for",
-      "rules": ["disable"],
+      "rules": [
+        "disable"
+      ],
       "section": "agents",
       "value": false
     },
@@ -2535,7 +2598,9 @@
       "isChanged": false,
       "key": "agentService.autoUpdateProviders",
       "label": "Auto-update agent CLIs",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
       "value": false
     },
@@ -2562,7 +2627,9 @@
       "isChanged": false,
       "key": "agentService.defaultSelection",
       "label": "Agents run on",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
       "value": null
     },
@@ -2634,7 +2701,9 @@
             ],
             "kind": "object"
           },
-          "keys": ["main"],
+          "keys": [
+            "main"
+          ],
           "kind": "map"
         },
         "kind": "page"
@@ -2650,7 +2719,9 @@
       "isChanged": false,
       "key": "agentService.roleSelections",
       "label": "Ask Life model",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
       "value": null
     },
@@ -2751,7 +2822,9 @@
       "isChanged": false,
       "key": "agentService.scopes",
       "label": "Per area or project",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
       "value": null
     },
@@ -2822,7 +2895,9 @@
       "isChanged": false,
       "key": "agentService.instanceDefaults",
       "label": "Models and effort",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
       "value": null
     },
@@ -2841,7 +2916,9 @@
       "isChanged": false,
       "key": "agentService.agentsRepo",
       "label": "Agent notes folder",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
       "value": null
     },
@@ -2860,7 +2937,9 @@
       "isChanged": true,
       "key": "reposFolder",
       "label": "Code repos folder",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
       "value": "~/Work"
     },
@@ -2965,7 +3044,11 @@
       "isChanged": false,
       "key": "connector",
       "label": "Connector",
-      "rules": ["typed", "confirm", "disable"],
+      "rules": [
+        "typed",
+        "confirm",
+        "disable"
+      ],
       "section": "devicesAndPairing",
       "value": true
     },
@@ -2988,7 +3071,10 @@
         "id": "reach",
         "status": "needed"
       },
-      "rules": ["leaves", "disable"],
+      "rules": [
+        "leaves",
+        "disable"
+      ],
       "section": "devicesAndPairing",
       "value": "https://life.example.test"
     },
@@ -3012,7 +3098,10 @@
         "id": "power",
         "status": "needed"
       },
-      "rules": ["typed", "disable"],
+      "rules": [
+        "typed",
+        "disable"
+      ],
       "section": "host",
       "value": true
     },
@@ -3036,7 +3125,9 @@
         "id": "unlock",
         "status": "needed"
       },
-      "rules": ["typed"],
+      "rules": [
+        "typed"
+      ],
       "section": "host",
       "value": false
     },
@@ -3094,7 +3185,9 @@
         "id": "backup",
         "status": "broken"
       },
-      "rules": ["disable"],
+      "rules": [
+        "disable"
+      ],
       "section": "host",
       "value": true
     },
@@ -3112,7 +3205,9 @@
       "isChanged": false,
       "key": "phone.composerScreenCapture",
       "label": "Screen capture in composer",
-      "rules": ["developer"],
+      "rules": [
+        "developer"
+      ],
       "section": "developer",
       "value": false
     },
@@ -3132,7 +3227,10 @@
       "needs": "pendant",
       "key": "phone.pendantLightOff",
       "label": "Pendant light off",
-      "rules": ["developer", "confirm"],
+      "rules": [
+        "developer",
+        "confirm"
+      ],
       "section": "developer",
       "value": false
     },
@@ -3152,7 +3250,9 @@
       "isChanged": false,
       "key": "preferences.wakeSettleSeconds",
       "label": "Agent wake delay",
-      "rules": ["developer"],
+      "rules": [
+        "developer"
+      ],
       "section": "developer",
       "unit": {
         "isBefore": false,
@@ -3176,7 +3276,9 @@
       "isChanged": false,
       "key": "preferences.eventWakeGapMinutes",
       "label": "Agent turn gap",
-      "rules": ["developer"],
+      "rules": [
+        "developer"
+      ],
       "section": "developer",
       "unit": {
         "isBefore": false,
@@ -3200,7 +3302,10 @@
       "isChanged": false,
       "key": "voice.ai",
       "label": "Voice summaries",
-      "rules": ["developer", "leaves"],
+      "rules": [
+        "developer",
+        "leaves"
+      ],
       "section": "developer",
       "value": null
     },
@@ -3233,7 +3338,10 @@
       "isChanged": false,
       "key": "voice.transcriber",
       "label": "Transcriber",
-      "rules": ["developer", "leaves"],
+      "rules": [
+        "developer",
+        "leaves"
+      ],
       "section": "developer",
       "value": null
     },
@@ -3252,7 +3360,10 @@
       "isChanged": true,
       "key": "voice.url",
       "label": "Voice server address",
-      "rules": ["developer", "leaves"],
+      "rules": [
+        "developer",
+        "leaves"
+      ],
       "section": "developer",
       "value": "https://voice.example.test"
     },
@@ -3270,7 +3381,10 @@
       "isChanged": false,
       "key": "githubRepos",
       "label": "Archived repos",
-      "rules": ["developer", "leaves"],
+      "rules": [
+        "developer",
+        "leaves"
+      ],
       "section": "developer",
       "unit": {
         "isBefore": false,
