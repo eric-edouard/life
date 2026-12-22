@@ -1,0 +1,455 @@
+// His computer's screen on his phone (plan/2026-12-22-computer-reaches-you.md, C1; his "full on, full permission" of
+// 22 Dec 2026). A view runs one native helper, `life-screen` (apps/mac/Sources/LifeScreen), a child of Life.app so the
+// Screen Recording and Accessibility grants are Life.app's: its pictures go to the phone as they come, and the phone's
+// numbered batches (acknowledgements, clicks, keys) go to its stdin. One view at a time, and every way it ends (`ViewEnd`)
+// ends the helper, which lets go of every held button first. Nothing seen or typed is stored or logged.
+
+import { randomUUID } from "node:crypto";
+import { dirname, join } from "node:path";
+
+import { z } from "zod";
+
+import { clock } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
+import { permissionsHelperPath } from "../../core/platform";
+import { allowlistEnv, exec } from "../../core/proc";
+import { isPairedClient } from "../connector/oauth-store";
+import { recordOwnerChange } from "../health/owner-changes";
+import { isWindowsHost } from "../platform/host-platform-os";
+import { readIsLocked } from "../platform/unlock-mac";
+
+/** Why a view ended, as the phone reads it in the stream's last frame. */
+const VIEW_ENDS = [
+  "another",
+  "closed",
+  "expired",
+  "failed",
+  "locked",
+  "no-display",
+  "permission",
+  "revoked",
+  "stopped",
+  "unsupported",
+] as const;
+const ViewEnd = z.enum(VIEW_ENDS);
+export type ViewEnd = z.infer<typeof ViewEnd>;
+
+/** A frame: its length (4 bytes, big endian, of what follows), its kind (1 byte), its content. */
+const HEAD = 5;
+/** Kinds the host reads; the others (the screen's shape, a picture's format) pass as they came. */
+const KEY_PICTURE = 3;
+const PICTURE = 4;
+const END = 5;
+/** The largest frame taken from the helper: a whole picture is far under it. */
+const FRAME_BYTES = 4 * 1024 * 1024;
+/** What may wait for the phone's acknowledgement before the view is given up: the helper holds back long before. */
+const UNACKNOWLEDGED_BYTES = 8 * 1024 * 1024;
+
+const FRACTION = z.number().min(0).max(1);
+const MODIFIERS = z
+  .array(z.enum(["command", "control", "option", "shift"]))
+  .max(4)
+  .optional();
+const SCROLL = z.number().int().min(-4000).max(4000);
+/** One thing his hand did, at a place on the display as fractions of its width and height. */
+const ScreenInput = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("move"), x: FRACTION, y: FRACTION }).strict(),
+  z
+    .object({
+      button: z.enum(["left", "right"]),
+      clicks: z.number().int().min(1).max(3),
+      isDown: z.boolean(),
+      kind: z.literal("button"),
+      modifiers: MODIFIERS,
+      x: FRACTION,
+      y: FRACTION,
+    })
+    .strict(),
+  z
+    .object({
+      dx: SCROLL,
+      dy: SCROLL,
+      kind: z.literal("scroll"),
+      x: FRACTION,
+      y: FRACTION,
+    })
+    .strict(),
+  z
+    .object({ kind: z.literal("text"), text: z.string().min(1).max(2000) })
+    .strict(),
+  z
+    .object({
+      key: z.union([
+        z.enum([
+          "delete",
+          "down",
+          "end",
+          "escape",
+          "home",
+          "left",
+          "pageDown",
+          "pageUp",
+          "return",
+          "right",
+          "space",
+          "tab",
+          "up",
+        ]),
+        z.string().length(1),
+      ]),
+      kind: z.literal("key"),
+      modifiers: MODIFIERS,
+    })
+    .strict(),
+]);
+
+const DISPLAY = z.number().int().min(0).max(0xff_ff_ff_ff);
+/** One batch from his phone: numbered from 1, one in flight at a time. */
+export const ScreenBatch = z
+  .object({
+    /** The last picture the phone took. */
+    ack: z.number().int().min(0).optional(),
+    batch: z.number().int().min(1),
+    /** The display the inputs were made on: the helper drops them when it shows another. */
+    display: DISPLAY.optional(),
+    /** He closed the viewer: taken whatever its number. */
+    end: z.literal(true).optional(),
+    inputs: z.array(ScreenInput).max(64).optional(),
+    /** The phone lost its picture: the next one is whole. */
+    refresh: z.literal(true).optional(),
+    showDisplay: DISPLAY.optional(),
+    view: z.string().max(64),
+  })
+  .strict();
+export type ScreenBatch = z.infer<typeof ScreenBatch>;
+/** What became of a batch: a `repeated` one acted already, one `out-of-order` never acts. */
+export type BatchTaken = "no-view" | "out-of-order" | "repeated" | "taken";
+
+const frameOf = (kind: number, content: Uint8Array) => {
+  const head = Buffer.alloc(HEAD);
+  head.writeUInt32BE(content.length + 1);
+  head[4] = kind;
+  return Buffer.concat([head, content]);
+};
+const endFrame = (why: ViewEnd) =>
+  frameOf(END, Buffer.from(JSON.stringify({ why })));
+
+/** The helper's output cut into whole frames; throws on one too large. What a killed helper leaves cut is dropped. */
+async function* framesOf(output: AsyncIterable<Uint8Array>) {
+  let rest: Buffer = Buffer.alloc(0);
+  for await (const chunk of output) {
+    rest = Buffer.concat([rest, chunk]);
+    while (rest.length >= HEAD) {
+      const size = 4 + rest.readUInt32BE();
+      if (size < HEAD || size > FRAME_BYTES) {
+        throw new Error(`life-screen sent a frame of ${size} bytes`);
+      }
+      if (rest.length < size) {
+        break;
+      }
+      yield rest.subarray(0, size);
+      rest = rest.subarray(size);
+    }
+  }
+}
+
+const endOf = (frame: Buffer): ViewEnd => {
+  try {
+    return z
+      .object({ why: ViewEnd })
+      .parse(JSON.parse(frame.subarray(HEAD).toString())).why;
+  } catch {
+    return "failed";
+  }
+};
+
+export interface ComputerScreenDeps {
+  /** The helper and its first words; undefined where there is none. */
+  command: () => string[] | undefined;
+  /** Runs `check` every `ms` until the returned stop. */
+  every: (ms: number, check: () => void) => () => void;
+  /** The host ends the helper after this long without a word from the phone. */
+  hearEveryMs: number;
+  isLocked: () => Promise<boolean | null>;
+  isPaired: (clientId: string) => boolean;
+  /** Milliseconds that only go forward. */
+  now: () => number;
+  record: (what: string) => void;
+}
+
+/** Beside the permissions helper in Life.app; none outside it, nor on Windows yet. */
+const helperCommand = () => {
+  const helper = permissionsHelperPath();
+  return isWindowsHost || helper === undefined
+    ? undefined
+    : [join(dirname(helper), "life-screen")];
+};
+
+const DEPS: ComputerScreenDeps = {
+  command: helperCommand,
+  every: (ms, check) => {
+    const timer = setInterval(check, ms);
+    return () => clearInterval(timer);
+  },
+  hearEveryMs: 10_000,
+  isLocked: readIsLocked,
+  isPaired: isPairedClient,
+  now: () => performance.now(),
+  record: (what) =>
+    recordOwnerChange({
+      act: "host",
+      allowedBy: "his tap in his app",
+      from: "tap",
+      ref: "computer-screen",
+      what,
+    }),
+};
+
+const VIEW_CHECK_MS = 1000;
+/** The longest a view waits for its helper to start: past the 11 s the view before it may take to leave (`endHelper`). */
+const START_MS = 15_000;
+/** How long it has to let go and leave once its input ends, then once asked, before it is killed. */
+const LEAVE_MS = 1500;
+
+type Helper = Bun.Subprocess<"pipe", "pipe", "inherit">;
+
+/** Whether `done` settles within `ms`; its own failure counts as settled. */
+const isDoneWithin = async (done: Promise<unknown>, ms: number) => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const isDone = await Promise.race([
+    done.then(
+      () => true,
+      () => true
+    ),
+    new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => resolve(false), ms);
+    }),
+  ]);
+  clearTimeout(timer);
+  return isDone;
+};
+
+/** Ends the helper for sure. One that did not leave by itself may have left a button down: `life-screen release` lifts it. */
+async function endHelper(helper: Helper, command: string[]) {
+  try {
+    await isDoneWithin(Promise.resolve(helper.stdin.end()), LEAVE_MS);
+  } catch {
+    // Its input is closed already.
+  }
+  for (const signal of ["SIGTERM", "SIGKILL"] as const) {
+    if (await isDoneWithin(helper.exited, LEAVE_MS)) {
+      break;
+    }
+    helper.kill(signal);
+  }
+  await isDoneWithin(helper.exited, LEAVE_MS);
+  if (helper.exitCode !== 0) {
+    await exec([...command, "release"], { timeout: 5000 });
+  }
+}
+
+/** Whose view it is, and when their token ends (seconds). */
+export interface Viewer {
+  clientId: string;
+  expiresAt?: number;
+}
+
+/** One view from its opening to its helper's end. `previous` settles once the view before it let the computer go. */
+function startView(
+  { clientId, expiresAt }: Viewer,
+  previous: Promise<void> | undefined,
+  deps: ComputerScreenDeps
+) {
+  const id = randomUUID();
+  const opened = deps.now();
+  let heard = opened;
+  let last = 0;
+  let end: ViewEnd | undefined;
+  let helper: Helper | undefined;
+  let phone: ReadableStreamDefaultController<Uint8Array> | undefined;
+  /** Pictures sent and not acknowledged, oldest first. */
+  let waiting: { bytes: number; seq: number }[] = [];
+  const gone = Promise.withResolvers<void>();
+
+  /** Ends the view, once: its last frame and a clean end to the phone at once, then the helper. */
+  const close = (why: ViewEnd) => {
+    if (end !== undefined) {
+      return;
+    }
+    end = why;
+    stopChecking();
+    try {
+      phone?.enqueue(endFrame(why));
+      phone?.close();
+    } catch {
+      // The phone is gone: its stream is closed already.
+    }
+    void finish(why);
+  };
+  const finish = async (why: ViewEnd) => {
+    try {
+      await started;
+      const command = deps.command();
+      if (helper && command) {
+        await endHelper(helper, command);
+        const minutes = Math.round((deps.now() - opened) / 60_000);
+        deps.record(
+          `saw and controlled the computer from his phone for ${minutes < 1 ? "under a minute" : `${minutes} min`} (${why})`
+        );
+      }
+    } catch (error) {
+      log("run.error", { ...errorOf(error), step: "computer-screen.end" });
+    } finally {
+      gone.resolve();
+    }
+  };
+
+  const check = () => {
+    try {
+      // Before the helper starts there is no picture, so nothing for the phone to say.
+      if (deps.now() - heard > (helper ? deps.hearEveryMs : START_MS)) {
+        close("closed");
+      } else if (
+        expiresAt !== undefined &&
+        clock().getTime() >= expiresAt * 1000
+      ) {
+        close("expired");
+      } else if (!deps.isPaired(clientId)) {
+        close("revoked");
+      }
+    } catch (error) {
+      // Sign-in state that can't be read never keeps a view open.
+      log("run.error", { ...errorOf(error), step: "computer-screen.check" });
+      close("failed");
+    }
+  };
+  const stopChecking = deps.every(VIEW_CHECK_MS, check);
+
+  const pass = (frame: Buffer) => {
+    const kind = frame[4];
+    if (kind === END) {
+      close(endOf(frame));
+      return;
+    }
+    if (kind === KEY_PICTURE || kind === PICTURE) {
+      waiting.push({ bytes: frame.length, seq: frame.readUInt32BE(HEAD) });
+      if (waiting.reduce((n, w) => n + w.bytes, 0) > UNACKNOWLEDGED_BYTES) {
+        close("failed");
+        return;
+      }
+    }
+    phone?.enqueue(frame);
+  };
+
+  const start = async () => {
+    await previous;
+    const command = deps.command();
+    if (command === undefined) {
+      close("unsupported");
+      return;
+    }
+    // Never taken for unlocked when it can't be read.
+    if ((await deps.isLocked()) !== false) {
+      close("locked");
+      return;
+    }
+    if (end !== undefined) {
+      return;
+    }
+    const running: Helper = Bun.spawn([...command, "stream"], {
+      env: allowlistEnv(["HOME", "PATH", "TMPDIR", "USER"]),
+      stderr: "inherit",
+      stdin: "pipe",
+      stdout: "pipe",
+      windowsHide: true,
+    });
+    helper = running;
+    heard = deps.now();
+    void follow(running);
+  };
+  const follow = async (running: Helper) => {
+    try {
+      for await (const frame of framesOf(running.stdout)) {
+        // Read to its end even once the view ended: a helper whose output breaks could not leave by itself.
+        if (end === undefined) {
+          pass(frame);
+        }
+      }
+    } catch (error) {
+      log("run.error", { ...errorOf(error), step: "computer-screen.pictures" });
+    }
+    // Out of pictures with no word of why.
+    close("failed");
+  };
+  const started = start().catch((error: unknown) => {
+    log("run.error", { ...errorOf(error), step: "computer-screen.start" });
+    close("failed");
+  });
+
+  const take = (batch: ScreenBatch): BatchTaken => {
+    heard = deps.now();
+    if (batch.end) {
+      close("closed");
+      return "taken";
+    }
+    if (batch.batch !== last + 1) {
+      return batch.batch <= last ? "repeated" : "out-of-order";
+    }
+    // The same batch arriving twice at once acts once.
+    last = batch.batch;
+    const { ack } = batch;
+    if (ack !== undefined) {
+      waiting = waiting.filter((w) => w.seq > ack);
+    }
+    // Before the first picture there is nothing to click.
+    if (helper) {
+      const { batch: _, view: __, ...line } = batch;
+      try {
+        void helper.stdin.write(`${JSON.stringify(line)}\n`);
+        // Never waited for: a helper that reads nothing holds back no one else.
+        Promise.resolve(helper.stdin.flush()).catch(() => close("failed"));
+      } catch {
+        close("failed");
+      }
+    }
+    return "taken";
+  };
+
+  const body = new ReadableStream<Uint8Array>({
+    cancel: () => close("closed"),
+    start: (controller) => {
+      phone = controller;
+    },
+  });
+  return {
+    body,
+    clientId,
+    close,
+    gone: gone.promise,
+    hasEnded: () => end !== undefined,
+    id,
+    take,
+  };
+}
+
+/** The computer's one view: a new one ends the one before it, whose helper is gone before the next starts. */
+export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
+  const deps = { ...DEPS, ...change };
+  let current: ReturnType<typeof startView> | undefined;
+  return {
+    open: (viewer: Viewer) => {
+      const before = current;
+      before?.close("another");
+      current = startView(viewer, before?.gone, deps);
+      return current;
+    },
+    /** His phone's batch, for the view it owns; `no-view` for any other view or phone. */
+    take: (clientId: string, batch: ScreenBatch): BatchTaken =>
+      current?.id === batch.view &&
+      current.clientId === clientId &&
+      !current.hasEnded()
+        ? current.take(batch)
+        : "no-view",
+  };
+}

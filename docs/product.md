@@ -295,8 +295,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   cold launch or 5 minutes or more away, else on the tab he left; a link or push opens on its own tab. A `chat:` link
   (in an answer or a card's context) opens that chat in Messaging; a `msg:` link still opens the message as evidence.
 - Messaging lists his chats from every network Life reads on his Mac: a network filter, pinned chats first, then the
-  rest, and "Archived (N)" last; search finds chats and messages (newest first). Settings → Messaging's "Show chats
-  by" shows one row per chat or one per person, and per network its draft notifications (On, Quiet, Off) and, where
+  rest, and "Archived (N)" last; search finds chats and messages (newest first). A network's
+  filter keeps everyone with a chat there. The menu at the end of the filter row shows chats "By person" or "By app".
+  Settings → Messaging has, per network, its draft notifications (On, Quiet, Off) and, where
   the network carries them, "Send read receipts" and "Show when you're typing" (both off until he turns them on). Above
   the networks, "Keep out of my list" holds his chat filters: what he doesn't want to see, in his own words, with how many
   chats each keeps out. A fresh install has one, "Ads, promotions and marketing", on. "Add a filter" takes any words
@@ -319,7 +320,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   right above "Send to <name>"; Later is one tap, offered only when Life names when it
   comes back, and says so under it ("Back tomorrow 9:00"); each answer's line under it or in ••• comes from Life's
   card alone ("I'll handle it": nothing is sent and Life stops drafting); ••• holds "No reply needed". On the chat
-  page, its quick edits and "Change something…" (typed in the chat's composer) ask the draft's own card to be redone,
+  page, the sparkle in its composer opens what to change, with its quick edits as chips, and asks the draft's own card to be redone,
   never Ask Life. While Life redrafts after someone wrote or on his change, "Updating reply…"
   stands in Send's place. His edit anywhere is the draft everywhere, and takes back the notification that showed the
   old words.
@@ -334,6 +335,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   then "✓ Sent" with where it went, and leaves the foot as its own message lands above, so the page never jumps and no
   words show twice. One that may have gone offers only "Open the chat ↗" and "Copy the text", never a second Send. A
   draft sent from another page or a notification still leaves the page once answered.
+- A chat's composer is one row: on a merged chat the network it sends on, the words, the microphone, and a sparkle that
+  drafts a reply and becomes Send once he writes.
 - A chat page has its composer and a failed send stays as "Not sent" with Try again. Long press lifts a message with
   its reaction bar; swipe replies, and the menu offers Forward and Translate. Voice notes light their words as they play.
 - Above the composer, “Pair again to send from Messaging” appears when this phone is not paired to send, with Pair again opening pairing in Settings.
@@ -359,11 +362,15 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - An agent's chat-draft card notifies as "Draft for Mai is ready", every bubble whole in its body and its expanded view,
   never a chat strip or picture. Its actions are Send, Edit… (opens the chat) and Later; no Send on a card that asks who it goes to or whose draft is being redone. Send reads the draft again
   first and sends nothing if it changed ("That draft changed. Open the chat"); "Mai wrote since" stops it as Life words
-  it. A tap reads the draft under a loading skeleton (never the last screen, no keyboard), then opens its chat page; a
+  it. A tap opens on Messaging at once, under the chat's name with Life's spinner while the draft is read (never the last screen, no keyboard), then the chat page takes its place; a
   card with no chat draft opens the card. A draft already answered says "That draft was already handled" atop its chat
-  page, or Messaging's list when the read names no chat. Out of reach, the skeleton shows the out-of-reach notice and
+  page, or Messaging's list when the read names no chat. Out of reach, it shows the out-of-reach notice in the spinner's place and
   reads again once Life answers; a read that fails, or 15 s with no answer, ends on Messaging's list with "Couldn't open
   that draft: <reason>". Messages themselves never notify: the real apps do.
+- First loads look alike everywhere: what the phone already knows (a title, a face, a name, what it kept) draws at once and
+  never moves; the rest waits under Life's own spinner, centred, once 0.3 s passed; then the spinner leaves and the
+  sections come in from the top. Nothing made up is ever drawn in place of what is coming, and a read that can't run
+  shows its notice, never a spinner. A quick read shows no spinner. Pull to refresh turns the same spinner.
 - Haptics: every microphone taps as the finger starts a dictation, and lighter as it stops (stopped within half a second, it
   closes at once, with nothing to transcribe). An ask he sends gives a light
   tap, and so does a new card's notification while the app is open, once for each card. With the thread in front, an answer to
@@ -399,7 +406,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   | `good_moment` | only near its deadline | at a good moment | at a good moment |
   | `none` | never | never | at a good moment |
 
-  Asking nothing counts as `now` within 12 hours of the deadline (`CARD_MAX_HOLD_HOURS`), else `none`. A meeting, a Focus,
+  An agent's new card always says which; one asked without it (his main session's, Life's own, an older card) counts as `now` within 12 hours of the deadline (`CARD_MAX_HOLD_HOURS`), else `none`. A meeting, a Focus,
   a call or his `batch` time makes a buzz wait, 12 hours at most for a busy moment; 3 hours before the deadline
   (`cardDeadlineMarginHours`) it buzzes anyway. His `quiet` stops it, even at the deadline, and its end releases it; his
   "interrupt" buzzes it at any level. Changing his choice or his words acts on cards already waiting. A sensitive
@@ -446,7 +453,7 @@ gallery; a debug build adds the raw capture dump (his picks of 19 Dec 2026).
 
 Settings → Your data opens with "What Life holds": one row per source Life reads or once read (the pendant, each Mac source, each messaging network; never the AI provider), what it holds and since when ("48,000 messages since 2014") or its import line, and Reading, Connecting, Needs you, Needs a fix or Off. A source he turned off (a retired one too) stays listed while Life holds anything of it, read from Life's own copies (its archive, else memory's items, "1,200 items since 2019"), never the app he turned off; one never connected, holding nothing, is not listed. Each row's menu holds Hide from memory (Show in memory while hidden), behind "Are you sure?": a hidden source reads Hidden and still shows what it holds; Life keeps reading and archiving it, and his days, search, people, facts and matters leave it out until he shows it again (summaries about people and projects may still mention it while it is hidden). The generic setting row is not drawn: one control per source, on its row. Below it: Enabled sources, How far back and the sources' other settings.
 
-Settings → Your Mac ("Your computer" on Windows) opens with "Right now": what never sleep is doing (Always on, Sleeping allowed: low battery or too hot, Sleeps as usual, or Never sleep needs your password on the computer) with the power source and battery, and Sleep now (`sleep_host`, his phone alone) behind "Put your computer to sleep?", since a sleeping computer wakes only where it is. Below it: Never sleep (on by default; on a Mac its password step is a Mac step), Keep awake while agents work, Update checks, Open at login, Backup and the Mac's permission steps. With Unlock from iPhone on (off by default, Mac only), "Unlock from iPhone" shows Set up (this iPhone's Face ID key sent), then "Approve on your computer" with the short code the Mac's password prompt shows, then Unlock now, live while the Mac is locked; "Your computer trusts another key" in red when its key isn't this iPhone's, and "Needs a fix on your computer" when half installed. The Mac's own step installs or removes it with one admin prompt; when the change fails it says whether macOS needs his password (he declined the prompt) or Life couldn’t add itself to (or take itself off) this Mac’s lock screen. Setup on the Mac asks "Keep your Mac always on?" after "How far back", Always on picked, and asks macOS' password once; Windows skips the page (on, no password).
+Settings → Your Mac ("Your computer" on Windows) opens with "See my computer", whose Open covers the app with his computer's screen (`ComputerScreenPage`), its Close top right, Type (Done while typing) and the displays (when there are several) at the foot. A tap clicks at once, a second one double clicks, two fingers scroll or tap for the other click, a held finger drags, a pinch zooms his own view; with the keyboard up, a bar adds ⌘ ⌥ ⌃ ⇧ (held for the next key or click), esc, tab and the arrows. It stays lit while shown. Leaving the app ends it. When it ended, one line says why with the one thing to do: Unlock (Unlock from iPhone) on a locked computer, else Try again; without Accessibility he sees the screen and a line says how to allow taps. It opens again by itself only when its token ran out. On the Mac, an iPhone sign with "Your iPhone is watching this computer" and Stop is in the menu bar for as long. Then "Right now": what never sleep is doing (Always on, Sleeping allowed: low battery or too hot, Sleeps as usual, or Never sleep needs your password on the computer) with the power source and battery, and Sleep now (`sleep_host`, his phone alone) behind "Put your computer to sleep?", since a sleeping computer wakes only where it is. Below it: Never sleep (on by default; on a Mac its password step is a Mac step), Keep awake while agents work, Update checks, Open at login, Backup and the Mac's permission steps. With Unlock from iPhone on (off by default, Mac only), "Unlock from iPhone" shows Set up (this iPhone's Face ID key sent), then "Approve on your computer" with the short code the Mac's password prompt shows, then Unlock now, live while the Mac is locked; "Your computer trusts another key" in red when its key isn't this iPhone's, and "Needs a fix on your computer" when half installed. The Mac's own step installs or removes it with one admin prompt; when the change fails it says whether macOS needs his password (he declined the prompt) or Life couldn’t add itself to (or take itself off) this Mac’s lock screen. Setup on the Mac asks "Keep your Mac always on?" after "How far back", Always on picked, and asks macOS' password once; Windows skips the page (on, no password).
 
 Settings → Devices and pairing opens with "Connect an assistant": the address Claude, ChatGPT or any MCP app adds (the connector's `/mcp` on Life's web address) with a copy button, and a "Get a pairing code" button (`mint_pairing_code`, his phone's token only) that mints a fresh one-use 5-minute code for an ordinary app right on the phone, shown large with Copy and its expiry, disabled while out of reach. With no web address yet it says assistants can't reach Life.
 

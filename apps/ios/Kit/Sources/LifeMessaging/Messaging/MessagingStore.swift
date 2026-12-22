@@ -418,16 +418,22 @@ public final class MessagingStore {
         }
     }
 
+    /// Puts the faces of the rows kept from the last launch on hand, so the tab opens with them drawn.
+    public func warmFaces(in pictures: PictureCache) async {
+        let pairing = reads.generation.current
+        await pictures.want(list.pictureIDs) { reads.generation.current == pairing }
+    }
+
     /// Prioritize the list on Messaging. Seed missing owner languages on Life.
     public func readListFirst(on tab: AppTab) async {
         guard list.read.phase != .loaded, tab == .messaging || list.read.value?.owner == nil else { return }
         await list.refresh()
     }
 
-    /// His "Show chats by": both lists read again in that shape; an open chat page stays.
+    /// His "By person" or "By app": both lists read again in that shape; an open chat page stays.
     public func show(by rows: MessagingRows) async {
         await list.show(by: rows)
-        await archived.show(by: rows)
+        await archived.show(by: list.rowsBy)  // his newest pick, had he changed it meanwhile
     }
 
     /// A card's push came: the badge read again (Messaging, in front, is already live).
@@ -471,7 +477,7 @@ public final class MessagingStore {
     public func startOver(cache: ReadCache? = nil) {
         versionReads.startOver()
         forwardReads.startOver()
-        list.cache?.clear()
+        list.dropHeld()
         list.cache = cache
         api.clearChatFileCache()
         NotificationCenter.default.post(name: Self.decodedChatFilesDropped, object: nil)
@@ -528,7 +534,7 @@ public final class MessagingStore {
             await apply(news.events.map(\.data))
             // Life answered: a list, page or search asked out of reach is asked again; a read on open refused out of
             // reach goes now.
-            for store in [list, archived] where store.read.isUnreachable { await store.refresh() }
+            for store in [list, archived] where store.needsRead { await store.refresh() }
             for page in pages.values { await page.openIfUnreached() }
             await search.searchIfUnreached()
             await advancePages()
@@ -547,7 +553,8 @@ public final class MessagingStore {
         var (readsList, isWhole) = (false, false)
         for fact in facts {
             if !Set(fact.changes).isDisjoint(with: [.edit, .marks, .reread]) {
-                list.cache?.clear()
+                // Never the pictures: an id is its picture's bytes, so a changed one comes under a new id.
+                list.dropHeld()
                 api.clearChatFileCache()
             }
             if let chat = fact.chat, fact.changes.contains(.typing) {

@@ -1,6 +1,6 @@
 import type { SourceName } from "../../core/source-name";
 import type { SourceEvent } from "../../records/source";
-import { withCaughtUpStore } from "../../sources/voice-server/voice-store";
+import { withCaughtUpStore } from "../../voice-server/voice-store";
 import { meContext } from "../runs/model-context";
 import { begin, chunks, inBatches, readsOf } from "../runs/run";
 import { localDate } from "../time/zone-store";

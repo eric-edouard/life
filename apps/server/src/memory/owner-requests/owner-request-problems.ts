@@ -445,18 +445,19 @@ const planProblemOf = (ask: z.infer<typeof Ask>) =>
     !ask.plan &&
     '`gathered` goes with `plan`, its steps (fetch("ask/plan"))');
 
-/** What breaks the rules of the fields every agent's card writes (`ask`, `recommended`; the agent tool server asks it); false when nothing does. */
+/** What breaks the rules of the fields every agent's card writes (`ask`, `push`, `recommended`; asked of a registered agent and of a paired one); false when nothing does. */
 export function askFieldsProblemOf(ask: {
   ask?: string;
   options?: readonly { id: string }[];
+  push?: string;
   recommended?: string;
 }) {
-  const missing = (["ask", "recommended"] as const).filter(
+  const missing = (["ask", "push", "recommended"] as const).filter(
     (k) => ask[k] === undefined
   );
   return (
     (missing.length > 0 &&
-      `a card writes ${missing.map((k) => `\`${k}\``).join(", ")}: \`ask\` what he does in one short imperative line, \`recommended\` the id of the option you recommend`) ||
+      `a card writes ${missing.map((k) => `\`${k}\``).join(", ")}: \`ask\` what he does in one short imperative line, \`push\` how to tell him (\`now\`, \`good_moment\` or \`none\`), \`recommended\` the id of the option you recommend`) ||
     (!ask.options?.some((o) => o.id === ask.recommended) &&
       "`recommended` is one of the options' ids")
   );

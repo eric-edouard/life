@@ -20,6 +20,7 @@ struct LinkUnfold: View {
         Group {
             if let value = LifeLinkRead.shownValue(read.value, isFailed: isFailed, ref: ref) {
                 FetchedLinkBody(read: value, ref: ref, allowsVisual: allowsVisual)
+                    .transition(Motion.replaces)
             } else if read.phase == .unreachable {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     Text(GlanceCopy.canTReachYourComputer)
@@ -37,7 +38,7 @@ struct LinkUnfold: View {
                         .buttonStyle(.pill(.quiet))
                 }
             } else {
-                Spinner().frame(maxWidth: .infinity)
+                PageLoading()
             }
         }
         .task(id: ref) {

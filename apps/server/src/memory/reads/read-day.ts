@@ -10,7 +10,7 @@ import type {
 } from "../../records/model-analysis-result";
 import { DAY_RECORD_READ } from "../../records/model-analysis-result";
 import { KEEP_AT, SEARCHABLE_AT } from "../../records/unit";
-import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
+import { voiceServerMissing } from "../../voice-server/voice-server-call";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
 import { isDeleted, isGone } from "../corrections/deletions";
 import {

@@ -14,6 +14,8 @@ struct ChatPagePresentation: Hashable {
     let target: ChatPageTarget
     var name: String?
     var around: MessageRef?
+    /// Since when he waits for it, when another page already loaded for it (`DraftLandingPage`).
+    var waitingSince: Date?
 }
 
 /// A chat page (§10.4), pushed on Messaging over `ChatPageStore`: its head in the bar, its whole history paged from the
@@ -50,12 +52,13 @@ struct ChatPage: View {
 
     /// His field under the page (§10.5), with transparent top room so iOS 26's `.soft` edge blur extends higher.
     private var composer: some View {
-        ChatComposer(target: presentation.target, isMenuOpen: focus != nil)
+        ChatComposer(target: presentation.target)
             .padding(.top, Metrics.Spacing.l)
     }
 
     var body: some View {
-        content
+        // Stacked, so only what is inside comes and goes: the page's own background and composer never fade with it.
+        ZStack { content }
             .background(Palette.bg.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
@@ -86,15 +89,19 @@ struct ChatPage: View {
                 notices
                 messages(of: chat)
             }
+            .transition(Motion.replaces)
             .task(id: chat.networks) {
                 if chat.networks.count > 1 { await life.messaging.readListFirst(on: .messaging) }
             }
         } else if life.isOutOfReach {
-            heldOnly
+            heldOnly.transition(Motion.replaces)
         } else if case .failed(let why) = page.read.phase {
             PageLoadNotice.failed(why) { Task { await page.open(around: presentation.around) } }
+                .padding(.horizontal, Metrics.Spacing.l)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .transition(Motion.replaces)
         } else {
-            Spinner().frame(maxWidth: .infinity, maxHeight: .infinity).transition(Motion.replaces)
+            PageLoading(since: presentation.waitingSince)
         }
     }
 

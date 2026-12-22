@@ -7,12 +7,12 @@ import type {
   VoiceGroupConsensus,
 } from "../../records/model-analysis-result";
 import { NamedVoice } from "../../records/model-analysis-result";
-import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
+import type { NamingQueueItem } from "../../voice-server/voice-server-speakers";
 import {
   readJobMonths,
   readVoiceNames,
   voiceKey,
-} from "../../sources/voice-server/voice-server-speakers";
+} from "../../voice-server/voice-server-speakers";
 import { readCorrections } from "../corrections/corrections";
 import { episodesNow } from "../corrections/status-folds";
 import { OWNER } from "../identity/read-truth";

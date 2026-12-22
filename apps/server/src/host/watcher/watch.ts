@@ -42,12 +42,9 @@ import { listening } from "../../memory/units/sources";
 import { installCodex } from "../../models/runtime-auth";
 import type { SourceEvent } from "../../records/source";
 import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
-import type { StoredPress } from "../../sources/voice-server/voice-server-feed";
-import {
-  poll,
-  unhandledPresses,
-} from "../../sources/voice-server/voice-server-feed";
-import { openStore } from "../../sources/voice-server/voice-store";
+import type { StoredPress } from "../../voice-server/voice-server-feed";
+import { poll, unhandledPresses } from "../../voice-server/voice-server-feed";
+import { openStore } from "../../voice-server/voice-store";
 import { supervisedJob } from "../health/job-status";
 import type { WatcherHealth } from "../health/watcher-health";
 import { readWatcherHealth, WATCHER_HEALTH } from "../health/watcher-health";

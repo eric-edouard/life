@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { writeJson } from "@life/server/src/core/files";
 import type { SourceName } from "@life/server/src/core/source-name";
 import { SOURCES } from "@life/server/src/memory/units/sources";
 import {
@@ -20,6 +21,7 @@ import {
   openWhatsapp,
 } from "@life/server/src/sources/archive/archive-store";
 import {
+  archiveCheckpointPath,
   archiveDb,
   archivedMessageId,
   incomingArchived,
@@ -62,6 +64,7 @@ import {
   networkNamed,
 } from "@life/server/src/sources/shared/networks";
 import { readWhatsapp } from "@life/server/src/sources/whatsapp/whatsapp";
+import { incomingWhatsapp } from "@life/server/src/sources/whatsapp/whatsapp-bridge";
 import { whatsappMessaging } from "@life/server/src/sources/whatsapp/whatsapp-chats";
 import {
   ANA,
@@ -255,6 +258,12 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
   im.close();
   // Every archive store opens through its production opener: no index here that the opener doesn't make.
   openWhatsapp(archive).close();
+  // Linked, so an arrival is read under the bridge's own rule, as on the owner's Mac.
+  writeJson(archiveCheckpointPath("whatsapp-bridge", archive), {
+    baseline: 0,
+    linkedAt: SINCE.getTime(),
+    login: "1",
+  });
   const callHistory = new Database(join(root, "CallHistory.sqlite"));
   callHistory.run(
     "create table ZWACDCALLEVENT (ZCALLIDSTRING text, ZDATE real, ZDURATION real)"
@@ -407,7 +416,7 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
       readScreen(SINCE, BEFORE, { biome: root, dir: archive });
     },
     "whatsapp.incoming": () => {
-      incomingArchived("whatsapp", "id", 1, archive);
+      incomingWhatsapp(1, archive);
     },
     "whatsapp.messageAt": () => {
       readArchivedMessageAt(

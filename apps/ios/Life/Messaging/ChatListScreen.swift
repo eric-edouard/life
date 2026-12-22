@@ -10,12 +10,21 @@ struct ChatListScreen: View {
     let list: ChatListStore
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
-    /// The filter's networks; empty: all.
-    @State private var filter: Set<String> = []
+    /// Scrolled past its top: a filter picked down there starts its chats from their first.
+    @State private var isScrolled = false
 
     private var held: ChatList? { list.read.value }
 
     var body: some View {
+        ScrollViewReader { reader in
+            rows.onChange(of: list.sources) {
+                guard isScrolled, let first = list.rows.first else { return }
+                Motion.animate(Motion.standard) { reader.scrollTo(first.target, anchor: .top) }
+            }
+        }
+    }
+
+    private var rows: some View {
         List {
             Group {
                 notices
@@ -28,9 +37,17 @@ struct ChatListScreen: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
+        .pageLoading(list.read.isAwaitingFirstValue && !life.isOutOfReach)
         .background(Palette.bg.ignoresSafeArea())
+        .onScrollGeometryChange(for: Bool.self) { scroll in
+            scroll.contentOffset.y + scroll.contentInsets.top > Metrics.tapTarget
+        } action: { _, isPast in
+            isScrolled = isPast
+        }
         .motion(Motion.standard, value: life.isOutOfReach)
-        .refreshable {
+        // Chats a filter, a mode or a new message moves slide or fade, each one the same row throughout.
+        .motion(Motion.standard, value: list.rows.map(\.target))
+        .refreshes(underLargeTitle: !list.isArchived) {
             await list.refresh()
             if held?.networkReach.contains(where: { $0.notice != nil }) == true {
                 await life.refreshIntegrations()
@@ -38,14 +55,10 @@ struct ChatListScreen: View {
         }
         // Each time the page shows: `ifNot` the version held, so the archived list (no poll keeps it) is never stale.
         .task { await list.refresh() }
-        .task(id: pictureIDs) {
-            await life.parties.pictures.want(pictureIDs)
+        .task(id: list.pictureIDs) {
+            await life.parties.pictures.want(list.pictureIDs)
         }
-        .onAppear { if !list.isArchived { filter = Set(list.sources ?? []) } }
         .timesFirstRender(list.isArchived ? "archivedChats" : "chatList", ready: held != nil, rows: list.rows.count)
-        .onChange(of: filter) { _, picked in
-            changeFilter(picked)
-        }
         .accessibilityIdentifier(AID.messagingList)
     }
 
@@ -70,19 +83,20 @@ struct ChatListScreen: View {
 
     @ViewBuilder private var content: some View {
         if let held {
-            if !list.isArchived, held.networkReach.count > 1 {
-                PlatformFilterBar(
-                    networks: held.networkReach.map { ($0.source, $0.unread) }, selection: $filter
-                )
-                .listRowInsets(EdgeInsets())
-                .padding(.bottom, Metrics.Spacing.xs)
+            // Life refused what he picked: the chats held stay, and it says so (out of reach is the app's own toast).
+            if !list.isShapeRead, case .failed(let why) = list.read.phase {
+                PageLoadNotice.failed(why) { Task { await list.refresh() } }
+                    .padding(.bottom, Metrics.Spacing.l)
+                    .transition(Motion.appears)
             }
             if list.hasNoSource {
                 ChatListEmpty(
                     title: "Connect your chats",
                     message: "Open Settings → Messaging to see your networks.")
-            } else if list.rows.isEmpty {
-                ChatListEmpty(title: empty.title, message: empty.message)
+            } else if list.rows.isEmpty, list.isShapeRead {
+                ChatListEmpty(title: empty.title, message: empty.message).transition(Motion.replaces)
+            } else if list.rows.isEmpty, life.isOutOfReach {
+                notLoaded.transition(Motion.replaces)
             }
             if !list.isArchived, !list.rows.isEmpty { TipView(ChatMarksTip()) }
             ForEach(list.rows, id: \.target) { row in
@@ -108,12 +122,14 @@ struct ChatListScreen: View {
                 .padding(.vertical, Metrics.Spacing.s)
             }
         } else if life.isOutOfReach {
-            ChatListEmpty(title: "Chats haven’t loaded", message: "Pull down to try again")
+            notLoaded
         } else if case .failed(let why) = list.read.phase {
             PageLoadNotice.failed(why) { Task { await list.refresh() } }
-        } else {
-            PageLoadingSkeleton(kind: .chatList).transition(Motion.replaces)
         }
+    }
+
+    private var notLoaded: some View {
+        ChatListEmpty(title: "Chats haven’t loaded", message: "Pull down to try again")
     }
 
     /// What an empty list says: the archive, one network, or the networks picked.
@@ -123,17 +139,6 @@ struct ChatListScreen: View {
             return ("No chats on \(NetworkName.name(network)) yet", "Chats from \(NetworkName.name(network)) show here")
         }
         return ("No chats here yet", "Chats from these networks show here")
-    }
-
-    /// The pictures the rows show: people's, and groups' own.
-    private var pictureIDs: [String] {
-        list.rows.flatMap { $0.pictureIDs.people + $0.pictureIDs.chat }
-    }
-
-    private func changeFilter(_ picked: Set<String>) {
-        guard !list.isArchived else { return }
-        let order = held?.networkReach.map(\.source) ?? []
-        Task { await list.filter(picked.isEmpty ? nil : order.filter(picked.contains)) }
     }
 
 }

@@ -13,9 +13,6 @@ import * as gather from "../../memory/units/gather";
 import * as registry from "../../memory/units/sources";
 import { LedgerEntry } from "../../records/ledger-entry";
 import { Unit } from "../../records/unit";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { openStore, WATCH } from "../../sources/voice-server/voice-store";
-import { turnRef } from "../../sources/voice-server/voice-turns";
 import { buildIndex } from "../../test-data/build-index";
 import { ana } from "../../test-data/draft-sources";
 import { action, unit } from "../../test-data/record-fixtures";
@@ -24,6 +21,10 @@ import {
   pageFixture,
   turnFixture,
 } from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
+import { apply } from "../../voice-server/voice-server-feed";
+import { openStore, WATCH } from "../../voice-server/voice-store";
+import { turnRef } from "../../voice-server/voice-turns";
 import {
   ActivityQuery,
   layerOf,
@@ -87,10 +88,20 @@ test("a day by the hour: items by their own date and source, units written and f
     events: hours.map((h) => ana({ at: at(h) })),
     s: { ...registry.sourceOf(name), read: () => [] },
   });
-  const sources = spyOn(gather, "readSourceEvents").mockResolvedValue({
-    failed: ["gmail"],
-    read: [readOf("whatsapp", [9, 9, 11])],
-  });
+  const ready = spyOn(registry, "readySources").mockReturnValue(
+    (["claude", "gmail", "line", "whatsapp"] as const).map((name) => ({
+      ...registry.sourceOf(name),
+      read: () => [],
+    }))
+  );
+  const sources = spyOn(gather, "readSourceEvents").mockImplementation(
+    (_ranges, _safely, asked) =>
+      Promise.resolve(
+        asked?.[0]?.name === "gmail"
+          ? { failed: ["gmail"], read: [] }
+          : { failed: [], read: [readOf("whatsapp", [9, 9, 11])] }
+      )
+  );
   log(at(9).slice(0, 10), [
     line(at(9), "memory.units", {
       source: "whatsapp",
@@ -103,10 +114,10 @@ test("a day by the hour: items by their own date and source, units written and f
     const { hours, unreadable } = await readActivitySummary("2026-10-16", dir);
     expect(unreadable).toStrictEqual(["gmail"]);
     // An export's messages came in the day he imported it: its whole file is never parsed for one day's count.
-    const asked = sources.mock.calls[0]?.[2] ?? [];
-    expect(asked.some((s) => s.imported === true || s.name === "line")).toBe(
-      false
-    );
+    // One source at a time, so that no read of a day holds the process for all of them.
+    expect(
+      sources.mock.calls.map((call) => call[2]?.map((s) => s.name))
+    ).toEqual([["gmail"], ["whatsapp"]]);
     expect(
       hours.map((h) => [
         h.layer,
@@ -124,6 +135,7 @@ test("a day by the hour: items by their own date and source, units written and f
     ]);
   } finally {
     sources.mockRestore();
+    ready.mockRestore();
   }
 });
 
@@ -302,8 +314,8 @@ test("spoken turns count by their own instant, without one he deleted or a conve
       ],
     })
   );
-  store.db.run("update feed_state set refolding = 0 where id = 1");
-  store.db.close();
+  voiceDbOf(store).run("update feed_state set refolding = 0 where id = 1");
+  store.close();
   const on = spyOn(registry, "listening").mockReturnValue(true);
   const deleted = spyOn(corrections, "deletionsNow").mockReturnValue({
     ...NO_DELETIONS,

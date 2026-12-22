@@ -31,7 +31,7 @@ import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-ev
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import * as memoryLock from "../../memory/store/memory-lock";
 import { CORRECTIONS, MATTER_LOG } from "../../memory/store/memory-paths";
-import * as voiceServerPush from "../../sources/voice-server/voice-server-push";
+import * as voiceServerPush from "../../phone-push/voice-server-push";
 import { scriptedWatch } from "../../test-data/file-trigger-test-watch";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { CHAT_MARKS } from "../messaging/chat-marks";

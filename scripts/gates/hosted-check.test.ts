@@ -207,61 +207,33 @@ describe("base comparison", () => {
 });
 
 const runPhaseCase = async (
-  steps: readonly HostedStep[],
   failing: ReadonlySet<string>
-): Promise<{
-  failed: string[];
-  isBuildsOk: boolean;
-  output: string;
-  ran: string[];
-}> => {
-  using dir = testWorkspace();
-  const out = join(dir.path, "github-output");
+): Promise<{ failed: string[]; ran: string[] }> => {
   const failed: string[] = [];
   const ran: string[] = [];
-  const { isBuildsOk } = await runApplePhases(steps, failed, {
-    githubOutput: out,
-    runStep: (step: HostedStep): Promise<number> => {
+  await runApplePhases(
+    hostedSteps("apple", "darwin"),
+    failed,
+    (step: HostedStep): Promise<number> => {
       ran.push(step.name);
       return Promise.resolve(failing.has(step.name) ? 1 : 0);
-    },
-  });
-  return { failed, isBuildsOk, output: await Bun.file(out).text(), ran };
+    }
+  );
+  return { failed, ran };
 };
 
-describe("apple build-cache output", () => {
-  it("emits builds_ok=true when builds pass despite red lints or periphery", async () => {
-    const apple = hostedSteps("apple", "darwin");
-    const redLint = await runPhaseCase(
-      apple,
-      new Set(["swiftlint", "swift ast"])
-    );
-    expect(redLint.isBuildsOk).toBe(true);
-    expect(redLint.output).toBe("builds_ok=true\n");
+describe("apple phases", () => {
+  it("scans indexes despite red lints, and never after a failed build", async () => {
+    const redLint = await runPhaseCase(new Set(["swiftlint", "swift ast"]));
     expect(redLint.failed.sort(compare)).toStrictEqual([
       "swift ast",
       "swiftlint",
     ]);
     expect(redLint.ran).toContain("periphery");
 
-    const redPeriphery = await runPhaseCase(apple, new Set(["periphery"]));
-    expect(redPeriphery.isBuildsOk).toBe(true);
-    expect(redPeriphery.output).toBe("builds_ok=true\n");
-    expect(redPeriphery.failed).toStrictEqual(["periphery"]);
-  });
-
-  it("emits builds_ok=false when a build fails or no build runs", async () => {
-    const apple = hostedSteps("apple", "darwin");
-    const redBuild = await runPhaseCase(apple, new Set(["xcodebuild"]));
-    expect(redBuild.isBuildsOk).toBe(false);
-    expect(redBuild.output).toBe("builds_ok=false\n");
+    const redBuild = await runPhaseCase(new Set(["xcodebuild"]));
     expect(redBuild.failed).toStrictEqual(["xcodebuild"]);
     expect(redBuild.ran).not.toContain("periphery");
-
-    const lintOnly = apple.filter((step) => step.name === "swiftlint");
-    const noBuilds = await runPhaseCase(lintOnly, new Set());
-    expect(noBuilds.isBuildsOk).toBe(false);
-    expect(noBuilds.output).toBe("builds_ok=false\n");
   });
 });
 describe("branch dispatch reporting", () => {
@@ -419,7 +391,7 @@ const SAMPLE_CACHES = [
 ];
 
 describe("hosted workflow caching and pruning", () => {
-  it("looks up proof caches on non-promotion branch dispatches and saves builds on builds_ok", async () => {
+  it("looks up proof caches on non-promotion branch dispatches and saves main's builds even when its tests fail", async () => {
     const source = await Bun.file(".github/workflows/portable.yml").text();
     const workflow = workflowSchema.parse(YAML.parse(source));
 
@@ -442,9 +414,8 @@ describe("hosted workflow caching and pruning", () => {
     );
     expect(prepare?.if).toContain("!cancelled()");
     expect(prepare?.if).not.toContain("success()");
-    expect(prepare?.if).toContain(
-      "steps.run-checks.outputs.builds_ok == 'true'"
-    );
+    expect(prepare?.if).toContain("steps.run-checks.outcome != 'skipped'");
+    expect(prepare?.if).not.toContain("steps.run-checks.outputs");
     expect(saveBuild?.if).toContain("!cancelled()");
     expect(saveBuild?.if).not.toContain("success()");
     expect(saveBuild?.if).toContain(

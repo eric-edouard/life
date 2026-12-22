@@ -50,6 +50,7 @@ struct MessageVersionsSheet: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
+                .transition(Motion.replaces)
             }
         case .failure(let error):
             VStack(spacing: Metrics.Spacing.s) {
@@ -62,7 +63,7 @@ struct MessageVersionsSheet: View {
             }
             .frame(maxWidth: .infinity)
         case nil:
-            Spinner().frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.xl)
+            PageLoading().padding(.vertical, Metrics.Spacing.xl)
         }
     }
 

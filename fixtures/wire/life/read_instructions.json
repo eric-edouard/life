@@ -4,7 +4,7 @@
       "family": "loudness",
       "info": {
         "default": "Normal, so Life holds cards during calls, events, or Focus and delivers them once you are free.",
-        "effect": "Choose Interrupt me to notify right away, Limit interruptions to leave cards silent in your inbox, or Group into one for a single daily bundle at 9:00.",
+        "effect": "Choose Interrupt me to notify right away, Limit interruptions to let cards wait quietly in Life (Life's notifications only, not other apps'), or Group into one for a single daily bundle at 9:00.",
         "title": "Card alerts",
         "what": "Controls how Life notifies you when a card needs your answer."
       },

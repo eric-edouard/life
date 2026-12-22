@@ -701,6 +701,7 @@ def main():
     added_tools = {
         "answer_follow_up",
         "ask_owner_to_unlock_host",
+        "change_ai_account",
         "create_web_page_draft",
         "end_matter_steps",
         "mint_pairing_code",

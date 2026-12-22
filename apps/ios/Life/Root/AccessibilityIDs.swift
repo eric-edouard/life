@@ -19,6 +19,7 @@ enum AID {
     static let inboxTab = "inbox.tab"
     /// The agents' pill above the Life tab's field, and the "Working on" page it opens (`AgentWorkPill`, `AgentWorkPage`).
     static let agentWorkPill = "agentWork.pill"
+    static let pageLoading = "page.loading"
     static let agentWorkPage = "agentWork.page"
     static let messagingTab = "messaging.tab"
     static let messagingList = "messaging.list"
@@ -53,6 +54,15 @@ enum AID {
     static let vaultDisconnect = "settings.vault.1password.disconnect"
     static let instructionsHistory = "settings.instructions.history"
     static let instructionsAdd = "settings.instructions.add"
+
+    // His computer's screen (`ComputerScreenPage`) and its row on the computer's settings
+    static let computerScreenRow = "host.screen.open"
+    static let computerScreenSurface = "computerScreen.surface"
+    static let computerScreenClose = "computerScreen.close"
+    static let computerScreenOpen = "computerScreen.open"
+    static let computerScreenUnlock = "computerScreen.unlock"
+    static let computerScreenKeyboard = "computerScreen.keyboard"
+    static let computerScreenDisplays = "computerScreen.displays"
 
     // The notices at the top of the thread (`Notices`)
     static let noticeOutOfReach = "notice.outOfReach"

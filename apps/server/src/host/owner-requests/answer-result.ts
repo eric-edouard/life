@@ -24,11 +24,7 @@ import { resolveOptionClosureOf } from "../../memory/needs-owner/owner-request-c
 import { askRevision } from "../../memory/needs-owner/owner-request-revision";
 import { agentQuestionCheckOf } from "../../memory/needs-owner/submitted-request-summary";
 import { readVersionClosures } from "../../memory/needs-owner/submitted-request-version-reads";
-import {
-  STEP,
-  sendLimitMs,
-} from "../../memory/owner-requests/draft-send-parts";
-import { ADD_LIMIT_MS } from "../../memory/owner-requests/owner-request-add";
+import { STEP } from "../../memory/owner-requests/draft-send-parts";
 import { STALE_WORDS } from "../../memory/owner-requests/owner-request-version";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import type {
@@ -41,10 +37,10 @@ import {
   isOwnerComposedMessage,
 } from "../../memory/owner-requests/submitted-request-events";
 import {
+  ACT_RULES,
   actDueOf,
   actOf,
   actOutcomeOf,
-  LOOK_LIMIT_MS,
   readAll,
 } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
@@ -252,15 +248,17 @@ async function resolveOwnerRequestAct(
       closeWhole
     );
   };
-  const sendMs = act === "send" && known ? sendLimitMs(known.draft) : 0;
-  const lookMs = act === "look" ? LOOK_LIMIT_MS : 0;
-  const addMs = act === "add" ? ADD_LIMIT_MS : 0;
+  // An end takes what its ticks take.
+  const actMs =
+    known && act !== undefined && act !== "end"
+      ? ACT_RULES[act].limitMs(known)
+      : 0;
   return {
     act,
     closing,
     end,
     isDropped,
-    limitMs: sendMs + lookMs + addMs + ticksLimitMsOf(closing),
+    limitMs: actMs + ticksLimitMsOf(closing),
   };
 }
 

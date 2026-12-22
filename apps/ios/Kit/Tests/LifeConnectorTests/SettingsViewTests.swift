@@ -31,6 +31,10 @@ import Testing
 @Test func theIPhoneShowsNoAndroidSettingAndTheRootShortWords() throws {
     let view = try SettingsView.parsed(designText("read_settings"))
     #expect(view.setting("phone.androidSyncOn") == nil)
+    // How the chat list groups chats is picked in the list: read for the phone, on no Settings row or line.
+    let rows = try #require(view.setting("phone.messagingRows"))
+    #expect(rows.isChanged && !rows.isVisible(hasPendant: true))
+    #expect(!view.summary(of: "messaging").contains("Person"))
     // At most two values per section, never typed words (an address), a date or a page.
     for section in view.sections {
         let line = view.summary(of: section.id)
@@ -171,7 +175,7 @@ import Testing
     #expect(view.phoneChanges(to: off, onlyUnset: false).isEmpty)
 }
 
-/// A phone that moved its older picks still sends up, once, its pick for a key Life holds later ("Show chats by"),
+/// A phone that moved its older picks still sends up, once, its pick for a key Life holds later (how the chat list groups chats),
 /// while Life still has its default; the keys it moved already never go up again that way.
 @Test func aKeyLifeHoldsLaterTakesThePhonesPickOnce() throws {
     let unset = try designText("read_settings")

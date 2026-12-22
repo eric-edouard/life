@@ -322,6 +322,14 @@ test("a merged row sums its members' unread, names each member's own newest, and
     notify: null,
     pinned: 1,
   });
+  // A network's filter keeps a person with a chat there, though their newest is on another.
+  for (const network of ["imessage", "whatsapp"]) {
+    const filtered = await reader().list({ merged: true, sources: [network] });
+    expect(
+      "chats" in filtered &&
+        filtered.chats.some((r) => r.person === "person:ben")
+    ).toBe(true);
+  }
   // Groups and unresolved handles stay per chat.
   expect(answer.chats.some((r) => r.ref === chatRefOf("whatsapp", GROUP))).toBe(
     true

@@ -61,7 +61,11 @@ struct DictationMic: View {
             )
             .animation(Motion.thumbGrows, value: press.isHolding)
             .motion(Motion.armed, value: press.isArmed)
-            .frame(minWidth: isCard ? Metrics.Dictation.cardDiscMin : Metrics.tapTarget, minHeight: Metrics.tapTarget)
+            .frame(
+                minWidth: isCard ? Metrics.Dictation.cardDiscMin : Metrics.tapTarget,
+                maxWidth: isCard ? .infinity : nil,
+                minHeight: Metrics.tapTarget
+            )
             .contentShape(.rect)
             // UIKit's press, not a SwiftUI drag: on iOS 26 the run starting under the finger cancels a drag without
             // ending it, which read as taken away and dropped the run a tap had just started.

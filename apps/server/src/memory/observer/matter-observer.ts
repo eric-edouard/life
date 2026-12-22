@@ -30,6 +30,7 @@ import { sourceOfChannel } from "../matters/matter-subject";
 import type { FreshRead } from "../matters/matter-support";
 import type { MatterEventDraft } from "../matters/matter-writer";
 import { projectMatterDrafts } from "../matters/matter-writer";
+import { isDerivedRefOf } from "../refs/refs";
 import { begin, readsOf } from "../runs/run";
 import type {
   BuildContext,
@@ -48,7 +49,7 @@ import { ReadRequest } from "./matter-reread";
 
 // The v12 observer has no native tools: at most 3 rounds / 12 reads, writing MatterNow events.
 
-export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v17";
+export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v18";
 export const MAX_OBSERVER_ROUNDS = 3;
 export const MAX_READS = 12;
 export const MAX_LOOKED_UP_MATTERS = 8;
@@ -74,7 +75,10 @@ function seedFreshReads(
   readInRun: Map<string, FreshRead>
 ) {
   for (const item of items) {
-    const entry: FreshRead = { text: item.text };
+    // Life's own write-up points to the words; it never proves a write.
+    const entry: FreshRead = isDerivedRefOf(item.ref)
+      ? { record: "derived", summary: item.text }
+      : { text: item.text };
     readInRun.set(item.ref, entry);
     const canonical = sourceRefOf(item.channel, item.ref);
     if (canonical) {

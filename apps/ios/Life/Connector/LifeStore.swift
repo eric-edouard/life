@@ -267,6 +267,12 @@ final class LifeStore {
             await self?.commitDraftEdit(submission, for: life, delivery: .sendNow)
         }
         messaging.handBackMatter = { [weak self] in await self?.cards.handBackMatter($0) }
+        warmFaces()
+    }
+
+    /// The kept chat list's faces decoded at launch, so Messaging opens with them drawn.
+    private func warmFaces() {
+        Task { await messaging.warmFaces(in: parties.pictures) }
     }
 
     var isPaired: Bool { pairedOrigin != nil }
@@ -503,7 +509,6 @@ final class LifeStore {
             try await api.readMatter(id, for: bound)
         }
         cards.trimMatterChecks(to: matters.keys)
-        if let matter = matters[id]?.value { cards.keep(matterChecks: matter.requestsForOwner, of: id) }
     }
 
     /// His directory, read when the person picker opens.
@@ -599,6 +604,8 @@ final class LifeStore {
             if case .succeeded(let value, _) = event {
                 parties.remember(value.parties, at: asked, pairing: parties.generation.current)
                 if let view = value as? SettingsView { appliesSettings(view) }
+                // With the page, never after: its rows draw from these.
+                if let matter = value as? Matter { cards.keep(matterChecks: matter.requestsForOwner, of: key) }
             }
             if case .failed(.notPaired) = event, isCurrentPairing(target) { forgetPairing() }
         }
@@ -666,6 +673,7 @@ final class LifeStore {
             pairedOrigin = endpoint.origin
             pairedClientID = endpoint.clientID
             messaging.list.restoreCacheIfNeeded(Self.chatListCache(tokens))
+            warmFaces()
         }
         thread.restoreIfNeeded()
         cards.restoreQueuedIfNeeded()
