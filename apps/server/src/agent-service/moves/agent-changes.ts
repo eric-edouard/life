@@ -65,9 +65,12 @@ import {
   runAgentServiceTransaction,
   saveCursor,
 } from "../store/agent-service-writes";
+import type { RuntimeSeenKey } from "../store/agent-session-writes";
 import {
   clearQuietLine,
   insertAgent,
+  readActiveDefaultWorkersNotOnRuntime,
+  readRoleRuntimeSeen,
   recordAgentChange,
   resumeAgent,
   stopAgent,
@@ -677,11 +680,7 @@ async function followRoleRuntimeSetting(
   }
   const want = selectionOf({ role });
   const wantKey = want !== undefined ? selectionKeyOf(want) : "none";
-  const seen = db
-    .query<{ runtime: string }, [string]>(
-      "select runtime from role_runtime_seen where role = ?"
-    )
-    .get(role)?.runtime;
+  const seen = readRoleRuntimeSeen(db, role);
   if (seen === wantKey) {
     return;
   }
@@ -701,7 +700,7 @@ async function followRoleRuntimeSetting(
   commitRoleRuntimeSetting(agentService, role, wantKey, switchTo, blocked);
 }
 
-const WORKERS_RUNTIME_KEY = "workers";
+const WORKERS_RUNTIME_KEY: RuntimeSeenKey = "workers";
 
 async function followWorkerRuntimeSetting(
   agentService: AgentService,
@@ -713,20 +712,12 @@ async function followWorkerRuntimeSetting(
     return;
   }
   const wantKey = selectionKeyOf(want);
-  const seen = db
-    .query<{ runtime: string }, [string]>(
-      "select runtime from role_runtime_seen where role = ?"
-    )
-    .get(WORKERS_RUNTIME_KEY)?.runtime;
+  const seen = readRoleRuntimeSeen(db, WORKERS_RUNTIME_KEY);
   if (seen === wantKey) {
     return;
   }
   // Only active roleless workers without explicit per-agent model/options overrides follow the global Agents setting.
-  const workers = db
-    .query<{ id: string }, [string]>(
-      "select id from agent where role is null and status = 'active' and ended_at is null and model is null and options is null and runtime != ?"
-    )
-    .all(want.instanceId);
+  const workers = readActiveDefaultWorkersNotOnRuntime(db, want.instanceId);
   const blocked =
     workers.length > 0
       ? await blockOf(agentService, want.instanceId)
@@ -734,7 +725,7 @@ async function followWorkerRuntimeSetting(
   if (blocked !== undefined && blocked !== "") {
     return;
   }
-  const results = db.transaction(() => {
+  const results = runAgentServiceTransaction(db, () => {
     upsertRoleRuntimeSeen(db, WORKERS_RUNTIME_KEY, wantKey, now());
     return workers.map((worker) => {
       const ask = `setting:worker:${worker.id}:${want.instanceId}:${now()}`;
@@ -756,7 +747,7 @@ async function followWorkerRuntimeSetting(
       });
       return { agent: worker.id, ask, refused: "error" in r };
     });
-  })();
+  });
   for (const done of results) {
     log("agent-service.change", {
       agent: done.agent,

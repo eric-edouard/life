@@ -270,10 +270,35 @@ export const recordAgentChange = (
     [c.ask, c.agentId, c.error ?? null, c.appliedAt]
   );
 
-/** Records the last seen selection setting for standing `role` (`selectionKeyOf`, or `none`). */
+/** Keys tracked in `role_runtime_seen`: standing roles plus `"workers"` for active roleless default workers. */
+export type RuntimeSeenKey = AgentRole | "workers";
+
+/** Reads the last seen selection key (`selectionKeyOf`, or `"none"`) for `key` from `role_runtime_seen`. */
+export const readRoleRuntimeSeen = (
+  db: Database,
+  key: RuntimeSeenKey
+): string | undefined =>
+  db
+    .query<{ runtime: string }, [string]>(
+      "select runtime from role_runtime_seen where role = ?"
+    )
+    .get(key)?.runtime;
+
+/** Reads active roleless workers without per-agent model/options overrides that are not already on `runtime`. */
+export const readActiveDefaultWorkersNotOnRuntime = (
+  db: Database,
+  runtime: string
+): { id: string }[] =>
+  db
+    .query<{ id: string }, [string]>(
+      "select id from agent where role is null and status = 'active' and ended_at is null and model is null and options is null and runtime != ?"
+    )
+    .all(runtime);
+
+/** Records the last seen selection setting for `role` (`selectionKeyOf`, or `none`). */
 export const upsertRoleRuntimeSeen = (
   db: Database,
-  role: AgentRole,
+  role: RuntimeSeenKey,
   runtime: string,
   at: string
 ) =>
