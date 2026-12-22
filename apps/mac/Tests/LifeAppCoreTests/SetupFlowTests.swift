@@ -1214,7 +1214,7 @@ internal func googleSignInOneAtATime() async throws {
     #expect(Setup.googleUnverifiedNote.contains("Connecting sends nothing"))
 
     let first: Task<Void, Never> = Task { await setup.connectOrAdvance() }
-    try await eventually { setup.isSigningInToGoogle }
+    try await eventually { replay.ran.contains { $0.first == "connect-google" } }
     #expect(setup.googleSignInNote == "Finish signing in to Google in your browser…")
     // A second tap, on either button, starts no second sign-in.
     await setup.connect()
