@@ -62,6 +62,7 @@ const ALL_DONE = {
   calendars: "done",
   contacts: "done",
   photos: "done",
+  screen_recording: "done",
 };
 const STEPS = [
   { check: "photos", text: "Allow Life to see your photos" },

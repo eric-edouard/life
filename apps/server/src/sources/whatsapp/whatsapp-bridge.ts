@@ -4,7 +4,12 @@ import { join } from "node:path";
 import { readJson, isThere } from "../../core/files";
 import { digitsOf } from "../../core/phone-digits";
 import type { StoreShape } from "../../core/sqlite";
-import { ARCHIVE, archiveCheckpointPath } from "../archive/archived";
+import type { ArrivalRule } from "../archive/archived";
+import {
+  ARCHIVE,
+  archiveCheckpointPath,
+  incomingArchived,
+} from "../archive/archived";
 import {
   BRIDGES,
   ghostOf,
@@ -78,6 +83,43 @@ export const whatsappIssuePath = (dir: string) =>
 
 export const readWhatsappCaptureIssue = (dir = ARCHIVE) =>
   readJson<{ reason: string }>(whatsappIssuePath(dir))?.reason;
+
+/** Once the bridge writes the archive, an arrival is a row past its baseline, written since the cutover (or the link), and no system row. */
+const readWhatsappArrivalRule = (archive: string): ArrivalRule | undefined => {
+  const path = archiveCheckpointPath("whatsapp-bridge", archive);
+  if (!isThere(path)) {
+    return undefined;
+  }
+  const checkpoint = readJson<{
+    baseline: number;
+    cutover?: number;
+    linkedAt: number;
+  }>(path);
+  return {
+    sql: "and m.rowid > ? and m.at >= ? and m.type not in (6,14,59)",
+    values: [
+      checkpoint?.baseline ?? 0,
+      new Date(
+        checkpoint?.cutover ?? checkpoint?.linkedAt ?? Number.NaN
+      ).toISOString(),
+    ],
+  };
+};
+
+/** WhatsApp's `incoming`: the archive's first-written messages, under its own arrival rule. */
+export const incomingWhatsapp = (
+  from?: number,
+  archive?: string,
+  limit?: number
+) =>
+  incomingArchived(
+    "whatsapp",
+    "id",
+    from,
+    archive,
+    limit,
+    readWhatsappArrivalRule
+  );
 
 export function matchesWhatsappArchive(login: string, bridges: string) {
   const dir = join(bridges, "..", "archive");

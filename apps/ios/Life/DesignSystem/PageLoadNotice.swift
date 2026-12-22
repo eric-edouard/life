@@ -17,6 +17,7 @@ struct PageLoadNotice: View {
                 .disabled(isDisabled)
         }
         .padding(.top, Metrics.Spacing.xl)
+        .arrivesAfterLoading(1)
     }
 
     static func unreachable(isDisabled: Bool = false, retry: @escaping () -> Void) -> Self {

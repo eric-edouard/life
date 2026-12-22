@@ -88,7 +88,7 @@ public struct MCPClient: Sendable {
     static let askWithFilesTimeoutSeconds: TimeInterval = 300
 
     private let session: LifeSession
-    private let http: LifeHTTP
+    let http: LifeHTTP
     internal var readBody: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
     private let fileHTTP: LifeHTTP
     let fileCache: URLCache
@@ -382,7 +382,7 @@ public struct MCPClient: Sendable {
 
     /// One exchange with Life's file door, with the pairing's bearer, again once with a fresh one after a 401. `words`
     /// reads a refusal's from its answer.
-    private func files<Answer>(
+    func files<Answer>(
         method: String, path: String, query: [URLQueryItem] = [], type: String?, timeout: TimeInterval,
         for target: PairingTarget?, words: (Answer) -> String,
         exchange: (URLRequest) async throws -> (Answer, HTTPURLResponse)

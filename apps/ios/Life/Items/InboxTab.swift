@@ -41,7 +41,7 @@ struct InboxTab<BottomBar: View>: View {
                 .padding(.vertical, Metrics.Spacing.m)
             }
             .scrollEdgeEffectStyle(.soft, for: .vertical)
-            .refreshable { await life.refreshInbox() }
+            .refreshes(underLargeTitle: true) { await life.refreshInbox() }
             .background(Palette.bg.ignoresSafeArea())
             .environment(\.isInThread, false)
             .environment(\.isTopLayer, door.isTopLayer(nil, in: .inbox))

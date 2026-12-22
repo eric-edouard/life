@@ -158,6 +158,11 @@ public protocol LifeAPI: Sendable {
     func readUnlockChallenge() async throws -> HostUnlock.Challenge
     /// His Face ID signature of it, handed to the lock screen (`POST /unlock/grant`).
     func unlockHost(_ grant: HostUnlock.Grant) async throws -> HostUnlock.Done
+    /// His computer's screen until it ends, told frame by frame (`GET /computer-screen`). A cancel ends it here; the
+    /// computer hears of it from a batch that says `end`.
+    func viewComputerScreen(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws
+    /// One batch of his hands on it (`POST /computer-screen/input`); `refused` once its view is over.
+    func sendComputerScreenInput(_ batch: ComputerScreen.Batch) async throws
 }
 
 public struct MCPLifeAPI: LifeAPI {
@@ -508,6 +513,15 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func unlockHost(_ grant: HostUnlock.Grant) async throws -> HostUnlock.Done {
         try await client.unlock("grant", body: grant, as: HostUnlock.Done.self)
+    }
+
+    @preconcurrency
+    public func viewComputerScreen(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws {
+        try await client.viewComputerScreen(hear)
+    }
+
+    public func sendComputerScreenInput(_ batch: ComputerScreen.Batch) async throws {
+        try await client.sendComputerScreenInput(batch)
     }
 
     public func reportToDeveloper(_ report: PhoneReport) async throws {

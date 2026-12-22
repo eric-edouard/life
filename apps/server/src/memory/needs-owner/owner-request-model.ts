@@ -23,7 +23,7 @@ import { isClosingMatter } from "../matters/matter-events";
 import { readDismissedMatterIds } from "../matters/matter-index-reads";
 import { isAwaitingHisWord, matterFinderOf } from "../matters/matter-steps";
 import { withDraftConfirms } from "../owner-requests/draft-ask";
-import type { Fix, MonthBudget } from "../owner-requests/fix-owner-requests";
+import type { Fix, HostChecks } from "../owner-requests/fix-owner-requests";
 import { fixesNow } from "../owner-requests/fix-owner-requests";
 import { effectiveAskAgainAtOf } from "../owner-requests/later-time";
 import { cardVersionOf } from "../owner-requests/owner-request-version";
@@ -557,7 +557,7 @@ const didRefreshInboxViews = (isWriting: boolean, now: number): boolean => {
 /** Matter counts need neither speaker confirmations nor network avatars. Full readers always get both. */
 export async function ownerRequestsAndKeyNow(
   held: HeldRead | null,
-  budget?: MonthBudget,
+  checks?: HostChecks,
   options?: {
     /** How long the first naming queue may hold this read (`readNamingQueue`); left out: until it is read. */
     coldNamingWaitMs?: number;
@@ -573,7 +573,7 @@ export async function ownerRequestsAndKeyNow(
           await readNamingQueue(undefined, options?.coldNamingWaitMs)
         );
   const today = dayNow();
-  const fixes = fixesNow(budget, today);
+  const fixes = fixesNow(checks, today);
   const requestsForOwner = readOpenSubmittedRequests();
   const holders = held?.cardHolders?.(requestsForOwner) ?? {};
   const contactStores = readContactStores();
@@ -648,9 +648,9 @@ export async function ownerRequestsAndKeyNow(
 /** What waits on his word now (`ownerRequestsAndKeyNow`), without its key. */
 export const readRequestsForOwner = async (
   held: HeldRead | null,
-  budget?: MonthBudget,
+  checks?: HostChecks,
   options?: Parameters<typeof ownerRequestsAndKeyNow>[2]
-) => (await ownerRequestsAndKeyNow(held, budget, options)).requestsForOwner;
+) => (await ownerRequestsAndKeyNow(held, checks, options)).requestsForOwner;
 
 async function readOpenOwnerRequests(
   base: BaseProjection,

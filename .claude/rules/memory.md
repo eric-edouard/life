@@ -89,7 +89,7 @@ What each writer is for, and a line is never rewritten:
   identifiable ending); an owed observation
   alone stays his step. Every open matter carries a watch, a step he owes, or a live lease (`uncarriedOpenMattersOf`).
   Readers read the matter index (`matter-index.ts`), never the whole log: one rebuildable derived SQLite store (`LIFE_STATE_DIR/memory/matter-index.sqlite`, WAL, never exported, keyed on `PRAGMA user_version`) with one row per matter (`id`, `position`, `status` `open`/`closing`/`closed`/`merged`, `merged_into`, `primary_ref`, nullable integer `latest_ref_at`, integer `changed_at` (the sweep reads open, closing and recently closed rows by it, never the closed history), folded `MatterNow` JSON including revision, holds, accepted event ids), the projection engine's cursor and `deletions` stamp (`memory/store/projection.ts`), and `log_refs` (so unrelated deletions never rebuild). By-id and by-key reads distinguish an absent matter (`undefined`) from an unavailable log or an index holding no matters (`null`); the agent service closes no assignments on the latter. Grow and full rebuild each run in one `BEGIN IMMEDIATE` transaction (re-reading `user_version` and the cursor inside it); a kept non-`opened` event naming an absent matter triggers a full rebuild in that transaction.
-  Each SQLite connection and corrupt-file recovery holds the sibling `.lock` through close (`withSyncLock`); lock timeout or SQLite busy answers a read from the last committed snapshot and refuses a write as `busy`, never reading the log whole. Custom logs default to `<log>.sqlite` inside the index readers. Extraction's read uses the partial `latest_ref_at` index: null for merged/dropped matters, else the newest source or first step-ref instant, compared numerically with its earliest input unit/message instant.
+  A read of an index that already covers the log and the deletions (`readCovered`: version, cursor and stamp checked in the snapshot it reads) takes no lock and writes nothing, on a kept read-only connection (opened per read on Windows, where a kept one would block another process's rebuild). Each connection that writes, and corrupt-file recovery, holds the sibling `.lock` through close (`withSyncLock`); lock timeout or SQLite busy answers a read from the last committed snapshot and refuses a write as `busy`, never reading the log whole. Custom logs default to `<log>.sqlite` inside the index readers. Extraction's read uses the partial `latest_ref_at` index: null for merged/dropped matters, else the newest source or first step-ref instant, compared numerically with its earliest input unit/message instant.
   Remaining whole-log readers are counted by `scripts/gates/retiring.json` (#2881); controls and Undo read the index, with Undo authorized by its accepted end event id and restoration events citing it (`undoes`).
 - `read-replies/`: only through `storeReply` (`memory/people/store-reply.ts`), by the night's reads and, by day, voice naming
   on arrival and appointment extraction.
@@ -237,6 +237,8 @@ named: its send goes only while that answer stands and the stored draft still ha
 - A summary is redone only on new evidence for its subject: its `inputs` digest holds only that evidence, up to its
   newest (the story: to the last closed year), never today's date, page text or other summaries. Also in it: a history
   month's in-person conversations; a situation's page digest and persona.
+- What was never read is screened before what a change of his instructions reopens (`runMatterArrival`), and every open
+  matter is read against each new or changed episode (`showEpisodesToMatters`, day pass and night): a pointer to its words, never proof (22 Dec 2026).
 - A situation is rebuilt whole by the day pass and the night (`dayPass`), never edited, with no length limit. Its `shown`
   holds the units and facts behind its episodes; what it reads leaves out anything told from deleted words, and a
   deletion since the read refuses the write (`refuseIfDeletedSince`), as for episodes.
@@ -254,4 +256,5 @@ named: its send goes only while that answer stands and the stored draft still ha
   changes; ask before re-running the archive. An add-on's prompt variant shares the base's cache (`isPromptVersion`,
   `models/prompt-parts.ts`).
 - `readRequestsForOwner` and `fixesNow` only read, in every process that calls them: an act a fix ask needs (LINE's sign-back-in,
-  `signBackIn`) runs in the watcher alone and leaves its state in a file the readers read.
+  `signBackIn`) runs in the watcher alone and leaves its state in a file the readers read. Memory asks no bridge: host
+  passes what it checked (`HostChecks`).

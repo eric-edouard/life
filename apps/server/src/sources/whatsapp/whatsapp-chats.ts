@@ -26,6 +26,7 @@ import {
   bridgeDbFile,
   withBridgeDb,
 } from "../matrix/matrix-homeserver";
+import type { MessagingReads } from "../shared/chat-contract";
 import type { PageSide } from "../shared/chat-reads";
 import {
   changedMessagesOf,
@@ -40,7 +41,6 @@ import {
   StoredChatPreview,
   textVersionsOf,
 } from "../shared/chat-reads";
-import type { MessagingReads } from "../shared/contract";
 import {
   fileMimeOf,
   fromAppleS,

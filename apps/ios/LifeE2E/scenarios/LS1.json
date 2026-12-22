@@ -1,0 +1,19 @@
+{
+  "name": "One slow first read",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "wire/life/read_life_conversation_draft.json",
+        "read_agent_work": "e2e/agent_work.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "slow": {
+    "read_life_conversation": 10
+  }
+}

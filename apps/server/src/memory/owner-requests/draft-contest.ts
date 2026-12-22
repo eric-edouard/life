@@ -2,7 +2,8 @@ import { clipWords } from "../../core/clip-words";
 import { clock, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";
 import { notDone } from "../../core/refused";
-import type { Descriptor, MessagingReads } from "../../sources/shared/contract";
+import type { MessagingReads } from "../../sources/shared/chat-contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import type { Cursor, StoredDraft } from "../asks/draft";
 import {
   bubblesOf,

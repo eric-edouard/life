@@ -2267,7 +2267,7 @@
   },
   "apps/server/src/host/cli.ts": {
     "no-console": {
-      "count": 45
+      "count": 41
     },
     "typescript/no-base-to-string": {
       "count": 1
@@ -2285,7 +2285,7 @@
       "count": 7
     },
     "typescript/strict-boolean-expressions": {
-      "count": 11
+      "count": 9
     },
     "typescript/strict-void-return": {
       "count": 2
@@ -4331,9 +4331,6 @@
     }
   },
   "apps/server/src/host/setup/provider-sign-in.ts": {
-    "typescript/consistent-return": {
-      "count": 1
-    },
     "typescript/no-floating-promises": {
       "count": 1
     },
@@ -4353,7 +4350,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 7
+      "count": 6
     }
   },
   "apps/server/src/host/site-sign-in/one-password-op.ts": {
@@ -5103,7 +5100,7 @@
   },
   "apps/server/src/memory/intake/imports.ts": {
     "no-console": {
-      "count": 4
+      "count": 3
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 2
@@ -5112,7 +5109,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 8
+      "count": 7
     }
   },
   "apps/server/src/memory/intake/voice-naming-on-arrival.test.ts": {
@@ -5524,13 +5521,13 @@
   },
   "apps/server/src/memory/needs-owner/answer-submitted-request.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "typescript/prefer-nullish-coalescing": {
-      "count": 2
+      "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 8
+      "count": 7
     }
   },
   "apps/server/src/memory/needs-owner/answered-himself.test.ts": {
@@ -5944,14 +5941,11 @@
     }
   },
   "apps/server/src/memory/owner-requests/fix-owner-requests.ts": {
-    "life/no-silent-catch": {
-      "count": 1
-    },
     "typescript/consistent-return": {
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 4
+      "count": 2
     }
   },
   "apps/server/src/memory/owner-requests/one-send-per-chat.test.ts": {
@@ -8502,11 +8496,6 @@
   "apps/server/src/sources/shared/chat-takes.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 6
-    }
-  },
-  "apps/server/src/sources/shared/contract.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 2
     }
   },
   "apps/server/src/sources/shared/networks.ts": {
