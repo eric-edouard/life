@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
-import { clock, MIN, SECOND } from "../../core/clock";
+import { clock, DAY, MIN, SECOND } from "../../core/clock";
 import {
   cloneFileAtomically,
   isThere,
@@ -707,10 +707,10 @@ function copySlice({
     });
     return undefined;
   }
-  /** How long an event waits for the bridge's record. The bridge writes his own file's only once it is uploaded: the send's own wait (60 s, then the file's on a slow line) and a minute more. */
+  /** How long an event waits for the bridge's record. The bridge writes his own file's only once it is uploaded, on any line: a day and its upload on a slow one. Waiting holds nothing else back. */
   function recordWaitOf(e: MatrixEvent) {
     const c = e.sender === OWNER ? parse(e)?.content : undefined;
-    return c?.url === undefined ? MIN : fileWaitMs(2 * MIN, c.info?.size ?? 0);
+    return c?.url === undefined ? MIN : fileWaitMs(DAY, c.info?.size ?? 0);
   }
   function attempt(e: MatrixEvent, started: number) {
     const expired = now - started >= recordWaitOf(e);
