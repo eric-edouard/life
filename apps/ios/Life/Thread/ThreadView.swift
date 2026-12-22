@@ -274,8 +274,12 @@ struct ThreadView: View {
     @ViewBuilder private var empty: some View {
         if life.cards.read.value == nil {
             // Not read yet: whether anything was said is unknown (`pageLoading` stands over it).
-            if case .failed(let why) = life.cards.read.phase {
-                PageLoadNotice.failed(why) { Task { await life.refreshItems() } }
+            switch life.cards.read.phase {
+            case .failed(let why): PageLoadNotice.failed(why) { Task { await life.refreshItems() } }
+            // This read alone got no answer; with all of Life out of reach the app's toast says it.
+            case .unreachable where !life.isOutOfReach:
+                PageLoadNotice.unreachable { Task { await life.refreshItems() } }
+            default: EmptyView()
             }
         } else if onboarding.record.isBegun, let step = onboarding.next, step == .setupInterview {
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
