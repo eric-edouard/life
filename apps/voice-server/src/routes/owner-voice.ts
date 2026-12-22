@@ -121,13 +121,7 @@ export function ownerVoiceRoutes({
   queue,
   speakerUpkeep,
 }: Services) {
-  const enroll = ownerVoiceSetup(db, config, () => speakerUpkeep.soon());
-  const setup = async (...args: Parameters<typeof enroll>) => ({
-    ...(await enroll(...args)),
-    ...(config.IDENTITY_TRANSCRIPTION === "off" && {
-      takesRecordings: false as const,
-    }),
-  });
+  const setup = ownerVoiceSetup(db, config, () => speakerUpkeep.soon());
   return router()
     .openapi(
       createRoute({

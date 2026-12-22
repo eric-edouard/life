@@ -33,6 +33,8 @@ type State = "needed" | "ready" | "busy" | "unavailable" | "retry";
 export interface OwnerVoiceResult {
   exemplars: number;
   state: State;
+  /** False once the service answered that it only recognizes voices, so no recording can teach it. */
+  takesRecordings?: false;
 }
 
 /** Identity fields read from the voice server environment (Config at wiring). */
@@ -233,11 +235,12 @@ export function ownerVoiceSetup(
       const current = status(db, model);
       // A service that only recognizes voices can't check that a recorded sample holds one person (that takes the
       // model that tells speakers apart), so a sample is neither asked for nor taken.
-      if (
-        config.IDENTITY_TRANSCRIPTION === "off" &&
-        (audio || current.state === "needed")
-      ) {
-        return { exemplars: current.exemplars, state: "unavailable" };
+      if (config.IDENTITY_TRANSCRIPTION === "off") {
+        return {
+          exemplars: current.exemplars,
+          state: !audio && current.state === "ready" ? "ready" : "unavailable",
+          takesRecordings: false,
+        };
       }
       if (!audio || current.state === "unavailable") {
         return { exemplars: current.exemplars, state: current.state };

@@ -205,6 +205,9 @@ test("the Mac's install tells its progress, and a failure stays readable before 
       installSpeechOnMac(of, { ...o, freeBytes: () => 1024 ** 3 })
     ).rejects.toThrow("Free 3 GB");
     expect(waits.at(-1)).toBe(MIN);
+    // Only the space was missing: the next real failure is the second, not the third.
+    await fail();
+    expect(waits.at(-1)).toBe(10 * MIN);
     expect(ran).toEqual([]);
     expect(existsSync(join(home, "state.json"))).toBe(true);
   });
