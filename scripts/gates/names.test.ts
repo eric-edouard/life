@@ -50,10 +50,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/agent-service/main-session/main-session-lines.ts": {
     "async:checkedTextOf": 1,
   },
-  "apps/server/src/agent-service/runtimes/runtime-fallback.ts": {
-    "async:blockOf": 1,
-    "async:startBlockOf": 1,
-  },
   "apps/server/src/host/owner-requests/answer-result.ts": {
     "decisionName:agentQuestionCheckOf": 3,
     "decisionName:check": 5,

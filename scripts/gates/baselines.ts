@@ -35,7 +35,6 @@ const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
     "CAPS",
     "SYSTEM_CAPS",
     "EXEMPT_FILES",
-    "EXEMPT_DIRS",
   ],
   "scripts/gates/bounded-caches.test.ts": [
     "BOUNDED_BY_CONSTRUCTION",

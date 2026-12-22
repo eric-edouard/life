@@ -11,7 +11,7 @@ import {
   readHostedGroupDigests,
 } from "./hosted-digest";
 
-const BASE_ENTRIES: TreeEntry[] = [
+const SAMPLE_ENTRIES: TreeEntry[] = [
   { blob: "1111", path: "package.json" },
   { blob: "2222", path: "apps/server/src/memory/store.ts" },
   { blob: "3333", path: "apps/ios/Life/Views/Button.swift" },
@@ -58,18 +58,18 @@ describe("hosted group input predicates", () => {
 describe("hosted group digest stability", () => {
   it("keeps application digest identical across a follow-up SwiftUI button fix", () => {
     const afterUiFix = withBlob(
-      BASE_ENTRIES,
+      SAMPLE_ENTRIES,
       "apps/ios/Life/Views/Button.swift",
       "9999"
     );
     expect(digestEntriesForGroup("application", afterUiFix)).toBe(
-      digestEntriesForGroup("application", BASE_ENTRIES)
+      digestEntriesForGroup("application", SAMPLE_ENTRIES)
     );
     expect(digestEntriesForGroup("voice", afterUiFix)).toBe(
-      digestEntriesForGroup("voice", BASE_ENTRIES)
+      digestEntriesForGroup("voice", SAMPLE_ENTRIES)
     );
     expect(digestEntriesForGroup("apple", afterUiFix)).not.toBe(
-      digestEntriesForGroup("apple", BASE_ENTRIES)
+      digestEntriesForGroup("apple", SAMPLE_ENTRIES)
     );
   });
 
@@ -82,30 +82,30 @@ describe("hosted group digest stability", () => {
       "scripts/packaging/app.ts",
       "scripts/gates/swiftlint-baseline.json",
     ]) {
-      const after = [...BASE_ENTRIES, { blob: "9999", path: input }];
+      const after = [...SAMPLE_ENTRIES, { blob: "9999", path: input }];
       expect(digestEntriesForGroup("apple", after, reads)).not.toBe(
-        digestEntriesForGroup("apple", BASE_ENTRIES, reads)
+        digestEntriesForGroup("apple", SAMPLE_ENTRIES, reads)
       );
     }
     const server = withBlob(
-      BASE_ENTRIES,
+      SAMPLE_ENTRIES,
       "apps/server/src/memory/store.ts",
       "9999"
     );
     expect(digestEntriesForGroup("apple", server, reads)).toBe(
-      digestEntriesForGroup("apple", BASE_ENTRIES, reads)
+      digestEntriesForGroup("apple", SAMPLE_ENTRIES, reads)
     );
   });
 
   it("busts all group digests when package.json or fixtures change", () => {
-    const afterPkg = withBlob(BASE_ENTRIES, "package.json", "aaaa");
-    const afterWire = withBlob(BASE_ENTRIES, "fixtures/wire.json", "bbbb");
+    const afterPkg = withBlob(SAMPLE_ENTRIES, "package.json", "aaaa");
+    const afterWire = withBlob(SAMPLE_ENTRIES, "fixtures/wire.json", "bbbb");
     for (const group of ["application", "voice", "apple"] as const) {
       expect(digestEntriesForGroup(group, afterPkg)).not.toBe(
-        digestEntriesForGroup(group, BASE_ENTRIES)
+        digestEntriesForGroup(group, SAMPLE_ENTRIES)
       );
       expect(digestEntriesForGroup(group, afterWire)).not.toBe(
-        digestEntriesForGroup(group, BASE_ENTRIES)
+        digestEntriesForGroup(group, SAMPLE_ENTRIES)
       );
     }
   });

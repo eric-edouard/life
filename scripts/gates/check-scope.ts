@@ -28,9 +28,38 @@ export const readChangedPaths = (
   return diff.stdout.toString().split("\0").filter(Boolean);
 };
 
+/** Where each file moved since `base` came from: its new path to its old one, by git's own rename detection. */
+export const readRenames = (
+  cwd: string,
+  base: string,
+  head?: string
+): Map<string, string> => {
+  const diff = git(cwd, [
+    "diff",
+    "--find-renames",
+    // No cap on candidates: past its default git would silently stop looking.
+    "-l0",
+    "--diff-filter=R",
+    "--name-status",
+    "-z",
+    base,
+    ...(head === undefined ? [] : [head]),
+    "--",
+  ]);
+  if (diff.exitCode !== 0) {
+    throw new Error(`Cannot read renames: ${diff.stderr.toString().trim()}`);
+  }
+  const fields = diff.stdout.toString().split("\0");
+  const renames = new Map<string, string>();
+  for (let i = 0; i + 2 < fields.length; i += 3) {
+    renames.set(fields[i + 2] ?? "", fields[i + 1] ?? "");
+  }
+  return renames;
+};
+
 // App-level contributor instructions are not build inputs.
 const APP_GUIDE =
-  /^apps\/(?:ios|voice-(?:server|quiet|identity))\/(?:AGENTS|CLAUDE)\.md$/u;
+  /^apps\/(?:ios|voice-(?:server|identity))\/(?:AGENTS|CLAUDE)\.md$/u;
 const INSTRUCTIONS =
   /^(?:AGENTS\.md|CONTRIBUTING\.md|docs\/(?:operations|builders|architecture)\.md)$/u;
 const UTILITY =

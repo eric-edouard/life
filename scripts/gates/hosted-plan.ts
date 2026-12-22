@@ -298,7 +298,7 @@ const isWindowsCheckPlanned = ({
 // What a Mac packaged build or onboarding change touches: promotion always runs `mac-packaged`, and scoped
 // branch dispatches touching these paths run it too without slowing main landings or exceeding the 5-slot cap.
 const MAC_PACKAGED_PATHS =
-  /^(?:apps\/mac\/|apps\/server\/src\/host\/(?:setup|status|messaging|connector|processes)\/|apps\/server\/src\/host\/http\/(?:mac-link|status-reads)\.ts$|apps\/server\/src\/core\/(?:git|helper-environment|paths|platform|lock|proc)\.ts$|apps\/server\/src\/models\/providers\/codex-|apps\/voice-server\/scripts\/build-server\.ts$|scripts\/packaging\/(?:app|bundled-tools|embedded-t3|embedder|google-client|helper|macos|reporting-flags|rollback-shape)|scripts\/release\/(?:release|check-mac-)|scripts\/e2e\/(?:clean-env|packaged-onboarding|pair-fixture)\.ts$|\.github\/workflows\/(?:portable|release)\.yml$|bun\.lock$)/u;
+  /^(?:apps\/mac\/|apps\/server\/src\/host\/(?:setup|status|messaging|connector|processes)\/|apps\/server\/src\/host\/http\/(?:mac-link|status-reads)\.ts$|apps\/server\/src\/core\/(?:git|helper-environment|paths|platform|lock|proc)\.ts$|apps\/server\/src\/models\/providers\/codex-|apps\/voice-server\/scripts\/build-server\.ts$|scripts\/packaging\/(?:app|bundled-tools|embedded-t3|google-client|helper|reporting-flags|rollback-shape)|scripts\/release\/(?:release|check-mac-)|scripts\/e2e\/(?:clean-env|packaged-onboarding|pair-fixture)\.ts$|\.github\/workflows\/(?:portable|release)\.yml$|bun\.lock$)/u;
 
 /** Whether this Life CI dispatch runs the Mac packaged onboarding & Codex proof (`mac-packaged` job):
  * promotion and full runs always, `mac-e2e` dispatch always, scoped branch runs only when Mac packaging/onboarding

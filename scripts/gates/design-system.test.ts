@@ -22,9 +22,8 @@ const DATED_RECORD = /^\d{4}-\d{2}-\d{2}$/;
 const IOS = "apps/ios";
 const APP = `${IOS}/Life`;
 const NOTIFICATION_CONTENT = `${IOS}/NotificationContent`;
-// The system is scanned with full styling rules below; only token owners and debug fixtures are exempt.
+// The system is scanned with full styling rules below; only token owners are exempt.
 const SYSTEM_DIRS = [`${APP}/DesignSystem/`, `${IOS}/LifeUI/`];
-const EXEMPT_DIRS = [`${APP}/Fixtures/`];
 const TOKEN_FILES = new Set([
   "Palette.swift",
   "Metrics.swift",
@@ -239,7 +238,6 @@ listedTest(
     ).filter(
       (path) =>
         !(
-          EXEMPT_DIRS.some((d) => path.startsWith(d)) ||
           SYSTEM_DIRS.some((d) => path.startsWith(d)) ||
           TOKEN_FILES.has(basename(path)) ||
           EXEMPT_FILES.has(basename(path))
