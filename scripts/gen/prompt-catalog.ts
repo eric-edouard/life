@@ -198,6 +198,12 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`).",
   },
+  "matter-visual": {
+    input:
+      "Input: the open Matter's name, goal, body, status, deadline, next step, visible people, sources and steps, unknowns, watch and `allowedRefs`.",
+    subgroup: "Matters",
+    when: "On host startup and watcher ticks for eligible open Matters without a current briefing (`backfillOpenMatterVisuals`, `memory/matters/matter-visual-backfill.ts`).",
+  },
   "memory-appointments": {
     input:
       "Input: `held` appointments, upcoming `observations`, the owner's zone (`here`), `today`.",

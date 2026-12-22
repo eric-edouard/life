@@ -1,0 +1,117 @@
+[
+  {
+    "id": "matter-visual-library-return-null",
+    "input": {
+      "body": null,
+      "control": "life",
+      "deadline": null,
+      "goal": "Return the library book",
+      "id": "matter_aaaaaaaaaaaa",
+      "lifecycle": "open",
+      "name": "Return the library book",
+      "nextStep": null,
+      "people": [],
+      "sources": [],
+      "status": "moving",
+      "steps": [],
+      "unknowns": [],
+      "watch": null,
+      "allowedRefs": []
+    },
+    "log": {
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 784,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+      "ok": true,
+      "output": 35,
+      "prompt": "matter-visual.v1",
+      "router": "openrouter",
+      "run": "prompt-case-5424f3f2-8a8f-49f7-8ae6-6f4f29ad0175"
+    },
+    "output": {
+      "visual": null
+    },
+    "run": "prompt-case-5424f3f2-8a8f-49f7-8ae6-6f4f29ad0175",
+    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nYou design a compact, calm HTML briefing card for one open Matter in Life's iPhone app so Avery can catch up on where things stand in 5 seconds.\n\nReturn JSON only: `{\"visual\": {\"html\": \"...\", \"fallback\": \"...\", \"title\": \"...\", \"refs\": [\"life:...\"]}}` or `{\"visual\": null}`.\n\nRules:\n- **Restraint:** Return `{\"visual\": null}` when the Matter is simple and already obvious in 1–2 plain lines (for example a single simple task with no blockers, figures, or multiple moving parts). Return a visual whenever a timeline, status breakdown, blocker strip, cost/quote summary, progress tracker, or structured open questions makes catching up dramatically clearer than prose.\n- **Separation of powers:** Never duplicate any active outgoing draft or draw fake control buttons (`Mark done`, `Drop`, `I'm handling it`) inside `html`. Ownership controls, active drafts, waiting-for strips, conversation history, and raw steps/evidence stay native in Life.\n- **No invented facts or refs:** Use only facts present in the input. Every `<a href=\"life:...\">` in `html` must appear in `refs` and must come strictly from `allowedRefs` in the input. Never invent URLs, dates, amounts, or refs.\n- **HTML contract:** Fragment-only HTML/CSS/SVG (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs, no network calls). Phone-first (`340–390pt`), zero borders or drop shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).\n- **Fallback:** Always provide a concise plain-text `fallback` (`<= 1,000` UTF-8 bytes, no Markdown links) summarizing where the Matter stands for Avery.\n"
+  },
+  {
+    "id": "matter-visual-festival-deadlines",
+    "input": {
+      "body": "Permit secured. The rigging inspection must pass before installation.",
+      "control": "life",
+      "deadline": "2026-05-09T08:00:00Z",
+      "goal": "Install the festival stage by May 9",
+      "id": "matter_bbbbbbbbbbbb",
+      "lifecycle": "open",
+      "name": "Festival stage installation",
+      "nextStep": {
+        "context": "Inspection scheduled for May 7",
+        "kind": "wait_event",
+        "text": "Receive the safety certificate by May 6",
+        "waitsOn": "Venue"
+      },
+      "people": [],
+      "sources": [],
+      "status": "moving",
+      "steps": [
+        {
+          "day": "2026-05-01",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_111111111111",
+          "text": "Permit approved and EUR 400 deposit paid.",
+          "when": null
+        },
+        {
+          "day": "2026-05-02",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_222222222222",
+          "text": "Rigging inspection blocked until the venue supplies a safety certificate.",
+          "when": null
+        },
+        {
+          "day": "2026-05-03",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_333333333333",
+          "text": "Stage installation booked for May 9, with EUR 900 due on completion.",
+          "when": null
+        }
+      ],
+      "unknowns": [],
+      "watch": null,
+      "allowedRefs": [
+        "life:ep_111111111111",
+        "life:ep_222222222222",
+        "life:ep_333333333333"
+      ]
+    },
+    "log": {
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 1016,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+      "ok": true,
+      "output": 3329,
+      "prompt": "matter-visual.v1",
+      "router": "openrouter",
+      "run": "prompt-case-f828dd57-6492-4cd2-adda-18993ff40f89"
+    },
+    "output": {
+      "visual": {
+        "html": "<div class=\"stack\" style=\"gap:10px;font-family:var(--sans);color:var(--fg);\">\n  <div class=\"card\" style=\"padding:14px;background:var(--card);border-radius:18px;\">\n    <div class=\"row\" style=\"justify-content:space-between;align-items:flex-start;gap:8px;\">\n      <div>\n        <div class=\"meta\" style=\"color:var(--muted);\">FESTIVAL STAGE INSTALLATION</div>\n        <div style=\"font-size:20px;font-weight:700;line-height:1.15;margin-top:2px;\">Stage install by May 9</div>\n      </div>\n      <span class=\"pill\" style=\"background:var(--tint);color:var(--ai);font-weight:600;\">Moving</span>\n    </div>\n    <div class=\"row\" style=\"margin-top:10px;gap:8px;flex-wrap:wrap;\">\n      <span class=\"pill\" style=\"background:var(--tile);color:var(--ok);\">Permit secured</span>\n      <span class=\"pill\" style=\"background:var(--tile);color:var(--flag);\">Inspection gate</span>\n    </div>\n  </div>\n\n  <div class=\"card\" style=\"padding:12px 14px;background:var(--tile);border-radius:16px;\">\n    <div class=\"meta\" style=\"color:var(--muted);\">WAITING ON VENUE</div>\n    <div style=\"font-size:15px;font-weight:650;margin-top:4px;\">Safety certificate by May 6</div>\n    <div class=\"muted\" style=\"font-size:13px;margin-top:2px;\">Rigging inspection scheduled for May 7. Inspection must pass before installation.</div>\n  </div>\n\n  <div class=\"grid-2\" style=\"gap:8px;\">\n    <div class=\"tile\" style=\"padding:12px;background:var(--tile);border-radius:16px;\">\n      <div class=\"meta muted\">PAID</div>\n      <div class=\"num\" style=\"font-size:20px;font-weight:700;margin-top:2px;\">EUR 400</div>\n      <div class=\"meta muted\">Deposit</div>\n    </div>\n    <div class=\"tile\" style=\"padding:12px;background:var(--tile);border-radius:16px;\">\n      <div class=\"meta muted\">DUE ON COMPLETION</div>\n      <div class=\"num\" style=\"font-size:20px;font-weight:700;margin-top:2px;\">EUR 900</div>\n      <div class=\"meta muted\">Stage installation</div>\n    </div>\n  </div>\n\n  <div class=\"card\" style=\"padding:12px 14px;background:var(--card);border-radius:16px;\">\n    <div class=\"meta\" style=\"color:var(--muted);margin-bottom:8px;\">TIMELINE</div>\n    <div class=\"stack\" style=\"gap:9px;\">\n      <a href=\"life:ep_111111111111\" style=\"display:block;text-decoration:none;color:inherit;\">\n        <div class=\"row\" style=\"gap:8px;align-items:flex-start;\">\n          <span class=\"num\" style=\"width:44px;flex:0 0 44px;color:var(--muted);font-size:12px;\">May 1</span>\n          <span style=\"font-size:14px;line-height:1.35;\">Permit approved and EUR 400 deposit paid.</span>\n        </div>\n      </a>\n      <a href=\"life:ep_222222222222\" style=\"display:block;text-decoration:none;color:inherit;\">\n        <div class=\"row\" style=\"gap:8px;align-items:flex-start;\">\n          <span class=\"num\" style=\"width:44px;flex:0 0 44px;color:var(--muted);font-size:12px;\">May 2</span>\n          <span style=\"font-size:14px;line-height:1.35;\">Rigging inspection blocked until the venue supplies a safety certificate.</span>\n        </div>\n      </a>\n      <a href=\"life:ep_333333333333\" style=\"display:block;text-decoration:none;color:inherit;\">\n        <div class=\"row\" style=\"gap:8px;align-items:flex-start;\">\n          <span class=\"num\" style=\"width:44px;flex:0 0 44px;color:var(--muted);font-size:12px;\">May 3</span>\n          <span style=\"font-size:14px;line-height:1.35;\">Stage installation booked for May 9, with EUR 900 due on completion.</span>\n        </div>\n      </a>\n    </div>\n  </div>\n</div>",
+        "fallback": "Avery's festival stage installation is moving. Permit approved and EUR 400 deposit paid. Rigging inspection is blocked until the venue supplies a safety certificate, due by May 6; inspection is scheduled for May 7 and must pass before installation. Stage installation is booked for May 9 with EUR 900 due on completion. Deadline: May 9.",
+        "title": "Festival stage installation",
+        "refs": [
+          "life:ep_111111111111",
+          "life:ep_222222222222",
+          "life:ep_333333333333"
+        ]
+      }
+    },
+    "run": "prompt-case-f828dd57-6492-4cd2-adda-18993ff40f89",
+    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nYou design a compact, calm HTML briefing card for one open Matter in Life's iPhone app so Avery can catch up on where things stand in 5 seconds.\n\nReturn JSON only: `{\"visual\": {\"html\": \"...\", \"fallback\": \"...\", \"title\": \"...\", \"refs\": [\"life:...\"]}}` or `{\"visual\": null}`.\n\nRules:\n- **Restraint:** Return `{\"visual\": null}` when the Matter is simple and already obvious in 1–2 plain lines (for example a single simple task with no blockers, figures, or multiple moving parts). Return a visual whenever a timeline, status breakdown, blocker strip, cost/quote summary, progress tracker, or structured open questions makes catching up dramatically clearer than prose.\n- **Separation of powers:** Never duplicate any active outgoing draft or draw fake control buttons (`Mark done`, `Drop`, `I'm handling it`) inside `html`. Ownership controls, active drafts, waiting-for strips, conversation history, and raw steps/evidence stay native in Life.\n- **No invented facts or refs:** Use only facts present in the input. Every `<a href=\"life:...\">` in `html` must appear in `refs` and must come strictly from `allowedRefs` in the input. Never invent URLs, dates, amounts, or refs.\n- **HTML contract:** Fragment-only HTML/CSS/SVG (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs, no network calls). Phone-first (`340–390pt`), zero borders or drop shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).\n- **Fallback:** Always provide a concise plain-text `fallback` (`<= 1,000` UTF-8 bytes, no Markdown links) summarizing where the Matter stands for Avery.\n"
+  }
+]

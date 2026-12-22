@@ -1679,6 +1679,117 @@
       }
     ]
   },
+  "matter-visual": {
+    "suite": "scripts/evals/prompt-versions.ts",
+    "composition": false,
+    "frozen": {},
+    "cases": [
+      {
+        "id": "matter-visual-library-return-null",
+        "input": {
+          "body": null,
+          "control": "life",
+          "deadline": null,
+          "goal": "Return the library book",
+          "id": "matter_aaaaaaaaaaaa",
+          "lifecycle": "open",
+          "name": "Return the library book",
+          "nextStep": null,
+          "people": [],
+          "sources": [],
+          "status": "moving",
+          "steps": [],
+          "unknowns": [],
+          "watch": null,
+          "allowedRefs": []
+        },
+        "checks": [
+          {
+            "path": "visual",
+            "equals": null
+          }
+        ]
+      },
+      {
+        "id": "matter-visual-festival-deadlines",
+        "input": {
+          "body": "Permit secured. The rigging inspection must pass before installation.",
+          "control": "life",
+          "deadline": "2026-05-09T08:00:00Z",
+          "goal": "Install the festival stage by May 9",
+          "id": "matter_bbbbbbbbbbbb",
+          "lifecycle": "open",
+          "name": "Festival stage installation",
+          "nextStep": {
+            "context": "Inspection scheduled for May 7",
+            "kind": "wait_event",
+            "text": "Receive the safety certificate by May 6",
+            "waitsOn": "Venue"
+          },
+          "people": [],
+          "sources": [],
+          "status": "moving",
+          "steps": [
+            {
+              "day": "2026-05-01",
+              "ended": null,
+              "kind": "episode",
+              "ref": "ep_111111111111",
+              "text": "Permit approved and EUR 400 deposit paid.",
+              "when": null
+            },
+            {
+              "day": "2026-05-02",
+              "ended": null,
+              "kind": "episode",
+              "ref": "ep_222222222222",
+              "text": "Rigging inspection blocked until the venue supplies a safety certificate.",
+              "when": null
+            },
+            {
+              "day": "2026-05-03",
+              "ended": null,
+              "kind": "episode",
+              "ref": "ep_333333333333",
+              "text": "Stage installation booked for May 9, with EUR 900 due on completion.",
+              "when": null
+            }
+          ],
+          "unknowns": [],
+          "watch": null,
+          "allowedRefs": [
+            "life:ep_111111111111",
+            "life:ep_222222222222",
+            "life:ep_333333333333"
+          ]
+        },
+        "checks": [
+          {
+            "path": "visual.html",
+            "includes": "<"
+          },
+          {
+            "path": "visual.html",
+            "includes": "400"
+          },
+          {
+            "path": "visual.html",
+            "includes": "900"
+          },
+          {
+            "path": "visual.fallback",
+            "includes": "certificate"
+          },
+          {
+            "path": "visual.title"
+          },
+          {
+            "path": "visual.refs"
+          }
+        ]
+      }
+    ]
+  },
   "memory-appointments": {
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": false,

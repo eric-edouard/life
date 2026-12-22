@@ -24,7 +24,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 | Memory · Arrivals | [memory-arrival-appointment](#memory-arrival-appointment), [memory-matter-observer](#memory-matter-observer) |
 | Memory · Night reading | [memory-conversation-summary](#memory-conversation-summary), [memory-day-record](#memory-day-record), [memory-episodes](#memory-episodes), [memory-extract](#memory-extract), [memory-pages](#memory-pages), [memory-voice-naming](#memory-voice-naming) |
 | Memory · People | [memory-chat-style](#memory-chat-style), [memory-closeness](#memory-closeness), [memory-communication-style](#memory-communication-style), [memory-history-month](#memory-history-month), [memory-history-story](#memory-history-story), [memory-mentions](#memory-mentions), [memory-persona](#memory-persona), [memory-situation](#memory-situation) |
-| Memory · Matters | [memory-appointments](#memory-appointments), [memory-icons](#memory-icons), [memory-project-situation](#memory-project-situation), [memory-rule-matches](#memory-rule-matches) |
+| Memory · Matters | [matter-visual](#matter-visual), [memory-appointments](#memory-appointments), [memory-icons](#memory-icons), [memory-project-situation](#memory-project-situation), [memory-rule-matches](#memory-rule-matches) |
 | Memory · Files and photos | [message-file-description](#message-file-description), [photo-description](#photo-description) |
 | Memory · Imports | [import-keep](#import-keep) |
 | Memory · Evals | [eval-judge](#eval-judge) |
@@ -1737,10 +1737,41 @@ figure its cites don't hold.
 
 | Prompt | Version | Used when |
 |---|---|---|
+| [matter-visual](#matter-visual) | v1 | On host startup and watcher ticks for eligible open Matters without a current briefing (`backfillOpenMatterVisuals`, `memory/matters/matter-visual-backfill.ts`). |
 | [memory-appointments](#memory-appointments) | v3 | Night step `appointments`, while `appointmentsCalendar` is on; also `life memory appointments`. |
 | [memory-icons](#memory-icons) | v1 | Night step `icons`; by day by the watcher for open matters and asks with none (`pickIconsOnArrival`). |
 | [memory-project-situation](#memory-project-situation) | v2 | Night step `project situations`; also `life memory project-situations`. |
 | [memory-rule-matches](#memory-rule-matches) | v2 | When the owner records a rule (`apply_owner_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/ledger/apply-instruction.ts`); also `life memory rule-matches` on a copy. |
+
+#### matter-visual
+
+| | |
+|---|---|
+| File | [prompts/matter-visual.v1.md](../prompts/matter-visual.v1.md), v1 |
+| Used when | On host startup and watcher ticks for eligible open Matters without a current briefing (`backfillOpenMatterVisuals`, `memory/matters/matter-visual-backfill.ts`). |
+| Re-checked | not recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Called from | [apps/server/src/memory/matters/matter-visual-cache.ts](../apps/server/src/memory/matters/matter-visual-cache.ts) |
+| Frame | [A model call](#ask-frame) |
+| Shown | Input: the open Matter's name, goal, body, status, deadline, next step, visible people, sources and steps, unknowns, watch and `allowedRefs`. |
+| Parts | none |
+| Params | `{{owner}}` |
+
+<details><summary>Full text</summary>
+
+````md
+You design a compact, calm HTML briefing card for one open Matter in Life's iPhone app so {{owner}} can catch up on where things stand in 5 seconds.
+
+Return JSON only: `{"visual": {"html": "...", "fallback": "...", "title": "...", "refs": ["life:..."]}}` or `{"visual": null}`.
+
+Rules:
+- **Restraint:** Return `{"visual": null}` when the Matter is simple and already obvious in 1–2 plain lines (for example a single simple task with no blockers, figures, or multiple moving parts). Return a visual whenever a timeline, status breakdown, blocker strip, cost/quote summary, progress tracker, or structured open questions makes catching up dramatically clearer than prose.
+- **Separation of powers:** Never duplicate any active outgoing draft or draw fake control buttons (`Mark done`, `Drop`, `I'm handling it`) inside `html`. Ownership controls, active drafts, waiting-for strips, conversation history, and raw steps/evidence stay native in Life.
+- **No invented facts or refs:** Use only facts present in the input. Every `<a href="life:...">` in `html` must appear in `refs` and must come strictly from `allowedRefs` in the input. Never invent URLs, dates, amounts, or refs.
+- **HTML contract:** Fragment-only HTML/CSS/SVG (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs, no network calls). Phone-first (`340–390pt`), zero borders or drop shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).
+- **Fallback:** Always provide a concise plain-text `fallback` (`<= 1,000` UTF-8 bytes, no Markdown links) summarizing where the Matter stands for {{owner}}.
+````
+
+</details>
 
 #### memory-appointments
 

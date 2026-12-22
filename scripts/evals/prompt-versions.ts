@@ -153,6 +153,7 @@ const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
   "main-session-steer": [
     "apps/server/src/agent-service/main-session/main-session-prompt.ts",
   ],
+  "matter-visual": [],
   "owner-request-rules": OWNER_REQUEST_RULES_CODE,
   "owner-request-self-check": [
     "apps/server/src/memory/owner-requests/owner-request-preview.ts",
