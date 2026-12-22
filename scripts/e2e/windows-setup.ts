@@ -518,7 +518,7 @@ try {
   await heading(tab, "What should Life read?");
   await settle(tab, "6-sources");
   // A published build carries Life's real Google client: a click there would start a real sign-in.
-  if (!Bun.env.RELEASE) {
+  if ((Bun.env.RELEASE ?? "") === "") {
     await tab.click('[data-src="google"]');
     await answer(tab, "Connect Google");
     await tab

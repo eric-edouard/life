@@ -45,7 +45,7 @@ async function checkMacOSMinimum(file: string) {
     ),
   ].map((m) => m[1] ?? m[2] ?? "");
   const newer = needs.find((v) => Number.parseFloat(v) > Number(MACOS_MINIMUM));
-  if (needs.length === 0 || newer) {
+  if (needs.length === 0 || newer !== undefined) {
     throw new Error(
       `${file} needs macOS ${newer ?? "(unknown)"}, Life.app opens on ${MACOS_MINIMUM}`
     );

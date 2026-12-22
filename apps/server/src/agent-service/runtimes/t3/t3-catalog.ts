@@ -254,10 +254,11 @@ export function t3RefusalOf(
 
 /** T3 names API keys, Bedrock and custom endpoints itself (other clouds have no type), then passes on whatever Claude calls
  * the plan ("max", "Claude Ultra"). So refuse what is not a personal paid plan: a list of accepted names locks out the next one. */
-const isClaudeSubscription = (type: string | undefined) =>
-  Boolean(type) &&
+const isClaudeSubscription = (type: unknown) =>
+  typeof type === "string" &&
+  type !== "" &&
   !/api|bedrock|customendpoint|enterprise|free|team/u.test(
-    (type ?? "").toLowerCase().replaceAll(/[\s_-]+/gu, "")
+    type.toLowerCase().replaceAll(/[\s_-]+/gu, "")
   );
 
 /** Only the primary subscription named in setup. T3 reports API keys and custom endpoints separately.
