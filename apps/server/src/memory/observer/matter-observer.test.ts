@@ -844,7 +844,11 @@ test("arrivals-never-judge-optional: `none` on a matter not judged is ignored wi
     primary: { at: "2026-12-01T09:00:00Z", ref: "msg:whatsapp|b3" },
     steps: [{ kind: "to_do", ref: "msg:whatsapp|b3" }],
   });
-  const judgedWith = async (items: MatterBatchItem[]) => {
+  const judgedWith = async (
+    items: MatterBatchItem[],
+    followedFor = "none",
+    cited = { at: "2026-12-01T09:00:00Z", ref: "msg:whatsapp|b3" }
+  ) => {
     const res = await observeMatter(
       { items, matters: [matter] },
       {
@@ -853,11 +857,9 @@ test("arrivals-never-judge-optional: `none` on a matter not judged is ignored wi
             actions: [
               {
                 action: "revise",
-                followedFor: "none",
+                followedFor,
                 id: matter.id,
-                sources: [
-                  { at: "2026-12-01T09:00:00Z", ref: "msg:whatsapp|b3" },
-                ],
+                sources: [cited],
                 title: "Fix the shelf",
               },
             ],
@@ -873,4 +875,18 @@ test("arrivals-never-judge-optional: `none` on a matter not judged is ignored wi
   };
   expect(await judgedWith([item()])).toBeUndefined();
   expect(await judgedWith([])).toBe("none");
+
+  // `asked` lifts it too: only on his own line, and only when that line is cited.
+  const line = item({ text: "Life, keep an eye on the shelf" });
+  const cited = {
+    at: line.at,
+    channel: line.channel,
+    quote: line.text,
+    ref: line.ref,
+  };
+  const theirs = { ...line, sender: "person:p-one" };
+  expect(await judgedWith([theirs], "asked", cited)).toBeUndefined();
+  expect(await judgedWith([line], "asked")).toBeUndefined();
+  expect(await judgedWith([line], "asked", cited)).toBe("asked");
+  expect(await judgedWith([theirs], "money", cited)).toBe("money");
 });

@@ -5,7 +5,7 @@ import { InstructionId } from "../../records/fields";
 import type { MatterControl, MatterNow } from "../../records/matter-event";
 import { backendPrefix, canRestoreTodoItems } from "../../todo-list/backend";
 import {
-  isOpenTodoItem,
+  isTickedOrRemoved,
   todoItemsOf,
 } from "../../todo-list/todo-items-from-ledger";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
@@ -421,7 +421,7 @@ function readMoveEndUndo(end: MoveEnded) {
     isOpenMatter(current.now) &&
     !end.steps.some((ref) => Boolean(stepOfRef(current.now, ref)?.ending)) &&
     end.items.every((key) =>
-      [...items.values()].some((it) => it.key === key && isOpenTodoItem(it))
+      [...items.values()].some((it) => it.key === key && !isTickedOrRemoved(it))
     ) &&
     observations.every(
       (ref) => Date.parse(reopened.get(ref) ?? "") >= Date.parse(end.at)
