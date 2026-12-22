@@ -3,6 +3,7 @@ import Glance
 import LifeThreadState
 import LifeTransport
 import LifeWire
+import Synchronization
 import Testing
 
 // What the Live Activity says for each state, and what the phone does outside Life for an ask typed in the app.
