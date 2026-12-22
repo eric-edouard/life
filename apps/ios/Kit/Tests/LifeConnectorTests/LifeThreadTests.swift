@@ -196,7 +196,7 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     #expect(e.screen == MainSessionScreen(open: "card/a", tab: "thread", title: "Dentist"))
     try await until { held.hasStarted() }
     #expect(thread.entries.first?.phase == .sending && thread.isWorking)
-    #expect(thread.scroll.jump?.target == .bottom)
+    #expect(thread.scroll.jump?.target == .pin(e.id))
     let otherID = UUID()
     thread.scroll.go(.entry(otherID))
     let focus = thread.scroll

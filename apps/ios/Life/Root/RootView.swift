@@ -419,10 +419,10 @@ struct RootView: View {
 
     /// The Life tab's bottom bar, on the thread or under `page`: the field, the compact tabs under it. Nothing is drawn
     /// behind them: content softens in the scroll's own edge and shows through their glass, as on a chat page (owner,
-    /// 17 Dec 2026).
+    /// 17 Dec 2026). The floating scroll-to-bottom button sits as an overlay above the bar so showing or hiding it never
+    /// changes `safeAreaBar`'s measured height (`docs/design/thread-scroll-acceptance.md` #4).
     private func bottomBar(under page: OutsideThread? = nil) -> some View {
         VStack(spacing: Metrics.Spacing.zero) {
-            scrollToBottomButton(under: page)
             agentWorkPill(under: page)
             // A file, artifact, Pendant, or Settings screen fills its page: nothing to ask there.
             switch page {
@@ -430,6 +430,10 @@ struct RootView: View {
             default: askField
             }
             CompactTabsSlot()
+        }
+        .overlay(alignment: .top) {
+            scrollToBottomButton(under: page)
+                .offset(y: -(Metrics.disc + Metrics.Spacing.s))
         }
     }
 
@@ -450,7 +454,6 @@ struct RootView: View {
                 .buttonStyle(.plain)
                 .glassEffect(.bar.interactive(), in: .circle)
                 .accessibilityLabel("Scroll to bottom")
-                .padding(.bottom, Metrics.Spacing.s)
                 .transition(
                     .scale(scale: 0.72)
                         .combined(with: .opacity)
@@ -459,6 +462,7 @@ struct RootView: View {
             }
         }
         .frame(maxWidth: .infinity)
+        .allowsHitTesting(isShown)
         .motion(Motion.toast, value: isShown)
     }
 

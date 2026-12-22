@@ -1,10 +1,12 @@
 import Foundation
 
-/// One explicit scroll jump on the thread (to the bottom on a new send, or to a specific entry on a notification or
-/// quote tap). Each jump carries a unique `token` so repeat taps to the same entry still land.
+/// One explicit scroll jump on the thread (to the bottom on arrival/button tap, pinning a newly sent owner turn to the
+/// top, or revealing a specific historical entry on a quote/notification tap). Each jump carries a unique `token` so
+/// repeat jumps to the same target still land.
 public struct ThreadScroll: Equatable, Sendable {
     public enum Target: Equatable, Sendable {
         case bottom
+        case pin(UUID)
         case entry(UUID)
     }
 

@@ -393,7 +393,6 @@ public final class LifeThread {
         let existingIDs = Set(wire.map(\.id))
         let newPrimaryCount = read.filter { $0.follows == nil && !existingIDs.contains($0.id) }.count
         guard !read.isEmpty else { return 0 }
-        keepsBottomOnGrowth = true
         let numbers = Set(read.map(\.id))
         var receipts: [String: MemoryReceipt] = [:]
         for item in wire { if let key = item.askKey, let receipt = item.memoryReceipt { receipts[key] = receipt } }
@@ -504,12 +503,25 @@ public final class LifeThread {
             return item
         }
         let existingIDs = Set(wire.map(\.id))
+        let pendingKeys = Set(pending.map(\.key))
         let numbers = Set(read.map(\.id))
         let previousNewest = wire.last?.at ?? .distantPast
-        let hasNewBottom = refreshed.contains { !existingIDs.contains($0.id) && $0.at >= previousNewest }
-        if hasNewBottom && !isAtBottom { keepsBottomOnGrowth = false }
+        let newSpokenEntry: ThreadWireEntry? =
+            existingIDs.isEmpty
+            ? nil
+            : refreshed.filter {
+                !existingIDs.contains($0.id)
+                    && $0.at >= previousNewest
+                    && $0.follows == nil
+                    && ($0.spoken != nil || $0.wakeStart != nil)
+                    && !($0.words ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    && $0.askKey.map { !pendingKeys.contains($0) } ?? true
+            }.max { $0.at < $1.at }
         wire = (wire.filter { !numbers.contains($0.id) } + refreshed)
             .sorted { $0.at < $1.at }
+        if let spoken = newSpokenEntry {
+            scroll.go(.pin(stableRowID(for: spoken.id)))
+        }
         // A completed record can win the race with a disconnected stream. Never settle by words or time.
         for ask in pending where !flying.contains(ask.id) && (ask.phase == .sending || ask.phase == .waiting) {
             guard let record = read.first(where: { $0.askKey == ask.key && ($0.answer != nil || $0.error != nil) })
@@ -578,10 +590,14 @@ public final class LifeThread {
         save()
     }
 
+    private func stableRowID(for number: Int) -> UUID {
+        let tail = String(format: "%012d", number)
+        return rowIDs[number] ?? UUID(uuidString: "00000000-0000-0000-0000-\(tail)") ?? UUID()
+    }
+
     private func entry(of w: ThreadWireEntry) -> ThreadEntry {
-        let tail = String(format: "%012d", w.id)
         return ThreadEntry(
-            id: rowIDs[w.id] ?? UUID(uuidString: "00000000-0000-0000-0000-\(tail)") ?? UUID(), at: w.at,
+            id: stableRowID(for: w.id), at: w.at,
             timeZone: w.timeZone, words: w.words ?? "", spoken: w.spoken, files: w.files, key: "",
             phase: w.error != nil ? .failed : w.answer == nil ? .sending : .answered,
             entry: w.id, replyEntry: w.replyEntry, answer: w.answer, memoryReceipt: w.memoryReceipt, refs: w.refs,
@@ -834,10 +850,9 @@ public final class LifeThread {
             key: key ?? UUID().uuidString, phase: .sending, tap: tap ? true : nil, matter: matter, continues: continues,
             wakeStart: wakeStart, speechStart: speechStart, screen: screen)
         promptSuggestion = nil
-        keepsBottomOnGrowth = true
-        scroll.go(.bottom)
         pending.append(entry)
         traces[entry.key] = AskTrace(began: entry.at)
+        scroll.go(.pin(entry.id))
         save()
         let pairing = currentPairing
         Task { await deliver(entry.id, screen: screen, in: pairing) }
@@ -999,8 +1014,7 @@ public final class LifeThread {
         (pending[at].entry, pending[at].replyEntry, pending[at].memoryReceipt) = (nil, nil, nil)
         (pending[at].phase, pending[at].key, pending[at].why) = (.sending, UUID().uuidString, nil)
         traces[pending[at].key] = AskTrace(began: now())
-        keepsBottomOnGrowth = true
-        scroll.go(.bottom)
+        scroll.go(.pin(id))
         save()
         Task { await deliver(id, screen: screen, in: pairing) }
     }

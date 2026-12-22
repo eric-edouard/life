@@ -10,7 +10,14 @@ import SwiftUI
 struct ThreadView: View {
     let thread: LifeThread
     @Binding var isInterviewShown: Bool
+    private enum ThreadScrollMode: Equatable {
+        case bottom
+        case reading
+        case pinned(UUID)
+    }
+
     @State private var position = ScrollPosition(idType: UUID.self)
+    @State private var scrollMode: ThreadScrollMode = .bottom
     @State private var isAtBottom = true
     @State private var isNearTop = false
     @State private var isDragging = false
@@ -18,7 +25,6 @@ struct ThreadView: View {
     @State private var prependAnchorID: UUID?
     @State private var scrollOffset = ScrollOffset()
     @State private var sentBubbleID: UUID?
-    @State private var pinnedTurnID: UUID?
     @State private var viewportHeight: CGFloat = 0
     /// Single batched candidate resolver for every voice-refused spoken entry in this thread.
     @State private var voiceCandidates = OwnerVoiceCandidateBatcher()
@@ -64,7 +70,7 @@ struct ThreadView: View {
     }
 
     @ViewBuilder private func line(
-        _ line: ThreadTimeline.Line, of timeline: ThreadTimeline, latestVisibleEntryID: UUID?, activeSendID: UUID?,
+        _ line: ThreadTimeline.Line, of timeline: ThreadTimeline, latestVisibleEntryID: UUID?,
         previousHadResponse: Bool = true
     ) -> some View {
         switch line {
@@ -80,7 +86,7 @@ struct ThreadView: View {
                 if let day { mark(day).padding(.top, isDayApart ? Metrics.Spacing.s : Metrics.Spacing.zero) }
                 turnView(
                     turn, isLatest: turn.id == timeline.latest,
-                    isLatestAsk: turn.entry.id == latestVisibleEntryID, activeSendID: activeSendID)
+                    isLatestAsk: turn.entry.id == latestVisibleEntryID)
             }
             .padding(.top, max(0, topGap - catalog.number("thread.itemGap")))
         case .spokenWake:
@@ -92,7 +98,7 @@ struct ThreadView: View {
     /// His ask's bubble (none on a late reply or a tapped quick edit), then what Life does and says. Only the latest
     /// turn's questions can be answered: an earlier one's are stale once he has said more.
     private func turnView(
-        _ turn: ThreadTimeline.Turn, isLatest: Bool, isLatestAsk: Bool, activeSendID: UUID?
+        _ turn: ThreadTimeline.Turn, isLatest: Bool, isLatestAsk: Bool
     ) -> some View {
         let entry = turn.entry
         let actions = isLatest ? actions : BlockActions()
@@ -105,7 +111,7 @@ struct ThreadView: View {
                         ? .waiting : entry.phase == .failed && entry.canAskAgain ? .failed : .sent,
                     reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:))
                 ) { thread.askAgain(entry.id, screen: life.cards.threadScreen(onTop: door?.askPages ?? [])) }
-                .modifier(SentBubbleArrival(isNew: turn.id == activeSendID || turn.id == sentBubbleID))
+                .modifier(SentBubbleArrival(isNew: turn.id == sentBubbleID))
             }
             if let origin = turn.origin {
                 LateReplyView(late: entry, origin: origin, actions: actions) {
@@ -285,13 +291,6 @@ struct ThreadView: View {
         return max(0, viewportHeight - catalog.number("thread.gutter"))
     }
 
-    private func latestSendingTurnID(in timeline: ThreadTimeline) -> UUID? {
-        guard let line = timeline.lines.last, case .turn(let turn, _, _, _) = line,
-            turn.hasQuestion, turn.entry.phase == .sending
-        else { return nil }
-        return turn.id
-    }
-
     private func loadEarlierIfNeeded(firstID: UUID?) {
         guard isNearTop, hasUserScrolled, !isDragging, thread.hasEarlier, !thread.isLoadingEarlier else { return }
         if let firstID { prependAnchorID = firstID }
@@ -302,13 +301,11 @@ struct ThreadView: View {
         let hiddenIDs = hiddenUnverifiedRefusalIDs
         let timeline = thread.timeline(calendar: calendar, hiding: hiddenIDs)
         let latestVisibleEntryID = thread.entries.last { !hiddenIDs.contains($0.id) }?.id
-        let activeSendID = latestSendingTurnID(in: timeline)
-        let effectivePinnedID = activeSendID ?? pinnedTurnID
         let pinnedLastID: UUID? = {
-            guard let effectivePinnedID, let last = timeline.lines.last, last.turnID == effectivePinnedID else {
+            guard case .pinned(let id) = scrollMode, let last = timeline.lines.last, last.turnID == id else {
                 return nil
             }
-            return last.turnID
+            return id
         }()
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
@@ -323,7 +320,7 @@ struct ThreadView: View {
                     let prevHasResponse = index > 0 ? lineHasVisibleResponse(timeline.lines[index - 1]) : true
                     let isPinnedRow = item.turnID == pinnedLastID
                     line(
-                        item, of: timeline, latestVisibleEntryID: latestVisibleEntryID, activeSendID: activeSendID,
+                        item, of: timeline, latestVisibleEntryID: latestVisibleEntryID,
                         previousHadResponse: prevHasResponse
                     )
                     .frame(minHeight: isPinnedRow ? activeMinHeight : nil, alignment: .top)
@@ -358,7 +355,10 @@ struct ThreadView: View {
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
-        .defaultScrollAnchor(pinnedLastID == nil && thread.keepsBottomOnGrowth ? .bottom : .top, for: .sizeChanges)
+        // Single scroll owner (`docs/design/thread-scroll-acceptance.md` #1–#9): only `.bottom` anchors on size
+        // changes (keyboard open, composer expansion). `.pinned` and `.reading` keep top anchoring so streaming or
+        // keyboard focus while scrolled up never jumps.
+        .defaultScrollAnchor(scrollMode == .bottom ? .bottom : .top, for: .sizeChanges)
         .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
             scrollOffset.top = geometry.contentOffset.y + geometry.contentInsets.top
             // `containerSize` is already inset by `contentInsets` (safe area + top/bottom bars).
@@ -378,9 +378,13 @@ struct ThreadView: View {
             if thread.showsScrollToBottom != metrics.isScrolledFarUp {
                 thread.showsScrollToBottom = metrics.isScrolledFarUp
             }
+            // Geometry reports facts only; it never breaks an active `.pinned(id)`.
             if metrics.isAtBottom {
                 prependAnchorID = nil
-                thread.keepsBottomOnGrowth = true
+                if scrollMode == .reading {
+                    scrollMode = .bottom
+                    thread.keepsBottomOnGrowth = true
+                }
             }
             loadEarlierIfNeeded(firstID: timeline.lines.first?.turnID)
         }
@@ -389,34 +393,40 @@ struct ThreadView: View {
             if phase == .interacting {
                 hasUserScrolled = true
                 if !thread.isLoadingEarlier { prependAnchorID = nil }
-                if !isAtBottom { thread.keepsBottomOnGrowth = false }
+                if scrollMode == .bottom && !isAtBottom {
+                    scrollMode = .reading
+                    thread.keepsBottomOnGrowth = false
+                }
             } else {
+                // Release an active pin only after a user drag settles away from the pinned top so we never collapse
+                // trailing minHeight underneath an active finger.
+                if phase == .idle, hasUserScrolled, case .pinned = scrollMode, !isAtBottom {
+                    scrollMode = .reading
+                    thread.keepsBottomOnGrowth = false
+                }
                 loadEarlierIfNeeded(firstID: timeline.lines.first?.turnID)
             }
-        }
-        .onChange(of: activeSendID) { _, id in
-            guard let id else { return }
-            sentBubbleID = id
-            pinnedTurnID = id
-            thread.keepsBottomOnGrowth = true
-            scrollToSentTurn(id)
         }
         .onChange(of: thread.scroll.jump, initial: true) { old, jump in
             guard let jump else { return }
             switch jump.target {
             case .bottom:
-                pinnedTurnID = nil
+                scrollMode = .bottom
                 thread.keepsBottomOnGrowth = true
                 scrollToBottom(lastID: timeline.lines.last?.turnID, animated: old != nil && viewportHeight > 0)
                 thread.scroll.clear(jump.token)
+            case .pin(let id):
+                scrollMode = .pinned(id)
+                sentBubbleID = id
+                hasUserScrolled = false
+                thread.keepsBottomOnGrowth = false
+                scrollToPinnedTurn(id)
+                thread.scroll.clear(jump.token)
             case .entry(let id):
-                pinnedTurnID = nil
+                scrollMode = .reading
+                thread.keepsBottomOnGrowth = false
                 jumpToEntry(id, token: jump.token)
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            guard isAtBottom else { return }
-            Motion.animate(Motion.keyboard) { position.scrollTo(edge: .bottom) }
         }
         .task(id: voiceCandidateBatchID) {
             resolveRefusedVoiceCandidates()
@@ -427,7 +437,7 @@ struct ThreadView: View {
         .timesFirstRender("thread", ready: life.cards.read.value != nil, rows: thread.entries.count)
     }
 
-    private func scrollToSentTurn(_ id: UUID) {
+    private func scrollToPinnedTurn(_ id: UUID) {
         Task { @MainActor in
             await Task.yield()
             Motion.animate(Motion.standard) { position.scrollTo(id: id, anchor: .top) }
