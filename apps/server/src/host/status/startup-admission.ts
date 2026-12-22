@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
+  isOldShape,
   STORE_VERSION,
   storeVersionOf,
 } from "../../agent-service-reads/agent-service-shape";
@@ -14,7 +15,7 @@ import {
   OWNER_DATA_DIR,
   selfCommandOf,
 } from "../../core/paths";
-import { isAppState } from "../../core/platform";
+import { isAppState, isPathInAppState } from "../../core/platform";
 import {
   migrateSettingsFile,
   needsSettingsMigration,
@@ -81,13 +82,21 @@ const needsInstructionsMigration = (file: string): boolean => {
 
 const agentServiceStoreStateOf = (
   storePath: string
-): "absent" | "current" | "needs_migration" => {
+): "absent" | "needs_migration" | "verified" => {
   if (!existsSync(storePath)) {
     return "absent";
   }
   const db = openReadOnly(storePath);
   try {
-    return storeVersionOf(db) === STORE_VERSION ? "current" : "needs_migration";
+    if (storeVersionOf(db) !== STORE_VERSION || isOldShape(db, true)) {
+      return "needs_migration";
+    }
+    const integrity = db
+      .query("pragma integrity_check")
+      .values()
+      .flat()
+      .join(",");
+    return integrity === "ok" ? "verified" : "needs_migration";
   } catch {
     return "needs_migration";
   } finally {
@@ -163,7 +172,12 @@ async function runAdmissionSteps(
   const pendingCount =
     Number(needSettings) + Number(needInstructions) + Number(needAgentService);
 
-  if (!staged && pendingCount > 0 && isAppState(stateDir)) {
+  if (
+    pendingCount > 0 &&
+    (isPathInAppState(settingsPath) ||
+      isPathInAppState(storePath) ||
+      (!staged && isAppState(stateDir)))
+  ) {
     throw new Error(
       "Pending durable migrations belong to Life.app: a checkout never migrates Life.app's live state"
     );

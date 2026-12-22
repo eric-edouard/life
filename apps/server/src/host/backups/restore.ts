@@ -441,7 +441,7 @@ async function putState(m: Manifest, staged: string, state: string) {
  */
 const isNeverRestored = (p: string) =>
   p === "state/host-migrations.lock" ||
-  isMigrationBackupFile(p) ||
+  (p.startsWith("state/") && isMigrationBackupFile(p.slice("state/".length))) ||
   NEVER_RESTORED_PREFIXES.some(
     (prefix) => p === prefix || p.startsWith(`${prefix}/`)
   );

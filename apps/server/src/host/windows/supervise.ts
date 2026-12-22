@@ -496,12 +496,19 @@ export async function superviseCommand(): Promise<number> {
   reporter = createSetupReporter();
   reached("started");
   let reconcileOnMutate = () => undefined;
+  let isSetupAdmitted = () => false;
   // Setup's page, on a port of the system's choosing, its key in the address's fragment.
   publishLinkFailure(undefined);
   const whatsapp = whatsappLive(enableWhatsapp);
   let page: ReturnType<typeof serveSetup> | undefined;
   try {
-    page = serveSetup(runHelper, () => reconcileOnMutate(), reporter, whatsapp);
+    page = serveSetup(
+      runHelper,
+      () => reconcileOnMutate(),
+      reporter,
+      whatsapp,
+      () => isSetupAdmitted()
+    );
     writeFileSync(SETUP_PAGE_FILE, page.url);
     reached("page_served");
   } catch (error) {
@@ -571,6 +578,7 @@ export async function superviseCommand(): Promise<number> {
   reconcileOnMutate = () => {
     supervisor.reconcile().catch(failedAt("reconcile"));
   };
+  isSetupAdmitted = () => supervisor.isAdmitted();
 
   const tray = Bun.spawn(
     [

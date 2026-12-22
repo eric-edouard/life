@@ -612,3 +612,41 @@ func startupAdmissionBarrierKeepsGatewayAliveAndGatesWorkers() async throws {
     #expect(launched.contains(["archive"]))
     #expect(launched.contains(["watch"]))
 }
+
+@MainActor
+@Test(
+    "mac-startup-admission-gateway-retry: a pre-admission gateway launch failure backs off and retries before info is loaded"
+)
+func preAdmissionGatewayFailureRetries() async throws {
+    let delays = Delays()
+    let time = TestValue(Date(timeIntervalSince1970: 100))
+    let ready = try answer(wanted: [["gateway"], ["archive"]])
+    let gatewayFails = TestValue(true)
+    var gatewayAttempts = 0
+    let supervisor = Supervisor(
+        admitStartup: { 0 },
+        startGatewayBeforeAdmission: true,
+        readInfo: { .success(ready) },
+        process: { args in
+            if args == ["gateway"] { gatewayAttempts += 1 }
+            return Process()
+        },
+        refreshVoice: { 0 },
+        delay: delays.wait,
+        readIntegrations: { _ in .success([]) },
+        now: { time.value },
+        runProcess: { _ in
+            if gatewayAttempts == 1 && gatewayFails.value { throw HelperReadFailure.start }
+        }
+    )
+    defer { supervisor.stop() }
+    await supervisor.start()
+    // Pre-admission gateway launch failure scheduled a default 5s backoff retry (did not wedge with a dead process).
+    #expect(gatewayAttempts == 1)
+    #expect(delays.seconds.contains(5))
+    gatewayFails.value = false
+    time.value = time.value.addingTimeInterval(5)
+    delays.advance()
+    try await eventually { gatewayAttempts == 2 }
+    #expect(gatewayAttempts == 2)
+}

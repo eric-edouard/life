@@ -45,13 +45,28 @@ export async function bootGateway(
   options?: ServeOptions,
   probe: () => Promise<string[]> = checks
 ): Promise<ServedGateway | undefined> {
-  const served = serve(options);
+  let actionsProbed = false;
+  let actionsPromise: Promise<void> | undefined;
+  const runActionsOnce = () => {
+    if (actionsProbed) {
+      return;
+    }
+    actionsProbed = true;
+    actionsPromise = sayActions(onEvent, probe);
+  };
+  const served = serve({
+    ...options,
+    onPromoted: () => {
+      options?.onPromoted?.();
+      runActionsOnce();
+    },
+  });
   if (!served) {
     return undefined;
   }
   const promoted = await served.promoted;
   if (promoted) {
-    await sayActions(onEvent, probe);
+    await actionsPromise;
   }
   return served;
 }

@@ -307,6 +307,7 @@ export function supervisorOf(machine: SupervisorMachine) {
       Object.fromEntries(
         [...children].map(([name, child]) => [name, child.pid])
       ),
+    isAdmitted: () => admitted || !machine.admit,
     isNightlyRunning,
     latestAnswer: () => answer,
     menu,

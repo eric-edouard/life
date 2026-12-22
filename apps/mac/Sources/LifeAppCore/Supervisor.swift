@@ -568,9 +568,17 @@ public final class Supervisor {
 
     private func failed(_ args: [String], failure: HelperReadFailure) {
         let name = args.joined(separator: " ")
-        guard var command = commands[name], let info else { return }
+        guard var command = commands[name] else { return }
+        let baseSeconds: Int
+        if let info {
+            baseSeconds = info.restartAfterSeconds
+        } else if startGatewayBeforeAdmission && name == "gateway" {
+            baseSeconds = 5
+        } else {
+            return
+        }
         let ranFor = failure == .start ? 0 : command.started.map { now().timeIntervalSince($0) } ?? 0
-        let seconds = command.backoff.failed(base: info.restartAfterSeconds, ranFor: ranFor)
+        let seconds = command.backoff.failed(base: baseSeconds, ranFor: ranFor)
         command.process?.terminationHandler = nil
         command.process = nil; command.failure = failure
         command.eligible = now().addingTimeInterval(Double(seconds))

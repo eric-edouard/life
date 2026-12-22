@@ -10,15 +10,21 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { Hono } from "hono";
+
 import {
   STORE_VERSION,
   storeVersionOf,
 } from "../../agent-service-reads/agent-service-shape";
 import { PI_FLASH } from "../../core/model-selection";
 import { LIFE_CODE_DIR } from "../../core/paths";
+import { APP_FOLDERS, isPathInAppState } from "../../core/platform";
 import { readSettings } from "../../core/settings";
 import { OwnerInstruction } from "../../memory/ledger/instructions";
+import { localKey } from "../connector/local-key";
+import { bootGateway } from "../gateway";
 import type { Child } from "../windows/children";
+import { serveSetup } from "../windows/setup-server";
 import { supervisorOf } from "../windows/supervisor-loop";
 import { readMigrationProgress } from "./recovery-handshake";
 import { runStartupAdmission } from "./startup-admission";
@@ -247,5 +253,133 @@ describe("layer-clean host startup admission", () => {
     expect(started).toEqual(["gateway", "archive", "watch"]);
     expect(stopped).toEqual([]);
     await sup.stop();
+  });
+
+  test("malformed current-version agent-service store fails verification on every retry (never passes by user_version alone)", async () => {
+    const root = mk();
+    const stateDir = join(root, "state");
+    const dataDir = join(root, "data");
+    mkdirSync(join(stateDir, "agent-service"), { recursive: true });
+    mkdirSync(dataDir, { recursive: true });
+    const storePath = join(stateDir, "agent-service", "agent-service.sqlite");
+    // Stamped at current STORE_VERSION but missing required schema tables!
+    const bad = new Database(storePath);
+    bad.run(`pragma user_version = ${STORE_VERSION}`);
+    bad.run("create table unrelated_only (id text)");
+    bad.close();
+
+    let migrateCalls = 0;
+    const runMigrate = () => {
+      migrateCalls += 1;
+      return Promise.reject(new Error("store shape invalid"));
+    };
+    await expect(
+      runStartupAdmission({
+        dataDir,
+        runAgentServiceMigrate: runMigrate,
+        stateDir,
+      })
+    ).rejects.toThrow("store shape invalid");
+    // Second retry MUST still run verification and fail (never skip because user_version === STORE_VERSION).
+    await expect(
+      runStartupAdmission({
+        dataDir,
+        runAgentServiceMigrate: runMigrate,
+        stateDir,
+      })
+    ).rejects.toThrow("store shape invalid");
+    expect(migrateCalls).toBe(2);
+  });
+
+  test("isPathInAppState blocks live APP_FOLDERS.state targets even for nested files regardless of flags", () => {
+    expect(
+      isPathInAppState(
+        join(APP_FOLDERS.state, "agent-service", "agent-service.sqlite")
+      )
+    ).toBe(true);
+    expect(isPathInAppState(join(APP_FOLDERS.state, "settings.json"))).toBe(
+      true
+    );
+    expect(isPathInAppState(join(mk(), "agent-service.sqlite"))).toBe(false);
+  });
+
+  test("bootGateway recovers from transient diagnostic failure and promotes the same live listener automatically", async () => {
+    const dir = mk();
+    let allowPromote = false;
+    let probeCalls = 0;
+    const served = await bootGateway(
+      () => undefined,
+      {
+        beforePromote: () =>
+          allowPromote
+            ? Promise.resolve()
+            : Promise.reject(new Error("transient admission failure")),
+        buildFullRoutes: () =>
+          new Hono().get("/mcp", () => new Response("recovered-mcp")),
+        localPort: 0,
+        publicPort: 0,
+        retryPromotionMs: 25,
+        startBackground: false,
+        stateDir: dir,
+      },
+      () => {
+        probeCalls += 1;
+        return Promise.resolve([]);
+      }
+    );
+    expect(served?.publicPort).toBeDefined();
+    try {
+      const base = `http://127.0.0.1:${served?.publicPort}`;
+      expect(await served?.promoted).toBe(false);
+      expect(probeCalls).toBe(0);
+      expect((await fetch(`${base}/mcp`)).status).toBe(401);
+
+      allowPromote = true;
+      // Wait for automatic promotion retry on the exact same listener/port.
+      let promotedText = "";
+      for (let i = 0; i < 40; i += 1) {
+        const res = await fetch(`${base}/mcp`);
+        if (res.status === 200) {
+          promotedText = await res.text();
+          break;
+        }
+        await Bun.sleep(20);
+      }
+      expect(promotedText).toBe("recovered-mcp");
+      expect(probeCalls).toBe(1);
+    } finally {
+      served?.stop();
+    }
+  });
+
+  test("Windows serveSetup gates API routes with 503 until startup admission completes while keeping static page reachable", async () => {
+    let admitted = false;
+    const setup = serveSetup(
+      () => Promise.resolve({ code: 0, last: "" }),
+      undefined,
+      undefined,
+      undefined,
+      () => admitted
+    );
+    try {
+      const origin = new URL(setup.url).origin;
+      const auth = { authorization: `Bearer ${localKey()}` };
+      // Static root still serves so single-instance detection works before admission.
+      expect((await fetch(`${origin}/`)).status).toBe(200);
+      // Authenticated setup APIs fail closed with 503 before admission.
+      expect(
+        (await fetch(`${origin}/settings`, { headers: auth })).status
+      ).toBe(503);
+      expect((await fetch(`${origin}/app`, { headers: auth })).status).toBe(
+        503
+      );
+
+      admitted = true;
+      expect(
+        (await fetch(`${origin}/settings`, { headers: auth })).status
+      ).toBe(200);
+    } finally {
+      setup.close();
+    }
   });
 });

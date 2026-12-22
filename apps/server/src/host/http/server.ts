@@ -68,7 +68,11 @@ export interface ServeOptions {
   buildFullRoutes?: () => Hono;
   localPort?: number;
   minimalOptions?: Parameters<typeof minimalGatewayRoutes>[0];
+  /** Invoked once when full connector routes become live (either immediately or after diagnostic retry). */
+  onPromoted?: () => void;
   publicPort?: number;
+  /** Periodic promotion retry interval while parked in diagnostic mode (0 disables automatic timer; default 5000ms when background is true). */
+  retryPromotionMs?: number;
   startBackground?: boolean;
   stateDir?: string;
 }
@@ -77,6 +81,8 @@ export interface ServedGateway {
   local: ReturnType<typeof listenWithRetry>;
   promoted: Promise<boolean>;
   publicPort?: number;
+  /** Re-attempts `beforePromote` and atomic promotion if still in diagnostic minimal mode; resolves true once promoted. */
+  retryPromotion: () => Promise<boolean>;
   stop: () => void;
 }
 
@@ -109,6 +115,7 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
     return {
       local,
       promoted: Promise.resolve(false),
+      retryPromotion: () => Promise.resolve(false),
       stop: () => local.stop(),
     };
   }
@@ -160,15 +167,36 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
     }
   };
 
+  let isPromoted = false;
+  let stopped = false;
+  let retryTimer: ReturnType<typeof setInterval> | undefined;
+  let promotionInFlight: Promise<boolean> | undefined;
+
+  const stopRetryTimer = () => {
+    if (retryTimer !== undefined) {
+      clearInterval(retryTimer);
+      retryTimer = undefined;
+    }
+  };
+
   const promoteNow = (): boolean => {
+    if (isPromoted) {
+      return true;
+    }
+    if (stopped) {
+      return false;
+    }
     try {
       const routes = buildFull();
       gw.promote(routes);
+      isPromoted = true;
+      stopRetryTimer();
       if (background) {
         mirrorTrustedPolicy();
         // Off the start's own turn: the fold's whole read (~2 s) never holds the ports before they answer once.
         setTimeout(warmChatFold, 0);
       }
+      options.onPromoted?.();
       return true;
     } catch (error) {
       // Stay running in minimal diagnostic mode so the paired phone still sees /host-update status & recovery.
@@ -177,21 +205,50 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
     }
   };
 
-  const promoted = options.beforePromote
-    ? options.beforePromote().then(
-        () => promoteNow(),
-        (error: unknown) => {
-          log("run.error", { ...errorOf(error), step: "gateway.admission" });
-          return false;
-        }
-      )
-    : Promise.resolve(promoteNow());
+  const attemptPromotion = (): Promise<boolean> => {
+    if (isPromoted) {
+      return Promise.resolve(true);
+    }
+    if (stopped) {
+      return Promise.resolve(false);
+    }
+    if (promotionInFlight !== undefined) {
+      return promotionInFlight;
+    }
+    const run = options.beforePromote
+      ? options.beforePromote().then(
+          () => promoteNow(),
+          (error: unknown) => {
+            log("run.error", { ...errorOf(error), step: "gateway.admission" });
+            return false;
+          }
+        )
+      : Promise.resolve(promoteNow());
+    promotionInFlight = run.finally(() => {
+      promotionInFlight = undefined;
+    });
+    return promotionInFlight;
+  };
+
+  const retryMs = options.retryPromotionMs ?? (background ? 5000 : 0);
+  const promoted = attemptPromotion().then((ok) => {
+    if (!ok && !stopped && retryMs > 0) {
+      retryTimer = setInterval(() => {
+        void attemptPromotion();
+      }, retryMs);
+      retryTimer.unref();
+    }
+    return ok;
+  });
 
   return {
     local,
     promoted,
     publicPort: gw.port,
+    retryPromotion: attemptPromotion,
     stop() {
+      stopped = true;
+      stopRetryTimer();
       if (watcher) {
         clearInterval(watcher);
       }

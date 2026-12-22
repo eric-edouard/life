@@ -851,7 +851,8 @@ test(
       size: settingsSize,
     });
 
-    // 3. Inject a stray host-update decision file (as an older export might have captured) — must NEVER be restored!
+    // 3. Inject a stray host-update decision file + designated migration backup (must NEVER be restored),
+    //    AND a legitimate project file with a similar name (MUST be preserved!).
     const strayRel =
       "state/host-update/decision-f57d44f6-5520-4556-b03b-b9f21cfe2b93.json";
     const strayFile = join(dir, strayRel);
@@ -863,13 +864,41 @@ test(
       sha256: await sha256Of(strayFile),
       size: readFileSync(strayFile).byteLength,
     });
+    const strayBackupRel = "state/settings.json.before-flash-old";
+    const strayBackupFile = join(dir, strayBackupRel);
+    writeFileSync(strayBackupFile, "{}");
+    m.files.push({
+      mtime: 0,
+      path: strayBackupRel,
+      sha256: await sha256Of(strayBackupFile),
+      size: readFileSync(strayBackupFile).byteLength,
+    });
+    const projectRel = "state/projects/demo/agent-service-before-launch.md";
+    const projectFile = join(dir, projectRel);
+    mkdirSync(dirname(projectFile), { recursive: true });
+    writeFileSync(projectFile, "# Keep this owner project note\n");
+    m.files.push({
+      mtime: 0,
+      path: projectRel,
+      sha256: await sha256Of(projectFile),
+      size: readFileSync(projectFile).byteLength,
+    });
     writeFileSync(manifestFile, JSON.stringify(m));
 
     const to = install();
     await restore(dir, to);
 
-    // Stray host-update file was never restored.
+    // Stray host-update & designated migration backup files were never restored, while owner's similarly-named project file was preserved!
     expect(existsSync(join(to.state, "host-update"))).toBe(false);
+    expect(existsSync(join(to.state, "settings.json.before-flash-old"))).toBe(
+      false
+    );
+    expect(
+      readFileSync(
+        join(to.state, "projects", "demo", "agent-service-before-launch.md"),
+        "utf8"
+      )
+    ).toBe("# Keep this owner project note\n");
     // Settings migrated cleanly before publication.
     expect(readSettings(join(to.state, "settings.json")).openrouter).toEqual({
       speed: "balanced",

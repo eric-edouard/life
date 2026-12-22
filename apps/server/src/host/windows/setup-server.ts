@@ -492,7 +492,8 @@ export function serveSetup(
   run: SetupRunner = runHelper,
   onMutate?: () => void,
   reporter: SetupReporter = createSetupReporter(),
-  whatsapp?: ReturnType<typeof whatsappLive>
+  whatsapp?: ReturnType<typeof whatsappLive>,
+  isAdmitted: () => boolean = () => true
 ): SetupServer {
   const key = keyRefusal();
   const speech = speechInstallation(run, reporter, onMutate);
@@ -510,6 +511,9 @@ export function serveSetup(
       const refused = await key(c.req.raw);
       if (refused) {
         return refused;
+      }
+      if (!isAdmitted()) {
+        return text("Life is still updating its data. Try again shortly.", 503);
       }
       await next();
       return undefined;

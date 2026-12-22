@@ -97,9 +97,9 @@ export const NEVER_RESTORED_PREFIXES = [
   `state/${pathIn(LIFE_STATE_DIR, MIGRATIONS_BACKUP_STATE)}`,
   `state/${pathIn(LIFE_STATE_DIR, INSTRUCTIONS_V1_BACKUP_STATE)}`,
 ] as const;
-/** Temporary migration backup files beside live stores: never exported or restored. */
+/** Temporary migration backup files at Life's own designated state locations (never inside project/data/archive folders). */
 export const isMigrationBackupFile = (p: string): boolean =>
-  /(?:^|\/)(?:settings\.json\.before-flash-[^/]+|agent-service-before-[^/]+)$/u.test(
+  /^(?:settings\.json\.before-flash-[^/]+|agent-service\/agent-service-before-[^/]+)$/u.test(
     p
   );
 /** Whether `p`, a path in Life's state, is kept out or inside a kept-out folder. */

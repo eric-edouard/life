@@ -11,8 +11,8 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { AGENT_SERVICE_STORE, LIFE_STATE_DIR } from "../../core/paths";
-import { isAppState } from "../../core/platform";
-import { backUpDb, openWritable } from "../../core/sqlite";
+import { isAppState, isPathInAppState } from "../../core/platform";
+import { backUpDb, openReadOnly, openWritable } from "../../core/sqlite";
 import { RETIRED_RUNTIMES } from "../runtimes/contract";
 import { openAgentServiceStore, writing } from "./agent-service-writes";
 
@@ -409,14 +409,17 @@ export function migrateAgentServiceStore(
       version: STORE_VERSION,
     };
   }
-  const inspect = openWritable(path, 5000, { strict: true });
+  // Validate canonical database destination BEFORE opening writable, regardless of --staged or --state flags.
+  const isProtectedLiveStore =
+    isPathInAppState(path) || (options.staged !== true && isAppState(state));
+  const inspect = openReadOnly(path);
   let fromVersion: number;
   try {
     fromVersion = storeVersionOf(inspect);
   } finally {
     inspect.close();
   }
-  if (options.staged !== true && isAppState(state)) {
+  if (isProtectedLiveStore) {
     if (fromVersion !== STORE_VERSION) {
       throw new Error(
         `agent-service store is at v${fromVersion}: only Life.app converts its own state`
@@ -443,7 +446,18 @@ export function migrateAgentServiceStore(
     );
   }
   // Explicitly verify final schema + integrity parity via the real production opener.
-  const verified = openAgentServiceStore(path);
+  let verified: Database;
+  try {
+    verified = openAgentServiceStore(path);
+  } catch (error: unknown) {
+    if (options.staged === true) {
+      throw new Error(
+        `Unsupported restored service store: ${errorOf(error).error}`,
+        { cause: error }
+      );
+    }
+    throw error;
+  }
   try {
     const integrity = verified
       .query("pragma integrity_check")

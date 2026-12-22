@@ -1,8 +1,9 @@
 import { existsSync, readlinkSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, sep } from "node:path";
+import { dirname, join, sep } from "node:path";
 
 import { appMachineDir } from "./helper-environment";
+import { pathInside } from "./path-inside";
 import {
   LIFE_CODE_DIR,
   LIFE_STATE_DIR,
@@ -68,6 +69,18 @@ export const APP_FOLDERS = {
 export const isAppState = (state: string) =>
   existsSync(join(LIFE_CODE_DIR, ".git")) &&
   real(state) === real(APP_FOLDERS.state);
+
+/** Whether `target` (file or directory) resolves inside `APP_FOLDERS.state` while running from a git checkout. */
+export const isPathInAppState = (target: string): boolean => {
+  if (!existsSync(join(LIFE_CODE_DIR, ".git"))) {
+    return false;
+  }
+  const appState = real(APP_FOLDERS.state);
+  return (
+    pathInside(appState, real(target)) !== null ||
+    pathInside(appState, real(dirname(target))) !== null
+  );
+};
 
 /** Is `archive` the app's own archive, which a checkout never migrates (the app runs its archive step itself). */
 export const isAppArchive = (archive: string) =>

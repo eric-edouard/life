@@ -18,7 +18,7 @@ import {
   SettingSelection,
 } from "./model-selection";
 import { LIFE_STATE_DIR } from "./paths";
-import { HOME, isAppState } from "./platform";
+import { HOME, isAppState, isPathInAppState } from "./platform";
 import { PREFERENCE_DEFAULTS, Preferences } from "./preferences";
 import { SourceName } from "./source-name";
 
@@ -538,7 +538,10 @@ export function migrateSettingsFile(
   if (!existsSync(path)) {
     return { changed: false, settings: Settings.parse({}) };
   }
-  if (options.staged !== true && isAppState(stateDir)) {
+  if (
+    isPathInAppState(path) ||
+    (options.staged !== true && isAppState(stateDir))
+  ) {
     if (needsSettingsMigration(path)) {
       throw new Error(
         "settings.json needs migration: only Life.app converts its own state"
