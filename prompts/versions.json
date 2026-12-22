@@ -189,9 +189,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-situation: 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
     "sha256": "c167c45cd392272691dbc0df289af60f4fcad7382a792124057edbd37a8dcb40"
   },
-  "memory-voice-naming.v4.md": {
-    "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR",
-    "sha256": "0adc3ca6c559b5571e7e244d93c92d40c7ba93e7411753184f06040d8b7149f7"
+  "memory-voice-naming.v5.md": {
+    "receipt": "prompts/rechecks/memory-voice-naming.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-voice-naming: voice-naming-known-speaker-from-context, voice-naming-keeps-uncertain-unassigned, voice-naming-one-person-split-in-two; 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
+    "sha256": "538a44a199abb834233c539f0de81e1fc0f9c4c85d55be50e967fd7c321c67e8"
   },
   "message-file-description.v3.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",

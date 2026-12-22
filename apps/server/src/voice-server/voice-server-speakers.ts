@@ -204,6 +204,17 @@ export async function readVoiceNames(
   });
 }
 
+/** Every person id the store's owner turns carry. */
+export const ownerPersonIdsOf = (store: Store): Set<string> =>
+  new Set(
+    dbOf(store)
+      .query<{ id: string }, []>(
+        "select distinct person_id as id from turns where is_owner = 1 and person_id is not null"
+      )
+      .all()
+      .map((r) => r.id)
+  );
+
 /** The person id the voice server gives the owner (the newest of its owner's turns), none before it has heard him. */
 export async function readOwnerVoiceId(): Promise<string | undefined> {
   return await withStore(

@@ -149,7 +149,7 @@ const seedHeardAndOldExchanges = (
     throw new Error("missing old row");
   }
   db.run(
-    "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (?1, 'asg_a', 'research', ?2)",
+    "insert into handed_work (ask, entry_id, assignment_id, kind, handed_at) values ('ask_a', ?1, 'asg_a', 'research', ?2)",
     [oldRow.id, oldTime]
   );
   db.run(

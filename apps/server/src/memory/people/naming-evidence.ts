@@ -57,13 +57,12 @@ export interface NamingInput {
 
 /** What code knows of a part and the model is not shown. */
 export interface Known {
-  /** For a group `V` and a person offered (`${voice} ${person}`): the signals code counted, whether one points to someone else, and why it would be guessed (`whyOf`). */
-  evidence: Map<
-    string,
-    { elsewhere: boolean; signals: number; why: string | null }
-  >;
+  /** For a group `V` and a person offered (`${voice} ${person}`): whether the sound is strongly someone else's, and why it would be guessed (`whyOf`). */
+  evidence: Map<string, { elsewhere: boolean; why: string | null }>;
   /** Each group `V`'s recording voices, by the `V` they are stored as (`voiceTokensOf` of the part's unnamed keys), with their original line indices; a `V` not here is stored as itself. */
   members: Map<string, Map<string, number[]>>;
+  /** The group `V`s the voice server hears as several people: a person is never `sure` there. */
+  mixed?: Set<string>;
   /** The group `V`s of the voices his own answer says name no one: stored `unknown`, whatever the model said. */
   noOne: Set<string>;
   /** Group `V`s with a strong acoustic likeness (`>= SOUNDS_LIKE` or queue `isLikely && personId`) pointing to a known person: vetoes `sure` on `media`/`stranger`. */
@@ -338,20 +337,15 @@ function personEvidenceOf(
     ctx.ownerDetails
   );
   const sounds = ctx.item ? ctx.likely === person : ctx.strong.has(person);
-  // A planned meeting seen in chats, his calendar and a plan is one meeting: one signal, so one invitation never makes a guess sure.
-  const nonSoundSignals = [
-    planned || calendar || plan,
-    named,
-    onCall,
-    placeMatch,
-  ].filter(Boolean).length;
   const soundCorroborated =
-    !sounds && nonSoundSignals >= 1 && ctx.corroborated === person;
+    !sounds &&
+    ctx.corroborated === person &&
+    [planned, calendar, plan, named, onCall, placeMatch].some(Boolean);
   return {
-    elsewhere: ctx.item
-      ? Boolean(ctx.likely && ctx.likely !== person)
-      : [...ctx.strong].some((r) => r !== person),
-    signals: nonSoundSignals + Number(sounds) + Number(soundCorroborated),
+    elsewhere:
+      ctx.likely === null
+        ? [...ctx.strong].some((r) => r !== person)
+        : ctx.likely !== person,
     why: whyOf({
       calendar,
       named,
@@ -365,10 +359,9 @@ function personEvidenceOf(
 }
 
 /**
- * What code counts for a voice group and each person offered: independent signals (a meeting: planned before, a calendar
- * guest or a scheduled plan for the day, counted once; name said, on a call, specific recording place match, strong sound match, or bounded
- * moderate acoustic corroboration paired with >= 1 non-sound signal), plus `strongSound` group tokens that veto
- * `sure` on `media`/`stranger`.
+ * What code knows of each voice group against each person offered: whether a strong sound is someone else's, and why it
+ * would be guessed (`whyOf`, his card's words); plus the groups with a strong match to a known person (`strongSound`, a
+ * veto of `sure` on `media`/`stranger`) and those that mix people (`mixed`).
  */
 export function evidenceOf(
   part: SpokenPart,
@@ -380,8 +373,9 @@ export function evidenceOf(
   const ownerDetails = o.detailsFor(OWNER);
   const evidence = new Map<
     string,
-    { elsewhere: boolean; signals: number; why: string | null }
+    { elsewhere: boolean; why: string | null }
   >();
+  const mixed = new Set<string>();
   const strongSound = new Set<string>();
   for (const [token, voices] of groups.members) {
     const lines = [...voices.values()].flat();
@@ -402,6 +396,9 @@ export function evidenceOf(
         )
       )
     );
+    if ([...voices.keys()].some((v) => o.rows.get(v)?.mixed === true)) {
+      mixed.add(token);
+    }
     if (likely || strong.size > 0) {
       strongSound.add(token);
     }
@@ -422,7 +419,7 @@ export function evidenceOf(
       );
     }
   }
-  return { evidence, strongSound };
+  return { evidence, mixed, strongSound };
 }
 
 function scoredVoiceOf(
@@ -443,8 +440,7 @@ function scoredVoiceOf(
       ...e,
       confidence: namingConfidenceOf(
         e.confidence,
-        found?.signals ?? 0,
-        found?.elsewhere ?? false
+        (found?.elsewhere ?? false) || (known.mixed?.has(e.voice) ?? false)
       ),
       why: found?.why ?? undefined,
     };
@@ -461,7 +457,14 @@ function scoredVoiceOf(
       why: e.person === "media" ? mediaWhy : undefined,
     };
   }
-  return { ...e, why: undefined };
+  return {
+    ...e,
+    confidence: namingConfidenceOf(
+      e.confidence,
+      known.mixed?.has(e.voice) ?? false
+    ),
+    why: undefined,
+  };
 }
 
 /**
@@ -469,7 +472,7 @@ function scoredVoiceOf(
  * person is one of the refs offered, `me`, `media`, `stranger`, or `unknown`, every line it cites exists in
  * `input.lines` (matched by original `[n]` index, supporting excerpted parts) and is a line of that voice, and its
  * confidence is one of sure, likely, weak; a voice is answered once. Anything else is dropped, never kept as a name.
- * A person's confidence is counted by code (`namingConfidenceOf` over `known.evidence`). `media` and `stranger` are
+ * A person's confidence is the model's, lowered only where the sound contradicts it (`namingConfidenceOf`). `media` and `stranger` are
  * `sure` when the model says `sure` (or `likely` for `media` with active `mediaApps`) and no strong acoustic likeness
  * (`known.strongSound`) points to a known person; contradicted by strong acoustic likeness, they downgrade to `weak`.
  * A voice his own answer says names no one is stored `unknown` at `weak`, using its first original line index from

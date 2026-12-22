@@ -181,7 +181,7 @@ export async function nameVoicesOnArrival(
     where
   );
   if (work.asked.length === 0) {
-    // Nothing to ask for these conversations as they stand (e.g., already sure): mark examined so open ones don't re-poll every tick.
+    // Nothing to ask for these conversations as they stand (e.g., already read): mark examined so open ones don't re-poll every tick.
     return finish(0, dueRefs);
   }
   if (isLocked()) {
