@@ -140,13 +140,43 @@
         "relationships": {}
       },
       "phone": {
+        "androidSyncOn": true,
         "appearance": "auto",
+        "composerScreenCapture": true,
         "dictation": "apple",
         "messagingRows": "chat",
+        "noPendant": false,
+        "notificationWording": {
+          "answer": {
+            "body": "{original}",
+            "title": "Answer"
+          },
+          "draftReady": {
+            "title": "Draft ready"
+          }
+        },
+        "pendantBatteryWarning": 20,
+        "pendantLight": 35,
+        "pendantLightOff": false,
+        "pendantStorageWarning": 80,
         "siri": true
       },
-      "preferences": {},
-      "reporting": {},
+      "preferences": {
+        "askWithinDays": 3,
+        "autoAddDaily": 5,
+        "calendarReminderMinutes": 10,
+        "cardDeadlineMarginHours": 4,
+        "cardMaxHoldHours": 24,
+        "minInterruptImpact": "medium",
+        "notNowHoldHours": 6,
+        "ownPromiseWaitHours": 12,
+        "urgentWithinHours": 24
+      },
+      "reporting": {
+        "analytics": false,
+        "diagnostics": false,
+        "setup": false
+      },
       "reposFolder": "~/Work",
       "search": {
         "semanticModel": true
@@ -166,7 +196,109 @@
       },
       "voiceGuessesShown": true,
       "voiceNaming": true
-    }
+    },
+    "selectableChoiceVariants": [
+      { "phone": { "dictation": "apple" } },
+      { "phone": { "dictation": "host" } },
+      { "phone": { "dictation": "remote" } },
+      { "phone": { "pendantLight": 10 } },
+      { "phone": { "pendantLight": 35 } },
+      { "phone": { "pendantLight": 65 } },
+      { "phone": { "pendantLight": 100 } },
+      { "phone": { "pendantBatteryWarning": 0 } },
+      { "phone": { "pendantBatteryWarning": 10 } },
+      { "phone": { "pendantBatteryWarning": 20 } },
+      { "phone": { "pendantBatteryWarning": 30 } },
+      { "phone": { "pendantStorageWarning": 0 } },
+      { "phone": { "pendantStorageWarning": 70 } },
+      { "phone": { "pendantStorageWarning": 80 } },
+      { "phone": { "pendantStorageWarning": 90 } },
+      { "phone": { "messagingRows": "chat" } },
+      { "phone": { "messagingRows": "person" } },
+      { "phone": { "appearance": "auto" } },
+      { "phone": { "appearance": "dark" } },
+      { "phone": { "appearance": "light" } },
+      { "preferences": { "minInterruptImpact": "low" } },
+      { "preferences": { "minInterruptImpact": "medium" } },
+      { "preferences": { "minInterruptImpact": "high" } },
+      { "preferences": { "calendarReminderMinutes": 0 } },
+      { "preferences": { "calendarReminderMinutes": 10 } },
+      { "preferences": { "calendarReminderMinutes": 30 } },
+      { "preferences": { "calendarReminderMinutes": 60 } },
+      { "voice": { "heyLifeTranscriber": "local" } },
+      { "voice": { "heyLifeTranscriber": "mai" } },
+      { "voice": { "transcriber": "local" } },
+      { "voice": { "transcriber": "hybrid" } },
+      { "voice": { "transcriber": "mai" } },
+      { "engine": "claude" },
+      { "engine": "codex" },
+      { "engine": "allmodels" },
+      { "engine": "openrouter" },
+      { "backfillEngine": "claude" },
+      { "backfillEngine": "codex" },
+      { "backfillEngine": "allmodels" },
+      { "backfillEngine": "openrouter" },
+      { "memoryTier": "fast" },
+      { "memoryTier": "main" },
+      { "memoryTier": "deep" },
+      { "openrouter": { "speed": "balanced" } },
+      { "openrouter": { "speed": "cheapest" } },
+      { "openrouter": { "speed": "fastest" } },
+      { "todoList": { "backend": "reminders" } },
+      { "todoList": { "account": "owner@example.test", "backend": "google" } },
+      {
+        "sources": [
+          "voice",
+          "line",
+          "instagram",
+          "messenger",
+          "linkedin",
+          "telegram",
+          "whatsapp",
+          "imessage",
+          "phone",
+          "mail",
+          "gmail",
+          "github",
+          "git",
+          "screen",
+          "apple-health",
+          "photos",
+          "notes",
+          "claude",
+          "chatgpt",
+          "told-life",
+          "agent"
+        ]
+      },
+      {
+        "memory": {
+          "hiddenSources": [
+            "voice",
+            "line",
+            "instagram",
+            "messenger",
+            "linkedin",
+            "telegram",
+            "whatsapp",
+            "imessage",
+            "phone",
+            "mail",
+            "gmail",
+            "github",
+            "git",
+            "screen",
+            "apple-health",
+            "photos",
+            "notes",
+            "claude",
+            "chatgpt",
+            "told-life",
+            "agent"
+          ]
+        }
+      }
+    ]
   },
   "instructionsV1": [
     {

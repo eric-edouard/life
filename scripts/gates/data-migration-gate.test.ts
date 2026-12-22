@@ -47,6 +47,7 @@ const FrozenRecordsFixture = z.object({
   settings: z.object({
     current: z.record(z.string(), z.unknown()),
     legacyFlashOpenRouter: z.record(z.string(), z.unknown()),
+    selectableChoiceVariants: z.array(z.record(z.string(), z.unknown())),
     withOptionalFields: z.record(z.string(), z.unknown()),
   }),
 });
@@ -249,9 +250,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     const omittedProblems = Object.keys(Settings.shape)
       .filter((key) => coveredSettingsKeys.has(key))
       .map((shippedKey) => {
-        const omitted = Settings.omit({
-          [shippedKey]: true,
-        } as Parameters<typeof Settings.omit>[0]);
+        const omitted = Settings.omit({ [shippedKey]: true });
         return {
           problem: checkFrozenRecord(
             `v0.14:settings.json(omit:${shippedKey})`,
@@ -268,6 +267,48 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
           )
       );
     expect(omittedProblems).toStrictEqual([]);
+    // Every shipped nested user-selectable setting choice (e.g. phone.pendantLight=35, voice.transcriber, todoList, engine, sources) must remain strictly parseable!
+    for (const [
+      idx,
+      variant,
+    ] of fixture.settings.selectableChoiceVariants.entries()) {
+      const problem = checkFrozenRecord(
+        `v0.14:settings.json(variant:${idx})`,
+        Settings,
+        variant
+      );
+      expect(problem).toBeUndefined();
+    }
+    // Every nested phone setting shipped in v0.14 is represented in `withOptionalFields.phone`, and removing a nested choice (like phone.pendantLight = 35) trips the gate!
+    const phoneSample = z
+      .record(z.string(), z.unknown())
+      .parse(fixture.settings.withOptionalFields.phone);
+    expect(Object.keys(phoneSample).length).toBeGreaterThanOrEqual(11);
+    const narrowedPendantLight = z.object({
+      phone: z
+        .object({
+          pendantLight: z
+            .union([z.literal(10), z.literal(65), z.literal(100)])
+            .optional(),
+        })
+        .strict(),
+    });
+    const pendant35Sample = fixture.settings.selectableChoiceVariants.find(
+      (v) =>
+        typeof v.phone === "object" &&
+        v.phone !== null &&
+        "pendantLight" in v.phone &&
+        v.phone.pendantLight === 35
+    );
+    expect(pendant35Sample).toBeDefined();
+    expect(
+      checkFrozenRecord(
+        "v0.14:settings.json(phone.pendantLight:35)",
+        narrowedPendantLight,
+        pendant35Sample
+      )
+    ).toContain("Breaking durable-shape change detected");
+
     // Category A (additive .optional() field) passes automatically with zero ceremony.
     const additiveSettings = Settings.extend({
       futureOptionalFlag: z.boolean().optional(),
