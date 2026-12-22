@@ -24,6 +24,7 @@ struct DraftCard: View {
     var answered: ((String) -> Void)?
 
     @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     /// iPhone Duo open landscape: the chat it goes into is the left pane's (`DuoDraftContext`); here only what goes.
@@ -76,7 +77,7 @@ struct DraftCard: View {
     }
     private var actionRef: String { card.active?.activeRef ?? card.ref }
     private var action: ActionState<ActionProof> { life.state(of: .answer(ref: actionRef)) }
-    private var sends: ChatSends? { card.chatTarget.map { life.messaging.sends($0) } }
+    private var sends: ChatSends? { card.chatTarget.map { messaging.sends($0) } }
     /// Life redrafts it (they wrote since), or redoes it on his words: Send waits.
     private var isRedrafting: Bool {
         let isRedoing = change?.state == .redoing
@@ -237,7 +238,7 @@ struct DraftCard: View {
 
     /// Send waits on the draft's own network (`canSendDraft`); mail only on Life. Off, it says why.
     private func whyNotSend(_ draft: RequestForOwner.Draft) -> String? {
-        life.messaging.whyNotSendDraft(through: draft.isMail ? nil : draft.channel, in: card.chatTarget)
+        messaging.whyNotSendDraft(through: draft.isMail ? nil : draft.channel, in: card.chatTarget)
     }
 
     private var quickEdits: [String] {
@@ -280,7 +281,7 @@ struct DraftCard: View {
             }
         } else {
             Task {
-                let end = await life.messaging.answerSend(.card(request), in: nil, channel: channel)
+                let end = await messaging.answerSend(.card(request), in: nil, channel: channel)
                 if case .outOfReach = end { tapped = nil }
             }
         }

@@ -13,6 +13,7 @@ struct ChatRowCell: View {
     let row: ChatRow
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
     @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
 
     private var marks: ChatMarks { list.marks(of: row) }
@@ -79,7 +80,7 @@ struct ChatRowCell: View {
             failure: failure, more: more
         )
         // A group's own picture is the chat's, held in memory only; everyone else's face is a person's.
-        .environment(\.facePictures, (isOwnPicture ? life.messaging.chatPictures : life.parties.pictures).images)
+        .environment(\.facePictures, (isOwnPicture ? messaging.chatPictures : life.parties.pictures).images)
     }
 
     private static func isRead(_ act: ChatRowActs.Act) -> Bool { act == .tap(.read) || act == .tap(.unread) }
@@ -111,7 +112,7 @@ struct ChatRowCell: View {
         case .tap(let mark):
             let (title, image) = Self.words(of: mark, isInMenu: isInMenu)
             let note: String? =
-                mark == .read && acts.isEnabled && !life.messaging.isUnpairedToSend
+                mark == .read && acts.isEnabled && !messaging.isUnpairedToSend
                 ? readReceiptNote(row.readReceiptSources) : nil
             Button {
                 tap(mark)
