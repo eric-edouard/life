@@ -25,8 +25,8 @@ import {
 import type { OwnerRequestSubmission } from "../../memory/owner-requests/request-submission";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
+  isDiscardedOf,
   isDroppedOf,
-  isTakenOverOf,
 } from "../../memory/owner-requests/submitted-request-state";
 import {
   agentQuestionsNow,
@@ -169,6 +169,14 @@ export const withdrawOrphanedRequests = async (
   return orphans.map(({ d }) => d.id);
 };
 
+/** When he last gave assignment `id` words of his own (`handed_work`): after a Discard, they ask for a draft again. */
+const lastToldAtOf = (db: AgentService["db"], id: string) =>
+  db
+    .query<{ at: string | null }, [string]>(
+      "select max(handed_at) as at from handed_work where assignment_id = ?"
+    )
+    .get(id)?.at ?? undefined;
+
 /**
  * `submit_request_for_owner`: asks him as the agent service, stamped with the agent's id and its session's link first, filed under the assignment holding its subject's matter (`readOwnerRequestHome`, the woken one or another of its
  * agent's) and never on a step another assignment of its agent is anchored on (`siblingOn`); or withdraws one of this
@@ -227,8 +235,9 @@ export async function submitAgentRequest(
     ? await readOwnerRequestHome(db, { ...s, matter_id: stop.matter_id })
     : await readOwnerRequestHome(db, s, ask.subject);
   const link = agentOf(db, id)?.link;
-  // His Drop or take-over, whoever asked (`isDroppedOf`, `isTakenOverOf`); his silence and a withdrawal are the agent's to
+  // His Drop or Discard, whoever asked (`isDroppedOf`, `isDiscardedOf`); his silence and a withdrawal are the agent's to
   // judge from its context, never a refusal. A Face ID check never blocks or is blocked by prior matter drops.
+  const askedAt = lastToldAtOf(db, s.id);
   const validate = (chat?: string): AgentChecks => {
     const { instructions, problem, sourceVersions } = agentRequestOf(
       ask,
@@ -237,9 +246,9 @@ export async function submitAgentRequest(
         : agentQuestionsNow().filter(
             (d) =>
               !d.options.some((o) => o.verifiesOwner) &&
-              (isDroppedOf(d) || isTakenOverOf(d))
+              (isDroppedOf(d) || isDiscardedOf(d))
           ),
-      { matter, chat }
+      { askedAt, chat, matter }
     );
     if (typeof problem === "string") {
       throw new Error(`Not done: ${problem}.`);

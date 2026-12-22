@@ -37,7 +37,7 @@ import { ENDS_WORK, PARKS_TURN } from "./registered-agent-tool";
 import { refusalOf } from "./turn-refusal";
 
 // An agent's cards (bundle A of v4): no plan card; every card writes `ask` and `recommended`; a plan is an
-// optional body; his instructions refuse a draft; his Drop or take-over refuses the same subject until a source
+// optional body; his instructions refuse a draft; his Drop or Discard refuses the same subject until a source
 // changes; his silence and a withdrawal refuse nothing; the same card twice is a duplicate.
 
 afterEach(() => rmSync(INSTRUCTIONS, { force: true }));

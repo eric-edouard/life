@@ -31,9 +31,9 @@ import { isPending } from "../../memory/owner-requests/draft-contest";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   askerStateOf,
+  isDiscardedOf,
   isDroppedOf,
   isHiddenByDeletion,
-  isTakenOverOf,
   STEP_DELETED,
 } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
@@ -251,7 +251,7 @@ const cardOutcomeOf = (d: SubmittedRequestForOwner) => {
   if (d.answer !== undefined) {
     const outcome =
       (isDroppedOf(d) && "dropped") ||
-      (isTakenOverOf(d) && "taken over") ||
+      (isDiscardedOf(d) && "discarded") ||
       "answered";
     return { at: d.answer.at, by: "owner", options: d.answer.options, outcome };
   }
