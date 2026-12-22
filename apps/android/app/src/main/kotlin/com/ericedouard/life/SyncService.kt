@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.PowerManager
+import com.ericedouard.life.connector.LifeAPI
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +60,7 @@ class SyncService : Service() {
                 lock.acquire(CYCLE_TIMEOUT_MILLIS)
                 try {
                     cycle(store, outbox)
+                    tell(store)
                 } finally {
                     lock.release()
                 }
@@ -82,17 +84,37 @@ class SyncService : Service() {
         }
     }
 
+    /** Android gets no push: on each cycle, what his thread holds that he was not told yet (`Store.tell`) becomes one
+     * notification each, an answer's words or a card's title. Unreachable or unpaired, the next cycle looks again. */
+    private suspend fun tell(store: Store) {
+        val api = store.load()?.let { LifeAPI(store.client, it.pairingId) } ?: return
+        val news = attempt { store.tell(api.readLifeConversation()) }.getOrNull() ?: return
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel("thread", "Answers and cards", NotificationManager.IMPORTANCE_DEFAULT))
+        for (one in news) {
+            val notification = Notification.Builder(this, "thread")
+                .setSmallIcon(R.drawable.ic_mark)
+                .setContentTitle("Life")
+                .setContentText(one.text)
+                .setStyle(Notification.BigTextStyle().bigText(one.text))
+                .setContentIntent(open())
+                .setAutoCancel(true)
+                .build()
+            // Tagged: an entry's id never replaces the service's own notification (id 1, no tag).
+            manager.notify("thread", one.id, notification)
+        }
+    }
+
+    private fun open() = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+
     private fun notification(): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("sync", "Sync", NotificationManager.IMPORTANCE_LOW))
-        val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
-        )
         return Notification.Builder(this, "sync")
             .setSmallIcon(R.drawable.ic_mark)
             .setContentTitle("Life")
             .setContentText("Keeping the Omi drained")
-            .setContentIntent(open)
+            .setContentIntent(open())
             .setOngoing(true)
             .build()
     }
