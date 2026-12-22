@@ -28,6 +28,10 @@ const SHARED_SOURCE_FILES: Record<string, string> = {
     "Persisted copier checkpoints every copier reads and writes.",
   "archive-store":
     "The one writer of every archive database, for every source.",
+  "activity-text":
+    "How website stints, photo words and photo addresses read as text, for their sources and the day's summary.",
+  "chat-contract":
+    "The chat half of the source contract: what Messaging reads and how a draft is sent.",
   archived:
     "Shared archive paths, arrival and deletion queries, and checkpoint helpers.",
   "chat-reads": "The chat-read helpers shared by every messaging source.",

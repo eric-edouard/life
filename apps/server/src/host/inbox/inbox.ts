@@ -36,6 +36,7 @@ import { askDeepLinkOf } from "../../memory/refs/refs";
 import { readEventZone, zoneNow } from "../../memory/time/zone-store";
 import { readMessageById } from "../../memory/units/message-by-id";
 import { readFiles, showFiles } from "../../memory/units/read-files";
+import { readSignIns } from "../health/networks-to-sign-in";
 import { monthBudgetOf } from "../health/spending";
 import { withRequestChatFiles } from "./owner-request-chat-files";
 
@@ -82,6 +83,8 @@ function readHeld(): HeldRead | null {
   };
 }
 
+const hostChecksNow = () => ({ budget: monthBudgetOf(), readSignIns });
+
 /**
  * Every open check now (`readRequestsForOwner`), of every kind, excluding agent payment cards whose cited evidence
  * fails live provenance. An agent's card shows by the one visibility rule (`DRAFT_READERS.inbox`), so his inbox and
@@ -90,7 +93,7 @@ function readHeld(): HeldRead | null {
 export const readOpenRequests = async (
   o: { coldNamingWaitMs?: number; now?: Date } = {}
 ) => {
-  const open = await readRequestsForOwner(readHeld(), monthBudgetOf(), o);
+  const open = await readRequestsForOwner(readHeld(), hostChecksNow(), o);
   return open.filter(readIsRequestShownTo("inbox", o.now));
 };
 
@@ -141,7 +144,7 @@ export const readOpenRequestsAndKey = async (
 ): ReturnType<typeof ownerRequestsAndKeyNow> => {
   const { generation, key, requestsForOwner } = await ownerRequestsAndKeyNow(
     readHeld(),
-    monthBudgetOf(),
+    hostChecksNow(),
     o
   );
   const isShown = readIsRequestShownTo("inbox");

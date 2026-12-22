@@ -17,6 +17,7 @@ import {
   textOf,
 } from "./gate-source.test";
 import { boundariesOf } from "./path-config";
+import publicSurface from "./public-surface.json";
 
 const VIEW_DECLARATION = /\b(?:struct|enum)\s+\w+[^\n{]*:\s*[^\n{]*\bView\b/;
 const VIEW_OWNED_READ = /\blife\.api\.|@State[^\n]*ReadState</;
@@ -34,10 +35,14 @@ const PUBLIC_SERVICE_REASONS: Record<string, string> = {
     "Live address-book directory service (Apple Contacts + Google Contacts); not an event-stream Descriptor.",
   "matrix/matrix-service":
     "Narrow public facade for the local Matrix homeserver and bridge sign-in/lifecycle platform.",
+  "shared/activity-text":
+    "How website stints, photo words and photo addresses read as text, for the day's summary and the voice naming.",
+  "shared/chat-contract":
+    "The chat half of the source contract: what Messaging reads and how a draft is sent.",
   "shared/chat-takes":
     "What a chat takes and the one window and mention rules, shared by send paths and asks.",
   "shared/contract":
-    "The Descriptor contract, shared normalization primitives, and pure cross-source format helpers.",
+    "The Descriptor contract and the types every source shares.",
   "shared/networks":
     "Static messaging network metadata (labels, links, login flows) shared by host and memory.",
   "shared/normalize":
@@ -45,6 +50,25 @@ const PUBLIC_SERVICE_REASONS: Record<string, string> = {
 };
 const PUBLIC_SOURCE = new RegExp(
   `^apps/server/src/sources/(?:${Object.keys(PUBLIC_SERVICE_REASONS).join("|")})$`
+);
+/** Each source family's one door: the file that holds its descriptors, which only the source registry imports. */
+const SOURCE_DOORS: Record<string, string> = {
+  assistants: "assistants",
+  bridges: "bridged-sources",
+  github: "github",
+  health: "apple-health",
+  imessage: "imessage-source",
+  mail: "mail-sources",
+  notes: "notes",
+  phone: "phone",
+  photos: "photos",
+  screen: "screen",
+  voice: "voice-source",
+  whatsapp: "whatsapp-source",
+};
+const SOURCE_REGISTRY = `${ROOT}memory/units/source-registry.ts`;
+const DOOR_FILES = Object.entries(SOURCE_DOORS).map(
+  ([family, door]) => `${ROOT}sources/${family}/${door}`
 );
 // Each importer/target or runtime literal is counted exactly. Delete an entry as its seam is repaired.
 const CAPS: Record<string, number> = {};
@@ -85,9 +109,9 @@ function surfaceImportsOf(file: string, nodes: SyntaxNode[]) {
     .filter(
       (target) =>
         !file.startsWith(`${ROOT}sources/`) &&
-        file !== `${ROOT}memory/units/source-registry.ts` &&
         target.startsWith(`${ROOT}sources/`) &&
-        !PUBLIC_SOURCE.test(target)
+        !PUBLIC_SOURCE.test(target) &&
+        !(file === SOURCE_REGISTRY && DOOR_FILES.includes(target))
     );
 }
 const RUNTIME = /^(?:claude|codex|openrouter)$/;
@@ -127,12 +151,19 @@ test("gates-ii-ratchets: public surfaces see type imports, re-exports, aliases a
     export { value } from "../sources/shared/contract"; export * from "../sources/another";`)
     )
   ).toEqual([`${ROOT}sources/private`, `${ROOT}sources/another`]);
+  // The registry opens each family's one door; a second file of the same family fails, and so does the door elsewhere.
+  const doorAndMore = nodesOf(
+    'import { a } from "../../sources/github/github"; import { b } from "../../sources/github/github-reads";'
+  );
+  expect(surfaceImportsOf(SOURCE_REGISTRY, doorAndMore)).toEqual([
+    `${ROOT}sources/github/github-reads`,
+  ]);
   expect(
-    surfaceImportsOf(
-      `${ROOT}memory/units/source-registry.ts`,
-      nodesOf('export * from "../sources/private"')
-    )
-  ).toEqual([]);
+    surfaceImportsOf(`${ROOT}memory/units/example.ts`, doorAndMore)
+  ).toEqual([
+    `${ROOT}sources/github/github`,
+    `${ROOT}sources/github/github-reads`,
+  ]);
   expect(
     surfaceImportsOf(
       `${ROOT}host/example.ts`,
@@ -208,6 +239,96 @@ test("source internals, runtime details and Swift stores stay behind their publi
       : []
   );
   expect(directLookups).toEqual([]);
+});
+
+/** Every import between production files, as (importer, imported). */
+const importEdges = sources.flatMap(({ file, nodes }) =>
+  importsOf(nodes).map((spec): [string, string] => [file, targetOf(file, spec)])
+);
+
+test("source doors: every named door and public service is still one", () => {
+  const isOpened = (door: string) =>
+    importEdges.some(
+      ([file, target]) => target === door && !file.startsWith(`${ROOT}sources/`)
+    );
+  expect(
+    [
+      ...DOOR_FILES,
+      ...Object.keys(PUBLIC_SERVICE_REASONS).map((s) => `${ROOT}sources/${s}`),
+    ].filter((door) => !isOpened(door))
+  ).toEqual([]);
+});
+
+/** The layers whose files other layers may import only when `public-surface.json` lists them. */
+const SURFACE_LAYERS = ["host", "memory", "voice-server"];
+const SURFACE_LIST = "scripts/gates/public-surface.json";
+
+/**
+ * What is wrong between `listed` (the files each layer opens) and the imports `edges`: another layer's production code
+ * reaching a file its layer does not list, or a listed file no other layer imports. How often one is used never counts.
+ */
+export function surfaceProblemsOf(
+  edges: [string, string][],
+  listed: Record<string, string[]>
+) {
+  return SURFACE_LAYERS.flatMap((layer) => {
+    const reached = new Map(
+      edges
+        .filter(
+          ([file, target]) =>
+            layerOf(file) !== layer && target.startsWith(`${ROOT}${layer}/`)
+        )
+        .map(([file, target]) => [
+          `${target.slice(`${ROOT}${layer}/`.length)}.ts`,
+          file,
+        ])
+    );
+    const open = listed[layer] ?? [];
+    return [
+      ...[...reached]
+        .filter(([target]) => !open.includes(target))
+        .map(
+          ([target, file]) =>
+            `${file} imports ${layer}/${target}, which ${layer}/ keeps to itself: use a file it already opens, or add "${target}" under "${layer}" in ${SURFACE_LIST}`
+        ),
+      ...open
+        .filter((target) => !reached.has(target))
+        .map(
+          (target) =>
+            `no other layer imports ${layer}/${target} now: remove it from ${SURFACE_LIST}`
+        ),
+    ];
+  });
+}
+
+test("public surface: another layer imports only the files memory/, host/ and voice-server/ list, and every listed file is used", () => {
+  const listed = { host: ["a/open.ts"], memory: [], "voice-server": [] };
+  const uses = (file: string, target: string): [string, string] => [
+    `${ROOT}${file}`,
+    `${ROOT}${target}`,
+  ];
+  const open = uses("agent-service/x.ts", "host/a/open");
+  // A second use of an open file, and any import inside the layer, pass.
+  expect(
+    surfaceProblemsOf(
+      [
+        open,
+        uses("agent-service/y.ts", "host/a/open"),
+        uses("host/b/z.ts", "host/a/own"),
+      ],
+      listed
+    )
+  ).toEqual([]);
+  expect(
+    surfaceProblemsOf(
+      [open, uses("agent-service/x.ts", "host/a/own")],
+      listed
+    ).map((problem) => problem.split(",")[0])
+  ).toEqual([`${ROOT}agent-service/x.ts imports host/a/own.ts`]);
+  expect(surfaceProblemsOf([], listed)).toEqual([
+    `no other layer imports host/a/open.ts now: remove it from ${SURFACE_LIST}`,
+  ]);
+  expect(surfaceProblemsOf(importEdges, publicSurface)).toEqual([]);
 });
 
 /**

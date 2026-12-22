@@ -4,7 +4,6 @@ import { errorOf } from "../../core/log-line";
 import { TEST } from "../../core/paths";
 import { isMac, isOwnLife } from "../../core/platform";
 import { setSettings, settings } from "../../core/settings";
-import { recordSignIns } from "../../memory/owner-requests/fix-owner-requests";
 import { sweepSendFiles } from "../../memory/owner-requests/send-files";
 import { writePersonPictures } from "../../memory/people/person-pictures";
 import { readSearchedTexts } from "../../memory/search/index-writer";
@@ -18,6 +17,7 @@ import { afterLinked } from "../bridges/bridges";
 import { hasPairedPhone } from "../connector/oauth-store";
 import type { JobName } from "../health/job-status";
 import { supervisedJob } from "../health/job-status";
+import { recordSignIns } from "../health/networks-to-sign-in";
 import { offerPausedImportReports } from "../integrations/paused-import-requests";
 import {
   deliverExactAlertPush,

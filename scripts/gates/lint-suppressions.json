@@ -5944,14 +5944,11 @@
     }
   },
   "apps/server/src/memory/owner-requests/fix-owner-requests.ts": {
-    "life/no-silent-catch": {
-      "count": 1
-    },
     "typescript/consistent-return": {
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 4
+      "count": 2
     }
   },
   "apps/server/src/memory/owner-requests/one-send-per-chat.test.ts": {
@@ -8502,11 +8499,6 @@
   "apps/server/src/sources/shared/chat-takes.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 6
-    }
-  },
-  "apps/server/src/sources/shared/contract.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 2
     }
   },
   "apps/server/src/sources/shared/networks.ts": {

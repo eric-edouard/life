@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { digest } from "../../core/hash";
 import { ShapeReport } from "../../core/shape-report";
 import { openWhatsapp, withWhatsappArchive } from "../archive/archive-store";
-import { incomingArchived } from "../archive/archived";
 import { readWhatsapp } from "./whatsapp";
+import { incomingWhatsapp } from "./whatsapp-bridge";
 import {
   EXPORT_BATCH_BYTES,
   EXPORT_BATCH_MESSAGES,
@@ -144,9 +144,7 @@ it("an imported export reads as messages of its chat, never as arrivals", async 
     [`export:${copy.hex}`, false, "image omitted"],
   ]);
   expect(messages[0]?.chatName).toBe(OTHER);
-  expect(
-    incomingArchived("whatsapp", "id", undefined, archive).rows
-  ).toStrictEqual([]);
+  expect(incomingWhatsapp(undefined, archive).rows).toStrictEqual([]);
 
   // A second pass, as a new process reads it: the rows are in, so nothing is added again.
   const second = importWhatsappExports(new Set<string>(), {
