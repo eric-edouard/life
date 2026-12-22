@@ -332,8 +332,10 @@ const planHostedMatrix = ({
     const selected =
       requested === "all"
         ? ALL_HOSTED_MATRIX
-        : ALL_HOSTED_MATRIX.filter(
-            (entry: HostedMatrixEntry): boolean => entry.group === requested
+        : ALL_HOSTED_MATRIX.filter((entry: HostedMatrixEntry): boolean =>
+            requested === "linux"
+              ? !isMacRunner(entry.runner)
+              : entry.group === requested
           );
     if (selected.length === 0) {
       throw new Error(`Unknown dispatch group: ${requested}`);
