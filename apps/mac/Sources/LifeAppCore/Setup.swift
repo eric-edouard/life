@@ -15,25 +15,13 @@ public final class Setup {
     public static let keptNeverSleep = "setupNeverSleep"
     public static let returningFromSettings = "setupReturningFromSettings"
 
-    /// Closing screen state shown after pairing confirmation (`.connected`) or explicit deferral (`.pairLater`).
+    /// Whether setup's last page was ever reached: from then on Life opens on the map, a phone paired or not.
+    public static let reachedEnd = "setupReachedEnd"
+
+    /// Setup's end: the phone paired (`.connected`), or left for later (`.pairLater`).
     public enum ClosingState: Equatable, Sendable {
         case connected
         case pairLater
-    }
-
-    /// One deterministic next useful action surfaced on `"You're connected"` over verified host state.
-    public struct NextUsefulAction: Equatable, Sendable {
-        public let step: SetupStep
-        public let title: String
-        public let detail: String
-        public let button: String
-
-        public init(step: SetupStep, title: String, detail: String, button: String) {
-            self.step = step
-            self.title = title
-            self.detail = detail
-            self.button = button
-        }
     }
 
     /// Confirmed identity & power snapshot frozen at `"That’s me"` so late discovery or edits never silently alter `init`.
@@ -52,7 +40,9 @@ public final class Setup {
     }
 
     /// An ordinary reopen only resumes unfinished onboarding. Explicit setup links remain available afterward.
-    public static func needsSetup(_ info: Info) -> Bool { !info.started || !info.phonePaired }
+    public static func needsSetup(_ info: Info, in defaults: UserDefaults = .standard) -> Bool {
+        !info.started || !(info.phonePaired || defaults.bool(forKey: reachedEnd))
+    }
 
     public let supervisor: Supervisor
     /// Step 10: his Life's web address.
@@ -170,8 +160,20 @@ public final class Setup {
     var codeShown: Task<Void, Never>?
     public internal(set) var paired = false
     public internal(set) var pairedAtEntry = false
-    /// Non-nil while showing the calm closing screen (`"You're connected"` or `"Almost ready"`).
-    public internal(set) var closingState: ClosingState?
+    /// Non-nil once setup ended, until a page opens again.
+    public internal(set) var closingState: ClosingState? {
+        didSet {
+            guard closingState != oldValue else { return }
+            if let closingState {
+                host.defaults.set(true, forKey: Self.reachedEnd)
+                // Paired, there is no place to come back to; pairing left for later keeps its own.
+                if closingState == .connected { forgetPlace() }
+            }
+            onEnd?(closingState)
+        }
+    }
+    /// Setup ended, or went back from its end to a page (nil).
+    @ObservationIgnored public var onEnd: ((ClosingState?) -> Void)?
     var pairEntered = false
     // His agent accounts on the embedded T3: as T3 lists them, a sign-in he started, and why an ask failed.
     public internal(set) var agents: [AgentAccount]?
@@ -235,71 +237,6 @@ public final class Setup {
         } else {
             host.defaults.set(ticked.sorted(), forKey: Self.keptTicked)
         }
-    }
-
-    /// Whether any non-voice data source is already enabled or working on this Mac.
-    public var hasConnectedNonVoiceSources: Bool {
-        sources.contains { $0 != "voice" }
-            || supervisor.integrations.contains { $0.group == .sources && $0.isSwitchedOn }
-    }
-
-    /// Whether host voice transcription still requires setup (`transcriptionStepStatus` from `life app`, falling back to
-    /// missing `"voice"` source when older/minimal fixtures omit the field).
-    public var needsTranscriptionSetup: Bool {
-        if let status = supervisor.info?.transcriptionStatus {
-            return status != "done"
-        }
-        return !sources.contains("voice")
-    }
-
-    /// Deterministic next useful action over verified host state for the `"You're connected"` closing screen.
-    public var nextUsefulAction: NextUsefulAction? {
-        if let readiness = aiReadiness {
-            switch readiness.agents {
-            case .memoryOnly, .notReady:
-                return NextUsefulAction(
-                    step: .agents,
-                    title: "Set up Ask Life",
-                    detail: "Connect an agent account so Ask Life can answer from your phone.",
-                    button: "Open AI accounts"
-                )
-            case .ready, .checking:
-                break
-            }
-        }
-        if !hasConnectedNonVoiceSources {
-            return NextUsefulAction(
-                step: .sources,
-                title: "Connect your sources",
-                detail: "Pick which notes, mail and chats Life should read on this Mac.",
-                button: "Connect sources"
-            )
-        }
-        if needsTranscriptionSetup {
-            return NextUsefulAction(
-                step: .langs,
-                title: "Set up voice transcription",
-                detail: "Choose how Life transcribes recordings from your pendant.",
-                button: "Set up voice"
-            )
-        }
-        if !hasBackup {
-            return NextUsefulAction(
-                step: .backup,
-                title: "Turn on encrypted backup",
-                detail: "Keep an encrypted nightly copy in iCloud, Google Drive or OneDrive.",
-                button: "Set up backup"
-            )
-        }
-        if address.canChange && address.pendingName == nil {
-            return NextUsefulAction(
-                step: .address,
-                title: "Choose a custom web address",
-                detail: "Keep your random address, or rename it once.",
-                button: "Web address"
-            )
-        }
-        return nil
     }
 
     private func seedLanguages() {
@@ -416,9 +353,6 @@ public final class Setup {
         }
         if (step == .sources || step == .messaging), sourceProgress == nil { askForFullDiskAccess() }
         watchPhone()
-        if closingState == .connected && address.readyAddress == nil {
-            await address.read()
-        }
     }
 
     private func poll() {
@@ -573,11 +507,6 @@ public final class Setup {
         explicit = step
         inSourceFlow = step == .sources
         if let step { keep(step) }
-    }
-
-    /// Opens a deferred or recovery step directly from the closing screen.
-    public func openFromClosing(_ step: SetupStep) {
-        jump(to: step)
     }
 
     /// The answer's tap: the next step, kept, so a Quit & Reopen comes back to it.

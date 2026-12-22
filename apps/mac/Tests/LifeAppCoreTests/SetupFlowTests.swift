@@ -226,9 +226,6 @@ struct SetupReplayGateway: WebAddressGateway {
             #expect(replay.defaults.stringArray(forKey: Setup.keptTicked) == nil)
             // Uncertified address must never claim remote-ready.
             #expect(setup.address.readyAddress == nil)
-            // Explicit Done closes the window.
-            setup.finish()
-            #expect(replay.closed == 1)
         }
     }
 
@@ -243,8 +240,7 @@ struct SetupReplayGateway: WebAddressGateway {
         setup.pairLater()
         #expect(!setup.paired && setup.closingState == .pairLater && setup.qr == nil)
         #expect(replay.defaults.string(forKey: Setup.keptStep) == "pair")
-        setup.closeForNow()
-        #expect(replay.closed == 1 && replay.defaults.string(forKey: Setup.keptStep) == "pair")
+        #expect(replay.closed == 0)
         // Reopening resumes at .pair.
         let reopened = replay.setup()
         await reopened.refresh()
@@ -511,45 +507,11 @@ func farKeepsCapturedNextStep() async throws {
     await flow.read(from: "2026-01-01")
     #expect(flow.closingState == .connected)
 
-    // Returning user via Imports -> Older WhatsApp chats… opens Messaging with WhatsAppHistoryTile and skips Far (already picked).
+    // Returning through the map's "Import older chats" opens Messaging with WhatsAppHistoryTile and skips Far (already picked).
     flow.openPage("messaging")
     #expect(flow.step == .messaging && flow.showsWhatsAppHistoryInMessaging && !flow.canGoBack)
     flow.advance()
     #expect(flow.closingState == .connected)
-}
-
-@MainActor
-@Test(
-    "d6-next-useful-action-voice-trigger: server transcriptionStatus drives Set up voice transcription even when voice is in sources"
-)
-func closingStateSurfacesLangsWhenVoiceAbsent() async throws {
-    let replay = try Replay(started: true, paired: true)
-    defer { replay.supervisor.stop() }
-    replay.integrations = [
-        try fixtureIntegration("source:notes", ["id": "source:notes", "state": "working"])
-    ]
-    let raw = try Data(
-        contentsOf: URL(filePath: #filePath).deletingLastPathComponent()
-            .appending(path: "../../../../fixtures/wire/life/life_app.json").standardized)
-    var obj = try #require(JSONSerialization.jsonObject(with: raw) as? [String: Any])
-    obj["started"] = true
-    obj["phonePaired"] = true
-    obj["transcriptionStatus"] = "needed"
-    replay.info = try JSONDecoder().decode(Info.self, from: JSONSerialization.data(withJSONObject: obj))
-    await replay.supervisor.refresh()
-    let setup = replay.setup()
-    // Even with "voice" in sources, server transcriptionStatus == "needed" -> surfaces `.langs`.
-    replay.replies["settings"] = (0, "{\"sources\":[\"notes\",\"voice\"]}", "")
-    replay.replies["backup check"] = (0, "{\"ready\":false}", "")
-    await setup.readSettings(refreshVoice: false)
-    #expect(setup.nextUsefulAction?.step == .langs)
-    #expect(setup.nextUsefulAction?.title == "Set up voice transcription")
-
-    // Once server reports transcriptionStatus == "done", closing state skips `.langs` and moves to `.backup`.
-    obj["transcriptionStatus"] = "done"
-    replay.info = try JSONDecoder().decode(Info.self, from: JSONSerialization.data(withJSONObject: obj))
-    await setup.refresh()
-    #expect(setup.nextUsefulAction?.step == .backup)
 }
 
 @MainActor
@@ -647,9 +609,8 @@ func replayEverySetupPage() async throws {
     await setup.refresh()
     #expect(setup.closingState == .connected && replay.closed == 0)
     #expect(replay.defaults.string(forKey: Setup.keptStep) == nil)
-    // Next useful action opens deferred steps cleanly from the closing screen.
-    #expect(setup.nextUsefulAction?.step == .sources)
-    setup.openFromClosing(.sources)
+    // A page opens cleanly after the end.
+    setup.jump(to: .sources)
     #expect(setup.step == .sources && setup.closingState == nil)
     // Settings-only AddressStep remains reachable explicitly.
     setup.jump(to: .address)
