@@ -44,6 +44,8 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
 - So a message a closed request asks to send waits on its card for his Send, or for a new "Hey Life, send it". One that
   ended on quiet sends at once, and anything that isn't a message to someone goes at once either way. Code decides, from
   the mark on that ask (`isRequestClosed`): his phone's (`ask_life` `closed`), or the recording's.
+- A mark that lands once the send has started changes nothing. His tap on Send in a closed request's bubble leaves the
+  message on its card too: that tap sends his words to Life, not the message.
 - `closed` travels with the speech end: the phone's ask, the marked job, `hey_life_ask`, the feed, Life's voice store. Test
   that mark, never `windowClosed`: that one is also true when the listening time runs out.
 - The voice check judges the packets up to the cut only (1 s more after quiet). The model never says whose words they are.
