@@ -121,4 +121,33 @@ import XCTest
         app.buttons["Cancel dictation"].tap()
         poll("cancel preserves draft") { self.field.value as? String == final }
     }
+
+    /// Acceptance #10: when Send is hidden, Mic sits in the bottom-right slot; typing slides Send in from the right
+    /// and pushes Mic left; clearing reverses it cleanly.
+    func testSendSlidesInFromRightAndPushesMicLeft() {
+        launch("Steer")
+        appears(field, "composer")
+        let dictate = app.buttons["Dictate"]
+        appears(dictate, "dictate key")
+        comesToRest(dictate)
+        let restingMicX = dictate.frame.midX
+        XCTAssertFalse(app.buttons["Send"].exists)
+
+        field.tap()
+        field.typeText("Hello")
+        let send = app.buttons["Send"]
+        appears(send, "send key")
+        comesToRest(send)
+        comesToRest(dictate)
+        // Send occupies the trailing slot and pushes Mic left on the same row.
+        XCTAssertGreaterThan(send.frame.minX, dictate.frame.maxX - 1)
+        XCTAssertLessThan(dictate.frame.midX, restingMicX - 10)
+        XCTAssertEqual(send.frame.midY, dictate.frame.midY, accuracy: 2)
+
+        // Clearing text hides Send and slides Mic back to the trailing slot.
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5))
+        poll("send disappears when cleared") { !send.exists }
+        comesToRest(dictate)
+        XCTAssertEqual(dictate.frame.midX, restingMicX, accuracy: 2)
+    }
 }

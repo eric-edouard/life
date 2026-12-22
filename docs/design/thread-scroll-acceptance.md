@@ -1,6 +1,6 @@
 # Life Thread & Composer — Scroll & Motion Acceptance Criteria
 
-Reference grid for any change touching `ThreadView`, `LifeThread` scroll/pinning, `AskComposer`, or `RootView`'s bottom bar. Call out items by number (`#1`–`#9`) when reporting regressions or verifying builds.
+Reference grid for any change touching `ThreadView`, `LifeThread` scroll/pinning, `AskComposer`, `ChatComposer`, or `RootView`'s bottom bar. Call out items by number (`#1`–`#14`) when reporting regressions or verifying builds.
 
 | # | Scenario | Expected Behavior |
 |---|---|---|
@@ -12,10 +12,16 @@ Reference grid for any change touching `ThreadView`, `LifeThread` scroll/pinning
 | **#6** | **Pinned streaming & rich visuals (no auto-follow)** | While pinned at the top, `Thinking...`, streamed text, and late-rendering rich visuals grow downward **below the fold** without auto-scrolling or following. The owner bubble stays locked at the top of the screen no matter what streams or renders beneath it — never jumping to the bottom or spoiling content before the user scrolls down. |
 | **#7** | **Unpinning** | Pin releases **only** when the user decides to scroll down/away, taps `↓`, or sends a new message (which pins the new bubble at the top). |
 | **#8** | **Earlier history prepend** | Scrolling near the top loads older messages seamlessly without jumping the visible content. |
-| **#9** | **Smoothness & simplicity** | Fluid 60/120fps scrolling, zero lag/blink, one single-owner `ThreadScrollMode` state machine (`.bottom` / `.reading` / `.pinned(UUID)`). |
+| **#9** | **Smoothness & simplicity** | Fluid 60/120fps scrolling, zero lag/blink, one single-owner `ThreadScrollState` state machine (`.bottom` / `.reading` / `.pinned(UUID)`). |
+| **#10** | **Composer mic & send geometry** | When Send (`↑`) is hidden, Mic (`🎤`) sits in the bottom-right slot. When text appears, Send slides in from the right and pushes Mic smoothly left; clearing text reverses it identically. |
+| **#11** | **Unfocused placeholder alignment** | When unfocused and empty (including with a prompt suggestion), the placeholder/suggestion text sits vertically centered on the single-row composer midline. |
+| **#12** | **Inside-composer banner transitions** | Notices (`ComposerErrorCard` / `PendantNoticeLine`) and `FieldBar` expand/collapse smoothly inside the unified Liquid Glass composer shell — buttons (`+`, `🎤`, `↑`) never fly in from outside or jump frames. |
+| **#13** | **Chat composer open-draft safeguard** | When a Life draft is waiting on a chat page, the direct composer placeholder explicitly says `Message <Name> on <Network> directly…`, a 1-tap `Revise draft with Life` pill carries any typed/dictated text into `FieldBar` (`Revising draft · only tells Life`), and internal `Not asked:` schema jargon never leaks to the UI. |
+| **#14** | **Unified Liquid Glass chrome** | All floating controls (composer, toasts, `↓`, pendant/settings discs, Duo tab bar) share the global `Glass.bar` tint — no mismatched opacity islands. |
 
 ## Invariants
-- **Single scroll owner:** `ThreadScrollMode` in `ThreadView` is the sole owner of scroll intent and `.defaultScrollAnchor(..., for: .sizeChanges)`.
+- **Single scroll owner:** `ThreadScrollState` (`LifeThreadState`) wired into `ThreadView` is the sole owner of scroll intent and `.defaultScrollAnchor(..., for: .sizeChanges)`.
 - **No keyboard scroll hack:** `safeAreaBar` + `.defaultScrollAnchor(.bottom, for: .sizeChanges)` in `.bottom` mode alone handle keyboard and composer height changes — never add a `keyboardWillShowNotification` `scrollTo`.
 - **Geometry reports facts, never breaks a pin:** A short pinned answer can geometrically touch the bottom while still intentionally `.pinned(id)`.
 - **Floating `↓` never resizes `safeAreaBar`:** Render `scrollToBottomButton` as an overlay above `bottomBar`, not as a height-changing `VStack` child.
+- **Reuse built-in composer chrome:** All composer banners and draft/reply bars go through `AskField` (`FieldBar`, `ComposerErrorCard`, `PendantNoticeLine`) — never detached floating boxes or bespoke composer animations.

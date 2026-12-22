@@ -10,18 +10,10 @@ import SwiftUI
 struct ThreadView: View {
     let thread: LifeThread
     @Binding var isInterviewShown: Bool
-    private enum ThreadScrollMode: Equatable {
-        case bottom
-        case reading
-        case pinned(UUID)
-    }
-
     @State private var position = ScrollPosition(idType: UUID.self)
-    @State private var scrollMode: ThreadScrollMode = .bottom
-    @State private var isAtBottom = true
+    @State private var scrollState = ThreadScrollState()
     @State private var isNearTop = false
     @State private var isDragging = false
-    @State private var hasUserScrolled = false
     @State private var prependAnchorID: UUID?
     @State private var scrollOffset = ScrollOffset()
     @State private var sentBubbleID: UUID?
@@ -292,7 +284,9 @@ struct ThreadView: View {
     }
 
     private func loadEarlierIfNeeded(firstID: UUID?) {
-        guard isNearTop, hasUserScrolled, !isDragging, thread.hasEarlier, !thread.isLoadingEarlier else { return }
+        guard isNearTop, scrollState.hasUserScrolled, !isDragging, thread.hasEarlier, !thread.isLoadingEarlier else {
+            return
+        }
         if let firstID { prependAnchorID = firstID }
         Task { await thread.loadEarlier() }
     }
@@ -301,12 +295,7 @@ struct ThreadView: View {
         let hiddenIDs = hiddenUnverifiedRefusalIDs
         let timeline = thread.timeline(calendar: calendar, hiding: hiddenIDs)
         let latestVisibleEntryID = thread.entries.last { !hiddenIDs.contains($0.id) }?.id
-        let pinnedLastID: UUID? = {
-            guard case .pinned(let id) = scrollMode, let last = timeline.lines.last, last.turnID == id else {
-                return nil
-            }
-            return id
-        }()
+        let pinnedLastID = scrollState.pinnedTurnID(lastTurnID: timeline.lines.last?.turnID)
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
                 if thread.hasEarlier {
@@ -326,7 +315,8 @@ struct ThreadView: View {
                     .frame(minHeight: isPinnedRow ? activeMinHeight : nil, alignment: .top)
                     .id(item.turnID)
                     .modifier(
-                        PrependAnchorTracker(isAnchor: item.turnID == prependAnchorID && !isAtBottom) { delta in
+                        PrependAnchorTracker(isAnchor: item.turnID == prependAnchorID && !scrollState.isAtBottom) {
+                            delta in
                             let targetY = max(0, scrollOffset.top + delta)
                             scrollOffset.top = targetY
                             position.scrollTo(y: targetY)
@@ -355,10 +345,10 @@ struct ThreadView: View {
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
-        // Single scroll owner (`docs/design/thread-scroll-acceptance.md` #1–#9): only `.bottom` anchors on size
-        // changes (keyboard open, composer expansion). `.pinned` and `.reading` keep top anchoring so streaming or
-        // keyboard focus while scrolled up never jumps.
-        .defaultScrollAnchor(scrollMode == .bottom ? .bottom : .top, for: .sizeChanges)
+        // Single scroll owner (`docs/design/thread-scroll-acceptance.md` #1–#14): only `.bottom` anchors on size
+        // changes (keyboard open, composer expansion). `.pinned` and `.reading` keep top anchoring so streaming,
+        // rich visual rendering, or keyboard focus while scrolled up never jumps.
+        .defaultScrollAnchor(scrollState.anchorsBottomOnSizeChanges ? .bottom : .top, for: .sizeChanges)
         .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
             scrollOffset.top = geometry.contentOffset.y + geometry.contentInsets.top
             // `containerSize` is already inset by `contentInsets` (safe area + top/bottom bars).
@@ -371,60 +361,45 @@ struct ThreadView: View {
             return ScrollMetrics(
                 isAtBottom: atBottom, isNearTop: nearTop, viewportHeight: visibleHeight, isScrolledFarUp: scrolledFarUp)
         } action: { _, metrics in
-            isAtBottom = metrics.isAtBottom
             isNearTop = metrics.isNearTop
             viewportHeight = metrics.viewportHeight
             thread.isAtBottom = metrics.isAtBottom
             if thread.showsScrollToBottom != metrics.isScrolledFarUp {
                 thread.showsScrollToBottom = metrics.isScrolledFarUp
             }
-            // Geometry reports facts only; it never breaks an active `.pinned(id)`.
+            scrollState.applyGeometry(isAtBottom: metrics.isAtBottom)
             if metrics.isAtBottom {
                 prependAnchorID = nil
-                if scrollMode == .reading {
-                    scrollMode = .bottom
-                    thread.keepsBottomOnGrowth = true
-                }
             }
+            thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
             loadEarlierIfNeeded(firstID: timeline.lines.first?.turnID)
         }
         .onScrollPhaseChange { _, phase in
             isDragging = phase == .interacting
             if phase == .interacting {
-                hasUserScrolled = true
                 if !thread.isLoadingEarlier { prependAnchorID = nil }
-                if scrollMode == .bottom && !isAtBottom {
-                    scrollMode = .reading
-                    thread.keepsBottomOnGrowth = false
-                }
+                scrollState.beginUserDrag()
             } else {
-                // Reconcile mode once a user drag settles away from bottom (covering both `.bottom` drags up and
-                // `.pinned` unpinning without collapsing trailing minHeight underneath an active finger).
-                if phase == .idle, hasUserScrolled, !isAtBottom, scrollMode != .reading {
-                    scrollMode = .reading
-                    thread.keepsBottomOnGrowth = false
+                if phase == .idle {
+                    scrollState.settleScrollIdle()
                 }
                 loadEarlierIfNeeded(firstID: timeline.lines.first?.turnID)
             }
+            thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
         }
         .onChange(of: thread.scroll.jump, initial: true) { _, jump in
             guard let jump else { return }
+            scrollState.applyJump(jump.target)
+            thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
             switch jump.target {
             case .bottom:
-                scrollMode = .bottom
-                thread.keepsBottomOnGrowth = true
                 scrollToBottom(lastID: timeline.lines.last?.turnID, animated: viewportHeight > 0)
                 thread.scroll.clear(jump.token)
             case .pin(let id):
-                scrollMode = .pinned(id)
                 sentBubbleID = id
-                hasUserScrolled = false
-                thread.keepsBottomOnGrowth = false
                 scrollToPinnedTurn(id)
                 thread.scroll.clear(jump.token)
             case .entry(let id):
-                scrollMode = .reading
-                thread.keepsBottomOnGrowth = false
                 jumpToEntry(id, token: jump.token)
             }
         }

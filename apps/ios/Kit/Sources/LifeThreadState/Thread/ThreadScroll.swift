@@ -32,3 +32,69 @@ public struct ThreadScroll: Equatable, Sendable {
         if jump?.token == token { jump = nil }
     }
 }
+
+/// Single-owner scroll state machine for `ThreadView` (`docs/design/thread-scroll-acceptance.md` #1–#9).
+public struct ThreadScrollState: Equatable, Sendable {
+    public enum Mode: Equatable, Sendable {
+        case bottom
+        case reading
+        case pinned(UUID)
+    }
+
+    public private(set) var mode: Mode
+    public private(set) var isAtBottom: Bool
+    public private(set) var hasUserScrolled: Bool
+
+    public init(mode: Mode = .bottom, isAtBottom: Bool = true, hasUserScrolled: Bool = false) {
+        self.mode = mode
+        self.isAtBottom = isAtBottom
+        self.hasUserScrolled = hasUserScrolled
+    }
+
+    /// True only in `.bottom` mode — `.pinned` and `.reading` anchor to `.top` on size changes (keyboard open,
+    /// streaming text, late-rendering rich visuals) so the viewport never jumps.
+    public var anchorsBottomOnSizeChanges: Bool { mode == .bottom }
+
+    /// The pinned turn ID if and only if `mode == .pinned(id)` and `lastTurnID == id`.
+    public func pinnedTurnID(lastTurnID: UUID?) -> UUID? {
+        guard case .pinned(let id) = mode, lastTurnID == id else { return nil }
+        return id
+    }
+
+    /// Geometry reports facts only; it never breaks an active `.pinned(id)`.
+    public mutating func applyGeometry(isAtBottom: Bool) {
+        self.isAtBottom = isAtBottom
+        if isAtBottom, mode == .reading {
+            mode = .bottom
+        }
+    }
+
+    /// User began dragging the scroll view.
+    public mutating func beginUserDrag() {
+        hasUserScrolled = true
+        if mode == .bottom, !isAtBottom {
+            mode = .reading
+        }
+    }
+
+    /// Scroll settled (`phase == .idle`): reconciles drags away from bottom and releases `.pinned` once the user
+    /// scrolled away, without collapsing trailing minHeight underneath an active finger.
+    public mutating func settleScrollIdle() {
+        if hasUserScrolled, !isAtBottom, mode != .reading {
+            mode = .reading
+        }
+    }
+
+    /// Applies an explicit `ThreadScroll.Target` jump.
+    public mutating func applyJump(_ target: ThreadScroll.Target) {
+        switch target {
+        case .bottom:
+            mode = .bottom
+        case .pin(let id):
+            mode = .pinned(id)
+            hasUserScrolled = false
+        case .entry:
+            mode = .reading
+        }
+    }
+}
