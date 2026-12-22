@@ -67,6 +67,21 @@ import Testing
         #expect(RichVisualWebKit.shouldApplyPostPaintHeight(current: 300, next: 302, hasPainted: false))
         #expect(!RichVisualWebKit.shouldApplyPostPaintHeight(current: 300, next: 303, hasPainted: true))
         #expect(RichVisualWebKit.shouldApplyPostPaintHeight(current: 300, next: 304, hasPainted: true))
+        // Crossing into or out of the maxHeight scrolling cap must always apply even if the clamped delta is <4 pt.
+        #expect(
+            RichVisualWebKit.shouldApplyPostPaintHeight(
+                current: RichVisualWebKit.maxHeight - 2,
+                next: RichVisualWebKit.maxHeight,
+                hasPainted: true
+            )
+        )
+        #expect(
+            RichVisualWebKit.shouldApplyPostPaintHeight(
+                current: RichVisualWebKit.maxHeight,
+                next: RichVisualWebKit.maxHeight - 2,
+                hasPainted: true
+            )
+        )
 
         let allowed: Set<String> = ["matter_aaaaaaaaaaaa", "msg:whatsapp|1"]
         #expect(
@@ -211,6 +226,7 @@ import Testing
     @MainActor
     private final class VisualIsolationDelegate: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         var heights: [CGFloat] = []
+        var metrics: [RichVisualWebKit.LayoutMetrics] = []
         var links: [String] = []
         var cancelledNavigations: [String] = []
         var popupRequests = 0
@@ -224,9 +240,10 @@ import Testing
 
         func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
             if message.name == RichVisualWebKit.heightHandlerName,
-                let h = RichVisualWebKit.validatedHeight(from: message.body)
+                let m = RichVisualWebKit.validatedMetrics(from: message.body)
             {
-                heights.append(h)
+                metrics.append(m)
+                heights.append(m.height)
             } else if message.name == RichVisualWebKit.linkHandlerName,
                 let bareRef = RichVisualWebKit.validatedLifeRef(from: message.body, allowedRefs: allowedRefs)
             {
@@ -478,6 +495,35 @@ import Testing
 
         // Script-driven navigation attempts (life:, form, meta refresh) were cancelled by WKNavigationDelegate.
         #expect(delegate.cancelledNavigations.contains { $0.hasPrefix("life:") })
+    }
+
+    @MainActor
+    @Test internal func richVisualWebKitReportsHorizontalOverflowForWideContent() async throws {
+        let ruleList = try #require(
+            await RichVisualWebKit.compileBlockingRules(identifier: "life-rich-visual-overflow-\(UUID().uuidString)")
+        )
+        let delegate = VisualIsolationDelegate(allowedRefs: [])
+        let config = RichVisualWebKit.makeConfiguration(
+            contentRuleList: ruleList,
+            heightHandler: delegate,
+            linkHandler: delegate
+        )
+        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 320, height: 200), configuration: config)
+        webView.navigationDelegate = delegate
+        webView.uiDelegate = delegate
+
+        let html = RichVisualWebKit.wrappedHTML(
+            fragment: #"<table id="wide" style="width:900px"><tr><td>Col 1</td><td>Col 2</td></tr></table>"#,
+            isDark: false
+        )
+        webView.loadHTMLString(html, baseURL: nil)
+        let loaded = try await delegate.waitUntilReady(
+            in: webView,
+            readyExpression: "document.getElementById('wide') !== null"
+        )
+        try #require(loaded)
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(delegate.metrics.contains { $0.overflowsHorizontally })
     }
 
     @MainActor

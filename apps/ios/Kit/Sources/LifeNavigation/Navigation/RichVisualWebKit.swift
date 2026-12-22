@@ -81,7 +81,9 @@
                 const measured = root
                   ? Math.ceil(root.getBoundingClientRect().height)
                   : Math.ceil(Math.max(body.scrollHeight, doc.scrollHeight));
-                const overflowX = Math.max(doc.scrollWidth, body.scrollWidth) > window.innerWidth + 1;
+                const overflowX = root
+                  ? root.scrollWidth > root.clientWidth + 1
+                  : Math.max(doc.scrollWidth, body.scrollWidth) > window.innerWidth + 1;
                 if (Number.isFinite(measured) && measured > 0) {
                   try {
                     window.webkit.messageHandlers.\(heightHandlerName).postMessage({ h: measured, ox: overflowX });
@@ -169,7 +171,7 @@
               -webkit-text-size-adjust: 100%;
               overflow-x: hidden;
             }
-            #life-visual-root { width: 100%; max-width: 100%; overflow-x: hidden; }
+            #life-visual-root { width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
             svg, img, canvas, video { max-width: 100%; height: auto; }
             h1, h2, h3 { font-family: var(--sans); margin: 0; font-weight: 600; letter-spacing: -0.01em; }
             p { margin: 0; }
@@ -369,6 +371,7 @@
             hasPainted: Bool
         ) -> Bool {
             guard hasPainted, let current else { return true }
+            if (current < maxHeight) != (next < maxHeight) { return true }
             return abs(next - current) >= 4
         }
 
