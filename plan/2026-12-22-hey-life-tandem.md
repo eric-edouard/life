@@ -124,7 +124,7 @@ Bugs found by the independent audit (Neon) and confirmed by reading the code, no
    voice check answers `no_wake`. So does saying "Hey Life" twice in one request. One rule in `core/wake-words.ts`.
 10. **A second wake makes the voice server forget the first.** `transcribe/jobs.ts` keeps one `mark` in memory, also
     lost on restart. The first request still runs from its recording, but slower, and no ending can be logged for it.
-    This may explain some of the 11 wakes with no reason; not proven. Read the stored `hey_life_wake` rows instead.
+    This may explain some of the 11 wakes with no reason; not proven.
 11. **Sound from before "Hey Life" can refuse the request.** The gap check covers the pre-roll too.
 12. **The 120 s limit starts at the first wake on the phone and at the latest one on the voice server.**
 13. **`HeyLifeSpeechEnd` and `HeyLifeTurnRecord` carry the same span code.** Delete the record with Smart Turn once the
@@ -145,7 +145,7 @@ One module per process, one page over them. The voice server stays a separate pr
 | Where the ask is | `HeyLifeAsks` | none; the module reports to it |
 | Is the request over | Life's server, `instant` tier | new, step 2: words in, answer out |
 | Are these his words | voice server, `hey-life-verified.ts` | checks up to the request's end only |
-| The one ask record | Life's server | step 1: ask id, wake, sent through, closed, ending; replaces matching by time |
+| The one ask record | Life's server | step 2, when the listener needs a shared closed state |
 | Recording backstop | voice server and watcher | follows that record |
 | Act and steer | main session through T3 | none |
 | Show | composer, Live Activity | none |
@@ -161,10 +161,28 @@ One module per process, one page over them. The voice server stays a separate pr
 Leave alone: the wake detector and its training, the reducer, the Live Activity and its push path, the recording
 pipeline's cutting and naming, and T3's steering. No shared framework, event bus or state machine library.
 
-The audit proposed a folder in the app target. Kit is chosen instead because only Kit code runs in the fast tests. In
-the voice server, the voice check, ask store and push move into one `hey-life/` folder when step 1 touches them.
+The audit proposed a folder in the app target. Kit is chosen instead because only Kit code runs in the fast tests.
+The voice server's files stay where they are in step 1.
 
 Step 1 in order: extract with tests; fix 8 to 12, each with a failing test first; then the voice check's refusals.
+
+## Why the voice check refuses (replayed 22 Dec, on the Mac)
+
+8 of the 13 logged checks could be cut again from the kept recordings; 5 had no recording at hand. The cut is close to
+what the phone sent, not identical. In 6 of the 8 only one voice was heard. Counts and times only:
+
+- **Words in his own short pauses.** A word 60 to 130 ms outside a speaker turn, between two turns of the same single
+  voice, refuses the ask as `words_outside_turns`.
+- **A wrong language guess.** A 1.4 s and a 2.8 s turn, the only voice in English requests, were guessed Bengali and
+  Welsh. One such turn refuses the ask as `language`.
+- **"Hey Life", then a pause.** The greeting alone is a 0.6 s turn, too short for a voice sample, so its words are set
+  aside and the ask is refused as `no_wake`.
+- **"Hey Life" said twice** in one request: `no_wake`.
+- Two of the 8 truly had a second voice. In two, no greeting was written at all.
+
+The check also drops a turn that fails the voice rule and sends the rest (tests "cuts out a bystander's turn").
+`docs/product.md` says another voice sends nothing; correct it. If the dropped turn was really his "Don't", the
+meaning turns over. That risk exists today.
 
 ## Step 1, as it will be built
 
@@ -172,24 +190,40 @@ Three changes, each landed and live before the next. Each needs an independent r
 
 **1a. The module, no behaviour change.** A Kit target `HeyLife` with one `@MainActor` class, `HeyLifeRun`: the speech
 end, turn record, watchdog, Smart Turn queue, voice check task and cut from `LifeApp`. It depends on `AudioPipeline` and
-`Glance`. `LifeApp` passes in what it cannot own: the shown ask, quiet and dictation checks, Smart Turn, live words, the
-voice check request, the thread's calls, the event log and the clock. Tests first pin today's behaviour: quiet ends the
-request; pages stop and the watchdog ends it; he speaks again during the voice check and nothing is sent; a cancel
-during the check sends nothing; a late Smart Turn answer for an older wake changes nothing; a new wake starts over; a
-dictation page is ignored. The gate's string checks on this flow go once these tests cover them.
+`Glance` only; the quiet check takes `Date` ranges. One struct of closures brings what it cannot own: the shown ask,
+quiet and dictation, Smart Turn, live words, the voice check request, the thread's calls, the event log, the time and
+the wait. No protocols. `LifeApp` still ends the voice check on a cancel, through the module.
+- Order to keep: Smart Turn's audio queue stays serial; `heardPage` reads the phase again right after `heardLevel`.
+- Tests that pin today's behaviour: quiet ends the request; pages stop and the watchdog ends it; he speaks on during
+  the voice check and nothing is sent; one loud frame after the cut does not reopen it, two do; a cancel sends nothing;
+  `held` clears the bubble; a late Smart Turn answer for an older wake changes nothing; a new wake starts over; the
+  cutoff moves on after a send; a dictation page is ignored; `turn_end` is logged once per wake.
+- The gate's string checks stay in 1a: they cover wiring that does not move.
 
 **1b. The confirmed bugs.** A failing test first for each.
-- Follow-up (8): the ask carries the root wake beside its own start, from the phone to the thread entry and the push.
-  Its own start still tells it apart from the first request. A new stored field follows the storage rules in
-  `memory.md`; reuse an existing one if it can say this.
-- One wake phrase rule (9) for live words, voice check and recording. Whose voice it is stays checked as strictly.
-- Stored wakes instead of `mark` and `heard` in memory (10).
-- Pre-roll left out of the gap check, and of the audio sent, but for what the wake phrase itself needs (11).
-- One 120 s limit from the first wake, and one "same wake" value on each side of the contract (12, 3).
-- Every wake logs one ending with its reason.
+- Follow-up (8): send the root wake as `wakeStart` and the follow-up's own start as `speechStart`. Both are already
+  stored; nothing new is. Every place that reads `wakeStart` as "from when he spoke" moves to `speechStart`:
+  `wakeEntryOf` (else the follow-up is refused as `wake_already_asked`), `tappedEntryHolding` (else words said between
+  two sends count as sent and are lost), and the phone's coverage in `HeyLifeAsks`. A retry of one send is still one ask.
+- One wake phrase rule (9) in `core/wake-words.ts`: "ey Life" counts, the first greeting anchors, a repeat is part of
+  the request. The voice check on every kept turn is unchanged. The recording keeps its extra rules.
+- `jobs.ts` keeps a short list of marked wakes instead of one (10), each dropped once it is older than an ask listens
+  and its job is done. No migration. A restart still loses the list and falls back to the recording, as today.
+- The gap check starts at the wake (11). Sound before it is kept when it joins on without a gap, else cut at the last
+  gap, so a slow "Hey" is not clipped.
+- The 120 s limit counts from the first wake on both sides (12), and each side has one "same wake" value (3).
+- One ending per wake: the phone logs `hey_life.ended` once, with the reason, when an ask leaves its reducer. The
+  phone's log is uploaded when it is back in reach, so false, joined and offline wakes are in it too.
 
-**1c. The voice check's refusals.** First log counts that tell the cases apart, never words. Then fix each from
-replayed real wakes kept on the Mac. A word or turn that cannot be shown to be his still never goes out as his.
+**1c. The voice check's refusals.** Fixed from the replays above, with the counts and the fixes in one change.
+- A word between two turns of the same speaker belongs to that speaker. Between two speakers it still refuses.
+- `language`: judged only on turns of the request, and a guess on one turn does not refuse when the same speaker's
+  other turns are in a language we hear.
+- A short greeting joined to a longer turn of the same speaker is sampled with it.
+- A wrong send is worse than a refusal. These must still give no words, or never his words without their negation: a
+  bystander's "Hey Life"; a bystander speaking right after his; "Don't" in a short turn of its own; a word between two
+  speakers; a request cut in the middle.
 
-Also in step 1: land the relaunch resume. Proof: Kit and server tests, a run in the simulator, then his real wakes: the
-share sent hands-free on the first try, against 1 of 19 today, and no wake without an ending.
+Also in step 1: land the relaunch resume. Proof: Kit and server tests, a run in the simulator, the 8 replays and the
+refusal cases above, then his real wakes: the share sent hands-free on the first try, against 1 of 19 today, no wake
+without an ending, and a check of every sent text against its recording for words that are not his or are missing.
