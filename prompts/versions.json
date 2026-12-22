@@ -19,10 +19,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-account-page: ask-account-page-owner-contract, ask-account-page-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
     "sha256": "83daea1c1854076bdccdecc944ba375ba7eddddaf3e7d807c88c5dda827fd673"
   },
-  "ask-pages.v9.md": {
+  "ask-pages.v10.md": {
     "receipt": "prompts/rechecks/ask-pages.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 2/2 passed (live openrouter/deepseek-v4.1-flash, fabricated inputs)",
-    "sha256": "6d9e2a6800ee133f21986f9a7341bd9b1568422e8f043252655910f76b50efed"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "sha256": "adf0cfbe7450d4fdf2581696d3446b7d8d74a91f900460ce7f02d93084fe94cd"
   },
   "ask-push-page.v1.md": {
     "receipt": "prompts/rechecks/ask-push-page.json",
@@ -91,10 +91,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: main-session-steer-slots-compose, main-session-steer-standing-contract-kept; 2/2 passed (live claude/sonnet, fabricated inputs)",
     "sha256": "092938a48841e1fcab87c98e78fb919522dff2b1839ee5ee5104a057ee61300b"
   },
-  "main-session.v24.md": {
+  "main-session.v25.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 34/34 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
-    "sha256": "512a8fc9b581779f296f79e974d4343d48fb84ee74c54ce9e14ed29fdda76a71"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 36/36 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "sha256": "3d60867bdbea25236cc73626e4e6f348026d8a9f362f193a9d4b2387e8f2b7c5"
   },
   "matter-visual.v1.md": {
     "receipt": "prompts/rechecks/matter-visual.json",

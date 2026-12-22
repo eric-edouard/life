@@ -213,6 +213,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   a picture of the screen he is on, for feedback without a screenshot (his ask of 6 Dec 2026), shown only while
   Settings › Developer tools' Screen capture in composer is on (off by default, his pick of 19 Dec 2026). Send waits until all are up, and his sent
   ask shows them. A matter's conversation takes words only.
+- Life is in the share sheet of any app (his ask of 22 Dec 2026): what he shares, up to 10 photos, videos, files,
+  links or texts, copies to the phone, then Life opens on the main chat with it in the composer, after anything he
+  had typed there. Nothing is sent until he taps Send. What Life can't take (a file over 25 MB, a folder) is named
+  before Life opens. A draft he is editing keeps its page, and the share waits.
 - A draft's Edit opens it in that same field, holding the matter while open and handing it back if cancelled unchanged.
 - An ask's answers sit right under its draft or card. Only the tapped button shows progress ("Sending…",
   "Confirming…", then a calm "✓ Sent" or "✓ Done"), the others fade, and the screen goes back on its own after a

@@ -100,6 +100,7 @@ const setupStubBridgeEnv = async (
     writeStub(stubs, "git", 'printf "abc\\nabc\\n"'),
     writeStub(stubs, "go", goBody),
     writeStub(stubs, "cc", 'echo "cc-stub-1"'),
+    writeStub(stubs, "otool", 'echo "    minos 14.0"'),
   ]);
   return { cache, calls, stubs };
 };
@@ -149,6 +150,21 @@ describe("bundleBridges binary cache", () => {
       expect((await readFile(calls, "utf8")).trim().split("\n")).toHaveLength(
         NETWORKS.length * TWO_BUILDS
       );
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("refuses a bridge that needs a newer macOS than Life.app, and caches nothing", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bridge-minimum-"));
+    try {
+      const { cache, stubs } = await setupStubBridgeEnv(dir);
+      await writeStub(stubs, "otool", 'echo "    minos 27.2"');
+      await expect(
+        runBundleWithStubs(stubs, join(dir, "d1"), cache)
+      ).rejects.toThrow("needs macOS 27.2");
+      const kept = await readdir(join(cache, "bridges-bin"));
+      expect(kept.filter((f) => !f.endsWith(".partial"))).toEqual([]);
     } finally {
       await rm(dir, { force: true, recursive: true });
     }

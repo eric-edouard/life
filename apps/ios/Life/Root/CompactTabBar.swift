@@ -113,10 +113,24 @@ private final class TracklessSegmentedControl: UISegmentedControl {
         let previous = indexAtTouchDown
         super.touchesEnded(touches, with: event)
         if let touch = touches.first, bounds.contains(touch.location(in: self)),
-            previous != UISegmentedControl.noSegment, selectedSegmentIndex == previous
+            previous != UISegmentedControl.noSegment, selectedSegmentIndex == previous,
+            segment(at: touch.location(in: self).x) == previous
         {
             onReselect?()
         }
+    }
+
+    /// The control itself drops a tap shorter than about a tenth of a second.
+    @objc func quickTapped(_ tap: UITapGestureRecognizer) {
+        let tapped = segment(at: tap.location(in: self).x)
+        guard selectedSegmentIndex != tapped else { return }
+        selectedSegmentIndex = tapped
+        sendActions(for: .valueChanged)
+    }
+
+    private func segment(at x: CGFloat) -> Int {
+        let fromLeft = min(Int(x / bounds.width * CGFloat(numberOfSegments)), numberOfSegments - 1)
+        return effectiveUserInterfaceLayoutDirection == .rightToLeft ? numberOfSegments - 1 - fromLeft : fromLeft
     }
 }
 
@@ -144,6 +158,9 @@ private struct CompactTabSegment: UIViewRepresentable {
             action: #selector(Coordinator.tabSelected(_:)),
             for: .valueChanged
         )
+        let tap = UITapGestureRecognizer(target: control, action: #selector(TracklessSegmentedControl.quickTapped(_:)))
+        tap.cancelsTouchesInView = false
+        control.addGestureRecognizer(tap)
         return control
     }
 

@@ -372,7 +372,12 @@ const forbiddenPresentationImports = (files: Record<string, string>) =>
 test("accessory and shared UI targets cannot reach capture or connector runtime", () => {
   const files = repoFiles(
     LIFE_CODE_DIR,
-    ["apps/ios/LifeUI", "apps/ios/Widgets", "apps/ios/NotificationContent"],
+    [
+      "apps/ios/LifeUI",
+      "apps/ios/Widgets",
+      "apps/ios/NotificationContent",
+      "apps/ios/Share",
+    ],
     [".swift"]
   );
   expect(
@@ -392,7 +397,12 @@ test("accessory and shared UI targets cannot reach capture or connector runtime"
     })
   ).toEqual(["LifeUI/bad.swift", "Widgets/bad.swift"]);
   const yaml = readFileSync(`${LIFE_CODE_DIR}/apps/ios/project.yml`, "utf8");
-  for (const target of ["LifeUI", "LifeNotificationContent", "LifeWidgets"]) {
+  for (const target of [
+    "LifeUI",
+    "LifeNotificationContent",
+    "LifeWidgets",
+    "LifeShare",
+  ]) {
     const body =
       yaml.split(`  ${target}:`)[1]?.split(YAML_TARGET_BOUNDARY)[0] ?? "";
     expect(body.length).toBeGreaterThan(0);

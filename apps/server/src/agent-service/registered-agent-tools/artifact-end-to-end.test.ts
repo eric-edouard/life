@@ -1,12 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
@@ -14,7 +7,6 @@ import { z } from "zod";
 import { sha256Hex } from "../../core/hash";
 import { ARTIFACTS_DIR } from "../../core/paths";
 import * as platform from "../../core/platform";
-import { HOME } from "../../core/platform";
 import { artifactRoutes } from "../../host/http/artifact-routes";
 import { admittedPort } from "../../host/http/auth";
 import type { Verify } from "../../host/http/auth";
@@ -36,39 +28,12 @@ import {
 } from "../test-support/test-agent-service";
 import { agentToolRequestHandler } from "./agent-tool-server";
 
-const originalCodexHome = process.env.CODEX_HOME;
-const originalClaudeConfigDir = process.env.CLAUDE_CONFIG_DIR;
-const tempDirs: string[] = [];
-
-const makeTempDir = () => {
-  const dir = mkdtempSync(join(tmpdir(), "life-artifact-e2e-"));
-  tempDirs.push(dir);
-  return dir;
-};
-
-const restoreEnv = (key: string, prev: string | undefined) => {
-  if (prev === undefined) {
-    Reflect.deleteProperty(process.env, key);
-  } else {
-    process.env[key] = prev;
-  }
-};
-
 beforeEach(() => {
-  delete process.env.CODEX_HOME;
-  delete process.env.CLAUDE_CONFIG_DIR;
   rmSync(ARTIFACTS_DIR, { force: true, recursive: true });
-  rmSync(HOME, { force: true, recursive: true });
 });
 
 afterEach(() => {
   rmSync(ARTIFACTS_DIR, { force: true, recursive: true });
-  rmSync(HOME, { force: true, recursive: true });
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { force: true, recursive: true });
-  }
-  restoreEnv("CODEX_HOME", originalCodexHome);
-  restoreEnv("CLAUDE_CONFIG_DIR", originalClaudeConfigDir);
 });
 
 const McpSseResult = z.object({
@@ -372,231 +337,32 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
     expect((await at(previewPath, "phone")).status).toBe(409);
   });
 
-  test("one-time optional frontend-design offer, native skill roots, standing preferences and disabled/removed lifecycle", async () => {
+  test("the owner's new defaults shape every later draft", async () => {
     const t = setup();
-    const { agentService } = t;
-    const mainId = register(agentService, {
+    const mainId = register(t.agentService, {
       brief: "Main",
       role: "main",
       runtime: "fake",
     });
-
-    const codexHome = makeTempDir();
-    process.env.CODEX_HOME = codexHome;
-
-    const StyleSchema = z.object({
-      footer: z.string().nullable(),
-      themeSwitch: z.boolean(),
-      useLifeTheme: z.boolean(),
+    const said = "Neutral styling, no footer and no theme switch on my pages.";
+    openMainTurn(t, mainId, said);
+    const style = { footer: null, themeSwitch: false, useLifeTheme: false };
+    await callAgentToolOf(t, mainId, "update_artifact_preferences", {
+      ...style,
+      said,
     });
-    const OfferSchema = z.object({
-      decidedAt: z.string().optional(),
-      scope: z.string().optional(),
-      source: z.string().optional(),
-      status: z.string(),
-      version: z.string().optional(),
-    });
-    const PrefsSchema = StyleSchema.extend({
-      designSkill: z.string().nullable().optional(),
-      designSkillOffer: OfferSchema,
-    });
-    const ContextSchema = z.object({
-      designSkills: z.object({
-        installed: z.array(
-          z.object({
-            disabled: z.boolean(),
-            name: z.string(),
-            path: z.string(),
-          })
-        ),
-        offerState: OfferSchema,
-        pinnedFrontendDesignSource: z.object({
-          commit: z.string(),
-          repository: z.string(),
-        }),
-        preferredAvailable: z.string().nullable(),
-        shouldOfferFrontendDesign: z.boolean(),
-      }),
-      preferences: PrefsSchema,
-    });
-    const readContext = async () =>
-      toolJsonOf(
-        await callAgentToolOf(t, mainId, "read_artifact_context", {}),
-        ContextSchema
-      );
-
-    openMainTurn(t, mainId, "Make a weekend trip guide for Kyoto.");
-
-    const ctx1 = await readContext();
-    expect(existsSync(ARTIFACTS_DIR)).toBe(false);
-    expect(ctx1.designSkills.preferredAvailable).toBeNull();
-    expect(ctx1.designSkills.shouldOfferFrontendDesign).toBe(true);
-    expect(ctx1.designSkills.offerState.status).toBe("unoffered");
-
-    const draft1 = toolJsonOf(
+    const draft = toolJsonOf(
       await callAgentToolOf(t, mainId, "create_artifact_draft", {
         format: "markdown",
-        source: "# Kyoto\n\n- Fushimi Inari",
-        style: { footer: null, themeSwitch: false },
-        title: "Kyoto Weekend",
+        source: "# Notes",
+        title: "Notes",
       }),
-      z.object({ style: StyleSchema })
+      z.object({ style: z.unknown() })
     );
-    expect(draft1.style).toEqual({
-      footer: null,
-      themeSwitch: false,
-      useLifeTheme: true,
-    });
-
-    const initialPin = ctx1.designSkills.pinnedFrontendDesignSource;
-    const recordedOffer = toolJsonOf(
-      await callAgentToolOf(t, mainId, "update_artifact_preferences", {
-        designSkillOffer: {
-          scope: "user",
-          source: initialPin.repository,
-          status: "offered",
-          version: initialPin.commit,
-        },
-      }),
-      z.object({ preferences: PrefsSchema })
-    );
-    expect(recordedOffer.preferences.designSkillOffer.status).toBe("offered");
-    expect(recordedOffer.preferences.designSkillOffer.scope).toBe("user");
-    expect(recordedOffer.preferences.designSkillOffer.decidedAt).toBeTruthy();
-    expect(recordedOffer.preferences.footer).toBe("Hosted by me with Life");
-
-    // Turn 2: owner ignores the offer completely and asks for another artifact -> NO repeated nag.
-    openMainTurn(t, mainId, "Make a packing checklist.");
-    const ctx2 = await readContext();
-    expect(ctx2.designSkills.shouldOfferFrontendDesign).toBe(false);
-    expect(ctx2.designSkills.offerState.status).toBe("offered");
-
-    const repeatOffer = toolAnswerOf(
-      await callAgentToolOf(t, mainId, "update_artifact_preferences", {
-        designSkillOffer: {
-          scope: "user",
-          source: initialPin.repository,
-          status: "offered",
-          version: initialPin.commit,
-        },
-      })
-    );
-    expect(repeatOffer.isError).toBe(true);
-    expect(repeatOffer.text).toContain("not eligible");
-
-    openMainTurn(t, mainId, "No");
-    const declinedRecord = toolJsonOf(
-      await callAgentToolOf(t, mainId, "update_artifact_preferences", {
-        designSkillOffer: { status: "declined" },
-        said: "no",
-      }),
-      z.object({ preferences: PrefsSchema })
-    );
-    expect(declinedRecord.preferences.designSkillOffer.status).toBe("declined");
-
-    // The owner changes their mind after declining. Simulate an approved install.
-    const approveQuote = "Yes, install frontend-design in my user skills.";
-    openMainTurn(t, mainId, approveQuote);
-    const approval = (await readContext()).designSkills;
-    expect(approval.shouldOfferFrontendDesign).toBe(false);
-    const pin = approval.pinnedFrontendDesignSource;
-    expect(pin).toEqual(initialPin);
-    const installedRecord = toolJsonOf(
-      await callAgentToolOf(t, mainId, "update_artifact_preferences", {
-        designSkillOffer: {
-          scope: "user",
-          source: pin.repository,
-          status: "installed",
-          version: pin.commit,
-        },
-        said: approveQuote,
-      }),
-      z.object({ preferences: PrefsSchema })
-    );
-    expect(installedRecord.preferences.designSkillOffer.status).toBe(
-      "installed"
-    );
-
-    const skillDir = join(codexHome, "skills", "frontend-design");
-    mkdirSync(skillDir, { recursive: true });
-    writeFileSync(
-      join(skillDir, "SKILL.md"),
-      "---\nname: frontend-design\n---\n# frontend-design\n",
-      "utf8"
-    );
-
-    const withCodexSkill = await readContext();
-    expect(withCodexSkill.designSkills.preferredAvailable).toBe(
-      "frontend-design"
-    );
-    expect(withCodexSkill.designSkills.shouldOfferFrontendDesign).toBe(false);
-
-    writeFileSync(
-      join(codexHome, "config.toml"),
-      `[[skills.config]]\npath = "${skillDir.replaceAll("\\", "\\\\")}"\nenabled = false\n`,
-      "utf8"
-    );
-    const disabledViaCodex = await readContext();
-    expect(disabledViaCodex.designSkills.preferredAvailable).toBeNull();
-    expect(disabledViaCodex.designSkills.installed[0]?.disabled).toBe(true);
-    expect(disabledViaCodex.designSkills.shouldOfferFrontendDesign).toBe(false);
-
-    rmSync(skillDir, { force: true, recursive: true });
-    rmSync(join(codexHome, "config.toml"), { force: true });
-    const afterRemoval = await readContext();
-    expect(afterRemoval.designSkills.installed).toEqual([]);
-    expect(afterRemoval.designSkills.preferredAvailable).toBeNull();
-    expect(afterRemoval.designSkills.shouldOfferFrontendDesign).toBe(false);
-
-    // Turn 4: owner updates standing style & custom replacement preferences using curly quotes / real phrasing.
-    const prefTurn =
-      "Use neutral styling without Life theme, remove the default footer, hide the theme switch and use my ‘studio-design’ skill.";
-    openMainTurn(t, mainId, prefTurn);
-    const replacementDir = join(HOME, ".codex", "skills", "studio-design");
-    mkdirSync(replacementDir, { recursive: true });
-    writeFileSync(
-      join(replacementDir, "SKILL.md"),
-      "---\nname: studio-design\n---\n# Studio Design\n",
-      "utf8"
-    );
-    const updatedStanding = toolJsonOf(
-      await callAgentToolOf(t, mainId, "update_artifact_preferences", {
-        designSkill: "studio-design",
-        footer: null,
-        said: "use my 'studio-design' skill",
-        themeSwitch: false,
-        useLifeTheme: false,
-      }),
-      z.object({ preferences: PrefsSchema })
-    );
-    expect(updatedStanding.preferences).toMatchObject({
-      designSkill: "studio-design",
-      footer: null,
-      themeSwitch: false,
-      useLifeTheme: false,
-    });
-
-    const ctxAfterStanding = await readContext();
-    expect(ctxAfterStanding.designSkills.preferredAvailable).toBe(
-      "studio-design"
-    );
-
-    const inheritedDraft = toolJsonOf(
-      await callAgentToolOf(t, mainId, "create_artifact_draft", {
-        format: "markdown",
-        source: "# Notes\n\nPlain neutral draft.",
-        title: "Neutral Notes",
-      }),
-      z.object({ style: StyleSchema })
-    );
-    expect(inheritedDraft.style).toEqual({
-      footer: null,
-      themeSwitch: false,
-      useLifeTheme: false,
-    });
+    expect(draft.style).toEqual(style);
   });
 
-  test("permission negatives, smuggling refusals and tool help guidance", async () => {
+  test("permission negatives and tool help", async () => {
     const t = setup();
     const { agentService } = t;
     const mainId = register(agentService, {
@@ -609,13 +375,14 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
       runtime: "fake",
     });
 
-    // 1. Worker (full) cannot call update_artifact_preferences (even narrow offer).
-    const workerOffer = toolAnswerOf(
+    // 1. Worker (full) cannot call update_artifact_preferences.
+    const workerChange = toolAnswerOf(
       await callAgentToolOf(t, workerId, "update_artifact_preferences", {
-        designSkillOffer: { status: "offered" },
+        footer: "Custom",
+        said: "Custom",
       })
     );
-    expect(workerOffer.isError).toBe(true);
+    expect(workerChange.isError).toBe(true);
 
     // 2. Reader (reads-power worker) can call none of the artifact tools.
     for (const toolName of [
@@ -656,16 +423,13 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
       }
     };
 
-    // 3-6. Reads-power, stopped, tap and off-turn main calls cannot record offer or mutate preferences/drafts.
+    // 3-6. Reads-power, stopped, tap and off-turn main calls cannot change preferences or drafts.
     const readsMain = openMainTurn(
       t,
       mainId,
       "Use 'Custom' as my default footer.",
       { power: "reads" }
     );
-    await expectDenied(readsMain.key, "update_artifact_preferences", {
-      designSkillOffer: { status: "offered" },
-    });
     await expectDenied(readsMain.key, "update_artifact_preferences", {
       footer: "Custom",
       said: "Use 'Custom' as my default footer.",
@@ -683,9 +447,6 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
       { isStopped: true }
     );
     await expectDenied(stoppedMain.key, "update_artifact_preferences", {
-      designSkillOffer: { status: "offered" },
-    });
-    await expectDenied(stoppedMain.key, "update_artifact_preferences", {
       footer: "Stopped",
       said: "Use 'Stopped' as my default footer.",
     });
@@ -696,81 +457,41 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
 
     const tapMain = openMainTurn(t, mainId, "Tap label", { isTap: true });
     await expectDenied(tapMain.key, "update_artifact_preferences", {
-      designSkillOffer: { status: "offered" },
+      footer: "Tap",
+      said: "Tap label",
     });
-
     await expectNoPublishing(tapMain.key, "Tap label");
 
     const offTurn = openMainTurn(t, mainId, "Off turn", {
       cause: "first turn",
     });
     await expectDenied(offTurn.key, "update_artifact_preferences", {
-      designSkillOffer: { status: "offered" },
+      footer: "Off",
+      said: "Off turn",
     });
 
-    // 7. Full main turn smuggling negatives: cannot combine standing preference with narrow offer, omit `said` for
-    // standing preference or declined/installed, pass forged short substring, reset to `unoffered` or send empty patch.
+    // 7. A full main turn still needs his exact words and a change.
     const fullMain = openMainTurn(t, mainId, "Make a note about lunch.");
     for (const badPatch of [
-      { designSkillOffer: { status: "offered" }, footer: "Smuggled" },
       { footer: "No quote" },
       { footer: null, said: "no" },
-      { designSkillOffer: { status: "declined" } },
-      {
-        designSkillOffer: { status: "unoffered" },
-        said: "Make a note about lunch.",
-      },
       { said: "Make a note about lunch." },
     ]) {
       await expectDenied(fullMain.key, "update_artifact_preferences", badPatch);
     }
-
-    // 8. Narrow offer is refused when frontend-design is already installed and disabled (no overwrite/nag).
-    const disabledSkill = join(HOME, ".codex", "skills", "frontend-design");
-    mkdirSync(disabledSkill, { recursive: true });
-    writeFileSync(
-      join(disabledSkill, "SKILL.md"),
-      "---\nname: frontend-design\nenabled: false\n---\n",
-      "utf8"
-    );
-    await expectDenied(fullMain.key, "update_artifact_preferences", {
-      designSkillOffer: { status: "offered" },
-    });
     expect(existsSync(ARTIFACTS_DIR)).toBe(false);
 
-    // 9. Tool descriptions and help pages guide context-before-creation, optional skill use, offline fallback,
-    // reviewed source/version/scope + integrity/license, no user data, and no automatic reinstall.
+    // 8. Tool help: a skill or any other standing wish is a standing instruction, never a setting of its own.
     const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
     try {
       const mainTools = await listAgentTools(agentService, mainId, "full");
       const byName = new Map(
         mainTools.map((tool) => [tool.name, tool.description])
       );
-      expect(byName.get("create_artifact_draft")).toContain(
-        "read_artifact_context"
-      );
       expect(byName.get("read_artifact_context")).toContain(
         "create_artifact_draft"
       );
       expect(byName.get("update_artifact_preferences")).toContain("said");
-
-      const contextPage = await fetchAtReadsOf(
-        agentService,
-        mainId,
-        "ask/read_artifact_context",
-        "full"
-      );
-      for (const expected of [
-        "CODEX_HOME/skills",
-        "~/.codex/skills",
-        "built-in styling",
-        "source, version and install scope",
-        "integrity and license",
-        "no owner or artifact data",
-        "auto-reinstall",
-      ]) {
-        expect(contextPage).toContain(expected);
-      }
 
       const prefPage = await fetchAtReadsOf(
         agentService,
@@ -778,14 +499,7 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
         "ask/update_artifact_preferences",
         "full"
       );
-      for (const expected of [
-        'status: "offered"',
-        "`said` is not required",
-        "integrity and license",
-        "no user or artifact data",
-      ]) {
-        expect(prefPage).toContain(expected);
-      }
+      expect(prefPage).toContain("apply_owner_instruction");
     } finally {
       own.mockRestore();
     }

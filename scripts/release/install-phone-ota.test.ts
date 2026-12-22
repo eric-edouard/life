@@ -31,6 +31,7 @@ it("otaTargetsOf defines the full Life app targets", () => {
     "com.example.life.widgets",
     "com.example.life.notification-service",
     "com.example.life.notification-content",
+    "com.example.life.share",
     "com.example.life.watchkitapp",
     "com.example.life.watchkitapp.widgets",
   ]);
