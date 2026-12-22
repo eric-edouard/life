@@ -244,6 +244,7 @@ const buildMacApp = async (): Promise<void> => {
     cp(join(bin, "LifeRecovery"), join(helpers, "LifeRecovery")),
     cp(join(bin, "life-eventkit"), join(helpers, "life-eventkit")),
     cp(join(bin, "life-unlock"), join(helpers, "life-unlock")),
+    cp(join(bin, "life-screen"), join(helpers, "life-screen")),
     run(["ditto", "--norsrc", join(bin, "Sparkle.framework"), framework]),
     buildUnlockPlugin(),
   ]);
@@ -256,6 +257,7 @@ const buildMacApp = async (): Promise<void> => {
     sign(join(helpers, "LifeRecovery")),
     signWith(appEntitlements, join(helpers, "life-eventkit")),
     sign(join(helpers, "life-unlock")),
+    sign(join(helpers, "life-screen")),
     sign(join(framework, "Versions", "B", "Autoupdate")),
     sign(join(framework, "Versions", "B", "Updater.app")),
   ]);

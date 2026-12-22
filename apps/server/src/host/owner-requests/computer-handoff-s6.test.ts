@@ -88,6 +88,7 @@ const ALL_DONE = {
   calendars: "done",
   contacts: "done",
   photos: "done",
+  screen_recording: "done",
 };
 
 const callAnswer = (

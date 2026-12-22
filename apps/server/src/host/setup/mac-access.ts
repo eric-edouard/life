@@ -66,6 +66,7 @@ const HelperStatuses = z
     calendars: AccessStatus,
     contacts: AccessStatus,
     photos: AccessStatus,
+    screen_recording: AccessStatus,
   })
   .strict();
 
@@ -101,7 +102,8 @@ export const readFullDiskAccessBootstrap = (
 
 /** The Mac's statuses now, from the helper, the protected file and the disk, written whole to `ACCESS_STATUSES` when they changed (the inbox's key moves with it). */
 export async function readAccessNow(): Promise<AccessStatuses> {
-  const read = HelperStatuses.parse(
+  // No access card asks for Screen Recording yet: `life-screen` asks for it itself, on his first view.
+  const { screen_recording: _, ...read } = HelperStatuses.parse(
     JSON.parse(await execOk([helper(), "access", "status"]))
   );
   const disk = statfsSync(HOME);
