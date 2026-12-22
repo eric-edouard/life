@@ -46,6 +46,37 @@ const req = (path: string, init: RequestInit & { host?: string } = {}) => {
   );
 };
 
+test("host-update-local-gate: before an update's write boundary only its progress answers on the local port", async () => {
+  const gated = createStatusReads(
+    () => Promise.resolve(null),
+    LOCAL_PORT,
+    undefined,
+    readFastIntegrations,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    () => true
+  );
+  const ask = async (path: string, method = "GET") => {
+    const answer = await gated.request(
+      `http://127.0.0.1:${LOCAL_PORT}${path}`,
+      { headers: { host: `127.0.0.1:${LOCAL_PORT}` }, method }
+    );
+    return answer.status;
+  };
+  expect(await ask("/status/migration")).toBe(200);
+  for (const [path, method] of [
+    ["/status/integrations", "GET"],
+    ["/status/embedder", "POST"],
+    ["/network/sign-in", "POST"],
+    ["/web-address", "POST"],
+  ] as const) {
+    expect([path, await ask(path, method)]).toEqual([path, 503]);
+  }
+});
+
 test("the app's local routes open with the local key, loopback Host, and no Origin only", async () => {
   const key = localKey();
   const as = (token: string, path = "/status/integrations") =>

@@ -75,7 +75,8 @@ extension Transaction {
         case .restoring:
             if hasCrossedWriteBoundary { return .repairNeeded }
             if installed == old { return .restored }
-            if elapsed >= 120000 { return .manual }
+            // With no app installed there is nothing to settle for: keep restoring.
+            if elapsed >= 120000, installed != nil { return .manual }
         case .restarting, .restored:
             if installed == old && stable { return phase == .restored ? .rolledBack : .failed }
             if expired { return .manual }

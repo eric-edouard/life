@@ -11,10 +11,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { readJson } from "../../core/files";
+import { clearParkedUpdate } from "../updates/parked-update";
 import type { FeedAsset } from "./feed-asset";
 import { updateLoopOf } from "./update";
 import {
-  clearParkedUpdate,
   isRecoverableFullAsset,
   mayOffer,
   outcome,
@@ -63,21 +63,21 @@ test("a parked update clears once Life runs again; one still being recovered nev
   try {
     for (const phase of ["migrating", "validating", "restoring", "updated"]) {
       write(phase, "0.0.1", windowsVersion);
-      clearParkedUpdate(dir);
+      clearParkedUpdate(windowsVersion, state);
       expect(existsSync(journal)).toBe(true);
     }
     write("repairNeeded", "0.0.1", windowsVersion);
     expect(outcome(dir)?.phase).toBe("manual");
-    clearParkedUpdate(dir);
+    clearParkedUpdate(windowsVersion, state);
     expect(outcome(dir)).toBeUndefined();
     expect(existsSync(join(dir, id, "transaction.json"))).toBe(true);
     // The previous version is the one running: the release that failed here isn't offered as if new.
     write("manual", windowsVersion, "99.0.0");
-    clearParkedUpdate(dir);
+    clearParkedUpdate(windowsVersion, state);
     expect(outcome(dir)).toEqual({ phase: "failed", target: "99.0.0" });
     // Unreadable: the recovery script's to move, never this one's.
     writeFileSync(journal, "");
-    clearParkedUpdate(dir);
+    clearParkedUpdate(windowsVersion, state);
     expect(existsSync(journal)).toBe(true);
   } finally {
     rmSync(state, { force: true, recursive: true });

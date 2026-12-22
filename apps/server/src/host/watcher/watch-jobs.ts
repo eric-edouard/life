@@ -43,7 +43,11 @@ import { rotateProcessLogs } from "../processes/process-logs";
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
 import { isSetUp } from "../setup/init";
 import { announceHostUpdate } from "../updates/host-update-push";
-import { reportHostUpdate } from "../updates/host-update-report";
+import {
+  reportHostUpdate,
+  reportUnreadableUpdate,
+} from "../updates/host-update-report";
+import { clearParkedUpdate } from "../updates/parked-update";
 import { chatFilterReader } from "./chat-filter-reader";
 import { describePhotos } from "./describe-photos";
 import { sampleResources } from "./resource-sample";
@@ -370,6 +374,11 @@ const WATCH_JOB_DEFINITIONS: {
     run: async () => {
       if (isOwnLife() && !TEST) {
         reportHostUpdate();
+        reportUnreadableUpdate("transaction.json.unreadable");
+        // Watching means this version was admitted. On Windows the supervisor clears it, and knows as soon.
+        if (isMac) {
+          clearParkedUpdate(process.env.LIFE_VERSION ?? "");
+        }
         await announceHostUpdate();
       }
     },

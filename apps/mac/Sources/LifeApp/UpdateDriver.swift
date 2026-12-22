@@ -9,6 +9,7 @@ extension MacUpdates: SPUUserDriver {
     func tick(checkRequested: (() -> Void)? = nil) {
         guard session.canPublish else { return }
         do { try Files.prepare(session.root) } catch { return }
+        session.clearParked()
         if let tx = Transaction.active, tx.rehearsed {
             if !tx.phase.terminal, let workers = supervisor?.updateWorkers {
                 let health = Health(
@@ -137,21 +138,20 @@ extension MacUpdates: SPUUserDriver {
         with item: SUAppcastItem, state: SPUUserUpdateState, reply: @escaping (SPUUserUpdateChoice) -> Void
     ) {
         let target = item.displayVersionString
+        let current = session.status.current
+        let prior = Transaction.active.flatMap { $0.rehearsed && $0.target == target ? $0.phase : nil }
+        // A failed update never installed anything, so his own check may offer it again.
         let suppressed =
-            Transaction.active.map { prior in
-                prior.rehearsed && prior.target == target
-                    && [.rolledBack, .manual, .failed, .repairNeeded].contains(prior.phase)
-            } ?? false
+            prior.map { [.rolledBack, .manual, .repairNeeded].contains($0) || $0 == .failed && !state.userInitiated }
+            ?? (RefusedRelease.target(for: current, root: session.root) == target)
         if suppressed && !state.userInitiated {
             reply(.dismiss)
             return
         }
-        let installedShape = Files.shape(Files.app) ?? ""
-        let targetShape = (item.propertiesDictionary["sparkle:rollbackShape"] as? String) ?? installedShape
-        let shape = installedShape.isEmpty ? targetShape : installedShape
+        // A feed that doesn't say how the release stores data can't prove a rollback safe: `eligible` refuses it.
         let tx = Transaction(
-            old: session.status.current, target: target, shape: shape,
-            targetShape: targetShape.isEmpty ? nil : targetShape,
+            old: current, target: target, shape: Files.shape(Files.app) ?? "",
+            targetShape: item.propertiesDictionary["sparkle:rollbackShape"] as? String ?? "",
             recoveryProtocol: 2)
         let allowed =
             !suppressed && automatic && state.stage == .notDownloaded && !item.isInformationOnlyUpdate
@@ -195,7 +195,9 @@ extension MacUpdates: SPUUserDriver {
                 await supervisor.drainForUpdate()
             else { session.fail(); reply(.skip); return }
             drained = true
-            guard automatic, session.remote?.id == tx.id, Transaction.active?.phase == .installing else {
+            guard await Self.clearLife(), automatic, session.remote?.id == tx.id,
+                Transaction.active?.phase == .installing
+            else {
                 resumeWorkers(); session.fail(); reply(.skip); return
             }
             session.status.stage = nil
@@ -213,6 +215,8 @@ extension MacUpdates: SPUUserDriver {
     @concurrent nonisolated private static func arm(_ tx: Transaction, size: UInt64) async throws {
         try tx.arm(size: size, launch: Helper.launchRecoveryAgent)
     }
+
+    @concurrent nonisolated private static func clearLife() async -> Bool { LifeProcesses.clear() }
 
     @concurrent nonisolated private static func canRelaunch(_ tx: Transaction) async -> Bool {
         tx.canRelaunch()
