@@ -317,9 +317,15 @@ test("a file is stamped by its real path, its real name, size, type and digest; 
       size: 10,
     },
   ]);
-  expect(new TextDecoder().decode(seen[0]?.files?.[0]?.bytes)).toBe(
-    "lunch menu"
-  );
+  // The chat judges it by its size: its bytes are read only for the send.
+  expect(seen[0]?.files?.[0]).toMatchObject({
+    bytes: new Uint8Array(),
+    size: 10,
+  });
+  // Any number of them.
+  expect(
+    (await ask(...Array.from({ length: 12 }, () => path))).files
+  ).toHaveLength(12);
   // A second file of a kind the chat refuses refuses the whole draft.
   await expect(ask(dir)).rejects.toThrow("isn't a file Life can send");
   await expect(ask(join(dir, "none.txt"))).rejects.toThrow("no file at");

@@ -181,7 +181,9 @@ test("its limit counts one hand-over per tell, and the confirmations", () => {
   const text = p.limitMs({ chat: "+15550100", text: "hi" });
   const both = p.limitMs({
     chat: "+15550100",
-    files: [{ bytes: new Uint8Array(), mime: "text/plain", name: "a.txt" }],
+    files: [
+      { bytes: new Uint8Array(), mime: "text/plain", name: "a.txt", size: 0 },
+    ],
     text: "hi",
   });
   expect(both).toBeGreaterThan(text);
@@ -232,6 +234,7 @@ test("a file is staged, sent first, confirmed by its name, and removed; then the
             bytes: new Uint8Array([1, 2]),
             mime: "image/png",
             name: "a.png",
+            size: 2,
           },
         ],
         text: "caption",
@@ -299,7 +302,12 @@ test("a row not yet sent waits: then sent confirms, then an error is not sent, n
 });
 
 test("after a file, a failed text says how many parts went, and that the next was not sent, or may have gone", async () => {
-  const file = { bytes: new Uint8Array([1]), mime: "image/png", name: "a.png" };
+  const file = {
+    bytes: new Uint8Array([1]),
+    mime: "image/png",
+    name: "a.png",
+    size: 1,
+  };
   const d = { chat: "+15550100", files: [file], text: "hello" };
   const f = fixture();
   const m = messages(f, { file: "a.png", text: "" });
@@ -470,7 +478,9 @@ test("imessage-draft-routes-by-part: a reaction runs imessage-cli react, a reply
   expect(
     await p.refusal({
       chat: "+15550100",
-      files: [{ bytes: new Uint8Array(), mime: "image/png", name: "a.png" }],
+      files: [
+        { bytes: new Uint8Array(), mime: "image/png", name: "a.png", size: 0 },
+      ],
       onMessage: "imessage:old-im",
     })
   ).toBe("Messages replies carry text only");

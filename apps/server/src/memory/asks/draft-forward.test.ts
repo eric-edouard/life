@@ -151,7 +151,7 @@ test("a forward of a message he deleted, or one no reader finds, is refused", as
   ).rejects.toThrow("Not asked: that message was deleted");
 });
 
-test("forward-too-big-for-a-draft: a message over a draft's 4000 characters or its files is refused in words", async () => {
+test("forward-too-big-for-a-draft: a message over a draft's 4000 characters is refused in words, any number of its files taken", async () => {
   const line = chatSource("line", () => [room]);
   const long = "x".repeat(5000);
   source = message({ text: long });
@@ -160,7 +160,7 @@ test("forward-too-big-for-a-draft: a message over a draft's 4000 characters or i
       whatsapp,
       line,
     ])
-  ).rejects.toThrow("Not asked: that message holds more words or files");
+  ).rejects.toThrow("Not asked: that message holds more words");
   source = message({
     files: Array.from({ length: 11 }, (_, i) => ({
       mime: "image/jpeg",
@@ -169,9 +169,17 @@ test("forward-too-big-for-a-draft: a message over a draft's 4000 characters or i
       ref: `f${i}`,
     })),
   });
-  await expect(
-    resolveDraft(forward(shown), NOW, [whatsapp, line])
-  ).rejects.toThrow("Not asked: that message holds more words or files");
+  const many = await resolveDraft(
+    forward(
+      forwardDigestOf(
+        "Boat leaves at 7",
+        Array.from({ length: 11 }, () => photoSha)
+      )
+    ),
+    NOW,
+    [whatsapp, line]
+  );
+  expect(many.files).toHaveLength(11);
 });
 
 test("a forward with files into a chat that takes none is refused with words; a text-only one is asked", async () => {

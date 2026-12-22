@@ -53,7 +53,7 @@ test("an edit card goes as one edit of his message, its id the send's; a chat th
   ).toEqual(["line:!mai/7"]);
   expect(calls).toEqual([["edit", "!mai", "line:!mai/7", "See you at 9"]]);
   expect(steps).toEqual(["handed", "confirmed"]);
-  expect(await readPathRefusal(pathWith(false).path, draft, [])).toBe(
+  expect(await readPathRefusal(pathWith(false).path, draft)).toBe(
     "this chat allows no editing"
   );
 });

@@ -32,6 +32,7 @@ import {
   ensureBridgeAdded,
   generateHardenedHomeserverConfig,
   HOMESERVER_YAML,
+  liftUploadLimit,
   homeserverInstallStepsOf,
   isHomeserverInstalled,
   RUN_BRIDGES,
@@ -262,6 +263,18 @@ test("the double-puppet registration is a secret, made once, listed while the ga
 
   expect(doublePuppetTokenOf({ ...OPEN, doublePuppet: [] })).toBeNull();
   expect(listed()).toEqual(["line.yaml"]);
+});
+
+test("a homeserver set up before takes files over Synapse's 50 MB, the rest of its config kept", () => {
+  mkdirSync(join(HOMESERVER_YAML, ".."), { recursive: true });
+  writeFileSync(HOMESERVER_YAML, "app_service_config_files: [line.yaml]\n");
+  liftUploadLimit();
+  expect(readYaml(HOMESERVER_YAML)).toEqual({
+    app_service_config_files: ["line.yaml"],
+    max_upload_size: "1T",
+  });
+  expect(modeOf(HOMESERVER_YAML)).toBe("600");
+  rmSync(HOMESERVER_YAML);
 });
 
 test("a bridge's config is written 0600, its last state kept once a day beside it, 0600 too", () => {
@@ -625,6 +638,7 @@ describe("cancellable bridge installation and lock serialization", () => {
       expect(published.federation_domain_whitelist).toStrictEqual([]);
       expect(published.redaction_retention_period).toBeNull();
       expect(published.trusted_key_servers).toStrictEqual([]);
+      expect(published.max_upload_size).toBe("1T");
       expect(published.listeners).toStrictEqual([
         expect.objectContaining({ bind_addresses: ["127.0.0.1"], tls: false }),
       ]);

@@ -105,7 +105,7 @@ export interface AppStore {
   };
 }
 /**
- * A card's draft as a send path takes it: `text`, `files` (in order, each its bytes, checked against the digest the card showed),
+ * A card's draft as a send path takes it: `text`, `files` (in order, each its `size`, which refusals read, and its bytes, checked against the digest the card showed and empty until the send),
  * `onMessage` (a message's id as `read` gives it: replied to, or with `reaction` reacted to), `mentions` (senders as
  * `read` gives them, each an `@name` of `text`).
  */
@@ -113,7 +113,7 @@ export interface Outgoing {
   cc?: string;
   /** A mail's `to` is its addresses, and its `chat`. */
   chat: string;
-  files?: { bytes: Uint8Array; mime: string; name: string }[];
+  files?: { bytes: Uint8Array; mime: string; name: string; size: number }[];
   from?: string;
   mentions?: { name: string; sender: string }[];
   onMessage?: string;

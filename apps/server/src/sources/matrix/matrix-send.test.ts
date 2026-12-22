@@ -104,7 +104,14 @@ test("a send joins the room, then puts exactly the text once under its transacti
     expect(
       matrixSend("fake", { at, roomOf: (c) => c }).limitMs({
         chat: "!r:life.local",
-        files: [{ bytes: new Uint8Array(), mime: "text/plain", name: "a.txt" }],
+        files: [
+          {
+            bytes: new Uint8Array(),
+            mime: "text/plain",
+            name: "a.txt",
+            size: 0,
+          },
+        ],
       })
     ).toBe(2 * 10_000 + 60_000 + 1000);
   } finally {
@@ -245,6 +252,7 @@ const file = (text: string, mime = "image/png", name = "menu.png") => ({
   bytes: bytes(text),
   mime,
   name,
+  size: bytes(text).length,
 });
 const ROOM_ = "!full";
 /** A message id as the archive gives it: the room and the homeserver's number for the event. */
@@ -345,7 +353,7 @@ test("a file needs its kind among the room's, its type, its size under max_size,
     await refusal({ files: [file("x".repeat(1000))], text: "Menu" })
   ).toBeUndefined();
   expect(await refusal({ files: [file("x".repeat(1001))] })).toContain(
-    "up to 1000 bytes"
+    "up to 1 kB"
   );
   expect(await refusal({ files: [file("x", "video/mp4", "a.mp4")] })).toContain(
     "takes no video/mp4 files"
@@ -366,7 +374,7 @@ test("a file needs its kind among the room's, its type, its size under max_size,
   ).toBeUndefined();
   expect(
     await refusal({ files: [file("x"), file("x".repeat(1001))] })
-  ).toContain("up to 1000 bytes");
+  ).toContain("up to 1 kB");
 });
 
 test("a message or sender the bridge doesn't know is refused: another chat's id, one it never held, a sender with no ghost", async () => {

@@ -194,7 +194,7 @@ export function gmailSend({
       if (!(d.from && d.to && d.subject)) {
         return "a mail needs `from`, `to` and `subject`";
       }
-      if ((d.files ?? []).reduce((n, f) => n + f.bytes.length, 0) > FILE_MAX) {
+      if ((d.files ?? []).reduce((n, f) => n + f.size, 0) > FILE_MAX) {
         return `a mail's files are at most ${FILE_MAX / 1e6} MB together`;
       }
       if (!(await addresses()).includes(d.from.toLowerCase())) {

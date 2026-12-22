@@ -178,16 +178,16 @@ async function readySend(
   if (block) {
     throw notSent(block);
   }
-  const bytes: Uint8Array[] = [];
-  for (const f of draft.files ?? []) {
-    bytes.push(await readVerifiedFile(f));
-  }
   const refusal =
     draft.reaction && !isOneEmoji(draft.reaction)
       ? "a reaction is one emoji"
-      : await readPathRefusal(s.send, draft, bytes);
+      : await readPathRefusal(s.send, draft);
   if (refusal) {
     throw never(refusal);
+  }
+  const bytes: Uint8Array[] = [];
+  for (const f of draft.files ?? []) {
+    bytes.push(await readVerifiedFile(f));
   }
   // His typed reaction or edit after others wrote is the normal case: it skips the check.
   if (isChat(s) && isChatCheckedOf(draft, isTyped)) {

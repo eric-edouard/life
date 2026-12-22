@@ -324,6 +324,7 @@ export async function healBridges(): Promise<void> {
     return;
   }
   await inBridgeTurn(async () => {
+    liftUploadLimit();
     const gate = readPortalJoins();
     const asToken = doublePuppetTokenOf(gate);
     for (const n of NETWORKS.filter(isAdded)) {
@@ -447,6 +448,7 @@ export async function generateHardenedHomeserverConfig(
         },
       ],
       presence: { enabled: false },
+      max_upload_size: MAX_UPLOAD_SIZE,
       // The buffer before Life's archive: a deleted message's text is never pruned (.claude/rules/sources.md).
       redaction_retention_period: null,
       suppress_key_server_warning: true,
@@ -506,6 +508,17 @@ async function addHomeserver(
   onStage?.("starting_server");
   await restartBridges(signal);
   await ensureOwnerHomeserverToken(saved, {}, signal);
+}
+
+/** The largest file the homeserver takes, over Synapse's 50 MB: the disk's size, as each chat network states its own limit (`RoomFeatures`). */
+const MAX_UPLOAD_SIZE = "1T";
+
+/** Gives a homeserver set up before it `MAX_UPLOAD_SIZE`; it counts from the next restart. */
+export function liftUploadLimit(): void {
+  const c = readYaml(HOMESERVER_YAML);
+  if (c.max_upload_size !== MAX_UPLOAD_SIZE) {
+    writeYaml(HOMESERVER_YAML, { ...c, max_upload_size: MAX_UPLOAD_SIZE });
+  }
 }
 
 /** The registrations the homeserver loads (`path`, one registration file), the one writer of its list. */

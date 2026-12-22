@@ -1,7 +1,8 @@
 import { isAbsolute } from "node:path";
 
 import { readEndOf } from "../../core/clock";
-import { digest } from "../../core/hash";
+import { isThere } from "../../core/files";
+import { digest, sha256Of } from "../../core/hash";
 import { notSent, refusalWordsOf } from "../../core/refused";
 import { thrownErrorOf } from "../../core/thrown-error";
 import type { SourceEvent } from "../../records/source";
@@ -21,6 +22,15 @@ import { sentIdsOf } from "./submitted-request-events";
 /** A `not sent:` that his next tap would meet again (the file, the chat or the channel is not there): the outcome stores `canRetry: false`. */
 export const never = (why: string) => notSent(why, { canRetry: false });
 
+/** Whether a stamped file still holds the bytes he saw, hashed as it is read. */
+export const isAsStamped = async (
+  file: NonNullable<StoredDraft["files"]>[number]
+) =>
+  isAbsolute(file.path) &&
+  isThere(file.path) &&
+  (await sha256Of(file.path)) === file.sha256;
+
+// shortcut: a send holds each file whole, bounded by the networks' own limits; stream it once a path takes a stream.
 /** The bytes of a stamped file, read now: only the ones he saw (the stamp's digest), else `not sent`. */
 export async function readVerifiedFile(
   file: NonNullable<StoredDraft["files"]>[number]
@@ -39,7 +49,7 @@ export async function readVerifiedFile(
   return bytes;
 }
 
-/** The draft as a send path takes it, its files with `bytes` (each file's, in order). */
+/** The draft as a send path takes it, its files with `bytes` (each file's, in order) once it goes. */
 export const outgoingOf = (
   d: StoredDraft,
   bytes: Uint8Array[] = []
@@ -52,6 +62,7 @@ export const outgoingOf = (
           bytes: bytes[i] ?? new Uint8Array(),
           mime: f.mime,
           name: f.name,
+          size: f.size,
         })),
       }
     : {}),
@@ -273,14 +284,13 @@ export const sendLimitMs = (
 /** What a send path refuses of a draft, by each message it sends (`bubbleDraftsOf`, the files with the first); none when it takes them all. */
 export async function readPathRefusal(
   path: SendPath,
-  d: StoredDraft,
-  bytes: Uint8Array[]
+  d: StoredDraft
 ): Promise<string | undefined> {
   if (d.replacesMessage && !path.takes(d.chat ?? "").edit) {
     return "this chat allows no editing";
   }
-  for (const [i, part] of bubbleDraftsOf(d).entries()) {
-    const refusal = await path.refusal(outgoingOf(part, i === 0 ? bytes : []));
+  for (const part of bubbleDraftsOf(d)) {
+    const refusal = await path.refusal(outgoingOf(part));
     if (refusal) {
       return refusal;
     }
