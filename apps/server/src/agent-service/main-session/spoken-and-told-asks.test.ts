@@ -54,8 +54,7 @@ import {
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
-import { blankThreadEntries } from "../store/thread-writes";
-import { liveActivityRowsOf } from "../store/thread-writes";
+import { blankThreadEntries, liveActivityRowsOf } from "../store/thread-writes";
 import {
   asgOf,
   callAgentToolOf,

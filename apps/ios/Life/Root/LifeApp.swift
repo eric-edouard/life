@@ -134,7 +134,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
         life.thread.onHeyLifeChange = { [weak self] ask in self?.heyLifeChanged(ask) }
         life.thread.onAskedChange = { [weak self] ask in self?.askedOutside.follow(ask) }
-        life.sendBegan = { [weak self] in self?.sendOutside.began() ?? { _ in } }
+        life.sendBegan = { [sendOutside] in sendOutside.began() }
         return life
     }()
     /// Life's Live Activity on the Lock Screen and the Dynamic Island, and what leads it: the newest "Hey Life" ask (or a
@@ -306,6 +306,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 if let life, life.isPaired { await life.thread.keepWarm() }
             }
         }
+        // From launch: it clears a notification an earlier run left, and hears of the activity his computer pushed.
+        _ = heyLifeOutside
         // iOS closed Life mid-ask and its Live Activity still waits: the thread and the composer take the ask up too.
         if let wake = life.pendingSpokenWake(), heyLifeOutside.isWaiting(for: wake) {
             life.takeUpSpokenWake(wake)

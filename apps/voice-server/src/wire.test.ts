@@ -584,8 +584,9 @@ describe("apns-wire-fixtures-route", (): void => {
       now: 1_798_000_005_000,
       phase: { answered: { entry: 4128, firstLine: "Booked for Friday." } },
     });
+    RelayPush.parse(typed);
     payloads["liveActivity.typed"] = {
-      aps: { "content-state": RelayPush.parse(typed) && typed.state },
+      aps: { "content-state": typed.state },
     };
     await expectWire("apns-payloads", payloads);
   });

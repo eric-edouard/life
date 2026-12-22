@@ -147,19 +147,20 @@ extension LifeStore {
             request.ownerVerified = true
         }
         // A message he approved: followed outside Life when it is slow.
-        let isSend = requestForOwner?.options.contains { $0.outgoing == true && request.options.contains($0.id) } == true
+        let isSend =
+            requestForOwner?.options.contains { $0.outgoing == true && request.options.contains($0.id) } == true
         guard isSend else {
             await answer(request, for: target, delivery: delivery)
             return true
         }
-        let ended = sendBegan()
+        let ended = sendBegan?()
         var isTold = false
         let outcome = await answer(request, for: target, delivery: delivery) {
             isTold = true
-            ended($0)
+            ended?($0)
         }
         // An answer refused before it went settles nothing.
-        if !isTold { ended(outcome) }
+        if !isTold { ended?(outcome) }
         return true
     }
 

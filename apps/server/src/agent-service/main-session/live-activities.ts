@@ -127,7 +127,7 @@ function phaseOf(db: Store, e: EntryRow, now: Date): EntryPhase {
   const answer = e.answer?.trim();
   // A steer shares its turn's answer, and its steps: they are its root's.
   const root =
-    e.turn_id === null || answer
+    e.turn_id === null || (answer ?? "") !== ""
       ? undefined
       : firstThreadEntryOfTurn(db, e.turn_id)?.id;
   const shared =

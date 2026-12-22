@@ -310,8 +310,10 @@ export function heyLifeActivities(
       }
     },
     /** Life's snapshot of an ask typed in the app, by the phone's own id. */
-    toldTyped: delivery.told,
-    tokenStored: delivery.tokenStored,
+    toldTyped: (...told: Parameters<typeof delivery.told>) =>
+      delivery.told(...told),
+    tokenStored: (...stored: Parameters<typeof delivery.tokenStored>) =>
+      delivery.tokenStored(...stored),
     /** The recording that holds the wake went to transcription: no more speech joins the ask. */
     transcribing(wakeStart: number): Promise<ActivityTold> {
       const askId = askOf(wakeStart);

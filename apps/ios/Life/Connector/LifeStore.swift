@@ -126,7 +126,7 @@ final class LifeStore {
     /// Live Activity tokens Life hasn't taken yet (`sendLiveActivityTokens`): the latest of each activity.
     @ObservationIgnored private var unsentActivityTokens: [(askId: UUID?, hex: String)] = []
     /// A message he approved began to go: what comes back hears how it ended (`SendLiveActivity`).
-    @ObservationIgnored var sendBegan: () -> (ActionState<ActionProof>) -> Void = { { _ in } }
+    @ObservationIgnored var sendBegan: (() -> (ActionState<ActionProof>) -> Void)?
     /// Since when the newest reads have found Life out of reach.
     private(set) var lostSince: Date?
     /// When this phone first saw Life out of reach (`noteReach`): a path that is gone makes no read to date it.

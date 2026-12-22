@@ -62,7 +62,7 @@ const over = (...args: Parameters<typeof heyLifeActivities>) => {
     ...a,
     told: (wakeStart: number, phase: HeyLifePhase, asked?: string) =>
       a.told(wakeStart, { asked, isEnd: isFinalPhase(phase), phase }),
-    toldWith: a.told,
+    toldWith: (...with_: Parameters<typeof a.told>) => a.told(...with_),
   };
 };
 const activities = (
@@ -209,7 +209,7 @@ test("a state kept for the token survives a restart, and pushes for one ask go i
     "Book a table"
   );
   expect(
-    phaseOf(keptStateOf(readHeyLifeAsk(env.db, ASK)?.latest)!.state)
+    phaseOf(keptStateOf(readHeyLifeAsk(env.db, ASK)?.latest)?.state)
   ).toEqual({
     answering: { entry: 8 },
   });
