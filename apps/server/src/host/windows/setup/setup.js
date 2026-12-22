@@ -538,7 +538,7 @@ function patch(body, html, entering) {
   const next = [...template.content.children];
   const nextSources = next.map((el) => el.outerHTML);
   const drawn = drawnSources;
-  if (!entering) {
+  if (entering !== true) {
     // A panel he opened stays open: what he pressed in it answers there.
     const panels = [
       .../** @type {HTMLElement} */ (body).querySelectorAll("details"),
@@ -546,8 +546,10 @@ function patch(body, html, entering) {
     for (const [i, el] of template.content
       .querySelectorAll("details")
       .entries()) {
-      const was = panels[i];
-      el.open ||= was?.open === true && was.className === el.className;
+      el.open ||=
+        i < panels.length &&
+        panels[i].open &&
+        panels[i].className === el.className;
     }
   }
   // The entrance is decoration only: it never plays in a hidden tab, and its class goes after 0.7 s whatever the

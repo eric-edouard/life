@@ -285,6 +285,7 @@ export function nextStep() {
  * Before initialization (`started === false`), AI cannot be reached before YouStep has disclosed Always On power. */
 export function stepNow() {
   const all = live();
+  /** @type {string} */
   let candidate;
   if (
     S.explicitStep !== "" &&

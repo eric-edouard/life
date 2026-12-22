@@ -46,8 +46,8 @@ func answer(
     fullDiskAccess: Bool? = true, backupKeyUnsaved: Bool = false, languages: [String]? = nil
 ) throws -> Info {
     let commands = String(decoding: try JSONEncoder().encode(wanted), as: UTF8.self)
-    let saved = String(decoding: try JSONEncoder().encode(languages), as: UTF8.self)
-    let owner = languages == nil ? "null" : #"{"name":"Sample Owner","languages":\#(saved)}"#
+    // An array of plain words prints as JSON.
+    let owner = languages.map { #"{"name":"Sample Owner","languages":\#($0)}"# } ?? "null"
     let setup = String(decoding: try JSONEncoder().encode(try setupCatalog()), as: UTF8.self)
     let fdaJson: String = fullDiskAccess.map { $0 ? "true" : "false" } ?? "null"
     return
