@@ -104,7 +104,7 @@ Set-Content -LiteralPath (Join-Path $logs 'life-gateway.log') -Value 'made-up ga
 $fake = Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile -Command Start-Sleep -Seconds 900' -WindowStyle Hidden -PassThru
 $dir = Join-Path $PWD 'apps\server\src\host\windows'
 $psi = New-Object System.Diagnostics.ProcessStartInfo 'powershell.exe'
-$psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$dir\tray.ps1`" -Icon `"$dir\tray.ico`" -BrokenIcon `"$dir\tray-broken.ico`" -SupervisorPid $($fake.Id) -Exe `"$env:SystemRoot\System32\whoami.exe`" -Logs `"$logs`" -FrozenAfterTicks 150"
+$psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$dir\tray.ps1`" -Icon `"$dir\tray.ico`" -BrokenIcon `"$dir\tray-broken.ico`" -SupervisorPid $($fake.Id) -Exe `"$env:SystemRoot\System32\whoami.exe`" -Logs `"$logs`" -FrozenAfterTicks 90"
 $psi.UseShellExecute = $false
 $psi.RedirectStandardInput = $true
 $psi.RedirectStandardOutput = $true
@@ -246,8 +246,8 @@ try {
   SendMenu
   Start-Sleep -Seconds 1
   ClickItem (OpenMenu '      Try again')
-  # Then silent: 150 ticks of 400 ms, so frozen within a minute; 90 s is the bound.
-  $states = WaitFor 'menu then frozen in tray.log' 90 {
+  # Then silent: 90 ticks of 400 ms, so frozen within 40 s; 60 s is the bound.
+  $states = WaitFor 'menu then frozen in tray.log' 60 {
     $s = TrayStates
     $m = [array]::IndexOf($s, 'menu')
     if ($m -ge 0 -and [array]::LastIndexOf($s, 'frozen') -gt $m) { $s }
