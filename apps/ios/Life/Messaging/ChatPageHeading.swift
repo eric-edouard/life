@@ -20,16 +20,14 @@ struct ChatPageHeading: ViewModifier {
             guard let row = life.messaging.heldRow(target) else {
                 return ChatPageHead(faces: [], name: name ?? "", subline: "", openInfo: openInfo)
             }
-            let (faces, more) = ChatFace.of(row.picture, name: row.name)
             return ChatPageHead(
-                faces: faces, name: row.name,
+                faces: ChatFace.of(row.picture, name: row.name).faces, name: row.name,
                 subline: chatSublineOf(networks: row.networks, isGroup: row.isGroup, members: row.members),
-                networks: row.networks.count > 1 ? row.networks : [], more: more, openInfo: openInfo)
+                opens: row.networkOpens, openInfo: openInfo)
         }
-        let (faces, more) = ChatFace.of(chat.picture, name: chat.name)
         return ChatPageHead(
-            faces: faces, name: chat.name, subline: chat.subline,
-            networks: chat.networks.count > 1 ? chat.networks : [], more: more, isTyping: !page.typing.isEmpty,
-            typingNames: chat.isGroup ? page.typing : [], open: chat.open, openInfo: openInfo)
+            faces: ChatFace.of(chat.picture, name: chat.name).faces, name: chat.name, subline: chat.subline,
+            isTyping: !page.typing.isEmpty, typingNames: chat.isGroup ? page.typing : [], opens: chat.networkOpens,
+            openInfo: openInfo)
     }
 }

@@ -354,6 +354,18 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
         ])
 }
 
+/// Case `merged-chat-marks-network-change`: the first message after the network changes is marked, no other.
+@Test @MainActor func aMergedPageMarksWhereTheNetworkChanges() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try wireText("life/read_messaging_chat_page_person.json") }
+    let page = quietMessaging(life).page(.person("person:ben"))
+    await page.open()
+    #expect(page.shown.last?.message.chat.source == "telegram")
+    #expect(page.shown.dropLast().allSatisfy { $0.message.chat.source == "whatsapp" })
+    let changes = (0...page.shown.count).filter { page.isNetworkChange(at: $0) }
+    #expect(changes == [page.shown.count - 1])
+}
+
 /// Case `read-receipt-only-when-switched-on`: with his switch off (`signals.readReceipts` false), read on open, the Read
 /// swipe and "Mark read" record their `change_local_chat_state` and nothing else: no `act_in_chat`.
 @Test @MainActor func readReceiptOnlyWhenSwitchedOn() async throws {
