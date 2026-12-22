@@ -319,7 +319,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   right above "Send to <name>"; Later is one tap, offered only when Life names when it
   comes back, and says so under it ("Back tomorrow 9:00"); each answer's line under it or in ••• comes from Life's
   card alone ("I'll handle it": nothing is sent and Life stops drafting); ••• holds "No reply needed". On the chat
-  page, its quick edits and "Change something…" (typed in the chat's composer) ask the draft's own card to be redone,
+  page, the sparkle in its composer opens what to change, with its quick edits as chips, and asks the draft's own card to be redone,
   never Ask Life. While Life redrafts after someone wrote or on his change, "Updating reply…"
   stands in Send's place. His edit anywhere is the draft everywhere, and takes back the notification that showed the
   old words.
@@ -334,6 +334,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   then "✓ Sent" with where it went, and leaves the foot as its own message lands above, so the page never jumps and no
   words show twice. One that may have gone offers only "Open the chat ↗" and "Copy the text", never a second Send. A
   draft sent from another page or a notification still leaves the page once answered.
+- A chat's composer is one row: on a merged chat the network it sends on, the words, the microphone, and a sparkle that
+  drafts a reply and becomes Send once he writes.
 - A chat page has its composer and a failed send stays as "Not sent" with Try again. Long press lifts a message with
   its reaction bar; swipe replies, and the menu offers Forward and Translate. Voice notes light their words as they play.
 - Above the composer, “Pair again to send from Messaging” appears when this phone is not paired to send, with Pair again opening pairing in Settings.

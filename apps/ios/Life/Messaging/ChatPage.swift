@@ -50,7 +50,7 @@ struct ChatPage: View {
 
     /// His field under the page (§10.5), with transparent top room so iOS 26's `.soft` edge blur extends higher.
     private var composer: some View {
-        ChatComposer(target: presentation.target, isMenuOpen: focus != nil)
+        ChatComposer(target: presentation.target)
             .padding(.top, Metrics.Spacing.l)
     }
 
