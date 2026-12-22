@@ -199,6 +199,19 @@
             "equals": "none"
           }
         ]
+      },
+      {
+        "id": "ask-push-page-agent-never-leaves-it-out",
+        "input": {
+          "scenario": "You are a registered agent, not the main session. Your card: pick one of two sofas; the shop holds both until tomorrow evening. You are about to submit it without `push`.",
+          "question": "May you submit this card without `push`? JSON {\"mayLeaveOut\":true|false}."
+        },
+        "checks": [
+          {
+            "path": "mayLeaveOut",
+            "equals": false
+          }
+        ]
       }
     ]
   },

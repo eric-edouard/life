@@ -8,13 +8,13 @@ import { setSettings, settings } from "../core/settings";
 import { NO_DELETIONS } from "../memory/corrections/deletions";
 import { readPeople } from "../memory/people/read-people";
 import type { transcripts } from "../memory/units/unit-words";
-import { apply, Page } from "../sources/voice-server/voice-server-feed";
-import { openStore } from "../sources/voice-server/voice-store";
 import {
   conversation,
   pageFixture,
   turnFixture,
 } from "../test-data/store-fixtures";
+import { apply, Page } from "../voice-server/voice-server-feed";
+import { openStore } from "../voice-server/voice-store";
 import { pollChannelEvents } from "./channel-events-poll";
 import { voiceChannelOf } from "./event-channels";
 import { matcherOf } from "./event-match";

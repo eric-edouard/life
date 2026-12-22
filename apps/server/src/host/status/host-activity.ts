@@ -20,11 +20,8 @@ import { dayNow, dayRanges, localTime } from "../../memory/time/zone-store";
 import { readSourceEvents } from "../../memory/units/gather";
 import { listening, readySources } from "../../memory/units/sources";
 import { isoDateTime, UnitId } from "../../records/fields";
-import {
-  readCaughtUpStore,
-  storeFiles,
-} from "../../sources/voice-server/voice-store";
-import { turnRef, turnsBegun } from "../../sources/voice-server/voice-turns";
+import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";
+import { turnRef, turnsBegun } from "../../voice-server/voice-turns";
 import type { Act } from "../agents/action-log";
 import { readActionLog } from "../agents/action-log";
 

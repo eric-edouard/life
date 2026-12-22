@@ -22,8 +22,6 @@ import type { Instruction } from "../../records/ledger-entry";
 import { LedgerEntry, stands } from "../../records/ledger-entry";
 import type { Observation } from "../../records/observation";
 import { TOP_AT } from "../../records/unit";
-import { ownerSpoke } from "../../sources/voice-server/voice-server-feed";
-import { withStore } from "../../sources/voice-server/voice-store";
 import type { Done } from "../../todo-list/backend";
 import {
   backend,
@@ -38,6 +36,8 @@ import {
   openTodoItemsOf,
   todoItemsOf,
 } from "../../todo-list/todo-items-from-ledger";
+import { ownerSpoke } from "../../voice-server/voice-server-feed";
+import { withStore } from "../../voice-server/voice-store";
 import { actFailedReport, sendReport } from "../outputs/report";
 
 // What Life does outside itself on the owner's clear request: each change to his items in the actions backend (Apple

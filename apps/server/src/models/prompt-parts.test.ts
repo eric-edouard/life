@@ -68,7 +68,7 @@ const BRIEFS = new Set([
   "ask-access-page.v3",
   "answer-first.v3",
   "ask-pages.v10",
-  "ask-push-page.v1",
+  "ask-push-page.v2",
   "owner-request-rules.v7",
   "owner-request-self-check.v2",
   "agent-service-brief.v19",

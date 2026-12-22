@@ -11,7 +11,11 @@ struct CatchUpLine: View {
         // The time left reads the clock: a stall hides it even when nothing new arrives.
         TimelineView(.periodic(from: .now, by: 15)) { timeline in
             VStack(spacing: Metrics.Spacing.s) {
-                ProgressView(value: progress.fraction).tint(Palette.fg)
+                if let fraction = progress.fraction {
+                    ProgressBar(value: fraction)
+                } else {
+                    Spinner().foregroundStyle(Palette.fg)
+                }
                 Text(words(now: timeline.date)).font(.line).foregroundStyle(Palette.muted)
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("pendant.catchUp")

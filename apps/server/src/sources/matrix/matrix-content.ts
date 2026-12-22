@@ -1,6 +1,6 @@
 import { sizeWords } from "../../core/size-words";
+import type { ChatTakes, Outgoing } from "../shared/chat-contract";
 import { mentionsAt, takesProblemOf } from "../shared/chat-takes";
-import type { ChatTakes, Outgoing } from "../shared/contract";
 
 // What a bridge's room takes, and a draft as the event it becomes (`matrixSend`, `sources/matrix/matrix-send.ts`): both pure.
 

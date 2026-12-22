@@ -4,7 +4,6 @@ import { errorOf } from "../../core/log-line";
 import { TEST } from "../../core/paths";
 import { isMac, isOwnLife } from "../../core/platform";
 import { setSettings, settings } from "../../core/settings";
-import { recordSignIns } from "../../memory/owner-requests/fix-owner-requests";
 import { sweepSendFiles } from "../../memory/owner-requests/send-files";
 import { writePersonPictures } from "../../memory/people/person-pictures";
 import { readSearchedTexts } from "../../memory/search/index-writer";
@@ -13,11 +12,12 @@ import { processingSince } from "../../memory/store/memory-lock";
 import { readySources, SOURCES } from "../../memory/units/sources";
 import { isModelProviderReachable } from "../../models/llm";
 import { matrixService } from "../../sources/matrix/matrix-service";
-import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
+import { voiceServerMissing } from "../../voice-server/voice-server-call";
 import { afterLinked } from "../bridges/bridges";
 import { hasPairedPhone } from "../connector/oauth-store";
 import type { JobName } from "../health/job-status";
 import { supervisedJob } from "../health/job-status";
+import { recordSignIns } from "../health/networks-to-sign-in";
 import { offerPausedImportReports } from "../integrations/paused-import-requests";
 import {
   deliverExactAlertPush,

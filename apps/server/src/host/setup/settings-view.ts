@@ -8,6 +8,7 @@ import {
 import { selectionOf } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
 import { gogJson } from "../../core/gog";
+import { isTodoListAvailable } from "../../core/outputs";
 import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
 import { hiddenSourcesLineOf } from "../../memory/corrections/hidden-sources";
@@ -22,6 +23,7 @@ import {
 import { goalsOf } from "../../records/owner-text";
 import { ownerNameOf } from "../../records/people-file";
 import {
+  hasTimedAlarms,
   reminderChoices,
   reminderZone,
   readListAccess,
@@ -353,11 +355,7 @@ async function readDestinationAccess(
 ) {
   const { todoList, appointmentsCalendar } = settings();
   try {
-    if (
-      key === "todoList" &&
-      todoList &&
-      !(windows && todoList.backend === "reminders")
-    )
+    if (key === "todoList" && isTodoListAvailable(todoList, windows))
       return await readListAccess();
     if (key === "appointmentsCalendar" && appointmentsCalendar) {
       const { calendar, account } = appointmentsCalendar;
@@ -441,13 +439,10 @@ export async function readSettingsView(
       readDestinationAccess(q.key, windows),
     ]);
   const statuses = new Map([...cachedStatuses, ...unlockStatuses]);
-  const listOn =
-    Boolean(current.todoList) &&
-    !(windows && current.todoList?.backend === "reminders");
-  const zone =
-    listOn && current.todoList?.backend === "reminders"
-      ? ` ${reminderZone()}.`
-      : "";
+  const { todoList } = current;
+  const listOn = isTodoListAvailable(todoList, windows);
+  // A timed alarm rings in this zone.
+  const zone = listOn && hasTimedAlarms(todoList) ? ` ${reminderZone()}.` : "";
   const destinationCaptions = new Map([
     ["todoList", choicesNow.list + zone + (listOn ? " " + access : "")],
     [

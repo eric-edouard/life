@@ -15,12 +15,12 @@ import { exec } from "../../core/proc";
 import { mayHaveGone, notSent } from "../../core/refused";
 import type { StoreShape } from "../../core/sqlite";
 import { openNativeStore } from "../../core/sqlite";
+import type { Outgoing, SendPath } from "../shared/chat-contract";
 import {
   laterPartFailed,
   takesProblemOf,
   windowProblemOf,
 } from "../shared/chat-takes";
-import type { Outgoing, SendPath } from "../shared/contract";
 import { fileWaitMs } from "../shared/file-wait";
 import { DB, messageIdOf, textFromAttributedBody, toAppleNs } from "./imessage";
 import type { CliRun } from "./imessage-app-automation";

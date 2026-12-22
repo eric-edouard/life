@@ -1,22 +1,19 @@
 import { redact } from "../../core/redact";
 import type { Unit } from "../../records/unit";
-import type { VoiceKind } from "../../sources/voice-server/voice-server-speakers";
+import type { VoiceKind } from "../../voice-server/voice-server-speakers";
 import {
   readVoiceKinds,
   voiceKey,
-} from "../../sources/voice-server/voice-server-speakers";
-import type { TranscriptTurn } from "../../sources/voice-server/voice-server-transcript";
-import { readTranscript } from "../../sources/voice-server/voice-server-transcript";
-import {
-  readStore,
-  withCaughtUpStore,
-} from "../../sources/voice-server/voice-store";
-import type { VoiceTurn } from "../../sources/voice-server/voice-turns";
+} from "../../voice-server/voice-server-speakers";
+import type { TranscriptTurn } from "../../voice-server/voice-server-transcript";
+import { readTranscript } from "../../voice-server/voice-server-transcript";
+import { readStore, withCaughtUpStore } from "../../voice-server/voice-store";
+import type { VoiceTurn } from "../../voice-server/voice-turns";
 import {
   authorOf,
   turnRef,
   turnsBetween,
-} from "../../sources/voice-server/voice-turns";
+} from "../../voice-server/voice-turns";
 import { deletionsNow } from "../corrections/corrections";
 import { deletedWordsOf } from "../corrections/deletions";
 import type { Truth } from "../identity/read-truth";

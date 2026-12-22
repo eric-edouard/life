@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 
 import { voiceStore } from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { readNamingContext } from "./naming-day";
 import { readPeople } from "./read-people";
 
@@ -8,7 +9,7 @@ test("voice-refold-naming-context-rejected: naming cannot use a partially replay
   const sources = await import("../units/sources");
   const on = spyOn(sources, "listening").mockReturnValue(true);
   const store = voiceStore();
-  store.db.run("update feed_state set refolding = 1");
+  voiceDbOf(store).run("update feed_state set refolding = 1");
   const basis = {
     company: new Map(),
     direct: new Map(),

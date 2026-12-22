@@ -10,8 +10,8 @@ import { gogCall } from "../../core/gog";
 import { parseJsonWith } from "../../core/json";
 import { exec } from "../../core/proc";
 import { mayHaveGone, notSent } from "../../core/refused";
+import type { ChatTakes, Outgoing, SendPath } from "../shared/chat-contract";
 import { NO_MESSAGE_ACTS, takesProblemOf } from "../shared/chat-takes";
-import type { ChatTakes, Outgoing, SendPath } from "../shared/contract";
 import { isMailAddress, messageIdOfMail } from "../shared/normalize";
 import { readOwnMailAddressesNow } from "./mail";
 

@@ -11,7 +11,7 @@ import { isModelProviderReachable } from "../../models/llm";
 import type { MatterEvent } from "../../records/matter-event";
 import { ARRIVAL_APPOINTMENT_READ } from "../../records/model-analysis-result";
 import { eventKey } from "../../records/source";
-import type { VoiceTurn } from "../../sources/voice-server/voice-turns";
+import type { VoiceTurn } from "../../voice-server/voice-turns";
 import { checkedAppointmentReply } from "../appointments/arrival-appointments";
 import { deletionsNow } from "../corrections/corrections";
 import { sourceRefOf } from "../corrections/deletions";

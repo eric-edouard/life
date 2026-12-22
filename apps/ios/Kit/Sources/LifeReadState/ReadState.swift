@@ -44,6 +44,9 @@ public struct ReadState<Value: Sendable>: Sendable {
 
     public init() {}
 
+    /// Nothing to show yet and a read runs or is about to: the one state a page draws the spinner in.
+    public var isAwaitingFirstValue: Bool { value == nil && (phase == .idle || phase == .loading) }
+
     public mutating func apply(_ event: Event) {
         switch event {
         case .started:

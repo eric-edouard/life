@@ -7,8 +7,6 @@ import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { readTasks } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
-import type { StoredPress } from "../../sources/voice-server/voice-server-feed";
-import { apply } from "../../sources/voice-server/voice-server-feed";
 import {
   conversation,
   turnFixture as fed,
@@ -16,6 +14,8 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import type { StoredPress } from "../../voice-server/voice-server-feed";
+import { apply } from "../../voice-server/voice-server-feed";
 import { hearPress } from "./hear-press";
 import { hear } from "./hear-wake-words";
 

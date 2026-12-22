@@ -7,8 +7,6 @@ import { readSettings, setSettings } from "../../core/settings";
 import type { Closeness } from "../../records/closeness-line";
 import { Correction } from "../../records/correction";
 import type { SourceEvent } from "../../records/source";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { openStore, WATCH } from "../../sources/voice-server/voice-store";
 import { chatDays } from "../../test-data/closeness-oracle";
 import { periodWorld } from "../../test-data/period-world";
 import {
@@ -18,6 +16,9 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
+import { apply } from "../../voice-server/voice-server-feed";
+import { openStore, WATCH } from "../../voice-server/voice-store";
 import { organizationTestOf } from "../refs/ref-kinds";
 import { pagePath } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
@@ -470,7 +471,7 @@ test("completed 1:1 calls of every source are voice days, never messages or extr
     twoWay: 0,
     voice: 1,
   });
-  store.db.close();
+  store.close();
 });
 
 test("the read with people leaves out bulk mail and Life's own mail, for every step that reads it", async () => {
@@ -539,8 +540,8 @@ test("voice-refold-closeness-skips-judging: a ready refolding voice source leave
   await mkdir(dirname(path), { recursive: true });
   await Bun.write(path, "# Refold test\n");
   const store = openStore();
-  store.db.run("update feed_state set refolding = 1");
-  store.db.close();
+  voiceDbOf(store).run("update feed_state set refolding = 1");
+  store.close();
   const input = periodWorld().deps;
   try {
     setSettings({ sources: ["voice"] });

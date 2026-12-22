@@ -4,7 +4,7 @@ import LifeWire
 public struct CardViewResolution: Equatable, Sendable {
     /// What the view shows. One case at a time: an ask can't be at once not found and out of reach.
     public enum Phase: Equatable, Sendable {
-        /// Nothing found yet: a cached ask, else the skeleton.
+        /// Nothing found yet: a cached ask, else the spinner.
         case loading
         /// The ask shown, the newest card standing in for the one opened.
         case ask(String)
