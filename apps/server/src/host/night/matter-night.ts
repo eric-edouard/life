@@ -8,10 +8,12 @@ import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readOpenMatters } from "../../memory/matters/matter-index-reads";
 import { liveMatterBook, readMatterBook } from "../../memory/matters/matters";
 import { runMatterArrival } from "../../memory/observer/matter-arrival";
+import { showEpisodesToMatters } from "../../memory/observer/matter-episodes";
 import { sweepMatters } from "../../memory/observer/matter-sweep";
 import { readPeople } from "../../memory/people/read-people";
 import { readHeadroom } from "../../memory/runs/schedule";
 import { dayNow } from "../../memory/time/zone-store";
+import type { Window } from "../../memory/time/zone-time";
 import { gather } from "../../memory/units/gather";
 import { enabledSources, quietly } from "../../memory/units/sources";
 import { hostObserverReaders } from "../matters/observer-readers";
@@ -90,6 +92,22 @@ export const runNightlyMatterSweep = async (now: Date) => {
     recordInboxDelivered(now);
   }
 };
+
+/**
+ * Reads the open matters against the episodes of `window`: by day those written or told anew since the last pass, by
+ * night all of them, a second look at what one pass missed.
+ */
+export const showDayToMatters = async (
+  window: Window,
+  people: Awaited<ReturnType<typeof readPeople>>,
+  { isWhole, now }: { isWhole: boolean; now: Date }
+) =>
+  await showEpisodesToMatters(window, people, {
+    isWhole,
+    mayStart: nightGate(),
+    now,
+    readers: hostObserverReaders(now),
+  });
 
 export const openMattersForIcons = async (
   people: Parameters<typeof readMatterBook>[0],

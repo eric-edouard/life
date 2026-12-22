@@ -9,6 +9,8 @@ import { shapeKeysOf, shapeOf } from "../../core/shape-report";
 // Numbered files were joined with flatMap: one conversation or an array per file.
 const PART = /^conversations-\d+\.json$/;
 const BLOCK = 65_536;
+/** Far more than any conversation holds: past it, a record that never closes would fill the memory. */
+const MOST_CHARS = 256 * 1024 ** 2;
 const SPACE = /^[\t\n\r ]*$/u;
 const invalid = (): never => {
   throw shapeOf("assistant-export");
@@ -36,6 +38,8 @@ const chunks = function* chunks(
 interface Frame {
   depth: number;
   escaped: boolean;
+  /** Characters in `parts`. */
+  held: number;
   parts: string[];
   quoted: boolean;
   state: State;
@@ -90,18 +94,27 @@ const isRecordEnd = (frame: Frame, char: string): boolean => {
   return frame.depth === 0;
 };
 
-const recordsIn = function* recordsIn(chunk: string, frame: Frame): Generator {
+const recordsIn = function* recordsIn(
+  chunk: string,
+  frame: Frame,
+  most: number
+): Generator {
   let start = 0;
   for (let i = 0; i < chunk.length; i += 1) {
     const char = chunk.charAt(i);
     if (isRecordEnd(frame, char)) {
       frame.parts.push(chunk.slice(start, i + 1));
+      frame.held = 0;
       yield JSON.parse(frame.parts.splice(0).join(""));
     }
     start = frame.depth === 0 ? i + 1 : start;
   }
   if (frame.depth > 0) {
     frame.parts.push(chunk.slice(start));
+    frame.held += chunk.length - start;
+    if (frame.held > most) {
+      invalid();
+    }
   }
 };
 
@@ -116,11 +129,13 @@ const objectKeysOf = (chunk: string): string[] => {
 
 const readAssistantRecords = function* readAssistantRecords(
   path: string,
-  copy?: (bytes: Buffer) => void
+  copy?: (bytes: Buffer) => void,
+  most = MOST_CHARS
 ): Generator {
   const frame: Frame = {
     depth: 0,
     escaped: false,
+    held: 0,
     quoted: false,
     parts: [],
     state: PART.test(basename(path)) ? "part" : "start",
@@ -130,7 +145,7 @@ const readAssistantRecords = function* readAssistantRecords(
     if (frame.state === "start" && chunk.trimStart().startsWith("{")) {
       throw shapeOf("assistant-export", { keys: objectKeysOf(chunk) });
     }
-    yield* recordsIn(chunk, frame);
+    yield* recordsIn(chunk, frame, most);
   }
   if (frame.state !== "done" || frame.depth !== 0) {
     invalid();

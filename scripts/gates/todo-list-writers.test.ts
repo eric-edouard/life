@@ -1,6 +1,7 @@
 // What `todo-list/backend.ts` exports that can write his to-do list, read from its code: an export that writes, that
 // calls one that does, or that hands out a backend, whose `add`, `edit`, `done`… its caller could then call.
-// `changeTodoItem` alone takes them: a new one is held to that at once, whatever its name.
+// `changeTodoItem` alone takes them: a new one is held to that at once, whatever its name. The code can't show every way
+// out (a backend passed to a callback), so each export is also listed below, and a new one fails until someone lists it.
 import { expect, test } from "bun:test";
 
 import { repoFiles } from "@life/server/src/core/git";
@@ -23,6 +24,27 @@ const BACKEND_TYPE = "TodoListBackend";
 const WRITES = new Set(["add", "done", "edit", "remove", "restore", "undone"]);
 /** What a caller may be handed of a backend: facts, never something to call. */
 const FACTS = new Set(["can", "label", "prefix", "readLagMs", "watched"]);
+/** Every value `backend.ts` exports. Before adding one to `READING_EXPORTS`, check no caller can write through it. */
+const WRITING_EXPORTS = ["backend", "write"];
+const READING_EXPORTS = [
+  "backendPrefix",
+  "canRestoreTodoItems",
+  "changedFields",
+  "checks",
+  "dueReader",
+  "hasTimedAlarms",
+  "idOf",
+  "intended",
+  "lacks",
+  "openItemsAndSectionsNow",
+  "openOf",
+  "pull",
+  "readListAccess",
+  "reminderChoices",
+  "reminderGuidance",
+  "reminderZone",
+  "watchedTodoListFiles",
+];
 /** The backends' own modules. */
 const IMPLEMENTATIONS = /\/(?:google|remctl)$/u;
 
@@ -39,9 +61,24 @@ const childOf = (node: SyntaxNode, key: string) => {
   return isNode(child) ? child : undefined;
 };
 
+/** The names a declaration's left side makes: one, or each of a pattern's (`{ done: tick, ...rest }`). */
+const namesBoundBy = (to: SyntaxNode | undefined): string[] => {
+  if (!to) return [];
+  const name = nameOf(to);
+  if (name !== undefined) return [name];
+  return [
+    ...["argument", "left", "value"].flatMap((key) =>
+      namesBoundBy(childOf(to, key))
+    ),
+    ...["elements", "properties"].flatMap((key) =>
+      nodesAt(to, key).flatMap((part) => namesBoundBy(part))
+    ),
+  ];
+};
+
 /**
- * Calls or reads one of a backend's writes; only asking whether it has one (`!b.restore`, `Boolean(b.restore)`) is a
- * fact. A write chosen at run time (`b[kind](id)`) counts on what `isBackend` knows is one.
+ * Calls, reads or destructures one of a backend's writes; only asking whether it has one (`!b.restore`,
+ * `Boolean(b.restore)`) is a fact. A write chosen at run time (`b[kind](id)`) counts on what `isBackend` knows is one.
  */
 const isWriting = (
   root: SyntaxNode,
@@ -58,6 +95,11 @@ const isWriting = (
     )
   );
   return nodes.some((node) => {
+    if (node.type === "ObjectPattern") {
+      return nodesAt(node, "properties").some(({ key }) =>
+        WRITES.has(nameOf(key) ?? "")
+      );
+    }
     if (!isMember(node) || asked.has(node)) return false;
     const property = childOf(node, "property");
     return node.computed === true && property?.type !== "StringLiteral"
@@ -78,7 +120,7 @@ const givenBackBy = (root: SyntaxNode) =>
     return given && given.type !== "BlockStatement" ? [given] : [];
   });
 
-/** The top-level names of a module, each with its code, and the names it exports. */
+/** The top-level names of a module, each with its code, and the values it exports (`*` for a whole other module). */
 const namesIn = (text: string) => {
   const program = nodesOf(text).find(({ type }) => type === "Program");
   const body = program ? nodesAt(program, "body") : [];
@@ -86,22 +128,21 @@ const namesIn = (text: string) => {
   const exported = new Map<string, string>();
   const backends = new Set<string>();
   for (const statement of body) {
+    if (statement.exportKind === "type") continue;
     const isExport = statement.type.startsWith("Export");
     const from = nameOf(statement.source);
     const specifiers = nodesAt(statement, "specifiers");
+    if (statement.type === "ExportAllDeclaration") exported.set("*", "*");
     if (from !== undefined && IMPLEMENTATIONS.test(from)) {
       for (const { local, exported: as } of specifiers) {
         const name = nameOf(local) ?? "";
         backends.add(name);
         if (isExport) exported.set(nameOf(as) ?? name, name);
       }
-      if (statement.type === "ExportAllDeclaration") {
-        backends.add("*");
-        exported.set("*", "*");
-      }
+      if (statement.type === "ExportAllDeclaration") backends.add("*");
       continue;
     }
-    if (isExport && from === undefined) {
+    if (isExport) {
       for (const { local, exported: as } of specifiers) {
         exported.set(nameOf(as) ?? "", nameOf(local) ?? "");
       }
@@ -110,12 +151,14 @@ const namesIn = (text: string) => {
     const variables = nodesAt(declared, "declarations");
     const parts = variables.length > 0 ? variables : [declared];
     for (const part of parts) {
-      const name =
-        nameOf(part.id) ??
-        (statement.type === "ExportDefaultDeclaration" ? "default" : undefined);
-      if (name === undefined || part.type.startsWith("TS")) continue;
-      named.set(name, part);
-      if (isExport) exported.set(name, name);
+      const bound = namesBoundBy(childOf(part, "id"));
+      if (bound.length === 0 && statement.type === "ExportDefaultDeclaration") {
+        bound.push("default");
+      }
+      for (const name of bound) {
+        if (isExport) exported.set(name, name);
+        if (!part.type.startsWith("TS")) named.set(name, part);
+      }
     }
   }
   return { backends, exported, named };
@@ -225,9 +268,47 @@ const nodesOfValue = (node: SyntaxNode): SyntaxNode[] => [
 
 const FILE = readCode("apps/server/src/todo-list/backend.ts");
 
+/** What `backend.ts` would export, with a line more, that nobody has listed. */
+const unlistedWith = (line = "") =>
+  [...namesIn(`${FILE}\n${line}`).exported.keys()].filter(
+    (name) => ![...WRITING_EXPORTS, ...READING_EXPORTS].includes(name)
+  );
+
+test("every export of backend.ts is listed as writing or reading", () => {
+  expect(unlistedWith(), "list it above").toEqual([]);
+  const { exported } = namesIn(FILE);
+  expect(
+    [...WRITING_EXPORTS, ...READING_EXPORTS].filter(
+      (name) => !exported.has(name)
+    ),
+    "no longer exported: take it off the list"
+  ).toEqual([]);
+});
+
+test("a new export is unlisted, in every form", () => {
+  for (const [names, line] of [
+    // What the detector can't see: the backend leaves through someone else's function.
+    [
+      ["lend"],
+      "export const lend = (f: (b: TodoListBackend) => void) => f(backend());",
+    ],
+    [["tick", "rest"], "export const { done: tick, ...rest } = reminders;"],
+    [["first"], "export const [first = 1] = [2];"],
+    [["label"], "export function label() { return 'x'; }"],
+    [["Kind"], "export enum Kind { A }"],
+    [["put"], "export { write as put };"],
+    [["contract"], 'export * as contract from "./contract";'],
+    [["*"], 'export * from "./inbound";'],
+    [["default"], "export default 1;"],
+  ] as const) {
+    expect(unlistedWith(line), line).toEqual([...names]);
+  }
+  expect(unlistedWith("export type Made = { id: string };")).toEqual([]);
+});
+
 test("only changeTodoItem takes an export of backend.ts that can write", () => {
   const writers = todoListWritersOf(FILE);
-  expect(writers).toEqual(["backend", "write"]);
+  expect(writers).toEqual(WRITING_EXPORTS);
   const takers = repoFiles(LIFE_CODE_DIR, [ROOT], [".ts", ".tsx"]).filter(
     (f) =>
       !TEST_FILE.test(f) &&
@@ -282,6 +363,12 @@ test("a new export that can write is one of them, whatever its name and shape", 
       "tick",
       "export const tick = (k: 'done', id: string) => backend()[k](id);",
     ],
+    [
+      "tick",
+      "export const tick = (id: string) => { const { done } = backend(); return done(id); };",
+    ],
+    ["done", "export const { done } = reminders;"],
+    ["tick", "export const { done: tick } = reminders;"],
     ["ticker", "export const ticker = () => backend().done;"],
     ["again", "export const again = (c: Change) => write(c);"],
   ] as const) {
@@ -296,9 +383,8 @@ test("a new export that only reads is not one", () => {
     'export const canRing = (a: TodoListSetting) => backendOf(a).can.has("alarms");',
     "export const canRestore = () => Boolean(backend().restore);",
   ]) {
-    expect(todoListWritersOf(`${FILE}\n${line}`), line).toEqual([
-      "backend",
-      "write",
-    ]);
+    expect(todoListWritersOf(`${FILE}\n${line}`), line).toEqual(
+      WRITING_EXPORTS
+    );
   }
 });

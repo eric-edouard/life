@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import type { FreshRead } from "../matters/matter-support";
 import {
   citeUnitRefs,
+  recordingPartOf,
   readSourceAgain,
   withoutLifeQuotesOn,
 } from "./matter-reread";
@@ -69,4 +70,23 @@ test("observer-quotes-their-words: summary-only quotes are dropped while their o
     readInRun
   );
   expect(cited[0]?.ref).toBe("msg:whatsapp|m42");
+});
+
+// Regression case: matter-look-long-recording
+test("matter-look-long-recording: what was said two hours in is read by its time, and a part cut short says where it stopped", () => {
+  const start = Date.parse("2026-12-02T08:00:00.000Z");
+  const lines = Array.from({ length: 1200 }, (_, i) => ({
+    at: new Date(start + i * 6000).toISOString(),
+    line: `P One: ${i === 1150 ? "there is your cash" : "and so we talked on ".repeat(5)}`,
+    ref: `pendant-9:${i}@${new Date(start + i * 6000).toISOString()}`,
+  }));
+  const whole = recordingPartOf(lines, {});
+  expect(whole.cutAt).toBeDefined();
+  expect(whole.lines.some((l) => l.text.includes("cash"))).toBe(false);
+  const rest = recordingPartOf(lines, { from: whole.cutAt });
+  expect(rest.cutAt).toBeUndefined();
+  expect(rest.lines.some((l) => l.text.includes("cash"))).toBe(true);
+  expect(
+    recordingPartOf(lines, { from: whole.cutAt, to: whole.cutAt }).lines.length
+  ).toBeLessThan(12);
 });

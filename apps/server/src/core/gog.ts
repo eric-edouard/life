@@ -242,6 +242,10 @@ export const readGoogleConsentRevision = () =>
     ? readFileSync(GOOGLE_CONSENT_REVISION, "utf8")
     : "";
 
+let isAccountsReadFailed = false;
+/** Whether the last read of the accounts failed: its empty answer then means "unknown", never "signed out". */
+export const wasLastAccountsReadFailed = () => isAccountsReadFailed;
+
 const ACCOUNTS_MS = 5 * MIN;
 let latestAccounts: GoogleAccount[] | undefined;
 
@@ -301,6 +305,7 @@ export const latestGoogleAccounts = () => latestAccounts ?? [];
 export const latestGoogleAccountsIfRead = () => latestAccounts;
 
 async function readAccountsNow() {
+  isAccountsReadFailed = false;
   // No password means no keyring yet, so no account: the first `connectGoogle` makes it, and until then this is no call.
   if (!gogKeyringPassword()) {
     return [];
@@ -317,6 +322,7 @@ async function readAccountsNow() {
       ok: false,
       source: "google accounts",
     });
+    isAccountsReadFailed = true;
     return [];
   }
 }

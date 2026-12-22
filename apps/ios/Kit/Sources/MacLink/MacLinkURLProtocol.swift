@@ -373,7 +373,9 @@ public actor MacLinkDialer {
     /// timeout, or any cancel: iroh's calls never end on one, so the exchange stays suspended), is let go: the next
     /// request dials again instead of waiting on a dead one until QUIC's idle timeout. A connection given up on is not
     /// closed: other exchanges may still be answered on it. The stalled exchange keeps it open until QUIC ends it.
-    func exchange(
+    /// With an `idle` a cancel ends this exchange alone, at once, and the connection stays (an upload; his computer's screen).
+    @preconcurrency
+    public func exchange(
         _ request: URLRequest, with address: MacLinkAddress, idle: Duration? = nil,
         sent: @Sendable (Int64) -> Void = { _ in /* Only an upload is followed. */ },
         response: @Sendable (HTTPURLResponse) -> Void,

@@ -205,6 +205,13 @@ const speechEnvOf = (v: VoiceInputs): Record<string, string | undefined> => {
   };
 };
 
+/** What the speech service runs for these inputs, on their host. */
+export const voiceSpeechModeOf = (v: VoiceInputs) =>
+  speechModeOf({
+    ...v,
+    hearsDictation: hostPlatformFor(v.windows).hearsDictation,
+  });
+
 const backupEnvOf = (v: VoiceInputs): Record<string, string | undefined> => ({
   RESTIC_BINARY: v.backup
     ? resticBinaryPath(v.at.helpers, hostPlatformFor(v.windows).resticPlatform)
@@ -219,7 +226,7 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
     const t = s(key);
     return t === undefined ? undefined : sha256Hex(t);
   };
-  const mode = speechModeOf(v);
+  const mode = voiceSpeechModeOf(v);
   const own = defined({
     BUILD_SHA: v.build,
     DEVICE_TOKEN_HASH: hash("deviceToken"),
@@ -334,16 +341,17 @@ export const VOICE_LAUNCHES: Record<
       : undefined,
   identity: (v) => {
     const { at, secrets, windows } = v;
-    const mode = speechModeOf(v);
+    const mode = voiceSpeechModeOf(v);
     if (!(mode && canRunVoiceServerOf(v))) {
       return undefined;
     }
-    const service = hostPlatformFor(windows).speech?.installed(mode);
+    const { speech } = hostPlatformFor(windows);
+    const service = speech?.installed(mode);
     const env: Record<string, string> = {
       ...identityEnvOf(identityHomeOf(at), secrets),
       ...(mode === "recognition" && { LIFE_SPEECH_MODE: mode }),
     };
-    if (windows && !(service && env.IDENTITY_SECRET)) {
+    if (speech && !(service && env.IDENTITY_SECRET)) {
       return undefined;
     }
     return {
@@ -379,7 +387,7 @@ export async function readVoiceInputs(
   const capable = hostPlatform.isCapableHere();
   const current = settings();
   const embedderModelPath =
-    !hostPlatform.windows &&
+    hostPlatform.runsEmbedder &&
     !isEmbedderModelDisabled(
       undefined,
       undefined,
@@ -640,11 +648,11 @@ export async function voiceRun(child: VoiceChild, at = voicePathsHere()) {
   }
   const env = passedWith(launch.env);
   if (child === "identity") {
-    if (!inputs.windows) {
+    if (!hostPlatformFor(inputs.windows).speech) {
       await installSpeechOnMac({
         env,
         home: identityHomeOf(at),
-        isFull: speechModeOf(inputs) === "full",
+        isFull: voiceSpeechModeOf(inputs) === "full",
         project: identityProjectOf(at),
         python: launch.binary,
         uv: join(at.helpers, "uv"),
@@ -774,7 +782,7 @@ export async function voiceStatus(at = voicePathsHere(), isOwn = isOwnLife()) {
     line: voiceLineOf(children, answering),
     logs: Object.fromEntries(VOICE_CHILDREN.map((c) => [c, logOf(jobOf(c))])),
     openRouterKey: inputs.openRouterKey !== undefined,
-    speakers: speechModeOf(inputs) !== undefined && inputs.speakers,
+    speakers: voiceSpeechModeOf(inputs) !== undefined && inputs.speakers,
   };
 }
 
