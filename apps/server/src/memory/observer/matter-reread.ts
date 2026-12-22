@@ -77,10 +77,13 @@ async function unitLinesNow(unitId: string) {
   const people = await readPeople();
   const lines =
     kindOf(unit.source) === "voice"
-      ? ((await spokenLines([unit], people.resolve, people.truth)).get(
-          unit.id
-        ) ?? [])
+      ? (
+          (await spokenLines([unit], people.resolve, people.truth)).get(
+            unit.id
+          ) ?? []
+        ).map(({ at, ref, text }) => ({ at, ref, text }))
       : (unitLines(unit, people)?.built.messages ?? []).map((m) => ({
+          at: m.at,
           ref: sourceRefOf(unit.source, m.id),
           text: m.text,
         }));
@@ -103,7 +106,7 @@ export async function readUnitForObserver(
         return unavailable(req);
       }
       for (const l of lines) {
-        fresh[l.ref] = { text: l.text };
+        fresh[l.ref] = { at: l.at, text: l.text };
       }
     } else if (parseTurnRef(req.unitId)) {
       fresh[req.unitId] = { text };
@@ -178,15 +181,15 @@ async function readSourceNow({
   if (!("error" in key)) {
     const found = key.kind === "message" ? readMessageById(key) : undefined;
     return found?.found === true && found.kind === "message"
-      ? { text: found.event.text }
+      ? { at: found.event.at, text: found.event.text }
       : undefined;
   }
   const read =
     parseTurnRef(ref) === null
       ? undefined
       : await readUnitForObserver({ kind: "unit", unitId: ref });
-  const text = read?.fresh[ref]?.text;
-  return text === undefined ? undefined : { text };
+  const turn = read?.fresh[ref];
+  return turn?.text === undefined ? undefined : turn;
 }
 
 type Readable = [ref: string, read: FreshRead];

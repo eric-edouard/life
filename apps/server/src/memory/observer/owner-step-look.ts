@@ -2,15 +2,20 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { clock } from "../../core/clock";
+import { clock, daysBefore, iso, SECOND } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { digest } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { callCharsOf } from "../../models/llm";
+import { isoDate, isoDateTime } from "../../records/fields";
 import type { MatterNow } from "../../records/matter-event";
-import { RawRef, titleOfMatter } from "../../records/matter-event";
+import {
+  MatterDelivery,
+  RawRef,
+  titleOfMatter,
+} from "../../records/matter-event";
 import { sourceRefOf } from "../corrections/deletions";
 import { policyHashOf, standingInstructionsFor } from "../matters/instructions";
 import { readOpenMatters } from "../matters/matter-index-reads";
@@ -27,7 +32,7 @@ import { oneCallOf } from "../matters/rule-matches";
 import { readPeople } from "../people/read-people";
 import { begin, chunks, readsOf } from "../runs/run";
 import { readCallsOfRun } from "../runs/run-log";
-import { dayNow } from "../time/zone-store";
+import { dayNow, dayStart, localDate } from "../time/zone-store";
 import { MAX_OBSERVER_ROUNDS, MAX_READS } from "./matter-observer";
 import { buildObserverAction, ObserverAction } from "./matter-observer-actions";
 import type { ObserverReaders } from "./matter-observer-readers";
@@ -119,10 +124,25 @@ const digestOf = (step: MatterReading, world: World) =>
 
 interface ShownStep {
   digest: string;
-  /** Its own record, then the raw line it was read from (one and the same for a to-do item he typed). */
-  refs: RawRef[];
+  /** The to-do items linked to it: his own records, so what they say is evidence too. */
+  items: RawRef[];
+  /** The raw line it rests on: a to-do item he typed is its own. */
+  line: RawRef;
+  /** Its own record, which the matter holds. */
+  own: RawRef;
   shown: Record<string, unknown>;
   step: MatterReading;
+}
+
+/**
+ * A step's raw line read again now: by its ref, else in the unit it was read from, for a source that opens no message by
+ * its id (Notes, Told Life, an imported assistant chat). His deletions are applied on both ways.
+ */
+async function readLine(line: RawRef, unit: string, readers: ObserverReaders) {
+  return (
+    (await readers.source(line)) ??
+    (await readers.unit({ kind: "unit", unitId: unit })).fresh[line.ref]
+  );
 }
 
 /** One owner step with the raw line it rests on read again now; none when that line can't be read. */
@@ -133,22 +153,31 @@ async function readShown(
   fresh: Map<string, FreshRead>
 ): Promise<ShownStep | undefined> {
   const words = wordsOf(step, world);
-  const base = { digest: digestOf(step, world), step };
+  const items = step.steps.flatMap((s) => {
+    const item = world.todoItems.get(s.ref);
+    if (!item) {
+      return [];
+    }
+    const { notes, title } = item.fields;
+    fresh.set(item.key, {
+      at: item.at,
+      record: "raw",
+      text: [title, notes, s.when].filter(Boolean).join("\n"),
+    });
+    return [{ at: item.at, ref: item.key }];
+  });
+  const base = { digest: digestOf(step, world), items, step };
   const o = world.observations.get(step.id);
   if (!o) {
-    const item = world.todoItems.get(step.id);
-    if (!item) {
-      return undefined;
-    }
-    fresh.set(item.key, {
-      record: "raw",
-      text: [...words.words, ...words.notes, ...words.due].join("\n"),
-    });
-    return {
-      ...base,
-      refs: [{ at: item.at, ref: item.key }],
-      shown: { ...words, at: item.at, kind: "todo_item", ref: item.key },
-    };
+    const own = items.find((r) => r.ref === step.id);
+    return (
+      own && {
+        ...base,
+        line: own,
+        own,
+        shown: { ...words, ...own, kind: "todo_item" },
+      }
+    );
   }
   const line = {
     at: o.at,
@@ -156,7 +185,7 @@ async function readShown(
     quote: o.quote.slice(0, 300),
     ref: sourceRefOf(o.source.channel, o.source.ref),
   };
-  const read = await readers.source(line);
+  const read = await readLine(line, o.unit, readers);
   if (!(read && hasRawSupportOf([line], new Map([[line.ref, read]])))) {
     return undefined;
   }
@@ -165,7 +194,8 @@ async function readShown(
   fresh.set(o.id, { record: "derived", text: words.due.join("\n") });
   return {
     ...base,
-    refs: [{ at: o.at, ref: o.id }, line],
+    line,
+    own: { at: o.at, ref: o.id },
     shown: {
       ...words,
       kind: o.type,
@@ -179,41 +209,51 @@ async function readShown(
   };
 }
 
+const isWait = ({ step }: ShownStep) =>
+  step.openSteps.some((s) => s.kind === "waiting_on_someone");
+
 /** One key per step, its id's digits as letters: the writer refuses a long number no source holds, keys included. */
 const keyOfStep = (id: string) =>
   `owner-step:${id.replaceAll(/\d/g, (d) => "ghijklmnop"[Number(d)] ?? d)}`;
 
+/** A future deadline as a matter keeps one: a day alone is its last second where he is. None when it is no date or past. */
+function deadlineOf(given: unknown, now: Date) {
+  const day = isoDate.safeParse(given).data;
+  const { data: at } = isoDateTime.safeParse(
+    day === undefined
+      ? given
+      : iso(dayStart(daysBefore(day, -1)).getTime() - SECOND)
+  );
+  return at !== undefined && Date.parse(at) > now.getTime() ? at : undefined;
+}
+
 /** The `open` a follow verdict makes, cited by code: his steps' own records, so the matter holds them. */
 function openActionOf(v: Follow, steps: readonly ShownStep[], now: Date) {
-  const deadline =
-    typeof v.deadline === "string" && Date.parse(v.deadline) > now.getTime()
-      ? v.deadline
-      : undefined;
   const people = steps.flatMap(({ step }) => [
     ...step.owedTo,
     ...step.waitingOn,
     ...step.with,
   ]);
-  return ObserverAction.safeParse({
+  const open = {
     action: "open",
     areas: [...new Set(steps.flatMap((s) => s.step.areas))].slice(0, 8),
-    deadline,
-    delivery: v.delivery ?? "private",
+    deadline: deadlineOf(v.deadline, now),
+    delivery: MatterDelivery.catch("private").parse(v.delivery),
     evidence: "strong",
     goal: v.goal,
     impact: v.impact,
     matterKey: keyOfStep(steps[0]?.step.id ?? ""),
-    nextStep: v.nextStep ?? undefined,
     people: [...new Set(people)].filter((p) => p.startsWith("person:")),
-    primary: steps[0]?.refs.at(-1)?.ref,
+    primary: steps[0]?.line.ref,
     projects: [...new Set(steps.flatMap((s) => s.step.projects))].slice(0, 8),
     // Raw lines first: every event cites the first six.
     sources: [
       ...new Map(
         [
-          ...steps.map((s) => s.refs.at(-1)),
-          ...steps.map((s) => s.refs[0]),
-        ].flatMap((r) => (r ? [[r.ref, r] as const] : []))
+          ...steps.map((s) => s.line),
+          ...steps.flatMap((s) => s.items),
+          ...steps.map((s) => s.own),
+        ].map((r) => [r.ref, r] as const)
       ).values(),
     ].slice(0, 6),
     steps: steps.map(({ step }) => {
@@ -221,8 +261,17 @@ function openActionOf(v: Follow, steps: readonly ShownStep[], now: Date) {
       return { due: own?.when, kind: own?.kind, ref: step.id };
     }),
     title: v.title,
-    watch: v.watch ?? undefined,
+    // Only a wait has one: a step he owes carries its matter itself.
+    watch: steps.some(isWait) ? (v.watch ?? undefined) : undefined,
+  };
+  // A next step in the wrong form goes, never the matter with it.
+  const whole = ObserverAction.safeParse({
+    ...open,
+    nextStep: v.nextStep ?? undefined,
   });
+  return whole.error?.issues.some(({ path }) => path[0] === "nextStep") === true
+    ? ObserverAction.safeParse(open)
+    : whole;
 }
 
 /** One verdict as a run prints it: words, for the terminal alone, never a log line. */
@@ -234,16 +283,20 @@ export interface OwnerStepVerdict {
   why?: Follow["why"];
 }
 
+/** Why a step got no usable answer, in code's words, and the numbers no source holds. */
+interface Refusal {
+  numbers?: string[];
+  reason: string;
+}
+
 export interface OwnerStepLook {
   calls: number;
   failed: number;
   /** Due and not reached: the reserve, `limit` or a failed call stopped the run. */
   left: number;
-  /** Answers that were invalid, unproven, stale or refused: due again. */
-  retried: number;
   tokens: { cached: number; input: number; output: number };
-  /** Steps whose own source could not be read: never judged, due again. */
-  unreadable: number;
+  /** Each step looked at that got no usable answer, its retry included, or whose own source can't be read: due again. */
+  unresolved: (Refusal & { ref: string; words: string })[];
   verdicts: OwnerStepVerdict[];
 }
 
@@ -257,12 +310,32 @@ interface Look {
   readers: ObserverReaders;
 }
 
-/** Asks about `steps` in bounded rounds of reads; returns the final verdicts and what the run read. */
-async function askVerdicts(
-  steps: readonly ShownStep[],
+/** The steps of one call by the short id a call names them by. */
+type ShownSteps = ReadonlyMap<string, ShownStep>;
+
+const inputOf = (
+  shown: ShownSteps,
   matters: readonly MatterNow[],
   instructions: string,
-  fresh: Map<string, FreshRead>,
+  reads: readonly ObserverReadResult[],
+  look: Look
+) => ({
+  instructions,
+  matters: oneCallOf(matters, look.matterChars),
+  now: look.now.toISOString(),
+  reads: reads.map(({ payload, request, status }) => ({
+    payload: payload ?? null,
+    request,
+    status,
+  })),
+  steps: [...shown].map(([id, s]) => ({ id, ...s.shown })),
+});
+
+/** Asks about `shown` in bounded rounds of reads; returns the final verdicts and what the run read. */
+async function askVerdicts(
+  shown: ShownSteps,
+  matters: readonly MatterNow[],
+  instructions: string,
   look: Look
 ) {
   const reads: ObserverReadResult[] = [];
@@ -270,17 +343,9 @@ async function askVerdicts(
     const turn = Turn.safeParse(
       await look.ask(
         {
-          instructions,
-          matters: oneCallOf(matters, look.matterChars),
-          now: look.now.toISOString(),
-          reads: reads.map(({ payload, request, status }) => ({
-            payload: payload ?? null,
-            request,
-            status,
-          })),
+          ...inputOf(shown, matters, instructions, reads, look),
           readsRemaining: MAX_READS - reads.length,
           roundsRemaining: MAX_OBSERVER_ROUNDS - round,
-          steps: steps.map((s, i) => ({ id: `s${i + 1}`, ...s.shown })),
         },
         round
       )
@@ -291,45 +356,62 @@ async function askVerdicts(
     if (need.length === 0 || round === MAX_OBSERVER_ROUNDS) {
       return { reads, verdicts: turn.data?.verdicts ?? [] };
     }
-    for (const r of await Promise.all(
-      need.map((q) => runRead(q, look.readers))
-    )) {
-      reads.push(r);
-      for (const [ref, read] of Object.entries(r.fresh)) {
-        fresh.set(ref, read);
-      }
-    }
+    reads.push(
+      ...(await Promise.all(need.map((q) => runRead(q, look.readers))))
+    );
   }
 }
 
-/** Whether `proof` was read in this run, raw, and is not a line that raised one of `steps`. */
-async function isProven(
+/** Whether a source's own time comes after `than`; a day alone only from the next day on. */
+const isLater = (at: string, than: string) =>
+  isoDate.safeParse(at).success
+    ? at > localDate(than)
+    : Date.parse(at) > Date.parse(than);
+
+/** Why `proof` proves nothing, or undefined: it must be a raw source this run looked up or reads again now, later than each step. */
+async function proofProblemOf(
   proof: RawRef,
   steps: readonly ShownStep[],
   reads: readonly ObserverReadResult[],
-  fresh: Map<string, FreshRead>,
   readers: ObserverReaders
 ) {
-  const [cited] = await citeUnitRefs([proof], reads, readers.unit, fresh);
-  if (!cited || steps.some((s) => s.refs.some((r) => r.ref === cited.ref))) {
-    return false;
+  // Never the steps' own evidence: an open to-do item of the same call proves nothing.
+  const found = new Map(reads.flatMap((r) => Object.entries(r.fresh)));
+  const [cited] = await citeUnitRefs([proof], reads, readers.unit, found);
+  if (
+    !cited ||
+    steps.some((s) =>
+      [s.own, s.line, ...s.items].some((r) => r.ref === cited.ref)
+    )
+  ) {
+    return "proof_is_own_line";
   }
-  await rereadCitedRefs([cited], new Set(), fresh, readers.source);
-  return fresh.has(cited.ref) && hasRawSupportOf([cited], fresh);
+  await rereadCitedRefs([cited], new Set(), found, readers.source);
+  const read = found.get(cited.ref);
+  if (!(read && hasRawSupportOf([cited], found))) {
+    return "proof_not_read";
+  }
+  const { at } = read;
+  return at !== undefined && steps.every((s) => isLater(at, s.line.at))
+    ? undefined
+    : "proof_not_later";
 }
 
 /** Opens the matter a follow verdict asks for: its title once it holds every step, else why it was refused. */
-function openMatter(
+function openMatterFor(
   v: Follow,
   steps: readonly ShownStep[],
   policyHash: string,
   matters: readonly MatterNow[],
   fresh: ReadonlyMap<string, FreshRead>,
   look: Look
-): { matter: string } | { refused: string } {
+): { matter: string } | Refusal {
   const action = openActionOf(v, steps, look.now);
   if (!action.success) {
-    return { refused: `form:${action.error.issues[0]?.path.join(".")}` };
+    return { reason: `form:${action.error.issues[0]?.path.join(".")}` };
+  }
+  if (steps.some(isWait) && (v.watch ?? null) === null) {
+    return { reason: "watch_missing" };
   }
   const built = buildObserverAction(action.data, {
     at: look.now.toISOString(),
@@ -342,7 +424,8 @@ function openMatter(
     roundNotes: new Map(),
   });
   if ("rejection" in built) {
-    return { refused: built.rejection.reason };
+    const { numbers, reason } = built.rejection;
+    return { reason, ...(numbers && { numbers }) };
   }
   const written = look.dry
     ? undefined
@@ -354,7 +437,7 @@ function openMatter(
     opened?.steps.flatMap((s) => s.refs.slice(0, 1).map((r) => r.ref))
   );
   if (!(opened && steps.every((s) => held.has(s.step.id)))) {
-    return { refused: written?.refused[0]?.reason ?? "step_not_held" };
+    return { reason: written?.refused[0]?.reason ?? "step_not_held" };
   }
   if (look.dry) {
     look.drafted.push(opened);
@@ -362,66 +445,92 @@ function openMatter(
   return { matter: titleOfMatter(opened) };
 }
 
-/** Judges one call's steps and opens what must be followed; a step absent from `seen` got no usable answer. */
-async function lookAtSteps(
-  steps: readonly ShownStep[],
-  world: World,
+/** What a call's verdicts came to: its marks, its verdicts as printed, and each step still without a usable one. */
+interface Judged {
+  printed: OwnerStepVerdict[];
+  /** By the step's short id. */
+  refused: Map<string, Refusal>;
+  seen: Seen;
+}
+
+/** A step he ticked, reworded or gave a matter while the model read: asked again another night, never this one. */
+const CHANGED = "changed_meanwhile";
+
+/** Checks each verdict and carries it out, onto `into`: a refused one leaves its steps there with why. */
+async function judge(
+  verdicts: readonly unknown[],
+  shown: ShownSteps,
+  matters: readonly MatterNow[],
+  reads: readonly ObserverReadResult[],
   fresh: Map<string, FreshRead>,
-  look: Look
+  look: Look,
+  into: Judged
 ) {
-  const matters = [...readOpenMatters(), ...look.drafted];
-  const { reads, verdicts } = await askVerdicts(
-    steps,
-    matters,
-    world.instructions,
-    fresh,
-    look
-  );
-  // He may have ticked, reworded or been given a matter for a step while the model read.
+  const { printed, refused, seen } = into;
   const after = await readWorld(look.now);
-  const isSame = (s: ShownStep) => {
+  for (const [id, s] of shown) {
     const live = after.ownerSteps.get(s.step.id);
-    return live !== undefined && digestOf(live, after) === s.digest;
-  };
-  const shown = new Map(steps.map((s, i) => [`s${i + 1}`, s]));
+    const isSame = live !== undefined && digestOf(live, after) === s.digest;
+    if (!isSame) {
+      refused.set(id, { reason: CHANGED });
+    } else if (!refused.has(id)) {
+      refused.set(id, { reason: "no_verdict" });
+    }
+  }
   const at = look.now.toISOString();
-  const seen: Seen = {};
-  const printed: OwnerStepVerdict[] = [];
   for (const raw of verdicts) {
+    const named = z.object({ steps: said.steps }).safeParse(raw).data?.steps;
+    const ids = [...new Set(named)];
+    const known = ids.flatMap((id) => shown.get(id) ?? []);
+    const isOpen = ids.every(
+      (id) => refused.has(id) && refused.get(id)?.reason !== CHANGED
+    );
+    if (known.length === 0 || known.length !== ids.length || !isOpen) {
+      continue;
+    }
+    const refuse = (why: Refusal) => {
+      for (const id of ids) {
+        refused.set(id, why);
+      }
+    };
     const parsed = Verdict.safeParse(raw);
-    const mine = [...new Set(parsed.data?.steps)].map((id) => shown.get(id));
-    const known = mine.filter((s) => s !== undefined);
-    if (
-      !parsed.success ||
-      known.length === 0 ||
-      known.length !== mine.length ||
-      known.some((s) => s.step.id in seen || !isSame(s))
-    ) {
+    if (!parsed.success) {
+      refuse({ reason: `form:${parsed.error.issues[0]?.path.join(".")}` });
       continue;
     }
     const v = parsed.data;
     let matter: string | undefined;
     let coveredBy: string | undefined;
-    let refused: string | undefined;
+    let problem: Refusal | undefined;
     if (v.verdict === "covered") {
       const m = matters[Number(/^m(\d+)$/.exec(v.matter)?.[1]) - 1];
       matter = m && titleOfMatter(m);
       coveredBy = m?.id;
+      problem = m ? undefined : { reason: "no_such_matter" };
+    } else if (v.verdict === "done") {
+      const reason = await proofProblemOf(v.proof, known, reads, look.readers);
+      problem = reason === undefined ? undefined : { reason };
     } else if (v.verdict === "follow") {
-      const res = openMatter(v, known, after.policyHash, matters, fresh, look);
+      const res = openMatterFor(
+        v,
+        known,
+        after.policyHash,
+        matters,
+        fresh,
+        look
+      );
       if ("matter" in res) {
         ({ matter } = res);
       } else {
-        ({ refused } = res);
+        problem = res;
       }
     }
-    const isUsable =
-      v.verdict === "done"
-        ? await isProven(v.proof, known, reads, fresh, look.readers)
-        : v.verdict === "noticed" || matter !== undefined;
-    if (!isUsable) {
-      log("owner-step.unusable", { refused, verdict: v.verdict });
+    if (problem) {
+      refuse(problem);
       continue;
+    }
+    for (const id of ids) {
+      refused.delete(id);
     }
     for (const s of known) {
       seen[s.step.id] = {
@@ -438,7 +547,51 @@ async function lookAtSteps(
       ...(v.verdict === "follow" && { why: v.why }),
     });
   }
-  return { printed, seen };
+}
+
+/** Judges one call's steps and opens what must be followed. What code refused goes back to the model once, with why. */
+async function lookAtSteps(
+  steps: readonly ShownStep[],
+  instructions: string,
+  fresh: Map<string, FreshRead>,
+  look: Look
+): Promise<Judged> {
+  const shown = new Map(steps.map((s, i) => [`s${i + 1}`, s]));
+  const matters = [...readOpenMatters(), ...look.drafted];
+  const judged: Judged = { printed: [], refused: new Map(), seen: {} };
+  const { reads, verdicts } = await askVerdicts(
+    shown,
+    matters,
+    instructions,
+    look
+  );
+  await judge(verdicts, shown, matters, reads, fresh, look, judged);
+  const again = [...judged.refused].filter(([, r]) => r.reason !== CHANGED);
+  if (again.length === 0) {
+    return judged;
+  }
+  const left = new Map(
+    [...shown].filter(([id]) => again.some(([a]) => a === id))
+  );
+  try {
+    const turn = Turn.safeParse(
+      await look.ask(
+        {
+          ...inputOf(left, matters, instructions, reads, look),
+          readsRemaining: 0,
+          refused: again.map(([step, why]) => ({ step, ...why })),
+          roundsRemaining: 0,
+        },
+        MAX_OBSERVER_ROUNDS + 1
+      )
+    );
+    const second = turn.data?.verdicts ?? [];
+    await judge(second, left, matters, reads, fresh, look, judged);
+  } catch (error) {
+    // What the first answer settled stands: only the refused steps are due again.
+    log("run.error", { ...errorOf(error), step: "owner-step-look.retry" });
+  }
+  return judged;
 }
 
 /** The steps due a look: new, changed, last answered unusably, or covered by a matter no longer open. Never tried first. */
@@ -475,17 +628,27 @@ export async function lookAtOwnerSteps(opts: {
   const dry = opts.dry ?? false;
   const readSeen = () => readJson<Seen>(OWNER_STEP_SEEN) ?? {};
   const world = await readWorld(now);
-  const due = dueSteps(world, readSeen());
+  const seenBefore = readSeen();
+  const due = dueSteps(world, seenBefore);
   const result: OwnerStepLook = {
     calls: 0,
     failed: 0,
     left: due.length,
-    retried: 0,
     tokens: { cached: 0, input: 0, output: 0 },
-    unreadable: 0,
+    unresolved: [],
     verdicts: [],
   };
-  const batches = chunks(due.slice(0, opts.limit ?? due.length), STEPS_A_CALL);
+  // A step whose last look came to nothing never shares a call with a new one: it can fail its own group alone.
+  const [retries = [], first = []] = [true, false].map((isRetry) =>
+    due.slice(0, opts.limit ?? due.length).filter((s) => {
+      const last = seenBefore[s.id];
+      return (last !== undefined && last.digest === undefined) === isRetry;
+    })
+  );
+  const batches = [
+    ...chunks(first, STEPS_A_CALL),
+    ...chunks(retries, STEPS_A_CALL),
+  ];
   if (batches.length === 0 || !(await opts.mayStart())) {
     return result;
   }
@@ -497,6 +660,24 @@ export async function lookAtOwnerSteps(opts: {
     { ephemeral: dry }
   );
   const drafted: MatterNow[] = [];
+  /** Marks a group looked at: a step without a digest comes after those not tried since. */
+  const mark = (batch: readonly MatterReading[], seen: Seen) => {
+    if (dry) {
+      return;
+    }
+    const at = now.toISOString();
+    writeJson(OWNER_STEP_SEEN, {
+      // Only steps still his alone: one held by a matter, ended or gone needs no mark.
+      ...Object.fromEntries(
+        Object.entries(readSeen()).filter(([id]) => world.ownerSteps.has(id))
+      ),
+      ...Object.fromEntries(batch.map((s) => [s.id, { at }])),
+      ...seen,
+    });
+  };
+  const unresolved = (s: MatterReading, why: Refusal) => {
+    result.unresolved.push({ ...why, ref: s.id, words: s.name });
+  };
   for (const [n, batch] of batches.entries()) {
     if (n > 0 && !(await opts.mayStart())) {
       break;
@@ -506,9 +687,14 @@ export async function lookAtOwnerSteps(opts: {
       batch.map((s) => readShown(s, world, readers, fresh))
     );
     const steps = read.filter((s) => s !== undefined);
-    result.unreadable += batch.length - steps.length;
+    for (const [i, s] of batch.entries()) {
+      if (!read[i]) {
+        unresolved(s, { reason: "unreadable" });
+      }
+    }
     result.left -= batch.length;
     if (steps.length === 0) {
+      mark(batch, {});
       continue;
     }
     const reads = readsOf(
@@ -531,7 +717,7 @@ export async function lookAtOwnerSteps(opts: {
           });
     };
     try {
-      const { printed, seen } = await lookAtSteps(steps, world, fresh, {
+      const judged = await lookAtSteps(steps, world.instructions, fresh, {
         ask,
         dry,
         drafted,
@@ -540,23 +726,18 @@ export async function lookAtOwnerSteps(opts: {
         now,
         readers,
       });
-      result.verdicts.push(...printed);
-      result.retried += steps.length - Object.keys(seen).length;
-      if (!dry) {
-        const at = now.toISOString();
-        writeJson(OWNER_STEP_SEEN, {
-          // Only steps still his alone: one held by a matter, ended or gone needs no mark.
-          ...Object.fromEntries(
-            Object.entries(readSeen()).filter(([id]) =>
-              world.ownerSteps.has(id)
-            )
-          ),
-          ...Object.fromEntries(batch.map((s) => [s.id, { at }])),
-          ...seen,
-        });
+      result.verdicts.push(...judged.printed);
+      for (const [id, why] of judged.refused) {
+        const s = steps[Number(id.slice(1)) - 1];
+        if (s) {
+          unresolved(s.step, why);
+        }
       }
+      mark(batch, judged.seen);
     } catch (error) {
-      result.left += batch.length;
+      // Tried too: a group whose call keeps failing never comes first again and starves the rest.
+      mark(batch, {});
+      result.left += steps.length;
       result.failed += 1;
       log("run.error", { ...errorOf(error), step: "owner-step-look" });
       break;
@@ -572,8 +753,14 @@ export async function lookAtOwnerSteps(opts: {
     opened: new Set(
       result.verdicts.flatMap((v) => (v.verdict === "follow" ? [v.matter] : []))
     ).size,
-    retried: result.retried,
-    unreadable: result.unreadable,
+    unresolved: result.unresolved.length,
+    // Code's own reasons, counted: never a step's words.
+    why: Object.fromEntries(
+      [...Map.groupBy(result.unresolved, (u) => u.reason)].map(([r, us]) => [
+        r,
+        us.length,
+      ])
+    ),
   });
   return result;
 }

@@ -5911,6 +5911,86 @@
         ]
       },
       {
+        "id": "owner-step-far-off-legal-opens",
+        "input": {
+          "instructions": "",
+          "matters": [],
+          "now": "2026-06-10T03:00:00.000Z",
+          "reads": [],
+          "readsRemaining": 0,
+          "roundsRemaining": 0,
+          "steps": [
+            {
+              "id": "s1",
+              "due": ["2027-03-31"],
+              "notes": [],
+              "words": [
+                "Avery has to renew the residence permit before it runs out on 31 March 2027"
+              ],
+              "kind": "to_do",
+              "people": [],
+              "saidBy": "Avery",
+              "source": {
+                "at": "2026-06-08T09:15:00.000Z",
+                "channel": "whatsapp",
+                "quote": "my permit runs out on 31 March 2027, I have to renew it before",
+                "ref": "msg:whatsapp|case-1"
+              },
+              "unit": "unit_aaaaaaaaaa01"
+            }
+          ]
+        },
+        "checks": [
+          { "path": "verdicts.0.verdict", "equals": "follow" },
+          { "path": "verdicts.0.why", "oneOf": ["legal"] },
+          { "path": "verdicts.0.steps", "equals": ["s1"] }
+        ]
+      },
+      {
+        "id": "owner-step-one-obligation-one-matter",
+        "input": {
+          "instructions": "",
+          "matters": [],
+          "now": "2026-06-10T03:00:00.000Z",
+          "reads": [],
+          "readsRemaining": 0,
+          "roundsRemaining": 0,
+          "steps": [
+            {
+              "id": "s1",
+              "due": ["2026-06-24"],
+              "notes": [],
+              "words": ["File the appeal against the building permit refusal"],
+              "at": "2026-06-08T09:15:00.000Z",
+              "kind": "todo_item",
+              "ref": "entry_aaaaaaaaaa01"
+            },
+            {
+              "id": "s2",
+              "due": ["2026-06-24"],
+              "notes": [],
+              "words": [
+                "Avery will send the building permit appeal to the court by 24 June"
+              ],
+              "kind": "promise",
+              "people": [],
+              "saidBy": "Avery",
+              "source": {
+                "at": "2026-06-09T10:00:00.000Z",
+                "channel": "whatsapp",
+                "quote": "I'll send the permit appeal to the court by 24 June",
+                "ref": "msg:whatsapp|case-2"
+              },
+              "unit": "unit_aaaaaaaaaa02"
+            }
+          ]
+        },
+        "checks": [
+          { "path": "verdicts.0.verdict", "equals": "follow" },
+          { "path": "verdicts.0.steps", "equals": ["s1", "s2"] }
+        ]
+      },
+      {
         "id": "owner-step-typed-money-opens",
         "input": {
           "instructions": "",

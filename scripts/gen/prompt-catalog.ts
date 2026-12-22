@@ -290,7 +290,7 @@ export const CATALOG: Record<string, Entry> = {
   },
   "memory-owner-step-look": {
     input:
-      "Input: the owner `steps` on no matter (`words`, `notes`, `due`, the line each came from), every open matter (`matters`), earlier read results (`reads`), the owner's standing instructions in words (`instructions`), reads and rounds left.",
+      "Input: the owner `steps` on no matter (`words`, `notes`, `due`, the line each came from), every open matter (`matters`), earlier read results (`reads`), the owner's standing instructions in words (`instructions`), reads and rounds left; on a second try, why code refused each step's verdict (`refused`).",
     subgroup: "Matters",
     when: "Night step `matters`, after the sweep, for owner steps new or changed since their last look (`lookAtOwnerSteps`, `memory/observer/owner-step-look.ts`); also `life memory look-at --owner-steps`.",
   },

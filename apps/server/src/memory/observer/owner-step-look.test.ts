@@ -4,12 +4,17 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { DAY as DAY_MS } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { Extracted } from "../../records/extracted";
 import { LedgerEntry } from "../../records/ledger-entry";
 import { Observation } from "../../records/observation";
 import { Unit } from "../../records/unit";
+import { ARCHIVE } from "../../sources/archive/archived";
+import { readAppleNotes } from "../../sources/notes/notes";
+import { copyNotes } from "../../sources/notes/notes-copy";
 import { action, madeBy, unit } from "../../test-data/record-fixtures";
+import { noteData, notesFixture } from "../../test-data/store-fixtures";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { OWNER } from "../identity/read-truth";
 import { INSTRUCTIONS } from "../matters/instructions";
@@ -28,7 +33,12 @@ import {
   SUPERSESSIONS,
   UNITS,
 } from "../store/memory-paths";
+import { dayStart } from "../time/zone-store";
+import { messageUnits } from "../units/build-units";
+import { recordToldLife } from "../units/record-told-life";
+import { readToldLife, TOLD_LIFE } from "../units/told-life";
 import type { ObserverReaders } from "./matter-observer-readers";
+import { defaultObserverReaders } from "./matter-observer-readers";
 import { unavailable } from "./matter-reread";
 import type { OwnerStepAsk } from "./owner-step-look";
 import { lookAtOwnerSteps, OWNER_STEP_SEEN } from "./owner-step-look";
@@ -38,13 +48,12 @@ setDefaultTimeout(60_000);
 
 const NOW = new Date("2031-08-10T04:00:00Z");
 const DAY = "2031-08-01";
-const HASH = "0123456789abcdef";
 const anytime = () => Promise.resolve(true);
 const idOf = (n: number) => String(n).padStart(12, "0");
 const PAID = "msg:whatsapp|paid-1";
 
 /** Every raw line the made-up sources hold. */
-const lines = new Map<string, string>();
+const lines = new Map<string, { at: string; text: string }>();
 const readers: ObserverReaders = {
   appointments: () => Promise.resolve(unavailable({ kind: "appointments" })),
   openSteps: () => Promise.resolve(new Map()),
@@ -53,69 +62,75 @@ const readers: ObserverReaders = {
   search: (req) =>
     Promise.resolve({
       fresh: {},
-      payload: `${PAID}: ${lines.get(PAID)}`,
+      payload: `${PAID}: ${lines.get(PAID)?.text}`,
       request: req,
       status: "ok",
     }),
-  source: ({ ref }) => {
-    const text = lines.get(ref);
-    return Promise.resolve(text === undefined ? undefined : { text });
-  },
+  source: ({ ref }) => Promise.resolve(lines.get(ref)),
   unit: (req) => Promise.resolve(unavailable(req)),
 };
 
-/** A promise or to-do he said, in a chat of its own. */
-function say(n: number, text: string, over: Partial<Observation> = {}) {
-  const id = `unit_${idOf(n)}`;
-  const ref = `msg:whatsapp|m${n}`;
-  lines.set(ref, `Well then: ${text}.`);
-  appendJsonl(join(UNITS, `${DAY}.jsonl`), Unit, [
-    unit({
-      date: DAY,
-      end: `${DAY}T10:00:00.000Z`,
-      hash: HASH,
-      id,
-      key: `chat-${n}`,
-      source: "whatsapp",
-      start: `${DAY}T09:00:00.000Z`,
-    }),
-  ]);
+/** A promise or to-do read from one line of `of`. */
+function observe(
+  n: number,
+  text: string,
+  of: Unit,
+  { at, ref }: { at: string; ref: string },
+  over: Partial<Observation> = {}
+) {
+  appendJsonl(join(UNITS, `${of.date}.jsonl`), Unit, [of]);
   appendJsonl(EXTRACTED, Extracted, [
     Extracted.parse({
-      at: `${DAY}T09:10:00.000Z`,
+      at,
       observations: 1,
       prompt: "p",
       run: "r1",
       schemaVersion: 1,
-      unit: id,
-      unitHash: HASH,
+      unit: of.id,
+      unitHash: of.hash,
     }),
   ]);
-  appendJsonl(join(OBSERVATIONS, `${DAY.slice(0, 7)}.jsonl`), Observation, [
+  appendJsonl(join(OBSERVATIONS, `${of.date.slice(0, 7)}.jsonl`), Observation, [
     Observation.parse({
       area: null,
-      at: `${DAY}T09:15:00.000Z`,
+      at,
       confidence: 0.9,
-      date: DAY,
+      date: of.date,
       id: `obs_${idOf(n)}`,
       importance: 2,
-      madeBy: { ...madeBy, unitHash: HASH },
+      madeBy: { ...madeBy, unitHash: of.hash },
       quote: text,
       schemaVersion: 1,
-      source: { channel: "whatsapp", ref },
+      source: { channel: of.source, ref },
       speaker: OWNER,
       subjects: [OWNER],
       text,
       type: "promise",
       tz: "Europe/Berlin",
-      unit: id,
-      validFrom: DAY,
+      unit: of.id,
+      validFrom: of.date,
       validTo: null,
       when: null,
       ...over,
     }),
   ]);
   return `obs_${idOf(n)}`;
+}
+
+/** A promise or to-do he said, in a chat of its own. */
+function say(n: number, text: string, over: Partial<Observation> = {}) {
+  const at = `${DAY}T09:15:00.000Z`;
+  const ref = `msg:whatsapp|m${n}`;
+  lines.set(ref, { at, text: `Well then: ${text}.` });
+  const of = unit({
+    date: DAY,
+    end: `${DAY}T10:00:00.000Z`,
+    id: `unit_${idOf(n)}`,
+    key: `chat-${n}`,
+    source: "whatsapp",
+    start: `${DAY}T09:00:00.000Z`,
+  });
+  return observe(n, text, of, { at, ref }, over);
 }
 
 /** A to-do item he typed in his own list, read back by the watcher. */
@@ -140,11 +155,13 @@ const loneSteps = async () =>
 const lone = async () => (await loneSteps()).map((s) => s.id);
 
 const Payload = z.object({
+  refused: z.array(z.unknown()).optional(),
   steps: z.array(
     z.object({
       id: z.string(),
       notes: z.array(z.string()),
       ref: z.string().optional(),
+      source: z.object({ channel: z.string() }).optional(),
       words: z.array(z.string()),
     })
   ),
@@ -194,6 +211,7 @@ beforeEach(() => {
     OBSERVATIONS,
     OWNER_STEP_SEEN,
     SUPERSESSIONS,
+    TOLD_LIFE,
     UNITS,
   ]) {
     rmSync(path, { force: true, recursive: true });
@@ -228,7 +246,12 @@ test("owner-step-look-opens-what-hurts-to-miss: each kind opens one matter that 
 
   const first = await look(ask);
 
-  expect(first).toMatchObject({ calls: 1, failed: 0, left: 0, retried: 0 });
+  expect(first).toMatchObject({
+    calls: 1,
+    failed: 0,
+    left: 0,
+    unresolved: [],
+  });
   expect(calls[0]?.steps.find((s) => s.ref === typed)?.notes).toEqual([
     "The office closes the file soon",
   ]);
@@ -252,7 +275,7 @@ test("owner-step-look-next-year: a matter may name the year its step is due, whi
   const title = "File the tax return by 31 January 2032";
   expect(
     await look(model({ [words]: follow("legal", title) }).ask)
-  ).toMatchObject({ retried: 0, verdicts: [{ matter: title }] });
+  ).toMatchObject({ unresolved: [], verdicts: [{ matter: title }] });
   expect(await lone()).toEqual([]);
 });
 
@@ -320,27 +343,36 @@ test("owner-step-look-covered: a step an open matter covers opens nothing, and i
       refs: [],
     },
   ]);
-  // A matter it can no longer name covers nothing: unusable, so still due.
-  expect(await look(ask)).toMatchObject({ calls: 1, retried: 1 });
+  // A matter it can no longer name covers nothing: refused twice, so still due.
+  expect(await look(ask)).toMatchObject({
+    calls: 2,
+    unresolved: [{ reason: "no_such_matter" }],
+  });
   expect(await lone()).toEqual([id]);
 });
 
-test("owner-step-look-done-needs-proof: done stands only on another raw line read in the run", async () => {
-  say(1, "I'll pay Omar back");
-  lines.set(PAID, "Got your transfer, thanks!");
+test("owner-step-look-done-needs-proof: done stands only on another raw line read in the run and later than the step", async () => {
+  const id = say(1, "I'll pay Omar back");
+  const typed = type(2, "Omar has his money");
   const at = `${DAY}T12:00:00.000Z`;
+  const early = "msg:whatsapp|early-1";
+  lines.set(PAID, { at, text: "Got your transfer, thanks!" });
+  lines.set(early, { at: `${DAY}T08:00:00.000Z`, text: "Got your transfer" });
+  // The model's own `at` never makes an old line a new one.
   const done = (ref: string, quote: string) => ({
     "I'll pay Omar back": { proof: { at, quote, ref }, verdict: "done" },
+    "Omar has his money": noticed,
   });
-  // Made up, then its own raising line: neither proves it.
-  for (const bad of [
-    done(PAID, "I received 500 EUR"),
-    done("msg:whatsapp|m1", "I'll pay Omar back"),
-  ]) {
-    expect(await look(model(bad).ask)).toMatchObject({
-      retried: 1,
-      verdicts: [],
-    });
+  for (const [bad, reason] of [
+    [done(PAID, "I received 500 EUR"), "proof_not_read"],
+    [done("msg:whatsapp|m1", "I'll pay Omar back"), "proof_is_own_line"],
+    // Another open to-do item of the same call says nothing is over.
+    [done(typed, "Omar has his money"), "proof_not_read"],
+    [done(early, "Got your transfer"), "proof_not_later"],
+  ] as const) {
+    expect((await look(model(bad).ask)).unresolved).toMatchObject([
+      { reason, ref: id },
+    ]);
   }
   // It looks first, then cites what it read.
   const answer = model(done(PAID, "Got your transfer")).ask;
@@ -353,7 +385,7 @@ test("owner-step-look-done-needs-proof: done stands only on another raw line rea
   };
   expect(await look(ask)).toMatchObject({
     calls: 2,
-    retried: 0,
+    unresolved: [],
     verdicts: [{ verdict: "done" }],
   });
   expect(rounds).toEqual([1, 2]);
@@ -392,13 +424,19 @@ test("owner-step-look-marks-only-answers: a failed call, a bad answer or a step 
     await look(() => Promise.reject(new Error("model down")))
   ).toMatchObject({ failed: 1, left: 1 });
   expect(await look(() => Promise.resolve("no json"))).toMatchObject({
-    retried: 1,
+    calls: 2,
+    unresolved: [{ reason: "no_verdict" }],
   });
   // A number its source does not hold is refused, never written.
   const invented = model({
     "I'll file the tax return": follow("legal", "Pay 4821 EUR of tax"),
   });
-  expect(await look(invented.ask)).toMatchObject({ retried: 1, verdicts: [] });
+  expect(await look(invented.ask)).toMatchObject({
+    unresolved: [
+      { numbers: ["4821"], reason: "number_not_in_source", ref: id },
+    ],
+    verdicts: [],
+  });
   // Another writer gave the step a matter while the model read.
   expect(
     await look(async (input, round) => {
@@ -417,7 +455,11 @@ test("owner-step-look-marks-only-answers: a failed call, a bad answer or a step 
       ]);
       return await ask(input, round);
     })
-  ).toMatchObject({ retried: 1, verdicts: [] });
+  ).toMatchObject({
+    calls: 1,
+    unresolved: [{ reason: "changed_meanwhile" }],
+    verdicts: [],
+  });
   expect(readOpenMatters().map((m) => m.id)).toEqual(["matter_0000000000b1"]);
 });
 
@@ -440,8 +482,120 @@ test("owner-step-look-dry: a dry run says what it would open and writes nothing"
   expect(await lone()).toEqual([id]);
 });
 
-test("owner-step-look-unreadable: a step whose own line is gone is counted, never judged", async () => {
+test("owner-step-look-unreadable: a step whose own line is gone is listed with why, never judged", async () => {
   say(1, "I'll file the tax return");
   lines.clear();
-  expect(await look(model({}).ask)).toMatchObject({ calls: 0, unreadable: 1 });
+  expect(await look(model({}).ask, { dry: true })).toMatchObject({
+    calls: 0,
+    unresolved: [{ reason: "unreadable", words: "I'll file the tax return" }],
+  });
+});
+
+test("owner-step-look-real-sources: a step from a note or from what he told Life is read again through its unit", async () => {
+  const words = "I'll file the appeal with the court";
+  const { now: at, save, source } = notesFixture();
+  save(1, noteData(`Court\n${words}`));
+  copyNotes(source, ARCHIVE, at);
+  recordToldLife(words);
+  const since = new Date(at - DAY_MS);
+  for (const [n, events] of [
+    readAppleNotes(since),
+    readToldLife(since),
+  ].entries()) {
+    const [event] = events;
+    const [built] = messageUnits(events, () => null);
+    if (!(event && built)) {
+      throw new Error("no made-up line");
+    }
+    observe(n + 1, words, built.unit, { at: event.at, ref: event.id });
+  }
+  const now = new Date();
+  const { ask, calls } = model({ [words]: noticed });
+  expect(
+    await look(ask, { now, readers: defaultObserverReaders(now) })
+  ).toMatchObject({ calls: 1, unresolved: [] });
+  expect(calls[0]?.steps.map((s) => s.source?.channel).toSorted()).toEqual([
+    "notes",
+    "told-life",
+  ]);
+});
+
+test("owner-step-look-failing-group: a group whose call always fails never keeps the other steps from their look", async () => {
+  for (let n = 1; n <= 11; n += 1) {
+    say(n, `Errand ${n}`);
+  }
+  const { ask, calls } = model({ "Errand 11": noticed });
+  const poisoned: OwnerStepAsk = (input, round) =>
+    Payload.parse(input).steps.some((s) => s.words[0] === "Errand 1")
+      ? Promise.reject(new Error("too long"))
+      : ask(input, round);
+  expect(await look(poisoned)).toMatchObject({ failed: 1, left: 11 });
+  expect(calls).toHaveLength(0);
+  expect(await look(poisoned)).toMatchObject({
+    failed: 1,
+    left: 10,
+    verdicts: [{ steps: [{ words: "Errand 11" }], verdict: "noticed" }],
+  });
+});
+
+test("owner-step-look-loose-form: a day alone is a deadline, and a bad next step or a needless watch goes, never the matter", async () => {
+  const words = "I'll file the appeal with the court";
+  const id = say(1, words);
+  const { ask } = model({
+    [words]: {
+      ...follow("legal", "File the appeal"),
+      deadline: "2031-09-30",
+      nextStep: { kind: "call", text: "Call the court" },
+      watch: { expects: "x" },
+    },
+  });
+  expect(await look(ask)).toMatchObject({ calls: 1, unresolved: [] });
+  const [m] = readOpenMatters();
+  expect(m?.steps[0]?.refs[0]?.ref).toBe(id);
+  // The last second of that day where he is.
+  expect(Date.parse(m?.deadline ?? "")).toBe(
+    dayStart("2031-10-01").getTime() - 1000
+  );
+  expect(m?.nextStep).toBeUndefined();
+  expect(m?.watch).toBeUndefined();
+});
+
+test("owner-step-look-linked-note: an amount only in the linked to-do item's note may be named", async () => {
+  const words = "I'll pay the roofer";
+  const id = say(1, words);
+  appendJsonl(LEDGER, LedgerEntry, [
+    action({
+      after: {
+        list: "Inbox",
+        notes: "The bill is 4821 EUR",
+        title: "Pay the roofer",
+      },
+      at: `${DAY}T10:30:00.000Z`,
+      id: `entry_${idOf(1)}`,
+      instruction: { at: `${DAY}T09:15:00.000Z`, quote: words, ref: id },
+    }),
+  ]);
+  const title = "Pay the roofer 4821 EUR";
+  expect(
+    await look(model({ [words]: follow("money", title) }).ask)
+  ).toMatchObject({ calls: 1, unresolved: [], verdicts: [{ matter: title }] });
+  expect(await lone()).toEqual([]);
+});
+
+test("owner-step-look-second-try: a number only Life's own words state goes back to the model once, with why", async () => {
+  const words = "Avery will pay the roofer 4821 EUR";
+  const id = say(1, "I'll pay the roofer", { text: words });
+  const first = model({ [words]: follow("money", "Pay the roofer 4821 EUR") });
+  const second = model({ [words]: follow("money", "Pay the roofer") });
+  const ask: OwnerStepAsk = (input, round) =>
+    (Payload.parse(input).refused ? second : first).ask(input, round);
+  expect(await look(ask)).toMatchObject({
+    calls: 2,
+    unresolved: [],
+    verdicts: [{ matter: "Pay the roofer", steps: [{ ref: id }] }],
+  });
+  expect(second.calls[0]?.refused).toEqual([
+    { numbers: ["4821"], reason: "number_not_in_source", step: "s1" },
+  ]);
+  expect(await lone()).toEqual([]);
 });
