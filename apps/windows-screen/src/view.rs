@@ -8,16 +8,12 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
 use windows::Graphics::Capture::GraphicsCaptureSession;
-use windows::Win32::System::Power::{
-    ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState,
-};
+use windows::Win32::System::Power::{ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState};
 use windows::core::Result;
 
 use crate::capture::{self, Capture};
 use crate::encoder::{Encoder, Told};
-use crate::rules::{
-    self, Act, Bounds, Codec, Display, End, Hand, Line, Picture, PictureFlow, Screen,
-};
+use crate::rules::{self, Act, Bounds, Codec, Display, End, Hand, Line, Picture, PictureFlow, Screen};
 use crate::sign::{Said, Sign};
 use crate::{hands, pc};
 

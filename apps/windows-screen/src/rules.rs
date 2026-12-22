@@ -283,7 +283,10 @@ pub enum Modifier {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Input {
-    Move { x: f64, y: f64 },
+    Move {
+        x: f64,
+        y: f64,
+    },
     #[serde(rename_all = "camelCase")]
     Button {
         x: f64,
@@ -294,8 +297,15 @@ pub enum Input {
         #[serde(default)]
         modifiers: Vec<Modifier>,
     },
-    Scroll { x: f64, y: f64, dx: i32, dy: i32 },
-    Text { text: String },
+    Scroll {
+        x: f64,
+        y: f64,
+        dx: i32,
+        dy: i32,
+    },
+    Text {
+        text: String,
+    },
     Key {
         key: String,
         #[serde(default)]
@@ -321,7 +331,10 @@ pub enum Act {
     /// Windows gives a click no modifiers of its own: they are keys held from its press to its release.
     Held(Vec<Modifier>, bool),
     Button(Button, bool),
-    Scrolled { dx: i32, dy: i32 },
+    Scrolled {
+        dx: i32,
+        dy: i32,
+    },
     Typed(String),
     /// Pressed and let go in one act: no key is ever left down.
     Pressed(String, Vec<Modifier>),
@@ -431,9 +444,8 @@ mod tests {
     #[test]
     fn a_whole_picture_gives_its_sets_and_its_parts_behind_their_lengths() {
         // Delimiter (35), VPS (32), SPS (33), PPS (34), IDR (19); one start code of 4 bytes, the rest of 3.
-        let stream = [
-            0, 0, 0, 1, 70, 1, 80, 0, 0, 1, 64, 1, 1, 0, 0, 1, 66, 1, 2, 0, 0, 1, 68, 1, 3, 0, 0, 0, 1, 38, 1, 4, 5,
-        ];
+        let stream =
+            [0, 0, 0, 1, 70, 1, 80, 0, 0, 1, 64, 1, 1, 0, 0, 1, 66, 1, 2, 0, 0, 1, 68, 1, 3, 0, 0, 0, 1, 38, 1, 4, 5];
         let picture = Codec::Hevc.picture(&stream, &[]).expect("a picture");
         assert!(picture.is_key);
         assert_eq!(picture.sets, [vec![64, 1, 1], vec![66, 1, 2], vec![68, 1, 3]]);

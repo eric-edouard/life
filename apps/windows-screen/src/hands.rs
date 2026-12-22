@@ -101,9 +101,7 @@ fn keyboard(vk: VIRTUAL_KEY, scan: u16, flags: KEYBD_EVENT_FLAGS, is_down: bool)
 fn key(vk: VIRTUAL_KEY, is_down: bool) -> INPUT {
     let flags = match vk {
         // The keys beside the number pad, not those on it.
-        VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN | VK_HOME | VK_END | VK_PRIOR | VK_NEXT | VK_LWIN => {
-            KEYEVENTF_EXTENDEDKEY
-        }
+        VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN | VK_HOME | VK_END | VK_PRIOR | VK_NEXT | VK_LWIN => KEYEVENTF_EXTENDEDKEY,
         _ => KEYBD_EVENT_FLAGS(0),
     };
     // Some apps read the key's place rather than its name.

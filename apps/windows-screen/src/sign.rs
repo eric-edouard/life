@@ -20,8 +20,10 @@ pub enum Said {
     Stop,
 }
 
+type Say = Box<dyn Fn(Said)>;
+
 thread_local! {
-    static SAY: RefCell<Option<Box<dyn Fn(Said)>>> = const { RefCell::new(None) };
+    static SAY: RefCell<Option<Say>> = const { RefCell::new(None) };
     static ICON: RefCell<Option<NOTIFYICONDATAW>> = const { RefCell::new(None) };
     static TASKBAR_CREATED: u32 = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
 }
@@ -111,11 +113,11 @@ fn phone_icon() -> HICON {
         (left..=right).contains(&x) && (top..=bottom).contains(&y) && !corner
     };
     let mut pixels = vec![0u8; SIDE * SIDE * 4];
-    for (i, pixel) in pixels.chunks_exact_mut(4).enumerate() {
+    for (i, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let (x, y) = (i % SIDE, i / SIDE);
         let is_white = is_in(x, y, 1) && (!is_in(x, y, 4) || (y == 7 && (14..18).contains(&x)));
         if is_in(x, y, 0) {
-            pixel.copy_from_slice(if is_white { &[255, 255, 255, 255] } else { &[32, 32, 32, 255] });
+            *pixel = if is_white { [255, 255, 255, 255] } else { [32, 32, 32, 255] };
         }
     }
     let mask = [0u8; SIDE * SIDE / 8];

@@ -30,7 +30,17 @@ fn made(kind: D3D_DRIVER_TYPE) -> Result<ID3D11Device> {
     let mut device = None;
     let flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT;
     unsafe {
-        D3D11CreateDevice(None, kind, HMODULE::default(), flags, None, D3D11_SDK_VERSION, Some(&mut device), None, None)?;
+        D3D11CreateDevice(
+            None,
+            kind,
+            HMODULE::default(),
+            flags,
+            None,
+            D3D11_SDK_VERSION,
+            Some(&mut device),
+            None,
+            None,
+        )?;
     }
     device.ok_or_else(|| E_FAIL.into())
 }

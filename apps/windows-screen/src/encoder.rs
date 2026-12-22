@@ -230,8 +230,7 @@ impl Encoder {
     fn take_output(&mut self) -> Result<bool> {
         unsafe {
             let info = self.transform.GetOutputStreamInfo(self.streams.1)?;
-            let gives_its_own =
-                (MFT_OUTPUT_STREAM_PROVIDES_SAMPLES.0 | MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES.0) as u32;
+            let gives_its_own = (MFT_OUTPUT_STREAM_PROVIDES_SAMPLES.0 | MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES.0) as u32;
             let sample = if info.dwFlags & gives_its_own == 0 {
                 let sample = MFCreateSample()?;
                 sample.AddBuffer(&MFCreateMemoryBuffer(info.cbSize.max(1))?)?;
