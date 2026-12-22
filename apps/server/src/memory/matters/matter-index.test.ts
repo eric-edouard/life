@@ -472,6 +472,8 @@ it("matter-index-concurrent-grow: a missing matter during grow forces a full reb
   expect(c2).toBe(0);
   expect(JSON.parse(o1)).toEqual({ byId: "open", open: [A, B] });
   expect(JSON.parse(o2)).toEqual({ byId: "open", open: [A, B] });
+  // What they brought into the index is in this process's next read, whose connection stayed open.
+  expect(s.read().map((m) => m.id)).toEqual([A, B]);
 });
 it("matter-index-keeps-log-order: touching an older matter keeps open matters and due watches in log order, matching the full fold", () => {
   const s = setup();

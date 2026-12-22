@@ -849,7 +849,8 @@ One rebuildable derived SQLite store in `LIFE_STATE_DIR/memory/matter-index.sqli
   leave the deletions stamp unchanged and never trigger a rebuild.
 
 Grow and full rebuild each run in one `BEGIN IMMEDIATE` transaction, re-reading the cursor inside it so concurrent
-processes never interleave. Every connection and corrupt-file recovery holds the sibling `.lock` through close; a lock timeout
+processes never interleave. A read of an index that already covers the log and the deletions (version, cursor and stamp) takes no lock
+and writes nothing, on a kept read-only connection. Every connection that writes, and corrupt-file recovery, holds the sibling `.lock` through close; a lock timeout
 or SQLite busy answers a read from the last committed snapshot and refuses a write as `busy`, never reading the log whole. The next read rebuilds a missing or corrupt index. Each custom log defaults to
 its own `<log>.sqlite`; an explicit cache path wins.
 
