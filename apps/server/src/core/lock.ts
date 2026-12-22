@@ -209,6 +209,7 @@ export const SERVICES = [
   "watch",
   "agent-service",
   "chat-sync",
+  "call-sound",
 ] as const;
 type Service = (typeof SERVICES)[number];
 /** A service's lock: one per Mac, so two installs never run the same service at once (two archivers, two gateways, two

@@ -105,6 +105,7 @@ export interface HostPlatform {
   supervise: (runWindows: () => Promise<number>) => Promise<number>;
   supervised: (host: {
     agentService: boolean;
+    callSound?: boolean;
     canRunVoiceServer: boolean;
     speechMode?: SpeechMode;
   }) => string[][];

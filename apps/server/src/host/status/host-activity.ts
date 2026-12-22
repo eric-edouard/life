@@ -40,6 +40,7 @@ export type Layer = (typeof LAYERS)[number];
 const LAYER_OF_STEP: Record<string, Layer> = {
   "agent-service": "agents",
   archive: "capture",
+  "call-sound": "capture",
   "chat-sync": "capture",
   memory: "memory",
   "naming-queue": "memory",

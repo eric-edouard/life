@@ -42,6 +42,7 @@ const AT = "^(?:/(?:Application Support|[^/ ]+))*";
 const COMMANDS = new Set([
   "agent-service",
   "archive",
+  "call-sound",
   "chat-sync",
   "gateway",
   "memory",

@@ -261,7 +261,10 @@ test("voice-reader-route-contract: every allowed Life read and write has a non-d
     expect(
       method === "DELETE"
         ? deleteOperation?.responses["200"].content["application/json"].schema
-        : operation?.requestBody?.content?.["application/json"]?.schema,
+        : (
+            operation?.requestBody?.content?.["application/json"] ??
+            operation?.requestBody?.content?.["multipart/form-data"]
+          )?.schema,
       route
     ).toBeDefined();
     const scope = operation?.["x-scope"];

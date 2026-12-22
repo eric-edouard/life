@@ -1057,11 +1057,11 @@
   {
     "after": [
       "\"/&&|\\\\|\\\\||[;|\\\\n()`]|(?<!>)&(?!>)/\"",
-      "[\"agent-service\",\"archive\",\"chat-sync\",\"gateway\",\"memory\",\"watch\"]"
+      "[\"agent-service\",\"archive\",\"call-sound\",\"chat-sync\",\"gateway\",\"memory\",\"watch\"]"
     ],
     "before": ["[\"archive\",\"desk\",\"gateway\",\"memory\",\"watch\"]"],
     "key": "const:COMMANDS",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13) and owner approval (2026-12-17) to track life chat-sync separately as life.chat-sync."
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13) and owner approval (2026-12-17) to track life chat-sync separately as life.chat-sync. Then the owner's \"Full send\" of 22 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, Sound): the computer's calls."
   },
   {
     "after": ["\"agent_service\""],
@@ -3229,10 +3229,10 @@
     "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Lint upper-case hex escape change only; no behaviour change."
   },
   {
-    "after": ["sha256:95880b9a14ff5391"],
+    "after": ["sha256:9eab8b7a1d61f591"],
     "before": ["sha256:10886c8ca1444f39"],
     "key": "const:VOICE_SERVER_WRITES",
-    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated voice server write routes in shipped main PRs. Owner approved plan/2026-12-21-revoke-live-activity-tokens.md Option A on 2026-12-21 (PR #4497): added PUT /notifications/live-activity-token and DELETE /notifications/live-activity-tokens to VOICE_SERVER_WRITES. Then the owner's pick of 22 Dec 2026 (setup teaches the voice through the pendant, option A; plan/2026-12-22-onboarding-unblock-pilots.md, section E): the owner-voice confirm."
+    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated voice server write routes in shipped main PRs. Owner approved plan/2026-12-21-revoke-live-activity-tokens.md Option A on 2026-12-21 (PR #4497): added PUT /notifications/live-activity-token and DELETE /notifications/live-activity-tokens to VOICE_SERVER_WRITES. Then the owner's pick of 22 Dec 2026 (setup teaches the voice through the pendant, option A; plan/2026-12-22-onboarding-unblock-pilots.md, section E): the owner-voice confirm. Then the owner's \"Full send\" of 22 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, Sound): the computer's calls."
   },
   {
     "after": null,

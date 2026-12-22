@@ -20,6 +20,8 @@ export const NIGHTLY_COMMAND: readonly string[] = ["memory", "nightly"];
  */
 export const supervisedOf = (host: {
   agentService: boolean;
+  /** Calls are listened to, or some heard before still have to go (`wantsCallSound`); the Mac alone. */
+  callSound?: boolean;
   canRunVoiceServer: boolean;
   speechMode?: SpeechMode;
   windows: boolean;

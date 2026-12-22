@@ -11,6 +11,7 @@ import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 import { speechModeOf } from "../platform/computer-facts";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { readFullDiskAccessBootstrap } from "../platform/mac-access";
+import { wantsCallSound } from "../processes/call-sound";
 import {
   GATEWAY_COMMAND,
   NIGHTLY_COMMAND,
@@ -101,6 +102,7 @@ export function appAnswer() {
     status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },
     supervised: supervisedOf({
       agentService,
+      callSound: wantsCallSound(),
       ...readSupervisedVoice(),
       windows: hostPlatform.windows,
     }),
