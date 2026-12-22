@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, spyOn, test as it } from "bun:test";
 import {
   appendFileSync,
+  existsSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -12,11 +13,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import * as lock from "../../core/lock";
-import { closeKept } from "../../core/sqlite";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { NO_DELETIONS } from "../corrections/deletions";
-import { indexFileOf } from "./matter-index";
+import { removeProjection } from "../store/projection";
+import { indexFileOf, syncAndRead } from "./matter-index";
 import { readMatterById, readOpenMatters } from "./matter-index-reads";
 import { INDEX_VERSION } from "./matter-index-schema";
 import { appendMatterEvent } from "./matter-writer";
@@ -34,7 +35,6 @@ afterEach(() => {
     s.mockRestore();
   }
   for (const d of dirs.splice(0)) {
-    closeKept(indexFileOf(join(d, "matter-log.jsonl")));
     rmSync(d, { force: true, maxRetries: 5, recursive: true });
   }
 });
@@ -129,37 +129,64 @@ describe("a matter read of an index that covers its log", () => {
     expect(s.ids()).toStrictEqual([A, B]);
   });
 
-  it("rebuilds an index of another version", () => {
-    const s = setup();
-    s.open(A);
-    expect(s.ids()).toStrictEqual([A]);
-    const db = new Database(s.index);
-    db.run("update matters set matter_json = '{}'");
-    db.run(`pragma user_version = ${INDEX_VERSION + 1}`);
-    db.close();
-    expect(s.ids()).toStrictEqual([A]);
-  });
-
-  it("rebuilds a corrupt index it holds open", () => {
-    const s = setup();
-    s.open(A);
-    expect(s.ids()).toStrictEqual([A]);
-    writeFileSync(
-      s.index,
-      "not a database, but long enough to be read as one".repeat(200)
-    );
-    for (const suffix of ["-wal", "-shm"]) {
-      // Unlinked, as Life does: a file cut short under an open connection kills the process.
-      rmSync(`${s.index}${suffix}`, { force: true });
+  it.each([INDEX_VERSION - 1, INDEX_VERSION + 1])(
+    "takes the lock and rebuilds an index of version %p",
+    (version) => {
+      const s = setup();
+      s.open(A);
+      expect(s.ids()).toStrictEqual([A]);
+      const db = new Database(s.index);
+      db.run("update matters set matter_json = '{}'");
+      db.run(`pragma user_version = ${version}`);
+      db.close();
+      const locks = countLocks();
+      expect(s.ids()).toStrictEqual([A]);
+      expect(locks()).toBe(1);
     }
-    // What the kept connection still reads whole is right; opened again, the file is rebuilt.
+  );
+
+  it("takes the lock and rebuilds a missing index", () => {
+    const s = setup();
+    s.open(A);
     expect(s.ids()).toStrictEqual([A]);
-    closeKept(s.index);
-    expect(s.ids()).toStrictEqual([A]);
-    expect(filesOf(s.index)[0]).not.toBeNull();
+    removeProjection(s.index);
     const locks = countLocks();
     expect(s.ids()).toStrictEqual([A]);
-    expect(locks()).toBe(0);
+    expect(locks()).toBe(1);
+    expect(existsSync(s.index)).toBe(true);
+  });
+
+  it("takes the lock when the index is busy", () => {
+    const s = setup();
+    s.open(A);
+    expect(s.ids()).toStrictEqual([A]);
+    const locks = countLocks();
+    let reads = 0;
+    const read = () => {
+      reads += 1;
+      if (reads === 1) {
+        throw Object.assign(new Error("database is locked"), {
+          code: "SQLITE_BUSY",
+        });
+      }
+      return "read under the lock";
+    };
+    expect(syncAndRead(NO_DELETIONS, s.file, s.index, read)).toBe(
+      "read under the lock"
+    );
+    expect(locks()).toBe(1);
+  });
+
+  it("takes the lock and rebuilds a corrupt index", () => {
+    const s = setup();
+    s.open(A);
+    removeProjection(s.index);
+    writeFileSync(s.index, "not a database".repeat(1000));
+    const locks = countLocks();
+    expect(s.ids()).toStrictEqual([A]);
+    expect(locks()).toBe(1);
+    expect(s.ids()).toStrictEqual([A]);
+    expect(locks()).toBe(1);
   });
 
   it("answers null for a log gone or emptied, whatever the index still holds", () => {

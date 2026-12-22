@@ -6,7 +6,8 @@ import { DAY } from "../../core/clock";
 import { readFileStamp } from "../../core/file-stamp";
 import { digest } from "../../core/hash";
 import { SyncLockTimeout, withSyncLock } from "../../core/lock";
-import { closeKept, openReadOnly, readOnlyKept } from "../../core/sqlite";
+import { WINDOWS } from "../../core/platform";
+import { openReadOnly, readOnlyKept } from "../../core/sqlite";
 import type { MatterNow } from "../../records/matter-event";
 import { MatterEvent, sourcesOfMatter } from "../../records/matter-event";
 import type { Deletions } from "../corrections/deletions";
@@ -355,8 +356,9 @@ const readRows = <T>(db: Database, read: (db: Database) => T): T | null =>
   db.transaction(() => rowsInTx(db, read)).deferred();
 
 /**
- * `read` of an index that already covers the log and `d`, checked in the snapshot it reads: no lock, nothing written, on
- * the kept connection. Null when it doesn't cover them or can't be read: the locked read brings it up or rebuilds it.
+ * `read` of an index that already covers the log and `d`, checked in the snapshot it reads: no lock, nothing written. Null
+ * when it doesn't cover them or can't be read: the locked read brings it up or rebuilds it. The connection is kept, but
+ * not on Windows, which deletes no file any process holds open: a kept one would block another process's rebuild.
  */
 const readCovered = <T>(
   d: Deletions,
@@ -364,24 +366,30 @@ const readCovered = <T>(
   index: string,
   read: (db: Database) => T
 ): { rows: T | null } | null => {
+  let db: Database | undefined;
   try {
-    const db = readOnlyKept(index);
-    if (!db) {
+    const opened = WINDOWS ? openReadOnly(index) : readOnlyKept(index);
+    db = opened;
+    if (!opened) {
       return null;
     }
-    return db
+    return opened
       .transaction(() =>
-        readUserVersion(db) === INDEX_VERSION &&
-        !isFileSyncNeeded(db, file) &&
-        readProjectionStamp(db, "deletions") === deletionsStampFor(db, d)
-          ? { rows: rowsInTx(db, read) }
+        readUserVersion(opened) === INDEX_VERSION &&
+        !isFileSyncNeeded(opened, file) &&
+        readProjectionStamp(opened, "deletions") ===
+          deletionsStampFor(opened, d)
+          ? { rows: rowsInTx(opened, read) }
           : null
       )
       .deferred();
   } catch {
-    // Whatever it is, the locked read meets it again and handles or throws it. Windows deletes no file held open.
-    closeKept(index);
+    // Whatever it is, the locked read meets it again and handles or throws it.
     return null;
+  } finally {
+    if (WINDOWS) {
+      db?.close();
+    }
   }
 };
 
@@ -407,7 +415,6 @@ const withIndex = <T>(
       }
       db?.close();
       db = undefined;
-      closeKept(index);
       removeProjection(index);
     } finally {
       db?.close();

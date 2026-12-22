@@ -262,9 +262,6 @@ function keptStoreOf(path: string) {
  */
 export const readOnlyKept = (path: string) => keptStoreOf(path)?.db;
 
-/** Closes this process's kept connection to `path`, if any: before its file is deleted, which Windows refuses while one is open. */
-export const closeKept = (path: string) => keptOpen.delete(path);
-
 /**
  * What a kept store holds now, as a stamp: it moves when any other connection commits to it (`data_version`) or the
  * file is opened again; "" when it is gone. A fresh process never matches a persisted stamp from an old connection.
