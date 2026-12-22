@@ -22,12 +22,12 @@ export const IMPORT_LOCK = join(IMPORTS_DIR, "import.lock");
 export const UNPACKED = /^unpacked-[0-9a-f]{12}$/;
 
 const UnfinishedImport = z.strictObject({
+  /** The first and last day to collect when it ends, those of an import it took the place of included. */
+  days: z.strictObject({ from: z.iso.date(), to: z.iso.date() }).optional(),
   /** Conversations judged so far. */
   done: z.number().int().min(0),
   /** The unpacked export's folder, by name. */
   folder: z.string().regex(UNPACKED),
-  /** Its last run judged nothing and had calls that failed: one more like it ends the import. */
-  hasStalled: z.boolean(),
   source: z.enum(ASSISTANTS),
   startedAt: z.iso.datetime(),
   /** Conversations this import judges in all. */

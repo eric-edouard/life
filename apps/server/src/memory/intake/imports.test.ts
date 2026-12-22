@@ -81,6 +81,7 @@ test("an export is counted before anything of it is kept: new, known, and what j
   // The code-only conversation holds nothing Life reads: it counts nowhere.
   expect(readImportCounts(folder)).toEqual({
     calls: 1,
+    days: { from: "2026-03-02", to: "2026-03-02" },
     due: 1,
     gistChars: 35,
     known: 0,

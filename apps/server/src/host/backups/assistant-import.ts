@@ -37,7 +37,7 @@ import {
   runningImport,
   UNPACKED,
 } from "../integrations/unfinished-imports";
-import { importData } from "./import-data";
+import { importData, widestDaysOf } from "./import-data";
 
 // Importing a ChatGPT or Claude export from a file he chose: unpacked into Life's own state, counted, then judged under
 // memory's lock. What stops it (a kill, an update, an empty quota) leaves its record and its unpacked export, and
@@ -177,9 +177,9 @@ const unreadWordsOf = (n: number) =>
 
 /**
  * Judges what is left of `record`'s export once memory is free, and ends the import when nothing is. What the model
- * never answers for doesn't keep it open: a run whose calls all worked and judged nothing more is the last one, as is
- * the second in a row that judged nothing because calls failed (the first may be a lost connection). It then ends with
- * how many it couldn't read (`note`); they stay unjudged, so another import of his asks for them again.
+ * never answers for doesn't keep it open: a run whose calls all worked and judged nothing more is the last one. It then
+ * ends with how many it couldn't read (`note`); they stay unjudged, so another import of his asks for them again. A call
+ * that failed (a lost connection) only ever pauses it.
  */
 async function judgeRest(started: UnfinishedImport) {
   const dir = join(IMPORTS_DIR, started.folder);
@@ -192,8 +192,8 @@ async function judgeRest(started: UnfinishedImport) {
   let record = started;
   let first: number | undefined;
   const end: { isRead: boolean } = { isRead: false };
-  const save = (change: Partial<UnfinishedImport>) => {
-    record = { ...record, ...change };
+  const save = (done: number, total: number) => {
+    record = { ...record, done, total };
     try {
       recordUnfinishedImport(record);
     } catch (error) {
@@ -208,16 +208,14 @@ async function judgeRest(started: UnfinishedImport) {
       (left) => {
         first ??= left;
         const total = Math.max(record.total, left);
-        save({ done: total - left, total });
+        save(total - left, total);
       },
       (run) => {
         const left = "unjudged" in run ? run.unjudged : 0;
-        const isStalled = left > 0 && left === first;
-        end.isRead =
-          left === 0 || (isStalled && (run.failed === 0 || record.hasStalled));
-        save({ hasStalled: isStalled });
+        end.isRead = run.failed === 0 && (left === 0 || left === first);
         return end.isRead;
-      }
+      },
+      record.days
     )
   );
   const isOver = end.isRead && result.failed === 0;
@@ -257,16 +255,17 @@ export async function importAssistantExport(
   const source = asked ?? (await previewedSource(path));
   return await alone(source, async () => {
     const { counts, folder } = await unpacked(path, source);
+    // It takes the place of one that stopped partway: it also judges what that one's kept copy still holds, and
+    // collects the days that one judged and never collected.
+    const paused = readUnfinishedImport(source);
     const record: UnfinishedImport = {
+      days: widestDaysOf(counts.days, paused?.days),
       done: 0,
       folder,
-      hasStalled: false,
       source,
       startedAt: iso(clock().getTime()),
       total: counts.due,
     };
-    // It takes the place of one that stopped partway: this import also judges what that one's kept copy still holds.
-    const paused = readUnfinishedImport(source);
     if (paused) {
       try {
         await keepPaused(paused);
