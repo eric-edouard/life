@@ -225,6 +225,8 @@ export interface Exchange {
   files: string | null;
   follows: number | null;
   id: number;
+  /** `first_message` on what Life said first (`firstMessagesSince`). */
+  kind: string | null;
   refs: string;
   words: string | null;
 }
@@ -237,7 +239,7 @@ export const exchangesBefore = (
 ): Exchange[] =>
   db
     .query<Exchange, [number, number]>(
-      `select e.id, e.ask_key as askKey, e.words, e.answer, e.error, e.refs, e.follows, e.acts, (select group_concat(name, ', ') from thread_entry_file f where f.entry_id = e.id) as files from thread_entry e where e.id < ? and e.deleted_at is null and ((e.answered_at is not null and ${isAskSqlOf("e")}) or (e.words is null and e.answer is not null)) order by e.id desc limit ?`
+      `select e.id, e.ask_key as askKey, e.words, e.answer, e.error, e.refs, e.follows, e.kind, e.acts, (select group_concat(name, ', ') from thread_entry_file f where f.entry_id = e.id) as files from thread_entry e where e.id < ? and e.deleted_at is null and ((e.answered_at is not null and ${isAskSqlOf("e")}) or (e.words is null and e.answer is not null)) order by e.id desc limit ?`
     )
     .all(entry, limit);
 
@@ -245,9 +247,42 @@ export const exchangesBefore = (
 export const noticesOf = (db: Database) =>
   db
     .query<{ answer: string; at: string; matter: string; message: string }, []>(
-      "select answer, asked_at as at, refs ->> 0 as message, refs ->> 1 as matter from thread_entry where words is null and follows is null and answer is not null and deleted_at is null and refs ->> 1 is not null"
+      "select answer, asked_at as at, refs ->> 0 as message, refs ->> 1 as matter from thread_entry where words is null and follows is null and kind is null and answer is not null and deleted_at is null and refs ->> 1 is not null"
     )
     .all();
+
+/** Whether he has asked Life nothing since `sinceIso` and Life has not spoken first: a deleted entry of either counts. */
+export const isThreadQuietSince = (db: Database, sinceIso: string) =>
+  db
+    .query(
+      `select 1 from thread_entry e where e.asked_at >= ? and (e.kind is not null or e.words is not null or ${isAskSqlOf("e")}) limit 1`
+    )
+    .get(sinceIso) === null;
+
+/** Life's first messages since `sinceIso`, oldest first, not deleted: what each said, his reactions, and the first words he asked Life in the `withinMs` after it. */
+export const firstMessagesSince = (
+  db: Database,
+  sinceIso: string,
+  withinMs: number
+) =>
+  db
+    .query<
+      {
+        at: string;
+        id: number;
+        next: string | null;
+        reactions: string;
+        refs: string;
+        said: string;
+      },
+      [string, number]
+    >(
+      `select e.id, e.asked_at as at, e.answer as said, e.refs, e.reactions,
+        (select n.words from thread_entry n where n.id > e.id and n.words != '' and n.deleted_at is null
+          and unixepoch(n.asked_at) - unixepoch(e.asked_at) <= ?2 / 1000 order by n.id limit 1) as next
+       from thread_entry e where e.kind = 'first_message' and e.asked_at >= ?1 and e.deleted_at is null order by e.id`
+    )
+    .all(sinceIso, withinMs);
 
 /** An ask and how it ended, when it ended without an answer. */
 export interface EndedAsk {
@@ -469,7 +504,7 @@ export const undeletedThreadEntriesOf = (db: Database) =>
 export const latestAskedAtOf = (db: Database) =>
   db
     .query<{ at: string | null }, []>(
-      "select max(asked_at) as at from thread_entry"
+      "select max(asked_at) as at from thread_entry where kind is null"
     )
     .get()?.at ?? null;
 

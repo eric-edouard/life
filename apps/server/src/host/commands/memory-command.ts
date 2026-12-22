@@ -1,7 +1,7 @@
 import { Command } from "commander";
 
 import { readThreadVisualFromStore } from "../../agent-service-reads/thread-reads";
-import { isMeasuredCopy } from "../../core/clock";
+import { clock, isMeasuredCopy } from "../../core/clock";
 import { readsOnce } from "../../memory/lookups/find-refs";
 import { readChatsPage } from "../../memory/lookups/words";
 import { OwnerInstruction } from "../../memory/matters/instructions";
@@ -26,6 +26,7 @@ import { DAYS } from "../../memory/units/gather";
 import { deleteFromMemoryAndTodoItems } from "../acts/deletion-door";
 import { spendGuard } from "../health/spending";
 import { readOpenRequestForOwner, readOpenRequests } from "../inbox/inbox";
+import { prepareFirstMessage } from "../life-thread/first-message";
 import { deletionThreadReads } from "../life-thread/life-thread";
 import { recordHisCorrection } from "../matters/correct-matter";
 import { readPeopleAndOrganizations } from "../matters/matter-rows";
@@ -200,6 +201,11 @@ function buildMemoryCommand(slot: ExitSlot): Command {
     }
   }
 
+  // What Life would say first now: a dry run, so nothing is kept for his next opening and no lock is taken.
+  addSub(m, "first-message", slot, async () => {
+    await spendGuard();
+    return await json(prepareFirstMessage(clock(), true));
+  });
   addSub(
     m,
     "answer-request-for-owner <ref> <option> [note...]",

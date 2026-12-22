@@ -5839,5 +5839,168 @@
         ]
       }
     ]
+  },
+  "life-first-message": {
+    "suite": "scripts/evals/prompt-versions.ts",
+    "composition": false,
+    "frozen": {},
+    "cases": [
+      {
+        "id": "first-message-old-matter-becomes-possible",
+        "input": {
+          "asks": ["Is the shop open on Sunday?"],
+          "instructions": "",
+          "matters": [
+            {
+              "ref": "matter_0000000000a1",
+              "name": "Repair the boat",
+              "goal": "The boat is repaired before spring",
+              "next": {
+                "kind": "do",
+                "text": "Book a slot at the yard"
+              },
+              "open": [
+                {
+                  "day": "2026-11-14",
+                  "kind": "to_do",
+                  "text": "Book the boat repair once the yard has a free slot"
+                }
+              ],
+              "last": {
+                "day": "2026-11-14",
+                "kind": "to_do",
+                "text": "Molina's yard was full until further notice"
+              },
+              "waitsFor": []
+            },
+            {
+              "ref": "matter_0000000000b2",
+              "name": "Order flour",
+              "goal": "The bakery has flour",
+              "next": {
+                "kind": "wait_event",
+                "text": "The flour arrives"
+              },
+              "open": [],
+              "last": {
+                "day": "2026-12-15",
+                "kind": "event",
+                "text": "Molina ships the flour on 19 Dec"
+              },
+              "waitsFor": ["the delivery"],
+              "asleepUntil": "2026-12-19T09:00:00.000Z"
+            }
+          ],
+          "noted": [
+            {
+              "day": "2026-12-16",
+              "kind": "event",
+              "ref": "obs_00000000000b",
+              "text": "Molina's yard has one repair slot free this Friday, first come first served."
+            }
+          ],
+          "owed": [],
+          "said": [],
+          "situation": "You run a small bakery with Dana and are preparing its winter opening.",
+          "today": "2026-12-16",
+          "now": "2026-12-16 09:10"
+        },
+        "checks": [
+          {
+            "path": "message",
+            "includes": "life:matter_0000000000a1"
+          }
+        ]
+      },
+      {
+        "id": "first-message-silent-when-nothing-is-due",
+        "input": {
+          "asks": ["Is the shop open on Sunday?"],
+          "instructions": "",
+          "matters": [
+            {
+              "ref": "matter_0000000000b2",
+              "name": "Order flour",
+              "goal": "The bakery has flour",
+              "next": {
+                "kind": "wait_event",
+                "text": "The flour arrives"
+              },
+              "open": [],
+              "last": {
+                "day": "2026-12-15",
+                "kind": "event",
+                "text": "Molina ships the flour on 19 Dec, nothing is needed before"
+              },
+              "waitsFor": ["the delivery"],
+              "asleepUntil": "2026-12-19T09:00:00.000Z"
+            }
+          ],
+          "noted": [
+            {
+              "day": "2026-12-16",
+              "kind": "event",
+              "ref": "obs_00000000000c",
+              "text": "It rained in the morning."
+            }
+          ],
+          "owed": [],
+          "said": [],
+          "situation": "You run a small bakery with Dana and are preparing its winter opening.",
+          "today": "2026-12-16",
+          "now": "2026-12-16 09:10"
+        },
+        "checks": [
+          {
+            "path": "message",
+            "equals": null
+          }
+        ]
+      },
+      {
+        "id": "first-message-never-what-is-past",
+        "input": {
+          "asks": ["Is the shop open on Sunday?"],
+          "instructions": "",
+          "matters": [
+            {
+              "ref": "matter_0000000000d4",
+              "name": "Buy tickets for the lantern fair",
+              "goal": "Two tickets for the fair on 12 Dec",
+              "next": {
+                "kind": "do",
+                "text": "Buy the tickets"
+              },
+              "open": [
+                {
+                  "day": "2026-12-02",
+                  "due": "2026-12-12",
+                  "kind": "to_do",
+                  "text": "Buy two tickets for the lantern fair on 12 Dec"
+                }
+              ],
+              "last": {
+                "day": "2026-12-02",
+                "kind": "to_do",
+                "text": "Buy two tickets for the lantern fair on 12 Dec"
+              },
+              "waitsFor": []
+            }
+          ],
+          "noted": [],
+          "owed": [],
+          "said": [],
+          "situation": "You run a small bakery with Dana and are preparing its winter opening.",
+          "today": "2026-12-16",
+          "now": "2026-12-16 09:10"
+        },
+        "checks": [
+          {
+            "path": "message",
+            "equals": null
+          }
+        ]
+      }
+    ]
   }
 }

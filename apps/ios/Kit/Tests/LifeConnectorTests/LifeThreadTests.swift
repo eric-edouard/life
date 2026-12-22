@@ -118,6 +118,27 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     await warm.value
 }
 
+@MainActor @Test func openingTheAppOnTheThreadReadsItAgainOnlyWhenLifeSpoke() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"done":true,"spoke":true}"# }
+    let thread = LifeThread(api: life)
+    let reads = Mutex(0)
+    thread.refreshConversation = { reads.withLock { $0 += 1 } }
+    thread.canReconnect = true
+    // Another page is open: he did not open the thread.
+    await thread.opened()
+    #expect(life.askedRequests.withLock { $0.isEmpty })
+    thread.isOnMainThread = true
+    await thread.opened()
+    #expect(life.askedRequests.withLock { $0 } == [.opened])
+    #expect(reads.withLock { $0 } == 1 && thread.entries.isEmpty)
+    life.asked = { _ in #"{"done":true,"spoke":false}"# }
+    await thread.opened()
+    life.asked = { _ in throw MCPError.offline }
+    await thread.opened()
+    #expect(reads.withLock { $0 } == 1 && thread.entries.isEmpty)
+}
+
 @MainActor @Test func anAskGetsItsAnswerAndAnOfflineOneWaits() async throws {
     let life = FakeLife()
     life.asked = { progress in

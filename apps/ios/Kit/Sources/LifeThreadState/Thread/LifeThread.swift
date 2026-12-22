@@ -1203,6 +1203,19 @@ public final class LifeThread {
         _ = try? await api.askLife(.present, answerKey: nil) { _ in }
     }
 
+    /// He opened the app on the thread: Life may have one thing to say first (`docs/glossary.md`, Life's first message).
+    /// The thread is read again only when it did, and nothing moves it. A failure is silent: it opens as usual.
+    public func opened() async {
+        struct Answer: Decodable { let spoke: Bool? }
+        let pairing = currentPairing
+        guard canReconnect, isOnMainThread, !isWorking,
+            let answer = try? await api.askLife(.opened, answerKey: nil, onProgress: { _ in }),
+            pairing == currentPairing,
+            (try? JSONDecoder().decode(Answer.self, from: Data(answer.utf8)))?.spoke == true
+        else { return }
+        await refreshConversation?()
+    }
+
     private func isCurrentAttempt(_ id: UUID, marker: LiveAnswer, attempt: Int, in pairing: (Int, Int)) -> Bool {
         canReconnect && pairing == currentPairing && live[id] === marker && marker.attempt == attempt
     }

@@ -123,6 +123,17 @@ export const insertNoticeEntry = (
     ).lastInsertRowid
   );
 
+/** Inserts Life's first message as the thread entry it is (`kind`; `words` and `follows` null), on the records it names. */
+export const insertFirstMessageEntry = (
+  db: Database,
+  e: { answer: string; at: string; refs: readonly string[] }
+) =>
+  runWrite(
+    db,
+    "insert into thread_entry (asked_at, answer, refs, answered_at, kind) values (?1, ?2, ?3, ?1, 'first_message')",
+    [e.at, e.answer, JSON.stringify(e.refs)]
+  );
+
 /** Links `thread_entry` `entryId` to running turn `turnId`. */
 export const linkThreadEntryTurn = (
   db: Database,
@@ -329,7 +340,7 @@ export const latestRootThreadEntryOf = (db: Database) =>
       },
       []
     >(
-      "select id, turn_id, answered_at, deleted_at from thread_entry where follows is null order by id desc limit 1"
+      "select id, turn_id, answered_at, deleted_at from thread_entry where follows is null and kind is null order by id desc limit 1"
     )
     .get();
 
@@ -402,6 +413,6 @@ export const newerRootThreadEntriesAfterOf = (
       { askKey: string | null; id: number; wakeStart: string | null },
       [number, string]
     >(
-      "select id, ask_key as askKey, wake_start as wakeStart from thread_entry where id > ? and follows is null and deleted_at is null and asked_at >= ? order by id"
+      "select id, ask_key as askKey, wake_start as wakeStart from thread_entry where id > ? and follows is null and kind is null and deleted_at is null and asked_at >= ? order by id"
     )
     .all(id, sinceIso);

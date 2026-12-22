@@ -231,6 +231,63 @@ describe("the old shape", () => {
     }
   });
 
+  it("thread-entry-kind gives a v22 store's thread entries a null kind, keeping their rows and an open turn, at schema parity", () => {
+    const { dir, path } = freshAt(22);
+    const db = openWritable(path, WAIT_MS, { strict: true });
+    db.run(
+      "insert into turn (id, agent_id, assignment_id, cause, started_at) values (1, 'agt_a', 'asg_a', 'ask', '2026-12-22T00:00:00Z')"
+    );
+    db.run(
+      "insert into thread_entry (id, asked_at, words, answer, refs, turn_id) values (1, '2026-12-22T00:00:00Z', 'made-up words', null, '[]', 1), (2, '2026-12-22T00:01:00Z', null, 'made-up notice', '[\"msg:whatsapp|m1\",\"matter_0000000000a1\"]', null)"
+    );
+    db.run("drop index thread_entry_by_kind");
+    db.run("alter table thread_entry drop column kind");
+    db.close();
+    expect(isRefused(path)).toBe(true);
+
+    runStoreSteps(path, dir, STORE_STEPS);
+    runStoreSteps(path, dir, STORE_STEPS);
+
+    const upgraded = openWritable(path, WAIT_MS, { strict: true });
+    const clean = openAgentServiceStore(join(dir, "clean.sqlite"));
+    try {
+      expect(storeVersionOf(upgraded)).toBe(STORE_VERSION);
+      expect(
+        upgraded
+          .query("select id, words, answer, turn_id, kind from thread_entry")
+          .all()
+      ).toEqual([
+        { answer: null, id: 1, kind: null, turn_id: 1, words: "made-up words" },
+        {
+          answer: "made-up notice",
+          id: 2,
+          kind: null,
+          turn_id: null,
+          words: null,
+        },
+      ]);
+      expect(upgraded.query("select ended_at from turn").all()).toEqual([
+        { ended_at: null },
+      ]);
+      expect(columnsOf(upgraded)).toEqual(columnsOf(clean));
+      expect(
+        upgraded
+          .query(
+            "select sql from sqlite_master where name = 'thread_entry_by_kind'"
+          )
+          .get()
+      ).not.toBeNull();
+      expect(
+        readdirSync(dir).filter((f) =>
+          f.startsWith("agent-service-before-thread-entry-kind-")
+        )
+      ).toHaveLength(1);
+    } finally {
+      upgraded.close();
+      clean.close();
+    }
+  });
+
   it("turn-delegated-usd gives a v16 store's turns a null delegated_usd, keeping every turn, at schema parity", () => {
     const { dir, path } = freshAt(16);
     const db = openWritable(path, WAIT_MS, { strict: true });
