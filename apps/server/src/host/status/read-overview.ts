@@ -38,11 +38,8 @@ import { appHere, listening, SOURCES } from "../../memory/units/sources";
 import { providerOf, readEngine } from "../../models/llm";
 import { archiveDb } from "../../sources/archive/archived";
 import type { Holding } from "../../sources/shared/contract";
-import {
-  readCaughtUpStore,
-  storeFiles,
-} from "../../sources/voice-server/voice-store";
-import { conversationsHeldIn } from "../../sources/voice-server/voice-turns";
+import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";
+import { conversationsHeldIn } from "../../voice-server/voice-turns";
 import type { Overview } from "../../wire/overview";
 import { readBackup } from "../backups/backup";
 import { latestBridgeChecks } from "../bridges/bridge-check";
