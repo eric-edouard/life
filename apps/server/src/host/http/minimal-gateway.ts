@@ -16,6 +16,7 @@ import {
 import type { Admitted } from "./auth";
 import { admittedPort, ownerTokens } from "./auth";
 import { hostUpdateRoutes } from "./host-update-routes";
+import type { IssuerState } from "./oauth";
 import { createIssuer } from "./oauth";
 
 // Continuous authenticated minimal gateway: boots before preflight/migration, stays reachable throughout
@@ -88,6 +89,7 @@ export function minimalGatewayRoutes(
   options: {
     hostUpdateDir?: string;
     isPaired?: (clientId: string) => boolean;
+    issuerState?: IssuerState;
     origin?: string;
     port?: number;
     stateDir?: string;
@@ -101,7 +103,7 @@ export function minimalGatewayRoutes(
     return new Hono().all("*", () => text("connector is off", 503));
   }
   const resource = `${origin}/mcp`;
-  const life = createIssuer(origin, resource);
+  const life = createIssuer(origin, resource, { state: options.issuerState });
   const verify = ownerTokens({
     isPaired: options.isPaired ?? isPairedClient,
     issuer: life.issuer,

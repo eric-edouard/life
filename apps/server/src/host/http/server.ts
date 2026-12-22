@@ -40,7 +40,8 @@ import {
   createPromotableGateway,
   minimalGatewayRoutes,
 } from "./minimal-gateway";
-import { createIssuer } from "./oauth";
+import type { IssuerState } from "./oauth";
+import { createIssuer, createIssuerState } from "./oauth";
 import { phoneReportingRoute } from "./phone-reporting-route";
 import { signInRoutes } from "./sign-in-routes";
 import { createStatusReads } from "./status-reads";
@@ -98,7 +99,11 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
   const localPort = options.localPort ?? LOCAL_PORT;
   const publicPort = options.publicPort ?? PUBLIC_PORT;
   const background = options.startBackground ?? true;
-  const buildFull = options.buildFullRoutes ?? (() => publicPortRoutes());
+  const issuerState =
+    options.minimalOptions?.issuerState ?? createIssuerState();
+  const buildFull =
+    options.buildFullRoutes ??
+    (() => publicPortRoutes(undefined, undefined, issuerState));
 
   // The app's port taken (a transient restart clash or another install's gateway) only leaves the app without its
   // status until a retry binds it; the public port never waits on it.
@@ -127,6 +132,7 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
     gw = createPromotableGateway(
       minimalGatewayRoutes({
         ...options.minimalOptions,
+        issuerState,
         origin: safeOrigin,
         port: publicPort,
         stateDir,
@@ -401,10 +407,14 @@ export function publicPortRoutes(
         log("run.error", { ...errorOf(error), step: "http.embedder-on-pair" })
       );
     }
-  }
+  },
+  issuerState?: IssuerState
 ) {
   const { origin, resource } = connector();
-  const life = createIssuer(origin, resource, { onPhonePaired });
+  const life = createIssuer(origin, resource, {
+    onPhonePaired,
+    state: issuerState,
+  });
   const verify = ownerTokens({
     isPaired: isPairedClient,
     issuer: life.issuer,

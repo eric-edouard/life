@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +9,7 @@ import { importJWK, SignJWT } from "jose";
 import { z } from "zod";
 
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { connector } from "../connector/connector-http";
 import { readOAuthState } from "../connector/oauth-store";
 import { bootGateway } from "../gateway";
 import { appAnswer } from "../status/app-answer";
@@ -31,8 +33,8 @@ import {
   createPromotableGateway,
   minimalGatewayRoutes,
 } from "./minimal-gateway";
-import { createIssuer } from "./oauth";
-import { serve } from "./server";
+import { createIssuer, createIssuerState, pair, provePairing } from "./oauth";
+import { publicPortRoutes, serve } from "./server";
 import { createStatusReads } from "./status-reads";
 
 const dirs: string[] = [];
@@ -383,6 +385,237 @@ describe("continuous minimal gateway & production serve() promotion", () => {
       method: "POST",
     });
     expect(postUnknown.status).toBe(403);
+  });
+
+  test("preserves pending OAuth registrations and auth codes across minimal-to-full serve() promotion and rejects unknown clients", async () => {
+    const { origin, resource } = connector();
+    const redirect = "http://localhost/callback";
+    const postAuthorize = (
+      url: string,
+      clientId: string,
+      challenge: string,
+      pairing: string
+    ) =>
+      fetch(url, {
+        body: new URLSearchParams({
+          client_id: clientId,
+          code_challenge: challenge,
+          code_challenge_method: "S256",
+          pairing,
+          redirect_uri: redirect,
+          resource,
+          response_type: "code",
+          state: "s1",
+        }),
+        method: "POST",
+        redirect: "manual",
+      });
+    const exchangeCode = (
+      url: string,
+      clientId: string,
+      code: string,
+      verifier: string
+    ) =>
+      fetch(url, {
+        body: new URLSearchParams({
+          client_id: clientId,
+          code,
+          code_verifier: verifier,
+          grant_type: "authorization_code",
+          redirect_uri: redirect,
+          resource,
+        }),
+        method: "POST",
+      });
+
+    let releaseAdmission!: () => void;
+    const admissionGate = new Promise<void>((resolve) => {
+      releaseAdmission = resolve;
+    });
+    const served = serve({
+      beforePromote: () => admissionGate,
+      localPort: 0,
+      minimalOptions: { origin },
+      publicPort: 0,
+      startBackground: false,
+      stateDir: LIFE_STATE_DIR,
+    });
+    expect(served?.publicPort).toBeDefined();
+    try {
+      const base = `http://127.0.0.1:${served?.publicPort}`;
+      // Still in minimal mode: brand routes from publicPortRoutes() are not mounted yet.
+      expect((await fetch(`${base}/docs/brand.md`)).status).toBe(404);
+
+      // Client 1: register during minimal mode, authorize + exchange AFTER promotion (the exact Windows race).
+      const reg1 = await fetch(`${base}/auth/oauth2/register`, {
+        body: JSON.stringify({
+          client_name: "Race client 1",
+          redirect_uris: [redirect],
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
+      expect(reg1.status).toBe(201);
+      const { client_id: client1 } = (await reg1.json()) as {
+        client_id: string;
+      };
+
+      // Client 2: register AND authorize during minimal mode, exchange code AFTER promotion.
+      const reg2 = await fetch(`${base}/auth/oauth2/register`, {
+        body: JSON.stringify({
+          client_name: "Race client 2",
+          redirect_uris: [redirect],
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
+      expect(reg2.status).toBe(201);
+      const { client_id: client2 } = (await reg2.json()) as {
+        client_id: string;
+      };
+      const verifier2 = randomBytes(32).toString("base64url");
+      const challenge2 = createHash("sha256")
+        .update(verifier2)
+        .digest("base64url");
+      const auth2 = await postAuthorize(
+        `${base}/auth/oauth2/authorize`,
+        client2,
+        challenge2,
+        pair()
+      );
+      expect(auth2.status).toBe(302);
+      const code2 =
+        new URL(auth2.headers.get("location") ?? "").searchParams.get("code") ??
+        "";
+      expect(code2.length).toBeGreaterThan(0);
+
+      // Promote atomically to real publicPortRoutes().
+      releaseAdmission();
+      expect(await served?.promoted).toBe(true);
+      // Confirm full publicPortRoutes() are now live (/docs/brand.md returns 200, not minimal's 404).
+      expect((await fetch(`${base}/docs/brand.md`)).status).toBe(200);
+
+      // Client 1's pending registration survived promotion.
+      const verifier1 = randomBytes(32).toString("base64url");
+      const challenge1 = createHash("sha256")
+        .update(verifier1)
+        .digest("base64url");
+      const auth1 = await postAuthorize(
+        `${base}/auth/oauth2/authorize`,
+        client1,
+        challenge1,
+        pair()
+      );
+      expect(auth1.status).toBe(302);
+      const code1 =
+        new URL(auth1.headers.get("location") ?? "").searchParams.get("code") ??
+        "";
+      const token1 = await exchangeCode(
+        `${base}/auth/oauth2/token`,
+        client1,
+        code1,
+        verifier1
+      );
+      expect(token1.status).toBe(200);
+      expect(await token1.json()).toMatchObject({
+        access_token: expect.any(String),
+        refresh_token: expect.any(String),
+      });
+
+      // Client 2's pre-promotion auth code survived promotion.
+      const token2 = await exchangeCode(
+        `${base}/auth/oauth2/token`,
+        client2,
+        code2,
+        verifier2
+      );
+      expect(token2.status).toBe(200);
+      expect(await token2.json()).toMatchObject({
+        access_token: expect.any(String),
+        refresh_token: expect.any(String),
+      });
+
+      // Rejection path: unknown client_id still returns 400.
+      const unknown = await postAuthorize(
+        `${base}/auth/oauth2/authorize`,
+        "unknown-client-id",
+        challenge1,
+        pair()
+      );
+      expect(unknown.status).toBe(400);
+      expect(await unknown.text()).toBe("Unknown app or return address.");
+    } finally {
+      served?.stop();
+    }
+
+    // onPhonePaired still fires on promoted publicPortRoutes when exchanging a phone code issued in minimal mode.
+    const issuerState = createIssuerState();
+    const minApp = minimalGatewayRoutes({ issuerState, origin });
+    let phonePairedCalls = 0;
+    const fullApp = publicPortRoutes(
+      undefined,
+      () => {
+        phonePairedCalls += 1;
+      },
+      issuerState
+    );
+    const phoneReg = await minApp.request(`${origin}/auth/oauth2/register`, {
+      body: JSON.stringify({
+        client_name: "Phone",
+        redirect_uris: [redirect],
+      }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
+    const { client_id: phoneClient } = (await phoneReg.json()) as {
+      client_id: string;
+    };
+    const phoneProof = "q".repeat(43);
+    const phoneCode = pair(undefined, undefined, phoneProof);
+    expect(
+      provePairing(
+        phoneCode,
+        [createHash("sha256").update("promote-phone").digest("hex")],
+        undefined,
+        phoneProof
+      )
+    ).toBe(true);
+    const phoneVerifier = randomBytes(32).toString("base64url");
+    const phoneChallenge = createHash("sha256")
+      .update(phoneVerifier)
+      .digest("base64url");
+    const phoneAuth = await minApp.request(`${origin}/auth/oauth2/authorize`, {
+      body: new URLSearchParams({
+        client_id: phoneClient,
+        code_challenge: phoneChallenge,
+        code_challenge_method: "S256",
+        pairing: phoneCode,
+        phoneProof,
+        redirect_uri: redirect,
+        resource,
+        response_type: "code",
+      }),
+      method: "POST",
+    });
+    expect(phoneAuth.status).toBe(302);
+    const authCode =
+      new URL(phoneAuth.headers.get("location") ?? "").searchParams.get(
+        "code"
+      ) ?? "";
+    expect(phonePairedCalls).toBe(0);
+    const phoneToken = await fullApp.request(`${origin}/auth/oauth2/token`, {
+      body: new URLSearchParams({
+        client_id: phoneClient,
+        code: authCode,
+        code_verifier: phoneVerifier,
+        grant_type: "authorization_code",
+        redirect_uri: redirect,
+        resource,
+      }),
+      method: "POST",
+    });
+    expect(phoneToken.status).toBe(200);
+    expect(phonePairedCalls).toBe(1);
   });
 
   test("createPromotableGateway swaps handlers atomically and local /status/migration reports progress", async () => {

@@ -347,6 +347,26 @@ function approvalPage(
 /** The most unspent sign-in codes kept at once: past it, the oldest go (each lives `CODE_MS`). */
 const MAX_CODES = 100;
 
+interface AuthCode {
+  agent?: string;
+  challenge: string;
+  client: string;
+  expires: number;
+  redirect: string;
+}
+
+/** In-memory dynamic registrations and unspent authorization codes, shared across minimal-to-full gateway promotion. */
+export interface IssuerState {
+  codes: Map<string, AuthCode>;
+  pending: Map<string, Client>;
+}
+
+/** Fresh, isolated in-memory issuer state for one gateway lifecycle. */
+export const createIssuerState = (): IssuerState => ({
+  codes: new Map(),
+  pending: new Map(),
+});
+
 export function createIssuer(
   origin: string,
   resource: string,
@@ -354,25 +374,17 @@ export function createIssuer(
     fetchDoc = fetch,
     now = () => clock().getTime(),
     onPhonePaired,
+    state,
   }: {
     fetchDoc?: typeof fetch;
     now?: () => number;
     onPhonePaired?: () => void;
+    state?: IssuerState;
   } = {}
 ) {
   const issuer = `${origin}/auth`;
   /** Registered and not paired yet: kept in memory, a few at most, so no caller can fill the disk. */
-  const pending = new Map<string, Client>();
-  const codes = new Map<
-    string,
-    {
-      agent?: string;
-      challenge: string;
-      client: string;
-      expires: number;
-      redirect: string;
-    }
-  >();
+  const { codes, pending } = state ?? createIssuerState();
 
   /** Expired codes are already refused; swept before each new one so the map holds only live ones, at most `MAX_CODES`. */
   function sweepCodes() {
