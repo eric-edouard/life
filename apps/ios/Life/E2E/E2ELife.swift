@@ -4,6 +4,7 @@ import LifeTransport
     import Foundation
     import MacLink
     import ServerAPI
+    import Sharing
     import Synchronization
     import UIKit
 
@@ -13,6 +14,8 @@ import LifeTransport
     ///   `-e2eDir <dir>`: where the test and the app meet: the app appends every call to `calls.jsonl`, the test writes
     ///   the number of the scenario's current step to `step`.
     /// - `-e2ePaired <origin>`: starts paired to that fake Life; `-e2eReset`: forgets the pairing and the kept reads first;
+    ///   `-e2eShare now|away`: a picture, a text file and a link wait as if just shared from another app, from the
+    ///   launch or each time the app goes to the background;
     ///   `-e2eOpenURL <link>`: opens a pairing link once the app is up; `-e2eClock <instant>`: the stores' `now` starts there.
     ///
     /// A `URLProtocol` answers every request to `life-<origin>.e2e.test`: the sign-in and `/mcp` (streamed progress,
@@ -61,6 +64,7 @@ import LifeTransport
             FakeLife.state.withLock { $0 = nil }
             pendingOpenURL = nil
             E2EReplay.reset()
+            try? FileManager.default.removeItem(at: AppGroup.shares)
             MacLinkURLProtocol.protocolsOfTests = [FakeLife.self]
             URLProtocol.registerClass(FakeLife.self)
             DeviceToken.app.clear()
@@ -84,7 +88,33 @@ import LifeTransport
             ClipAudio.writeTone(job: "11111111-2222-3333-4444-555555555555", seconds: 5)
             seedPairing(tokens)
             pendingOpenURL = defaults.string(forKey: "e2eOpenURL").flatMap(URL.init(string:))
+            switch defaults.string(forKey: "e2eShare") {
+            case "now": seedShare()
+            case "away":
+                NotificationCenter.default.addObserver(
+                    forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+                ) { _ in MainActor.assumeIsolated { seedShare() } }
+            default: break
+            }
             if scenario.voice != nil { seedVoiceServer() }
+        }
+
+        private static func seedShare() {
+            let picture = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 400)).pngData { context in
+                UIColor.systemTeal.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 600, height: 400))
+            }
+            do {
+                let draft = try SharedInbox(folder: AppGroup.shares).begin(now: .now)
+                for (index, file) in [("Beach.png", picture), ("notes.txt", Data("Made up".utf8))].enumerated() {
+                    let url = URL.temporaryDirectory.appending(path: file.0)
+                    try file.1.write(to: url)
+                    try draft.add(url, at: index, named: nil, isPicture: index == 0)
+                }
+                _ = try draft.finish(words: ["https://a.test/trip"])
+            } catch {
+                assertionFailure("The made-up share could not be written: \(error)")
+            }
         }
 
         private static func readScenario(at file: String) -> (Data, E2EScenario)? {

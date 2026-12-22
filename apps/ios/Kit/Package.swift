@@ -23,6 +23,8 @@ let package = Package(
         .library(name: "Glance", targets: ["Glance"]),
         // One "Hey Life" ask on the phone, from its wake to his words going out.
         .library(name: "HeyLife", targets: ["HeyLife"]),
+        // What he shares to Life from another app, between the share extension and the composer.
+        .library(name: "Sharing", targets: ["Sharing"]),
         .library(name: "Library", targets: ["Library"]),
         .library(name: "Export", targets: ["Export"]),
         .library(name: "AudioPipeline", targets: ["AudioPipeline"]),
@@ -80,6 +82,8 @@ let package = Package(
             swiftSettings: kSettings),
         .target(name: "Timeline", swiftSettings: kSettings),
         .target(name: "Glance", swiftSettings: kSettings),
+        .target(name: "Sharing", swiftSettings: kSettings),
+        .testTarget(name: "SharingTests", dependencies: ["Sharing"], swiftSettings: kSettings),
         .target(
             name: "Incidents", dependencies: ["CaptureTypes", "PendantProtocol", "Glance"], swiftSettings: kSettings),
         .target(

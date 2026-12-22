@@ -12,11 +12,11 @@ const listedTest = test.skipIf(!process.env.LIFE_LISTED);
 const system = "docs/design/system";
 const app = "apps/ios/Life";
 const lifeUi = "apps/ios/LifeUI";
-// Every phone target a person sees: the app, its card framework, the Watch, the widgets, the expanded notification.
+// Every phone target a person sees: the app, its card framework, the Watch, the widgets, the expanded notification, the share sheet.
 const phoneDirs = [
   app,
   lifeUi,
-  ...["Watch", "Widgets", "NotificationContent", "Shared"].map(
+  ...["Watch", "Widgets", "NotificationContent", "Share", "Shared"].map(
     (dir) => `apps/ios/${dir}`
   ),
 ];

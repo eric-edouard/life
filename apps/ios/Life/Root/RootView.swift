@@ -5,6 +5,7 @@ import LifeThreadState
 import LifeWire
 import LifeUI
 import OwnerSettings
+import Sharing
 import SwiftUI
 import UIKit
 
@@ -152,6 +153,7 @@ struct RootView: View {
                 door.wentAway(at: life.now())
             } else if phase == .active {
                 door.cameBack(at: life.now())
+                showShare()
             }
         }
         // Focus the single persistent AskField when entering draft-edit mode, and dismiss keyboard when leaving it.
@@ -532,7 +534,8 @@ struct RootView: View {
         return AskField(
             owner: ComposerOwner.current(door: door, life: life),
             text: fieldText,
-            attachments: $attachments, canAttach: !isNaming, isWorking: thread.canStop && !isNaming,
+            attachments: $attachments, canAttach: !isNaming,
+            canTakeShares: door.isTopLayer(nil, in: .life), isWorking: thread.canStop && !isNaming,
             isFocused: $isAsking,
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
             promptSuggestion: thread.offeredPromptSuggestion,
@@ -727,6 +730,7 @@ struct RootView: View {
         case .thread:
             toThread(animated: false)
             thread.scroll.go(.bottom)
+        case .share: showShare()
         case .pendant:
             door.replace(with: .pendant)
         case .voices:
@@ -743,6 +747,16 @@ struct RootView: View {
             thread.focusExchange(entryId: id, calendar: Calendar.current)
             readForTap(entryId: id)
         }
+    }
+
+    /// Something shared from another app waits: the main chat comes forward, where its field takes it
+    /// (`AskField.takeShares`). An open draft edit or a name being typed keeps its page, and the share waits for it.
+    private func showShare() {
+        guard !showsDedicatedOnboarding, activeDraftEdit == nil, activeNamingRef == nil,
+            !SharedInbox(folder: AppGroup.shares).waiting().isEmpty
+        else { return }
+        toThread(animated: false)
+        thread.scroll.go(.bottom)
     }
 
     private func send(_ words: String) {
