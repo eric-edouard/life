@@ -9,6 +9,7 @@ import {
   readOwnerAccount,
   readSync,
   readYaml,
+  SEND_STATUS,
   SERVER,
 } from "./matrix-homeserver";
 import {
@@ -73,6 +74,7 @@ export const matrixService = {
   readPin,
   readYaml,
   rememberForm,
+  SEND_STATUS,
   SERVER,
   signBackIn,
   signInOf,

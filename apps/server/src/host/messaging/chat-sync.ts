@@ -247,12 +247,12 @@ const readThroughFactOf = (source: string, t: ReadThrough | undefined) => ({
   theirs: t?.theirs ? messageRefOf(source, t.theirs) : null,
 });
 
-/** One ephemeral event of a claimed room as a fact: who types (never him), or its read points now; none for another. */
-function ephemeralFactOf(
+/** One event of a claimed room as a fact: who types (never him), or on a receipt or a send status its read points now; none for another. */
+function factOf(
   deps: Pick<ChatSyncDeps, "namesOf" | "owner">,
   room: string,
   claim: { chat: string; source: IndexedSource },
-  e: { content?: unknown; type: string }
+  e: { content?: unknown; type?: string }
 ): Omit<ChatChangedFact, "at"> | undefined {
   const source = claim.source.name;
   const chat = chatRefOf(source, claim.chat);
@@ -263,7 +263,7 @@ function ephemeralFactOf(
     const typing = users.length > 0 ? deps.namesOf(room, users) : [];
     return { changes: ["typing"], chat, source, typing };
   }
-  if (e.type === "m.receipt") {
+  if (e.type === "m.receipt" || e.type === matrixService.SEND_STATUS) {
     const through = claim.source.messaging
       .readThrough([claim.chat])
       .get(claim.chat);
@@ -298,9 +298,10 @@ export function applySyncAnswer(
       if ((r.timeline?.events?.length ?? 0) > 0) {
         asks.add(claim.source.name);
       }
-      return (r.ephemeral?.events ?? []).flatMap(
-        (e) => ephemeralFactOf(deps, room, claim, e) ?? []
-      );
+      return [
+        ...(r.ephemeral?.events ?? []),
+        ...(r.timeline?.events ?? []),
+      ].flatMap((e) => factOf(deps, room, claim, e) ?? []);
     }
   );
   recordChatChanges(db, deps, facts, (): void => {
