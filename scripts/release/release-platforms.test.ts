@@ -26,7 +26,7 @@ test("select only the platforms that consume each input", () => {
       "scripts/release/test-support/testflight-delivery-fixture.ts",
       "scripts/release/release-platforms.ts",
       "scripts/packaging/check-windows-install.ps1",
-      "scripts/voice/test_retrain_wake_model.py",
+      "apps/voice-server/scripts/test_retrain_wake_model.py",
       "tools/promote.sh",
       "scripts/release/embed-release-notes.ts",
       "scripts/doors/promotion.ts",

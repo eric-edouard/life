@@ -13,7 +13,7 @@ import {
   testConfig,
   testDb,
 } from "../test-support/testing";
-import { textOf } from "../transcribe/mai";
+import { textOf } from "../transcribe/provider-transcript";
 import { loadTurns } from "../transcribe/transcript";
 import { addQuietRange } from "./quiet-ranges";
 

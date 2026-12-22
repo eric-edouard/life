@@ -50,13 +50,15 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    The server accepts a wake mark only while the owner's `heyLife` switch is on (Life's setting
    `voice.heyLife`, off by default); off, it answers `accepted: false` and nothing changes. A device
    posts a possible greeting to `POST /sources/{sourceId}/wakes` as `{ start, end }`: `start` when the
-   phrase began, `end` when its detector fired, at most 5 s later (else 400). Only the latest
-   hint is kept in memory. A restart loses the acceleration and leaves normal processing intact.
+   phrase began, `end` when its detector fired, at most 5 s later (else 400). The server keeps the
+   newest eight in memory, so a second "Hey Life" never takes the first one's place: each block is cut and sent with
+   the wake it holds, and with the first when it holds two. The next mark drops the ones whose ask stopped listening
+   and whose job is done. A restart loses the acceleration and leaves normal processing intact.
    A marked block closes early once sent-through and the next fragment, if present, prove two
    seconds without kept speech. Sooner when the phone heard his speech after the greeting end: it posts
-   `POST /sources/{sourceId}/wakes/speech-end` as `{ start, speechEnd }` (the held mark's `start`, else
-   `accepted: false`), and the marked block closes at the fragment whose kept speech reaches `speechEnd`. He may speak
-   on: a later speech end for the same wake, within the two minutes an ask listens and even after its job completed,
+   `POST /sources/{sourceId}/wakes/speech-end` as `{ start, speechEnd }` (a held mark's `start`, within
+   a second, else `accepted: false`), and the marked block closes at the fragment whose kept speech reaches `speechEnd`. He may speak
+   on: a later speech end for the same wake, within the two minutes an ask listens from its first wake's start and even after its job completed,
    closes the block holding it after the wake's, so his continuation goes in seconds.
    It still needs Mac proof and passes the quiet checks. This short
    pause never sets `endedOnSilence` or creates a button press. The cut runs as soon as the mark or
@@ -232,7 +234,7 @@ By default (`phone.dictation`: `apple` in Settings → General → Dictation), i
 
 When the owner chooses **Mac** (`phone.dictation`: `host`), the Life and Messaging composers stream accumulated Ogg Opus previews (`X-Preview: 1`, ~450 ms cadence, append-only stable-prefix display) and the complete recording after stop to `POST /dictation/composer` (device token only). Only the loopback speech helper (`POST /dictate`) can answer it, running Parakeet Ultra directly with **full voice-pipeline priority** (background `/transcribe` and `/embed-ranges` yield between stages and 30 s Parakeet slices, and `voice-server` defers new background dispatches while composer dictation is active). Previews run Parakeet alone; finals add single-pass clip-level VoxLingua107 so unsupported languages are rejected without short `< 1 s` turns vetoing a valid recording.
 
-While a "Hey Life" ask listens, the phone keeps a bounded volatile 4 s live packet pre-roll in RAM (excluding historical catch-up and unbounded timestamps, cleared across pairing, source, permission or capture changes), seeds once from packets intersecting `wake.start - 0.5 s` onward with actual packet bounds for `from`..`to`, and posts the pendant's frames to `POST /dictation/hey-life` about once a second to show the words in the ask's bubble and Live Activity. The route hears them as a composer preview (Parakeet only, never MAI) after the same check as the pipeline: no quiet range touches them, else 503 `held`; audio longer than its `from`..`to` (at most 10 minutes) is held too, since its stamps would not bound it. It strips all text before the matched greeting and withholds unanchored, clipped, or bare greetings (empty `text`), keeping later follow-up sentences intact. The real ask still comes from the marked job; a wake's `/transcribe` and `/embed-ranges` run at interactive priority, so a preview never holds them.
+While a "Hey Life" ask listens, the phone keeps a bounded volatile 4 s live packet pre-roll in RAM (excluding historical catch-up and unbounded timestamps, cleared across pairing, source, permission or capture changes), seeds once from packets intersecting `wake.start - 0.5 s` onward with actual packet bounds for `from`..`to`, and posts the pendant's frames to `POST /dictation/hey-life` about once a second to show the words in the ask's bubble and Live Activity. The route hears them as a composer preview (Parakeet only, never MAI) after the same check as the pipeline: no quiet range touches them, else 503 `held`; audio longer than its `from`..`to` (at most 10 minutes) is held too, since its stamps would not bound it. It strips all text before the matched greeting and withholds words with no greeting or nothing asked after it (empty `text`), keeping later follow-up sentences intact. The real ask still comes from the marked job; a wake's `/transcribe` and `/embed-ranges` run at interactive priority, so a preview never holds them.
 
 When the owner chooses **Remote (MAI)** (`phone.dictation`: `remote`), the Life and Messaging composers record with **no live streaming** (staying folded in one-row mode when empty) and send the complete recording after stop to `POST /dictation/composer/remote` (device token only), calling Microsoft MAI (`microsoft/mai-transcribe-2.5`) on Azure via OpenRouter (`zdr: true`, `data_collection: "deny"`, no redirects, `diarize: false`) over the shared MAI slot allocator at interactive priority. Authorized solely by `LIFE_REMOTE_DICTATION_GRANTED=1` + `OPENROUTER_API_KEY` without widening Pendant cloud transcription scope.
 
@@ -255,14 +257,14 @@ setup if multiple owners exist. Saving again when the owner already has evidence
 reference; an identical retried upload adds nothing. No setup job, transcript or audio file is
 created. Wake and recognition thresholds stay the same.
 
-To recover recognition from existing history, `POST /owner-voice/candidates` (device token) unions
+To recover recognition from existing history, `POST /owner-voice/candidates` (device or Life token) unions
 caller-supplied turns (such as refused wakes) with the newest 200 unnamed "Maybe you" samples of the
 last 30 days, cuts overlapping or stretched-word turns down to their longest clean single-speaker
 run of at least 3.05 s at 16 kHz (`cleanClipRange`, leaving safety margin above the 48,000-sample
 minimum in `apps/voice-identity`), runs the full confirm validation (not media, not attributed to
 another person, no quiet range in its block, playable Ogg covering the clip
-range, current model and local speech available, no owner answer yet, and ended at least 2 minutes
-ago), ranks them by recency then length, and pre-embeds any candidate without an exact-bounds cached
+range, current model and local speech available, no owner answer yet), leaves out turns that ended
+less than 2 minutes ago, ranks them by recency then length, and pre-embeds any candidate without an exact-bounds cached
 sample sequentially in memory under a shared 20 s deadline (up to 8, writing nothing to SQLite, and
 dropping any clip whose embedding fails or misses the deadline). It returns at most 2 per
 conversation and 8 overall, each with its clean `[start, end]` seconds in
@@ -271,13 +273,17 @@ highlighting. If the model or identity service is unavailable, unembedded clips 
 (returning an empty list when the model is unavailable). Passing `exact: true` (at most 50 turns)
 skips the "Maybe you" union and the 2-per-conversation / 8-total caps, returning verdicts for only
 the requested turns as `{ candidates, unavailable }`: `unavailable` lists only turns definitively
-ineligible under the same rules, while turns not evaluated because the model/identity service is
-unavailable, transcription is paused, audio storage is unreachable, a turn is too recent, or the 20 s embed budget ran out appear in neither list so the client retries later.
-`POST /owner-voice/confirm` (device token,
+ineligible under the same rules, each with its `reason`, while turns not evaluated because the model/identity service is
+unavailable, transcription is paused, audio storage is unreachable, or the 20 s embed budget ran out appear in neither list so the client retries later.
+A turn asked for exactly, or confirmed, has no minimum age.
+`GET /owner-voice/clip` (Life token) returns one turn the exact lookup would offer, as 16 kHz mono WAV
+in base64: the server works out the range, so the caller never holds the block around it, which may hold
+other people. WAV because Apple plays Ogg Opus only from macOS 15.4 and Life runs on 14.
+`POST /owner-voice/confirm` (device or Life token,
 required `{ jobId, turnIndex, start, end }`) revalidates the same rules (requiring at least 48,000
 samples at 16 kHz), checks the clip range against the server's derivation (within 50 ms, else
 recomputing), and keeps defensive refusal codes (`too_short`, `overlap`, `media`, `someone_else`,
-`quiet`, `no_audio`, `too_recent`, `answered`, `model_unavailable`, `identity_unavailable`) for
+`quiet`, `no_audio`, `answered`, `model_unavailable`, `identity_unavailable`) for
 races instead of silently adding nothing. Cached DB samples are reused only when the turn has no
 overlap and exact 16 kHz sample bounds match; preparatory embeddings are reused from the bounded
 in-memory cache on an exact `(model, turn, speaker, 16 kHz bounds)` hit; otherwise the server embeds
@@ -286,6 +292,13 @@ own exemplar group), then persists the sample, per-turn owner answer and evidenc
 transaction and schedules speaker upkeep. Only explicit owner confirmation writes to SQLite or adds
 evidence; recognized turns never do, words stay between the server and the paired phone, and nothing
 is written on refusal.
+
+The computer's setup teaches the voice through the pendant with these routes, by the same helper commands on
+Mac and Windows: `life voice owner-state`, `owner-turns <since>`, `owner-clip <jobId> <turnIndex>` and
+`owner-confirm <json>` (`sources/voice-server/teach-owner-voice.ts`). Life takes the newest 50 turns of its own
+voice store begun since the page opened. A turn begun up to 5 s before counts only if it ended after the
+opening: a phone clock may run a little behind. Finding and playing save nothing. Only the owner's yes does,
+and an agent is refused `owner-confirm`.
 
 When a block's job completes, the server cuts its clean turns itself (`excerpts.ts`). A clean turn has a
 speaker, at least 1.5 s and no overlap with another speaker. A word stretched over 3 s (the provider sometimes

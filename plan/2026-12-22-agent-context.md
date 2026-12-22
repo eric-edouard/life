@@ -122,3 +122,9 @@ Independent review on 22 Dec 2026 of f1789f7409: clear, four small findings. Tak
 clears the digest; the digest's label is neutral; an agent's old post no longer crowds out the owner's words; the test
 claim above is corrected. Not taken: a prompt file for the label, which instructs nothing. Also fixed: `read_matter`'s
 `history` could repeat a step from a source the owner hid.
+
+## After landing
+
+The first live asks waited 9 and 23 s before their turn: the read ran in the agent service and held its process, so the
+wait limit's timer could not fire. The gateway now reads the rows (`GET /running-matters`), the agent service only asks
+it, and an ask that holds no digest waits 1 s at most, not 3.

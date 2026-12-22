@@ -29,13 +29,15 @@ internal struct AIMemoryControls: View {
     }
 
     internal var body: some View {
+        let readiness: AIReadiness? = showsLinkControls || setup.confirmingDeepSeek ? nil : setup.aiReadiness
+        // With a flow the picker is already collapsed to one card, so only the full one can push a problem out of sight.
+        let isProblemFirst: Bool = setup.flows["ai"] == nil && readiness?.isProblem == true
         VStack(alignment: .leading, spacing: Brand.Spacing.content) {
+            if isProblemFirst, let readiness { readinessTile(readiness) }
             cards
             if setup.confirmingDeepSeek { deepSeekDisclosureTile }
             if let flow = setup.flows["ai"] { flowTile(flow) }
-            if !showsLinkControls, !setup.confirmingDeepSeek, let readiness = setup.aiReadiness {
-                readinessTile(readiness)
-            }
+            if !isProblemFirst, let readiness { readinessTile(readiness) }
             if showsLinkSection { Tile { linkTileContent } }
             if setup.showsCodexControls {
                 DisclosureGroup("Advanced settings", isExpanded: $advanced) { codexTile }
@@ -70,7 +72,7 @@ internal struct AIMemoryControls: View {
             }
         return VStack(alignment: .leading, spacing: Brand.Spacing.s) {
             if let activePick {
-                provider(activePick, chosenID: chosenID)
+                provider(activePick, chosenID: chosenID, isCollapsed: true)
                     .disabled(true)
                 if !setup.confirmingDeepSeek, !isBlocked {
                     QuietChip(words: "Change account") { setup.changeAIAccount() }
@@ -352,7 +354,8 @@ internal struct AIMemoryControls: View {
                         .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
                         .foregroundStyle(Brand.flag)
                 }
-                if title == "Memory" {
+                // A failed setup's own line above already says why.
+                if title == "Memory", detail != setup.flows["ai"]?.why {
                     Text(detail)
                         .font(Brand.sans(Brand.FontSize.small))
                         .foregroundStyle(Brand.flag)
@@ -362,12 +365,17 @@ internal struct AIMemoryControls: View {
         }
     }
 
-    private func provider(_ card: SetupCatalog.AIPick, chosenID: String?) -> some View {
-        OptionCard(
+    private func provider(
+        _ card: SetupCatalog.AIPick, chosenID: String?, isCollapsed: Bool = false
+    ) -> some View {
+        let status: AICardStatus = setup.aiCardStatus(card.id)
+        return OptionCard(
             title: card.name, small: card.line, fig: card.fig.isEmpty ? nil : card.fig,
-            figSmall: card.figSmall, provider: AIPick(rawValue: card.id), chosen: chosenID == card.id
+            figSmall: card.figSmall, provider: AIPick(rawValue: card.id), isChoice: false,
+            // The one card shown after a failure can't be tapped: the line below it says how to go on.
+            status: isCollapsed && status == .setUp ? nil : status, chosen: status != .setUp
         ) {
-            guard let choice = AIPick(rawValue: card.id) else { return }
+            guard status == .setUp, let choice = AIPick(rawValue: card.id) else { return }
             advanced = false
             confirmingLink = false
             if choice == .openrouter {

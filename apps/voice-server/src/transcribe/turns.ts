@@ -18,7 +18,7 @@ import {
   turnKey,
   updateParsedTranscript,
 } from "../store/index";
-import { PARSER_VERSION, parseTranscript } from "./mai";
+import { PARSER_VERSION, parseTranscript } from "./provider-transcript";
 import { captureMillis, keptAt, ownWords } from "./transcript";
 
 const INSERT_CHUNK = 200;

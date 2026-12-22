@@ -293,9 +293,17 @@ test("writeVoiceServer has only its known importers", () => {
   expect(importers(["writeVoiceServer"], "voice-server-call")).toEqual([
     "apps/server/src/host/processes/voice-switches.ts",
     "apps/server/src/host/settings/settings-gate.ts",
+    "apps/server/src/sources/voice-server/teach-owner-voice.ts",
     "apps/server/src/sources/voice-server/voice-server-corrections.ts",
     "apps/server/src/sources/voice-server/voice-server-push.ts",
     "apps/server/src/sources/voice-server/voice-server-speakers.ts",
+  ]);
+});
+
+// His yes on whose voice is his: setup's helper command alone, refused to an agent (OWNER_WRITES).
+test("confirmOwnerVoice has only the voice command", () => {
+  expect(importers(["confirmOwnerVoice"], "teach-owner-voice")).toEqual([
+    "apps/server/src/host/commands/voice-command.ts",
   ]);
 });
 

@@ -10,6 +10,7 @@ $exe = Join-Path $current 'life.exe'
 $dir = Join-Path $local 'Life\state\host-update'
 $journal = Join-Path $dir 'transaction.json'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$settled = @('updated','failed','rolledBack','manual','repairNeeded')
 $versionPattern = '^\d{1,9}\.\d{1,9}\.\d{1,9}$'
 
 function Write-RecoveryError($err) {
@@ -47,7 +48,10 @@ function Save-Phase($phase) {
   $t.phase = $phase
   $t.watcher = $PID
   $tmp = "$journal.$PID.tmp"
-  [IO.File]::WriteAllText($tmp, ($t | ConvertTo-Json -Compress))
+  # On disk before it replaces the last one: a power cut must not leave an empty journal.
+  $body = [Text.Encoding]::UTF8.GetBytes(($t | ConvertTo-Json -Compress))
+  $stream = [IO.File]::Open($tmp, 'Create', 'Write', 'None')
+  try { $stream.Write($body, 0, $body.Length); $stream.Flush($true) } finally { $stream.Dispose() }
   for ($i = 0; $i -lt 6; $i++) {
     try {
       if ([IO.File]::Exists($journal)) { [IO.File]::Replace($tmp, $journal, "$journal.previous") }
@@ -57,6 +61,35 @@ function Save-Phase($phase) {
       if ($i -eq 5) { throw }
       Start-Sleep -Milliseconds (50 * ($i + 1))
     }
+  }
+}
+# The journal, or nothing when there is none. One that was read but makes no sense is moved aside, only while an app is
+# installed. A file that can't be read now, or a missing app, throws: the journal and the login key stay for a next try.
+function Read-Journal {
+  if (!(Test-Path -LiteralPath $journal)) { return $null }
+  $bytes = [IO.File]::ReadAllBytes($journal)
+  $read = $null
+  if ($bytes.Length -le 4096) {
+    try { $read = [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json } catch { }
+  }
+  if ($read -and $read.phase -in $settled) { return $read }
+  if ($read -and $read.phase -and $read.id -match '^[a-f0-9-]{36}$' -and $read.old -match $versionPattern -and
+      $read.target -match $versionPattern -and (Test-Path -LiteralPath (Join-Path $dir $read.id))) { return $read }
+  if (!(Test-Path -LiteralPath $exe)) { throw 'Unreadable recovery journal and no installed app' }
+  $aside = "$journal.unreadable"
+  if (Test-Path -LiteralPath $aside) { [IO.File]::Delete($aside) }
+  [IO.File]::Move($journal, $aside)
+  try { throw 'Unreadable recovery journal moved aside' } catch { Write-RecoveryError $_ }
+  return $null
+}
+# Each attempt keeps a whole copy of the app. Settled ones need only their small records.
+function Remove-OldCopies {
+  foreach ($old in Get-ChildItem -LiteralPath $dir -Directory) {
+    if ($old.Name -notmatch '^[a-f0-9-]{36}$') { continue }
+    try {
+      Assert-Plain $old.FullName
+      foreach ($copy in Get-ChildItem -LiteralPath $old.FullName -Directory) { [IO.Directory]::Delete($copy.FullName, $true) }
+    } catch { Write-RecoveryError $_ }
   }
 }
 function Assert-Plain($path) {
@@ -170,6 +203,16 @@ function Identity {
   if ($hash -eq $t.newHash) { return 'new' }
   throw 'Unrelated installed app'
 }
+# A scanner may hold a file of a fresh copy for a moment, and Windows then refuses to move its folder.
+function Move-Folder($from, $to) {
+  for ($i = 0; ; $i++) {
+    try { [IO.Directory]::Move($from, $to); return }
+    catch {
+      if ($i -eq 30) { throw }
+      Start-Sleep -Seconds 2
+    }
+  }
+}
 function Stop-Replacement {
   if (App-Processes) {
     $h = Read-State "$dir\helpers.json"
@@ -250,7 +293,7 @@ function Recover {
   }
   if ($t.writeBoundaryAt) { return 'repairNeeded' }
   if ((Identity) -ne 'old') {
-    if ($t.phase -eq 'restarting') { throw 'Restore already attempted' }
+    if ($t.phase -eq 'restarting' -and (Identity) -ne 'missing') { throw 'Restore already attempted' }
     $t.restored = $true
     Save-Phase 'restoring'
     if ((Fingerprint $backup) -ne $t.tree) { throw 'Last good copy changed' }
@@ -262,8 +305,13 @@ function Recover {
     } elseif ((Fingerprint $ready) -ne $t.tree) { throw 'Incomplete restore' }
     Stop-Replacement
     if ((Identity) -eq 'old') { throw 'Install changed during restore' }
-    if (Test-Path -LiteralPath $current) { [IO.Directory]::Move($current,"$work\failed") }
-    [IO.Directory]::Move($ready,$current)
+    if (Test-Path -LiteralPath $current) { Move-Folder $current "$work\failed" }
+    try { Move-Folder $ready $current }
+    catch {
+      # Any app beats none: put the replaced one back.
+      if (!(Test-Path -LiteralPath $current) -and (Test-Path -LiteralPath "$work\failed")) { Move-Folder "$work\failed" $current }
+      throw
+    }
     if ((Identity) -ne 'old' -or (Fingerprint $current) -ne $t.tree) { throw 'Restored copy mismatch' }
   }
   if (!(App-Processes)) {
@@ -282,12 +330,13 @@ if ($MyInvocation.InvocationName -ne '.') {
     foreach ($path in @($root,"$local\Life","$local\Life\state",$dir)) { Assert-Plain $path }
     $lock = [IO.File]::Open("$dir\recovery.lock",'OpenOrCreate','ReadWrite','None')
     try {
-      $t = if (Test-Path -LiteralPath $journal) { Read-State $journal }
+      $t = Read-Journal
       if ($Attempt) {
-        if ($t -and $t.phase -notin @('updated','rolledBack','failed')) { throw 'Recovery pending' }
+        if ($t -and $t.phase -notin $settled) { throw 'Recovery pending' }
         if ($Attempt -notmatch '^[a-f0-9-]{36}$' -or (Installer-Active)) { throw 'Unsafe preparation' }
         $parent = [Diagnostics.Process]::GetProcessById($ParentId)
         if ($parent.Path -ne $exe) { throw 'Invalid supervisor' }
+        Remove-OldCopies
         $work = Join-Path $dir $Attempt
         $null = New-Item -ItemType Directory -Path $work
         $backup = Join-Path $work 'previous'
@@ -311,19 +360,22 @@ if ($MyInvocation.InvocationName -ne '.') {
         Save-Phase 'installing'
         if (!$parent.WaitForExit(60000)) { Save-Phase 'manual'; throw 'Supervisor still running' }
       } else {
-        if (!$t -or $t.phase -in @('updated','failed','rolledBack','manual','repairNeeded')) {
+        if (!$t -or $t.phase -in $settled) {
           Remove-ItemProperty -LiteralPath $run -Name LifeRecovery -ErrorAction SilentlyContinue
           return
         }
-        if ($t.id -notmatch '^[a-f0-9-]{36}$' -or $t.old -notmatch $versionPattern -or $t.target -notmatch $versionPattern) { throw 'Invalid recovery record' }
         $work = Join-Path $dir $t.id
         Assert-Plain $work
         $backup = Join-Path $work 'previous'
       }
       try { $result = Recover }
       catch {
+        # With no app installed, nothing else can finish this: stay unsettled, so the next login tries again.
+        if (!(Test-Path -LiteralPath $exe)) { throw }
         if ($t -and $t.writeBoundaryAt) { Save-Phase 'repairNeeded' }
         else { Save-Phase 'manual' }
+        # Whatever is installed serves, and tells the phone.
+        if (!(App-Processes)) { Start-Process -FilePath $exe -WorkingDirectory $current }
         throw
       }
       Save-Phase $result

@@ -19,9 +19,9 @@ struct BackupStep: View {
     /// Where the copy goes: the cloud folders this Mac already has, and what macOS may ask on the first night.
     private var choice: some View {
         SetupPage(
-            setup: setup, answer: setup.startingBackup ? "Setting up backup…" : setup.backupAnswer,
-            isAnswerOn: !setup.startingBackup && (setup.folders.isEmpty || !setup.checkingFolders),
-            act: { Task { await setup.submitBackup() } }
+            setup: setup, answer: setup.startingBackup ? "Setting up backup…" : "Back up here",
+            isAnswerOn: setup.canStartBackup,
+            act: { Task { await setup.startBackup() } }
         ) {
             Part(at: 0) { Question("Where should Life keep a copy?") }
             Part(at: 1) { Lead("Every night, encrypted, so your memory stays safe if this Mac is lost.") }
@@ -59,8 +59,8 @@ struct BackupStep: View {
                         }
                     }
                 }
-                Part(at: 4) {
-                    if setup.startingBackup {
+                if setup.startingBackup {
+                    Part(at: 4) {
                         HStack(spacing: Brand.Spacing.row) {
                             Spinner()
                             Text("Creating encrypted backup…")
@@ -69,17 +69,16 @@ struct BackupStep: View {
                             Spacer(minLength: Brand.Size.none)
                             Chip(words: "Stop waiting", small: true) { setup.cancelBackup() }
                         }
-                    } else if setup.isBackupInFlight {
+                    }
+                } else if setup.isBackupInFlight {
+                    Part(at: 4) {
                         HStack(spacing: Brand.Spacing.row) {
                             Text("Backup setup is still running in the background.")
                                 .font(Brand.sans(Brand.TextSize.line))
                                 .foregroundStyle(Brand.muted)
                             Spacer(minLength: Brand.Size.none)
                             Chip(words: "View progress", small: true) { Task { await setup.startBackup() } }
-                            QuietChip(words: "Skip for now") { setup.advance() }
                         }
-                    } else {
-                        Chip(words: "Skip for now") { setup.advance() }
                     }
                 }
                 Part(at: 5) { PrivacyLine("Only a locked copy goes there. Its key stays with you.") }
@@ -125,7 +124,7 @@ struct BackupStep: View {
 
     /// The cloud's own name, for the two sentences that name it.
     private var name: String {
-        setup.folder?.name ?? "this folder"
+        setup.folder?.name ?? "the folder you pick"
     }
 
 }

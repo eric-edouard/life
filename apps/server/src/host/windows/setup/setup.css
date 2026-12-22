@@ -262,6 +262,15 @@ h2.q {
   margin-top: auto;
 }
 
+/* Skip sits beside the answer, also where no dots push them there */
+#skip {
+  margin-left: auto;
+}
+
+#skip:not([hidden]) + .go {
+  margin-left: 0;
+}
+
 .dots {
   display: flex;
   flex: 1;
@@ -329,6 +338,12 @@ h2.q {
   color: var(--muted);
   cursor: default;
   background: var(--tint);
+}
+
+/* a control in the step that can't be used now */
+.body button:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 
 /* blocks */
@@ -511,7 +526,7 @@ h2.q {
   color: var(--ok);
 }
 
-/* an option: a radio, the name, one line of facts, its cost */
+/* an option: a radio (an AI card says where it stands instead), the name, one line of facts, its cost */
 .opts {
   display: flex;
   flex-direction: column;
@@ -529,7 +544,8 @@ h2.q {
   transition: background 0.2s;
 }
 
-.opt[aria-checked="true"] {
+.opt[aria-checked="true"],
+.opt.on {
   background: color-mix(in srgb, var(--fg) 9%, var(--tile));
 }
 
@@ -567,6 +583,15 @@ h2.q {
   font-weight: 650;
 }
 
+.opt .state {
+  margin-left: 6px;
+  font-size: 12.5px;
+}
+
+.opt .state:not(.ok, .ai) {
+  color: var(--muted);
+}
+
 .opt small {
   display: block;
   margin-top: 2px;
@@ -575,7 +600,8 @@ h2.q {
   color: var(--muted);
 }
 
-.opt[aria-checked="true"] small {
+.opt[aria-checked="true"] small,
+.opt.on small {
   color: color-mix(in srgb, var(--fg) 76%, var(--bg));
 }
 

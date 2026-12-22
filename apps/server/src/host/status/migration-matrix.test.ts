@@ -198,7 +198,7 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
     expect(afterProgress?.stage).toBe("failed");
     expect(afterProgress?.requestWriteBoundary).toBe(true);
 
-    // Once the recovery watcher parks the transaction in repairNeeded, automatic startup admission MUST refuse to rerun migrations!
+    // Once the recovery watcher parks the transaction in repairNeeded, nothing can put the previous app back: the next start converts again.
     writeFileSync(
       join(after.stateDir, "host-update", "transaction.json"),
       JSON.stringify({
@@ -210,19 +210,18 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
       })
     );
     let rerunCalled = false;
-    await expect(
-      runStartupAdmission({
-        dataDir: after.dataDir,
-        runAgentServiceMigrate: () => {
-          rerunCalled = true;
-          return Promise.resolve(true);
-        },
-        stateDir: after.stateDir,
-        version: "0.15.0",
-      })
-    ).rejects.toThrow("refusing automatic migration retry");
-    expect(rerunCalled).toBe(false);
-    // The developer hears of it from this start: no watcher runs while the update is parked.
+    const rerun = await runStartupAdmission({
+      dataDir: after.dataDir,
+      runAgentServiceMigrate: () => {
+        rerunCalled = true;
+        return Promise.resolve(true);
+      },
+      stateDir: after.stateDir,
+      version: "0.15.0",
+    });
+    expect(rerunCalled).toBe(true);
+    expect(rerun.writeBoundaryCoordinated).toBe(false);
+    // The developer hears of it from this start.
     expect(
       readFileSync(
         join(after.stateDir, "watch", "host-update-reported.json"),

@@ -314,6 +314,65 @@ private func entry(
     #expect(traced.count == 1)
 }
 
+// One line a wake (`hey_life.ended`), whatever way it ends: counted wakes and counted ends must match.
+@Test func everyWakeEndsOnceHoweverItEnds() throws {
+    var asks = HeyLifeAsks()
+    func whys() -> [String] { asks.endings.map(\.why) }
+    // Answered, then a follow-up answered too: one end. The wake posted again adds none.
+    asks.heard(wake(0), joinGap: 15)
+    asks.received([try entry(1, at: 3, wakeStart: 0, speechStart: 0, speechEnd: 2)])
+    #expect(whys().isEmpty)
+    asks.received([try entry(1, at: 3, wakeStart: 0, speechStart: 0, speechEnd: 2, answer: "Done.")])
+    asks.received([try entry(2, at: 8, wakeStart: 0, speechStart: 5, speechEnd: 7, answer: "Done too.")])
+    asks.heard(wake(0.2), joinGap: 15)
+    #expect(whys() == ["answered"])
+    // A wake that joins an open ask ends there, and that ask still ends as itself.
+    asks.heard(wake(100), joinGap: 15)
+    asks.heard(wake(105), joinGap: 15)
+    #expect(asks.endings.last?.wake == wake(105))
+    asks.received([
+        try entry(3, at: 110, wakeStart: 100, speechStart: 100, speechEnd: 108, error: "That didn't sound like you.")
+    ])
+    #expect(whys() == ["answered", "joined", "entry_ended"])
+    // Cancelled, and held by his dictation.
+    asks.heard(wake(200), joinGap: 15)
+    asks.cancel(ask: try #require(asks.shown?.id))
+    asks.heard(wake(300), joinGap: 15)
+    asks.speechEnded(wakeStart: t0.addingTimeInterval(300), at: t0.addingTimeInterval(303))
+    asks.dismissHeld(ask: try #require(asks.shown?.id))
+    // No news, and the entry that comes after all changes nothing.
+    asks.heard(wake(400), joinGap: 15)
+    asks.advance(to: t0.addingTimeInterval(1000))
+    asks.received([try entry(4, at: 1001, wakeStart: 400, answer: "Late.")])
+    #expect(whys().suffix(3) == ["cancelled", "held", "noNews"])
+    // A delay is no end, until its ask is dropped for newer ones; those still open end with the pairing.
+    asks.heard(wake(2000), joinGap: 15)
+    asks.ended(.offline)
+    #expect(whys().count == 6)
+    for at in 1...8 { asks.heard(wake(2000 + Double(at) * 100), joinGap: 15) }
+    #expect(whys().last == "offline")
+    asks.startOver()
+    #expect(asks.shown == nil)
+    #expect(whys().suffix(8) == Array(repeating: "unpaired", count: 8)[...])
+    let starts = asks.endings.map(\.wake.start)
+    #expect(Set(starts).count == starts.count)
+}
+
+@MainActor @Test func theThreadTellsEachWakesEndOnceWithNoWords() throws {
+    let thread = LifeThread(api: FakeLife(), cache: nil, now: { t0 })
+    var ends: [HeyLifeWakeEnding] = []
+    thread.onWakeEnded = { ends.append($0) }
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    thread.adopt([try entry(4, at: 3, wakeStart: 0, answer: "Done.")])
+    thread.adopt([try entry(4, at: 3, wakeStart: 0, answer: "Done.")])
+    #expect(ends.map(\.why) == ["answered"])
+    let ms = Int64((t0.timeIntervalSince1970 * 1000).rounded())
+    #expect(
+        ends.first?.fields(at: t0.addingTimeInterval(4.5)) == [
+            "start_ms": "\(ms)", "end_ms": "\(ms + 1000)", "sinceWakeS": "3.5", "why": "answered",
+        ])
+}
+
 // MARK: The wire
 
 @Test func aThreadReadCarriesEachSpokenEntrysWakeStartAndLifesJoinGap() throws {

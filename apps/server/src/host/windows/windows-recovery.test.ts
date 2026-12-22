@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -7,12 +14,14 @@ import { readJson } from "../../core/files";
 import type { FeedAsset } from "./feed-asset";
 import { updateLoopOf } from "./update";
 import {
+  clearParkedUpdate,
   isRecoverableFullAsset,
   mayOffer,
   outcome,
   publishWindows,
   recoveryWatcherArgsOf,
   takeDecision,
+  windowsVersion,
 } from "./windows-recovery";
 
 const shape = "a".repeat(64);
@@ -26,7 +35,7 @@ const full: FeedAsset = {
   RollbackShape: shape,
 };
 
-test("only an exact Full with a known store shape can qualify, release defaults off", () => {
+test("only an exact Full with a known store shape can qualify, and only on an installed Windows app", () => {
   expect(isRecoverableFullAsset(full, shape)).toBe(true);
   expect(mayOffer(full)).toBe(false);
   for (const patch of [
@@ -39,6 +48,39 @@ test("only an exact Full with a known store shape can qualify, release defaults 
     { Size: -1 },
   ]) {
     expect(isRecoverableFullAsset({ ...full, ...patch }, shape)).toBe(false);
+  }
+});
+
+test("a parked update clears once Life runs again; one still being recovered never does", () => {
+  const state = mkdtempSync(join(tmpdir(), "parked-"));
+  const dir = join(state, "host-update");
+  const id = crypto.randomUUID();
+  const journal = join(dir, "transaction.json");
+  const write = (phase: string, old: string, target: string) => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(journal, JSON.stringify({ id, old, phase, target }));
+  };
+  try {
+    for (const phase of ["migrating", "validating", "restoring", "updated"]) {
+      write(phase, "0.0.1", windowsVersion);
+      clearParkedUpdate(dir);
+      expect(existsSync(journal)).toBe(true);
+    }
+    write("repairNeeded", "0.0.1", windowsVersion);
+    expect(outcome(dir)?.phase).toBe("manual");
+    clearParkedUpdate(dir);
+    expect(outcome(dir)).toBeUndefined();
+    expect(existsSync(join(dir, id, "transaction.json"))).toBe(true);
+    // The previous version is the one running: the release that failed here isn't offered as if new.
+    write("manual", windowsVersion, "99.0.0");
+    clearParkedUpdate(dir);
+    expect(outcome(dir)).toEqual({ phase: "failed", target: "99.0.0" });
+    // Unreadable: the recovery script's to move, never this one's.
+    writeFileSync(journal, "");
+    clearParkedUpdate(dir);
+    expect(existsSync(journal)).toBe(true);
+  } finally {
+    rmSync(state, { force: true, recursive: true });
   }
 });
 
@@ -421,6 +463,39 @@ test.skipIf(process.platform !== "win32")(
         $r3 = Recover
         if ($r3 -ne 'repairNeeded') { throw "Expected repairNeeded after disk reload restart, got $r3" }
         if ($t.restored) { throw "Must never restore after writeBoundaryAt" }
+
+        # Case 4: an unreadable journal is moved aside only while an app is installed.
+        $exe = Join-Path $dir 'life.exe'
+        if ((Read-Journal).id -ne $attemptId) { throw 'A good journal was not read' }
+        [IO.File]::WriteAllBytes($journal, [byte[]]@())
+        $kept = $false
+        try { $null = Read-Journal } catch { $kept = $true }
+        if (!$kept -or !(Test-Path -LiteralPath $journal)) { throw 'Moved a journal aside with no app installed' }
+        [IO.File]::WriteAllText($exe, 'app')
+        if (Read-Journal) { throw 'Read an empty journal' }
+        if ((Test-Path -LiteralPath $journal) -or !(Test-Path -LiteralPath "$journal.unreadable")) { throw 'Unreadable journal left in place' }
+
+        # Case 5: a copy that can't be moved in puts the replaced app back.
+        $failed = Join-Path $work 'failed'
+        $current = Join-Path $dir 'current'
+        $ready = Join-Path $work 'ready'
+        foreach ($folder in @($current, $ready, $backup)) { $null = New-Item -ItemType Directory -Path $folder }
+        [IO.File]::WriteAllText((Join-Path $current 'life.exe'), 'new')
+        $held = [IO.File]::Open((Join-Path $ready 'life.exe'), 'Create', 'Write', 'None')
+        function Fingerprint($path) { return 'tree' }
+        function Stop-Replacement { }
+        $t = [pscustomobject]@{id=$attemptId; old='1.2.2'; target='1.2.3'; shape='${shape}'; targetShape='${shape}'; tree='tree';
+          recoveryProtocol=2; writeBoundaryAt=$null; migrationHeartbeatAt=$null; restored=$false; phase='restoring'; watcher=$PID}
+        $refused = $false
+        try { $null = Recover } catch { $refused = $true } finally { $held.Dispose() }
+        if (!$refused -or (Test-Path -LiteralPath $failed) -or [IO.File]::ReadAllText((Join-Path $current 'life.exe')) -ne 'new') { throw 'A failed restore left no app installed' }
+        Remove-Item -LiteralPath $current, $ready, $backup -Recurse -Force
+
+        # Case 6: old app copies go, records stay.
+        $null = New-Item -ItemType Directory -Path $backup
+        [IO.File]::WriteAllText((Join-Path $backup 'life.exe'), 'old app')
+        Remove-OldCopies
+        if ((Test-Path -LiteralPath $backup) -or !(Test-Path -LiteralPath $ackPath)) { throw 'Old copies not cleaned' }
       `;
       const run = Bun.spawnSync(
         [ps, "-NoProfile", "-NonInteractive", "-Command", harness],
@@ -430,12 +505,17 @@ test.skipIf(process.platform !== "win32")(
           stdout: "pipe",
         }
       );
-      expect(run.stderr.toString()).toBe("");
+      // Case 4's damaged journal is logged, and nothing else goes wrong.
+      expect(run.stderr.toString().trim()).toMatch(
+        /^\S+ line=\d+ Unreadable recovery journal moved aside$/u
+      );
       expect(run.exitCode).toBe(0);
     } finally {
       rmSync(tempDir, { force: true, recursive: true });
     }
-  }
+  },
+  // PowerShell starts twice.
+  120_000
 );
 
 test("an update that changes stored data can be offered", () => {

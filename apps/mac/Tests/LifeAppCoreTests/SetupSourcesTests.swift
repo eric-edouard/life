@@ -61,22 +61,29 @@ import Testing
         #expect(setup.step == .messaging && r.ran.isEmpty && setup.ticked.isEmpty)
     }
 
-    @Test("A Google return focuses setup, unticks on failure to avoid loops, and retries cleanly when re-ticked")
+    @Test("A refused Google stays ticked with its address, holds back no other source, and retries or is skipped")
     func googleReturn() async throws {
         let r = try Replay()
-        r.integrations = [try fixtureIntegration("source:notes", ["id": "google"])]
+        r.integrations = [
+            try fixtureIntegration("source:notes", ["id": "google"]),
+            try fixtureIntegration("source:notes", ["id": "source:mail"]),
+        ]
+        r.replies["settings"] = (0, #"{"sources":[]}"#, "")
         let setup = r.setup(step: .sources)
         defer { r.supervisor.stop(); setup.pause() }
         await setup.refresh()
-        setup.toggle(r.integrations[0])
+        for row in setup.sourceIntegrations { setup.toggle(row) }
         setup.googleEmail = "a@example.test"
         r.replies["connect-google a@example.test"] = (1, "", "Could not check Google permissions. private detail")
         await setup.connectOrAdvance()
-        #expect(setup.sourceFeedback?.contains("verify Google") == true && r.activations == 1)
-        #expect(!setup.ticked.contains("google") && setup.googleEmail == "a@example.test")
+        #expect(setup.rowWhy["google"]?.contains("verify Google") == true && r.activations == 1)
+        // Its row says why, so the foot doesn't say it again.
+        #expect(setup.sourceFeedback == nil)
+        #expect(setup.ticked == ["google"] && setup.googleEmail == "a@example.test")
+        #expect(r.ran.filter { $0.starts(with: ["settings", "set"]) }.count == 1)
+        #expect(setup.sourcesAnswer == "Connect Google" && setup.hasFreshTickedSources)
 
         // Exact server SIGN_IN_NOT_FINISHED string stays soft ("may have blocked"), never hard "admin blocked Life".
-        setup.toggle(r.integrations[0])
         r.replies["connect-google a@example.test"] = (
             1, "",
             "Sign-in wasn't finished. If you use Google Workspace, your admin may have blocked Life. Try again or skip for now."
@@ -84,22 +91,33 @@ import Testing
         await setup.connectOrAdvance()
         #expect(setup.rowWhy["google"]?.contains("may have blocked") == true)
         #expect(setup.rowWhy["google"]?.contains("admin blocked Life") == false)
-        #expect(!setup.ticked.contains("google"))
 
-        // Explicit Workspace admin block produces the hard actionable copy without trapping Connect.
-        setup.toggle(r.integrations[0])
+        // An explicit Workspace admin block says so, and Skip still leaves the step without asking Google again.
         r.replies["connect-google a@example.test"] = (1, "", "oauth error: admin_policy_enforced")
         await setup.connectOrAdvance()
         #expect(setup.rowWhy["google"]?.contains("Google Workspace admin blocked Life") == true)
-        #expect(!setup.ticked.contains("google"))
+        #expect(setup.step == .sources)
+        setup.skipSources()
+        #expect(setup.step == .messaging && setup.ticked.isEmpty)
+        #expect(r.ran.filter { $0.first == "connect-google" }.count == 3)
+    }
 
-        // Re-ticking retries cleanly and advances on success without reopening a stale prompt.
+    @Test("A second try at Google after a refusal succeeds and the step continues")
+    func googleRetry() async throws {
+        let r = try Replay()
+        r.integrations = [try fixtureIntegration("source:notes", ["id": "google"])]
+        let setup = r.setup(step: .sources)
+        defer { r.supervisor.stop(); setup.pause() }
+        await setup.refresh()
         setup.toggle(r.integrations[0])
+        setup.googleEmail = "a@example.test"
+        r.replies["connect-google a@example.test"] = (1, "", "")
+        await setup.connectOrAdvance()
         r.replies["connect-google a@example.test"] = (0, "", "")
         await setup.connectOrAdvance()
-        #expect(r.activations == 4 && !setup.hasFreshTickedSources && !setup.isGoogleConnected)
+        #expect(setup.rowWhy.isEmpty && !setup.hasFreshTickedSources && !setup.isGoogleConnected)
         await setup.connectOrAdvance()
-        #expect(r.ran.filter { $0.first == "connect-google" }.count == 4 && setup.step == .messaging)
+        #expect(r.ran.filter { $0.first == "connect-google" }.count == 2 && setup.step == .messaging)
     }
 
     @Test("Unsaved ticked sources survive Quit & Reopen after opening Full Disk Access")
@@ -185,7 +203,15 @@ import Testing
         #expect(setup.backupWhy == nil && setup.folders.isEmpty)
         r.replies["backup folders"] = (0, #"[{"name":"iCloud Drive","path":"/fake/drive"}]"#, "")
         await setup.discoverFolders()
-        #expect(setup.folder?.name == "iCloud Drive" && setup.backupAnswer == "Back up here")
+        // Found, never picked for him: nothing starts until he picks it.
+        #expect(setup.folders.first?.name == "iCloud Drive" && setup.folder == nil && !setup.canStartBackup)
+        await setup.startBackup()
+        #expect(!r.ran.contains { $0.starts(with: ["backup", "start"]) })
+        setup.select(folder: try #require(setup.folders.first))
+        #expect(setup.canStartBackup)
+        r.replies["backup start /fake/drive"] = (0, "MADE-UP-KEY", "")
+        await setup.startBackup()
+        #expect(setup.backupKey == "MADE-UP-KEY")
     }
 
     @Test("Check again confirms pairing with the Mac, hides the QR and finishes setup without issuing a second code")

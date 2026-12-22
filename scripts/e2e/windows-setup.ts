@@ -525,6 +525,14 @@ try {
       .locator(".irow .why", { hasText: "no Google client" })
       .waitFor({ state: "visible", timeout: STEP_MS });
     await settle(tab, "6-sources-google");
+    // Refused, Google stays ticked and asked for: Skip is what leaves, back to the closing screen.
+    await tab
+      .locator("#go:enabled", { hasText: "Connect Google" })
+      .waitFor({ timeout: STEP_MS });
+    await tab.click("[data-skip-sources]");
+    await heading(tab, closingHeading);
+    await openClosingStep(tab, '[data-open-step="sources"]');
+    await heading(tab, "What should Life read?");
   }
   const planted = await tab.evaluate(async (): Promise<string> => {
     const reply = await fetch("/run", {
@@ -577,16 +585,14 @@ try {
   await tab.locator("[data-skip]").first().click();
   await heading(tab, closingHeading);
 
-  // 6c. Encrypted backup (handles both no-folders `#go` Skip and discovered-folders `[data-skip]` chip).
+  // 6c. Encrypted backup: no folder is picked for him, so the answer stays off and Skip in the foot leaves.
   await openClosingStep(tab, '[data-open-step="backup"]');
   await heading(tab, "Where should Life keep a copy?");
   await settle(tab, "9-backup");
-  const skipBackup = tab
-    .locator("[data-skip], #go")
-    .filter({ hasText: "Skip for now" })
-    .first();
-  await skipBackup.waitFor({ state: "visible", timeout: STEP_MS });
-  await skipBackup.click();
+  await tab
+    .locator("#go:disabled", { hasText: "Back up here" })
+    .waitFor({ timeout: STEP_MS });
+  await tab.locator("#skip:enabled").click({ timeout: STEP_MS });
   await heading(tab, closingHeading);
 
   // 6d. Custom web address (Settings-only, reachable via Web address chip).

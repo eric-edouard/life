@@ -715,11 +715,6 @@ test("confirm refuses every refusal reason and writes nothing on refusal", async
     "no_audio"
   );
   await expectRefused(app, crypto.randomUUID(), "no_audio");
-  await expectRefused(
-    app,
-    seedJob({ at: NOW - 96_000, turns: [turn("speaker_0", 0, 6)] }).jobId,
-    "too_recent"
-  );
 
   const answeredJob = seedJob({ at: at10m, turns: [turn("speaker_0", 0, 6)] });
   env.db

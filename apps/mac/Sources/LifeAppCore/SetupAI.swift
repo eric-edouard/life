@@ -18,6 +18,19 @@ public struct AIReadiness: Equatable, Sendable {
         self.memory = memory
         self.agents = agents
     }
+
+    /// Whether memory or agents need something done before they work.
+    public var isProblem: Bool {
+        for status in [memory, agents] { if case .notReady = status { return true } }
+        return false
+    }
+}
+
+/// What an AI card says beside its name: what a tap does, or where that account stands.
+public enum AICardStatus: String, Sendable {
+    case inUse = "In use"
+    case setUp = "Set up"
+    case settingUp = "Setting up"
 }
 
 /// Step 3, how Life thinks: his pick, the command it starts with and the flow's lines. Its state lives on `Setup`
@@ -27,10 +40,25 @@ extension Setup {
         guard !isAIBusy, agentSignIn == nil else { return nil }
         if confirmingDeepSeek { return "Continue with DeepSeek" }
         if flows["ai"]?.done == true { return "Continue" }
-        if supervisor.info?.started == true, flows["ai"] == nil, aiIntegration?.state == .working {
+        if supervisor.info?.started == true, flows["ai"] == nil || flows["ai"]?.failed == true, isSavedAIWorking {
             return "Continue"
         }
         return nil
+    }
+
+    /// The server says the saved pick works. Until a new pick is saved, its state is still the AI before it.
+    private var isSavedAIWorking: Bool { aiIntegration?.state == .working && !needsAICommand }
+
+    /// Where a provider's card stands. A setup that failed or was cancelled leaves `ai` set, so only a finished flow or a
+    /// saved engine that works reads "In use".
+    public func aiCardStatus(_ id: String) -> AICardStatus {
+        if ai?.rawValue == id {
+            if isAIRunning { return .settingUp }
+            return flows["ai"]?.done == true && aiIntegration?.state != .broken ? .inUse : .setUp
+        }
+        // Until the new pick's own command worked, the saved engine is still the one Life uses.
+        let isSavedEngine = configuredEngine == id && (ai == nil || needsAICommand)
+        return isSavedEngine && aiIntegration?.state == .working ? .inUse : .setUp
     }
 
     /// Returns to the provider list when no AI or agent work is currently running.
@@ -47,6 +75,7 @@ extension Setup {
     /// Whether a failed/cancelled provider sign-in after `init` can be deferred so the user can still pair their phone.
     public var canDeferAISetup: Bool {
         supervisor.info?.started == true && !isAIBusy && !needsAICommand && flows["ai"]?.failed == true
+            && !isSavedAIWorking
     }
     /// Short display name for the currently picked AI provider (used for `"Set up <Provider> later"`).
     public var aiProviderName: String {
@@ -76,10 +105,14 @@ extension Setup {
             supervisor.info?.aiOverview?.memory.provider
             ?? catalog?.aiPicks.first { $0.id == engine }?.name
             ?? engine
-        if let flow, flow.failed {
+        // A payment or sign-in that lands after the failure is the newer truth.
+        if let flow, flow.failed, !isSavedAIWorking {
             return .notReady(flow.why ?? "Memory sign-in did not finish.")
         }
-        if let integration = aiIntegration, integration.state == .broken {
+        // Never signed in, it waits on him; just signed in, the server's own check can still be a minute old.
+        if let integration = aiIntegration,
+            integration.state == .broken || (integration.state == .waitingOnUser && flow?.done != true)
+        {
             return .notReady(integration.why ?? "\(providerLabel) needs attention for memory.")
         }
         if let memory = supervisor.info?.aiOverview?.memory, memory.isPausedReserve == true {
@@ -416,6 +449,7 @@ extension Setup {
             // A cancel can't stop `init` once it runs: when it succeeded, "Try again" must not run it a second time.
             if started.code == 0 {
                 needsAICommand = false
+                configuredEngine = ai?.rawValue
                 if command.first == "init" {
                     host.defaults.removeObject(forKey: Self.keptNeverSleep)
                 }

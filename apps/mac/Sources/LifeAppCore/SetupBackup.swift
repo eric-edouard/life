@@ -2,15 +2,12 @@ import Foundation
 import LifeAppWire
 
 extension Setup {
-    public var backupAnswer: String { folders.isEmpty ? "Skip for now" : "Back up here" }
-    public func submitBackup() async {
-        guard !startingBackup else { return }
-        if folders.isEmpty { advance() } else { await startBackup() }
-    }
+    /// Whether "Back up here" has a folder he picked to go to.
+    public var canStartBackup: Bool { folder != nil && !startingBackup && !checkingFolders }
 
     // MARK: - Step 8: the copy
 
-    /// The cloud folders this Mac already has (`life backup folders`), the first one picked.
+    /// The cloud folders this Mac already has (`life backup folders`). He picks one: none is picked for him.
     public func readFolders(report: Bool = true) async {
         guard !checkingFolders, !startingBackup else { return }
         checkingFolders = true
@@ -20,7 +17,7 @@ extension Setup {
         end?(found == nil ? .failed : .ok)
         checkedFolders = true
         folders = found ?? []
-        folder = folders.first { $0.path == folder?.path } ?? folders.first
+        folder = folders.first { $0.path == folder?.path }
         backupWhy =
             found == nil ? "Life couldn’t check your cloud folders. Allow access if macOS asks, then try again." : nil
     }
