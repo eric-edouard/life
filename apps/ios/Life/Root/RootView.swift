@@ -438,7 +438,10 @@ struct RootView: View {
         }
     }
 
-    private var isResolvingOverlay: Bool { !ComposerOwner.current(door: door, life: life).canSend }
+    private var fieldOwner: ComposerOwner {
+        ComposerOwner.current(door: door, cards: cards, matters: matters, people: person)
+    }
+    private var isResolvingOverlay: Bool { !fieldOwner.canSend }
 
     /// The Life tab's bottom bar, on the thread or under `page`: the field, the compact tabs under it. Nothing is drawn
     /// behind them: content softens in the scroll's own edge and shows through their glass, as on a chat page (owner,
@@ -550,7 +553,7 @@ struct RootView: View {
                 $text
             }
         return AskField(
-            owner: ComposerOwner.current(door: door, life: life),
+            owner: fieldOwner,
             text: fieldText,
             attachments: $attachments, canAttach: !isNaming,
             canTakeShares: door.isTopLayer(nil, in: .life), isWorking: thread.canStop && !isNaming,
