@@ -196,17 +196,6 @@ public struct InterruptionLevel: Hashable, Sendable {
     /// doesn't know the choice.
     public var openness: Int? { ["asked": 0, "high": 1, "medium": 2, "low": 3][value] }
 
-    /// What it does, in one sentence. Only about the push: where a card shows never depends on it.
-    public var does: String? {
-        switch value {
-        case "asked": "Only what you asked Life to tell you."
-        case "high": "Only what can’t wait. Anything else comes a few hours before its deadline."
-        case "medium": "What needs you, at a good moment."
-        case "low": "Also what would otherwise wait quietly in Life."
-        default: nil
-        }
-    }
-
     /// What it leaves out, said once under his exceptions.
     public var rest: String {
         value == "asked"
