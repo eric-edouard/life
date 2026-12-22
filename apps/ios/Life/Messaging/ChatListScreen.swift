@@ -31,7 +31,7 @@ struct ChatListScreen: View {
         .pageLoading(list.read.isAwaitingFirstValue && !life.isOutOfReach)
         .background(Palette.bg.ignoresSafeArea())
         .motion(Motion.standard, value: life.isOutOfReach)
-        .refreshes {
+        .refreshes(underLargeTitle: !list.isArchived) {
             await list.refresh()
             if held?.networkReach.contains(where: { $0.notice != nil }) == true {
                 await life.refreshIntegrations()
