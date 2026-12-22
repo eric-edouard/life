@@ -1,9 +1,9 @@
 import LifeUI
 import SwiftUI
 
-/// The computer: Life's mark on its screen, the memory it holds as dots, or a dark screen.
+/// The computer: Life's mark or a lock on its screen, the memory it holds as dots, or a dark screen.
 struct LaptopPicture: View {
-    enum Screen { case life, memory, dark }
+    enum Screen { case life, memory, dark, locked }
 
     var screen = Screen.life
 
@@ -38,6 +38,12 @@ struct LaptopPicture: View {
             if screen == .life {
                 GeometryReader { space in
                     Glyph(.life, size: space.size.width * 0.24).foregroundStyle(Palette.fg)
+                        .position(x: space.size.width / 2, y: space.size.height * 0.425)
+                }
+            } else if screen == .locked {
+                GeometryReader { space in
+                    Image(systemName: "lock.fill").resizable().scaledToFit().foregroundStyle(Palette.fg)
+                        .frame(height: space.size.height * 0.3)
                         .position(x: space.size.width / 2, y: space.size.height * 0.425)
                 }
             }

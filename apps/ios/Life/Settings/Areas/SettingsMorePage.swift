@@ -13,13 +13,15 @@ struct SettingsMorePage: View {
         SettingsPageScaffold(title: "More", question: area.title, ask: ask) {
             if let view = life.settings.value {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                    if area == .computer { ComputerMoreRows(view: view) }
                     if area == .automation {
                         SettingsRowButton(title: "Agents", detail: agents, id: AID.settingsSection("agents")) {
-                            door.openSettings(.section("agents"))
+                            door.openSettings(.agents)
                         }
                     }
                     if area == .privacy { PrivacyMoreRows() }
                     SettingGroups(groups: SettingsMap.groups(of: area, in: visible(view)))
+                    if area == .computer { ComputerMoreEnd(unlock: view.hostUnlock) }
                     ForEach(defaults) { row in LiveSettingRow(setting: row.setting, instruction: row.pick) }
                     if area == .interruptions {
                         SettingsRowButton(title: "Messages", detail: "Alerts from each app") {
@@ -51,7 +53,14 @@ struct SettingsMorePage: View {
         }
     }
 
-    private var ask: SettingsAsk { area == .automation ? .automation : area == .privacy ? .privacy : .interruptions }
+    private var ask: SettingsAsk {
+        switch area {
+        case .automation: .automation
+        case .computer: .computer
+        case .privacy: .privacy
+        default: .interruptions
+        }
+    }
 
     private var agents: String? {
         life.agents.value.map { read in
@@ -156,7 +165,7 @@ struct DeveloperPage: View {
     static let shownKey = "settings.developer.shown"
 
     var body: some View {
-        SettingsPageScaffold(title: "Developer", question: "For building and testing Life") {
+        SettingsPageScaffold(title: "Developer", question: "For building and testing Life", ask: .computer) {
             Row(title: "Show Developer", isInList: true) {
                 RowSwitch(title: "Show Developer", isOn: isShown) { isShown = $0 }
             }

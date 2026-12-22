@@ -16,15 +16,20 @@ struct SettingsFind: Identifiable {
 
     /// The pages no setting leads to.
     private static let pages: [SettingsFind] = [
-        page("Agents", .automation, .section("agents"), ["Run agents", "AI accounts"]),
+        page("Agents", .automation, .agents, ["Run agents", "AI accounts"]),
         page("Earlier instructions", .automation, .history, ["Preferences", "History"]),
         page("Text and spacing", .phone, .textAndSpacing, ["Font", "Size"]),
         page("This phone allows", .phone, .phone(.permissions), ["Permissions"]),
-        page("Connection", .phone, .phone(.connection), ["Server", "Offline"]),
+        page("Connection", .computer, .phone(.connection), ["Server", "Offline"]),
         page("Diagnostics", .phone, .phone(.diagnostics), ["Log", "Report a problem"]),
         page("Recordings on this phone", .phone, .phone(.phoneBackup), ["Backup", "Phone backup"]),
         page("Your voice", .pendant, .ownerVoice, ["Hey Life", "Voice recognition", "Instant feedback"]),
         page("Pair with your computer", .computer, .phone(.pair), ["Pairing code"]),
+        page("Computer sleep", .computer, .computerSleep, ["Sleep", "Stay awake"]),
+        page(
+            "Computer setup", .computer, .computerSetup, ["Steps on the computer", "On your Mac", "macOS permissions"]),
+        page("Messaging networks", .phone, .messagingNetworks, ["Sign in", "Reconnect", "Draft notifications"]),
+        page("Chat filters", .phone, .chatFilters, ["Keep out of my list"]),
         page("Updates", .computer, .updates, ["Computer updates", "iPhone updates", "TestFlight", "Version"]),
         page("Saved logins", .privacy, .vault, ["Vault", "1Password", "Logins", "Passwords"]),
         page("About you", .privacy, .privacy(.aboutYou), ["Profile", "Goals", "Languages", "You"]),

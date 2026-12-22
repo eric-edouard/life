@@ -53,6 +53,16 @@ public enum SettingsPath: Hashable, Sendable {
     case reconnectNetwork(source: String, label: String)
     /// A chat filter's page, by its id; nil: the page that adds one.
     case chatFilter(id: String?)
+    /// When the computer may sleep.
+    case computerSleep
+    /// The steps that finish at the computer, its permissions among them.
+    case computerSetup
+    case messagingNetworks
+    /// One messaging network, by its source.
+    case messagingNetwork(String)
+    case chatFilters
+    /// Who works for him.
+    case agents
     #if DEBUG
         /// The capture dump, from Diagnostics.
         case captureDump

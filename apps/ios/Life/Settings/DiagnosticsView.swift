@@ -86,30 +86,15 @@ struct DiagnosticsView: View {
     private var version: String { "Build \(Bundle.main.buildWords) · iOS \(UIDevice.current.systemVersion)" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-            let readings = rows
-            let flagged = readings.filter { $0.mark.glyph == .flag }
-            Text(flagged.isEmpty ? "Current readings" : "Some readings need checking").font(.header)
-            Button("Run all checks") { checkAll() }
-                .buttonStyle(.pill(.filled, isBusy: isChecking))
-            readingsGroup(flagged, title: "Needs checking")
-            readingsGroup(readings.filter { $0.mark.glyph != .flag }, title: "Other readings")
-            Button(copied ? GlanceCopy.copied : "Copy report") {
-                UIPasteboard.general.string =
-                    ([version] + rows.map { "\($0.title): \($0.mark.word)" })
-                    .joined(separator: "\n")
-                copied = true
-            }
-            .task(id: copied) { await clearCopied() }
-            .buttonStyle(.pill(.quiet))
-            Text(version).font(.line).foregroundStyle(Palette.muted)
+        DiagnosticsReadings(
+            readings: rows, version: version, isChecking: isChecking, isCopied: copied, run: checkAll
+        ) {
+            UIPasteboard.general.string =
+                ([version] + rows.map { "\($0.title): \($0.mark.word)" })
+                .joined(separator: "\n")
+            copied = true
         }
-    }
-
-    private func readingsGroup(_ readings: [(title: String, mark: StateMark)], title: String) -> some View {
-        RowGroup(label: title, surface: .page) {
-            ForEach(readings, id: \.title) { row in Row(title: row.title) { row.mark } }
-        }
+        .task(id: copied) { await clearCopied() }
     }
 
     private func runAll() async {

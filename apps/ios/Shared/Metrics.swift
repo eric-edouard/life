@@ -260,6 +260,11 @@ public enum Metrics {
         public static let exampleDisc: CGFloat = 76
         /// One column of switches.
         public static let switchColumn: CGFloat = 58
+        /// Computer's page: the laptop, its round keys, the sleep sheet's laptop and the day in 24 bars.
+        public static let computer: CGFloat = 240
+        public static let roundKey: CGFloat = 62
+        public static let sleepLaptop: CGFloat = 150
+        public static let hours: CGFloat = 108
     }
 
     /// Life's compact tab bar under the field.

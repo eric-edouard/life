@@ -23,9 +23,8 @@ public enum SettingsArea: String, CaseIterable, Hashable, Sendable {
         switch self {
         case .pendant: ["pendant"]
         case .phone: ["general", "messaging", "appearance"]
-        case .computer: ["host", "devicesAndPairing"]
         case .aiUsage: ["ai", "agents"]
-        case .interruptions, .automation, .privacy: []
+        case .computer, .interruptions, .automation, .privacy: []
         }
     }
 
@@ -96,6 +95,18 @@ public enum SettingsMap {
                     .several("Payment apps", ["payments.payWith", "payments.backend"]),
                 ]),
         ],
+        .computer: [Group(title: "", entries: [.one("host.unlockFromPhone"), .one("openAtLogin")])],
+    ]
+
+    /// Computer's settings that sit on a page or a sheet of its own, with the pages under it.
+    private static let computerPages: [String: [SettingsPath]] = [
+        "host.neverSleep": [.area(.computer), .computerSleep],
+        "agentService.keepAwake": [.area(.computer), .computerSleep],
+        "connector": [.area(.computer), .more(.computer), .phone(.connection)],
+        "connector.origin": [.area(.computer), .more(.computer), .phone(.connection)],
+        "backup": [.area(.computer)],
+        "updateChecks": [.area(.computer)],
+        "agentService.autoUpdateProviders": [.area(.computer)],
     ]
 
     private static let privacy: [PrivacyPart: [Group]] = [
@@ -136,6 +147,7 @@ public enum SettingsMap {
 
     private static let homes: [String: Home] = {
         var homes: [String: Home] = [interruptionLevel: .page(.interruptions)]
+        for key in computerPages.keys { homes[key] = .page(.computer) }
         for (area, groups) in more {
             for key in groups.flatMap(\.entries).flatMap(\.keys) { homes[key] = .more(area) }
         }
@@ -156,6 +168,7 @@ public enum SettingsMap {
         case "notifications": .more(.interruptions)
         case "todosAndCalendar", "payments": .more(.automation)
         case "sources", "profile": .more(.privacy)
+        case "host", "devicesAndPairing": .more(.computer)
         case "developer": .developer
         default: .section(section, SettingsArea.allCases.first { $0.sections.contains(section) } ?? .computer)
         }
@@ -203,7 +216,10 @@ public enum SettingsMap {
     public static func place(of raw: String, in view: SettingsView) -> Place? {
         if let setting = view.setting(raw) {
             switch home(of: raw, in: setting.section) {
-            case .page(let area): return Place(path: [.area(area)])
+            case .page(let area):
+                // One that opens as a sheet over its area is opened there; the others are drawn on their page.
+                let path = computerPages[raw] ?? [.area(area)]
+                return Place(path: path, setting: path.count == 1 && raw != interruptionLevel ? raw : nil)
             case .more(let area): return Place(path: [.area(area), .more(area)], setting: raw)
             case .privacy(let part):
                 return Place(path: [.area(.privacy), .privacy(part)], setting: isInPlace(raw) ? nil : raw)
@@ -220,6 +236,7 @@ public enum SettingsMap {
         case .more(.interruptions): return Place(path: [.area(.interruptions)])
         case .more(.privacy):
             return Place(path: [.area(.privacy), .privacy(raw == "profile" ? .aboutYou : .sources)])
+        case .more(.computer): return Place(path: computerPages[raw == "host" ? "backup" : "connector"] ?? [])
         case .more(let area): return Place(path: [.area(area), .more(area)])
         case .privacy(let part): return Place(path: [.area(.privacy), .privacy(part)])
         case .developer: return Place(path: [.developer])
