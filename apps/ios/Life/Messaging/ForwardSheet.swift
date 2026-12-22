@@ -59,7 +59,7 @@ struct ForwardSheet: View {
         if life.isOutOfReach, life.messaging.list.rows.isEmpty {
             MessagingOutOfReach().padding(Metrics.gutter)
         } else if life.messaging.list.rows.isEmpty {
-            Spinner()
+            PageLoading()
         } else {
             ChatListEmpty(title: "No chat named “\(query)”", message: "Try another name", mark: .search)
         }

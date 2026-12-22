@@ -359,11 +359,15 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - An agent's chat-draft card notifies as "Draft for Mai is ready", every bubble whole in its body and its expanded view,
   never a chat strip or picture. Its actions are Send, Edit… (opens the chat) and Later; no Send on a card that asks who it goes to or whose draft is being redone. Send reads the draft again
   first and sends nothing if it changed ("That draft changed. Open the chat"); "Mai wrote since" stops it as Life words
-  it. A tap reads the draft under a loading skeleton (never the last screen, no keyboard), then opens its chat page; a
+  it. A tap opens on Messaging at once, under the chat's name with Life's spinner while the draft is read (never the last screen, no keyboard), then the chat page takes its place; a
   card with no chat draft opens the card. A draft already answered says "That draft was already handled" atop its chat
-  page, or Messaging's list when the read names no chat. Out of reach, the skeleton shows the out-of-reach notice and
+  page, or Messaging's list when the read names no chat. Out of reach, it shows the out-of-reach notice in the spinner's place and
   reads again once Life answers; a read that fails, or 15 s with no answer, ends on Messaging's list with "Couldn't open
   that draft: <reason>". Messages themselves never notify: the real apps do.
+- First loads look alike everywhere: what the phone already knows (a title, a face, a name, what it kept) draws at once and
+  never moves; the rest waits under Life's own spinner, centred, once 0.3 s passed; then the spinner leaves and the
+  sections come in from the top. Nothing made up is ever drawn in place of what is coming, and a read that can't run
+  shows its notice, never a spinner. A quick read shows no spinner. Pull to refresh turns the same spinner.
 - Haptics: every microphone taps as the finger starts a dictation, and lighter as it stops (stopped within half a second, it
   closes at once, with nothing to transcribe). An ask he sends gives a light
   tap, and so does a new card's notification while the app is open, once for each card. With the thread in front, an answer to

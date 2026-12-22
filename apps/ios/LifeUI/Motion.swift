@@ -34,7 +34,9 @@ public enum Motion {
     /// One state of a screen taking another's place where it stood (a first load giving way to a notice): the old fades
     /// out first, then the new fades in, neither moving, so the two never show over each other.
     public static let replaces = AnyTransition.asymmetric(
-        insertion: .opacity.animation(standard.delay(leaving)), removal: .opacity.animation(leave))
+        insertion: .opacity.animation(follows), removal: .opacity.animation(leave))
+    /// What comes once something left (`leave`): `standard`, begun when the old is gone.
+    public static let follows = standard.delay(leaving)
     /// One step of a guided flow giving way to the next (one voice to name, then the next): the old leaves to the
     /// left first, then the new comes in from the right, so the two never show over each other.
     public static let nextStep = AnyTransition.asymmetric(

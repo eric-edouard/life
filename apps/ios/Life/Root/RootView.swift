@@ -966,9 +966,9 @@ struct RootView: View {
     private func handleNotificationRoute(_ route: NotificationRoute) {
         dismissKeyboard()
         switch route {
-        case let .requestForOwner(pushId, card, origin, client):
+        case let .requestForOwner(pushId, card, origin, client, name):
             if card == nil {
-                door.replace(with: .draftLanding(.init(pushId: pushId, life: origin, client: client)))
+                door.replace(with: .draftLanding(.init(pushId: pushId, name: name, life: origin, client: client)))
             } else {
                 door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
             }

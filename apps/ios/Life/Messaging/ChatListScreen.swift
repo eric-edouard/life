@@ -29,8 +29,9 @@ struct ChatListScreen: View {
         .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .background(Palette.bg.ignoresSafeArea())
+        .pageLoading(list.read.isAwaitingFirstValue && !life.isOutOfReach)
         .motion(Motion.standard, value: life.isOutOfReach)
-        .refreshable {
+        .refreshes {
             await list.refresh()
             if held?.networkReach.contains(where: { $0.notice != nil }) == true {
                 await life.refreshIntegrations()
@@ -113,8 +114,6 @@ struct ChatListScreen: View {
             ChatListEmpty(title: "Chats haven’t loaded", message: "Pull down to try again")
         } else if case .failed(let why) = list.read.phase {
             PageLoadNotice.failed(why) { Task { await list.refresh() } }
-        } else {
-            PageLoadingSkeleton(kind: .chatList).transition(Motion.replaces)
         }
     }
 

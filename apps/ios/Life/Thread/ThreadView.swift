@@ -272,7 +272,12 @@ struct ThreadView: View {
 
     /// Nothing said yet: the setup interview's question on a first run, else a calm mark.
     @ViewBuilder private var empty: some View {
-        if onboarding.record.isBegun, let step = onboarding.next, step == .setupInterview {
+        if life.cards.read.value == nil {
+            // Not read yet: whether anything was said is unknown (`pageLoading` stands over it).
+            if case .failed(let why) = life.cards.read.phase {
+                PageLoadNotice.failed(why) { Task { await life.refreshItems() } }
+            }
+        } else if onboarding.record.isBegun, let step = onboarding.next, step == .setupInterview {
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                 MarkdownView(text: step.why + " **" + step.question + "**", isAnswer: true)
                     .fixedSize(horizontal: false, vertical: true)
@@ -286,7 +291,7 @@ struct ThreadView: View {
                     })
             }
             .appears(Motion.arrives)
-        } else if life.cards.read.value != nil {
+        } else {
             VStack(spacing: Metrics.Spacing.m) {
                 Glyph(.life, size: Metrics.tapTarget).foregroundStyle(Palette.muted)
                 Text("Ask Life anything").font(.threadCaption).foregroundStyle(Palette.muted)
@@ -378,6 +383,7 @@ struct ThreadView: View {
         .contentMargins(
             .trailing, hasTrailingSideBar ? Metrics.Spacing.xs : catalog.number("thread.gutter"), for: .scrollContent
         )
+        .pageLoading(timeline.lines.isEmpty && life.cards.read.isAwaitingFirstValue && !life.isOutOfReach)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollBounceBehavior(.always, axes: .vertical)
         .scrollDismissesKeyboard(.interactively)

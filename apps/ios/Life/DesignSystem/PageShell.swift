@@ -22,11 +22,15 @@ extension EnvironmentValues {
 ///   in-progress picks) stays intact and scroll offsets map cleanly via `DuoCardLayout`.
 struct PageShell<Content: View, Actions: View, Trailing: View>: View {
     var trailingLabel: String?
+    /// The page's first read runs with nothing to draw but what is already known: the spinner stands in the middle of
+    /// the screen, over the scroll, and the sections that follow rise in (`arrivesAfterLoading`).
+    private let isLoading: Bool
     private let hasActionsPane: Bool
     private let hasTrailing: Bool
     @ViewBuilder var content: () -> Content
     @ViewBuilder var actions: () -> Actions
     @ViewBuilder var trailing: () -> Trailing
+    @State private var didLoad = false
     @State private var singlePosition = ScrollPosition()
     @State private var contextPosition = ScrollPosition()
     @State private var actionsPosition = ScrollPosition()
@@ -56,9 +60,11 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
 
     init(
         trailingLabel: String? = nil,
+        isLoading: Bool = false,
         @ViewBuilder content: @escaping () -> Content
     ) where Actions == EmptyView, Trailing == EmptyView {
         self.trailingLabel = trailingLabel
+        self.isLoading = isLoading
         self.hasActionsPane = false
         self.hasTrailing = false
         self.content = content
@@ -73,6 +79,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         @ViewBuilder content: @escaping () -> Content
     ) where Actions == EmptyView {
         self.trailingLabel = trailingLabel
+        self.isLoading = false
         self.hasActionsPane = false
         self.hasTrailing = hasTrailing
         self.content = content
@@ -82,13 +89,16 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
 
     init(
         trailingLabel: String? = nil,
+        isLoading: Bool = false,
+        hasActions: Bool = true,
         hasTrailing: Bool = true,
         @ViewBuilder trailing: @escaping () -> Trailing,
         @ViewBuilder content: @escaping () -> Content,
         @ViewBuilder actions: @escaping () -> Actions
     ) {
         self.trailingLabel = trailingLabel
-        self.hasActionsPane = true
+        self.isLoading = isLoading
+        self.hasActionsPane = hasActions
         self.hasTrailing = hasTrailing
         self.content = content
         self.actions = actions
@@ -186,6 +196,9 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
             }
             scrollState.recordSingleScroll(Double(metrics.offsetY))
         }
+        .overlay { if isLoading { PageLoading() } }
+        .onChange(of: isLoading, initial: true) { if isLoading { didLoad = true } }
+        .environment(\.didPageLoad, didLoad)
         .environment(\.isDuoSplitPane, isSplit)
         .onGeometryChange(for: CGSize.self) {
             $0.size
@@ -388,9 +401,6 @@ private struct OptionalKeyboardScroll: ViewModifier {
         }
     }
 }
-
-/// The one loading skeleton: full-screen Ask, Evidence, Matter and Profile pages and the Messaging tab's chat list while
-/// their first read runs. It shows any already-known title or party at once, with redacted placeholders under it.
 
 /// Shared unreachable or failed notice with a quiet retry button, used across full-screen pages (`Ask`, `Matter`,
 /// `Profile`) when a read could not finish.
