@@ -106,7 +106,6 @@ const makeSampler = (
       IDENTITY_URL: `http://localhost:${speech.server.port}`,
     }),
     audioOverride,
-    undefined,
     options
   );
 

@@ -231,14 +231,11 @@ const closesNow = (
 };
 
 // Closes every block that is due into a job, oldest first, and says when the server's clock may
-// close the next. A block ending past what the Mac vouches for waits, with those after it: every
-// state the Mac sends runs the worker again. It is read again once a block's audio is read and
-// stored, just before its job is admitted. A block that fails is recorded and the next goes on;
+// close the next. A block a quiet range came on while its audio was read waits, with those after it. A block that fails is recorded and the next goes on;
 // its third failure withdraws its fragments, so the phone sends their pages again.
 export const cut = async (
   db: Db,
   audio: AudioStore,
-  vouched: () => Date,
   now: number,
   price: AdmissionPrice,
   wake?: WakeMark
@@ -248,7 +245,7 @@ export const cut = async (
   for (const group of fragmentBlocks(db, now, wake)) {
     const result = await (group.block[0]?.sourceId === heldSource
       ? undefined
-      : cutSource(db, audio, group, vouched, price));
+      : cutSource(db, audio, group, price));
     if (result?.isHeld === true) {
       heldSource = group.block[0]?.sourceId;
     }
@@ -256,8 +253,8 @@ export const cut = async (
       wakes.push(result.wakeAt);
     }
   }
-  // Settle any pending button presses whose audio and Mac ordered proof are now complete.
-  settlePendingPresses(db, vouched(), new Date(now));
+  // Settle any pending button presses whose audio is now complete.
+  settlePendingPresses(db, new Date(now));
   return wakes.length > 0 ? Math.min(...wakes) : null;
 };
 
@@ -333,24 +330,14 @@ const cutSource = async (
   db: Db,
   audio: AudioStore,
   { block, decision }: FragmentBlock,
-  vouched: () => Date,
   price: AdmissionPrice
 ): Promise<{ isHeld: boolean; wakeAt: number | null }> => {
   if (decision.last === null) {
     return { isHeld: false, wakeAt: decision.wakeAt };
   }
-  const end = Math.max(...block.map((f) => spanOf(f.map).end));
-  const isPastVouched = () => end > vouched().getTime();
-  const held = isPastVouched()
-    ? "held"
-    : await close(
-        db,
-        audio,
-        block,
-        decision.onSilence,
-        isPastVouched,
-        price
-      ).catch((error: unknown) => failed(db, audio, block, error));
+  const held = await close(db, audio, block, decision.onSilence, price).catch(
+    (error: unknown) => failed(db, audio, block, error)
+  );
   return { isHeld: held === "held", wakeAt: decision.wakeAt };
 };
 
@@ -376,14 +363,12 @@ const failed = async (
 
 // A closed block: the fragments bought already are covered and those a quiet range touches
 // withdrawn; the rest are joined and admitted as one job that takes them, in one transaction.
-// "held" when, meanwhile, the Mac's watermark moved before its end or a quiet range came on one of
-// its fragments: nothing admitted.
+// "held" when, meanwhile, a quiet range came on one of its fragments: nothing admitted.
 const close = async (
   db: Db,
   audio: AudioStore,
   block: Fragment[],
   endedOnSilence: boolean,
-  isPastVouched: () => boolean,
   price: AdmissionPrice
 ): Promise<"held" | undefined> => {
   const parts = await readable(db, audio, block);
@@ -403,9 +388,9 @@ const close = async (
   const sha = sha256Hex(joined.audio);
   const key = blockKey(first.sourceId, pages.at(0)?.[0] ?? 0, sha);
   await audio.put(key, joined.audio);
-  // The Mac's watermark moved back, or a quiet range came, while its audio was read and stored: no
-  // job, and its fragments wait (one a range touches is withdrawn at the next close).
-  if (isPastVouched() || own.some((f) => touchesQuiet(db, f.map))) {
+  // A quiet range came while its audio was read and stored: no job, and its fragments wait (the one it
+  // touches is withdrawn at the next close).
+  if (own.some((f) => touchesQuiet(db, f.map))) {
     await audio.delete(key);
     return "held" as const;
   }

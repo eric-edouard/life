@@ -339,7 +339,7 @@ test("speech without words says how much, since when, and what will never come",
         state,
       })
       .run();
-  const held = { isTranscribing: () => true, macStuckSince: () => null };
+  const held = { isTranscribing: () => true };
   expect(wordless(db, held)).toMatchObject({
     gaveUpSeconds: 0,
     waitingSince: null,
@@ -356,10 +356,7 @@ test("speech without words says how much, since when, and what will never come",
   });
   const age = clock().getTime() - Date.parse(now.waitingSince ?? "");
   expect(Math.round(age / MIN)).toBe(12);
-  expect(
-    wordless(db, { ...held, macStuckSince: () => clock() }).blockedBy
-  ).toBe("mac_away");
-  expect(wordless(db, { ...held, isTranscribing: () => false }).blockedBy).toBe(
+  expect(wordless(db, { isTranscribing: () => false }).blockedBy).toBe(
     "transcription_off"
   );
 });

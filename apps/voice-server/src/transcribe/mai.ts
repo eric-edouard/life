@@ -221,7 +221,7 @@ async function post(
   }
   try {
     const data = Buffer.from(await audio.arrayBuffer()).toString("base64");
-    // Reading the blob yields. Recheck scope, quiet ranges and the Mac watermark without yielding again.
+    // Reading the blob yields. Recheck scope, and quiet ranges without yielding again.
     const denied = maiDisallowed(config, required) ?? heldBack?.();
     if (typeof denied === "string") {
       return { kind: "later", error: denied };

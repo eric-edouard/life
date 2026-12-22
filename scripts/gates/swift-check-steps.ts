@@ -39,7 +39,6 @@ export const SWIFT_PACKAGES = [
   ["apps/ios/LifeWire", "life-wire"],
   ["apps/ios/Kit", "kit"],
   ["apps/mac", "life-mac"],
-  ["apps/voice-quiet", "voice-quiet"],
 ] as const;
 
 /** The phone's one build: the check's `xcodebuild` step, and the index Periphery reads (the E2E target too). */

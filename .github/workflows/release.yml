@@ -120,7 +120,7 @@ jobs:
           done
           xcrun --find notarytool
           xcrun --find stapler
-          for package in apps/mac apps/voice-quiet apps/ios/LifeWire; do
+          for package in apps/mac apps/ios/LifeWire; do
             swift package --package-path "$package" dump-package >/dev/null
           done
           HOMEBREW_NO_AUTO_UPDATE=1 brew install librsvg

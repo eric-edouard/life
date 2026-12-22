@@ -4,6 +4,7 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 
 import { MIGRATIONS } from "./index";
+import { conversations, intelligenceRuns } from "./schema";
 
 const journalProblems = (
   entries: { tag: string; when: number }[],
@@ -64,5 +65,58 @@ test("voice-a-polish-durable-custody: ordered status indexes preserve rows and w
     expect(indexes).toContain("transcription_jobs_state_created");
   } finally {
     db.$client.close(true);
+  }
+});
+
+// The migration of 22 Dec 2026: an archive no call ever read is not read now; one that was read is not cut.
+test("voices are read from the update on only where no run was ever valid", async () => {
+  const { connect, migrateDb } = await import("./index");
+  const sql = await Bun.file(
+    join(MIGRATIONS, "20261222170916_dusty_lizard.sql")
+  ).text();
+  const [, setStart = ""] = sql.split("--> statement-breakpoint");
+  const startAfter = (states: ("failed" | "valid" | "waiting")[]) => {
+    const db = connect(":memory:");
+    try {
+      migrateDb(db);
+      const { $client } = db;
+      $client.run(
+        "insert into processing_switches(id,ai,open_app_after_minutes,transcription,updated_at) values (1,1,15,1,1)"
+      );
+      db.insert(conversations)
+        .values({
+          captureEndedAt: new Date(2),
+          captureStartedAt: new Date(1),
+          id: "c",
+        })
+        .run();
+      for (const [i, state] of states.entries()) {
+        db.insert(intelligenceRuns)
+          .values({
+            conversationId: "c",
+            createdAt: new Date(i),
+            model: "m",
+            promptVersion: 12,
+            provider: "claude-code",
+            state,
+            turns: [],
+          })
+          .run();
+      }
+      $client.run(setStart);
+      return $client
+        .query<{ at: number | null }, []>(
+          "select voices_read_from as at from processing_switches"
+        )
+        .get()?.at;
+    } finally {
+      db.$client.close();
+    }
+  };
+  expect(startAfter(["waiting", "valid"])).toBeNull();
+  for (const never of [[], ["failed" as const, "waiting" as const]]) {
+    expect(Math.abs(Number(startAfter(never)) - Date.now())).toBeLessThan(
+      10_000
+    );
   }
 });

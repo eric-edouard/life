@@ -325,7 +325,7 @@ late with harm), or spoken asks above about one a day for a month.
   existing install. Each provider is one entry in `PROVIDERS` there: its models by tier, effort,
   call, keys, its quota, and how many of its calls a step runs at once (`callsAtOnce`: 32 for
   an API engine, 4 for one that starts a program on the Mac).
-- **Subscription memory.** Economy, the cheapest level, is the default for ordinary memory steps (the owner, 21 Dec 2026). The voice server's own titles, recaps and who's who keep their fixed model (`apps/voice-server/src/mac/providers.ts`). `memoryTier` selects Haiku, Sonnet
+- **Subscription memory.** Economy, the cheapest level, is the default for ordinary memory steps (the owner, 21 Dec 2026). The voice server's own read of who each voice is keeps its fixed model (`apps/voice-server/src/mac/providers.ts`). `memoryTier` selects Haiku, Sonnet
   or Opus on Claude and low, medium or high effort on the selected Codex model. Instant and evaluation calls keep
   their own settings. The agent picker uses T3's current models and options. Low, mid and high list prices compare
   3,000 fresh input and 1,000 output tokens against Haiku and Opus rates. Unpriced models have no price hint.

@@ -1,7 +1,6 @@
 import { describe, expect, it, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 
-import { sha256Hex } from "@life/server/src/core/hash";
 import { countRows } from "@voice/db";
 import {
   buttonPresses,
@@ -16,8 +15,6 @@ import {
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 
-import { MAC_PROTOCOL, vouchedThrough } from "../mac/mac-socket";
-import { idle } from "../mac/quiet-dictation";
 import { latency, spread } from "../reads/latency";
 import {
   claimDueJobs,
@@ -29,7 +26,6 @@ import { setSwitches } from "../store/switches";
 import { blockKeyterms } from "../store/vocabulary";
 import { jobBench } from "../test-support/job-bench";
 import {
-  macHello,
   providerTranscript,
   seedTranscript,
   testDb,
@@ -164,30 +160,6 @@ test("block keyterms are the vocabulary then the people, and a new person never 
     .values(Array.from({ length: 120 }, (_, i) => ({ name: `Person ${i}` })))
     .run();
   expect(blockKeyterms(env.db)).toHaveLength(100);
-});
-
-test("a job past the Mac's watermark waits queued in the worker too, then goes once the Mac vouches", async () => {
-  const app = appWith(withMai);
-  setSwitches(env.db, { transcriber: "mai" });
-  const jobId = await admitFragment(app, audio(60), 1);
-  // The Mac is awake and heard, its watermark 30 s into the minute: an open dictation there isn't a
-  // range yet.
-  const open = { source: "claude", start: T0 + 31_000 };
-  env.db
-    .insert(macWatch)
-    .values({ heardAt: new Date(T0 + 35_000), state: { ...idle, open } })
-    .run();
-  await app.s.worker.work();
-  expect(uploads()).toHaveLength(0);
-  expect(getJob(env.db, jobId)?.state).toBe("queued");
-  env.db.update(macWatch).set({ heardAt: new Date(), state: idle }).run();
-  await app.s.worker.work();
-  expect(uploads()).toHaveLength(1);
-  expect(jobRow(jobId)).toMatchObject({
-    billableSeconds: 2,
-    state: "completed",
-    transcriber: "mai",
-  });
 });
 
 test("a block's words group its source at once", async () => {
@@ -347,22 +319,10 @@ test("transcription off: nothing is sent; jobs wait queued until turned back on"
   expect(jobRow(jobId).state).toBe("completed");
 });
 
-test("the Mac's watermark cases", async () => {
-  const { cases } = await Bun.file(
-    `${import.meta.dir}/../../fixtures/mac-vouches.json`
-  ).json();
-  for (const c of cases) {
-    expect([
-      c.why,
-      new Date(c.end) <= vouchedThrough(c.watch, new Date(c.now)),
-    ]).toEqual([c.why, c.vouches]);
-  }
-});
-
-// Polls a condition the Mac's socket reaches asynchronously.
-const until = async (ok: () => boolean | Promise<boolean>) => {
+// Polls a condition reached asynchronously.
+const until = async (ok: () => boolean) => {
   for (let i = 0; i < 300; i += 1) {
-    if (await ok()) {
+    if (ok()) {
       return;
     }
     await Bun.sleep(10);
@@ -370,65 +330,46 @@ const until = async (ok: () => boolean | Promise<boolean>) => {
   throw new Error("never happened");
 };
 
-test("dictation the Mac hasn't reported yet reaches the audio store, never MAI: its range withdraws the job, and the Mac's word sends the rest", async () => {
-  const MacToken = "mac-test-token";
-  const app = appWith({ ...withMai, MAC_TOKEN_HASH: sha256Hex(MacToken) });
+test("voice-quiet-retired: a dictation the retired Mac helper left open holds nothing, and a range it stored still keeps its audio unsent", async () => {
+  const app = appWith(withMai);
   setSwitches(env.db, { transcriber: "mai" });
-  const server = Bun.serve({
-    fetch: app.fetch,
-    port: 0,
-    websocket: app.s.mac.websocket,
-  });
-  try {
-    // The owner dictated 21 s into the first minute while open: the watermark holds at its start.
-    const open = { source: "claude", start: T0 + 21_000 };
-    env.db
-      .insert(macWatch)
-      .values({ heardAt: new Date(T0 + 25_000), state: { ...idle, open } })
-      .run();
-
-    // Two jobs made past the watermark wait in the audio store: the worker's gate holds them.
-    const dictated = await admitFragment(app, audio(60), 1);
-    const clean = await admitFragment(app, audio(60), 11);
-    await app.s.worker.work();
-    expect(uploads()).toHaveLength(0);
-    expect(app.audio.objects.size).toBe(2);
-
-    // Closing the dictation stores the range; hello frees the watermark and runs the worker.
-    const BunSocket = WebSocket as unknown as new (
-      url: string,
-      options: Bun.WebSocketOptions
-    ) => WebSocket;
-    const ws = new BunSocket(
-      `ws://localhost:${server.port}/quiet-ranges/socket?protocol=${MAC_PROTOCOL}`,
-      { headers: { Authorization: `Bearer ${MacToken}` } }
-    );
-    await new Promise((resolve) => {
-      ws.onopen = resolve;
-    });
-    const at = new Date(T0 + 29_000).toISOString();
-    ws.send(JSON.stringify({ at, capturing: [], seq: 1, type: "mic" }));
-    ws.send(macHello(["claude"], { lastSeq: 1 }));
-    await until(() => countRows(env.db, quietRanges) === 1);
-    await until(() => uploads().length === 1);
-    await until(() => getJob(env.db, dictated) === undefined);
-    await until(() => jobRow(clean).state === "completed");
-    expect(uploads()).toHaveLength(1);
-    expect(app.audio.objects.size).toBe(1);
-
-    // The feed brings the range, then says the job went from page 1: the phone sends those pages
-    // again without it.
-    const feed = await (
-      await app.request("/changes?since=0", { headers: auth })
-    ).json();
-    expect(feed.quietRanges).toHaveLength(1);
-    const removed = { firstPage: 1, kind: "job", sourceId: SOURCE };
-    expect(feed.removed).toContainEqual({ ...removed, ref: dictated });
-    ws.close();
-    await until(() => app.s.mac.live() === null);
-  } finally {
-    await server.stop(true);
-  }
+  env.db
+    .insert(macWatch)
+    .values({
+      heardAt: new Date(T0 + 25_000),
+      state: {
+        asleep: false,
+        blockedSince: T0,
+        interrupted: false,
+        lostFrom: null,
+        open: { source: "claude", start: T0 + 21_000 },
+      },
+    })
+    .run();
+  const dictated = await admitFragment(app, audio(60), 1);
+  const clean = await admitFragment(app, audio(60), 11);
+  const [start = 0] = getJob(env.db, dictated)?.map?.segments[0] ?? [];
+  const other = getJob(env.db, clean)?.map?.segments[0]?.[0] ?? 0;
+  expect(other).toBeGreaterThan(start);
+  env.db
+    .insert(quietRanges)
+    .values({
+      endedAt: new Date(start + 500),
+      id: randomUUID(),
+      source: "com.FluidApp.app",
+      startedAt: new Date(start),
+    })
+    .run();
+  await app.s.worker.work();
+  expect(uploads()).toHaveLength(1);
+  expect(getJob(env.db, dictated)).toBeUndefined();
+  expect(jobRow(clean).state).toBe("completed");
+  // The feed says the job went from page 1: the phone sends those pages again without the range.
+  const feed = await (
+    await app.request("/changes?since=0", { headers: auth })
+  ).json();
+  const removed = { firstPage: 1, kind: "job", sourceId: SOURCE };
+  expect(feed.removed).toContainEqual({ ...removed, ref: dictated });
 });
 
 test("a fresh pendant has no cutover and can submit its first speech", async () => {
@@ -596,24 +537,24 @@ test("voice-claim-unattempted-first: retried work yields to fresh work without r
       })
       .where(eq(transcriptionJobs.id, fresh))
       .run();
-    expect(
-      claimDueJobs(fixture.db, new Date(100), new Date(100), 1).map((j) => j.id)
-    ).toEqual([fresh]);
+    expect(claimDueJobs(fixture.db, new Date(100), 1).map((j) => j.id)).toEqual(
+      [fresh]
+    );
     fixture.db
       .update(transcriptionJobs)
       .set({ nextAttemptAt: new Date(200) })
       .where(eq(transcriptionJobs.id, fresh))
       .run();
-    expect(
-      claimDueJobs(fixture.db, new Date(100), new Date(100), 1).map((j) => j.id)
-    ).toEqual([older]);
+    expect(claimDueJobs(fixture.db, new Date(100), 1).map((j) => j.id)).toEqual(
+      [older]
+    );
     expect(fixture.db.select().from(transcriptionJobs).all()).toHaveLength(2);
   } finally {
     fixture.drop();
   }
 });
 
-test("wake priority respects held audio, retry deadlines, source and trimmed silence", () => {
+test("wake priority respects retry deadlines, source and trimmed silence", () => {
   const fixture = testDb();
   try {
     const id = seedTranscript(fixture.db, []);
@@ -636,15 +577,14 @@ test("wake priority respects held audio, retry deadlines, source and trimmed sil
       })
       .where(eq(transcriptionJobs.id, id))
       .run();
-    const claimAt = (now: number, through: number) =>
-      claimDueJobs(fixture.db, new Date(now), new Date(through), 1, {
+    const claimAt = (now: number) =>
+      claimDueJobs(fixture.db, new Date(now), 1, {
         end: 25,
         sourceId: SOURCE,
         start: 20,
       });
-    expect(claimAt(94, 100)).toEqual([]);
-    expect(claimAt(100, 89)).toEqual([]);
-    const [job] = claimAt(100, 100);
+    expect(claimAt(94)).toEqual([]);
+    const [job] = claimAt(100);
     if (!job) {
       throw new Error("missing eligible job");
     }
@@ -704,9 +644,7 @@ test("every job a pending press waits on is claimed first, past a backlog, even 
         .values({ id: randomUUID(), pressedAt: new Date(121_000), sourceId })
         .run();
     const claimed = (room: number) =>
-      claimDueJobs(fixture.db, new Date(200_000), new Date(200_000), room).map(
-        (j) => j.id
-      );
+      claimDueJobs(fixture.db, new Date(200_000), room).map((j) => j.id);
     expect(claimed(1)).toEqual([backlog]);
     press("other-source");
     expect(claimed(1)).toEqual([backlog]);
@@ -727,7 +665,6 @@ describe("claim query plan", (): void => {
     const fixture = testDb();
     const query = claimDueJobsQuery(
       fixture.db,
-      new Date(CLAIM_TIME),
       new Date(CLAIM_TIME),
       CLAIM_ROOM
     ).toSQL();

@@ -38,7 +38,7 @@ extension ServerClient {
 
     /// A "Hey Life" ask's live words: the pendant's Ogg Opus from `from` to `to`, previewed by the paired computer's
     /// local Parakeet. `isContinuation` skips re-requiring a second greeting when previewing uncovered follow-up speech.
-    /// A 503 (`held`: it may be his dictation to the Mac; `transcription_off`) brings no words.
+    /// A 503 (`held`: the phone played a recording then; `transcription_off`) brings no words.
     public func heyLifeWords(
         _ ogg: Data, from: Date, to: Date, isContinuation: Bool = false
     ) async throws -> String {

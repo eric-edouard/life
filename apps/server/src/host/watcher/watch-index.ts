@@ -18,23 +18,12 @@ export const earliest = (a: Date | null, b: Date | null) =>
 
 export const syncVoiceIndex = async (
   store: Store,
-  cursor: string,
   from: Date | null
 ): Promise<Date | null> => {
   const due = hasTruthChanged() ? new Date(0) : from;
   const done = await indexLocked(async () =>
     due ? await syncVoiceUnits(store, due) : null
   );
-  if (done?.built) {
-    const n = done.built;
-    log("run.end", {
-      added: n.added,
-      changed: n.changed,
-      cursor,
-      removed: n.removed,
-      step: "watch.index",
-    });
-  }
   return done ? null : due;
 };
 
@@ -48,6 +37,11 @@ const indexLocked = async <
     const changed = await reindex();
     return { built, changed };
   });
+  // Which units memory wrote, by source: ids only, and no count of messages (a regrouped or edited one is not new).
+  const written = done?.built ? done.built.written : [];
+  for (const [source, units] of Map.groupBy(written, (u) => u.source)) {
+    log("memory.units", { source, units: units.map((u) => u.id) });
+  }
   if (done?.changed) {
     const { built } = done;
     if (built?.written.length && !built.hasGoneOrBack) {

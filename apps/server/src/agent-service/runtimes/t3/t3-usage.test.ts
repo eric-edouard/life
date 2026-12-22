@@ -48,7 +48,9 @@ test("a confirmed T3 backup takes Continue on the same thread, then hands back a
     const run = await rt.talk(a, ref, message, () => undefined);
     expect(run.ref).toBe(ref);
     f.run(ref, id, "completed");
-    await run.ended;
+    // A turn that succeeded on the backup says so too: the primary never saw it.
+    const end = await run.ended;
+    expect([end.ok, end.usedBackup === true]).toEqual([true, exhausted]);
     exhausted = false;
   }
   expect(records).toEqual([backup]);

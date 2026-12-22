@@ -51,6 +51,11 @@ export const fingerprints = (db: Db, where: SQL) =>
 export const among = (ids: string[]) =>
   sql`and c.id in (select value from json_each(${JSON.stringify(ids)}))`;
 
+// Where the call never worked before this server ran it itself, only talk since then is read, never the archive (its
+// migration set `voices_read_from`); elsewhere it is null and bounds nothing.
+const afterVoicesReadFrom = sql`c.capture_ended_at > coalesce(
+  (select voices_read_from from processing_switches where id = 1), 0)`;
+
 export function runDue(db: Db, ids: string[]) {
   const changed = fingerprints(
     db,
@@ -60,7 +65,8 @@ export function runDue(db: Db, ids: string[]) {
     .map((r) => r.id);
   return sql`(c.retired_at is null and (c.id in (select value from json_each(${JSON.stringify(changed)}))
     or (select r.state from intelligence_runs r where r.conversation_id = c.id
-      order by r.created_at desc limit 1) = 'waiting'))`;
+      order by r.created_at desc limit 1) = 'waiting')
+    and ${afterVoicesReadFrom})`;
 }
 
 export const backingOff = (

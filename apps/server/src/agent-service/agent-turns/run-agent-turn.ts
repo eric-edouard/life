@@ -43,6 +43,7 @@ import {
   rollbackUnbegunTurn,
 } from "../store/turn-writes";
 import { trackActiveTurn, unwatchTurn } from "./active-turns";
+import { readFailedStandingAsk } from "./failed-standing-ask";
 import {
   hasRunBegun,
   settleAgentTurn,
@@ -248,20 +249,25 @@ function startSession(
 interface Ending {
   end: RunEnd;
   isOwnFailure?: boolean;
+  ownerLine?: string;
 }
+
+/** What he reads when his agent choices refused work on his standing ask (`scopeRefusalOf` names instances and refs). */
+const NOT_ALLOWED =
+  "Your agent choices for this work don’t allow the agent that was on it. Change them in Settings › Agents.";
 
 /** Settles turn `turn` as `ending` says, writing its ask context's settle-time row in the same transaction. */
 const settleWith = async (
   agentService: AgentService,
   context: TurnContext,
   turn: number,
-  { end, isOwnFailure }: Ending
+  { end, isOwnFailure, ownerLine }: Ending
 ): Promise<RunAgentTurnResult> => {
   const settleInTx =
     context.mode === "ask"
       ? await context.prepareSettleInTx(end, isOwnFailure)
       : undefined;
-  await settleAgentTurn(agentService, turn, end, { settleInTx });
+  await settleAgentTurn(agentService, turn, end, { ownerLine, settleInTx });
   return { end, kind: "settled", turn };
 };
 
@@ -353,8 +359,10 @@ async function settleOutOfScopeTurn(
     rollbackUnstartedTurn(db, turn);
     return { kind: "refused", reason: "cancelled", why: outOfScope };
   }
+  const tellAsk = await readFailedStandingAsk(db, turn, false);
   const settled = await settleWith(agentService, options.context, turn, {
     end: { ok: false, why: outOfScope },
+    ...(tellAsk && { ownerLine: NOT_ALLOWED }),
   });
   if (
     (options.move === undefined ||
@@ -363,15 +371,18 @@ async function settleOutOfScopeTurn(
     held !== null
   ) {
     runAgentServiceTransaction(db, () => {
-      deliverHandedWork(db, held.id, {
+      const told = deliverHandedWork(db, held.id, {
         isFailure: true,
         refs: [],
         text: `Not done: ${outOfScope}.`,
       });
-      closeOpenAssignment(db, held.id, {
+      const isClosedNow = closeOpenAssignment(db, held.id, {
         outcome: null,
         whyNotStarted: outOfScope,
       });
+      if (isClosedNow && told === undefined) {
+        tellAsk?.(NOT_ALLOWED);
+      }
     });
     await clearEndedAssignmentWork(agentService, held);
   }

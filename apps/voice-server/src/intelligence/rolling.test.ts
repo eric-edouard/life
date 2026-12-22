@@ -14,6 +14,7 @@ import {
   conversations,
   intelligenceRuns,
   ownerEdits,
+  processingSwitches,
   sources,
   timelineSpans,
   transcriptionJobs,
@@ -383,6 +384,45 @@ test("a failed roll is tried again 5 minutes after it failed, then 10, 20, 40, t
     failed(n, wait + 1);
     expect(later()).toBe(false);
   }
+});
+
+test("with a start point, only talk ending after it is due: new words and waiting runs alike", () => {
+  block(0, 3, 0);
+  const [c] = env.db.select().from(conversations).all();
+  if (!c) {
+    throw new Error("no conversation");
+  }
+  const dueFrom = (start: Date | null) => {
+    env.db.delete(processingSwitches).run();
+    env.db
+      .insert(processingSwitches)
+      .values({
+        ai: true,
+        openAppAfterMinutes: 0,
+        transcription: true,
+        voicesReadFrom: start,
+      })
+      .run();
+    return dueConversations(env.db, [c.id]).length;
+  };
+  const check = () => {
+    expect(dueFrom(null)).toBe(1);
+    expect(dueFrom(new Date(c.captureEndedAt.getTime() - 1))).toBe(1);
+    expect(dueFrom(c.captureEndedAt)).toBe(0);
+  };
+  check();
+  env.db
+    .insert(intelligenceRuns)
+    .values({
+      conversationId: c.id,
+      model: "m",
+      promptVersion: PROMPT_VERSION,
+      provider: "claude-code",
+      state: "waiting",
+      turns: [],
+    })
+    .run();
+  check();
 });
 
 test("voice-a-polish-backpressure: startup walks every bounded batch and yields before the next one", async () => {

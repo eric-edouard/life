@@ -11,7 +11,6 @@ import {
 import type { PageRanges } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
-import { applyMacEvent } from "../mac/mac-transitions";
 import { admit, QUIET_RANGES_FROM } from "../store/jobs";
 import { quietIn, touchesQuiet } from "../store/quiet-ranges";
 import {
@@ -152,8 +151,8 @@ test("paid once: a page is in one fragment and one job", async () => {
   await putFragment(app, c);
   await report(app, lastEnd(c) + 50_000);
   await Promise.all([
-    cut(env.db, app.audio, () => new Date(), Date.now(), priceAdmission),
-    cut(env.db, app.audio, () => new Date(), Date.now(), priceAdmission),
+    cut(env.db, app.audio, Date.now(), priceAdmission),
+    cut(env.db, app.audio, Date.now(), priceAdmission),
   ]);
   const made = jobs().filter((j) => j.map?.starts);
   expect(made).toHaveLength(1);
@@ -312,7 +311,7 @@ test("a fragment bought while its block was open is covered alone; the others be
     .returning()
     .all();
   heard(lastEnd(d) + 50_000);
-  await cut(env.db, app.audio, () => new Date(), Date.now(), priceAdmission);
+  await cut(env.db, app.audio, Date.now(), priceAdmission);
   const made = jobs().filter((j) => j.id !== elsewhere?.id);
   expect(made.map((j) => [j.pages, j.map?.starts])).toEqual([
     [[[1, 30]], fixture.joined.starts],
@@ -320,42 +319,6 @@ test("a fragment bought while its block was open is covered alone; the others be
   const dRow = fragments().find((f) => f.pages[0]?.[0] === 31);
   expect([dRow?.jobId, dRow?.objectKey]).toEqual([null, null]);
   expect(stored(app)).toEqual([made[0]?.objectKey]);
-});
-
-test("the Mac's gate reads the block's latest end, not its last fragment's", async () => {
-  const app = appWith();
-  // x starts first and ends last: its second stretch is a minute and a half after its first.
-  const [one, two] = a.map.segments;
-  const x: Piece = {
-    ...a,
-    map: {
-      ...a.map,
-      segments: [
-        one ?? [0, 0],
-        [(two?.[0] ?? 0) + 90_000, (two?.[1] ?? 0) + 90_000],
-      ],
-    },
-  };
-  await putFragment(app, x);
-  await putFragment(app, b);
-  await app.s.worker.work.idle();
-  heard(lastEnd(x) + 50_000);
-  await cut(
-    env.db,
-    app.audio,
-    () => new Date(lastEnd(b) + 1000),
-    Date.now(),
-    priceAdmission
-  );
-  expect(jobs()).toHaveLength(0);
-  await cut(
-    env.db,
-    app.audio,
-    () => new Date(lastEnd(x)),
-    Date.now(),
-    priceAdmission
-  );
-  expect(jobs()).toHaveLength(1);
 });
 
 test("a block that fails is recorded, the next one still closes, and its third failure withdraws it", async () => {
@@ -382,7 +345,7 @@ test("a block that fails is recorded, the next one still closes, and its third f
     .run();
   await app.audio.put("fragments/broken.ogg", new Uint8Array(64));
   heard(lastEnd(c) + 50_000);
-  await cut(env.db, app.audio, () => new Date(), Date.now(), priceAdmission);
+  await cut(env.db, app.audio, Date.now(), priceAdmission);
   expect(jobs().map((j) => j.pages)).toEqual([[[21, 30]]]);
   const failed = env.db
     .select()
@@ -391,8 +354,8 @@ test("a block that fails is recorded, the next one still closes, and its third f
     .all();
   expect(failed).toHaveLength(1);
   // Tried on each run; the third failure withdraws it, and the phone sends its pages again.
-  await cut(env.db, app.audio, () => new Date(), Date.now(), priceAdmission);
-  await cut(env.db, app.audio, () => new Date(), Date.now(), priceAdmission);
+  await cut(env.db, app.audio, Date.now(), priceAdmission);
+  await cut(env.db, app.audio, Date.now(), priceAdmission);
   expect(fragments().map((f) => f.pages)).toEqual([[[21, 30]]]);
   const feed = await (
     await app.request("/changes?since=0", { headers: auth })
@@ -402,25 +365,13 @@ test("a block that fails is recorded, the next one still closes, and its third f
   );
 });
 
-test("dictation: a block waits for the Mac; a fragment a quiet range touches is withdrawn, never sent, and the rest goes", async () => {
+test("a fragment a quiet range touches is withdrawn, never sent, and the rest goes", async () => {
   const app = appWith();
   for (const piece of [a, b, c]) {
     await putFragment(app, piece);
   }
   await app.s.worker.work.idle();
   heard(lastEnd(c) + 50_000);
-
-  // The Mac hasn't vouched past the block's end: nothing closes, nothing is read.
-  expect(
-    await cut(
-      env.db,
-      app.audio,
-      () => new Date(lastEnd(c) - 1),
-      Date.now(),
-      priceAdmission
-    )
-  ).toBeNull();
-  expect(jobs()).toHaveLength(0);
 
   // The owner dictated inside b.
   const [from = 0] = b.map.segments[0] ?? [];
@@ -466,7 +417,7 @@ test("a range that comes after the block closed withdraws its job in the worker,
   await app.s.worker.work.idle();
   heard(lastEnd(a) + 50_000);
   // Closed, not sent yet; then the phone's playback range lands over it.
-  await cut(env.db, app.audio, () => new Date(), Date.now(), priceAdmission);
+  await cut(env.db, app.audio, Date.now(), priceAdmission);
   const [job] = jobs();
   const [fragment] = fragments();
   const [from = 0] = a.map.segments[0] ?? [];
@@ -577,21 +528,24 @@ test("pausing dictation drops dictated audio while preserving non-dictation spee
     },
   };
   const bEnd = lastEnd(afterPause);
-  const micEvents: [number, string[]][] = [
-    [aStart, ["com.FluidApp.app"]],
-    [aEnd, []],
-    [bEnd + 1500, ["com.FluidApp.app"]],
-    [bEnd + 3500, []],
-  ];
-  for (const [index, [at, capturing]] of micEvents.entries()) {
-    applyMacEvent(env.db, {
-      at,
-      capturing,
-      kind: "mic",
-      sent: at,
-      seq: index + 1,
-    });
-  }
+  // The ranges a Mac dictation left, as stored before 22 December 2026.
+  env.db
+    .insert(quietRanges)
+    .values([
+      {
+        endedAt: new Date(aEnd + 500),
+        id: randomUUID(),
+        source: "com.FluidApp.app",
+        startedAt: new Date(aStart - 1000),
+      },
+      {
+        endedAt: new Date(bEnd + 4000),
+        id: randomUUID(),
+        source: "com.FluidApp.app",
+        startedAt: new Date(bEnd + 500),
+      },
+    ])
+    .run();
   await putFragment(app, a);
   await putFragment(app, afterPause);
   await app.s.worker.work.idle();

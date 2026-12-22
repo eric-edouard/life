@@ -94,6 +94,8 @@ export interface MatterRow {
   id: string;
   /** Marked important by his word (`MatterView.important`); left out when not. */
   important?: true;
+  /** Its newest step that may be shown (`isMatterRefVisibleSync`: never one cut, deleted or hidden). */
+  lastStep?: { day: string; text: string };
   lastStepAt?: string;
   name: string;
   newestOpenStep?: { day: string; text: string };
@@ -143,6 +145,8 @@ function rowOf(
     )
   );
   const end = matterEndOf(v);
+  const deletions = deletionsNow();
+  const last = v.steps.findLast((s) => isMatterRefVisibleSync(s, deletions));
   return {
     areas: some(v.areas.map((id) => nameIn(truth.areas, id))),
     dueOn: v.openSteps
@@ -154,6 +158,7 @@ function rowOf(
     icon: iconNow(v, picks),
     id: v.id,
     important: v.important || undefined,
+    lastStep: last && { day: last.day, text: last.text },
     lastStepAt: v.steps.at(-1)?.at,
     name: v.name,
     newestOpenStep: v.newestOpenStep && {

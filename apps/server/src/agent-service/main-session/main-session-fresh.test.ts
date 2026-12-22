@@ -5,6 +5,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { setSettings } from "../../core/settings";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
+import { readMainBrief } from "../assignments/agent-packet";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   advance,
@@ -106,25 +107,42 @@ describe.each([
     expect(t.fake.interactiveChecks).toBe(before + 1);
   });
 
-  it.each(["obsolete", "missing"])(
-    "a session opened on an %s brief is never warmed nor resumed: the fresh one has the new brief and the conversation, once",
-    async (stored) => {
-      const first = await asked("Find the invoice");
-      seeding(t.agentService.db).run(
-        "update session set rules_digest = nullif(?, 'missing')",
-        [stored]
-      );
-      const before = t.fake.interactiveChecks;
-      await keepMainSession(t.agentService);
-      expect(t.fake.interactiveChecks).toBe(before + 1);
-      expect(t.fake.said).toHaveLength(1);
-      const fresh = await asked("Continue");
-      expect(fresh.ref).not.toBe(first.ref);
-      expect(fresh.rules).toBe(first.rules);
-      expect(fresh.message).toContain('"asked":"Find the invoice"');
-      expect((await asked("Thanks")).ref).toBe(fresh.ref);
+  it("main-session-reset-by-brief-edit: a session opened on an older brief goes on, given the brief as it is now", async () => {
+    const first = await asked("Find the invoice");
+    seeding(t.agentService.db).run(
+      "update session set rules_digest = 'obsolete'"
+    );
+    const next = await asked("Continue");
+    expect(next.ref).toBe(first.ref);
+    expect(next.rules).toBe(readMainBrief());
+    expect(next.message).not.toContain(CARRIED);
+    expect(t.fake.stopped).toEqual([]);
+  });
+
+  it("a fresh session is told the newest exchanges whole, their visuals by ref alone, and older ones as his words within a bound", async () => {
+    const visual = `Here it is.\n\n\`\`\`life:visual\n${JSON.stringify({ fallback: "Sales by month", html: "<p>made-up chart</p>", title: "Sales" })}\n\`\`\`\n\nThat is all.`;
+    for (let i = 0; i < 60; i += 1) {
+      await asked(`Ask ${i} ${"y".repeat(200)}`, "Older answer.");
     }
-  );
+    for (let i = 0; i < 11; i += 1) {
+      await asked(`Recent ${i}`, "Recent answer.");
+    }
+    await asked("Show me the sales", visual);
+    const id =
+      t.agentService.db
+        .query<{ id: number }, []>("select max(id) as id from thread_entry")
+        .get()?.id ?? 0;
+    const carried = carriedOf(t.agentService.db, id + 1);
+    expect(carried).toContain("Here it is.");
+    expect(carried).toContain("That is all.");
+    expect(carried).toContain(`life:visual:${id}`);
+    expect(carried).not.toContain("made-up chart");
+    expect(carried).not.toContain('"files":null');
+    expect(carried.match(/Recent answer\./g)).toHaveLength(11);
+    expect(carried).not.toContain("Older answer.");
+    expect(carried).toContain("Ask 59 ");
+    expect(carried).not.toContain("Ask 20 ");
+  });
 
   it("ask-life-fresh-loses-corrections: a correction far past the last exchanges is still told to a fresh session, whole and in order", async () => {
     await asked("The supplier deadline is Friday, never Monday", "Noted.");
@@ -144,6 +162,22 @@ describe.each([
       at("The supplier deadline is Friday, never Monday")
     );
     expect(carried.length).toBeLessThan(52_000);
+  });
+
+  it("an agent's old long post never crowds out his older words", async () => {
+    await asked("The supplier deadline is Friday, never Monday", "Noted.");
+    await asked("Ask Alder to compare them", "On it.");
+    const { db } = t.agentService;
+    seeding(db).run(
+      "update thread_entry set words = null, answer = ? where id = (select max(id) from thread_entry)",
+      ["y".repeat(5000)]
+    );
+    for (let i = 0; i < 12; i += 1) {
+      await asked(`Small thing ${i}`, "Done.");
+    }
+    const carried = carriedOf(db, Number.MAX_SAFE_INTEGER);
+    expect(carried).toContain("The supplier deadline is Friday, never Monday");
+    expect(carried).not.toContain("yyy");
   });
 
   it("deleted words stay out: a session that began before his deletion is replaced, and the fresh one is not told them", async () => {

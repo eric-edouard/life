@@ -52,7 +52,7 @@
       "waiting": null
     }
   ],
-  "cursor": "18.18",
+  "cursor": "17.17",
   "edits": [
     {
       "at": "2026-10-14T10:00:20.000Z",
@@ -181,15 +181,9 @@
   ],
   "vocabulary": ["Oakridge"],
   "mac": {
-    "dictatingSince": null,
     "llm": {
       "able": false,
       "reason": null
-    },
-    "watch": {
-      "asleep": false,
-      "heardAt": "2026-10-14T10:08:20.000Z",
-      "watchedThrough": "2026-10-14T10:08:20.000Z"
     }
   },
   "pushTokenRegistered": false,

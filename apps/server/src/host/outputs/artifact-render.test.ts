@@ -115,8 +115,23 @@ describe("artifact-render: offline styling and synthetic consumers", () => {
       },
       DEFAULT_PREFS
     );
-    expect(noFooter.wrapperHtml).not.toContain("life-footer");
+    expect(noFooter.wrapperHtml).not.toContain("<footer");
     expect(noFooter.wrapperHtml).not.toContain("Hosted by me with Life");
+  });
+
+  test("the footer draws Life's wordmark in its own shadow tree, and only for a line that ends on Life", () => {
+    const page = publicPageOf("<h1>One</h1>", "Hosted by me with Life");
+    expect(page).toContain('<footer><template shadowrootmode="open">');
+    expect(page).toContain('aria-label="Hosted by me with Life"');
+    expect(page).toContain('fill="currentColor"');
+    // A browser without shadow templates still says it.
+    expect(page).toContain("</template>Hosted by me with Life</footer>");
+
+    const own = publicPageOf("<h1>One</h1>", "Made for <Ana> & Life itself");
+    expect(own).not.toContain("<svg");
+    expect(own).not.toContain('role="img"');
+    expect(own).toContain("Made for &lt;Ana&gt; &amp; Life itself</p>");
+    expect(publicPageOf("<h1>One</h1>", null)).toBe("<h1>One</h1>");
   });
 
   test("html keeps the author's page as written, behind Life's head", () => {

@@ -473,7 +473,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
         return hostWakeStart
     }
 
-    /// Quietly clears a `.transcribing` wake that was held by Mac dictation (no error card, no host cancel needed).
+    /// Quietly clears a `.transcribing` wake that was held by a quiet range (no error card, no host cancel needed).
     public mutating func dismissHeld(ask: UUID) {
         guard let index = tracked.firstIndex(where: { $0.id == ask }),
             let active = tracked[index].active,

@@ -8,6 +8,7 @@ import { foldersOf, onFileChange } from "../../core/file-trigger";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { CHAT_CHANGES, CHAT_CHANGES_WRITTEN } from "../../core/paths";
+import type { SourceName } from "../../core/source-name";
 import { openWritable } from "../../core/sqlite";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { messageRefOf } from "../../memory/corrections/deletions";
@@ -75,7 +76,7 @@ export interface ChatSyncDeps {
   path: string;
   portalJoins: string;
   reaches: () => Promise<Map<string, NetworkReach>>;
-  sources: () => IndexedSource[];
+  sources: () => (IndexedSource & { name: SourceName })[];
   stamp: string;
   /** One `/sync` from `since`; none while he has no homeserver account. */
   sync: (since: string | undefined) => Promise<SyncAnswer | undefined>;
@@ -97,7 +98,7 @@ export const account = () => {
 };
 
 /** The messaging sources he turned on. */
-const messagingSources = (): IndexedSource[] =>
+const messagingSources = () =>
   enabledSources().flatMap((d) =>
     d.messaging ? [{ messaging: d.messaging, name: d.name }] : []
   );

@@ -590,6 +590,7 @@ test("only Life's providers and voice start the model CLIs", async () => {
     "apps/server/src/models/providers/claude.ts",
     "apps/server/src/models/providers/codex-component.ts",
     "apps/server/src/models/providers/codex.ts",
+    "apps/server/src/models/voice-model-call.ts",
   ]);
 });
 

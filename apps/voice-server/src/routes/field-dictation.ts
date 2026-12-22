@@ -1,7 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { wakeAnchoredTextOf } from "@life/server/src/core/wake-words";
 
-import type { MacSocket } from "../mac/index";
 import { hearVerifiedHeyLife, NOT_VERIFIED } from "../naming/index";
 import type { Services } from "../services";
 import { OffsetInstant } from "../shared/index";
@@ -63,13 +62,9 @@ const HEY_LIFE_DESCRIPTION =
   "wake pre-roll through the newest frame), heard as a preview by the Mac's local Parakeet, never MAI. Any text " +
   "before the matched greeting is stripped, and an absent, clipped, or bare greeting withholds text (returns empty " +
   "`text`). The real ask still comes the normal way; these words are only shown on his phone. Held (503 `held`) " +
-  "while any of it may be his dictation to the Mac (a quiet range, or past what the Mac vouches for once asked for " +
-  "fresh proof), and refused (503 `transcription_off`) while Hey Life or transcription is off. Nothing is kept. " +
+  "while a stretch to leave out touches it (a quiet range), and refused (503 `transcription_off`) while Hey Life or transcription is off. Nothing is kept. " +
   "Device token only.";
 
-// How long a preview waits for the Mac's fresh proof (`requestProof`): a round trip on a live socket.
-const PROOF_WAIT_MS = 1000;
-const PROOF_POLL_MS = 50;
 // The longest stretch one preview names: the 10 minutes a short Ogg holds.
 const MAX_SPAN_MS = 10 * 60_000;
 // How much longer than `from`..`to` its audio may run (Opus framing, clock rounding) before the
@@ -77,14 +72,13 @@ const MAX_SPAN_MS = 10 * 60_000;
 const SPAN_SLACK_MS = 1000;
 
 // Why a preview of the pendant's `from`..`to` may not reach the speech service now, or null: the pipeline's own
-// rule (mac-socket.ts `vouchedThrough`, quiet-ranges.ts `heldBack`), so dictation to the Mac is never heard.
+// rule, so no quiet range is heard.
 // Audio longer than `from`..`to` is held too: its stamps would not bound what it holds.
-async function heyLifePreviewHeld(
+function heyLifePreviewHeld(
   db: Services["db"],
-  mac: Pick<MacSocket, "requestProof" | "vouchedThrough">,
   [from, to]: [number, number],
   seconds: number | null
-): Promise<{ error: "held" | "transcription_off"; message: string } | null> {
+): { error: "held" | "transcription_off"; message: string } | null {
   const { heyLife, transcription } = switches();
   if (!(heyLife && transcription)) {
     return { error: "transcription_off", message: "Hey Life is off" };
@@ -92,15 +86,8 @@ async function heyLifePreviewHeld(
   if (seconds !== null && seconds * 1000 > to - from + SPAN_SLACK_MS) {
     return { error: "held", message: "its audio runs past from..to" };
   }
-  if (mac.vouchedThrough().getTime() < to && mac.requestProof()) {
-    const until = performance.now() + PROOF_WAIT_MS;
-    while (mac.vouchedThrough().getTime() < to && performance.now() < until) {
-      await Bun.sleep(PROOF_POLL_MS);
-    }
-  }
-  return mac.vouchedThrough().getTime() < to ||
-    quietIn(db, [from - SPAN_SLACK_MS, to]).length
-    ? { error: "held", message: "may be dictation to the Mac" }
+  return quietIn(db, [from - SPAN_SLACK_MS, to]).length
+    ? { error: "held", message: "a stretch to leave out touches it" }
     : null;
 }
 
@@ -108,9 +95,9 @@ const DictationWords = z.object({ text: z.string() }).openapi("DictationWords");
 
 const HEY_LIFE_VERIFIED_DESCRIPTION =
   "A \"Hey Life\" ask's words verified as his, for his phone to send by itself at his speech end: the pendant's Ogg " +
-  "Opus from `from` (the wake, with any opening tail) to `to`, held like the preview (his dictation to the Mac, Hey " +
+  "Opus from `from` (the wake, with any opening tail) to `to`, held like the preview (a stretch to leave out, Hey " +
   "Life or transcription off). The Mac's local speech service hears its speaker turns and words, never MAI; every turn " +
-  "holding words in the submitted audio (including any preamble) is embedded on the Mac (the Mac's dictation checked " +
+  "holding words in the submitted audio (including any preamble) is embedded on the Mac (quiet ranges checked " +
   "again first) and judged by the spoken path's owner rule. `text` returns only from the single anchored Life wake by " +
   "name onward when words follow it and every turn holding words is a clean sample of his voice; else `text` is null " +
   "with `why`, and the pendant's ask stays his ask. Nothing is kept: the server logs a reason, counts and times, never " +
@@ -184,9 +171,8 @@ const mountRemoteComposerRoute = (
 export function dictationRoutes({
   config,
   db,
-  mac,
   worker,
-}: Pick<Services, "config" | "db" | "mac" | "worker">) {
+}: Pick<Services, "config" | "db" | "worker">) {
   const field = fieldDictation({ config, db, worker });
   const heyLifePreviewQuery = z
     .object({
@@ -218,7 +204,7 @@ export function dictationRoutes({
         ...REMOTE_DICTATION_RESPONSES,
         503: json(
           ApiError,
-          "No words this time, nothing kept: `held` (it may be dictation to the Mac, or its audio " +
+          "No words this time, nothing kept: `held` (a stretch to leave out touches it, or its audio " +
             "runs past from..to), `transcription_off`, or `identity_busy` (no local speech service)"
         ),
       },
@@ -227,12 +213,11 @@ export function dictationRoutes({
       const { continuation, from, to } = c.req.valid("query");
       const bytes = new Uint8Array(await c.req.arrayBuffer());
       const said =
-        (await heyLifePreviewHeld(
+        heyLifePreviewHeld(
           db,
-          mac,
           [Date.parse(from), Date.parse(to)],
           shortOggSecondsOf(bytes)
-        )) ?? (await handleDictation(composer, bytes, true, c.req.raw.signal));
+        ) ?? (await handleDictation(composer, bytes, true, c.req.raw.signal));
       if ("text" in said) {
         return c.json(
           {
@@ -260,7 +245,7 @@ export function dictationRoutes({
         ...shortOggRefusals,
         503: json(
           ApiError,
-          "Not now, nothing kept: `held` (it may be dictation to the Mac, or its audio runs past from..to), " +
+          "Not now, nothing kept: `held` (a stretch to leave out touches it, or its audio runs past from..to), " +
             "`transcription_off`, or `identity_busy`"
         ),
       },
@@ -273,7 +258,7 @@ export function dictationRoutes({
       if (seconds === null) {
         return c.json(invalidShortOgg, STATUS.invalid_audio, NOT_KEPT);
       }
-      const held = await heyLifePreviewHeld(db, mac, span, seconds);
+      const held = heyLifePreviewHeld(db, span, seconds);
       if (held) {
         return c.json(held, STATUS[held.error], NOT_KEPT);
       }

@@ -1,7 +1,7 @@
 import Timeline
 
 /// While this app plays a recording out loud, the Pendant hears it: the span becomes a quiet range (source playback),
-/// like the owner dictating to the Mac, so it is never sent to transcription again. Pausing, stopping, finishing or a
+/// like the owner's dictation on the phone, so it is never sent to transcription again. Pausing, stopping, finishing or a
 /// switch to headphones closes the span; out loud again opens a new one. Padded for the room's echo.
 public struct PlaybackQuiet: Sendable, Equatable {
     public enum Change: Sendable, Equatable {

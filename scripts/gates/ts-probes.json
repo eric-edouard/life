@@ -490,33 +490,20 @@
       "swift",
       "-p",
       "catch { $$$B }",
-      "apps/mac",
-      "apps/voice-quiet"
+      "apps/mac"
     ]
   },
   {
     "id": 37,
     "criterion": "mac.native.failure-visible",
     "clause": "tested",
-    "command": [
-      "rg",
-      "-n",
-      "@Test|func test",
-      "apps/mac/Tests",
-      "apps/voice-quiet/Tests"
-    ]
+    "command": ["rg", "-n", "@Test|func test", "apps/mac/Tests"]
   },
   {
     "id": 38,
     "criterion": "mac.native.supervision",
     "clause": "tested",
-    "command": [
-      "rg",
-      "-n",
-      "crash|sleep|update|rollback",
-      "apps/mac/Tests",
-      "apps/voice-quiet/Tests"
-    ]
+    "command": ["rg", "-n", "crash|sleep|update|rollback", "apps/mac/Tests"]
   },
   {
     "id": 39,

@@ -82,9 +82,8 @@ const LatestTurns = z
 export function latestTurnRoutes({
   db,
   excerpts,
-  mac,
   queue,
-}: Pick<Services, "db" | "excerpts" | "mac" | "queue">) {
+}: Pick<Services, "db" | "excerpts" | "queue">) {
   return router().openapi(
     createRoute({
       description:
@@ -101,7 +100,6 @@ export function latestTurnRoutes({
           passages: latestPassages(db, excerpts, queue.likeness),
           wordless: wordless(db, {
             isTranscribing: () => switches().transcription,
-            macStuckSince: mac.stuckSince,
           }),
         },
         200

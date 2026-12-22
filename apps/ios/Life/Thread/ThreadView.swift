@@ -365,8 +365,6 @@ struct ThreadView: View {
                 columnWidth = $0
             }
             .frame(maxWidth: .infinity, alignment: .center)
-            .padding(.leading, catalog.number("thread.gutter"))
-            .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : catalog.number("thread.gutter"))
             .padding(.vertical, catalog.number("thread.gutter"))
             .contentShape(.rect)
             // A tap beside the turns puts the keyboard away (the field's focus follows).
@@ -375,6 +373,11 @@ struct ThreadView: View {
                     #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             }
         }
+        // Margins, not padding: a scroll to a turn centers it across too, and uneven padding would shift the thread sideways.
+        .contentMargins(.leading, catalog.number("thread.gutter"), for: .scrollContent)
+        .contentMargins(
+            .trailing, hasTrailingSideBar ? Metrics.Spacing.xs : catalog.number("thread.gutter"), for: .scrollContent
+        )
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollBounceBehavior(.always, axes: .vertical)
         .scrollDismissesKeyboard(.interactively)
@@ -624,7 +627,9 @@ private struct EntryView: View {
                 switch part {
                 case .words(let text):
                     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    return trimmed.isEmpty ? nil : .markdown(text, isLive: true)
+                    // Words something follows are finished: drawn as they settle, so what is under them never moves again.
+                    return trimmed.isEmpty
+                        ? nil : .markdown(trimmed, isLive: offset == live.parts.count - 1)
                 case .visualLoading:
                     return .visual(.loading, isCurrentGeneration: isCurrentGeneration)
                 case .block(.visual(let visual)):

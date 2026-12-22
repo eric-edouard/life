@@ -45,7 +45,7 @@ import { writeRollbackShape } from "./rollback-shape";
 
 // Life.app, assembled: the menu-bar app (apps/mac/, Swift) as its executable, the helper (scripts/packaging/helper.ts) in
 // Contents/Helpers with its files in Contents/Resources/life, and what voice's launchd jobs run (`host/processes/voice.ts`): its
-// server, the Mac helper, restic and uv in Contents/Helpers, speaker recognition's files and the embedder's model in
+// server, restic and uv in Contents/Helpers, speaker recognition's files and the embedder's model in
 // Contents/Resources, llama.cpp's server shared with the describer, git and gog in
 // Helpers/tools/bin and the messaging bridges in Helpers/bridges (`scripts/packaging/bundled-tools.ts`), and the embedded
 // T3 server the agent service launches in Resources/t3 (`scripts/packaging/embedded-t3-build.ts`). Signed: with `LIFE_SIGN_IDENTITY` (an Apple-issued
@@ -261,38 +261,6 @@ const buildMacApp = async (): Promise<void> => {
   await sign(framework);
 };
 
-const buildVoiceQuiet = async (): Promise<void> => {
-  const quiet = ["--package-path", join(ROOT, "apps", "voice-quiet")];
-  const scratch = [
-    "--scratch-path",
-    join(ROOT, ".build", "voice-quiet-release"),
-  ];
-  await run([
-    "swift",
-    "build",
-    "-c",
-    "release",
-    ...quiet,
-    ...scratch,
-    "--product",
-    "voice-quiet",
-  ]);
-  const quietBin = (
-    await run([
-      "swift",
-      "build",
-      "-c",
-      "release",
-      ...quiet,
-      ...scratch,
-      "--show-bin-path",
-    ])
-  ).trim();
-  const dest = join(helpers, "voice-quiet");
-  await cp(join(quietBin, "voice-quiet"), dest);
-  await sign(dest);
-};
-
 const buildVoiceServer = async (): Promise<void> => {
   const voiceBundle = join(resources, "voice-server");
   await buildServer(voiceBundle);
@@ -491,7 +459,6 @@ const buildIcons = async (): Promise<void> => {
 await timedStep("parallel parts", () =>
   Promise.all([
     timedStep("swift app", buildMacApp),
-    timedStep("voice-quiet", buildVoiceQuiet),
     timedStep("voice server", buildVoiceServer),
     timedStep("helper", buildLifeHelper),
     // llama.cpp's server for the describer (photo descriptions), with the libraries it loads from beside it, signed.

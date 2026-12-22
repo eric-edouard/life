@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { pageProcessingBench } from "../test-support/page-processing-bench";
 import { PACKET_MS } from "./page-rules";
 
-const { expected, setup, store, pieces, watching, spanEnd, quiet, kitPieces } =
+const { expected, setup, store, pieces, watching, quiet } =
   await pageProcessingBench();
 const dictation = (): [number, number] => [
   expected.pieces[1].start + 2000,
@@ -23,7 +23,7 @@ test("dictation is never decoded: a quiet range known before labeling is silence
   ).toBe(false);
 });
 
-test("a quiet range the Mac reports while a piece waits for Silero: none of its audio goes", async () => {
+test("a quiet range that comes while a piece waits for Silero: none of its audio goes", async () => {
   const { audio, pages } = setup();
   await store(audio);
   const range = dictation();
@@ -36,22 +36,4 @@ test("a quiet range the Mac reports while a piece waits for Silero: none of its 
   expect(sent.some((at) => at < range[1] && at + PACKET_MS > range[0])).toBe(
     false
   );
-});
-
-test("the Mac's mark read again when Silero takes a piece: one past it is refused and none of its packets goes, the piece before is kept and never sent again", async () => {
-  const { at, audio, pages } = setup();
-  at.clock += 11 * 60_000;
-  await store(audio);
-  const sent = watching((n) => {
-    if (n === 2) {
-      at.vouched = spanEnd(0) + 1000;
-    }
-  });
-  await pages.run();
-  expect(pieces().map((p) => p.first)).toEqual([expected.pieces[0].first]);
-  expect(sent.every((t) => t < spanEnd(0) + 1000)).toBe(true);
-  at.vouched = Number.POSITIVE_INFINITY;
-  await pages.run();
-  expect(new Set(sent).size).toBe(sent.length);
-  expect(pieces()).toEqual(kitPieces());
 });

@@ -669,11 +669,7 @@ struct CatalogView: View {
         let json =
             #"[{"id":"send","label":"Send","outgoing":true},{"id":"take-over","label":"I'll handle it","role":"take-over"},"#
             + #"{"id":"no-reply","label":"No reply needed","role":"no-reply","closes":{"action":"drop","matterOutcome":"no_matter","remainingSteps":0,"steps":[],"todoItems":[]}}]"#
-        do {
-            return try JSONDecoder.wire.decode([RequestForOwner.Option].self, from: Data(json.utf8))
-        } catch {
-            preconditionFailure("the catalog's own options do not decode: \(error)")
-        }
+        return fixture(json)
     }()
 
     /// A draft with a photo of its own (`GET /files/<card>/<n>`), drawn as its thumbnail.
@@ -683,11 +679,7 @@ struct CatalogView: View {
             + #""asker":"agent_service","options":[],"clips":[],"likelyPeople":[],"links":[],"#
             + #""draft":{"to":"Lena","channel":"whatsapp","text":"Here's the view from the terrace","#
             + #""files":[{"mime":"image/jpeg","name":"Photo","size":284000}]}}"#
-        do {
-            return try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(json.utf8))
-        } catch {
-            preconditionFailure("the catalog's own photo card does not decode: \(error)")
-        }
+        return fixture(json)
     }
 
     private static func mentionedDraft() -> RequestForOwner {
@@ -698,11 +690,7 @@ struct CatalogView: View {
             + #""asker":"agent_service","options":[],"clips":[],"likelyPeople":[],"links":[],"#
             + #""draft":{"to":"Sunday plans","channel":"whatsapp","text":"Hi @Lena, I'll be there by 10:15!","#
             + #""mentions":[{"name":"Lena"}],"recent":\#(recent)}}"#
-        do {
-            return try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(json.utf8))
-        } catch {
-            preconditionFailure("the catalog's own mention card does not decode: \(error)")
-        }
+        return fixture(json)
     }
 
     private static func draft(

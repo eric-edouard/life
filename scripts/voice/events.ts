@@ -1,11 +1,7 @@
-// Every step of the chains, in time order, from the three places they happen: the server and the
-// phone (GET /events, through scripts/server.ts: VOICE_SERVER_URL and the device token) and the Mac
-// helper's log (~/Library/Logs/com.ericedouard.life.voice-quiet.log, Life's launchd job; when run on the owner's Mac).
+// Every step of the chains, in time order, from the server and the phone (GET /events, through scripts/server.ts:
+// VOICE_SERVER_URL and the device token).
 //   bun run events [--since 10m|2h|1d] [name prefix ...]
-// A prefix keeps only events whose name starts with it ("apns", "mac."); the Mac's log lines count
-// as "mac".
-
-import { homedir } from "node:os";
+// A prefix keeps only events whose name starts with it ("apns").
 
 import { clock } from "@life/server/src/core/clock";
 
@@ -14,7 +10,6 @@ import { serverFetch } from "./server";
 
 const UNITS = { d: 86_400_000, h: 3_600_000, m: 60_000, s: 1000 } as const;
 const SPAN = /^(\d+)([smhd])$/;
-const MAC_LINE = /^(\d{4}-\d\d-\d\dT\S+Z) (.*)$/;
 
 const { positionals: prefixes, values } = parseScriptArgs({
   allowPositionals: true,
@@ -55,29 +50,13 @@ const lines: Line[] = events.map((e) => ({
     .join(" ")}`,
 }));
 
-// launchd's log, its kept copy first: Life's rotation (`rotateProcessLogs`) moves the older lines there.
-let macText = "";
-for (const name of [
-  "com.ericedouard.life.voice-quiet.old.log",
-  "com.ericedouard.life.voice-quiet.log",
-]) {
-  const file = Bun.file(`${homedir()}/Library/Logs/${name}`);
-  macText += (await file.exists()) ? `${await file.text()}\n` : "";
-}
-for (const raw of macText.split("\n")) {
-  const [, at, text] = MAC_LINE.exec(raw) ?? [];
-  if (at && text && new Date(at) >= since) {
-    lines.push({ at: new Date(at), name: "mac", source: "mac", text });
-  }
-}
-
 const shown = lines
   .filter(
     (l) => prefixes.length === 0 || prefixes.some((p) => l.name.startsWith(p))
   )
   .sort((a, b) => a.at.getTime() - b.at.getTime());
 for (const l of shown) {
-  // Local time, to the millisecond (the Mac's log has whole seconds).
+  // Local time, to the millisecond.
   const time = `${l.at.toLocaleString("sv-SE")}.${String(l.at.getMilliseconds()).padStart(3, "0")}`;
   console.log(`${time}  ${l.source.padEnd(6)}  ${l.text}`);
 }

@@ -82,13 +82,7 @@ test("ten quiet minutes later the rest goes, and a fragment withdrawn at its blo
     kit.segments[0][0] + 1500,
   ];
   quiet(late);
-  await cut(
-    bench.db,
-    audio,
-    () => new Date(at.clock + 3_600_000),
-    at.clock,
-    priceAdmission
-  );
+  await cut(bench.db, audio, at.clock, priceAdmission);
   expect(source()?.pagesCutFrom).toBe(kit.pages[0][0]);
   await pages.run();
   expect(fragments().length).toBeGreaterThan(0);
@@ -152,13 +146,7 @@ test("an Omi source's speech becomes a conversation, and its transcript lands in
   at.clock += 11 * 60_000;
   await pages.run();
   // Its blocks close by the server's clock; the first job comes back with one turn.
-  await cut(
-    bench.db,
-    audio,
-    () => new Date(at.clock + 3_600_000),
-    at.clock,
-    priceAdmission
-  );
+  await cut(bench.db, audio, at.clock, priceAdmission);
   const job = bench.db
     .select()
     .from(transcriptionJobs)

@@ -106,8 +106,6 @@ public struct LatestTurns: Sendable, Equatable, Decodable {
     public struct Wordless: Sendable, Equatable, Decodable {
         public enum Blocker: String, Sendable, UnknownTolerant {
             case transcriptionOff = "transcription_off"
-            /// The Mac has not said yet what of it was dictation.
-            case macAway = "mac_away"
             case unknown
         }
 
@@ -144,30 +142,7 @@ public struct LatestTurns: Sendable, Equatable, Decodable {
 }
 
 extension LatestTurns.Wordless.Blocker {
-    /// How a "Hey Life" ask just posted ends while this holds its words: transcription off ends it for good; the Mac
-    /// holding speech back (a capture event it refused blocks the server's watermark, `mac_away`) only delays it, so a
-    /// later entry still moves the ask on. Nil when nothing holds them.
-    public var heyLifeEnd: HeyLifeEnd? {
-        switch self {
-        case .transcriptionOff: .transcriptionOff
-        case .macAway: .macBehind
-        case .unknown: nil
-        }
-    }
-}
-
-extension HeyLifeEnd {
-    /// How a "Hey Life" ask just posted ends, from what holds the voice server's words (`read`): a final end at once; a
-    /// delay (`macBehind`) only if a second read `HeyLifeEnd.holds` later (`wait`) still says it, since the Mac may be
-    /// catching up already. Nil when nothing holds them.
-    @preconcurrency
-    public static func confirmed(
-        read: @Sendable () async throws -> LatestTurns.Wordless.Blocker?,
-        wait: @Sendable (TimeInterval) async throws -> Void
-    ) async throws -> HeyLifeEnd? {
-        guard let end = try await read()?.heyLifeEnd else { return nil }
-        if end.isFinal { return end }
-        try await wait(holds)
-        return try await read()?.heyLifeEnd == end ? end : nil
-    }
+    /// How a "Hey Life" ask just posted ends while this holds its words: transcription off ends it for good. Nil when
+    /// nothing named here holds them.
+    public var heyLifeEnd: HeyLifeEnd? { self == .transcriptionOff ? .transcriptionOff : nil }
 }

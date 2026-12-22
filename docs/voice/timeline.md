@@ -58,8 +58,7 @@ few milliseconds before its span, and counted as speech they held every noisy pa
 morning with 11 min of speech stayed one conversation).
 
 **Kept audio** (`SpeechPolicy.keptAudio`) is what goes up. Each stretch of speech keeps 1 s on each side, and only
-gaps of at least 3 s are cut, so pauses inside a conversation stay. Quiet ranges (the owner dictating to the Mac, or
-the app playing a recording out loud) are left out whatever the analyzers heard. Silence and non-speech sound (music,
+gaps of at least 3 s are cut, so pauses inside a conversation stay. Quiet ranges (the app playing a recording out loud, dictation on the phone) are left out whatever the analyzers heard. Silence and non-speech sound (music,
 traffic, a TV with nobody talking) are not uploaded. There is no loudness test (see `docs/voice/decisions.md`).
 
 ## Fragments and blocks
@@ -72,8 +71,6 @@ source's fragments into **blocks** of up to 2 minutes and makes each one job (`c
   or `heardThrough` past it, so speech still going on never ends one); with no pause and a minute waiting, inside the
   latest second the analyzers call non-speech; with neither, at 90 s. So seams fall in silence. Kept stretches under
   half a second are left out: they hold no word, and the provider refuses a near-empty file as corrupt.
-- It doesn't wait for the Mac: the server joins no fragment before the Mac vouches for its block's end
-  (`docs/voice/processing.md`).
 - It holds only pages the server doesn't hold yet, across the whole archive: a page in a job or a fragment (an old
   part included) is taken out with its audio, so a fragment never mixes held and unheld pages. The phone reads an hour
   of capture at a time from its cursor.
@@ -125,11 +122,11 @@ Kit's `FactsBuilder.spans` of the same pages, which the server matches.
 
 ## Grouping (server)
 
-`apps/voice-server/src/cut/grouping.ts`, per source under a lock, from the facts, the transcribed words, Mac dictation and
+`apps/voice-server/src/cut/grouping.ts`, per source under a lock, from the facts, the transcribed words, quiet ranges and
 owner and stored AI edits. Its cases are in `apps/voice-server/fixtures/segmentation/`. The constants are `POLICY`, in one
 place, and a deploy applies a change forward.
 
-**What counts as speech.** Possible speech is the facts' speech plus the words, less Mac dictation (dictation is not
+**What counts as speech.** Possible speech is the facts' speech plus the words, less quiet ranges (they are not
 conversation), plus unanalyzed audio, plus the time before a span that starts after `missingPages` or `untimedPage`
 (unknown audio). Pages the Pendant reported unreadable (`recordedGap`) are a known loss instead, like time it didn't
 record. A boundary can only fall between possible speech, so it never cuts a sentence or a word. A pause becomes a
@@ -189,7 +186,7 @@ conversation's edges (`startEdit`, `endEdit`: the split each edge comes from, el
 undoes exactly that edit. Transcripts are found by time, so merged words show in
 the merged conversation and split words in each part; nothing already bought is stranded.
 
-**Kind.** `silent` once every job over it is transcribed and it has no words; `dictation` when it lies inside one Mac
+**Kind.** `silent` once every job over it is transcribed and it has no words; `dictation` when it lies inside one stored Mac
 dictation range; else `conversation`, whatever its origin. `imported` came from the cutover
 (old-app recordings, never regrouped; a split or merge inside one is refused with a 400). **Waiting** says what blocks
 it (`docs/voice/processing.md`).

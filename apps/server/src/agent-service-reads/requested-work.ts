@@ -367,6 +367,18 @@ export const readHandedByTurn = (
   return [...Map.groupBy(rows, (r) => r.read).values()];
 };
 
+/** The events turn `turn` of `assignment` was handed, begun or not; read before it closes (`closeTurn` drops an unbegun turn's). */
+export const readHandedToTurn = (
+  db: Database,
+  turn: number,
+  assignment: string
+) =>
+  db
+    .query<Pick<EventRow, "name" | "payload">, [string, number]>(
+      `select e.name, e.payload from event e where e.assignment_id = ? and ${eventRefOf("e")} in (select ref from turn_input where turn_id = ? and source = 'event')`
+    )
+    .all(assignment, turn);
+
 /** The message or turn a `matter.woke` tells of, one key however it reached the matter (its watch, or the observer's news). */
 const wokenKeyOf = (e: SelectedEvent): string =>
   refKeyOf(

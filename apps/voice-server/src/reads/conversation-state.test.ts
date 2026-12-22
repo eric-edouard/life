@@ -22,7 +22,6 @@ const facts = (f: Partial<Facts> = {}): Facts => ({
   for_credits: false,
   id: "c",
   imported: false,
-  mac_held: false,
   open: false,
   reason: null,
   sent: false,
@@ -51,7 +50,7 @@ test("state: words, then where its audio is", () => {
   expect(stateOf(facts())).toBe("transcribed");
 });
 
-test("waiting: its audio first, then the Mac's watermark, the phone, the summary", () => {
+test("waiting: its audio first, then the phone, the summary", () => {
   const out = facts({ busy: true });
   expect(waitingOf(out, world({ transcription: false }))).toBe(
     "transcriptionOff"
@@ -61,7 +60,6 @@ test("waiting: its audio first, then the Mac's watermark, the phone, the summary
   expect(waitingOf({ ...out, for_credits: true }, world())).toBe("creditsOut");
   expect(waitingOf(out, world())).not.toBe("creditsOut");
   expect(waitingOf(out, world())).toBeNull();
-  expect(waitingOf(facts({ mac_held: true }), world())).toBe("macAway");
   const quiet = facts({ open: true, stalled: true });
   expect(waitingOf(quiet, world({ recording: true }))).toBe("phoneQuiet");
   expect(waitingOf(quiet, world())).toBeNull();
@@ -120,7 +118,6 @@ test("voice-conversation-states-scoped-due: incremental refresh updates open and
     const states = conversationStates(env.db, {
       creditsOut: () => false,
       macAble: () => false,
-      macStuckSince: () => null,
     });
     const scopedCalls: (string[] | null)[] = [];
     const origRunDue = runs.runDue;
@@ -192,17 +189,18 @@ const seedClosed = (db: Db, count: number): string[] => {
         closedAt: new Date(SWEEP_START + DAY_MS),
         id,
         sourceId: "sweep-source",
+        state: "uploaded" as const,
       }))
     )
     .run();
   return ids;
 };
 
-const macAwayCount = (db: Db): number =>
+const refreshedCount = (db: Db): number =>
   db
     .select({ id: conversations.id })
     .from(conversations)
-    .where(eq(conversations.waitingReason, "macAway"))
+    .where(eq(conversations.state, "transcribed"))
     .all().length;
 
 // A test archive with runDue's page sizes recorded, as conversation states read them.
@@ -225,12 +223,11 @@ const sweepFixture = (): {
   return { db: env.db, done, pages };
 };
 
-// A stuck Mac holds every conversation: each one's reason changes once its page is read.
-const refreshHeld = (db: Db): void =>
+// Every seeded conversation's stored state is out of date: each one's changes once its page is read.
+const refreshAll = (db: Db): void =>
   conversationStates(db, {
     creditsOut: () => false,
     macAble: () => true,
-    macStuckSince: () => new Date(SWEEP_START - 1),
   }).refresh(new Date(SWEEP_START + DAY_MS));
 
 describe("voice-conversation-states-keyset-sweep", () => {
@@ -238,21 +235,19 @@ describe("voice-conversation-states-keyset-sweep", () => {
     const t = sweepFixture();
     try {
       const ids = seedClosed(t.db, CONVERSATION_FACTS_PAGE + 1);
-      refreshHeld(t.db);
-      expect([...t.pages, macAwayCount(t.db)]).toStrictEqual([
+      refreshAll(t.db);
+      expect([...t.pages, refreshedCount(t.db)]).toStrictEqual([
         CONVERSATION_FACTS_PAGE,
         CONVERSATION_FACTS_PAGE,
       ]);
       // The oldest conversation waits for the next turn.
       await setImmediate();
-      expect([...t.pages, macAwayCount(t.db)]).toStrictEqual([
+      expect([...t.pages, refreshedCount(t.db)]).toStrictEqual([
         CONVERSATION_FACTS_PAGE,
         1,
         ids.length,
       ]);
-      expect(() =>
-        readConversationFacts(t.db, 0, new Date(SWEEP_START), ids)
-      ).toThrow(RangeError);
+      expect(() => readConversationFacts(t.db, 0, ids)).toThrow(RangeError);
     } finally {
       t.done();
     }

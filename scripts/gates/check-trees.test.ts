@@ -13,7 +13,7 @@ import {
   checkLaneOf,
   hasPassed,
   hasPublicationProof,
-  macPushTargetsOf,
+  isMacPushTested,
   proofMissReasonOf,
   readCheckChanges,
   readCleanTree,
@@ -233,28 +233,14 @@ test("the check and lane share changed files, including untracked files and a mi
   expect(changed).toStrictEqual(["tracked.txt", "untracked.txt"]);
 });
 
-test("check-mac-swift-on-push: a push runs the Mac Swift targets its diff touches, and none off macOS", (): void => {
-  const { targets } = swiftTargetsOf();
-  expect(
-    macPushTargetsOf(
-      ["apps/mac/Sources/LifeApp/SetupWindow.swift"],
-      targets,
-      "darwin"
-    )
-  ).toStrictEqual(["swift test life"]);
-  expect(
-    macPushTargetsOf(
-      ["apps/voice-quiet/Sources/voice-quiet/main.swift"],
-      targets,
-      "darwin"
-    )
-  ).toStrictEqual(["swift test mac"]);
-  expect(
-    macPushTargetsOf(["apps/ios/Life/App.swift"], targets, "darwin")
-  ).toStrictEqual([]);
-  expect(
-    macPushTargetsOf(["apps/mac/Package.swift"], targets, "linux")
-  ).toStrictEqual([]);
+test("check-mac-swift-on-push: a push tests Life.app when its diff touches it, and not off macOS", (): void => {
+  const isLife = swiftTargetsOf().targets["swift test life"];
+  const setup = ["apps/mac/Sources/LifeApp/SetupWindow.swift"];
+  expect(isMacPushTested(setup, isLife, "darwin")).toBe(true);
+  expect(isMacPushTested(["apps/ios/Life/App.swift"], isLife, "darwin")).toBe(
+    false
+  );
+  expect(isMacPushTested(setup, isLife, "linux")).toBe(false);
 });
 
 describe("preflight-reuse-needs-identical-clean-tree: dirty and changed trees rerun", (): void => {

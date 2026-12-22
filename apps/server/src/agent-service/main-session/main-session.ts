@@ -79,6 +79,10 @@ import {
   STOPPED,
   settleMainSessionAnswer,
 } from "./main-turn-end";
+import {
+  runningMattersDigest,
+  warmRunningMatters,
+} from "./running-matters-digest";
 import { hearStoredSteer, storedAnswerOf } from "./stored-ask-answers";
 import {
   answerEntry,
@@ -157,6 +161,7 @@ export async function keepMainSession(
   if (!runtime) {
     return MOVE_REASONS.blocked(id);
   }
+  warmRunningMatters(agentService);
   const blocked = await runtimeRefusalOf(agentService, id, "interactive");
   return blocked ? presentPrePromptRefusal(blocked.refusal).text : undefined;
 }
@@ -619,6 +624,7 @@ async function answerNow(
         const moved = movedLinesOf(agentService, move)
           .map((l) => `${l}\n\n`)
           .join("");
+        const digest = await runningMattersDigest(agentService, session);
         if (signal.aborted) {
           throw new PrePromptCancelled("cancelled");
         }
@@ -643,9 +649,12 @@ async function answerNow(
         const run = await runtime.talk(
           agent,
           session,
-          `${moved}${isFresh ? carriedOf(db, entry, message.interruptedEntries) : ""}${message.text}`,
+          `${moved}${isFresh ? carriedOf(db, entry, message.interruptedEntries) : ""}${digest.text}${message.text}`,
           (u) => {
             heard.hear(u);
+            if (u.kind === "compacted") {
+              digest.forget();
+            }
             // A step ended: what the runtime refused before may go in now (`steerIntoTurn`).
             if (
               u.kind === "working" &&
@@ -673,6 +682,7 @@ async function answerNow(
             }
           }
         );
+        void digest.follow(run);
         const cancelRun = async () => {
           state.isStopped = true;
           stopped.resolve();

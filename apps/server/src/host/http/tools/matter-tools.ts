@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { Refused } from "../../../core/refused";
 import { readMatterById } from "../../../memory/matters/matter-index-reads";
+import type { MatterRow } from "../../../memory/matters/matter-list";
 import {
   CLOSED_PAGE,
   MATTER_STATES,
@@ -31,6 +32,25 @@ import {
 import { readMatterSpending } from "../../status/spending-read";
 import { connectorTool, IfNot } from "../mcp-tool";
 
+/** A matter row as an agent reads it: its people by ref and name, without what only a screen draws; `lastStep` stands in for `newestOpenStep`. Pure. */
+const rowForAgentOf = <
+  R extends Pick<MatterRow, "icon" | "newestOpenStep" | "people">,
+>(
+  row: R
+) => ({
+  ...row,
+  icon: undefined,
+  newestOpenStep: undefined,
+  people:
+    row.people &&
+    Object.fromEntries(
+      Object.entries(row.people).map(([role, parties]) => [
+        role,
+        parties.map(({ name, ref }) => ({ name, ref })),
+      ])
+    ),
+});
+
 const optionalFilter = z.string().optional();
 
 // The connector's matters: the running ones (`read_matters`) and one whole (`read_matter`).
@@ -58,18 +78,23 @@ export const MATTER_TOOLS = [
         .describe("running (the default), open or closed"),
     }),
     name: "read_matters",
-    run: async ({ ifNot, ...q }) => {
+    run: async ({ ifNot, ...q }, { reader }) => {
       const answer = await readMatterRowsNow(q, readActiveAgentOf());
-      return answer.version === ifNot ? unchangedOf(ifNot) : answer;
+      if (answer.version === ifNot) {
+        return unchangedOf(ifNot);
+      }
+      return reader.kind === "agent"
+        ? { ...answer, matters: answer.matters.map(rowForAgentOf) }
+        : answer;
     },
     says: [
       "For what runs in his life (an errand for someone, a purchase, a repair, a trip being arranged): the running matters, most pressing first (JSON): status, whether it needs him, goal, next step, people, icon, dates, agent. `state` `open` adds dormant ones; `closed` lists ended ones, paged by `before`. Of one person, project (with its `situation`) or area. `read_matter` opens one.",
       [
         `For what is open in his life as running things (an errand for someone, a purchase, a repair, a trip being arranged): the running matters (open, not dormant), most pressing first (JSON, \`matters\`). \`state\` \`open\` adds the quiet ones (status dormant), after the running ones, parked last; \`state\` \`closed\` lists the ended ones instead, newest ended first, ${CLOSED_PAGE} a page (\`nextBefore\`: pass it as \`before\` for the next). Each: \`id\`, \`name\`, matter`,
         "`status` (waiting_on_someone, moving, stuck; dormant; done, closing), `pendingOwnerRequestCount` (how many open requests about it are in his inbox's `now` part; `read_matter` lists every one), `needsYou` (whether it needs him: its next step is his answer or something only he does, unless it is stuck, or `pendingOwnerRequestCount` is above 0), `goal` and `nextStep` (`kind` `do`, or a wait: `wait_event`, `wait_owner`, `wait_owner_request`; `waitsOn`; `by` is always `life`),",
-        "`people` by role (`owedTo`, `waitingOn`, `with`: parties, each `ref`, `name`, `kind` person or organization, `line` (what they are to him) and `picture` (`id`, for `read_people_and_organization_pictures`), from its open steps), `areas` and `projects` (names), `icon` (`key`, one of Life's icon set; `by` is always `life`; absent: none, show the area's), `newestOpenStep`, `openedAt` (its first step's instant),",
+        "`people` by role (`owedTo`, `waitingOn`, `with`: parties, each `ref`, `name`, `kind` person or organization, `line` (what they are to him) and `picture` (`id`, for `read_people_and_organization_pictures`), from its open steps), `areas` and `projects` (names), `icon` (`key`, one of Life's icon set; `by` is always `life`; absent: none, show the area's), `newestOpenStep`, `lastStep` (the last thing that happened: `day`, `text`), `openedAt` (its first step's instant),",
         "`dueOn` (the earliest date of its open steps, a day), `lastStepAt`, a closed one's `endedAt` and `outcome` (done; dropped: it won't be done (his Drop, or the item removed from his list); closing: Life reads it over until his word), `agent`, the registered agent working on it or on its project, `control` (life or owner), and `heldSince` (when he holds it; absent while Life does). Optionally of one person, project or area (`noProject`: only those that sit in no project,",
-        `with an area); of one project, \`project\` also carries \`situation\`: where it stands now, Markdown parts written to him as "you" (\`markdown\`), each citing the matter steps it rests on (\`cites\`; Life's reading of its matters, empty until it is made).`,
+        `with an area); of one project, \`project\` also carries \`situation\`: where it stands now, Markdown parts written to him as "you" (\`markdown\`), each citing the matter steps it rests on (\`cites\`; Life's reading of its matters, empty until it is made). A registered agent gets people as \`ref\` and \`name\`, and no \`icon\` or \`newestOpenStep\`.`,
       ].join(" "),
     ],
     surfaces: ["connector", "reads"],
@@ -85,7 +110,7 @@ export const MATTER_TOOLS = [
         ),
     }),
     name: "read_matter",
-    run: async ({ id }, { can }) => {
+    run: async ({ id }, { can, reader }) => {
       const people = await readPeople();
       const found = await readThreadBook(id, people, dayNow());
       const matter =
@@ -104,13 +129,37 @@ export const MATTER_TOOLS = [
       });
       const [row] = matterRowsNowOf([matter], open);
       const talk = readMatterTalk(matter.id);
-      const [sources, steps] = await Promise.all([
+      const [sources, steps, told] = await Promise.all([
         resolveVisibleMatterSourcesOf(readMatterById(matter.id)),
         filterVisibleMatterStepsOf(matter.steps),
+        filterVisibleMatterStepsOf(
+          (talk.history ?? []).flatMap((line) =>
+            line.kind === "step" && line.ref !== undefined
+              ? [{ at: line.at, line, ref: line.ref }]
+              : []
+          )
+        ),
       ]);
+      const toldLines = new Set(told.map((s) => s.line));
+      // An agent reads the body in `document` alone and each step in `steps` alone.
+      const forReader =
+        reader.kind === "agent" && row
+          ? {
+              ...rowForAgentOf(row),
+              ...talk,
+              body: undefined,
+              history: talk.history?.filter((h) => h.kind !== "step"),
+              situation: undefined,
+            }
+          : {
+              ...row,
+              ...talk,
+              history: talk.history?.filter(
+                (h) => h.kind !== "step" || toldLines.has(h)
+              ),
+            };
       return {
-        ...row,
-        ...talk,
+        ...forReader,
         ...(sources.length > 0 ? { sources } : { sources: undefined }),
         steps,
         requestsForOwner: matterRequestsForOwnerOf(
@@ -134,7 +183,7 @@ export const MATTER_TOOLS = [
         "none when none has one): a draft to them follows it. `spending`: turns recorded for this matter when work began, excluding turns with unknown matter, `tokens`, `estimatedListPriceCost` (his plans' turns at list price, never metered), `meteredUsageCost` (dollars OpenRouter charged for turns on pi; only when any) and `hasCompleteCostData` (false: one turn without a price, cost or usage, a floor); none when the agent service can't be read. `told`: his words in its conversation, oldest first, as its worker was handed them (`at`, `words`, `kind`:",
         "`redraft`, a change he asked of its draft). When present on the matter: `deadline`, `sources` (cited evidence quotes, channels and refs), and `unknowns`. The matter as its events read (#2443): `lifecycle` (open, closing: Life reads it over until his word, closed), `closed` once closed (`at`, `ending` done or dropped, `proof`: who proved it, code, model or owner, and the records it rests on, `refs`, each `at` and `ref`; `why` junked when its mail was since moved to",
         "junk or trash), `control` (life, or owner: he holds it, by his word, his own send or his hand edit), `mode` (what Life may do on it unasked, by his instructions: handle, prepare, tell or out), `watch` while it waits (`expects`, `who`, `until`: silence past it makes it due), `work` (its worker as the agent service leases it: `agent`; `lease` running: a turn runs now, idle: between turns, or with no `agent` none holds it, parked: stopped; `lastResult`, its last turn's",
-        "outcome) and `history` (dated lines, oldest first: `at`, `kind` opened, step, watch, deferred or closed, with `text`, `ref` and `ending` when they have them).",
+        "outcome) and `history` (dated lines, oldest first: `at`, `kind` opened, step, watch, deferred or closed, with `text`, `ref` and `ending` when they have them). `document`: its working document. A registered agent gets no `situation` (its words are in `document`) and a `history` without its steps (they are in `steps`).",
       ].join(" "),
     ],
     surfaces: ["connector", "reads"],

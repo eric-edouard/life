@@ -722,7 +722,7 @@
             "$ref": "#/components/schemas/IdentityStatus"
           },
           "mac": {
-            "description": "The Mac helper, live or as it last left"
+            "description": "Whether model calls run on this computer now, and why not"
           },
           "pendant": {
             "$ref": "#/components/schemas/PendantStatus"
@@ -2410,18 +2410,11 @@
           "mac": {
             "type": "object",
             "properties": {
-              "dictatingSince": {
-                "type": ["string", "null"],
-                "format": "date-time"
-              },
               "llm": {
                 "$ref": "#/components/schemas/MacLlm"
-              },
-              "watch": {
-                "$ref": "#/components/schemas/MacWatch"
               }
             },
-            "required": ["dictatingSince", "llm", "watch"]
+            "required": ["llm"]
           },
           "more": {
             "type": "boolean",
@@ -2455,7 +2448,7 @@
               },
               "required": ["id", "pressedAt", "readyAt", "sourceId"]
             },
-            "description": "Settled live short button presses: instants and ids only, emitted once audio and Mac proof cover pressedAt"
+            "description": "Settled live short button presses: instants and ids only, emitted once audio covers pressedAt"
           },
           "pushTokenRegistered": {
             "type": "boolean",
@@ -2676,26 +2669,6 @@
         },
         "required": ["able", "reason"]
       },
-      "MacWatch": {
-        "type": ["object", "null"],
-        "properties": {
-          "asleep": {
-            "type": "boolean",
-            "description": "The Mac was going to sleep: nothing could be dictated to it from then on"
-          },
-          "heardAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the server last heard from the Mac"
-          },
-          "watchedThrough": {
-            "type": "string",
-            "format": "date-time",
-            "description": "Every dictation before this is already a quiet range: now while the Mac's socket is open and nothing is pending, else the last time it was heard"
-          }
-        },
-        "required": ["asleep", "heardAt", "watchedThrough"]
-      },
       "QuietRange": {
         "type": "object",
         "properties": {
@@ -2861,7 +2834,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "The dictating app's bundle id, or \"playback\" or \"dictation\" from the phone"
+            "description": "\"playback\" or \"dictation\", from the phone"
           },
           "startedAt": {
             "type": "string",
@@ -2956,7 +2929,7 @@
             "properties": {
               "blockedBy": {
                 "type": ["string", "null"],
-                "enum": ["mac_away", "transcription_off", null]
+                "enum": ["transcription_off", null]
               },
               "gatheringSeconds": {
                 "type": "number"
@@ -4577,7 +4550,7 @@
     },
     "/status": {
       "get": {
-        "description": "How capture and processing are doing, for the owner's own sessions: the archive's invariants, the Pendant and phone as last reported, the Mac helper, the backups, transcription latency, where audio and summaries are (`pipeline`), and the last day's problems and chain steps. It scans the last day: call it on demand, poll `/status/live`. Spending is not here.",
+        "description": "How capture and processing are doing, for the owner's own sessions: the archive's invariants, the Pendant and phone as last reported, the model calls, the backups, transcription latency, where audio and summaries are (`pipeline`), and the last day's problems and chain steps. It scans the last day: call it on demand, poll `/status/live`. Spending is not here.",
         "responses": {
           "200": {
             "description": "Status",
@@ -5448,7 +5421,7 @@
     },
     "/dictation/hey-life": {
       "post": {
-        "description": "A \"Hey Life\" ask's live words while he speaks: the pendant's Ogg Opus from `from` to `to` (trimmed to the wake pre-roll through the newest frame), heard as a preview by the Mac's local Parakeet, never MAI. Any text before the matched greeting is stripped, and an absent, clipped, or bare greeting withholds text (returns empty `text`). The real ask still comes the normal way; these words are only shown on his phone. Held (503 `held`) while any of it may be his dictation to the Mac (a quiet range, or past what the Mac vouches for once asked for fresh proof), and refused (503 `transcription_off`) while Hey Life or transcription is off. Nothing is kept. Device token only.",
+        "description": "A \"Hey Life\" ask's live words while he speaks: the pendant's Ogg Opus from `from` to `to` (trimmed to the wake pre-roll through the newest frame), heard as a preview by the Mac's local Parakeet, never MAI. Any text before the matched greeting is stripped, and an absent, clipped, or bare greeting withholds text (returns empty `text`). The real ask still comes the normal way; these words are only shown on his phone. Held (503 `held`) while a stretch to leave out touches it (a quiet range), and refused (503 `transcription_off`) while Hey Life or transcription is off. Nothing is kept. Device token only.",
         "parameters": [
           {
             "schema": {
@@ -5531,7 +5504,7 @@
             }
           },
           "503": {
-            "description": "No words this time, nothing kept: `held` (it may be dictation to the Mac, or its audio runs past from..to), `transcription_off`, or `identity_busy` (no local speech service)",
+            "description": "No words this time, nothing kept: `held` (a stretch to leave out touches it, or its audio runs past from..to), `transcription_off`, or `identity_busy` (no local speech service)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5546,7 +5519,7 @@
     },
     "/dictation/hey-life/verified": {
       "post": {
-        "description": "A \"Hey Life\" ask's words verified as his, for his phone to send by itself at his speech end: the pendant's Ogg Opus from `from` (the wake, with any opening tail) to `to`, held like the preview (his dictation to the Mac, Hey Life or transcription off). The Mac's local speech service hears its speaker turns and words, never MAI; every turn holding words in the submitted audio (including any preamble) is embedded on the Mac (the Mac's dictation checked again first) and judged by the spoken path's owner rule. `text` returns only from the single anchored Life wake by name onward when words follow it and every turn holding words is a clean sample of his voice; else `text` is null with `why`, and the pendant's ask stays his ask. Nothing is kept: the server logs a reason, counts and times, never words. Device token only.",
+        "description": "A \"Hey Life\" ask's words verified as his, for his phone to send by itself at his speech end: the pendant's Ogg Opus from `from` (the wake, with any opening tail) to `to`, held like the preview (a stretch to leave out, Hey Life or transcription off). The Mac's local speech service hears its speaker turns and words, never MAI; every turn holding words in the submitted audio (including any preamble) is embedded on the Mac (quiet ranges checked again first) and judged by the spoken path's owner rule. `text` returns only from the single anchored Life wake by name onward when words follow it and every turn holding words is a clean sample of his voice; else `text` is null with `why`, and the pendant's ask stays his ask. Nothing is kept: the server logs a reason, counts and times, never words. Device token only.",
         "parameters": [
           {
             "schema": {
@@ -5619,7 +5592,7 @@
             }
           },
           "503": {
-            "description": "Not now, nothing kept: `held` (it may be dictation to the Mac, or its audio runs past from..to), `transcription_off`, or `identity_busy`",
+            "description": "Not now, nothing kept: `held` (a stretch to leave out touches it, or its audio runs past from..to), `transcription_off`, or `identity_busy`",
             "content": {
               "application/json": {
                 "schema": {
@@ -6741,7 +6714,7 @@
     },
     "/quiet-ranges": {
       "post": {
-        "description": "A stretch to leave out of transcription, from the phone (its device token): `source` \"playback\" while it plays a recording out loud. (The Mac's dictation ranges come on its socket.) Words already bought inside it are hidden. Idempotent by id: a retry returns the range as stored.",
+        "description": "A stretch to leave out of transcription, from the phone (its device token): `source` \"playback\" while it plays a recording out loud. Words already bought inside it are hidden. Idempotent by id: a retry returns the range as stored.",
         "requestBody": {
           "required": true,
           "content": {
@@ -7479,7 +7452,7 @@
     },
     "/sources/{sourceId}/presses": {
       "post": {
-        "description": "Record a live short button press on a wearable: requests immediate Mac ordered proof, accelerates block closure through `pressedAt`, and emits the press on `/changes` once audio and proof through `pressedAt` have settled. Idempotent by `id`.",
+        "description": "Record a live short button press on a wearable: accelerates block closure through `pressedAt`, and emits the press on `/changes` once audio through `pressedAt` has settled. Idempotent by `id`.",
         "parameters": [
           {
             "schema": {

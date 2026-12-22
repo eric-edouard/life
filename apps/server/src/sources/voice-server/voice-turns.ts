@@ -339,6 +339,22 @@ export const liveConversations = (store: Store) =>
       .map((c) => c.id)
   );
 
+/** The turns of live conversations begun from `from` until `to` (ISO, exclusive), each with its conversation. */
+export const turnsBegun = (store: Store, from: string, to: string) =>
+  store.db
+    .query<
+      Pick<
+        VoiceTurnRow,
+        "conversation_id" | "job_id" | "start_at" | "turn_index"
+      >,
+      [string, string]
+    >(
+      `select t.conversation_id, t.job_id, t.start_at, t.turn_index from turns t
+       join conversations c on c.id = t.conversation_id
+       where ${LIVE} and t.start_at >= ? and t.start_at < ?`
+    )
+    .all(from, to);
+
 /** The turns of a conversation between two instants (a unit's range; the whole conversation by default), in order. */
 export function turnsBetween(
   store: Store,

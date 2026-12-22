@@ -71,7 +71,7 @@ public struct SpeechPolicy: Sendable, Equatable {
 
     public init() {}
 
-    /// The audio to upload, sorted and disjoint. Quiet ranges (the owner dictating to the Mac, or this app playing a
+    /// The audio to upload, sorted and disjoint. Quiet ranges (the owner dictating on the phone, or this app playing a
     /// recording out loud; already padded) are left out whatever the analyzers heard. They still count as speech when
     /// conversations are split.
     public func keptAudio(
