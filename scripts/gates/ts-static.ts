@@ -99,14 +99,24 @@ const checkLint = (): void => {
 
 /** A row of Fallow's JSON report. */
 type DeadCodeRow = ReturnType<typeof JSON.parse>;
-const deadCodeFindingOf = (category: string, row: DeadCodeRow): GateFinding => {
-  const path = pathOf(row.path ?? row.used_in?.[0]?.path ?? "package.json");
-  const message = row.message ?? row.name ?? row.export_name ?? category;
+export const deadCodeFindingOf = (
+  category: string,
+  row: DeadCodeRow
+): GateFinding => {
+  // An import across zones names its two files and zones, in fields of their own.
+  const crossing = row.from_zone && `${row.from_zone}->${row.to_zone}`;
+  const path = pathOf(
+    row.path ?? row.from_path ?? row.used_in?.[0]?.path ?? "package.json"
+  );
+  const imported = crossing ? pathOf(row.to_path) : "";
+  const message = crossing
+    ? `${crossing}: imports ${imported}`
+    : (row.message ?? row.name ?? row.export_name ?? category);
   return {
     path,
     line: row.line ?? row.used_in?.[0]?.line ?? 1,
     message: `${category}: ${message}`,
-    key: `${path}:${category}:${row.rule_id ?? row.name ?? row.export_name ?? row.binary_name ?? ""}:${row.matched ?? ""}`,
+    key: `${path}:${category}:${crossing ?? row.rule_id ?? row.name ?? row.export_name ?? row.binary_name ?? ""}:${row.matched ?? imported}`,
   };
 };
 const deadCodeFindings = (): GateFinding[] => {
