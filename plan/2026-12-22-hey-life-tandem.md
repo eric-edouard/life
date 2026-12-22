@@ -113,6 +113,26 @@ is not: no module, no entry page, and the coordinator sits in the app's launch f
 7. **No entry page.** About 38 docs and plans mention the feature. `docs/product.md` and the glossary say 2 s of
    quiet ends a request; the code uses 1.6 s.
 
+Bugs found by the independent audit (Neon) and confirmed by reading the code, not yet reproduced:
+
+8. **A hands-free follow-up loses its request.** `LifeThread.sendHeyLifeWords` stamps it with its own start instead of
+   the wake's. The voice server then finds no wake for it (`askIdOfWake`) and pushes to a made-up request with no
+   Live Activity, and an older answer is no longer seen as replaced. Offline, `HeyLifeAsks.sendHeld` finds nothing, so
+   "waiting" never shows. The stamp was chosen on purpose, to tell the follow-up from the wake: carry both.
+9. **A clipped "ey Life" is a wake in two places and not in the third.** Live words and the recording accept it; the
+   voice check answers `no_wake`. So does saying "Hey Life" twice in one request. One rule in `core/wake-words.ts`.
+10. **A second wake makes the voice server forget the first.** `transcribe/jobs.ts` keeps one `mark` in memory, also
+    lost on restart. The first request still runs from its recording, but slower, and no ending can be logged for it.
+    This may explain some of the 11 wakes with no reason; not proven. Read the stored `hey_life_wake` rows instead.
+11. **Sound from before "Hey Life" can refuse the request.** The gap check covers the pre-roll too.
+12. **The 120 s limit starts at the first wake on the phone and at the latest one on the voice server.**
+13. **`HeyLifeSpeechEnd` and `HeyLifeTurnRecord` carry the same span code.** Delete the record with Smart Turn once the
+    listener replaces it.
+
+Not taken as proposed: a looser packet gap. The strict check exists because a lost word can reverse an instruction.
+Drop the pre-roll from it first, then measure what gaps remain. Exact matching in `wakeEntryOf` is no bug by itself: a
+tap sends the phone's own stamp.
+
 ## The module
 
 One module per process, one page over them. The voice server stays a separate process behind its contract.
@@ -124,7 +144,7 @@ One module per process, one page over them. The voice server stays a separate pr
 | Where the ask is | `HeyLifeAsks` | none; the module reports to it |
 | Is the request over | Life's server, `instant` tier | new, step 2: words in, answer out |
 | Are these his words | voice server, `hey-life-verified.ts` | checks up to the request's end only |
-| The one ask record | Life's server | step 1: wake, sent through, closed, ending |
+| The one ask record | Life's server | step 1: ask id, wake, sent through, closed, ending; replaces matching by time |
 | Recording backstop | voice server and watcher | follows that record |
 | Act and steer | main session through T3 | none |
 | Show | composer, Live Activity | none |
@@ -140,5 +160,7 @@ One module per process, one page over them. The voice server stays a separate pr
 Leave alone: the wake detector and its training, the reducer, the Live Activity and its push path, the recording
 pipeline's cutting and naming, and T3's steering. No shared framework, event bus or state machine library.
 
-This goes first in step 1: extract with tests, then fix the voice check inside the module. An independent audit is
-running; its findings are checked and merged here before anything is built.
+The audit proposed a folder in the app target. Kit is chosen instead because only Kit code runs in the fast tests. In
+the voice server, the voice check, ask store and push move into one `hey-life/` folder when step 1 touches them.
+
+Step 1 in order: extract with tests; fix 8 to 12, each with a failing test first; then the voice check's refusals.
