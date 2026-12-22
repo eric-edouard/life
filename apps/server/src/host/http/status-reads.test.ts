@@ -567,3 +567,45 @@ test("GET and POST /status/embedder require local key, loopback Host, no Origin,
     setSettings({ search: before ?? null });
   }
 });
+
+test("the activity routes open to the app on this computer alone, and refuse a bad ask in words", async () => {
+  const auth = { authorization: `Bearer ${localKey()}` };
+  const paths = [
+    "/status/activity?day=2026-10-16",
+    "/status/activity/events",
+    "/status/activity/content?id=unit_aaaaaaaaaaaa",
+  ];
+  const statusesOf = async (init: Parameters<typeof req>[1]) => {
+    const all = await Promise.all(paths.map(async (p) => await req(p, init)));
+    return all.map((r) => r.status);
+  };
+  expect(await statusesOf({ headers: auth })).toStrictEqual([200, 200, 200]);
+  expect(await statusesOf({})).toStrictEqual([401, 401, 401]);
+  // A paired app's or an agent's bearer is not the local key.
+  expect(
+    await statusesOf({ headers: { authorization: "Bearer trn_made_up" } })
+  ).toStrictEqual([401, 401, 401]);
+  expect(
+    await statusesOf({ headers: { ...auth, origin: "https://evil.example" } })
+  ).toStrictEqual([403, 403, 403]);
+  expect(
+    await statusesOf({ headers: auth, host: `evil.example:${LOCAL_PORT}` })
+  ).toStrictEqual([403, 403, 403]);
+  const pub = publicPortRoutes(undefined);
+  for (const p of paths) {
+    const res = await pub.request(
+      new Request(`http://127.0.0.1:46200${p}`, { headers: auth })
+    );
+    expect(res.status).toBe(404);
+  }
+  const bad = await Promise.all(
+    [
+      "/status/activity?day=yesterday",
+      "/status/activity/events?cursor=nonsense",
+      "/status/activity/events?layer=other",
+      "/status/activity/content?id=matter_a",
+      "/status/activity/content",
+    ].map(async (p) => await req(p, { headers: auth }))
+  );
+  expect(bad.map((r) => r.status)).toStrictEqual([400, 400, 400, 404, 400]);
+});

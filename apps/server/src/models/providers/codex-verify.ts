@@ -176,7 +176,7 @@ const codexMemoryArgsOf = (o: {
   ...o.images.map((i: string): string => `--image=${i}`),
 ];
 
-/** Builds exact `codex exec` arguments mirroring Mac voice (`apps/voice-quiet/Sources/QuietCore/Codex.swift`). */
+/** Builds exact `codex exec` arguments for voice's one model call (`models/voice-model-call.ts`). */
 const codexVoiceArgsOf = (o: {
   catalog: string;
   binary: string;

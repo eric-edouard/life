@@ -157,11 +157,11 @@
       "[\"live\",\"phone\",\"media\"]",
       "[[\"image/\",\"photo\"],[\"video/\",\"video\"],[\"audio/\",\"audio\"],[\"application/pdf\",\"pdf\"]]",
       "[[\"photos\",\"photos\",\"image/jpeg\"],[\"videos\",\"videos\",\"video/mp4\"],[\"audio_files\",\"audio\",\"audio/mp4\"],[\"gifs\",\"gifs\",\"image/gif\"]]",
-      "sha256:89c66c736903ea18"
+      "sha256:d7c8d06d0388aa64"
     ],
     "before": ["sha256:89146d0f7cac8831"],
     "key": "const:KINDS",
-    "ruling": "round-1-unaudited: Wave 4 audit"
+    "ruling": "round-1-unaudited: Wave 4 audit Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
   },
   {
     "after": null,
@@ -227,11 +227,11 @@
   },
   {
     "after": [
-      "[\"deviceToken\",\"lifeToken\",\"macToken\",\"identitySecret\",\"pairedPhoneCheckToken\"]"
+      "[\"deviceToken\",\"lifeToken\",\"identitySecret\",\"pairedPhoneCheckToken\"]"
     ],
     "before": ["[\"deviceToken\",\"macToken\",\"identitySecret\"]"],
     "key": "const:MINTED",
-    "ruling": "approved Round-1 change 7: voice auth through the scoped lifeToken (H1). Owner approved plan/2026-12-21-revoke-live-activity-tokens.md Option A on 2026-12-21 (PR #4497): added pairedPhoneCheckToken for loopback /paired-phones/:clientId revocation check."
+    "ruling": "approved Round-1 change 7: voice auth through the scoped lifeToken (H1). Owner approved plan/2026-12-21-revoke-live-activity-tokens.md Option A on 2026-12-21 (PR #4497): added pairedPhoneCheckToken for loopback /paired-phones/:clientId revocation check. Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
   },
   {
     "after": null,
@@ -1271,8 +1271,20 @@
   {
     "key": "const:OWNER_KEYS",
     "before": ["[\"elevenLabsKey\",\"claudeToken\"]"],
-    "after": ["[\"claudeToken\"]"],
-    "ruling": "Owner speech decision 2026-12-14. Use the selected speech scope and OpenRouter credentials. Old choices grant no cloud access."
+    "after": null,
+    "ruling": "Owner decision 2026-12-22. Voice's model call runs on Life's own Claude login, so no key is pasted for it."
+  },
+  {
+    "key": "const:MAC_KILL_MS",
+    "before": ["170000"],
+    "after": null,
+    "ruling": "Owner decision 2026-12-22 (the Mac dictation helper goes): the voice server runs its own model call. The value stays, as CALL_TIMEOUT_MS."
+  },
+  {
+    "key": "const:MAC_SLOTS",
+    "before": ["4"],
+    "after": null,
+    "ruling": "Owner decision 2026-12-22 (the Mac dictation helper goes): the voice server runs its own model call. The value stays, as CALLS_AT_ONCE."
   },
   {
     "key": "const:PAD_SECONDS",
@@ -1570,10 +1582,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:e163963354259deb"],
+    "after": ["sha256:024ba44fa098bd78"],
     "before": ["sha256:bfb161a0b209ba4f"],
     "key": "const:OWNER_WRITES",
-    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026); the one-time instructions convert-v2 is his write too, refused to agents (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3, his yes of 17 Dec 2026). Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): `web-address change <name>`, the one-time replacement of the random web address, is his write, refused to agents. The owner's ruling of 20 Dec 2026 reserves setup reporting consent to the person. Registered agents must also be refused `settings setup-report`, which can start or finish reporting. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): `settings never-sleep` (grant, lift, revoke) is his write, refused to agents. The same day's \"remote unlock, yes\": `settings unlock` (install, remove) is his write, refused to agents."
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026); the one-time instructions convert-v2 is his write too, refused to agents (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3, his yes of 17 Dec 2026). Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): `web-address change <name>`, the one-time replacement of the random web address, is his write, refused to agents. The owner's ruling of 20 Dec 2026 reserves setup reporting consent to the person. Registered agents must also be refused `settings setup-report`, which can start or finish reporting. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): `settings never-sleep` (grant, lift, revoke) is his write, refused to agents. The same day's \"remote unlock, yes\": `settings unlock` (install, remove) is his write, refused to agents. Then the owner's decision of 22 Dec 2026 (the Mac dictation helper goes): `voice key` is gone with the pasted Claude token it kept, so there is nothing left to refuse."
   },
   {
     "after": null,
@@ -1734,10 +1746,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:3d60867bdbea2523"],
+    "after": ["sha256:d6f2ac1b35aabf23"],
     "before": ["sha256:eedde19733cc509b"],
-    "key": "prompt:prompts/main-session.v25.md",
-    "ruling": "Owner approved capability acquisition within existing authority and both playbook versions on 17 Dec 2026. Native agent baseline and prompt simplification approved 17 Dec 2026. Owner ruling 15 Dec 2026 (retire caretaker) + owner-approved friction-gate removal 16 Dec 2026 (drop verbatim current-turn `said` rule and document unlocked low-risk settings). Owner approved grounded progress on 16 Dec and method choice, public updates and verified outcomes on 17 Dec 2026. Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Then the owner approved v16 (19 Dec 2026, \"confirmed, go\"): remove the stale Codex `CODEX_HOME` sentence now that Ask Life runs on T3's native home model. Owner approved v17 on 20 Dec 2026 for direct answers and early investigation updates. Owner approved v18 on 20 Dec 2026 (asked to pre-prompt the agent on how a Hey Life trigger sits inside surrounding talk and what to ignore, then \"Yep, let's do everything... full send\"): spoken-ask framing for always-on pendant wakes and continuations (#3992). Owner ruled v19 on 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): on his explicit ask to send a message the main session may add `sendNow` and Life sends at once unless he set Always ask before sending there; never on its own initiative. Owner approved v20 on 21 Dec 2026 for explicit follow-through, reminder evidence and language continuity with unchanged authority and send rules. Owner approved v21 on 21 Dec 2026 (Track 3 of plan/2026-12-21-warm-main-t3-session.md, #4508; plus owner-directed inline life:visual HTML guidance, #4510): unhobble main session to keep quick 0–2 tool lookups inline, delegate >15–20 s work to Agents-bar workers, and proactively use inline life:visual HTML cards when visuals communicate faster than prose. Owner approved v22 on 22 Dec 2026 (plan/2026-12-22-visual-loading-marker.md, #4582) to emit `life:visual:loading` on its own line followed by a blank line before the visual fence. Owner approved v23 on 22 Dec 2026: a worker sees his quoted words and the Matter only, so tag its project and give it an earlier request in his own words or by its ref, never a summary. v24 on 22 Dec 2026 follows plan/2026-12-22-asked-messages-and-standing-asks.md (A.7): the main session writes and asks the message he asks for itself, never through a worker, and never says a message waits without its card. Owner approved v25 on 22 Dec 2026 (\"go\" to the exact words shown): a tap inside a visual reaches Life only through its `life:` links, its state can reset, and it runs no endless animations or timers."
+    "key": "prompt:prompts/main-session.v26.md",
+    "ruling": "Owner approved capability acquisition within existing authority and both playbook versions on 17 Dec 2026. Native agent baseline and prompt simplification approved 17 Dec 2026. Owner ruling 15 Dec 2026 (retire caretaker) + owner-approved friction-gate removal 16 Dec 2026 (drop verbatim current-turn `said` rule and document unlocked low-risk settings). Owner approved grounded progress on 16 Dec and method choice, public updates and verified outcomes on 17 Dec 2026. Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Then the owner approved v16 (19 Dec 2026, \"confirmed, go\"): remove the stale Codex `CODEX_HOME` sentence now that Ask Life runs on T3's native home model. Owner approved v17 on 20 Dec 2026 for direct answers and early investigation updates. Owner approved v18 on 20 Dec 2026 (asked to pre-prompt the agent on how a Hey Life trigger sits inside surrounding talk and what to ignore, then \"Yep, let's do everything... full send\"): spoken-ask framing for always-on pendant wakes and continuations (#3992). Owner ruled v19 on 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): on his explicit ask to send a message the main session may add `sendNow` and Life sends at once unless he set Always ask before sending there; never on its own initiative. Owner approved v20 on 21 Dec 2026 for explicit follow-through, reminder evidence and language continuity with unchanged authority and send rules. Owner approved v21 on 21 Dec 2026 (Track 3 of plan/2026-12-21-warm-main-t3-session.md, #4508; plus owner-directed inline life:visual HTML guidance, #4510): unhobble main session to keep quick 0–2 tool lookups inline, delegate >15–20 s work to Agents-bar workers, and proactively use inline life:visual HTML cards when visuals communicate faster than prose. Owner approved v22 on 22 Dec 2026 (plan/2026-12-22-visual-loading-marker.md, #4582) to emit `life:visual:loading` on its own line followed by a blank line before the visual fence. Owner approved v23 on 22 Dec 2026: a worker sees his quoted words and the Matter only, so tag its project and give it an earlier request in his own words or by its ref, never a summary. v24 on 22 Dec 2026 follows plan/2026-12-22-asked-messages-and-standing-asks.md (A.7): the main session writes and asks the message he asks for itself, never through a worker, and never says a message waits without its card. Owner approved v25 on 22 Dec 2026 (\"go\" to the exact words shown): a tap inside a visual reaches Life only through its `life:` links, its state can reset, and it runs no endless animations or timers. v26 on 22 Dec 2026 trims the asked-message paragraph after its review with `unhobble` and `ponytail`, measured first: the receipt's and the refusal's own words go; two sentences that overlap the tool help stayed because measuring said so (when to `redraft`, and that another message is a new card, `revises` only a change to the same one); and a question about a message gets an answer, never a card."
   },
   {
     "after": null,
@@ -3229,5 +3241,91 @@
     ],
     "key": "const:PAGE_OF_FIELD",
     "ruling": "Owner-directed generative UI Phase 2 on 21 Dec 2026 (#4516): Ask.visual routes validation hints to fetch(\"ask/visual\")."
+  },
+  {
+    "after": null,
+    "before": ["500"],
+    "key": "const:AFTER_MS",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": null,
+    "before": ["1000"],
+    "key": "const:BEFORE_MS",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": null,
+    "before": ["sha256:f906bcf248801cf4"],
+    "key": "const:DICTATION_APPS",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": null,
+    "before": ["4409"],
+    "key": "const:MAC_BEHIND",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": null,
+    "before": ["4400"],
+    "key": "const:MAC_INVALID",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": null,
+    "before": ["\"/^(\\\\d{4}-\\\\d\\\\d-\\\\d\\\\dT\\\\S+Z) (.*)$/\""],
+    "key": "const:MAC_LINE",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": null,
+    "before": ["3"],
+    "key": "const:MAC_PROTOCOL",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": null,
+    "before": ["\"/quiet-ranges/socket\""],
+    "key": "const:MAC_SOCKET_PATH",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": null,
+    "before": ["[\"com.openai.codex.system-audio-spectrum\"]"],
+    "key": "const:NOT_VOICE",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": null,
+    "before": ["\"unknown\""],
+    "key": "const:UNKNOWN_SOURCE",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": ["[\"server\",\"identity\",\"embedder\"]"],
+    "before": ["[\"server\",\"quiet\",\"identity\",\"embedder\"]"],
+    "key": "const:VOICE_CHILDREN",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": null,
+    "before": [
+      "[\"claude.exe\",\"chatgpt.exe\",\"codex.exe\",\"wispr flow.exe\",\"wisprflow.exe\",\"superwhisper.exe\",\"handy.exe\",\"textinputhost.exe\"]"
+    ],
+    "key": "const:WINDOWS_DICTATION_APPS",
+    "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
+  },
+  {
+    "after": ["\"memory-episodes.v12\""],
+    "before": ["\"memory-episodes.v11\""],
+    "key": "const:EPISODES_PROMPT",
+    "ruling": "Owner approved v12 on 22 Dec 2026 (\"yes\" to the line \"an order you give an AI is that AI's work, not your to-do\"): the to_do row and the type rule say so, with one example; a message dictated to a person and a reminder the owner asks for stay the owner's."
+  },
+  {
+    "after": ["sha256:ebc8bb80967520a6"],
+    "before": ["sha256:8b6e3b610bb23bcc"],
+    "key": "prompt:prompts/memory-episodes.v12.md",
+    "ruling": "Owner approved v12 on 22 Dec 2026 (\"yes\" to the line \"an order you give an AI is that AI's work, not your to-do\"): the to_do row and the type rule say so, with one example; a message dictated to a person and a reminder the owner asks for stay the owner's."
   }
 ]

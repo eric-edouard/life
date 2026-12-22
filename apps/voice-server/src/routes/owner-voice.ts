@@ -107,7 +107,6 @@ export function ownerVoiceRoutes({
   audio,
   config,
   db,
-  mac,
   queue,
   speakerUpkeep,
 }: Services) {
@@ -168,7 +167,7 @@ export function ownerVoiceRoutes({
         if (exact) {
           return c.json(
             await exactOwnerVoiceCandidates(
-              { audio, config, db, mac },
+              { audio, config, db },
               turns,
               c.req.raw.signal
             ),
@@ -176,7 +175,7 @@ export function ownerVoiceRoutes({
           );
         }
         const candidates = await ownerVoiceCandidates(
-          { audio, config, db, mac },
+          { audio, config, db },
           turns,
           c.req.raw.signal
         );
@@ -200,7 +199,7 @@ export function ownerVoiceRoutes({
       async (c) => {
         const ref = c.req.valid("json");
         const outcome = await confirmOwnerVoiceTurn(
-          { audio, config, db, mac, queue, speakerUpkeep },
+          { audio, config, db, queue, speakerUpkeep },
           ref,
           c.req.raw.signal
         );

@@ -135,13 +135,14 @@ reason 15, or until he swipes it away (a deliberate dismissal is never revived f
 In the background (iOS refuses the phone a start there) one notification says the same at once, replaced in place,
 gone by itself 15 minutes after its last change, or as soon as the Mac's activity shows and the app is awake to see
 it; asleep, both stay until the app next runs. Offline, the Mac hears nothing: the notification stays and says why. In
-the app his own "Hey Life…" bubble says it inside, under his words, until Life's entry lands (listening, transcribing,
+the app his own "Hey Life…" bubble says it inside, under his words, until Life's entry lands, which the open app looks for
+every 2 seconds for five minutes even once a delay's bubble is dismissed (listening, transcribing,
 or a reason with its pill; never on Life's side, which shows only Life's work), and the toast away from the thread (a
 reason at reading weight, its action as the bubble's pill) draws the same words and mark (`HeyLifePresentation`,
 `HeyLifeMark`).
 While it listens and until Life's entry has his words, his words so far show too: in the thread as the words of his own bubble,
 and as the last two lines on the Lock Screen. The paired computer previews them about once a second from the pendant
-(`POST /dictation/hey-life`, local Parakeet), held while he may be dictating to his Mac; they stay on the phone, never
+(`POST /dictation/hey-life`, local Parakeet); they stay on the phone, never
 in a push. With no computer's speech service (Windows) only the states show. While he is dictating on the phone (or
 whenever a candidate or live page overlaps a stored quiet range), the phone suppresses "Hey Life" wake triggers, live
 previews, verified auto-sends, and open continuation listening so phone dictation never opens a second ask.
@@ -152,8 +153,9 @@ with those words. Life asks it once per wake: the pendant's later ask of that wa
 after the tap reach Life as his continuation, which steers the answer under way. A new "Hey Life" is a new ask.
 He needn't tap (his rulings of 21 Dec 2026: hands-free yes, ship live): once his speech ends (2 s of quiet), the paired
 computer checks everything since the wake, waited up to 4 s, and the words go by themselves as Send would send them,
-but only when "Hey Life" opens them and every part is his voice. A bystander's "Hey Life", another voice in it, a part
-too short to tell, or no answer in time sends nothing, and the pendant's ask stays his ask, as before. Speaking on
+but only when "Hey Life" opens them in his voice. A later part that is clearly someone else's is left out. A bystander's
+"Hey Life", a part that could be his or not, one too short to tell, or no answer in time sends nothing, and the
+pendant's ask stays his ask, as before. Speaking on
 before it goes puts the ask back to Listening, and the next end checks it all again.
 
 ### iPhone updates

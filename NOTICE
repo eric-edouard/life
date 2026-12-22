@@ -125,6 +125,12 @@ assets/default-skills/web-automation/), licensed under the MIT License:
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
+Life ships Anthropic's `frontend-design` agent skill
+(https://github.com/anthropics/skills, skills/frontend-design, commit
+41bbe19d1a1a7eaab5e7bb9050a417e5c6cffc8f), unchanged, in
+assets/default-skills/frontend-design/. It is licensed under the Apache License,
+Version 2.0, whose text is its LICENSE.txt.
+
 The iPhone app carries Pipecat's Smart Turn v3.2 end-of-turn model
 (apps/ios/Kit/Sources/AudioPipeline/Resources/smart-turn-v3.2.mlmodelc), as
 converted to Core ML at https://huggingface.co/aufklarer/Smart-Turn-v3.2-CoreML

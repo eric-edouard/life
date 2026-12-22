@@ -535,7 +535,7 @@ async function listen(
       // The nightly rewrites the same unit files and index: while it holds the lock (`isLocked` spares the log a line
       // each poll), `owed` keeps the sync due.
       if (!(more || isLocked())) {
-        const afterSync = await syncVoiceIndex(store, page.cursor, owed);
+        const afterSync = await syncVoiceIndex(store, owed);
         owed = afterSync;
       }
       return { cursor: page.cursor };

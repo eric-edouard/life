@@ -54,12 +54,11 @@ const PressResponse = z
 
 export function timelineRoutes({
   db,
-  mac,
   rolling,
   states,
   worker,
   heyLife,
-}: Pick<Services, "db" | "heyLife" | "mac" | "rolling" | "states" | "worker">) {
+}: Pick<Services, "db" | "heyLife" | "rolling" | "states" | "worker">) {
   // What the request marked dirty (grouping.ts `markDirty`) is regrouped once it committed.
   // In the background after it: the voices read of what is still going on, and waiting reasons.
   const regroup = (sourceIds: string[]) => {
@@ -117,7 +116,6 @@ export function timelineRoutes({
         const wake = { end: Date.parse(end), start: Date.parse(start) };
         const accepted = worker.markWake({ ...wake, sourceId });
         if (accepted) {
-          mac.requestProof();
           worker.poke();
           // Not waited for: the push-to-start goes beside the cut, never ahead of the answer.
           heyLife
@@ -166,7 +164,6 @@ export function timelineRoutes({
           Date.parse(speechEnd)
         );
         if (accepted) {
-          mac.requestProof();
           worker.poke();
         }
         return c.json({ accepted }, 200);
@@ -241,7 +238,7 @@ export function timelineRoutes({
         }
         // What the phone sent through may close a block (cutter.ts) or settle a pending press.
         if (done.sent || done.heardThrough) {
-          settlePendingPresses(db, mac.vouchedThrough());
+          settlePendingPresses(db);
           worker.poke();
         }
         regroup([sourceId]);
@@ -257,9 +254,8 @@ export function timelineRoutes({
     .openapi(
       createRoute({
         description:
-          "Record a live short button press on a wearable: requests immediate Mac ordered proof, " +
-          "accelerates block closure through `pressedAt`, and emits the press on `/changes` once " +
-          "audio and proof through `pressedAt` have settled. Idempotent by `id`.",
+          "Record a live short button press on a wearable: accelerates block closure through `pressedAt`, and emits the press on `/changes` once " +
+          "audio through `pressedAt` has settled. Idempotent by `id`.",
         method: "post",
         path: "/sources/{sourceId}/presses",
         request: {
@@ -282,8 +278,7 @@ export function timelineRoutes({
           sourceId,
         });
         record(db, "press.received", { id: row.id, sourceId });
-        mac.requestProof();
-        settlePendingPresses(db, mac.vouchedThrough());
+        settlePendingPresses(db);
         worker.poke();
         return c.json(
           {

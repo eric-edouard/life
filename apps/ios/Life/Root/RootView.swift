@@ -231,6 +231,11 @@ struct RootView: View {
             capture.notifier.isOnMainThread = onThread
             thread.isOnMainThread = onThread
         }
+        // His "Hey Life" ask as soon as Life hears it, then its steps, whatever became of its bubble.
+        .task(id: scenePhase == .active && life.isPaired) {
+            guard scenePhase == .active, life.isPaired else { return }
+            await life.followThread()
+        }
         // What his workers are doing, for the agents' pill: read while the app is in front, never in the background.
         .task(id: scenePhase == .active && life.isPaired) {
             guard scenePhase == .active, life.isPaired else { return }
@@ -589,8 +594,6 @@ struct RootView: View {
                     (.info, "You’re offline", "Life will hear your pendant when you’re back.")
                 case .macNotAnswering:
                     (.warning, "Your computer isn’t answering", "Life will hear your pendant once it’s back.")
-                case .macBehind:
-                    (.info, "Your computer is catching up", "Life will hear your pendant shortly.")
                 case .pendantDropped:
                     (.warning, "Pendant disconnected", "Life will hear your request once it syncs.")
                 case .liveLost:

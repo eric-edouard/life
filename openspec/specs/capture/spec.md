@@ -116,28 +116,28 @@ Capability: Transfer
 - **WHEN** Android restarts
 - **THEN** Life will restart sync only when enabled and both required Bluetooth grants remain.
 
-### Requirement: LIFE-J019 Keep dictation and audible playback out of transcripts
+### Requirement: LIFE-J019 Keep phone dictation and audible playback out of transcripts
 
-Life SHALL exclude recognized dictation and audible playback from conversation transcription.
+Life SHALL exclude dictation on the phone and audible playback from conversation transcription.
 
 Capability: Recording
 
 [Implementation and checks](evidence.md#life-j019)
 
-#### Scenario: The Mac reports a qualifying dictation interval
+#### Scenario: The owner dictates on the phone
 
-- **WHEN** the Mac reports a qualifying dictation interval
-- **THEN** Life will exclude overlapping audio from searchable conversation text.
+- **WHEN** the owner dictates on the phone
+- **THEN** Life will exclude the pendant audio of that interval from upload.
 
 #### Scenario: The phone plays a voice sample aloud
 
 - **WHEN** the phone plays a voice sample aloud
 - **THEN** Life will mark the audible interval for exclusion.
 
-#### Scenario: Limit · A call is present without a qualifying dictation source
+#### Scenario: Limit · The owner dictates to the computer
 
-- **WHEN** a call is present without a qualifying dictation source
-- **THEN** Life will avoid treating the call itself as dictation.
+- **WHEN** the owner dictates to the computer
+- **THEN** Life will transcribe it as ordinary speech.
 
 ### Requirement: LIFE-J003 Identify a speaker despite an earlier failed sample
 

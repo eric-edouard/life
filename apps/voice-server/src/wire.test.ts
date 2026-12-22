@@ -29,7 +29,6 @@ import { eq } from "drizzle-orm";
 
 import { createApp } from "./app";
 import { LAST_SUMMARY_VERSION } from "./intelligence/voices-call";
-import { storeMacHeard } from "./mac/mac-transitions";
 import { storeHistory } from "./phone/location";
 import { services } from "./services";
 import { memoryAudioStore } from "./store/audio-store";
@@ -151,7 +150,7 @@ function job(jobId: string) {
 }
 
 // Every field of every row the phone keeps is set, so a type the phone decodes wrong fails Kit's
-// `WireTests` (the Mac's live state, `dictatingSince` and `llm`, needs its socket).
+// `WireTests` (`mac.llm`, whether model calls run).
 it("GET /changes: a page with each kind and every field, a retired conversation and a removed row", async () => {
   job(JOB);
   mapJob(env.db, JOB, [[T, T + 60_000]]);
@@ -289,7 +288,6 @@ it("GET /changes: a page with each kind and every field, a retired conversation 
     ],
     visits: [],
   });
-  storeMacHeard(env.db, new Date(iso(500)));
   await send("PUT", "/vocabulary", { terms: ["Oakridge"] });
   // Set last: the routes above recompute it (conversation-state.ts).
   env.db

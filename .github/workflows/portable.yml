@@ -9,7 +9,6 @@ on:
     paths:
       - apps/ios/**
       - apps/mac/**
-      - apps/voice-quiet/**
       - scripts/packaging/app.ts
       - scripts/gates/swift-*.ts
       - .github/workflows/portable.yml
@@ -302,7 +301,7 @@ jobs:
             ~/Library/Caches/life-spm
             .build/SourcePackages
             apps/mac/Frameworks
-          key: swift-deps-xcode-27.2-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'apps/mac/Package.swift', 'apps/voice-quiet/Package.swift', 'scripts/packaging/app.ts') }}
+          key: swift-deps-xcode-27.2-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'apps/mac/Package.swift', 'scripts/packaging/app.ts') }}
           restore-keys: |
             swift-deps-xcode-27.2-
       - name: Restore SwiftPM and Xcode builds
@@ -314,15 +313,14 @@ jobs:
             .build/life-wire
             .build/kit
             .build/life-mac
-            .build/voice-quiet
             .build/DerivedData
             .build/xcodegen-cache
             .build/swift-cache-mtimes.json
             apps/ios/Life.xcodeproj/project.pbxproj
             apps/ios/Life.xcodeproj/xcshareddata/xcschemes
-          key: swift-build-v2-xcode-27.2-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'apps/mac/Package.swift', 'apps/voice-quiet/Package.swift') }}-${{ github.sha }}
+          key: swift-build-v2-xcode-27.2-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'apps/mac/Package.swift') }}-${{ github.sha }}
           restore-keys: |
-            swift-build-v2-xcode-27.2-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'apps/mac/Package.swift', 'apps/voice-quiet/Package.swift') }}-
+            swift-build-v2-xcode-27.2-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'apps/mac/Package.swift') }}-
             swift-build-v2-xcode-27.2-
       - name: Restore cached Swift source mtimes
         if: matrix.group == 'apple'
@@ -367,7 +365,7 @@ jobs:
         name: Prepare Swift build cache
         if: "!cancelled() && github.job == 'check' && matrix.group == 'apple' && inputs.filter == '' && github.ref == 'refs/heads/main' && steps.swift-build-cache.outputs.cache-hit != 'true' && steps.run-checks.outputs.builds_ok == 'true'"
         env:
-          SWIFT_BUILD_CACHE_KEY: swift-build-v2-xcode-27.2-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'apps/mac/Package.swift', 'apps/voice-quiet/Package.swift') }}-${{ github.sha }}
+          SWIFT_BUILD_CACHE_KEY: swift-build-v2-xcode-27.2-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'apps/mac/Package.swift') }}-${{ github.sha }}
         run: |
           rm -rf .build/DerivedData/Logs .build/DerivedData/SourcePackages
           bun scripts/gates/swift-cache-mtimes.ts save
@@ -381,7 +379,6 @@ jobs:
             .build/life-wire
             .build/kit
             .build/life-mac
-            .build/voice-quiet
             .build/DerivedData
             .build/xcodegen-cache
             .build/swift-cache-mtimes.json

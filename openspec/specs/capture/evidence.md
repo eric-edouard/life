@@ -46,11 +46,9 @@ Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-p
 
 ## LIFE-J019
 
-Keep dictation and audible playback out of transcripts
+Keep phone dictation and audible playback out of transcripts
 
-Evidence: [quiet-dictation.ts](../../../apps/voice-server/src/mac/quiet-dictation.ts), [Helper.swift](../../../apps/voice-quiet/Sources/QuietCore/Helper.swift), [PlaybackStore.swift](../../../apps/ios/Life/Playback/PlaybackStore.swift)
-
-Guides: [README.md](../../../apps/voice-quiet/README.md)
+Evidence: [quiet-ranges.ts](../../../apps/voice-server/src/store/quiet-ranges.ts), [PlaybackStore.swift](../../../apps/ios/Life/Playback/PlaybackStore.swift)
 
 Related tests: [PlaybackQuietTests.swift](../../../apps/ios/Kit/Tests/AudioPipelineTests/PlaybackQuietTests.swift)
 

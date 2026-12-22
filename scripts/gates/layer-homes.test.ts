@@ -69,6 +69,8 @@ const CORE_USED_BY_VOICE_SCRIPTS = [
 ];
 const VOICE = ["apps/voice-server/", "packages/voice-db/", "scripts/voice/"];
 const SHARED = "apps/server/src/core/";
+/** The voice server's one door into Life's models/: what it reaches past it is that call's own (fallow's zone). */
+const VOICE_MODEL_CALL = "apps/server/src/models/voice-model-call.ts";
 const voiceSharedOf = (files: Map<string, string>, dev: boolean) => {
   const dependencies = (file: string, text: string) => {
     const nodes = nodesOf(text, file);
@@ -93,6 +95,9 @@ const voiceSharedOf = (files: Map<string, string>, dev: boolean) => {
     )
   );
   for (const file of used) {
+    if (file === VOICE_MODEL_CALL) {
+      continue;
+    }
     for (const dependency of dependencies(file, files.get(file) ?? "")) {
       used.add(dependency);
     }
@@ -102,9 +107,10 @@ const voiceSharedOf = (files: Map<string, string>, dev: boolean) => {
 
 test("voice runtime and dev scripts each use only their declared shared core closure", (): void => {
   const files = new Map(filesWithText(["apps", "packages", "scripts/voice"]));
-  expect(voiceSharedOf(files, false)).toStrictEqual(
-    CORE_USED_BY_VOICE.map((f) => `${SHARED}${f}.ts`)
-  );
+  expect(voiceSharedOf(files, false)).toStrictEqual([
+    ...CORE_USED_BY_VOICE.map((f) => `${SHARED}${f}.ts`),
+    VOICE_MODEL_CALL,
+  ]);
   expect(voiceSharedOf(files, true)).toStrictEqual(
     CORE_USED_BY_VOICE_SCRIPTS.map((f) => `${SHARED}${f}.ts`)
   );

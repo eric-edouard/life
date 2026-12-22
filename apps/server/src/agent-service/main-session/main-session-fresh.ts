@@ -8,7 +8,6 @@ import {
   SPOKEN_KEY,
 } from "../../agent-service-reads/thread-reads";
 import { asDataOf } from "../../core/data-tag";
-import { sha256Hex } from "../../core/hash";
 import { wakePartsOf } from "../../core/wake-words";
 import { isGoneOf, spokenAsksOf } from "../../host/owner-requests/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
@@ -16,12 +15,12 @@ import { isPending } from "../../memory/owner-requests/draft-contest";
 import { isHiddenByDeletion } from "../../memory/owner-requests/submitted-request-state";
 import { readOpenSubmittedRequests } from "../../memory/owner-requests/submitted-requests";
 import { briefText } from "../../models/prompt-parts";
+import { blockSplitter } from "../../wire/answer-blocks";
 import type { UsageStatusContext } from "../../wire/main-session-wire";
 import {
   confirmedChangesOf,
   presentThreadFailure,
 } from "../../wire/main-session-wire";
-import { readMainBrief } from "../assignments/agent-packet";
 import type { Runtime } from "../runtimes/contract";
 import type { AgentService } from "../store/agent-service-writes";
 import { usageContextOf } from "./main-turn-end";
@@ -30,10 +29,12 @@ import { usageContextOf } from "./main-turn-end";
 // and compacts it; Life resets it for no size and no idle time). Only a session that can't be trusted is replaced, and the
 // fresh one is told the conversation so far as data.
 
-/** The most a fresh session is told of the conversation before it, in characters: about 12k tokens. */
+/** The most a fresh session is told of the conversation before it, in characters: a guard against huge pastes. */
 const CARRIED_CHARS = 48_000;
-/** How many of the newest exchanges carry Life's answer too; an older one carries his words alone, where his corrections are. */
+/** How many of the newest exchanges are carried whole, with Life's answer (the owner's word of 22 Dec 2026). */
 const ANSWERED = 12;
+/** How much of his words before those is carried, his words alone: a correction further back still holds. */
+const OLDER_CHARS = 4000;
 /** How much of one answer is carried; the rest is in his thread. */
 const ANSWER_CHARS = 3000;
 /** How many exchanges back are looked at, whatever their size. */
@@ -54,6 +55,24 @@ export const historyWordsOf = (
   };
 };
 
+/** `answer` without its visuals' HTML: their refs say where each is. Every other block stays as written. Pure. */
+const withoutVisuals = (answer: string): string => {
+  const kept: string[] = [];
+  const splitter = blockSplitter({
+    block: (f) => {
+      if (f.kind !== "visual") {
+        kept.push(`\`\`\`life:${f.kind}\n${f.json}\n\`\`\`\n`);
+      }
+    },
+    words: (text) => {
+      kept.push(text);
+    },
+  });
+  splitter.push(answer);
+  splitter.end();
+  return kept.join("").trim();
+};
+
 const exchangeLineOf = (
   e: Exchange,
   isAnswered: boolean,
@@ -61,7 +80,10 @@ const exchangeLineOf = (
   isInterruptedInMessage: boolean,
   usageCtx: UsageStatusContext
 ): string => {
-  const answer = e.answer ?? "";
+  const visuals = extractThreadVisuals(e.answer ?? "");
+  const answer = visuals.length
+    ? withoutVisuals(e.answer ?? "")
+    : (e.answer ?? "");
   const changed = confirmedChangesOf(e.acts);
   if (e.words === null) {
     return JSON.stringify({
@@ -87,18 +109,13 @@ const exchangeLineOf = (
       ? {}
       : { ended: presentThreadFailure(e.error, usageCtx)?.text ?? e.error }),
     entry: e.id,
-    ...(e.files === undefined ? {} : { files: e.files }),
-    ...(isAnswered
-      ? (() => {
-          const count = extractThreadVisuals(answer).length;
-          return count > 0
-            ? {
-                visuals: Array.from({ length: count }, (_, i) =>
-                  i === 0 ? `life:visual:${e.id}` : `life:visual:${e.id}:${i}`
-                ),
-              }
-            : {};
-        })()
+    ...(e.files === null ? {} : { files: e.files }),
+    ...(isAnswered && visuals.length > 0
+      ? {
+          visuals: visuals.map((_, i) =>
+            i === 0 ? `life:visual:${e.id}` : `life:visual:${e.id}:${i}`
+          ),
+        }
       : {}),
   });
 };
@@ -110,9 +127,10 @@ const carriedExchanges = (
   interruptedEntries: readonly number[]
 ): string[] => {
   const gone = deletionsNow().refs;
-  const visible = exchangesBefore(db, entry, EXCHANGES_READ).filter(
-    (e) => !isGoneOf(gone, e)
-  );
+  // Past the whole ones only his words are carried: an agent's long post there would crowd them out.
+  const visible = exchangesBefore(db, entry, EXCHANGES_READ)
+    .filter((e) => !isGoneOf(gone, e))
+    .filter((e, i) => i < ANSWERED || e.words !== null);
   const spoken = spokenAsksOf(visible);
   const usageCtx = usageContextOf();
   const lines = visible.map((e, i) =>
@@ -125,7 +143,10 @@ const carriedExchanges = (
     )
   );
   let left = CARRIED_CHARS;
-  const cut = lines.findIndex((line) => {
+  const cut = lines.findIndex((line, i) => {
+    if (i === ANSWERED) {
+      left = Math.min(left, OLDER_CHARS);
+    }
     left -= line.length;
     return left < 0;
   });
@@ -158,21 +179,17 @@ export function carriedOf(
 }
 
 /**
- * Whether main session `session` may go on: opened on the brief as it is now (a Codex thread resumed on a changed brief keeps
- * the old one, probed on 0.178), not ended since (`endFullSession`), and holding none of the words he deleted
- * (`isSessionClearOfDeletions`): nothing can take them out of its history.
+ * Whether main session `session` may go on: not ended since it opened (`endFullSession`) and holding none of the words he
+ * deleted (`isSessionClearOfDeletions`: nothing can take them out of its history). A changed brief ends none: every turn
+ * gives the thread its instructions as they are now (T3 patches 0003 and 0016).
  */
 export const isSessionCurrent = (
   db: AgentService["db"],
   agent: string,
   session: string
-): boolean => {
-  const opening = sessionOpeningOf(db, agent, session);
-  if (opening?.rulesDigest !== sha256Hex(readMainBrief())) {
-    return false;
-  }
-  return isSessionClearOfDeletions(db, agent, session);
-};
+): boolean =>
+  sessionOpeningOf(db, agent, session) !== undefined &&
+  isSessionClearOfDeletions(db, agent, session);
 
 /** Whether the main session's ask starts a fresh session: none yet, its runtime no longer has it, or it may not go on (`isSessionCurrent`), which is stopped first. */
 export async function freshenSession(

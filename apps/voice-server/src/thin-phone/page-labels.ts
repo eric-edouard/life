@@ -1,7 +1,7 @@
 // Labels a raw-page source's speech (page-processing.ts runs it): the next stored pages, in index
 // order, are placed in time, cut into pieces and labeled by Silero in the VAD worker; each piece is
-// a `page_pieces` row and its pages are `labeled`. Only audio the Mac vouched for is labeled, and
-// no packet a quiet range touches is ever decoded: the server's VAD never hears dictation. A piece
+// a `page_pieces` row and its pages are `labeled`. No packet a quiet range
+// touches is ever decoded. A piece
 // still growing when a batch ends stays open in the worker and goes on with the next batch, as one
 // piece would on the phone. A page stored after labeling passed it (a late page) is labeled on its
 // own, and the cut goes back to it.
@@ -22,7 +22,7 @@ import {
   saveLabeledPages,
 } from "../store/index";
 import type { PacketsOf, VadWorker } from "./page-audio";
-import { PastLimit, packetsIn } from "./page-audio";
+import { packetsIn } from "./page-audio";
 import { PageLabelState } from "./page-label-state";
 import type { CaptureSpan, Piece, PlacedRun } from "./page-rules";
 import {
@@ -31,7 +31,6 @@ import {
   PACKET_MS,
   pieces,
   placeOmi,
-  runEnd,
   sileroSpeech,
 } from "./page-rules";
 
@@ -125,7 +124,7 @@ interface Batch {
   hole: boolean;
   late: boolean;
   more: boolean;
-  take: Row[];
+  take: [Row, ...Row[]];
 }
 
 export function pageLabeler(
@@ -135,12 +134,10 @@ export function pageLabeler(
     batchPages,
     now,
     vad,
-    vouched,
   }: {
     batchPages: number;
     now: () => number;
     vad: VadWorker;
-    vouched: () => number;
   }
 ) {
   const state = new PageLabelState();
@@ -177,33 +174,15 @@ export function pageLabeler(
     if (!first || (hole && young)) {
       return null;
     }
-    const take = rows.filter((r, i) => r.pageIndex === first.pageIndex + i);
+    const take: Batch["take"] = [
+      first,
+      ...rows.filter((r, i) => i > 0 && r.pageIndex === first.pageIndex + i),
+    ];
     return {
       hole: take.length < rows.length,
       late,
       more: rows.length === batchPages && take.length === rows.length,
       take,
-    };
-  }
-
-  // Runs only through what the Mac vouched for: the batch stops before the first page past it.
-  // `truncated`: the span going on past the stop stays open.
-  function vouchedOnly(take: Row[], spans: CaptureSpan[]) {
-    const until = vouched();
-    const stop = spans
-      .flatMap((s) => s.runs)
-      .find((r) => runEnd(r) > until)?.page;
-    if (stop === undefined) {
-      return { spans, take, truncated: false };
-    }
-    const keep = (r: PlacedRun) => r.page < stop;
-    return {
-      spans: spans
-        .map((s) => ({ ...s, runs: s.runs.filter(keep) }))
-        .filter((s) => s.runs.length > 0),
-      take: take.filter((r) => r.pageIndex < stop),
-      // A stop that starts a span ends the one before it: that one is whole.
-      truncated: !spans.some((s) => s.runs[0]?.page === stop),
     };
   }
 
@@ -227,14 +206,10 @@ export function pageLabeler(
       ? carried.end
       : piece.start - PREROLL_MS - PACKET_MS + 1;
     const reach: Interval = [from, piece.end + PACKET_MS];
-    // Read when the worker takes it: the quiet ranges then, and nothing past what the Mac vouches
-    // for then (a dictation it reported while the piece waited refuses it, and its pages wait).
-    const packetsNow = () => {
-      const until = vouched();
-      const quiet = quietIn(db, reach);
-      const going = [...packetsIn(runs, packets, reach, quiet)];
-      return going.some((p) => p.at + PACKET_MS > until) ? null : going;
-    };
+    // Read when the worker takes it: the quiet ranges then.
+    const packetsNow = () => [
+      ...packetsIn(runs, packets, reach, quietIn(db, reach)),
+    ];
     const labels = await vad.label(
       {
         continues: carried !== undefined,
@@ -323,37 +298,27 @@ export function pageLabeler(
     save(sourceId, row ? [row] : [], [piece.first, piece.last], false);
   }
 
-  // A batch's pages read and placed, through what the Mac vouched for. Null when none may go.
+  // A batch's pages read and placed. Null when their bytes can't be read.
   async function place(sourceId: string, batch: Batch) {
     const bytes = await pageBytes(audio, batch.take);
     if (!bytes) {
-      const page = batch.take[0]?.pageIndex ?? 0;
+      const page = batch.take[0].pageIndex;
       record(db, "pages.unreadable", { page, source: sourceId });
       return null;
     }
     const read = records(batch.take, bytes);
     const seed = seedOf(sourceId, batch.late);
-    const placed = vouchedOnly(batch.take, placeOmi(read, seed));
-    // A late batch is placed as one: it waits whole until the Mac vouches for all of it.
-    if (batch.late && placed.take.length < batch.take.length) {
-      return null;
-    }
-    const [head] = placed.take;
-    const tail = placed.take.at(-1);
-    return head && tail
-      ? {
-          ...placed,
-          first: head.pageIndex,
-          last: tail.pageIndex,
-          packets: framesOf(read),
-          seed,
-        }
-      : null;
+    return {
+      first: batch.take[0].pageIndex,
+      last: batch.take.at(-1)?.pageIndex ?? batch.take[0].pageIndex,
+      packets: framesOf(read),
+      seed,
+      spans: placeOmi(read, seed),
+    };
   }
 
   // Labels `list` in order: its first piece goes on from `going`, its last stays open if `stays`.
-  // Stops at a piece refused past the watermark (`PastLimit`) or the worker fails on: the rows done before it,
-  // and that piece.
+  // Stops at a piece the worker fails on: the rows done before it, that piece and why.
   async function labelAll(
     sourceId: string,
     list: Piece[],
@@ -387,12 +352,10 @@ export function pageLabeler(
         });
         rows.push(...(row ? [row] : []));
       } catch (error) {
-        // Refused past the limit, or the worker failed: the pieces before it are kept either way.
-        const failed = error instanceof PastLimit ? null : error;
-        return { refused: { carried: i === 0 && going, failed, piece }, rows };
+        return { failed: { error, piece }, rows };
       }
     }
-    return { refused: null, rows };
+    return { failed: null, rows };
   }
 
   // The open piece a batch goes on from, or none: one whose span the batch breaks closes first.
@@ -415,35 +378,28 @@ export function pageLabeler(
   }
 
   // Labels a placed batch: the open piece goes on when its span does (else it closes first), and
-  // the last piece stays open while more of its span waits. The pieces done before one the limit
-  // refuses are saved, so none goes to Silero twice, and the next round starts at the refused one.
-  // True when one was refused.
+  // the last piece stays open while more of its span waits. The pieces done before one the worker
+  // fails on are saved, so none goes to Silero twice, and the next round starts at the failed one.
   async function labelPlaced(
     sourceId: string,
     batch: Batch,
     placed: NonNullable<Awaited<ReturnType<typeof place>>>
   ) {
-    const held = state.snapshot(sourceId);
     const going = await goingOn(sourceId, batch.late, placed.spans);
     // The first span goes on from the open piece, or from the last one written.
     const after = going ? undefined : placed.seed;
     const list = placed.spans.flatMap((s, i) =>
       i === 0 && s.breaks.length === 0 ? pieces(s, going, after) : pieces(s)
     );
-    const stays = !batch.late && (batch.more || placed.truncated);
-    const { refused, rows } = await labelAll(sourceId, list, {
+    const stays = !batch.late && batch.more;
+    const { failed, rows } = await labelAll(sourceId, list, {
       done: batch.late ? state.completedLate(sourceId) : undefined,
       going,
       packets: placed.packets,
       runs: placed.spans.flatMap((s) => s.runs),
       stays,
     });
-    // A refused open piece was never sent on: its stream in the worker is as it was. One the worker
-    // failed on may have gone on in it: labeled again from its first page, in a fresh stream.
-    if (refused?.carried && !refused.failed && held) {
-      state.restoreOpen(sourceId, held, vad.life());
-    }
-    if (batch.late && refused) {
+    if (batch.late && failed) {
       state.retryLate(
         sourceId,
         new Map(rows.map((r) => [placeKey(pieceOf(r)), r]))
@@ -451,13 +407,12 @@ export function pageLabeler(
     } else {
       state.commitLate(sourceId);
       const kept = batch.late ? undefined : openPiece(sourceId)?.first;
-      const end = refused?.piece.first ?? kept ?? placed.last + 1;
+      const end = failed?.piece.first ?? kept ?? placed.last + 1;
       save(sourceId, rows, [going?.first ?? placed.first, end - 1], batch.late);
     }
-    if (refused?.failed) {
-      throw refused.failed;
+    if (failed) {
+      throw failed.error;
     }
-    return refused !== null;
   }
 
   // Labels the next batch of a source; true when more wait.
@@ -468,10 +423,11 @@ export function pageLabeler(
       return false;
     }
     const placed = await place(sourceId, batch);
-    const refused = placed ? await labelPlaced(sourceId, batch, placed) : false;
-    return (
-      refused || (Boolean(placed) && (batch.more || batch.late || batch.hole))
-    );
+    if (!placed) {
+      return false;
+    }
+    await labelPlaced(sourceId, batch, placed);
+    return batch.more || batch.late || batch.hole;
   };
 }
 

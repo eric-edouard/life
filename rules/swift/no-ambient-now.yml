@@ -13,7 +13,6 @@ files:
   - apps/ios/LifeWire/Sources/**
   - apps/mac/Sources/LifeAppCore/**
   - apps/mac/Sources/LifeAppWire/**
-  - apps/voice-quiet/Sources/QuietCore/**
 rule:
   any:
     - pattern: Date()

@@ -129,7 +129,6 @@ describe("hosted check commands", () => {
     ]);
     expect(phases.builds.map((step) => step.name)).toStrictEqual([
       "swift test",
-      "swift test mac",
       "swift test life",
       "xcodebuild",
     ]);
@@ -621,17 +620,16 @@ describe("hosted PR scoping", () => {
     );
   });
 
-  it("scopes voice-quiet, mixed Swift, and non-Swift Apple dispatches accurately", async () => {
-    const vq = await scopedHostedSteps(
+  it("scopes Life.app only, mixed Swift, and non-Swift Apple dispatches accurately", async () => {
+    const macOnly = await scopedHostedSteps(
       "apple",
       "58bee7e8",
-      ["apps/voice-quiet/Sources/QuietCore/Helper.swift"],
+      ["apps/mac/Sources/LifeApp/App.swift"],
       "darwin"
     );
-    expect(vq.map((s) => s.name)).toContain("swift test mac");
-    expect(vq.map((s) => s.name)).not.toContain("swift test");
-    expect(vq.map((s) => s.name)).not.toContain("swift test life");
-    expect(vq.map((s) => s.name)).not.toContain("xcodebuild");
+    expect(macOnly.map((s) => s.name)).toContain("swift test life");
+    expect(macOnly.map((s) => s.name)).not.toContain("swift test");
+    expect(macOnly.map((s) => s.name)).not.toContain("xcodebuild");
 
     const mixed = await scopedHostedSteps(
       "apple",
@@ -645,7 +643,6 @@ describe("hosted PR scoping", () => {
     expect(mixed.map((s) => s.name)).toContain("swift test");
     expect(mixed.map((s) => s.name)).toContain("swift test life");
     expect(mixed.map((s) => s.name)).toContain("xcodebuild");
-    expect(mixed.map((s) => s.name)).not.toContain("swift test mac");
 
     const nonSwift = await scopedHostedSteps(
       "apple",
@@ -654,7 +651,6 @@ describe("hosted PR scoping", () => {
       "darwin"
     );
     expect(nonSwift.map((s) => s.name)).not.toContain("swift test");
-    expect(nonSwift.map((s) => s.name)).not.toContain("swift test mac");
     expect(nonSwift.map((s) => s.name)).not.toContain("swift test life");
     expect(nonSwift.map((s) => s.name)).not.toContain("xcodebuild");
     expect(nonSwift.map((s) => s.name)).toContain("periphery");

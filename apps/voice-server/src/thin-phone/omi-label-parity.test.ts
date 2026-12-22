@@ -48,16 +48,3 @@ test("batches of 100 pages label as one: a piece goes on across a batch's end", 
   expect(pieces()).toEqual(kitPieces());
   expect(timeline()).toEqual(expected.timeline);
 });
-
-test("only audio the Mac vouched for is labeled", async () => {
-  const { at, audio, pages } = setup();
-  await store(audio);
-  at.vouched = spanEnd(0) + 1000;
-  await pages.run();
-  expect(ingestState(bench.db, SOURCE).labeledUntil).toBe(
-    new Date(spanEnd(0)).toISOString()
-  );
-  at.vouched = Number.POSITIVE_INFINITY;
-  await pages.run();
-  expect(pieces()).toEqual(kitPieces());
-});

@@ -1,6 +1,7 @@
 // Public speakers surface; other zones import only this entry. Workers use their narrow leaves.
 export {
   centroid,
+  isClearlyNotOwner,
   NO_PROFILES,
   ownerTurnOf,
   profilesWithout,

@@ -92,7 +92,7 @@ test("voice-reader-route-contract: paging across commits never skips a seq or se
         env.db.transaction((tx) => logChange(tx, "person", id));
       }
     }
-    const page = feed(env.db, cursor, null, 3);
+    const page = feed(env.db, cursor, 3);
     expect(Number(page.cursor)).toBeGreaterThanOrEqual(cursor);
     for (const row of page.removed) {
       expect(seen.has(row.ref)).toBe(false);
@@ -287,13 +287,12 @@ test("a reader's token opens the contract's reads, and corrections only with tha
 });
 
 // Regression case: voice-life-token-scope (Life used the phone's all-powerful device token instead of a scoped Life capability).
-test("voice-life-token-scope: Life's token opens only Life's reads and explicit writes, never phone or Mac routes", async () => {
+test("voice-life-token-scope: Life's token opens only Life's reads and explicit writes, never the phone's routes", async () => {
   const life = "life-test-token";
   const scoped = createApp(
     services(
       testConfig("http://localhost:1", {
         LIFE_TOKEN_HASH: sha256Hex(life),
-        MAC_TOKEN_HASH: sha256Hex("mac-test-token"),
       }),
       env.db,
       { intelligence: null, search: null }
@@ -336,7 +335,6 @@ test("voice-life-token-scope: Life's token opens only Life's reads and explicit 
   ] as const) {
     expect(await status(path, method), `${method} ${path}`).toBe(403);
   }
-  expect(await status("/quiet-ranges/socket")).toBe(401);
 });
 
 test("a cursor past the archive starts over instead of skipping", async () => {

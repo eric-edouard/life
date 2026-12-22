@@ -28,7 +28,6 @@ const mapToken = mintToken("map");
 const config = () =>
   testConfig("http://localhost:1", {
     CORRECTIONS_TOKEN_HASH: sha256Hex("corrector"),
-    MAC_TOKEN_HASH: sha256Hex("helper"),
     MAP_TOKEN_HASH: mapToken.hash,
     READ_TOKEN_HASH: sha256Hex("reader"),
   });
@@ -58,7 +57,7 @@ test("map token kind mints only its own hash and config validates it", () => {
   expect(config().MAP_TOKEN_HASH).toBe(mapToken.hash);
   expect(() => loadConfig({ MAP_TOKEN_HASH: "bad" })).toThrow();
   expect(() => mintToken("not-a-kind")).toThrow();
-  for (const kind of ["device", "mac", "read", "corrections"]) {
+  for (const kind of ["device", "read", "corrections"]) {
     const variable: string = mintToken(kind).variable;
     expect(variable).toBe(`${kind.toUpperCase()}_TOKEN_HASH`);
   }

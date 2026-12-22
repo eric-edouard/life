@@ -11,11 +11,11 @@ import Timeline
 /// Retains up to `maxPreRollSeconds` (4 s) of recent timestamped live packets in RAM before asynchronous wake detection
 /// fires, excluding historical catch-up and unbounded timestamps. When an ask opens, it seeds once from packets
 /// intersecting `wake.start - wakePreRollSeconds` (0.5 s) onward, deduplicating concurrent or overlapping deliveries,
-/// and computes `from`..`to` from actual retained packet bounds (never rounding away overlap for Mac dictation
-/// exclusion). Trigger and ask audio stay retained for later verification and speech-end seeding until a newer ask or
+/// and computes `from`..`to` from actual retained packet bounds (never rounding away overlap with a quiet
+/// range). Trigger and ask audio stay retained for later verification and speech-end seeding until a newer ask or
 /// `reset()`.
 public final class HeyLifeLiveWords: Sendable {
-    /// What one hearing brought: his words so far, held (it may be his dictation to the Mac: try again with more), or
+    /// What one hearing brought: his words so far, held (the phone played a recording then: try again with more), or
     /// stop (Hey Life or transcription off, no speech service, a refusal: nothing more comes of this ask).
     public enum Heard: Equatable, Sendable {
         case words(String)

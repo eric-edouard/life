@@ -2,7 +2,6 @@ import type { Db } from "@voice/db";
 import {
   changeLog,
   conversations,
-  macWatch,
   ownerEdits,
   people,
   turns,
@@ -62,10 +61,6 @@ export function feedOwner(db: Db) {
     .from(people)
     .where(sql`${people.isOwner}`)
     .get();
-}
-
-export function feedMacRows(db: Db) {
-  return db.select().from(macWatch).all();
 }
 
 export function conversationsByIds(db: Db, ids: string[]) {

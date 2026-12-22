@@ -10,7 +10,6 @@ const paths = {
   ],
   audio: [
     "apps/voice-server",
-    "apps/voice-quiet",
     "packages/voice-db",
     "apps/ios/Life/Dictation",
     "apps/ios/Kit/Sources/FieldDictation",

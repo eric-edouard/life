@@ -83,8 +83,8 @@ export const runNightlyMatterSweep = async (now: Date) => {
     mayStart: async () => (await readHeadroom()) !== "over",
     now,
     readers: hostObserverReaders(now),
-  }).catch(
-    (e: unknown) => log("run.error", { ...errorOf(e), step: "matter.sweep" })
+  }).catch((e: unknown) =>
+    log("run.error", { ...errorOf(e), step: "matter.sweep" })
   );
   if (!isOn("agentService")) {
     recordInboxDelivered(now);

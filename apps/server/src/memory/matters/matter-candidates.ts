@@ -26,6 +26,11 @@ export interface MatterBatchItem {
   unitId?: string;
 }
 
+/** The units these items are of, each once: what a log line names of them (never a ref, which may hold a phone number). */
+export const unitsOf = (items: readonly MatterBatchItem[]): string[] => [
+  ...new Set(items.flatMap((i) => i.unitId ?? [])),
+];
+
 /** Local chat state exposed to the observer as context (not a code gate). */
 export interface ChatState {
   archived?: true;

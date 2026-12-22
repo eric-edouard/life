@@ -429,21 +429,11 @@
             heldHeight = nil
         }
 
-        /// Records that WebKit reported a validated height (or height came from cache). Reveals the visual once
-        /// navigation has also finished committing.
-        public mutating func markMeasuredHeight() {
+        /// Takes a height reported while hidden. Reveals the visual once navigation has also finished committing.
+        public mutating func holdHeight(_ height: CGFloat) {
+            heldHeight = height
             hasMeasuredHeight = true
-            if hasFinishedNavigation {
-                hasPainted = true
-            }
-        }
-
-        /// Takes a reported height, returning whether its row moves to it now: always once painted, before that only when
-        /// the row has no height yet.
-        public mutating func receiveHeight(_ height: CGFloat, hasKnownHeight: Bool) -> Bool {
-            if !hasPainted { heldHeight = height }
-            if hasKnownHeight { markMeasuredHeight() }
-            return hasPainted || !hasKnownHeight
+            hasPainted = hasFinishedNavigation
         }
 
         /// A height reported at another width or text size is no longer this row's.

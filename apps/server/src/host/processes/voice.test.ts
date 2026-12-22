@@ -1,9 +1,11 @@
 import { describe, expect, test as it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 import {
+  existsSync,
   chmodSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -18,7 +20,6 @@ import { EMBEDDER_URL } from "../../core/embedder";
 import { recentEvents } from "../../core/log";
 import { SECRETS } from "../../core/secret";
 import { setSettings, settings } from "../../core/settings";
-import { CODEX_COMPONENT_ROOT } from "../../models/runtime-auth";
 import {
   call,
   readVoiceSecrets,
@@ -33,18 +34,16 @@ import {
   isVoiceAnswering,
   jobArgsOf,
   mintVoiceSecrets,
-  OWNER_KEYS,
   pairLinkOf,
   pairTokenOf,
   prepareVoiceSecrets,
   readVoiceServerFingerprint,
+  removeRetiredVoiceJob,
   recordingsEnvOf,
   serverEnvOf,
-  setVoiceKey,
   startVoiceChildren,
   VOICE_LAUNCHES,
   voiceLineOf,
-  voicePathsHere,
   voiceStart,
   voiceStatus,
 } from "./voice";
@@ -56,7 +55,6 @@ const platform: typeof import("../../core/platform") =
 const TOKEN = /^[A-Za-z0-9_-]{43}$/u;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const at: VoicePaths = {
-  codexRoot: "/app/codex-component",
   helpers: "/app/Helpers",
   resources: "/app/Resources",
   serverEnv: "/s/server.env",
@@ -95,7 +93,6 @@ it("the server gets hashes, never tokens, never ElevenLabs keys, and listens on 
         deviceToken: "phone-token",
         elevenLabsKey: "el-legacy",
         lifeToken: "life-token",
-        macToken: "mac-token",
       },
       transcriber: "hybrid",
     })
@@ -107,37 +104,13 @@ it("the server gets hashes, never tokens, never ElevenLabs keys, and listens on 
   expect(env.DEVICE_TOKEN_HASH).toBe(sha("phone-token"));
   expect(env.LIFE_TOKEN_HASH).toBe(sha("life-token"));
   expect(env.CORRECTIONS_TOKEN_HASH).toBeUndefined();
-  expect(env.MAC_TOKEN_HASH).toBe(sha("mac-token"));
   expect(env.ELEVENLABS_API_KEY).toBeUndefined();
   expect(env.OPENROUTER_API_KEY).toBe("sk-or-made-up");
   expect(env.LIFE_CLOUD_SPEECH_SCOPE).toBe("hybrid");
   expect(Object.values(env).some((v) => v.includes("token"))).toBe(false);
 });
 
-describe("quiet managed VOICE_CODEX_ROOT", (): void => {
-  it("quiet passes VOICE_CODEX_ROOT from managed CODEX_COMPONENT_ROOT and never passes legacy VOICE_CODEX", (): void => {
-    expect(voicePathsHere().codexRoot).toBe(CODEX_COMPONENT_ROOT);
-    const launch = VOICE_LAUNCHES.quiet(inputs({ at }));
-    const env = typeof launch === "object" ? launch.env : undefined;
-    expect(typeof launch).toBe("object");
-    expect(env?.VOICE_CODEX_ROOT).toBe("/app/codex-component");
-    expect(env?.VOICE_CODEX).toBeUndefined();
-    expect(env?.VOICE_URL).toBeDefined();
-  });
-
-  it("quiet launches without VOICE_CODEX_ROOT when no managed Codex root is set so capture and Claude summaries keep running", (): void => {
-    const launch = VOICE_LAUNCHES.quiet(
-      inputs({ at: { ...at, codexRoot: "" } })
-    );
-    const env = typeof launch === "object" ? launch.env : undefined;
-    expect(typeof launch).toBe("object");
-    expect(env?.VOICE_CODEX_ROOT).toBeUndefined();
-    expect(env?.VOICE_CODEX).toBeUndefined();
-    expect(env?.VOICE_URL).toBeDefined();
-  });
-});
-
-it("on Windows voice is the server alone: no Mac helper, no speaker recognition, no embedder", (): void => {
+it("on Windows voice is the server alone: no speaker recognition, no embedder", (): void => {
   const win = (o: Partial<VoiceInputs> = {}) =>
     inputs({
       openRouterKey: "sk-or-win",
@@ -148,7 +121,6 @@ it("on Windows voice is the server alone: no Mac helper, no speaker recognition,
   const server = VOICE_LAUNCHES.server(win());
   const mac = VOICE_LAUNCHES.server(inputs({ capable: true }));
   expect([
-    VOICE_LAUNCHES.quiet(win()),
     VOICE_LAUNCHES.identity(win()),
     VOICE_LAUNCHES.embedder(win()),
     typeof VOICE_LAUNCHES.server(
@@ -169,9 +141,7 @@ it("on Windows voice is the server alone: no Mac helper, no speaker recognition,
     typeof mac === "object" && mac.args,
     typeof mac === "object" && mac.env.BUN_BE_BUN,
     typeof mac === "object" && mac.env.OPENROUTER_API_KEY,
-    VOICE_LAUNCHES.quiet(inputs()) !== undefined,
   ]).toStrictEqual([
-    undefined,
     undefined,
     undefined,
     "string",
@@ -194,7 +164,6 @@ it("on Windows voice is the server alone: no Mac helper, no speaker recognition,
     ],
     "1",
     undefined,
-    true,
   ]);
 });
 
@@ -228,7 +197,6 @@ it("a Windows start writes no job and removes none: the host keeps voice's serve
     ).toStrictEqual({
       embedder: "off",
       identity: "off",
-      quiet: "off",
       server: "running",
     });
     expect(kept).toStrictEqual([]);
@@ -403,14 +371,10 @@ it("start restarts a job only when its plist changed, stops one that can't run, 
     const withoutChoice = await voiceStart(paths, o);
     expect([withoutChoice.server, kept, stopped]).toStrictEqual(
       capable
-        ? [
-            "restarted",
-            ["voice-server", "voice-quiet", "voice-identity"],
-            ["voice-embedder"],
-          ]
+        ? ["restarted", ["voice-server", "voice-identity"], ["voice-embedder"]]
         : [
             expect.stringContaining("OpenRouter"),
-            ["voice-quiet"],
+            [],
             ["voice-server", "voice-identity", "voice-embedder"],
           ]
     );
@@ -422,7 +386,6 @@ it("start restarts a job only when its plist changed, stops one that can't run, 
     expect(await voiceStart(paths, o)).toStrictEqual({
       embedder: "off",
       identity: capable ? "running" : "off",
-      quiet: "running",
       server: "restarted",
     });
     expect(kept).toStrictEqual(["voice-server"]);
@@ -441,20 +404,9 @@ it("start restarts a job only when its plist changed, stops one that can't run, 
     kept.length = 0;
     await voiceStart(paths, o);
     expect(kept).toStrictEqual([]);
-    setVoiceKey("claudeToken", "claude-token");
-    await voiceStart(paths, o);
-    expect([
-      kept,
-      readFileSync(plistOf("voice-quiet", "", []).path, "utf8").includes(
-        "claude-token"
-      ),
-    ]).toStrictEqual([["voice-quiet"], false]);
-    kept.length = 0;
     await voiceStart(paths, { ...o, loaded: () => Promise.resolve(false) });
     expect(kept).toStrictEqual(
-      capable
-        ? ["voice-server", "voice-quiet", "voice-identity"]
-        : ["voice-quiet"]
+      capable ? ["voice-server", "voice-identity"] : []
     );
   } finally {
     Bun.env.OPENROUTER_API_KEY = prevKey;
@@ -464,13 +416,58 @@ it("start restarts a job only when its plist changed, stops one that can't run, 
   }
 });
 
+it("voice-quiet-retired: an upgrade stops the retired helper's job, also when it is the only one, and removes only its own files", async (): Promise<void> => {
+  const folder = mkdtempSync(join(tmpdir(), "voice-retired-"));
+  const { path } = plistOf("voice-quiet", "", []);
+  const stopped: string[] = [];
+  const stop = (job: string) => {
+    stopped.push(job);
+    rmSync(plistOf(job, "", []).path, { force: true });
+    return Promise.resolve();
+  };
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, "made-up");
+    mkdirSync(join(folder, "codex-runtime"));
+    mkdirSync(join(folder, "codex"));
+    for (const name of [
+      "outbox.json",
+      "claude-usage.json",
+      "secrets.json",
+      "codex-runtime/bin",
+      "codex/auth.json",
+    ]) {
+      writeFileSync(join(folder, name), "{}");
+    }
+    // A job launchd won't let go never stops voice from starting; its files wait for the next start.
+    await removeRetiredVoiceJob(
+      () => Promise.reject(new Error("still listed")),
+      folder
+    );
+    expect(existsSync(join(folder, "outbox.json"))).toBe(true);
+    await removeRetiredVoiceJob(stop, folder);
+    expect(stopped).toStrictEqual(["voice-quiet"]);
+    expect(readdirSync(folder).toSorted()).toStrictEqual([
+      "codex",
+      "secrets.json",
+    ]);
+    expect(readdirSync(join(folder, "codex"))).toStrictEqual(["auth.json"]);
+    // Gone: the next start asks launchd nothing.
+    await removeRetiredVoiceJob(stop, folder);
+    expect(stopped).toStrictEqual(["voice-quiet"]);
+  } finally {
+    rmSync(path, { force: true });
+    rmSync(folder, { force: true, recursive: true });
+  }
+});
+
 it("a new Life build changes every job's arguments", (): void => {
-  const launch = { args: [], binary: "/app/Helpers/voice-quiet", env: {} };
-  expect(jobArgsOf("quiet", launch, "b1")).not.toStrictEqual(
-    jobArgsOf("quiet", launch, "b2")
+  const launch = { args: [], binary: "/app/Helpers/life", env: {} };
+  expect(jobArgsOf("server", launch, "b1")).not.toStrictEqual(
+    jobArgsOf("server", launch, "b2")
   );
-  expect(jobArgsOf("quiet", launch, "b1")).toStrictEqual(
-    jobArgsOf("quiet", launch, "b1")
+  expect(jobArgsOf("server", launch, "b1")).toStrictEqual(
+    jobArgsOf("server", launch, "b1")
   );
 });
 
@@ -552,31 +549,6 @@ it("only his own Life's helper reads voice's secrets: a checkout or a second Lif
       process.env.VOICE_TOKEN = token;
     }
     server.stop(true);
-  }
-});
-
-it("OWNER_KEYS retires elevenLabsKey while preserving existing private keys in secrets.json", (): void => {
-  expect(OWNER_KEYS).toStrictEqual(["claudeToken"]);
-  try {
-    rmSync(VOICE_SECRETS, { force: true });
-    setVoiceKey("elevenLabsKey", "legacy-private-key");
-    const stored = mintVoiceSecrets();
-    setVoiceKey("claudeToken", " claude-key\n");
-    const withClaude = readVoiceSecrets();
-    setVoiceKey("claudeToken", "");
-    expect([
-      stored.elevenLabsKey,
-      withClaude,
-      readVoiceSecrets(),
-      statSync(VOICE_SECRETS).mode.toString(8).endsWith("600"),
-    ]).toStrictEqual([
-      "legacy-private-key",
-      { ...stored, claudeToken: "claude-key" },
-      stored,
-      true,
-    ]);
-  } finally {
-    rmSync(VOICE_SECRETS, { force: true });
   }
 });
 

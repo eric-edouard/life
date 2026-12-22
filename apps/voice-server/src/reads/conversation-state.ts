@@ -4,9 +4,8 @@
 // - state: with words, transcribing while more of its audio is out, else summarized once a summary is valid, else transcribed;
 //   without words, transcribing once its audio is sent, uploaded while it waits to be, failed when
 //   transcription gave up on it, else transcribed (nothing to transcribe).
-// - waiting: its audio waiting while transcription is off or credits are out; audio past a stuck Mac watermark
-//   (`macAway`); the phone quiet while the Pendant records (`phoneQuiet`); its summary waiting for
-//   AI to be switched on or for the Mac. Imported recordings wait for nothing.
+// - waiting: its audio waiting while transcription is off or credits are out; the phone quiet while the Pendant records (`phoneQuiet`); its summary waiting for
+//   AI to be switched on or for its engine (`macAway`: signed out or at its limit). Imported recordings wait for nothing.
 // A pass recomputes the conversations the change log touched since the last one, the open ones
 // (phoneQuiet follows the clock), and all of them when a switch, the credits, the Mac or the
 // recording changed; the first pass after a start does all. Each pass reads one page of at most
@@ -51,7 +50,6 @@ export interface Facts {
   for_credits: boolean;
   id: string;
   imported: boolean;
-  mac_held: boolean;
   open: boolean;
   reason: Reason | null;
   sent: boolean;
@@ -109,9 +107,6 @@ export function waitingOf(f: Facts, w: World): Reason | null {
   if (f.busy) {
     return audioWait(f, w);
   }
-  if (f.mac_held) {
-    return "macAway";
-  }
   if (f.open && f.stalled && w.recording) {
     return "phoneQuiet";
   }
@@ -122,7 +117,6 @@ export function waitingOf(f: Facts, w: World): Reason | null {
 export interface Inputs {
   creditsOut: () => boolean;
   macAble: () => boolean;
-  macStuckSince: () => Date | null;
 }
 
 // Every live conversation again, newest first, one page per pass: where the last page ended,
@@ -202,19 +196,15 @@ export function conversationStates(db: Db, inputs: Inputs) {
   function pass(now: Date) {
     const on = switches();
     const recording = pendantRecords(latestHeartbeat(db));
-    const stuck = inputs.macStuckSince();
     const creditsOut = inputs.creditsOut();
     const macAble = inputs.macAble();
-    const ids = nextPage(
-      JSON.stringify([on, recording, stuck, creditsOut, macAble])
-    );
+    const ids = nextPage(JSON.stringify([on, recording, creditsOut, macAble]));
     if (ids.length === 0) {
       return;
     }
     const rows = readConversationFacts<Record<keyof Facts, unknown>>(
       db,
       now.getTime() - STALLED_MS,
-      stuck,
       ids
     );
     const world: World = {

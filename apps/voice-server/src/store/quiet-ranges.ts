@@ -1,15 +1,11 @@
-// Quiet ranges: stretches the owner spent dictating to the Mac (its events, turned into ranges by
-// shared/quiet-dictation.ts), or the phone played a recording out loud or was dictated to (`POST /quiet-ranges`). Words inside one
-// are hidden (transcript.ts `keptWords`). The Mac also vouches for time: every dictation before its
-// watermark is already among the ranges, or the Mac is asleep.
-
-import { randomUUID } from "node:crypto";
+// Skipped audio (stored as quiet ranges): stretches the phone played a recording out loud or was dictated to
+// (`POST /quiet-ranges`), and those a Mac dictation left before 22 December 2026. Words inside one are hidden
+// (transcript.ts `keptWords`) and its audio is never sent.
 
 import { z } from "@hono/zod-openapi";
-import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import type { Dictation, JobMap } from "@voice/db/schema";
-import { macWatch, quietRanges } from "@voice/db/schema";
+import type { JobMap } from "@voice/db/schema";
+import { quietRanges } from "@voice/db/schema";
 import type { SQL } from "drizzle-orm";
 import { and, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
 
@@ -17,19 +13,9 @@ import { captureRange, OffsetInstant } from "../shared/index";
 import { logChange, logPlacedIn } from "./change-log";
 import { markDirty, pendantSources } from "./sources";
 
-interface DictatedRange {
-  endedAt: number;
-  source: string;
-  startedAt: number;
-}
-interface DictationChange {
-  ranges: DictatedRange[];
-  state: Dictation;
-}
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
-// The Mac drops anything over 10 minutes before padding; a little more passes for the padding.
-// Longer is a stuck microphone flag, never a dictation.
+// Longer is a stuck microphone flag, never a dictation or a playback.
 const QUIET_MAX_MS = 11 * 60_000;
 // A quiet range as `POST /quiet-ranges` carries it.
 export const quietRangeInput = z
@@ -40,9 +26,7 @@ export const quietRangeInput = z
       .string()
       .min(1)
       .max(200)
-      .describe(
-        'The dictating app\'s bundle id, or "playback" or "dictation" from the phone'
-      ),
+      .describe('"playback" or "dictation", from the phone'),
     startedAt: OffsetInstant,
   })
   .refine((r) => Date.parse(r.endedAt) > Date.parse(r.startedAt), {
@@ -108,123 +92,6 @@ export const quietView = (row: typeof quietRanges.$inferSelect) => ({
   startedAt: row.startedAt.toISOString(),
 });
 
-// The Mac's row; none before it ever spoke.
-export const macRow = (db: Pick<Db, "select">) =>
-  db.select().from(macWatch).get();
-
-// Stores the dictation rules' new state, the ranges they made, when the Mac was last heard (in
-// server time: a Mac clock running ahead never vouches for the future; never moved back) and the
-// last event applied (its seq, and its time as the Mac sent it). Wakes the feed's long polls; `mac`
-// comes whole on every page.
-function saveMac(
-  tx: Tx,
-  { ranges, state }: { ranges: DictatedRange[]; state: Dictation },
-  heard: Date,
-  last?: { at: number; seq: number }
-) {
-  const row = macRow(tx);
-  const heardAt = new Date(
-    Math.max(
-      Math.min(heard.getTime(), clock().getTime()),
-      row?.heardAt.getTime() ?? 0
-    )
-  );
-  for (const r of ranges) {
-    insertQuietRange(tx, {
-      endedAt: new Date(r.endedAt),
-      id: randomUUID(),
-      source: r.source,
-      startedAt: new Date(r.startedAt),
-    });
-  }
-  const kept = { lastAt: row?.lastAt ?? null, lastSeq: row?.lastSeq ?? 0 };
-  const set = {
-    heardAt,
-    state,
-    ...(last ? { lastAt: new Date(last.at), lastSeq: last.seq } : kept),
-  };
-  tx.insert(macWatch)
-    .values(set)
-    .onConflictDoUpdate({ set, target: macWatch.id })
-    .run();
-  logChange(tx, "mac", "mac");
-}
-
-// One event from the Mac, applied once (by its seq), with the ranges it closes. `at` is capped at
-// the server's now; `sent` is its time as the Mac said it. A seq no greater than the last applied is
-// a resend (null), unless it was sent after the last one applied: then the Mac's count went back
-// (a lost outbox file), the event is new, and it is refused ("behind") rather than dropped. Events
-// are applied in the order sent, so one vouches for every event before it: the Mac is heard through
-// its time, and a block (an event refused before it) clears.
-export function writeApplyMacEvent(
-  db: Db,
-  event: { at: number; sent: number; seq: number },
-  initial: Dictation,
-  advance: (state: Dictation) => DictationChange
-) {
-  return db.transaction((tx) => {
-    const row = macRow(tx);
-    if (row && event.seq <= row.lastSeq) {
-      return event.sent > (row.lastAt?.getTime() ?? 0) ? "behind" : null;
-    }
-    const applied = advance(row?.state ?? initial);
-    saveMac(tx, applied, new Date(event.at), {
-      at: event.sent,
-      seq: event.seq,
-    });
-    return applied;
-  });
-}
-
-// An event from the Mac was refused: nothing after the last time it was heard is vouched for until
-// an event applies again, however long that takes. `lost`: it was invalid and the helper drops it,
-// so that span becomes a quiet range once the next event applies. Returns since when it holds.
-export function writeBlockMac(
-  db: Db,
-  initial: Dictation,
-  block: (state: Dictation, heardAt: Date) => Dictation
-) {
-  return db.transaction((tx) => {
-    const row = macRow(tx);
-    const heardAt = row?.heardAt ?? clock();
-    const state = block(row?.state ?? initial, heardAt);
-    saveMac(tx, { ranges: [], state }, heardAt);
-    return new Date(state.blockedSince ?? heardAt.getTime());
-  });
-}
-
-// Time passing on the Mac to `now`: lets a stuck flag go.
-export function writeSettleMac(
-  db: Db,
-  now: Date,
-  advance: (state: Dictation, at: number) => Dictation
-) {
-  db.transaction((tx) => {
-    const row = macRow(tx);
-    if (!row) {
-      return;
-    }
-    const state = advance(row.state, now.getTime());
-    if (state !== row.state) {
-      saveMac(tx, { ranges: [], state }, row.heardAt);
-    }
-  });
-}
-
-// The Mac heard at `heardAt` (its last ordered proof: a hello or heartbeat whose events applied), and
-// awake when it said hello.
-export function writeStoreMacHeard(
-  db: Db,
-  heardAt: Date,
-  initial: Dictation,
-  advance: (state: Dictation) => DictationChange
-) {
-  db.transaction((tx) => {
-    const next = advance(macRow(tx)?.state ?? initial);
-    saveMac(tx, next, heardAt);
-  });
-}
-
 // The quiet ranges processing leaves out touching [start, end), as epoch-ms intervals.
 export const quietIn = (
   db: Pick<Db, "select">,
@@ -263,18 +130,9 @@ export function quietForTurns(db: Db, turns: { startAt: Date; endAt: Date }[]) {
 export const PHONE_DICTATION = "dictation";
 export const processedQuiet = ne(quietRanges.source, PHONE_DICTATION);
 
-export function heldBack(
-  db: Db,
-  job: { captureEnd: Date | null; map: JobMap | null },
-  vouched: () => Date
-) {
-  if (job.map && touchesQuiet(db, job.map)) {
-    return "a quiet range touches it";
-  }
-  return job.captureEnd && job.captureEnd > vouched()
-    ? "it ends past what the Mac vouches for"
-    : null;
-}
+// Why a job's audio may not be sent, or null.
+export const heldBack = (db: Db, job: { map: JobMap | null }) =>
+  job.map && touchesQuiet(db, job.map) ? "a quiet range touches it" : null;
 export function touchesQuiet(db: Db, map: JobMap) {
   const range = captureRange(map);
   if (!range) {

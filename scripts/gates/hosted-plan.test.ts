@@ -510,13 +510,6 @@ describe("branch dispatch scoping and proof isolation", () => {
       ios,
       opts
     );
-    const voiceQuietOnly = await proofKeyPlanOf(
-      digests,
-      "workflow_dispatch",
-      baseSha,
-      ["apps/voice-quiet/Sources/QuietCore/Helper.swift"],
-      opts
-    );
     const mixedSwift = await proofKeyPlanOf(
       digests,
       "workflow_dispatch",
@@ -554,14 +547,7 @@ describe("branch dispatch scoping and proof isolation", () => {
     );
 
     // Every scoped save is strictly distinct from full keys — even when all 9 Apple steps run.
-    for (const plan of [
-      macOnly,
-      iosOnly,
-      voiceQuietOnly,
-      mixedSwift,
-      allTargets,
-      nonSwift,
-    ]) {
+    for (const plan of [macOnly, iosOnly, mixedSwift, allTargets, nonSwift]) {
       expect(plan.save.apple).toContain("-scoped-");
       expect(plan.save.apple).not.toBe(fullPush.save.apple);
       expect(plan.full.apple).toBe(fullPush.save.apple);
@@ -573,7 +559,6 @@ describe("branch dispatch scoping and proof isolation", () => {
       expect(plan.full.voice).toBe(fullPush.save.voice);
     }
     expect(macOnly.save.apple).not.toBe(iosOnly.save.apple);
-    expect(voiceQuietOnly.save.apple).not.toBe(macOnly.save.apple);
     expect(mixedSwift.save.apple).not.toBe(macOnly.save.apple);
     expect(mixedSwift.save.apple).not.toBe(iosOnly.save.apple);
     expect(nonSwift.save.apple).not.toBe(macOnly.save.apple);

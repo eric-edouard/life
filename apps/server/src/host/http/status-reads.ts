@@ -4,6 +4,7 @@ import { z } from "zod";
 import { isAbortError } from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
 import { same } from "../../core/secret";
+import { isoDate } from "../../records/fields";
 import {
   readVoiceSecrets,
   secretOf,
@@ -23,6 +24,12 @@ import {
   readComputerHandoffsReply,
 } from "../setup/computer-handoffs";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
+import {
+  ActivityQuery,
+  readActivityContent,
+  readActivityEvents,
+  readActivitySummary,
+} from "../status/host-activity";
 import { readMigrationProgress } from "../status/recovery-handshake";
 import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
 
@@ -34,6 +41,8 @@ const EmbedderToggleBody = z.object({ enabled: z.boolean() }).strict();
 
 // The Mac app's local port (`LOCAL_PORT`, loopback only, never exposed to any tunnel or MacLink):
 // - `GET /status/integrations`: the integrations (`host/integrations/integrations.ts`), as JSON for Life.app's setup window and menu.
+// - `GET /status/activity` (one day by the hour), `/status/activity/events` (every line), `/status/activity/content` (the
+//   words behind one): everything this host does (`host/status/host-activity.ts`), for the app on this computer alone.
 // - `GET /status/embedder`, `POST /status/embedder`: disk-derived on-demand semantic search model download status and tap-initiated Pause/Resume via `settings-gate.ts`.
 // - `POST /network/sign-in`: one local bridge sign-in step (`host/messaging/network-sign-in.ts`), never on `/mcp`.
 // - `GET /web-address`, `POST /web-address`: the web address's status and setup's asks (`web-address.ts`): only the
@@ -41,6 +50,13 @@ const EmbedderToggleBody = z.object({ enabled: z.boolean() }).strict();
 // - `POST /sign-in/use`: the agent tool server's use of a card's signed-in browser (`readSignedInSite`), which lives here;
 //   the card is checked again before each use.
 // Every route is admitted by `localAdmission` first: the loopback `Host`, no browser `Origin`, and the local key. Sign-in answers are never echoed in errors or logged.
+
+const ActivityContentQuery = z
+  .object({
+    from: z.coerce.number().int().min(0).optional(),
+    id: z.string().min(1).max(200),
+  })
+  .strict();
 
 const BEARER = /^Bearer /;
 
@@ -113,6 +129,30 @@ export function createStatusReads(
     .get("/status/migration", () =>
       Response.json(readMigrationProgress(), { headers: HEADERS })
     )
+    .get("/status/activity", async (c) => {
+      const day = isoDate.optional().safeParse(c.req.query("day"));
+      return day.success
+        ? Response.json(await readActivitySummary(day.data), {
+            headers: HEADERS,
+          })
+        : text("not a day", 400);
+    })
+    .get("/status/activity/events", async (c) => {
+      const q = ActivityQuery.safeParse(c.req.query());
+      return q.success
+        ? Response.json(await readActivityEvents(q.data), { headers: HEADERS })
+        : text("not an activity query", 400);
+    })
+    .get("/status/activity/content", async (c) => {
+      const q = ActivityContentQuery.safeParse(c.req.query());
+      if (!q.success) {
+        return text("not a content query", 400);
+      }
+      const found = await readActivityContent(q.data.id, q.data.from);
+      return found
+        ? Response.json(found, { headers: HEADERS })
+        : text("nothing to open by this id", 404);
+    })
     .get("/status/embedder", () =>
       Response.json(readEmbedder(), { headers: HEADERS })
     )

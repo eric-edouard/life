@@ -327,25 +327,32 @@ public final class ThreadRequests {
         pushedCards.withdrawn.contains(latestRef(from: ref)) || pushedCards.withdrawn.contains(ref)
     }
 
-    /// Use the latest read, a held push or a notification matching the current pairing.
+    /// The card a notification matching the current pairing names: the latest read's, a held push or the notification's own.
+    /// Writes nothing, so a view may ask while it draws: a write there redraws it without end (watchdog, 22 Dec 2026).
+    public func askNamed(
+        pushId: String, kept: String?, origin: String?, client: String? = nil, pairedWith: PairingTarget?
+    ) -> RequestThreadItem? {
+        if PairingStamp(life: origin, client: client).isMismatched(pairedWith) { return nil }
+        let isNamed = { (item: RequestThreadItem) in item.requestForOwner?.pushId == pushId }
+        return read.value?.cards.first(where: isNamed) ?? pushedCards.cards.first(where: isNamed)
+            ?? OwnerRequestNotification.decodeRequestForOwner(
+                kept, pushId: pushId, life: origin, client: client, pairedWith: pairedWith
+            ).map(RequestThreadItem.init(requestForOwner:))
+    }
+
+    /// `askNamed`, held from `at` so the card stays when a read lacks it.
     public func notifiedAsk(
         pushId: String, kept: String?, origin: String?, client: String? = nil,
         pairedWith: PairingTarget?, at: Date, clearNaming: Bool = true
     ) -> RequestThreadItem? {
         if PairingStamp(life: origin, client: client).isMismatched(pairedWith) { return nil }
         if clearNaming, let naming, ask(naming)?.requestForOwner?.pushId != pushId { self.naming = nil }
-        if let cached = read.value?.cards.first(where: { $0.requestForOwner?.pushId == pushId }) {
-            pushedCards.hold(cached, at: at)
-            return cached
-        }
-        if let held = pushedCards.cards.first(where: { $0.requestForOwner?.pushId == pushId }) { return held }
-        guard
-            let requestForOwner = OwnerRequestNotification.decodeRequestForOwner(
-                kept, pushId: pushId, life: origin, client: client, pairedWith: pairedWith)
+        guard let named = askNamed(pushId: pushId, kept: kept, origin: origin, client: client, pairedWith: pairedWith)
         else { return nil }
-        let ask = RequestThreadItem(requestForOwner: requestForOwner)
-        pushedCards.hold(ask, at: at)
-        return ask
+        // A push already held keeps the time of its own lookup.
+        let isInRead = read.value?.cards.contains { $0.ref == named.ref } == true
+        if isInRead || !pushedCards.cards.contains(where: { $0.ref == named.ref }) { pushedCards.hold(named, at: at) }
+        return named
     }
 
     // MARK: Answers

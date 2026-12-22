@@ -407,13 +407,16 @@ final class LifeStore {
 
     /// Runs `refreshItems` and returns the outcome of the pass this caller awaited (never inferred from a prior
     /// foreground pass's `loadedAt` if the queued pass failed).
-    func refreshItemsChecked(sparingResults: Bool = false) async -> ReadOutcome {
+    /// `onlyNews`: a repeated look stops there when Life has nothing new, so the thread is not drawn and kept again.
+    func refreshItemsChecked(sparingResults: Bool = false, onlyNews: Bool = false) async -> ReadOutcome {
         hasReadSinceLaunch = true
+        let heldSince = cards.read.loadedAt
         let outcome = await read(
             cards.readStore, keep: { self.thread.keep(read: $0, at: $1, deleted: self.cards.read.value?.deleted ?? []) }
         ) { [api] in
             try await api.readLifeConversation(before: nil, beforeId: nil, ifNot: $0)
         }
+        if onlyNews, cards.read.loadedAt == heldSince { return outcome }
         updateBadge()
         // Only a whole read that succeeded says what is no longer open: a cached or failed one does not.
         if outcome == .succeeded, let asked = cards.read.loadedAt, let read = cards.read.value {
@@ -512,6 +515,15 @@ final class LifeStore {
 
     func refreshAgentWork() async {
         await read(agentWorkStore) { [api] in try await api.readAgentWork(ifNot: $0) }
+    }
+
+    /// Reads the thread again while it waits on what no push brings (`LifeThread.rereadsEvery`, looked at
+    /// every 2 s), while the app is in front.
+    func followThread() async {
+        while !Task.isCancelled {
+            do { try await Task.sleep(for: .seconds(thread.rereadsEvery ?? 2)) } catch { return }
+            if thread.rereadsEvery != nil { _ = await refreshItemsChecked(onlyNews: true) }
+        }
     }
 
     /// Reads his workers' progress while the app is in front: every 10 s while one runs, every 30 s otherwise. Never in

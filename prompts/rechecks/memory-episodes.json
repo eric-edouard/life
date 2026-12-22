@@ -1,0 +1,34 @@
+{
+  "codeSha256": "82f555d7bf87934b3a85d6b0a5ef703ac620c902596754fe5a1893a427e754d9",
+  "engine": "claude",
+  "file": "memory-episodes.v12.md",
+  "mode": "live",
+  "model": "haiku",
+  "outcomes": [
+    {
+      "id": "episodes-ai-order-is-not-a-to-do",
+      "inputSha256": "7ba7d0d6384a03398252c000b42cd9f53ead3ff4ba9e2fa3d88abe522ff0e567",
+      "outputSha256": "ee836a8207ae0bd495f3ea7b8bc2268ecdf9f0fa2acf4cc307461a57893ac15c",
+      "passed": true,
+      "systemSha256": "1f737723c61468558a6d31d90c3e5683a418096ef44eeae41ad5489632ab5a5e"
+    },
+    {
+      "id": "episodes-keep-source-boundaries",
+      "inputSha256": "516263d332fa7a7f0a88fcb93b930b70d25a90f50adf8f4007a0134df1e33daa",
+      "outputSha256": "c8695959a8abea46416c7268c0ff6ded662d6355dffcac72c3affb09a00eadf9",
+      "passed": true,
+      "systemSha256": "1f737723c61468558a6d31d90c3e5683a418096ef44eeae41ad5489632ab5a5e"
+    },
+    {
+      "id": "episodes-refuse-invented-people",
+      "inputSha256": "d49e66d36bbf9bfb5019a4419fa48efec1e854ed295fd168a74b0518594794b1",
+      "outputSha256": "02e02b5f36315757813470c45ea9d235fc4a7d3672c275ffb096791812471d10",
+      "passed": true,
+      "systemSha256": "1f737723c61468558a6d31d90c3e5683a418096ef44eeae41ad5489632ab5a5e"
+    }
+  ],
+  "outputs": "prompts/rechecks/memory-episodes.calls.json",
+  "outputsSha256": "622c737a5d47e86faecae8abc407381174ce0a77fde47e4e40375540ec613847",
+  "promptSha256": "ebc8bb80967520a6ffafef13811292ece96e1b4b2255c01204a729a3cc256e13",
+  "realCalls": 3
+}

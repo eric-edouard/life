@@ -44,7 +44,6 @@ const mapToken = mintToken("map");
 const config = () =>
   testConfig("http://localhost:1", {
     CORRECTIONS_TOKEN_HASH: sha256Hex("corrector"),
-    MAC_TOKEN_HASH: sha256Hex("helper"),
     MAP_TOKEN_HASH: mapToken.hash,
     READ_TOKEN_HASH: sha256Hex("reader"),
   });

@@ -124,10 +124,7 @@ const ConfirmReply = z.object({
   state: z.enum(["added", "refused"]),
 });
 
-function buildApp(
-  extra: Record<string, string> = {},
-  { vouchedAt }: { vouchedAt?: Date } = {}
-) {
+function buildApp(extra: Record<string, string> = {}) {
   let upkeepCalls = 0;
   const s = services(
     testConfig("http://localhost:1", {
@@ -139,14 +136,6 @@ function buildApp(
     env.db,
     {
       audio,
-      ...(vouchedAt
-        ? {
-            mac: {
-              ...services(testConfig("http://localhost:1"), env.db).mac,
-              vouchedThrough: () => vouchedAt,
-            },
-          }
-        : {}),
       queue: {
         invalidateStale: () => undefined,
         items: () => [],
@@ -709,15 +698,6 @@ test("confirm refuses every refusal reason and writes nothing on refusal", async
     .run();
   await expectRefused(app, quietJob.jobId, "quiet");
 
-  const { app: heldApp } = buildApp(
-    {},
-    { vouchedAt: new Date(NOW - 20 * MIN) }
-  );
-  await expectRefused(
-    heldApp,
-    seedJob({ at: at10m, turns: [turn("speaker_0", 0, 6)] }).jobId,
-    "quiet"
-  );
   await expectRefused(
     app,
     seedJob({

@@ -91,6 +91,7 @@ const setAll = async (
 };
 
 export const WINDOWS_POWER: HostPower = {
+  stayAwake: () => undefined,
   grant: () => Promise.resolve(true),
   hold: async (isOn) => {
     if (isOn) {

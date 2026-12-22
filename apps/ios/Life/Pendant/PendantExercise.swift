@@ -12,8 +12,7 @@ import Timeline
     let start: Date
 
     static func begin(_ pendant: CaptureStore, sync: SyncStore, preflight: VoicePreflight?) async throws -> Self {
-        guard let id = pendant.knownPeripheral, let store = pendant.sourceStore, sync.library != nil,
-            sync.macDictatingSince == nil
+        guard let id = pendant.knownPeripheral, let store = pendant.sourceStore, sync.library != nil
         else { throw Failure.unavailable }
         let source = try await settle(pendant, id: id, kind: CaptureStore.pairedKind, preflight: preflight)
         let sample = try await PendantVoiceSample.begin(store: store, deviceID: source.kind.deviceID)
@@ -24,7 +23,7 @@ import Timeline
         }
         try Task.checkCancellation()
         guard await pendant.beginExercise(source), !Task.isCancelled,
-            source.canSpeak(pendant.status, paired: pendant.knownPeripheral), sync.macDictatingSince == nil
+            source.canSpeak(pendant.status, paired: pendant.knownPeripheral)
         else { throw Failure.unavailable }
         return Self(source: source, sample: sample, start: .now)
     }
@@ -71,7 +70,7 @@ import Timeline
     func allowed(_ pendant: CaptureStore, sync: SyncStore, range: Range<CaptureInstant>) async throws -> Bool {
         guard let library = sync.library, try await library.quietRanges(in: range).isEmpty else { return false }
         try Task.checkCancellation()
-        return sync.macDictatingSince == nil && pendant.knownPeripheral == source.peripheral
+        return pendant.knownPeripheral == source.peripheral
             && CaptureStore.pairedKind == source.kind
     }
 

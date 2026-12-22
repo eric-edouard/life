@@ -32,6 +32,7 @@ const at = (o: Partial<PowerNow> = {}): PowerNow => ({
 /** A made-up host: what it reads, and every hold and sleep Life asked of it. */
 const fakeHost = (now: PowerNow, refuses = false) => {
   const acts: string[] = [];
+  const awake: boolean[] = [];
   const power: HostPower = {
     grant: () => Promise.resolve(true),
     hold: (isOn) => {
@@ -47,8 +48,11 @@ const fakeHost = (now: PowerNow, refuses = false) => {
       acts.push("sleep");
       return Promise.resolve();
     },
+    stayAwake: (isOn) => {
+      awake.push(isOn);
+    },
   };
-  return { acts, power };
+  return { acts, awake, power };
 };
 
 test("never-sleep-decision: on by default, lifted on a low battery or heat, held again only past the margin", () => {
@@ -134,6 +138,28 @@ test("never-sleep-no-grant: without macOS' admin rule Life holds and lifts nothi
   const host = fakeHost(at({ isGranted: false }));
   expect(await reconcileNeverSleep(host.power)).toBe("needsGrant");
   expect(host.acts).toEqual([]);
+});
+
+test("never-sleep-no-grant-awake: without the admin rule an open Mac stays awake on power only, and an explicit off, battery, heat or Sleep now lets it sleep", async () => {
+  const awakeAt = async (o: Partial<PowerNow>) => {
+    const host = fakeHost(at({ isGranted: false, ...o }));
+    await reconcileNeverSleep(host.power);
+    return host.awake;
+  };
+  expect(await awakeAt({})).toEqual([true]);
+  expect(await awakeAt({ isGranted: true })).toEqual([false]);
+  expect(await awakeAt({ battery: 100, isOnBattery: true })).toEqual([false]);
+  expect(await awakeAt({ isOnBattery: null })).toEqual([false]);
+  expect(await awakeAt({ isHot: true })).toEqual([false]);
+  // Sleep now at 120 s idle: a dark wake lets it sleep again; his own input holds it, for good.
+  await sleepHostNow(
+    fakeHost(at({ idleSeconds: 120, isGranted: false })).power
+  );
+  expect(await awakeAt({ idleSeconds: 130 })).toEqual([false]);
+  expect(await awakeAt({ idleSeconds: 5 })).toEqual([true]);
+  expect(await awakeAt({ idleSeconds: 500 })).toEqual([true]);
+  writeSettings(SETTINGS, { ...readSettings(), host: { neverSleep: false } });
+  expect(await awakeAt({})).toEqual([false]);
 });
 
 test("sleep-now: never sleep is lifted first; a refused lift sleeps nothing and says so", async () => {

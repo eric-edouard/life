@@ -17,7 +17,7 @@ import {
 } from "./artifact-store";
 
 // Which artifacts are public (`published.json`): a random link token, the artifact it opens and the one revision shown.
-// `publish_artifact` and `take_down_artifact` write it; `GET /p/:token` (`host/http/artifact-routes.ts`) reads it.
+// `publish_web_page` and `take_down_web_page` write it; `GET /p/:token` (`host/http/artifact-routes.ts`) reads it.
 
 /** 128 random bits: a link nobody can guess. */
 const TOKEN_BYTES = 16;

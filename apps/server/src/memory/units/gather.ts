@@ -174,23 +174,22 @@ export type Evidence = Awaited<ReturnType<typeof gather>>;
  */
 export async function readSourceEvents(
   ranges: InstantRange[],
-  guard: typeof safely = safely
+  guard: typeof safely = safely,
+  sources = readySources()
 ) {
   const failed: string[] = [];
   const read = await Promise.all(
-    readySources()
-      .filter(hasReader)
-      .map(async (s) => ({
-        events: await guard(
-          s.name,
-          () =>
-            ranges.flatMap(({ from, to }) =>
-              readEventsOf(s, new Date(from ?? 0), new Date(to))
-            ),
-          failed
-        ),
-        s,
-      }))
+    sources.filter(hasReader).map(async (s) => ({
+      events: await guard(
+        s.name,
+        () =>
+          ranges.flatMap(({ from, to }) =>
+            readEventsOf(s, new Date(from ?? 0), new Date(to))
+          ),
+        failed
+      ),
+      s,
+    }))
   );
   return { failed, read };
 }

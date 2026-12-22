@@ -73,13 +73,21 @@ export async function reconcileNeverSleep(
 ) {
   const now = await power.read();
   const state = neverSleepOf(isNeverSleepWanted(), now);
-  if (!now.isGranted) {
-    return state;
-  }
   const kept = readKept();
-  if (isLeftAsleepOf(kept.idleAtSleep, now.idleSeconds)) {
+  const isLeftAsleep = isLeftAsleepOf(kept.idleAtSleep, now.idleSeconds);
+  // Wanted without the admin rule: on power, an open Mac at least never sleeps by itself.
+  power.stayAwake(
+    state === "needsGrant" && now.isOnBattery === false && !isLeftAsleep
+  );
+  if (isLeftAsleep) {
     // Each untouched tick keeps its own reading: his input anywhere after it reads lower at the next tick.
     keep({ ...kept, idleAtSleep: now.idleSeconds ?? undefined });
+    return state;
+  }
+  if (!now.isGranted) {
+    if (kept.idleAtSleep !== undefined) {
+      keep({ held: kept.held });
+    }
     return state;
   }
   if (state === "on") {

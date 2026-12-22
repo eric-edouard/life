@@ -45,7 +45,7 @@ describe("check-scope 1", () => {
       [
         "apps/ios/Life/Sync/SyncStore.swift",
         "apps/ios/Kit/Sources/A.swift",
-        "apps/voice-quiet/A.swift",
+        "apps/mac/A.swift",
         "apps/server/src/core/clock.ts",
       ].map(isPhoneFile)
     ).toStrictEqual([true, true, false, false]);
@@ -82,7 +82,7 @@ const productionPaths: string[] = [
   "apps/ios/Kit/A.swift",
   "apps/web-relay/server.ts",
   "apps/server/src/core/agent-tool-wire.ts",
-  "prompts/memory-episodes.v11.md",
+  "prompts/memory-episodes.v12.md",
   "patches/a.patch",
   "assets/fonts/a.woff2",
   "assets/icon/app.png",
@@ -300,7 +300,7 @@ describe("check-scope 4", () => {
     }
     expect(isSwiftRead("apps/server/src/records/wire.ts")).toBe(false);
     expect(targets["swift test"]("apps/ios/Main.swift")).toBe(true);
-    expect(targets["swift test mac"]("apps/ios/Main.swift")).toBe(false);
+    expect(targets["swift test life"]("apps/ios/Main.swift")).toBe(false);
   });
 });
 

@@ -29,7 +29,6 @@ export const readConversation = (db: Db, id: string) =>
 
 export function conversationFactsSql(
   stalledBefore: number,
-  stuck: Date | null,
   ids: string[],
   due: SQL
 ) {
@@ -47,7 +46,6 @@ export function conversationFactsSql(
         not ${settled()} as open,
         coalesce(s.heard_through < ${stalledBefore}
           and s.heard_through < c.capture_ended_at, 1) as stalled,
-        coalesce(c.capture_ended_at > ${stuck?.getTime() ?? null}, 0) as mac_held,
         ${jobIn(...unfinishedJobStates)}
           or exists (select 1 from speech_fragments f where f.source_id = c.source_id
             and f.object_key is not null and ${touchesJob("c", "f")}) as busy,

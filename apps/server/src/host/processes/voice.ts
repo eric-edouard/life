@@ -1,10 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseEnv } from "node:util";
 
 import { isMeasuredCopy } from "../../core/clock";
-import { checkCodexHome, linkedCodexHome } from "../../core/codex-login";
+import { checkCodexHome, voiceCodexHome } from "../../core/codex-login";
 import { EMBEDDER_URL } from "../../core/embedder";
 import { isThere } from "../../core/files";
 import { digest, sha256Hex, sha256Of } from "../../core/hash";
@@ -29,7 +29,6 @@ import { execOk } from "../../core/proc";
 import { readOpenRouterKey, SECRETS, writeSecret } from "../../core/secret";
 import type { PhoneDictation, VoiceTranscriber } from "../../core/settings";
 import { settings } from "../../core/settings";
-import { CODEX_COMPONENT_ROOT } from "../../models/runtime-auth";
 import {
   readOwnerOnly,
   readVoiceSecrets,
@@ -53,27 +52,21 @@ import {
 const { isLoaded, keepRunning, logOf, plistOf, stopRunning } =
   hostPlatform.launchd;
 
-// Voice: the pendant pipeline's processes on this Mac (its server, the Mac helper, speaker recognition, the embedder),
+// Voice: the pendant pipeline's processes on this Mac (its server, speaker recognition, the embedder),
 // each a launchd job Life's helper installs (`voiceStart`), so a Life crash, quit or update never stops them: the server
 // holds the only copy of the pendant's audio. Each job runs `life voice run <child>`, which becomes the child (`execve`)
 // with its environment worked out here: the one table of what each runs. On Windows voice is the server alone
-// (cloud-only MAI via OpenRouter on Azure ZDR when explicitly chosen; no Mac helper, speaker recognition or embedder),
+// (cloud-only MAI via OpenRouter on Azure ZDR when explicitly chosen; no speaker recognition or embedder),
 // kept by the host rather than launchd.
 
 /** Local speech and speaker recognition share one loopback service. */
 const IDENTITY_PORT = 47_614;
-export const VOICE_CHILDREN = [
-  "server",
-  "quiet",
-  "identity",
-  "embedder",
-] as const;
+export const VOICE_CHILDREN = ["server", "identity", "embedder"] as const;
 export type VoiceChild = (typeof VOICE_CHILDREN)[number];
-/** The secrets voice mints when missing: the phone's token, Life's own token, the helper's, speaker recognition's, and the loopback paired-phone check token. */
+/** The secrets voice mints when missing: the phone's token, Life's own token, speaker recognition's, and the loopback paired-phone check token. */
 const MINTED = [
   "deviceToken",
   "lifeToken",
-  "macToken",
   "identitySecret",
   "pairedPhoneCheckToken",
 ];
@@ -99,7 +92,6 @@ const PASSED = [
 
 /** Where voice's files are: its programs in Life.app (beside the helper), its data and logs on the Mac. */
 export interface VoicePaths {
-  codexRoot?: string;
   helpers: string;
   resources: string;
   serverEnv: string;
@@ -114,7 +106,6 @@ export function voicePathsHere(): VoicePaths {
   const helpers = dirname(process.execPath);
   const support = join(APP_MACHINE_DIR, "voice");
   return {
-    codexRoot: CODEX_COMPONENT_ROOT,
     helpers,
     resources: hostPlatform.resources(helpers),
     serverEnv: join(support, "server.env"),
@@ -148,7 +139,7 @@ export interface VoiceInputs {
   speakers: boolean;
   /** Explicit stored `voice.transcriber` choice (`local`, `hybrid`, or `mai`), undefined when unset or legacy. */
   transcriber?: VoiceTranscriber;
-  /** Whether this is the Windows host, where voice is the server alone (no Mac helper, no speaker recognition, no embedder). */
+  /** Whether this is the Windows host, where voice is the server alone (no speaker recognition, no embedder). */
   windows: boolean;
 }
 
@@ -157,8 +148,6 @@ export interface VoiceLaunch {
   args: string[];
   binary: string;
   env: Record<string, string>;
-  /** What else it reads only at its start (the Mac helper's Claude token), as a digest: in its plist's `--launch`, never in its run. */
-  readsAtStart?: string;
 }
 
 const defined = (o: Record<string, string | undefined>) =>
@@ -237,7 +226,6 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
         : `http://127.0.0.1:${LOCAL_PORT}`,
     LIFE_TOKEN_HASH: hash("lifeToken"),
     LISTEN_HOST: "127.0.0.1",
-    MAC_TOKEN_HASH: hash("macToken"),
     PORT: new URL(VOICE_URL).port,
     PUBLIC_BASE_URL: v.publicUrl,
     ...speechEnvOf(v),
@@ -370,20 +358,6 @@ export const VOICE_LAUNCHES: Record<
       env: { ...env, ...service?.env },
     };
   },
-  quiet: ({ at, secrets, windows }) =>
-    hostPlatformFor(windows).localVoiceLaunch(() => ({
-      args: [],
-      binary: join(at.helpers, "voice-quiet"),
-      env: defined({
-        VOICE_CODEX_ROOT: at.codexRoot || undefined,
-        VOICE_URL,
-      }),
-      readsAtStart: digest(
-        "sha256",
-        secretOf(secrets, "claudeToken") ?? "",
-        16
-      ),
-    })),
   server: (v) => {
     if (canRunVoiceServerOf(v)) {
       return voiceServerLaunchOf(v.at, v.windows, [], serverEnvOf(v));
@@ -440,7 +414,7 @@ export async function readVoiceInputs(
 /**
  * The secrets with what they lack minted (32 random bytes, base64url), written back only when something was: any
  * already there is kept (a new phone token would unpair the phone), and so is every
- * key voice doesn't own (the Mac helper's Claude sign-in). With `setVoiceKey`, Life's only writes of the file (`SECRETS.voiceSecrets`).
+ * key voice doesn't own. Life's only write of the file (`SECRETS.voiceSecrets`).
  */
 export function mintVoiceSecrets() {
   const stored = readVoiceSecrets();
@@ -470,16 +444,6 @@ export function prepareVoiceSecrets(
       log("run.error", { ...errorOf(error), step: "voice.secrets" });
     }
   }
-}
-
-/** The keys the owner gives voice: the Claude token (summaries). */
-export const OWNER_KEYS = ["claudeToken"];
-
-/** One owner key set (blank removes it), every other secret kept as stored. */
-export function setVoiceKey(name: string, value: string) {
-  const { [name]: _, ...rest } = readVoiceSecrets();
-  const secrets = value.trim() ? { ...rest, [name]: value.trim() } : rest;
-  writeSecret("voiceSecrets", JSON.stringify(secrets));
 }
 
 /**
@@ -586,6 +550,7 @@ async function prepareVoiceStart(
   at = voicePathsHere(),
   o = { keep: keepVoiceJob, loaded: isLoaded, stop: stopVoiceJob }
 ): Promise<Partial<Record<VoiceChild, string>>> {
+  await removeRetiredVoiceJob(o.stop);
   return await startVoiceChildren(
     await readVoiceInputs(at, mintVoiceSecrets()),
     o
@@ -624,12 +589,34 @@ export async function startVoiceChildren(
 export const hasVoiceJobs = () =>
   VOICE_CHILDREN.some((c) => existsSync(plistOf(jobOf(c), "", []).path));
 
+/**
+ * An upgrade's one step for the Mac helper retired on 22 December 2026 (`voice-quiet`): its launchd job stopped and
+ * removed, then the files only it wrote. The folder stays: voice's secrets and its ChatGPT sign-in are in it. What
+ * fails is logged and tried again at the next start, never in voice's way.
+ */
+export async function removeRetiredVoiceJob(
+  stop = stopVoiceJob,
+  folder = dirname(SECRETS.voiceSecrets)
+) {
+  try {
+    if (existsSync(plistOf("voice-quiet", "", []).path)) {
+      await stop("voice-quiet");
+    }
+    for (const name of ["outbox.json", "codex-runtime", "claude-usage.json"]) {
+      rmSync(join(folder, name), { force: true, recursive: true });
+    }
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "voice.retired-job" });
+  }
+}
+
 /** Drop the server's launch grant without stopping the local speech services. */
 export const stopVoiceServer = (): Promise<void> =>
   stopVoiceJob(jobOf("server"));
 
 /** Every child's job stopped and removed (nothing on Windows, where no job exists). */
 export async function voiceStop(stop = stopVoiceJob) {
+  await removeRetiredVoiceJob(stop);
   for (const child of VOICE_CHILDREN) {
     await stop(jobOf(child));
   }
@@ -671,10 +658,6 @@ export async function voiceRun(child: VoiceChild, at = voicePathsHere()) {
     state: "exited" as const,
   };
 }
-
-/** The Mac helper's own ChatGPT login (`codex login`), apart from the owner's everyday Codex. */
-export const voiceCodexHome = () =>
-  linkedCodexHome() ?? join(dirname(SECRETS.voiceSecrets), "codex");
 
 function hasVoiceCodexLogin() {
   try {
@@ -789,7 +772,6 @@ export async function voiceStatus(at = voicePathsHere(), isOwn = isOwnLife()) {
     backupSet: isOn("backup"),
     backups: inputs.backups,
     chatgpt: hasVoiceCodexLogin(),
-    claudeToken: secretOf(inputs.secrets, "claudeToken") !== undefined,
     line: voiceLineOf(children, answering),
     logs: Object.fromEntries(VOICE_CHILDREN.map((c) => [c, logOf(jobOf(c))])),
     openRouterKey: inputs.openRouterKey !== undefined,

@@ -14,7 +14,7 @@ import { join } from "node:path";
 
 import { sha256Hex } from "../../../core/hash";
 import { LIFE_CODE_DIR } from "../../../core/paths";
-import { seedDefaultSkills } from "./default-skills";
+import { seedDefaultSkill } from "./default-skills";
 
 const roots: string[] = [];
 const makeTemp = () => {
@@ -49,14 +49,14 @@ function makeBundle(root: string, skillBody: string, licenseBody = "MIT v1\n") {
   return dir;
 }
 
-describe("seedDefaultSkills", () => {
+describe("seedDefaultSkill", () => {
   test("fresh home seeds ~/.agents/skills/web-automation, links ~/.claude/skills/web-automation, and runs once", () => {
     const root = makeTemp();
     const home = join(root, "home");
     const stateFile = join(root, "machine", "default-skills.json");
     mkdirSync(home, { recursive: true });
 
-    const first = seedDefaultSkills({
+    const first = seedDefaultSkill("web-automation", {
       bundledDir: BUNDLED,
       home,
       isOwn: true,
@@ -75,7 +75,7 @@ describe("seedDefaultSkills", () => {
     expect(lstatSync(claudeSkill).isSymbolicLink()).toBe(true);
     expect(realpathSync(claudeSkill)).toBe(realpathSync(agentsSkill));
 
-    const second = seedDefaultSkills({
+    const second = seedDefaultSkill("web-automation", {
       bundledDir: BUNDLED,
       home,
       isOwn: true,
@@ -96,7 +96,7 @@ describe("seedDefaultSkills", () => {
     const agentsSkill = join(home, ".agents", "skills", "web-automation");
 
     expect(
-      seedDefaultSkills({
+      seedDefaultSkill("web-automation", {
         bundledDir: v1,
         home,
         isOwn: true,
@@ -109,7 +109,7 @@ describe("seedDefaultSkills", () => {
     writeFileSync(join(agentsSkill, "LICENSE"), "Owner custom license\n");
 
     expect(
-      seedDefaultSkills({
+      seedDefaultSkill("web-automation", {
         bundledDir: v2,
         home,
         isOwn: true,
@@ -128,7 +128,7 @@ describe("seedDefaultSkills", () => {
     writeFileSync(join(agentsSkill, "SKILL.md"), "# owner edited skill\n");
     const v3 = makeBundle(root, "# web-automation v3\n", "MIT v3\n");
     expect(
-      seedDefaultSkills({
+      seedDefaultSkill("web-automation", {
         bundledDir: v3,
         home,
         isOwn: true,
@@ -155,7 +155,7 @@ describe("seedDefaultSkills", () => {
     writeFileSync(join(agentsSkill, "LICENSE"), "Owner custom license\n");
     writeFileSync(stateFile, JSON.stringify({ seeded: ["web-automation"] }));
 
-    const upgraded = seedDefaultSkills({
+    const upgraded = seedDefaultSkill("web-automation", {
       bundledDir: BUNDLED,
       home,
       isOwn: true,
@@ -181,7 +181,7 @@ describe("seedDefaultSkills", () => {
     const v1 = makeBundle(root, "# web-automation v1\n");
     const v2 = makeBundle(root, "# web-automation v2\n");
 
-    seedDefaultSkills({
+    seedDefaultSkill("web-automation", {
       bundledDir: v1,
       home,
       isOwn: true,
@@ -193,7 +193,7 @@ describe("seedDefaultSkills", () => {
     rmSync(agentsSkill, { force: true, recursive: true });
 
     expect(existsSync(join(claudeSkill, "SKILL.md"))).toBe(false);
-    const again = seedDefaultSkills({
+    const again = seedDefaultSkill("web-automation", {
       bundledDir: v2,
       home,
       isOwn: true,
@@ -216,7 +216,7 @@ describe("seedDefaultSkills", () => {
       const dst = existing === "agents" ? claudeSkill : agentsSkill;
       writeSkill(src, `# owner ${existing} skill\n`);
 
-      const res = seedDefaultSkills({
+      const res = seedDefaultSkill("web-automation", {
         bundledDir: BUNDLED,
         home,
         isOwn: true,
@@ -233,7 +233,7 @@ describe("seedDefaultSkills", () => {
       // A later bundle update must not overwrite the pre-existing user-owned skill.
       const later = makeBundle(root, "# newer bundled skill\n");
       expect(
-        seedDefaultSkills({
+        seedDefaultSkill("web-automation", {
           bundledDir: later,
           home,
           isOwn: true,
@@ -253,7 +253,7 @@ describe("seedDefaultSkills", () => {
     const stateFile = join(root, "machine", "default-skills.json");
     mkdirSync(home, { recursive: true });
 
-    const res = seedDefaultSkills({
+    const res = seedDefaultSkill("web-automation", {
       bundledDir: BUNDLED,
       home,
       isOwn: false,
@@ -271,7 +271,7 @@ describe("seedDefaultSkills", () => {
     const stateFile = join(root, "machine", "default-skills.json");
     mkdirSync(home, { recursive: true });
 
-    const res = seedDefaultSkills({
+    const res = seedDefaultSkill("web-automation", {
       bundledDir: BUNDLED,
       home,
       isOwn: true,
@@ -299,7 +299,7 @@ describe("seedDefaultSkills", () => {
 
     const calls: { dest: string; target: string; type: "dir" | "junction" }[] =
       [];
-    const res = seedDefaultSkills({
+    const res = seedDefaultSkill("web-automation", {
       bundledDir: BUNDLED,
       home,
       isOwn: true,
@@ -317,5 +317,56 @@ describe("seedDefaultSkills", () => {
         type: "junction",
       },
     ]);
+  });
+
+  test("frontend-design seeds beside web-automation, its license included, and never over the owner's own", () => {
+    const root = makeTemp();
+    const stateFile = join(root, "machine", "default-skills.json");
+    const options = { home: root, isOwn: true, stateFile, windows: false };
+    seedDefaultSkill("web-automation", options);
+    expect(seedDefaultSkill("frontend-design", options)).toEqual({
+      changed: true,
+    });
+    const seeded = join(root, ".claude", "skills", "frontend-design");
+    expect(readFileSync(join(seeded, "SKILL.md"), "utf8")).toContain(
+      "name: frontend-design"
+    );
+    expect(existsSync(join(seeded, "LICENSE.txt"))).toBe(true);
+    for (const name of ["web-automation", "frontend-design"] as const) {
+      expect(seedDefaultSkill(name, options)).toEqual({
+        changed: false,
+        skipped: "already-seeded",
+      });
+    }
+
+    const other = makeTemp();
+    const own = join(other, ".claude", "skills", "frontend-design");
+    writeSkill(own, "# the owner's own\n");
+    seedDefaultSkill("frontend-design", {
+      ...options,
+      home: other,
+      stateFile: join(other, "default-skills.json"),
+    });
+    expect(readFileSync(join(own, "SKILL.md"), "utf8")).toBe(
+      "# the owner's own\n"
+    );
+  });
+
+  test("a state file that can't be read brings no deleted skill back and stays as it is", () => {
+    const root = makeTemp();
+    const stateFile = join(root, "default-skills.json");
+    writeFileSync(stateFile, '{"seeded":["web-auto');
+    for (const name of ["web-automation", "frontend-design"] as const) {
+      const res = seedDefaultSkill(name, {
+        home: root,
+        isOwn: true,
+        stateFile,
+        windows: false,
+      });
+      expect(res.changed).toBe(false);
+      expect(res.error).toBeDefined();
+    }
+    expect(existsSync(join(root, ".agents"))).toBe(false);
+    expect(readFileSync(stateFile, "utf8")).toBe('{"seeded":["web-auto');
   });
 });

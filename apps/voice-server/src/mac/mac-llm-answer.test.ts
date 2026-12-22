@@ -36,6 +36,11 @@ test("failures map to auth, limit, timeout or failed", () => {
   ).toBe("auth");
   expect(
     reason(
+      '{"is_error":true,"result":"Claude Code can\'t use your Claude subscription, usually because your plan has ended","api_error_status":403}'
+    )
+  ).toBe("auth");
+  expect(
+    reason(
       '{"is_error":true,"result":"Claude AI usage limit reached|1791000000"}'
     )
   ).toBe("limit");
@@ -56,14 +61,16 @@ test("failures map to auth, limit, timeout or failed", () => {
     ok: false,
     reason: "timeout",
   });
-  // The Mac couldn't start it: signed out is auth, anything else failed.
+  // It couldn't start: what a sign-in, an install or an update fixes is auth, anything else failed.
   const signIn = "Open Life → AI accounts and check your ChatGPT sign-in.";
-  expect(macAnswer("codex", { signedOut: true, unrun: signIn })).toMatchObject({
+  expect(
+    macAnswer("codex", { canRetryLater: true, unrun: signIn })
+  ).toMatchObject({
     reason: "auth",
   });
   expect(
-    macAnswer("claude", { signedOut: false, unrun: "claude CLI not found" })
-  ).toEqual({ detail: "claude CLI not found", ok: false, reason: "failed" });
+    macAnswer("claude", { canRetryLater: false, unrun: "it could not start" })
+  ).toEqual({ detail: "it could not start", ok: false, reason: "failed" });
 });
 
 test("a failure's detail is one short line with no key", () => {

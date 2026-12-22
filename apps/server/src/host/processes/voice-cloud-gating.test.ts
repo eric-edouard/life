@@ -14,7 +14,6 @@ import {
 } from "./voice";
 
 const at: VoicePaths = {
-  codexRoot: "/app/codex-component",
   helpers: "/app/Helpers",
   resources: "/app/Resources",
   serverEnv: "/s/server.env",
