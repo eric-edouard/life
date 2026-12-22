@@ -1,4 +1,4 @@
-# The Live Activity shows what Life is doing [REVIEWING]
+# The Live Activity shows what Life is doing [IMPLEMENTING]
 
 Created: 2026-12-22
 Updated: 2026-12-22
@@ -65,8 +65,10 @@ link. A `heyLife` lead takes its words from `HeyLifePresentation`, unchanged.
 - **The newest ask wins, always.** Each ask has its own activity, named by its own key; starting one ends the others. The
   host reports that as `replaced`, which a feeder never revives (`HeyLifeOutside` treats it as his dismissal). No activity
   is ever shared by two asks.
-- `HeyLifeOutside` keeps every Hey Life rule and its tests; a small feeder runs its commands on the host. The local
-  notification fallback stays with it.
+- `HeyLifeOutside` keeps the Hey Life rules and their tests, with two more: it never ends an answered ask, by step or by
+  timer, while its entry has handed work running (Life's end does), and its local updates change only `lead`, keeping
+  the last pushed agents, `needs` and `at`. A small feeder runs its commands on the host. The local notification fallback
+  stays with it.
 - `AskedOutside` (Kit, pure, tested): typed asks. Starts at the send, in front. Locally it adds only what the Mac cannot
   say (sending, waiting) and ends it at once when the answer lands in front and the entry has no handed work.
 - Phone-only states go stale after 2 minutes and then say what is true of a sleeping app: "Open Life to send it" for
@@ -85,6 +87,10 @@ link. A `heyLife` lead takes its words from `HeyLifePresentation`, unchanged.
 - `liveActivityOf(db, ref, entry)`, pure over the store, composes the snapshot: the entry's words and phase (a steered
   entry takes its root's step and outcome), `needs` from its Face ID card being open now, `agents` from `readAgentWork`,
   and `isEnd`. Agents' `doing` and `title` are clipped to 80; above 3,200 bytes the agents go, their count stays.
+- Settled means what the thread shows: an answer, an error (whatever `answered_at` says) or the thread's own `STALLED`
+  rule, shared. A retry on the same entry writes the row again.
+- The wake wins as `ref` when an ask has both a wake and a key; wakes match within 1 s. One post in flight per row; `at`
+  doesn't count as a change.
 - `isEnd`: settled and no work it handed has an open turn (one just handed over counts for 2 minutes), or deleted (then
   with no words), or 8 h old. Once taken, the row goes.
 - One function posts each row whose snapshot changed, or every 5 min while it lives. It runs on a step, on an outcome and
@@ -132,13 +138,18 @@ nothing stored changes shape except the `latest` JSON of asks under a day old, w
 - No setting: the system's Live Activities switch is his off switch (his ruling of 21 Dec 2026).
 - A state waits on his own Mac for its token, up to a day, as Hey Life's does; nothing leaves without the token.
 
+## Reviews
+
+- `aa60290773`: reshape, nine blockers, all folded in. `67b8fe939c`: those resolved, two rule changes asked (the phone
+  must not end a held Hey Life ask; settled as the thread defines it), folded in here; no further full review needed.
+
 ## Proof
 
 - Kit: every state's words, fresh and stale; `AskedOutside` event orders; Hey Life replaced by a typed ask is not
   revived; every existing Hey Life suite; the relay's fixture decodes in Swift; a token upload that fails, then recovers.
 - Life's server: the answer lands with a hearer still connected; a steered entry and a refused steer; handed work queued,
   running, ended; Face ID beside a parallel tool; a deleted ask; a restart mid-hold; a failed post retried; Siri and
-  another app post nothing.
+  another app post nothing; a restart before the turn is claimed; a typed ask refused before its prompt.
 - Voice server: token before and after the state, revoked client, order, retry, a restart during a hold, the finaliser
   leaves typed and held asks alone; the largest state in Thai fits the relay's limit.
 - Simulator: every state on the Lock Screen and in the island (compact, minimal, expanded), light and dark, iPhone 18
@@ -148,7 +159,7 @@ nothing stored changes shape except the `latest` JSON of asks under a day old, w
 
 ## Milestones
 
-- [ ] Plan reviewed · L01
+- [x] Plan reviewed · L01
 - [ ] State, presentation and rules in Kit · L02
 - [ ] Phone host split from Hey Life, typed asks and sends · L03
 - [ ] Widget and shared rings, all states · L04
