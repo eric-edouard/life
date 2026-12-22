@@ -521,14 +521,21 @@ if ($Mode -eq 'recovery') {
   # Past the write boundary: N+1's own conversion fails on a store no step can convert. The old app must never come
   # back over data a conversion touched: recovery parks, N+1 stays installed and its gateway still answers the phone.
   $store = Join-Path $life 'state/agent-service/agent-service.sqlite'
-  if (Test-Path -LiteralPath $store) { throw 'Expected no agent service store on this synthetic host' }
+  $kept = Join-Path $env:RUNNER_TEMP 'agent-service-kept'
+  $null = New-Item -ItemType Directory -Force -Path (Split-Path $store), $kept
   $null = Start-Life $good
   Wait-Until { $s = Read-Update; $s.phase -eq 'available' -and $s.offerId } 120 'the offer to return'
   Choose-Offer (Read-Update) 'update'
-  # Planted once N has checked its own data and is handing off, so only N+1 meets it.
   Wait-Until { (Read-Update 'transaction').phase -eq 'installing' } 300 'the handoff to N+1'
-  $null = New-Item -ItemType Directory -Force -Path (Split-Path $store)
+  # Swapped between N's exit and N+1's start, so only N+1 meets it: polled fast, Update.exe is already waiting on N.
+  $until = (Get-Date).AddSeconds(60)
+  while (Get-Process -Name life -ErrorAction SilentlyContinue) {
+    if ((Get-Date) -gt $until) { throw 'N did not exit for the handoff' }
+    Start-Sleep -Milliseconds 50
+  }
+  Move-Item -Path "$store*" -Destination $kept -Force
   [IO.File]::WriteAllBytes($store, [byte[]]@())
+  if ((Get-FileHash -LiteralPath $exe -ErrorAction SilentlyContinue).Hash -eq $newHash) { throw 'N+1 was installed before the store was swapped' }
   Wait-Until { (Read-Update 'transaction').phase -in @('repairNeeded', 'manual', 'failed', 'rolledBack', 'updated') } 900 'the failed conversion to settle'
   $parked = Read-Update 'transaction'
   if ($parked.phase -ne 'repairNeeded') { throw "A failed conversion ended as '$($parked.phase)'" }
@@ -544,6 +551,7 @@ if ($Mode -eq 'recovery') {
   # Put N back by hand for the desktop acceptance below.
   Stop-Life
   Remove-Item -Path "$store*" -Force
+  Move-Item -Path "$kept/*" -Destination (Split-Path $store) -Force
   Move-Item -LiteralPath (Join-Path $root 'current') -Destination (Join-Path $attempt 'parked')
   Copy-Item -LiteralPath (Join-Path $attempt 'previous') -Destination (Join-Path $root 'current') -Recurse
   if ((Get-FileHash -LiteralPath $exe).Hash -ne $oldHash) { throw 'N was not put back' }
