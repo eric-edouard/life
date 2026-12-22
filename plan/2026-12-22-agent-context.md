@@ -88,6 +88,8 @@ returns to Codex.
 
 Result, 22 Dec: the live test (real Codex and Claude CLIs, a made-up model endpoint) passes on the patched T3. The
 installed T3 fails it at the changed instruction, which confirms the bug above.
+Real models, same delivery channels: Opus 5.6 and Codex's default, told word A then word B in the same session, each
+ended with B and still knew the fact from the first turn.
 
 ## Failure and recovery
 
