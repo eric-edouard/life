@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mkdirSync, utimesSync } from "node:fs";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { testWorkspace } from "../shared/test-workspace";
@@ -42,6 +42,51 @@ describe("heavy lane wait", (): void => {
       } finally {
         waiter.kill();
         await waiter.exited;
+      }
+    } finally {
+      holder.kill();
+      await holder.exited;
+    }
+  });
+
+  it("lets a priority release waiter jump ahead of a non-priority release waiter and reaps stale priority markers", async () => {
+    using state = testWorkspace();
+    // A stale release.priority.<dead-pid> marker is reaped and does not block a non-priority release job.
+    writeFileSync(join(state.path, "release.priority.999999"), "");
+    expect(
+      Bun.spawnSync(["bash", "tools/heavy.sh", "true"], {
+        env: {
+          ...process.env,
+          HEAVY_HELD: "",
+          HEAVY_LANE: "release",
+          LIFE_TOOLS_STATE: state.path,
+        },
+        timeout: 15_000,
+      }).exitCode
+    ).toBe(0);
+
+    const holder = queuedJob(state.path, "release");
+    try {
+      await readUntil(holder.stdout, "READY");
+      const normalWaiter = queuedJob(state.path, "release");
+      const priorityWaiter = queuedJob(state.path, "release", {
+        HEAVY_PRIORITY: "1",
+      });
+      try {
+        await Promise.all([
+          readUntil(normalWaiter.stderr, "[heavy] waiting (lane=release"),
+          readUntil(priorityWaiter.stderr, "[heavy] waiting (lane=release"),
+        ]);
+        await finishJob(holder);
+        // Priority release waiter acquires the lane before the non-priority waiter.
+        await readUntil(priorityWaiter.stdout, "READY");
+        await finishJob(priorityWaiter);
+        await readUntil(normalWaiter.stdout, "READY");
+        await finishJob(normalWaiter);
+      } finally {
+        normalWaiter.kill();
+        priorityWaiter.kill();
+        await Promise.all([normalWaiter.exited, priorityWaiter.exited]);
       }
     } finally {
       holder.kill();

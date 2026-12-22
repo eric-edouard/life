@@ -37,6 +37,7 @@ import {
   deleteBranch,
   escalate,
   failCandidate,
+  failPickConflict,
   RUN_STILL_RUNNING,
   reportRepair,
   stepRepair,
@@ -70,9 +71,9 @@ const TITLE_SHA = 9;
 const MAX_PUBLISH_RETRIES = 2;
 const JSON_INDENT = 2;
 const AWAITING_APPROVAL = "awaiting approval";
-const APPROVAL_WAIT_MINUTES = 30;
+const APPROVAL_WAIT_MINUTES = 10;
 const APPROVAL_WAIT_MS: number = APPROVAL_WAIT_MINUTES * MINUTE;
-const MAX_APPROVAL_LAUNCHES = 2;
+const MAX_APPROVAL_LAUNCHES = 3;
 
 interface Tips {
   main: string;
@@ -477,11 +478,14 @@ const startBatch = async (
   ) {
     return state;
   }
-  const { main, pinned } = promotionRecheckOf(io, state, tips);
+  const { main, pickFailure, pinned } = promotionRecheckOf(io, state, tips);
+  if (pickFailure !== undefined && pinned !== undefined) {
+    return failPickConflict(io, state, pinned, pickFailure);
+  }
   if (state.pinned !== undefined && state.recheck !== undefined) {
     await io.log(
       pinned === undefined
-        ? `recheck of ${shortOf(state.pinned)} takes main's first snapshot holding its fixes (a pick failed or production moved)`
+        ? `recheck of ${shortOf(state.pinned)} takes main's first snapshot holding production and its fixes (production moved)`
         : `recheck of ${shortOf(state.pinned)} plus its own fixes: ${shortOf(main)}`
     );
   }

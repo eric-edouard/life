@@ -8,7 +8,7 @@
 // to the earliest main snapshot holding the fixes. Main keeps admitting work the whole time and its movement never
 // counts as a repair. Infrastructure failures retry the same candidate on their own
 // budget, without a model. Two unsuccessful attempts escalate with the evidence and stop the loop.
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
@@ -16,6 +16,7 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
 
 import { execSyncResult } from "../shared/script-cli";
+import type { PickFailure } from "./promotion-candidate";
 import { firstFixedSnapshot, heldCasesRecheckOf } from "./promotion-candidate";
 import type { Io } from "./promotion-io";
 import { commandOf, loggerOf } from "./promotion-io";
@@ -50,7 +51,7 @@ const REPORT_MS: number = REPORT_HOURS * 60 * MINUTE;
 const MAX_INFRA_RETRIES = 2;
 /** Coordinator launches per attempt: a launch that never claims within CLAIM_MINUTES is retried. */
 const MAX_LAUNCHES = 3;
-const CLAIM_MINUTES = 20;
+const CLAIM_MINUTES = 10;
 const CLAIM_MS: number = CLAIM_MINUTES * MINUTE;
 const MAX_WORKERS = 8;
 const LOG_LIMIT = 200_000;
@@ -197,22 +198,17 @@ const coordinatorBriefOf = (
           `Hosted run: https://github.com/${repository}/actions/runs/${state.run}.${state.note?.includes(RUN_STILL_RUNNING) === true ? " It is still running: repair started on its first failed job. Watch it until it ends and repair later failures in this same batch before reporting." : ""}`,
         ]),
     `Goal: every failure of this batch fixed, fast and cheap. The formatters already ran and landed what they could. Reproduce each failure on the batch's pinned snapshot ${state.pinned ?? state.candidate} (focused tests and gates, never the full suite), not on current main: main keeps moving and its newer breakage is not this batch's. One repair per root cause; how you triage and order the work is yours.`,
-    "The recheck is that snapshot plus only this batch's fixes, each picked onto it in main's order. So land each fix on main as its own self-contained commit that also applies to the pinned snapshot: it must not rely on a helper or change main gained after it. A fix that cannot be picked makes the recheck take main's first snapshot holding all fixes, newer breakage included.",
+    "The recheck is that snapshot plus only this batch's fixes, each picked onto it in main's order. So land each fix on main as its own self-contained commit that also applies to the pinned snapshot: it must not rely on a helper or change main gained after it. The batch stays frozen on the pinned snapshot: a fix that cannot be picked fails back into repair with pick-conflict.md naming the rejected commit and cause id(s) instead of importing newer main. To supersede a rejected commit, report the complete remaining fix list under the same cause id(s) so unrelated successful fixes stay intact.",
     `Capabilities: hosted CI is yours and your workers' (push the branch, then gh workflow run portable.yml --ref <branch> -f group=<${PROMOTION_GROUPS.join("|")}>; read it with gh run view). The Mac is shared with the owner's live services: locally run at most single test files; repo-wide gates, Swift builds and suites go to hosted CI. Tell every worker so.`,
     `Limits: at most ${MAX_WORKERS} concurrent workers, each in its own worktree from origin/main. No two workers edit the same file at once (a scope map of cause → owned files is the easy way; a shared baseline or fixture has one owner).`,
     "Before starting a worker on a cause, check main and open PRs (gh pr list --search) for a fix already landed or in flight, and reuse it. A cause you can fix in a line or two, fix yourself (still its own PR); workers are for the rest.",
-    "Route each worker through model-router pick by tier, never the project default, no paid fallback:",
-    "   When several tiers match, the later one wins: model-facing text is always the complex tier.",
-    "   pure mechanical, off strict paths (lint that cannot change behaviour, unused export, stale count or fixture, regeneration, rename or move, formatting): pick --task mechanical --available cursor:composer-2.5; if it returns no target, --available antigravity:gemini-helium",
-    "   lint that can change what a value means (strict-boolean-expressions, no-unnecessary-condition, null vs undefined, ?? vs ||), any mechanical fix on a strict path, and real debugging (broken test, behaviour regression, removing duplicated code): pick --task mechanical --available antigravity:gemini-helium claudeAgent:claude-sonnet-5-5",
-    "   re-recording a stale prompt receipt whose rendered prompts stay byte-identical (same promptSha256 and, per outcome id, the same systemSha256 and inputSha256; only codeSha256 and the outputs differ; only prompts/rechecks/** changes): the same Helium or Sonnet pick; it still gets its strict review",
-    "   genuinely hard, and any other change to prompts/ or model-facing text however small: pick --task complex --available claude-overflow:claude-opus-5-5 claudeAgent:claude-opus-5-5, or pick --task build --available antigravity:gemini-4-neon",
+    "Route each worker through model-router with live availability by tier (mechanical, debugging/strict-mechanical, complex/prompts), never the project default and no paid fallback.",
     "Never weaken a test or gate, raise a ceiling, add a suppression, drop a regression case or change intended behavior to get green. A behaviour change the gates flag that only the owner can approve: report it as needing him.",
     "Track unrelated failures separately. Only report fixes needed by this batch, including fixes already landed by others. Ask the owner only for his own decisions (loosening a gate, spend, irreversible acts), as one ask with your recommended default, and keep working.",
     "Landing: each fix its own small PR to main with focused proof, through tools/merge-pr.sh; main keeps moving. Mechanical fixes outside strict paths need no review (the worker writes its own Focused review, citing bun run lint:changed clear on its branch for a TypeScript or Swift change; the recheck proves it). Its Proof pastes the output of the exact command that failed, run on the files it owns, now passing (for a repo-wide gate or Swift build: its file-scoped run plus the hosted run link, listed as pending); a bare clean proves nothing. A lint fix prunes only the entries of its own files in lint-suppressions.json in the same commit (if several workers touch that file, its owner in the scope map lands the prune). You check any fix touching tests or behaviour for an expectation bent to fit a bug.",
     "Land each fix on focused proof, list hosted runs as pending, and never wait on them before landing.",
     "Before landing, each fix adds no type or lint error in the files it touches: bun check --no-script --no-pretty (the whole repo in about a second) and bun lint on those files. Errors elsewhere on main are not yours to fix. Tell every worker so.",
-    "Strict paths (.work-on-code.json) and prompts also get a strict review by a separate reviewer, never you or the worker: pick --task review-strict --available claude-overflow:claude-opus-5-5 claudeAgent:claude-opus-5-5. Its PR names that reviewer on one Reviewer: line; the door refuses a strict PR whose reviewer is the builder or the coordinator. One reviewer may cover several fixes in one pass, reviewing each PR's own diff; name it on each PR.",
+    "Strict paths (.work-on-code.json) and prompts also get a strict review by a separate reviewer, never you or the worker (route via model-router --task review-strict with live availability). Its PR names that reviewer on one Reviewer: line; the door refuses a strict PR whose reviewer is the builder or the coordinator. One reviewer may cover several fixes in one pass, reviewing each PR's own diff; name it on each PR.",
     "Confirm each original failure is fixed. Report every main squash SHA that fixes a cause of this batch, including one another builder landed. Do not dispatch full CI yourself: the promoter runs ONE combined recheck after your report.",
     `Then report once: ${promoterCommandOf("report")} ${repair.batch} <your thread id> repaired|unrepaired '[{"id":"<cause>","status":"fixed|unfixed","landed":["<main sha>"],"workers":["<thread id>"]}]'.`,
     "   A fix counts only when its landed commits are on main; the report is refused when one is not (take each sha from git rev-parse, then report again). A production-only hotfix does not fix a main cause.",
@@ -272,6 +268,91 @@ const nextRound = (
     );
   }
   return launchCoordinator(io, state, { ...repair, launches: 0 });
+};
+
+const shaMatches = (a: string, b: string): boolean => {
+  const left = a.toLowerCase();
+  const right = b.toLowerCase();
+  return left.startsWith(right) || right.startsWith(left);
+};
+
+const isDirectory = async (path: string): Promise<boolean> => {
+  try {
+    return (await stat(path)).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Handles a pick conflict on a frozen batch: keeps `pinned` intact, preserves existing evidence (creating a repair
+ * directory when `repair.evidence` was a file path from an automatic cases pick), writes `pick-conflict.md` naming the
+ * rejected SHA and cause ID(s), marks those cause(s) unfixed with +1 failure, and starts the next round (or escalates).
+ */
+const failPickConflict = async (
+  io: Io,
+  state: PromotionState,
+  pinned: string,
+  failure: PickFailure
+): Promise<PromotionState> => {
+  const { repair } = state;
+  if (repair === undefined) {
+    return escalate(
+      io,
+      { ...state, pinned, recheck: undefined },
+      `pick conflict on ${shortOf(pinned)} without active repair: ${failure.detail}`
+    );
+  }
+  const matchedIds: string[] = [];
+  const causes = repair.causes.map((cause: RepairCause): RepairCause => {
+    const holdsRejected = (cause.landed ?? []).some((sha: string): boolean =>
+      shaMatches(sha, failure.sha)
+    );
+    if (!holdsRejected) {
+      return cause;
+    }
+    matchedIds.push(cause.id);
+    return { ...cause, failed: cause.failed + 1, status: "unfixed" };
+  });
+  let evidenceDir = repair.evidence;
+  if (!(await isDirectory(evidenceDir))) {
+    evidenceDir = join(evidenceDirOf(io.common), `${repair.batch}-repair`);
+    await mkdir(evidenceDir, { recursive: true });
+    const failureFile = join(evidenceDir, "failure.md");
+    if (!(await Bun.file(failureFile).exists())) {
+      await writeFile(
+        failureFile,
+        `# ${shortOf(pinned)} (production ${shortOf(state.base)})\n\nOriginal evidence log: ${repair.evidence}\n`
+      );
+    }
+  }
+  const causeList =
+    matchedIds.length > 0 ? matchedIds.join(", ") : "none matched";
+  await writeFile(
+    join(evidenceDir, "pick-conflict.md"),
+    [
+      `# Pick conflict on pinned snapshot ${pinned}`,
+      "",
+      `Rejected commit: ${failure.sha}`,
+      `Cause id(s) holding rejected commit: ${causeList}`,
+      "",
+      "## How to supersede",
+      "Land an adapted fix on main that applies cleanly to the pinned snapshot above (without relying on changes main gained after it).",
+      "Report the replacement under the exact same cause id(s) with that cause's complete remaining fix list so `mergeCauses` replaces the rejected commit while unrelated successful fixes stay intact.",
+      "",
+      "## Git output",
+      failure.detail,
+      "",
+    ].join("\n")
+  );
+  const why = `pick conflict on ${shortOf(failure.sha)} for pinned ${shortOf(pinned)} (causes: ${causeList})`;
+  await io.log(`FAILED ${shortOf(pinned)} (pick): ${why}`);
+  return nextRound(
+    io,
+    { ...state, note: why, pinned, recheck: undefined },
+    { ...repair, causes, evidence: evidenceDir },
+    why
+  );
 };
 
 /** A failed candidate: infrastructure retries the same snapshot; a check failure starts or continues its repair. */
@@ -780,6 +861,7 @@ export {
   deleteBranch,
   escalate,
   failCandidate,
+  failPickConflict,
   REPAIR_CAUSE_PREFIX,
   RUN_STILL_RUNNING,
   reportRepair,

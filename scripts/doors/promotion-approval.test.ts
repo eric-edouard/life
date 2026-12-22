@@ -611,13 +611,13 @@ describe("verifier range boundaries", () => {
 
 describe("approval wait timeout and relaunch", () => {
   it(
-    "waits before 30 min, relaunches at 30 min, rejects stale token, escalates after 2nd timeout, and retries failed launches immediately",
+    "waits before 10 min, relaunches at 10 min, rejects stale tokens across replacements, escalates after 3rd timeout, and retries failed launches immediately",
     async () => {
       await using r = await rehearsalOf();
       await landReviewed(r, first, "first");
       advance(r);
 
-      // Failed launch retries immediately on the next step without waiting 30 min.
+      // Failed launch retries immediately on the next step without waiting 10 min.
       r.agentFailures = 1;
       const failedLaunch = await step(r);
       expect(failedLaunch.phase).toBe("approval");
@@ -630,41 +630,60 @@ describe("approval wait timeout and relaunch", () => {
       const firstToken =
         APPROVAL_TOKEN.exec(r.agents.at(-1) ?? "")?.groups?.token ?? "";
 
-      // Fresh rehearsal for clean 2-launch timeout flow (29 min wait, 30 min relaunch, stale token rejected, 2nd timeout escalates).
+      // Fresh rehearsal for clean 3-launch timeout flow (9 min wait, 10 min relaunch, stale tokens rejected across both replacements, 3rd timeout escalates).
       await using r2 = await rehearsalOf();
       const cand2 = await landReviewed(r2, first, "first");
       advance(r2);
       const firstReq = await step(r2);
       expect(firstReq.phase).toBe("approval");
       expect(firstReq.approval?.launches).toBe(1);
-      const staleToken =
+      const token1 =
         APPROVAL_TOKEN.exec(r2.agents.at(-1) ?? "")?.groups?.token ?? "";
 
-      // At 29 minutes: still waiting, no relaunch.
-      advance(r2, 29);
+      // At 9 minutes: still waiting, no relaunch.
+      advance(r2, 9);
       const stillWaiting = await step(r2);
       expect(stillWaiting.approval?.launches).toBe(1);
       expect(r2.agents).toHaveLength(1);
 
-      // At 30 minutes: relaunches with a fresh token.
+      // At 10 minutes: relaunches with a fresh token (launch 2).
       advance(r2, 1);
-      const relaunched = await step(r2);
-      expect(relaunched.phase).toBe("approval");
-      expect(relaunched.approval?.launches).toBe(2);
+      const relaunched2 = await step(r2);
+      expect(relaunched2.phase).toBe("approval");
+      expect(relaunched2.approval?.launches).toBe(2);
       expect(r2.agents).toHaveLength(2);
+      const token2 =
+        APPROVAL_TOKEN.exec(r2.agents.at(-1) ?? "")?.groups?.token ?? "";
 
-      // Stale token from launch 1 is rejected after relaunch.
+      // Stale token from launch 1 is rejected after launch 2.
       await expect(
         approve(r2.common, {
           candidate: cand2,
-          note: "late",
+          note: "late 1",
           reviewer: "astra",
-          token: staleToken,
+          token: token1,
         })
       ).rejects.toThrow("token was not issued");
 
-      // After another 30 minutes with no answer: escalates.
-      advance(r2, 30);
+      // At 10 more minutes: relaunches a 3rd time (launch 3).
+      advance(r2, 10);
+      const relaunched3 = await step(r2);
+      expect(relaunched3.phase).toBe("approval");
+      expect(relaunched3.approval?.launches).toBe(3);
+      expect(r2.agents).toHaveLength(3);
+
+      // Stale tokens from both launch 1 and launch 2 are rejected after launch 3.
+      await expect(
+        approve(r2.common, {
+          candidate: cand2,
+          note: "late 2",
+          reviewer: "astra",
+          token: token2,
+        })
+      ).rejects.toThrow("token was not issued");
+
+      // After another 10 minutes with no answer: escalates.
+      advance(r2, 10);
       const escalated = await step(r2);
       expect(escalated.phase).toBe("escalated");
       expect(escalated.note).toContain("no independent approval");

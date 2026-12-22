@@ -145,6 +145,14 @@ is_land_or_release_active() {
   done
   return 1
 }
+release_priority_waiting() {
+  local pf
+  for pf in "$D"/release.priority.*; do
+    [ -f "$pf" ] || continue
+    kill -0 "${pf##*.}" 2>/dev/null && return 0 || rm -f "$pf"
+  done
+  return 1
+}
 default_blocked() {
   is_land_or_release_active || slot_active "${legacy_slots[0]}" || slot_active "${legacy_slots[1]}"
 }
@@ -186,16 +194,36 @@ fi
 if [ -n "${HEAVY_LANE:-}" ]; then
   poll=$POLL; [ "$HEAVY_LANE" = "light" ] && [ -z "${LIFE_HEAVY_POLL:-}" ] && poll=1
   lw=""
+  rp=""
   if [ "$HEAVY_LANE" = "land" ]; then
     lw="$D/land.waiting.$$"; : >"$lw"
-    trap 'rm -f "$lw"' EXIT
+    trap 'rm -f "$lw" "$rp"' EXIT
+  elif [ "$HEAVY_LANE" = "release" ] && [ "${HEAVY_PRIORITY:-0}" = "1" ]; then
+    rp="$D/release.priority.$$"; : >"$rp"
+    trap 'rm -f "$lw" "$rp"' EXIT
   fi
-  until take "$D/check.lock.${HEAVY_LANE}"; do
-    [ "$waited" -eq 0 ] && { waited=1; echo "[heavy] waiting (lane=$HEAVY_LANE, holder=$(holder_info "$D/check.lock.${HEAVY_LANE}"))" >&2; }
-    sleep "$poll"
+  until [ -n "$L" ]; do
+    if [ "$HEAVY_LANE" = "release" ] && [ -z "$rp" ] && release_priority_waiting; then
+      [ "$waited" -eq 0 ] && { waited=1; echo "[heavy] waiting (lane=release, yielding to priority release)" >&2; }
+      sleep "$poll"
+      continue
+    fi
+    if take "$D/check.lock.${HEAVY_LANE}"; then
+      L="$D/check.lock.${HEAVY_LANE}"
+      if [ "$HEAVY_LANE" = "release" ] && [ -z "$rp" ] && release_priority_waiting; then
+        release_lock
+        L=""
+        [ "$waited" -eq 0 ] && { waited=1; echo "[heavy] waiting (lane=release, yielding to priority release)" >&2; }
+        sleep "$poll"
+        continue
+      fi
+    else
+      [ "$waited" -eq 0 ] && { waited=1; echo "[heavy] waiting (lane=$HEAVY_LANE, holder=$(holder_info "$D/check.lock.${HEAVY_LANE}"))" >&2; }
+      sleep "$poll"
+    fi
   done
-  L="$D/check.lock.${HEAVY_LANE}"
-  trap 'rm -f "$lw"; release_lock' EXIT
+  [ -n "$rp" ] && rm -f "$rp"
+  trap 'rm -f "$lw" "$rp"; release_lock' EXIT
   # A landing waits for any already-running default build (including legacy numbered slots during rollout) to drain so both don't peg 100% CPU and time out tests.
   if [ "$HEAVY_LANE" = "land" ]; then
     for d in "$D/check.lock" "${legacy_slots[@]}"; do

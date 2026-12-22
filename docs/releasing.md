@@ -106,7 +106,7 @@ as a repair.
 2. **One coordinator.** It launches ONE coordinator per batch through the private launcher (`LIFE_PROMOTION_AGENT`,
    outside Life), which picks the model for the role with the owner's model router.
 3. **Claim.** The coordinator first runs `tools/promote.sh claim <batch> <thread>`. A duplicate is refused. A launch
-   that fails, never claims within 20 minutes, or claims and then stays silent for 6 hours is relaunched, three
+   that fails, never claims within 10 minutes, or claims and then stays silent for 6 hours is relaunched, three
    launches at most.
 4. **Repair.** It reproduces each failure on the batch's pinned snapshot, groups them by root cause (one repair per cause) and writes a scope
    map: each cause's worker owns its files, and a shared file has one owner. It starts every cause at once, at most
@@ -125,10 +125,11 @@ as a repair.
    `Picked-from-main: <sha>` trailer), and a fix whose parent is the commit so far is taken as is. Main's other
    landings, broken or not, wait for the next batch. The patched commit S is persisted as the candidate, so a restart
    keeps it. The promoter pushes S to its `promote/v<version>` branch before the run, then requests any required
-   approval or starts the full hosted run; an approval of C narrows the review to C..S. A pick that conflicts, a fix
-   that is a merge or off main's first-parent line, or production moving since the pin (an emergency fix) takes the
-   earlier path for that round instead: the earliest first-parent main snapshot holding all fixes, or the first fold
-   holding production too. Intervening changes then come along. An emergency fix keeps the coordinator and attempt
+   approval or starts the full hosted run; an approval of C narrows the review to C..S. A pick that conflicts, or a fix
+   that is a merge or off main's first-parent line, keeps C frozen and sends the batch back to repair with
+   `pick-conflict.md` naming the rejected commit and cause id(s) so the coordinator adapts the fix instead of importing
+   newer main. Only when production moves since the pin (an emergency fix) does the batch fall back to the first fold
+   holding production and its fixes. An emergency fix keeps the coordinator and attempt
    counts intact. Identical trees need no batch and keep the usual interval.
 
 Attempts are counted per cause. A cause reported unfixed, a fix that never reached main, or a fixed cause that recurs

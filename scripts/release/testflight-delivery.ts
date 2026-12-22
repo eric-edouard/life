@@ -619,7 +619,8 @@ const realDeliveryIo = (cwd = "."): DeliveryIo => {
       Promise.resolve(changedPlatforms(base, head)),
     common,
     cwd,
-    enterReleaseLane: (): Promise<void> => inHeavyLane("release"),
+    enterReleaseLane: (): Promise<void> =>
+      inHeavyLane("release", undefined, { priority: true }),
     fetchTag: (version: string): void => {
       const res = execSyncResult(
         ["git", "fetch", "--quiet", "origin", "tag", version, "--no-tags"],

@@ -262,21 +262,23 @@ describe("promotion rehearsal: repair attribution", () => {
       status: "unfixed",
     });
     expect(repairs(r)).toHaveLength(2);
-    // Round 2 fixes A; the recheck fails on new work (cause B); round 3 fixes B; the recheck then passes.
-    await landReviewed(r, "new.md", "new work breaks something else");
+    // Round 2 fixes A; the recheck fails on a second cause (B); round 3 fixes B cleanly onto the pinned batch; the recheck then passes.
+    await landReviewed(r, "new.md", "unrelated main work stays out");
     const fixA = await landReviewed(r, "bad.md", "fixed");
     await coordinate(r, "thread-2", "repaired", [
       { id: "a", landed: [fixA], status: "fixed" },
     ]);
     await failRecheck(r);
-    const fixB = await landReviewed(r, "new.md", "fixed too");
+    const fixB = await landReviewed(r, "fix-b.md", "fixed too");
     await coordinate(r, "thread-3", "repaired", [
       { id: "b", landed: [fixB], status: "fixed" },
     ]);
-    await step(r);
+    const recheck = await step(r);
+    const picked = recheck.candidate ?? "";
+    expect(recheck.phase).toBe("hosted");
     finishRun(r, "success");
     await step(r);
-    expect(tip(r, "production")).toBe(fixB);
+    expect(tip(r, "production")).toBe(picked);
     expect(r.mails).toHaveLength(0);
   });
 
@@ -341,11 +343,12 @@ describe("promotion rehearsal: repair launches", () => {
     expect(down.phase).toBe("repairing");
     expect(down.repair?.launches).toBe(1);
     expect(repairs(r)).toHaveLength(0);
-    // Restarts before the claim window: no relaunch.
-    await step(r);
+    // Restarts before the 10-minute claim window (at 9 min): no relaunch.
+    advance(r, 9);
     await step(r);
     expect(repairs(r)).toHaveLength(0);
-    advance(r, CLAIM_WAIT_MINUTES);
+    // At 10 minutes: relaunches.
+    advance(r, 1);
     const relaunched = await step(r);
     expect(relaunched.repair?.launches).toBe(2);
     expect(repairs(r)).toHaveLength(1);

@@ -1,6 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { testWorkspace } from "../shared/test-workspace";
@@ -796,5 +806,40 @@ describe("release-assets CLI", () => {
     );
     expect(missingToken.code).not.toBe(0);
     expect(missingToken.stderr).toContain("GH_TOKEN");
+  });
+
+  it("imports cleanly under bun --no-install in a clean directory with no node_modules", async () => {
+    const cleanRoot = await mkdtemp(join(tmpdir(), "life-release-assets-"));
+    try {
+      const releaseDir = join(cleanRoot, "scripts/release");
+      const sharedDir = join(cleanRoot, "scripts/shared");
+      await mkdir(releaseDir, { recursive: true });
+      await mkdir(sharedDir, { recursive: true });
+      const repoScripts = join(import.meta.dir, "..");
+      const releaseFiles = (await readdir(join(repoScripts, "release"))).filter(
+        (name: string): boolean => name.endsWith(".ts")
+      );
+      await Promise.all([
+        ...releaseFiles.map((name: string) =>
+          copyFile(join(repoScripts, "release", name), join(releaseDir, name))
+        ),
+        copyFile(
+          join(repoScripts, "shared/script-cli.ts"),
+          join(sharedDir, "script-cli.ts")
+        ),
+      ]);
+      const res = Bun.spawnSync(
+        [
+          process.execPath,
+          "--no-install",
+          "-e",
+          "await import('./scripts/release/release-assets.ts')",
+        ],
+        { cwd: cleanRoot, stderr: "pipe", stdout: "pipe" }
+      );
+      expect(res.exitCode, new TextDecoder().decode(res.stderr)).toBe(0);
+    } finally {
+      await rm(cleanRoot, { force: true, recursive: true });
+    }
   });
 });

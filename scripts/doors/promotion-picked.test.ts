@@ -1,5 +1,7 @@
 // The promotion rehearsal's picked rechecks: a failed batch is repaired on its own snapshot while main keeps moving.
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 
 import { stepPromotion } from "./promotion";
 import { approve } from "./promotion-approval";
@@ -163,23 +165,95 @@ describe("promotion rehearsal: picked recheck, overlapping rounds", () => {
 });
 
 describe("promotion rehearsal: picked recheck, conflicting pick", () => {
-  it("falls back to main's first snapshot holding the fixes when a pick conflicts", async () => {
+  it("keeps the pinned snapshot frozen, writes pick-conflict.md, preserves failure.md, and lets supersession keep unrelated fixes", async () => {
     await using r = await rehearsalOf();
     await landReviewed(r, "bad.md", "bad");
-    await failNextBatch(r);
+    await landReviewed(r, "other.md", "other-bad");
+    const batch = (await failNextBatch(r)).candidate ?? "";
+    const originalFailure = await readFile(
+      join(r.common, "life-promotion", `${batch}-repair`, "failure.md"),
+      "utf-8"
+    );
     await landReviewed(r, "bad.md", "refactored");
-    const fix = await landReviewed(r, "bad.md", "refactored and fixed");
+    const conflictingFix = await landReviewed(
+      r,
+      "bad.md",
+      "refactored and fixed"
+    );
+    const cleanOtherFix = await landReviewed(r, "other.md", "other-fixed");
     await landReviewed(r, "later.md", "later");
     await coordinate(r, "thread-1", "repaired", [
-      { id: "server-test", landed: [fix], status: "fixed" },
+      { id: "server-test", landed: [conflictingFix], status: "fixed" },
+      { id: "other-test", landed: [cleanOtherFix], status: "fixed" },
+    ]);
+    const conflicted = await step(r);
+    expect(conflicted).toMatchObject({
+      phase: "repairing",
+      pinned: batch,
+      recheck: undefined,
+    });
+    expect(conflicted.candidate).not.toBe(conflictingFix);
+    expect(
+      conflicted.repair?.causes.find((c) => c.id === "server-test")
+    ).toMatchObject({
+      failed: 1,
+      id: "server-test",
+      status: "unfixed",
+    });
+    expect(
+      conflicted.repair?.causes.find((c) => c.id === "other-test")
+    ).toMatchObject({
+      failed: 0,
+      id: "other-test",
+      status: "fixed",
+    });
+    const evidenceDir = conflicted.repair?.evidence ?? "";
+    expect(await readFile(join(evidenceDir, "failure.md"), "utf-8")).toBe(
+      originalFailure
+    );
+    const conflictDoc = await readFile(
+      join(evidenceDir, "pick-conflict.md"),
+      "utf-8"
+    );
+    expect(conflictDoc).toContain(batch);
+    expect(conflictDoc).toContain(conflictingFix);
+    expect(conflictDoc).toContain("server-test");
+
+    // Supersede the conflicting fix under the same cause ID with a clean fix onto pinned (a new file that applies cleanly).
+    const adaptedFix = await landReviewed(r, "adapted.md", "cleanly pickable");
+    await coordinate(r, "thread-2", "repaired", [
+      { id: "server-test", landed: [adaptedFix], status: "fixed" },
     ]);
     const recheck = await step(r);
-    expect(recheck).toMatchObject({ candidate: fix, phase: "hosted" });
-    expect(recheck.pinned).toBeUndefined();
-    expect(r.logs.join("\n")).toContain("a pick failed or production moved");
+    const picked = recheck.candidate ?? "";
+    expect(recheck).toMatchObject({ phase: "hosted", pinned: batch });
+    // Unrelated successful fix (other.md) survived and later.md stayed out.
+    expect(filesOf(r, picked)).toContain("adapted.md");
+    expect(git(r.trusted, "show", `${picked}:other.md`)).toBe("other-fixed");
+    expect(filesOf(r, picked)).not.toContain("later.md");
     finishRun(r, "success");
     await step(r);
-    expect(tip(r, "production")).toBe(fix);
+    expect(tip(r, "production")).toBe(picked);
+  });
+
+  it("escalates cleanly when the same cause hits a second pick conflict", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "bad.md", "bad");
+    const batch = (await failNextBatch(r)).candidate ?? "";
+    await landReviewed(r, "bad.md", "refactored");
+    const conflict1 = await landReviewed(r, "bad.md", "conflict one");
+    await coordinate(r, "thread-1", "repaired", [
+      { id: "server-test", landed: [conflict1], status: "fixed" },
+    ]);
+    expect((await step(r)).phase).toBe("repairing");
+
+    const conflict2 = await landReviewed(r, "bad.md", "conflict two");
+    await coordinate(r, "thread-2", "repaired", [
+      { id: "server-test", landed: [conflict2], status: "fixed" },
+    ]);
+    const escalated = await step(r);
+    expect(escalated).toMatchObject({ phase: "escalated", pinned: batch });
+    expect(escalated.note).toContain("server-test failed 2 attempts");
   });
 });
 
@@ -558,6 +632,37 @@ describe("promotion rehearsal: cases main already holds", () => {
     expect(failed.phase).toBe("repairing");
     expect(failed.recheck).toBeUndefined();
     expect(repairs(r)).toHaveLength(1);
+  });
+
+  it("hands a conflicting automatic cases pick to a coordinator without ENOTDIR and preserves the local log", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "case.test.md", "v1");
+    advance(r);
+    const batch = (await step(r)).candidate ?? "";
+    await landReviewed(r, "case.test.md", "v2");
+    const conflictingHeld = await landReviewed(r, "case.test.md", "v3");
+    finishRun(r, "success");
+    const failed = await failLocal(
+      r,
+      casesLogOf(heldLineOf("one", conflictingHeld))
+    );
+    expect(failed).toMatchObject({
+      phase: "repairing",
+      pinned: batch,
+      recheck: undefined,
+    });
+    const evidenceDir = failed.repair?.evidence ?? "";
+    expect(evidenceDir).toContain("-repair");
+    const conflictDoc = await readFile(
+      join(evidenceDir, "pick-conflict.md"),
+      "utf-8"
+    );
+    expect(conflictDoc).toContain(conflictingHeld);
+    const localLog = join(r.common, "life-promotion", `${batch}-local.log`);
+    expect(await readFile(localLog, "utf-8")).toContain(conflictingHeld);
+    expect(await readFile(join(evidenceDir, "failure.md"), "utf-8")).toContain(
+      localLog
+    );
   });
 
   it("hands a failure with any other problem to a coordinator", async () => {

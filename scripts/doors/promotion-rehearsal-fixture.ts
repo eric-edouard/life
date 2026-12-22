@@ -573,7 +573,7 @@ const landHotfix = async (r: Rehearsal): Promise<string> => {
 export const APPROVAL_TOKEN: RegExp =
   /(?<token>[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/u;
 export const CASE_TIMEOUT_MS = 120_000;
-export const CLAIM_WAIT_MINUTES = 21;
+export const CLAIM_WAIT_MINUTES = 11;
 export const MERGE_PARENT_LINE_PARTS = 3;
 export const RUN_LOOKUP_WAIT_MINUTES = 11;
 export const SHORT_SHA = 12;
