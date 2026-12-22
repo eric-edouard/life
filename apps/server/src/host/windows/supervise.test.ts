@@ -249,6 +249,101 @@ test("a voice import keeps the voice server stopped through a reconcile, then st
   expect(supervisor.failures()).toEqual([]);
 });
 
+/** Life with its voice server running and one import he picked, the server gone and the import under way. */
+async function importUnderWay() {
+  const answer = answerOf({ supervised: [["voice", "run", "server"]] });
+  const fake = waitingMachine(answer);
+  const supervisor = supervisorOf(fake.machine);
+  await supervisor.reconcile();
+  const outcome = Promise.withResolvers<{ code: number; error?: string }>();
+  const job = recordingsJobOf({
+    onChange: () => undefined,
+    onError: () => undefined,
+    run: () => outcome.promise,
+    whileServerStopped: (task) =>
+      supervisor.whileStopped("voice run server", task),
+  });
+  const done = job.start({
+    action: "import",
+    path: String.raw`D:\Sample folder`,
+  });
+  fake.children[0]?.ended();
+  await later();
+  expect(fake.stopped).toEqual([1]);
+  expect(fake.started).toHaveLength(1);
+  return { ...fake, answer, done, job, outcome, supervisor };
+}
+
+test.each([
+  ["failed", { code: 1, error: "made up" }],
+  ["was cancelled", { code: 1, error: "Cancelled." }],
+  ["had its process killed", { code: 137 }],
+  ["succeeded", { code: 0 }],
+])(
+  "the voice server starts again after an import that %s",
+  async (_how, result) => {
+    const { done, outcome, started, supervisor } = await importUnderWay();
+    outcome.resolve(result);
+    await done;
+    await later();
+    expect(started).toEqual([
+      ["voice", "run", "server"],
+      ["voice", "run", "server"],
+    ]);
+    expect(Object.keys(supervisor.helperPids())).toEqual(["voice run server"]);
+  }
+);
+
+test("the voice server starts again after an import that never started", async () => {
+  const { done, outcome, started } = await importUnderWay();
+  outcome.reject(new Error("made up"));
+  await done;
+  await later();
+  expect(started).toHaveLength(2);
+});
+
+test("after an import, a state that can't be read delays the voice server to the next minute, never longer", async () => {
+  const { done, machine, outcome, started, supervisor } =
+    await importUnderWay();
+  const read = machine.app;
+  machine.app = () => {
+    throw new Error("made up");
+  };
+  outcome.resolve({ code: 1 });
+  await done;
+  await later();
+  expect(started).toHaveLength(1);
+  machine.app = read;
+  await supervisor.minute();
+  expect(started).toHaveLength(2);
+});
+
+test("after an import, a voice server that stops at once (the archive still held) is tried again", async () => {
+  const { children, done, outcome, started, waits } = await importUnderWay();
+  outcome.resolve({ code: 137 });
+  await done;
+  await later();
+  children[1]?.ended(1);
+  await later();
+  waits.at(-1)?.();
+  await later();
+  expect(started).toHaveLength(3);
+});
+
+test("Life quit or killed halfway through an import: nothing starts while it quits, and the next Life starts the voice server", async () => {
+  const { answer, done, outcome, started, supervisor } = await importUnderWay();
+  await supervisor.stop();
+  outcome.resolve({ code: 1 });
+  await done;
+  await later();
+  await supervisor.reconcile();
+  expect(started).toHaveLength(1);
+  // A killed Life ran none of that. Either way what kept the server stopped was in memory only.
+  const next = fakeMachine(answer);
+  await supervisorOf(next.machine).reconcile();
+  expect(next.started).toEqual([["voice", "run", "server"]]);
+});
+
 test("recordings run one at a time; a failure says which, without his folder, until dismissed or done again", async () => {
   const runs: string[][] = [];
   const errors: string[] = [];

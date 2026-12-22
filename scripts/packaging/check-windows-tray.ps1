@@ -2,6 +2,8 @@ param([Parameter(Mandatory = $true)][string]$Out)
 # The tray's desktop probe, on a disposable Windows runner: a screenshot proves the interactive desktop; tray.ps1, fed one
 # menu by a fake supervisor that then goes silent, must log `menu` then `frozen`; then UI Automation finds its icon in the
 # notification area, a real click opens its menu, Active Accessibility clicks "AI accounts..." on the live menu (its click on stdout), then "Save diagnostics" (the fixed summary zipped in Downloads, no log) and "Restart Life" (the fake ends).
+# Between them, the folder windows of "Voice recordings..." and "Export recordings..." on made-up folders: in front, cancelled
+# without a word to the supervisor, the menu answering beside one, an accented folder handed over whole.
 # Synthetic only: made-up rows, a sleeping process for the supervisor, a temporary Logs folder.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') {
@@ -19,10 +21,19 @@ public static class ProbeMouse {
   [DllImport("user32.dll")] static extern bool EnumWindows(EachWindow f, IntPtr l);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-  // The visible top-level windows of one process: UIA's desktop children leave out a WinForms menu's popup.
-  public static System.Collections.Generic.List<IntPtr> WindowsOf(int process) {
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int max);
+  [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr h, int id);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  // Windows' own dialogs: button 1 is OK or Save, button 2 Cancel (BM_CLICK).
+  public static bool Press(IntPtr dialog, int button) { var b = GetDlgItem(dialog, button); return b != IntPtr.Zero && PostMessage(b, 0xF5, IntPtr.Zero, IntPtr.Zero); }
+  static bool IsDialog(IntPtr h) { var s = new System.Text.StringBuilder(64); GetClassName(h, s, 64); return s.ToString() == "#32770"; }
+  public static System.Collections.Generic.List<IntPtr> DialogsOf(int process) { return Of(process, true); }
+  // The visible top-level windows of one process but its dialogs: UIA's desktop children leave out a WinForms menu's popup.
+  public static System.Collections.Generic.List<IntPtr> WindowsOf(int process) { return Of(process, false); }
+  static System.Collections.Generic.List<IntPtr> Of(int process, bool dialogs) {
     var found = new System.Collections.Generic.List<IntPtr>();
-    EnumWindows((h, l) => { uint pid; GetWindowThreadProcessId(h, out pid); if (pid == process && IsWindowVisible(h)) found.Add(h); return true; }, IntPtr.Zero);
+    EnumWindows((h, l) => { uint pid; GetWindowThreadProcessId(h, out pid); if (pid == process && IsWindowVisible(h) && IsDialog(h) == dialogs) found.Add(h); return true; }, IntPtr.Zero);
     return found;
   }
   public static void RightClick(int x, int y) { SetCursorPos(x, y); mouse_event(8, 0, 0, 0, UIntPtr.Zero); mouse_event(16, 0, 0, 0, UIntPtr.Zero); }
@@ -93,7 +104,7 @@ Set-Content -LiteralPath (Join-Path $logs 'life-gateway.log') -Value 'made-up ga
 $fake = Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile -Command Start-Sleep -Seconds 900' -WindowStyle Hidden -PassThru
 $dir = Join-Path $PWD 'apps\server\src\host\windows'
 $psi = New-Object System.Diagnostics.ProcessStartInfo 'powershell.exe'
-$psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$dir\tray.ps1`" -Icon `"$dir\tray.ico`" -BrokenIcon `"$dir\tray-broken.ico`" -SupervisorPid $($fake.Id) -Exe `"$env:SystemRoot\System32\whoami.exe`" -Logs `"$logs`" -FrozenAfterTicks 60"
+$psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$dir\tray.ps1`" -Icon `"$dir\tray.ico`" -BrokenIcon `"$dir\tray-broken.ico`" -SupervisorPid $($fake.Id) -Exe `"$env:SystemRoot\System32\whoami.exe`" -Logs `"$logs`" -FrozenAfterTicks 150"
 $psi.UseShellExecute = $false
 $psi.RedirectStandardInput = $true
 $psi.RedirectStandardOutput = $true
@@ -101,8 +112,9 @@ $tray = [System.Diagnostics.Process]::Start($psi)
 $clicks = $tray.StandardOutput.ReadToEndAsync()
 try {
   WaitFor 'the tray to start' 30 { (TrayStates) -contains 'started' } | Out-Null
-  $tray.StandardInput.WriteLine('{"broken":false,"diagnostics":{"events":[{"at":"2026-01-01T00:00:00.000Z","operation":"minute","outcome":"failed","step":"supervisor"}],"summary":{"platform":"windows","schemaVersion":1}},"rows":[{"dot":"broken","failure":{"canRetry":true,"id":"nightly"},"text":"Example failure"},{"dot":"ok","text":"Example source"}]}')
-  $tray.StandardInput.Flush()
+  $menuLine = '{"broken":false,"diagnostics":{"events":[{"at":"2026-01-01T00:00:00.000Z","operation":"minute","outcome":"failed","step":"supervisor"}],"summary":{"platform":"windows","schemaVersion":1}},"rows":[{"dot":"broken","failure":{"canRetry":true,"id":"nightly"},"text":"Example failure"},{"dot":"ok","text":"Example source"}]}'
+  function SendMenu { $tray.StandardInput.WriteLine($menuLine); $tray.StandardInput.Flush() }
+  SendMenu
   WaitFor 'menu in tray.log' 10 { (TrayStates) -contains 'menu' } | Out-Null
 
   # UI Automation: the tray's icon in the notification area, or behind its chevron.
@@ -183,12 +195,59 @@ try {
   Shot 'menu-live'
   ClickItem $agents
   ClickItem (OpenMenu "Pair an app$ellipsis")
-  # Under a failure, "Try again"; Imports and Voice are there, their folder windows never opened here.
-  $retry = OpenMenu '      Try again'
-  foreach ($name in @('Imports', 'Voice')) { if (-not (MenuItem $name)) { throw "The menu has no '$name'" } }
-  ClickItem $retry
-  # Then silent: 60 ticks of 400 ms, so frozen within seconds; 30 s is the bound.
-  $states = WaitFor 'menu then frozen in tray.log' 30 {
+
+  # The folder window one of the submenus opens, in front of everything.
+  function OpenFolderWindow([string]$submenu, [string]$item) {
+    # The supervisor's minute: without it the tray would call it frozen halfway.
+    SendMenu
+    Start-Sleep -Seconds 1
+    ClickItem (OpenMenu $submenu)
+    ClickItem (WaitFor "'$item' under '$submenu'" 5 { MenuItem $item })
+    $h = WaitFor "the folder window of '$item'" 20 { [ProbeMouse]::DialogsOf($tray.Id) | Select-Object -First 1 }
+    try { WaitFor "the folder window of '$item' in front" 5 { [ProbeMouse]::GetForegroundWindow() -eq $h } | Out-Null } finally { Shot "folder-$submenu" }
+    Write-Host "'$item' opened '$($AE::FromHandle($h).Current.Name)' in front"
+    return $h
+  }
+  function CloseFolderWindow($h, [int]$button) {
+    if (-not [ProbeMouse]::Press($h, $button)) { throw "The folder window has no button $button" }
+    WaitFor 'the folder window to close' 15 { [ProbeMouse]::DialogsOf($tray.Id).Count -eq 0 } | Out-Null
+  }
+  # A window's element by its type and a property, or what the window holds, printed.
+  function Element($h, $type, $property, [string]$value) {
+    $where = New-Object System.Windows.Automation.AndCondition((New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $type)), (New-Object System.Windows.Automation.PropertyCondition($property, $value)))
+    try { return WaitFor "'$value' in the folder window" 15 { $AE::FromHandle($h).FindFirst('Descendants', $where) } } catch {
+      foreach ($e in $AE::FromHandle($h).FindAll('Descendants', $all)) { Write-Host "  $($e.Current.ControlType.ProgrammaticName) '$($e.Current.Name)' id=$($e.Current.AutomationId)" }
+      throw
+    }
+  }
+  $import = "Voice recordings$ellipsis"
+  $export = "Export recordings$ellipsis"
+  CloseFolderWindow (OpenFolderWindow 'Imports' $import) 2
+  $window = OpenFolderWindow 'Voice' $export
+  # The menu answers beside an open folder window.
+  ClickItem (OpenMenu "Set up Life$ellipsis")
+  if ([ProbeMouse]::DialogsOf($tray.Id).Count -ne 1) { throw 'The menu closed the folder window' }
+  CloseFolderWindow $window 2
+  # Cafe with its accent, then a letter outside Windows' own code page.
+  $accented = 'Caf' + [char]0xE9 + ' ' + [char]0x65E5 + ' sample'
+  $folder = Join-Path ([Environment]::GetFolderPath('Desktop')) $accented
+  [void](New-Item -ItemType Directory -Force -Path $folder)
+  $exported = Join-Path $folder ('Copies d' + [char]0x2019 + [char]0xE9 + 't' + [char]0xE9)
+  $window = OpenFolderWindow 'Voice' $export
+  (Element $window ([System.Windows.Automation.ControlType]::Edit) $AE::AutomationIdProperty '1001').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($exported)
+  CloseFolderWindow $window 1
+  $window = OpenFolderWindow 'Imports' $import
+  (Element $window ([System.Windows.Automation.ControlType]::TreeItem) $AE::NameProperty $accented).GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+  Start-Sleep -Seconds 1
+  Shot 'folder-picked'
+  CloseFolderWindow $window 1
+
+  # Under a failure, "Try again".
+  SendMenu
+  Start-Sleep -Seconds 1
+  ClickItem (OpenMenu '      Try again')
+  # Then silent: 150 ticks of 400 ms, so frozen within a minute; 90 s is the bound.
+  $states = WaitFor 'menu then frozen in tray.log' 90 {
     $s = TrayStates
     $m = [array]::IndexOf($s, 'menu')
     if ($m -ge 0 -and [array]::LastIndexOf($s, 'frozen') -gt $m) { $s }
@@ -228,3 +287,8 @@ try {
 if ($clicks.Result -notmatch '\{"click":"agent-accounts"\}') { throw 'AI accounts wrote no click to the supervisor' }
 if ($clicks.Result -notmatch '\{"click":"pair-an-app"\}') { throw 'Pair an app wrote no click to the supervisor' }
 if ($clicks.Result -notmatch '\{"click":"failure-retry:nightly"\}') { throw 'Try again wrote no click to the supervisor' }
+if ($clicks.Result -notmatch '\{"click":"set-up-life"\}') { throw 'The menu did not answer beside an open folder window' }
+# The two picks and nothing else: both cancelled windows said nothing.
+$picks = @($clicks.Result -split "`r?`n" | Where-Object { $_ -like '{"recordings":*' } | ForEach-Object { ($_ | ConvertFrom-Json).recordings } | ForEach-Object { "$($_.action) $($_.path)" })
+if (($picks -join "`n") -cne "export $exported`nimport $folder") { throw "The folder windows sent something else: $($picks -join ', ')" }
+Write-Host 'Folder windows: two cancelled in silence, two accented folders handed over whole'

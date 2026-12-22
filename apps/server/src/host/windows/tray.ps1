@@ -512,12 +512,12 @@ function Show($line) {
   $activeHandoffIds = @{}
   $incomingHandoffs = @()
   foreach ($row in $state.rows) {
-    $item = New-Object System.Windows.Forms.ToolStripMenuItem
+    $failure = Prop $row 'failure'
+    # A failure's own line does nothing: what is under it does. A label, since Windows greys a menu item that is off.
+    $item = if ($failure) { New-Object System.Windows.Forms.ToolStripLabel } else { New-Object System.Windows.Forms.ToolStripMenuItem }
+    if ($failure) { $item.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft }
     $item.Text = [char]0x25CF + " " + $row.text
     $item.ForeColor = [System.Drawing.ColorTranslator]::FromHtml($dots[$row.dot])
-    $failure = Prop $row 'failure'
-    # A failure's own line does nothing: what is under it does.
-    $item.Enabled = $null -eq $failure
     if ($row.handoffId) {
       $hid = [string]$row.handoffId
       $item.Tag = $hid
