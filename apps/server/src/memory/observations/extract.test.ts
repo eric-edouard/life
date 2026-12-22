@@ -5,8 +5,8 @@ import type { Extracted } from "../../records/extracted";
 import type { Observation } from "../../records/observation";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
-import type { VoiceConversation } from "../../sources/voice-server/voice-turns";
 import { ledger, madeBy, unit, verdict } from "../../test-data/record-fixtures";
+import type { VoiceConversation } from "../../voice-server/voice-turns";
 import {
   episodesNow,
   isCurrent,

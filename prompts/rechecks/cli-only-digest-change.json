@@ -609,5 +609,28 @@
       }
     },
     "diff": "diff --git a/apps/server/src/agent-service/owner-requests/spending-stop.ts b/apps/server/src/agent-service/owner-requests/spending-stop.ts\nindex e1b1deb8ac..8544eb5ae4 100644\n--- a/apps/server/src/agent-service/owner-requests/spending-stop.ts\n+++ b/apps/server/src/agent-service/owner-requests/spending-stop.ts\n@@ -23,7 +23,7 @@ import {\n   budgetOf,\n   monthBudgetOf,\n   spendingStopOf,\n-} from \"../../host/status/spending\";\n+} from \"../../host/health/spending\";\n import { readMergedInto } from \"../../memory/matters/matter-index-reads\";\n import { deliveryOf } from \"../../memory/owner-requests/owner-request-delivery\";\n import { readSubmittedRequestsByIds } from \"../../memory/owner-requests/submitted-requests\";\n"
+  },
+  "voiceLayersPrompt": {
+    "kind": "non-prompt-code-digest-reattestation",
+    "sourceCommit": "1dd06c8fcd0c3e8293a7af0383176027bfe47f60",
+    "reason": "Plan 2026-12-22 separation of concerns, step M4: the voice client and phone push moved to their own folders, so import lines in this file changed and nothing else. The rendered system prompt of every case of these stages is byte-identical before and after. No paid rerun.",
+    "file": "apps/server/src/agent-service/main-session/main-session-prompt.ts",
+    "beforeFileSha256": "9e5e255b793380da839c2ade8bee731ee2b7b2e01024d03678babe85f8820f4c",
+    "afterFileSha256": "b7bb1f9f6857f41dbf0649503f7d98d08b3abd5e096b74c43c6a9a253304a165",
+    "receipts": {
+      "prompts/rechecks/main-session-health.json": {
+        "before": "9eaca8a35d782d39b897561da78ca2cfbef79dc00ab87fc637d4fc48798c450a",
+        "after": "95436356c71ef698a37a3f5489c460e0bee1edaad067b6d081fd1555dc62cd17"
+      },
+      "prompts/rechecks/main-session-steer.json": {
+        "before": "21823da6e15577e552054c023e778b2a0cf8630cac9b87b53f49f6795cc7eeb9",
+        "after": "954bebc4258dff309074cd07b4fb5e228470d57781d3d927b7ec63fdd64be219"
+      },
+      "prompts/rechecks/setup-interview.json": {
+        "before": "dd60900f40b817e5d37890bd5eb5aaab8ff41404c4833d6f5067f7c9c2a15dc6",
+        "after": "c95f73ae677c4af903293028083ad45280c0bbeba8d975b77b8ade5356222596"
+      }
+    },
+    "diff": "diff --git a/apps/server/src/agent-service/main-session/main-session-prompt.ts b/apps/server/src/agent-service/main-session/main-session-prompt.ts\nindex 5cc002db02..d3824196b8 100644\n--- a/apps/server/src/agent-service/main-session/main-session-prompt.ts\n+++ b/apps/server/src/agent-service/main-session/main-session-prompt.ts\n@@ -27,11 +27,8 @@ import {\n import { localTime } from \"../../memory/time/zone-store\";\n import { listening } from \"../../memory/units/sources\";\n import { briefText } from \"../../models/prompt-parts\";\n-import { latestLiveConversationBefore } from \"../../sources/voice-server/voice-server-conversations\";\n-import {\n-  readCaughtUpStore,\n-  storeFiles,\n-} from \"../../sources/voice-server/voice-store\";\n+import { latestLiveConversationBefore } from \"../../voice-server/voice-server-conversations\";\n+import { readCaughtUpStore, storeFiles } from \"../../voice-server/voice-store\";\n import type {\n   MainSessionAsk,\n   MainSessionScreen,\n"
   }
 }

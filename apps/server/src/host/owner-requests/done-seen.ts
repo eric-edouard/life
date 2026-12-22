@@ -25,6 +25,7 @@ import { doneSeenByOf } from "../../memory/owner-requests/submitted-request-even
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { dayStart, localDate } from "../../memory/time/zone-store";
 import type { EventFilter } from "../../records/registered-agent";
+import { readSignIns } from "../health/networks-to-sign-in";
 import {
   clearComputerHandoff,
   clearComputerHandoffs,
@@ -268,7 +269,9 @@ export async function lookForAccessDone(read = readAccessNow, now = clock()) {
     const hasFixHandoff = handoffs.some((h) => h.id.startsWith("fix:"));
     const openFixRefs = hasFixHandoff
       ? new Set(
-          fixesNow(undefined, localDate(now.toISOString())).map((f) => f.ref)
+          fixesNow({ readSignIns }, localDate(now.toISOString())).map(
+            (f) => f.ref
+          )
         )
       : new Set<string>();
     const staleIds: string[] = [];

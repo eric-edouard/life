@@ -1,35 +1,41 @@
 {
-  "codeSha256": "29ab24f43bce36cfffc4a3c9168e25080ae6adf42d5319f740c3f9ce534f4b32",
-  "engine": "openrouter",
-  "file": "ask-push-page.v1.md",
+  "codeSha256": "51579a95c972a2d123a9c1a248247d690c2d9e546ec88451e993b9cf06bf5325",
+  "engine": "claude",
+  "file": "ask-push-page.v2.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "model": "haiku",
   "outcomes": [
     {
       "id": "ask-push-page-push-now",
       "inputSha256": "8aff2ff2f9f8dec71fd597509ec3ce707e7840ec29626780a249c98d876cd0e2",
       "outputSha256": "d59f60f9cbfb24ec03f40690fa1aee626d763b19808f13896d2c02ff1ed7e4d6",
       "passed": true,
-      "systemSha256": "6bbb30b074a47c4621cc4ba8560c7e3ccb603710eead2cffcdee2c1e7c93ae9a"
+      "systemSha256": "a2741a05e477118ab42b6833b99748ee3cefed6e24924ca176398df98f7103ce"
     },
     {
       "id": "ask-push-page-push-good-moment",
       "inputSha256": "1d50d562ad7dbe96253c821cb04dd065a0abe946488c6c426ba26d234635e23b",
       "outputSha256": "06ed62d6fa9ffc5da63ebd39cec708ca63528b26d4545abc0e13b821fb3e2e59",
       "passed": true,
-      "systemSha256": "6bbb30b074a47c4621cc4ba8560c7e3ccb603710eead2cffcdee2c1e7c93ae9a"
+      "systemSha256": "a2741a05e477118ab42b6833b99748ee3cefed6e24924ca176398df98f7103ce"
     },
     {
       "id": "ask-push-page-push-none",
       "inputSha256": "fb8807121891276c0a4932b68289dc1f28debb4b02cd7bf787f76937503acd23",
       "outputSha256": "115b0e4d8adde8833a3182f8564235d842894f3b62fc92a0574d495d073c774b",
       "passed": true,
-      "systemSha256": "6bbb30b074a47c4621cc4ba8560c7e3ccb603710eead2cffcdee2c1e7c93ae9a"
+      "systemSha256": "a2741a05e477118ab42b6833b99748ee3cefed6e24924ca176398df98f7103ce"
+    },
+    {
+      "id": "ask-push-page-agent-never-leaves-it-out",
+      "inputSha256": "b75c3ecacde0ea1ab51dff624b545bd3160cb25b1a490280c0e7b5bb62b16ccf",
+      "outputSha256": "4690cc38ec00e476ec9f00583cb53a36073b97dc080219d7e34ab1d52f6dff32",
+      "passed": true,
+      "systemSha256": "a2741a05e477118ab42b6833b99748ee3cefed6e24924ca176398df98f7103ce"
     }
   ],
   "outputs": "prompts/rechecks/ask-push-page.calls.json",
-  "outputsSha256": "ef35f6ebd01f129224f9ccb8b9546878b1c2e1d03d9b4ba4931bd1f57b0f8801",
-  "promptSha256": "ceb4cde705a72844f410e39c49c9e9244f088bb027280c4c1e232e322b68f9e8",
-  "realCalls": 3,
-  "routes": ["openrouter:DeepInfra"]
+  "outputsSha256": "e870f8a92cb0adf3cd498443cf8fbd0f014e631abbd78394f88d4af29f094e0f",
+  "promptSha256": "2eab402da8716f87df32ca8308426b873dbcefd10b5b05188edbb15ec7e7bc16",
+  "realCalls": 4
 }

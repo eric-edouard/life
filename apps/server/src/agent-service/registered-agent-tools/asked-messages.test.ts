@@ -32,9 +32,10 @@ import { settledBetween } from "../../memory/owner-requests/submitted-request-wi
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import * as sourcesModule from "../../memory/units/sources";
 import type { SourceEvent } from "../../records/source";
-import * as voiceStore from "../../sources/voice-server/voice-store";
 import { storedCardVersionNow } from "../../test-data/card-version";
 import { source } from "../../test-data/draft-sources";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
+import * as voiceStore from "../../voice-server/voice-store";
 import { register } from "../assignments/assignment-writes";
 import type { TurnState } from "../main-session/main-session-turn-state";
 import { turnsIn } from "../main-session/main-session-turn-state";
@@ -714,15 +715,17 @@ test("a closed mark that lands while its card is asked holds the send, from his 
     const at = clock().toISOString();
     meanwhile = () =>
       Promise.resolve(
-        store.db.run(
+        voiceDbOf(store).run(
           "insert or replace into transcription_jobs (id, wake_start_at, wake_end_at, wake_speech_end_at, wake_closed) values ('job-turned', ?, ?, ?, 1)",
           [at, at, at]
         )
       );
     expect((await recording.his("We land at six", NOW)).why).toContain(TURNED);
   } finally {
-    store.db.run("delete from transcription_jobs where id = 'job-turned'");
-    store.db.close();
+    voiceDbOf(store).run(
+      "delete from transcription_jobs where id = 'job-turned'"
+    );
+    store.close();
   }
   expect(sent).toEqual([]);
 });
@@ -805,7 +808,7 @@ test("an ask that can't be found, or whose mark can't be read, holds the send", 
   expect((await lost.his("We land at six", NOW)).why).toContain(TURNED);
   advance(HOUR);
   const unread = heardWorld(false);
-  voiceStore.openStore().db.close();
+  voiceStore.openStore().close();
   const busy = spyOn(voiceStore, "readStore").mockImplementation(() => {
     throw new Error("database is locked");
   });

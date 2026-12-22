@@ -96,6 +96,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         try MintedPairingCode.parsed(try wireText("life/mint_pairing_code.json"))
     }
     func sleepHost() -> String { "{}" }
+    func changeAIAccount(_ request: AIAccountChangeRequest) -> AIAccountChanged { request.unsure }
     func changeDesign(_: DesignChange) -> String { "{}" }
     func changeDirectoryEntry(_: DirectoryEntryChange) -> String { "{}" }
     func readRegisteredAgents(ifNot _: String?) async throws -> VersionedReadResponse<RegisteredAgents> {
@@ -310,6 +311,12 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         HostUnlock.Challenge(host: String(repeating: "ab", count: 16), nonce: String(repeating: "cd", count: 32))
     }
     func unlockHost(_: HostUnlock.Grant) -> HostUnlock.Done { HostUnlock.Done(unlocked: true) }
+    /// A view of his computer: what `ComputerScreenViewTests` says of it.
+    let computer = FakeComputer()
+    func viewComputerScreen(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws {
+        try await computer.view(hear)
+    }
+    func sendComputerScreenInput(_ batch: ComputerScreen.Batch) async throws { try await computer.take(batch) }
     static var noOnePassword: VaultOnePassword.Status {
         VaultOnePassword.Status(connected: false, opFound: false, opSupported: false)
     }

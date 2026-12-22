@@ -41,13 +41,14 @@ func accessStatuses() -> [String: String] {
     case .notDetermined, .writeOnly: calendars = "missing"
     default: calendars = "refused"
     }
-    // Accessibility has no refused: only System Settings turns it on.
+    // Accessibility and Screen Recording have no refused: only System Settings turns them on.
     return [
         "accessibility": AXIsProcessTrusted() ? "done" : "missing",
         "automation": messagesAutomation(),
         "calendars": calendars,
         "contacts": contacts,
         "photos": photos,
+        "screen_recording": CGPreflightScreenCaptureAccess() ? "done" : "missing",
     ]
 }
 

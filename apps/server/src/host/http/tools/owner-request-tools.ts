@@ -54,6 +54,9 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
       .describe(
         "An agent only, after receiving a `recentOwnerMail` warning on a mail draft: pass `true` once you checked those sent messages and confirmed this draft is still needed."
       ),
+    push: OwnerRequestSubmission.shape.push.describe(
+      "Your call on telling him, required of an agent: `now` (push at once), `good_moment` (when his moment allows), `none` (no push: it waits quietly in Life). His settings and moment still decide (`ask/push`). Left out by the main session or his app: `now` when due within 12 h, else `none`."
+    ),
     revises: OwnerRequestSubmission.shape.revises.describe(
       "The id of your own card this one takes the place of; it withdraws that card whole and merges nothing: an agent, one he asked to change (`changed` with it); the main session, any open one of its own, and only this repeats a draft it already asked in this turn."
     ),
@@ -87,7 +90,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
     return await caller.submitRequestForOwner(request, acknowledgeRecentMail);
   },
   says: [
-    "Ask the owner, as a card in his Life app, what only he can decide or do: a choice, an exact draft to approve, a payment, Mac access, a calendar event, a worker's sign-in. His tap or words wake the asking worker (a paired app: follow `cursor`). Nothing outward happens until he picks the option doing it. `push` (`now`, `good_moment`, `none`) is the asker's call on telling him; unset, only if due within 12 h. Needs `title`, `ask`, `question`, 2-3 `options`, `recommended`, `deadline`, `context`; returns `shown`. Rules:",
+    "Ask the owner, as a card in his Life app, what only he can decide or do: a choice, an exact draft to approve, a payment, Mac access, a calendar event, a worker's sign-in. His tap or words wake the asking worker (a paired app: follow `cursor`). Nothing outward happens until he picks the option doing it. Worth asking only once something happens (he is back from his run)? Unless it already has, wait for it first, with a fallback `until`, then ask: his words alone hold no card. Needs `title`, `ask`, `question`, 2-3 `options`, `recommended`, `deadline`, `context`, an agent's `push`; returns `shown`. Rules:",
     [
       `Ask the owner. ${OWNER_REQUEST_RULES} Requests submit directly and return \`shown\` (a mail draft returns a targeted \`recentOwnerMail\` warning first only when he recently emailed the recipients; pass \`acknowledgeRecentMail: true\` if still needed). Workers may name a held matter or step (default: this turn's matter,`,
       `so for \`ends: "step"\` name the open step). A card on another assignment's matter is filed under it, and his answer wakes that one; a matter it does not hold is refused. Or \`withdraw\` (yours; as an agent, this turn's assignment's, or one filed under another, withdrawn from its turn; his word: any) with \`why\`. A draft into a chat another asker's open card holds waits on it (the result's \`waits\`): its holder yields, merges or keeps; silent 10 minutes, yours is asked, replacing that card, and his`,

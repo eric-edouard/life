@@ -1,6 +1,6 @@
 import { daysBefore } from "../../core/clock";
 import type { Episode } from "../../records/episode";
-import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
+import { voiceServerMissing } from "../../voice-server/voice-server-call";
 import { readEpisodesOverlapping } from "../index/memory-reads";
 import { staysOnDays } from "../people/places";
 import { meant, nameRefusalOf, readPeople } from "../people/read-people";

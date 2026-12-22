@@ -6,7 +6,7 @@ import { spokenAsksOf } from "../../host/life-thread/life-thread";
 import {
   hasClosedInRecordingFrom,
   hasClosedWakeAt,
-} from "../../sources/voice-server/voice-server-speech";
+} from "../../voice-server/voice-server-speech";
 import type { MainSessionAsk } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import {

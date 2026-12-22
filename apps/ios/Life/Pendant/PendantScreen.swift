@@ -87,7 +87,7 @@ struct PendantScreen: View {
             .scrollPosition(id: $readRow, anchor: .top)
             .scrollBounceBehavior(.basedOnSize)
             .scrollEdgeEffectStyle(.soft, for: .vertical)
-            .refreshable { await actions.refresh() }
+            .refreshes { await actions.refresh() }
             .safeAreaBar(edge: .bottom) { if reading.state == .noPendant { pairButton } }
             .background(Palette.bg)
             .toolbar {

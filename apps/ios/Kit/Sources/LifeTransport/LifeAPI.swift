@@ -47,6 +47,9 @@ public protocol LifeAPI: Sendable {
     func mintPairingCode() async throws -> MintedPairingCode
     /// His computer put to sleep, from his phone alone after his "Are you sure?" (`sleep_host`).
     func sleepHost() async throws -> String
+    /// One saved reset used, or usage access allowed, on one AI account, from his phone alone after his "Are you sure?"
+    /// (`change_ai_account`). Sent once; an answer lost on the way is `unsure`, never an error.
+    func changeAIAccount(_ request: AIAccountChangeRequest) async throws -> AIAccountChanged
     /// A thread basic set, or the last change undone (`change_design`).
     func changeDesign(_ change: DesignChange) async throws -> String
     /// One change of his own entry, his goals or what Life may keep (`change_directory_entry`).
@@ -158,6 +161,11 @@ public protocol LifeAPI: Sendable {
     func readUnlockChallenge() async throws -> HostUnlock.Challenge
     /// His Face ID signature of it, handed to the lock screen (`POST /unlock/grant`).
     func unlockHost(_ grant: HostUnlock.Grant) async throws -> HostUnlock.Done
+    /// His computer's screen until it ends, told frame by frame (`GET /computer-screen`). A cancel ends it here; the
+    /// computer hears of it from a batch that says `end`.
+    func viewComputerScreen(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws
+    /// One batch of his hands on it (`POST /computer-screen/input`); `refused` once its view is over.
+    func sendComputerScreenInput(_ batch: ComputerScreen.Batch) async throws
 }
 
 public struct MCPLifeAPI: LifeAPI {
@@ -273,6 +281,21 @@ public struct MCPLifeAPI: LifeAPI {
     }
     public func sleepHost() async throws -> String {
         try await client.call("sleep_host", ["confirmed": true])
+    }
+    public func changeAIAccount(_ request: AIAccountChangeRequest) async throws -> AIAccountChanged {
+        do {
+            // Longer than the computer's own wait for the provider.
+            let text = try await client.call("change_ai_account", request, timeout: 160)
+            return try await decodeWire(text, as: AIAccountChanged.self)
+        } catch {
+            switch MCPError.of(error) {
+            case .refused, .invalidArguments, .notPaired, .wrongCode, .offline: throw error
+            // An older Life has no such tool (the MCP SDK's words): nothing was asked.
+            case .failed("Tool change_ai_account not found"):
+                throw MCPError.refused("Update Life on your computer to do this from your iPhone.")
+            case .unreachable, .failed, .timedOut, .streamDropped, .gone, .cancelled: return request.unsure
+            }
+        }
     }
     public func changeDesign(_ change: DesignChange) async throws -> String {
         try await client.call("change_design", ["change": change])
@@ -499,6 +522,15 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func unlockHost(_ grant: HostUnlock.Grant) async throws -> HostUnlock.Done {
         try await client.unlock("grant", body: grant, as: HostUnlock.Done.self)
+    }
+
+    @preconcurrency
+    public func viewComputerScreen(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws {
+        try await client.viewComputerScreen(hear)
+    }
+
+    public func sendComputerScreenInput(_ batch: ComputerScreen.Batch) async throws {
+        try await client.sendComputerScreenInput(batch)
     }
 
     public func reportToDeveloper(_ report: PhoneReport) async throws {

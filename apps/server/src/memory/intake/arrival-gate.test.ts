@@ -3,7 +3,7 @@ import { expect, test as it } from "bun:test";
 import { MIN } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
 import { eventKey } from "../../records/source";
-import type { VoiceConversation } from "../../sources/voice-server/voice-turns";
+import type { VoiceConversation } from "../../voice-server/voice-turns";
 import { unread } from "../episodes/episodes";
 import { messageUnits } from "../units/build-units";
 import { applyRules } from "../units/unit-rules";

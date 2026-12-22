@@ -354,6 +354,7 @@ test("lost-result-after-refusal: his ask handed to work its scope now refuses ge
       { id: "wait", label: "Wait" },
     ],
     question: "Restock now?",
+    push: "none",
     recommended: "yes",
     title: "Made-up ask",
   });

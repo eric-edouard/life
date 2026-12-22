@@ -52,6 +52,40 @@ export const turnsEndedIn = (db: Database, from: string, to: string) =>
     )
     .all(from, to);
 
+const ON_HIS_ASK = HIS_ASK_CAUSES.map((c) => `'${c}'`).join(", ");
+
+/**
+ * What agents did, for Life's window: their ended turns from `from`, newest first, and how many work now. His own asks
+ * of Ask Life and turns that never began are no work of an agent's. The matter is the turn's at its claim.
+ */
+export const agentWorkSince = (db: Database, from: string) => ({
+  ended: db
+    .query<
+      {
+        assignment_id: string;
+        ended_at: string;
+        id: number;
+        matter_id: string | null;
+        outcome: string | null;
+      },
+      [string]
+    >(
+      `select turn.id, assignment_id, turn.matter_id, turn.ended_at, turn.outcome from turn join agent on agent.id = turn.agent_id
+       where turn.ended_at >= ? and turn.begun_at is not null and agent.role is null
+         and turn.cause not in (${ON_HIS_ASK}) and turn.${AGENT_SERVICE_RUN} and coalesce(turn.outcome, '') != 'cut'
+       order by turn.ended_at desc`
+    )
+    .all(from),
+  working:
+    db
+      .query<{ n: number }, []>(
+        `select count(*) as n from turn join agent on agent.id = turn.agent_id
+         where turn.ended_at is null and turn.begun_at is not null and agent.role is null
+           and turn.cause not in (${ON_HIS_ASK}) and turn.${AGENT_SERVICE_RUN}`
+      )
+      .get()?.n ?? 0,
+});
+
 /** How many turns have ended (the e2e demo's wait). */
 export const endedTurnsCount = (db: Database): number =>
   db

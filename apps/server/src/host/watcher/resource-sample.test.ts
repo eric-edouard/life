@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { isMac } from "../../core/platform";
 import { readProcessFootprint } from "../../core/process-footprint";
 import { readSystemResourceSamples } from "../../memory/runs/run-log";
+import { voiceServerLaunchOf } from "../processes/voice";
 import {
   envTargetsOf,
   footprintGroupsOf,
@@ -14,6 +15,21 @@ import {
   resourceGroupsOf,
   systemOf,
 } from "./resource-sample";
+
+const CONTENTS = "/Applications/Life.app/Contents";
+/** The voice server's own command line, from the code that launches it: its group and its launch never drift apart. */
+const voiceServer = voiceServerLaunchOf(
+  {
+    helpers: `${CONTENTS}/Helpers`,
+    resources: `${CONTENTS}/Resources`,
+    serverEnv: "",
+    support: "",
+  },
+  false,
+  [],
+  {}
+);
+const VOICE_SERVER = [voiceServer.binary, ...voiceServer.args].join(" ");
 
 // As `ps -axww` shows them: each command line.
 const PS = `
@@ -38,7 +54,7 @@ const PS = `
   404     1   9.0  10240 /usr/bin/grep build/Life.app/Contents/Helpers/life example
   405   100   1.0  10240 /Applications/Life.app/Contents/Helpers/life example
   406   100   3.0  30720 /Applications/Life.app/Contents/Helpers/life chat-sync
-  500     1   2.0  20480 /Applications/Life.app/Contents/Helpers/life --config=/Applications/Life.app/Contents/Resources/voice-server/bunfig.toml --no-env-file --no-install /Applications/Life.app/Contents/Resources/voice-server/index.js
+  500     1   2.0  20480 ${VOICE_SERVER}
   502     1  10.0 102400 /Applications/Life.app/Contents/Helpers/llama/llama-server --embedding --port 47615
 `;
 const procs = parsePs(PS);

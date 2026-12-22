@@ -4,14 +4,15 @@ import { rm } from "node:fs/promises";
 import { hear } from "../../host/watcher/hear-wake-words";
 import { readTasks } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { openStore } from "../../sources/voice-server/voice-store";
 import {
   conversation,
   turnFixture as fed,
   pageFixture,
   voiceServer,
 } from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
+import { apply } from "../../voice-server/voice-server-feed";
+import { openStore } from "../../voice-server/voice-store";
 import { setup } from "../test-support/test-agent-service";
 import { sendHoldOf, turnsIn } from "./main-session-turn-state";
 import { openEntry } from "./thread-entries";
@@ -92,10 +93,12 @@ test("the second Hey Life of one recording is held by that recording's close, an
     expect(holdOf("tell Kit yes, send it")).toContain("turned to something");
     expect(holdOf("tell Marc no, send it")).toBeUndefined();
   } finally {
-    store.db.run("delete from turns where job_id = 'job-two-wakes'");
-    store.db.run("delete from transcription_jobs where id = 'job-two-wakes'");
-    store.db.run("delete from conversations where id = 'c-two-wakes'");
-    store.db.close();
+    voiceDbOf(store).run("delete from turns where job_id = 'job-two-wakes'");
+    voiceDbOf(store).run(
+      "delete from transcription_jobs where id = 'job-two-wakes'"
+    );
+    voiceDbOf(store).run("delete from conversations where id = 'c-two-wakes'");
+    store.close();
     server.close();
     await rm(LEDGER, { force: true });
   }

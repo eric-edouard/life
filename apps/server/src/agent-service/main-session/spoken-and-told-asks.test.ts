@@ -28,17 +28,18 @@ import { hear } from "../../host/watcher/hear-wake-words";
 import { readFetch } from "../../memory/lookups/words";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { localTime, time } from "../../memory/time/zone-store";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import * as push from "../../sources/voice-server/voice-server-push";
-import * as speakers from "../../sources/voice-server/voice-server-speakers";
-import { openStore } from "../../sources/voice-server/voice-store";
-import { turnRef } from "../../sources/voice-server/voice-turns";
+import * as push from "../../phone-push/voice-server-push";
 import {
   pageFixture,
   turnFixture,
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
+import { apply } from "../../voice-server/voice-server-feed";
+import * as speakers from "../../voice-server/voice-server-speakers";
+import { openStore } from "../../voice-server/voice-store";
+import { turnRef } from "../../voice-server/voice-turns";
 import {
   CUT_BY_RESTART,
   WAKE_ALREADY_ASKED,
@@ -1103,7 +1104,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
         pushes.mockRestore();
         heyLife.mockRestore();
         server.close();
-        store.db.close();
+        store.close();
       },
     };
   }
@@ -1830,10 +1831,10 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       expect(t.entryOf(across)).toBeNull();
       expect(t.s.fake.said).toHaveLength(1);
     } finally {
-      recording.db.run(
+      voiceDbOf(recording).run(
         "delete from transcription_jobs where id = 'job-closed'"
       );
-      recording.db.close();
+      recording.close();
       t.restore();
     }
   });
@@ -1870,7 +1871,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
         words: "tell Kit yes",
       });
       const mark = (closed: number) =>
-        recording.db.run(
+        voiceDbOf(recording).run(
           "insert or replace into transcription_jobs (id, wake_start_at, wake_end_at, wake_speech_end_at, wake_closed) values ('job-its-close', ?, ?, ?, ?)",
           [wake, wake, wake, closed]
         );
@@ -1879,10 +1880,10 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       mark(1);
       expect(isRequestClosed(d.s.agentService.db, id)).toBe(true);
     } finally {
-      recording.db.run(
+      voiceDbOf(recording).run(
         "delete from transcription_jobs where id = 'job-its-close'"
       );
-      recording.db.close();
+      recording.close();
     }
   });
 
@@ -2574,7 +2575,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
           ],
         })
       );
-      store.db.close();
+      store.close();
     }
     ask(
       { at: c.at(0), quote: `${first} ${second}`, ref: `${jobId}:0@x` },

@@ -42,10 +42,15 @@ import type { T3Client, T3Endpoint } from "./t3-client";
 import { REAL_T3_CLIENT_DEPS, T3CallFailed, t3ClientOf } from "./t3-client";
 import type {
   ProviderRow,
+  AccountActDone,
   ProviderSetupAsk,
   SignInStep,
 } from "./t3-provider-setup";
-import { runProviderSetup } from "./t3-provider-setup";
+import {
+  isAccountAct,
+  runAccountAct,
+  runProviderSetup,
+} from "./t3-provider-setup";
 import type { T3LifeSettings, T3Server } from "./t3-server";
 import {
   REAL_T3_SERVER_DEPS,
@@ -348,7 +353,9 @@ async function selectionForTurn(
 /** The embedded T3 server's runtimes, sharing its one server, its threads and their unloads; and the one-use pairing credential for his own T3 app (`T3_OWNER_PAIRING_SCOPES`). */
 export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   /** One of his provider setup asks run on T3 (`runProviderSetup`), the server started if it isn't running. */
-  providerSetup: (ask: ProviderSetupAsk) => Promise<ProviderRow[] | SignInStep>;
+  providerSetup: (
+    ask: ProviderSetupAsk
+  ) => Promise<AccountActDone | ProviderRow[] | SignInStep>;
   /** Writes the owner's choices from T3's catalog now (`refreshAgentChoices`); once a poll. */
   refreshChoices: () => Promise<unknown>;
   /** The runtime of any instance id, one per id: its `block` and each turn's check read T3's live catalog. */
@@ -880,6 +887,14 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   return {
     providerSetup: async (ask) => {
       const { client } = await up();
+      if (isAccountAct(ask)) {
+        // Unsure or done, his screens follow what T3 now holds.
+        try {
+          return await runAccountAct(client, ask);
+        } finally {
+          await refreshAgentChoices(client).catch(observed("choices"));
+        }
+      }
       const answer = await runProviderSetup(client, ask);
       // His picker follows what he just changed, not the next poll; a read changes nothing.
       if (
