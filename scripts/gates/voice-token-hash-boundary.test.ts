@@ -23,6 +23,7 @@ test("voice-token-hash-boundary: the voice server authenticates the host's devic
     capable: true,
     publicUrl: "http://localhost:1",
     secrets: { deviceToken: token },
+    recognizes: false,
     speakers: false,
     windows: false,
   });

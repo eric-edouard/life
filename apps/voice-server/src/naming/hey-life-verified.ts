@@ -32,7 +32,7 @@ import {
   effectiveTranscriber,
   embedRanges,
   routeIn,
-  speechServiceSet,
+  isSpeechServiceTranscribing,
   transcribeBlock,
 } from "../transcribe/index";
 
@@ -545,7 +545,7 @@ export async function hearVerifiedHeyLife(
     return answer;
   };
   const mode = effectiveTranscriber(config);
-  if (mode === "mai" || !speechServiceSet(config)) {
+  if (mode === "mai" || !isSpeechServiceTranscribing(config)) {
     return told({ why: "no_speech_service" }, 0);
   }
   const said = await transcribeBlock(config, bytes, signal, "interactive");

@@ -217,6 +217,8 @@ const Env = z.object({
   // The local speech helper stays available for transcription when recognition is off.
   IDENTITY_RECOGNITION: z.enum(["on", "off"]).optional(),
   IDENTITY_SECRET: z.string().min(16).optional(),
+  // Off when the speech helper only recognizes voices: local transcription then waits for one that hears words.
+  IDENTITY_TRANSCRIPTION: z.enum(["on", "off"]).optional(),
   IDENTITY_URL: z.url().optional(),
   // Explicit cloud speech grant passed by the host beside OPENROUTER_API_KEY; acts as a hard ceiling
   // that must match the DB transcriber switch (`hybrid` or `mai`). Absent or mismatched: no cloud sends.

@@ -11,6 +11,8 @@ export interface MaiTransport {
 }
 export interface IdentityConfig {
   IDENTITY_SECRET?: string;
+  // "off" when the speech service only recognizes voices: it then hears no words.
+  IDENTITY_TRANSCRIPTION?: "off" | "on";
   IDENTITY_URL?: string;
 }
 export interface TranscriptionConfig extends IdentityConfig, AlertConfig {

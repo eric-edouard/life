@@ -215,9 +215,7 @@
       ".claude/rules",
       "prompts",
       ":!docs/plans/**",
-      ":!docs/handoff/**",
-      ":!prompts/memory-matter-observer.v1[01].md",
-      ":!prompts/memory-matter-observer.v[0-9].md"
+      ":!docs/handoff/**"
     ],
     "due": "2026-12-31",
     "issue": 2881,
@@ -259,11 +257,7 @@
     "until": "#2872 closes: the architecture audit's fix plan has landed"
   },
   {
-    "args": [
-      "\\bmigrateDecisionEventTags\\b",
-      "apps/server/src/host/migrate.ts",
-      "apps/server/src/host/outputs/appointments-calendar.ts"
-    ],
+    "args": ["\\bmigrateDecisionEventTags\\b", "apps/server/src"],
     "due": "2026-12-24",
     "issue": 2872,
     "max": 0,
@@ -277,11 +271,7 @@
     "until": "#2872 closes: the architecture audit's fix plan has landed"
   },
   {
-    "args": [
-      "\\bchapterLatency\\b",
-      "apps/voice-server/src/latency.ts",
-      "apps/voice-server/src/status.ts"
-    ],
+    "args": ["\\bchapterLatency\\b", "apps/voice-server/src"],
     "due": "2026-12-24",
     "issue": 2872,
     "max": 0,
@@ -331,35 +321,35 @@
     "until": "#2872 closes: the architecture audit's fix plan has landed"
   },
   {
-    "args": ["\\bmigrateCorrections\\b", "apps/server/src/host/migrate.ts"],
+    "args": ["\\bmigrateCorrections\\b", "apps/server/src"],
     "due": "2026-12-24",
     "issue": 2872,
     "max": 0,
     "until": "#2872 closes: the architecture audit's fix plan has landed"
   },
   {
-    "args": ["\\bmigrateMatterNames\\b", "apps/server/src/host/migrate.ts"],
+    "args": ["\\bmigrateMatterNames\\b", "apps/server/src"],
     "due": "2026-12-24",
     "issue": 2872,
     "max": 0,
     "until": "#2872 closes: the architecture audit's fix plan has landed"
   },
   {
-    "args": ["\\bmigrateDecisionNames\\b", "apps/server/src/host/migrate.ts"],
+    "args": ["\\bmigrateDecisionNames\\b", "apps/server/src"],
     "due": "2026-12-24",
     "issue": 2872,
     "max": 0,
     "until": "#2872 closes: the architecture audit's fix plan has landed"
   },
   {
-    "args": ["\\bmigrateDraftFiles\\b", "apps/server/src/host/migrate.ts"],
+    "args": ["\\bmigrateDraftFiles\\b", "apps/server/src"],
     "due": "2026-12-24",
     "issue": 2872,
     "max": 0,
     "until": "#2872 closes: the architecture audit's fix plan has landed"
   },
   {
-    "args": ["\\bmigrateMessageSenders\\b", "apps/server/src/host/migrate.ts"],
+    "args": ["\\bmigrateMessageSenders\\b", "apps/server/src"],
     "due": "2026-12-24",
     "issue": 2872,
     "max": 0,
@@ -653,10 +643,7 @@
     "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
   },
   {
-    "args": [
-      "\\bOldRuntime\\b",
-      "apps/server/src/host/settings/convert-agent-selection.ts"
-    ],
+    "args": ["\\bOldRuntime\\b", "apps/server/src"],
     "due": "2026-12-31",
     "issue": 3599,
     "max": 0,

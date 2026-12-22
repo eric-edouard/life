@@ -84,8 +84,14 @@ to Microsoft MAI via OpenRouter, billed per use. Apple dictation stays on the iP
 **Transcribe what it hears** stops cloud transcription.
 See [what leaves your PC](../../SECURITY.md#what-leaves-the-mac).
 
+With cloud speech, this PC still recognizes your voice itself, which "Hey Life" needs. Life downloads a small speaker
+model and its software in the background, then checks them offline. Keep 4 GB free. Transcription works meanwhile. If the download
+fails, Life tries again by itself. Reopen setup to see progress, cancel or retry.
+Switching between cloud and local speech reuses what is installed.
+
 ## Teach Life your voice
 
+Recording a phrase needs local speech: its check that only one person speaks uses the local models.
 Once local speech is ready, open **Settings → Your voice** on the paired iPhone.
 Choose **Start with pendant** and wait for **Speak now**, or record on the iPhone. Read the phrase alone,
 listen back, confirm it’s just you and save. Life keeps a voice reference on the PC.

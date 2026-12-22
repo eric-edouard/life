@@ -117,8 +117,8 @@ const TIMINGS_MS = {
   /** How often the server looks for a new build to announce. */
   announceEvery: 20_000,
   asked: 45_000,
-  /** No build outlives its job's hour (`tools/release-main.sh`): past it, its process id is some other program's. */
-  making: 3_900_000,
+  /** No build outlives its job's two hours (`tools/release-main.sh`): past it, its process id is some other program's. */
+  making: 7_500_000,
   /** How long one reading of the phone's build serves the page. */
   phoneCache: 15_000,
   /** An install's steps older than this are over, whatever the last one was. */

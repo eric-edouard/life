@@ -39,10 +39,15 @@ LIFE_SPEECH_MODEL (onnx only) chooses the recognition model: "ultra" (Parakeet U
 0.6b v3), each fp32 in MODEL_DIR/parakeet-<id>-<revision>; unset keeps the runtime's default in MODEL_DIR/parakeet.
 The speaker, language and turn models are shared by every choice; the answers' shape never changes.
 
+LIFE_SPEECH_MODE=recognition runs voice recognition alone, for a computer whose transcription is in the cloud: every
+command below handles only the speaker model, and what needs another model (/transcribe, /dictate and
+POST /owner-voice, whose one-speaker check is Nemotron's) answers 409. Unset runs everything.
+
   python app.py download   fetch the pinned models into MODEL_DIR (once; the server's volume)
   python app.py verify     offline setup: check installed files and CPU runtime without loading weights
   python app.py check      offline: every pinned file present, self-check, and fixtures/two-voices.ogg heard as
-                           its two voices, languages and words in valid time; prints outcomes only, exits 1 on failure
+                           its two voices, languages and words in valid time (recognition alone: its two voices told
+                           apart); prints outcomes only, exits 1 on failure
   python app.py            load, self-check, serve on HOST (default "::", every address) and PORT
 """
 
@@ -68,6 +73,10 @@ from pathlib import Path
 MODEL_DIR = os.environ.get("MODEL_DIR", "/models")
 RUNTIME = os.environ.get("SPEECH_RUNTIME", "mlx" if sys.platform == "darwin" else "onnx")
 THREADS = int(os.environ.get("THREADS", "0")) or os.cpu_count() or 1
+if os.environ.get("LIFE_SPEECH_MODE", "") not in ("", "recognition"):
+    raise ValueError("LIFE_SPEECH_MODE must be recognition or unset")
+# False when it runs voice recognition alone: the speaker model is then the only one it knows.
+TRANSCRIBES = os.environ.get("LIFE_SPEECH_MODE", "") == ""
 # name: (Hugging Face repo, pinned revision, the files used; None for all)
 # MECT-B2's code: AntSpeaker is no package, so `download` unpacks this commit of it beside the weights.
 ANTSPEAKER = ("ant-research/AntSpeaker", "976f462d7af33a36b5dc2f0d6d75d6f044220d27")
@@ -117,6 +126,8 @@ def parakeet_pin(runtime: str, choice: str) -> tuple[tuple, str]:
 
 SPEECH_MODEL = os.environ.get("LIFE_SPEECH_MODEL", "")
 MODELS["parakeet"], PARAKEET_FOLDER = parakeet_pin(RUNTIME, SPEECH_MODEL)
+if not TRANSCRIBES:
+    MODELS = {"mect-b2": MODELS["mect-b2"]}
 SAMPLE_RATE = 16_000
 DIMENSIONS = 192
 MIN_SECONDS, MAX_SECONDS = 0.5, 30.0
@@ -171,6 +182,8 @@ SLOT_LOCKS = {
     "nemotron": nemotron_lock,
     "parakeet": parakeet_lock,
 }
+if not TRANSCRIBES:
+    SLOT_LOCKS = {"speaker": speaker_lock}
 _torch_threads_lock = threading.Lock()
 _torch_threads_set = False
 
@@ -257,7 +270,7 @@ def download(names=tuple(MODELS)):
         snapshot_download(repo, revision=revision, local_dir=model_path(name), allow_patterns=files)
     if "mect-b2" in names and not os.path.exists(antspeaker_path()):
         repo, commit = ANTSPEAKER
-        with urllib.request.urlopen(f"https://github.com/{repo}/archive/{commit}.tar.gz") as archive:
+        with urllib.request.urlopen(f"https://github.com/{repo}/archive/{commit}.tar.gz", timeout=120) as archive:
             # The archive's one folder is AntSpeaker-<commit>; renamed into place, so a cut download is fetched again.
             with tempfile.TemporaryDirectory(dir=model_path("mect-b2")) as part:
                 tarfile.open(fileobj=archive, mode="r|gz").extractall(part, filter="data")
@@ -773,6 +786,8 @@ def self_check(models: Models):
     assert first.shape == (DIMENSIONS,), first.shape
     assert abs(np.linalg.norm(first) - 1) < 1e-6
     assert np.allclose(first, embed(models, synthetic_clip()), atol=1e-5), "not deterministic"
+    if not TRANSCRIBES:
+        return
     heard = transcribe(models, synthetic_clip(5.0))
     assert set(heard) == {"durationSeconds", "models", "turns", "words"}, heard.keys()
 
@@ -814,6 +829,12 @@ def verify():
     """Setup only. No weights loaded and no audio processed."""
     if missing := missing_models():
         sys.exit(f"Missing speech files for {', '.join(missing)}")
+    if not TRANSCRIBES:
+        import soundfile  # noqa: F401  (an import that fails is the runtime missing)
+        import torch  # noqa: F401
+        import torchaudio  # noqa: F401
+
+        return
     import onnx_asr
     import onnxruntime
 
@@ -869,6 +890,13 @@ def fixture_problems(heard: dict) -> list[str]:
     return problems
 
 
+def voice_problems(models: Models, samples) -> list[str]:
+    """What recognition gets wrong on the fixture: its first voice must sound more like itself than like its second."""
+    first, again, other = (embed(models, samples[a * SAMPLE_RATE : b * SAMPLE_RATE]) for a, b in ((0, 2), (2, 4), (6, 10)))
+    same, apart = (sum(x * y for x, y in zip(first, v)) for v in (again, other))
+    return [] if same > apart else [f"its two voices not told apart (same {same:.2f}, other {apart:.2f})"]
+
+
 def check(*, load=None) -> int:
     """Offline proof of an install: every pinned file present, the models' self-check, and the bundled fixture
     heard as its two voices, languages and words in valid time. Prints only outcomes (never a word or any audio);
@@ -876,8 +904,8 @@ def check(*, load=None) -> int:
     # Inference never reaches the network: a missing file is a failure here, never a download.
     for flag in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "HF_DATASETS_OFFLINE"):
         os.environ[flag] = "1"
-    parakeet = f"{provenance('parakeet')} in {PARAKEET_FOLDER}"
-    print(f"check: {RUNTIME}, parakeet {parakeet}", flush=True)
+    what = f"{RUNTIME}, parakeet {provenance('parakeet')} in {PARAKEET_FOLDER}" if TRANSCRIBES else "recognition only"
+    print(f"check: {what}", flush=True)
 
     def fail(reason: str) -> int:
         print(f"check failed: {reason}", file=sys.stderr, flush=True)
@@ -892,7 +920,13 @@ def check(*, load=None) -> int:
         models = (load or Models)()
         self_check(models)
         loaded = time.monotonic()
-        heard = transcribe(models, read_audio(FIXTURE.read_bytes()))
+        samples = read_audio(FIXTURE.read_bytes())
+        if not TRANSCRIBES:
+            if problems := voice_problems(models, samples):
+                return fail("; ".join(problems))
+            print(f"check passed: load and self-check {loaded - began:.1f} s, two voices told apart", flush=True)
+            return 0
+        heard = transcribe(models, samples)
         heard_at = time.monotonic()
     except Exception as error:  # noqa: BLE001  any failure is the check's answer, without its traceback's locals
         return fail(type(error).__name__)
@@ -998,6 +1032,8 @@ class Handler(BaseHTTPRequestHandler):
         if priority not in waiting:
             return self.reply(400, {"error": "X-Priority must be interactive or ordinary"})
         body = self.rfile.read(length)
+        if not TRANSCRIBES and self.path != "/embed-ranges":
+            return self.reply(409, {"error": "this service only recognizes voices"})
         try:
             if self.path == "/dictate":
                 samples = read_audio(body)
@@ -1114,7 +1150,7 @@ def main():
     Handler.secret = secret.encode()
     models = Models()
     self_check(models)
-    print(f"self-check passed ({RUNTIME})", flush=True)
+    print(f"self-check passed ({RUNTIME if TRANSCRIBES else 'recognition only'})", flush=True)
     Handler.models = models
     threading.Thread(target=worker, args=(models,), daemon=True).start()
     if IDLE_UNLOAD_SECONDS > 0:

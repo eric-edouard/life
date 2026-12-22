@@ -4,7 +4,11 @@ import { exec, execOk } from "../../core/proc";
 import { showAccessStepOnMac } from "../setup/mac-access";
 import { keepAppsOpen } from "./archive-mac";
 import { macCloudFolders } from "./backup-mac";
-import { isCapableHere, readComputerOnMac } from "./computer-mac";
+import {
+  canRecognizeHere,
+  isCapableHere,
+  readComputerOnMac,
+} from "./computer-mac";
 import type { HostPlatform } from "./host-platform-contract";
 import { MAC_JOBS } from "./launchd-mac";
 import { MAC_POWER } from "./power-mac";
@@ -13,6 +17,7 @@ const SETUP_LINK = "life-setup";
 
 export const MAC_HOST: HostPlatform = {
   bridges: true,
+  canRecognizeHere,
   cloudFolders: macCloudFolders,
   defaultArgs: (args) => args,
   isClaudePageCaught: true,

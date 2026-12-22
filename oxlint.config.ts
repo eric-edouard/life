@@ -52,7 +52,6 @@ export default {
     "apps/voice-server/src/voices/plotly-4.0.0.min.js",
     "docs/design/**",
     "docs/handoff/*.html",
-    "docs/voice/research/*.html",
   ],
   rules: {
     ...Object.fromEntries(
@@ -160,7 +159,6 @@ export default {
         "apps/server/src/host/watcher/watch.ts",
         "apps/server/src/memory/units/changed-periods.ts",
         "apps/server/src/memory/units/historical-zones.ts",
-        "apps/voice-server/src/mac/mac-connection.ts",
         "**/test-support/**",
         TESTS,
       ]
@@ -222,11 +220,7 @@ export default {
     ...lifeRule(
       "platform-check-confined",
       ["apps/server/src/**"],
-      [
-        "apps/server/src/core/platform.ts",
-        "apps/server/src/core/bootstrap.ts",
-        TESTS,
-      ]
+      ["apps/server/src/core/platform.ts", TESTS]
     ),
     ...lifeRule("recorded-content-wrapped-as-data", [
       "apps/server/src/agent-service/**",

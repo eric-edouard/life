@@ -1,5 +1,6 @@
 import type { AccessStatuses } from "../../memory/asks/access";
 import type { MacStep } from "../../wire/settings/mac-step-catalog";
+import type { SpeechMode } from "./computer-facts";
 
 /** What the host's power reads now; null where the OS gave no answer. */
 export interface PowerNow {
@@ -32,12 +33,15 @@ export interface HostPower {
 export interface HostPlatform {
   bridgeProblem?: { message: string; refusal: string };
   bridges: boolean;
+  /** Whether this computer can recognize a voice, transcribing or not. */
+  canRecognizeHere: () => boolean;
   cloudFolders: (
     home: string,
     env: Record<string, string | undefined>
   ) => { name: string; path: string }[];
   defaultArgs: (args: string[]) => string[];
   installClaudeArgs: string[];
+  /** Whether this computer can transcribe by itself: what every language and transcription choice reads. */
   isCapableHere: () => boolean;
   /** Whether Claude Code's sign-in page is caught through `BROWSER` (a shell script), for setup to open and reopen. */
   isClaudePageCaught: boolean;
@@ -80,9 +84,9 @@ export interface HostPlatform {
   speech?: {
     bundled: () => boolean;
     install: (model: string, report: (step: string) => void) => Promise<void>;
-    installed: () =>
-      | { binary: string; env: Record<string, string> }
-      | undefined;
+    installed: (
+      mode: SpeechMode
+    ) => { binary: string; env: Record<string, string> } | undefined;
   };
   startVoice: (
     job: string,
@@ -102,7 +106,7 @@ export interface HostPlatform {
   supervised: (host: {
     agentService: boolean;
     canRunVoiceServer: boolean;
-    useLocalSpeech?: boolean;
+    speechMode?: SpeechMode;
   }) => string[][];
   /** Compiled Life helper executable (`life` on macOS, `life.exe` on Windows), also used via `BUN_BE_BUN=1` to run the bundled voice server. */
   lifeExecutable: string;

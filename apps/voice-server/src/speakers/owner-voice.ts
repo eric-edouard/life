@@ -39,6 +39,7 @@ export interface OwnerVoiceResult {
 export interface OwnerVoiceIdentityConfig {
   IDENTITY_RECOGNITION?: "off" | "on";
   IDENTITY_SECRET?: string;
+  IDENTITY_TRANSCRIPTION?: "off" | "on";
   IDENTITY_URL?: string;
 }
 
@@ -230,6 +231,14 @@ export function ownerVoiceSetup(
       }
       const model = Model.parse(await info.json());
       const current = status(db, model);
+      // A service that only recognizes voices can't check that a recorded sample holds one person (that takes the
+      // model that tells speakers apart), so a sample is neither asked for nor taken.
+      if (
+        config.IDENTITY_TRANSCRIPTION === "off" &&
+        (audio || current.state === "needed")
+      ) {
+        return { exemplars: current.exemplars, state: "unavailable" };
+      }
       if (!audio || current.state === "unavailable") {
         return { exemplars: current.exemplars, state: current.state };
       }

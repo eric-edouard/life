@@ -4491,11 +4491,6 @@
       "count": 1
     }
   },
-  "apps/server/src/host/windows/host-platform-windows.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 1
-    }
-  },
   "apps/server/src/host/windows/job-object.test.ts": {
     "typescript/no-floating-promises": {
       "count": 1
@@ -4582,7 +4577,7 @@
       "count": 41
     },
     "typescript/no-unsafe-member-access": {
-      "count": 192
+      "count": 184
     },
     "typescript/no-unsafe-return": {
       "count": 5
@@ -12544,11 +12539,6 @@
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 5
-    }
-  },
-  "scripts/gen/tray-icons.ts": {
-    "no-console": {
-      "count": 1
     }
   },
   "scripts/packaging/app.ts": {

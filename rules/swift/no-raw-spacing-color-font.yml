@@ -15,7 +15,6 @@ ignores:
 - '**/Brand.swift'
 - '**/Fixtures/**'
 - '**/*Previews.swift'
-- '**/HALLens.swift'
 - '**/LightGuide.swift'
 rule:
   kind: call_expression

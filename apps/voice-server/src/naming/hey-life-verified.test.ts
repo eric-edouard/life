@@ -947,13 +947,24 @@ describe("hey-life-verified: heard on this computer", () => {
     }
   });
 
-  it("with no speech service, nothing is heard and nothing verified", async () => {
+  it.each([
+    ["no speech service", {}],
+    [
+      "one that only recognizes voices",
+      {
+        IDENTITY_SECRET: "speech-test-secret",
+        IDENTITY_TRANSCRIPTION: "off",
+        IDENTITY_URL: "http://localhost:1",
+      },
+    ],
+  ])("with %s, nothing is heard and nothing verified", async (_, identity) => {
     const env = testDb();
     const answer = await hearVerifiedHeyLife(
       {
         config: testConfig("http://localhost:1", {
           IDENTITY_SECRET: undefined,
           IDENTITY_URL: undefined,
+          ...identity,
         }),
         db: env.db,
       },
