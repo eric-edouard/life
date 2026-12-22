@@ -250,7 +250,15 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     const omittedProblems = Object.keys(Settings.shape)
       .filter((key) => coveredSettingsKeys.has(key))
       .map((shippedKey) => {
-        const omitted = Settings.omit({ [shippedKey]: true });
+        const omitted = z
+          .object(
+            Object.fromEntries(
+              Object.entries(Settings.shape).filter(
+                ([key]) => key !== shippedKey
+              )
+            )
+          )
+          .strict();
         return {
           problem: checkFrozenRecord(
             `v0.14:settings.json(omit:${shippedKey})`,
