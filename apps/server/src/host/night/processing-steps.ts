@@ -12,7 +12,6 @@ import { pickIcons } from "../../memory/ledger/pick-icons";
 import { endStepsOnRecords } from "../../memory/matters/matter-controls";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readMattersSince } from "../../memory/matters/matter-index-reads";
-import { openAgentQuestions } from "../../memory/matters/matter-list";
 import { isOpenAndNotDormant } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
 import {
@@ -20,12 +19,13 @@ import {
   nextStepNow,
   readMatterRecords,
 } from "../../memory/matters/matters";
-import { extract } from "../../memory/observations/extract";
-import { sentDraftsNow } from "../../memory/owner-requests/submitted-requests";
+import { openAgentQuestions } from "../../memory/needs-owner/matter-list";
 import {
   shownClipsForQueueOf,
   shownClipsOf,
-} from "../../memory/owner-requests/voice-owner-requests";
+} from "../../memory/needs-owner/voice-owner-requests";
+import { extract } from "../../memory/observations/extract";
+import { sentDraftsNow } from "../../memory/owner-requests/submitted-requests";
 import { pages } from "../../memory/pages/pages";
 import { projectSituations } from "../../memory/pages/project-situations";
 import { situations } from "../../memory/pages/situations";

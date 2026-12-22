@@ -10,10 +10,10 @@ import {
 } from "../../todo-list/todo-items-from-ledger";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
 import { reopenedAtOf } from "../corrections/status-folds";
-import type { InstructionMatterOps } from "../ledger/apply-instruction";
 import { readLedger } from "../ledger/read-ledger";
 import { isDerivedRefOf } from "../refs/refs";
 import { MATTER_LOG } from "../store/memory-paths";
+import type { InstructionMatterOps } from "./apply-instruction";
 import { recordMatterDelivered } from "./matter-delivery";
 import { isOpenMatter, stepOfRef } from "./matter-events";
 import {

@@ -274,8 +274,10 @@ test("recognition alone installs the speaker model, and moves to and from local 
     rmSync(at.recognition);
     calls.length = 0;
     expect(isRecognitionInstalled(at)).toBe(true);
+    put(join(cache, "wheel"));
     await install("recognition", 0);
     expect(calls).toEqual([]);
+    expect(existsSync(cache)).toBe(false);
     expect(installedSpeech("recognition", at)?.env).not.toHaveProperty(
       "LIFE_SPEECH_MODEL"
     );

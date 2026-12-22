@@ -29,7 +29,7 @@ and the 1 Dec comparison of Life, Nod and Cindy (summarized in `docs/research/20
 
 ## 3. How agents behave toward the owner (Nod)
 
-1. A refusal beats a grant, and a later correction changes only what it addresses: `src/server/owner-instructions.ts` → `memory/ledger/instructions.ts`, and every reader of instructions (`agent-service/owner-requests/gate.ts`, `host/owner-requests/owner-request-push.ts`, `memory/owner-requests/owner-request-problems.ts`).
+1. A refusal beats a grant, and a later correction changes only what it addresses: `src/server/owner-instructions.ts` → `memory/matters/instructions.ts`, and every reader of instructions (`agent-service/owner-requests/gate.ts`, `host/owner-requests/owner-request-push.ts`, `memory/owner-requests/owner-request-problems.ts`).
 2. Helpers lose parent-only tools, on every runtime: `src/runtime/tools.ts parentTools`.
 3. `finish_assignment` refused while the owner's update is unread: `src/server/tasks.ts` (`revision`) → `agent-service/registered-agent-tools/turn-refusal.ts`.
 4. Working-line rules, in code, for every line the owner sees: `src/server/activity.ts`, `src/shared/task-ack.ts` → `agent-service/main-session/main-session-lines.ts`, the agents' `doing` line.

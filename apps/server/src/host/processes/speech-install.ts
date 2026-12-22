@@ -93,7 +93,7 @@ export async function tickingWhile<T>(
 /** The last thing that happened to the service on this computer. */
 export type SpeechServiceRecord = {
   at: number;
-  /** Installs that failed in a row. */
+  /** Installs that failed in a row, those that only lacked space aside. */
   failures?: number;
   /** Its starts since `startedAt`, kept while an install runs between two of them. */
   starts?: number;
@@ -142,11 +142,15 @@ export const recordInstalling = (home: string, line: string) =>
     state: "installing",
   }));
 
-export const recordInstallFailed = (home: string, reason: string) =>
+export const recordInstallFailed = (
+  home: string,
+  reason: string,
+  isCounted = true
+) =>
   write(home, (before) => ({
     ...countsOf(before),
     at: realTime(),
-    failures: (before?.failures ?? 0) + 1,
+    failures: (before?.failures ?? 0) + (isCounted ? 1 : 0),
     reason,
     state: "failed",
   }));

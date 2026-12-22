@@ -2,7 +2,7 @@ import type { z } from "zod";
 
 import { OWNER_ASKER } from "../../../core/life-names";
 import { notDone } from "../../../core/refused";
-import { submitOwnerRequest } from "../../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../../memory/needs-owner/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../../memory/owner-requests/submitted-request-events";
 import { askDeepLinkOf } from "../../../memory/refs/refs";
 import type { MainSessionAct } from "../../../wire/main-session-wire";

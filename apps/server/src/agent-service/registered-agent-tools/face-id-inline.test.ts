@@ -15,7 +15,7 @@ import {
 } from "../../host/owner-requests/face-id-check";
 import { readOpenRequestForOwner } from "../../host/owner-requests/inbox";
 import { askOwnerToUnlockHost } from "../../host/owner-requests/unlock-host-ask";
-import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
+import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";

@@ -4,8 +4,12 @@ import { rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { setSettings } from "../../core/settings";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import {
+  agentQuestionCheckOf,
+  submittedRequestOf,
+} from "../../memory/needs-owner/submitted-request-summary";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import {
   Added,
   AnswerWithdrawn,
@@ -14,10 +18,6 @@ import {
   Withdrawn,
   withdrawnOf,
 } from "../../memory/owner-requests/submitted-request-events";
-import {
-  agentQuestionCheckOf,
-  submittedRequestOf,
-} from "../../memory/owner-requests/submitted-request-summary";
 import { withNetworkIdentity } from "../../memory/people/network-identity";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";
@@ -145,7 +145,7 @@ beforeEach(async () => {
       "sendDraft"
     ).mockResolvedValue(["$ev1"]),
     spyOn(
-      await import("../../memory/owner-requests/owner-request-model"),
+      await import("../../memory/needs-owner/owner-request-model"),
       "readRequestsForOwner"
     ).mockResolvedValue([])
   );

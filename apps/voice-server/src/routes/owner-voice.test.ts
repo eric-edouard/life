@@ -193,6 +193,12 @@ test("a service that only recognizes voices takes no sample, and still says a kn
     takesRecordings: false,
   });
   expect(uploads - before).toBe(1);
+  // Not running: whether it takes recordings is not what is wrong.
+  const stopped = client({
+    IDENTITY_TRANSCRIPTION: "off",
+    IDENTITY_URL: "http://127.0.0.1:1",
+  });
+  expect(await stopped()).toEqual({ exemplars: 0, state: "unavailable" });
 });
 
 test("refuse uncertain, invalid or incompatible features and ambiguous owners", async () => {

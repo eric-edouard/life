@@ -133,7 +133,7 @@ public struct Matter: Decodable, Sendable, Equatable {
     public let situation: [SituationPart]
     public let steps: [MatterStep]
     public let agents: [RegisteredAgent]
-    /// Every open request for the owner about this matter (`requestsOnMatterOf`, `memory/owner-requests/owner-request-model.ts`).
+    /// Every open request for the owner about this matter (`requestsOnMatterOf`, `memory/needs-owner/owner-request-model.ts`).
     public let requestsForOwner: [RequestForOwner]
     /// His words in its conversation, oldest first, as its worker was handed them.
     public let told: [Told]

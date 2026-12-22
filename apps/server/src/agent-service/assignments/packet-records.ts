@@ -20,13 +20,13 @@ import {
 } from "../../memory/corrections/deletions";
 import { hiddenSourcesLineOf } from "../../memory/corrections/hidden-sources";
 import { readObservationsForRefs } from "../../memory/index/memory-reads";
-import { instructionsNow } from "../../memory/ledger/instructions";
+import { instructionsNow } from "../../memory/matters/instructions";
 import { renderMatterDocument } from "../../memory/matters/matter-document";
 import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
-import { oneMatter } from "../../memory/matters/matter-list";
+import { oneMatter } from "../../memory/needs-owner/matter-list";
 import { isPending } from "../../memory/owner-requests/draft-contest";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {

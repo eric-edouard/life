@@ -148,10 +148,10 @@
       "outcome": "'Change something...' calls answer_request_for_owner(revise) -> askRevision, leaving the card open in redoing state for 10 minutes (blocking outgoing Send) and waking the card's asker with revision-asked to submit a single replacement via revises; tapping a quick edit chip sends ask_life with tap and conversationMatter, routing via tellMatter redraft and withdrawing pending cards immediately.",
       "limits": "askRevision rejects non-draft cards and cards asked by owner or life; if the owner answers before the revision arrives, revises is rejected; after 10 minutes without revision, the card shows 'Not changed' and re-enables Send.",
       "sources": [
-        "apps/server/src/memory/owner-requests/owner-request-revision.ts:21",
+        "apps/server/src/memory/needs-owner/owner-request-revision.ts:21",
         "apps/server/src/memory/owner-requests/submitted-request-state.ts:78",
         "apps/server/src/memory/owner-requests/draft-contest.ts:308",
-        "apps/server/src/memory/owner-requests/answer-submitted-request.ts:112",
+        "apps/server/src/memory/needs-owner/answer-submitted-request.ts:112",
         "apps/ios/Life/Items/DraftChangeSection.swift:59",
         "prompts/event-revision-asked.v3.md:1"
       ],
@@ -173,7 +173,7 @@
       "limits": "Requires matching cardVersion and non-empty changed text; reactions and forwards cannot be hand-edited; cancelling or leaving with unchanged text releases the hold lease back to Life.",
       "sources": [
         "apps/server/src/host/owner-requests/answer-result.ts:753",
-        "apps/server/src/memory/owner-requests/hand-edit.ts:100",
+        "apps/server/src/memory/needs-owner/hand-edit.ts:100",
         "apps/server/src/agent-service/registered-agent-tools/turn-refusal.ts:92",
         "apps/ios/Kit/Sources/LifeThreadState/Thread/ThreadRequests.swift:458",
         "apps/ios/Kit/Sources/LifeThreadState/Thread/ThreadRequests.swift:526",
@@ -196,8 +196,8 @@
       "limits": "multiSelect forbids drafts, plans, and action marks, and rejects combining its plain-no option with other picks; outgoing chat drafts cannot queue offline on iOS; cards without a plain-no option auto-receive Life's Drop option; agents can only keep 1 pending non-lapsed card per matter.",
       "sources": [
         "apps/server/src/host/http/tools/owner-request-tools.ts:181",
-        "apps/server/src/memory/owner-requests/answer-submitted-request.ts:195",
-        "apps/server/src/memory/owner-requests/answer-submitted-request.ts:240",
+        "apps/server/src/memory/needs-owner/answer-submitted-request.ts:195",
+        "apps/server/src/memory/needs-owner/answer-submitted-request.ts:240",
         "apps/server/src/memory/owner-requests/submitted-request-state.ts:200",
         "apps/server/src/memory/owner-requests/owner-request-problems.ts:201",
         "apps/ios/Life/Items/AskActionsSection.swift:140",
@@ -240,8 +240,8 @@
       "outcome": "withdrawDraftsAnsweredInChat detects owner replies in chat or mail, withdraws pending drafts ('he answered in the chat himself'), and sets matter control to owner (pausing non-owner wakes via readIsHeld); assignNextMatters starts up to 3 concurrent automatic assignments (closing after 2 hours if no card or wait is set); arrival-route assigns reply matters when Draft my replies is on.",
       "limits": "Automatic matter pickup stops when monthBudgetOf is passed or requestedWorkSince is active; reply matters still run under requestedWorkSince while Draft my replies is on.",
       "sources": [
-        "apps/server/src/memory/owner-requests/answered-himself.ts:71",
-        "apps/server/src/memory/owner-requests/answered-himself.ts:129",
+        "apps/server/src/memory/needs-owner/answered-himself.ts:71",
+        "apps/server/src/memory/needs-owner/answered-himself.ts:129",
         "apps/server/src/agent-service/wakes/assign-next-matters.ts:94",
         "apps/server/src/agent-service/wakes/automatic-matter-assignment.ts:16",
         "apps/server/src/agent-service/wakes/arrival-route.ts:1",
@@ -355,8 +355,8 @@
       "outcome": "Later defers or snoozes a card and its matter (by explicit until, Life time, or arrival home); undoAnswer removes calendar events or deletes unsent-window chat messages and reopens the card unless the worker already took the answer (stopWithdrawn cancels unbegun worker turns); confirmed card answers auto-return after 1 second (CardFullScreenView); overlay asks close overlays to the main thread; ThreadView resets to the opening screen after 5 minutes away.",
       "limits": "Undo is refused once a worker turn consumed the answer, when a network forbids message deletion, or while an external act is running; CardFullScreenView cancels auto-return if Undo confirmation or draft editing starts.",
       "sources": [
-        "apps/server/src/memory/owner-requests/answer-owner-request.ts:392",
-        "apps/server/src/memory/owner-requests/answer-owner-request.ts:431",
+        "apps/server/src/memory/needs-owner/answer-owner-request.ts:392",
+        "apps/server/src/memory/needs-owner/answer-owner-request.ts:431",
         "apps/server/src/host/owner-requests/answer-undo.ts:54",
         "apps/server/src/host/owner-requests/answer-undo.ts:120",
         "apps/server/src/agent-service/agent-turns/recover-agent-turns.ts:339",
@@ -366,7 +366,7 @@
         "apps/ios/Life/Thread/ThreadView.swift:171"
       ],
       "tests": [
-        "apps/server/src/memory/owner-requests/answer-owner-request-defer.test.ts:53",
+        "apps/server/src/memory/needs-owner/answer-owner-request-defer.test.ts:53",
         "apps/server/src/host/owner-requests/answer-undo.test.ts:65",
         "apps/server/src/host/owner-requests/answer-undo.test.ts:102"
       ],
@@ -410,7 +410,7 @@
     "Plain status question in Matter conversation withdraws pending drafts: tellMatter (apps/server/src/agent-service/main-session/main-session-handed-work.ts:185) classifies every message as kind 'redraft' whenever pendingOwnerRequestsOf has any draft card on the assignment, causing withdrawStaleDrafts (apps/server/src/agent-service/main-session/main-session-handed-work.ts:218) to withdraw all pending cards on that matter without checking whether the user asked a plain status question.",
     "Unassigned Matter conversation prompts mandatory mutation: when no active worker holds the matter, tellMatter falls back to askLife and apps/server/src/agent-service/main-session/main-session-prompt.ts:58 injects prompts/matter-words.v3.md instructing the model that the owner's words 'must change it, never only an answer', conflicting with read-only status inquiries.",
     "The iPhone “Tell Life” flow routes attachments to the main session with screen context. Can someone tell that the worker did not receive a direct message? See apps/ios/Kit/Sources/LifeThreadState/Thread/LifeThread.swift:370.",
-    "Quick edit chips vs 'Change something...' have inconsistent draft lifecycle and control effects: apps/ios/Life/Items/DraftChangeSection.swift:61 routes quick edit chips through ask_life(matter:), triggering tellMatter redraft and immediate draft withdrawal, while apps/ios/Life/Items/DraftChangeSection.swift:69 routes 'Change something...' through askRevision (apps/server/src/memory/owner-requests/owner-request-revision.ts:21), keeping the card open in 10-minute redoing state; additionally, editDraftByHand sets owner matter control (takeMattersHeAnswered) whereas askRevision does not.",
+    "Quick edit chips vs 'Change something...' have inconsistent draft lifecycle and control effects: apps/ios/Life/Items/DraftChangeSection.swift:61 routes quick edit chips through ask_life(matter:), triggering tellMatter redraft and immediate draft withdrawal, while apps/ios/Life/Items/DraftChangeSection.swift:69 routes 'Change something...' through askRevision (apps/server/src/memory/needs-owner/owner-request-revision.ts:21), keeping the card open in 10-minute redoing state; additionally, editDraftByHand sets owner matter control (takeMattersHeAnswered) whereas askRevision does not.",
     "No-matter assignment blind spot in withdrawStaleDrafts: apps/server/src/agent-service/main-session/main-session-handed-work.ts:219 returns immediately when s.matter_id is null, so a redraft sent to an agent's own assignment leaves its pending draft cards open instead of withdrawing them.",
     "Steered identical words across different screens fail in Main Ask: hisWordsEntryOf (apps/server/src/agent-service/main-session/main-session-turn-state.ts:67) throws if two steered asks in one turn share folded text across different screen values, whereas identical words on the same screen bind only to the first entry.",
     "Rating dismissal is ephemeral and restricted to connector-answered agent cards: rateOffersOf (apps/server/src/memory/owner-requests/owner-request-after-answer.ts:26) samples at most 1 connector-answered card per day, dismissing RatingRow (apps/ios/Life/Items/CardFullScreenView.swift:432) is not persisted, and Ask Life entries lack RatingRow (using emoji reactions that start no main turn).",

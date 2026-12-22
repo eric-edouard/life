@@ -484,7 +484,7 @@ private struct OwnerVoiceSetup: View {
                     .accessibilityIdentifier("ownerVoice.addPendantSample")
                 }
                 if !checkingCandidates && !hasEnoughClips && !canRecord {
-                    Text("Confirm a few more clips when prompted.")
+                    Text((voiceStatus ?? OwnerVoiceStatus(state: .ready)).fewClipsLine)
                         .font(.line).foregroundStyle(thinSecondaryInk)
                 }
             }

@@ -10,7 +10,7 @@
       "sources": [
         "apps/ios/Life/Thread/AnswerView.swift:38",
         "apps/server/src/memory/reads/open-by-id.ts:25",
-        "apps/server/src/memory/reads/words.ts:166",
+        "apps/server/src/memory/lookups/words.ts:166",
         "apps/server/src/wire/answer-blocks.ts:305"
       ],
       "tests": [
@@ -55,7 +55,7 @@
         "apps/server/src/memory/pages/situation-parts.ts:181"
       ],
       "tests": [
-        "apps/server/src/memory/matters/matter-reread.test.ts:19",
+        "apps/server/src/memory/observer/matter-reread.test.ts:19",
         "apps/server/src/memory/pages/pages.test.ts:62",
         "apps/server/src/memory/pages/situations.test.ts:28"
       ],
@@ -89,7 +89,7 @@
         "apps/server/src/memory/people/who.ts:55",
         "apps/server/src/memory/people/read-people.ts:52",
         "apps/server/src/memory/people/same-person.ts:35",
-        "apps/server/src/memory/owner-requests/owner-request-model.ts:268",
+        "apps/server/src/memory/needs-owner/owner-request-model.ts:268",
         "apps/server/src/host/acts/change-directory-entry.ts:47"
       ],
       "tests": [
@@ -130,7 +130,7 @@
         "apps/server/src/memory/units/told-life.ts:64",
         "apps/server/src/memory/appointments/build-appointments.ts:71",
         "apps/server/src/memory/corrections/status-folds.ts:248",
-        "apps/server/src/memory/ledger/apply-instruction.ts:31"
+        "apps/server/src/memory/matters/apply-instruction.ts:31"
       ],
       "tests": [
         "apps/server/src/agent-service/main-session/main-session.test.ts:719",
@@ -212,14 +212,14 @@
       "outcome": "deleteFromMemory requires a preview first, computing reached units, observations, episodes, cards, matter events, to-do items, instructions, Life thread entries, and derived shown keys, and returning a 16-hex confirm digest. Repeating the exact call with that confirm appends a deleted line (storing only a SHA-256 digest of said), blanks cut spans verified by digest, invalidates oldHashes, hides derived reads until rebuilt, withdraws cards, removes reached to-do items, and queues Life thread entry blanking.",
       "limits": "On iPhone, LifeAPI wires delete_from_memory only to instruction deletion with no UI for deleting facts, episodes, messages, or voice turns. Originals, archives and backups stay intact. Word-only matches for cuts remain readable unless selected. A failed to-do removal or reindex leaves the deletion in place.",
       "sources": [
-        "apps/server/src/memory/corrections/delete-from-memory.ts:505",
+        "apps/server/src/memory/delete-from-memory.ts:505",
         "apps/server/src/memory/corrections/deletions.ts:81",
         "apps/server/src/memory/corrections/deletions.ts:143",
         "apps/server/src/host/acts/deletion-door.ts:19",
         "apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift:169"
       ],
       "tests": [
-        "apps/server/src/memory/corrections/delete-from-memory.test.ts:372",
+        "apps/server/src/memory/delete-from-memory.test.ts:372",
         "apps/server/src/host/acts/deletion-door.test.ts:283",
         "apps/server/src/agent-service/main-session/thread-deletions.test.ts:75",
         "apps/server/src/memory/matters/matter-deletion.test.ts:84"
@@ -281,13 +281,13 @@
       "outcome": "payment-evidence fails closed on agent payment cards whose account numbers, QR codes, or prose bank details lack live, non-deleted cited message, attachment, unit, or observation backing; inbox.ts withholds unsafe open cards and withoutUnsafePaymentDetails strips unverified details on closed cards. done-seen matches read-only Mac payment events by exact amount, currency, and payee (seen) or single unmatched amount (maybe), and payment-slip searches Mac Photos between ask time and 15 minutes after payment.",
       "limits": "Un-downloaded iCloud Photos on the Mac leave payment slips missing until synced. A payment event already claimed by one card cannot settle a second card, and Life never initiates bank transfers.",
       "sources": [
-        "apps/server/src/memory/reads/payment-evidence.ts:436",
+        "apps/server/src/memory/lookups/payment-evidence.ts:436",
         "apps/server/src/host/owner-requests/inbox.ts:100",
         "apps/server/src/host/owner-requests/done-seen.ts:85",
         "apps/server/src/memory/owner-requests/payment-slip.ts:19"
       ],
       "tests": [
-        "apps/server/src/memory/reads/payment-evidence.test.ts:113",
+        "apps/server/src/memory/lookups/payment-evidence.test.ts:113",
         "apps/server/src/host/owner-requests/done-seen.test.ts:71"
       ],
       "proof": "Inspected fixtures test synthetic WhatsApp deleted-account and QR provenance rejection and payment-event matching; live bank statement imports and iCloud Photos sync timing are not exercised.",
@@ -325,7 +325,7 @@
         "apps/server/src/memory/intake/imports.ts:46",
         "apps/server/src/memory/intake/imports.ts:91",
         "apps/server/src/sources/assistants/assistants.ts:31",
-        "apps/server/src/memory/reads/words.ts:127"
+        "apps/server/src/memory/lookups/words.ts:127"
       ],
       "tests": [
         "apps/server/src/memory/intake/imports.test.ts:78",

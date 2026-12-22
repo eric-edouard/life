@@ -24,8 +24,8 @@ import { openReadOnly } from "../../core/sqlite";
 import {
   convertedFileOf,
   convertInstructionsAtStart,
-} from "../../memory/ledger/convert-instructions-v2";
-import { INSTRUCTIONS_FILE } from "../../memory/ledger/instructions";
+} from "../../memory/matters/convert-instructions-v2";
+import { INSTRUCTIONS_FILE } from "../../memory/matters/instructions";
 import { reportParkedUpdate } from "./host-update-report";
 import {
   isParkedPhase,

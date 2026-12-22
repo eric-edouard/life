@@ -149,9 +149,9 @@ struct UpdatesPage: View {
             case .waiting:
                 return "Waiting for Life to reconnect…"
             case .takingLonger:
-                return "This is taking a little longer"
+                return "This is taking longer than usual"
             case .prolongedSilence:
-                return "We haven’t heard from your \(device) yet"
+                return "Your \(device) isn’t answering"
             case .connected:
                 break
             }
@@ -160,16 +160,16 @@ struct UpdatesPage: View {
             case .downloading: return "Downloading Life…"
             case .waiting:
                 if updates.isWaitingForClickOnMac { return "Finish on your computer" }
-                return updates.status?.stage == "preparing" ? "Getting ready…" : "Finishing up…"
+                return updates.status?.stage == "preparing" ? "Preparing the update…" : "Waiting to restart…"
             case .installing: return "Installing Life…"
             case .checking:
                 switch updates.lastKnownStage {
-                case "preparing": return "Getting ready…"
-                case "backingUp": return "Making a safety copy…"
+                case "preparing": return "Preparing the update…"
+                case "backingUp": return "Backing up your data…"
                 case "restarting": return "Restarting Life…"
                 case "migrating": return "Updating your data…"
-                case "verifying": return "Checking everything…"
-                default: return "Checking everything…"
+                case "verifying": return "Checking the update…"
+                default: return "Checking the update…"
                 }
             default:
                 return "Updating Life…"
@@ -185,8 +185,7 @@ struct UpdatesPage: View {
                 if status.reason == "download" { return "The download stopped" }
                 return "The update couldn’t finish"
             case .manual:
-                if status.dataState == "backupVerified" { return "The update paused" }
-                return "Life paused to protect your data"
+                return "The update stopped"
             default:
                 break
             }
@@ -222,7 +221,7 @@ struct UpdatesPage: View {
         case .checking:
             return "Checking which update you need…"
         case .upToDate:
-            if updates.manualCheckState == .unconfirmed { return "Couldn’t confirm right now" }
+            if updates.manualCheckState == .unconfirmed { return "Couldn’t check for updates" }
             return updates.isConfirmedUpToDate ? "Life is up to date" : "Updates on your \(device)"
         }
     }
@@ -241,15 +240,15 @@ struct UpdatesPage: View {
         if updates.isInProgress {
             switch disconnect {
             case .phoneOffline:
-                return "We’ll check again when your iPhone reconnects."
+                return "Life will check again when your iPhone is back online."
             case .expectedRestart:
-                return "A short break in the connection is expected."
+                return "Your iPhone will lose contact with your \(device) for a moment."
             case .waiting(let seconds):
                 return "Your \(device) is restarting (\(seconds)s)."
             case .takingLonger:
                 return "The update may still be running on your \(device)."
             case .prolongedSilence:
-                return "We can’t reach your \(device) right now. The update may still be running."
+                return "The update may still be running. Check that your \(device) is on and online."
             case .connected:
                 break
             }
@@ -264,11 +263,11 @@ struct UpdatesPage: View {
             case .checking:
                 switch updates.lastKnownStage {
                 case "preparing": return "Checking that your \(device) has everything it needs."
-                case "backingUp": return "Life is saving a copy of your data before updating it."
-                case "restarting": return "A short break in the connection is expected."
-                case "migrating": return "Your safety copy is ready. This may take a little longer."
-                case "verifying": return "Life is back. We’re making sure everything works."
-                default: return "Life is back. We’re making sure everything works."
+                case "backingUp": return "Your data is copied first, in case the update fails."
+                case "restarting": return "Your iPhone will lose contact with your \(device) for a moment."
+                case "migrating": return "Your data is backed up. This step can take longer."
+                case "verifying": return "Life has restarted and is checking that it works."
+                default: return "Life has restarted and is checking that it works."
                 }
             default:
                 return "You can leave this screen. Life will keep updating on your \(device)."
@@ -287,9 +286,11 @@ struct UpdatesPage: View {
             }
             switch status.dataState {
             case "restored", "untouched", "verified":
-                return "Your data is safe. Your \(device) is running Life \(status.current). You can try again there."
+                let canRetryHere = status.supports("retry") && status.recoveryOffer != nil
+                return "Your data is safe. Your \(device) is running Life \(status.current). "
+                    + (canRetryHere ? "You can try again." : "You can try again on your \(device).")
             case "backupVerified":
-                return "Your safety copy is ready."
+                return "Your data is backed up."
             default:
                 return "Open Life on your \(device) to check what happened and continue."
             }
@@ -316,7 +317,7 @@ struct UpdatesPage: View {
         case .phoneFirst, .phoneOnly:
             return phoneStoreInstruction
         case .computerFirst:
-            return "Life will restart briefly on your \(device), then we’ll update this iPhone."
+            return "Life will restart on your \(device). Then you update this iPhone."
         case .computerOnly:
             if updates.isAcceptedOnComputerOnly {
                 return "Install this one from your \(device). You can follow it here."
@@ -329,7 +330,7 @@ struct UpdatesPage: View {
                 return "Life on your \(device) didn’t finish checking yet. Try again in a moment."
             }
             if updates.isConfirmedUpToDate {
-                return "Your iPhone and \(device) work together."
+                return "Your iPhone and \(device) have versions that work together."
             }
             return "Check for updates in Life on your \(device)."
         }
@@ -372,7 +373,7 @@ struct UpdatesPage: View {
         switch step {
         case .download: "Download"
         case .install: "Install and restart"
-        case .data: "Safety copy and data update"
+        case .data: "Backup and data update"
         case .check: "Final check"
         }
     }

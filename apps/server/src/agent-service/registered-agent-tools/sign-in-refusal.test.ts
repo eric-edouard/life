@@ -11,13 +11,13 @@ import { readOpenRequestForOwner } from "../../host/owner-requests/inbox";
 import {
   answerRequestForOwner,
   LATER,
-} from "../../memory/owner-requests/answer-owner-request";
-import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
-import { withdrawAnswer } from "../../memory/owner-requests/owner-request-after-answer";
+} from "../../memory/needs-owner/answer-owner-request";
+import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import {
   SIGN_IN_IS_A_WORKERS,
   submitOwnerRequest,
-} from "../../memory/owner-requests/submit-owner-request";
+} from "../../memory/needs-owner/submit-owner-request";
+import { withdrawAnswer } from "../../memory/owner-requests/owner-request-after-answer";
 import {
   endAssignment,
   openAssignment,

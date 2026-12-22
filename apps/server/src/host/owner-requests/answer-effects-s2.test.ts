@@ -14,22 +14,22 @@ import { readCorrections } from "../../memory/corrections/corrections";
 import { deliveriesFileOf } from "../../memory/matters/matter-delivery";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
-import { answerRequestForOwner } from "../../memory/owner-requests/answer-owner-request";
+import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
+import { ownerRequestsAndKeyNow } from "../../memory/needs-owner/owner-request-model";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import { readSubmittedRequestVersion } from "../../memory/needs-owner/submitted-request-version-reads";
 import {
   laterUntilOf,
   readLaterUntil,
 } from "../../memory/owner-requests/defer-owner-request";
 import { effectiveAskAgainAtOf } from "../../memory/owner-requests/later-time";
-import { ownerRequestsAndKeyNow } from "../../memory/owner-requests/owner-request-model";
 import {
   cardVersionOf,
   STALE_OWNER_REQUEST,
 } from "../../memory/owner-requests/owner-request-version";
 import { LIFE_OWNER_REQUESTS } from "../../memory/owner-requests/requests-for-owner";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
-import { readSubmittedRequestVersion } from "../../memory/owner-requests/submitted-request-version-reads";
 import {
   CORRECTIONS,
   LEDGER,
@@ -118,7 +118,7 @@ test("S2 closure on wire + cardVersion binding: stale replay rejected when linke
   ]);
 
   const refsSpy = spyOn(
-    await import("../../memory/reads/find-refs"),
+    await import("../../memory/lookups/find-refs"),
     "readRequestRefsProblem"
   ).mockResolvedValue(undefined);
   const tickSpy = spyOn(

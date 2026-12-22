@@ -8,6 +8,7 @@ import { repoFiles } from "@life/server/src/core/git";
 
 import type { SyntaxNode } from "./gate-source.test";
 import {
+  isInstructionsFile,
   nameOf,
   nodesIn,
   parseCode,
@@ -48,13 +49,13 @@ const LOCKED_TABLES: Record<string, string> = {
 /** Writers that may do more than append on a `single-line` file: each with its reason. */
 const NOT_APPENDS: Record<string, string> = {
   // His yes of 17 Dec 2026: v1 → v2 once, whole, under the lock, with a backup; deleted once run on his data.
-  "memory/ledger/convert-instructions-v2.ts:convertInstructionsToV2":
+  "memory/matters/convert-instructions-v2.ts:convertInstructionsToV2":
     "one-time v2 conversion under the lock",
 };
 /** The modules that may hold the deletion door (`deleteFromMemory`): the CLI, the connector's door and the main session. */
 const DELETION_DOOR_IMPORTERS = ["host/acts/deletion-door.ts"];
 
-const DELETION_DOOR = "memory/corrections/delete-from-memory.ts";
+const DELETION_DOOR = "memory/delete-from-memory.ts";
 const MEMORY_DOC = ".claude/rules/memory.md";
 const DOC_START =
   "<!-- WRITERS: generated from scripts/gates/memory-writers.test.ts; edit the table there -->";
@@ -99,8 +100,17 @@ const FUNCTION_INIT = new Set(
   "ArrowFunctionExpression FunctionExpression ClassExpression".split(" ")
 );
 const FUNCTION_DECL = new Set(["FunctionDeclaration", "ClassDeclaration"]);
-const G2_SCOPE =
-  /^apps\/server\/src\/(?:memory\/(?!owner-requests\/|matters\/)|personal\/)/;
+const G2_SKIPPED = /\/memory\/(?:matters|observer|owner-requests)\//u;
+/** `needs-owner/` files the rule never covered in `owner-requests/`: each writes a request beside a read of it. */
+const G2_REQUESTS = new Set(
+  "answer-submitted-request hand-edit owner-request-revision submit-owner-request"
+    .split(" ")
+    .map((f) => `apps/server/src/memory/needs-owner/${f}.ts`)
+);
+const isInG2 = (file: string) =>
+  /^apps\/server\/src\/(?:memory|personal)\//u.test(file) &&
+  !G2_REQUESTS.has(file) &&
+  (!G2_SKIPPED.test(file) || isInstructionsFile(file));
 
 const kid = (n: SyntaxNode, key: string) => n[key] as SyntaxNode | undefined;
 const list = (n: SyntaxNode | undefined, key: string) =>
@@ -574,7 +584,7 @@ function readWriteProblemsOf(code: IndexedCode) {
     spread(reaching, key, false);
   }
   return code.mods
-    .filter((m) => G2_SCOPE.test(m.file))
+    .filter((m) => isInG2(m.file))
     .flatMap((m) => {
       const functions = [...m.decls]
         .filter(([, d]) => d.exported && d.isFunction)
@@ -708,7 +718,7 @@ test("G1 rejects a bypass, a second writer, an unlocked always-writer, a rewrite
   expect(
     g1(
       "host/acts/forget.ts",
-      'import { deleteFromMemory } from "../../memory/corrections/delete-from-memory";\nexport const forget = (r) => r([{ kind: "deleted", refs: [] }]);'
+      'import { deleteFromMemory } from "../../memory/delete-from-memory";\nexport const forget = (r) => r([{ kind: "deleted", refs: [] }]);'
     )
   ).toEqual([
     "host/acts/forget.ts:2 builds a deleted correction outside the deletion door",

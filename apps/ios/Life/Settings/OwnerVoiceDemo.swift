@@ -5,10 +5,10 @@
     import SwiftUI
 
     /// Synthetic screenshot poses for owner-voice teaching (`-ownerVoiceDemo <state>`):
-    /// `thin`, `thinNoRecording`, `clip`, `end`, `endLearning`, `unavailable`, `noRecording`. Uses made-up clips and a quiet local tone only.
+    /// `thin`, `thinNoRecording`, `thinNoClips`, `clip`, `end`, `endLearning`, `unavailable`, `noRecording`. Uses made-up clips and a quiet local tone only.
     struct OwnerVoiceDemo: View {
         enum State: String {
-            case thin, thinNoRecording, clip, end, endLearning, unavailable, noRecording
+            case thin, thinNoRecording, thinNoClips, clip, end, endLearning, unavailable, noRecording
         }
 
         let state: State
@@ -84,12 +84,12 @@
         var body: some View {
             Group {
                 switch state {
-                case .thin, .thinNoRecording:
+                case .thin, .thinNoRecording, .thinNoClips:
                     OwnerVoicePage(
                         demoFixture: .init(
                             status: OwnerVoiceStatus(
                                 state: .ready, exemplars: 1, takesRecordings: state == .thin ? nil : false),
-                            candidates: Self.clips,
+                            candidates: state == .thinNoClips ? [] : Self.clips,
                             hasPendant: true,
                             feedbackEnabled: true
                         )

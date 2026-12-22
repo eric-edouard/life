@@ -19,8 +19,8 @@ import {
   MEMORY_STORE_VERSION,
   openMemoryStore,
 } from "@life/server/src/memory/index/memory-store";
-import { convertedFileOf } from "@life/server/src/memory/ledger/convert-instructions-v2";
-import { OwnerInstruction } from "@life/server/src/memory/ledger/instructions";
+import { convertedFileOf } from "@life/server/src/memory/matters/convert-instructions-v2";
+import { OwnerInstruction } from "@life/server/src/memory/matters/instructions";
 import { SubmittedRequestEvent } from "@life/server/src/memory/owner-requests/submitted-request-events";
 import { readUserVersion } from "@life/server/src/memory/store/projection";
 import { Correction } from "@life/server/src/records/correction";
@@ -94,8 +94,8 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       "apps/server/src/agent-service-reads/agent-service-schema.ts",
       "apps/server/src/agent-service-reads/agent-service-shape.ts",
       "apps/server/src/agent-service/store/store-step.ts",
-      "apps/server/src/memory/ledger/convert-instructions-v2.ts",
-      "apps/server/src/memory/ledger/instructions.ts",
+      "apps/server/src/memory/matters/convert-instructions-v2.ts",
+      "apps/server/src/memory/matters/instructions.ts",
       "apps/server/src/memory/owner-requests/submitted-request-events.ts",
       "apps/server/src/memory/units/told-life.ts",
       "apps/server/src/memory/index/memory-store.ts",
@@ -118,12 +118,12 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     // Mutation self-test: removing an actual required converter or adding an uncovered durable schema is caught.
     const withoutConverter = new Set(covered);
     withoutConverter.delete(
-      "apps/server/src/memory/ledger/convert-instructions-v2.ts"
+      "apps/server/src/memory/matters/convert-instructions-v2.ts"
     );
     expect(
       missingRollbackInputsOf(requiredDurable, withoutConverter)
     ).toStrictEqual([
-      "apps/server/src/memory/ledger/convert-instructions-v2.ts",
+      "apps/server/src/memory/matters/convert-instructions-v2.ts",
     ]);
     expect(
       missingRollbackInputsOf(["apps/server/src/records/new-store.ts"], covered)

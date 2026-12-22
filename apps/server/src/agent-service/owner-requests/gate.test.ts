@@ -6,15 +6,15 @@ import { join } from "node:path";
 import * as requestAssignments from "../../agent-service-reads/owner-request-assignment-reads";
 import { clock, HOUR, iso } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
-import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
-import { INSTRUCTIONS } from "../../memory/ledger/instructions";
+import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
+import { INSTRUCTIONS } from "../../memory/matters/instructions";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { nextTimeOfDayAt } from "../../memory/owner-requests/later-time";
 import {
   deliveryOf,
   recordDelivered,
 } from "../../memory/owner-requests/owner-request-delivery";
 import * as problems from "../../memory/owner-requests/owner-request-problems";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import {
   DELIVERED_NOTE_MAX,
   OWNER_REQUESTS,

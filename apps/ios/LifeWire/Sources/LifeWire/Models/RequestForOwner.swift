@@ -287,7 +287,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         }
     }
 
-    /// A Contacts card as Life holds it (`contactsCard`, `memory/owner-requests/person-asks.ts`): never a network identity, a card has no chat.
+    /// A Contacts card as Life holds it (`contactsCard`, `memory/needs-owner/person-asks.ts`): never a network identity, a card has no chat.
     public struct ContactsCard: Decodable, Sendable, Equatable {
         public let name: String
         public let handles: [String]

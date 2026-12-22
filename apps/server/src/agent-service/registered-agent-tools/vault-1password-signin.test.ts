@@ -11,7 +11,7 @@ import {
   readSignedInSite,
   signInByHisWord,
 } from "../../host/owner-requests/sign-in-by-his-word";
-import { answerRequestForOwner } from "../../memory/owner-requests/answer-owner-request";
+import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { withMatters } from "../test-support/test-agent-service";
 import {

@@ -176,7 +176,7 @@ const MEMORY_JSONL_DEFS = new Set([
   "apps/server/src/memory/store/memory-paths.ts",
   "apps/server/src/memory/units/told-life.ts",
   "apps/server/src/memory/ledger/icon-picks.ts",
-  "apps/server/src/memory/ledger/instructions.ts",
+  "apps/server/src/memory/matters/instructions.ts",
 ]);
 const MEMORY_JSONL_BASENAME = /^[a-z0-9-]+\.jsonl$/;
 // Pre-existing non-memory references to memory/*.jsonl basenames, lowered as each shrinks; at 0 it leaves.

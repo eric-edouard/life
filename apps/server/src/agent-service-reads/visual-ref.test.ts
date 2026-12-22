@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 
-import { findRef, readsOnce } from "../memory/reads/find-refs";
+import { findRef, readsOnce } from "../memory/lookups/find-refs";
 import { openById } from "../memory/reads/open-by-id";
 import { parseRef } from "../memory/refs/refs";
 import { extractThreadVisuals, readThreadVisual } from "./thread-reads";

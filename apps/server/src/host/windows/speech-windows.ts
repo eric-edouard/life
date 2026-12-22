@@ -472,6 +472,7 @@ async function installLocked(
   if (
     choice === "recognition" ? isRecognitionInstalled(at) : previous === choice
   ) {
+    removePackageCache(at);
     return;
   }
   const receipt = choice === "recognition" ? at.recognition : at.active;

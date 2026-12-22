@@ -4,6 +4,7 @@ import {
   DAY_RECORD_READ,
   DayRecord,
 } from "../../records/model-analysis-result";
+import { doneOnOf } from "../lookups/read-open-items";
 import type { MatterView } from "../matters/matters";
 import {
   isMatterRecordsCurrent,
@@ -25,7 +26,6 @@ import { inDays } from "../time/zone-time";
 import { DAYS } from "../units/gather";
 import type { DayParts } from "./read-day";
 import { dayLines, readDayParts, readDayRecord } from "./read-day";
-import { doneOnOf } from "./read-open-items";
 
 // The day records (docs/glossary.md): one model call per closed day, the night after it, writing what the day was —
 // its headline, its summary, who took part and in what role, the projects it moved, where he was and what continued

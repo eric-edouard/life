@@ -11,8 +11,9 @@ import { HOME, WINDOWS } from "./platform";
 const MAC_CHROME_REQUIREMENT =
   '=anchor apple generic and identifier "com.google.Chrome" and certificate leaf[subject.OU] = EQHXZ8M8AV';
 
+// Named with its module: a bare name makes PowerShell scan every installed module for it.
 const WIN_VERIFY_SCRIPT =
-  "$s = Get-AuthenticodeSignature -LiteralPath $env:LIFE_CHROME_PATH; " +
+  "$s = Microsoft.PowerShell.Security\\Get-AuthenticodeSignature -LiteralPath $env:LIFE_CHROME_PATH; " +
   "if ($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -match '(?:^|,\\s*)(?:CN|O)=Google LLC(?:,|$)') { exit 0 } else { exit 1 }";
 
 const VERIFY_TIMEOUT_MS = 10_000;
@@ -107,6 +108,7 @@ export function chromeEnvOf(
 }
 
 export interface VerifyChromeOptions {
+  /** The check's exit code; null when it did not finish (not started, or stopped at its time limit). */
   run?: (
     file: string,
     args: readonly string[],
@@ -143,9 +145,22 @@ const defaultRun = async (
   }
 };
 
+/** Refuses unless the check finished and said yes: one that did not finish proves nothing about this Chrome. */
+function requireVerified(status: number | null) {
+  if (status === null) {
+    throw new Error(
+      "Life couldn't finish checking that Chrome comes from Google, so it didn't open it. Try again."
+    );
+  }
+  if (status !== 0) {
+    throw new Error("Chrome failed publisher verification");
+  }
+}
+
 /**
  * Verifies `chromePath` is signed by Google before handing over credentials or cookies.
- * Runs asynchronously without blocking the event loop; throws on unsigned, tampered, or non-Google binaries.
+ * Runs asynchronously without blocking the event loop; throws on unsigned, tampered, or non-Google binaries, and when the
+ * check did not finish.
  */
 export async function verifyChrome(
   chromePath: string,
@@ -166,23 +181,21 @@ export async function verifyChrome(
       "v1.0",
       "powershell.exe"
     );
-    const status = await run(
-      powershell,
-      ["-NoProfile", "-NonInteractive", "-Command", WIN_VERIFY_SCRIPT],
-      env
+    requireVerified(
+      await run(
+        powershell,
+        ["-NoProfile", "-NonInteractive", "-Command", WIN_VERIFY_SCRIPT],
+        env
+      )
     );
-    if (status !== 0) {
-      throw new Error("Chrome failed publisher verification");
-    }
     return;
   }
-  const status = await run("/usr/bin/codesign", [
-    "--verify",
-    "-R",
-    MAC_CHROME_REQUIREMENT,
-    chromePath,
-  ]);
-  if (status !== 0) {
-    throw new Error("Chrome failed publisher verification");
-  }
+  requireVerified(
+    await run("/usr/bin/codesign", [
+      "--verify",
+      "-R",
+      MAC_CHROME_REQUIREMENT,
+      chromePath,
+    ])
+  );
 }

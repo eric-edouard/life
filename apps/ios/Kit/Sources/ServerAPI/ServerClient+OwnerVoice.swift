@@ -43,6 +43,13 @@ public struct OwnerVoiceStatus: Sendable, Decodable, Equatable {
 
     public var canRecord: Bool { takesRecordings != false }
 
+    /// What more he can do when a thin voice has too few clips to confirm.
+    public var fewClipsLine: String {
+        canRecord
+            ? "Confirm a few more clips when prompted."
+            : "Teach Life more of your voice in Life’s setup on your computer."
+    }
+
     /// Why the voice can't be set up from here (`unavailable`), and what he does instead.
     public var unavailableLine: String {
         canRecord

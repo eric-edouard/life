@@ -7,6 +7,10 @@ import {
   shownPhoneOf,
 } from "../../sources/archive/archived";
 import { shownRecentFileNameOf } from "../asks/draft";
+import type { Hit, SharedReads } from "../lookups/find-refs";
+import { findRef, readsOnce } from "../lookups/find-refs";
+import type { FetchOptions } from "../lookups/words";
+import { readChatsPage, readFetch } from "../lookups/words";
 import { noAskPageOf } from "../owner-requests/owner-request-pages";
 import { readPaymentSlip } from "../owner-requests/payment-slip";
 import type { Ref } from "../refs/refs";
@@ -24,12 +28,8 @@ import { WITHIN_REFUSED } from "../units/recording-cut";
 import { isDirect, sourceOf } from "../units/sources";
 import { asData } from "../units/unit-lines";
 import { textOf, UNKNOWN } from "../units/units";
-import type { Hit, SharedReads } from "./find-refs";
-import { findRef, readsOnce } from "./find-refs";
 import { readMatterThread } from "./matter-thread";
 import { readPaymentDays } from "./payments-read";
-import type { FetchOptions } from "./words";
-import { readChatsPage, readFetch } from "./words";
 
 /**
  * `fetch`'s one entry, over the one ref grammar (`parseRef`): a malformed ref says why; a person's read part opens by

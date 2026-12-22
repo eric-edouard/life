@@ -16,7 +16,7 @@ import { NO_DELETIONS } from "../memory/corrections/deletions";
 import { renderMatterDocument } from "../memory/matters/matter-document";
 import { isMatterAuthorizedForUnattendedWork } from "../memory/matters/matter-subject";
 import { appendMatterEvent } from "../memory/matters/matter-writer";
-import { answerSubmittedRequest } from "../memory/owner-requests/answer-submitted-request";
+import { answerSubmittedRequest } from "../memory/needs-owner/answer-submitted-request";
 import { recordDelivered } from "../memory/owner-requests/owner-request-delivery";
 import { agentQuestionsNow } from "../memory/owner-requests/submitted-requests";
 import { CORRECTIONS, MATTER_LOG } from "../memory/store/memory-paths";

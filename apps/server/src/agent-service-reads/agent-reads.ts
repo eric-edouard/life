@@ -4,7 +4,7 @@ import { CALL_ENDED, MESSAGE_RECEIVED } from "../events/events";
 import { refKeyOf } from "../memory/corrections/deletions";
 import type { StandingAgent } from "../memory/matters/held-matters";
 import { readMergedInto } from "../memory/matters/matter-index-reads";
-import { agentForMatterOf } from "../memory/matters/matter-list";
+import { agentForMatterOf } from "../memory/needs-owner/matter-list";
 import type { People } from "../memory/people/read-people";
 import type { AgentRow, TurnRow } from "./agent-service-read";
 import {

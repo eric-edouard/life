@@ -3,9 +3,9 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 import { appendJsonl } from "../../core/jsonl";
 import { Correction } from "../../records/correction";
-import { appendOwnerInstruction } from "../ledger/apply-instruction";
-import { INSTRUCTIONS, matterOverridesNow } from "../ledger/instructions";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
+import { appendOwnerInstruction } from "./apply-instruction";
+import { INSTRUCTIONS, matterOverridesNow } from "./instructions";
 import { askLookAtOf, nextLookOfMatter } from "./matter-attention";
 import type { GateMatter, MatterOverrides } from "./matter-delivery";
 import { matterGateOf, shouldInterrupt } from "./matter-delivery";

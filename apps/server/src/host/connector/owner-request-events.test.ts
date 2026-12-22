@@ -10,9 +10,9 @@ import {
   OWNER_REQUEST_WITHDRAWN,
 } from "../../events/events";
 import type { Reader } from "../../memory/corrections/visibility";
-import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
-import { withdrawDraftsAnsweredInChat } from "../../memory/owner-requests/answered-himself";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
+import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
+import { withdrawDraftsAnsweredInChat } from "../../memory/needs-owner/answered-himself";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import type { SourceEvent } from "../../records/source";
 import { pollEvents } from "./event-poll";

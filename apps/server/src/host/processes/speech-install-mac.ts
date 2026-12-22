@@ -95,7 +95,7 @@ export async function installSpeechOnMac(
       "The speech download didn’t finish. Check your connection and try again."
     );
   } catch (error) {
-    recordInstallFailed(home, errorOf(error).error);
+    recordInstallFailed(home, errorOf(error).error, !isShortOfSpace);
     // Held here so the reason can be read and the next try waits: launchd starts this job again when it ends. Looking
     // at the free space again costs nothing, so space he frees is seen within a minute.
     await wait(

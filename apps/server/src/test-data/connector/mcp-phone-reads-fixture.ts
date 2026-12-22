@@ -1,7 +1,7 @@
 import "../only-in-tests";
 import { partyOf } from "../../memory/identity/party";
-import type { RequestInputs } from "../../memory/owner-requests/owner-request-context";
-import { nameGroupsOf } from "../../memory/owner-requests/owner-request-sentences";
+import type { RequestInputs } from "../../memory/needs-owner/owner-request-context";
+import { nameGroupsOf } from "../../memory/needs-owner/owner-request-sentences";
 import { networkIdentityOf } from "../../memory/people/network-identity";
 import { nameRow } from "../owner-requests-test-inputs";
 

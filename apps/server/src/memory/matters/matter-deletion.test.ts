@@ -8,11 +8,10 @@ import { Correction } from "../../records/correction";
 import type { RawRef } from "../../records/matter-event";
 import { MatterEvent } from "../../records/matter-event";
 import { projectMatterLog } from "../../test-data/test-matters";
-import { copyMatchOf } from "../corrections/delete-from-memory";
 import { deletionsOf, NO_DELETIONS, refKeyOf } from "../corrections/deletions";
-import type { OwnerInstruction } from "../ledger/instructions";
-import { applyRuleToOpenMatters } from "../ledger/rule-matches";
+import { copyMatchOf } from "../delete-from-memory";
 import { CORRECTIONS } from "../store/memory-paths";
+import type { OwnerInstruction } from "./instructions";
 import { matterOpsOf } from "./matter-controls";
 import {
   eventRefsOf,
@@ -21,6 +20,7 @@ import {
 } from "./matter-events";
 import { indexFileOf } from "./matter-index";
 import { readUnmergedMatters } from "./matter-index-reads";
+import { applyRuleToOpenMatters } from "./rule-matches";
 
 const AT = "2026-12-01T10:00:00Z";
 const ID = "matter_0000000000b1";

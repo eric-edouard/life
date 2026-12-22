@@ -7,13 +7,13 @@ import { readOwnerName } from "../../models/prompt-parts";
 import { FileEntry } from "../../records/file-entry";
 import type { SourceEvent } from "../../records/source";
 import { chatMessage, fakeMessaging } from "../../test-data/messaging-fake";
+import { findChat, readsOnce } from "../lookups/find-refs";
+import { readChatsPage } from "../lookups/words";
 import { readPeople } from "../people/read-people";
 import { parseRef } from "../refs/refs";
 import { FILES } from "../store/memory-paths";
 import * as sourcesModule from "../units/sources";
-import { findChat, readsOnce } from "./find-refs";
 import { openById, readChatShown } from "./open-by-id";
-import { readChatsPage } from "./words";
 
 // `fetch` of a chat ref: made-up chats on a fake LINE source.
 

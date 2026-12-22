@@ -10,7 +10,7 @@ import type {
   Effect,
   InstructionSubject,
   OwnerInstruction,
-} from "../ledger/instructions";
+} from "../matters/instructions";
 import {
   decidingOf,
   EFFECT_LABELS,
@@ -22,13 +22,13 @@ import {
   NO_EFFECT_LABEL,
   onMattersNow,
   readInstructions,
-} from "../ledger/instructions";
+} from "../matters/instructions";
 import { readMergedInto, readOpenMatters } from "../matters/matter-index-reads";
 
 // His instructions as he reads them (`read_instructions`, `bun life instructions list`): the lines in force grouped by
 // what their code effect is about (words alone under Everything), each with its effect in his words and whether it
 // decides, and, asked for, the lines replaced or ended. A read: nothing stored. Every deciding model reads them as
-// `standingInstructionsFor` (`memory/ledger/instructions.ts`) gives them.
+// `standingInstructionsFor` (`memory/matters/instructions.ts`) gives them.
 
 /** The grant and refusal pairs `effectOf` reads, grant first. */
 const PAIRS: readonly (readonly [Effect, Effect])[] = [

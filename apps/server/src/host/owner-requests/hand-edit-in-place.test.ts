@@ -2,9 +2,9 @@ import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 
 import { DAY, HOUR } from "../../core/clock";
-import { LATER } from "../../memory/owner-requests/answer-owner-request";
+import { LATER } from "../../memory/needs-owner/answer-owner-request";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { laterUntilOf } from "../../memory/owner-requests/defer-owner-request";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
