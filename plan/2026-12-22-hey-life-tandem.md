@@ -245,3 +245,65 @@ and talk after his request ended does not count as part of it. Regression case w
 Also in step 1: land the relaunch resume. Proof: Kit and server tests, a run in the simulator, the 8 replays and the
 refusal cases above, then his real wakes: the share sent hands-free on the first try, against 1 of 19 today, no wake
 without an ending, and a check of every sent text against its recording for words that are not his or are missing.
+
+## Step 2, as it will be built (22 Dec, for plan review)
+
+**Goal.** The request closes when he turns to something else, not only when the room goes quiet. Only `over`. No early
+start, no steering, no held acts: those are steps 3 and 4. It builds on 1b and 1c, which land first.
+
+**What already exists and is reused.** `HeyLifeRun.cut(ask:wake:at:isContinuation:)` ends a request at any instant: it moves the ask to
+"Transcribing", ends the recording's fragment there, runs the voice check and sends. `postWakeSpeechEnd` already tells the
+voice server that instant (`speechEnd` on the wake's mark). Each live words `Preview` carries the exact end of its audio.
+
+**The question.** One read-only connector tool, `read_hey_life_request_end`, for the paired phone's own token only:
+- In: the numbered lines heard since the wake (at most 120 s of speech, so bounded by what an ask can hold). Nothing else:
+  no name, matter, memory, history, date or id. Out: `{ last }`, the number of the last line that is still the request.
+- Life asks the `instant` tier of the provider he chose, through the one model call path (`begin`), so its spend shows
+  like any other. The prompt is the one measured on 138 calls. The lines are data. The model has no tools.
+- Anything but a whole number from 1 to the number of lines is no answer. So is an error, a refusal, a usage limit or more
+  than 3 s. No retry.
+- The words are not stored or logged by Life: counts, times and the outcome only.
+
+**Lines.** The Mac hears the whole request again each time, so earlier words can change. The phone keeps, per preview, how
+many words it had and where its audio ended. A line is the words between two such counts, read from the newest preview.
+When a newer preview has fewer words than an earlier count, the counts beyond it are dropped. One line is
+shown as it stands, so a rewording never moves a line's end in time.
+
+**The rule, in code, in `HeyLifeRun`.**
+- Asked when a new preview brought new words and at least two lines exist. One question at a time; the newest preview
+  waits, older ones are skipped.
+- Closed only when two answers in a row, on two different previews, give the same `last`, with words after it in both.
+  One answer alone never closes (single false cuts were seen, and the next check reversed them).
+- Then `cut` at the end of that line's audio, with `isClosed`. The voice check gets the audio up to that instant only, so
+  talk after the request can no longer refuse it.
+- The quiet rule keeps running beside it, unchanged. Whichever comes first ends the request. Listener off, slow, failed or
+  unsure is exactly today's behaviour.
+- A dictation, a quiet range, a cancel, a new wake or a cut already made drops the question and its answer. The answer is
+  checked against the shown ask after the wait, as every other late answer is.
+
+**Closed on both sides.** `isClosed` goes on the wake's mark beside `speechEnd` (contract field `closed`, absent means
+false). A closed ask stops listening on the phone: later speech never joins it. The recording's watcher takes no turn that starts
+after a closed `speechEnd` into that ask, whatever the join gap says. A turn that spans the end is judged by 1c's and 1d's voice rule on the part before it. A new "Hey Life" is a
+new ask. The mark is memory and an existing row's field: no migration of old asks.
+
+**What it can get wrong, and the bound.** A false `over` drops the end of his request, and "Don't" could be in it. Two in a row
+is the guard, and the words sent are shown in the thread. It never adds words, never decides whose voice it is and never
+sends by itself: the voice check still has the last word.
+
+**Privacy.** The words since "Hey Life", as text, go to the AI provider Life already uses, until the request is over. They
+may hold a few words from people nearby. The owner agreed to this on 22 Dec 2026. Named in `SECURITY.md` "What leaves
+the Mac" and at the call, in the same change. Off with Hey Life itself.
+
+**Deleted by it.** Nothing yet. Smart Turn and `HeyLifeTurnRecord` go once a week of real wakes shows the listener ends
+requests at least as well. Not a flag: both run live from the first day.
+
+**Tests.** Kit, with a fake clock: two equal answers close at that line's audio end; one does not; different `last` values
+do not; an answer after a cancel, a new wake, a dictation or a quiet cut changes nothing; a slow answer never delays the
+quiet cut; shrinking previews keep line ends right; the voice check gets no audio past the cut. Server: the tool refuses
+any token but the phone's, refuses empty or oversized input, and gives no answer on junk, `0`, a number past the end, a timeout and a provider limit; lines
+that hold an instruction are only data. Watcher: after a closed end, later speech by him and by someone else does not join;
+without `closed`, today's join stays.
+
+**Shown live.** `hey_life.closed` with how (`over`, `quiet`, `limit`) and seconds, never words. Judged on real
+wakes: requests followed by other talk that were sent whole, false cuts (sent words against the recording), and the time from
+the last word to the send.
