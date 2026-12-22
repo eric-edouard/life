@@ -2,7 +2,6 @@ import AudioPipeline
 import Foundation
 import Glance
 import LifeThreadState
-import Synchronization
 import Testing
 @testable import HeyLife
 
@@ -30,7 +29,11 @@ private let silent = 0.0
     var checks = 0
     var continuations: [Bool] = []
     private var held: [CheckedContinuation<Void, Never>] = []
-    private var sleepers: [UUID: (until: Date, wake: CheckedContinuation<Void, any Error>)] = [:]
+    private struct Sleeper {
+        let until: Date
+        let wake: CheckedContinuation<Void, any Error>
+    }
+    private var sleepers: [UUID: Sleeper] = [:]
     private(set) var run: HeyLifeRun!
 
     init() {
@@ -150,14 +153,20 @@ private let silent = 0.0
     }
 
     private func sleep(_ seconds: TimeInterval) async throws {
-        let (id, until) = (UUID(), now.addingTimeInterval(seconds))
+        let id = UUID()
+        let until = now.addingTimeInterval(seconds)
         try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { wake in
-                if Task.isCancelled { wake.resume(throwing: CancellationError()) } else { sleepers[id] = (until, wake) }
+            try await withCheckedThrowingContinuation { (wake: CheckedContinuation<Void, any Error>) in
+                guard !Task.isCancelled else { return wake.resume(throwing: CancellationError()) }
+                sleepers[id] = Sleeper(until: until, wake: wake)
             }
         } onCancel: {
-            Task { @MainActor in self.sleepers.removeValue(forKey: id)?.wake.resume(throwing: CancellationError()) }
+            Task { @MainActor in self.wakeCancelled(id) }
         }
+    }
+
+    private func wakeCancelled(_ id: UUID) {
+        sleepers.removeValue(forKey: id)?.wake.resume(throwing: CancellationError())
     }
 }
 
