@@ -27,6 +27,7 @@ import { elapsedOf, invalidPhone, pageNow, progressOf } from "./setup-steps.js";
  *   checkedName: string,
  *   current: string,
  *   done: boolean,
+ *   drawn?: string,
  *   email: string,
  *   explicitStep: string,
  *   extraGoogle: string,
@@ -40,9 +41,12 @@ import { elapsedOf, invalidPhone, pageNow, progressOf } from "./setup-steps.js";
  *   origin: string,
  *   phone: string,
  *   picked: Record<string, boolean>,
+ *   qrFailed?: boolean,
+ *   reportWanted?: boolean | null,
  *   returnStep: string,
  *   rowWhy: Record<string, string | undefined>,
  *   saveWhy: string,
+ *   settings: { reporting?: { setup?: boolean } },
  *   speechChoice: string,
  *   speechProgress: string,
  *   web: { address?: string | null, customPick?: string | boolean | null } | null,
@@ -54,6 +58,8 @@ import { elapsedOf, invalidPhone, pageNow, progressOf } from "./setup-steps.js";
  *   abortStreamsOutside: (page: string) => void,
  *   actions: {
  *     cancelAiConfirm: () => void,
+ *     changeAiAccount: () => void,
+ *     checkPhone: () => Promise<void>,
  *     confirmAi: (choice: string) => void,
  *     connectAll: (signal?: AbortSignal) => Promise<void>,
  *     connectAnotherGoogle: (signal?: AbortSignal) => Promise<void>,
@@ -63,6 +69,8 @@ import { elapsedOf, invalidPhone, pageNow, progressOf } from "./setup-steps.js";
  *     readFolders: () => Promise<void>,
  *     readFrom: () => Promise<void>,
  *     readVoiceKey: () => Promise<void>,
+ *     readWebStatus: () => Promise<void>,
+ *     retryComputer: () => Promise<void>,
  *     runFlow: (id: string) => Promise<void>,
  *     saveOrigin: () => Promise<void>,
  *     showCode: () => Promise<void>,
@@ -549,7 +557,7 @@ export function createSetupHandlers(rawCtx) {
    * @param {HTMLElement} el
    * @param {string} text */
   async function copyWithFeedback(el, text) {
-    const prev = el.textContent ?? "Copy";
+    const prev = el.textContent || "Copy";
     try {
       await navigator.clipboard.writeText(text);
       el.textContent = "Copied";

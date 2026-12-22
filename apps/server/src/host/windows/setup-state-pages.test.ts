@@ -9,6 +9,7 @@ import {
   LANGS,
   live,
   notePhoneOnPairStep,
+  phoneOriginProblem,
   progressSteps,
   S,
   stepNow,
@@ -477,7 +478,7 @@ test("Windows pair step keeps Pair later available even when phonePairProblem is
   const html = createStepsUI({
     LANGS,
     S,
-    phoneOriginProblem: () => S.app?.phonePairProblem ?? "",
+    phoneOriginProblem,
   }).pair();
   expect(html).toContain("Set a reachable HTTPS address first");
   expect(html).toContain("data-save-origin");
@@ -487,7 +488,7 @@ test("Windows pair step keeps Pair later available even when phonePairProblem is
   const returningHtml = createStepsUI({
     LANGS,
     S,
-    phoneOriginProblem: () => S.app?.phonePairProblem ?? "",
+    phoneOriginProblem,
   }).pair();
   expect(returningHtml).toContain("data-save-origin");
   expect(returningHtml).not.toContain("data-pair-later");
@@ -495,8 +496,24 @@ test("Windows pair step keeps Pair later available even when phonePairProblem is
   S.pairedAtEntry = prevPaired;
 });
 
+type SetupActionsFactory = (ctx: Record<string, unknown>) => {
+  readWebStatus: () => Promise<void>;
+};
+
+const isSetupActionsModule = (
+  mod: unknown
+): mod is { createSetupActions: SetupActionsFactory } =>
+  typeof mod === "object" &&
+  mod !== null &&
+  "createSetupActions" in mod &&
+  typeof mod.createSetupActions === "function";
+
 test("WP4 R2 Windows readWebStatus clears stale refusal when pending rename resolves and Keep current address renders hidden until typing", async () => {
-  const { createSetupActions } = await import("./setup/setup-actions.js");
+  const setupActionsMod: unknown = await import("./setup/setup-actions.js");
+  if (!isSetupActionsModule(setupActionsMod)) {
+    throw new Error("setup-actions.js did not export createSetupActions");
+  }
+  const { createSetupActions } = setupActionsMod;
   S.web = {
     address: "https://old123.hostedbyme.app",
     canChange: true,
@@ -521,12 +538,12 @@ test("WP4 R2 Windows readWebStatus clears stale refusal when pending rename reso
     finish: () => undefined,
     go: () => undefined,
     isFinished: () => false,
-    json: (text: string) => JSON.parse(text),
+    json: (text: string): unknown => JSON.parse(text),
     readState: () => Promise.resolve(),
   });
   await actions.readWebStatus();
   expect(S.webMessage).toBe("");
-  expect(S.web?.address).toBe("https://fresh-name.hostedbyme.app");
+  expect(S.web).toHaveProperty("address", "https://fresh-name.hostedbyme.app");
 
   S.web = { address: "https://old123.hostedbyme.app", canChange: true };
   S.webName = "";

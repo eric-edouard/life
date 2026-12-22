@@ -34,10 +34,16 @@ import { createClaudeLines, pageNow, runFlowSteps } from "./setup-steps.js";
  *   backupWhy: string,
  *   checkedFolders: boolean,
  *   checkedName: string,
+ *   checkingComputer?: boolean,
  *   checkingFolders: boolean,
+ *   checkingPair?: boolean,
  *   code: string,
+ *   codeExpired?: boolean,
  *   codeTimer: number,
+ *   computer?: { suggestedName?: string } | false | null,
+ *   confirmedDraft?: unknown,
  *   confirmingDeepSeek: boolean,
+ *   done?: boolean,
  *   email: string,
  *   explicitStep: string,
  *   extraGoogle: string,
@@ -47,20 +53,29 @@ import { createClaudeLines, pageNow, runFlowSteps } from "./setup-steps.js";
  *   hasBackup: boolean,
  *   key: string,
  *   link: string,
+ *   loadingCode?: boolean,
+ *   lost?: boolean,
+ *   name: string,
  *   needsAI: boolean,
  *   openedUrl: string,
  *   origin: string,
  *   originWhy: string,
+ *   pairCheckNote?: string,
+ *   pairEpoch?: number,
  *   pairSince: number,
  *   picked: Record<string, boolean>,
  *   popupBlocked: boolean,
+ *   qrFailed?: boolean,
  *   rowWhy: Record<string, string | undefined>,
  *   saveWhy: string,
  *   settings: { engine?: string, sources?: string[] },
+ *   unloading?: boolean,
  *   voiceKeySet: boolean,
  *   web: SetupWeb | null,
  *   webMessage: string,
- *   webName: string
+ *   webName: string,
+ *   webState?: string,
+ *   youReviewNotice?: string
  * }} SetupActionsState
  * @typedef {{
  *   S: SetupActionsState,
@@ -665,15 +680,26 @@ export function createSetupActions(rawCtx) {
         undefined,
         AbortSignal.timeout(15_000)
       );
-      S.computer = out.code === 0 ? (json(out.out) ?? false) : false;
+      const parsed = out.code === 0 ? json(out.out) : false;
+      const computer =
+        typeof parsed === "object" && parsed !== null
+          ? {
+              ...parsed,
+              suggestedName:
+                "suggestedName" in parsed &&
+                typeof parsed.suggestedName === "string"
+                  ? parsed.suggestedName
+                  : undefined,
+            }
+          : false;
+      S.computer = computer;
       if (
-        !S.name &&
-        S.computer !== false &&
-        S.computer !== null &&
-        typeof S.computer.suggestedName === "string" &&
-        S.computer.suggestedName.trim() !== ""
+        S.name === "" &&
+        computer !== false &&
+        typeof computer.suggestedName === "string" &&
+        computer.suggestedName.trim() !== ""
       ) {
-        S.name = S.computer.suggestedName.trim();
+        S.name = computer.suggestedName.trim();
       }
     } finally {
       S.checkingComputer = false;

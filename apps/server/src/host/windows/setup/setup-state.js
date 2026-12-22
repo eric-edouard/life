@@ -113,44 +113,58 @@ export const S = {
   youReviewNotice: "",
 };
 
+/** @typedef {{
+ *   confirmedDraft: { email: string, keepsAwake: boolean, name: string, phone: string } | null,
+ *   email: string,
+ *   keepsAwake: boolean,
+ *   name: string,
+ *   phone: string,
+ *   youConfirmed: boolean,
+ *   youReviewNotice: string
+ * }} YouDraftState */
+
 /** Returns the normalized identity & power draft currently displayed on YouStep. */
 export function currentIdentityDraft() {
+  const state = /** @type {YouDraftState} */ (/** @type {unknown} */ (S));
   return {
-    email: S.email.trim(),
-    keepsAwake: S.keepsAwake !== false,
-    name: S.name.trim(),
-    phone: cleanPhone(S.phone),
+    email: state.email.trim(),
+    keepsAwake: state.keepsAwake !== false,
+    name: state.name.trim(),
+    phone: cleanPhone(state.phone),
   };
 }
 
 /** Whether YouStep has an active, matching confirmation in this page session. */
 export function isYouConfirmed() {
-  if (!S.youConfirmed) {
+  const state = /** @type {YouDraftState} */ (/** @type {unknown} */ (S));
+  if (!state.youConfirmed) {
     return false;
   }
-  if (!S.confirmedDraft) {
+  if (!state.confirmedDraft) {
     return true;
   }
   const now = currentIdentityDraft();
   return (
-    S.confirmedDraft.name === now.name &&
-    S.confirmedDraft.email === now.email &&
-    S.confirmedDraft.phone === now.phone &&
-    S.confirmedDraft.keepsAwake === now.keepsAwake
+    state.confirmedDraft.name === now.name &&
+    state.confirmedDraft.email === now.email &&
+    state.confirmedDraft.phone === now.phone &&
+    state.confirmedDraft.keepsAwake === now.keepsAwake
   );
 }
 
 /** Freezes the currently visible YouStep identity & power values in memory (never detached across reloads). */
 export function confirmYouDraft() {
-  S.confirmedDraft = currentIdentityDraft();
-  S.youConfirmed = true;
-  S.youReviewNotice = "";
+  const state = /** @type {YouDraftState} */ (/** @type {unknown} */ (S));
+  state.confirmedDraft = currentIdentityDraft();
+  state.youConfirmed = true;
+  state.youReviewNotice = "";
 }
 
 /** Invalidates identity confirmation whenever any YouStep field or power preference changes. */
 export function invalidateYouConfirmation() {
-  S.youConfirmed = false;
-  S.confirmedDraft = null;
+  const state = /** @type {YouDraftState} */ (/** @type {unknown} */ (S));
+  state.youConfirmed = false;
+  state.confirmedDraft = null;
 }
 
 /** The integration `id` as the supervisor reads it now. */
@@ -339,17 +353,21 @@ export function picked() {
 
 /** The command a pick runs, from what the helper says now: `ai` once Life runs, else `init` with his name and email. */
 export function aiCommand() {
-  if (!S.ai) {
+  const state =
+    /** @type {{ ai: string | null, confirmedDraft: { email: string, keepsAwake: boolean, name: string, phone: string } | null }} */ (
+      /** @type {unknown} */ (S)
+    );
+  if (state.ai === null || state.ai === "") {
     return null;
   }
   if (started()) {
-    return ["ai", S.ai];
+    return ["ai", state.ai];
   }
   if (!isYouConfirmed()) {
     return null;
   }
-  const draft = S.confirmedDraft ?? currentIdentityDraft();
-  if (!draft.name || (draft.phone !== "" && !E164.test(draft.phone))) {
+  const draft = state.confirmedDraft ?? currentIdentityDraft();
+  if (draft.name === "" || (draft.phone !== "" && !E164.test(draft.phone))) {
     return null;
   }
   const { email, keepsAwake, name, phone: cleaned } = draft;
@@ -358,13 +376,13 @@ export function aiCommand() {
     "--name",
     name,
     "--engine",
-    S.ai,
+    state.ai,
     "--language",
     memoryLanguage(),
     "--never-sleep",
     keepsAwake === false ? "false" : "true",
-    ...(email ? ["--email", email] : []),
-    ...(cleaned && E164.test(cleaned) ? ["--phone", cleaned] : []),
+    ...(email !== "" ? ["--email", email] : []),
+    ...(cleaned !== "" && E164.test(cleaned) ? ["--phone", cleaned] : []),
   ];
 }
 
@@ -406,19 +424,37 @@ export function notePhoneOnPairStep(app) {
  * @param {{ phonePaired?: boolean } | null} app
  */
 export function enterPair(app) {
-  clearTimeout(S.codeTimer);
-  S.codeTimer = 0;
-  S.pairEpoch = (S.pairEpoch ?? 0) + 1;
-  S.pairedAtEntry = app === null ? undefined : app.phonePaired === true;
-  S.pairSince = pageNow();
-  S.link = "";
-  S.code = "";
-  S.loadingCode = false;
-  S.codeExpired = false;
-  S.qrFailed = false;
-  S.checkingPair = false;
-  S.pairCheckNote = "";
-  S.saveWhy = "";
-  S.originWhy = "";
-  S.origin = S.settings?.connector?.origin ?? "";
+  const state =
+    /** @type {{
+     *   checkingPair: boolean,
+     *   code: string,
+     *   codeExpired: boolean,
+     *   codeTimer: number,
+     *   link: string,
+     *   loadingCode: boolean,
+     *   origin: string,
+     *   originWhy: string,
+     *   pairCheckNote: string,
+     *   pairEpoch?: number,
+     *   pairedAtEntry: boolean | undefined,
+     *   pairSince: number,
+     *   qrFailed: boolean,
+     *   saveWhy: string,
+     *   settings?: { connector?: { origin?: string } }
+     * }} */ (/** @type {unknown} */ (S));
+  clearTimeout(state.codeTimer);
+  state.codeTimer = 0;
+  state.pairEpoch = (state.pairEpoch ?? 0) + 1;
+  state.pairedAtEntry = app === null ? undefined : app.phonePaired === true;
+  state.pairSince = pageNow();
+  state.link = "";
+  state.code = "";
+  state.loadingCode = false;
+  state.codeExpired = false;
+  state.qrFailed = false;
+  state.checkingPair = false;
+  state.pairCheckNote = "";
+  state.saveWhy = "";
+  state.originWhy = "";
+  state.origin = state.settings?.connector?.origin ?? "";
 }

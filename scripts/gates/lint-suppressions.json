@@ -4567,39 +4567,36 @@
   },
   "apps/server/src/host/windows/setup/setup-state.js": {
     "typescript/no-unnecessary-condition": {
-      "count": 3
+      "count": 2
     },
     "typescript/no-unsafe-argument": {
       "count": 4
     },
     "typescript/no-unsafe-assignment": {
-      "count": 7
+      "count": 4
     },
     "typescript/no-unsafe-call": {
-      "count": 9
+      "count": 7
     },
     "typescript/no-unsafe-member-access": {
-      "count": 52
+      "count": 36
     },
     "typescript/no-unsafe-return": {
-      "count": 14
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 4
+      "count": 12
     }
   },
   "apps/server/src/host/windows/setup/setup-steps.js": {
     "typescript/no-unsafe-argument": {
-      "count": 2
+      "count": 1
     },
     "typescript/no-unsafe-assignment": {
-      "count": 30
+      "count": 25
     },
     "typescript/no-unsafe-call": {
-      "count": 46
+      "count": 41
     },
     "typescript/no-unsafe-member-access": {
-      "count": 203
+      "count": 192
     },
     "typescript/no-unsafe-return": {
       "count": 5
@@ -4608,7 +4605,7 @@
       "count": 4
     },
     "typescript/strict-boolean-expressions": {
-      "count": 62
+      "count": 55
     }
   },
   "apps/server/src/host/windows/setup/setup.js": {

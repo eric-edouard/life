@@ -388,7 +388,7 @@ const providerMarksHtml = (providerId) => {
 /** Maps a discovered cloud backup folder's display name to its local brand mark URL.
  * @param {string} folderName */
 const cloudFolderIconUrlOf = (folderName) => {
-  const lower = String(folderName ?? "").toLowerCase();
+  const lower = folderName.toLowerCase();
   if (lower.includes("onedrive")) {
     return "/marks/networks/onedrive.svg";
   }
@@ -552,7 +552,10 @@ export function createStepsUI(ctx) {
             : `<div class="tile">${folderState.backupWhy !== undefined && folderState.backupWhy !== "" ? whyLine(folderState.backupWhy) : '<div class="say">Life hasn’t found a cloud folder on this PC yet.</div>'}<div class="say">Open OneDrive or Google Drive and sign in, then check again. You can also skip for now and add a backup later.</div><div class="chips"><button type="button" class="chip" data-refresh-folders>Check again</button></div></div>`;
         return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Every night, encrypted, so your memory stays safe if this PC is lost.</p>${body}${whyLine(S.saveWhy)}`;
       }
-      const cards = S.folders
+      const folders = /** @type {{ name: string, path: string }[]} */ (
+        /** @type {unknown} */ (S.folders)
+      );
+      const cards = folders
         .map((folder) =>
           optionCard({
             chosen: String(S.folder?.path === folder.path),
@@ -586,7 +589,10 @@ export function createStepsUI(ctx) {
       if (!hasEnabledSources()) {
         return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">No sources connected yet. Life starts from today, and you can add sources any time.</p>`;
       }
-      const far = aiIntegration()?.howFarBack;
+      const far =
+        /** @type {{ choices: { from: string, hours: number, label: string, pick?: boolean, usd?: number }[] } | undefined} */ (
+          /** @type {unknown} */ (aiIntegration()?.howFarBack)
+        );
       if (far) {
         S.farSince = undefined;
       }
@@ -730,54 +736,74 @@ export function createStepsUI(ctx) {
       return `${title}<div class="tile"><div class="kv"><span>${currentLabel}</span><span class="web-val"><b class="addr-inline">${esc(current)}</b>${copyCurrent}</span></div><div class="say">${details}</div><div class="priv">Names appear in public certificate logs. Checking sends the name to Life’s relay. A separate connector address stays unchanged.</div>${field}<div role="status" class="say">${esc(firstNonEmpty(state.webMessage, notice, web.renewFailed))}</div></div>`;
     },
     pair() {
-      if (S.app?.started !== true) {
+      const state =
+        /** @type {{
+         *   app?: { connectorAddress?: string, started?: boolean } | null,
+         *   checkingPair?: boolean,
+         *   code?: string,
+         *   codeExpired?: boolean,
+         *   link?: string,
+         *   loadingCode?: boolean,
+         *   origin?: string,
+         *   originWhy?: string,
+         *   pairCheckNote?: string,
+         *   pairedAtEntry?: boolean,
+         *   pairSince: number,
+         *   qrFailed?: boolean,
+         *   saveWhy?: string
+         * }} */ (/** @type {unknown} */ (S));
+      if (state.app?.started !== true) {
         return `${mark()}<h2 class="q">Pair an app</h2>`;
       }
-      const { pairedAtEntry } = S;
+      const { pairedAtEntry } = state;
       const originWhy = phoneOriginProblem();
       const connectorAddress =
-        typeof S.app?.connectorAddress === "string" &&
-        S.app.connectorAddress !== ""
-          ? S.app.connectorAddress
+        typeof state.app.connectorAddress === "string" &&
+        state.app.connectorAddress !== ""
+          ? state.app.connectorAddress
           : "";
+      const isPairedAtEntry = pairedAtEntry === true;
+      const hasLink = (state.link ?? "") !== "";
+      const hasCode = (state.code ?? "") !== "";
+      const hasSaveWhy = (state.saveWhy ?? "") !== "";
       const connectorBlock =
-        pairedAtEntry && connectorAddress !== ""
+        isPairedAtEntry && connectorAddress !== ""
           ? `<div class="tile"><div class="kv"><span>Connector address</span><button type="button" class="chip sm" data-copy-text="${esc(connectorAddress)}">Copy</button></div><div class="addr-val">${esc(connectorAddress)}</div></div>`
           : "";
-      const late = `<div class="tile late" hidden data-show-after="${S.pairSince + PAIR_LATE_MS}"><div class="say"><b>Not paired yet.</b> Check that:</div><ul class="checks"><li>Life is open on your iPhone and you scanned this code from it</li><li>The app says it’s connected to this PC</li><li>The code is less than 5 minutes old</li></ul><div class="chips"><button type="button" class="chip" data-code>New code</button><button type="button" class="chip" data-pair-later>Skip, pair later from the tray</button></div></div>`;
+      const late = `<div class="tile late" hidden data-show-after="${state.pairSince + PAIR_LATE_MS}"><div class="say"><b>Not paired yet.</b> Check that:</div><ul class="checks"><li>Life is open on your iPhone and you scanned this code from it</li><li>The app says it’s connected to this PC</li><li>The code is less than 5 minutes old</li></ul><div class="chips"><button type="button" class="chip" data-code>New code</button><button type="button" class="chip" data-pair-later>Skip, pair later from the tray</button></div></div>`;
       const checkNote =
-        typeof S.pairCheckNote === "string" && S.pairCheckNote !== ""
-          ? S.pairCheckNote
+        typeof state.pairCheckNote === "string" && state.pairCheckNote !== ""
+          ? state.pairCheckNote
           : "Open Life on your iPhone and scan this code. Once paired, Life sets up your web address in the background.";
       const waiting =
-        pairedAtEntry || !S.link
+        isPairedAtEntry || !hasLink
           ? ""
-          : `<div class="kv"><div class="num"><span class="spin"></span>${S.checkingPair === true ? "Checking pairing…" : "Waiting for your phone…"}${clock(S.pairSince)}</div><div class="chips"><button type="button" class="chip sm" data-check-pair${S.checkingPair === true ? " disabled" : ""}>Check again</button><button type="button" class="chip sm quiet" data-pair-later${S.checkingPair === true ? " disabled" : ""}>Pair later</button></div></div><div class="say">${esc(checkNote)}</div>${late}`;
-      const codeLine = S.code
-        ? `<div class="code-row"><span class="code">Pairing code: <b>${esc(S.code)}</b></span><button type="button" class="chip sm" data-copy-text="${esc(S.code)}">Copy</button></div>`
+          : `<div class="kv"><div class="num"><span class="spin"></span>${state.checkingPair === true ? "Checking pairing…" : "Waiting for your phone…"}${clock(state.pairSince)}</div><div class="chips"><button type="button" class="chip sm" data-check-pair${state.checkingPair === true ? " disabled" : ""}>Check again</button><button type="button" class="chip sm quiet" data-pair-later${state.checkingPair === true ? " disabled" : ""}>Pair later</button></div></div><div class="say">${esc(checkNote)}</div>${late}`;
+      const codeLine = hasCode
+        ? `<div class="code-row"><span class="code">Pairing code: <b>${esc(state.code)}</b></span><button type="button" class="chip sm" data-copy-text="${esc(state.code)}">Copy</button></div>`
         : "";
       const qrBox =
-        S.qrFailed === true
+        state.qrFailed === true
           ? '<div class="tile"><div class="why">Couldn’t draw the QR image. Your pairing code is still valid.</div><div class="chips"><button type="button" class="chip sm" data-reload-qr>Reload QR</button></div></div>'
           : '<div class="qr" id="qr"></div>';
-      const fallbackLater = pairedAtEntry
+      const fallbackLater = isPairedAtEntry
         ? ""
         : '<button type="button" class="chip quiet" data-pair-later>Pair later</button>';
       let qrBlock;
-      if (S.link) {
+      if (hasLink) {
         qrBlock = `${qrBox}${codeLine}`;
-      } else if (S.loadingCode === true) {
-        qrBlock = `<div class="num"><span class="spin"></span>Preparing pairing code…</div>${fallbackLater ? `<div class="chips">${fallbackLater}</div>` : ""}`;
-      } else if (S.codeExpired === true) {
+      } else if (state.loadingCode === true) {
+        qrBlock = `<div class="num"><span class="spin"></span>Preparing pairing code…</div>${fallbackLater !== "" ? `<div class="chips">${fallbackLater}</div>` : ""}`;
+      } else if (state.codeExpired === true) {
         qrBlock = `<div class="say">Code expired after 5 minutes.</div><div class="chips"><button type="button" class="chip" data-code>Show a new code</button>${fallbackLater}</div>`;
       } else {
-        const retryLabel = S.saveWhy ? "Try again" : "Show the code";
-        qrBlock = `${whyLine(S.saveWhy)}<div class="chips"><button type="button" class="chip" data-code>${retryLabel}</button>${fallbackLater}</div>`;
+        const retryLabel = hasSaveWhy ? "Try again" : "Show the code";
+        qrBlock = `${whyLine(state.saveWhy)}<div class="chips"><button type="button" class="chip" data-code>${retryLabel}</button>${fallbackLater}</div>`;
       }
       const scan = originWhy
-        ? `<div class="tile"><div class="say"><b>Set a reachable HTTPS address first</b></div><div class="why">${esc(originWhy)}</div><div class="field"><label for="origin">HTTPS address (tunnel)</label><input id="origin" placeholder="https://life.example.com" value="${esc(S.origin)}" autocomplete="off"></div><div class="chips chips-start"><button type="button" class="chip" data-save-origin>Save address</button>${pairedAtEntry ? "" : '<button type="button" class="chip quiet" data-pair-later>Pair later</button>'}</div>${whyLine(S.originWhy)}</div>`
+        ? `<div class="tile"><div class="say"><b>Set a reachable HTTPS address first</b></div><div class="why">${esc(originWhy)}</div><div class="field"><label for="origin">HTTPS address (tunnel)</label><input id="origin" placeholder="https://life.example.com" value="${esc(state.origin)}" autocomplete="off"></div><div class="chips chips-start"><button type="button" class="chip" data-save-origin>Save address</button>${isPairedAtEntry ? "" : '<button type="button" class="chip quiet" data-pair-later>Pair later</button>'}</div>${whyLine(state.originWhy)}</div>`
         : `<div class="qrw">${qrBlock}</div>`;
-      if (pairedAtEntry) {
+      if (isPairedAtEntry) {
         return `${mark()}<h2 class="q">Pair an app</h2><p class="lead">Scan with Life on your iPhone. Any other app takes the connector address, then the pairing code.</p>${connectorBlock}${scan}`;
       }
       const installHelp =
@@ -1003,8 +1029,8 @@ export function createStepsUI(ctx) {
       return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${skip}`;
     },
     you() {
-      const { computer, email, keepsAwake, phone } =
-        /** @type {{ computer?: { suggestedName?: string } | false | null, email?: string, keepsAwake?: boolean, phone?: string }} */ (
+      const { computer, email, keepsAwake, name, phone, youReviewNotice } =
+        /** @type {{ computer?: { suggestedName?: string } | false | null, email?: string, keepsAwake?: boolean, name?: string, phone?: string, youReviewNotice?: string }} */ (
           /** @type {unknown} */ (S)
         );
       const suggestedName =
@@ -1016,21 +1042,21 @@ export function createStepsUI(ctx) {
       const lead = hasSuggested
         ? "We found this name on your PC. Life calls you by your first name."
         : "Life calls you by your first name.";
-      const badPhone = invalidPhone(S.phone);
+      const badPhone = invalidPhone(phone);
       const phoneHint = `<div class="why-row" id="phone-why"${badPhone ? "" : " hidden"}><span class="why">Use international format, like +33612345678, or leave blank.</span><button type="button" class="chip sm quiet" data-clear-phone>Clear phone</button></div>`;
       const detailsOpen =
         (email ?? "") !== "" || (phone ?? "") !== "" || badPhone;
-      const details = `<details class="more-opts"${detailsOpen ? " open" : ""}><summary>Add email or phone (optional)</summary><div class="more-fields"><div class="field"><label for="email">Email (optional)</label><input id="email" type="email" value="${esc(S.email)}" autocomplete="off"></div><div class="field"><label for="phone">Phone (optional)</label><input id="phone" type="tel" placeholder="+33612345678" value="${esc(S.phone)}" autocomplete="off" aria-invalid="${badPhone ? "true" : "false"}" aria-describedby="phone-why"></div>${phoneHint}<div class="priv">Life uses your name, email and phone to know which messages and mail are yours. You can change the Google address when you connect.</div></div></details>`;
+      const details = `<details class="more-opts"${detailsOpen ? " open" : ""}><summary>Add email or phone (optional)</summary><div class="more-fields"><div class="field"><label for="email">Email (optional)</label><input id="email" type="email" value="${esc(email)}" autocomplete="off"></div><div class="field"><label for="phone">Phone (optional)</label><input id="phone" type="tel" placeholder="+33612345678" value="${esc(phone)}" autocomplete="off" aria-invalid="${badPhone ? "true" : "false"}" aria-describedby="phone-why"></div>${phoneHint}<div class="priv">Life uses your name, email and phone to know which messages and mail are yours. You can change the Google address when you connect.</div></div></details>`;
       const powerOn = keepsAwake !== false;
       const powerText = powerOn
         ? "Windows keeps this PC awake with the lid closed. The screen can turn off. At 10% battery the PC sleeps. Turning this off or quitting Life restores your power plan."
         : "Windows uses your usual sleep settings. Life pauses when this PC sleeps.";
       const power = `<div class="tile"><label class="toggle-row"><input type="checkbox" data-never-sleep${powerOn ? " checked" : ""}><span><b>Keep this PC always on</b></span></label><div class="toggle-note">${powerText}</div></div>`;
       const reviewNote =
-        typeof S.youReviewNotice === "string" && S.youReviewNotice !== ""
-          ? `<div class="why" role="status">${esc(S.youReviewNotice)}</div>`
+        typeof youReviewNotice === "string" && youReviewNotice !== ""
+          ? `<div class="why" role="status">${esc(youReviewNotice)}</div>`
           : "";
-      return `${mark()}<h2 class="q">Is this you?</h2><p class="lead">${lead}</p>${reviewNote}<div class="field"><label for="name">Name</label><input id="name" value="${esc(S.name)}" autocomplete="off"></div>${details}${power}`;
+      return `${mark()}<h2 class="q">Is this you?</h2><p class="lead">${lead}</p>${reviewNote}<div class="field"><label for="name">Name</label><input id="name" value="${esc(name)}" autocomplete="off"></div>${details}${power}`;
     },
   };
 }
