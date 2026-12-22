@@ -13,7 +13,9 @@ mode=$1 old_zip=$2 new_zip=$3
 [[ $mode == rollback || $mode == repair ]] || { echo "Unknown mode $mode" >&2; exit 1; }
 
 app=/Applications/Life.app
-state="$HOME/Library/Application Support/Life/state"
+support="$HOME/Library/Application Support/Life"
+state="$support/state"
+people="$support/data/truth/people.yaml"
 root="$state/host-update"
 store="$state/agent-service/agent-service.sqlite"
 work=$(mktemp -d "$RUNNER_TEMP/recovery.XXXXXX")
@@ -21,7 +23,8 @@ work=$(mktemp -d "$RUNNER_TEMP/recovery.XXXXXX")
 fail() {
   echo "FAILED: $*" >&2
   cat "$root/transaction.json" "$root"/*/migration.json >&2 2>/dev/null || true
-  tail -40 "$state"/logs/* >&2 2>/dev/null || true
+  pgrep -fl "^$app/" >&2 || true
+  tail -n 40 "$HOME"/Library/Logs/life-*.log >&2 2>/dev/null || true
   exit 1
 }
 # wait_for <seconds> <what> <command...>
@@ -51,8 +54,17 @@ for one in "$work/old/Life.app" "$work/new/Life.app"; do
   xcrun stapler validate -q "$one"
 done
 
-# The previous release runs once, so the update meets the state it really leaves.
+# The previous release is set up and runs once, so the update meets the state it really leaves. The environment is the
+# app's own (`Helper.environment`): Life starts nothing before setup made its data.
 ditto "$work/old/Life.app" "$app"
+helpers="$app/Contents/Helpers"
+mkdir -p "$support"
+(
+  cd "$support"
+  PATH="$helpers/tools/bin:$helpers:$PATH" GIT_TEMPLATE_DIR="" LIFE_CODE_DIR="$app/Contents/Resources/life" \
+    LIFE_OWNER_DATA_DIR="$support/data" LIFE_STATE_DIR="$state" \
+    "$helpers/life" init --name Sample --engine codex --language English
+) || fail "$old could not be set up"
 open "$app"
 wait_for 120 "$old to serve" is_listening
 osascript -e 'quit app id "app.life.mac"'
@@ -63,7 +75,7 @@ mkdir -p "$(dirname "$store")"
 rm -f "$store"*
 # A file that is no database stops admission before it asks for the write boundary; an empty one, inside the conversion.
 if [[ $mode == rollback ]]; then printf 'not a database, on purpose' >"$store"; else : >"$store"; fi
-before=$(shasum "$store")
+before=$(shasum "$store" "$people")
 
 # What Transaction.arm writes.
 id=$(uuidgen)
@@ -108,7 +120,7 @@ if [[ $mode == rollback ]]; then
   wait_for 60 "$old to start again" is_running
   wait_for 120 "$old to serve again" is_listening
   [[ ! -e $dir/write-boundary.ack ]] || fail "the write boundary was crossed"
-  [[ $(shasum "$store") == "$before" ]] || fail "the rollback touched the store"
+  [[ $(shasum "$store" "$people") == "$before" ]] || fail "the rollback touched the data"
   echo "$new failed before its first write: $old is back, signed, serving, with its data untouched"
 else
   wait_for 300 "the park" is_phase repairNeeded
@@ -119,6 +131,7 @@ else
   sleep 60
   is_phase repairNeeded || fail "left repairNeeded"
   [[ $(version_of "$app") == "$new" ]] || fail "an older app replaced $new"
+  [[ $(shasum "$people") == "$(tail -n 1 <<<"$before")" ]] || fail "the data changed"
   if ! is_running || ! is_listening; then fail "$new stopped serving"; fi
   echo "$new failed after its first write: parked for repair, no rollback, still serving"
 fi
