@@ -1,4 +1,4 @@
-# Smaller, steadier agent context [DRAFTING]
+# Smaller, steadier agent context [IMPLEMENTING]
 
 Created: 2026-12-22
 Updated: 2026-12-22
@@ -30,6 +30,8 @@ Patch 0003 gives Claude a changed instruction through a prompt hook, but the hoo
 so a change (the brief, or the owner's standing instructions, which reset nothing) never arrives. Also, a replacement
 given with a prompt can be lost to compaction while the system prompt still holds the first text. Codex takes the
 instructions with every turn and has neither problem. Fix 1 is unsafe on Claude until both are fixed.
+Probed on Claude Code 2.1.355 with a made-up model endpoint: a resumed session given a new appended system prompt still
+sends its first one, so reopening the query can't replace the hook.
 
 ## Decisions
 
@@ -37,28 +39,31 @@ instructions with every turn and has neither problem. Fix 1 is unsafe on Claude 
    thread each turn as it does now (`setInstructions`). `session.rules_digest` stays written, as the record of the brief a
    session opened on; nothing decides on it. No stored change.
    T3 patch 0016 makes Claude's hook read the thread's instructions of the current turn, and forgets what was
-   delivered at a compaction boundary, so the next prompt says them again.
-2. **Matter index** (new glossary entry): one JSON line per running matter: `id`, `name`, `status`, `needsYou`, `next`,
+   delivered at a compaction boundary, so the next prompt says them again. Accepted: the rest of the turn that compacted
+   runs on the opening brief and the summary.
+2. **Running matters digest** (new glossary entry; "matter index" already names the SQLite store): one JSON line per running matter: `id`, `name`, `status`, `needsYou`, `next`,
    `last` (day and text of its newest step), each text clipped. Built from `readMatterRowsNow`, which already applies
-   deletions, hidden sources and ranking; the row gains `lastStep`.
+   hidden sources and ranking. The row gains `lastStep`, the newest step `isMatterRefVisibleSync` lets through, the
+   filter `read_matter` uses: a cut or deleted voice turn never shows. `name` and `next` are the texts every
+   `read_matters` caller and the phone already get; a deletion resets the session that was told them.
    It goes in the ask's message as a data block, never in the instructions: its words can come from other people.
    Whole on a fresh session, after a compaction and after a helper restart; otherwise only lines that changed and ids
-   no longer running; nothing when nothing changed. What the session was told is kept in memory, by session ref: losing
-   it costs one whole index, about 1k tokens. Nothing new is stored.
+   no longer running; nothing when nothing changed. What the session was told is kept in memory, by session ref, and only
+   once the turn has begun (the model answered): a turn that dies before tells nothing. A turn that ran on a backup
+   instance forgets it, as a compaction does. Losing it costs one whole digest, about 1k tokens. Nothing new is stored.
    Compaction is heard from T3's `compaction` turn item, a new `Update` kind that clears what was told.
-   The index never holds or fails an ask: a read that throws or takes over a second is left out and the next ask gets it
-   whole. A steer carries none. No prompt file changes.
+   A read that throws is left out and never fails the ask. A steer carries none. No prompt file changes.
 3. **Replay:** the newest 12 visible exchanges with their answers, visual blocks replaced by the refs already listed,
    plus open cards and owed work. `files` is left out when null. The character budget stays as a guard against one huge
    paste. The carried prompt already says where the rest is.
 4. **T3's own instructions:** in patch 0016, a thread whose host gives it instructions gets only T3's delegation
-   section. The others (threads, visuals and preview, browser, devices, background wait, `send_to_user`) describe tools
+   section, with its line on tools that load late. The others (threads, visuals and preview, browser, devices, background wait, `send_to_user`) describe tools
    the send guard refuses in every Life session. The visuals were the approved case; the rest are the same contradiction
    on the same line. Threads without host instructions are unchanged, so no setting is needed.
-5. **Matter reads for agents** (`reader.kind === "agent"`): `read_matter` drops `situation`, `body` and `history`, all
-   present in `document` and `steps`; `read_matters` gives people by name and drops `icon`, `newestOpenStep` and
-   `openedAt`. The phone and paired apps get what they get now: the iPhone draws `situation`.
-   `renderMatterDocument` drops a title or goal line that opens a body and equals the one it prints, for every reader and
+5. **Matter reads for agents** (`reader.kind === "agent"`): `read_matter` drops `situation` and `body`, both in
+   `document`. `history` keeps only what `steps` and the row don't say (`deferred`, `watch`, `closed`); `read_matters` gives people by name and drops `icon` and
+   `newestOpenStep` (`lastStep` stands in). The phone and paired apps get what they get now: the iPhone draws `situation`.
+   `renderMatterDocument` drops a title or goal line that opens a body and equals the one it prints (heading marks, bold, case and spacing aside), for every reader and
    worker packet.
 
 Not built: leaving Codex's personal coding memory out of the main session. It runs on Claude now; revisit if it
@@ -70,11 +75,11 @@ returns to Codex.
   word B on its next turn without a reset, warm and after a resume; it answers B and still knows a fact from its first
   turn. For Claude also after `/compact`. Upstream-style unit tests in the patch cover the warm hook, the compaction
   boundary and the sections each kind of thread gets.
-- Unit: a changed brief keeps the session; a deletion still resets it. Index: whole on fresh, after compaction, after a
-  ref change; only the difference otherwise; silence when equal; a deleted or hidden matter absent; a failed or slow read
+- Unit: a changed brief keeps the session; a deletion still resets it. Digest: whole on fresh, after compaction, after a
+  ref change; only the difference otherwise; silence when equal; a hidden, cut or deleted voice step absent; a turn that never began or a backup run tells nothing; a failed read
   leaves the ask intact; hostile text stays inside the data block. Replay: 12 exchanges, no visual HTML, refs kept.
 - `read_matter` and `read_matters` through the connector as agent and as phone; the Swift wire tests stay green.
-- After landing: the next brief change keeps the live session; an ask's stored prompt shows the index, then only
+- After landing: the next brief change keeps the live session; an ask's stored prompt shows the digest, then only
   differences; compare context at start with the 39k (Codex) and 61k (Claude) baseline.
 
 ## Failure and recovery
@@ -84,15 +89,20 @@ Reverting the PR restores the reset on a changed brief; no data has to move.
 
 ## Docs in the same PR
 
-`.claude/rules/agent-service.md` (what starts a fresh session, the index), `docs/agent-harness.md`, `docs/glossary.md`,
-`SECURITY.md` "Agents" if the index changes its statement, and tool help for the two reads.
+`.claude/rules/agent-service.md` (what starts a fresh session, the digest), `docs/agent-harness.md`, `docs/glossary.md`,
+`SECURITY.md` "Agents" if the digest changes its statement, and tool help for the two reads.
 
 ## Milestones
 
-- [ ] Plan reviewed · P1
+- [x] Plan reviewed · P1
 - [ ] Brief change keeps the session · F1
-- [ ] Matter index · F2
+- [ ] Running matters digest · F2
 - [ ] Shorter replay · F3
 - [ ] T3's conflicting instructions out · F4
 - [ ] Slimmer matter reads · F5
 - [ ] Reviewed, landed, verified live · L1
+
+## Plan review
+
+Independent review on 22 Dec 2026 of 88dd01a947: reshape, four blockers, all taken as proposed above (when the digest
+counts as told, step visibility, what `history` alone says, the name). Its cheaper route for fix 1 was probed and fails.
