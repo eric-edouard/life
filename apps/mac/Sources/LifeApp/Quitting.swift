@@ -1,4 +1,5 @@
 import AppKit
+import LifeAppWire
 
 /// How Life ends. Only his own quit (the menu, ⌘Q, the Dock) lets this Mac sleep again; a script, an update, a logout or a
 /// restart keeps Never sleep, or a closed Mac would fall asleep in the middle of an update.
