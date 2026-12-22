@@ -1,5 +1,5 @@
 // What a model call's run means: the program's raw output (`runVoiceModelCall`) read into an answer or a failure. Pure;
-// tested in mac-llm.test.ts.
+// tested in mac-llm-answer.test.ts.
 
 import type { VoiceModelOutput } from "@life/server/src/models/voice-model-call";
 import type { MacEngine } from "@voice/db/schema";
