@@ -400,7 +400,7 @@ async function build(version: string) {
   );
   if (!isWindows) {
     console.log(
-      "windows: built off Windows, so this life.exe gets no icon or version metadata (Setup.exe's icon comes from vpk)"
+      "windows: built off Windows, so this life.exe gets no icon or version metadata (Setup.exe's icon comes from vpk), and no life-screen.exe: a phone can't see this computer's screen"
     );
   }
   if (!feed) {
@@ -446,10 +446,6 @@ async function build(version: string) {
   await stageWhatsApp(APP);
   if (isWindows) {
     await stageScreen(APP);
-  } else {
-    console.log(
-      "windows: built off Windows, so no life-screen.exe: a phone can't see this computer's screen"
-    );
   }
   await buildServer(join(APP, "resources", "voice-server"));
 

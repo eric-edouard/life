@@ -66,7 +66,9 @@ export const MAC_HOST: HostPlatform = {
   // Beside the permissions helper in Life.app; none outside it.
   screenHelper: () => {
     const helper = permissionsHelperPath();
-    return helper && join(dirname(helper), "life-screen");
+    return helper === undefined
+      ? undefined
+      : join(dirname(helper), "life-screen");
   },
   sectionTitle: (_id, title) => title,
   setTerminalEcho: (isOn: boolean): void => {

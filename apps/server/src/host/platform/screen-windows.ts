@@ -10,7 +10,13 @@ export const screenHelperOnWindows = () => {
 };
 
 /** What `life-screen lock` said (pure): anything but its plain yes or no is no answer. */
-export const isLockedOf = ({ code, stdout }: { code: number; stdout: string }) =>
+export const isLockedOf = ({
+  code,
+  stdout,
+}: {
+  code: number;
+  stdout: string;
+}) =>
   code === 0 && /^(?:true|false)$/u.test(stdout.trim())
     ? stdout.trim() === "true"
     : null;
