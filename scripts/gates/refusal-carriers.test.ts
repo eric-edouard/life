@@ -24,6 +24,8 @@ const SWEPT = [
   "apps/server/src/host/matters/correct-matter.ts",
   "apps/server/src/memory/owner-requests/",
   "apps/server/src/memory/matters/",
+  "apps/server/src/memory/needs-owner/",
+  "apps/server/src/memory/observer/",
   "apps/server/src/sources/shared/contract.ts",
   "apps/server/src/sources/mail/gmail-send.ts",
   "apps/server/src/sources/imessage/imessage-automation-proof.ts",

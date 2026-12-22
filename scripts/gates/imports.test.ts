@@ -775,7 +775,9 @@ test("case observer-reads-project-entry: no day-time matter writer imports a rea
   const all = texts();
   expect(
     DAY_WRITERS.flatMap((w) => {
-      const text = all.get(`apps/server/src/memory/matters/${w}.ts`);
+      const text = all.get(
+        `apps/server/src/memory/${w === "matter-candidates" ? "matters" : "observer"}/${w}.ts`
+      );
       if (text === undefined) {
         return [`${w} is missing`];
       }

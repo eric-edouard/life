@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
+import { isInstructionsFile } from "./gate-source.test";
+
 // G9 (`memory.pipeline.cached-reruns`): every memory and add-on stage that calls a model (`begin(`) is listed with the
 // prompt versions it asks and the key its output is kept under, so an unchanged re-run (same key, same prompt version)
 // makes no call and writes nothing; `rerun` names the test that proves it (`<test file>::<title start>`, under
@@ -167,13 +169,20 @@ const MODEL_STAGES: readonly Stage[] = [
 const UNPROVEN = ["appointments", "histories"];
 
 const SERVER = join(LIFE_CODE_DIR, "apps/server/src");
-const OUTSIDE = ["memory/matters/", "memory/owner-requests/"];
+const OUTSIDE = [
+  "memory/matters/",
+  "memory/observer/",
+  "memory/owner-requests/",
+];
 const STARTS_A_RUN = /\bawait begin\(/;
 
 /** The production files of memory/ and personal/ that start a model run, as `apps/server/src`-relative paths. */
 const modelFilesOf = (files: { path: string; text: string }[]) =>
   files
-    .filter(({ path }) => !OUTSIDE.some((o) => path.startsWith(o)))
+    .filter(
+      ({ path }) =>
+        isInstructionsFile(path) || !OUTSIDE.some((o) => path.startsWith(o))
+    )
     .filter(({ text }) => STARTS_A_RUN.test(text))
     .map(({ path }) => path);
 

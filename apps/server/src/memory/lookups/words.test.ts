@@ -29,7 +29,7 @@ import { readSearchedTexts } from "../search/index-writer";
 import { embedNew } from "../search/vectors";
 import { localTime } from "../time/zone-store";
 import type { DayRange } from "../time/zone-time";
-import { LIFE_MAIL } from "../units/email";
+import { LIFE_MAIL } from "../units/life-mail";
 import { passagesOf } from "../units/passages";
 import type { Tables } from "../units/sources";
 import { lifeChat } from "../units/units";

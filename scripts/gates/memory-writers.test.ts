@@ -8,6 +8,7 @@ import { repoFiles } from "@life/server/src/core/git";
 
 import type { SyntaxNode } from "./gate-source.test";
 import {
+  isInstructionsFile,
   nameOf,
   nodesIn,
   parseCode,
@@ -99,8 +100,17 @@ const FUNCTION_INIT = new Set(
   "ArrowFunctionExpression FunctionExpression ClassExpression".split(" ")
 );
 const FUNCTION_DECL = new Set(["FunctionDeclaration", "ClassDeclaration"]);
-const G2_SCOPE =
-  /^apps\/server\/src\/(?:memory\/(?!owner-requests\/|matters\/)|personal\/)/;
+const G2_SKIPPED = /\/memory\/(?:matters|observer|owner-requests)\//u;
+/** `needs-owner/` files the rule never covered in `owner-requests/`: each writes a request beside a read of it. */
+const G2_REQUESTS = new Set(
+  "answer-submitted-request hand-edit owner-request-revision submit-owner-request"
+    .split(" ")
+    .map((f) => `apps/server/src/memory/needs-owner/${f}.ts`)
+);
+const isInG2 = (file: string) =>
+  /^apps\/server\/src\/(?:memory|personal)\//u.test(file) &&
+  !G2_REQUESTS.has(file) &&
+  (!G2_SKIPPED.test(file) || isInstructionsFile(file));
 
 const kid = (n: SyntaxNode, key: string) => n[key] as SyntaxNode | undefined;
 const list = (n: SyntaxNode | undefined, key: string) =>
@@ -574,7 +584,7 @@ function readWriteProblemsOf(code: IndexedCode) {
     spread(reaching, key, false);
   }
   return code.mods
-    .filter((m) => G2_SCOPE.test(m.file))
+    .filter((m) => isInG2(m.file))
     .flatMap((m) => {
       const functions = [...m.decls]
         .filter(([, d]) => d.exported && d.isFunction)

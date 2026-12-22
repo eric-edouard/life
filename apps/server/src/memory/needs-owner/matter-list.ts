@@ -53,7 +53,7 @@ import {
   readMatterRecords,
 } from "../matters/matters";
 import { moveEndToUndoOf } from "../matters/move-ended";
-import { agentQuestionsNow } from "../owner-requests/submitted-requests";
+import { readOpenSubmittedRequests } from "../owner-requests/submitted-requests";
 import {
   projectOf,
   projectStepRefsOf,
@@ -121,7 +121,7 @@ type MatterProject = Pick<Project, "id" | "name" | "status">;
 /** The requests he has not answered yet that its page shows (`DRAFT_READERS.matterRow`), for `nextStepNow`: a row never waits on his answer to a card he deleted or one withheld as unsafe. */
 export const openAgentQuestions = (now = clock()) => {
   const isShown = readDraftShown("matterRow", now);
-  return agentQuestionsNow(now).filter((d) => d.state === "open" && isShown(d));
+  return readOpenSubmittedRequests(now).filter(isShown);
 };
 
 /** `list`, or nothing when it is empty. */

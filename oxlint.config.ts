@@ -141,7 +141,10 @@ export default {
     ),
     ...lifeRule(
       "no-duplicate-card-state-union",
-      ["apps/server/src/memory/owner-requests/**"],
+      [
+        "apps/server/src/memory/owner-requests/**",
+        "apps/server/src/memory/needs-owner/**",
+      ],
       [
         "apps/server/src/memory/owner-requests/submitted-request-events.ts",
         TESTS,
@@ -214,7 +217,10 @@ export default {
     ...lifeRule("no-silent-catch", ["apps/**/*.ts", "packages/**/*.ts"]),
     ...lifeRule("no-tools-in-model-calls", ["apps/server/src/models/**"]),
     ...lifeRule("no-ttl-projection-expiry", [
+      "apps/server/src/memory/asks/opening-part.ts",
       "apps/server/src/memory/owner-requests/**",
+      "apps/server/src/memory/needs-owner/**",
+      "apps/server/src/memory/lookups/**",
       "apps/server/src/memory/reads/**",
     ]),
     ...lifeRule(
@@ -227,6 +233,7 @@ export default {
     ]),
     ...lifeRule("send-door-signature", [
       "apps/server/src/memory/owner-requests/**",
+      "apps/server/src/memory/needs-owner/**",
     ]),
   ],
 };

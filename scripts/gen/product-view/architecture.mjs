@@ -55,11 +55,11 @@ const paths = {
     "apps/server/src/host/http/tools/directory*",
   ],
   meaning: [
-    "apps/server/src/memory/{pages,matters,communication-styles}/**",
+    "apps/server/src/memory/{pages,matters,observer,communication-styles}/**",
     "apps/server/src/host/matters",
   ],
   find: [
-    "apps/server/src/memory/{reads,index,search,refs}/**",
+    "apps/server/src/memory/{reads,lookups,index,search,refs}/**",
     "apps/server/src/host/search",
     "apps/voice-server/src/{reads,search}/**",
     "apps/server/src/host/http/tools/memory-read*",
@@ -82,6 +82,7 @@ const paths = {
     "apps/server/src/host/owner-requests",
     "apps/server/src/agent-service/owner-requests",
     "apps/server/src/memory/owner-requests",
+    "apps/server/src/memory/needs-owner",
     "apps/push-relay",
     "apps/ios/Notification*/**",
     "apps/ios/Life/Items",
@@ -95,7 +96,8 @@ const paths = {
     "apps/server/src/host/http/tools/messaging*",
   ],
   send: [
-    "apps/server/src/memory/owner-requests/{draft-*,owner-request-send*,hand-edit*,answered-himself*}",
+    "apps/server/src/memory/owner-requests/{draft-*,owner-request-send*}",
+    "apps/server/src/memory/needs-owner/{hand-edit*,answered-himself*}",
     "apps/server/src/sources/mail/gmail-send*",
     "apps/server/src/sources/matrix/matrix-send*",
     "apps/server/src/sources/imessage/imessage-app*",
