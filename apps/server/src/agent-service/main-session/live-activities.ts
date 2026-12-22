@@ -15,7 +15,7 @@ import { clock, HOUR, MIN, SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { WAKE_TOLERANCE_MS } from "../../core/quiet";
-import { agentWorkOf, clip } from "../../host/agents/agent-work";
+import { agentWorkOf, clippedLineOf } from "../../host/agents/agent-work";
 import { faceIdOutcomeOf } from "../../host/owner-requests/face-id-check";
 import {
   ASK_UUID,
@@ -198,8 +198,8 @@ function agentsAround(
 ): Pick<ActivityAround, "agentCount" | "agents"> {
   const { running } = agentWorkOf(db, now.getTime());
   const agents = running.slice(0, AGENTS_SHOWN).map((w) => {
-    const doing = clip(w.doing ?? "", AGENT_WORDS_MAX);
-    const title = clip(w.title, AGENT_WORDS_MAX);
+    const doing = clippedLineOf(w.doing ?? "", AGENT_WORDS_MAX);
+    const title = clippedLineOf(w.title, AGENT_WORDS_MAX);
     return {
       isSilent: w.isSilent,
       ...(doing ? { doing } : {}),
