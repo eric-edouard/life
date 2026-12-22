@@ -1,6 +1,6 @@
 {
   "basics": {
-    "greeting.size": "64",
+    "greeting.size": "48",
     "greeting.weight": "600",
     "greeting.lineSpacing": "6",
     "answer.heading2.size": "32",
@@ -43,5 +43,5 @@
     "owner.background": "tint",
     "owner.alignment": "right"
   },
-  "version": "1f9e704da9cf999456225f8b1f7d09a5ac13c5d3fdee767748e05eee294e7807"
+  "version": "85367ce8835c2807209da009d0c50b2aab0a9f0e097fd6efcbfba066dfe70a37"
 }

@@ -7,7 +7,7 @@ import Testing
 
 @Test func designCatalogRejectsBadOrIncompatibleValues() throws {
     var basics = DesignCatalog.builtIn.basics
-    #expect(basics["greeting.size"] == "64")
+    #expect(basics["greeting.size"] == "48")
     #expect(basics["answer.heading2.size"] == "32")
     #expect(basics["answer.heading3.size"] == "24")
 
@@ -71,14 +71,14 @@ import Testing
 @Test func theServedCatalogDecodesBasicsFromTheWireFixture() throws {
     // The shape Life serves, as its own wire fixture wrote it.
     let served = try DesignCatalog.parsed(try wireText("life/read_design_catalog.json"))
-    #expect(served.value("greeting.size") == "64")
+    #expect(served.value("greeting.size") == "48")
     #expect(served.value("owner.alignment") == "right")
     // Legacy cached payloads that still carry removed A2UI fields remain decodable.
     let legacy = """
         {"version":"v","blocks":2,"basics":\(try wireText("life/read_design_catalog.json").componentsBasics),
          "components":{"place":{"a2ui":[]}},"draft":{"place":{"a2ui":[]}}}
         """
-    #expect(try DesignCatalog.parsed(legacy).value("greeting.size") == "64")
+    #expect(try DesignCatalog.parsed(legacy).value("greeting.size") == "48")
 }
 
 private extension String {

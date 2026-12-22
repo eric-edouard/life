@@ -119,7 +119,7 @@ final class HealthReporter {
     nonisolated fileprivate static let events = EventReporter(outbox: eventOutbox)
     nonisolated fileprivate static let reporting = Atomic(false)
     /// The paired server's client, asked at each delivery (`start`); nil: not paired, and the reports wait for a retry.
-    nonisolated private static let client = Mutex<ServerClient.ReportClientProvider>({ nil })
+    nonisolated private static let client = Mutex(ServerClient.ReportClientProvider { nil })
     /// The upload side as `SyncStore` last read it, carried by the next heartbeat.
     nonisolated static let uploads = Mutex<Heartbeat.Uploads?>(nil)
     /// MetricKit's Swift manager, kept for the app's life. iOS 27 only: an older phone sends no diagnostics or metrics.
@@ -140,9 +140,9 @@ final class HealthReporter {
 
     /// Call once at launch, in the foreground or a background relaunch: MetricKit hands over its reports while the app
     /// runs. Not called for a simulated Pendant, so its made-up status never reaches the server.
-    func start(client: @escaping ServerClient.ReportClientProvider) {
+    func start(client: @escaping @Sendable () -> ServerClient?) {
         guard !started else { return }
-        Self.client.withLock { $0 = client }
+        Self.client.withLock { $0 = .init(client: client) }
         Self.reporting.store(true, ordering: .relaxed)
         UIDevice.current.isBatteryMonitoringEnabled = true
         if #available(iOS 27.0, *) { readMetricKit() }
