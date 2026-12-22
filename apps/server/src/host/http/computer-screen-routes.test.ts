@@ -7,9 +7,9 @@ import { PassThrough } from "node:stream";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import type { ComputerScreenDeps } from "../platform/computer-screen";
-import { createComputerScreen } from "../platform/computer-screen";
 import type { Admitted } from "./auth";
+import type { ComputerScreenDeps } from "./computer-screen";
+import { createComputerScreen } from "./computer-screen";
 import { computerScreenRoutes } from "./computer-screen-routes";
 import type { PipeStream } from "./mac-link";
 import { pipe } from "./mac-link";

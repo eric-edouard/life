@@ -78,7 +78,7 @@ Models return JSON that zod validates; every quote is checked against its source
   everything. They own their own machine."): what he taps and types on its screen from his phone is his act, a send he
   makes there included, never Life's. Only his phone's app (the `phone` claim) and only over the Mac link
   (`isOverMacLink`), into the one view it has open (`GET /computer-screen`, `POST /computer-screen/input`,
-  `host/http/computer-screen-routes.ts`, `host/platform/computer-screen.ts`): each numbered batch once and in order, no
+  `host/http/computer-screen-routes.ts`, `host/http/computer-screen.ts`): each numbered batch once and in order, no
   view no input, every button let go at its end. Never an agent, the main session, a connector tool or another paired app;
   never while the computer is locked. Nothing seen or typed is kept; each view is one `owner-changes.jsonl` line.
 - His read receipts and typing, only on networks he switched on (`messaging.readReceipts`, `messaging.typing`, off by

@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 /// One line of `life-screen`'s input: what his phone sent in one batch, already checked, numbered and put in order by the
-/// host (`ScreenBatch`, `host/platform/computer-screen.ts`).
+/// host (`ScreenBatch`, `host/http/computer-screen.ts`).
 public struct ScreenLine: Decodable, Sendable {
     public let ack: UInt32?
     public let refresh: Bool?

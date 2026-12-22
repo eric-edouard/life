@@ -3,8 +3,8 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
 import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
-import { createComputerScreen, ScreenBatch } from "../platform/computer-screen";
 import type { Admitted } from "./auth";
+import { createComputerScreen, ScreenBatch } from "./computer-screen";
 import { isOverMacLink } from "./mac-link";
 import { isHisPhone, signInJsonOf } from "./sign-in-routes";
 

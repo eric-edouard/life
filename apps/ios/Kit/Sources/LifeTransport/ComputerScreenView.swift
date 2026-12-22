@@ -4,7 +4,7 @@ import Observation
 
 /// One look at his computer, from his tap to its end: what is shown, and his hands' batches, one on its way at a time.
 /// It opens again by itself only where his token ran out; every other end waits for his tap.
-@MainActor @Observable public final class ComputerScreenView {
+@preconcurrency @MainActor @Observable public final class ComputerScreenView {
     public enum Phase: Equatable, Sendable {
         case connecting, live
         case ended(ComputerScreen.Ending)
@@ -41,6 +41,7 @@ import Observation
     @ObservationIgnored private var drawn: UInt32?
     @ObservationIgnored private var acked: UInt32?
 
+    @preconcurrency
     public init(
         api: any LifeAPI, wait: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) { (self.api, self.wait) = (api, wait) }
@@ -94,7 +95,10 @@ import Observation
                 waiting.append(input)
             }
         }
-        guard waiting.count <= Self.mostWaiting else { return end(.lost("The connection to your computer dropped.")) }
+        guard waiting.count <= Self.mostWaiting else {
+            end(.lost("The connection to your computer dropped."))
+            return
+        }
         send()
     }
 

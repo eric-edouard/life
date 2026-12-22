@@ -80,7 +80,10 @@ import ScreenRules
     }
 
     private static func press(_ key: String, _ modifiers: [ScreenModifier]) {
-        guard let code = named[key] ?? code(of: key) else { return type(key) }
+        guard let code = named[key] ?? code(of: key) else {
+            type(key)
+            return
+        }
         for isDown in [true, false] {
             let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: isDown)
             // An arrow's own flags stay.

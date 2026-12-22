@@ -15,9 +15,9 @@ import { errorOf } from "../../core/log-line";
 import { permissionsHelperPath } from "../../core/platform";
 import { allowlistEnv, exec } from "../../core/proc";
 import { isPairedClient } from "../connector/oauth-store";
-import { recordOwnerChange } from "../settings/owner-changes";
-import { isWindowsHost } from "./host-platform-os";
-import { readIsLocked } from "./unlock-mac";
+import { recordOwnerChange } from "../health/owner-changes";
+import { isWindowsHost } from "../platform/host-platform-os";
+import { readIsLocked } from "../platform/unlock-mac";
 
 /** Why a view ended, as the phone reads it in the stream's last frame. */
 const VIEW_ENDS = [

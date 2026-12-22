@@ -19,6 +19,7 @@ struct ComputerScreenKeys: View {
                         hands.isTyping.toggle()
                     } mark: {
                         Image(systemName: hands.isTyping ? "keyboard.chevron.compact.down" : "keyboard").font(.rowTitle)
+                            .accessibilityHidden(true)
                     }
                     .accessibilityIdentifier(AID.computerScreenKeyboard)
                 }

@@ -60,9 +60,18 @@ import SwiftUI
 
     /// Words from the keyboard: with ⌘ or ⌃ held each is a shortcut's key, else they are typed as they are.
     func type(_ text: String) {
-        if text == "\n" { return press("return") }
-        if text == "\t" { return press("tab") }
-        guard modifiers.isEmpty else { return view.act([.key(text.lowercased(), letGo())]) }
+        if text == "\n" {
+            press("return")
+            return
+        }
+        if text == "\t" {
+            press("tab")
+            return
+        }
+        guard modifiers.isEmpty else {
+            view.act([.key(text.lowercased(), letGo())])
+            return
+        }
         view.type(text)
     }
 

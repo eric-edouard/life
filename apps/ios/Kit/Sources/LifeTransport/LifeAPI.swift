@@ -495,6 +495,7 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.unlock("grant", body: grant, as: HostUnlock.Done.self)
     }
 
+    @preconcurrency
     public func viewComputerScreen(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws {
         try await client.viewComputerScreen(hear)
     }

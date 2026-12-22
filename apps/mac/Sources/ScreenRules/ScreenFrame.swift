@@ -1,7 +1,7 @@
 import Foundation
 
 /// What `life-screen` writes: frames of a length (4 bytes, big endian, of what follows), a kind (1 byte) and a content.
-/// The host passes them to the phone as they came (`host/platform/computer-screen.ts`; the phone's `ComputerScreen`).
+/// The host passes them to the phone as they came (`host/http/computer-screen.ts`; the phone's `ComputerScreen`).
 public enum ScreenFrame {
     /// Why the helper ends the view itself; the host has more reasons of its own (`VIEW_ENDS`).
     public enum End: String, Encodable, Sendable {

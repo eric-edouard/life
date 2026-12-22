@@ -24,6 +24,7 @@ import ScreenRules
     private var heardAt = ProcessInfo.processInfo.systemUptime
     private var isFinished = false
     private var sign: Sign?
+    private var displaysChanged: (any NSObjectProtocol)?
     private var signals: [any DispatchSourceSignal] = []
 
     private var now: Double { ProcessInfo.processInfo.systemUptime }
@@ -37,11 +38,15 @@ import ScreenRules
             signals.append(source)
         }
         listen()
-        guard !Self.isLocked else { return finish(.locked) }
+        guard !Self.isLocked else {
+            finish(.locked)
+            return
+        }
         guard CGPreflightScreenCaptureAccess() else {
             // His tap on the phone asked for the screen: macOS asks him on the computer, once.
             CGRequestScreenCaptureAccess()
-            return finish(.permission)
+            finish(.permission)
+            return
         }
         if !CGPreflightPostEventAccess() { CGRequestPostEventAccess() }
         sign = Sign { [weak self] in self?.finish(.stopped) }
@@ -52,7 +57,7 @@ import ScreenRules
         capture.ended = { [weak self] in self?.finish($0) }
         capture.shows = { [weak self] in self?.shows($0) }
         capture.show(nil)
-        NotificationCenter.default.addObserver(
+        displaysChanged = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -69,8 +74,14 @@ import ScreenRules
 
     /// Each second: nothing on a locked screen, no view the server forgot, and a picture even when nothing moved.
     private func beat() {
-        if Self.isLocked { return finish(.locked) }
-        if now - heardAt > Self.longestSilence { return finish(.closed) }
+        if Self.isLocked {
+            finish(.locked)
+            return
+        }
+        if now - heardAt > Self.longestSilence {
+            finish(.closed)
+            return
+        }
         if now - lastPictureAt > 0.9, newest != nil { isOwed = true }
         sendIfOwed()
     }
@@ -126,7 +137,10 @@ import ScreenRules
             perform(hands.letGo())
             capture.show(display)
         } else if let inputs = line.inputs, !inputs.isEmpty {
-            guard !Self.isLocked else { return finish(.locked) }
+            guard !Self.isLocked else {
+                finish(.locked)
+                return
+            }
             // Made on a display no longer shown: it would land somewhere he did not touch.
             if let display = line.display, display == capture.display {
                 let bounds = CGDisplayBounds(display)

@@ -36,7 +36,10 @@ import VideoToolbox
     }
 
     func encode(_ picture: CVPixelBuffer, isWhole: Bool, bitsPerSecond wanted: Int) {
-        guard let session else { return failed() }
+        guard let session else {
+            failed()
+            return
+        }
         if abs(wanted - bitsPerSecond) * 10 > bitsPerSecond {
             bitsPerSecond = wanted
             set(kVTCompressionPropertyKey_AverageBitRate, wanted as CFNumber)
