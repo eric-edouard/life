@@ -456,9 +456,9 @@ describe("continuous minimal gateway & production serve() promotion", () => {
         method: "POST",
       });
       expect(reg1.status).toBe(201);
-      const { client_id: client1 } = (await reg1.json()) as {
-        client_id: string;
-      };
+      const { client_id: client1 } = z
+        .object({ client_id: z.string().min(1) })
+        .parse(await reg1.json());
 
       // Client 2: register AND authorize during minimal mode, exchange code AFTER promotion.
       const reg2 = await fetch(`${base}/auth/oauth2/register`, {
@@ -470,9 +470,9 @@ describe("continuous minimal gateway & production serve() promotion", () => {
         method: "POST",
       });
       expect(reg2.status).toBe(201);
-      const { client_id: client2 } = (await reg2.json()) as {
-        client_id: string;
-      };
+      const { client_id: client2 } = z
+        .object({ client_id: z.string().min(1) })
+        .parse(await reg2.json());
       const verifier2 = randomBytes(32).toString("base64url");
       const challenge2 = createHash("sha256")
         .update(verifier2)
@@ -517,10 +517,14 @@ describe("continuous minimal gateway & production serve() promotion", () => {
         verifier1
       );
       expect(token1.status).toBe(200);
-      expect(await token1.json()).toMatchObject({
-        access_token: expect.any(String),
-        refresh_token: expect.any(String),
-      });
+      const token1Body = z
+        .object({
+          access_token: z.string().min(1),
+          refresh_token: z.string().min(1),
+        })
+        .parse(await token1.json());
+      expect(token1Body.access_token.length).toBeGreaterThan(0);
+      expect(token1Body.refresh_token.length).toBeGreaterThan(0);
 
       // Client 2's pre-promotion auth code survived promotion.
       const token2 = await exchangeCode(
@@ -530,10 +534,14 @@ describe("continuous minimal gateway & production serve() promotion", () => {
         verifier2
       );
       expect(token2.status).toBe(200);
-      expect(await token2.json()).toMatchObject({
-        access_token: expect.any(String),
-        refresh_token: expect.any(String),
-      });
+      const token2Body = z
+        .object({
+          access_token: z.string().min(1),
+          refresh_token: z.string().min(1),
+        })
+        .parse(await token2.json());
+      expect(token2Body.access_token.length).toBeGreaterThan(0);
+      expect(token2Body.refresh_token.length).toBeGreaterThan(0);
 
       // Rejection path: unknown client_id still returns 400.
       const unknown = await postAuthorize(
@@ -567,9 +575,9 @@ describe("continuous minimal gateway & production serve() promotion", () => {
       headers: { "content-type": "application/json" },
       method: "POST",
     });
-    const { client_id: phoneClient } = (await phoneReg.json()) as {
-      client_id: string;
-    };
+    const { client_id: phoneClient } = z
+      .object({ client_id: z.string().min(1) })
+      .parse(await phoneReg.json());
     const phoneProof = "q".repeat(43);
     const phoneCode = pair(undefined, undefined, phoneProof);
     expect(
