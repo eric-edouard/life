@@ -30,7 +30,7 @@ struct SwipeToReply: ViewModifier {
                     Motion.animate(Motion.thumbHome) { pull = 0 }
                 }
             )
-            .sensoryFeedback(.impact(weight: .light), trigger: isArmed) { _, armed in armed }
+            .haptic(.impact(weight: .light), trigger: isArmed) { _, armed in armed }
     }
 
     /// UIScrollView's rubber band: the further pulled, the less it gives, never past `limit`.

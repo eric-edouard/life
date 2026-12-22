@@ -410,6 +410,18 @@
     }
   },
   {
+    "key": "phone.haptics",
+    "label": "Haptics",
+    "section": "appearance",
+    "default": true,
+    "info": {
+      "title": "Haptics",
+      "what": "The small taps you feel from Life on this phone, like when you press the microphone or an answer starts.",
+      "effect": "Turn it off and Life's screens stay still under your finger. Notifications and your iPhone's own controls keep following your phone's settings. Your choice is saved on your Mac so a new phone feels the same.",
+      "default": "On, so you feel what you start and when Life answers."
+    }
+  },
+  {
     "key": "todoList",
     "label": "To-do list",
     "section": "todosAndCalendar",

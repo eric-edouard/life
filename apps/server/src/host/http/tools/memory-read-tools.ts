@@ -20,6 +20,7 @@ import { chatRefOf, deepLinkOf } from "../../../memory/refs/refs";
 import { personalParts } from "../../../personal/person-parts";
 import { situationDescriptionSuffix } from "../../../personal/personal-add-ons";
 import { isoDateTime } from "../../../records/fields";
+import type { Caller } from "../../connector/tool-call";
 import {
   readExactAlertById,
   readExactAlerts,
@@ -81,10 +82,14 @@ const readExactAlertFetch = (
   return id.startsWith("alrt_") ? { error: "alert not found", id } : undefined;
 };
 
-/** Opens any `fetch` ref with per-request appointment calendar bounds, `server`'s tool pages among the ask pages. */
+/**
+ * Opens any `fetch` ref with per-request appointment calendar bounds, the server's tool pages among the ask pages. A
+ * drawn answer of his Ask Life conversation (`visual:…`) is found for him and his main session alone, as the
+ * conversation is (`read_life_conversation`): for any other agent there is none.
+ */
 const openFetched = async (
   { at, fromTurn, id, limit, until }: z.infer<typeof FetchArgs>,
-  server: LifeServer
+  { can, server }: Pick<Caller<LifeServer>, "can" | "server">
 ) => {
   if (id === "guide:personal") {
     return standingInstructionsFor({ step: "main" });
@@ -101,7 +106,12 @@ const openFetched = async (
     fromTurn,
     limit,
     readPeopleAndOrganizations,
-    readsOnce(readPublishedMeeting, readThreadVisualFromStore),
+    readsOnce(
+      readPublishedMeeting,
+      can.isHisRead || server.isMainSession === true
+        ? readThreadVisualFromStore
+        : undefined
+    ),
     { at, until, spokenEvidence: server.spokenEvidence },
     server.pages
   );
@@ -162,7 +172,7 @@ export const MEMORY_READ_TOOLS = [
     access: "read",
     input: FetchArgs,
     name: "fetch",
-    run: (a, { server }) => openFetched(a, server),
+    run: (a, caller) => openFetched(a, caller),
     says: [
       "Open anything a tool or card cited, by its id: a conversation or unit (one page), a Matter (`matter_…`, its timeline `<id>/thread`), `obs_…`, `ep_…`, `apt_…`, a message `msg:<source>|<id>`, a chat `chat:<source>|<chat>`, `file:<ref>`, `payments-days:<from>/<to>`, `payment-slip:<id>`. Help:  `ask/<tool>` for a tool's full help, `ask/owner_request` for card rules. A card's `life:<ref>` link is the same ref. `at`/`until` cut a recording to a span.",
       [

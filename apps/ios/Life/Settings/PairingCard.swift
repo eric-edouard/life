@@ -171,6 +171,8 @@ import SwiftUI
         }
         guard !Task.isCancelled else { return }
         phase = .done
+        // Here, not on a button: setup's button is another view by the time this ends, so its own tap never plays.
+        if isAllKept { Haptics.play(.success) }
     }
 
     /// Whether this phone proved the link's code to the Mac (`life/pair/1`): true when the offer names no Mac link, or

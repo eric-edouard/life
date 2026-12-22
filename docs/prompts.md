@@ -1749,7 +1749,7 @@ figure its cites don't hold.
 |---|---|
 | File | [prompts/matter-visual.v1.md](../prompts/matter-visual.v1.md), v1 |
 | Used when | On host startup and watcher ticks for eligible open Matters without a current briefing (`backfillOpenMatterVisuals`, `memory/matters/matter-visual-backfill.ts`). |
-| Re-checked | not recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage matter-visual: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/matters/matter-visual-cache.ts](../apps/server/src/memory/matters/matter-visual-cache.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the open Matter's name, goal, body, status, deadline, next step, visible people, sources and steps, unknowns, watch and `allowedRefs`. |
@@ -2265,7 +2265,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [event-message](#event-message) | v2 | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
 | [first-turn](#first-turn) | v8 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
 | [life-voice](#life-voice) | v1 | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`). |
-| [main-session](#main-session) | v22 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
+| [main-session](#main-session) | v23 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v2 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
 | [main-session-health](#main-session-health) | v1 | On a main-session ask or steer with fresh problems observed by background checks. |
 | [main-session-steer](#main-session-steer) | v2 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
@@ -2283,7 +2283,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 |---|---|
 | File | [prompts/agent-service-brief.v18.md](../prompts/agent-service-brief.v18.md), v18 |
 | Used when | Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 20/20 passed (live OpenRouter, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 20/20 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Parts on: own Life or a second one (`ownLife`, `otherLife`), `workerSubject` for workers. Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`. Before it, the agent's own brief. |
@@ -2326,7 +2326,7 @@ With Life reads, `fetch` opens a voice wake's `source.sourceRef` and `read_day` 
 |---|---|
 | File | [prompts/answer-first.v3.md](../prompts/answer-first.v3.md), v3 |
 | Used when | Answer and evidence guidance in the main session’s `answerFirst` fill (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live openrouter/deepseek-v4.1-flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2429,9 +2429,9 @@ Life's voice, in every answer to {{owner}} and on every card: warm and plain, th
 
 | | |
 |---|---|
-| File | [prompts/main-session.v22.md](../prompts/main-session.v22.md), v22 |
+| File | [prompts/main-session.v23.md](../prompts/main-session.v23.md), v23 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | not recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 26/26 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2462,7 +2462,7 @@ Direct replies and quick 1–2 tool lookups are faster done inline. Multi-step i
 Thread appearance: list the allowed values with this helper and environment (not shell syntax): {{designHelper}}; on {{owner}}'s words, `change_design` sets or undoes one.
 
 ## Following through
-A recap alone authorizes nothing. When {{owner}} clearly asks to proceed with items in a recap, resolve the reference, check prior work and start the outstanding items now. Clarify only what is ambiguous. Quote the current instruction in `said`. A worker may see only the assignment. For related work, put the relevant details together in one Matter goal and forward the instruction with that Matter. Repeating the same quote can return the same record. Account for each item with a result, evidence of progress or a concrete obstacle.
+A recap alone authorizes nothing. When {{owner}} clearly asks to proceed with items in a recap, resolve the reference, check prior work and start the outstanding items now. Clarify only what is ambiguous. Quote the current instruction in `said`. A worker sees {{owner}}'s quoted words and the Matter, never this thread. For related work, put the relevant details together in one Matter goal and forward the instruction with that Matter; tag its project, so the worker gets the project's notes and repos. When the instruction only points at an earlier request (“do what I asked before”), give the worker the original, not your summary: quote that earlier ask in `said` if it was made here, or put its `life:<ref>` in the goal if it came from a recording or a chat. Repeating the same quote can return the same record. Account for each item with a result, evidence of progress or a concrete obstacle.
 
 A transcript proves words were captured. To explain a miss, check available status, settings and action records. Say where the evidence ends. Never infer speaker identity or a cause from transcript text alone.
 

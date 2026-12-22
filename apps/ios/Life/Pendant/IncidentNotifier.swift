@@ -32,6 +32,8 @@ final class IncidentNotifier: NSObject {
     var open: ((NotificationRoute) -> Void)?
     /// A push of Life's cards arrived while the app is in front. Set by the capture store.
     var cardArrived: (() -> Void)?
+    /// The cards felt as they arrived, by push id: a card pushed again is felt once.
+    private var cardsFelt: Set<String> = []
     /// A thread push arrived while the app is in front: returns once the thread shows it (`PushedExchange`),
     /// so its banner never comes first. Set by the app delegate.
     var threadArrived: ((_ pushId: String?) async -> Void)?
@@ -286,6 +288,9 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
             }
             // Everything is already visible on the main Life thread; suppress banner/list/sound/badge while on it.
             if isOnMainThread { return [] }
+        case .requestForOwner(let pushId, _, _, _):
+            if cardsFelt.insert(pushId).inserted { Haptics.play(.light) }
+            cardArrived?()
         default: await MainActor.run { cardArrived?() }
         }
         return [.banner, .list, .sound, .badge]
@@ -498,8 +503,9 @@ enum HeyLifeCue {
         guard played.insert(key).inserted else { return }
         if played.count > 48 { played = [key] }
         if isOnMainThread {
+            // The answer's tap is the thread's (`LifeThread.answersBegun`).
             if kind == .wake || kind == .sent {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                Haptics.play(.light)
             }
             return
         }

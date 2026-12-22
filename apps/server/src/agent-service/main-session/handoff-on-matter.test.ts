@@ -2,11 +2,13 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
+import { undeliveredWork } from "../../agent-service-reads/handed-work-reads";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
 import { clock, DAY, MIN } from "../../core/clock";
 import * as platform from "../../core/platform";
 import { setSettings } from "../../core/settings";
 import { MATTER_WOKE } from "../../host/matters/matter-waits";
+import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { LEDGER, MATTER_LOG } from "../../memory/store/memory-paths";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import {
@@ -14,7 +16,10 @@ import {
   register,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
-import { saveSpokenAndForwardedOwnerAsksCursor } from "../store/agent-service-writes";
+import {
+  recordToldWork,
+  saveSpokenAndForwardedOwnerAsksCursor,
+} from "../store/agent-service-writes";
 import { stopAgent } from "../store/agent-session-writes";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
@@ -311,6 +316,46 @@ test("a handoff on an existing matter lands on its assignment, beside his other 
   expect(due?.cause).toBe("event");
   expect(due?.at).toBe(Date.parse(at) + MIN);
   expect(due?.at).toBeLessThan(ended + 10 * MIN);
+});
+
+test("an earlier ask quoted again after its result came owes a new result, told once; replaying the first ask owes nothing", async () => {
+  const { t, worker } = opened();
+  const again = "Do what I asked before";
+  const works = async (text: string) => {
+    await tick(t);
+    const told = await call(t, worker, "report_work_result", { text });
+    await call(t, worker, "set_assignment_wake_conditions", {
+      events: [],
+      reason: "his next word",
+      until: ahead(600 * MIN),
+    });
+    await endTurn(t, worker);
+    return told;
+  };
+  const hand = handOn(t, { agent: worker, matter: TAP, said: TAP_ASK });
+  await asked(t, TAP_ASK, hand);
+  expect(await works("Buy a 15 mm washer.")).toContain("in the conversation");
+  advance(MIN);
+  expect(await asked(t, again, hand)).toContain('"state":"handed"');
+  expect(await works("Buy a 12 mm washer.")).toContain("in the conversation");
+
+  // The intake may see a told ask again after a restart: what was delivered stays delivered.
+  const told = t.agentService.db
+    .query<{ event_id: string }, []>(
+      "select event_id from event where name = 'ask.told' order by rowid"
+    )
+    .all()
+    .flatMap((e) => readLedgerAskById(e.event_id) ?? []);
+  expect(told).toHaveLength(2);
+  for (const ask of told) {
+    recordToldWork(t.agentService.db, ask);
+  }
+  expect(undeliveredWork(t.agentService.db)).toEqual([]);
+  expect(
+    threadEntriesAskedIn(t.agentService.db, "", "9999")
+      .map((e) => e.answer)
+      .filter((a) => a?.startsWith("Buy a") === true)
+  ).toEqual(["Buy a 15 mm washer.", "Buy a 12 mm washer."]);
 });
 
 test("an event after an event's turn waits 10 minutes after it, even with no settle; the first after the waiting turn does not", async () => {

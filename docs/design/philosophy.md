@@ -286,6 +286,8 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
 - An ask goes out of date when someone wrote in its chat since, he answered there himself, or its agent replaced it;
   the whole row fades to the back, its line the reason; unfolded, it folds (owner, 23 Nov 2026).
 - Nothing traps him in a step: every question can be left, and typed or spoken words always answer (owner, 26 Nov 2026).
+- The microphone is felt as it starts and as it stops; his ask as it goes, a card as it arrives and Life's answer as it
+  starts, each with one light tap, never per word; an unlock or a pairing with how it ended; one setting turns every haptic of the app off (owner, 22 Dec 2026).
 
 ### Answers to his questions
 

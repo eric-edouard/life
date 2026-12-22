@@ -1,3 +1,4 @@
+import LifeUI
 import SwiftUI
 import UIKit
 import VisionKit
@@ -116,8 +117,7 @@ final class CameraQRController: UIViewController, DataScannerViewControllerDeleg
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if let url = URL(string: trimmed), PairOffer(link: url) != nil {
             hasDeliveredValid = true
-            let generator = UINotificationFeedbackGenerator()
-            generator.notificationOccurred(.success)
+            Haptics.play(.success)
             onCode(trimmed)
         } else if Date().timeIntervalSince(lastRejectedAt) > 1.5 {
             lastRejectedAt = Date()

@@ -16,7 +16,7 @@ struct AllSetCelebrationMark: View {
             )
             .frame(width: Metrics.Chat.rowFace, height: Metrics.Chat.rowFace)
             .opacity(drawProgress > 0 ? 1 : 0)
-            .sensoryFeedback(.success, trigger: hapticCount)
+            .haptic(.success, trigger: hapticCount)
             .onAppear {
                 animateIfReady()
             }

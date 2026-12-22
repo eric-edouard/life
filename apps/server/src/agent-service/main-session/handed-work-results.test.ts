@@ -6,12 +6,16 @@ import {
   assignmentOf,
   selectQueuedEvents,
 } from "../../agent-service-reads/agent-service-read";
-import { owedWorkOf } from "../../agent-service-reads/handed-work-reads";
+import {
+  hasUnreadResult,
+  owedWorkOf,
+} from "../../agent-service-reads/handed-work-reads";
 import { requestedWakeOf } from "../../agent-service-reads/requested-work";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
 import { MIN } from "../../core/clock";
 import { requestedWorkSince, setSettings } from "../../core/settings";
 import { WORK_REPORTED } from "../../events/events";
+import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
@@ -21,6 +25,7 @@ import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import {
   closeOpenAssignment,
   openAgentServiceStore,
+  recordToldWork,
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
@@ -585,6 +590,30 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
     expect(read).toContain("Birch: 90.");
     expect(read).toContain("Friday: 95.");
     expect(await waitFor(t, alder, [birchAsg])).not.toContain("arrived");
+  });
+
+  test("the same words handed again leave a result not read yet to be read", async () => {
+    const c = opened(isRequestsOnly);
+    const { alder, birch, t } = c;
+    await compared(c);
+    await tick(t);
+    const [alderAsg, birchAsg] = [workOf(t, alder), workOf(t, birch)];
+    await said(t, birch, "report_work_result", { text: "Birch: 90." });
+    advance(MIN);
+    const first = t.agentService.db
+      .query<{ event_id: string }, [string]>(
+        "select event_id from event where name = 'ask.told' and assignment_id = ?"
+      )
+      .get(birchAsg);
+    const ask = readLedgerAskById(first?.event_id ?? "");
+    if (ask === undefined) {
+      throw new Error("no told ask");
+    }
+    recordToldWork(t.agentService.db, { ...ask, at: ahead(0), id: "again" });
+    expect(hasUnreadResult(t.agentService.db, birchAsg, alderAsg)).toBe(true);
+    expect(
+      await said(t, alder, "read_work_result", { from: birchAsg })
+    ).toContain("Birch: 90.");
   });
 
   test("the responsible assignment gone, the part's result reaches his conversation instead of no one", async () => {

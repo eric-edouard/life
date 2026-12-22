@@ -1,6 +1,7 @@
 import FieldDictation
 import LocalAuthentication
 import LifeTransport
+import LifeUI
 import LifeWire
 
 // His taps on Settings: a setting through `change_setting`, an instruction through `apply_owner_instruction` or
@@ -103,6 +104,16 @@ extension LifeStore {
     /// How his unlock ended: unlocked, cancelled at Face ID (nothing to say), or failed with why. A card's Unlock
     /// (`answerTapped`) answers only on `.unlocked`.
     func unlockHostOutcome() async -> HostUnlockOutcome {
+        let outcome = await tryUnlockingHost()
+        switch outcome {
+        case .unlocked: Haptics.play(.success)
+        case .failed: Haptics.play(.error)
+        case .cancelled: break
+        }
+        return outcome
+    }
+
+    private func tryUnlockingHost() async -> HostUnlockOutcome {
         if let why = whyOutOfReach { return .failed(why) }
         do {
             let challenge = try await api.readUnlockChallenge()

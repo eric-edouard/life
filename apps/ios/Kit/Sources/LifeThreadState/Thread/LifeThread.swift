@@ -101,6 +101,8 @@ public final class LiveAnswer {
     public var isVisualLoading: Bool { parts.contains(.visualLoading) }
     /// True once any prose, visual slot, or block has streamed on screen (suppresses duplicate arrival animations).
     public var hasStreamedContent: Bool { !parts.isEmpty }
+    /// This answer was counted in `answersBegun`.
+    @ObservationIgnored internal var hasBegun = false
     /// A Face ID check this answer confirms in place, once Life asked one.
     public var faceID: InlineFaceID?
     public init() {}
@@ -178,6 +180,7 @@ public final class LifeThread {
             }
             if was != nil, isNow == nil { onSpokenWakeSettled?() }
             if oldValue.shown != heyLife.shown { onHeyLifeChange?(heyLife.shown) }
+            if hasNewSpokenAnswer(since: oldValue.shown) { answersBegun += 1 }
             scheduleHeyLifeChange()
         }
     }
@@ -230,6 +233,14 @@ public final class LifeThread {
 
     /// The answer just received on this phone. Restoring history never sets it.
     public private(set) var latestLandedAnswer: UUID?
+    /// How many asks he sent from this phone, asking again included. A "Hey Life" one isn't here: its own cue plays.
+    public private(set) var asksSent = 0
+    /// How many answers to his asks began to show, each counted once: its first words, visual or block, or the whole of
+    /// one that didn't stream (a "Hey Life" ask's, or one a read brought). A follow-up sharing an earlier ask's answer
+    /// isn't one, nor is history.
+    public private(set) var answersBegun = 0
+    /// How many of his asks from this phone failed; one he stopped isn't one.
+    public private(set) var asksFailed = 0
     /// Ephemeral predicted follow-up for the latest completed main-session reply.
     public private(set) var promptSuggestion: ThreadRead.PromptSuggestion?
     /// The predicted follow-up offered to the composer while idle on the matching settled reply entry.
@@ -270,6 +281,8 @@ public final class LifeThread {
     private var pendingWakeCancels: [Date: Date] = [:]
     /// Entries with a call under way: one call each, so a repeat never sends the same ask twice.
     private var flying: Set<UUID> = []
+    /// Spoken answers' entries already counted in `answersBegun`.
+    @ObservationIgnored private var countedSpokenAnswers: Set<Int> = []
     /// Pairing running `sendWaiting`, so overlapping foreground and reconnect flushes stay strictly in order.
     private var sendingWaitingPairing: (Int, Int)?
     private var pending: [ThreadEntry] { didSet { invalidateTimeline() } }
@@ -555,7 +568,16 @@ public final class LifeThread {
             guard let record = read.first(where: { $0.askKey == ask.key && ($0.answer != nil || $0.error != nil) })
             else { continue }
             rowIDs[record.id] = ask.id
+            let hadBegun = live[ask.id]?.hasBegun == true
             live[ask.id] = nil
+            // Tried by this launch: what ends it here is news to him, not history.
+            if traces[ask.key] != nil {
+                if record.error != nil {
+                    asksFailed += 1
+                } else if !hadBegun, record.replyEntry == nil, record.answer?.isEmpty == false {
+                    answersBegun += 1
+                }
+            }
             // Life answered an ask of an earlier launch before this one tried it.
             if traces[ask.key] == nil { traces[ask.key] = AskTrace(began: now(), isRestored: true) }
             if record.error != nil {
@@ -880,6 +902,7 @@ public final class LifeThread {
         promptSuggestion = nil
         pending.append(entry)
         traces[entry.key] = AskTrace(began: entry.at)
+        if wakeStart == nil { asksSent += 1 }
         scroll.go(.pin(entry.id))
         save()
         let pairing = currentPairing
@@ -1042,6 +1065,7 @@ public final class LifeThread {
         (pending[at].entry, pending[at].replyEntry, pending[at].memoryReceipt) = (nil, nil, nil)
         (pending[at].phase, pending[at].key, pending[at].why) = (.sending, UUID().uuidString, nil)
         traces[pending[at].key] = AskTrace(began: now())
+        asksSent += 1
         scroll.go(.pin(id))
         save()
         Task { await deliver(id, screen: screen, in: pairing) }
@@ -1180,6 +1204,7 @@ public final class LifeThread {
                 answer.lineCount = position
                 traces[e.key]?.saw(line, at: now())
                 apply(line, to: answer, id: id)
+                if answer.hasStreamedContent { answerBegan(answer, id: id) }
             }
         }
         // His screen when he wrote them: the setup interview's words stay the interview's, whatever screen sends them.
@@ -1206,6 +1231,7 @@ public final class LifeThread {
         case let .success(.reply(number, text, refs, reaction, acts)):
             // A follow-up answered on its own keeps its answer; one answered with the earlier ask shares that one.
             if !text.isEmpty { update(id) { $0.replyEntry = nil } }
+            if !text.isEmpty { answerBegan(answer, id: id) }
             if pending.first(where: { $0.id == id })?.replyEntry == nil {
                 latestLandedAnswer = id
                 completedReply()
@@ -1252,6 +1278,7 @@ public final class LifeThread {
                 } else { failure.reason }
             update(id) { ($0.phase, $0.why, $0.code) = (.failed, why, nil) }
         }
+        if pending.first(where: { $0.id == id })?.phase == .failed { asksFailed += 1 }
         if !pending.contains(where: { $0.id == id && $0.phase == .sending }) { live[id] = nil }
         endTrace(ofDelivered: id, outcome)
         save()
@@ -1277,6 +1304,24 @@ public final class LifeThread {
     private func endTrace(_ key: String, _ outcome: AskTrace.Outcome, reason: AskTrace.Reason? = nil) {
         guard let trace = traces.removeValue(forKey: key) else { return }
         traceAsk(trace.fields(key: key, outcome, reason: reason, at: now()))
+    }
+
+    /// Whether the "Hey Life" ask he was following just got its answer. One he sent from this phone is counted by its
+    /// own row (`answerBegan`, `adopt`).
+    private func hasNewSpokenAnswer(since old: HeyLifeState?) -> Bool {
+        guard let ask = heyLife.shown, ask.id == old?.id, case .answered(let entry, _) = ask.phase else { return false }
+        if case .answered(entry, _) = old?.phase { return false }
+        // A noise can reopen listening and fall back to the same answer: once per entry.
+        guard !countedSpokenAnswers.contains(entry) else { return false }
+        countedSpokenAnswers.insert(entry)
+        let key = wire.first { $0.id == entry }?.askKey
+        return rowIDs[entry] == nil && !pending.contains { $0.entry == entry || $0.key == key }
+    }
+
+    private func answerBegan(_ answer: LiveAnswer, id: UUID) {
+        guard !answer.hasBegun, pending.first(where: { $0.id == id })?.replyEntry == nil else { return }
+        answer.hasBegun = true
+        answersBegun += 1
     }
 
     private func apply(_ line: MainSessionLine, to answer: LiveAnswer, id: UUID) {

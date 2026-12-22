@@ -91,10 +91,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: main-session-steer-slots-compose, main-session-steer-standing-contract-kept; 2/2 passed (live claude/sonnet, fabricated inputs)",
     "sha256": "092938a48841e1fcab87c98e78fb919522dff2b1839ee5ee5104a057ee61300b"
   },
-  "main-session.v22.md": {
+  "main-session.v23.md": {
     "receipt": "prompts/rechecks/main-session.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 26/26 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
-    "sha256": "9ec4de1c4e3015b48130ae4fe40b32b992105b9458da3fa2c5f89275a2c4a208"
+    "sha256": "4c46c9d4683c7a3e0b5c346fa2e716706b030d849d007326297133d9f3e821bf"
   },
   "matter-visual.v1.md": {
     "receipt": "prompts/rechecks/matter-visual.json",

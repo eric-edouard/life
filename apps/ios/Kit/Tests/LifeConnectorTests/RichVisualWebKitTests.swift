@@ -99,7 +99,7 @@ import Testing
     }
 
     @MainActor
-    @Test internal func richVisualLifecycleRecoversOnceThenFallsBackOnTimeoutOrSecondTermination() {
+    @Test internal func richVisualLifecycleKeepsASlowVisualAndFallsBackOnSecondTermination() {
         var state = RichVisualLifecycle()
         state.markPainted()
         #expect(state.hasPainted)
@@ -111,13 +111,25 @@ import Testing
         #expect(!state.hasPainted)
         #expect(state.reloadGeneration == 1)
 
-        // A stale timeout from generation 0 does NOT fail generation 1.
+        // A stale timeout from generation 0 says nothing about generation 1.
         state.handleTimeout(for: 0)
-        #expect(!state.failed)
+        #expect(!state.isSlow)
 
-        // Watchdog timeout on generation 1 falls back cleanly so the visual never stays invisible.
+        // A slow generation 1 shows its fallback words but stays mounted, and a late paint still replaces them.
         state.handleTimeout(for: 1)
-        #expect(state.failed)
+        #expect(state.isSlow)
+        #expect(!state.failed)
+        state.markPainted()
+        #expect(state.hasPainted)
+
+        // A page that never paints is given up on, so it stops running and its fallback words show in full.
+        var hung = RichVisualLifecycle()
+        hung.handleTimeout(for: 0)
+        #expect(!hung.failed)
+        hung.handleTimeout(for: 0, givesUp: true)
+        #expect(hung.failed)
+        state.handleTimeout(for: 1, givesUp: true)
+        #expect(!state.failed)
 
         // Second termination after a recovery also falls back immediately.
         var twice = RichVisualLifecycle()
@@ -153,7 +165,34 @@ import Testing
         stalledHeight.resetForNewHTML(hasCachedHeight: false)
         stalledHeight.markFinishedNavigation()
         stalledHeight.handleTimeout(for: 0)
-        #expect(stalledHeight.failed)
+        #expect(stalledHeight.isSlow)
+        #expect(!stalledHeight.failed)
+    }
+
+    @MainActor
+    @Test internal func richVisualRowWithAKnownHeightIgnoresPassingHeightsUntilThePaint() {
+        // A premeasured row: the page reports 120 while it builds itself, then its real 600. Neither moves the row.
+        var known = RichVisualLifecycle()
+        known.resetForNewHTML(hasCachedHeight: true)
+        let movesAtFirst = known.receiveHeight(120, hasKnownHeight: true)
+        let movesLater = known.receiveHeight(600, hasKnownHeight: true)
+        #expect(!movesAtFirst)
+        #expect(!movesLater)
+        #expect(known.heldHeight == 600)
+        known.markFinishedNavigation()
+        // Once painted, a part he opens moves the row and is never the height kept.
+        #expect(known.hasPainted)
+        let movesWhenOpened = known.receiveHeight(900, hasKnownHeight: true)
+        #expect(movesWhenOpened)
+        #expect(known.heldHeight == 600)
+
+        // With no height yet, the first report sizes the row.
+        var unknown = RichVisualLifecycle()
+        unknown.resetForNewHTML(hasCachedHeight: false)
+        let movesUnknown = unknown.receiveHeight(300, hasKnownHeight: false)
+        #expect(movesUnknown)
+        unknown.dropHeldHeight()
+        #expect(unknown.heldHeight == nil)
     }
 
     @MainActor
@@ -524,6 +563,27 @@ import Testing
         try #require(loaded)
         try await Task.sleep(for: .milliseconds(150))
         #expect(delegate.metrics.contains { $0.overflowsHorizontally })
+    }
+
+    @MainActor
+    @Test internal func richVisualMeasurementReturnsHeightAtItsWidthAndGivesUpOnAHungScript() async throws {
+        let ruleList = try #require(
+            await RichVisualWebKit.compileBlockingRules(identifier: "life-rich-visual-measure-\(UUID().uuidString)")
+        )
+        func height(_ fragment: String, width: CGFloat, timeout: Duration = .seconds(10)) async -> CGFloat? {
+            await RichVisualMeasurement.height(
+                document: RichVisualWebKit.wrappedHTML(fragment: fragment, isDark: false),
+                width: width, viewportHeight: 460, ruleList: ruleList, timeout: timeout)
+        }
+        // Two 200 pt tiles stack in a narrow column and share a row in a wide one; content a script adds counts too.
+        let tile = "<div style='display:inline-block;vertical-align:top;width:200px;height:100px'></div>"
+        let wrapping = "<div style='font-size:0;line-height:0'>\(tile)\(tile)</div>"
+        #expect(await height(wrapping, width: 320) == 200)
+        #expect(await height(wrapping, width: 700) == 100)
+        let scripted =
+            "<div id='s'></div><script>document.getElementById('s').style.height='730px'</script>"
+        #expect(await height(scripted, width: 320) == 730)
+        #expect(await height("<script>while (true) {}</script>", width: 320, timeout: .seconds(1)) == nil)
     }
 
     @MainActor
