@@ -101,7 +101,7 @@ describe("a card refused for its shape", () => {
 });
 
 describe("an agent's or a whole card", () => {
-  test("of an agent names its missing `ask` and `recommended` beside the rest", async () => {
+  test("of an agent names its missing `ask`, `push` and `recommended` beside the rest", async () => {
     const why = await refusalOf(
       {
         options: OPTIONS,
@@ -110,7 +110,7 @@ describe("an agent's or a whole card", () => {
       },
       { alsoRefuses: askFieldsProblemOf }
     );
-    expect(why).toContain("`recommended`");
+    expect(why).toContain("a card writes `ask`, `push`, `recommended`");
     expect(why).toContain("`context` is required");
     expect(why).toContain("deadline");
   });

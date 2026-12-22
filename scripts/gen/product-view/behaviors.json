@@ -308,7 +308,7 @@
     "journeys": [],
     "sources": [
       "apps/server/src/memory/units/message-files.ts",
-      "apps/server/src/sources/voice-server/voice-notes.ts"
+      "apps/server/src/voice-server/voice-notes.ts"
     ],
     "tests": [
       "apps/server/src/memory/units/message-files.test.ts",
@@ -400,7 +400,7 @@
     "journeys": ["J020"],
     "sources": [
       "apps/ios/Life/Pendant/LocationRecorder.swift",
-      "apps/server/src/sources/voice-server/voice-server-places.ts",
+      "apps/server/src/voice-server/voice-server-places.ts",
       "apps/server/src/memory/people/naming-day.ts"
     ],
     "tests": [
@@ -531,13 +531,13 @@
     "limit": "A turn without a conversation waits. Rebuilding the local feed can temporarily block reads until it catches up.",
     "journeys": [],
     "sources": [
-      "apps/server/src/sources/voice-server/voice-server-feed.ts",
-      "apps/server/src/sources/voice-server/voice-store.ts",
+      "apps/server/src/voice-server/voice-server-feed.ts",
+      "apps/server/src/voice-server/voice-store.ts",
       "apps/server/src/memory/units/voice-units.ts"
     ],
     "tests": [
-      "apps/server/src/sources/voice-server/voice-server-feed.test.ts",
-      "apps/server/src/sources/voice-server/voice-store.test.ts",
+      "apps/server/src/voice-server/voice-server-feed.test.ts",
+      "apps/server/src/voice-server/voice-store.test.ts",
       "apps/server/src/memory/units/unit-writer.test.ts"
     ],
     "evidence": "Feed replay, grouping and frozen chapters with local data.",
@@ -902,7 +902,7 @@
     "limit": "If semantic matching is offline, literal words can still work. A wrong speaker filter can hide the right passage.",
     "journeys": ["J025"],
     "sources": [
-      "apps/server/src/sources/voice-server/voice-server-search.ts",
+      "apps/server/src/voice-server/voice-server-search.ts",
       "apps/voice-server/src/search/search.ts"
     ],
     "tests": ["apps/voice-server/src/search/search.test.ts"],
@@ -1366,7 +1366,7 @@
     "sources": [
       "apps/ios/Life/Messaging/VoiceNoteBubble.swift",
       "apps/ios/Life/Messaging/ReadAlong.swift",
-      "apps/server/src/sources/voice-server/voice-notes.ts"
+      "apps/server/src/voice-server/voice-notes.ts"
     ],
     "tests": ["apps/server/src/sources/tests/chat-voice-notes.test.ts"],
     "evidence": "Transcript selection. Audio timing on a real phone remains unverified.",

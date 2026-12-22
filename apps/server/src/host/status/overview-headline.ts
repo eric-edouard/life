@@ -1,0 +1,110 @@
+import type { Overview, OverviewNode } from "../../wire/overview";
+import { countWordsOf, listOf } from "./overview-words";
+
+// The window's first two lines, from its nodes alone: what is wrong first, in the order it matters, else what came in.
+
+export interface HeadlineRead {
+  /** Life never reviewed a day yet. */
+  isNew: boolean;
+  /** Life's own watcher stopped: nothing new is noticed at all, so it comes first. */
+  isWatcherStopped: boolean;
+  life: readonly OverviewNode[];
+  sources: readonly OverviewNode[];
+  /** Today's amounts that could be read; each absent when it could not. */
+  today: { emails?: number; messages?: number; speech?: string };
+}
+
+const inOrder = (r: HeadlineRead) => {
+  const lifeNode = (id: string) => r.life.filter((n) => n.id === id);
+  return [
+    ...(r.isWatcherStopped ? lifeNode("memory") : []),
+    ...lifeNode("ai"),
+    ...r.sources.filter((n) => n.id !== "voice"),
+    ...r.sources.filter((n) => n.id === "voice"),
+    ...(r.isWatcherStopped ? [] : lifeNode("memory")),
+    ...lifeNode("agents"),
+    ...lifeNode("phone-app"),
+    ...lifeNode("backup"),
+  ];
+};
+
+const uncheckedLineOf = (unknown: readonly OverviewNode[]) =>
+  unknown.length === 0
+    ? undefined
+    : `Life couldn’t check ${
+        unknown.length > 3
+          ? countWordsOf(unknown.length, "thing")
+          : listOf(unknown.map((n) => n.name))
+      } just now.`;
+
+/** What one broken node means for him, beyond its name. */
+const consequenceOf = (n: OverviewNode) =>
+  n.action?.does.kind === "sign_in"
+    ? `New ${n.id === "gmail" ? "emails" : "messages"} come in once you sign in again.`
+    : n.status;
+
+function todayLineOf({ emails, messages, speech }: HeadlineRead["today"]) {
+  const parts = [
+    ...(messages !== undefined && messages > 0
+      ? [countWordsOf(messages, "message")]
+      : []),
+    ...(emails !== undefined && emails > 0
+      ? [countWordsOf(emails, "email")]
+      : []),
+    ...(speech !== undefined && speech !== "" ? [`${speech} of speech`] : []),
+  ];
+  if (parts.length > 0) {
+    return `Today: ${listOf(parts)}.`;
+  }
+  // "Nothing" is said only of what was all counted.
+  return [emails, messages, speech].includes(undefined)
+    ? "Everything works."
+    : "Everything works. Nothing new yet today.";
+}
+
+export function headlineOf(
+  r: HeadlineRead
+): Pick<Overview, "detail" | "headline" | "needsHim"> {
+  const nodes = inOrder(r);
+  const broken = nodes.filter((n) => n.health === "broken");
+  const unchecked = uncheckedLineOf(
+    nodes.filter((n) => n.health === "unknown")
+  );
+  const [first] = broken;
+  if (first && broken.length > 1) {
+    return {
+      detail: [`Start with ${first.name}.`, unchecked]
+        .filter((x) => x !== undefined)
+        .join(" "),
+      headline: `${broken.length} things need you`,
+      needsHim: first.id,
+    };
+  }
+  if (first) {
+    return {
+      detail: `${unchecked ?? "Everything else works."} ${consequenceOf(first)}`,
+      headline:
+        first.id === "ai" ? "AI usage needs you" : `${first.name} stopped`,
+      needsHim: first.id,
+    };
+  }
+  if (unchecked !== undefined) {
+    return { detail: unchecked, headline: "No problem found", needsHim: null };
+  }
+  if (r.isNew) {
+    const more = r.sources.filter((n) => n.health === "off").length;
+    return {
+      detail:
+        more === 0
+          ? "Everything is connected."
+          : `Connect more on the left, any time. ${more} to choose from.`,
+      headline: "Life is ready",
+      needsHim: null,
+    };
+  }
+  return {
+    detail: todayLineOf(r.today),
+    headline: "All good",
+    needsHim: null,
+  };
+}

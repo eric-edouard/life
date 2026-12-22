@@ -5,7 +5,7 @@ import { rowsOf } from "../../core/jsonl";
 import { SECRETS, writeSecret } from "../../core/secret";
 import { HIDDEN_MAX } from "../../records/chat-mark";
 import { OwnerChange } from "../../records/owner-change";
-import type { MessagingReads } from "../../sources/shared/contract";
+import type { MessagingReads } from "../../sources/shared/chat-contract";
 import type { ChatCursor, ReadThrough } from "../../wire/chat-message";
 import { NO_NETWORK_MARKS } from "../../wire/chat-message";
 import { OWNER_CHANGES } from "../health/owner-changes";

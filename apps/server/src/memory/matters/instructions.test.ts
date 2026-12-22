@@ -225,9 +225,8 @@ test("an agent is told what a card's push does at his level now, on its instruct
     expect(readInForce("agent")).toContain(
       "interruption level is Important: `now` pushes, `good_moment` pushes at the next good moment, `none` never pushes"
     );
-    // What the page's own words leave out: no `push`, the deadline's margin, a follow-up.
+    // What the page's own words leave out: the deadline's margin, a follow-up.
     for (const said of [
-      "within 12 h of the deadline, else as `none`",
       "in a bad moment or before a batch too; only quiet still holds it",
       "just did pushes at once unless it asks `none`",
     ]) {

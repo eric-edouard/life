@@ -1,8 +1,8 @@
 import { iso } from "../../core/clock";
 import type { Unit } from "../../records/unit";
-import type { TranscriptTurn } from "../../sources/voice-server/voice-server-transcript";
-import type { VoiceTurn } from "../../sources/voice-server/voice-turns";
-import { turnRef } from "../../sources/voice-server/voice-turns";
+import type { TranscriptTurn } from "../../voice-server/voice-server-transcript";
+import type { VoiceTurn } from "../../voice-server/voice-turns";
+import { turnRef } from "../../voice-server/voice-turns";
 import type { Deletions } from "../corrections/deletions";
 import { isCut, isGone } from "../corrections/deletions";
 

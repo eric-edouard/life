@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  type AccountPlanUsage,
   modelLabelerOf,
   type UsageWindow,
 } from "../../../agent-service-reads/agent-choices";
@@ -13,6 +14,7 @@ import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { ModelSelection, SelectionOption } from "../../../core/model-selection";
 import { LIFE_STATE_DIR } from "../../../core/paths";
+import { notDone } from "../../../core/refused";
 import type { T3Catalog } from "./t3-catalog";
 import { planUsagesOf, readT3Catalog, requireT3Selection } from "./t3-catalog";
 import { T3CallFailed } from "./t3-client";
@@ -80,6 +82,8 @@ export const ProviderSetupAsk = z.discriminatedUnion("op", [
     creditId: z.string().min(1).optional(),
     instanceId: z.string().min(1),
     op: z.literal("use-saved-reset"),
+    /** How many he saw saved: another number means one was used, or added, since. */
+    savedCount: z.number().int().positive(),
   }),
   z.strictObject({
     confirmed: z.literal(true),
@@ -88,6 +92,14 @@ export const ProviderSetupAsk = z.discriminatedUnion("op", [
   }),
 ]);
 export type ProviderSetupAsk = z.infer<typeof ProviderSetupAsk>;
+
+/** The asks that act on one account's plan, each answered by `runAccountAct`. */
+export type AccountActAsk = Extract<
+  ProviderSetupAsk,
+  { op: "allow-usage-access" | "use-saved-reset" }
+>;
+export const isAccountAct = (ask: ProviderSetupAsk): ask is AccountActAsk =>
+  ask.op === "use-saved-reset" || ask.op === "allow-usage-access";
 
 /** What a provider setup ask needs of the T3 client: one call of T3's RPC, or a stream's first value. */
 export interface ProviderSetupClient {
@@ -485,7 +497,7 @@ async function readPlanUsage(client: ProviderSetupClient, instanceId: string) {
   const config = await client.rpc("server.getConfig", {});
   const usage = planUsagesOf(config).find((u) => u.instanceId === instanceId);
   if (usage === undefined) {
-    throw new Error(
+    throw notDone(
       "Life can't read this account's usage now. Check that it is signed in, then try again."
     );
   }
@@ -496,60 +508,209 @@ const ResetOutcome = z.object({
   outcome: z.enum(["reset", "nothingToReset", "noCredit", "alreadyRedeemed"]),
 });
 
+const NO_SAVED_RESET = "This account has no saved reset left.";
+
 /** Why a saved reset changed nothing, in his words; none when his limits were reset. */
 const RESET_REFUSALS: Record<
   z.infer<typeof ResetOutcome>["outcome"],
   string | undefined
 > = {
   alreadyRedeemed: "This saved reset was already used.",
-  noCredit: "This account has no saved reset left.",
+  noCredit: NO_SAVED_RESET,
   nothingToReset:
     "There is nothing to reset yet, so your saved reset was not used.",
   reset: undefined,
 };
 
-const RESET_UNSURE =
-  "Life can't tell whether your saved reset was used. Check this account's usage before trying again.";
+/** An act T3 was asked for whose end isn't known: it may have happened, so it is never called failed nor asked again. */
+export class ProviderActUnsure extends Error {
+  override name = "ProviderActUnsure";
+}
+
+/** What an account act answers: that account's usage as read after it, absent when it can't be read. */
+export interface AccountActDone {
+  usage?: AccountPlanUsage;
+}
 
 /**
- * Spends one saved reset of `instanceId` (`provider.consumeResetCredit`), asked once and never again: only one T3 still
- * lists on that very account. T3's answer is read before the rows, so a refusal is his to see.
+ * The accounts a saved reset was asked of, per client, until T3's answer: `Infinity` while one runs, then the moment an
+ * unsure one ended. T3 takes no key of Life's for a reset, so this and the count he saw keep a second tap from spending
+ * a second one.
+ */
+const askedResets = new WeakMap<ProviderSetupClient, Map<string, number>>();
+
+/**
+ * What T3 says, word for word at the pin, of a reset it surely didn't spend: it stopped before asking, or the provider
+ * turned the ask away. Any other words, its own time limit included, leave it unsure.
+ */
+const NOT_SPENT = new Map(
+  Object.entries({
+    "Claude could not read its account.":
+      "This account's sign-in can't be read on your computer, so your saved reset was not used.",
+    "Claude could not read its login.":
+      "This account's sign-in can't be read on your computer, so your saved reset was not used.",
+    "Claude is rate limiting resets. Try again soon.":
+      "Resets are being asked for too often, so your saved reset was not used. Try again soon.",
+    "Claude resets are cooling down. Try again later.":
+      "Resets are cooling down on this account, so your saved reset was not used. Try again later.",
+    "Sign in to Claude again to redeem resets.":
+      "This account is signed out on your computer, so your saved reset was not used. Sign in there, then try again.",
+    "This provider is disabled.":
+      "This account is turned off on your computer, so your saved reset was not used.",
+  })
+);
+
+/** Why T3 surely spent nothing, or none when that can't be told. */
+const notSpentWordsOf = (error: unknown) =>
+  error instanceof T3CallFailed && error.kind === "refused"
+    ? NOT_SPENT.get(t3RefusalDetailOf(error.message))
+    : undefined;
+
+/**
+ * Spends one saved reset of `instanceId` (`provider.consumeResetCredit`), asked once and never again: only while the
+ * account still holds the `savedCount` he saw. Once asked, only T3's outcome and the refusals of `NOT_SPENT`
+ * are sure: its others carry its own timeouts too, and a reset it applied without reading the new limits.
  */
 async function consumeSavedReset(
   client: ProviderSetupClient,
-  { creditId, instanceId }: { creditId?: string; instanceId: string }
+  {
+    creditId,
+    instanceId,
+    savedCount,
+  }: { creditId?: string; instanceId: string; savedCount: number }
 ) {
-  const saved = (await readPlanUsage(client, instanceId)).savedResets;
-  if (saved === undefined || saved.count === 0) {
-    throw new Error(RESET_REFUSALS.noCredit);
+  const asked = askedResets.get(client) ?? new Map<string, number>();
+  askedResets.set(client, asked);
+  const before = asked.get(instanceId);
+  if (before === Number.POSITIVE_INFINITY) {
+    throw notDone("A saved reset is already being used on this account.");
   }
-  const held = [
-    ...(saved.options ?? []).filter((o) => o.count > 0).map((o) => o.creditId),
-    ...(saved.nextCreditId === undefined ? [] : [saved.nextCreditId]),
-  ];
-  if (creditId === undefined ? held.length > 1 : !held.includes(creditId)) {
-    throw new Error(
-      "Your saved resets changed. Look at them again, then choose one."
+  // Held from here, before any wait: a second tap meets it.
+  asked.set(instanceId, Number.POSITIVE_INFINITY);
+  let after = before;
+  try {
+    if (before !== undefined) {
+      await client.rpc("server.refreshProviders", {
+        fresh: true,
+        instanceId,
+        limitsOnly: true,
+      });
+    }
+    const usage = await readPlanUsage(client, instanceId);
+    if (
+      before !== undefined &&
+      (usage.unavailable !== undefined || Date.parse(usage.checkedAt) <= before)
+    ) {
+      throw notDone(
+        "Life asked for a saved reset here before and can't tell yet whether it was used. Try again once this account's usage can be read."
+      );
+    }
+    const saved = usage.savedResets;
+    if (saved === undefined || saved.count === 0) {
+      throw notDone(NO_SAVED_RESET);
+    }
+    const held = [
+      ...(saved.options ?? [])
+        .filter((o) => o.count > 0)
+        .map((o) => o.creditId),
+      ...(saved.nextCreditId === undefined ? [] : [saved.nextCreditId]),
+    ];
+    if (
+      saved.count !== savedCount ||
+      (creditId === undefined
+        ? new Set(held).size > 1
+        : !held.includes(creditId))
+    ) {
+      throw notDone(
+        "Your saved resets changed. Look at them again, then choose one."
+      );
+    }
+    const read = ResetOutcome.safeParse(
+      await client
+        .rpc("provider.consumeResetCredit", {
+          ...(creditId === undefined ? {} : { creditId }),
+          instanceId,
+        })
+        .catch((error: unknown) => {
+          const notSpent = notSpentWordsOf(error);
+          if (notSpent !== undefined) {
+            after = undefined;
+            throw notDone(notSpent, { cause: error });
+          }
+          after = realTime();
+          throw new ProviderActUnsure(
+            "Your saved reset may have been used. Check this account's usage before trying again.",
+            { cause: error }
+          );
+        })
     );
+    if (!read.success) {
+      after = realTime();
+      throw new ProviderActUnsure(
+        "Your saved reset may have been used. Check this account's usage before trying again."
+      );
+    }
+    after = undefined;
+    const refusal = RESET_REFUSALS[read.data.outcome];
+    if (refusal !== undefined) {
+      throw notDone(refusal);
+    }
+  } finally {
+    if (after === undefined) asked.delete(instanceId);
+    else asked.set(instanceId, after);
   }
-  const answer = await client
-    .rpc("provider.consumeResetCredit", {
-      ...(creditId === undefined ? {} : { creditId }),
-      instanceId,
+}
+
+/** Lets T3 read `instanceId`'s plan usage (`usageAccess` on its stored entry), only where T3 asks for it. */
+async function allowUsageAccess(
+  client: ProviderSetupClient,
+  instanceId: string
+) {
+  if ((await readPlanUsage(client, instanceId)).needsUsageAccess !== true) {
+    throw notDone("This account doesn't need usage access.");
+  }
+  const { entry } = await readProvider(client, instanceId);
+  await client
+    .rpc("server.updateSettings", {
+      patch: {},
+      providerInstanceMutation: {
+        instance: { ...entry, usageAccess: "allowed" },
+        instanceId,
+        operation: "upsert",
+      },
     })
     .catch((error: unknown) => {
-      // T3's own refusal says what happened; a lost connection or a timeout leaves it unknown.
       throw error instanceof T3CallFailed && error.kind === "refused"
         ? error
-        : new Error(RESET_UNSURE, { cause: error });
+        : new ProviderActUnsure(
+            "Usage access may have been allowed. Check this account before trying again.",
+            { cause: error }
+          );
     });
-  const read = ResetOutcome.safeParse(answer);
-  if (!read.success) {
-    throw new Error(RESET_UNSURE);
-  }
-  const refusal = RESET_REFUSALS[read.data.outcome];
-  if (refusal !== undefined) {
-    throw new Error(refusal);
+  // Allowed by now: a reading that fails is only a missing number.
+  await client
+    .rpc("server.refreshProviders", { instanceId })
+    .catch((error: unknown) => errorOf(error));
+}
+
+/** Runs one confirmed act on one account, once. What fails after it is done never says it wasn't. */
+export async function runAccountAct(
+  client: ProviderSetupClient,
+  ask: AccountActAsk
+): Promise<AccountActDone> {
+  await (ask.op === "use-saved-reset"
+    ? consumeSavedReset(client, ask)
+    : allowUsageAccess(client, ask.instanceId));
+  try {
+    return { usage: await readPlanUsage(client, ask.instanceId) };
+  } catch (error) {
+    log("agent-service.runtime", {
+      runtime: "t3",
+      step: "account-usage-after",
+      what: "t3.side_step_failed",
+      ...errorOf(error),
+    });
+    return {};
   }
 }
 
@@ -594,7 +755,7 @@ async function readConsentedStep(
 /** Runs setup once and observes its terminal result. A cancelled flow or failed poll says nothing about sign-in. */
 export async function runProviderSetup(
   client: ProviderSetupClient,
-  ask: ProviderSetupAsk
+  ask: Exclude<ProviderSetupAsk, AccountActAsk>
 ) {
   const at = clock().getTime();
   const id = "instanceId" in ask ? ask.instanceId : undefined;
@@ -648,7 +809,7 @@ export async function runProviderSetup(
 
 async function performSetup(
   client: ProviderSetupClient,
-  ask: ProviderSetupAsk,
+  ask: Exclude<ProviderSetupAsk, AccountActAsk>,
   at: number
 ): Promise<ProviderRow[] | SignInStep> {
   const rows = async () => {
@@ -694,29 +855,6 @@ async function performSetup(
         patch: {},
         providerInstanceMutation: {
           instance: { ...entry, enabled: ask.op === "enable" },
-          instanceId: ask.instanceId,
-          operation: "upsert",
-        },
-      });
-      await client.rpc("server.refreshProviders", {
-        instanceId: ask.instanceId,
-      });
-      return await rows();
-    }
-    case "use-saved-reset":
-      await consumeSavedReset(client, ask);
-      return await rows();
-    case "allow-usage-access": {
-      if (
-        (await readPlanUsage(client, ask.instanceId)).needsUsageAccess !== true
-      ) {
-        throw new Error("This account doesn't need usage access.");
-      }
-      const { entry } = await readProvider(client, ask.instanceId);
-      await client.rpc("server.updateSettings", {
-        patch: {},
-        providerInstanceMutation: {
-          instance: { ...entry, usageAccess: "allowed" },
           instanceId: ask.instanceId,
           operation: "upsert",
         },
@@ -897,7 +1035,7 @@ async function performSetup(
 }
 
 /** What T3 says when it refuses a call (its `ProviderSetupError`'s `detail`), else the failure as it came. Pure. */
-export function t3RefusalDetailOf(message: string): string {
+function t3RefusalDetailOf(message: string): string {
   const detail = /"detail":"((?:[^"\\]|\\.)*)"/u.exec(message)?.[1];
   if (detail === undefined) {
     return message;

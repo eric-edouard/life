@@ -13,21 +13,19 @@ import { transcripts } from "../memory/units/unit-words";
 import { payments } from "../payments/backend";
 import type { Payment, PaymentsBackend } from "../payments/contract";
 import type { EventFilter } from "../records/registered-agent";
-import type { Stay } from "../sources/voice-server/voice-server-places";
-import { visits } from "../sources/voice-server/voice-server-places";
-import type { Store } from "../sources/voice-server/voice-store";
+import type { Stay } from "../voice-server/voice-server-places";
+import { visits } from "../voice-server/voice-server-places";
 import {
   readStore,
   storeFiles,
   WATCH,
   withStore,
-} from "../sources/voice-server/voice-store";
-import type { VoiceTurn } from "../sources/voice-server/voice-turns";
-import {
-  LIVE,
-  turnRef,
-  turnsBetween,
-} from "../sources/voice-server/voice-turns";
+} from "../voice-server/voice-store";
+import type {
+  ClosedConversation,
+  VoiceTurn,
+} from "../voice-server/voice-turns";
+import { readClosedConversations, turnRef } from "../voice-server/voice-turns";
 import type { Matchable } from "./event-match";
 import { matcherOf } from "./event-match";
 
@@ -276,35 +274,12 @@ const VOICE_BACK = 48 * HOUR;
 
 const VOICE_OFF = "the lifelog is off";
 
-/** A closed conversation as the channel reads it: its turns, in order. */
-interface Closed {
-  endAt: string;
-  id: string;
-  startAt: string;
-  turns: VoiceTurn[];
-}
-
-/** The live conversations the voice server closed that ended in `[from, to]`, each with its turns; none without turns. */
-function readClosed(store: Store, from: string, to: string): Closed[] {
-  return store.db
-    .query<{ end_at: string; id: string; start_at: string }, [string, string]>(
-      `select c.id, c.start_at, c.end_at from conversations c where ${LIVE} and c.closed = 1 and c.end_at >= ? and c.end_at <= ? order by c.end_at`
-    )
-    .all(from, to)
-    .flatMap((c) => {
-      const turns = turnsBetween(store, c.id);
-      return turns.length > 0
-        ? [{ endAt: c.end_at, id: c.id, startAt: c.start_at, turns }]
-        : [];
-    });
-}
-
 /** Each conversation's turns' words, by `id@end`: fetched once per conversation as it stands (late audio that reopens it is a new key). */
 type WordsRead = Map<string, { text: string; turn: string }[]>;
 
 /** The words of `c`, from the cache or the voice server, with what is hidden from its reader once they are read applied again (`deletedWordsOf`). */
 async function readChannelWords(
-  c: Closed,
+  c: ClosedConversation,
   readWords: typeof transcripts,
   wordsRead: WordsRead,
   hiddenOf: () => Deletions
@@ -327,7 +302,7 @@ async function readChannelWords(
 }
 
 /** Keeps only the words of the conversations this read holds: the cache is at most the look-back's. */
-const keepOnly = (wordsRead: WordsRead, closed: Closed[]) => {
+const keepOnly = (wordsRead: WordsRead, closed: ClosedConversation[]) => {
   const held = new Set(closed.map((c) => `${c.id}@${c.endAt}`));
   for (const key of wordsRead.keys()) {
     if (!held.has(key)) {
@@ -338,10 +313,10 @@ const keepOnly = (wordsRead: WordsRead, closed: Closed[]) => {
 
 /** A closed conversation as an event: its first turn's ref is its id, so a regrouped conversation keeps it. */
 async function readRecordedChannelEvent(
-  c: Closed,
+  c: ClosedConversation,
   people: People | undefined,
   texted: EventFilter[],
-  words: (c: Closed) => Promise<string>
+  words: (c: ClosedConversation) => Promise<string>
 ): Promise<ChannelEvent> {
   const first = c.turns[0] as VoiceTurn;
   const turn = turnRef(first.jobId, first.turnIndex, first.at);
@@ -405,7 +380,8 @@ export const voiceChannelOf = (
         return [];
       }
       const closed = await withStore(
-        (store) => readClosed(store, iso(now - VOICE_BACK), iso(now)),
+        (store) =>
+          readClosedConversations(store, iso(now - VOICE_BACK), iso(now)),
         () => readStore(watchDir)
       );
       keepOnly(wordsRead, closed);

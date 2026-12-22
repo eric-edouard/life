@@ -21,15 +21,15 @@ import {
 } from "../../memory/matters/instructions";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { openStore, WATCH } from "../../sources/voice-server/voice-store";
-import { turnRef } from "../../sources/voice-server/voice-turns";
 import {
   conversation,
   pageFixture,
   turnFixture,
   voiceServer,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
+import { openStore, WATCH } from "../../voice-server/voice-store";
+import { turnRef } from "../../voice-server/voice-turns";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import {
   askedOf,
@@ -97,7 +97,7 @@ test("the agent tool server: the preview lists the entries and instructions hold
       turns: [turnFixture(0, AT, null, null)],
     })
   );
-  store.db.close();
+  store.close();
   const agentService = openAgentServiceStore(AGENT_SERVICE_STORE);
   try {
     const entry = (words: string, answer: string, refs: string[] = []) =>
@@ -120,6 +120,13 @@ test("the agent tool server: the preview lists the entries and instructions hold
       said: "Never ask me about the blue drawings again",
       scope: "all",
       text: "Never ask about the blue drawings.",
+    });
+    // The words only in what Life understood of it.
+    const reading = appendOwnerInstruction({
+      said: "Not about that anymore",
+      scope: "all",
+      text: "Stop asking about that.",
+      understood: "Life never asks you about the blue drawings.",
     });
     const other = appendOwnerInstruction({
       said: "Keep it short",
@@ -148,6 +155,7 @@ test("the agent tool server: the preview lists the entries and instructions hold
         "thread:1",
         "quiet:asg_quoting@r1",
         quoting.id,
+        reading.id,
       ].sort()
     );
     // A new word match changes the preview. Neither wording nor a stale confirmation selects it.
@@ -163,7 +171,13 @@ test("the agent tool server: the preview lists the entries and instructions hold
       throw new Error("expected a fresh preview");
     }
     expect(changed.confirm).not.toBe(preview.confirm);
-    const refs = ["thread:1", "thread:4", "quiet:asg_quoting@r1", quoting.id];
+    const refs = [
+      "thread:1",
+      "thread:4",
+      "quiet:asg_quoting@r1",
+      quoting.id,
+      reading.id,
+    ];
     const chosen = await deleteFromMemoryAndTodoItems(
       {
         ...ask,

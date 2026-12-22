@@ -4,9 +4,9 @@ import { newestDays, within } from "../../core/lists";
 import { readOwnerName } from "../../models/prompt-parts";
 import type { Episode } from "../../records/episode";
 import { SubjectRef } from "../../records/fields";
-import { conversationsWith } from "../../sources/voice-server/voice-server-conversations";
-import { withStore } from "../../sources/voice-server/voice-store";
-import { speakers } from "../../sources/voice-server/voice-turns";
+import { conversationsWith } from "../../voice-server/voice-server-conversations";
+import { withStore } from "../../voice-server/voice-store";
+import { speakers } from "../../voice-server/voice-turns";
 import {
   isBeingMade,
   styleForChat,

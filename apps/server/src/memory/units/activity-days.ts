@@ -2,7 +2,11 @@ import { MIN, minutes } from "../../core/clock";
 import { count } from "../../core/lists";
 import { redact } from "../../core/redact";
 import type { SourceEvent } from "../../records/source";
-import { addressBeyond, ocrText, WEB } from "../../sources/shared/contract";
+import {
+  addressBeyond,
+  ocrText,
+  WEB,
+} from "../../sources/shared/activity-text";
 import { deletionsNow } from "../corrections/corrections";
 import { deletedEventsOf, isGone } from "../corrections/deletions";
 import {

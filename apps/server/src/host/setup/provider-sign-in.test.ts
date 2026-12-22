@@ -6,17 +6,19 @@ import { logEvents, logFileOf } from "../../core/log";
 import { SECRETS } from "../../core/secret";
 import { isObject } from "../../core/settings";
 import { claudeEnvOf } from "../../models/runtime-auth";
-import { hostPlatform } from "../platform/host-platform";
+import {
+  claudeLoginProblemOf,
+  windowsClaudePageOf,
+} from "../platform/claude-login-windows";
+import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import {
   authUrlOf,
   challengeOf,
-  claudeLoginProblemOf,
   claudeSignInPageOf,
   codeOf,
   parseClaudeLoginState,
   signInClaude,
   signInOpenRouter,
-  windowsClaudePageOf,
 } from "./provider-sign-in";
 
 test("the challenge is the verifier's SHA-256, base64url without padding", (): void => {
@@ -203,10 +205,8 @@ test("signInClaude drains stdout before returning ok when login exits right afte
   });
   const url = `https://claude.ai/oauth/authorize?${"a".repeat(48)}`;
   const realSpawn = Bun.spawn;
-  const prevWindows = hostPlatform.windows;
-  const prevCaught = hostPlatform.isClaudePageCaught;
-  hostPlatform.windows = true;
-  hostPlatform.isClaudePageCaught = false;
+  const previous = hostPlatform.claudeSignIn;
+  hostPlatform.claudeSignIn = hostPlatformFor(true).claudeSignIn;
   Reflect.set(Bun, "spawn", () => ({
     exitCode: 0,
     exited: Promise.resolve(0),
@@ -231,8 +231,7 @@ test("signInClaude drains stdout before returning ok when login exits right afte
     ).toStrictEqual({ ok: true });
     expect(opened).toStrictEqual([url]);
   } finally {
-    hostPlatform.windows = prevWindows;
-    hostPlatform.isClaudePageCaught = prevCaught;
+    hostPlatform.claudeSignIn = previous;
     Reflect.set(Bun, "spawn", realSpawn);
     auth.mockRestore();
     program.mockRestore();

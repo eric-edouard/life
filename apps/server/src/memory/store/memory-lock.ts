@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { held, releasePath, takeOwned } from "../../core/lock";
+import { held, releasePath, takeOwned, waitToTake } from "../../core/lock";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { OUT } from "./memory-paths";
 
@@ -31,6 +31,11 @@ export async function locked<T>(run: () => Promise<T>) {
     console.error("another run is still going");
     return null;
   }
+  return await holding(owner, run);
+}
+
+/** Runs `run` as the holder of memory's lock, taken as `owner`, and lets it go after. */
+async function holding<T>(owner: string, run: () => Promise<T>) {
   const mine = { owner: owner as string | null };
   try {
     return await hold.run(mine, run);
@@ -51,6 +56,20 @@ export async function nightLocked<T>(run: () => Promise<T>) {
   }
   try {
     return await locked(run);
+  } finally {
+    releasePath(NIGHT_LOCK, night);
+  }
+}
+
+/**
+ * `nightLocked` for what he asked for and waits on (an import): it waits until the night and the watcher let go, however
+ * long, instead of failing. The night's lock is waited for first, so a night's own `unlockedFor` always gets memory's back.
+ */
+export async function lockedWhenFree<T>(run: () => Promise<T>, everyMs = 500) {
+  mkdirSync(OUT, { recursive: true });
+  const night = await waitToTake(NIGHT_LOCK, undefined, everyMs);
+  try {
+    return await holding(await waitToTake(LOCK, undefined, everyMs), run);
   } finally {
     releasePath(NIGHT_LOCK, night);
   }

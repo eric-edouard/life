@@ -336,8 +336,7 @@ describe("exact local alerts & personal guide", () => {
 
   it("delivers ID-only phone pushes through the production watch-jobs entry point", async () => {
     const dir = await mkdtemp(join(tmpdir(), "life-exact-alerts-watch-"));
-    const voiceServerPush =
-      await import("../../sources/voice-server/voice-server-push");
+    const voiceServerPush = await import("../../phone-push/voice-server-push");
     const spy = spyOn(voiceServerPush, "notifyPhone").mockResolvedValue(true);
     try {
       expect(WATCH_JOBS.some((job) => job.name === "watch.exact-alerts")).toBe(

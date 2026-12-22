@@ -21,16 +21,17 @@ struct ChatInfoSheet: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             MessagingOutOfReach()
             if let chat = page.read.value?.chat {
-                content(chat)
+                content(chat).transition(Motion.replaces)
                 if let subject = chat.instructionSubject {
                     HowLifeHandles(title: "How Life handles \(chat.name)", subject: subject, name: chat.name)
+                        .transition(Motion.replaces)
                 }
             } else if life.isOutOfReach {
                 // Nothing read: the mark above says it once.
             } else if case .failed(let why) = page.read.phase {
                 Text("Life couldn’t read this chat: \(why)").font(.line).foregroundStyle(Palette.muted)
             } else {
-                Spinner().frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.xl)
+                PageLoading().padding(.vertical, Metrics.Spacing.xl)
             }
         }
         .motion(Motion.standard, value: life.isOutOfReach)

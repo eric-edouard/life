@@ -1,3 +1,4 @@
+import type { LifeCommand } from "../../core/life-processes";
 import type { SpeechMode } from "../platform/computer-facts";
 import { hostPlatformFor } from "../platform/host-platform";
 // The helper commands a host keeps running, and how often it restarts them and runs the nightly: the Mac app and the
@@ -8,9 +9,9 @@ export const NIGHTLY_EVERY_MINUTES = 30;
 /** How long a host waits before starting a helper command that stopped. */
 export const RESTART_AFTER_SECONDS = 5;
 /** The gateway helper command the host restarts when connector settings change. */
-export const GATEWAY_COMMAND: readonly string[] = ["gateway"];
+export const GATEWAY_COMMAND: LifeCommand = ["gateway"];
 /** The periodic nightly helper command the host ticks every `NIGHTLY_EVERY_MINUTES`. */
-export const NIGHTLY_COMMAND: readonly string[] = ["memory", "nightly"];
+export const NIGHTLY_COMMAND: LifeCommand = ["memory", "nightly"];
 
 /**
  * The helper commands a host keeps running: the archive, the gateway and the watcher always, `chat-sync` on the Mac (no

@@ -1,0 +1,216 @@
+import AppKit
+import CoreGraphics
+import IOKit.pwr_mgt
+import ScreenRules
+
+/// One view, from its start to `finish`, which every end goes through: it lets go of what his hands hold, says why, and
+/// ends the process.
+@MainActor final class ScreenView {
+    /// The host answers the phone's every word on stdin; its own limit is shorter, so this only ends a view it lost.
+    private static let longestSilence = 15.0
+
+    private let capture = Capture()
+    private var hands = ScreenHand()
+    private let output = DispatchQueue(label: "life-screen.output")
+    private let encoder = Encoder()
+    private var flow = PictureFlow()
+    private var seq: UInt32 = 0
+    private var turn = PictureTurn()
+    private var newest: CVPixelBuffer?
+    private var lastPictureAt = 0.0
+    private var heardAt = ProcessInfo.processInfo.systemUptime
+    private var isFinished = false
+    private var sign: Sign?
+    private var displaysChanged: (any NSObjectProtocol)?
+    private var signals: [any DispatchSourceSignal] = []
+
+    private var now: Double { ProcessInfo.processInfo.systemUptime }
+
+    func start() {
+        for each in [SIGTERM, SIGINT] {
+            signal(each, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: each, queue: .main)
+            source.setEventHandler { MainActor.assumeIsolated { self.finish(.closed) } }
+            source.resume()
+            signals.append(source)
+        }
+        listen()
+        guard !Self.isLocked else {
+            finish(.locked)
+            return
+        }
+        guard CGPreflightScreenCaptureAccess() else {
+            // His tap on the phone asked for the screen: macOS asks him on the computer, once.
+            CGRequestScreenCaptureAccess()
+            finish(.permission)
+            return
+        }
+        if !CGPreflightPostEventAccess() { CGRequestPostEventAccess() }
+        sign = Sign { [weak self] in self?.finish(.stopped) }
+        Self.wakeDisplay()
+        encoder.taken = { [weak self] in self?.send($0) }
+        encoder.dropped = { [weak self] in self?.turn.dropped() }
+        encoder.failed = { [weak self] in self?.finish(.failed) }
+        capture.pictured = { [weak self] in self?.pictured($0) }
+        capture.ended = { [weak self] in self?.finish($0) }
+        capture.shows = { [weak self] in self?.shows($0) }
+        capture.show(nil)
+        displaysChanged = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.perform(self.hands.letGo())
+                self.capture.show(self.capture.display)
+            }
+        }
+        let beat = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.beat() }
+        }
+        RunLoop.main.add(beat, forMode: .common)
+    }
+
+    /// Each second: nothing on a locked screen, no view the server forgot, and a picture even when nothing moved.
+    private func beat() {
+        if Self.isLocked {
+            finish(.locked)
+            return
+        }
+        if now - heardAt > Self.longestSilence {
+            finish(.closed)
+            return
+        }
+        if now - lastPictureAt > 0.9, newest != nil { turn.owe() }
+        sendIfOwed()
+    }
+
+    private func shows(_ screen: ScreenFrame.Screen) {
+        // A press since the switch was asked for was on the screen before: never dragged onto this one.
+        perform(hands.letGo())
+        newest = nil
+        turn.restart()
+        encoder.fit(width: screen.width, height: screen.height)
+        write(ScreenFrame.screen(screen))
+    }
+
+    private func pictured(_ picture: CVPixelBuffer) {
+        newest = picture
+        turn.owe()
+        sendIfOwed()
+    }
+
+    private func sendIfOwed() {
+        guard turn.isReady, !isFinished, let newest, flow.hasRoom() else { return }
+        encoder.encode(newest, isWhole: turn.start(), bitsPerSecond: flow.bitsPerSecond)
+    }
+
+    private func send(_ picture: Encoder.Picture) {
+        turn.encoded()
+        seq += 1
+        if picture.isKey { write(ScreenFrame.format(picture.sets)) }
+        let frame = ScreenFrame.picture(seq, isKey: picture.isKey, picture.data)
+        lastPictureAt = now
+        flow.sent(seq, bytes: frame.count, at: lastPictureAt)
+        write(frame)
+        sendIfOwed()
+    }
+
+    // MARK: His phone's lines
+
+    /// Reads stdin on its own thread; its end is the view's.
+    private func listen() {
+        Thread.detachNewThread { [weak self] in
+            while let line = readLine() {
+                guard let said = try? JSONDecoder().decode(ScreenLine.self, from: Data(line.utf8)) else { continue }
+                DispatchQueue.main.async { self?.take(said) }
+            }
+            DispatchQueue.main.async { self?.finish(.closed) }
+        }
+    }
+
+    private func take(_ line: ScreenLine) {
+        guard !isFinished else { return }
+        heardAt = now
+        if let ack = line.ack { flow.acknowledged(ack, at: now) }
+        if line.refresh == true {
+            turn.wantWhole()
+            turn.owe()
+        }
+        if let display = line.showDisplay, display != capture.display {
+            perform(hands.letGo())
+            capture.show(display)
+        } else if let inputs = line.inputs, !inputs.isEmpty {
+            guard !Self.isLocked else {
+                finish(.locked)
+                return
+            }
+            // Made on a display no longer shown: it would land somewhere he did not touch.
+            if let display = line.display, display == capture.display {
+                let bounds = CGDisplayBounds(display)
+                for input in inputs { perform(hands.acts(input, on: bounds)) }
+            }
+        }
+        sendIfOwed()
+    }
+
+    private func perform(_ acts: [ScreenAct]) { for act in acts { Hands.perform(act) } }
+
+    // MARK: Its end
+
+    private func write(_ frame: Data) {
+        output.async { [weak self] in
+            do { try FileHandle.standardOutput.write(contentsOf: frame) } catch {
+                DispatchQueue.main.async { self?.finish(.closed) }
+            }
+        }
+    }
+
+    private func finish(_ why: ScreenFrame.End) {
+        guard !isFinished else { return }
+        isFinished = true
+        perform(hands.letGo())
+        write(ScreenFrame.end(why))
+        output.async { exit(0) }
+        // A reader that takes nothing holds no one here.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { exit(0) }
+    }
+
+    // MARK: The computer
+
+    /// Locked, at the login window, or unreadable: never taken for unlocked.
+    static var isLocked: Bool {
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return true }
+        return session["CGSSessionScreenIsLocked"] as? Bool == true
+            || session[kCGSessionOnConsoleKey] as? Bool != true
+    }
+
+    /// Lights the display and keeps it lit until this process ends.
+    private static func wakeDisplay() {
+        let why = "Life: his phone is watching this computer" as CFString
+        var id = IOPMAssertionID(0)
+        IOPMAssertionDeclareUserActivity(why, kIOPMUserActiveRemote, &id)
+        IOPMAssertionCreateWithName(
+            kIOPMAssertPreventUserIdleDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), why, &id)
+    }
+}
+
+/// The sign on the computer: it is in the menu bar exactly while his phone watches, with Stop.
+@MainActor private final class Sign: NSObject {
+    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private let stop: () -> Void
+
+    init(stop: @escaping () -> Void) {
+        self.stop = stop
+        super.init()
+        let words = "Your iPhone is watching this computer"
+        item.button?.image = NSImage(
+            systemSymbolName: "iphone.radiowaves.left.and.right", accessibilityDescription: words)
+        item.button?.toolTip = words
+        let menu = NSMenu()
+        menu.addItem(withTitle: words, action: nil, keyEquivalent: "")
+        menu.addItem(withTitle: "Stop", action: #selector(stopTapped), keyEquivalent: "").target = self
+        item.menu = menu
+    }
+
+    @objc private func stopTapped() { stop() }
+}

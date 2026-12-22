@@ -7,8 +7,8 @@ import {
   placesChannelOf,
 } from "../../events/event-channels";
 import type { EventFilter } from "../../records/registered-agent";
-import type { Stay } from "../../sources/voice-server/voice-server-places";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
+import type { Stay } from "../../voice-server/voice-server-places";
 import {
   register,
   setAssignmentWakeConditions,

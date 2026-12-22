@@ -221,6 +221,10 @@ export const reminders: TodoListBackend = {
         ...(completed ? ["--completed"] : []),
       ])
     ).map(itemOf),
+  caption: (windows) =>
+    windows
+      ? "Apple Reminders is unavailable on Windows."
+      : "Apple Reminders accepts dates and timed alarms.",
   label: "Reminders",
   lists: async (timeout) =>
     (
@@ -232,6 +236,9 @@ export const reminders: TodoListBackend = {
       .filter((l) => !l.isGroup)
       .map((l) => ({ id: String(l.id), title: l.title })),
   prefix: "reminder",
+  readAccess: async () =>
+    (await reminders.lists(2000)).length ? "Lists readable." : "No list found.",
+  readLagMs: 2000,
   remove: (id) => remctl(["delete", num(id), "--force"]),
   // Back in `list`, under its id and deepLinkId (checked 21 Oct).
   restore: (id, list) => remctl(restoreArgs(id, list)),
