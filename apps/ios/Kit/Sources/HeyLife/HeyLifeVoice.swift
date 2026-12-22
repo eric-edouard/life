@@ -3,6 +3,15 @@ import Foundation
 import Glance
 import Synchronization
 
+/// What `HeyLifeVoice` asks of its model: `SileroDetector`, or a test's own that fails.
+protocol HeyLifeVoiceModel {
+    var probabilities: [Float] { get }
+    func append(_ samples: [Float]) throws
+    func reset() throws
+}
+
+extension SileroDetector: HeyLifeVoiceModel {}
+
 /// The one place that decides which of the Pendant's live frames are speech while an ask is heard: Silero, the recorder's
 /// own voice check, never loudness, since a room can be louder than he is. Everything downstream still compares a level
 /// with `HeyLifeState.speechLevel` (`HeyLifeSpeechEnd`, `HeyLifeTurnRecord`, the reopen rule, `HeyLifeAsks`): this puts
@@ -19,13 +28,13 @@ public final class HeyLifeVoice: Sendable {
 
     /// The audio heard in one go so far.
     private struct Stretch {
-        var silero: SileroDetector?
+        var silero: (any HeyLifeVoiceModel)?
         var end: Date?
         var samples = 0
         var hasFailed = false
 
         mutating func voiced(
-            _ pcm: [Int16], start: Date?, frames: Int, load: () throws -> SileroDetector
+            _ pcm: [Int16], start: Date?, frames: Int, load: () throws -> any HeyLifeVoiceModel
         ) throws -> [Bool] {
             let silero = try self.silero ?? load()
             self.silero = silero
@@ -53,13 +62,17 @@ public final class HeyLifeVoice: Sendable {
     }
 
     private let stretch = Mutex(Stretch())
-    private let load: @Sendable () throws -> SileroDetector
+    private let load: @Sendable () throws -> any HeyLifeVoiceModel
     private let failed: @Sendable (_ error: any Error) -> Void
 
     /// `failed` hears the first failure only.
     @preconcurrency
-    public init(
-        load: @escaping @Sendable () throws -> SileroDetector = { try SileroDetector() },
+    public convenience init(failed: @escaping @Sendable (_ error: any Error) -> Void) {
+        self.init(load: { try SileroDetector() }, failed: failed)
+    }
+
+    init(
+        load: @escaping @Sendable () throws -> any HeyLifeVoiceModel,
         failed: @escaping @Sendable (_ error: any Error) -> Void
     ) {
         self.load = load

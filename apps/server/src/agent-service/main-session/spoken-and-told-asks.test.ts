@@ -2678,6 +2678,67 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
     ).toBe("Your calendar is free.");
   });
 
+  test("a recording that starts inside what he sent is asked without the words he dropped", async () => {
+    pushesOff();
+    const c = followUpCase();
+    await landRecording(c, 4, { second: "" });
+    // The recording took the wake first, so no entry holds his send of 0 to 9 s.
+    expect(
+      await c.send("tap", "Hey Life check my calendar and text Marc", 0, 9)
+    ).toMatchObject({ code: "wake_already_asked" });
+    await cancelMainSessionWake(c.d.s.agentService, c.at(0), c.at(14), c.at(9));
+    const landNext = async (turns: [number, string][], wake?: number) => {
+      n += 1;
+      ask(
+        {
+          at: c.at(turns[0]?.[0] ?? 0),
+          quote: turns.map(([, quote]) => quote).join(" "),
+          ref: `job-next${n}:0@x`,
+        },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "high",
+          conversation: `conv_next${n}`,
+          ...(wake === undefined
+            ? { rootWakeStart: c.at(0), trigger: "continuation" }
+            : { wakeStart: c.at(wake) }),
+          turns: turns.map((_, i) => i),
+          turnsSaid: turns.map(([at, quote]) => ({ at: c.at(at), quote })),
+        },
+        "watch",
+        "continued its wake",
+        Date.now(),
+        { arrived: c.at(16), ended: c.at(15) }
+      );
+      await c.d.receive();
+      await settle();
+    };
+    await landNext([
+      [6, "and text Marc"],
+      [11, "no, forget the bakery"],
+    ]);
+    expect(c.live().map((e) => e.words)).toEqual([
+      "Hey Life check my calendar ",
+      "and text Marc",
+    ]);
+    // What he said after his × is his again.
+    await landNext([
+      [7, "and the notary"],
+      [10, "or the florist"],
+      [14.5, "and my mother"],
+    ]);
+    expect(c.live().at(-1)?.words).toBe("and the notary and my mother");
+    // A new "Hey Life" keeps the turn it is in, begun before his ×.
+    await landNext(
+      [
+        [13, "right, Hey Life"],
+        [16, "book the train"],
+      ],
+      15
+    );
+    expect(c.live().at(-1)?.words).toBe("right, Hey Life book the train");
+  });
+
   test("dropping the rest after a send refuses its late follow-up and its recording, not a later one", async () => {
     pushesOff();
     const c = followUpCase();

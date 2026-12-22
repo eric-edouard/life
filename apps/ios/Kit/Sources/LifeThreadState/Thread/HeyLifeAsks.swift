@@ -2,8 +2,8 @@ import Foundation
 import Glance
 import LifeWire
 
-/// What his × cancels on Life's side: a whole wake, or, once he sent its request, only the `rest`: what he said from
-/// there on, never the request or its answer.
+/// What his × cancels on Life's side: a whole wake, or, once its request shows as sent, by him or from the
+/// recording, only the `rest`: what he said from there on, never the request or its answer.
 public struct HeyLifeCancel: Hashable, Sendable {
     public let wakeStart: Date
     public let rest: Date?
@@ -99,8 +99,8 @@ public struct HeyLifeAsks: Equatable, Sendable {
             return (sent ?? wakes.first)?.start
         }
 
-        /// Where what he said after his last send starts; nil before any send.
-        var restStart: Date? { sentThrough.map { max($0, active?.uncoveredAfter ?? $0) } }
+        /// Where the newer words start, once a request of this ask was sent or Life has its entry.
+        var restStart: Date? { [sentThrough, active?.uncoveredAfter].compactMap(\.self).max() ?? active?.startedAt }
 
         var maxCoveredEnd: Date? {
             entries.compactMap { $0.coverage?.end }.max()
@@ -486,7 +486,8 @@ public struct HeyLifeAsks: Equatable, Sendable {
     }
 
     /// His × on `ask`: dismisses its ended notice, or stops what is still listening or being confirmed. Returns what the
-    /// host must cancel too, or nil for a notice. Once he sent the request, what follows it is all that goes.
+    /// host must cancel too, or nil for a notice. Once the request shows as sent, by him or from the recording, what follows
+    /// it is all that goes.
     @discardableResult
     public mutating func cancel(ask: UUID) -> HeyLifeCancel? {
         guard let index = tracked.firstIndex(where: { $0.id == ask }),

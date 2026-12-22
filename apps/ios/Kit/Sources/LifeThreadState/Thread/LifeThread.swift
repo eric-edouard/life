@@ -1016,8 +1016,8 @@ public final class LifeThread {
     }
 
     /// Stops listening and cancels a local "Hey Life" ask before Life has an entry for it, propagating cancellation to
-    /// the host when an active wake was listening or confirming (and retrying on reconnect if currently offline). Once he
-    /// sent the request, only what he said after it is cancelled.
+    /// the host when an active wake was listening or confirming (and retrying on reconnect if currently offline). Once
+    /// the request shows as sent, by him or from the recording, only what he said after it is cancelled.
     public func cancelHeyLife(ask id: UUID) {
         onCancelHeyLife?()
         guard let cancel = heyLife.cancel(ask: id) else { return }

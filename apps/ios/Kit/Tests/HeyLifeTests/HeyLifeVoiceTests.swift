@@ -42,6 +42,23 @@ enum Sound {
     }
 }
 
+/// Silero, failing at its second page.
+private final class FailingModel: HeyLifeVoiceModel {
+    private let silero: SileroDetector
+    private var pages = 0
+    var probabilities: [Float] { silero.probabilities }
+
+    init() throws { silero = try SileroDetector() }
+
+    func append(_ samples: [Float]) throws {
+        pages += 1
+        if pages == 2 { throw CocoaError(.featureUnsupported) }
+        try silero.append(samples)
+    }
+
+    func reset() throws { try silero.reset() }
+}
+
 private func isSpeech(_ level: Double) -> Bool { level >= HeyLifeState.speechLevel }
 
 @Suite struct HeyLifeVoiceTests {
@@ -96,6 +113,24 @@ private func isSpeech(_ level: Double) -> Bool { level >= HeyLifeState.speechLev
             #expect(heard.frames == HeyLifeSpeechEnd.levels(of: room, sampleRate: 16_000))
         }
         #expect(told.withLock { $0 } == 1)
+    }
+
+    @Test func aFailureAfterItWorkedLeavesThatPageToTheLoudnessAndTheNextToSileroAgain() {
+        let told = Mutex(0)
+        let loads = Mutex(0)
+        let voice = HeyLifeVoice(
+            load: {
+                let isFirst = loads.withLock { count in
+                    count += 1
+                    return count == 1
+                }
+                return try isFirst ? FailingModel() : SileroDetector()
+            }, failed: { _ in told.withLock { $0 += 1 } })
+        let room = Sound.noise(1.5)
+        let isHeard = (0..<3).map { isSpeech(voice.hear(room, start: t0.addingTimeInterval(Double($0) * 1.5)).level) }
+        #expect(isHeard == [false, true, false])
+        #expect(told.withLock { $0 } == 1)
+        #expect(loads.withLock { $0 } == 2)
     }
 
     @Test func aPageCostsFarLessThanItLasts() {

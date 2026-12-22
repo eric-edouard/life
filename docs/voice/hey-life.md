@@ -27,9 +27,10 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
 - A follow-up is his speech after a wake whose words already went. It names that wake as `wakeStart` and its own start
   as `speechStart`. Life matches a first send by its wake, and a follow-up only by its own start and span, so one never
   passes for the other. A cancelled wake refuses its follow-ups too.
-- × before any send cancels the whole wake. × after a send drops only the rest: what he said from the end of the sent
-  words to the ×. What he sent keeps running and keeps its answer. The computer keeps a mark for that span alone, so
-  neither a late follow-up nor the recording asks those words.
+- × while his phone shows no request sent yet cancels the whole wake. Once it shows one, sent by him or from the
+  recording, × drops only the rest: what he said from the end of that request to the ×. The request keeps running and
+  keeps its answer. The computer keeps a mark for that span alone, so neither a late follow-up nor a recording asks those
+  words; a recording's other turns are still asked.
 - The request starts at the first greeting with Life's own name ("ey Life" counts). "Hey Life" said again is part of it.
   One rule, `core/wake-words.ts`.
 - The voice check judges every word from the first greeting anyone said, or from 1 s into the audio (which opens 2 s before
