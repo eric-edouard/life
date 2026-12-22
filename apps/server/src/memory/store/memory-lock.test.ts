@@ -6,6 +6,7 @@ import {
   isLocked,
   LOCK,
   locked,
+  lockedWhenFree,
   nightLocked,
   processingSince,
   unlockedFor,
@@ -126,5 +127,28 @@ test("a night reads as processing from its start, through its unlocked sweep and
   });
   expect(seen.every((d) => d?.getTime() === seen[0]?.getTime())).toBe(true);
   expect(seen[0]).not.toBeNull();
+  expect(processingSince()).toBeNull();
+});
+
+test("lockedWhenFree waits for the night, then for the watcher, and lets both go when its run fails", async () => {
+  const order: string[] = [];
+  const night = nightLocked(async () => {
+    await Bun.sleep(40);
+    order.push("night");
+  });
+  const waiting = lockedWhenFree(async () => {
+    order.push("import");
+    expect(isLocked()).toBe(true);
+    // A night that starts meanwhile gives way at once, as it does for any run.
+    expect(await nightLocked(() => Promise.resolve("ran"))).toBeNull();
+    throw new Error("stopped");
+  }, 5);
+  await night;
+  const watcher = takeOwned(LOCK, "watcher");
+  await Bun.sleep(30);
+  expect(order).toEqual(["night"]);
+  releasePath(LOCK, watcher ?? undefined);
+  await expect(waiting).rejects.toThrow("stopped");
+  expect(order).toEqual(["night", "import"]);
   expect(processingSince()).toBeNull();
 });

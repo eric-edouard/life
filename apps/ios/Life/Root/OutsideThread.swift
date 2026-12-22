@@ -43,6 +43,8 @@ enum OutsideThread {
     case photos(picked: ([AskAttachment]) -> Void)
     /// The camera, for one photo.
     case camera(picked: (UIImage) -> Void)
+    /// His computer's screen and his hands on it, over everything (`ComputerScreenPage`).
+    case computerScreen
     /// One file, full page (his ask's or a card's), the system's Quick Look of it.
     case file(FilePresentation)
     /// One private artifact preview, pushed from a `life:artifact:<id>/<rev>` link (`ArtifactPreviewPage`).
@@ -282,6 +284,7 @@ private struct ModalLevel: ViewModifier {
     let level: Int
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.pageZoom) private var zoom
+    @Environment(LifeStore.self) private var life
 
     private var top: OutsideThreadDoor.Shown? {
         let list = door.modals
@@ -299,7 +302,7 @@ private struct ModalLevel: ViewModifier {
     private var fullScreen: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
         switch top.what {
-        case .camera: return top
+        case .camera, .computerScreen: return top
         default: return nil
         }
     }
@@ -307,7 +310,7 @@ private struct ModalLevel: ViewModifier {
     private var sheet: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
         switch top.what {
-        case .camera, .confirm, .filesPicker: return nil
+        case .camera, .computerScreen, .confirm, .filesPicker: return nil
         default: return top
         }
     }
@@ -385,6 +388,8 @@ private struct ModalLevel: ViewModifier {
                 if let image { picked(image) }
             }
             .ignoresSafeArea()
+        case .computerScreen:
+            ComputerScreenPage(api: life.api) { door.closeModal(from: level) }
         case .chatInfo(let target):
             ChatInfoSheet(target: target).fittedSheet()
         case .messageVersions(let message):

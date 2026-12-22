@@ -9,6 +9,7 @@ import { isOn, off } from "../../core/outputs";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { isOwnLife } from "../../core/platform";
 import { settings } from "../../core/settings";
+import { hostPlatformFor } from "../platform/host-platform";
 
 /** What the pairing link carries for the Mac link. */
 export interface MacLinkAddress {
@@ -114,7 +115,7 @@ export function phonePairProblemOf(
   if (!origin) {
     return "Life's connector is off. Turn it on before pairing your phone.";
   }
-  if (!windows) {
+  if (!hostPlatformFor(windows).phoneNeedsReachableAddress) {
     return null;
   }
   const url = URL.parse(origin);

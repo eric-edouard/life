@@ -5,8 +5,8 @@ import { join } from "node:path";
 
 import { isMac } from "../../core/platform";
 import { readSystemResourceSamples } from "../../memory/runs/run-log";
+import { readProcessFootprint } from "../platform/process-footprint";
 import { voiceServerLaunchOf } from "../processes/voice";
-import { readProcessFootprint } from "./process-footprint";
 import {
   envTargetsOf,
   footprintGroupsOf,

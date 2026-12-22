@@ -134,10 +134,13 @@
     "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
   },
   {
-    "after": ["\"/[\\\\w.+-]+@[\\\\w-]+(\\\\.[\\\\w-]+)+/g\""],
+    "after": [
+      "\"/[\\\\w.+-]+@[\\\\w-]+(\\\\.[\\\\w-]+)+/g\"",
+      "\"/[^\\\\s\\\"'<>@]+@[^\\\\s\\\"'<>@]+/gu\""
+    ],
     "before": ["\"/^[^@\\\\s]+@[^@\\\\s]+\\\\.[^@\\\\s]+$/\""],
     "key": "const:EMAIL",
-    "ruling": "round-1-unaudited: Wave 4 audit"
+    "ruling": "round-1-unaudited: Wave 4 audit; PR #4737 (his yes of 22 Dec 2026, plan/2026-12-22-visual-settings.md, PR 2) adds a second constant of the same name, which masks addresses in T3's refusals."
   },
   {
     "after": null,
@@ -1186,14 +1189,12 @@
     "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use request names in push notifications, polling, logs and memory references."
   },
   {
-    "after": [
-      "[\"agent-service\",\"archive\",\"chat-sync\",\"draft\",\"mcp\",\"memory\",\"model\",\"requestForOwner\",\"source\",\"watch\"]"
-    ],
+    "after": null,
     "before": [
       "[\"archive\",\"decision\",\"desk\",\"draft\",\"mcp\",\"memory\",\"model\",\"source\",\"watch\"]"
     ],
     "key": "const:PROCESSES",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use request names in push notifications, polling, logs and memory references. The separation-of-concerns plan the owner asked for (plan/2026-12-22-separation-of-concerns.md, M1; PR #4683): chat-sync errors are filed under their own process."
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use request names in push notifications, polling, logs and memory references. The separation-of-concerns plan the owner asked for (plan/2026-12-22-separation-of-concerns.md, M5; PR #4736): the names come from the one table of Life's processes, so the constant is no longer a literal; chat-sync errors are filed under their own process (M1, PR #4683)."
   },
   {
     "after": ["\"requestForOwner.sent_back\""],
@@ -1491,10 +1492,10 @@
     "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
   },
   {
-    "after": ["\"memory-matter-observer.v17\""],
+    "after": ["\"memory-matter-observer.v18\""],
     "before": ["\"memory-matter-observer.v12\""],
     "key": "const:MATTER_OBSERVER_PROMPT",
-    "ruling": "Owner approved 17 Dec 2026 (plan/2026-12-16-unhobbled-replies-and-preferences.md): observer prompt v15 (groups, strangers, mute context, standing instructions). Owner approved 19 Dec 2026 in chat (relayed in #3612): bump v15 to v16, the observer marks his payment step (nextStep.pays) instead of an English verb regex; re-observing open matters was not approved. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): v17, a request to him is also work on the open matter it serves; prospective only."
+    "ruling": "Owner approved 17 Dec 2026 (plan/2026-12-16-unhobbled-replies-and-preferences.md): observer prompt v15 (groups, strangers, mute context, standing instructions). Owner approved 19 Dec 2026 in chat (relayed in #3612): bump v15 to v16, the observer marks his payment step (nextStep.pays) instead of an English verb regex; re-observing open matters was not approved. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): v17, a request to him is also work on the open matter it serves; prospective only. v18: owner request 22 Dec 2026 (\"fix the stale matter titles too\"): a title, goal or next step that is no longer true is rewritten."
   },
   {
     "after": null,

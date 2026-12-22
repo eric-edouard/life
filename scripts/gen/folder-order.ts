@@ -1,5 +1,6 @@
-// The one order of the server's folders: `fallowrc.ts` generates their zones from it and `layer-homes.test.ts` checks
-// the tree and docs/architecture.md against it. A folder imports only the folders before it; there are no exceptions.
+// The one order of the server's folders: `fallowrc.ts` generates their zones from it, `layer-homes.test.ts` checks
+// the tree against it, and `folder-pages.test.ts` each folder's README. A folder imports only the folders before it;
+// there are no exceptions.
 
 export const MEMORY_DIR = "apps/server/src/memory/";
 
