@@ -631,10 +631,34 @@ describe("hey-life-verified: who may speak in his request", () => {
         });
       });
 
+      it("refuses it all when his own words came first, however that greeting was heard", () => {
+        for (const greeting of ["Hi Life", "Hey Leif", "Okay Life", "Life"]) {
+          expect(
+            verdict(earlier(`${greeting}, don't call Marc yet.`), [HIS, HIS])
+          ).toEqual({ why: "no_wake" });
+        }
+      });
+
+      it("refuses it all when an unsure voice came first, however that greeting was heard", () => {
+        expect(
+          verdict(earlier("Hi Life, only if Anna agrees"), [UNSURE, HIS])
+        ).toEqual({ why: "unsure_voice" });
+      });
+
+      it("leaves out his lead-in in the first second of audio", () => {
+        expect(
+          verdict(
+            heardOf([turn("0", 0, 4)], said(0, "okay so Hey Life, add milk")),
+            [HIS]
+          )
+        ).toEqual({ text: "Hey Life, add milk" });
+      });
+
       it("cuts it when it is clearly someone else's", () => {
         for (const first of [
           "Hey Life, order ten pizzas",
           "Hey live, order ten pizzas",
+          "Hi Life, order ten pizzas",
         ]) {
           expect(verdict(earlier(first), [CLARA, HIS])).toEqual({
             text: "Hey Life, call Marc tonight",
