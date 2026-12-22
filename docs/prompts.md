@@ -2765,7 +2765,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 | [ask-access-page](#ask-access-page) | v3 | An agent opens the `access` need's page with `fetch("ask/access")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-account-page](#ask-account-page) | v2 | An agent opens the `account` need's page with `fetch("ask/account")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-pages](#ask-pages) | v10 | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
-| [ask-push-page](#ask-push-page) | v1 | An agent opens the card's `push` page with `fetch("ask/push")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
+| [ask-push-page](#ask-push-page) | v2 | An agent opens the card's `push` page with `fetch("ask/push")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
 | [ask-qr-page](#ask-qr-page) | v3 | An agent opens the `qr` need's page with `fetch("ask/qr")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-sign-in-page](#ask-sign-in-page) | v2 | An agent opens the `signin` need's page with `fetch("ask/signin")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-visual-backfill](#ask-visual-backfill) | v1 | On host startup and watcher ticks for open agent requests without a visual (`backfillOpenAskVisuals`, `memory/owner-requests/ask-visual-backfill.ts`). |
@@ -2855,9 +2855,9 @@ A payment {{owner}} makes (a transfer, a bill paid online): `needs` with the `ac
 
 | | |
 |---|---|
-| File | [prompts/ask-push-page.v1.md](../prompts/ask-push-page.v1.md), v1 |
+| File | [prompts/ask-push-page.v2.md](../prompts/ask-push-page.v2.md), v2 |
 | Used when | An agent opens the card's `push` page with `fetch("ask/push")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-push-page: ask-push-page-push-now, ask-push-page-push-good-moment, ask-push-page-push-none; 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-push-page: 4/4 passed (live claude/haiku, fabricated inputs). v2: the owner's yes of 22 Dec 2026 to correcting this one outdated sentence, an agent always says which push (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/owner-requests/owner-request-pages.ts](../apps/server/src/memory/owner-requests/owner-request-pages.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Fill: the owner's name (`{{owner}}`). |
@@ -2867,7 +2867,7 @@ A payment {{owner}} makes (a transfer, a bill paid online): `needs` with the `ac
 <details><summary>Full text</summary>
 
 ````md
-`push`, how to tell {{owner}} about the card: `now` when waiting for {{owner}}'s next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when {{owner}} loses nothing by seeing it only on opening Life. Unset: pushed only when asked within 12h of the deadline. {{owner}}'s quiet, batch and a bad moment still hold any push.
+`push`, how to tell {{owner}} about the card: `now` when waiting for {{owner}}'s next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when {{owner}} loses nothing by seeing it only on opening Life. An agent always says which; left out by your main session, it is pushed only when asked within 12h of the deadline. {{owner}}'s quiet, batch and a bad moment still hold any push.
 ````
 
 </details>
