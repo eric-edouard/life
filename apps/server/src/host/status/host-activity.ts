@@ -134,15 +134,23 @@ export const layerOf = (
 
 const isFailure = (line: Line) => line.level === "error";
 
+/** A line of the log as written (`core/log.ts`): `msg` repeats the kind, `category` is the logger's. */
+const StoredLine = z.looseObject({
+  at: z.string().optional(),
+  kind: z.string(),
+  time: z.string(),
+});
+
 /** One raw line as an event reads it: its instant and kind, then its own fields. None when it does not parse. */
 const lineOf = (raw: string): Line | undefined => {
   try {
-    const parsed: Record<string, unknown> = JSON.parse(raw);
-    const { category: _c, msg: _m, time, ...own } = parsed;
-    const at = own.at ?? time;
-    return typeof at === "string" && typeof own.kind === "string"
-      ? { ...own, at }
-      : undefined;
+    const {
+      category: _c,
+      msg: _m,
+      time,
+      ...own
+    } = StoredLine.parse(JSON.parse(raw));
+    return { ...own, at: own.at ?? time };
   } catch {
     return undefined;
   }

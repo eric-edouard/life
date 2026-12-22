@@ -488,9 +488,7 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
       const byName = new Map(
         mainTools.map((tool) => [tool.name, tool.description])
       );
-      expect(byName.get("read_web_pages")).toContain(
-        "create_web_page_draft"
-      );
+      expect(byName.get("read_web_pages")).toContain("create_web_page_draft");
       expect(byName.get("update_web_page_preferences")).toContain("said");
 
       const prefPage = await fetchAtReadsOf(
