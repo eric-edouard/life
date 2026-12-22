@@ -376,6 +376,8 @@ const beforeClarifications = (stage: string, text: string): string => {
           "`adds`, `ends`, `looks` or `takes` option: on silence nothing goes out, closes",
           "`adds`, `runs`, `ends`, `looks` or `takes` option: on silence nothing goes out, runs, closes"
         )
+        // v9 (PR #4516, 21 Dec 2026): optional Ask.visual generative UI page.
+        .replace(/\n## visual\n[\s\S]*$/, "")
     );
   }
   return text;

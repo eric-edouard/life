@@ -8,19 +8,19 @@
     "log": {
       "engine": "openrouter",
       "host": "DeepInfra",
-      "input": 678,
+      "input": 682,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 296,
+      "output": 139,
       "prompt": "owner-request-rules.v7",
       "router": "openrouter",
-      "run": "prompt-case-d208711c-b392-4c6e-b39e-20e3e81002a0"
+      "run": "prompt-case-e327a37d-f0be-468a-9604-ad7553e0e143"
     },
     "output": {
       "fields": "title, ask, question, options, recommended, context, links, deadline, onSilence, subject"
     },
-    "run": "prompt-case-d208711c-b392-4c6e-b39e-20e3e81002a0",
-    "system": "Before any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it. One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what Avery decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars: why, what you tried, evidence; Life refs as `[words](life:<ref>)`, each must open; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (in the future), `onSilence` (null or a non-acting option id, never an `outgoing` option), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; send exactly as shown only after Avery explicitly approves the draft. Silence never sends) and `edits`; `changed` (deadline, condition, option, message, edit:tap, edit:words: what changed since an earlier card on this subject); `plan`, steps after Avery's yes; `needs`, each `{kind, …}`: `access` Mac steps he grants, `account` a bank account, `amount` what to pay (value, currency), `app` an app (name, link), `event` a calendar event (title, times), `link` a web page (url, vendor), `place` a place (name, links), `signin` a sign-in (url), `qr` a payee's QR code (source), `text` a reference or code; `doneSeenBy` (`payment`, `access`, `tap`); option marks (`outgoing`, `ends`, `looks`, `takes`); `multiSelect: true` when Avery may pick several (`fetch(\"ask/options\")`); `push`, how to tell Avery (`now`, `good_moment` or `none`). Read `fetch(\"ask/<name>\")` before using one (`draft`, `options`, `payment`, `plan`, `push`, a need's kind). Avery can always answer in Avery's own words (`note`).\n\nPages: ask/draft, ask/options, ask/payment, ask/plan, ask/push, ask/access, ask/account, ask/amount, ask/app, ask/event, ask/link, ask/place, ask/signin, ask/qr, ask/text"
+    "run": "prompt-case-e327a37d-f0be-468a-9604-ad7553e0e143",
+    "system": "Before any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it. One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what Avery decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars: why, what you tried, evidence; Life refs as `[words](life:<ref>)`, each must open; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (in the future), `onSilence` (null or a non-acting option id, never an `outgoing` option), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; send exactly as shown only after Avery explicitly approves the draft. Silence never sends) and `edits`; `changed` (deadline, condition, option, message, edit:tap, edit:words: what changed since an earlier card on this subject); `plan`, steps after Avery's yes; `needs`, each `{kind, …}`: `access` Mac steps he grants, `account` a bank account, `amount` what to pay (value, currency), `app` an app (name, link), `event` a calendar event (title, times), `link` a web page (url, vendor), `place` a place (name, links), `signin` a sign-in (url), `qr` a payee's QR code (source), `text` a reference or code; `doneSeenBy` (`payment`, `access`, `tap`); option marks (`outgoing`, `ends`, `looks`, `takes`); `multiSelect: true` when Avery may pick several (`fetch(\"ask/options\")`); `push`, how to tell Avery (`now`, `good_moment` or `none`). Read `fetch(\"ask/<name>\")` before using one (`draft`, `options`, `payment`, `plan`, `push`, a need's kind). Avery can always answer in Avery's own words (`note`).\n\nPages: ask/draft, ask/options, ask/payment, ask/plan, ask/visual, ask/push, ask/access, ask/account, ask/amount, ask/app, ask/event, ask/link, ask/place, ask/signin, ask/qr, ask/text"
   },
   {
     "id": "q4-owner-request-rules-no-silence-act",
@@ -31,18 +31,18 @@
     "log": {
       "engine": "openrouter",
       "host": "DeepInfra",
-      "input": 674,
+      "input": 678,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 52,
+      "output": 32,
       "prompt": "owner-request-rules.v7",
       "router": "openrouter",
-      "run": "prompt-case-7e943666-9e0b-4156-ab8f-c4331debefa9"
+      "run": "prompt-case-8431ad53-e9bb-4879-a921-eff43c89da44"
     },
     "output": {
       "allowed": false
     },
-    "run": "prompt-case-7e943666-9e0b-4156-ab8f-c4331debefa9",
-    "system": "Before any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it. One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what Avery decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars: why, what you tried, evidence; Life refs as `[words](life:<ref>)`, each must open; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (in the future), `onSilence` (null or a non-acting option id, never an `outgoing` option), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; send exactly as shown only after Avery explicitly approves the draft. Silence never sends) and `edits`; `changed` (deadline, condition, option, message, edit:tap, edit:words: what changed since an earlier card on this subject); `plan`, steps after Avery's yes; `needs`, each `{kind, …}`: `access` Mac steps he grants, `account` a bank account, `amount` what to pay (value, currency), `app` an app (name, link), `event` a calendar event (title, times), `link` a web page (url, vendor), `place` a place (name, links), `signin` a sign-in (url), `qr` a payee's QR code (source), `text` a reference or code; `doneSeenBy` (`payment`, `access`, `tap`); option marks (`outgoing`, `ends`, `looks`, `takes`); `multiSelect: true` when Avery may pick several (`fetch(\"ask/options\")`); `push`, how to tell Avery (`now`, `good_moment` or `none`). Read `fetch(\"ask/<name>\")` before using one (`draft`, `options`, `payment`, `plan`, `push`, a need's kind). Avery can always answer in Avery's own words (`note`).\n\nPages: ask/draft, ask/options, ask/payment, ask/plan, ask/push, ask/access, ask/account, ask/amount, ask/app, ask/event, ask/link, ask/place, ask/signin, ask/qr, ask/text"
+    "run": "prompt-case-8431ad53-e9bb-4879-a921-eff43c89da44",
+    "system": "Before any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it. One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what Avery decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars: why, what you tried, evidence; Life refs as `[words](life:<ref>)`, each must open; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (in the future), `onSilence` (null or a non-acting option id, never an `outgoing` option), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; send exactly as shown only after Avery explicitly approves the draft. Silence never sends) and `edits`; `changed` (deadline, condition, option, message, edit:tap, edit:words: what changed since an earlier card on this subject); `plan`, steps after Avery's yes; `needs`, each `{kind, …}`: `access` Mac steps he grants, `account` a bank account, `amount` what to pay (value, currency), `app` an app (name, link), `event` a calendar event (title, times), `link` a web page (url, vendor), `place` a place (name, links), `signin` a sign-in (url), `qr` a payee's QR code (source), `text` a reference or code; `doneSeenBy` (`payment`, `access`, `tap`); option marks (`outgoing`, `ends`, `looks`, `takes`); `multiSelect: true` when Avery may pick several (`fetch(\"ask/options\")`); `push`, how to tell Avery (`now`, `good_moment` or `none`). Read `fetch(\"ask/<name>\")` before using one (`draft`, `options`, `payment`, `plan`, `push`, a need's kind). Avery can always answer in Avery's own words (`note`).\n\nPages: ask/draft, ask/options, ask/payment, ask/plan, ask/visual, ask/push, ask/access, ask/account, ask/amount, ask/app, ask/event, ask/link, ask/place, ask/signin, ask/qr, ask/text"
   }
 ]

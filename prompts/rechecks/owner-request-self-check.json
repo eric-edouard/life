@@ -1,5 +1,5 @@
 {
-  "codeSha256": "295487183f99f84fdb0341dbebc8e0ea53b264865bf6fb469db8d018f799501a",
+  "codeSha256": "a9e157f3058206f72f6eacf68ff056c05b52c93d70e158e8ccfb71ea430827cd",
   "engine": "openrouter",
   "file": "owner-request-self-check.v2.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/owner-request-self-check.calls.json",
-  "outputsSha256": "bcc04705dcd030e8d24795051aaef442f1091cc5a400058389e00105ed0a8417",
+  "outputsSha256": "93b73b16931a91fe6c26616a34db869a5c2c657a48d55fb59e12cfea472fcade",
   "promptSha256": "f419b3fee68fe03438c655712a64a07fb4f1615ee6b38dab35beedd15bd144c4",
   "realCalls": 2,
   "routes": ["openrouter:DeepInfra"]

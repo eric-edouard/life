@@ -19,10 +19,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-account-page: ask-account-page-owner-contract, ask-account-page-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
     "sha256": "83daea1c1854076bdccdecc944ba375ba7eddddaf3e7d807c88c5dda827fd673"
   },
-  "ask-pages.v8.md": {
+  "ask-pages.v9.md": {
     "receipt": "prompts/rechecks/ask-pages.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 2/2 passed (live claude/sonnet, fabricated inputs)",
-    "sha256": "c7abab174fd3bd4df7cc7178ea33c9dec7c827174db49574f11fa29aa9302629"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 2/2 passed (live openrouter/deepseek-v4.1-flash, fabricated inputs)",
+    "sha256": "6d9e2a6800ee133f21986f9a7341bd9b1568422e8f043252655910f76b50efed"
   },
   "ask-push-page.v1.md": {
     "receipt": "prompts/rechecks/ask-push-page.json",

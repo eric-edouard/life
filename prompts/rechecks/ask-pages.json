@@ -1,7 +1,7 @@
 {
   "codeSha256": "7f46da8998a864b2f71877491af3baa1f0b1ab5effd9e74e2f8f728fc2c2b2c6",
   "engine": "openrouter",
-  "file": "ask-pages.v8.md",
+  "file": "ask-pages.v9.md",
   "mode": "live",
   "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
   "outcomes": [
@@ -21,8 +21,8 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-pages.calls.json",
-  "outputsSha256": "9ba91a6353292f9f10537a513b1b693ba73be992139b7ad9cf4c44b1439106dd",
-  "promptSha256": "c7abab174fd3bd4df7cc7178ea33c9dec7c827174db49574f11fa29aa9302629",
+  "outputsSha256": "660762ff8ae545ab90eff87a81ec53e3dcfc6e92405d187d7566cf52583ef143",
+  "promptSha256": "6d9e2a6800ee133f21986f9a7341bd9b1568422e8f043252655910f76b50efed",
   "realCalls": 2,
   "routes": ["openrouter:DeepInfra"]
 }

@@ -174,13 +174,13 @@
   {
     "after": [
       "\"/\\\\r?\\\\n/\"",
-      "{\"answer\":true,\"block\":true,\"face_id\":true,\"reaction\":true,\"status\":true,\"step\":true,\"thinking\":true,\"words\":true}"
+      "{\"answer\":true,\"block\":true,\"block_loading\":true,\"face_id\":true,\"reaction\":true,\"status\":true,\"step\":true,\"thinking\":true,\"words\":true}"
     ],
     "before": [
       "{\"answer\":true,\"block\":true,\"reaction\":true,\"status\":true,\"step\":true,\"thinking\":true,\"words\":true}"
     ],
     "key": "const:LINES",
-    "ruling": "21 Dec 2026 owner pick (plan/2026-12-21-face-id-check.md, Amendment 1, auto-prompt): Ask Life's live answer streams a face_id line so his phone confirms a Face ID check in place."
+    "ruling": "21 Dec 2026 owner pick (plan/2026-12-21-face-id-check.md, Amendment 1, auto-prompt): Ask Life's live answer streams a face_id line so his phone confirms a Face ID check in place. 21 Dec 2026 owner-directed generative UI loading canvas (#4514): Ask Life streams a block_loading line while a visual block is generating."
   },
   {
     "after": [
@@ -1734,10 +1734,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:677aa375f83231d0"],
+    "after": ["sha256:d7be7b459912dd29"],
     "before": ["sha256:eedde19733cc509b"],
     "key": "prompt:prompts/main-session.v21.md",
-    "ruling": "Owner approved capability acquisition within existing authority and both playbook versions on 17 Dec 2026. Native agent baseline and prompt simplification approved 17 Dec 2026. Owner ruling 15 Dec 2026 (retire caretaker) + owner-approved friction-gate removal 16 Dec 2026 (drop verbatim current-turn `said` rule and document unlocked low-risk settings). Owner approved grounded progress on 16 Dec and method choice, public updates and verified outcomes on 17 Dec 2026. Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Then the owner approved v16 (19 Dec 2026, \"confirmed, go\"): remove the stale Codex `CODEX_HOME` sentence now that Ask Life runs on T3's native home model. Owner approved v17 on 20 Dec 2026 for direct answers and early investigation updates. Owner approved v18 on 20 Dec 2026 (asked to pre-prompt the agent on how a Hey Life trigger sits inside surrounding talk and what to ignore, then \"Yep, let's do everything... full send\"): spoken-ask framing for always-on pendant wakes and continuations (#3992). Owner ruled v19 on 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): on his explicit ask to send a message the main session may add `sendNow` and Life sends at once unless he set Always ask before sending there; never on its own initiative. Owner approved v20 on 21 Dec 2026 for explicit follow-through, reminder evidence and language continuity with unchanged authority and send rules. Owner approved v21 on 21 Dec 2026 (Track 3 of plan/2026-12-21-warm-main-t3-session.md): unhobble main session to keep quick 0–2 tool lookups inline and hand >15–20 s multi-step investigations, deep research or coding off to workers visible in the Agents bar."
+    "ruling": "Owner approved capability acquisition within existing authority and both playbook versions on 17 Dec 2026. Native agent baseline and prompt simplification approved 17 Dec 2026. Owner ruling 15 Dec 2026 (retire caretaker) + owner-approved friction-gate removal 16 Dec 2026 (drop verbatim current-turn `said` rule and document unlocked low-risk settings). Owner approved grounded progress on 16 Dec and method choice, public updates and verified outcomes on 17 Dec 2026. Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Then the owner approved v16 (19 Dec 2026, \"confirmed, go\"): remove the stale Codex `CODEX_HOME` sentence now that Ask Life runs on T3's native home model. Owner approved v17 on 20 Dec 2026 for direct answers and early investigation updates. Owner approved v18 on 20 Dec 2026 (asked to pre-prompt the agent on how a Hey Life trigger sits inside surrounding talk and what to ignore, then \"Yep, let's do everything... full send\"): spoken-ask framing for always-on pendant wakes and continuations (#3992). Owner ruled v19 on 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): on his explicit ask to send a message the main session may add `sendNow` and Life sends at once unless he set Always ask before sending there; never on its own initiative. Owner approved v20 on 21 Dec 2026 for explicit follow-through, reminder evidence and language continuity with unchanged authority and send rules. Owner approved v21 on 21 Dec 2026 (Track 3 of plan/2026-12-21-warm-main-t3-session.md, #4508; plus owner-directed inline life:visual HTML guidance, #4510): unhobble main session to keep quick 0–2 tool lookups inline, delegate >15–20 s work to Agents-bar workers, and proactively use inline life:visual HTML cards when visuals communicate faster than prose."
   },
   {
     "after": null,
@@ -3219,5 +3219,15 @@
     "before": ["3600000"],
     "key": "const:PICK_WAIT_MS",
     "ruling": "Owner approved effortless onboarding full-send on 21 Dec 2026 (plan/2026-12-21-effortless-desktop-onboarding.md D5): remove AddressStep from first-run and auto-provision a random hostedbyme.app web address immediately on valid phone App Attest proof with zero artificial wait."
+  },
+  {
+    "after": [
+      "{\"doneSeenBy\":\"payment\",\"draft\":\"draft\",\"gathered\":\"plan\",\"options\":\"options\",\"plan\":\"plan\",\"visual\":\"visual\"}"
+    ],
+    "before": [
+      "{\"doneSeenBy\":\"payment\",\"draft\":\"draft\",\"gathered\":\"plan\",\"options\":\"options\",\"plan\":\"plan\"}"
+    ],
+    "key": "const:PAGE_OF_FIELD",
+    "ruling": "Owner-directed generative UI Phase 2 on 21 Dec 2026 (#4516): Ask.visual routes validation hints to fetch(\"ask/visual\")."
   }
 ]
