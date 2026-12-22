@@ -21,17 +21,17 @@ public enum SettingsArea: String, CaseIterable, Hashable, Sendable {
     /// `read_settings` sections this area still opens as today's pages, until its own page is drawn.
     public var sections: [String] {
         switch self {
-        case .pendant: ["pendant"]
-        case .phone: ["general", "messaging", "appearance"]
+        // Messaging networks and chat filters still open today's page.
+        case .phone: ["messaging"]
         case .computer: ["host", "devicesAndPairing"]
         case .aiUsage: ["ai", "agents"]
         case .privacy: ["sources", "profile"]
-        case .interruptions, .automation: []
+        case .pendant, .interruptions, .automation: []
         }
     }
 
     /// Whether this area has its own page and More; the others list `sections`.
-    public var isDrawn: Bool { sections.isEmpty }
+    public var isDrawn: Bool { sections.isEmpty || self == .phone }
 }
 
 /// Where a setting lives, from its key: the one map from Life's list to the phone's pages. A key the map doesn't name
@@ -75,13 +75,40 @@ public enum SettingsMap {
         "phone.pendantBatteryWarning", "phone.pendantStorageWarning", "openAppAfterMinutes",
     ]
 
+    public static let light = "phone.pendantLight"
+    public static let heyLife = "voice.heyLife"
+    /// Where recordings are transcribed: the one choice of the Speech to text page.
+    public static let transcriber = "voice.transcriber"
+    /// The other settings of that page, in its order.
+    public static let speechToText = ["phone.dictation", "voice.heyLifeTranscriber", "transcription"]
+    public static let speakerNames = ["voice.speakers", "voiceNaming", "voiceGuessesShown"]
+    public static let customWords = "vocabulary"
+    public static let appearance = "phone.appearance"
+    public static let haptics = "phone.haptics"
+    public static let siri = "phone.siri"
+    public static let promptSuggestions = "agentService.promptSuggestions"
+    public static let chatGrouping = "phone.messagingRows"
+    public static let notificationWording = "phone.notificationWording"
+
     private static let more: [SettingsArea: [Group]] = [
+        .pendant: [
+            Group(
+                title: "",
+                entries: [
+                    .several("Speaker names", speakerNames), .one(customWords), .one("phone.androidSyncOn"),
+                    .one("phone.noPendant"),
+                ])
+        ],
+        .phone: [
+            Group(title: "", entries: [.one(siri), .one(promptSuggestions)]),
+            Group(title: "Messaging", entries: [.one(chatGrouping)]),
+        ],
         .interruptions: [
             Group(
                 title: "",
                 entries: [
                     .several("Pendant alerts", pendantAlerts), .one("preferences.cardDeadlineMarginHours"),
-                    .one("mail"), .one("phone.notificationWording"),
+                    .one("mail"), .one(notificationWording),
                 ])
         ],
         .automation: [
@@ -114,7 +141,13 @@ public enum SettingsMap {
     ]
 
     private static let homes: [String: Home] = {
-        var homes: [String: Home] = [interruptionLevel: .page(.interruptions)]
+        var homes: [String: Home] = [
+            interruptionLevel: .page(.interruptions),
+            // His default on card alerts, written as an instruction: about when Life notifies him.
+            "instruction.loudness": .more(.interruptions),
+        ]
+        for key in [light, heyLife, transcriber] + speechToText { homes[key] = .page(.pendant) }
+        for key in [appearance, haptics] { homes[key] = .page(.phone) }
         for (area, groups) in more {
             for key in groups.flatMap(\.entries).flatMap(\.keys) { homes[key] = .more(area) }
         }
@@ -130,6 +163,8 @@ public enum SettingsMap {
         switch section {
         case "notifications": .more(.interruptions)
         case "todosAndCalendar", "payments": .more(.automation)
+        case "pendant": .more(.pendant)
+        case "general", "appearance": .more(.phone)
         case "developer": .developer
         default: .section(section, SettingsArea.allCases.first { $0.sections.contains(section) } ?? .computer)
         }
@@ -164,6 +199,9 @@ public enum SettingsMap {
     public static func place(of raw: String, in view: SettingsView) -> Place? {
         if let setting = view.setting(raw) {
             switch home(of: raw, in: setting.section) {
+            case .page where raw == transcriber: return Place(path: [.area(.pendant), .speechToText])
+            case .page where speechToText.contains(raw):
+                return Place(path: [.area(.pendant), .speechToText], setting: raw)
             case .page(let area): return Place(path: [.area(area)])
             case .more(let area): return Place(path: [.area(area), .more(area)], setting: raw)
             case .developer: return Place(path: [.developer], setting: raw)
@@ -176,7 +214,8 @@ public enum SettingsMap {
         guard view.sections.contains(where: { $0.id == raw }) else { return nil }
         switch home(ofSection: raw) {
         case .page(let area): return Place(path: [.area(area)])
-        case .more(.interruptions): return Place(path: [.area(.interruptions)])
+        case .more(let area) where [.interruptions, .pendant, .phone].contains(area):
+            return Place(path: [.area(area)])
         case .more(let area): return Place(path: [.area(area), .more(area)])
         case .developer: return Place(path: [.developer])
         case .section(let id, _): return Place(path: [.section(id)])

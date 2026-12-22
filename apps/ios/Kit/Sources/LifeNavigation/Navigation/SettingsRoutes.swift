@@ -43,6 +43,10 @@ public enum SettingsPath: Hashable, Sendable {
     case vault
     case updates
     case ownerVoice
+    /// The same setup, straight to its recording: he asked for another sample.
+    case ownerVoiceRecording
+    case voiceRecognition
+    case speechToText
     case textAndSpacing
     case profile(ProfilePart)
     /// A registered agent's page, by its id.
