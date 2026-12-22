@@ -1,4 +1,4 @@
-# Files of any size, with real progress [DRAFT]
+# Files of any size, with real progress [AGREED]
 
 Created: 2026-12-22
 Branch: ios/any-size-files
