@@ -432,7 +432,10 @@ struct RootView: View {
         return VStack(spacing: Metrics.Spacing.zero) {
             agentWorkPill(under: page)
             // A file, artifact, Pendant, or Settings screen fills its page: nothing to ask there.
-            if hasComposer { askField }
+            switch page {
+            case .file?, .artifact?, .pendant?, .settings?, .settingsPage?: EmptyView()
+            default: askField
+            }
             CompactTabsSlot()
         }
         // Transparent top breathing room extends iOS 26's native `.soft` scroll edge blur higher above the composer.
