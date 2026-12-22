@@ -78,10 +78,7 @@ private struct Desk {
 }
 
 @Test(arguments: [
-    (
-        ["com.apple.live-photo", "public.heic", "com.apple.quicktime-movie"],
-        SharedItem.file(type: "public.heic", isPicture: true)
-    ),
+    (["com.apple.live-photo", "public.heic", "com.apple.quicktime-movie"], SharedItem.file(type: "public.heic", isPicture: true)),
     (["com.apple.quicktime-movie"], .file(type: "com.apple.quicktime-movie", isPicture: false)),
     (["com.adobe.pdf", "public.file-url"], .file(type: "com.adobe.pdf", isPicture: false)),
     (["public.plain-text", "public.file-url"], .file(type: "public.plain-text", isPicture: false)),
