@@ -46,7 +46,8 @@ public struct PendantVoiceSample: Sendable {
 
         let clock: ClockModel
         var margin = CaptureTimeline.continuityToleranceMillis
-        if let step = DeviceKind(deviceID: deviceID).clockStepMillis {
+        guard let kind = DeviceKind(deviceID: deviceID) else { return nil }
+        if let step = kind.clockStepMillis {
             // Omi has no ClockSync. Both setting the clock and stamping a completed record truncate to seconds.
             // Keep only records whose entire possible capture interval fits, even when sync brought older audio.
             clock = ClockModel(syncs: [])
