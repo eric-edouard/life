@@ -144,6 +144,7 @@ enum Brand {
     }
 
     static var qrInk: CIColor { .black }
+    static let qrBackground = Color.white
     static var pill: Capsule { Capsule() }
     static var windowBackground: NSColor {
         NSColor(name: nil) { look in

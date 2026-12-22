@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import LifeAppCore
 import LifeWire
+import SwiftUI
 import Testing
 @testable import LifeApp
 
@@ -49,6 +50,34 @@ internal struct IntegrationIconTests {
         #expect(ProviderMark.from(instanceId: "codex") == .codexCLI)
         #expect(ProviderMark.from(instanceId: "openrouter") == .openrouter)
         #expect(ProviderMark.from(instanceId: "unknown") == nil)
+    }
+
+    @Test("qr-light-mode-contrast: pairing QR renders high-contrast dark modules on white quiet zone in light mode")
+    internal func pairingQRStaysHighContrastInLightMode() throws {
+        RenderedSetupHarness.launchAppOnce
+        let qrImage: CGImage = try #require(QR.image("https://life.example.test/pair?code=ABC234"))
+        let hosting: NSHostingView<AnyView> = NSHostingView(
+            rootView: AnyView(QRCode(image: qrImage).environment(\.colorScheme, .light))
+        )
+        hosting.appearance = NSAppearance(named: .aqua)
+        let size: NSSize = NSSize(width: 220, height: 220)
+        hosting.frame = NSRect(origin: .zero, size: size)
+        hosting.layoutSubtreeIfNeeded()
+        let rep: NSBitmapImageRep = try #require(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
+        hosting.cacheDisplay(in: hosting.bounds, to: rep)
+
+        var brightPixels: Int = 0
+        var darkPixels: Int = 0
+        for y in stride(from: 20, to: Int(size.height) - 20, by: 2) {
+            for x in stride(from: 20, to: Int(size.width) - 20, by: 2) {
+                guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                let lum: CGFloat = 0.2126 * c.redComponent + 0.7152 * c.greenComponent + 0.0722 * c.blueComponent
+                if lum > 0.92 { brightPixels += 1 }
+                if lum < 0.15 { darkPixels += 1 }
+            }
+        }
+        #expect(brightPixels > 500)
+        #expect(darkPixels > 500)
     }
 
     @Test("messaging-network-local-icons: unknown names keep the letter fallback")

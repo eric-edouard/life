@@ -3,7 +3,7 @@ import CoreImage.CIFilterBuiltins
 import LifeAppCore
 import SwiftUI
 
-/// The pairing code (the design's `.qr`): its squares crisp on the cream card, the quiet zone a camera needs.
+/// The pairing code (the design's `.qr`): crisp dark squares on a fixed white quiet zone in both light and dark modes.
 struct QRCode: View {
     let image: CGImage
 
@@ -14,7 +14,7 @@ struct QRCode: View {
             .scaledToFit()
             .frame(width: Brand.Size.qr, height: Brand.Size.qr)
             .padding(Brand.Spacing.row)
-            .background(Brand.fg, in: RoundedRectangle(cornerRadius: Brand.block))
+            .background(Brand.qrBackground, in: RoundedRectangle(cornerRadius: Brand.block))
     }
 }
 

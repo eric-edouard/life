@@ -28,7 +28,12 @@ struct SourcesStep: View {
                     GroupHeading(words: "One permission opens these", note: "Full Disk Access, in System Settings")
                 }
                 Part(at: 3) {
-                    if !setup.fullDiskAccess { DiskAccessHelp(setup: setup) }
+                    if !setup.fullDiskAccess {
+                        DiskAccessHelp(setup: setup)
+                            .disabled(setup.sourceProgress != nil)
+                            .opacity(
+                                setup.sourceProgress != nil ? Brand.Opacity.disabled : Brand.Opacity.opaque)
+                    }
                     rows(setup.permissionSources)
                 }
                 Part(at: 4) { GroupHeading(words: "And these") }
