@@ -143,19 +143,21 @@ describe("Hey Life live words", (): void => {
 
   it("times exactly the words it returns: a greeting inside a heard piece keeps only its part, blank pieces are left out", async (): Promise<void> => {
     await world(async (_, speech, services): Promise<void> => {
+      const greeting = spokenWord(0.1, " See you. Hey Life,");
+      const book = spokenWord(0.8, "book");
+      const table = spokenWord(1.2, "a table ");
       speech.heard = {
         durationSeconds: SECONDS,
         models: {},
         turns: [],
         words: [
           spokenWord(0, " "),
-          spokenWord(0.1, " See you. Hey Life,"),
-          spokenWord(0.8, "book"),
+          greeting,
+          book,
           spokenWord(1.1, ""),
-          spokenWord(1.2, "a table "),
+          table,
         ],
       };
-      const [, greeting, book, , table] = speech.heard.words;
       const later = [book, { ...table, text: "a table" }];
       const anchored = Preview.parse(
         await (await postPreview(services)).json()
