@@ -17,7 +17,6 @@ import { sha256Hex } from "../../core/hash";
 import { withSyncLock } from "../../core/lock";
 import { ARTIFACTS_DIR } from "../../core/paths";
 import type {
-  ArtifactDesignSkillOffer,
   ArtifactDraftInput,
   ArtifactId,
   ArtifactManifest,
@@ -26,7 +25,6 @@ import type {
   ArtifactRevisionId,
 } from "../../wire/artifact-wire";
 import {
-  ArtifactDesignSkillOffer as ArtifactDesignSkillOfferSchema,
   ArtifactId as ArtifactIdSchema,
   ArtifactManifest as ArtifactManifestSchema,
   ArtifactPreferences as ArtifactPreferencesSchema,
@@ -94,75 +92,24 @@ export function readArtifactPreferences(
   return parsed.success ? parsed.data : ArtifactPreferencesSchema.parse({});
 }
 
-type DesignSkillOfferRecordResult =
-  | { ok: true; preferences: ArtifactPreferences }
-  | { ok: false; preferences: ArtifactPreferences; reason: "already_decided" };
-
 /** Updates standing artifact preferences atomically under the artifact store lock. */
 export function updateArtifactPreferences(
   patch: ArtifactPreferencesPatch,
   baseDir = ARTIFACTS_DIR
 ): ArtifactPreferences {
-  const { resetDesignSkill, ...rest } =
-    ArtifactPreferencesPatchSchema.parse(patch);
-  const stamped =
-    rest.designSkillOffer === undefined
-      ? rest
-      : {
-          ...rest,
-          designSkillOffer: {
-            ...rest.designSkillOffer,
-            decidedAt: rest.designSkillOffer.decidedAt ?? clock().toISOString(),
-          },
-        };
   const definedPatch = Object.fromEntries(
-    Object.entries<unknown>(stamped).filter(([, value]) => value !== undefined)
+    Object.entries<unknown>(ArtifactPreferencesPatchSchema.parse(patch)).filter(
+      ([, value]) => value !== undefined
+    )
   );
   mkdirSync(baseDir, { mode: 0o700, recursive: true });
   return withSyncLock(artifactLockOf(baseDir), () => {
-    const current = readArtifactPreferences(baseDir);
-    const merged: Record<string, unknown> = {
-      ...current,
-      ...definedPatch,
-    };
-    if (resetDesignSkill === true) {
-      delete merged.designSkill;
-    }
-    const next = ArtifactPreferencesSchema.parse(merged);
-    writeJson(prefsPathOf(baseDir), next);
-    return next;
-  });
-}
-
-/**
- * Atomically records a one-time `frontend-design` install offer (`unoffered` -> `offered`) under the artifact store
- * lock. Never overwrites an already-recorded offer, refusal or install, and never modifies any other preference.
- */
-export function recordDesignSkillOffer(
-  offer: Omit<ArtifactDesignSkillOffer, "status">,
-  baseDir = ARTIFACTS_DIR
-): DesignSkillOfferRecordResult {
-  const valid = ArtifactDesignSkillOfferSchema.parse({
-    ...offer,
-    decidedAt: offer.decidedAt ?? clock().toISOString(),
-    status: "offered",
-  });
-  mkdirSync(baseDir, { mode: 0o700, recursive: true });
-  return withSyncLock(artifactLockOf(baseDir), () => {
-    const current = readArtifactPreferences(baseDir);
-    if (current.designSkillOffer.status !== "unoffered") {
-      return {
-        ok: false,
-        preferences: current,
-        reason: "already_decided",
-      };
-    }
     const next = ArtifactPreferencesSchema.parse({
-      ...current,
-      designSkillOffer: valid,
+      ...readArtifactPreferences(baseDir),
+      ...definedPatch,
     });
     writeJson(prefsPathOf(baseDir), next);
-    return { ok: true, preferences: next };
+    return next;
   });
 }
 

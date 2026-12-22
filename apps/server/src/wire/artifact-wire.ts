@@ -102,34 +102,8 @@ export const ArtifactDraftInput = z.strictObject({
 });
 export type ArtifactDraftInput = z.infer<typeof ArtifactDraftInput>;
 
-export const ARTIFACT_DESIGN_SKILL_NAME_PATTERN =
-  /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
-
-const ArtifactDesignSkillName = z
-  .string()
-  .trim()
-  .min(1)
-  .max(120)
-  .regex(ARTIFACT_DESIGN_SKILL_NAME_PATTERN, "safe skill directory name only");
-
-export const ArtifactDesignSkillOffer = z.strictObject({
-  decidedAt: z.iso.datetime().optional(),
-  scope: z.string().trim().min(1).max(120).optional(),
-  source: z.string().trim().min(1).max(200).optional(),
-  status: z.enum(["unoffered", "offered", "declined", "installed"]),
-  version: z.string().trim().min(1).max(80).optional(),
-});
-export type ArtifactDesignSkillOffer = z.infer<typeof ArtifactDesignSkillOffer>;
-
-const ArtifactDesignSkillOfferPatch = ArtifactDesignSkillOffer.extend({
-  status: z.enum(["offered", "declined", "installed"]),
-});
-
-export const ArtifactPreferences = z.strictObject({
-  /** Unused, kept so stored preferences still read. */
-  defaultShareDays: z.number().int().min(1).max(3650).nullable().default(30),
-  designSkill: ArtifactDesignSkillName.nullable().optional(),
-  designSkillOffer: ArtifactDesignSkillOffer.default({ status: "unoffered" }),
+/** The owner's defaults for every artifact. Not strict: a key an earlier version stored drops at the next read. */
+export const ArtifactPreferences = z.object({
   footer: z
     .string()
     .trim()
@@ -143,8 +117,6 @@ export const ArtifactPreferences = z.strictObject({
 export type ArtifactPreferences = z.infer<typeof ArtifactPreferences>;
 
 export const artifactPreferencesPatchShape = {
-  designSkill: ArtifactDesignSkillName.nullable().optional(),
-  designSkillOffer: ArtifactDesignSkillOfferPatch.optional(),
   footer: z
     .string()
     .trim()
@@ -152,18 +124,13 @@ export const artifactPreferencesPatchShape = {
     .max(MAX_ARTIFACT_FOOTER_CHARS)
     .nullable()
     .optional(),
-  resetDesignSkill: z.literal(true).optional(),
   themeSwitch: z.boolean().optional(),
   useLifeTheme: z.boolean().optional(),
 };
 
-export const ArtifactPreferencesPatch = z
-  .strictObject(artifactPreferencesPatchShape)
-  .refine(
-    (patch) =>
-      !(patch.resetDesignSkill === true && patch.designSkill !== undefined),
-    "Cannot combine resetDesignSkill with designSkill."
-  );
+export const ArtifactPreferencesPatch = z.strictObject(
+  artifactPreferencesPatchShape
+);
 export type ArtifactPreferencesPatch = z.infer<typeof ArtifactPreferencesPatch>;
 
 export const ArtifactAssetRecord = z.strictObject({

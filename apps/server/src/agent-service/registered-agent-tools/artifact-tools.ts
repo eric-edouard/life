@@ -14,7 +14,6 @@ import {
 } from "../../host/outputs/artifact-publication";
 import { ArtifactRejectedError } from "../../host/outputs/artifact-render";
 import {
-  recordDesignSkillOffer,
   saveArtifactDraft,
   updateArtifactPreferences,
 } from "../../host/outputs/artifact-store";
@@ -173,54 +172,14 @@ async function runPublishArtifact({
   };
 }
 
-function recordNarrowDesignSkillOffer(
-  offer: NonNullable<z.infer<typeof UpdatePreferencesInput>["designSkillOffer"]>
-) {
-  if (!readArtifactCapabilities().designSkills.shouldOfferFrontendDesign) {
-    throw notDone(
-      "A one-time frontend-design offer is not eligible now (already decided, installed, disabled, replaced or opted out)."
-    );
-  }
-  const { status: _status, ...offerDetails } = offer;
-  const recorded = recordDesignSkillOffer(offerDetails);
-  if (!recorded.ok) {
-    throw notDone(
-      `Design skill offer was already recorded (${recorded.preferences.designSkillOffer.status}).`
-    );
-  }
-  return { preferences: recorded.preferences };
-}
-
 function runUpdateArtifactPreferences(
   agentService: AgentService,
   { said, ...patch }: z.infer<typeof UpdatePreferencesInput>,
   turn: { id: number } | null | undefined
 ) {
   const active = requireFullMainTurn(agentService, turn);
-  const definedKeys = Object.entries<unknown>(patch)
-    .filter(([, value]) => value !== undefined)
-    .map(([key]) => key);
-  if (definedKeys.length === 0) {
+  if (Object.values<unknown>(patch).every((value) => value === undefined)) {
     throw notDone("Provide at least one artifact preference change to save.");
-  }
-  if (patch.resetDesignSkill === true && patch.designSkill !== undefined) {
-    throw notDone("Cannot combine resetDesignSkill with designSkill.");
-  }
-
-  // Narrow exception: an authorized full main turn may record a one-time `offered` state alone without
-  // requiring a fictitious owner quote, only while an offer is genuinely eligible (`unoffered` and no
-  // installed/disabled/replaced/opted-out design skill).
-  const isNarrowOfferRecord =
-    definedKeys.length === 1 &&
-    definedKeys[0] === "designSkillOffer" &&
-    patch.designSkillOffer?.status === "offered";
-  if (isNarrowOfferRecord && patch.designSkillOffer) {
-    return recordNarrowDesignSkillOffer(patch.designSkillOffer);
-  }
-  if (patch.designSkillOffer?.status === "offered") {
-    throw notDone(
-      "Record a one-time designSkillOffer `offered` status on its own without combining standing preference changes."
-    );
   }
   if (!hasCurrentTurnQuote(active.words, said)) {
     throw notDone(
@@ -243,14 +202,8 @@ export function artifactToolsOf(
       name: "read_artifact_context",
       run: () => ({ ...readArtifactCapabilities() }),
       says: [
-        "Read artifact defaults, skills, drafts, what is public now and `pinnedFrontendDesignSource` before `create_artifact_draft`. Style offline first; install pinned skill via agent workflow only after approval (verify both files/scope, no overwrite).",
-        [
-          "Pure read: never installs skills, contacts the network or mutates state.",
-          "Returns effective style defaults (`useLifeTheme`, `footer`, `themeSwitch`, `designSkill`), native design skills discovered across `CODEX_HOME/skills`, `~/.codex/skills`, `CLAUDE_CONFIG_DIR/skills`, `~/.claude/skills` and `~/.agents/skills` (respecting disabled, removed and replacement skills), `preferredAvailable`, `shouldOfferFrontendDesign`, `pinnedFrontendDesignSource` (always returned as verified reference metadata, independent of offer eligibility), `offerState`, `recentDrafts`, and `published`: every public page with its `url` and the revision it shows (`url` null: the address or the connector is off). `transport.webAddress` with `connectorOn` is where pages are published.",
-          "Prefer `preferredAvailable` when active for visual work, respecting local edits and replacements. Never block or delay offline artifact creation when no design skill is installed, offline or read-only: create immediately with built-in styling.",
-          "Only on a relevant full main turn when `shouldOfferFrontendDesign` is true, optionally offer a one-time trusted install of `pinnedFrontendDesignSource` without interrupting creation.",
-          "Identify the reviewed source, version and install scope before downloading, install via the existing agent workflow only after explicit owner approval (including on a later approval turn), verify both `SKILL.md` and `LICENSE.txt` SHA-256 integrity and license, never overwrite an existing skill, send no owner or artifact data in install requests, and record the offer once so ignored offers, refusal or later removal never nag or auto-reinstall.",
-        ].join(" "),
+        "Read the owner's artifact defaults, recent drafts and what is public now, before `create_artifact_draft`.",
+        "Returns `preferences` (`useLifeTheme`, `footer`, `themeSwitch`), `recentDrafts`, and `published`: every public page with its `url` and the revision it shows (`url` null: the address or the connector is off). `transport.webAddress` with `connectorOn` is where pages are published.",
       ],
     }),
     registeredAgentTool({
@@ -285,13 +238,12 @@ export function artifactToolsOf(
         }
       },
       says: [
-        "Store a private `markdown`/`html` draft (`life:artifact:<id>/<rev>`), then `publish_artifact` when the owner asked for a page. Call `read_artifact_context` first; style offline immediately, never wait on installs (approved pinned skill installs verify both files/scope, no overwrite).",
+        "Store a private `markdown`/`html` draft (`life:artifact:<id>/<rev>`), then `publish_artifact` when the owner asked for a page. Make it look great: any design skill you have can help, and the owner's own instructions on artifacts win.",
         [
-          "Call `read_artifact_context` first to honor standing preferences (`useLifeTheme`, `footer`, `themeSwitch`) and any active installed design skill (`preferredAvailable`). Pass `style` only for one-off overrides without changing standing defaults.",
-          "Never delay offline creation waiting for a design skill: built-in Life or neutral styling works immediately offline with safe inline SVG and readable diagram fallbacks.",
+          "Looks: the page should feel designed for this very subject, not a template. Choose its type, colour, spacing and motion on purpose, start from a phone's width, make it work in light and dark, by touch and by keyboard, and leave no unstyled control or empty state. Life's base style sits under yours (body padding, headings, links, tables), and the footer follows the page: override what the design does not want, like the padding on a full-bleed page or a game that must fit the screen.",
+          "Use the project's own brand when the page is for one of the owner's projects, with `useLifeTheme` off in `style`. `style` changes this page only, never the owner's defaults.",
           "`html` runs your own inline scripts, canvas and Web Audio: games, calculators and charts all work. It is one self-contained page: nothing loads from the network (scripts, fonts, images, fetch), and it can't save anything between visits (no storage, cookies, forms or alert dialogs). Put scripts and styles inline and pass images in `assets`, used by their `path` in `<img src>`. `warnings` names each thing that will not load: fix it and draft again with the same `artifactId`.",
           "`markdown` is for reports: links work, scripts do not run.",
-          "Use the project's own brand when the page is for one of his projects: turn off `useLifeTheme` in `style`.",
           "`previewLink` opens it privately on the owner's phone.",
         ].join(" "),
       ],
@@ -346,14 +298,8 @@ export function artifactToolsOf(
       run: (input, _, turn) =>
         runUpdateArtifactPreferences(agentService, input, turn),
       says: [
-        "Update standing artifact defaults (`useLifeTheme`, `footer`, `themeSwitch`, `designSkill`, `resetDesignSkill`) or `designSkillOffer` on a full main turn (`said` required except `offered`).",
-        [
-          "Main session full turns only (never read-only, stopped or tap turns).",
-          'To record that the one-time `frontend-design` install offer was made when `read_artifact_context` reports `shouldOfferFrontendDesign: true`, pass ONLY `designSkillOffer` with `status: "offered"` (plus reviewed `source`, `version`, `scope`); `said` is not required so an ignored offer or later removal never triggers repeated nags or automatic reinstallation.',
-          "Every other write — standing defaults (`useLifeTheme`, `footer`, `themeSwitch`, `designSkill`, `resetDesignSkill: true`) or recording `designSkillOffer` as `declined` or `installed` — requires the owner's actual current-turn request quoted in `said`.",
-          'Use `designSkill: null` to opt out of design skills, `designSkill: "<name>"` for a specific skill (no valid name is reserved), or `resetDesignSkill: true` (never combined with `designSkill` or quote-free `offered`) to return to automatic discovery while keeping all other preferences and offer history.',
-          "For one-off artifact styling, pass `style` to `create_artifact_draft` instead of changing standing preferences. Only install `pinnedFrontendDesignSource` via the existing agent workflow on explicit owner approval after identifying source, version and scope, verifying both files' integrity and license without overwriting, and sending no user or artifact data.",
-        ].join(" "),
+        "Change the owner's defaults for every artifact (`useLifeTheme`, `footer`, `themeSwitch`), `said` quoting the owner's words of this turn.",
+        "For one page, pass `style` to `create_artifact_draft` instead. Any other standing wish about artifacts (a skill to use, a look, a tone) is a standing instruction: `apply_owner_instruction`.",
       ],
     }),
   ];
