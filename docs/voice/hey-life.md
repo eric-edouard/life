@@ -8,6 +8,7 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
 | Run | where his request ends, the cut there, the voice check, the send by itself | `apps/ios/Kit/Sources/HeyLife/HeyLifeRun.swift` |
 | Speech end | the rule: 1.6 s of quiet, or 1 s when Smart Turn says he is done | Kit `Glance/HeyLifeSpeechEnd.swift` |
 | Live words | the audio kept in memory, his words as he speaks | Kit `AudioPipeline/HeyLifeLiveWords.swift` |
+| Request end | which line is the last still said to Life, read by his provider's fastest model; his phone asks (the asking is not built yet) | `apps/server/src/host/status/hey-life-request-end.ts` |
 | Ask state | the one place that says what an ask is doing; every surface draws it | Kit `LifeThreadState/Thread/HeyLifeAsks.swift` |
 | Outside Life | Live Activity, Dynamic Island, notification | `apps/ios/Life/Root/LifeApp.swift` wires `HeyLifeLiveActivity` |
 | Voice check | which words are his, for the send by itself | `apps/voice-server/src/naming/hey-life-verified.ts` |

@@ -89,7 +89,8 @@ export const imageBlock = async (path: string) => ({
 
 /** One call as a runner gets it. */
 export interface ModelCall {
-  dir: string;
+  /** Where the runner keeps the reply as it came; none for an `ephemeral` call: nothing of it stays on disk. */
+  dir?: string;
   images: string[];
   input: unknown;
   llm: Llm;
@@ -114,6 +115,8 @@ export interface AskOnceOptions {
   callParts?: readonly string[];
   context?: unknown;
   dir: string;
+  /** Nothing of the call stays on disk, neither its input nor its reply, and a timeout is not asked again. Still logged. */
+  ephemeral?: boolean;
   images?: string[];
   input: unknown;
   llm: Llm;

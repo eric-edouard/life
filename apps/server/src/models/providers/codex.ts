@@ -1,6 +1,7 @@
 // The codex engine: `codex exec` on his ChatGPT subscription, with no tools, from a home of Life's own; and how full
 // his Codex plan is. Also holds injectable verified-binary execution and typed readiness helpers.
-import { lstat, mkdir } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { z } from "zod";
@@ -81,48 +82,57 @@ const runAskCodex = async (
     );
   }
   if (isMac) checkCodexHome(codexHome);
-  const reply = join(dir, "codex.txt");
-  const events = await withCodexCatalog(
-    binary,
-    llm.model,
-    timeoutMs,
-    (catalog) =>
-      runModelCli(
-        "codex",
-        (cwd: string): string[] =>
-          codexMemoryArgsOf({
-            catalog,
-            binary,
-            cwd,
-            effort: llm.effort,
-            images,
-            model: llm.model,
-            reply,
-            system,
-          }),
-        {
-          classifyError: (info: {
-            code: number;
-            killed: number | string | null;
-            stderr: string;
-            stdout: string;
-            timedOut: boolean;
-          }): Error | undefined =>
-            classifyCodexError({ ...info, model: llm.model, source }),
-          env: { ...cliEnv(), CODEX_HOME: codexHome },
-          stdin: JSON.stringify(input),
-          timeoutMs,
-        }
-      )
-  );
-  return {
-    fields: {
-      tokens: events.includes('"turn.completed"')
-        ? codexTokens(events)
-        : undefined,
-    },
-    text: await Bun.file(reply).text(),
-  };
+  // Codex answers through a file: with no folder to keep it in, one of the call's own, gone as it ends.
+  const own =
+    dir === undefined ? await mkdtemp(join(tmpdir(), "life-llm-")) : undefined;
+  const reply = join(dir ?? own ?? "", "codex.txt");
+  try {
+    const events = await withCodexCatalog(
+      binary,
+      llm.model,
+      timeoutMs,
+      (catalog) =>
+        runModelCli(
+          "codex",
+          (cwd: string): string[] =>
+            codexMemoryArgsOf({
+              catalog,
+              binary,
+              cwd,
+              effort: llm.effort,
+              images,
+              model: llm.model,
+              reply,
+              system,
+            }),
+          {
+            classifyError: (info: {
+              code: number;
+              killed: number | string | null;
+              stderr: string;
+              stdout: string;
+              timedOut: boolean;
+            }): Error | undefined =>
+              classifyCodexError({ ...info, model: llm.model, source }),
+            env: { ...cliEnv(), CODEX_HOME: codexHome },
+            stdin: JSON.stringify(input),
+            timeoutMs,
+          }
+        )
+    );
+    return {
+      fields: {
+        tokens: events.includes('"turn.completed"')
+          ? codexTokens(events)
+          : undefined,
+      },
+      text: await Bun.file(reply).text(),
+    };
+  } finally {
+    if (own !== undefined) {
+      await rm(own, { force: true, recursive: true });
+    }
+  }
 };
 
 const askCodex = (

@@ -102,6 +102,14 @@ No model call, no telemetry, nothing leaves the computer; IDs, counts and times 
   authoritative speaker data shows one unidentified turn overlapping `wakeStart`, never the whole recording;
   deduplicated by wake start and turn; continuations and superseded ends dropped).
 
+
+## Where a Hey Life request ends
+
+`read_hey_life_request_end`, his phone's Life app only (an agent's, another app's and the main session's are refused):
+`lines`, the live words since the wake (1 to 200 lines, none blank, 6,000 characters in all), to `{last}`, the number of
+the last line still said to Life, or null for no answer. One call on the `instant` tier, at most 3 seconds, never asked
+again, nothing kept (`readHeyLifeRequestEnd`, `host/status/hey-life-request-end.ts`; `SECURITY.md`, "What leaves the Mac").
+
 ## resource samples
 
 `read_system_resource_samples`, his token only (an agent's is refused; the tokenless server has none): what loads his Mac,

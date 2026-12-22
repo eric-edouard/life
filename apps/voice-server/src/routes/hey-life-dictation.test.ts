@@ -82,6 +82,7 @@ describe("Hey Life live words", (): void => {
       expect(res.status).toBe(HTTP_OK);
       expect(await res.json()).toStrictEqual({
         text: "Hey Life, book a table",
+        words: speech.heard.words,
       });
       expect(speech.previews).toStrictEqual([true]);
       expect(speech.priorities).toStrictEqual(["interactive"]);
@@ -108,6 +109,7 @@ describe("Hey Life live words", (): void => {
       expect(ownerRes.status).toBe(HTTP_OK);
       expect(await ownerRes.json()).toStrictEqual({
         text: "Hey Life, check my calendar. Also remind me to buy milk.",
+        words: speech.heard.words.slice(2),
       });
 
       // Guest preamble containing a misheard "hey live" before the real "Hey Life".
@@ -126,7 +128,44 @@ describe("Hey Life live words", (): void => {
       expect(guestRes.status).toBe(HTTP_OK);
       expect(await guestRes.json()).toStrictEqual({
         text: "Hey Life, what time is it?",
+        words: speech.heard.words.slice(1),
       });
+    });
+  });
+
+  it("times exactly the words it returns: a greeting inside a heard piece keeps only its part, blank pieces are left out", async (): Promise<void> => {
+    await world(async (_, speech, services): Promise<void> => {
+      speech.heard = {
+        durationSeconds: SECONDS,
+        models: {},
+        turns: [],
+        words: [
+          spokenWord(0, " "),
+          spokenWord(0.1, " See you. Hey Life,"),
+          spokenWord(0.8, "book"),
+          spokenWord(1.1, ""),
+          spokenWord(1.2, "a table "),
+        ],
+      };
+      const [, greeting, book, , table] = speech.heard.words;
+      const later = [book, { ...table, text: "a table" }];
+      const anchored = await (await postPreview(services)).json();
+      expect(anchored.words).toStrictEqual([
+        { ...greeting, text: "Hey Life," },
+        ...later,
+      ]);
+      const whole = await (
+        await postPreview(services, { continuation: true })
+      ).json();
+      expect(whole.words).toStrictEqual([
+        { ...greeting, text: "See you. Hey Life," },
+        ...later,
+      ]);
+      for (const { text, words } of [anchored, whole]) {
+        expect(words.map((w: { text: string }) => w.text).join(" ")).toBe(
+          text.replaceAll(/\s+/gu, " ")
+        );
+      }
     });
   });
 
@@ -159,7 +198,7 @@ describe("Hey Life live words", (): void => {
         };
         const res = await postPreview(services);
         expect(res.status).toBe(HTTP_OK);
-        expect(await res.json()).toStrictEqual({ text: "" });
+        expect(await res.json()).toStrictEqual({ text: "", words: [] });
       }
     });
   });
@@ -185,7 +224,7 @@ describe("Hey Life live words", (): void => {
       });
       const beforeRes = await postPreview(services);
       expect(beforeRes.status).toBe(HTTP_OK);
-      expect(await beforeRes.json()).toStrictEqual({
+      expect(await beforeRes.json()).toMatchObject({
         text: "Hey Life, book a table",
       });
       expect(speech.dictates).toBe(1);
@@ -237,12 +276,13 @@ describe("Hey Life live words", (): void => {
       // Default route still withholds unanchored speech.
       const defaultRes = await postPreview(services);
       expect(defaultRes.status).toBe(HTTP_OK);
-      expect(await defaultRes.json()).toStrictEqual({ text: "" });
+      expect(await defaultRes.json()).toStrictEqual({ text: "", words: [] });
       // Continuation preview returns trimmed follow-up text.
       const contRes = await postPreview(services, { continuation: true });
       expect(contRes.status).toBe(HTTP_OK);
       expect(await contRes.json()).toStrictEqual({
         text: "also check the hotel",
+        words: speech.heard.words,
       });
       // Overlapping Mac dictation still holds continuation previews.
       addQuietRange(env.db, {

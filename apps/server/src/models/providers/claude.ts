@@ -180,7 +180,9 @@ async function askClaude(call: ModelCall) {
       timeoutMs,
     }
   );
-  await Bun.write(join(dir, "claude.jsonl"), stdout);
+  if (dir !== undefined) {
+    await Bun.write(join(dir, "claude.jsonl"), stdout);
+  }
   // A stream of events, the result last.
   const res = ClaudeResult.parse(
     JSON.parse(stdout.trim().split("\n").at(-1) ?? "")

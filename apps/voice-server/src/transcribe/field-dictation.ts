@@ -79,8 +79,16 @@ function oncePerRecording(hear: Hearing): Hearing {
   };
 }
 
+/** One heard word, in seconds from the start of its audio. */
+export interface HeardWord {
+  end: number;
+  start: number;
+  text: string;
+}
+
+/** What a recording says; a composer preview also gives the timed `words` its text is made of. */
 export type Said =
-  | { text: string }
+  | { text: string; words?: HeardWord[] }
   | {
       error: "identity_busy" | "invalid_audio" | "transcription_failed";
       message: string;
@@ -231,6 +239,7 @@ export const composerDictation = ({
               .join(" ")
               .trim()
           : "",
+        ...(isPreview ? { words } : {}),
       };
     }
   );

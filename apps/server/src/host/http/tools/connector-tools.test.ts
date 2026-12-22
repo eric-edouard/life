@@ -55,6 +55,7 @@ test("tools/list gives the connector's tools in their families' order, then the 
     "read_action_log",
     "read_integrations",
     "read_hey_life_readiness",
+    "read_hey_life_request_end",
     "read_system_resource_samples",
     "read_matters",
     "read_matter",

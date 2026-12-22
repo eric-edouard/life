@@ -121,7 +121,7 @@ export function routesOf(spec: string, engine: string) {
  * MODEL_TIMEOUT_MS. A host that may fail alone (a stall, a cut stream, a reply not JSON like a refusal, a 429, a 5xx, no
  * answer) gives way to the next: a router's own fallback acts only before output begins (29 Oct 2026: refuseless died
  * mid-reply). Any other failure (no key, no credit, another host) skips that router's hosts. Every host's tokens, cost and
- * refusal are kept, its reply in the call's folder.
+ * refusal are kept, its reply in the call's folder when it has one.
  */
 const expandSingleRoute = async (route: Route): Promise<Route[]> => {
   if (
@@ -213,10 +213,12 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
         { ...body, reasoning_effort: effort },
         deadline
       );
-      await Bun.write(
-        join(call.dir, `${router}-${slug(host)}.json`),
-        JSON.stringify(reply)
-      );
+      if (call.dir !== undefined) {
+        await Bun.write(
+          join(call.dir, `${router}-${slug(host)}.json`),
+          JSON.stringify(reply)
+        );
+      }
       answer = answerOf(route, reply);
       // A stream that ends unfinished, with an error, or not JSON: another host may do better.
       isForAnother =

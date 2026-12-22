@@ -5,7 +5,7 @@ import { hearVerifiedHeyLife, NOT_VERIFIED } from "../naming/index";
 import type { Services } from "../services";
 import { OffsetInstant } from "../shared/index";
 import { quietIn, switches } from "../store/index";
-import type { Said } from "../transcribe/index";
+import type { HeardWord, Said } from "../transcribe/index";
 import {
   composerDictation,
   composerRemoteDictation,
@@ -63,6 +63,8 @@ const HEY_LIFE_DESCRIPTION =
   "before the matched greeting is stripped, and an absent, clipped, or bare greeting withholds text (returns empty " +
   "`text`). The real ask still comes the normal way; these words are only shown on his phone. Held (503 `held`) " +
   "while a stretch to leave out touches it (a quiet range), and refused (503 `transcription_off`) while Hey Life or transcription is off. Nothing is kept. " +
+  "`words` are the pieces `text` is made of, each with its `start` and `end` in seconds from the start of this " +
+  "request's audio: from the greeting on, or all of them with `continuation=1`. " +
   "Device token only.";
 
 // The longest stretch one preview names: the 10 minutes a short Ogg holds.
@@ -110,6 +112,32 @@ const HeyLifeVerifiedWords = z
     why: z.enum(NOT_VERIFIED).optional(),
   })
   .openapi("HeyLifeVerifiedWords");
+
+const HeyLifeLiveWords = z
+  .object({
+    text: z.string(),
+    words: z.array(
+      z.object({ end: z.number(), start: z.number(), text: z.string() })
+    ),
+  })
+  .openapi("HeyLifeLiveWords");
+
+/**
+ * The words `text` is made of, `text` being the end of what `words` say: those before it are left out, and the one it
+ * starts inside keeps only its part.
+ */
+function wordsEnding(text: string, words: readonly HeardWord[]): HeardWord[] {
+  let left =
+    words
+      .map((w) => w.text)
+      .join(" ")
+      .trimEnd().length - text.length;
+  return words.flatMap((w) => {
+    const said = w.text.slice(Math.max(0, left)).trim();
+    left -= w.text.length + 1;
+    return said && text ? [{ end: w.end, start: w.start, text: said }] : [];
+  });
+}
 
 type DictationResponses = typeof shortOggRefusals & {
   200: ReturnType<typeof json<typeof DictationWords>>;
@@ -203,6 +231,7 @@ export function dictationRoutes({
       },
       responses: {
         ...REMOTE_DICTATION_RESPONSES,
+        200: json(HeyLifeLiveWords, "Its words; empty when nothing was heard"),
         503: json(
           ApiError,
           "No words this time, nothing kept: `held` (a stretch to leave out touches it, or its audio " +
@@ -220,13 +249,12 @@ export function dictationRoutes({
           shortOggSecondsOf(bytes)
         ) ?? (await handleDictation(composer, bytes, true, c.req.raw.signal));
       if ("text" in said) {
+        const text =
+          continuation === "1"
+            ? said.text.trim()
+            : (wakeAnchoredTextOf(said.text) ?? "");
         return c.json(
-          {
-            text:
-              continuation === "1"
-                ? said.text.trim()
-                : (wakeAnchoredTextOf(said.text) ?? ""),
-          },
+          { text, words: wordsEnding(text, said.words ?? []) },
           HTTP_OK,
           NOT_KEPT
         );

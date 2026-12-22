@@ -324,6 +324,12 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Night reading",
     when: "While `voiceNaming` is on: by day by the watcher (`nameVoicesOnArrival`), and at night inside `conversation summaries`.",
   },
+  "hey-life-request-end": {
+    input:
+      "Input: the live words since the wake as numbered `lines` (`line`, `text`), nothing else.",
+    subgroup: "Arrivals",
+    when: 'While a "Hey Life" ask listens, on his phone\'s question (`read_hey_life_request_end`, `host/status/hey-life-request-end.ts`), on the instant tier, at most 3 seconds, once.',
+  },
   "message-file-description": {
     input:
       "Input: the `files` (`id`, `name`, `type`, `pages`), each image attached (a scanned PDF: its first pages).",

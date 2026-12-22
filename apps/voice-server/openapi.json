@@ -1574,6 +1574,33 @@
         },
         "required": ["text"]
       },
+      "HeyLifeLiveWords": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "end": {
+                  "type": "number"
+                },
+                "start": {
+                  "type": "number"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": ["end", "start", "text"]
+            }
+          }
+        },
+        "required": ["text", "words"]
+      },
       "HeyLifeVerifiedWords": {
         "type": "object",
         "properties": {
@@ -5423,7 +5450,7 @@
     },
     "/dictation/hey-life": {
       "post": {
-        "description": "A \"Hey Life\" ask's live words while he speaks: the pendant's Ogg Opus from `from` to `to` (trimmed to the wake pre-roll through the newest frame), heard as a preview by the Mac's local Parakeet, never MAI. Any text before the matched greeting is stripped, and an absent, clipped, or bare greeting withholds text (returns empty `text`). The real ask still comes the normal way; these words are only shown on his phone. Held (503 `held`) while a stretch to leave out touches it (a quiet range), and refused (503 `transcription_off`) while Hey Life or transcription is off. Nothing is kept. Device token only.",
+        "description": "A \"Hey Life\" ask's live words while he speaks: the pendant's Ogg Opus from `from` to `to` (trimmed to the wake pre-roll through the newest frame), heard as a preview by the Mac's local Parakeet, never MAI. Any text before the matched greeting is stripped, and an absent, clipped, or bare greeting withholds text (returns empty `text`). The real ask still comes the normal way; these words are only shown on his phone. Held (503 `held`) while a stretch to leave out touches it (a quiet range), and refused (503 `transcription_off`) while Hey Life or transcription is off. Nothing is kept. `words` are the pieces `text` is made of, each with its `start` and `end` in seconds from the start of this request's audio: from the greeting on, or all of them with `continuation=1`. Device token only.",
         "parameters": [
           {
             "schema": {
@@ -5470,7 +5497,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DictationWords"
+                  "$ref": "#/components/schemas/HeyLifeLiveWords"
                 }
               }
             }
