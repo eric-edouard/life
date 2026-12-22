@@ -14,7 +14,7 @@ import {
   eventTypes,
   MAX_POLL_WAIT_MS,
   MESSAGE_RECEIVED,
-  OWNER_REQUEST_EVENTS,
+  isOwnerRequestEvent,
   pollMessagesReceived,
   pollOwnerRequests,
 } from "../../events/events";
@@ -46,7 +46,7 @@ const readEvents = async (
   if (isChannelEvent(p.name)) {
     return await pollChannelEvents(p, () => deletionsNow());
   }
-  return OWNER_REQUEST_EVENTS.includes(p.name)
+  return isOwnerRequestEvent(p.name)
     ? pollOwnerRequests(p.name, p.cursor, agent)
     : await pollMessagesReceived(p);
 };
@@ -80,7 +80,7 @@ const HOLD_REPOLL_MS = 10_000;
  * waits on `chat-sync`'s stamp, never its store's `-wal` (a watch never hears a WAL its writer holds open).
  */
 const signalOf = (name: string): string[] => {
-  if (OWNER_REQUEST_EVENTS.includes(name)) {
+  if (isOwnerRequestEvent(name)) {
     return [OWNER_REQUESTS];
   }
   if (name === MESSAGE_RECEIVED) {
