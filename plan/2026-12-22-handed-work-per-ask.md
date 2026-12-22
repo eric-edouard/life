@@ -19,8 +19,9 @@ The told ask's ledger id is already the idempotency key of the ledger and of `as
 1. **Store:** `handed_work` gains `ask text not null primary key`, and an index on the entry the old key served; the other columns stay. The record moves to `work:<entry>:<ask>`: the entry stays first, so deleting it still removes each record (`thread-writes.ts`).
 2. **`recordToldWork`:** `insert or ignore` by ask. The conditions of `recordHandedWork` on dates, subject and unread results go: a replay is the same id, a new ask is a new id. Nothing is recorded on an entry he deleted.
 3. **`moveHandedWork`:** by ask, one update of `assignment_id`; the record's name no longer changes. It moves the ask from where it is now, so a second move works too, and an old record of the same entry on the new worker no longer hides it. A waiter that awaited the old worker awaits the new one as well, and keeps the old one while a result of it is unread.
-4. **Reads** join on ask, `handedActivityOf` included, which builds the record's name itself. `HANDED_END` is worked out per ask (`estimateOf` too). `handedWorkOfEntry` still gives one row per assignment, the ask still owed, else the newest, so the phone and the main session's history show what they show today. `toldOnMatterOf` gives an entry's words once per kind.
-5. **Unchanged:** one report settles every ask its worker was given and still owes; an ask it was never given stays owed; wakes; the wire.
+4. **Reads** join on ask, `handedActivityOf` included, which builds the record's name itself. `HANDED_END` is worked out per ask (`estimateOf` too). `handedWorkOfEntry` still gives one row per assignment, the oldest ask still owed, else the newest, so the phone and the main session's history show what they show today. `toldOnMatterOf` gives an entry's words once per kind.
+5. **`report_work_result`** takes optional `asks`: the told asks this result answers. Without it, one report settles every ask its worker was given and still owes, as today. What is still owed comes back with the receipt. Added after the PR review: records alone did not save a second result reported on its own, because the first report settled both.
+6. **Unchanged:** an ask it was never given stays owed; wakes; the wire.
 
 Not chosen: folding the record into `handed_work`'s columns. It would touch every read and the deletion for no gain here.
 

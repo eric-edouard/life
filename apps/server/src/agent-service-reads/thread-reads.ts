@@ -303,8 +303,8 @@ export const isEntryUnderWay = (db: Database, entry: number): boolean =>
     .get(entry) !== null;
 
 /**
- * Entry `entry`'s handed work, oldest first, one row per assignment: its ask still owed a result, else its newest. Each
- * with its kind, since when, its matter, and whether it runs.
+ * Entry `entry`'s handed work, oldest first, one row per assignment: its oldest ask still owed a result (the
+ * one its running turn began on), else its newest. Each with its kind, since when, its matter, and whether it runs.
  */
 export const handedWorkOfEntry = (db: Database, entry: number) => {
   const rows = db
@@ -315,17 +315,24 @@ export const handedWorkOfEntry = (db: Database, entry: number) => {
         handed_at: string;
         kind: HandedKind;
         matter: string | null;
+        owed: number;
         running: number;
       },
       [number]
     >(
-      `select h.ask, h.kind, h.handed_at, h.assignment_id, s.matter_id as matter, ${HANDED_END} is null as running from handed_work h ${HANDED_END_JOINS}
+      `select c.value is not null and json_extract(c.value, '$.deliveredAt') is null as owed, h.ask, h.kind, h.handed_at, h.assignment_id, s.matter_id as matter, ${HANDED_END} is null as running from handed_work h ${HANDED_END_JOINS}
         left join cursor c on c.name = 'work:' || h.entry_id || ':' || h.ask
-        where h.entry_id = ? group by h.ask order by c.value is not null and json_extract(c.value, '$.deliveredAt') is null, h.handed_at, h.rowid`
+        where h.entry_id = ? group by h.ask order by h.handed_at, h.rowid`
     )
     .all(entry);
-  return [...new Map(rows.map((h) => [h.assignment_id, h])).values()].sort(
-    (a, b) => a.handed_at.localeCompare(b.handed_at)
+  const shown = new Map<string, (typeof rows)[number]>();
+  for (const h of rows) {
+    if (shown.get(h.assignment_id)?.owed !== 1) {
+      shown.set(h.assignment_id, h);
+    }
+  }
+  return [...shown.values()].sort((a, b) =>
+    a.handed_at.localeCompare(b.handed_at)
   );
 };
 

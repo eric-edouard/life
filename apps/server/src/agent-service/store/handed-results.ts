@@ -36,7 +36,8 @@ const isTaking = (db: Database, id: string): boolean => {
   return s?.closed_at === null && agentOf(db, s.agent_id)?.status === "active";
 };
 
-const owedNow = (db: Database, assignment: string): HandedRow[] =>
+/** The asks `assignment` was given and still owes a result, on the subject it has now. */
+export const owedNow = (db: Database, assignment: string): HandedRow[] =>
   owedWorkOf(db, assignment, currentSubjectOf(db, assignment)?.handed);
 
 /** Where a result went: the assignments that answer for the whole, the reply in his conversation, or both. */
@@ -46,7 +47,7 @@ export interface DeliveredTo {
 }
 
 /**
- * Delivers `result` for every handed ask `assignment` still owes, once to each place it is owed: to every assignment
+ * Delivers `text` for every handed ask `assignment` still owes (of `asks` alone, when named), once to each place it is owed: to every assignment
  * one reports to while that one can take it, and for the rest as one reply following the first of them, with a
  * notification owed. `isCardStanding`, a card of its own already tells him, so nothing is added to his thread.
  * Undefined when nothing was owed or written.
@@ -55,16 +56,25 @@ export function deliverHandedWork(
   db: Database,
   assignment: string,
   {
+    asks,
     isFailure,
     refs,
     text,
-  }: { isFailure: boolean; refs: readonly string[]; text: string },
+  }: {
+    asks?: readonly string[] | undefined;
+    isFailure: boolean;
+    refs: readonly string[];
+    text: string;
+  },
   isCardStanding = false
 ): DeliveredTo | undefined {
   const at = clock().toISOString();
   const toHim: HandedRow[] = [];
   const toAssignments = new Map<string, HandedRow[]>();
-  for (const row of owedNow(db, assignment)) {
+  const owed = owedNow(db, assignment).filter(
+    (r) => asks?.includes(r.record.ask) ?? true
+  );
+  for (const row of owed) {
     const to = row.record.reportsTo;
     if (to !== undefined && isTaking(db, to)) {
       toAssignments.set(to, [...(toAssignments.get(to) ?? []), row]);

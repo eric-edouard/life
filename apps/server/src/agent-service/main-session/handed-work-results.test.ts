@@ -646,7 +646,7 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
   };
 
   // Regression case: handed-work-second-ask-lost (#4620, 22 Dec 2026).
-  test("two parts of one ask handed to one agent each owe a result: the second, given after the first was reported, is told too", async () => {
+  test("two parts of one ask handed to one agent each get their own result, the second handed while it works on the first", async () => {
     const c = opened(isRequestsOnly);
     const { alder, t } = c;
     const [first, second] = ["Compare the Alder", "Birch offers by Monday"];
@@ -660,21 +660,35 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
     await asked(c, COMPARE, async (main) => {
       await handing(first)(main);
       await tick(t);
+      advance(MIN);
       await handing(second, workOf(t, alder))(main);
     });
     const { db } = t.agentService;
-    // Its running turn was given the first alone, so its report settles that one alone.
-    await said(t, alder, "report_work_result", { text: "Alder: 100." });
-    expect(undeliveredWork(db)).toHaveLength(1);
-    expect(statesOf(t)).not.toEqual(["reported"]);
+    // Both owed, the turn that runs is still what he sees. No result goes out before the second is read.
+    expect(undeliveredWork(db)).toHaveLength(2);
+    expect(statesOf(t)).toEqual(["running"]);
+    const report = (args: { asks?: string[]; text: string }) =>
+      said(t, alder, "report_work_result", args);
+    expect(await report({ text: "Alder: 100." })).toContain("Not done");
     await tick(t);
     await waitFor(t, alder, []);
     await endTurn(t, alder);
     advance(MIN);
     await tick(t);
-    expect(
-      await said(t, alder, "report_work_result", { text: "Birch: 90." })
-    ).toContain("in the conversation");
+    // Its next turn has read both: one result for each, in its own time.
+    const [one = "", two = ""] = toldAsks(t).map((a) => a.id);
+    const partial = await report({ asks: [one], text: "Alder: 100." });
+    expect(partial).toContain("in the conversation");
+    expect(partial).toContain(two);
+    expect(statesOf(t)).toEqual(["running"]);
+    // One already told, or never his to answer, is refused and names what still waits.
+    for (const ask of [one, "ask_unknown"]) {
+      const refused = await report({ asks: [ask], text: "Again." });
+      expect(refused).toContain(`Still waiting: ${two}.`);
+    }
+    const last = await report({ asks: [two], text: "Birch: 90." });
+    expect(last).toContain("in the conversation");
+    expect(last).not.toContain("stillOwed");
     expect(repliesOf(t)).toEqual(["Alder: 100.", "Birch: 90."]);
     expect(statesOf(t)).toEqual(["reported"]);
     // Seen again after a restart, what was delivered stays delivered.
