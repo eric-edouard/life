@@ -10,13 +10,13 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { WAKE_TOLERANCE_MS } from "../../core/quiet";
 import { agentWorkOf, clippedLineOf } from "../../host/agents/agent-work";
-import { faceIdOutcomeOf } from "../../host/owner-requests/face-id-check";
 import {
   ASK_UUID,
   isGoneOf,
   spokenAsksOf,
   threadErrorOf,
-} from "../../host/owner-requests/life-thread";
+} from "../../host/life-thread/life-thread";
+import { faceIdOutcomeOf } from "../../host/owner-requests/face-id-check";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import type { LiveActivityUpdate } from "../../sources/voice-server/voice-server-push";

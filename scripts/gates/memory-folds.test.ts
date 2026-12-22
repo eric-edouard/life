@@ -12,8 +12,7 @@ const NOT_PRODUCTION = /\.test\.tsx?$|\/test-support\/|\/test-data\//;
 /** Files that read a status kind for something other than a fold: each with its reason. */
 const NOT_A_FOLD: Record<string, string> = {
   // The deletion door's own check that an identical `deleted` line is already written (idempotency), not a read fold.
-  "apps/server/src/memory/corrections/delete-from-memory.ts":
-    "deletion door idempotency",
+  "apps/server/src/memory/delete-from-memory.ts": "deletion door idempotency",
   // An ended move is settled by an `outdated` recorded after it: an order rule over his lines, not a status fold.
   "apps/server/src/memory/matters/move-ended.ts": "order after move-ended",
 };

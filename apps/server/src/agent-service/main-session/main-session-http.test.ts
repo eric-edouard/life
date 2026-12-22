@@ -7,14 +7,14 @@ import {
 import { setSettings } from "../../core/settings";
 import { MAIN_SESSION_PATH } from "../../host/connector/connector-http";
 import { localKey } from "../../host/connector/local-key";
-import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
+import { agentToolPortHandler } from "../agent-tool-port";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import { flush, reply, setup } from "../test-support/test-agent-service";
 
 const UNAUTHORIZED = 401;
 const INVALID_REQUEST = 400;
 const workerToolResponse = async (
-  fetchAgentTool: ReturnType<typeof agentToolRequestHandler>,
+  fetchAgentTool: ReturnType<typeof agentToolPortHandler>,
   id: string,
   key: string
 ): Promise<string> => {
@@ -38,7 +38,7 @@ const workerToolResponse = async (
 };
 
 const postToSession =
-  (fetchAgentTool: ReturnType<typeof agentToolRequestHandler>) =>
+  (fetchAgentTool: ReturnType<typeof agentToolPortHandler>) =>
   (body: unknown, key = localKey()) =>
     fetchAgentTool(
       new Request(`http://127.0.0.1${MAIN_SESSION_PATH}`, {
@@ -57,7 +57,7 @@ describe("main session HTTP", (): void => {
         defaultSelection: { instanceId: "pi", model: "default" },
       },
     });
-    const fetchAgentTool = agentToolRequestHandler(t.agentService);
+    const fetchAgentTool = agentToolPortHandler(t.agentService);
     const post = postToSession(fetchAgentTool);
     expect((await post({ words: "Hi" }, "wrong")).status).toBe(UNAUTHORIZED);
     // Words go alone: never with a reaction or a Stop.
@@ -123,7 +123,7 @@ describe("main session HTTP", (): void => {
       },
       phone: { siri: false },
     });
-    const post = postToSession(agentToolRequestHandler(t.agentService));
+    const post = postToSession(agentToolPortHandler(t.agentService));
     const off = (
       await (await post({ key: "k-off", siri: true, words: "Hi" })).text()
     )

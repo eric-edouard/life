@@ -3,7 +3,7 @@ import type {
   TurnRow,
 } from "../../agent-service-reads/agent-service-read";
 import { notDone } from "../../core/refused";
-import { callSignedInSite } from "../../host/owner-requests/signed-in-site-call";
+import { callSignedInSite } from "../../host/site-sign-in/signed-in-site-call";
 import { isSignedInBy } from "../../memory/owner-requests/sign-in-refusals";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { readAssignmentPower } from "../assignments/assignment-power";

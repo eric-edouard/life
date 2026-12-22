@@ -172,7 +172,7 @@ it("a worker never asks or finishes while his words wait unread; withdraw stays 
   // Work the main session handed on since the turn began counts, before the intake queues it.
   markHanded(agentService, asgOf(agentService, id), "ask_2");
   seeding(agentService.db).run(
-    "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (1, ?, 'redraft', ?)",
+    "insert into handed_work (ask, entry_id, assignment_id, kind, handed_at) values ('ask_2', 1, ?, 'redraft', ?)",
     [asgOf(agentService, id), new Date(clock().getTime() + MIN).toISOString()]
   );
   advance(2 * MIN);

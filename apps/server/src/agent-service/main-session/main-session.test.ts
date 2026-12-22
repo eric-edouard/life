@@ -22,15 +22,15 @@ import {
   AGENT_SERVICE_PROMPT_SUGGESTION,
 } from "../../core/paths";
 import { setSettings } from "../../core/settings";
+import { ask } from "../../host/acts/asks";
 import { requested } from "../../host/acts/change-todo-item";
-import { ask } from "../../host/owner-requests/asks";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import * as matters from "../../memory/matters/matters";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import {
   RECIPIENT_RULE,
   readAskPage,
 } from "../../memory/owner-requests/owner-request-pages";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { readToldLife } from "../../memory/units/told-life";

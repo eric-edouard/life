@@ -90,7 +90,7 @@ const unlessPassed = Boolean(cli["unless-passed"]);
 const full = fullFlag;
 const STEP_MINUTES = { deferred: 30, other: 10, test: 5, voice: 6 } as const;
 const MATTER_EVAL_READS =
-  /^(?<capture1>apps\/server\/src\/memory\/matters\/matter-(?<capture2>observer|observer-actions|subject)\.ts|prompts\/memory-matter-)/u;
+  /^(?<capture1>apps\/server\/src\/memory\/(?:matters\/matter-subject|observer\/matter-(?<capture2>observer|observer-actions))\.ts|prompts\/memory-matter-)/u;
 const AFTER_TS: ReadonlySet<string> = new Set([...SWIFT_SERIAL, "periphery"]);
 
 mkdirSync(".build", { recursive: true });

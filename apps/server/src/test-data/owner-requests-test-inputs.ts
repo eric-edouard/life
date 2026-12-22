@@ -1,9 +1,9 @@
 import "./only-in-tests";
 import { partyOf } from "../memory/identity/party";
 import type { AgentHold } from "../memory/matters/held-matters";
-import type { RequestInputs } from "../memory/owner-requests/owner-request-context";
-import type { NameRow } from "../memory/owner-requests/owner-request-sentences";
-import { nameGroupsOf } from "../memory/owner-requests/owner-request-sentences";
+import type { RequestInputs } from "../memory/needs-owner/owner-request-context";
+import type { NameRow } from "../memory/needs-owner/owner-request-sentences";
+import { nameGroupsOf } from "../memory/needs-owner/owner-request-sentences";
 import type { GuessedQueueItem } from "../memory/people/voice-guesses";
 import { guessTestOf, latestInUseOf } from "../memory/refs/ref-kinds";
 import type { Correction } from "../records/correction";

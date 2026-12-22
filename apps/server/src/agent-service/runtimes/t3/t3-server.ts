@@ -10,7 +10,7 @@ import { EMBEDDED_T3_BASE } from "../../../core/paths";
 import { embeddedT3Dir, WINDOWS } from "../../../core/platform";
 import { allowlistEnv, killGroup } from "../../../core/proc";
 import { EMBEDDED_T3_PORT } from "../../../host/connector/connector-http";
-import { windowsJob } from "../../../host/windows/job-object";
+import { windowsJob } from "../../../host/platform/job-object";
 import type { T3LifeSettings } from "./t3-settings";
 import { writeT3Settings } from "./t3-settings";
 

@@ -19,11 +19,12 @@ import {
   writeSettings,
 } from "../../core/settings";
 import type { EventChannel } from "../../events/event-channels";
+import { PAYMENT_BOOKED } from "../../events/event-channels";
 import { agentsNow } from "../../host/agents/agents-now";
 import type { MatterWake } from "../../host/matters/matter-waits";
 import { MATTER_WOKE } from "../../host/matters/matter-waits";
-import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
-import { INSTRUCTIONS } from "../../memory/ledger/instructions";
+import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
+import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { EventFilter } from "../../records/registered-agent";
@@ -254,7 +255,7 @@ it("agent-service-agents-now-hears-matter-watch / agents-now-shows-only-heard-wa
     about: "A made-up channel that is off",
     beat: MIN,
     block: () => "it is off",
-    event: "test.off",
+    event: PAYMENT_BOOKED,
     hasPeople: false,
     hasPoint: false,
     isBusy: false,

@@ -13,10 +13,10 @@ import * as files from "../../core/jsonl";
 import { refusalOfWords } from "../../core/refused";
 import { source } from "../../test-data/draft-sources";
 import type { MessageDraft, StoredDraft } from "../asks/draft";
+import { answerSubmittedRequest } from "../needs-owner/answer-submitted-request";
+import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import * as sourcesModule from "../units/sources";
-import { answerSubmittedRequest } from "./answer-submitted-request";
 import type { AnsweredSend } from "./owner-request-send";
-import { submitOwnerRequest } from "./submit-owner-request";
 import type {
   Answered,
   SubmittedRequestForOwner,

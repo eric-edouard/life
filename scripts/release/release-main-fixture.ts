@@ -51,8 +51,12 @@ interface ReleaseFaultOptions {
   macBuildBad?: boolean;
   /** The landing also touches the Mac app, whose swap finds an open agent turn. */
   macBusy?: boolean;
+  /** The landing also touches the Mac app, whose build and swap end with this line. */
+  macEnds?: "SWAP_OK" | "SWAP_HELD" | "SWAP_ROLLBACK_OK previous 0.0.1";
   /** The landing also touches the Mac app, and another agent's pull moves the checkout before its build. */
   macHeadMoves?: boolean;
+  /** Tailscale drops during the phone build, so neither it nor the restored one can be checked. */
+  phoneCutOff?: "previous restored" | "no previous";
   /** The phone build itself fails. */
   phoneFails?: boolean;
   probeFails?: boolean;
@@ -73,6 +77,14 @@ interface ReleaseTimingOptions {
 }
 
 interface ReleaseOptions extends ReleaseFaultOptions, ReleaseTimingOptions {
+  /** Prepares the state folder just before the first tick. */
+  before?: (at: { first: string; head: string; state: string }) => unknown;
+  /** launchd answers that both lanes' agents are loaded. */
+  agentsLoaded?: boolean;
+  /** The lane that ticks, else the computer's. */
+  lane?: "phone";
+  /** A command line `pgrep` finds running, matched against the script's own pattern. */
+  running?: string;
   /** The landing also adds enough unrelated files that git's diff outlives a pipe reader stopping at its first match. */
   bigDiff?: boolean;
   diverged: boolean;
@@ -83,6 +95,8 @@ interface ReleaseOptions extends ReleaseFaultOptions, ReleaseTimingOptions {
   /** The kill switch's reason, when releases are held. */
   held?: string;
   priorRollbacks?: number;
+  /** What Tailscale says of this Mac, else no answer. */
+  tailscaleOnline?: boolean;
   /** What the model writes as the phone build's notes, else nothing (the PR titles are used). */
   whatsNew?: string;
 }
@@ -93,11 +107,15 @@ async function installReleaseStubs(
   calls: string,
   opts: Pick<
     ReleaseOptions,
+    | "agentsLoaded"
     | "checksFail"
     | "hasRepairAgent"
     | "macHeadMoves"
+    | "phoneCutOff"
     | "phoneFails"
     | "probeFails"
+    | "running"
+    | "tailscaleOnline"
     | "whatsNew"
   >
 ) {
@@ -119,18 +137,32 @@ async function installReleaseStubs(
     'echo "System-wide memory free percentage: 90%"'
   );
   await Promise.all(
-    ["gh", "resend", "claude", "pgrep"].map((name) => stub(name, "exit 1"))
+    ["gh", "resend", "claude"].map((name) => stub(name, "exit 1"))
+  );
+  // Never the real ones: launchctl would start the owner's own release job.
+  await stub(
+    "launchctl",
+    opts.agentsLoaded === true ? "exit 0" : '[ "$1" != print ]'
+  );
+  await stub("sleep", "exit 0");
+  await stub("pgrep", `printf '%s\\n' '${opts.running ?? ""}' | grep -qE "$2"`);
+  await stub(
+    "tailscale",
+    opts.tailscaleOnline === undefined
+      ? "exit 1"
+      : `[ -f '${root}/cut-off' ] && { echo '{"Self":{"Online":false}}'; exit 0; }; echo '{"Self":{"Online":${opts.tailscaleOnline}}}'`
   );
   if (opts.whatsNew !== undefined) {
     await stub("claude", `printf '%s\\n' '${opts.whatsNew}'`);
   }
+  const cutOff = `touch '${root}/cut-off'; echo "error: OTA_RECOVERY_FAILED: previous download could not be restored and verified" >&2; echo "error: ${opts.phoneCutOff === "no previous" ? "no previous download" : "/usr/bin/curl -q: curl: (28) Failed to connect"}" >&2; exit 1; `;
   // The phone build refuses a dash-led value after a bare --notes, as node:util's parseArgs does.
   await stub(
     "bun",
     `[ -z "$FLY_API_TOKEN" ] || exit 79
 case "$*" in
   *--mask*) cat ;;
-  *install:phone*) ${opts.phoneFails === true ? "echo broken >&2; exit 1; " : ""}[ -n "$USER" ] || { echo "Couldn't find current username" >&2; exit 1; }; prev=""; for a in "$@"; do if [ "$prev" = --notes ]; then case "$a" in -*) echo "Option '--notes' argument is ambiguous." >&2; exit 1 ;; esac; fi; prev=$a; done
+  *install:phone*) ${opts.phoneCutOff === undefined ? "" : cutOff}${opts.phoneFails === true ? "echo broken >&2; exit 1; " : ""}[ -n "$USER" ] || { echo "Couldn't find current username" >&2; exit 1; }; prev=""; for a in "$@"; do if [ "$prev" = --notes ]; then case "$a" in -*) echo "Option '--notes' argument is ambiguous." >&2; exit 1 ;; esac; fi; prev=$a; done
     echo "Life 20261216.1200 (abc1234, 1.0 MB)"; echo "Install page: https://phone.example.invalid/" ;;
   *release-check*) ${opts.macHeadMoves === true ? "git -c user.name=T -c user.email=t@example.invalid commit -q --allow-empty -m pulled || exit 1; " : ""}exit ${opts.checksFail === true ? 1 : 0} ;;
   *) exit ${opts.checksFail === true ? 1 : 0} ;;
@@ -161,6 +193,7 @@ async function seedReleaseCommit(
     | "hasWebToo"
     | "macBuildBad"
     | "macBusy"
+    | "macEnds"
     | "macHeadMoves"
     | "phoneAt"
   >
@@ -188,6 +221,7 @@ async function seedReleaseCommit(
   if (
     opts.macBusy === true ||
     opts.macBuildBad === true ||
+    opts.macEnds !== undefined ||
     opts.macHeadMoves === true
   ) {
     await writeFile(join(repo, ".env"), "LIFE_SIGN_IDENTITY=fake\n");
@@ -199,7 +233,7 @@ async function seedReleaseCommit(
           swap,
           opts.macBuildBad === true
             ? 'mkdir -p "$HOME/tools-state"; { echo "Error: made-up mac compile failure"; seq 1 40; } >"$HOME/tools-state/build.log"; echo BUILD_BAD; exit 1\n'
-            : 'echo "build-and-swap $*" >>"$HOME/calls"; echo DRAIN_BUSY; exit 1\n'
+            : `echo "build-and-swap $*" >>"$HOME/calls"; echo ${opts.macEnds ?? "DRAIN_BUSY"}; exit ${opts.macEnds === "SWAP_OK" ? 0 : 1}\n`
         ));
     await mkdir(join(repo, "apps/server"), { recursive: true });
     await writeFile(join(repo, "apps/server/x.ts"), "x");
@@ -207,7 +241,12 @@ async function seedReleaseCommit(
 }
 
 export async function release({
+  agentsLoaded,
+  before,
   diverged,
+  lane,
+  macEnds,
+  running,
   deployFails = false,
   probeFails = false,
   recoveryFails = false,
@@ -216,12 +255,14 @@ export async function release({
   macBuildBad = false,
   macBusy = false,
   macHeadMoves = false,
+  phoneCutOff,
   phoneFails = false,
   seenAt = 1,
   dueSince,
   macBusyAt,
   phoneAt,
   bigDiff = false,
+  tailscaleOnline,
   whatsNew,
   held,
   repairAt,
@@ -249,11 +290,15 @@ export async function release({
   ]);
   const calls = join(root, "calls");
   const { launcher, stub } = await installReleaseStubs(root, stubs, calls, {
+    agentsLoaded,
     checksFail,
     hasRepairAgent,
     macHeadMoves,
+    phoneCutOff,
     phoneFails,
     probeFails,
+    running,
+    tailscaleOnline,
     whatsNew,
   });
   const env = {
@@ -343,6 +388,7 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
     hasWebToo,
     macBuildBad,
     macBusy,
+    macEnds,
     macHeadMoves,
     phoneAt,
   });
@@ -358,9 +404,14 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
     await git(repo, "add", ".");
     await git(repo, "commit", "-qm", "local only");
   }
-  const { code, stdout, stderr } = await exec(
-    ["/bin/zsh", join(LIFE_CODE_DIR, "tools/release-main.sh"), "tick"],
-    { env }
+  await before?.({ first, head, state });
+  const run = (...args: string[]) =>
+    exec(["/bin/zsh", join(LIFE_CODE_DIR, "tools/release-main.sh"), ...args], {
+      env,
+    });
+  const { code, stdout, stderr } = await run(
+    "tick",
+    ...(lane === undefined ? [] : [lane])
   );
   const read = (file: string) =>
     existsSync(join(state, file))
@@ -371,9 +422,23 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
     deployed:
       existsSync(calls) && readFileSync(calls, "utf8").includes("fly deploy"),
     head,
+    /** Another landing on main, of one file; the checkout stays behind. */
+    land: async (file: string) => {
+      const at = await git(repo, "rev-parse", "HEAD");
+      await writeFile(join(repo, file), "landed");
+      await git(repo, "add", ".");
+      await git(repo, "commit", "-qm", `lands ${file}`);
+      await git(repo, "push", "-q", "origin", "HEAD:main");
+      await git(repo, "reset", "-q", "--hard", at);
+    },
     output: stdout + stderr,
     calls: existsSync(calls) ? readFileSync(calls, "utf8") : "",
+    /** Every call so far, the later runs' included. */
+    callsNow: () => readFileSync(calls, "utf8"),
     read,
+    /** Runs the script again on the same machine: another tick, or a command. */
+    run,
+    state,
   };
 }
 

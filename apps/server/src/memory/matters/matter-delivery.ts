@@ -11,8 +11,8 @@ import type { MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
-import { matterOverridesNow } from "../ledger/instructions";
 import { MATTER_LOG, OUT } from "../store/memory-paths";
+import { matterOverridesNow } from "./instructions";
 import type { MatterOverrides, MinImpact } from "./matter-attention";
 import {
   askLookAtOf,
@@ -176,24 +176,19 @@ export const matterGateOf = (
 
 export type AskPreferences = Pick<
   typeof PREFERENCE_DEFAULTS,
-  "askWithinDays" | "minInterruptImpact"
+  "minInterruptImpact"
 > & { overrides?: MatterOverrides };
 
 /** When Life looks before an owed step asks him, under `prefs` (`look-1-asked-before-looked`): the sweep's and the waiting list's one rule. Pure. */
 export const askLookOf = (
   m: GateMatter,
-  {
-    askWithinDays,
-    minInterruptImpact,
-    overrides,
-  }: AskPreferences = PREFERENCE_DEFAULTS
+  { minInterruptImpact, overrides }: AskPreferences = PREFERENCE_DEFAULTS
 ): number | undefined =>
   askLookAtOf(
     m.steps.flatMap((s) =>
       s.due && isOwedByHim(s.kind ?? "to_do") && !s.ending ? [s.due] : []
     ),
     m.lastEventAt,
-    askWithinDays,
     (when) => matterGateOf(m, when, minInterruptImpact, overrides) !== undefined
   );
 

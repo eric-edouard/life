@@ -1,7 +1,7 @@
 import "./only-in-tests";
 import { clock } from "../core/clock";
+import { agentQuestionVersionOf } from "../memory/needs-owner/submitted-request-summary";
 import { readAll } from "../memory/owner-requests/submitted-request-state";
-import { agentQuestionVersionOf } from "../memory/owner-requests/submitted-request-summary";
 import { agentQuestionsNow } from "../memory/owner-requests/submitted-requests";
 
 /** A made-up version, for a card with no stored line (a guess, a made-up inbox entry). */

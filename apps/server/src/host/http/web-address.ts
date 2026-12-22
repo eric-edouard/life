@@ -15,8 +15,9 @@ import { errorOf } from "../../core/log-line";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
 import { setSettings } from "../../core/settings";
 import { text } from "../connector/connector-http";
-import { recordOwnerChange } from "../settings/owner-changes";
-import { writeConnectorOriginPolicy } from "../status/update-checks-policy";
+import { recordOwnerChange } from "../health/owner-changes";
+import { writeConnectorOriginPolicy } from "../health/update-checks-policy";
+import { isBeforeWriteBoundary } from "../updates/recovery-handshake";
 import type { Admitted } from "./auth";
 import {
   acmeAnswers,
@@ -623,7 +624,11 @@ const watchTransparencyIfDue = async (priorFailure: unknown): Promise<void> => {
   }
 };
 
-export async function hourly() {
+export async function hourly(isBeforeBoundary = isBeforeWriteBoundary) {
+  // An update may still put the previous app back: this check writes settings, so it waits for its next turn.
+  if (isBeforeBoundary()) {
+    return;
+  }
   const initial = readWebAddressState();
   if (initial.address === undefined && initial.pick === undefined) {
     nameToAsk();

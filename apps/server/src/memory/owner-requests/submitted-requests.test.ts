@@ -13,10 +13,10 @@ import { OWNER_ASKER } from "../../core/life-names";
 import { mayHaveGone, notDone, notSent } from "../../core/refused";
 import type { StoredDraft } from "../asks/draft";
 import { cursorAt, isSendable } from "../asks/draft";
-import { answerSubmittedRequest } from "./answer-submitted-request";
+import { answerSubmittedRequest } from "../needs-owner/answer-submitted-request";
+import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import * as draftSendParts from "./draft-send-parts";
 import { notSentOf } from "./owner-request-after-answer";
-import { submitOwnerRequest } from "./submit-owner-request";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import { OWNER_REQUESTS } from "./submitted-request-events";
 import { lapsedBetween, settledBetween } from "./submitted-request-windows";
@@ -254,7 +254,13 @@ test("his answer to a draft's outgoing option alone sends its exact text once, i
     [
       { ...draft, chat: "155@s.whatsapp.net", to: "Kit Moreau" },
       id,
-      { onStep: undefined, ownIds: new Set(), since: cursorAt(NOW) },
+      {
+        freshen: undefined,
+        onAllHanded: expect.any(Function) as unknown,
+        onStep: undefined,
+        ownIds: new Set(),
+        since: cursorAt(NOW),
+      },
     ],
   ]);
   expect(done.at(-1)).toMatchObject({ eventId: "$event1", kind: "sent" });
@@ -615,7 +621,7 @@ const withMatter = async <T>(
   ).mockResolvedValue(matters as never);
   // The made-up steps a card links open nothing here: whether its links open is `find-refs.test.ts`'s.
   const refs = spyOn(
-    await import("../reads/find-refs"),
+    await import("../lookups/find-refs"),
     "readRequestRefsProblem"
   ).mockResolvedValue(undefined);
   try {

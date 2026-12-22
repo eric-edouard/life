@@ -14,11 +14,11 @@ import type { IsHeld } from "../../agent-service-reads/requested-work";
 import {
   hasSubjectChanged,
   isClosedSubject,
-  isHisOwn,
   readIsHeld,
   requestedWakeOf,
   wakingEventsOf,
 } from "../../agent-service-reads/requested-work";
+import { isHisOwn } from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { requestedWorkSince } from "../../core/settings";

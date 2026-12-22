@@ -84,6 +84,8 @@ public struct MCPClient: Sendable {
     /// A call with progress (an answer, an agent change, an edit) gives up after this many seconds with no byte: an idle
     /// timeout, so the stream's steady progress keeps it alive.
     static let actionIdleTimeoutSeconds: TimeInterval = 15
+    /// Asking a card with files gives up after this many seconds: the Mac reads every file whole before it answers.
+    static let askWithFilesTimeoutSeconds: TimeInterval = 300
 
     private let session: LifeSession
     private let http: LifeHTTP
@@ -192,14 +194,21 @@ public struct MCPClient: Sendable {
     private static func refusal(_ data: Data) -> String { String(decoding: data.prefix(400), as: UTF8.self) }
 
     /// Keeps the photo or file at `file` on Life's Mac (`POST /files`, its raw bytes), bound to `target`: Life's id for
-    /// it. `sent` hears the bytes gone so far, from the beginning again after a 401.
+    /// it. `sent` hears the bytes gone so far, from the beginning again after a 401. For `chat`, Life says first what that
+    /// chat can't take: named in a header, never in the URL.
     func uploadFile(
-        _ file: URL, type: String, for target: PairingTarget, sent: @escaping @Sendable (Int64) -> Void
+        _ file: URL, type: String, chat: ChatRef?, for target: PairingTarget,
+        sent: @escaping @Sendable (Int64) -> Void
     ) async throws -> String {
         let data = try await files(
             method: "POST", path: "files", type: type, timeout: Self.fileIdleSeconds, for: target,
             words: Self.refusal,
-            exchange: { [http] in try await http.upload(file, as: $0, sent: sent) })
+            exchange: { [http] in
+                var request = $0
+                let ref = chat?.description.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)
+                request.setValue(ref, forHTTPHeaderField: "x-life-chat")
+                return try await http.upload(file, as: request, sent: sent)
+            })
         struct Kept: Decodable { let id: String }
         guard let kept = try? JSONDecoder.json().decode(Kept.self, from: data) else {
             throw MCPError.failed("Life’s answer holds no file.")
@@ -400,8 +409,8 @@ public struct MCPClient: Sendable {
             where (path.hasPrefix("sign-in") || path.hasPrefix("vault/") || path.hasPrefix("unlock/"))
                 && [400, 403, 409, 413].contains(status):
                 throw MCPError.failed(words(data))
-            // The Mac's disk is full, in its own words.
-            case 507 where path == "files": throw MCPError.failed(words(data))
+            // The Mac's disk is full, or his chat can't take the file, in Life's own words.
+            case 422 where path == "files", 507 where path == "files": throw MCPError.failed(words(data))
             // Nothing came for a minute (the phone slept): as a dropped connection.
             case 408 where path == "files": throw MCPError.streamDropped
             case 404 where path.hasPrefix("files") || path.hasPrefix("chat-files/"):

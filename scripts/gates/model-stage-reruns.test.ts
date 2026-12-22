@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
+import { isInstructionsFile } from "./gate-source.test";
+
 // G9 (`memory.pipeline.cached-reruns`): every memory and add-on stage that calls a model (`begin(`) is listed with the
 // prompt versions it asks and the key its output is kept under, so an unchanged re-run (same key, same prompt version)
 // makes no call and writes nothing; `rerun` names the test that proves it (`<test file>::<title start>`, under
@@ -61,16 +63,16 @@ const MODEL_STAGES: readonly Stage[] = [
   },
   {
     file: "memory/pages/situations.ts",
-    key: "each situation's digest: its subject's weighty episodes, the page's digest, the persona",
-    prompts: ["memory-situation.v5"],
+    key: "each situation's digest: its subject's episodes and their recent facts, the page's digest, the persona",
+    prompts: ["memory-situation.v6"],
     rerun:
-      "memory/pages/situations.test.ts::a situation's digest is its subject's weighty episodes ending at their newest",
+      "memory/pages/situations.test.ts::a situation's digest is its subject's episodes ending at their newest: the clock changes nothing, a new episode of theirs does",
     stage: "situations",
   },
   {
     file: "memory/pages/project-situations.ts",
     key: "each project's `inputs`: its directory facts and its matters' words by refs",
-    prompts: ["memory-project-situation.v2"],
+    prompts: ["memory-project-situation.v3"],
     rerun:
       "memory/pages/project-situations.test.ts::a night with nothing changed asks once",
     stage: "project-situations",
@@ -94,7 +96,7 @@ const MODEL_STAGES: readonly Stage[] = [
   {
     file: "memory/people/voice-naming.ts",
     key: "each part's unnamed turns key and prompt",
-    prompts: ["memory-voice-naming.v4"],
+    prompts: ["memory-voice-naming.v5"],
     rerun:
       "memory/people/voice-naming.test.ts::a night with nothing new makes no call to lifelog's voices",
     stage: "voice-naming",
@@ -154,11 +156,11 @@ const MODEL_STAGES: readonly Stage[] = [
     stage: "icons",
   },
   {
-    file: "memory/ledger/rule-matches.ts",
+    file: "memory/matters/rule-matches.ts",
     key: "once per instruction in words as it is recorded (`applyInstruction`): a code effect or a line already ended asks nothing",
     prompts: ["memory-rule-matches.v2"],
     rerun:
-      "memory/ledger/apply-instruction.test.ts::no model runs on save for a code effect, nor for a line already ended",
+      "memory/matters/apply-instruction.test.ts::no model runs on save for a code effect, nor for a line already ended",
     stage: "rule-matches",
   },
 ];
@@ -167,13 +169,20 @@ const MODEL_STAGES: readonly Stage[] = [
 const UNPROVEN = ["appointments", "histories"];
 
 const SERVER = join(LIFE_CODE_DIR, "apps/server/src");
-const OUTSIDE = ["memory/matters/", "memory/owner-requests/"];
+const OUTSIDE = [
+  "memory/matters/",
+  "memory/observer/",
+  "memory/owner-requests/",
+];
 const STARTS_A_RUN = /\bawait begin\(/;
 
 /** The production files of memory/ and personal/ that start a model run, as `apps/server/src`-relative paths. */
 const modelFilesOf = (files: { path: string; text: string }[]) =>
   files
-    .filter(({ path }) => !OUTSIDE.some((o) => path.startsWith(o)))
+    .filter(
+      ({ path }) =>
+        isInstructionsFile(path) || !OUTSIDE.some((o) => path.startsWith(o))
+    )
     .filter(({ text }) => STARTS_A_RUN.test(text))
     .map(({ path }) => path);
 

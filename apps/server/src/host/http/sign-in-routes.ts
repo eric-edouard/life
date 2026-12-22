@@ -4,17 +4,14 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 
 import { HEADERS, text } from "../connector/connector-http";
-import type { OpRunner } from "../owner-requests/one-password-op";
-import {
-  defaultOpRunner,
-  scrubOpText,
-} from "../owner-requests/one-password-op";
+import type { OpRunner } from "../site-sign-in/one-password-op";
+import { defaultOpRunner, scrubOpText } from "../site-sign-in/one-password-op";
 import {
   enterCodeByHisWord,
   listSignInMatchesByHisWord,
   signInByHisWord,
   signInWithOnePasswordByHisWord,
-} from "../owner-requests/sign-in-by-his-word";
+} from "../site-sign-in/sign-in-by-his-word";
 import type { Admitted } from "./auth";
 
 // His card's sign-in routes (his rulings D1 of 17 Dec 2026 and Vault 3a of 18 Dec 2026): `POST /sign-in`,

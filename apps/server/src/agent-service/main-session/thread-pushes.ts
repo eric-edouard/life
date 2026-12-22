@@ -6,7 +6,7 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pushIdOf } from "../../core/push-id";
-import { isGoneOf } from "../../host/owner-requests/life-thread";
+import { isGoneOf } from "../../host/life-thread/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { notifyPhone } from "../../sources/voice-server/voice-server-push";
 import type { AgentService } from "../store/agent-service-writes";

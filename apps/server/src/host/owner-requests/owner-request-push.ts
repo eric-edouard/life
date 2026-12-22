@@ -7,21 +7,19 @@ import { clock, DAY, daysBefore, HOUR } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { pushIdOf } from "../../core/push-id";
-import { readPreferences } from "../../core/settings";
 import { SourceName } from "../../core/source-name";
 import type { StoredDraft } from "../../memory/asks/draft";
-import { effectOf } from "../../memory/ledger/instructions";
+import { readDraftShown } from "../../memory/lookups/draft-shown";
+import { effectOf } from "../../memory/matters/instructions";
+import type { InboxRequestForOwner } from "../../memory/needs-owner/owner-request-model";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
-import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
 import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeople } from "../../memory/people/read-people";
 import { requestSubjectOf } from "../../memory/people/voice-guesses";
-import { readDraftShown } from "../../memory/reads/draft-shown";
 import { chatRefOf } from "../../memory/refs/refs";
 import { isLocked } from "../../memory/store/memory-lock";
 import { CORRECTIONS, MEMORY } from "../../memory/store/memory-paths";
@@ -32,6 +30,7 @@ import {
   notifyRemovals,
 } from "../../sources/voice-server/voice-server-push";
 import { WATCH } from "../../sources/voice-server/voice-store";
+import { readInboxRequestsForOwner } from "../inbox/inbox";
 import { personOfChat } from "../messaging/chat-list";
 import {
   chatNotifyOf,
@@ -39,7 +38,6 @@ import {
   readChatMarks,
   readOnceEach,
 } from "../messaging/chat-marks";
-import { readInboxRequestsForOwner } from "./inbox";
 
 // A push for each agent's card the gate delivers, once, the only push of cards (the v4 plan, bundle E; Life's own checks
 // wait in the list and push nothing, his yes of 25 Nov 2026, question 18): its kind (`requestForOwner.new`), its level
@@ -87,7 +85,7 @@ const isSeen = (c: Open, seen: Seen["seen"]) =>
   c.pushId in seen || subjectIdOf(c) in seen;
 
 /**
- * The open cards not yet delivered (`pending` or `held`, including visible-while-held cards waiting out a bad moment),
+ * The open cards whose push is still to come (`pending` or `held`, on his screens or not),
  * those delivered never to push (`silent`, a sensitive subject), and each one's asking agent's project (`projects`),
  * which his instructions on it hold on as at its gate.
  */
@@ -117,36 +115,38 @@ function gateStatesOf(now: Date) {
   };
 }
 
+/** How near its deadline a card's push breaks through a Focus. */
+const URGENT_WITHIN = 3 * HOUR;
+
 /**
- * A delivered card's push, the one rule: time-sensitive (iOS lets one through a Focus) within his `urgentWithinHours`
- * of its deadline (0: never by its deadline alone); else passive when its chat notifies `quiet` (`chatNotifyOf`: the
- * mark is the narrowest, latest line, so it holds over any instruction, as `effectOf` would rank it); else raised by an
- * `interrupt` instruction on it, lowered by a `quiet` one (the one precedence, `effectOf`), active otherwise. A chat that
- * notifies `off` never reaches here: `pushNew` drops its card.
+ * A delivered card's push, the one rule: passive under his `quiet` on it, its deadline included (the gate holds an
+ * agent's card then; this is a card it never reads, or his words since); else time-sensitive (iOS lets one through a
+ * Focus) within `URGENT_WITHIN` of its deadline; else passive when its chat
+ * notifies `quiet` (`chatNotifyOf`: the mark is the narrowest, latest line, so it holds over an `interrupt`, as
+ * `effectOf` would rank it); else raised by an `interrupt` on it (the one precedence, `effectOf`), active otherwise. A
+ * chat that notifies `off` never reaches here: `pushNew` drops its card.
  */
 export function pushLevelOf(
   c: { deadline: string | null; notify?: ChatNotify },
   instructions: Parameters<typeof effectOf>[0],
-  now: Date,
-  urgentWithinHours = PREFERENCE_DEFAULTS.urgentWithinHours
+  now: Date
 ): PushLevel {
+  const interrupt = effectOf(instructions, "interrupt", "quiet");
+  if (interrupt === false) {
+    return "passive";
+  }
   if (
-    urgentWithinHours > 0 &&
     c.deadline !== null &&
     // A passed deadline is urgent no more: the card stays his, and its asker already took its silence.
     Date.parse(c.deadline) > now.getTime() &&
-    Date.parse(c.deadline) - now.getTime() <= urgentWithinHours * HOUR
+    Date.parse(c.deadline) - now.getTime() <= URGENT_WITHIN
   ) {
     return "time-sensitive";
   }
   if (c.notify === "quiet") {
     return "passive";
   }
-  const interrupt = effectOf(instructions, "interrupt", "quiet");
-  if (interrupt === undefined) {
-    return "active";
-  }
-  return interrupt ? "time-sensitive" : "passive";
+  return interrupt ? "time-sensitive" : "active";
 }
 
 const seenStateOf = (
@@ -256,8 +256,7 @@ const cardPushesOf = (
   fresh: readonly Open[],
   notify: (draft: Open["draft"]) => "off" | "on" | "quiet",
   projects: ReadonlyMap<string, string>,
-  now: Date,
-  urgentWithinHours: number
+  now: Date
 ): CardPush[] =>
   fresh.flatMap((c): CardPush[] => {
     const chat: "off" | "on" | "quiet" = notify(c.draft);
@@ -273,8 +272,7 @@ const cardPushesOf = (
                 matter: c.matter?.id,
                 project: projects.get(c.ref),
               }),
-              now,
-              urgentWithinHours
+              now
             ),
             pushId: c.pushId,
           },
@@ -294,7 +292,6 @@ async function pushNew(
   notifyOf = cardNotifyNow
 ) {
   const { projects, silent } = gates;
-  const { urgentWithinHours } = readPreferences();
   const today = dayNow(now);
   const before = readJson<Seen>(SEEN);
   if (!(before || whole)) {
@@ -348,7 +345,7 @@ async function pushNew(
   );
   const notify = fresh.length > 0 ? await notifyOf(now) : () => "on" as const;
   await pushInOrder(
-    cardPushesOf(fresh, notify, projects, now, urgentWithinHours),
+    cardPushesOf(fresh, notify, projects, now),
     new Map(fresh.map((c) => [c.pushId, c.ref]))
   );
 }

@@ -14,7 +14,7 @@
         "apps/server/src/wire/settings/setting-rows.json:859",
         "apps/server/src/agent-service/agent-service-cycle.ts:149",
         "apps/server/src/host/platform/host-platform-mac.ts:72",
-        "apps/server/src/host/windows/host-platform-windows.ts:72"
+        "apps/server/src/host/platform/host-platform-windows.ts:72"
       ],
       "tests": [
         "apps/server/src/agent-service/wakes/requested-work.test.ts:223",
@@ -34,8 +34,8 @@
       "sources": [
         "apps/server/src/agent-service/wakes/arrival-route.ts:1",
         "apps/server/src/agent-service/wakes/wake-due.ts:1",
-        "apps/server/src/memory/matters/matter-list.ts:327",
-        "apps/server/src/memory/matters/matter-list.ts:387",
+        "apps/server/src/memory/needs-owner/matter-list.ts:327",
+        "apps/server/src/memory/needs-owner/matter-list.ts:387",
         "apps/server/src/memory/matters/held-matters.ts:26"
       ],
       "tests": [
@@ -79,12 +79,12 @@
       "outcome": "openIntentions opens one owner-requested assignment anchored on the instruction id (ins_...) with matter_id null on the worker chosen by agentFor (coding-capable for project scopes with repos, else default worker). Packet context opens with intentionLineOf; replaced or expired (until) intentions close the assignment.",
       "limits": "openIntentions is marked isAutomatic: true in TICK_PHASES, so it does not open or close intentions while requestedWorkSince is enabled. Once an intention assignment closes, it is never reopened. Submitting a card while a matching Matter holds that intention attaches the card to that Matter.",
       "sources": [
-        "apps/server/src/memory/ledger/instructions.ts:166",
+        "apps/server/src/memory/matters/instructions.ts:166",
         "apps/server/src/agent-service/agent-service-cycle.ts:242",
         "apps/server/src/agent-service/assignments/agent-packet.ts:154",
         "apps/server/src/agent-service/assignments/packet-records.ts:53"
       ],
-      "tests": ["apps/server/src/memory/ledger/instructions.test.ts:1"],
+      "tests": ["apps/server/src/memory/matters/instructions.test.ts:1"],
       "proof": "Inspected tests verify one-time assignment creation anchored on ins_..., closure on replacement without reopening, and Matter association on card submission using a fake runtime. Behavior when requestedWorkSince is active is established from cycle code inspection only.",
       "behaviors": ["agents", "rules", "wait"],
       "journeys": ["J013", "J049"],
@@ -93,7 +93,7 @@
     {
       "title": "What can a worker wait for?",
       "trigger": "Agent calls set_assignment_wake_conditions or ends a turn without setting a wait or finishing.",
-      "outcome": "waitOf accepts until in the future, up to 365 days ahead; withStandingOf carries forward standing: true filters (up to 20 total) unless end_standing: true clears them. nextWakeOf wakes at once on owner answers/asks/reactions/hand-backs/direct events, after settleMs (default wakeSettleSeconds 60s, or filter settle_seconds) and a post-turn gap for ordinary events (eventWakeGapMinutes, default 10), or at deadline. Missing wait or finish triggers one REMINDER, then a 24-hour default wait.",
+      "outcome": "waitOf accepts until in the future, up to 365 days ahead; withStandingOf carries forward standing: true filters (up to 20 total) unless end_standing: true clears them. nextWakeOf wakes at once on owner answers/asks/reactions/hand-backs/direct events, after settleMs (60 s by default, or filter settle_seconds) and a post-turn gap for ordinary events (10 minutes), or at deadline. Missing wait or finish triggers one REMINDER, then a 24-hour default wait.",
       "limits": "Unknown people or disabled channels are refused. Failed turns retry at 5, 10, and 20 minutes (MAX_HANDED 4), then revert to default wait. wakeDue starts at most STARTS_PER_TICK (3) turns ordered by rank (0 owner answer, 1 first turn/move/at-once, 2 other) then oldest due time.",
       "sources": [
         "apps/server/src/agent-service/wakes/wake-rule.ts:60",
@@ -144,7 +144,7 @@
     {
       "title": "What if a relevant message arrives?",
       "trigger": "Watcher runs lookForMatterWaits every minute, and agent-service pollMessages/pollMatterWakes run every 30 seconds.",
-      "outcome": "lookForMatterWaits matches open matter watches against incoming messages and event channels: narrow ends:true watches close the matter in code (isClosedByCode); other matches and expired until deadlines emit facts-only matter.woke events. pollMatterWakes routes matter.woke to the leased worker (deduped against wait matches) and, outside requestedWorkSince, routes observer news (shouldInterrupt) unless out mode, owner reply, or ownPromiseWaitHours (default 3 hours) holds it.",
+      "outcome": "lookForMatterWaits matches open matter watches against incoming messages and event channels: narrow ends:true watches close the matter in code (isClosedByCode); other matches and expired until deadlines emit facts-only matter.woke events. pollMatterWakes routes matter.woke to the leased worker (deduped against wait matches) and, outside requestedWorkSince, routes observer news (shouldInterrupt) unless out mode, owner reply, or the 3-hour wait on his own promise holds it.",
       "limits": "Unleased matters never spawn an agent on arrival; they are marked offered for assignNextMatters. Under requestedWorkSince, observer news is skipped and watch wakes require an active requestedWaitSince on that assignment. Stopped agents hold no news.",
       "sources": [
         "apps/server/src/host/matters/matter-waits.ts:122",
@@ -162,7 +162,7 @@
         "apps/server/src/agent-service/wakes/arrival-route.test.ts:559",
         "apps/server/src/agent-service/wakes/arrival-route.test.ts:720"
       ],
-      "proof": "Inspected tests verify narrow code closure vs facts-only matter.woke routing, observer news suppression when owner replied or during ownPromiseWaitHours, and unleased offer marking. Live watcher daemon timing across restarts is not run here.",
+      "proof": "Inspected tests verify narrow code closure vs facts-only matter.woke routing, observer news suppression when owner replied or during the wait on his own promise, and unleased offer marking. Live watcher daemon timing across restarts is not run here.",
       "behaviors": ["wait", "assign", "rules"],
       "journeys": ["J050"],
       "answer": "Life can update a watched Matter or resolve a narrow waiting condition. The message itself does not authorize a new worker to act for you."
@@ -173,8 +173,8 @@
       "outcome": "Take, owner chat replies/hand-edits (takeMattersHeAnswered), or control:owner blocks automatic assignment, observer interruption, non-ending watch matches, and non-owner wakes (wakingEventsOf allows only HIS_OWN). Under out mode, readIsHeld holds automatic assignments the same way while owner-started ones continue. pollHandBacks queues matter.handed_back at once; endAgentsOnOverMatters closes assignments on closed, closing (automatic only), missing, or duplicate merged matters.",
       "limits": "Only explicit owner hand-back returns control; idle timeouts never do. Assignments holding unread owner words (isHoldingHisWords) are not closed by the tick until read. Under requestedWorkSince, pollHandBacks checks indexed handBack timestamps >= requestedWorkSince.",
       "sources": [
-        "apps/server/src/memory/owner-requests/answered-himself.ts:71",
-        "apps/server/src/memory/owner-requests/answered-himself.ts:129",
+        "apps/server/src/memory/needs-owner/answered-himself.ts:71",
+        "apps/server/src/memory/needs-owner/answered-himself.ts:129",
         "apps/server/src/agent-service/wakes/wake-rule.ts:249",
         "apps/server/src/agent-service/wakes/wake-rule.ts:337",
         "apps/server/src/agent-service/wakes/hand-back.ts:59",
@@ -246,7 +246,7 @@
     {
       "title": "Why did Life hold a decision back?",
       "trigger": "Matter delivery evaluation (shouldInterrupt) and tick gate phase (checkPendingOwnerRequests) for open agent cards.",
-      "outcome": "Matter attention (matterGateOf) blocks deferred/snoozed matters and silences private, uncertain, or below-minInterruptImpact (default medium) matters unless overridden (offer/high-impact/direct). For pending agent cards, readGate asks the owner's model within 5 seconds alongside ownerMomentNow (calendar, Focus, call, speech <=5m, arrival <=15m, app open <=2m); gateVerdictOf delivers, delivers silently, sends back once (weak/sensitive/model note), or holds up to cardMaxHoldHours (default 12; or batch/quiet/bad moment/reply hour), stopping cardDeadlineMarginHours (default 3) before deadline.",
+      "outcome": "Matter attention (matterGateOf) blocks deferred/snoozed matters and silences private, uncertain, or below-minInterruptImpact (default medium) matters unless overridden (offer/high-impact/direct). For pending agent cards, readGate asks the owner's model within 5 seconds alongside ownerMomentNow (calendar, Focus, call, speech <=5m, arrival <=15m, app open <=2m); gateVerdictOf delivers, delivers silently, sends back once (weak/sensitive/model note), or holds up to 12 hours (or batch/quiet/bad moment/reply hour), stopping cardDeadlineMarginHours (default 3) before deadline.",
       "limits": "Gate failures fail silent (deliver with no push, still honoring quiet/batch/badUntil). Cards following an owner ask/answer (FOLLOW_UP_CAUSES) skip gating. High-urgency/high-importance actionable cards held only for bad moment remain visible in inbox/thread without pushing (isVisibleWhileHeld).",
       "sources": [
         "apps/server/src/memory/matters/matter-attention.ts:35",
@@ -263,8 +263,8 @@
         "apps/server/src/memory/matters/matter-delivery.test.ts:70",
         "apps/server/src/agent-service/owner-requests/gate.test.ts:103",
         "apps/server/src/agent-service/owner-requests/gate.test.ts:274",
-        "apps/server/src/agent-service/owner-requests/urgent-bad-moment.test.ts:239",
-        "apps/server/src/agent-service/owner-requests/urgent-bad-moment.test.ts:261"
+        "apps/server/src/agent-service/owner-requests/held-card-push.test.ts:239",
+        "apps/server/src/agent-service/owner-requests/held-card-push.test.ts:261"
       ],
       "proof": "Inspected tests verify impact/override precedence, one-time send-back, 12h/batch/quiet/bad-moment holds, 3h deadline cutoff, silent fail-safe, and urgent bad-moment visibility before push. Live ownerMomentNow queries against EventKit/Voice Server are mocked.",
       "behaviors": ["timing", "approval", "immediate", "later"],
@@ -274,7 +274,7 @@
     {
       "title": "Will every card alert my phone?",
       "trigger": "Watcher detects delivered open agent cards (pushNewRequestsForOwner) or spoken asks (askSpoken), and iOS NotificationService handles arrival.",
-      "outcome": "pushLevelOf sets time-sensitive within preferences.urgentWithinHours (default 3h; 0 disables) or under interrupt/direct instruction, passive for quiet chat/instruction, else active. Pushes send ID-only payloads (requestForOwner.new, thread.heard/answered/failed, requestsForOwner.removed); iOS NotificationService fetches full text via read_pending_owner_requests within a 20-second budget and falls back to a stamped generic alert on timeout.",
+      "outcome": "pushLevelOf sets time-sensitive within 3 hours of its deadline or under interrupt/direct instruction, passive for quiet chat/instruction, else active. Pushes send ID-only payloads (requestForOwner.new, thread.heard/answered/failed, requestsForOwner.removed); iOS NotificationService fetches full text via read_pending_owner_requests within a 20-second budget and falls back to a stamped generic alert on timeout.",
       "limits": "First run records existing cards without pushing; cards on off-notify chats, silent deliveries, Life's own checks, and owner-composed typed cards never push. Spoken-ask pushes carry no message words; expired/answered cards trigger removal pushes.",
       "sources": [
         "apps/server/src/host/owner-requests/owner-request-push.ts:120",
@@ -291,7 +291,7 @@
         "apps/server/src/host/owner-requests/owner-request-push.test.ts:155",
         "apps/server/src/host/owner-requests/owner-request-push.test.ts:303"
       ],
-      "proof": "Inspected server tests verify ID-only push payloads, urgentWithinHours/quiet/interrupt push levels, silent Life checks/typed cards, and removal pushes. iOS NotificationService extension behavior was verified by Swift source inspection only (no XCTest inspected for extension timeout).",
+      "proof": "Inspected server tests verify ID-only push payloads, deadline/quiet/interrupt push levels, silent Life checks/typed cards, and removal pushes. iOS NotificationService extension behavior was verified by Swift source inspection only (no XCTest inspected for extension timeout).",
       "behaviors": ["notify", "approval", "wake"],
       "journeys": ["J005", "J002"],
       "answer": "No. Timing, urgency and notification preferences change how Life draws your attention. The phone retrieves the details separately."
@@ -302,9 +302,9 @@
       "outcome": "When monthBudgetOf().isPassed is true (closed days' metered cost >= monthlyUsd), assignNextMatters stops opening new work and wakeDue slows non-answer wakes (rank > 0) by 1 hour. Per assignment, spendingGateOf (pre-turn) and spendingStopInTurn (mid-turn) stop non-owner-word wakes once spend reaches spendingStopOf (smallest matching budget instruction or 2% of monthlyUsd) to ask a keep_going/stop_here card.",
       "limits": "Owner answers, and Ask Life/main-question turns are exempt from spending stops (main-session background answer turns still stop). Monthly budget unset means no stop. monthBudgetOf reads closed days only, not same-day open spend.",
       "sources": [
-        "apps/server/src/host/status/spending.ts:279",
-        "apps/server/src/host/status/spending.ts:347",
-        "apps/server/src/host/status/spending.ts:366",
+        "apps/server/src/host/health/spending.ts:279",
+        "apps/server/src/host/health/spending.ts:347",
+        "apps/server/src/host/health/spending.ts:366",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:195",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:245",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:265",
@@ -312,7 +312,7 @@
         "apps/server/src/agent-service/wakes/wake-due.ts:343"
       ],
       "tests": [
-        "apps/server/src/host/status/spending.test.ts:157",
+        "apps/server/src/host/health/spending.test.ts:157",
         "apps/server/src/agent-service/owner-requests/spending-gate.test.ts:156",
         "apps/server/src/agent-service/owner-requests/spending-stop.test.ts:27",
         "apps/server/src/agent-service/owner-requests/spending-stop.test.ts:91"
@@ -346,7 +346,7 @@
       "outcome": "askRevision appends revision-asked (refused for owner/Life cards). requestedWakeOf explicitly exempts OWNER_REQUEST_REVISION_ASKED and OWNER_REQUEST_ANSWERED from pre-boundary rowid exclusion, waking the original card's assignment once.",
       "limits": "No backlog sweep occurs on revision wakes unless a new wait is set. If the owner answers (e.g. Send) before the revision lands, contestOfAskIn rejects the revision.",
       "sources": [
-        "apps/server/src/memory/owner-requests/owner-request-revision.ts:21",
+        "apps/server/src/memory/needs-owner/owner-request-revision.ts:21",
         "apps/server/src/agent-service-reads/requested-work.ts:217",
         "apps/server/src/memory/owner-requests/draft-contest.ts:320",
         "apps/server/src/agent-service/owner-requests/gate.ts:462"
@@ -354,7 +354,7 @@
       "tests": [
         "apps/server/src/agent-service/wakes/requested-work.test.ts:244",
         "apps/server/src/agent-service/wakes/requested-matter-ownership.test.ts:134",
-        "apps/server/src/host/owner-requests/owner-request-revision-flow.test.ts:137"
+        "apps/server/src/host/inbox/owner-request-revision-flow.test.ts:137"
       ],
       "proof": "Inspected tests verify revision wake after requestedWorkSince, revision retention on original assignment after re-point, and race rejection if answered first.",
       "behaviors": ["review", "agent-reply", "approval"],
@@ -364,10 +364,10 @@
   ],
   "gaps": [
     "Standing intentions are separate from the automatic assignment limit, yet the pass handling them is skipped in requests-only mode. Verify what happens to expired instructions on return. See apps/server/src/agent-service/agent-service-cycle.ts:242.",
-    "spendingStopNow in apps/server/src/agent-service/owner-requests/spending-stop.ts:210 passes isImportant = false to spendingStopOf(monthly, false, budget), so the 3x stop multiplier (IMPORTANT_TIMES = 3 in apps/server/src/host/status/spending.ts:336) for important matters is never applied to agent turns.",
-    "spendingStopOf in apps/server/src/host/status/spending.ts:345 parses the first number in a budget instruction as USD regardless of currency symbol or text.",
+    "spendingStopNow in apps/server/src/agent-service/owner-requests/spending-stop.ts:210 passes isImportant = false to spendingStopOf(monthly, false, budget), so the 3x stop multiplier (IMPORTANT_TIMES = 3 in apps/server/src/host/health/spending.ts:336) for important matters is never applied to agent turns.",
+    "spendingStopOf in apps/server/src/host/health/spending.ts:345 parses the first number in a budget instruction as USD regardless of currency symbol or text.",
     "ownerMomentNow determines appOpenSince solely from the newest Ask Life thread entry within 2 minutes (appOpenSinceOf in apps/server/src/host/owner-requests/owner-state.ts:113), rather than whether the iOS or Mac app UI is open in the foreground without asking.",
-    "monthBudgetOf in apps/server/src/host/status/spending.ts:279 sums only closed local day files and omits open-day spending (unlike spendGuard at line 305), so hitting the monthly limit mid-day does not pause assignNextMatters until the day closes."
+    "monthBudgetOf in apps/server/src/host/health/spending.ts:279 sums only closed local day files and omits open-day spending (unlike spendGuard at line 305), so hitting the monthly limit mid-day does not pause assignNextMatters until the day closes."
   ],
   "outside": [
     "Android client parity (apps/android/) for agentReplies, requestedWorkSince, and push notification handling (top-level grep showed no requestedWorkSince or agentReplies references in apps/android/).",

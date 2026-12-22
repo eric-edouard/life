@@ -28,15 +28,15 @@ import {
   macStepNotificationOf,
   networkStepOf,
 } from "../../wire/settings/mac-step-catalog";
-import { readBackupTarget } from "../backups/backup";
 import { hasPairedPhone } from "../connector/oauth-store";
 import type { IntegrationState } from "../integrations/integration-health";
 import { isWorkingOrConnecting } from "../integrations/integration-health";
 import { integrationsNow } from "../integrations/integrations";
+import { readBackupTarget } from "../platform/backup-target";
+import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform } from "../platform/host-platform";
+import { readAccessNow } from "../platform/mac-access";
 import { readUnlock } from "../platform/unlock-mac";
-import { effectiveVoiceTranscriberOf } from "./computer";
-import { readAccessNow } from "./mac-access";
 
 // The Mac steps on this computer (`wire/settings/mac-step-catalog.ts`): each one's status, read live, and `openMacSetupStep`, the one way
 // his phone, Ask Life and the terminal open one: setup's page in Life.app (its `life-setup://<page>` link) or Windows'

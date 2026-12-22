@@ -25,18 +25,18 @@ import { LIFE_CODE_DIR, selfCommandOf } from "../../core/paths";
 import { readSettings } from "../../core/settings";
 import { readOAuthState } from "../connector/oauth-store";
 import { bootGateway } from "../gateway";
+import {
+  writeConnectorOriginPolicy,
+  writeUpdateChecksPolicy,
+} from "../health/update-checks-policy";
 import { admittedPort, SCOPE } from "../http/auth";
 import type { Verify } from "../http/auth";
 import { hostUpdateRoutes } from "../http/host-update-routes";
 import { createIssuer } from "../http/oauth";
+import { readMigrationProgress } from "../updates/recovery-handshake";
+import { runStartupAdmission } from "../updates/startup-admission";
 import type { FeedAsset } from "../windows/feed-asset";
 import { updateLoopOf } from "../windows/update";
-import { readMigrationProgress } from "./recovery-handshake";
-import { runStartupAdmission } from "./startup-admission";
-import {
-  writeConnectorOriginPolicy,
-  writeUpdateChecksPolicy,
-} from "./update-checks-policy";
 
 const dirs: string[] = [];
 const mk = () => {
@@ -231,7 +231,7 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
     // Pre-migration backups were saved before writing.
     const stateEntries = readdirSync(after.stateDir);
     expect(
-      stateEntries.some((f) => f.startsWith("settings.json.before-flash-"))
+      stateEntries.some((f) => f.startsWith("settings.json.before-conversion-"))
     ).toBe(true);
     expect(existsSync(join(after.stateDir, "instructions-v1-backup"))).toBe(
       true
@@ -369,7 +369,7 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
     );
 
     const backupsBeforeSecondRun = readdirSync(seeded.stateDir).filter((f) =>
-      f.startsWith("settings.json.before-flash-")
+      f.startsWith("settings.json.before-conversion-")
     );
     const second = await runStartupAdmission({
       dataDir: seeded.dataDir,
@@ -384,7 +384,7 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
     });
     expect(
       readdirSync(seeded.stateDir).filter((f) =>
-        f.startsWith("settings.json.before-flash-")
+        f.startsWith("settings.json.before-conversion-")
       )
     ).toEqual(backupsBeforeSecondRun);
     expect(

@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 
 import { writeJson } from "../../core/files";
 import * as party from "../../memory/identity/party";
-import * as requestsForOwner from "../../memory/owner-requests/owner-request-model";
+import * as requestsForOwner from "../../memory/needs-owner/owner-request-model";
 import { promptNameNow } from "../../memory/pages/situation-parts";
 import { readPeople } from "../../memory/people/read-people";
 import { reindex } from "../../memory/search/index-writer";
@@ -42,7 +42,7 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
   writeJson(situationPath(ANA), {
     built: "2026-11-15T00:00:00.000Z",
     inputs: "0123456789abcdef",
-    madeBy: { ...madeBy, prompt: promptNameNow("memory-situation.v5") },
+    madeBy: { ...madeBy, prompt: promptNameNow("memory-situation.v6") },
     parts: [
       {
         cites: [ANA],

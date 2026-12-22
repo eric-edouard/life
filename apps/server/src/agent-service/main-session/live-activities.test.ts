@@ -10,7 +10,7 @@ import {
 import { OWNER_ASKER } from "../../core/life-names";
 import { setSettings } from "../../core/settings";
 import { faceIdRequestOf } from "../../host/owner-requests/face-id-check";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import type { LiveActivityUpdate } from "../../sources/voice-server/voice-server-push";
 import * as push from "../../sources/voice-server/voice-server-push";
 import { liveActivityRowsOf } from "../store/thread-writes";
@@ -65,8 +65,8 @@ function typed(key = KEY, words = "Get the bike fixed") {
     );
   const hand = (assignment: string, handedAt: string) =>
     seed.run(
-      "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (?, ?, 'research', ?)",
-      [entry, assignment, handedAt]
+      "insert into handed_work (ask, entry_id, assignment_id, kind, handed_at) values (?, ?, ?, 'research', ?)",
+      [`ask_${assignment}`, entry, assignment, handedAt]
     );
   const rows = () => liveActivityRowsOf(db, "live_activity:");
   return {

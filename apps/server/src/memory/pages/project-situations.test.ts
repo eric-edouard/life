@@ -58,7 +58,7 @@ const project = (status: string, notes = "") => ({
 const people = (...projects: ReturnType<typeof project>[]) =>
   ({ nameOf: (r: string) => r, truth: { projects } }) as unknown as People;
 
-const store = (prompt = promptNameOf("memory-project-situation.v2")) =>
+const store = (prompt = promptNameOf("memory-project-situation.v3")) =>
   writeJson(projectSituationPath(ID), {
     built: "2026-11-10T00:00:00.000Z",
     inputs: "0123456789abcdef",

@@ -74,7 +74,8 @@ test("app-answer-recognition: a computer that can't transcribe runs voice recogn
 });
 
 test("app-answer-full-disk-access-bootstrap: readFullDiskAccessBootstrap returns boolean on macOS and null on Windows or probe error without leaking protected content", async () => {
-  const { readFullDiskAccessBootstrap } = await import("../setup/mac-access");
+  const { readFullDiskAccessBootstrap } =
+    await import("../platform/mac-access");
   expect(readFullDiskAccessBootstrap(false, () => undefined)).toBe(true);
   expect(readFullDiskAccessBootstrap(false, () => "no")).toBe(false);
   expect(readFullDiskAccessBootstrap(false, () => "unreadable")).toBe(false);

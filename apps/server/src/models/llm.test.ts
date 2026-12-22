@@ -38,8 +38,8 @@ import {
   askCodexWith,
   codex as codexProvider,
   quotaOf,
-} from "./providers/codex";
-import { codexTokens } from "./providers/codex-verify";
+} from "./providers/codex/codex";
+import { codexTokens } from "./providers/codex/codex-verify";
 import * as catalog from "./providers/openrouter-catalog";
 
 test("the engine is the one chosen; a Life set up before the choice keeps claude", () => {
@@ -763,8 +763,8 @@ test("only Life's providers and voice start the model CLIs", async () => {
     "apps/server/src/host/commands/voice-command.ts",
     "apps/server/src/host/setup/provider-sign-in.ts",
     "apps/server/src/models/providers/claude.ts",
-    "apps/server/src/models/providers/codex-component.ts",
-    "apps/server/src/models/providers/codex.ts",
+    "apps/server/src/models/providers/codex/codex-component.ts",
+    "apps/server/src/models/providers/codex/codex.ts",
     "apps/server/src/models/voice-model-call.ts",
   ]);
 });

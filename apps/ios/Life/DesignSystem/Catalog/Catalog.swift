@@ -404,11 +404,11 @@ struct CatalogView: View {
             },
             Sample("SettingRow", model: .settings) { settingRows },
             Sample("SettingName") {
-                SettingName(title: "Ask ahead", info: Self.settingsSample.first?.info)
+                SettingName(title: "Deadline margin", info: Self.settingsSample.first?.info)
             },
             Sample("ChoicePills") {
                 ChoicePills(
-                    choices: ["Everything", "Important", "Only the biggest"], selection: .constant("Important"))
+                    choices: ["Everything", "Important", "Urgent only"], selection: .constant("Important"))
             },
             Sample("SettingValueRow") {
                 SettingValueRow(
@@ -736,10 +736,10 @@ struct CatalogView: View {
             {"sections":[{"id":"general","title":"General"}],"settings":[
             {"key":"a","label":"Interrupt level","section":"general","control":{"kind":"pills"},"default":"medium",
              "value":"high","isChanged":true,"rules":[],"choices":[{"label":"Everything","value":"low"},
-             {"label":"Important","value":"medium"},{"label":"Only the biggest","value":"high"}],
+             {"label":"Important","value":"medium"},{"label":"Urgent only","value":"high"}],
              "info":{"title":"Interrupt level","what":"What may push.","effect":"Fewer pushes.","default":"Important."}},
-            {"key":"b","label":"Ask ahead","caption":"Days before a step is due","section":"general",
-             "control":{"kind":"stepper","min":0,"max":30},"default":3,"value":3,"isChanged":false,"rules":[]},
+            {"key":"b","label":"Deadline margin","caption":"Hours before a deadline","section":"general",
+             "control":{"kind":"stepper","min":0,"max":48},"default":3,"value":3,"isChanged":false,"rules":[]},
             {"key":"c","label":"Update checks","section":"general","control":{"kind":"switch"},"default":true,
              "value":true,"isChanged":false,"rules":[]},
             {"key":"d","label":"Mail to","section":"general","control":{"kind":"text"},"value":"sam@example.com",

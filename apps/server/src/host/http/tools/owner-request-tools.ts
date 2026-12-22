@@ -12,6 +12,8 @@ import { isOwnerComposedMessage } from "../../../memory/owner-requests/submitted
 import { readAll } from "../../../memory/owner-requests/submitted-request-state";
 import { MAX_PAGE } from "../../../memory/store/page-cursor";
 import { isoDateTime } from "../../../records/fields";
+import { readPendingOwnerRequests } from "../../inbox/inbox";
+import { readLifeConversation } from "../../life-thread/life-thread";
 import {
   answerWithResult,
   editDraftWithVersion,
@@ -20,8 +22,6 @@ import {
 import { AFTER_ANSWER, afterAnswer } from "../../owner-requests/answer-undo";
 import { ConnectorDraft } from "../../owner-requests/draft-files";
 import { requestOwnerFaceId } from "../../owner-requests/face-id-check";
-import { readPendingOwnerRequests } from "../../owner-requests/inbox";
-import { readLifeConversation } from "../../owner-requests/life-thread";
 import { askOwnerToUnlockHost } from "../../owner-requests/unlock-host-ask";
 import { connectorTool, IfNot } from "../mcp-tool";
 import {
@@ -87,7 +87,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
     return await caller.submitRequestForOwner(request, acknowledgeRecentMail);
   },
   says: [
-    "Ask the owner, as a card in his Life app, what only he can decide or do: a choice, an exact draft to approve, a payment, Mac access, a calendar event, a worker's sign-in. His tap or words wake the asking worker (a paired app: follow `cursor`). Nothing outward happens until he picks the option doing it. `push` (`now`, `good_moment`, `none`) is the asker's call on telling him; unset, only if due within his `cardMaxHoldHours` (default 12). Needs `title`, `ask`, `question`, 2-3 `options`, `recommended`, `deadline`, `context`; returns `shown`. Rules:",
+    "Ask the owner, as a card in his Life app, what only he can decide or do: a choice, an exact draft to approve, a payment, Mac access, a calendar event, a worker's sign-in. His tap or words wake the asking worker (a paired app: follow `cursor`). Nothing outward happens until he picks the option doing it. `push` (`now`, `good_moment`, `none`) is the asker's call on telling him; unset, only if due within 12 h. Needs `title`, `ask`, `question`, 2-3 `options`, `recommended`, `deadline`, `context`; returns `shown`. Rules:",
     [
       `Ask the owner. ${OWNER_REQUEST_RULES} Requests submit directly and return \`shown\` (a mail draft returns a targeted \`recentOwnerMail\` warning first only when he recently emailed the recipients; pass \`acknowledgeRecentMail: true\` if still needed). Workers may name a held matter or step (default: this turn's matter,`,
       `so for \`ends: "step"\` name the open step). A card on another assignment's matter is filed under it, and his answer wakes that one; a matter it does not hold is refused. Or \`withdraw\` (yours; as an agent, this turn's assignment's, or one filed under another, withdrawn from its turn; his word: any) with \`why\`. A draft into a chat another asker's open card holds waits on it (the result's \`waits\`): its holder yields, merges or keeps; silent 10 minutes, yours is asked, replacing that card, and his`,

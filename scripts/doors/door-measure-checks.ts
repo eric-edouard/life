@@ -89,7 +89,7 @@ const VOICE_PATH =
 const SERVER_OR_PROMPTS =
   /^(?:apps\/(?:server|voice-server|push-relay|web-relay)\/|packages\/|prompts\/|patches\/|package\.json$|bun\.lock$|tsconfig\.json$|bunfig\.toml$)/u;
 const WIRE_SERVER_PATH =
-  /^apps\/server\/src\/(?:wire|host\/http|host\/settings)\//u;
+  /^apps\/server\/src\/(?:(?:wire|host\/http|host\/settings)\/|host\/setup\/settings-view\.ts$|host\/health\/owner-changes\.ts$)/u;
 const SCRIPT_PATH = /^(?:scripts\/|tools\/|\.githooks\/)/u;
 const GATE_TEST_TIMEOUT_MS = "30000";
 const JUNIT_SUITE =

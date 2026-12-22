@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { MIN } from "../core/clock";
-import { shownClipsOf } from "../memory/owner-requests/voice-owner-requests";
+import { shownClipsOf } from "../memory/needs-owner/voice-owner-requests";
 import { readConversationSummaryWork } from "../memory/people/conversation-summaries";
 import type { NamingInput } from "../memory/people/naming-evidence";
 import { readPeople } from "../memory/people/read-people";

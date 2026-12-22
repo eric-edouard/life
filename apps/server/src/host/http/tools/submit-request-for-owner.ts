@@ -14,6 +14,8 @@ import type {
   MessageDraft,
   StoredDraft,
 } from "../../../memory/asks/draft";
+import { submitOwnerRequest } from "../../../memory/needs-owner/submit-owner-request";
+import { readSubmittedRequestVersion } from "../../../memory/needs-owner/submitted-request-version-reads";
 import { resolveDraft } from "../../../memory/owner-requests/draft-ask";
 import { chatKeyOf } from "../../../memory/owner-requests/draft-contest";
 import { askedOrRecentMailWarningOf } from "../../../memory/owner-requests/owner-request-preview";
@@ -22,9 +24,7 @@ import {
   TYPED_ONLY_REFUSAL,
   typedRequestOf,
 } from "../../../memory/owner-requests/request-submission";
-import { submitOwnerRequest } from "../../../memory/owner-requests/submit-owner-request";
 import { readAll } from "../../../memory/owner-requests/submitted-request-state";
-import { readSubmittedRequestVersion } from "../../../memory/owner-requests/submitted-request-version-reads";
 import { askDeepLinkOf, parseRef } from "../../../memory/refs/refs";
 import { findMessageIn } from "../../../memory/units/message-by-id";
 import { enabledSources } from "../../../memory/units/sources";
@@ -122,9 +122,9 @@ export function submitRequestAtConnector(
         : {}),
       ...(cursor === undefined ? {} : { cursor }),
     }),
-    ask: (ask, isAcknowledged): Promise<Record<string, unknown>> => {
-      const files = withDraftFilesOf(ask.draft, agent);
-      return askedOrRecentMailWarningOf(
+    ask: async (ask, isAcknowledged): Promise<Record<string, unknown>> => {
+      const files = await withDraftFilesOf(ask.draft, agent);
+      return await askedOrRecentMailWarningOf(
         submitOwnerRequest(
           agent ?? OWNER_ASKER,
           files ? { ...ask, draft: files } : ask,
@@ -166,7 +166,10 @@ async function submitOwnerComposedMessage(
   }
   // One instant: the deadline is an hour from the same `now` `submitOwnerRequest` checks it against.
   const now = clock();
-  const draft = withDraftFilesOf(typed.draft, undefined) as MessageDraft;
+  const draft = (await withDraftFilesOf(
+    typed.draft,
+    undefined
+  )) as MessageDraft;
   // The chat resolved first, so the card names it as he knows it ("To Mai"), never the phone's chat key; read once.
   const stored = await resolveDraft(draft, now);
   const { id } = await submitOwnerRequest(

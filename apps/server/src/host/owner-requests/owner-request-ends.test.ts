@@ -3,11 +3,11 @@ import { rmSync } from "node:fs";
 
 import { DAY } from "../../core/clock";
 import { readCorrections } from "../../memory/corrections/corrections";
-import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
+import type { InboxRequestForOwner } from "../../memory/needs-owner/owner-request-model";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import { readSubmittedRequestVersion } from "../../memory/needs-owner/submitted-request-version-reads";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
-import { readSubmittedRequestVersion } from "../../memory/owner-requests/submitted-request-version-reads";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { answerWithResult } from "./answer-result";
@@ -29,13 +29,13 @@ beforeEach(async () => {
       }) as never
   );
   refs = spyOn(
-    await import("../../memory/reads/find-refs"),
+    await import("../../memory/lookups/find-refs"),
     "readRequestRefsProblem"
   ).mockResolvedValue(undefined);
   rmSync(OWNER_REQUESTS, { force: true });
   rmSync(CORRECTIONS, { force: true });
   listed = spyOn(
-    await import("../../memory/owner-requests/owner-request-model"),
+    await import("../../memory/needs-owner/owner-request-model"),
     "readRequestsForOwner"
   ).mockImplementation(
     async () =>

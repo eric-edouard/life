@@ -22,8 +22,13 @@ import {
   setSettings,
   writeSettings,
 } from "../../core/settings";
-import { EVENT_CHANNELS } from "../../events/event-channels";
 import type { EventChannel } from "../../events/event-channels";
+import {
+  CONVERSATION_RECORDED,
+  EVENT_CHANNELS,
+  PAYMENT_BOOKED,
+  STAY_ARRIVED,
+} from "../../events/event-channels";
 import type { ListenedSource } from "../../events/events";
 import {
   lookForMatterWaits,
@@ -31,8 +36,8 @@ import {
 } from "../../host/matters/matter-waits";
 import { CHAT_MARKS } from "../../host/messaging/chat-marks";
 import { recordCorrection } from "../../memory/corrections/record-corrections";
-import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
-import { INSTRUCTIONS } from "../../memory/ledger/instructions";
+import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
+import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import {
   deliveriesFileOf,
   recordMatterDelivered,
@@ -907,10 +912,10 @@ for (const [names, about, power] of [
   });
 }
 
-for (const [channel, ref] of [
-  ["payments", "payments:p1"],
-  ["places", "places:2026-11-18T09:10:00.000Z/arrived"],
-  ["voice", undefined],
+for (const [channel, name, ref] of [
+  ["payments", PAYMENT_BOOKED, "payments:p1"],
+  ["places", STAY_ARRIVED, "places:2026-11-18T09:10:00.000Z/arrived"],
+  ["voice", CONVERSATION_RECORDED, undefined],
 ] as const) {
   for (const about of [PARENT, "person:inf_guess"]) {
     it(
@@ -950,7 +955,7 @@ for (const [channel, ref] of [
             about: "",
             beat: 0,
             block: () => null,
-            event: `${channel}.test`,
+            event: name,
             hasPeople: channel === "voice",
             hasPoint: false,
             isBusy: false,

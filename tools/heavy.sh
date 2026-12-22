@@ -1,6 +1,6 @@
 #!/bin/bash
 # heavy.sh <cmd...>: run heavy local jobs (check, tests, xcodebuild, simulator) across the Mac:
-# one default job at a time, one per other lane (land, sim, light, release, push).
+# one default job at a time, one per other lane (land, sim, light, release, mac, push).
 # First come, first served in the default queue (HEAVY_PRIORITY=1 jumps ahead, backwards-compatible with sort -n).
 # A default slot starts whenever memory/swap are safe and no release build or landing is running (never gated on vm.loadavg,
 # which a booted iOS Simulator inflates to 300+).
@@ -9,7 +9,8 @@
 # push leaves HEAVY_HELD unset so pre-push's `bun run check` still queues in default or light instead of bypassing the gate.
 # Never hold HEAVY_LANE=sim across LLM turns with sleep loops: wrap only the actual simulator command so sim stays free.
 # HEAVY_LANE=land: a landing run; its own lane, one at a time.
-# HEAVY_LANE=release: an owner-facing build (Life.app, the phone install); starts at once and pauses queued default jobs.
+# HEAVY_LANE=release: the phone install; starts at once and pauses queued default jobs.
+# HEAVY_LANE=mac: a Life.app build, the same but never behind a phone build, which can hold `release` for an hour.
 # HEAVY_LANE=sim: iOS Simulator jobs (e2e:phone, e2e:demo, mock screenshots); serializes e2e-1 without blocking checks.
 # HEAVY_LANE=light: a job under a minute (one test file, one bun check, already-passed check); its own lane, one at a time.
 # The locks are shared by every session's builders, and by any repo on the Mac: run this script by its absolute path.
@@ -137,6 +138,7 @@ is_land_or_release_active() {
     owner=$(cat "$D/check.lock.release/pid" 2>/dev/null)
     [ -n "$owner" ] && [ -f "$D/check.lock.release/remote.$owner" ] || return 0
   fi
+  slot_active "$D/check.lock.mac" && return 0
   slot_active "$D/check.lock.land" && return 0
   local lf
   for lf in "$D"/land.waiting.*; do

@@ -15,11 +15,11 @@ import { off } from "../core/outputs";
 import { AGENT_SERVICE_PARKED } from "../core/paths";
 import { AGENT_TOOL_PORT } from "../host/connector/connector-http";
 import { localKey } from "../host/connector/local-key";
-import { convertInstructionsAtStart } from "../memory/ledger/convert-instructions-v2";
+import { convertInstructionsAtStart } from "../memory/matters/convert-instructions-v2";
 import { dayNow } from "../memory/time/zone-store";
 import { intakeIfOn, tickIfOn, tickOnWrites } from "./agent-service-cycle";
+import { startAgentToolServer } from "./agent-tool-port";
 import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
-import { startAgentToolServer } from "./registered-agent-tools/agent-tool-server";
 import { T3_RUNTIMES } from "./runtimes/t3/t3-runtime";
 import {
   T3_OWNER_PAIRING_PATH,

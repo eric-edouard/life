@@ -4,7 +4,7 @@ import { CALL_ENDED, MESSAGE_RECEIVED } from "../events/events";
 import { refKeyOf } from "../memory/corrections/deletions";
 import type { StandingAgent } from "../memory/matters/held-matters";
 import { readMergedInto } from "../memory/matters/matter-index-reads";
-import { agentForMatterOf } from "../memory/matters/matter-list";
+import { agentForMatterOf } from "../memory/needs-owner/matter-list";
 import type { People } from "../memory/people/read-people";
 import type { AgentRow, TurnRow } from "./agent-service-read";
 import {
@@ -80,20 +80,6 @@ export const newestChatEventPayloadsOf = (
       `select payload from event where assignment_id = ? and name in ('${MESSAGE_RECEIVED}', '${CALL_ENDED}') order by rowid desc limit ?`
     )
     .all(id, limit);
-
-/** The cards sent back to assignments `ids` (their `name` events' `payload.id`), each with the assignment that heard it (`event_by_assignment_name`). */
-export const sentBackCardIdsOf = (
-  db: Database,
-  ids: readonly string[],
-  name: string
-): { assignment: string; id: string }[] =>
-  ids.length === 0
-    ? []
-    : db
-        .query<{ assignment: string; id: string }, [string, string]>(
-          "select assignment_id as assignment, json_extract(payload, '$.id') as id from event where assignment_id in (select value from json_each(?1)) and name = ?2"
-        )
-        .all(JSON.stringify([...new Set(ids)]), name);
 
 /** How many of assignment `id`'s events were dropped since `since`. */
 export const droppedEventsSince = (db: Database, id: string, since: string) =>

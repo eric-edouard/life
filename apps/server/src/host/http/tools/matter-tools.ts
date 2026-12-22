@@ -2,18 +2,18 @@ import { z } from "zod";
 
 import { Refused } from "../../../core/refused";
 import { readMatterById } from "../../../memory/matters/matter-index-reads";
-import type { MatterRow } from "../../../memory/matters/matter-list";
-import {
-  CLOSED_PAGE,
-  MATTER_STATES,
-  oneMatter,
-} from "../../../memory/matters/matter-list";
 import {
   filterVisibleMatterStepsOf,
   resolveVisibleMatterSourcesOf,
 } from "../../../memory/matters/matter-visual-cache";
 import { readThreadBook } from "../../../memory/matters/matters";
-import { requestsOnMatterOf } from "../../../memory/owner-requests/owner-request-model";
+import type { MatterRow } from "../../../memory/needs-owner/matter-list";
+import {
+  CLOSED_PAGE,
+  MATTER_STATES,
+  oneMatter,
+} from "../../../memory/needs-owner/matter-list";
+import { requestsOnMatterOf } from "../../../memory/needs-owner/owner-request-model";
 import type { RequestForOwner } from "../../../memory/owner-requests/requests-for-owner";
 import { withNetworkIdentities } from "../../../memory/people/network-identity";
 import { readPeople } from "../../../memory/people/read-people";
@@ -22,13 +22,13 @@ import {
   readActiveAgentOf,
   readAgentsOnMatter,
 } from "../../agents/registered-agents";
-import { matterRowsNowOf, readMatterRowsNow } from "../../matters/matter-rows";
-import { readMatterTalk } from "../../matters/matter-talk-read";
 import {
   matterRequestsForOwnerOf,
   readOpenRequestsAndKey,
   unchangedOf,
-} from "../../owner-requests/inbox";
+} from "../../inbox/inbox";
+import { matterRowsNowOf, readMatterRowsNow } from "../../matters/matter-rows";
+import { readMatterTalk } from "../../matters/matter-talk-read";
 import { readMatterSpending } from "../../status/spending-read";
 import { connectorTool, IfNot } from "../mcp-tool";
 

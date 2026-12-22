@@ -301,8 +301,8 @@ outside the lock, schemaVersion 3, by `kind`:
   the agent service's `request_owner` row is missing; optional), `subject` (a matter step's id, `project:<id>` or `area:<id>`,
   optional), `matter` (the matter it was asked on, as the ask resolved it: the finder's pick on a tie among the
   matters its subject step rides on, which the inbox and his answer take; optional, cards before it have none), `project` (on cards from 4 to 8 Dec 2026 only: the asking agent's project, whose instructions the gate and the push still read on them; no new card carries it), `title` (one line, 80 chars), `question` (one line, 120 chars), `draft` (optional, `memory/asks/draft.ts`. What the
-  agent gives: `channel`, the source it goes through; `to`, the chat's name once stored; `text`, `files` (1 to 10
-  absolute paths, sent in order; since 4 Dec 2026, a single `file` before, rewritten by the app's migration), or `reaction` (an emoji, with `onMessage` and nothing else); `onMessage`, a message's id as `read_chat_history`
+  agent gives: `channel`, the source it goes through; `to`, the chat's name once stored; `text`, `files` (absolute
+  paths, as many as he likes, sent in order; since 4 Dec 2026, a single `file` before, rewritten by the app's migration), or `reaction` (an emoji, with `onMessage` and nothing else); `onMessage`, a message's id as `read_chat_history`
   gives it (replied to, or reacted to); `mentions` (`[{name, sender}]`, each an `@name` of `text`, in order); for mail,
   `from`, `subject`, `cc`, with addresses as `to`. What Life stamps when asked: `chat`, the chat key it resolved (none
   on cards asked before Life could send, which send nothing); `files`, each as `{path (its real path), name, size, mime,
@@ -318,7 +318,7 @@ outside the lock, schemaVersion 3, by `kind`:
   when asked, in UTC), `onSilence` (an option id, never an outgoing or `ends` one, or null), `contests` (Life's stamp:
   the open card of another asker that held the draft's chat when asked, which this one waits on, `memory/owner-requests/draft-contest.ts`),
   `merges` (the waiting card this one, the holder's, asks for both: that card is withdrawn for it, worked out when read),
-  `plan` and `gathered` (on any card, optional: the steps after his yes, each `{text, by, when?, channel?}`, and `{text}`, the line its source chip shows; plan cards before 25 Nov 2026 have options `start` and `decline`). `ask`, `recommended` (every agent's card since 25 Nov 2026: its imperative line, the recommended option's id; cards before 3 Dec 2026 may also hold `follow`, suggested next asks never shown, ignored), `edits` (a draft's quick changes), `push` (since 19 Dec 2026: its asker's call on telling him, `now`, `good_moment` or `none`, read by the gate; unset pushes only when due within his `cardMaxHoldHours`, 12 by default), `changed` (what changed on a subject asked again after his Drop or take-over), `instructions` (the ids of his instructions in force when asked), `sourceVersions` (the agent service's fingerprint of its matter's cited sources when asked, since 3 Dec 2026); cards before them have none, which is true of them. `origin: "typed"` (Life's stamp, since 9 Dec 2026): his typed card, typed in Messaging on his phone, written only when the connector's `typed` part came from his phone's token (`isHisPhone`), never from an asker's field; it decides that only his phone answers the card, that it is never pushed nor in any inbox (delivered silently in its ask's own append), and that it preempts an agent's draft only at his Send. A `draft` needs
+  `plan` and `gathered` (on any card, optional: the steps after his yes, each `{text, by, when?, channel?}`, and `{text}`, the line its source chip shows; plan cards before 25 Nov 2026 have options `start` and `decline`). `ask`, `recommended` (every agent's card since 25 Nov 2026: its imperative line, the recommended option's id; cards before 3 Dec 2026 may also hold `follow`, suggested next asks never shown, ignored), `edits` (a draft's quick changes), `push` (since 19 Dec 2026: its asker's call on telling him, `now`, `good_moment` or `none`, read by the gate; unset pushes only when due within 12 hours, `CARD_MAX_HOLD_HOURS`), `changed` (what changed on a subject asked again after his Drop or take-over), `instructions` (the ids of his instructions in force when asked), `sourceVersions` (the agent service's fingerprint of its matter's cited sources when asked, since 3 Dec 2026); cards before them have none, which is true of them. `origin: "typed"` (Life's stamp, since 9 Dec 2026): his typed card, typed in Messaging on his phone, written only when the connector's `typed` part came from his phone's token (`isHisPhone`), never from an asker's field; it decides that only his phone answers the card, that it is never pushed nor in any inbox (delivered silently in its ask's own append), and that it preempts an agent's draft only at his Send. A `draft` needs
   exactly one outgoing option; a draft with `sendBlocked` none, alone on its card. A payment card adds `needs` (typed facts he needs in hand, `memory/asks/needs.ts`; one is an
   `amount`; an access card's one is `access`, `{steps: [{text, check, freeGb?}]}`), `doneSeenBy` (`payment`, `access` or `tap`: who sees the step done), `looks` on an option (his pick of it alone makes
   Life look for the step done) and `takes: "note"` on an option (it needs his words). An `ends` option needs a subject on an open matter: for `step`, one of its open steps.
@@ -354,9 +354,12 @@ outside the lock, schemaVersion 3, by `kind`:
   its observations by an `outdated` correction); nothing left open counts as ended. With none 31 minutes after his
   answer, it never ended (worked out when read).
 - `delivered` (`recordDelivered`, the gate's): `id`, `at`, `verdict` (`deliver`, `hold` with `until`, `send_back`), `silent`
-  (a delivered card never pushed), and the record `note`, `readings`, `rules`, read by nothing that decides. The latest
-  stands; `deliveryOf` reads it: held until `until` or sent back, a card is in no list; an agent's card with `ask` and no
-  line is `pending` (open until the gate's tick); a card before the gate is delivered.
+  (a delivered card never pushed), `note` (what a sent-back card's agent is told), `rules` (what decided it) and, on lines
+  before 22 Dec 2026, `readings`, no longer read; `decidedBy` (since 22 Dec 2026, optional: the ids of his instructions behind that
+  rule; absent on older lines and when none decided), read by `read_settings`' `yesterday` and to tell a repeated hold. The latest stands; `deliveryOf` reads it: a hold delays only the push, so
+  the card stays open and in his lists (but one held with the rule `face id inline`); once `until` passed, or with no line on
+  an agent's card with `ask`, it is `pending`, its push for the gate to decide; sent back, it is in no list; a card before the
+  gate is delivered. The first line that shows it dates it in his thread.
 - `answer-withdrawn` (`withdrawAnswer`, his Undo through `answer_request_for_owner`): `id`, `at`, `unsent` (the sent message Life
   deleted for everyone first), `removed` (the calendar event Life removed first: a later `adds` writes again). It voids his answer as `not sent:` does: the card is open again.
 - `parts-deleted` (`recordPartsDeleted`, his Undo, once it deleted any message of its send): `id`, `at`, `deleted` (every
@@ -460,7 +463,7 @@ never his.
 
 ## instructions.jsonl
 
-What he wants of Life, append-only, one synchronous line each under the short instruction lock (`appendOwnerInstruction`, `memory/ledger/apply-instruction.ts`,
+What he wants of Life, append-only, one synchronous line each under the short instruction lock (`appendOwnerInstruction`, `memory/matters/apply-instruction.ts`,
 called only by `applyInstruction`): `{schemaVersion: 2, id: "ins_…", at, scope, text, said, effect?, until?, replaces?, alsoReplaces?, via?}`;
 `via: "tap"` when he set it on his screen (`said` his typed words or the row's sentence; older lines lack it). `scope` is
 where it holds, in words (1–300 characters: "everything", "the shop's supplier orders"), read by the model deciding;
@@ -540,7 +543,7 @@ Sections, in order:
 
 To-dos stay observations (their `type`): Reminders are written only by actions on the owner's clear request (`ledger.jsonl`).
 `read_day` lists as due the open matters (`matterOf`: a promise, a wait or a to-do is open until its newest has an ending; a lone promise or to-do the owner said, at any importance, or a lone importance-3 wait, is a matter of one) whose `when` is that day or up to a week before
-(`dueOf`, then `openItems` in `apps/server/src/memory/reads/open-items.ts`; the owner's choice of 20 Oct: what the owner said, not what a mail asks of the owner), with
+(`dueOf`, then `openItems` in `apps/server/src/memory/lookups/open-items.ts`; the owner's choice of 20 Oct: what the owner said, not what a mail asks of the owner), with
 the owner's to-do items, waiting items and the replies the owner owes; an undated one shows the day after it was said and 3 days
 after, then is stale, never due. It is the one place code checks `speaker`, against the rule above,
 because it only narrows a list the owner reads: the owner's to-do in a voice that the voice server left unnamed is missed. Rules code enforces:
@@ -565,19 +568,19 @@ line the owner deletes is recorded as `not-important` for its observations on th
 ## situations/<id>.json
 
 The situation (docs/glossary.md) of the owner (`me`), someone with a page or an organization of his directory, written by
-`situations.ts` each night when its inputs changed, one call per subject with an episode: `subject` (`person:<id>`),
+`situations.ts`, by day and at night, when its inputs changed, one call per subject with an episode: `subject` (`person:<id>`),
 `parts` (each `markdown`, written to him as "you", and `cites`: the `ep_` ids of the episodes, the page's ref or the
-story's `<ref>/story` it rests on), `shown` (every ref the call was shown, cited or not: a deletion reaching one hides it), `inputs` (a hash of the prompt's variant name (`madeBy.prompt`) and what was shown:
-the episodes of importance 2 or more with them in the 30 days ending at their newest, a digest of the page and, while the
+story's `<ref>/story` it rests on), `shown` (every ref the call was shown, cited or not, with the units and facts behind its episodes: a deletion reaching one hides it), `inputs` (a hash of the prompt's variant name (`madeBy.prompt`) and what was shown:
+the episodes with them in the 30 days ending at their newest, the last 10 with their facts, a digest of the page and, while the
 `personas` add-on is on, the persona's readings; never the story, another summary, and never the date), `built`,
-`madeBy`, `schemaVersion` (2; a file of 1 reads as absent until its night). Rewritten whole, never from its own last
+`madeBy`, `schemaVersion` (2; a file of 1 reads as absent until it is redone). Rewritten whole, never from its own last
 version; kept however old their newest episode; removed when the person has no page any more or the organization left
 his directory. A reader drops a part whose episode is no longer live, and the whole situation when `madeBy.prompt` is
 not the variant now or a deletion it was shown is newer (`situation:<ref>`). His correction is a line on the page.
 
 ## project-situations/<project>.json
 
-Where a project underway stands now, written by `project-situations.ts` each night when its inputs changed, in the
+Where a project underway stands now, written by `project-situations.ts`, by day and at night, when its inputs changed, in the
 situation's shape: `subject` (its directory id), `parts` (`cites`: the refs of the matter steps it rests on), `inputs` (a
 hash of the prompt's variant name and what was shown: the directory entry's deadlines, name, status and notes, and each
 running matter's name, goal, next step, open steps and newest 12 steps; never the date and never a matter's status,
@@ -653,7 +656,7 @@ confirmed. A refusal holds in every calendar. No appointment citing every fact o
 ## ledger.jsonl
 
 What Life did outside itself on the owner's clear request (appended by `changeTodoItem`, `apps/server/src/host/acts/change-todo-item.ts`), what the owner changed in
-Reminders by hand (read back by the watcher, `apps/server/src/host/watcher/todo-list-changes.ts`), and the owner's asks of his agents (`apps/server/src/host/owner-requests/asks.ts`):
+Reminders by hand (read back by the watcher, `apps/server/src/host/watcher/todo-list-changes.ts`), and the owner's asks of his agents (`apps/server/src/host/acts/asks.ts`):
 `{schemaVersion: 1, id, at, kind, instruction?: {ref, quote, at}, why, target, before?, after, result, error?, via, timing?}`.
 
 - `id`: `entry_` + 12 hex of SHA-1 over `ref | kind | normalized title` (an ask: its `after.title`, which is none now; a split hashed its
@@ -853,7 +856,7 @@ its own `<log>.sqlite`; an explicit cache path wins.
 ## The Mac's access statuses (not in memory/)
 
 `LIFE_STATE_DIR/access-statuses.json`: `{statuses: {accessibility, calendars, contacts, full_disk_access, photos}, freeGb}`,
-each status `done`, `missing` or `refused`, as the permissions helper last read them (`host/setup/mac-access.ts`'s `readAccessNow`,
+each status `done`, `missing` or `refused`, as the permissions helper last read them (`host/platform/mac-access.ts`'s `readAccessNow`,
 on the watcher's minute while an access card or Messages handoff is active, and on his "Show on my computer"). Rewritten whole when it changes, never
 migrated: machine state, from which an access card's steps are worked out when read (`memory/asks/access.ts`).
 
@@ -861,7 +864,7 @@ migrated: machine state, from which an access card's steps are worked out when r
 
 `LIFE_STATE_DIR/computer-handoffs.json`: `[{id, title, detail?, steps?: [{check, status, text}], action, requestedAt, acknowledgedAt}]`,
 the steps sent from his phone ("Show on my computer") to Life's menu bar on macOS or system tray on Windows (`memory/asks/computer-handoff.ts`,
-written through the single file-locked writer in `host/setup/computer-handoffs.ts`, `computer-handoffs.json.lock`). Machine state, never memory:
+written through the single file-locked writer in `host/platform/computer-handoffs.ts`, `computer-handoffs.json.lock`). Machine state, never memory:
 `acknowledgedAt` is `null` (`pending`) until the desktop UI acknowledges holding the step (`shown`), and only an explicit click on his computer
 runs `action` (`host/setup/open-computer-handoff.ts`). Stale entries whose cards lapsed, were withdrawn, deferred, or resolved are cleared by
 the watcher's minute job (`host/owner-requests/done-seen.ts`).
@@ -909,7 +912,7 @@ door it came through: `agent`, `tap`, `typed`, `spoken`, `terminal`, `setup`, `c
 `designCatalogAt().change` (`host/design/design-catalog-store.ts`), `changeDirectoryEntry` (`host/acts/change-directory-entry.ts`), `changeLocalChatState` (`host/messaging/chat-marks.ts`), `recordFilterReadings` (`host/messaging/chat-filters.ts`), `revokePairedApp`
 (`host/http/oauth.ts`) and, for his phone's
 settings (applied by his phone), the main session's `change_setting` agent tool server, through
-`recordOwnerChange` (`host/settings/owner-changes.ts`); read only by the action log (`host/agents/action-log.ts`). Never rewritten or
+`recordOwnerChange` (`host/health/owner-changes.ts`); read only by the action log (`host/agents/action-log.ts`). Never rewritten or
 migrated.
 
 ## Chat marks (not in memory/)
@@ -949,7 +952,7 @@ by the client's removal, carried as the `phone` claim on its tokens), the signin
 `phoneIds` (the endpoint ids of the phones that proved a pairing code).
 
 `LIFE_STATE_DIR/1password.json` (`SECRETS.onePassword`, mode 0600, out of every export and backup; written by
-`connectOnePassword` in `host/owner-requests/one-password-vault.ts` and deleted on Disconnect): `{token, vaultId,
+`connectOnePassword` in `host/site-sign-in/one-password-vault.ts` and deleted on Disconnect): `{token, vaultId,
 vaultName}`, the connected read-only 1Password service account scoped to one vault.
 
 ## The agent service's store (not in memory/)
@@ -967,7 +970,7 @@ its requests are `request_owner`'s), `session` (every session it had, with its l
 queued events, one row per assignment and event id, an event id queued once per agent (`queue`), `name` `message.received`, `requestForOwner.answered`, `requestForOwner.lapsed`, `requestForOwner.withdrawn`, `draft.contested` (`{id, asker, channel, chat, held, until}`, event id `<card>.draft.contested`) and `draft.kept` (`{id, held}`), `ask.told` (his words through Ask Life the main session told one agent, its ask's id as `event_id`, `{ask, at, by}` as payload (`by`: `{to, why: "told"}`), facts only: the ask's receipt) `work.reported` (a worker's result for the assignment it reports to, event id `result:<entry>:<from>`, `{at, entry, from}`, facts only) or `matter.related` (the wide net: a message's id, or a recording's `<unit id>@<its last line's instant>`), its facts as `payload`, `consumed_at`, `dropped_at`; how many turns it was handed, while queued, is its rows in `turn_input`), `turn` (each agent turn, on one assignment; and each spend-only turn (cause `compaction`, no `begun_at`, no outcome: Life's compactions of the main session recorded until 17 Dec 2026): its
 cause, `matter_id` (its assignment’s matter at turn start, null for unbound or pre-version-5 turns), its end, its outcome (`cut` when the agent service helper was stopped under it, closed at its next start, its wake owed again), its tokens (`tokens_in` its fresh input alone, its cache reads in `tokens_cached`; store step 14 `t3-cache-counted-once` took them out of the T3 Codex turns written before that held, the owner's yes of 18 Dec 2026), `context_used`: the context at its last usage update, `model`: what it ran on as `<runtime>:<model>`, `default` for the runtime's own, snapshotted at its start; null on older turns; `cost_usd`: the dollars its provider billed for its models (a metered provider, summed over its runs), null on a plan's runtime or a run without its cost), `delegated_usd`: the dollars of the T3 tasks its run delegated, each at its own provider's and model's prices, null when none (store step `turn-delegated-usd`), `anchor` (an intention's assignment's `ins_…`, nothing else; none for a matter's, bound by `matter_id` alone, nor an agent's own), `request_owner` (which assignment asked each request, `request_id`, `assignment_id`: written in one transaction with the card's line, `assignmentOfOwnerRequest`; with no row, the assignment the line names; a card asked before either is its asker's one assignment then), `spending_stop_request` (binds a spending-stop approval card `request_id` to its `assignment_id`, `turn_id`, and `approve_option` so `spentOf` resumes only on his visible approval of that option for that assignment on that turn’s matter), `turn_input` (the turn-input ledger, what each turn was handed, one row a thing: `turn_id`, `source` (`event`: a queued event handed in the turn's claim, or steered in, `ref` its `event_id@received_at`; a turn that never began counts none: its event rows go when it ends; `step`: a matter step its record or packet showed, `ref` the step), `handed_at`, `applied_at` (when the turn took it in: an event at once, his words steered in when the agent tool server's refusal makes the worker read them, `applyRefusal`; a step when the turn ends unfailed, deleted when it fails or is cut); settlement consumes or drops only its applied events, never his words applied in the step it ended on; an event's rows are its hand count while it is queued, deleted once it is settled (its state is on its `event` row); a step's are what its assignment was shown; a re-point or a move forgets the steps), `main_question` (the main session's question to an assignment while answerable: its words, the thread entry it was asked from, when its agent read it; the main session's wait for its reply is the helper's memory only, so a reply after a restart follows his ask as a late one), `turn_plan` (a worker turn's task list as its run last wrote it, one row a turn: `done`, `total`, `running` (the active step or, before the first plan, the worker’s opening subject with zero tasks), `at`; written only by the T3 runtime's listener, `recordTurnPlan`; store step `turn-plan`), `quiet_line` (an assignment's quiet line, one row each: `doing`, `eta` (ISO, null when not said), `at`, `rev` (a fresh id per write, what a deletion names: `quiet:<assignment>@<rev>`); written only by the agent tool server's `set_assignment_wake_conditions` and `replace_matter_work_notes` when given `doing`, `writeQuietLine`), `agent_change` (each of his asks
 of the agent service it applied: the agent it touched or why not, once), `report_line` (one per source per day, `posted_at`) and
-`cursor` (where the message, answer and ask reads stopped; `spoken-asks`: JSON `{line, waiting}`, the ledger lines read and the spoken asks still waiting for a place; `spoken-ask-unsent-pushes`: JSON `[{entryId, kind, at, attempts, nextAt}]`, the answered or failed pushes not accepted yet, retried for a day; `work:<entry>:<assignment>`: JSON `HandedRecord`, a handed ask's result and its delivery; `awaited_results:<assignment>`: JSON `{at, results, subject}`, the assignments whose results it waits for), `move` (his
+`cursor` (where the message, answer and ask reads stopped; `spoken-asks`: JSON `{line, waiting}`, the ledger lines read and the spoken asks still waiting for a place; `spoken-ask-unsent-pushes`: JSON `[{entryId, kind, at, attempts, nextAt}]`, the answered or failed pushes not accepted yet, retried for a day; `work:<entry>:<ask>`: JSON `HandedRecord`, a handed ask's result and its delivery; `awaited_results:<assignment>`: JSON `{at, results, subject}`, the assignments whose results it waits for), `move` (his
 move, decision 78, keyed by his ask: the agent it moves from or switches, the matter's `assignment_id` (none: a runtime
 switch), `to_agent` and `to_runtime`, a switch's `from_*` (runtime, model, effort, session, link) for its rollback,
 `asked_at`, `moved_at`, `failed_at` and `failed` (a `MoveFailure` code); its phase is worked out from it and its turns),

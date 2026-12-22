@@ -16,10 +16,11 @@ const server = [
   "core/replay-intent.ts",
   "core/replay-wake.ts",
   "host/design/design-basics.ts",
-  "host/status/startup-admission.ts",
+  "host/updates/startup-admission.ts",
   "memory/communication-styles/style-wants.ts",
-  "memory/ledger/convert-instructions-v2.ts",
-  "memory/ledger/instructions.ts",
+  "memory/matters/convert-daily-todo-limit.ts",
+  "memory/matters/convert-instructions-v2.ts",
+  "memory/matters/instructions.ts",
   "memory/owner-requests/submitted-request-events.ts",
   "memory/units/told-life.ts",
   "memory/identity/read-truth.ts",
@@ -34,7 +35,7 @@ const server = [
   "memory/search/{vectors,chat-search-index,index-writer}.ts",
   "host/messaging/{chat-changes,network-reach}.ts",
   "core/pinned.ts",
-  "host/messaging/bridges.ts",
+  "host/bridges/bridges.ts",
   "sources/shared/networks.ts",
 ];
 

@@ -10,7 +10,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, iso, MIN } from "../../core/clock";
 import { agentsNow, agentsOnMatter } from "../../host/agents/agents-now";
-import { requestHoldersOf } from "../../host/owner-requests/inbox";
+import { requestHoldersOf } from "../../host/inbox/inbox";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { startOnHisWords } from "../moves/agent-changes";
 import {

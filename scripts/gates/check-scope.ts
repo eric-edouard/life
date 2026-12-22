@@ -322,6 +322,15 @@ const nonProductionEdgesOf = (
   ]),
 ];
 
+/** Whether a PR's files can raise a baseline, a ceiling or what a fallow zone may import: the check and the door judge those. */
+export const canRaiseBaselines = (files: readonly string[]) =>
+  files.some(
+    (f) =>
+      f.startsWith("scripts/gates/") ||
+      f.includes("baseline") ||
+      f === ".fallowrc.json"
+  );
+
 export const nonProductionStepsOf = (
   steps: Record<string, string[]>,
   files: string[],
@@ -343,10 +352,7 @@ export const nonProductionStepsOf = (
   const edges = nonProductionEdgesOf(files, hasSwiftConfig);
   const { scrub = [] } = steps;
   const kept: Record<string, string[] | false | undefined> = {
-    baselines:
-      files.some(
-        (f) => f.startsWith("scripts/gates/") || f.includes("baseline")
-      ) && steps.baselines,
+    baselines: canRaiseBaselines(files) && steps.baselines,
     // Whole repo every time: a few seconds, and bun lint holds each file to its own suppression count.
     lint:
       (lintable.length > 0 ||
@@ -621,9 +627,7 @@ const needsLive = (
   files: string[]
 ): boolean => {
   if (name === "baselines") {
-    return files.some(
-      (f) => f.startsWith("scripts/gates/") || f.includes("baseline")
-    );
+    return canRaiseBaselines(files);
   }
   if (name === "voice eval") {
     return scope.voice;

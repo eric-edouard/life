@@ -12,20 +12,12 @@ import {
 } from "../../core/settings";
 import { OwnerChange } from "../../records/owner-change";
 import { SETTING_DEFINITIONS } from "../../wire/settings/setting-definitions";
-import { OWNER_CHANGES } from "./owner-changes";
+import { OWNER_CHANGES } from "../health/owner-changes";
 import { changeSetting } from "./settings-gate";
 
 const BEFORE: Settings = readSettings();
-const ASK_DAYS = 7;
-const AUTO_ADD_DAILY = 5;
 const REMINDER_MINUTES = 10;
-const PROMISE_WAIT_HOURS = 8;
-const URGENT_HOURS = 6;
-const WAKE_SETTLE_SECONDS = 30;
-const CARD_MAX_HOLD_HOURS = 8;
-const CARD_NOT_NOW_HOURS = 2;
 const CARD_MARGIN_HOURS = 1;
-const EVENT_GAP_MINUTES = 4;
 const STOP_PERCENT = 4;
 const IMPORTANT_TIMES = 2;
 const PAST_MONTH_MINUTES = 30;
@@ -123,17 +115,9 @@ describe("pacing preferences through settings gate", (): void => {
     await withCleanSettings(async (): Promise<void> => {
       const every: readonly [string, unknown, "spoken" | "typed" | "agent"][] =
         [
-          ["preferences.askWithinDays", ASK_DAYS, "spoken"],
-          ["preferences.autoAddDaily", AUTO_ADD_DAILY, "typed"],
           ["preferences.calendarReminderMinutes", REMINDER_MINUTES, "agent"],
           ["preferences.cardDeadlineMarginHours", CARD_MARGIN_HOURS, "typed"],
-          ["preferences.cardMaxHoldHours", CARD_MAX_HOLD_HOURS, "spoken"],
-          ["preferences.notNowHoldHours", CARD_NOT_NOW_HOURS, "agent"],
-          ["preferences.eventWakeGapMinutes", EVENT_GAP_MINUTES, "typed"],
           ["preferences.minInterruptImpact", "high", "spoken"],
-          ["preferences.ownPromiseWaitHours", PROMISE_WAIT_HOURS, "typed"],
-          ["preferences.urgentWithinHours", URGENT_HOURS, "agent"],
-          ["preferences.wakeSettleSeconds", WAKE_SETTLE_SECONDS, "agent"],
           ["preferences.workSpendingStopPercent", STOP_PERCENT, "typed"],
           ["preferences.importantWorkStopTimes", IMPORTANT_TIMES, "spoken"],
           [
@@ -154,17 +138,9 @@ describe("pacing preferences through settings gate", (): void => {
         });
       });
       expect(readPreferences()).toStrictEqual({
-        askWithinDays: ASK_DAYS,
-        autoAddDaily: AUTO_ADD_DAILY,
         calendarReminderMinutes: REMINDER_MINUTES,
         cardDeadlineMarginHours: CARD_MARGIN_HOURS,
-        cardMaxHoldHours: CARD_MAX_HOLD_HOURS,
-        notNowHoldHours: CARD_NOT_NOW_HOURS,
-        eventWakeGapMinutes: EVENT_GAP_MINUTES,
         minInterruptImpact: "high",
-        ownPromiseWaitHours: PROMISE_WAIT_HOURS,
-        urgentWithinHours: URGENT_HOURS,
-        wakeSettleSeconds: WAKE_SETTLE_SECONDS,
         workSpendingStopPercent: STOP_PERCENT,
         importantWorkStopTimes: IMPORTANT_TIMES,
         pastMonthWakeDelayMinutes: PAST_MONTH_MINUTES,

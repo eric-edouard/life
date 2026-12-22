@@ -10,6 +10,7 @@ import {
   readMatterDeliveries,
 } from "../matters/matter-delivery";
 import { readMergedInto, readOpenMatters } from "../matters/matter-index-reads";
+import { requestSubjectOf } from "../people/voice-guesses";
 import { CORRECTIONS } from "../store/memory-paths";
 import { capHoldByDeadline, earliestFutureDeadlineMsOf } from "./later-time";
 
@@ -48,7 +49,8 @@ const readRawCardLaters = (): CardLaterFold =>
       if (c.kind !== "deferred") {
         return;
       }
-      const key = c.ref.replace(MOVE_STEP, "$1");
+      // A voice card's by its group, so an Undo on it after a new guess lifts the Later put on the old one.
+      const key = requestSubjectOf(c.ref.replace(MOVE_STEP, "$1"));
       fold.deferred.set(key, c.until);
       fold.latest.set(key, c);
       if (c.home) {
@@ -85,12 +87,13 @@ export const readDraftLaterChanges = (
   };
 };
 
-/** The key his Later holds on: a your move check's matter (`move:<matter>`, followed through merges), else the check. */
+/** The key his Later holds on: a your move check's matter (`move:<matter>`, followed through merges), a voice card's group, else the check. */
 export const laterKeyOf = (ref: string, matterNow = readMergedInto()) => {
   const key = ref.replace(MOVE_STEP, "$1");
   return key.startsWith(MOVE)
     ? `${MOVE}${matterNow(key.slice(MOVE.length))}`
-    : key;
+    : // A voice card's group: Life guessing again whose voice it is never brings back one he put off.
+      requestSubjectOf(key);
 };
 
 /** The key his "Not yet" holds on: exact step (`move:<matter>/<step>`, following matter merges) or ending matter (`matter_<id>`). */

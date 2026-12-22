@@ -9,8 +9,8 @@ import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import type { ListenedSource } from "../../events/events";
-import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
+import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,

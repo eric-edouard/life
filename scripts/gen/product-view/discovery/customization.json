@@ -97,9 +97,9 @@
       "outcome": "applyInstruction appends a new schemaVersion 1 line to memory/instructions.jsonl with scope (all, person, project, matter, or channel), optional enforceable effect or free text, optional until expiry, and optional replaces id. When effect is suppress or out, applyRuleToOpenMatters runs one model call over matching open matters and closes covered ones immediately; when catch, it triggers a 14-day background re-read. Deletions require a preview digest via deleteFromMemory and hide the ins_ id at read time.",
       "limits": "Only owner token or main session on owner words may write; registered worker agents are refused. A line with until now ends immediately without running the rule-matching model call. If rule-matching fails, the instruction still records and no matters close (fail-open). Restoring an ended rule from iOS InstructionsHistoryPage appends a fresh line without replaces or original said words. Undo of a rule-closed matter records a rejected closure so that rule will not close it again.",
       "sources": [
-        "apps/server/src/memory/ledger/apply-instruction.ts:31",
-        "apps/server/src/memory/ledger/instructions.ts:84",
-        "apps/server/src/memory/ledger/rule-matches.ts:110",
+        "apps/server/src/memory/matters/apply-instruction.ts:31",
+        "apps/server/src/memory/matters/instructions.ts:84",
+        "apps/server/src/memory/matters/rule-matches.ts:110",
         "apps/server/src/host/http/tools/instruction-tools.ts:46",
         "apps/server/src/host/commands/instructions-command.ts:29",
         "apps/ios/Life/Settings/PreferenceEditor.swift:127",
@@ -109,8 +109,8 @@
         "apps/server/src/host/http/tools/instruction-tools.test.ts:68",
         "apps/server/src/host/http/tools/instruction-tools.test.ts:164",
         "apps/server/src/host/http/tools/instruction-tools.test.ts:246",
-        "apps/server/src/memory/ledger/apply-instruction.test.ts:43",
-        "apps/server/src/memory/ledger/rule-matches.test.ts:93"
+        "apps/server/src/memory/matters/apply-instruction.test.ts:43",
+        "apps/server/src/memory/matters/rule-matches.test.ts:93"
       ],
       "proof": "Tests verify connector/CLI instruction recording, replacement chains, history paging, two-step deletion by digest, immediate out/suppress matter closure, and fail-open behavior with mocked model calls.",
       "behaviors": ["settings", "matters", "rules"],
@@ -123,18 +123,18 @@
       "outcome": "decidingOf keeps the latest line per scope and drops earlier broader lines overridden by a later narrower scope (matter < person/channel < project < all). Among surviving lines, effectOf lets any refusal beat a grant (quiet over interrupt, no-drafts over drafts, private over offer, low-impact over high-impact, no-direct over direct). Every other wish is words: standingInstructionsFor gives every live line, newest first, with this precedence in words, to the observer, agents and the main session (readInForce, with lifeVoice), and the model applies each where its scope reaches.",
       "limits": "A later broader refusal still holds beside an older narrower grant because refusal-beats-grant spans surviving lines. Standing defaults on Settings General (Default mode and Card alerts) map handle and normal to null (no active line on all); picking a non-default writes an all line, and picking the default ends that line. direct expands at read to interrupt, offer, high-impact, and immediate agent wakes, never authorizing sends.",
       "sources": [
-        "apps/server/src/memory/ledger/instructions.ts:247",
-        "apps/server/src/memory/ledger/instructions.ts:272",
-        "apps/server/src/memory/ledger/instructions.ts:322",
-        "apps/server/src/memory/ledger/instructions.ts:333",
+        "apps/server/src/memory/matters/instructions.ts:247",
+        "apps/server/src/memory/matters/instructions.ts:272",
+        "apps/server/src/memory/matters/instructions.ts:322",
+        "apps/server/src/memory/matters/instructions.ts:333",
         "apps/server/src/memory/reads/instructions-view.ts:58",
         "apps/server/src/memory/matters/matter-attention.ts:21",
         "apps/server/src/memory/owner-requests/owner-request-problems.ts:505"
       ],
       "tests": [
-        "apps/server/src/memory/ledger/instructions.test.ts:21",
-        "apps/server/src/memory/ledger/instructions.test.ts:58",
-        "apps/server/src/memory/ledger/instructions.test.ts:117",
+        "apps/server/src/memory/matters/instructions.test.ts:21",
+        "apps/server/src/memory/matters/instructions.test.ts:58",
+        "apps/server/src/memory/matters/instructions.test.ts:117",
         "apps/server/src/host/http/tools/instruction-tools.test.ts:110",
         "apps/server/src/agent-service/wakes/direct.test.ts:48",
         "apps/ios/Kit/Tests/LifeConnectorTests/SettingsViewTests.swift:93"
@@ -156,13 +156,13 @@
         "apps/server/src/agent-service/runtimes/runtime-fallback.ts:109",
         "apps/server/src/agent-service/runtimes/t3/t3-runtime.ts:46",
         "apps/server/src/agent-service/runtimes/t3/t3-pi.ts:11",
-        "apps/server/src/host/setup/computer.ts:24"
+        "apps/server/src/host/platform/computer.ts:24"
       ],
       "tests": [
         "apps/server/src/agent-service/moves/setting-runtimes.test.ts:43",
         "apps/server/src/agent-service/assignments/role-agents.test.ts:220",
         "apps/server/src/agent-service/assignments/role-agents.test.ts:270",
-        "apps/server/src/host/setup/computer.test.ts:80",
+        "apps/server/src/host/platform/computer.test.ts:80",
         "apps/server/src/host/settings/settings-gate.test.ts:471"
       ],
       "proof": "Unit tests verify standing runtime switching, fallback/return-home preservation of model and effort, and transcriber capability/key gates using fake runtimes.",
@@ -267,14 +267,14 @@
       "limits": "Removing budget.monthlyUsd triggers the disable confirmation gate. Subscription usage (Claude/Codex plans) is not counted toward monthlyUsd. budget instruction numbers always parse as dollars regardless of currency words in the instruction text. Recording and answering the owner continue even when monthlyUsd is reached.",
       "sources": [
         "apps/server/src/core/settings.ts:108",
-        "apps/server/src/host/status/spending.ts:279",
-        "apps/server/src/host/status/spending.ts:305",
-        "apps/server/src/host/status/spending.ts:347",
-        "apps/server/src/host/status/spending.ts:366"
+        "apps/server/src/host/health/spending.ts:279",
+        "apps/server/src/host/health/spending.ts:305",
+        "apps/server/src/host/health/spending.ts:347",
+        "apps/server/src/host/health/spending.ts:366"
       ],
       "tests": [
-        "apps/server/src/host/status/spending.test.ts:42",
-        "apps/server/src/host/status/spending.test.ts:158",
+        "apps/server/src/host/health/spending.test.ts:42",
+        "apps/server/src/host/health/spending.test.ts:158",
         "apps/server/src/host/settings/settings-gate.test.ts:47"
       ],
       "proof": "Tests check day-file aggregation separating billed vs list-price costs, spendingStopOf percentages and instruction overrides, and settings-gate monthlyUsd validation/reset.",
@@ -337,7 +337,7 @@
       "outcome": "askRevision appends a revision-asked line and wakes only the asking agent so its replacement draft revises the card in place. editDraftByHand updates the card's copy and holds the matter until a turn runs after the edit. rateSubmittedRequest (offered once per local day on the first non-silent connector-answered agent card) logs a rated line (bad, okay, good, or null) and writes matter feedback; bad marks the matter not_useful so the gate suppresses future pushes for that matter. correct_memory records wrong/outdated/this-is corrections and schedules unit/day rereads via rereadAt.",
       "limits": "askRevision refuses closed cards, drafts without agents (typed or Life cards), and locks Send until a revision lands or REVISION_WAIT passes. Rating refuses cards not offered by rateOffersOf or unanswered cards. memory/labels.jsonl is read by episodes agreement scoring but has no UI, connector, or CLI writer.",
       "sources": [
-        "apps/server/src/memory/owner-requests/owner-request-revision.ts:21",
+        "apps/server/src/memory/needs-owner/owner-request-revision.ts:21",
         "apps/server/src/memory/owner-requests/owner-request-after-answer.ts:26",
         "apps/server/src/memory/owner-requests/owner-request-after-answer.ts:67",
         "apps/server/src/agent-service/owner-requests/gate.ts:189",
@@ -346,8 +346,8 @@
         "apps/server/src/memory/episodes/episodes.ts:201"
       ],
       "tests": [
-        "apps/server/src/host/owner-requests/owner-request-revision-flow.test.ts:65",
-        "apps/server/src/host/owner-requests/life-thread.test.ts:403",
+        "apps/server/src/host/inbox/owner-request-revision-flow.test.ts:65",
+        "apps/server/src/host/life-thread/life-thread.test.ts:403",
         "apps/server/src/memory/owner-requests/owner-request-delivery.test.ts:144",
         "apps/server/src/host/http/tools/owner-request-tools.test.ts:392"
       ],
@@ -359,7 +359,7 @@
     {
       "title": "Does muting change anything outside Life?",
       "trigger": "The owner changes per-chat, per-person, or per-network notify levels, mutes/pins/archives/hides locally, toggles read receipts or typing indicators, or configures mail alerts.",
-      "outcome": "changeLocalChatState writes Life-only marks (pinned, mutedUntil, archived, markedUnread, hide/unhide, notify) to chat-marks.json and logs owner changes. chatNotifyOf resolves notification state by muted -> off, else chat notify -> person notify -> network notify -> on. pushLevelOf determines push urgency: within urgentWithinHours of deadline -> time-sensitive; else chatNotify quiet -> passive; else effectOf(interrupt, quiet). messaging.readReceipts and messaging.typing toggle per-network signals on the phone only. Configuring mail (both from and to) routes nightly reports and health alerts by email instead of local Mac notifications.",
+      "outcome": "changeLocalChatState writes Life-only marks (pinned, mutedUntil, archived, markedUnread, hide/unhide, notify) to chat-marks.json and logs owner changes. chatNotifyOf resolves notification state by muted -> off, else chat notify -> person notify -> network notify -> on. pushLevelOf determines push urgency: within 3 hours of deadline -> time-sensitive; else chatNotify quiet -> passive; else effectOf(interrupt, quiet). messaging.readReceipts and messaging.typing toggle per-network signals on the phone only. Configuring mail (both from and to) routes nightly reports and health alerts by email instead of local Mac notifications.",
       "limits": "Local chat marks never modify external messaging networks; max 4000 marked chats and bounded hidden messages per chat. messaging.readReceipts and messaging.typing default off for all networks and reject non-phone callers. An off or muted chat suppresses card pushes without deleting inbox cards. Disabling mail or clearing it requires confirmation.",
       "sources": [
         "apps/server/src/host/messaging/chat-marks.ts:207",
@@ -382,12 +382,12 @@
     },
     {
       "title": "How soon should Life intervene?",
-      "trigger": "The owner adjusts askWithinDays, ownPromiseWaitHours, minInterruptImpact, urgentWithinHours, wakeSettleSeconds, calendarReminderMinutes, autoAdd, autoAddDaily, openAppAfterMinutes, or pendant battery/storage warnings, or relies on learned reply hours.",
-      "outcome": "Interaction pacing preferences live in settings.json (omitted keys fall back to PREFERENCE_DEFAULTS: 3 days askWithinDays, 3 autoAddDaily, 30 min calendarReminderMinutes, medium minInterruptImpact, 3 hours ownPromiseWaitHours, 3 hours urgentWithinHours, 60 s wakeSettleSeconds, 3 hours cardDeadlineMarginHours, 12 hours cardMaxHoldHours, 10 min eventWakeGapMinutes, 3 hours notNowHoldHours). askOfStep blocks inbox cards within askWithinDays; matterGateOf quiets matters below minInterruptImpact or with uncertain evidence unless overridden; nextWakeOf waits wakeSettleSeconds unless direct holds. autoAdd records standing consent in ledger.jsonl, adding up to autoAddDaily importance-3 owner-spoken voice tasks to unshared lists. Inferred replyHourOf holds 1:1 draft cards up to 12 hours unless urgent or overridden by interrupt/later.",
+      "trigger": "The owner adjusts minInterruptImpact, calendarReminderMinutes, autoAdd, openAppAfterMinutes, or pendant battery/storage warnings, or relies on learned reply hours.",
+      "outcome": "Interaction pacing preferences live in settings.json (omitted keys fall back to PREFERENCE_DEFAULTS: 30 min calendarReminderMinutes, medium minInterruptImpact, 3 hours cardDeadlineMarginHours). askOfStep blocks inbox cards within 3 days of a step's due day; matterGateOf quiets matters below minInterruptImpact or with uncertain evidence unless overridden; nextWakeOf waits a minute unless direct holds. autoAdd records standing consent in ledger.jsonl, adding up to 20 a day of importance-3 owner-spoken voice tasks to unshared lists. Inferred replyHourOf holds 1:1 draft cards up to 12 hours unless urgent or overridden by interrupt/later.",
       "limits": "Preferences apply immediately without restart, except voice-stored openAppAfterMinutes requires voice server reachability. autoAdd automatically revokes if the owner deletes an auto-added task in Reminders/Tasks. Inferred replyHourOf yields to explicit interrupt, batch, later, or deadlines within 3 hours. Pendant warning thresholds only apply when phone.noPendant is off.",
       "sources": [
         "apps/server/src/core/preferences.ts:7",
-        "apps/server/src/memory/reads/opening-part.ts:65",
+        "apps/server/src/memory/asks/opening-part.ts:65",
         "apps/server/src/memory/matters/matter-attention.ts:35",
         "apps/server/src/agent-service/wakes/wake-rule.ts:271",
         "apps/server/src/host/acts/change-todo-item.ts:292",
@@ -415,8 +415,8 @@
     "Instruction restore drops history link and original words: apps/ios/Life/Settings/InstructionsHistoryPage.swift:16 creates a fresh InstructionRequest with replaces: nil and said: line.text when tapping Turn on again, disconnecting the restored rule from the prior instruction's id and original said quote.",
     "Voice settings fail reads and writes when voice server is offline: apps/server/src/host/settings/settings-gate.ts:92 marks openAppAfterMinutes, transcription, vocabulary, and voice.ai as isUnavailable (null) and apps/server/src/host/settings/settings-gate.ts:153 rejects changes whenever the voice server does not answer, with no local queue or fallback.",
     "Runtime model/effort setting edits do not apply mid-session: apps/server/src/agent-service/moves/agent-changes.ts:536 (followRuntimeSettings) only watches roleRuntimes and defaultRuntime for standing roles, while apps/server/src/agent-service-reads/agent-service-read.ts:690 reads agentService.runtimes model/effort only at session spawn; changing runtimes or calling change_model waits for a new session or move.",
-    "Spoken Ask Life can alter timing/notification preferences without typed guard: apps/server/src/wire/settings/setting-rows.json:59 omits the typed rule from preferences.* (askWithinDays, ownPromiseWaitHours, minInterruptImpact, urgentWithinHours, autoAddDaily, calendarReminderMinutes), letting spoken turns alter notification thresholds while phone.* and leaves settings block spoken edits in apps/server/src/host/settings/settings-gate.ts:261.",
-    "Platform parity differences in startup, updates, and setup steps: apps/server/src/core/settings.ts:231 and apps/server/src/core/settings.ts:326 defer openAtLogin and updateChecks changes to next Mac launch via SMAppService/Sparkle, whereas Windows updates HKCU Run on supervisor start and runs a 6-hour Velopack loop (apps/server/src/host/windows/update.ts:181); Windows also omits Mac permission, messaging, and remote address setup pages (apps/server/src/host/windows/host-platform-windows.ts:12)."
+    "Spoken Ask Life can alter timing/notification preferences without typed guard: apps/server/src/wire/settings/setting-rows.json:59 omits the typed rule from preferences.* (minInterruptImpact, calendarReminderMinutes), letting spoken turns alter notification thresholds while phone.* and leaves settings block spoken edits in apps/server/src/host/settings/settings-gate.ts:261.",
+    "Platform parity differences in startup, updates, and setup steps: apps/server/src/core/settings.ts:231 and apps/server/src/core/settings.ts:326 defer openAtLogin and updateChecks changes to next Mac launch via SMAppService/Sparkle, whereas Windows updates HKCU Run on supervisor start and runs a 6-hour Velopack loop (apps/server/src/host/windows/update.ts:181); Windows also omits Mac permission, messaging, and remote address setup pages (apps/server/src/host/platform/host-platform-windows.ts:12)."
   ],
   "outside": [
     "Design basics vs Theme split: thread typography, spacing, and owner bubble colors live in design-history.jsonl (change_design) while light/dark/auto Theme lives in settings.json (phone.appearance via change_setting), even though both style the thread and sit under Appearance.",

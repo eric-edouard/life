@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { HOUR, MIN } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/life-names";
+import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { askFieldsProblemOf } from "./owner-request-problems";
-import { submitOwnerRequest } from "./submit-owner-request";
 
 // 17 Dec 2026: "send me a test notification" took four calls, each refusal naming one mistake. A refusal names them all.
 const NOW = new Date("2026-12-17T10:41:00.000Z");

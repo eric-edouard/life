@@ -16,7 +16,7 @@ import { NETWORKS } from "../../sources/shared/networks";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import type { IntegrationTerms } from "../../wire/integration";
 import { networkReachOf } from "../messaging/network-reach";
-import type { HoldingSource } from "../night/backfill";
+import type { HoldingSource } from "./backfill-estimate";
 import { googleMissingOf, integrationHealthOf } from "./integration-health";
 import type { IntegrationReads } from "./integrations";
 import {
@@ -640,7 +640,7 @@ test("openrouter-zero-vs-unknown-credits: unset key or online null/zero credits 
 });
 
 test("WhatsApp needs a link for both reading and sending, with phone recovery after installation", async () => {
-  const { readBridgeCheck } = await import("../messaging/bridge-check");
+  const { readBridgeCheck } = await import("../bridges/bridge-check");
   const { matrixService } = await import("../../sources/matrix/matrix-service");
   const wa = NETWORKS.find((n) => n.name === "whatsapp");
   if (!wa) {

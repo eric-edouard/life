@@ -5,7 +5,7 @@ paths:
   - "apps/server/src/events/**"
   - "apps/server/src/agent-service-reads/**"
   - "apps/server/src/memory/intake/arrival-*.ts"
-  - "apps/server/src/memory/matters/matter-arrival*.ts"
+  - "apps/server/src/memory/observer/matter-arrival*.ts"
 ---
 
 On his instruction of 20 Dec 2026, `request_host_update` takes a quote from the active main ask or steer.
@@ -31,9 +31,8 @@ The owner's decision of 19 Dec 2026 after the limits inventory ("All as recommen
 ruling are dropped, never re-added without one. No refusal of a second pending card on a matter, a card's deadline
 only in the future, a spoken ask runs however old, a wait has no floor, the main session chooses how long Ask Life
 waits for a worker's reply, a resumed wake's working notes are not clipped, `create_matter` takes any title, and
-Life's own numbers for agents are his preferences (`eventWakeGapMinutes`, `cardMaxHoldHours`, `notNowHoldHours`,
-`cardDeadlineMarginHours`; and the spending stop's `workSpendingStopPercent`, `importantWorkStopTimes`,
-`pastMonthWakeDelayMinutes`, `callsPastSpendingStop`; today's values by default). Codex's hosted web search is on for a full
+Life's own numbers for agents are his preferences (`cardDeadlineMarginHours`; and the spending stop's `workSpendingStopPercent`, `importantWorkStopTimes`,
+`pastMonthWakeDelayMinutes`, `callsPastSpendingStop`; today's values by default; the other pacing numbers are constants of their rules since 22 Dec 2026, `plan/2026-12-22-visual-settings.md`). Codex's hosted web search is on for a full
 turn and off on a `reads` thread (`hostedWebSearchOffThreads`, T3 patch 0006; `SECURITY.md`). A delegated task's result is never lost to the
 turn's end: the turn stays open until each has delivered it.
 
@@ -99,7 +98,7 @@ The dated rulings below say what each step may and may not do.
   - the wait's pattern (`text_matches`; `EventFilter`, `matcherOf`, shared with the connector's poll) on a message as
     its readers see it, a payment's merchant, category and note, an arrival's line, or a closed recorded
     conversation's words (`conversation.recorded`, read on the Mac only for a filter whose other keys pass).
-  - the matter pipeline's real-time arrival observer (`memory/matters/matter-arrival.ts`, `memory/matters/matter-observer.ts`,
+  - the matter pipeline's real-time arrival observer (`memory/observer/matter-arrival.ts`, `memory/observer/matter-observer.ts`,
     `agent-service/wakes/arrival-route.ts`, `pollMatterWakes`): an open matter with `shouldInterrupt: true` wakes only the worker
     holding its `matter_work` lease, as a facts-only `matter.woke`; an unleased one is marked offered for the
     automatic assignment. None once he wrote in its chat after another person's lines, or while he
@@ -185,10 +184,9 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   none of his connector's writes (`CONNECTOR_WRITES`) but at the `agent_service` agent tool server. No agent starts without it; on a `reads` turn it also refuses every tool but its two tool servers'.
   A `bun life` command that writes as him (like `ask`) gets its own refusal there, beside its connector twin.
 - The wake rule (when an assignment wakes and why, what holds it, the wait contract) is one file of rules over the
-  agent service's store and the settle preference (it reads them, never writes), `agent-service/wakes/wake-rule.ts`, its own fallow zone
-  below the turns; it reads in three places (`isHoldingHisWords`'s query, `readIsHeld`, `assignmentWakeOf`'s settle
-  and gap preferences); the first event after a turn woke at once (`AT_ONCE`: his answer to a card, its lapse or withdrawal, a contested or kept draft, his hand-back, his reaction, a resume, a handoff) or by its deadline, on its explicit current wait,
-  skips his `eventWakeGapMinutes` (10 by default) after that turn, so one extra event turn at most per such turn; an event after an event's turn never (`turnGapOf`); `wakes/wake-due.ts` starts the turns it says are due,
+  agent service's store (it reads it, never writes), `agent-service/wakes/wake-rule.ts`, its own fallow zone
+  below the turns; it reads in two places (`isHoldingHisWords`'s query, `readIsHeld`); what each event means is one table (`agent-service-reads/wake-policy.ts`; `queue` takes no event without a row); the first event after a turn woke at once (`isAtOnce`: his answer to a card, its lapse or withdrawal, a contested or kept draft, his hand-back, his reaction, a resume, a handoff) or by its deadline, on its explicit current wait,
+  skips the 10-minute gap (`EVENT_GAP_MS`) after that turn, so one extra event turn at most per such turn; an event after an event's turn never (`turnGapOf`); `wakes/wake-due.ts` starts the turns it says are due,
   `wakes/agent-service-polls.ts` queues what the polls read, and the tick (`agent-service/agent-service-cycle.ts`) is a table of its phases, each naming the phases it runs after (`TICK_PHASES`; `agent-service-cycle.test.ts` checks the order).
 - `agent-service/runtimes/` is the layer every runtime shares (the contract, the send guard, the agent tool server's keys,
   the start's instance check `runtime-for.ts`) and the one runtime on the embedded T3 for every instance it lists (an agent's
@@ -238,7 +236,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - A paused export (`pausedImportsNow`, `host/integrations/paused-import-requests.ts`) is offered directly by watcher code as an owner-request email draft card of its zero-PII shape report to `DEVELOPER_CONTACT` (sent only on his Send; no agent or model call).
 - The main session (`agent-service/main-session/main-session.ts`, one at most) wakes only on his words, never the clock, an
   event or automatic assignment; low-confidence words run no turn. His words are its prompt as he sent them (a fresh
-  session's opens with his last exchanges, as data). Its conversation is its runtime's to keep and compact, whatever its length or idle time (his word of 17 Dec 2026, "unhobble this and give max freedom to native/default implementation"); never add a size, idle or compaction rule of Life's. Only a gone or full session or a deletion since it began starts a fresh one, told his last 12 exchanges whole, a bounded tail of his older words and the open work, as data (`main-session-fresh.ts`). A changed brief starts none (his yes of 22 Dec 2026): every turn gives the thread its instructions as they are now, on a warm session and after a compaction too (T3 patches 0003 and 0016). Each ask carries the running matters digest as data (`running-matters-digest.ts`): the 20 most pressing, a line each, whole on a fresh session or after a compaction, then what changed; a slow or failed read never holds his ask. The gateway reads them (`GET /running-matters`, `callRunningMatters`), never the agent service: a cold read holds a process for seconds, its timers and turns with it. It stays quick (glossary, "main session"):
+  session's opens with his last exchanges, as data). Its conversation is its runtime's to keep and compact, whatever its length or idle time (his word of 17 Dec 2026, "unhobble this and give max freedom to native/default implementation"); never add a size, idle or compaction rule of Life's. Only a gone or full session or a deletion since it began starts a fresh one, told his last 12 exchanges whole, a bounded tail of his older words and the open work, as data (`main-session-fresh.ts`). A changed brief starts none (his yes of 22 Dec 2026): every turn gives the thread its instructions as they are now, on a warm session and after a compaction too (T3 patches 0003 and 0016). Each ask carries, as data (`main-session-digest.ts`), his situation whole when the session is fresh, compacted or it changed (his "go" of 22 Dec 2026), and the running matters digest: the 20 most pressing, a line each, whole on a fresh session or after a compaction, then what changed; a slow or failed read never holds his ask. The gateway reads both (`GET /owner-situation`, `GET /running-matters`), never the agent service: a cold read holds a process for seconds, its timers and turns with it. It stays quick (glossary, "main session"):
   on every driver it carries what his own sessions do, from the instance's native home (instruction files, skills
   and MCP servers; on Claude, in every embedded T3 thread, his Claude Code config's MCP servers (claude.ai connectors included) join as they connect while Life's bridges are still awaited, `t3LaunchOf`; none of his own hooks or plugins), never Life's embedded T3 servers but its task tools (no agent starts or steers Life's internal T3 threads except through Life; the send guard
   refuses them, while a full-power turn keeps normal local access to his personal T3 on the machine, e.g. via the `t3` CLI — the owner's ruling of 20 Dec 2026) (the web for a public fact he asks, his word of 8 Dec 2026).
@@ -260,7 +258,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   refuses the steer leaves a wake for the next turn; never add a path that waits behind a running turn instead.
 - **No clock ends a main session turn that works** (his word of 17 Dec 2026: "we shoujld not have arbitrary cutoff, only make sure for the user experience that the user is notified or can follow what's going on"). His Stop, a turn that never began and its runtime's own failures end one (`main-turn-end.ts`). A follow-up it took is answered at once on its own entry (`answer_follow_up`); the turn keeps its one final answer.
 - **An interrupted ask is never run again by itself**: its entry and turn end together, and his Continue is new words naming it (`continues`), told what was cut and what it handed on.
-- **Handed work owes its result to his conversation** (his "go" of 17 Dec 2026; `store/handed-results.ts`): `forward_owner_ask_to_agent` names one assignment that answers for it, the worker publishes it (`report_work_result`, else its finish or failure) once on his thread with one push, or hands it to the assignment it reports to (`work.reported`, facts only), or both: each ask's result goes where that ask named, never inherited from an earlier one. A result is never his words, and never starts a main session turn.
+- **Handed work owes its result to his conversation** (his "go" of 17 Dec 2026; `store/handed-results.ts`): `forward_owner_ask_to_agent` names one assignment that answers for it, the worker publishes it (`report_work_result`, else its finish or failure) once on his thread with one push, or hands it to the assignment it reports to (`work.reported`, facts only), or both: each ask's result goes where that ask named, never inherited from an earlier one. What is owed is kept per told ask, so a worker given several may report each on its own (`asks`). A result is never his words, and never starts a main session turn.
 - Each such act requires an active owner turn (`turn-refusal.ts`, `hisWordsIn`) and records owner evidence. Only a current or recent retained owner quote can be saved as his words or handed to an agent. Keep action arguments separate from that quote. `forward_owner_ask_to_agent` goes to one assignment, never routed by meaning; with `matter` (open or closing, checked before anything is opened), to that matter's open assignment, else one opened on it, never another agent's or a stopped agent's, and `create_matter` opens no second matter for it. The send guard still applies.
 - Its answer's blocks are checked as they close (`wire/answer-blocks.ts`): table string labels are relaxed, table numeric cells and `document` lines stay grounded (with a deterministic total fix and a visible source-link fallback on mismatch), and `settings` offers are not permanently suppressed.
 - An agent's state lives in `agent-service.sqlite`, never `memory/`; an assignment's notes are a file in `agentService.agentsRepo`.

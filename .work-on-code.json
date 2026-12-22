@@ -82,7 +82,7 @@
     "apps/server/src/host/owner-requests/draft-files.ts",
     "apps/server/src/memory/owner-requests/draft-send.ts",
     "apps/server/src/memory/owner-requests/draft-send-parts.ts",
-    "apps/server/src/memory/owner-requests/answer-submitted-request.ts",
+    "apps/server/src/memory/needs-owner/answer-submitted-request.ts",
     "apps/server/src/memory/owner-requests/submitted-requests.ts",
     "prompts/**",
     ".github/workflows/**",

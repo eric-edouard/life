@@ -15,13 +15,13 @@ import { readJson } from "../../core/files";
 import { pushIdOf } from "../../core/push-id";
 import { SEEN_FOR } from "../../events/event-channels";
 import type { ListenedSource } from "../../events/events";
-import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
+import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import {
   ExactAlertSpec,
   INSTRUCTIONS,
   InstructionRequest,
   standingInstructionsFor,
-} from "../../memory/ledger/instructions";
+} from "../../memory/matters/instructions";
 import type { People } from "../../memory/people/read-people";
 import type { SourceEvent } from "../../records/source";
 import { runExactAlertsJob, WATCH_JOBS } from "../watcher/watch-jobs";

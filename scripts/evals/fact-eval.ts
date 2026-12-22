@@ -8,7 +8,7 @@
 import { join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
-import { spendGuard } from "@life/server/src/host/status/spending";
+import { spendGuard } from "@life/server/src/host/health/spending";
 import { answeredFactChecks } from "@life/server/src/memory/corrections/corrections";
 import type { MemoryLine } from "@life/server/src/memory/pages/doubts";
 import { memoryLinesNow } from "@life/server/src/memory/pages/doubts";

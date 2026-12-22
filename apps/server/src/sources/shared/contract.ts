@@ -92,7 +92,7 @@ export interface Copied {
 export interface AppStore {
   /** The app that writes it, kept open; none for a bridge (the bridges' one job keeps it running). */
   app?: string;
-  /** Single implementer (WhatsApp): current capture-blocking issue on the bridge archive, if any (`host/messaging/bridge-check.ts`). */
+  /** Single implementer (WhatsApp): current capture-blocking issue on the bridge archive, if any (`host/bridges/bridge-check.ts`). */
   captureIssue?: () => string | undefined;
   copies: string;
   /** Copies what is new into the archive (a chat's `messages` mark `MESSAGES_ARRIVED`, its `chatRows` `CHATS_CHANGED`), none for a store Life no longer copies. A copy over the network is async: the archive never waits on it to copy the other stores. */
@@ -105,7 +105,7 @@ export interface AppStore {
   };
 }
 /**
- * A card's draft as a send path takes it: `text`, `files` (in order, each its bytes, checked against the digest the card showed),
+ * A card's draft as a send path takes it: `text`, `files` (in order, each its `size`, which refusals read, and the `path` of the send's own copy of it, checked against the digest the card showed and empty until the send),
  * `onMessage` (a message's id as `read` gives it: replied to, or with `reaction` reacted to), `mentions` (senders as
  * `read` gives them, each an `@name` of `text`).
  */
@@ -113,7 +113,7 @@ export interface Outgoing {
   cc?: string;
   /** A mail's `to` is its addresses, and its `chat`. */
   chat: string;
-  files?: { bytes: Uint8Array; mime: string; name: string }[];
+  files?: { mime: string; name: string; path: string; size: number }[];
   from?: string;
   mentions?: { name: string; sender: string }[];
   onMessage?: string;
@@ -159,7 +159,7 @@ export interface SendPath {
   limitMs: (draft: Outgoing) => number;
   /** Sends his read receipt up to message `id` (a chat act, `host/messaging/chat-acts.ts`). Throws `not done: …` or `may have happened: …`. */
   markRead?: (chat: string, id: string) => Promise<void>;
-  /** The id `read` gives a message it sent into `chat`, from the id `send` returned (Matrix: a bare `$event` once the homeserver holds it); none where they are the same. */
+  /** The id `read` gives a message it sent into `chat`, from the id `send` returned (Matrix: a bare `$event` once the homeserver holds it); an id already as `read` gives it comes back as it is; none where they are the same. */
   messageIdOf?: (chat: string, id: string) => string;
   /** For a chat it can open (a new 1:1 chat, a new issue): its name there, none when it has no such chat. */
   opens?: (chat: string) => Promise<string | undefined>;
@@ -169,11 +169,11 @@ export interface SendPath {
   people?: (chat: string) => number | undefined;
   /** What of this draft its chat can't take (what `takes` says no to, by `takesProblemOf`, then its own limits: a file of this kind or size…), asked again just before the send; none when it takes all. */
   refusal: (draft: Outgoing) => Promise<string | undefined>;
-  /** Sends once per `txn`; the sent messages' ids once confirmed, in order, at least one (Life's own event ids where it knows them; a draft whose files go as several messages has one each). `onHanded` is called as the network or the app takes each message, before the wait to see it, with that message's id (Life's own, as the send returns them) where the path knows it already, so a chat page names it with its card the moment it can land. Throws `not sent: …` (nothing went) or `may have gone: …`. */
+  /** Sends once per `txn`; the sent messages' ids once confirmed, in order, at least one (Life's own event ids where it knows them; a draft whose files go as several messages has one each). `onHanded` is called as the network or the app takes each message, before the wait to see it, with that message's id (Life's own, as the send returns them) where the path knows it already, so a chat page names it with its card the moment it can land; `isLast` with the id of the draft's last message: nothing more of it will be handed over. Throws `not sent: …` (nothing went) or `may have gone: …`. */
   send: (
     draft: Outgoing,
     txn: string,
-    onHanded?: (ids?: readonly string[]) => void
+    onHanded?: (ids?: readonly string[], isLast?: boolean) => void
   ) => Promise<string[]>;
   /** What a chat takes besides text: the one source of `refusal`'s reply, reaction, mention and file rules, and what `read_chat_history` tells an agent. Synchronous: one local read, never a network call. */
   takes: (chat: string) => ChatTakes;
@@ -408,7 +408,7 @@ export interface FileBytesReader {
   read: (file: SourceFile) => Buffer | undefined | Promise<Buffer | undefined>;
 }
 
-/** Single implementer (iMessage): runs the live Messages.app automation self-test (`host/setup/mac-access.ts`). */
+/** Single implementer (iMessage): runs the live Messages.app automation self-test (`host/platform/mac-access.ts`). */
 export type AutomationProver = (ownHandles: readonly string[]) => Promise<
   {
     act: "edit" | "reaction" | "read" | "reply" | "typing" | "unsend";
@@ -451,7 +451,7 @@ export type Descriptor = {
     idOfMessage: (message: string) => string | undefined;
     readSkipped: (ids: readonly string[]) => ReadonlySet<string>;
   };
-  /** Single implementer (WhatsApp): linked-device archive appender and text-upload import door (`host/windows/whatsapp-live.ts`, `host/windows/whatsapp-import.ts`, `host/setup/connect-whatsapp.ts`). */
+  /** Single implementer (WhatsApp): linked-device archive appender and text-upload import door (`host/platform/whatsapp-live.ts`, `host/windows/whatsapp-import.ts`, `host/windows/connect-whatsapp.ts`). */
   linked?: {
     append: (value: unknown, archive?: string) => boolean;
     keepExport: (path: string, ctx: ExportContext) => KeptExport;
@@ -479,9 +479,9 @@ export type Descriptor = {
     ) => WaitingPhoto[];
     writeDescriptions: (rows: PhotoDescriptionRow[], path?: string) => void;
   };
-  /** Single implementer (iMessage): runs the live Messages.app automation self-test (`host/setup/mac-access.ts`). */
+  /** Single implementer (iMessage): runs the live Messages.app automation self-test (`host/platform/mac-access.ts`). */
   proveAutomation?: AutomationProver;
-  /** Full imported conversation by id (`claude`, `chatgpt`), for `memory/reads/find-refs.ts` and `memory/reads/words.ts`. */
+  /** Full imported conversation by id (`claude`, `chatgpt`), for `memory/lookups/find-refs.ts` and `memory/lookups/words.ts`. */
   readConversation?: (id: string) => ExportConversation | undefined;
   /** On-demand bytes of a source-managed file (`mail` .emlx parts, `gmail` raw attachments), for `memory/units/message-files.ts`. */
   readFileBytes?: FileBytesReader;

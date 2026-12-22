@@ -1,11 +1,14 @@
 import { expect, test } from "bun:test";
 import {
+  appendFileSync,
   readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
+  truncateSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { digest } from "../../core/hash";
@@ -32,7 +35,7 @@ import { StoredDraft } from "../asks/draft";
 import { readPeople } from "../people/read-people";
 import { chatTakesLinesOf, resolveDraft } from "./draft-ask";
 import { sendDraft } from "./draft-send";
-import { readVerifiedFile } from "./draft-send-parts";
+import { cloneToSend } from "./send-files";
 
 useSendnetBridge();
 
@@ -317,9 +320,15 @@ test("a file is stamped by its real path, its real name, size, type and digest; 
       size: 10,
     },
   ]);
-  expect(new TextDecoder().decode(seen[0]?.files?.[0]?.bytes)).toBe(
-    "lunch menu"
-  );
+  // The chat judges it by its size: it gets a file to read only for the send.
+  expect(seen[0]?.files?.[0]).toMatchObject({
+    path: "",
+    size: 10,
+  });
+  // Any number of them.
+  expect(
+    (await ask(...Array.from({ length: 12 }, () => path))).files
+  ).toHaveLength(12);
   // A second file of a kind the chat refuses refuses the whole draft.
   await expect(ask(dir)).rejects.toThrow("isn't a file Life can send");
   await expect(ask(join(dir, "none.txt"))).rejects.toThrow("no file at");
@@ -544,12 +553,34 @@ test("draft file stamping and verification enforce native isAbsolute before read
     )
   ).rejects.toThrow("no file at");
   await expect(
-    readVerifiedFile({
-      mime: "application/pdf",
-      name: "a.pdf",
-      path: nonNative,
-      sha256: "a".repeat(64),
-      size: 1,
-    })
+    cloneToSend(
+      {
+        mime: "application/pdf",
+        name: "a.pdf",
+        path: nonNative,
+        sha256: "a".repeat(64),
+        size: 1,
+      },
+      join(tmpdir(), "never-made")
+    )
   ).rejects.toThrow("the file is gone");
+});
+
+test("a file still being written while its card is asked is refused, never stamped with a size that isn't its digest's", async () => {
+  const net = source("sendnet", [ana()], false, () =>
+    Promise.resolve(undefined)
+  );
+  const { dir, path } = fileWith("");
+  truncateSync(path, 200_000_000);
+  const timer = setInterval(() => appendFileSync(path, "more"), 1);
+  try {
+    await expect(
+      resolveDraft({ channel: "sendnet", files: [path], to: "Test Ana" }, NOW, [
+        net,
+      ])
+    ).rejects.toThrow("is still being written");
+  } finally {
+    clearInterval(timer);
+    rmSync(dir, { force: true, recursive: true });
+  }
 });

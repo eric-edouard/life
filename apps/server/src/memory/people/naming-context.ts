@@ -23,9 +23,9 @@ export const CALLS_CHARS = 600;
 /** A guess's why (`whyOf`): at most this many characters. */
 export const WHY_CHARS = 120;
 /** A person's naming brief: at most this many characters. */
-export const BRIEF_CHARS = 300;
+export const BRIEF_CHARS = 600;
 /** The most people a naming read offers. */
-export const POSSIBLE_SPEAKERS = 12;
+export const POSSIBLE_SPEAKERS = 40;
 /** A person heard in person counts as a possible speaker for this long afterwards. */
 export const HEARD_WITHIN = 90 * DAY;
 /** A call this near a recording is near it: a phone's clock and the pendant's can be minutes apart. */
@@ -558,8 +558,16 @@ export interface Brief {
   languages?: string[];
   /** The names of the two people most often recorded the same days. */
   often: string[];
+  /** The words of a plan for that day that brings them (`scheduledOf`). */
+  plan?: string;
   relation?: string | null;
 }
+
+const BRIEF_DETAIL = {
+  family: "family",
+  home: "lives in",
+  work: "works at",
+} as const;
 
 const SPOKEN = new Intl.ListFormat("en", { type: "conjunction" });
 
@@ -571,8 +579,8 @@ export function namingBriefOf(b: Brief) {
   const last = [...b.inPerson, ...b.byCall].toSorted().at(-1);
   const heard = `heard in person on ${b.inPerson.length} days, by call on ${b.byCall.length} days${last ? `, last on ${last}` : ""}`;
   const place = b.details.flatMap((d) =>
-    d.kind === "home" || d.kind === "family"
-      ? [`${d.kind === "home" ? "lives in" : "family"} ${d.text}`]
+    d.kind === "home" || d.kind === "family" || d.kind === "work"
+      ? [`${BRIEF_DETAIL[d.kind]} ${d.text}`]
       : []
   );
   return clip(
@@ -580,10 +588,11 @@ export function namingBriefOf(b: Brief) {
       b.calendar,
       b.relation,
       b.languages && `speaks ${SPOKEN.format(b.languages.map(languageNameOf))}`,
-      ...place,
       heard,
       b.often.length > 0 &&
         `often recorded the same days as ${b.often.join(" and ")}`,
+      b.plan !== undefined && `planned that day: ${b.plan}`,
+      ...place,
     ]
       .filter(Boolean)
       .join("; "),
@@ -592,23 +601,14 @@ export function namingBriefOf(b: Brief) {
 }
 
 /**
- * How sure a guess is, decided by code (the design of 21 Nov 2026, section 2): the model's word is one signal, `signals`
- * counts the independent ones code found for that voice and person (a meeting, whether planned, in his calendar or scheduled for the day, counted once; a name said, on a call, sounds like them),
- * `elsewhere` whether one points to someone else. Sure: the model says sure, 2 signals or more, nothing elsewhere.
- * Likely: the model says sure or likely, with 1 signal or more. Weak: the rest.
+ * How sure a guess of a person is: the model's own word (his yes of 22 Dec 2026), which weighs what was said and the day.
+ * Code lowers a `sure` to `likely` only for what the sound itself contradicts: `elsewhere`, a strong match to someone
+ * else, or `mixed`, a voice the voice server hears as several people.
  */
-export function namingConfidenceOf(
+export const namingConfidenceOf = (
   said: "sure" | "likely" | "weak",
-  signals: number,
-  elsewhere: boolean
-) {
-  if (said === "sure" && signals >= 2 && !elsewhere) {
-    return "sure" as const;
-  }
-  return said !== "weak" && signals >= 1
-    ? ("likely" as const)
-    : ("weak" as const);
-}
+  isContradicted: boolean
+) => (said === "sure" && isContradicted ? ("likely" as const) : said);
 
 const NOT_WORD = /[^\p{L}\p{N}]+/u;
 

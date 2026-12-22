@@ -25,7 +25,6 @@ import {
   recordHandedWork,
   runWrite,
 } from "../store/agent-service-writes";
-import { openHandedRecord } from "../store/handed-results";
 import { setup } from "../test-support/test-agent-service";
 import { runAgentTurn } from "./run-agent-turn";
 
@@ -328,14 +327,19 @@ test("lost-result-after-refusal: his ask handed to work its scope now refuses ge
     [at, assignment]
   );
   const entry = openEntry(db, { words: "Restock it" });
-  recordHandedWork(db, entry, assignment, "other", new Date().toISOString());
-  openHandedRecord(db, entry, assignment, { ask: "ask-made-up-1" });
+  recordHandedWork(db, {
+    ask: "ask-made-up-1",
+    assignment,
+    at: new Date().toISOString(),
+    entry,
+    kind: "other",
+  });
   queue(db, ASK_TOLD, [{ assignment, eventId: "ask-made-up-1", payload: {} }]);
   runWrite(db, "update event set consumed_at = ? where event_id = ?", [
     new Date().toISOString(),
     "ask-made-up-1",
   ]);
-  // A card of the worker's still held for a better moment: no answer could reach it once its assignment closes.
+  // A card of the worker's whose push still waits: his in his inbox, so it outlives its assignment like a delivered one.
   const row = assignmentOf(db, assignment);
   if (!row) {
     throw new Error("Test: no assignment");
@@ -354,16 +358,13 @@ test("lost-result-after-refusal: his ask handed to work its scope now refuses ge
     title: "Made-up ask",
   });
   recordDelivered(card, {
-    readings: { importance: 2 },
     rules: ["bad moment"],
     until: new Date(Date.now() + HOUR).toISOString(),
     verdict: "hold",
   });
-  expect(agentQuestionsNow().find((d) => d.id === card)?.state).toBe("held");
+  expect(agentQuestionsNow().find((d) => d.id === card)?.state).toBe("open");
   expect(await turn()).toMatchObject({ kind: "settled" });
-  expect(agentQuestionsNow().find((d) => d.id === card)?.state).toBe(
-    "withdrawn"
-  );
+  expect(agentQuestionsNow().find((d) => d.id === card)?.state).toBe("open");
   expect(assignmentOf(db, assignment)?.closed_at).toBeTruthy();
   expect(
     db

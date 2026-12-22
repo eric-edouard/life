@@ -5,7 +5,7 @@ import { MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { deletionsOf } from "../../memory/corrections/deletions";
 import { OwnerChange } from "../../records/owner-change";
-import { OWNER_CHANGES } from "../settings/owner-changes";
+import { OWNER_CHANGES } from "../health/owner-changes";
 import { readActionLog } from "./action-log";
 
 const PAGE_SIZE = 50;

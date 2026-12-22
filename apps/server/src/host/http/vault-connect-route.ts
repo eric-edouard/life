@@ -3,9 +3,9 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import { HEADERS, text } from "../connector/connector-http";
-import type { OpRunner } from "../owner-requests/one-password-op";
-import { defaultOpRunner } from "../owner-requests/one-password-op";
-import { connectOnePasswordByHisWord } from "../owner-requests/sign-in-by-his-word";
+import type { OpRunner } from "../site-sign-in/one-password-op";
+import { defaultOpRunner } from "../site-sign-in/one-password-op";
+import { connectOnePasswordByHisWord } from "../site-sign-in/sign-in-by-his-word";
 import type { Admitted } from "./auth";
 import {
   isHisPhone,

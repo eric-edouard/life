@@ -19,11 +19,10 @@ import {
   pollOwnerRequests,
   requestAnswerEventIdOf,
 } from "../../events/events";
-import { ENDS_WORK } from "../../host/http/tools/shared-write";
 import {
   answerSubmittedRequest,
   recordDoneSeen,
-} from "../../memory/owner-requests/answer-submitted-request";
+} from "../../memory/needs-owner/answer-submitted-request";
 import { withdrawAnswer } from "../../memory/owner-requests/owner-request-after-answer";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
@@ -42,6 +41,7 @@ import { askLifeRefOf } from "../main-session/main-session-turn-state";
 import { pollAnswers } from "../owner-requests/answer-poll";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import { spendingStopInTurn } from "../owner-requests/spending-stop";
+import { ENDS_WORK } from "../registered-agent-tools/registered-agent-tool";
 import { refusalOf } from "../registered-agent-tools/turn-refusal";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import {

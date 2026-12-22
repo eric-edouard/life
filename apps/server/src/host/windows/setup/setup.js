@@ -206,6 +206,7 @@ function takeApp(app) {
     S.speechProgress = job?.state === "running" ? job.line : "";
     if (
       job?.state === "installed" &&
+      job.model !== "recognition" &&
       S.computer !== null &&
       S.computer !== false &&
       Boolean(S.computer.speech) &&

@@ -4,35 +4,39 @@ import { z } from "zod";
 import { isAbortError } from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
 import { same } from "../../core/secret";
+import { readOwnerSituationNow } from "../../memory/pages/situation-reads";
 import { isoDate } from "../../records/fields";
 import {
   readVoiceSecrets,
   secretOf,
 } from "../../sources/voice-server/voice-server-call";
 import { readActiveAgentOf } from "../agents/registered-agents";
+import { NetworkSignIn, signInToNetwork } from "../bridges/network-sign-in";
 import { HEADERS, LOCAL_PORT, text } from "../connector/connector-http";
 import { localAdmission } from "../connector/local-key";
 import { isPairedPhoneClient } from "../connector/oauth-store";
 import { integrationsNow } from "../integrations/integrations";
 import { readMatterRowsNow } from "../matters/matter-rows";
-import { NetworkSignIn, signInToNetwork } from "../messaging/network-sign-in";
-import { readSignedInSite } from "../owner-requests/sign-in-by-his-word";
-import { SiteUse } from "../owner-requests/signed-in-site-call";
-import { readEmbedderModelStatus } from "../processes/embedder-model";
-import { changeSetting } from "../settings/settings-gate";
 import {
   acknowledgeComputerHandoffs,
   clearComputerHandoff,
   readComputerHandoffsReply,
-} from "../setup/computer-handoffs";
+} from "../platform/computer-handoffs";
+import { readEmbedderModelStatus } from "../processes/embedder-model";
+import { changeSetting } from "../settings/settings-gate";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
+import { readSignedInSite } from "../site-sign-in/sign-in-by-his-word";
+import { SiteUse } from "../site-sign-in/signed-in-site-call";
 import {
   ActivityQuery,
   readActivityContent,
   readActivityEvents,
   readActivitySummary,
 } from "../status/host-activity";
-import { readMigrationProgress } from "../status/recovery-handshake";
+import {
+  isBeforeWriteBoundary,
+  readMigrationProgress,
+} from "../updates/recovery-handshake";
 import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
 
 const HandoffAckBody = z
@@ -46,12 +50,13 @@ const EmbedderToggleBody = z.object({ enabled: z.boolean() }).strict();
 // - `GET /status/activity` (one day by the hour), `/status/activity/events` (every line), `/status/activity/content` (the
 //   words behind one): everything this host does (`host/status/host-activity.ts`), for the app on this computer alone.
 // - `GET /status/embedder`, `POST /status/embedder`: disk-derived on-demand semantic search model download status and tap-initiated Pause/Resume via `settings-gate.ts`.
-// - `POST /network/sign-in`: one local bridge sign-in step (`host/messaging/network-sign-in.ts`), never on `/mcp`.
+// - `POST /network/sign-in`: one local bridge sign-in step (`host/bridges/network-sign-in.ts`), never on `/mcp`.
 // - `GET /web-address`, `POST /web-address`: the web address's status and setup's asks (`web-address.ts`): only the
 //   gateway holds the Mac link the relay is asked through.
 // - `POST /sign-in/use`: the agent tool server's use of a card's signed-in browser (`readSignedInSite`), which lives here;
 //   the card is checked again before each use.
 // - `GET /running-matters`: the agent service's read of the running matters (`callRunningMatters`), the app's own rows.
+// - `GET /owner-situation`: its read of his situation (`callOwnerSituation`), as his own page shows it now.
 // Every route is admitted by `localAdmission` first: the loopback `Host`, no browser `Origin`, and the local key. Sign-in answers are never echoed in errors or logged.
 
 const ActivityContentQuery = z
@@ -101,7 +106,8 @@ export function createStatusReads(
   pairedPhoneCheck: {
     isPaired?: (clientId: string) => boolean;
     refusal?: (req: Request) => Promise<Response | null>;
-  } = {}
+  } = {},
+  isBeforeBoundary = () => isBeforeWriteBoundary()
 ) {
   const admit = localAdmission(port, refusal);
   const pairedAdmit = localAdmission(
@@ -126,6 +132,12 @@ export function createStatusReads(
     );
   const localRoutes = new Hono()
     .use("*", async (c, next) => (await admit(c.req.raw)) ?? (await next()))
+    // Until an update that stores data differently may write, nothing here may convert or write first.
+    .use("*", async (c, next) =>
+      c.req.path !== "/status/migration" && isBeforeBoundary()
+        ? text("an update is starting, try again in a minute", 503)
+        : await next()
+    )
     .get("/status/integrations", async () =>
       Response.json(await readIntegrations(), { headers: HEADERS })
     )
@@ -254,6 +266,9 @@ export function createStatusReads(
       Response.json(await readMatterRowsNow({}, readActiveAgentOf()), {
         headers: HEADERS,
       })
+    )
+    .get("/owner-situation", () =>
+      Response.json(readOwnerSituationNow(), { headers: HEADERS })
     )
     .get("/web-address", () =>
       Response.json(webAddressStatus(), { headers: HEADERS })

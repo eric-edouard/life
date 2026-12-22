@@ -59,7 +59,7 @@ Better idea for one of these? Use it only if it is clearer, and say so in the re
 ## Agreed after the first pass
 | Now | Use |
 |---|---|
-| Can't wait / When it matters / Freely | Urgent only / Important / Everything |
+| Can't wait / When it matters / Freely | Only what I ask / Urgent only / Life decides |
 | The person's own interruption wishes | Exceptions |
 | To-dos, Appointments (Default apps) | To-do list, Calendar |
 | Your agents | Agents |
@@ -75,3 +75,13 @@ Better idea for one of these? Use it only if it is clearer, and say so in the re
 | Life starts with the computer | Open at login |
 
 "What can Life start without asking?" fits a page that only controls starting work. "What can Life do without asking?" fits one that covers everything it does alone.
+
+## Progress and errors (the agents' working rules, not yet picked by the owner)
+1. Progress names what happens to the person's things ("Backing up your data"), never the internal step. Show a real number or none.
+2. Say whether they can leave the screen.
+3. An error says what state they are in, whether their data is safe (only when the code knows), then one action.
+4. "Isn't answering" is not "failed". Say what may still be running.
+5. A button names what it really does: "Open TestFlight", not "Install".
+6. No "Try again" alone when trying again can't help: "Your PC needs 4 GB more space."
+7. No comforting guess: "The update stopped", not "Life paused to protect your data".
+8. Each message makes sense alone, without the screen around it.

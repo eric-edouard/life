@@ -12,20 +12,20 @@ import { OWNER_ASKER } from "../../core/life-names";
 import type { Caller } from "../../host/connector/tool-call";
 import { connectorCallerOf } from "../../host/http/tools/shared-write";
 import { submitRequestAtConnector } from "../../host/http/tools/submit-request-for-owner";
+import { readOpenRequestForOwner } from "../../host/inbox/inbox";
 import { answerWithResult } from "../../host/owner-requests/answer-result";
 import {
   FACE_ID_DEADLINE_MS,
   faceIdRequestOf,
   requestOwnerFaceId,
 } from "../../host/owner-requests/face-id-check";
-import { readOpenRequestForOwner } from "../../host/owner-requests/inbox";
 import type { UnlockHost } from "../../host/owner-requests/unlock-host-ask";
 import {
   askOwnerToUnlockHost,
   unlockRequestOf,
 } from "../../host/owner-requests/unlock-host-ask";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { VERIFIES_OWNER_ONLY_REFUSAL } from "../../memory/owner-requests/request-submission";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { CORRECTIONS } from "../../memory/store/memory-paths";

@@ -6,9 +6,9 @@ Tests are related checks. Historical runs refer to a specific revision and do no
 
 Check operating spend and choose providers or limits
 
-Evidence: [spending.ts](../../../apps/server/src/host/status/spending.ts), [money-tools.ts](../../../apps/server/src/host/http/tools/money-tools.ts)
+Evidence: [spending.ts](../../../apps/server/src/host/health/spending.ts), [money-tools.ts](../../../apps/server/src/host/http/tools/money-tools.ts)
 
-Related tests: [spending.test.ts](../../../apps/server/src/host/status/spending.test.ts)
+Related tests: [spending.test.ts](../../../apps/server/src/host/health/spending.test.ts)
 
 Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `spending.test.ts`.
 

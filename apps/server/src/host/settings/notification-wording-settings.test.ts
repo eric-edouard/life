@@ -7,7 +7,8 @@ import {
   Settings as SettingsSchema,
   writeSettings,
 } from "../../core/settings";
-import { changeSetting, readSettingsView } from "./settings-gate";
+import { readSettingsView } from "../setup/settings-view";
+import { changeSetting } from "./settings-gate";
 
 const BEFORE: Settings = readSettings();
 

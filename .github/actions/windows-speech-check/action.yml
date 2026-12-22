@@ -23,7 +23,7 @@ runs:
       name: Name the model's cache
       shell: pwsh
       run: |
-        $match = Select-String -Path apps/server/src/host/windows/speech-windows.ts -Pattern '^\s*ultra: ([0-9_]+),'
+        $match = Select-String -Path apps/server/src/host/platform/speech-windows.ts -Pattern '^\s*ultra: ([0-9_]+),'
         if (!$match) { throw 'No download size for the model' }
         "key=life-speech-ultra-$($match.Matches[0].Groups[1].Value -replace '_','')" >> $env:GITHUB_OUTPUT
     - id: restore

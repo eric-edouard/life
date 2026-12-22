@@ -19,8 +19,8 @@ import { MATTER_HANDED_BACK } from "../../events/events";
 import type { MatterWake } from "../../host/matters/matter-waits";
 import { MATTER_WOKE } from "../../host/matters/matter-waits";
 import { NO_DELETIONS, sourceRefOf } from "../../memory/corrections/deletions";
-import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
-import { INSTRUCTIONS, readInForce } from "../../memory/ledger/instructions";
+import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
+import { INSTRUCTIONS, readInForce } from "../../memory/matters/instructions";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import {
   deliveriesFileOf,
@@ -564,14 +564,12 @@ it("a stopped agent holds no news: unleased news queues nothing and retains unde
   expect(s.agentService.db.query("select 1 from assignment").all()).toEqual([]);
 });
 
-it("a wake on his own promise waits his `ownPromiseWaitHours`; 0 wakes at once", () => {
+it("a wake on his own promise waits 3 hours for him to do it himself", () => {
   const f = { at: "2026-12-07T10:00:00.000Z", id: "m1" };
   const events = [{ fromMe: true, id: "m1" }];
   const at = (h: number) => new Date(Date.parse(f.at) + h * 60 * MIN);
   expect(isOwnPromiseWaitingOf(events, f, at(2))).toBe(true);
   expect(isOwnPromiseWaitingOf(events, f, at(3))).toBe(false);
-  expect(isOwnPromiseWaitingOf(events, f, at(5), 6)).toBe(true);
-  expect(isOwnPromiseWaitingOf(events, f, at(0), 0)).toBe(false);
   // Someone else's line never waits.
   expect(isOwnPromiseWaitingOf([{ fromMe: false, id: "m1" }], f, at(1))).toBe(
     false

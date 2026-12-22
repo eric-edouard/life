@@ -425,7 +425,12 @@
     "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
   },
   {
-    "args": ["\\bremovedLegacyJson\\b", "apps/server/src/memory/matters"],
+    "args": [
+      "\\bremovedLegacyJson\\b",
+      "apps/server/src/memory/matters",
+      "apps/server/src/memory/needs-owner",
+      "apps/server/src/memory/observer"
+    ],
     "due": "2026-12-31",
     "issue": 2881,
     "max": 0,
@@ -577,7 +582,9 @@
   {
     "args": [
       "\\bobservationsNow\\(|\\bepisodesWhere\\(",
-      "apps/server/src/memory/matters"
+      "apps/server/src/memory/matters",
+      "apps/server/src/memory/needs-owner",
+      "apps/server/src/memory/observer"
     ],
     "due": "2026-12-31",
     "issue": 3005,

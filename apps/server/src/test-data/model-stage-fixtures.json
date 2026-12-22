@@ -3733,14 +3733,87 @@
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": false,
     "frozen": {
-      "memory-project-situation.v2.md": "38e63dfb295ed7b4efeed99fab8db75622d465a85582090f241f723d94a45c1b"
+      "memory-project-situation.v3.md": "857944f50d41356f566d0e405fc908b5cfba04d9a5befc22fae37df1de16e217"
     },
     "cases": [
       {
-        "id": "project-situation-keeps-project-scope"
+        "id": "project-situation-keeps-project-scope",
+        "input": {
+          "entry": {
+            "name": "Corner bakery",
+            "status": "active",
+            "deadlines": [],
+            "notes": "Reopen the bakery before winter."
+          },
+          "today": "2026-11-06",
+          "matters": [
+            {
+              "name": "Order flour",
+              "status": "open",
+              "goal": "The bakery has flour for its reopening",
+              "open": [],
+              "steps": [
+                {
+                  "ref": "obs_000000000001",
+                  "day": "2026-11-04",
+                  "kind": "event",
+                  "text": "Supplier Molina confirmed the flour for 12 Nov."
+                }
+              ]
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "parts.0.markdown",
+            "includes": "flour"
+          },
+          {
+            "path": "parts.0.cites",
+            "equals": ["obs_000000000001"]
+          }
+        ]
       },
       {
-        "id": "project-situation-refuses-stale-action"
+        "id": "project-situation-refuses-stale-action",
+        "input": {
+          "entry": {
+            "name": "Corner bakery",
+            "status": "active",
+            "deadlines": [],
+            "notes": "Reopen the bakery before winter."
+          },
+          "today": "2026-11-06",
+          "matters": [
+            {
+              "name": "Fix the oven",
+              "status": "open",
+              "goal": "The oven works again",
+              "open": [],
+              "steps": [
+                {
+                  "ref": "obs_000000000001",
+                  "day": "2026-11-01",
+                  "kind": "event",
+                  "text": "Bianchi is to come and look at the oven on 3 Nov.",
+                  "ended": true
+                },
+                {
+                  "ref": "obs_000000000002",
+                  "day": "2026-11-05",
+                  "kind": "event",
+                  "text": "Rossi replaced the oven and it works."
+                }
+              ]
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "parts.0.markdown",
+            "includes": "Rossi"
+          }
+        ]
       }
     ]
   },
@@ -3823,29 +3896,229 @@
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": false,
     "frozen": {
-      "memory-situation.v5.md": "314e69cb38ebca64a49a2f2a5a8e375f3c2391694118011e69cf6cd97fc4eef1"
+      "memory-situation.v6.md": "c167c45cd392272691dbc0df289af60f4fcad7382a792124057edbd37a8dcb40"
     },
     "cases": [
       {
-        "id": "situation-keeps-current-evidence"
+        "id": "situation-keeps-current-evidence",
+        "input": {
+          "page": {
+            "ref": "person:me",
+            "text": ""
+          },
+          "today": "2026-11-06",
+          "episodes": [
+            {
+              "id": "ep_aaaaaaaaaaaa",
+              "day": "2026-11-03 18:00",
+              "title": "Arrival in Lyon",
+              "what": "Avery arrives in Lyon and sleeps at Dana's flat.",
+              "place": null,
+              "people": ["Dana"]
+            },
+            {
+              "id": "ep_bbbbbbbbbbbb",
+              "day": "2026-11-05 17:30",
+              "title": "Hotel check-in",
+              "what": "Avery checks in at a hotel for two nights.",
+              "place": null,
+              "people": [],
+              "facts": [
+                {
+                  "at": "2026-11-05 17:32",
+                  "by": "Avery",
+                  "text": "Avery left Dana's flat and sleeps at Hotel Mimosa, room 12, until 7 Nov 2026."
+                }
+              ]
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "parts.0.markdown",
+            "includes": "Mimosa"
+          }
+        ]
       },
       {
-        "id": "situation-refuses-summary-as-new-source"
+        "id": "situation-refuses-summary-as-new-source",
+        "input": {
+          "page": {
+            "ref": "person:dana",
+            "text": "Dana, a friend since school, runs a bakery in Porto."
+          },
+          "today": "2026-11-06",
+          "episodes": [
+            {
+              "id": "ep_aaaaaaaaaaaa",
+              "day": "2026-11-04 12:00",
+              "title": "Lunch with Dana",
+              "what": "Dana says the bakery in Porto is sold and that Dana now runs a bookshop in Lisbon.",
+              "place": null,
+              "people": ["Dana"],
+              "facts": [
+                {
+                  "at": "2026-11-04 12:20",
+                  "by": "Dana",
+                  "text": "Dana sold the Porto bakery and has run a bookshop in Lisbon since 1 Nov 2026."
+                }
+              ]
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "parts.1.markdown",
+            "includes": "bookshop"
+          }
+        ]
       }
     ]
   },
   "memory-voice-naming": {
-    "suite": "scripts/evals/voice-naming-score.ts",
+    "suite": "scripts/evals/prompt-versions.ts",
     "composition": false,
-    "frozen": {
-      "memory-voice-naming.v4.md": "0adc3ca6c559b5571e7e244d93c92d40c7ba93e7411753184f06040d8b7149f7"
-    },
+    "frozen": {},
     "cases": [
       {
-        "id": "voice-naming-known-speaker-from-context"
+        "id": "voice-naming-known-speaker-from-context",
+        "input": {
+          "day": "2027-03-02",
+          "calls": [],
+          "place": "Mali's flat",
+          "people": [
+            {
+              "ref": "person:mali",
+              "name": "Mali",
+              "brief": "Plan for the day: Dinner at Mali's; friend of Avery; speaks English; heard in person on 6 days, 1 call"
+            },
+            {
+              "ref": "person:theo",
+              "name": "Theo",
+              "brief": "brother of Avery; speaks French; lives in another city; never heard in person"
+            }
+          ],
+          "messages": [
+            "18:20 Mali: dinner is at seven, I'm making my green curry",
+            "18:52 me: at your door in five",
+            "18:53 Mali: door is open, I'm in the kitchen"
+          ],
+          "lines": [
+            "[0] 18:58 me: Hi Mali, it smells amazing in here.",
+            "[1] 18:58 V1: Come in, come in! The door was open. My curry needs ten more minutes.",
+            "[2] 18:59 me: Mali, did your sister call you back about the bakery?",
+            "[3] 18:59 V1: She did. I start at the bakery with her on Monday, I am so nervous.",
+            "[4] 19:00 me: You'll be great. Your kitchen looks nice since you painted it.",
+            "[5] 19:00 V1: Thanks, I painted it all by myself last weekend."
+          ],
+          "voices": [
+            {
+              "voice": "V1",
+              "likeness": []
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "voices.length",
+            "equals": 1
+          },
+          {
+            "path": "voices.0.person",
+            "equals": "person:mali"
+          },
+          {
+            "path": "voices.0.confidence",
+            "equals": "sure"
+          }
+        ]
       },
       {
-        "id": "voice-naming-keeps-uncertain-unassigned"
+        "id": "voice-naming-keeps-uncertain-unassigned",
+        "input": {
+          "day": "2027-03-02",
+          "calls": [],
+          "place": "Market Café",
+          "people": [
+            {
+              "ref": "person:mali",
+              "name": "Mali",
+              "brief": "Plan for the day: Dinner at Mali's; friend of Avery; speaks English; heard in person on 6 days, 1 call"
+            },
+            {
+              "ref": "person:theo",
+              "name": "Theo",
+              "brief": "brother of Avery; speaks French; lives in another city; never heard in person"
+            }
+          ],
+          "messages": [
+            "18:20 Mali: dinner is at seven, I'm making my green curry"
+          ],
+          "lines": [
+            "[0] 12:10 V1: Good afternoon, are you ready to order?",
+            "[1] 12:10 me: Yes, the soup please, and a coffee.",
+            "[2] 12:11 V1: The soup comes with bread. Do you want milk in the coffee?",
+            "[3] 12:11 me: No milk, thank you."
+          ],
+          "voices": [
+            {
+              "voice": "V1",
+              "likeness": []
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "voices.0.person",
+            "equals": "stranger"
+          }
+        ]
+      },
+      {
+        "id": "voice-naming-one-person-split-in-two",
+        "input": {
+          "day": "2027-03-02",
+          "calls": [],
+          "place": "Mali's flat",
+          "people": [
+            {
+              "ref": "person:mali",
+              "name": "Mali",
+              "brief": "Plan for the day: Dinner at Mali's; friend of Avery; speaks English; heard in person on 6 days, 1 call"
+            },
+            {
+              "ref": "person:theo",
+              "name": "Theo",
+              "brief": "brother of Avery; speaks French; lives in another city; never heard in person"
+            }
+          ],
+          "messages": [
+            "18:20 Mali: dinner is at seven, I'm making my green curry"
+          ],
+          "lines": [
+            "[0] 19:20 Mali: So on Monday I start at the bakery with my sister.",
+            "[1] 19:20 me: What time do you have to be there?",
+            "[2] 19:21 V1: Five in the morning! My sister says I will get used to it, but I have never woken up that early.",
+            "[3] 19:21 me: And who feeds your cat, Mali?",
+            "[4] 19:21 V1: My neighbour. I already gave her my keys."
+          ],
+          "voices": [
+            {
+              "voice": "V1",
+              "likeness": []
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "voices.length",
+            "equals": 1
+          },
+          {
+            "path": "voices.0.person",
+            "equals": "person:mali"
+          }
+        ]
       }
     ]
   },

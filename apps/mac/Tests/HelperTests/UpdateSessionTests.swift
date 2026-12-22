@@ -157,6 +157,8 @@ import Testing
         #expect(try resume(.installing, installed: nil, quiet: false) == .manual)
         #expect(try resume(.installing, installed: nil) == .restoring)
         #expect(try resume(.installing, installed: "1.2.0") == .manual)
+        #expect(try resume(.restoring, installed: "1.1.0", elapsed: 120000) == .manual)
+        #expect(try resume(.restoring, installed: nil) == .restoring)
         #expect(try resume(.installing, installed: "1.1.0") == .validating)
         #expect(try resume(.validating, installed: "1.1.0", elapsed: 200000) == .validating)
         #expect(try resume(.validating, installed: "1.1.0", stable: true) == .updated)
@@ -165,6 +167,143 @@ import Testing
         #expect(try resume(.restored, installed: "1.0.0") == .manual)
         #expect(try resume(.restored, installed: "1.0.0", stable: true) == .rolledBack)
         #expect(try resume(.manual, installed: "1.0.0", stable: true) == .manual)
+    }
+
+    @Test("mac-updates-slow-download: a slow download never uses up the time to install")
+    func slowDownload() {
+        var tx = Transaction(old: "1.0.0", target: "1.1.0", shape: "")
+        let minute: Int64 = 60000
+        func elapsed(_ minutes: Int64, install: Int64? = nil) -> Int64 {
+            tx.elapsed(now: tx.since + minutes * minute, installingSince: install.map { tx.since + $0 * minute })
+        }
+        #expect(elapsed(10) == 10 * minute)
+        tx.phase = .installing
+        #expect(elapsed(50) == 0 && elapsed(60) == 10 * minute)
+        #expect(elapsed(55, install: 54) == minute)
+        // Left over from before this phase: not this hand-over.
+        #expect(elapsed(20, install: -1) == 0)
+        #expect(tx.elapsed(now: tx.since - 1, installingSince: nil) < 0)
+        #expect(tx.canHandOver(now: tx.since + 57 * minute) && !tx.canHandOver(now: tx.since + 58 * minute))
+        tx.phase = .preflight
+        #expect(elapsed(10, install: 9) == 10 * minute && !tx.canHandOver(now: tx.since))
+    }
+
+    @Test("mac-updates-offer: what is offered again, and never without both store shapes")
+    func offer() {
+        func suppressed(_ prior: Transaction.Phase?, refused: Bool = false, asked: Bool = true) -> Bool {
+            Transaction.isSuppressed(prior: prior, refused: refused, userInitiated: asked)
+        }
+        #expect(!suppressed(.failed) && suppressed(.failed, asked: false))
+        #expect(suppressed(.rolledBack) && suppressed(.manual) && suppressed(.repairNeeded))
+        #expect(!suppressed(nil) && suppressed(nil, refused: true) && !suppressed(.updated))
+        let shape = String(repeating: "a", count: 64)
+        #expect(Transaction(old: "1", target: "2", shape: shape, feedShape: shape).hasShapes)
+        #expect(!Transaction(old: "1", target: "2", shape: shape, feedShape: nil).hasShapes)
+        #expect(!Transaction(old: "1", target: "2", shape: nil, feedShape: shape).hasShapes)
+    }
+
+    @Test("mac-updates-what-is-life: only Life's own jobs, processes and installer count")
+    func whatIsLife() {
+        let voice: [String: Any] = [
+            "Label": "com.ericedouard.life.voice-server",
+            "ProgramArguments": ["/usr/bin/env", "A=b", "/Applications/Life.app/Contents/Helpers/life", "serve"],
+        ]
+        #expect(LifeProcesses.jobLabel(voice) == "com.ericedouard.life.voice-server")
+        let bridge: [String: Any] = [
+            "Label": "com.ericedouard.life.bridge-line", "ProgramArguments": ["/Users/someone/bridges/line"],
+        ]
+        #expect(LifeProcesses.jobLabel(bridge) == nil)
+        #expect(LifeProcesses.jobLabel(voice.merging(["Label": "com.example.mine"]) { $1 }) == nil)
+
+        let autoupdate = "/Users/someone/Library/Caches/x/Autoupdate"
+        #expect(LifeProcesses.isInstaller(executable: autoupdate, arguments: [autoupdate, "app.life.mac", "/", "u"]))
+        #expect(!LifeProcesses.isInstaller(executable: autoupdate, arguments: [autoupdate, "com.example.app"]))
+        let progress = "/x/Updater.app/Contents/MacOS/Updater"
+        #expect(LifeProcesses.isInstaller(executable: progress, arguments: [progress, "/Applications/Life.app/", "1"]))
+        #expect(!LifeProcesses.isInstaller(executable: progress, arguments: [progress, "/Applications/Other.app"]))
+        #expect(!LifeProcesses.isInstaller(executable: progress, arguments: []))
+
+        let node = "/Applications/Life.app/Contents/Resources/t3/bin/node"
+        #expect(LifeProcesses.isFromApp(executable: node) && LifeProcesses.isLentTool(executable: node))
+        // A command of Life's may be an import: never ended.
+        #expect(!LifeProcesses.isLentTool(executable: "/Applications/Life.app/Contents/Helpers/life"))
+        #expect(!LifeProcesses.isFromApp(executable: "/Applications/Life.app.old/Contents/Helpers/life"))
+        #expect(LifeProcesses.arguments(getpid()) == CommandLine.arguments)
+        #expect(LifeProcesses.path(getpid()) != nil)
+    }
+
+    @Test("mac-updates-heal: a record nobody can finish is parked or moved aside, never waited on")
+    func heal() throws {
+        let root = try isolated()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appending(path: "transaction.json")
+        let aside = root.appending(path: "transaction.json.unreadable")
+        var tx = Transaction(old: "1.0.0", target: "1.1.0", shape: "")
+        let folder = root.appending(path: tx.id.uuidString)
+        var started = 0
+        func heal() { Transaction.heal(root: root, patience: 1) { _ in started += 1 } }
+
+        heal()
+        // Its folder is gone: nothing can finish or restore it.
+        try Files.saveDurably(tx, file)
+        heal()
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        #expect(FileManager.default.fileExists(atPath: aside.path))
+        try Data("{".utf8).write(to: file)
+        heal()
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        #expect(started == 0)
+
+        // Watched: left to its watcher.
+        try Files.prepare(folder)
+        tx.phase = .validating
+        try Files.saveDurably(tx, file)
+        let lock = try #require(Transaction.watchLock(in: folder))
+        heal()
+        #expect(Files.read(Transaction.self, file)?.phase == .validating && started == 0)
+        close(lock)
+
+        // Nobody watches and no watcher starts.
+        heal()
+        #expect(Files.read(Transaction.self, file)?.phase == .manual && started == 1)
+        let previous = folder.appending(path: "Previous")
+        try Files.prepare(previous)
+        heal()
+        #expect(FileManager.default.fileExists(atPath: previous.path))
+        tx.writeBoundaryAt = Files.now
+        try Files.saveDurably(tx, file)
+        heal()
+        #expect(Files.read(Transaction.self, file)?.phase == .repairNeeded)
+        #expect(!FileManager.default.fileExists(atPath: previous.path))
+        heal()
+        #expect(started == 2)
+
+        // One that can't be read now stays.
+        chmod(file.path, 0)
+        heal()
+        #expect(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test("mac-updates-parked-clears: a cleared record ends the phone's needs-help, and keeps the failed release out")
+    func clearedRecord() throws {
+        let root = try isolated()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = UpdateSession(root: root)
+        session.status.phase = "manual"
+        let file = root.appending(path: "transaction.json")
+        try Data("{}".utf8).write(to: file)
+        session.clearParked()
+        #expect(session.status.phase == "manual")
+        Files.remove(file)
+        session.clearParked()
+        #expect(session.status.phase == "current")
+        let current = session.status.current
+        try Data("{\"old\":\"\(current)\",\"target\":\"1.1.0\"}".utf8).write(
+            to: root.appending(path: "refused.json"))
+        session.status.phase = "manual"
+        session.clearParked()
+        #expect(session.status.phase == "failed" && session.status.target == "1.1.0")
+        #expect(RefusedRelease.target(for: current + "0", root: root) == nil)
     }
 
     @Test func healthWindow() {
