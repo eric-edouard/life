@@ -1,4 +1,4 @@
-# The Live Activity shows what Life is doing [DRAFTING]
+# The Live Activity shows what Life is doing [REVIEWING]
 
 Created: 2026-12-22
 Updated: 2026-12-22
@@ -42,51 +42,68 @@ priority 10 pushes are budgeted. A sleeping phone notices a dead computer only b
 
 ## Shape
 
+Revised after the first review (reshape at `aa60290773`): Life composes the whole picture and decides the end; the voice
+server only delivers it.
+
 **One value, `LifeActivityState`** (Kit, `Glance`), is ActivityKit's content on both sides:
 
-- `lead`: `heyLife(HeyLifeState)`, `asked(AskedState)`, `agents(id)` once the answer has been up 5 minutes and handed
-  work still runs, or `send(SendState)` (phone only, never pushed).
-- `AskedState`: the ask's id, his words, and a phase: `sending`, `waiting(count)`, `answering(entry, step)`,
+- `id`, `at` (when the computer wrote it; absent until it has), `needs` (`faceID` or absent).
+- `lead`: `heyLife(HeyLifeState)`, `asked(AskedState)` or `send(SendState)` (phone only, never pushed).
+- `AskedState`: his words and a phase: `sending`, `waiting(count)` (both phone only), `answering(entry, step)`,
   `answered(entry, firstLine)`, `ended(entry, line, canContinue)`.
-- `needs`: `faceID`, or absent.
-- `agents`: at most 3 (`provider`, `doing`, `title`, `done`, `total`, `isSilent`) and `agentCount`.
-- `at`: when the computer wrote it ("Last heard").
+- `agents`: at most 3 (`provider`, `doing`, `title`, `done`, `total`, `isSilent`), `agentCount`, and `agentsLead`: true once
+  the answer has been up 5 minutes and work it handed over still runs.
 
 `LifeActivityPresentation(state, isStale)` is the only place that turns it into words, a mark, an island word and a
 link. A `heyLife` lead takes its words from `HeyLifePresentation`, unchanged.
 
 **Phone**
 
-- `LifeActivityHost` (`Life/LiveActivity/`): ActivityKit alone. Start, update, end, adopt a pushed one, tokens,
-  dismissals, one activity at a time. It knows no ask.
+- `LifeActivityHost` (`Life/LiveActivity/`): ActivityKit alone. Start, update, end, adopt a pushed one, dismissals, one
+  activity at a time. It knows no ask. It keeps each live activity's latest token until Life has stored it, and sends it
+  again on reconnect, before the waiting asks go.
+- **The newest ask wins, always.** Each ask has its own activity, named by its own key; starting one ends the others. The
+  host reports that as `replaced`, which a feeder never revives (`HeyLifeOutside` treats it as his dismissal). No activity
+  is ever shared by two asks.
 - `HeyLifeOutside` keeps every Hey Life rule and its tests; a small feeder runs its commands on the host. The local
   notification fallback stays with it.
-- `AskedOutside` (Kit, pure, tested): typed asks. Starts at the send, in front. The activity's id is the ask's own key.
-  Locally it only adds what the Mac cannot say (out of reach, waiting) and ends it at once when the answer lands in
-  front with no handed work running. A follow-up typed while Life answers joins the running activity.
+- `AskedOutside` (Kit, pure, tested): typed asks. Starts at the send, in front. Locally it adds only what the Mac cannot
+  say (sending, waiting) and ends it at once when the answer lands in front and the entry has no handed work.
+- Phone-only states go stale after 2 minutes and then say what is true of a sleeping app: "Open Life to send it" for
+  `sending` and `waiting`, "Open Life to check it" for `send`.
 - Sends: when an answer to a card still runs after 3 s with the app in front and nothing else showing, a `send` lead
-  shows; it ends with the result, a failure stays 15 min.
-- The widget draws `LifeActivityPresentation` and nothing else. `WorkRing`, `ProviderMark` and their marks move to
-  `LifeUI` so the pill and the activity draw the same ring.
+  shows "Sending your message" (island "Sending"); it ends with the result ("Sent"), and a failure keeps the server's
+  reason for 15 min (island "Not sent").
+- The widget draws `LifeActivityPresentation` and nothing else. The ring takes a small value type and lives in `LifeUI`
+  with `ProviderMark` and its marks, so the pill and the activity draw the same ring; with no progress figure the
+  activity's ring is a still arc.
 
-**Mac, Life's server**
+**Mac, Life's server** (`main-session/live-activities.ts`, new)
 
-- One hook where the main session's turn reports its lines (`askLife`'s `say`) records the step and pushes the state for
-  every ask; it replaces the spoken-only one. A `face_id` line sets `needs`, the next line clears it.
-- `pushHeyLifeState` becomes `pushActivityState`: a spoken ask is named by its wake, as today; a typed one by its key.
-- One tick phase posts the running agents (`readAgentWork`, the pill's own read) when they change, and every 5 min while
-  an activity is live, with the entries whose handed work still runs (`handedWorkOfEntry`).
+- A stored list (cursor rows `live_activity:<ref>`, value the entry): `ref` is the ask's key for an ask typed in the app
+  (`ask.inApp`), or its root wake. Written when the entry opens; a continuation of the same wake overwrites the entry.
+- `liveActivityOf(db, ref, entry)`, pure over the store, composes the snapshot: the entry's words and phase (a steered
+  entry takes its root's step and outcome), `needs` from its Face ID card being open now, `agents` from `readAgentWork`,
+  and `isEnd`. Agents' `doing` and `title` are clipped to 80; above 3,200 bytes the agents go, their count stays.
+- `isEnd`: settled and no work it handed has an open turn (one just handed over counts for 2 minutes), or deleted (then
+  with no words), or 8 h old. Once taken, the row goes.
+- One function posts each row whose snapshot changed, or every 5 min while it lives. It runs on a step, on an outcome and
+  in one tick phase (every 5 s), which is also its retry. So Face ID, agents, holds, ends and restarts need no path of
+  their own, and `thread-pushes.ts` goes back to alerts only: `pushHeyLifeState`, its superseding check and the queue's
+  `alerted` flag are deleted.
 
 **Mac, voice server** (holds the tokens and sends to the relay)
 
-- `push/life-activity.ts`: generic delivery. Tokens, the pairing check, order, retry, `end`.
-- `push/hey-life-activity.ts`: what is Hey Life's alone. Wakes, push-to-start, follow-up holds, finalisation.
-- `POST /notifications/hey-life` becomes `POST /notifications/activity` (an ask by wake or by key), and
-  `POST /notifications/activity-agents` takes the agents. A typed ask's state is kept only once an activity has
-  registered its token; Life then pushes the current state, so no words wait for nobody.
+- `push/life-activity.ts`: generic delivery. Tokens, the pairing check, order, retry, end. It keeps an ask's latest state
+  and hands it to a token that registers later, as today.
+- `push/hey-life-activity.ts`: what is Hey Life's alone. Wakes, push-to-start, the follow-up hold and its finaliser, which
+  runs only on `heyLife` leads and only once Life said `isEnd`.
+- `POST /notifications/hey-life` becomes `POST /notifications/live-activity`: an ask by wake or by key, its snapshot,
+  `isEnd`. No second route.
 - Tables keep their names and columns: no migration. A typed ask's row holds its asked time in `wake_start` and
-  `wake_end`, said in the schema's comment.
-- Agents alone go at priority 5; an ask's change, `needs` and an end go at 10.
+  `wake_end`; nothing reads those as a wake, since wakes are looked up in `hey_life_wake` and the finaliser goes by lead.
+- An ask's phase, `needs` and an end go at priority 10; agents and heartbeats alone at 5. `stale-date` is 11 min, two
+  heartbeats.
 
 **Relay**: `lifeActivity` push kind with the new state's schema, strict as today. The attributes type becomes
 `LifeActivityAttributes` on every side.
@@ -102,9 +119,10 @@ nothing stored changes shape except the `latest` JSON of asks under a day old, w
 
 | Rule | Allowed | Refused |
 |---|---|---|
-| Starts an activity | typed ask in front; Hey Life wake; slow send in front | typed in background (Siri, share); background agents; a follow-up while one runs |
-| Words leave by push | paired client's token registered for that ask | no token; revoked or unattributed client; `send` and `waiting` leads |
-| Held open after the answer | work handed by this ask still runs | other agents running; handed work done; 8 h passed |
+| Starts an activity | typed ask in front; Hey Life wake; slow send in front | typed in background (Siri, share, another app); background agents |
+| Life posts a state | `ask.inApp`; a marked wake | Siri, another app, a told ask |
+| Words leave by push | paired client's token registered for that ask | no token; revoked or unattributed client; phone-only states; a deleted ask's words |
+| Held open after the answer | work this ask handed has an open turn | other agents running; queued or waiting work; 8 h passed |
 
 ## Decisions
 
@@ -112,16 +130,21 @@ nothing stored changes shape except the `latest` JSON of asks under a day old, w
 - The Mac's push, not the phone, is the source of every state after the send: the phone sleeps.
 - Agents shown are all those running, as in the pill. Only work handed by the ask keeps the activity open.
 - No setting: the system's Live Activities switch is his off switch (his ruling of 21 Dec 2026).
+- A state waits on his own Mac for its token, up to a day, as Hey Life's does; nothing leaves without the token.
 
 ## Proof
 
-- Kit: every state's words; `AskedOutside` event orders; all existing Hey Life suites unchanged but for the wrapper; the
-  relay's fixture decodes in Swift.
-- Voice server: typed ask with and without a token, revoked client, order, retry, agents merge and hold, 8 h end.
-- Life's server: typed and spoken steps push once per change; Face ID sets and clears; the tick phase posts on change.
+- Kit: every state's words, fresh and stale; `AskedOutside` event orders; Hey Life replaced by a typed ask is not
+  revived; every existing Hey Life suite; the relay's fixture decodes in Swift; a token upload that fails, then recovers.
+- Life's server: the answer lands with a hearer still connected; a steered entry and a refused steer; handed work queued,
+  running, ended; Face ID beside a parallel tool; a deleted ask; a restart mid-hold; a failed post retried; Siri and
+  another app post nothing.
+- Voice server: token before and after the state, revoked client, order, retry, a restart during a hold, the finaliser
+  leaves typed and held asks alone; the largest state in Thai fits the relay's limit.
 - Simulator: every state on the Lock Screen and in the island (compact, minimal, expanded), light and dark, iPhone 18
   and Duo, then an independent visual review.
-- After landing: one typed question on his phone, read from `bun run events apns`.
+- After landing: a real locked-phone question that hands work to an agent, read from the events, and the shimmer seen on
+  a real Lock Screen.
 
 ## Milestones
 
