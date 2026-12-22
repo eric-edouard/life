@@ -156,8 +156,8 @@ const episodeCoversTurnAt = (
     return false;
   }
   if (
-    ep.start?.includes(" ") &&
-    ep.end?.includes(" ") &&
+    ep.start?.includes(" ") === true &&
+    ep.end?.includes(" ") === true &&
     Number.isFinite(atMs)
   ) {
     const { from, to } = episodeSpanOf(ep, unitsById);

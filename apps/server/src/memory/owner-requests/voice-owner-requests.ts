@@ -6,7 +6,6 @@ import type {
 import { namingQueueGuessesOf } from "../../sources/voice-server/voice-server-speakers";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
-import { isCut, isGone } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
 import type { VoiceDeletionScope } from "../index/voice-deletion-scope";
 import {
@@ -21,6 +20,7 @@ import {
   voiceSuggestionOf,
 } from "../people/voice-guesses";
 import { voicePersonOf } from "../people/who";
+import { localDate } from "../time/zone-store";
 import type { Quote } from "./owner-request-quotes";
 import type { RequestForOwner } from "./requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "./requests-for-owner";

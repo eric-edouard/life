@@ -6093,7 +6093,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 16
+      "count": 14
     }
   },
   "apps/server/src/memory/pages/doubts.test.ts": {
