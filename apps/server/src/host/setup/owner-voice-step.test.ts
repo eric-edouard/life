@@ -42,6 +42,9 @@ test("teach-voice-notice-order: the cause that explains the others is said first
   expect(
     noticeOf(down, { recognition: { reason: "No space.", state: "failed" } })
   ).toEqual({ id: "failed", line: "No space." });
+  expect(
+    noticeOf(down, { recognition: { reason: "No space", state: "failed" } })
+  ).toEqual({ id: "failed", line: "No space." });
   expect(noticeOf(down)).toEqual({ id: "down" });
   expect(
     noticeOf({ unavailable: [refused("overlap", 2), refused("too_short", 1)] })
