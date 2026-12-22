@@ -7,9 +7,11 @@ import { testWorkspace } from "../shared/test-workspace";
 import {
   ALL_HOSTED_MATRIX,
   canReuseDispatchProof,
+  isMacPackagedPlanned,
   isMacRunner,
   isPromotionDispatch,
   isScopedBranchDispatch,
+  isWindowsCheckPlanned,
   MAC_MAIN_SLOT_GROUP,
   MAC_PROMOTE_SLOT_GROUP,
   macConcurrencyGroupOf,
@@ -64,6 +66,21 @@ describe("hosted CI push and dispatch planning", () => {
         filter,
       })
     ).toThrow("only in the application or voice group");
+  });
+
+  it("plans the three Linux groups in one run, with no Mac, Windows or packaged job", () => {
+    const input = {
+      dispatchGroup: "linux",
+      eventName: "workflow_dispatch",
+      ref: "refs/heads/t3/feature",
+    };
+    expect(planHostedMatrix(input).map((entry) => entry.group)).toStrictEqual([
+      "static",
+      "voice",
+      "application",
+    ]);
+    expect(isWindowsCheckPlanned(input)).toBe(false);
+    expect(isMacPackagedPlanned(input)).toBe(false);
   });
 
   it("allocates only the requested group on filtered workflow_dispatch", () => {
@@ -693,5 +710,8 @@ describe("hosted macOS runner concurrency slot allocation", () => {
       )
       .parse(JSON.parse((matrixLine ?? "").slice("matrix=".length)));
     expect(parsed[0]?.concurrencyGroup).toBe(MAC_PROMOTE_SLOT_GROUP);
+    expect(cli.output).toContain(
+      `mac_packaged_concurrency=${MAC_PROMOTE_SLOT_GROUP}`
+    );
   });
 });
