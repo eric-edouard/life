@@ -154,6 +154,7 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     let sent = try #require(life.askedRequests.withLock { $0.last })
     #expect(sent.words == "Book it" && sent.screen?.tab == "thread")
     #expect(sent.screen?.title == "Reply to #4 · Ask: Does Friday work? · Life: Friday works.")
+    #expect(ThreadNotification.replyTitle(entry: 4, words: "Friday?", result: " \n") == "Reply to #4 · Ask: Friday?")
     // Another Life never gets a reply to this one's answer.
     thread.startOver()
     #expect(thread.replyTarget == nil)

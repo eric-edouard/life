@@ -29,7 +29,8 @@ public struct ThreadNotification: Sendable, Equatable {
             String(decoding: text.utf16.prefix(220), as: UTF16.self)
         }
         let question = words?.wordsOrNil.map { "Ask: " + excerpt($0) }
-        let context = [question, result.map { "Life: " + excerpt($0) }].compactMap { $0 }.joined(separator: " · ")
+        let context = [question, result?.wordsOrNil.map { "Life: " + excerpt($0) }].compactMap { $0 }.joined(
+            separator: " · ")
         return "Reply to #\(entry) · \(context)"
     }
 

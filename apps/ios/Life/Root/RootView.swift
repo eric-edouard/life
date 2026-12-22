@@ -683,12 +683,15 @@ struct RootView: View {
     }
 
     private func replyToAnswer(_ entry: ThreadEntry) {
-        let words = AnswerPart.plainText(of: entry.answer ?? "").split(whereSeparator: \.isWhitespace)
-            .joined(separator: " ")
+        let words = AnswerPart.plainText(of: AnswerPart.parts(of: entry.answer ?? "")).split(
+            whereSeparator: \.isWhitespace
+        )
+        .joined(separator: " ")
         Motion.animate {
             thread.replyTarget = .init(entry: entry, quote: words.isEmpty ? "Life’s answer" : words)
         }
-        isAsking = true
+        // His pendant holds the field: the bar shows once it lets go, and the keyboard would rise over nothing.
+        if pendantComposer == nil { isAsking = true }
     }
 
     private func dismissKeyboard() {

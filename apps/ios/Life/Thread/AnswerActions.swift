@@ -8,13 +8,15 @@ import SwiftUI
 struct AnswerWithActions<Answer: View>: View {
     /// The settled entry; nil while Life still writes, so the row waits for the whole answer.
     let entry: ThreadEntry?
+    /// What the answer shows; one that shows nothing has nothing to copy or reply to.
+    let parts: [AnswerPart]
     @ViewBuilder let answer: Answer
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             answer
-            if let entry, let text = entry.answer {
-                AnswerActions(entry: entry, text: text)
+            if let entry, !parts.isEmpty {
+                AnswerActions(entry: entry, parts: parts)
                     // The room an answer's last line leaves under it, so the gap to his next bubble looks the same.
                     .padding(.bottom, Metrics.Spacing.s)
                     .appears(Motion.fade)
@@ -24,9 +26,18 @@ struct AnswerWithActions<Answer: View>: View {
 }
 
 extension AnswerPart {
-    /// An answer's words as he reads them; a visual gives its text, any other block has its own Copy.
-    static func plainText(of answer: String) -> String {
-        parts(of: answer).compactMap { part -> String? in
+    /// Whether an answer has words of its own; a block other than a visual has its own Copy.
+    var hasWords: Bool {
+        switch self {
+        case .markdown: true
+        case .block(.visual(let visual)): visual.fallback.wordsOrNil != nil
+        case .block: false
+        }
+    }
+
+    /// An answer's words as he reads them; a visual gives its text.
+    static func plainText(of parts: [AnswerPart]) -> String {
+        parts.compactMap { part -> String? in
             switch part {
             case .markdown(let text): ContextMarkdown.plainText(text)
             case .block(.visual(let visual)): ContextMarkdown.plainText(visual.fallback)
@@ -38,19 +49,23 @@ extension AnswerPart {
 
 private struct AnswerActions: View {
     let entry: ThreadEntry
-    let text: String
+    let parts: [AnswerPart]
     @Environment(\.fillAsk) private var fillAsk
     @State private var isCopied = false
 
+    private static let room = EdgeInsets(
+        top: Metrics.Spacing.s, leading: Metrics.Spacing.s, bottom: Metrics.Spacing.xl, trailing: Metrics.Spacing.s)
+
     var body: some View {
         HStack(spacing: Metrics.Spacing.l) {
-            action(isCopied ? .tick : .copy, GlanceCopy.copy) {
-                let words = AnswerPart.plainText(of: text)
-                UIPasteboard.general.string = words.isEmpty ? text : words
-                isCopied = true
+            if parts.contains(where: \.hasWords) {
+                action(isCopied ? .tick : .copy, GlanceCopy.copy) {
+                    UIPasteboard.general.string = AnswerPart.plainText(of: parts)
+                    isCopied = true
+                }
+                .accessibilityLabel(isCopied ? GlanceCopy.copied : "Copy the answer")
+                .identified(AID.answerCopy)
             }
-            .accessibilityLabel(isCopied ? GlanceCopy.copied : "Copy the answer")
-            .identified(AID.answerCopy)
             // Life knows an answer by its entry: one it has not numbered yet can't be named.
             if let fillAsk, entry.entry != nil {
                 action(.reply, PhoneCopy.reply) { fillAsk.reply(entry) }
@@ -69,7 +84,8 @@ private struct AnswerActions: View {
         }
     }
 
-    /// Small to the eye, a full target to the finger: the room around the words takes taps but no height.
+    /// Small to the eye, a full target to the finger: the room around the words takes taps but no height. Most of it is
+    /// below, so it never covers the end of the answer.
     private func action(_ mark: Glyph.Mark, _ title: String, act: @escaping () -> Void) -> some View {
         Button(action: act) {
             HStack(spacing: Metrics.Spacing.xs) {
@@ -77,10 +93,11 @@ private struct AnswerActions: View {
                 Text(title)
             }
             .font(.meta).foregroundStyle(Palette.muted)
-            .padding(.vertical, Metrics.Spacing.l).padding(.horizontal, Metrics.Spacing.s)
+            .padding(Self.room)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .padding(.vertical, -Metrics.Spacing.l).padding(.horizontal, -Metrics.Spacing.s)
+        .padding(.top, -Self.room.top).padding(.bottom, -Self.room.bottom)
+        .padding(.horizontal, -Self.room.leading)
     }
 }

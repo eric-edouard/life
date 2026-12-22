@@ -264,9 +264,9 @@ public final class LifeThread {
     }
     /// `screen` naming the answer he replies to, as a notification's Reply does.
     public func replying(on screen: MainSessionScreen) -> MainSessionScreen {
-        guard let target = replyTarget?.entry, let entry = target.entry else { return screen }
+        guard let target = replyTarget, let entry = target.entry.entry else { return screen }
         var screen = screen
-        screen.title = ThreadNotification.replyTitle(entry: entry, words: target.words, result: target.answer)
+        screen.title = ThreadNotification.replyTitle(entry: entry, words: target.entry.words, result: target.quote)
         return screen
     }
     /// Stream state per local row.

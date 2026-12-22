@@ -655,7 +655,9 @@ private struct EntryView: View {
                 WriteReceiptRow(receipt: receipt)
             }
             if !items.isEmpty {
-                AnswerWithActions(entry: live == nil ? entry : nil) {
+                AnswerWithActions(
+                    entry: live == nil ? entry : nil, parts: live == nil ? thread.parts(of: entry) : []
+                ) {
                     AnswerView(
                         items: items,
                         actions: live == nil ? actions : BlockActions(),
@@ -816,8 +818,9 @@ private struct LateReplyView: View {
             }
             .buttonStyle(.plain)
             if let text = late.answer {
-                AnswerWithActions(entry: late) {
-                    AnswerView(parts: AnswerPart.parts(of: text), actions: actions, allowsVisual: true)
+                let parts = AnswerPart.parts(of: text)
+                AnswerWithActions(entry: late, parts: parts) {
+                    AnswerView(parts: parts, actions: actions, allowsVisual: true)
                 }
             }
         }
