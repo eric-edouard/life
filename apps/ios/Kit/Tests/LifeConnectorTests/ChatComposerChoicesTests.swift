@@ -69,3 +69,15 @@ private func drafts(isRevisable: Bool = true) throws -> [ChatPage.DraftCard] {
     #expect(sparkle(drafts: open, isAnswering: true) == nil)
     #expect(try sparkle(drafts: drafts(isRevisable: false)) == nil)
 }
+
+/// The list's row and the page answer alike, so the network in the field stays put when the page is read.
+@Test func theListsRowNamesTheSameNetworkAsThePage() throws {
+    let rows = try JSONDecoder.wire.decode(
+        ChatList.self, from: Data(wireText("life/read_chat_list_merged.json").utf8)
+    ).chats
+    let ben = try #require(rows.first { $0.merged != nil })
+    let page = try benPage()
+    #expect(ben.sendVia?.choices == page.sendChoices)
+    #expect(ben.sendVia?.into == page.sendsThrough(begun: nil))
+    #expect(rows.filter { $0.merged == nil }.allSatisfy { $0.sendVia == nil })
+}

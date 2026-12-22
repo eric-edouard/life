@@ -312,8 +312,12 @@ struct ChatComposer: View {
     }
 
     /// The network his next message goes on, only where he has a choice; a reply or an edit goes where its message is.
+    /// Until the page is read the list's row stands in, so the words never move when it comes.
     private var network: ComposerNetwork? {
-        guard draftEdit == nil, let choices = chat?.sendChoices, !choices.isEmpty, let into else { return nil }
+        let row = chat == nil ? life.messaging.heldRow(target)?.sendVia : nil
+        guard draftEdit == nil, let choices = chat?.sendChoices ?? row?.choices, !choices.isEmpty,
+            let into = into ?? row?.into
+        else { return nil }
         return ComposerNetwork(chats: slot.target == nil ? choices : [into], into: into) { picked in
             via = picked
             // What he had seen is the picked chat's own newest: Life stops a send by what came in that chat.
@@ -327,7 +331,8 @@ struct ChatComposer: View {
     private var field: some View {
         AskField(
             owner: .chat(target), text: text, attachments: attachments, chat: into,
-            canAttach: takes?.file == true, isWorking: false, isFocused: $isFocused,
+            // The + is there until the page says this chat takes no file: arriving late, it would push the words.
+            canAttach: chat == nil || takes?.file == true, isWorking: false, isFocused: $isFocused,
             contextPrompt: "Message",
             pendantNotice: composerNotice,
             draftEdit: draftEdit,

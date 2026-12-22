@@ -16,6 +16,17 @@ extension ChatPageChat {
     }
 }
 
+extension ChatRow {
+    /// The chat a merged person's next send goes through, and the ones he can pick, as the list already knows them: the
+    /// same answer as the page's once it is read. Nil on a row of one chat.
+    public var sendVia: (choices: [ChatRef], into: ChatRef)? {
+        guard let merged, merged.count > 1 else { return nil }
+        let latest = merged.filter { $0.lastIncoming != nil }
+            .max { ($0.lastIncoming?.at ?? .distantPast) < ($1.lastIncoming?.at ?? .distantPast) }
+        return (merged.map(\.ref), (latest ?? merged[0]).ref)
+    }
+}
+
 extension ChatRef {
     /// Whether `message` is one of this chat's, by its id (`<source>:<chat key>/<id in the chat>`).
     fileprivate func holds(_ message: MessageRef) -> Bool {
