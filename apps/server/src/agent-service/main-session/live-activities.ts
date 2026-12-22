@@ -1,9 +1,3 @@
-import {
-  ACTIVITY_HEARTBEAT_MS,
-  activityWordsOf,
-} from "@life/push-relay/apns-request";
-import type { ActivityAround, EntryPhase } from "@life/push-relay/push";
-import { AGENT_WORDS_MAX } from "@life/push-relay/push";
 import { z } from "zod";
 
 import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
@@ -26,7 +20,10 @@ import {
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import type { LiveActivityUpdate } from "../../sources/voice-server/voice-server-push";
-import { notifyLiveActivity } from "../../sources/voice-server/voice-server-push";
+import {
+  LIVE_ACTIVITY_LIMITS,
+  notifyLiveActivity,
+} from "../../sources/voice-server/voice-server-push";
 import { presentThreadFailure } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { saveCursor } from "../store/agent-service-writes";
@@ -123,7 +120,11 @@ export function trackLiveActivity(db: Store, ask: Ask, entry: number) {
 type EntryRow = NonNullable<ReturnType<typeof liveActivityThreadEntryOf>>;
 
 /** Where entry `e` stands, as the thread shows it: its answer's first line, its end, or its latest step. */
-function phaseOf(db: Store, e: EntryRow, now: Date): EntryPhase {
+function phaseOf(
+  db: Store,
+  e: EntryRow,
+  now: Date
+): LiveActivityUpdate["phase"] {
   const answer = e.answer?.trim();
   // A steer shares its turn's answer, and its steps: they are its root's.
   const root =
@@ -135,7 +136,7 @@ function phaseOf(db: Store, e: EntryRow, now: Date): EntryPhase {
       ? undefined
       : liveActivityThreadEntryOf(db, root);
   if (answer !== undefined && !(answer === "" && shared)) {
-    const firstLine = activityWordsOf(answer.split(/\r?\n/)[0]);
+    const firstLine = LIVE_ACTIVITY_LIMITS.wordsOf(answer.split(/\r?\n/)[0]);
     return {
       answered: {
         entry: e.id,
@@ -147,7 +148,7 @@ function phaseOf(db: Store, e: EntryRow, now: Date): EntryPhase {
     threadErrorOf(db, e, now),
     usageContextOf()
   );
-  const line = activityWordsOf(failure?.text);
+  const line = LIVE_ACTIVITY_LIMITS.wordsOf(failure?.text);
   if (line !== undefined) {
     return {
       entryEnded: {
@@ -169,7 +170,7 @@ function phaseOf(db: Store, e: EntryRow, now: Date): EntryPhase {
   }
   const progress = threadEntryProgressOf(db, e.id);
   const step = progress
-    ? activityWordsOf(`${progress.verb} ${progress.what}`)
+    ? LIVE_ACTIVITY_LIMITS.wordsOf(`${progress.verb} ${progress.what}`)
     : undefined;
   return {
     answering: { entry: e.id, ...(step === undefined ? {} : { step }) },
@@ -195,11 +196,11 @@ function needsFaceId(db: Store, e: EntryRow, now: Date) {
 function agentsAround(
   db: Store,
   now: Date
-): Pick<ActivityAround, "agentCount" | "agents"> {
+): Pick<LiveActivityUpdate["around"], "agentCount" | "agents"> {
   const { running } = agentWorkOf(db, now.getTime());
   const agents = running.slice(0, AGENTS_SHOWN).map((w) => {
-    const doing = clippedLineOf(w.doing ?? "", AGENT_WORDS_MAX);
-    const title = clippedLineOf(w.title, AGENT_WORDS_MAX);
+    const doing = clippedLineOf(w.doing ?? "", LIVE_ACTIVITY_LIMITS.agentWords);
+    const title = clippedLineOf(w.title, LIVE_ACTIVITY_LIMITS.agentWords);
     return {
       isSilent: w.isSilent,
       ...(doing ? { doing } : {}),
@@ -237,7 +238,7 @@ export function liveActivityOf(
   );
   const age = (from: string) => now.getTime() - Date.parse(from);
   const isEnd = (isSettled && !isHeld) || age(e.asked_at) >= LIVES_FOR_MS;
-  const asked = activityWordsOf(e.words);
+  const asked = LIVE_ACTIVITY_LIMITS.wordsOf(e.words);
   return {
     around: {
       ...agentsAround(db, now),
@@ -297,7 +298,8 @@ async function postRow(db: Store, name: string) {
     const json = JSON.stringify(snapshot);
     const last = posted.get(name);
     const isSame =
-      last?.json === json && at - last.postedAt < ACTIVITY_HEARTBEAT_MS;
+      last?.json === json &&
+      at - last.postedAt < LIVE_ACTIVITY_LIMITS.heartbeatMs;
     const isWaiting =
       last?.retry !== undefined &&
       last.retry.json === json &&

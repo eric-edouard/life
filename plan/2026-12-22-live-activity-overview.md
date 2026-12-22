@@ -3,7 +3,7 @@
 Created: 2026-12-22
 Updated: 2026-12-22
 Branch: t3/expand-live-activity-status
-PRs: none yet
+PRs: #4700
 
 ## Goal
 
@@ -163,8 +163,8 @@ nothing stored changes shape except the `latest` JSON of asks under a day old, w
 - [ ] State, presentation and rules in Kit · L02
 - [ ] Phone host split from Hey Life, typed asks and sends · L03
 - [ ] Widget and shared rings, all states · L04
-- [ ] Relay and voice server: generic delivery, agents · L05
-- [ ] Life's server: one hook, Face ID, agents phase · L06
-- [ ] Docs, privacy lines, glossary · L07
+- [x] Relay and voice server: generic delivery, agents · L05
+- [x] Life's server: one hook, Face ID, agents phase · L06
+- [x] Docs, privacy lines, glossary · L07
 - [ ] Proof, visual review, independent PR review · L08
 - [ ] Landed and seen on his phone · L09

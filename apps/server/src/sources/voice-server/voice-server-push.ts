@@ -1,7 +1,12 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
+import {
+  ACTIVITY_HEARTBEAT_MS,
+  activityWordsOf,
+} from "@life/push-relay/apns-request";
 import type { ActivityAround, EntryPhase, Push } from "@life/push-relay/push";
+import { AGENT_WORDS_MAX } from "@life/push-relay/push";
 
 import { clock } from "../../core/clock";
 import { readJson } from "../../core/files";
@@ -69,6 +74,14 @@ export async function notifyPhone(push: Push) {
       return false;
     });
 }
+
+/** What the relay's contract lets a Live Activity's state hold, for what composes it. */
+export const LIVE_ACTIVITY_LIMITS = {
+  agentWords: AGENT_WORDS_MAX,
+  heartbeatMs: ACTIVITY_HEARTBEAT_MS,
+  /** Words as the activity shows them: one line, cut. */
+  wordsOf: activityWordsOf,
+};
 
 /** What his Live Activity is told of one ask: by voice, named by a wake's start; typed in the app, by his phone's id. */
 export interface LiveActivityUpdate {

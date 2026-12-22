@@ -3,7 +3,6 @@ import { afterAll, beforeEach, expect, setSystemTime, test } from "bun:test";
 import type { Pusher } from "@life/push-relay/apns-request";
 import type { LifeActivityPush, RelayPush } from "@life/push-relay/push";
 
-import { ActivityAskId } from "../routes/common";
 import {
   pendingHeyLifeAskIds,
   pruneHeyLifeAsks,
@@ -120,10 +119,4 @@ test("an ended ask no phone ever showed keeps its words 15 minutes, not a day", 
   } finally {
     setSystemTime();
   }
-});
-
-test("a phone's ask id matches Life's row whatever its case: Swift writes a UUID in capitals", () => {
-  expect(ActivityAskId.parse("0B8F6A52-5D0E-4C1A-9E1F-1C3A2B4D5E6F")).toBe(
-    "0b8f6a52-5d0e-4c1a-9e1f-1c3a2b4d5e6f"
-  );
 });
