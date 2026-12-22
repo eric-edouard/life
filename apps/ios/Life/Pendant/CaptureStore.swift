@@ -36,7 +36,15 @@ final class CaptureStore {
     }
     /// `status` as screens show it (`CaptureStatus.forScreen`): unchanged while a sync only adds pages, so the Pendant
     /// screen redraws when something it shows changes, not once per page.
-    private(set) var shown = CaptureStatus()
+    private(set) var shown = CaptureStatus() {
+        didSet {
+            let isNow = if case .recording = shown.recording { true } else { false }
+            if isRecording != isNow { isRecording = isNow }
+        }
+    }
+    /// Whether the Pendant is recording, on its own: `shown` changes about once a second while it records, and
+    /// `RootView` reading it there redrew the whole app each time.
+    private(set) var isRecording = false
     private(set) var availability = Availability.starting
     /// When `status.connection` last changed, so a long scan or reconnect can be told from a short one.
     private(set) var connectionSince = Date.now

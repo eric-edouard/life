@@ -207,9 +207,7 @@ struct RootView: View {
         // A new card's push reads the asks again; a tapped notification opens the full-screen Ask directly with zero
         // flash of chat and zero keyboard autofocus.
         // Developer reporting: a pairing's states until its first sync, onboarding over or not.
-        .onChange(of: capture.shown.connection) { onboarding.reporter.connection(capture.shown.connection) }
-        .onChange(of: capture.shown.firmwareRevision) { onboarding.reporter.firmware(capture.shown.firmwareRevision) }
-        .onChange(of: capture.lastCaughtUp) { onboarding.reporter.caughtUp() }
+        .modifier(PairingReports())
         // His ask went, from whichever page he sent it.
         .haptic(.impact(weight: .light), trigger: thread.asksSent) { _, _ in scenePhase == .active }
         .onChange(of: capture.cardPushes) {
@@ -853,10 +851,6 @@ struct RootView: View {
     /// The system's vertical bar on the side (the Duo open on its side, or folded and held sideways) holds the controls.
     private var hasControlsInSystemBar: Bool { sideBar != nil }
 
-    private var isRecording: Bool {
-        if case .recording = capture.shown.recording { true } else { false }
-    }
-
     /// The thread's top bar where no vertical bar holds them: Settings and the Pendant, each its own glass circle
     /// (with no pendant, one: Settings). The component gallery lives in Settings › Developer tools, never here.
     private var buttons: some View {
@@ -910,7 +904,7 @@ struct RootView: View {
                 ? GlanceCopy.settings
                 : thread.heyLifeBeforeEntry != nil
                     ? "Pendant, listening to Hey Life"
-                    : isRecording ? "Pendant, recording" : "Pendant, not recording")
+                    : capture.isRecording ? "Pendant, recording" : "Pendant, not recording")
     }
 
     /// The iPhone Duo's vertical system rail, on the thread: Pendant above Settings, separate `Glass.bar` pills.
@@ -941,7 +935,7 @@ struct RootView: View {
         Group {
             if thread.heyLifeBeforeEntry != nil {
                 StateDot(color: Palette.ai, isLit: true)
-            } else if isRecording {
+            } else if capture.isRecording {
                 StateDot(color: Palette.fg, isLit: true)
             } else {
                 Circle().strokeBorder(Palette.muted, lineWidth: 1.6).frame(
@@ -1099,6 +1093,21 @@ extension View {
 private struct MessagingFront: Equatable {
     let isActive: Bool
     let tab: AppTab
+}
+
+/// Reads the Pendant's status here, not in `RootView.body`: it changes about once a second, and only this redraws.
+private struct PairingReports: ViewModifier {
+    @Environment(CaptureStore.self) private var capture
+    @Environment(OnboardingStore.self) private var onboarding
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: capture.shown.connection) { onboarding.reporter.connection(capture.shown.connection) }
+            .onChange(of: capture.shown.firmwareRevision) {
+                onboarding.reporter.firmware(capture.shown.firmwareRevision)
+            }
+            .onChange(of: capture.lastCaughtUp) { onboarding.reporter.caughtUp() }
+    }
 }
 
 /// Keeps RootView.body's modifier chain small enough for Swift's type checker while watching thread & wake changes.
