@@ -90,10 +90,10 @@ public struct HeyLifeOutside: Equatable, Sendable {
             if let entry = ask.entry, entry < known || (entry == known && computers.isFinal) {
                 return handBack(to: computers, now: now)
             }
-            // Words on their way whose join window merely closed say nothing new.
+            // A join window that merely closed says nothing new, unless the phone is ahead of his computer.
             var last = sent
             last?.acceptsContinuation = ask.acceptsContinuation
-            if !ask.hasEntry, last == ask {
+            if (ask.entry ?? known) == known, last == ask, !ask.isFinal {
                 sent = ask
                 return []
             }

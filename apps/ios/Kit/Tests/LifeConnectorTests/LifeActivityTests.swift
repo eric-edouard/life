@@ -309,6 +309,16 @@ private let away = HeyLifeOutside.Sight(isWorkRunning: nil, isInFront: false)
     asking.phase = .answered(entry: 4, firstLine: "On it.")
     #expect(outside.follow(asking, sight: away, now: later) == [.update(asking)])
 
+    // Both are on the same entry, his computer a step further, and only the join window closes.
+    outside = HeyLifeOutside()
+    (asking.phase, asking.acceptsContinuation) = (.answering(entry: 4, step: nil), true)
+    _ = outside.follow(asking, now: t0)
+    _ = outside.started(now: t0)
+    pushed.phase = .answering(entry: 4, step: "Checking your calendar")
+    _ = outside.pushed(pushed, now: t0)
+    asking.acceptsContinuation = false
+    #expect(outside.follow(asking, sight: away, now: later) == [])
+
     // Follow-up words sent, his computer already on them, and only the join window closes.
     (outside, asking, pushed) = held()
     (asking.isContinuation, asking.sent, asking.acceptsContinuation) = (true, "and call the garage", true)
