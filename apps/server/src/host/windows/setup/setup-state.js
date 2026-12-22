@@ -325,11 +325,15 @@ export function isAnswerOff() {
 export const stepAt = () => live().indexOf(String(stepNow()));
 
 /** A page opened by itself (the closing screen, the tray, a Mac step): Back has nowhere to go, and its answer closes it. */
-export const isAlone = () =>
-  S.explicitStep !== "" &&
-  S.explicitStep === stepNow() &&
-  S.explicitStep !== "far" &&
-  !FIRST_RUN_STEPS.includes(S.explicitStep);
+export const isAlone = () => {
+  const { explicitStep } = /** @type {{ explicitStep: string }} */ (S);
+  return (
+    explicitStep !== "" &&
+    explicitStep === stepNow() &&
+    explicitStep !== "far" &&
+    !FIRST_RUN_STEPS.some((step) => step === explicitStep)
+  );
+};
 
 /** Progress dots shown in the footer: first-run steps during initial setup, `sources -> far` during deferred source
  * connection, and empty on standalone outside pages (backup, langs, address, agents). */
@@ -378,7 +382,10 @@ export const hasEnabledSources = () => {
 };
 
 /** The cloud a copy would go to, by the folder's first name: what may never read his key. */
-export const provider = () => S.folder?.name?.split(" ")[0] ?? "your cloud";
+export const provider = () => {
+  const { folder } = /** @type {{ folder: { name?: string } | null }} */ (S);
+  return folder?.name?.split(" ")[0] ?? "your cloud";
+};
 
 /** The range "How far back" would read from: Life's pick from the server until he picks another. */
 export function picked() {

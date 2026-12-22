@@ -347,7 +347,10 @@ public final class Setup {
 
     public func openPage(_ id: String?) {
         pendingPageID = id
-        guard id == nil else { return resolvePage() }
+        if id != nil {
+            resolvePage()
+            return
+        }
         jump(to: nil)
         if let info = supervisor.info, !Self.needsSetup(info) { closingState = .connected }
     }

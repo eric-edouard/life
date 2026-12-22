@@ -195,12 +195,14 @@ async function readState(quick = false) {
 /** Memory works on the pick he saved: a sign-in or a payment that landed after its failure, whose old words must go. */
 function settleFailedAi() {
   const flow = S.flows.ai;
+  const ai = /** @type {{ state?: string } | undefined} */ (aiIntegration());
   if (
-    flow?.why &&
+    flow !== undefined &&
+    (flow.why ?? "") !== "" &&
     flow.running !== true &&
     S.needsAI !== true &&
     S.app?.started === true &&
-    aiIntegration()?.state === "working"
+    ai?.state === "working"
   ) {
     Object.assign(flow, { done: true, why: "" });
   }
@@ -252,7 +254,7 @@ function takeApp(app) {
     }
     if (!S.langsRead) {
       S.langsRead = true;
-      const saved = app.owner?.languages ?? [];
+      const saved = /** @type {SetupApp} */ (app).owner?.languages ?? [];
       if (saved.length > 0) {
         S.langs = Object.fromEntries(saved.map((name) => [name, true]));
       }
@@ -538,12 +540,14 @@ function patch(body, html, entering) {
   const drawn = drawnSources;
   if (!entering) {
     // A panel he opened stays open: what he pressed in it answers there.
-    const panels = body.querySelectorAll("details");
+    const panels = [
+      .../** @type {HTMLElement} */ (body).querySelectorAll("details"),
+    ];
     for (const [i, el] of template.content
       .querySelectorAll("details")
       .entries()) {
-      el.open ||=
-        panels[i]?.open === true && panels[i].className === el.className;
+      const was = panels[i];
+      el.open ||= was?.open === true && was.className === el.className;
     }
   }
   // The entrance is decoration only: it never plays in a hidden tab, and its class goes after 0.7 s whatever the

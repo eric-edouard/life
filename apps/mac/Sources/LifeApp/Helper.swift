@@ -155,7 +155,8 @@ enum Helper {
     /// One helper command that waits on his browser, its process group ended when its task is cancelled.
     static func runCancellable(_ args: [String]) async -> CommandResult {
         let ran = await HelperStream.run(
-            executable: binary, args, environment: environment, directory: support, line: { _ in })
+            executable: binary, args, environment: environment, directory: support,
+            line: { _ in /* it prints nothing the app reads */ })
         return (ran.code, "", ran.err)
     }
 

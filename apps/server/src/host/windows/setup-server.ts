@@ -480,9 +480,10 @@ const createCommandStream = (opts: {
               runStreamedCommand({
                 ...opts,
                 send,
-                signal: limit
-                  ? AbortSignal.timeout(limit)
-                  : new AbortController().signal,
+                signal:
+                  limit !== undefined
+                    ? AbortSignal.timeout(limit)
+                    : new AbortController().signal,
               })
             )
           : runStreamedCommand({ ...opts, send, signal: abort.signal }));

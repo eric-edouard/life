@@ -88,7 +88,9 @@ export async function runFlowSteps(flow, { before, draw, onStartLine }) {
   draw();
   if (before) {
     // A cancel can't stop `init` once it runs: it takes effect when the command ended, and no sign-in follows.
-    const why = (await before()) || (flow.cancelled ? CANCELLED : "");
+    const failed = await before();
+    const why =
+      flow.cancelled === true && (failed ?? "") === "" ? CANCELLED : failed;
     if (why) {
       flow.why = why;
       flow.running = false;
@@ -135,9 +137,7 @@ export function sourcesAnswerOf(list, picked) {
   if (on.length > 0) {
     return `Connect ${on.length}`;
   }
-  const pending = ticked.filter((x) =>
-    ["broken", "connecting", "waiting_on_user"].includes(x.state)
-  ).length;
+  const pending = ticked.filter((x) => x.state !== "working").length;
   return pending > 0 ? `Continue, finish ${pending} later` : "Continue";
 }
 
@@ -164,9 +164,10 @@ const addressAnswerOf = (S) => {
     : "Continue";
 };
 
-/** A backup is set already (never while one is being made): there is nothing to start, and starting one would fail. */
-export const isBackupSet = (S) =>
-  Boolean(S.settings?.backup) && !S.backupKey && !S.busy;
+/** A backup is set already (never while one is being made): there is nothing to start, and starting one would fail.
+ * @param {{ backupKey: string | null, busy: unknown, settings?: { backup?: unknown } | null }} S */
+export const isBackupSet = ({ backupKey, busy, settings }) =>
+  Boolean(settings?.backup) && (backupKey ?? "") === "" && busy === null;
 
 const backupAnswerOf = (S) => {
   if (S.backupKey) {
@@ -314,7 +315,7 @@ const flowLineHtml = (flow, id, line, i) => {
   const cancel =
     now &&
     !flow.why &&
-    !flow.cancelled &&
+    flow.cancelled !== true &&
     (line.controller || flow.cancellable)
       ? `<button type="button" class="chip sm" data-cancel="${id}">Cancel</button>`
       : "";
@@ -1047,7 +1048,7 @@ export function createStepsUI(ctx) {
               ? `<span class="vl"><q>${esc(x.value.ask)}</q> <span>${esc(x.value.answer)}</span></span>`
               : "";
           const rowError =
-            rowWhy?.[x.id] || (x.state === "broken" ? x.why : undefined);
+            rowWhy?.[x.id] ?? (x.state === "broken" ? x.why : undefined);
           const why =
             typeof rowError === "string" && rowError !== ""
               ? `<span class="why">${esc(rowError)}</span>`

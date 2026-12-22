@@ -444,7 +444,7 @@ export function createSetupActions(rawCtx) {
       return;
     }
     const out = await command(["backup", "unsaved-key"]);
-    if (out.code === 0 && S.app.backupKeyUnsaved) {
+    if (out.code === 0 && stepNow() === "backup") {
       S.saveWhy = "";
       S.backupKey = out.out.trim();
     }
