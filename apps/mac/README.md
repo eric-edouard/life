@@ -21,7 +21,7 @@ The macOS menu-bar app (SwiftUI, macOS 14+) that installs and runs Life.
   `Tests/LifeAppWireTests` decodes
   the fixtures the server's tests write (`fixtures/wire/life/`), so a shape changed on one side fails the gate.
 - `Sources/LifeAppCore`: the app's rules without its windows (SwiftUI only for `Layout`): `NetworkSignIn.swift` (a
-  messaging sign-in, step by step), `SignInCapture.swift` (what its web view catches and where it may go), `SetupRules.swift` (setup's steps in the setup catalog's order, which `life app` sends,
+  messaging sign-in, step by step; what its web view catches and where it may go is `apps/ios/LifeWire`'s `BridgeSignIn/`, shared with the phone), `SetupRules.swift` (setup's steps in the setup catalog's order, which `life app` sends,
   the phone check) and `WrapLayout.swift` (the pills' wrapping, kept beside its tested pure placement algorithm). Setup's state lives here too, behind the ports Life.app passes (`SetupHost`:
   the helper, his browser, the window, the defaults): `Setup.swift` (shared state and navigation), `SetupAI.swift`,
   `SetupLanguages.swift`, `SetupSources.swift`, `SetupFar.swift`, `SetupBackup.swift` and `SetupPair.swift` (each step's state and actions), `Flow.swift` (a flow's lines) and

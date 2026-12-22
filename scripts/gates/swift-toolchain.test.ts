@@ -176,8 +176,6 @@ const RUNS_A_PROCESS = /\bProcess\(\)|\brestic\b/;
 const MAC_EXCEPTIONS: Record<string, RegExp> = {
   // The helper is the app's one door to processes and to the tools Life runs.
   "apps/mac/Sources/LifeApp/Helper.swift": RUNS_A_PROCESS,
-  // A sign-in page's own form body (the network's, not Life's wire), read for one field.
-  "apps/mac/Sources/LifeAppCore/SignInCapture.swift": /\bJSONSerialization\b/,
 };
 
 /** A Mac source's broken rules: Life's answers are decoded only in `LifeAppWire` (each shape pinned by a fixture), and
