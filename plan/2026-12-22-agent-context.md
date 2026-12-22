@@ -1,0 +1,98 @@
+# Smaller, steadier agent context [DRAFTING]
+
+Created: 2026-12-22
+Updated: 2026-12-22
+Branch: t3/audit-agent-context-management
+PRs: none yet
+
+## Goal
+
+One natural conversation with the main session: it survives a Life update, always knows the running matters in a line
+each, and carries no text that repeats or contradicts itself. The model decides what to open or hand on. No answer gets
+worse. The owner approved the five fixes on 22 Dec 2026 ("ALL YES"), then "full send".
+
+## What the audit measured (two days of live turns)
+
+- Three of four fresh main sessions came from an edited brief, none from size. Each reopens on a replay of up to 48k
+  characters. In one replay 147 of 159 exchanges had no answer beside them; over half the size of the newest 12 was
+  the HTML of visuals.
+- No matter list reaches the main session. Twenty running matters take about 3.3k characters at one line each, against
+  27k for `read_matters`.
+- `read_matter` gives a matter's body three times (`situation`, `body`, `document`) and its steps twice (`steps`,
+  `history`). 9 of 38 working documents open with the title or goal that Life prints above them.
+- T3 tells every session to show visuals with `html_preview`. Life's send guard refuses it, and Life's brief asks for a
+  `life:visual` block. Agents tried the refused tool on both days.
+
+## Found while planning: a warm Claude session never hears a changed instruction
+
+Patch 0003 gives Claude a changed instruction through a prompt hook, but the hook holds the text the query opened with
+(`hostInstructionsState`, made in `openQuery`). Since patch 0015 a healthy main session's query stays open across turns,
+so a change (the brief, or the owner's standing instructions, which reset nothing) never arrives. Also, a replacement
+given with a prompt can be lost to compaction while the system prompt still holds the first text. Codex takes the
+instructions with every turn and has neither problem. Fix 1 is unsafe on Claude until both are fixed.
+
+## Decisions
+
+1. **The session outlives a brief change.** `isSessionCurrent` keeps only the deletion check. The brief reaches the
+   thread each turn as it does now (`setInstructions`). `session.rules_digest` stays written, as the record of the brief a
+   session opened on; nothing decides on it. No stored change.
+   T3 patch 0016 makes Claude's hook read the thread's instructions of the current turn, and forgets what was
+   delivered at a compaction boundary, so the next prompt says them again.
+2. **Matter index** (new glossary entry): one JSON line per running matter: `id`, `name`, `status`, `needsYou`, `next`,
+   `last` (day and text of its newest step), each text clipped. Built from `readMatterRowsNow`, which already applies
+   deletions, hidden sources and ranking; the row gains `lastStep`.
+   It goes in the ask's message as a data block, never in the instructions: its words can come from other people.
+   Whole on a fresh session, after a compaction and after a helper restart; otherwise only lines that changed and ids
+   no longer running; nothing when nothing changed. What the session was told is kept in memory, by session ref: losing
+   it costs one whole index, about 1k tokens. Nothing new is stored.
+   Compaction is heard from T3's `compaction` turn item, a new `Update` kind that clears what was told.
+   The index never holds or fails an ask: a read that throws or takes over a second is left out and the next ask gets it
+   whole. A steer carries none. No prompt file changes.
+3. **Replay:** the newest 12 visible exchanges with their answers, visual blocks replaced by the refs already listed,
+   plus open cards and owed work. `files` is left out when null. The character budget stays as a guard against one huge
+   paste. The carried prompt already says where the rest is.
+4. **T3's own instructions:** in patch 0016, a thread whose host gives it instructions gets only T3's delegation
+   section. The others (threads, visuals and preview, browser, devices, background wait, `send_to_user`) describe tools
+   the send guard refuses in every Life session. The visuals were the approved case; the rest are the same contradiction
+   on the same line. Threads without host instructions are unchanged, so no setting is needed.
+5. **Matter reads for agents** (`reader.kind === "agent"`): `read_matter` drops `situation`, `body` and `history`, all
+   present in `document` and `steps`; `read_matters` gives people by name and drops `icon`, `newestOpenStep` and
+   `openedAt`. The phone and paired apps get what they get now: the iPhone draws `situation`.
+   `renderMatterDocument` drops a title or goal line that opens a body and equals the one it prints, for every reader and
+   worker packet.
+
+Not built: leaving Codex's personal coding memory out of the main session. It runs on Claude now; revisit if it
+returns to Codex.
+
+## Checks
+
+- Live, before fix 1 lands, on a build with patch 0016, for Codex and Claude: a thread told to answer with word A is told
+  word B on its next turn without a reset, warm and after a resume; it answers B and still knows a fact from its first
+  turn. For Claude also after `/compact`. Upstream-style unit tests in the patch cover the warm hook, the compaction
+  boundary and the sections each kind of thread gets.
+- Unit: a changed brief keeps the session; a deletion still resets it. Index: whole on fresh, after compaction, after a
+  ref change; only the difference otherwise; silence when equal; a deleted or hidden matter absent; a failed or slow read
+  leaves the ask intact; hostile text stays inside the data block. Replay: 12 exchanges, no visual HTML, refs kept.
+- `read_matter` and `read_matters` through the connector as agent and as phone; the Swift wire tests stay green.
+- After landing: the next brief change keeps the live session; an ask's stored prompt shows the index, then only
+  differences; compare context at start with the 39k (Codex) and 61k (Claude) baseline.
+
+## Failure and recovery
+
+Patch and server ship together in one app build. If T3 refuses the instructions, the turn already refuses to start.
+Reverting the PR restores the reset on a changed brief; no data has to move.
+
+## Docs in the same PR
+
+`.claude/rules/agent-service.md` (what starts a fresh session, the index), `docs/agent-harness.md`, `docs/glossary.md`,
+`SECURITY.md` "Agents" if the index changes its statement, and tool help for the two reads.
+
+## Milestones
+
+- [ ] Plan reviewed · P1
+- [ ] Brief change keeps the session · F1
+- [ ] Matter index · F2
+- [ ] Shorter replay · F3
+- [ ] T3's conflicting instructions out · F4
+- [ ] Slimmer matter reads · F5
+- [ ] Reviewed, landed, verified live · L1
