@@ -2,12 +2,14 @@ import { existsSync } from "node:fs";
 import {
   copyFile,
   mkdir,
+  mkdtemp,
   readdir,
   readFile,
   rename,
   rm,
   writeFile,
 } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { digest, sha256Hasher } from "@life/server/src/core/hash";
@@ -22,7 +24,7 @@ import {
   SYNAPSE_SOURCE,
   SYNAPSE_VERSION,
 } from "@life/server/src/core/pinned";
-import { exec, execOk } from "@life/server/src/core/proc";
+import { allowlistEnv, exec, execOk } from "@life/server/src/core/proc";
 import { NETWORKS } from "@life/server/src/sources/shared/networks";
 
 import { parseScriptArgs } from "../shared/script-cli";
@@ -352,8 +354,8 @@ export async function bundleGog(tools: string, cache: string, sign: Sign) {
   await sign(join(tools, "bin", "gog"));
 }
 
+/** maturin's arguments. */
 const SYNAPSE_BUILD = [
-  "maturin",
   "build",
   "--release",
   "--locked",
@@ -361,25 +363,36 @@ const SYNAPSE_BUILD = [
   "--jobs",
   "6",
 ];
+/**
+ * All the build is given, so nothing else on the machine (a key in its environment, a compiler flag, another Rust) reaches
+ * it or changes the wheel unseen by its cache key: macOS's own programs, Life's target and the developer tools in use.
+ */
+const synapseBuildEnv = () =>
+  allowlistEnv(["DEVELOPER_DIR"], {
+    ...MACOS_TARGET,
+    PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
+  });
 /** Synapse's one compiled file, inside its wheel. */
 const SYNAPSE_LIBRARY = "synapse/synapse_rust.abi3.so";
 
 /**
  * Synapse's wheel, unpacked in a folder of its own name, built from its pinned source with pinned tools (its crates are
  * checked against the source's own `Cargo.lock`) once per pin, build line, macOS target and C compiler, and kept in
- * `cache` (unsigned). The tools go with the build: only the wheel is kept.
+ * `cache` (unsigned). The tools go with the build: only the wheel is kept. It builds in the system's temporary folder: cargo
+ * reads a `.cargo/config.toml` in every folder above the source, so under a home folder it would read that person's.
  */
 async function builtSynapse(cache: string) {
   if (process.arch !== "arm64") {
     throw new Error("Synapse's wheel is built on Apple silicon only");
   }
+  const env = synapseBuildEnv();
   const key = digest(
     "sha256",
     JSON.stringify([
       [SYNAPSE_SOURCE, MATURIN, ...RUST_PARTS],
       SYNAPSE_BUILD,
-      MACOS_TARGET,
-      await execOk(["cc", "--version"]),
+      env,
+      await execOk(["cc", "--version"], { env }),
     ]),
     16
   );
@@ -388,44 +401,52 @@ async function builtSynapse(cache: string) {
     return built;
   }
   const partial = `${built}.partial`;
-  const src = join(partial, "src");
-  const rust = join(partial, "rust");
-  const wheels = join(partial, "wheels");
-  const unpacked = join(partial, "unpacked");
-  await rm(partial, { force: true, recursive: true });
-  await Promise.all(
-    [src, join(rust, "bin"), unpacked].map((d) => mkdir(d, { recursive: true }))
-  );
-  // Unpacked in turn: Rust's parts share one folder.
-  for (const [pin, dir, strip] of [
-    [SYNAPSE_SOURCE, src, "1"],
-    [MATURIN, join(rust, "bin"), "0"],
-    ...RUST_PARTS.map((part) => [part, rust, "2"] as const),
-  ] as const) {
-    const file = await cachedDownload(pin, partial);
-    await execOk(["tar", "-xf", file, "-C", dir, "--strip-components", strip], {
-      timeout: 300_000,
+  const work = await mkdtemp(join(tmpdir(), "life-synapse-"));
+  try {
+    const src = join(work, "src");
+    const rust = join(work, "rust");
+    const wheels = join(work, "wheels");
+    await rm(partial, { force: true, recursive: true });
+    await Promise.all(
+      [src, join(rust, "bin"), partial].map((d) =>
+        mkdir(d, { recursive: true })
+      )
+    );
+    // Unpacked in turn: Rust's parts share one folder.
+    for (const [pin, dir, strip] of [
+      [SYNAPSE_SOURCE, src, "1"],
+      [MATURIN, join(rust, "bin"), "0"],
+      ...RUST_PARTS.map((part) => [part, rust, "2"] as const),
+    ] as const) {
+      const file = await cachedDownload(pin, work);
+      await execOk(
+        ["tar", "-xf", file, "-C", dir, "--strip-components", strip],
+        { timeout: 300_000 }
+      );
+    }
+    const maturin = join(rust, "bin", "maturin");
+    await execOk([maturin, ...SYNAPSE_BUILD, "--out", wheels], {
+      cwd: src,
+      env: {
+        ...env,
+        CARGO_HOME: join(work, "cargo"),
+        HOME: work,
+        PATH: `${join(rust, "bin")}:${env.PATH}`,
+        TMPDIR: work,
+      },
+      timeout: 1_800_000,
     });
+    const [wheel] = await readdir(wheels);
+    if (wheel === undefined) {
+      throw new Error("maturin built no Synapse wheel");
+    }
+    const files = join(partial, wheel);
+    await execOk(["ditto", "-x", "-k", join(wheels, wheel), files]);
+    await checkMacOSMinimum(join(files, SYNAPSE_LIBRARY));
+    await rename(partial, built);
+  } finally {
+    await rm(work, { force: true, recursive: true });
   }
-  await execOk([...SYNAPSE_BUILD, "--out", wheels], {
-    cwd: src,
-    env: {
-      ...process.env,
-      ...MACOS_TARGET,
-      CARGO_HOME: join(partial, "cargo"),
-      PATH: `${join(rust, "bin")}:${process.env.PATH ?? ""}`,
-    },
-    timeout: 1_800_000,
-  });
-  const [wheel] = await readdir(wheels);
-  if (wheel === undefined) {
-    throw new Error("maturin built no Synapse wheel");
-  }
-  const files = join(unpacked, wheel);
-  await execOk(["ditto", "-x", "-k", join(wheels, wheel), files]);
-  await checkMacOSMinimum(join(files, SYNAPSE_LIBRARY));
-  await rename(unpacked, built);
-  await rm(partial, { force: true, recursive: true });
   return built;
 }
 

@@ -41,6 +41,7 @@ import { recordOwnerChange } from "../settings/owner-changes";
 import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
 import { forgetBridgeChecks } from "./bridge-check";
 import { ensureOwnerHomeserverToken } from "./bridge-homeserver-token";
+import { installRefusalOf } from "./homeserver-install-refusal";
 import type { PortalJoins } from "./portal-joins";
 import { isPortalJoinGateOpen, readPortalJoins } from "./portal-joins";
 
@@ -397,7 +398,7 @@ interface InstallStep {
   timeout: number;
 }
 
-/** One install step in `cwd`. A failed one says what to do next; uv's own words go to the log. */
+/** One install step in `cwd`. A failed one says why and what to do next; uv's own words go to the log. */
 export async function runInstallStep(
   { cmd, env, timeout }: InstallStep,
   cwd: string,
@@ -410,10 +411,7 @@ export async function runInstallStep(
       throw error;
     }
     log("run.error", { ...errorOf(error), step: "bridge.homeserver" });
-    throw notDone(
-      "Life couldn't download its messaging server. Check that this Mac is online and has 1 GB free, then try again.",
-      { cause: error }
-    );
+    throw installRefusalOf(error);
   }
 }
 

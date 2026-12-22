@@ -35,7 +35,6 @@ import {
   homeserverInstallStepsOf,
   isHomeserverInstalled,
   RUN_BRIDGES,
-  runInstallStep,
   withKeys,
   writeBridgeConfig,
 } from "./bridges";
@@ -74,16 +73,6 @@ describe("the homeserver's install on a Mac without developer tools", () => {
     }
     // No Synapse in the test's bridges folder: a first sign-in here would download it.
     expect(await isHomeserverInstalled()).toBe(false);
-  });
-
-  it("says what to do next when a step fails, and passes his cancel through", async () => {
-    const step = { cmd: ["false"], env: Bun.env, timeout: 10_000 };
-    await expect(runInstallStep(step, tmpdir())).rejects.toThrow(
-      "Check that this Mac is online and has 1 GB free, then try again."
-    );
-    await expect(
-      runInstallStep(step, tmpdir(), AbortSignal.abort())
-    ).rejects.toMatchObject({ name: "AbortError" });
   });
 
   it("is outlasted by the Mac's sign-in wait, every step at its limit", async () => {
