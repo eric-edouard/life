@@ -101,6 +101,12 @@ export function casePasses(fixture: StageCase, output: unknown) {
     fixture.checks.every((check) => {
       let value = output;
       for (const key of check.path.split(".")) {
+        // `action=open`: the list's first item with that value, for answers whose order carries no meaning.
+        const [field, wanted] = key.split("=");
+        if (Array.isArray(value) && field && wanted) {
+          value = value.find((v) => v?.[field] === wanted);
+          continue;
+        }
         if (!value || typeof value !== "object" || !Object.hasOwn(value, key)) {
           return false;
         }

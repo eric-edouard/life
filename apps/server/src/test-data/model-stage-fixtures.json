@@ -3268,23 +3268,15 @@
             "equals": 2
           },
           {
-            "path": "actions.0.action",
-            "equals": "open"
-          },
-          {
-            "path": "actions.0.matterKey",
+            "path": "actions.action=open.matterKey",
             "equals": "reply:synthKai@s.whatsapp.net"
           },
           {
-            "path": "actions.1.action",
-            "equals": "revise"
-          },
-          {
-            "path": "actions.1.id",
+            "path": "actions.action=revise.id",
             "equals": "matter_0000000000d4"
           },
           {
-            "path": "actions.1.nextStep.kind",
+            "path": "actions.action=revise.nextStep.kind",
             "equals": "do"
           }
         ]
