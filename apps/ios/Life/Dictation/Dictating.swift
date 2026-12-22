@@ -62,7 +62,6 @@ struct Dictating: ViewModifier {
                 default: nil
                 }
             }
-            .haptic(.success, trigger: dictation.landed)
             .haptic(.error, trigger: dictation.problem) { _, new in new != nil }
             .onAppear {
                 configure()
@@ -87,7 +86,10 @@ struct Dictating: ViewModifier {
             }
             .onChange(of: dictation.landed) { _, landed in
                 if let landed {
+                    let asked = life?.thread.asksSent
                     run.land(landed, in: $text, target: effectiveTarget, send: send)
+                    // Words sent to Life as they land are felt as the ask they became (`RootView`).
+                    if life?.thread.asksSent == asked { Haptics.play(.success) }
                 }
             }
     }

@@ -70,8 +70,9 @@ struct DictationMic: View {
                     down: pressed, moved: { press.move(up: $0) }, up: { act(press.release(at: Self.now)) },
                     takenAway: { act(press.takenAway()) })
             )
+            // Letting go disarms too, and is the send's own tap: only a slide back down is felt here.
             .haptic(trigger: press.isArmed) { _, armed in
-                armed ? .impact(flexibility: .rigid) : .impact(flexibility: .soft, intensity: 0.5)
+                armed ? .impact(flexibility: .rigid) : press.isDown ? .impact(flexibility: .soft, intensity: 0.5) : nil
             }
             .accessibilityElement()
             .accessibilityLabel(isRunning ? "Stop dictating" : dictation.phase == .writing ? "Transcribing" : "Dictate")
@@ -115,10 +116,10 @@ struct DictationMic: View {
         }
     }
 
-    /// Felt at once, before the run opens the microphone.
+    /// Felt at once: the run is starting and opens the microphone after this. A refused one stays at rest.
     private func begin() {
-        Haptics.play(.medium)
         start()
+        if dictation.phase != .rest { Haptics.play(.medium) }
     }
 
     private func act(_ act: DictationPress.Act?) {

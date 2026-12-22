@@ -300,12 +300,14 @@ test("gates-ii-ratchets: Swift rules count literal sleeps and block radii withou
 // `LifeUI/Haptics.swift` alone asks iOS for a haptic, so the owner's `phone.haptics` stops every one. The Watch has its own.
 const HAPTICS_DOOR = `${IOS}/LifeUI/Haptics.swift`;
 const RAW_HAPTIC =
-  /\bsensoryFeedback\b|FeedbackGenerator\b|\bCHHaptic|kSystemSoundID_Vibrate/;
+  /\bsensoryFeedback\b|FeedbackGenerator\b|\bCHHaptic|kSystemSoundID_Vibrate|\bAudioServicesPlayAlertSound/;
 const rawHapticIn = (text: string) => RAW_HAPTIC.test(swiftCodeOf(text));
 
 test("phone-haptics: every haptic of the phone goes through LifeUI's Haptics", () => {
   expect(rawHapticIn(".sensoryFeedback(.success, trigger: done)")).toBe(true);
   expect(rawHapticIn("UIImpactFeedbackGenerator(style: .light)")).toBe(true);
+  expect(rawHapticIn("AudioServicesPlayAlertSound(id)")).toBe(true);
+  expect(rawHapticIn("AudioServicesPlaySystemSound(id)")).toBe(false);
   expect(rawHapticIn(".haptic(.success, trigger: done)")).toBe(false);
   const raw = repoFiles(LIFE_CODE_DIR, [IOS], [".swift"]).filter(
     (path) =>

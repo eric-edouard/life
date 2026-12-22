@@ -180,6 +180,7 @@ public final class LifeThread {
             }
             if was != nil, isNow == nil { onSpokenWakeSettled?() }
             if oldValue.shown != heyLife.shown { onHeyLifeChange?(heyLife.shown) }
+            if hasNewSpokenAnswer(since: oldValue.shown) { answersBegun += 1 }
             scheduleHeyLifeChange()
         }
     }
@@ -232,8 +233,11 @@ public final class LifeThread {
 
     /// The answer just received on this phone. Restoring history never sets it.
     public private(set) var latestLandedAnswer: UUID?
-    /// How many answers to his asks from this phone began to show, each counted once: its first words, visual or block,
-    /// or the whole of one that didn't stream. A follow-up sharing an earlier ask's answer isn't one, nor is history.
+    /// How many asks he sent from this phone, asking again included. A "Hey Life" one isn't here: its own cue plays.
+    public private(set) var asksSent = 0
+    /// How many answers to his asks began to show, each counted once: its first words, visual or block, or the whole of
+    /// one that didn't stream (a "Hey Life" ask's, or one a read brought). A follow-up sharing an earlier ask's answer
+    /// isn't one, nor is history.
     public private(set) var answersBegun = 0
     /// How many of his asks from this phone failed; one he stopped isn't one.
     public private(set) var asksFailed = 0
@@ -562,7 +566,16 @@ public final class LifeThread {
             guard let record = read.first(where: { $0.askKey == ask.key && ($0.answer != nil || $0.error != nil) })
             else { continue }
             rowIDs[record.id] = ask.id
+            let hadBegun = live[ask.id]?.hasBegun == true
             live[ask.id] = nil
+            // Tried by this launch: what ends it here is news to him, not history.
+            if traces[ask.key] != nil {
+                if record.error != nil {
+                    asksFailed += 1
+                } else if !hadBegun, record.replyEntry == nil, record.answer?.isEmpty == false {
+                    answersBegun += 1
+                }
+            }
             // Life answered an ask of an earlier launch before this one tried it.
             if traces[ask.key] == nil { traces[ask.key] = AskTrace(began: now(), isRestored: true) }
             if record.error != nil {
@@ -887,6 +900,7 @@ public final class LifeThread {
         promptSuggestion = nil
         pending.append(entry)
         traces[entry.key] = AskTrace(began: entry.at)
+        if wakeStart == nil { asksSent += 1 }
         scroll.go(.pin(entry.id))
         save()
         let pairing = currentPairing
@@ -1049,6 +1063,7 @@ public final class LifeThread {
         (pending[at].entry, pending[at].replyEntry, pending[at].memoryReceipt) = (nil, nil, nil)
         (pending[at].phase, pending[at].key, pending[at].why) = (.sending, UUID().uuidString, nil)
         traces[pending[at].key] = AskTrace(began: now())
+        asksSent += 1
         scroll.go(.pin(id))
         save()
         Task { await deliver(id, screen: screen, in: pairing) }
@@ -1287,6 +1302,15 @@ public final class LifeThread {
     private func endTrace(_ key: String, _ outcome: AskTrace.Outcome, reason: AskTrace.Reason? = nil) {
         guard let trace = traces.removeValue(forKey: key) else { return }
         traceAsk(trace.fields(key: key, outcome, reason: reason, at: now()))
+    }
+
+    /// Whether the "Hey Life" ask he was following just got its answer. One he sent from this phone is counted by its
+    /// own row (`answerBegan`, `adopt`).
+    private func hasNewSpokenAnswer(since old: HeyLifeState?) -> Bool {
+        guard let ask = heyLife.shown, ask.id == old?.id, case .answered(let entry, _) = ask.phase else { return false }
+        if case .answered(entry, _) = old?.phase { return false }
+        let key = wire.first { $0.id == entry }?.askKey
+        return rowIDs[entry] == nil && !pending.contains { $0.entry == entry || $0.key == key }
     }
 
     private func answerBegan(_ answer: LiveAnswer, id: UUID) {

@@ -358,9 +358,11 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   page, or Messaging's list when the read names no chat. Out of reach, the skeleton shows the out-of-reach notice and
   reads again once Life answers; a read that fails, or 15 s with no answer, ends on Messaging's list with "Couldn't open
   that draft: <reason>". Messages themselves never notify: the real apps do.
-- Haptics: every microphone taps as the finger starts a dictation, and lighter as it stops. With the thread in front, an
-  answer to an ask typed or dictated there gives one light tap as it starts to show (never per word, never for history),
-  and an ask that fails gives the error tap. Settings → Appearance → Haptics (`phone.haptics`, on by default, also
+- Haptics: every microphone taps as the finger starts a dictation, and lighter as it stops. An ask he sends gives a light
+  tap, and so does a new card's notification while the app is open, once for each card. With the thread in front, an answer to
+  his ask, a "Hey Life" one included, gives one light tap as it starts to show (never per word, never for history), and an
+  ask that fails gives the error tap. The scroll-to-bottom button ticks; unlocking his computer with Face ID gives the
+  success or error tap (none when he cancels), and a finished pairing the success tap. Settings → Appearance → Haptics (`phone.haptics`, on by default, also
   `bun life settings set phone.haptics false --said "<his words>"`) turns off every haptic Life's app makes;
   notifications, the iPhone's own controls and the Watch keep theirs.
 - Toasts are small capsules of the bars' clear glass floating at the top, just under the top bars, over both tabs and

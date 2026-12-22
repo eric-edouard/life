@@ -7,7 +7,7 @@ import UIKit
 @preconcurrency
 @MainActor public enum Haptics {
     /// A tap at a moment no view's value shows: a finger going down, a code read.
-    public enum Tap { case light, medium, success }
+    public enum Tap { case light, medium, selection, success, error }
 
     /// The app group's, so the expanded notification follows the setting too.
     private static let defaults =
@@ -20,7 +20,9 @@ import UIKit
         switch allowed(tap) {
         case .light: UIImpactFeedbackGenerator(style: .light).impactOccurred()
         case .medium: UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        case .selection: UISelectionFeedbackGenerator().selectionChanged()
         case .success: UINotificationFeedbackGenerator().notificationOccurred(.success)
+        case .error: UINotificationFeedbackGenerator().notificationOccurred(.error)
         case nil: break
         }
     }
