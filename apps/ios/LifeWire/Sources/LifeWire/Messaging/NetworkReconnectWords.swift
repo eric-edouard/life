@@ -13,7 +13,7 @@ public enum NetworkReconnectWords {
     }
 
     /// How to use what `step` shows, worded for this phone where the bridge's own instructions assume a computer.
-    public static func instructions(for step: NetworkReconnectStep, of network: String) -> String? {
+    public static func instructions(for step: BridgeSignInStep, of network: String) -> String? {
         switch (network, step.display?.type) {
         case ("whatsapp", .code):
             "Copy this code, then open WhatsApp → Settings → Linked Devices → Link a Device → Link with phone number instead."

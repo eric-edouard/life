@@ -1,10 +1,13 @@
 import Foundation
 
-/// Checks that a phone web sign-in navigation stays on public `https:` (or `about:blank`), never local/file/custom schemes.
-public enum PhoneWebNavigationPolicy {
+/// What a sign-in web view may load, public `https:` (or `about:blank`) and never local/file/custom schemes, and the
+/// scripts it runs in the page, on the Mac and the phone alike.
+public enum BridgeSignInPage {
     private static let blockedHosts: Set<String> = ["localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]"]
 
-    /// Disables passkey APIs inside the embedded web view (no WebAuthn entitlement) so sites fall back to password/code.
+    /// Passkeys can't work in an app's web view (no WebAuthn entitlement): a site offering one spins forever. Deletes
+    /// `PublicKeyCredential` so `'PublicKeyCredential' in window` is false, and rejects `publicKey` calls on
+    /// `navigator.credentials` with `NotSupportedError` so sites fall back to password or code.
     public static let noPasskeys: String = """
         (() => {
           try {
@@ -59,6 +62,10 @@ public enum PhoneWebNavigationPolicy {
           X.send = function (b) { post(this.__u, this.__h || {}, b); return send.apply(this, arguments); };
         })();
         """
+
+    /// Reads the `names` a step wants from the page's local storage; one that isn't there is left out.
+    public static let readLocalStorage: String =
+        "const o = {}; for (const n of names) { const v = localStorage.getItem(n); if (v !== null) o[n] = v; } return o;"
 
     /// Returns whether `url` is allowed to load in the embedded sign-in web view.
     public static func isAllowed(_ url: URL) -> Bool {
