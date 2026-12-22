@@ -7,8 +7,8 @@ import { clock, HOUR, iso, MIN, SECOND } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
 import { SETTINGS, settings, writeSettings } from "../../core/settings";
-import { readPendingOwnerRequests } from "../../host/owner-requests/inbox";
-import { readLifeConversation } from "../../host/owner-requests/life-thread";
+import { readPendingOwnerRequests } from "../../host/inbox/inbox";
+import { readLifeConversation } from "../../host/life-thread/life-thread";
 import {
   pushNewRequestsForOwner,
   pushNewRequestsIfChanged,
