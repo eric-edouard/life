@@ -8,6 +8,8 @@ struct InterruptionsPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
     @State private var pending: InterruptionLevel?
+    /// The level he slid to on this visit: yesterday as it would have treated it. Nil: yesterday as it was.
+    @State private var picked: InterruptionLevel?
     @State private var failure: String?
     @State private var yesterday: YesterdayNotifications?
 
@@ -31,7 +33,9 @@ struct InterruptionsPage: View {
                     if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
                 }
                 if let yesterday, !yesterday.notifications.isEmpty {
-                    YesterdayFigure(yesterday: yesterday, words: heldWords)
+                    YesterdayFigure(
+                        yesterday: yesterday, other: picked.flatMap { YesterdayAtLevel(yesterday, at: $0) },
+                        words: heldWords)
                 } else if let level {
                     InterruptionExample(level: level)
                 }
@@ -79,40 +83,58 @@ struct InterruptionsPage: View {
         guard let setting = InterruptionLevel.setting(in: life.settings.value),
             level != pending ?? .now(in: life.settings.value)
         else { return }
-        (pending, failure) = (level, nil)
+        (pending, picked, failure) = (level, level, nil)
         Task {
             failure = await life.changeSetting(setting, to: .string(level.rawValue), confirmed: false)
             pending = nil
+            if failure != nil { picked = nil }
         }
     }
 }
 
-/// What really reached him yesterday, and what an exception held.
+/// What really reached him yesterday, the rest dimmed; or, once he slides the choice, which of those the level he
+/// chose would have let through.
 private struct YesterdayFigure: View {
     let yesterday: YesterdayNotifications
+    let other: YesterdayAtLevel?
     let words: (String) -> String?
 
     /// More than this and the lock screen stops being a picture: the newest show, the rest are counted.
     private static let drawn = 6
 
     var body: some View {
-        let all = yesterday.notifications.sorted { $0.at < $1.at }
-        let notified = all.count { $0.result == .pushed }
-        let waited = all.count - notified
-        let notices = all.map { item in
-            LockScreenNotice(
-                title: item.title, time: item.at.formatted(.dateTime.hour().minute()),
-                isShown: item.result == .pushed,
-                reason: item.result == .pushed ? nil : item.heldBy?.lazy.compactMap(words).first.map { "Held: \($0)" })
-        }.filter { $0.isShown || $0.reason != nil }
+        let notices = other.map { $0.cards.map(notice) } ?? real
+        let pushed = notices.count { $0.isShown }
+        let figure = other?.words ?? (pushed == 1 ? "1 notification" : "\(pushed) notifications")
+        let waited = notices.count - pushed
+        let side = waited > 0 ? "\(waited) waited quietly" : nil
         ExampleFigure(
-            caption: "Yesterday", figure: notified == 1 ? "1 notification" : "\(notified) notifications",
-            side: waited > 0 ? "\(waited) waited quietly" : nil,
-            spoken:
-                "\(notified == 1 ? "1 notification" : "\(notified) notifications") from Life\(waited > 0 ? ", \(waited) more waited quietly in Life" : "")."
+            caption: "Yesterday", figure: figure, side: other == nil ? side : nil,
+            spoken: other == nil
+                ? "\(figure) from Life\(side.map { ", \($0)" } ?? "")." : "\(figure) notifications would come through."
         ) {
             LockScreenPicture(notices: Array(notices.suffix(Self.drawn)), earlier: max(0, notices.count - Self.drawn))
         }
+    }
+
+    private var real: [LockScreenNotice] {
+        yesterday.notifications.sorted { $0.at < $1.at }.map { item in
+            notice(
+                item, isPushed: item.result == .pushed,
+                reason: item.heldBy?.lazy.compactMap(words).first.map { "Held: \($0)" })
+        }
+    }
+
+    private func notice(_ card: YesterdayAtLevel.Card) -> LockScreenNotice {
+        notice(card.notification, isPushed: card.isPushed, reason: nil)
+    }
+
+    private func notice(
+        _ item: YesterdayNotifications.Notification, isPushed: Bool, reason: String?
+    ) -> LockScreenNotice {
+        LockScreenNotice(
+            title: item.title, time: item.at.formatted(.dateTime.hour().minute()), isShown: isPushed,
+            reason: isPushed ? nil : reason)
     }
 }
 

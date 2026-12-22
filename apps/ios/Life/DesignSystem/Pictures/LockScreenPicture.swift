@@ -5,7 +5,7 @@ import SwiftUI
 struct LockScreenNotice: Equatable {
     let title: String
     let time: String
-    /// Whether it reaches him; one held back shows only when `reason` says which exception did it.
+    /// Whether it reached him; else it is dimmed, `reason` naming the exception that held it.
     var isShown = true
     var reason: String?
 }
@@ -17,15 +17,14 @@ struct LockScreenPicture: View {
     var earlier = 0
 
     var body: some View {
-        let drawn = notices.filter { $0.isShown || $0.reason != nil }
         VStack(spacing: Metrics.Spacing.xs) {
-            if drawn.isEmpty {
+            if notices.isEmpty {
                 Text("Nothing to show").font(.titleLight).foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity).padding(.top, Metrics.Spacing.xxl)
             }
             if earlier > 0 { Text("\(earlier) earlier").font(.line).foregroundStyle(Palette.muted) }
             // Life may give one card twice in a day (held, then sent), so a line's place in the day is its identity.
-            ForEach(Array(drawn.enumerated()), id: \.offset) { banner($0.element).appears() }
+            ForEach(Array(notices.enumerated()), id: \.offset) { banner($0.element).appears() }
             Spacer(minLength: Metrics.Spacing.xl)
         }
         .padding(.horizontal, Metrics.Spacing.row)

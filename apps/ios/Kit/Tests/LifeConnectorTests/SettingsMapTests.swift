@@ -144,3 +144,28 @@ private func spent(_ month: Double, left: Double?) -> ModelSpending {
     let apart = AccountShare.of(own, spending: nil)
     #expect(apart.count == 3 && apart[2].left == nil, "an account T3 has no reading of stays unknown")
 }
+
+@Test func anotherLevelRelightsOnlyTheCardsLifeCanAnswerFor() throws {
+    func card(_ hour: Int, _ levels: String?) -> String {
+        """
+        {"id":"dec_\(hour)","title":"Card \(hour)","at":"2026-12-21T\(hour):00:00.000Z","result":"pushed"\
+        \(levels.map { ",\"atLevels\":\($0)" } ?? "")}
+        """
+    }
+    let cards = [
+        card(18, #"{"high":{"result":"held"},"medium":{"result":"pushed"},"low":{"result":"pushed","isAbout":true}}"#),
+        card(10, #"{"high":{"result":"earlier"},"medium":{"result":"silent"},"low":{"result":"pushed"}}"#),
+        card(12, nil),
+    ]
+    let day = try JSONDecoder.wire.decode(
+        YesterdayNotifications.self,
+        from: Data(#"{"day":"2026-12-21","notifications":[\#(cards.joined(separator: ","))]}"#.utf8))
+    #expect(YesterdayAtLevel(day, at: .urgent)?.words == "0 of yesterday’s 2")
+    #expect(YesterdayAtLevel(day, at: .important)?.words == "1 of yesterday’s 2")
+    #expect(YesterdayAtLevel(day, at: .everything)?.words == "About 2 of yesterday’s 2")
+    #expect(YesterdayAtLevel(day, at: .important)?.cards.map(\.isPushed) == [false, true], "oldest first")
+
+    let unanswered = try JSONDecoder.wire.decode(
+        YesterdayNotifications.self, from: Data(#"{"day":"2026-12-21","notifications":[\#(card(12, nil))]}"#.utf8))
+    #expect(YesterdayAtLevel(unanswered, at: .urgent) == nil)
+}
