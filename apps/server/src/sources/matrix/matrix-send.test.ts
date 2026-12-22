@@ -598,11 +598,31 @@ test("a bridged message's id is its homeserver number: a reply finds the event t
   }
 });
 
+/** The fake bridge's own config: its bot, and where it answers (nowhere without `port`). */
+function fakeBot(port = 1) {
+  mkdirSync(join(BRIDGES, "fake"), { recursive: true });
+  writeFileSync(
+    join(BRIDGES, "fake", "config.yaml"),
+    `appservice:\n  bot:\n    username: linebot\n  port: ${port}\nprovisioning:\n  shared_secret: made-up\n`
+  );
+}
+
 /** A send of one file that states `size`, into `!full`, the bridge's record of it written after `confirmedIn` ms (never without one). */
 async function sendSized(
   size: number,
-  { confirmedIn, notices = [] }: { confirmedIn?: number; notices?: Notice[] }
+  {
+    blockMs,
+    confirmedIn,
+    notices = [],
+    port,
+  }: {
+    blockMs?: number;
+    confirmedIn?: number;
+    notices?: Notice[];
+    port?: number;
+  }
 ) {
+  fakeBot(port);
   const home = fakeHomeserver();
   const bridges = bridgeWith([]);
   const timer =
@@ -615,6 +635,7 @@ async function sendSized(
         }, confirmedIn);
   const path = matrixSend("fake", {
     at: {
+      ...(blockMs === undefined ? {} : { blockMs }),
       bridges,
       confirmMs: 500,
       homeserver: home.server.url.origin,
@@ -662,8 +683,8 @@ test("slow-large-send: a file's confirmation is waited for as long as its size t
       chat: ROOM_,
       files: [{ mime: "video/mp4", name: "film.mp4", path: "", size }],
     });
-  // Its upload to the homeserver, then the bridge's own, each the same longer wait.
-  expect(limit(100_000_000) - limit(0)).toBe(2 * 400_000);
+  // The slow line counts once, for the bridge's own upload: the homeserver is on this machine (10 MB/s at worst).
+  expect(limit(100_000_000) - limit(0)).toBe(400_000 + 10_000);
 });
 
 test("a send the bridge says failed is told at once, whatever the file's size: not sent when it is certain, else may have gone; anyone else's words are not its answer", async () => {
@@ -697,10 +718,88 @@ test("a send the bridge says failed is told at once, whatever the file's size: n
       notice(words, { on: "$other" }),
       notice(words, { msgtype: "m.text" }),
       notice(words, { sender: OWNER }),
+      // A contact's forged ones: the bridge's own bot alone answers for it.
+      notice(words, { sender: "@fake_ana:life.local" }),
+      notice("no", {
+        sender: "@fake_ana:life.local",
+        status: "FAIL_PERMANENT",
+      }),
+      notice("no", { on: "$other", status: "FAIL_PERMANENT" }),
+      notice("", { status: "PENDING" }),
       notice("Call ended"),
     ],
   });
   expect(others.answer).toEqual([ref(101)]);
+});
+
+test("silent-bridge-failure: a failed status with no notice may have gone, at once; with its notice, the notice's words", async () => {
+  const failed = (status: string): Notice => ({
+    body: "failed to reach Telegram",
+    on: "$ev1",
+    room: ROOM_,
+    status,
+  });
+  for (const status of ["FAIL_RETRIABLE", "FAIL_PERMANENT"]) {
+    const silent = await sendSized(1_000_000_000, {
+      notices: [failed(status)],
+    });
+    expect(silent.answer).toBe(
+      "may have gone: the fake bridge says it failed (failed to reach Telegram): read the chat"
+    );
+    expect(silent.ms).toBeLessThan(3000);
+  }
+  const said = await sendSized(1_000_000_000, {
+    notices: [
+      failed("FAIL_PERMANENT"),
+      {
+        body: "\u26A0\uFE0F Your message was not bridged: media too large",
+        on: "$ev1",
+        room: ROOM_,
+      },
+    ],
+  });
+  expect(said.answer).toContain("not sent: the fake bridge");
+});
+
+test("stopped-bridge-ends-the-wait: a bridge that stays stopped or signed out ends a large send's wait; one that comes back, or says it fails only once, does not", async () => {
+  // Nothing answers for the bridge.
+  const stopped = await sendSized(1_000_000_000, { blockMs: 100 });
+  expect(stopped.answer).toContain("may have gone");
+  expect(stopped.answer).toContain("fake bridge not answering");
+  expect(stopped.ms).toBeLessThan(5000);
+  let asked = 0;
+  let states: string[] = [];
+  const bridge = Bun.serve({
+    fetch: () => {
+      asked += 1;
+      return Response.json({
+        logins: [
+          { state: { state_event: states[asked - 1] ?? states.at(-1) } },
+        ],
+      });
+    },
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+  try {
+    states = ["BAD_CREDENTIALS"];
+    const signedOut = await sendSized(1_000_000_000, {
+      blockMs: 100,
+      port: bridge.port,
+    });
+    expect(signedOut.answer).toContain("fake bridge BAD_CREDENTIALS");
+    asked = 0;
+    states = ["UNKNOWN_ERROR", "UNKNOWN_ERROR", "CONNECTED"];
+    const back = await sendSized(1_000_000_000, {
+      blockMs: 100,
+      confirmedIn: 3500,
+      port: bridge.port,
+    });
+    expect(back.answer).toEqual([ref(101)]);
+    expect(asked).toBeGreaterThan(3);
+  } finally {
+    await bridge.stop(true);
+  }
 });
 
 test("a large file goes to the homeserver from disk, whole, never held in memory", async () => {

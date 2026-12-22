@@ -178,12 +178,15 @@ export async function sendBubbles(
   {
     check,
     freshen,
+    onAllHanded,
     onStep,
     path,
     paths,
   }: {
     check: (sent: readonly string[]) => Promise<void>;
     freshen?: Freshen;
+    /** Hears every id of the draft once its last message is taken: only confirmations are left to wait for. */
+    onAllHanded?: (ids: readonly string[]) => void;
     onStep?: OnStep;
     path: SendPath;
     paths: string[];
@@ -195,6 +198,7 @@ export async function sendBubbles(
   const parts = bubbleDraftsOf(draft);
   const of = parts.length;
   const ids: string[] = [];
+  const taken = new Set<string>();
   for (const [i, part] of parts.entries()) {
     try {
       if (i > 0) {
@@ -208,8 +212,18 @@ export async function sendBubbles(
       const got = await path.send(
         outgoingOf(part, i === 0 ? paths : []),
         bubbleTxnOf(txn, i, of),
-        (handed) =>
-          onStep?.(STEP.handed, handed?.length ? sentIdsOf(handed) : undefined)
+        (handed = [], isLast = false) => {
+          for (const id of handed) {
+            taken.add(id);
+          }
+          onStep?.(
+            STEP.handed,
+            handed.length > 0 ? sentIdsOf(handed) : undefined
+          );
+          if (isLast && i === of - 1) {
+            onAllHanded?.([...taken]);
+          }
+        }
       );
       ids.push(...got);
       onStep?.(STEP.confirmed, {

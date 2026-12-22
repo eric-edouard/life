@@ -385,6 +385,12 @@ Status derives a stuck warning from the pending start and timeout, even offline;
 A dead pending pid is a failure, not healthy. A missing record is unknown. The service locks and app's existing
 restart schedule still own process recovery.
 
+## Sending large files through the bridges
+
+- **Disk:** Synapse keeps every file sent, and every file received, in `media_store` for good, and each new try of a send adds a copy.
+- **Memory:** the WhatsApp, Meta and LINE bridges load a whole file into memory to send it, so a 2 GB file needs at least that much free. Telegram and LinkedIn go through disk.
+- **Failures:** each bridge reports every send's outcome in its room (`matrix.message_status_events`, set by `bridgeConfigOf`). A failure ends the send's wait at once, as does a bridge that stays stopped or signed out for 3 checks a minute apart.
+
 ## Backups and exports
 
 `apps/server/src/host/backups/backup.ts` snapshots with restic once a day (3 tries) when the `backup` setting is set; without it the report

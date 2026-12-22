@@ -42,6 +42,8 @@ interface SendSteps {
   freshen?: Freshen;
   /** His typed card's send: a refusal speaks to him ("since you started typing"), never of a card asked. */
   isTyped?: boolean;
+  /** Hears every id of the draft once its last message is taken (`sendBubbles`). */
+  onAllHanded?: (ids: readonly string[]) => void;
   onStep?: OnStep;
   ownIds?: ReadonlySet<string>;
   since: Cursor;
@@ -250,6 +252,7 @@ export async function sendDraft(
     const ids = await sendBubbles(draft, txn, {
       check: (sentSoFar) => checkNextBubble(draft, s, steps, sentSoFar),
       freshen: steps.freshen,
+      onAllHanded: steps.onAllHanded,
       onStep: steps.onStep,
       path: s.send,
       paths,
@@ -261,6 +264,9 @@ export async function sendDraft(
     sent(refusalKindOf(e) === "not_sent" ? "not sent" : "may have gone");
     throw e;
   } finally {
-    await removeSendFolder(folder);
+    // A send with no files made none.
+    if (draft.files) {
+      await removeSendFolder(folder);
+    }
   }
 }

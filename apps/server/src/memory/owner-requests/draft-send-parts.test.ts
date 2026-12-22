@@ -58,6 +58,44 @@ test("an edit card goes as one edit of his message, its id the send's; a chat th
   );
 });
 
+test("every id is told once, when the last bubble's last message is taken", async () => {
+  const told: string[][] = [];
+  let sends = 0;
+  const path = Object.assign(pathWith(true).path, {
+    block: () => Promise.resolve(undefined),
+    send: (
+      _d: unknown,
+      _txn: string,
+      onHanded?: (ids?: readonly string[], isLast?: boolean) => void
+    ) => {
+      sends += 1;
+      const ids = [`$${sends}a`, `$${sends}b`];
+      onHanded?.(ids.slice(0, 1), false);
+      expect(told).toEqual([]);
+      onHanded?.(ids.slice(1), true);
+      return Promise.resolve(ids);
+    },
+  });
+  await sendBubbles(
+    {
+      bubbles: ["Hi", "See you at 8"],
+      channel: "line",
+      chat: "!mai",
+      to: "Mai",
+    },
+    "dec_3",
+    {
+      check: () => Promise.resolve(),
+      onAllHanded: (ids) => {
+        told.push([...ids]);
+      },
+      path,
+      paths: [],
+    }
+  );
+  expect(told).toEqual([["$1a", "$1b", "$2a", "$2b"]]);
+});
+
 test("draft-shown-twice: a bubble's id goes with its handed step, before the path's wait for the confirm", async () => {
   const steps: [string, unknown][] = [];
   const path = {

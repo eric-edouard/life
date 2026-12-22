@@ -141,7 +141,8 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   `phone` claim) by the connector's `typed` part, delivered silent in the same append as its ask (never pushed, never
   in his inbox); a new-message typed card preempts an agent's pending card in that chat through the existing Send
   withdrawal, a reaction or edit never contests; it checks the chat from its `seenUpTo`, his own sends exempt by id
-  (`ownIdsOf`); one send per chat at a time (`oneAtATimePer`, the `send-started` line). `bun life memory answer-request-for-owner`
+  (`ownIdsOf`); one send per chat at a time (`oneAtATimePer`, the `send-started` line), until 5.5 minutes after the network took its
+  last message (`TURN_AFTER_HANDED_MS`): a large file then waits for its own outcome while the next send goes. `bun life memory answer-request-for-owner`
   refuses a chat Send and any typed card.
 - An edit of his own sent message (`replacesMessage`, typed cards only, within `takes(chat).edit`) and a forward of a
   message into another chat of his (`forwards`, its text and files copied and stamped at ask) are typed cards' drafts.

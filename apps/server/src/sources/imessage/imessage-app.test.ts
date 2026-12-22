@@ -146,15 +146,15 @@ test("a chat's people are its handles, each address once whatever its service, a
 test("text goes into the newest chat of a handle, as argv only, and the matching row confirms", async () => {
   const f = fixture();
   const m = messages(f, { text: 'say "hi"; rm -rf /' });
-  const handed: string[] = [];
+  const handed: unknown[] = [];
   const id = await path(f, m.run).send(
     { chat: "+15550100", text: 'say "hi"; rm -rf /' },
     "t",
-    () => handed.push("handed")
+    (ids) => handed.push(ids)
   );
   expect(id).toEqual(["imessage:new-11"]);
-  // Called once, after osascript exited 0.
-  expect(handed).toEqual(["handed"]);
+  // Once after osascript exited 0, then once with its id, as its row shows.
+  expect(handed).toEqual([undefined, ["imessage:new-11"]]);
   expect(m.calls[0]?.slice(-2)).toEqual([
     "iMessage;-;+15550100",
     'say "hi"; rm -rf /',
@@ -235,13 +235,22 @@ test("slow-large-send: Messages marking a large file sent long after a small one
         { mime: "image/png", name: "a.png", path: pictureIn(f.dir), size },
       ],
     };
-    return { limit: p.limitMs(d), sent: p.send(d, "t") };
+    const handed: unknown[] = [];
+    const sent = p.send(d, "t", (ids, isLast) => {
+      handed.push([ids, isLast]);
+    });
+    return { handed, limit: p.limitMs(d), sent };
   };
   const small = sendOf(2);
   await expect(small.sent).rejects.toThrow("may have gone");
   const large = sendOf(1_000_002);
   await expect(large.sent).resolves.toEqual(["imessage:new-11"]);
   expect(large.limit - small.limit).toBe(4000);
+  // Its id is told once, as Messages writes its row, before it is sent: this one never was in time.
+  expect(small.handed).toEqual([
+    [undefined, undefined],
+    [["imessage:new-11"], true],
+  ]);
 });
 
 test("a file is staged, sent first, confirmed by its name, and removed; then the text", async () => {

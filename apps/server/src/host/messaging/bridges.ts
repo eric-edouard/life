@@ -129,6 +129,7 @@ const MAX_BRIDGED_FILE = 4 * 1024 ** 3;
  * the token as this homeserver's secret, his real-app tags and mutes bridged after a room's creation too. Otherwise the
  * gate closes: the secret removed, both flags back to the bridges' default, so a pass then a fail leaves the config as it
  * was. Files up to `MAX_BRIDGED_FILE`, where the bridge's mautrix limits them (LINE's has neither the limit nor the key).
+ * Every outcome of a send reported in its room (`message_status_events`): the bridge's notice alone leaves many failures out.
  * The example's `example.com` entry stays: no account lives there, so mautrix never uses it.
  */
 export function bridgeConfigOf(
@@ -157,6 +158,7 @@ export function bridgeConfigOf(
     Object.entries(had ?? {}).filter(([server]) => server !== SERVER)
   );
   return withKeys(config, {
+    ...(matrix ? { "matrix.message_status_events": true } : {}),
     ...(matrix?.max_download_size === undefined
       ? {}
       : { "matrix.max_download_size": MAX_BRIDGED_FILE }),

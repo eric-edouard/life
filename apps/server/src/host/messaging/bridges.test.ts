@@ -802,7 +802,11 @@ test("whatsapp-over-100-mib: a bridge that limits its downloads takes the larges
         { ...options, network }
       )
     ).toMatchObject({
-      matrix: { max_download_size: 4 * 1024 ** 3, other: 1 },
+      matrix: {
+        max_download_size: 4 * 1024 ** 3,
+        message_status_events: true,
+        other: 1,
+      },
     });
   }
   // LINE's mautrix knows no such key, and would drop it at each start.
@@ -811,7 +815,7 @@ test("whatsapp-over-100-mib: a bridge that limits its downloads takes the larges
       { ...GENERATED, matrix: { other: 1 } },
       { ...options, network: "line" }
     )
-  ).toMatchObject({ matrix: { other: 1 } });
+  ).toMatchObject({ matrix: { message_status_events: true, other: 1 } });
   expect(
     bridgeConfigOf(GENERATED, { ...options, network: "line" })
   ).not.toHaveProperty("matrix");

@@ -112,12 +112,14 @@ export function messagesApp({
           )
           .get(chat)?.guid
     );
+  /** `onShown` hears its row's guid once, as Messages writes it, before it is sent. */
   /** The message of mine in chat `guid`, since `from`, that carries `text` or a file named `name`: waited for until Messages marks it sent (or reports an error). */
   const confirmed = async (
     guid: string,
     from: bigint,
     what: { name: string } | { text: string },
-    end: number
+    end: number,
+    onShown?: (guid: string) => void
   ): Promise<string> => {
     const rows = read((db) =>
       db
@@ -141,6 +143,9 @@ export function messagesApp({
     if (row?.error) {
       throw notSent(`Messages reports error ${row.error}`);
     }
+    if (row) {
+      onShown?.(row.guid);
+    }
     if (row?.sent) {
       return row.guid;
     }
@@ -150,13 +155,14 @@ export function messagesApp({
       );
     }
     await Bun.sleep(pollMs);
-    return await confirmed(guid, from, what, end);
+    return await confirmed(guid, from, what, end, row ? undefined : onShown);
   };
   /** Tells Messages to send `what` into chat `guid`, and waits to see it. */
   const tell = async (
     guid: string,
     what: { name: string; path: string; size: number } | { text: string },
-    onHanded?: () => void
+    onHanded?: () => void,
+    onShown?: (guid: string) => void
   ) => {
     const from = toAppleNs(clock());
     const file = "path" in what;
@@ -187,14 +193,16 @@ export function messagesApp({
       from,
       file ? { name: what.name } : what,
       performance.now() +
-        (file ? fileWaitMs(3 * confirmMs, what.size) : confirmMs)
+        (file ? fileWaitMs(3 * confirmMs, what.size) : confirmMs),
+      onShown
     );
   };
   /** Clones `file` into a fresh folder of its own Messages can read, sends it into chat `guid`, then removes the folder. */
   const tellFile = async (
     guid: string,
     file: NonNullable<Outgoing["files"]>[number],
-    onHanded: () => void
+    onHanded: () => void,
+    onShown: (guid: string) => void
   ) => {
     await mkdir(staging, { recursive: true });
     const folder = await mkdtemp(join(staging, "send-"));
@@ -202,23 +210,35 @@ export function messagesApp({
     try {
       const path = join(folder, name);
       await copyFile(file.path, path, constants.COPYFILE_FICLONE);
-      return await tell(guid, { name, path, size: file.size }, onHanded);
+      return await tell(
+        guid,
+        { name, path, size: file.size },
+        onHanded,
+        onShown
+      );
     } finally {
       await rm(folder, { force: true, recursive: true });
     }
   };
   /** Each file of `d`, then its text, by osascript: each waited for before the next, so a same-named file's row is never taken for the next (`from`). */
-  const tellParts = async (guid: string, d: Outgoing, onHanded: () => void) => {
+  const tellParts = async (
+    guid: string,
+    d: Outgoing,
+    onHanded: () => void,
+    onShown: (ids: string[], isLast: boolean) => void
+  ) => {
     const parts = [
       ...(d.files ?? []).map((f) => ({ file: f })),
       ...(d.text ? [{ text: d.text }] : []),
     ];
     const ids: string[] = [];
-    for (const part of parts) {
+    for (const [i, part] of parts.entries()) {
+      const shown = (id: string) =>
+        onShown([messageIdOf(id)], i === parts.length - 1);
       try {
         const id = await ("file" in part
-          ? tellFile(guid, part.file, onHanded)
-          : tell(guid, { text: part.text }, onHanded));
+          ? tellFile(guid, part.file, onHanded, shown)
+          : tell(guid, { text: part.text }, onHanded, shown));
         ids.push(messageIdOf(id));
       } catch (e) {
         throw ids.length === 0
@@ -314,7 +334,9 @@ export function messagesApp({
           ),
         ];
       }
-      return await tellParts(guid, d, once);
+      return await tellParts(guid, d, once, (ids, isLast) =>
+        handed?.(ids, isLast)
+      );
     },
     takes,
     typing: async (chat, on) => {

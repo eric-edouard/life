@@ -54,6 +54,8 @@ let maiEvents: SourceEvent[] = [];
 let limitMs = 30_000;
 /** Whether reading a sent message's id throws, as a busy chat database does. */
 let isIdReadFailing = false;
+/** A text whose send the network takes but never confirms until `end` is called (a large file's), with how it ends. */
+let unconfirmed: { end?: (error?: Error) => void; text: string } | undefined;
 function maiChat() {
   const events: SourceEvent[] = [];
   maiEvents = events;
@@ -80,7 +82,11 @@ function maiChat() {
         return id;
       },
       refusal: async () => undefined,
-      send: (d: Outgoing) => {
+      send: (
+        d: Outgoing,
+        _txn: string,
+        onHanded?: (ids?: readonly string[], isLast?: boolean) => void
+      ) => {
         n += 1;
         const id = `whatsapp:${n}`;
         events.push({
@@ -92,7 +98,13 @@ function maiChat() {
           source: "whatsapp",
           text: d.text ?? d.reaction ?? "",
         });
-        return Promise.resolve([id]);
+        onHanded?.([id], true);
+        const slow = unconfirmed;
+        return slow && slow.text === d.text
+          ? new Promise<string[]>((resolve, reject) => {
+              slow.end = (error) => (error ? reject(error) : resolve([id]));
+            })
+          : Promise.resolve([id]);
       },
       takes: () => ({
         ...NO_MESSAGE_ACTS,
@@ -198,6 +210,7 @@ beforeEach(() => {
 afterEach(() => {
   limitMs = 30_000;
   isIdReadFailing = false;
+  unconfirmed = undefined;
   jest.useRealTimers();
   sources.mockRestore();
   rmSync(OWNER_REQUESTS, { force: true });
@@ -296,6 +309,72 @@ test("typed-n-plus-one-during-send: one queued behind a 10-file iMessage-length 
   expect(sent).toMatchObject({ kind: "sent" });
   expect(maiMessages()).toEqual(["On my way", "5 min"]);
 });
+
+test.each([
+  ["confirmed", undefined, { eventId: "whatsapp:1", kind: "sent" }],
+  [
+    "failed",
+    new Error("may have gone: read the chat"),
+    { error: "may have gone: read the chat", kind: "send-failed" },
+  ],
+] as const)(
+  "text-behind-large-file: a text behind a large file the network took but hasn't confirmed goes once, while the file waits; the file, %s an hour later, keeps its own outcome",
+  async (_ends, error, outcome) => {
+    jest.useFakeTimers();
+    limitMs = 8_000_000;
+    const now = new Date();
+    unconfirmed = { text: "film.mp4" };
+    const film = await typedCard(now, {
+      channel: "whatsapp",
+      styleDigest: "none",
+      text: "film.mp4",
+      to: PHONE_JID,
+    });
+    const first = answer(film.id);
+    await flush();
+    // Typed before the film showed in the chat: the film is his own send, never "you wrote since".
+    const text = await typedCard(now, {
+      channel: "whatsapp",
+      styleDigest: "none",
+      text: "5 min",
+      to: PHONE_JID,
+    });
+    const second = answer(text.id);
+    await flush();
+    // The bridge itself holds the chat's next message for 5 minutes: until then the text waits its turn.
+    for (let t = 0; t < 5 * 60_000; t += 10_000) {
+      jest.advanceTimersByTime(10_000);
+      await flush();
+    }
+    expect(maiMessages()).toEqual(["film.mp4"]);
+    for (let t = 0; t < 60_000; t += 10_000) {
+      jest.advanceTimersByTime(10_000);
+      await flush();
+    }
+    expect(maiMessages()).toEqual(["film.mp4", "5 min"]);
+    expect((await second.done)[1]).toMatchObject({
+      eventId: "whatsapp:2",
+      kind: "sent",
+    });
+    expect(of(film.id)?.send).toBeUndefined();
+    // A third goes at once: the film no longer holds the chat.
+    const third = await typedCard(now, {
+      channel: "whatsapp",
+      styleDigest: "none",
+      text: "Here",
+      to: PHONE_JID,
+    });
+    const last = answer(third.id);
+    expect((await last.done)[1]).toMatchObject({ kind: "sent" });
+    expect(last.steps).not.toContain("queued");
+    jest.advanceTimersByTime(3_600_000);
+    unconfirmed.end?.(error);
+    expect((await first.done)[1]).toMatchObject(outcome);
+    expect(of(film.id)?.send).toMatchObject(outcome);
+    expect(of(text.id)?.send).toMatchObject({ kind: "sent" });
+    expect(maiMessages()).toEqual(["film.mp4", "5 min", "Here"]);
+  }
+);
 
 test("a throw reading the chat before the hand-off (a busy chat database) is `not sent:`: no `send-started`, the card open again, nothing sent", async () => {
   const sent = await typedCard(new Date());
