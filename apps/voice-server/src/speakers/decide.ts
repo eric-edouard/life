@@ -278,6 +278,21 @@ export function ownerTurnOf(
     : null;
 }
 
+/**
+ * Whether one clean turn's voice is clearly someone other than the owner: hardly like him (`notThem`), another known
+ * person's by the ordinary rule, or the strangers'. False means unsure, unless `ownerTurnOf` says it is his.
+ */
+export function isClearlyNotOwner(embedding: Vector, voices: Profiles) {
+  const owner = voices.people.find((p) => p.isOwner);
+  if (!owner) return false;
+  const { isStranger, personId } = nameOf(embedding, voices);
+  return (
+    likeness(embedding, owner.exemplars) <= RECOGNITION.notThem ||
+    isStranger ||
+    (personId !== null && personId !== owner.personId)
+  );
+}
+
 // One speaker of a transcript: who its voice is (null when below the threshold or not ahead
 // enough), and the turns that are someone else's: the owner's, or each one's among `candidates`.
 // `samples` are its clean turns of one embedding model, `vector` their voice (null with too little
