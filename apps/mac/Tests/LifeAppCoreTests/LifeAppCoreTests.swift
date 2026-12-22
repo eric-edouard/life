@@ -1,13 +1,13 @@
 import Foundation
-import JavaScriptCore
 import LifeAppWire
+import LifeWire
 import os
 import Testing
 
 @testable import LifeAppCore
 
 /// A sign-in step as the gateway sends it.
-private func step(_ json: String) throws -> SignInStep {
+private func step(_ json: String) throws -> BridgeSignInStep {
     guard case .step(let step) = try SignInReply.parsed(Data(#"{"status":"step","step":\#(json)}"#.utf8)) else {
         throw NetworkSignInError.unreachable
     }
@@ -17,141 +17,6 @@ private func step(_ json: String) throws -> SignInStep {
 private let qr =
     #"{"loginId":"L1","stepId":"qr","type":"display_and_wait","instructions":"Scan it.","display":{"type":"qr","data":"x"}}"#
 private let form = #"{"loginId":"L1","stepId":"code","type":"user_input","fields":[{"id":"code","name":"Code"}]}"#
-
-/// A cookies step: `session` from a cookie, a request header or a request body; `csrf` optional, from local storage.
-private let cookies = #"""
-    {"loginId":"C1","stepId":"c1","type":"cookies","cookies":{"url":"https://www.example.com/login","fields":[
-      {"id":"session","required":true,"sources":[
-        {"type":"cookie","name":"sid","cookieDomain":"example.com"},
-        {"type":"request_header","name":"x-session","requestUrlRegex":"^https://api\\.example\\.com/"},
-        {"type":"request_body","name":"token","requestUrlRegex":"^https://api\\.example\\.com/"}]},
-      {"id":"csrf","required":false,"sources":[{"type":"local_storage","name":"csrf"}]}]}}
-    """#
-
-// MARK: - What a web sign-in catches
-
-@Suite struct SignInCatchTests {
-    let fields: SignInStep.Cookies
-
-    init() throws {
-        fields = try #require(try step(cookies).cookies)
-    }
-
-    @Test(arguments: [
-        ("www.example.com", "www.example.com", true),
-        (".example.com", "example.com", true),
-        ("example.com", ".www.example.com", true),
-        ("www.example.com", "example.com", true),
-        ("badexample.com", "example.com", false),
-        ("example.org", "example.com", false),
-    ])
-    func aCookieDomainMatchesWithOrWithoutItsDotAndAcrossSubdomains(have: String, want: String, matches: Bool) {
-        #expect(SignInCatch.isDomain(have, in: want) == matches)
-        #expect(SignInCatch.isDomain(have, in: nil))
-    }
-
-    @Test func aCookieOnItsDomainAnswersAndTheOptionalFieldMayBeMissing() {
-        var found = SignInCatch()
-        found.cookies = [
-            .init(name: "sid", domain: "evil.com", value: "no"),
-            .init(name: "sid", domain: ".example.com", value: "s1"),
-        ]
-        #expect(found.answers(for: fields) == ["session": "s1"])
-        found.localStorage = ["csrf": "c1"]
-        #expect(found.answers(for: fields) == ["session": "s1", "csrf": "c1"])
-    }
-
-    @Test func aRequiredFieldMissingAnswersNothing() {
-        var found = SignInCatch()
-        found.localStorage = ["csrf": "c1"]
-        found.requests = [.init(url: "https://other.example.com/x", headers: ["x-session": "no"], body: nil)]
-        #expect(found.answers(for: fields) == nil)
-    }
-
-    @Test func aRequestHeaderMatchesWhateverItsCase() {
-        var found = SignInCatch()
-        found.requests = [.init(url: "https://api.example.com/feed", headers: ["X-Session": "h1"], body: nil)]
-        #expect(found.answers(for: fields) == ["session": "h1"])
-    }
-
-    @Test func aRequestBodyAnswersAsJSONOrAsAForm() {
-        var found = SignInCatch()
-        found.requests = [.init(url: "https://api.example.com/a", headers: [:], body: #"{"token":"j1"}"#)]
-        #expect(found.answers(for: fields) == ["session": "j1"])
-        found.requests = [.init(url: "https://api.example.com/a", headers: [:], body: "a=1&token=f1")]
-        #expect(found.answers(for: fields) == ["session": "f1"])
-        #expect(SignInCatch.field("token", inBody: "a=1") == nil)
-    }
-
-    @Test func whatThePageExtractsWins() {
-        var found = SignInCatch()
-        found.cookies = [.init(name: "sid", domain: "example.com", value: "s1")]
-        found.extracted = ["session": "e1"]
-        #expect(found.answers(for: fields) == ["session": "e1"])
-    }
-
-    @Test func aBadPatternMatchesNothingAndNoPatternMatchesAll() {
-        #expect(!SignInCatch.matches("https://example.com", "(("))
-        #expect(SignInCatch.matches("https://example.com", nil))
-    }
-}
-
-// MARK: - Where a web sign-in may go
-
-@Test(arguments: ["https://www.example.com/login", "about:blank", "HTTPS://Example.com"])
-func aPublicHttpsPageIsAllowed(url: String) throws {
-    #expect(WebNavigationPolicy.isAllowed(try #require(URL(string: url))))
-}
-
-@Test(arguments: [
-    "http://example.com", "https://localhost/", "https://localhost./", "https://app.localhost/", "https://127.0.0.2/",
-    "https://[::1]/", "https://0.0.0.0/", "file:///etc/hosts", "life://open", "javascript:alert(1)",
-])
-func aLocalPlainOrCustomPageIsRefused(url: String) throws {
-    #expect(!WebNavigationPolicy.isAllowed(try #require(URL(string: url))))
-}
-
-/// Regression case: `instagram-passkey-infinite-loading` — deleting `PublicKeyCredential` makes
-/// `'PublicKeyCredential' in window` false, and `publicKey` calls on `navigator.credentials` reject immediately with
-/// `NotSupportedError` while non-passkey credential calls still pass through.
-@Test func noPasskeysHidesPublicKeyCredentialAndRejectsWebAuthn() throws {
-    let ctx = try #require(JSContext())
-    ctx.evaluateScript(
-        """
-        var window = this;
-        function DOMException(message, name) { this.message = message; this.name = name; }
-        window.PublicKeyCredential = function PublicKeyCredential() {};
-        function CredentialsContainer() {}
-        CredentialsContainer.prototype.get = function (opts) { return Promise.resolve('orig-get:' + Boolean(opts && opts.password)); };
-        CredentialsContainer.prototype.create = function (opts) { return Promise.resolve('orig-create:' + Boolean(opts && opts.password)); };
-        var navigator = { credentials: new CredentialsContainer() };
-        """)
-    ctx.evaluateScript(WebNavigationPolicy.noPasskeys)
-    #expect(ctx.evaluateScript("'PublicKeyCredential' in window").toBool() == false)
-    #expect(ctx.evaluateScript("typeof window.PublicKeyCredential").toString() == "undefined")
-
-    var results: [String: String] = [:]
-    let record: @convention(block) (String, String) -> Void = { key, value in results[key] = value }
-    ctx.setObject(record, forKeyedSubscript: "_record" as NSString)
-    ctx.evaluateScript(
-        """
-        navigator.credentials.get({ publicKey: { challenge: [] } })
-          .then(() => _record('getPK', 'resolved'), (e) => _record('getPK', e.name));
-        navigator.credentials.create({ publicKey: { challenge: [] } })
-          .then(() => _record('createPK', 'resolved'), (e) => _record('createPK', e.name));
-        CredentialsContainer.prototype.get.call(navigator.credentials, { publicKey: { challenge: [] } })
-          .then(() => _record('protoGetPK', 'resolved'), (e) => _record('protoGetPK', e.name));
-        navigator.credentials.get({ password: true })
-          .then((v) => _record('getPassword', v), (e) => _record('getPassword', 'err:' + e.name));
-        navigator.credentials.create({ password: true })
-          .then((v) => _record('createPassword', v), (e) => _record('createPassword', 'err:' + e.name));
-        """)
-    #expect(results["getPK"] == "NotSupportedError")
-    #expect(results["createPK"] == "NotSupportedError")
-    #expect(results["protoGetPK"] == "NotSupportedError")
-    #expect(results["getPassword"] == "orig-get:true")
-    #expect(results["createPassword"] == "orig-create:true")
-}
 
 // MARK: - The sign-in's steps
 
