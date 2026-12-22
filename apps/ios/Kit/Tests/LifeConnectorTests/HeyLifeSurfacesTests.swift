@@ -794,4 +794,11 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(first.settled() == 1)
     relaunched.thread.cancelHeyLife(ask: ask)
     #expect(relaunched.settled() == 1)
+    // Sent while still talking: the ask goes on listening for the rest, and the sent words still never come back.
+    let talking = launched()
+    talking.thread.heardWords("Hey Life, set a timer", start: t0, end: t0.addingTimeInterval(2), ask: ask)
+    talking.thread.heardLevel(0.9, at: t0.addingTimeInterval(3.5))
+    #expect(talking.thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    #expect(talking.thread.heyLife.shown?.isContinuation == true)
+    #expect(talking.settled() == 1)
 }

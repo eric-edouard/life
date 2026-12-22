@@ -178,7 +178,7 @@ public final class LifeThread {
             {
                 invalidateTimeline()
             }
-            if let was, isNow == nil || (was.sent == nil && isNow?.sent != nil) { onSpokenWakeSettled?() }
+            if was != nil, isNow == nil { onSpokenWakeSettled?() }
             if oldValue.shown != heyLife.shown { onHeyLifeChange?(heyLife.shown) }
             if hasNewSpokenAnswer(since: oldValue.shown) { answersBegun += 1 }
             scheduleHeyLifeChange()
@@ -925,6 +925,8 @@ public final class LifeThread {
         if wakeStart == nil { asksSent += 1 }
         scroll.go(.pin(entry.id))
         save()
+        // Speech past the sent words keeps the ask listening, so its state alone can't say he sent it.
+        if wakeStart != nil { onSpokenWakeSettled?() }
         let pairing = currentPairing
         Task { await deliver(entry.id, screen: screen, in: pairing) }
         return entry.id
