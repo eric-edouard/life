@@ -380,7 +380,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   photo, a PDF's pages), once each, when the message arrives or at night (his word of 19 Nov 2026). The episodes call also sees the email addresses
   of the people its day involves (his directory and Contacts cards), so a legal name can be tied to a nickname (his yes
   of 20 Nov 2026). A voice note's words, as text, like the rest.
-  The voice naming also sees, for a part of a spoken conversation, the events of his calendar (`appointmentsCalendar`'s,
+  The voice naming also sees, of each possible speaker, what Life holds of who they are (their tie to him, languages, home,
+  family, work, how often they were heard) and his plan with them that day; and, for a part of a spoken conversation, the events of his calendar (`appointmentsCalendar`'s,
   read only, Life's own left out) that overlap it: each guest it offers as a possible speaker (a name, or an address no
   one is known by), with the event's title and time in their brief (his yes of 22 Nov 2026: that provider already gets his
   messages).

@@ -49,7 +49,8 @@ const readRawCardLaters = (): CardLaterFold =>
       if (c.kind !== "deferred") {
         return;
       }
-      const key = c.ref.replace(MOVE_STEP, "$1");
+      // A voice card's by its group, so an Undo on it after a new guess lifts the Later put on the old one.
+      const key = requestSubjectOf(c.ref.replace(MOVE_STEP, "$1"));
       fold.deferred.set(key, c.until);
       fold.latest.set(key, c);
       if (c.home) {

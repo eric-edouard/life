@@ -16,7 +16,7 @@ marked as named by Life. The owner stays above it, and it never teaches the voic
 
 - Sound: on 1,161 turns the owner answered since 14 Nov, 0 were given a wrong other person, 11 were given to the owner
   wrongly, 281 were left unnamed. Sound is not the weak part.
-- Unnamed speech grew from 6 to 12% of a week to about 18% while travelling.
+- Unnamed speech grew from 6 to 12% of a week to about 18%.
 - Stored guesses against later answers: `sure` person 132 of 132, but mostly one frequent caller, so it proves little
   about anyone else. `likely` person 208 right, 14 wrong.
 - `sure` is rare: 315 of 5,253 guesses of a person. Code allows it only with two signals it can count

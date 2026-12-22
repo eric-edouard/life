@@ -217,9 +217,8 @@ export function scoreOf(all: Guessed[]) {
       (g) => g.person
     ),
   ].toSorted((a, b) => b[1].length - a[1].length);
-  const beyond = sure.filter(
-    (g) => g.person !== most?.[0] && g.answer !== most?.[0]
-  );
+  // By the answer alone: someone else's voice taken for that person is a miss and stays in.
+  const beyond = sure.filter((g) => g.answer !== most?.[0]);
   return {
     beyondMost: {
       ...rate(beyond, wrong),
@@ -484,6 +483,9 @@ if (import.meta.main) {
       trial: { type: "string" },
     },
   });
+  if (values.days !== undefined && !["odd", "even"].includes(values.days)) {
+    throw new Error("--days is odd or even");
+  }
   let where =
     values.trial === undefined ? READ_REPLIES : prepareTrial(values.trial);
   if (values.hidden) {

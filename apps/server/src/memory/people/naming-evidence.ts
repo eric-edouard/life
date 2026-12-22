@@ -342,9 +342,10 @@ function personEvidenceOf(
     ctx.corroborated === person &&
     [planned, calendar, plan, named, onCall, placeMatch].some(Boolean);
   return {
-    elsewhere: ctx.item
-      ? Boolean(ctx.likely && ctx.likely !== person)
-      : [...ctx.strong].some((r) => r !== person),
+    elsewhere:
+      ctx.likely === null
+        ? [...ctx.strong].some((r) => r !== person)
+        : ctx.likely !== person,
     why: whyOf({
       calendar,
       named,
@@ -456,7 +457,14 @@ function scoredVoiceOf(
       why: e.person === "media" ? mediaWhy : undefined,
     };
   }
-  return { ...e, why: undefined };
+  return {
+    ...e,
+    confidence: namingConfidenceOf(
+      e.confidence,
+      known.mixed?.has(e.voice) ?? false
+    ),
+    why: undefined,
+  };
 }
 
 /**

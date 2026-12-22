@@ -338,13 +338,14 @@ describe("checkedVoices with excerpted lines and non-person classifications", ()
   });
 });
 
-test("a calendar guest who sounds like no one else is why a voice may be theirs, and nothing contradicts it", () => {
+/** What code knows of voice `V1` against a calendar guest: `more` is what the sound gives. */
+const evidenceOnGuest = (more: object) => {
   const part = {
     day: "2026-10-10",
     keys: ["job-1@2026-10-10T10:00:00.000Z"],
     voices: [{ text: "hello" }],
   } as unknown as SpokenPart;
-  const { evidence } = evidenceOf(
+  return evidenceOf(
     part,
     { lineTokens: ["V1"], members: new Map([["V1", new Map([["v", [0]]])]]) },
     {
@@ -354,13 +355,30 @@ test("a calendar guest who sounds like no one else is why a voice may be theirs,
       detailsFor: () => [],
       names: new Map(),
       onCall: [],
-      people: { nameOf: () => "Ana", resolve: () => null } as never,
+      people: {
+        nameOf: () => "Ana",
+        resolve: (id: string) => (id === "p2" ? "person:bob" : null),
+      },
       possible: ["person:ana"],
       queue: new Map(),
       rows: new Map(),
       scheduled: new Map([["2026-10-10", new Map([["person:ana", "lunch"]])]]),
-    }
-  );
-  expect(evidence.get("V1 person:ana")?.elsewhere).toBe(false);
-  expect(evidence.get("V1 person:ana")?.why).toContain("Lunch");
+      ...more,
+    } as unknown as Parameters<typeof evidenceOf>[2]
+  ).evidence.get("V1 person:ana");
+};
+
+test("a calendar guest who sounds like no one else is why a voice may be theirs, and nothing contradicts it", () => {
+  const found = evidenceOnGuest({});
+  expect(found?.elsewhere).toBe(false);
+  expect(found?.why).toContain("Lunch");
+});
+
+test("case naming-queued-voice-sounds-like-someone-else: a queued voice with no likely name still contradicts a guess its own sound gives to another", () => {
+  expect(
+    evidenceOnGuest({
+      queue: new Map([["v", { isLikely: false }]]),
+      rows: new Map([["v", { likeness: [{ personId: "p2", score: 0.9 }] }]]),
+    })?.elsewhere
+  ).toBe(true);
 });

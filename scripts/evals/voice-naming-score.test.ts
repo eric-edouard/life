@@ -213,6 +213,10 @@ test("sure is also given without the person most often right, and his own voices
     per100: 66.7,
     wrong: 2,
   });
+  // Someone else's voice taken for that person at sure is a miss it keeps.
+  expect(
+    scoreOf([g("a"), g("b"), g("c", { answer: "person:bob" })]).beyondMost
+  ).toMatchObject({ n: 1, wrong: 1 });
   expect(s.own).toEqual({ asOther: 1, asOtherSure: 1, right: 1, voices: 2 });
   expect(s.meGuesses).toBe(0);
 });
