@@ -132,7 +132,10 @@ export interface T3Launch {
  * - `MCP_CONNECTION_NONBLOCKING=1`: a resumed Claude session answers at once, as a fresh one does, and his own MCP
  *   servers (his Claude Code config's, claude.ai connectors included) join as they connect. T3 otherwise blocks a resume on all of them
  *   (`claudeQueryEnvironment`, `ClaudeAdapter.ts` at the pin; an explicit value wins), 2 to 6 s before every turn
- *   after a session's first. Life's tool bridges are untouched: T3 registers them after the boot and waits for them.
+ *   after a session's first. Life's tool bridges are untouched: T3 registers them after the boot and waits for them;
+ * - `CLAUDE_CODE_DISABLE_CRON=1`: no Claude session here has its own scheduled jobs (`CronCreate`, `/loop`), which live
+ *   in the Claude process and would run a kept one on its own clock, outside any turn. Every Claude thread of this server
+ *   gets it (T3 takes no per-thread environment); an agent waits with `set_assignment_wake_conditions` instead.
  */
 /** Appends `extra` to `basePath` when absent, keeping existing entries and their precedence intact. Pure. */
 function appendFallbackPath(
@@ -252,6 +255,7 @@ export function t3LaunchOf(
     cwd: path.join(base, "work"),
     env: allowlistEnv(T3_ENV_KEYS, {
       ...baseAgentEnv,
+      CLAUDE_CODE_DISABLE_CRON: "1",
       DO_NOT_TRACK: "1",
       HOME: agentEnv.HOME ?? home,
       MCP_CONNECTION_NONBLOCKING: "1",

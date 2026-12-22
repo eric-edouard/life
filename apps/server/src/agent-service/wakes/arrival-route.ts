@@ -198,7 +198,11 @@ const claimUnassignedMatter = (
   }
 ): AssignmentRow | undefined => {
   const canonical = opts.matterNow(w.matter);
-  const matter = isMatterPausedOnStoppedAgent(agentService.db, canonical)
+  const matter = isMatterPausedOnStoppedAgent(
+    agentService.db,
+    canonical,
+    opts.matterNow
+  )
     ? undefined
     : readMatterById(canonical, deletionsNow(), opts.matterFile);
   if (

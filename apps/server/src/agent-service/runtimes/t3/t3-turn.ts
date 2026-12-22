@@ -1,5 +1,6 @@
 import { agentToolUrlsOf } from "../../../core/agent-tool-wire";
 import { clock } from "../../../core/clock";
+import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import type { ModelSelection } from "../../../core/model-selection";
 import { readPreferences, settings } from "../../../core/settings";
@@ -16,6 +17,7 @@ import { runFollowerOf, runUsageOf } from "./t3-run-events";
 import type { T3Server } from "./t3-server";
 import { MAIN_THREAD } from "./t3-server";
 import { armT3Tools, disarmT3Tools } from "./t3-tool-claims";
+import { whyNotKeptWarm } from "./t3-warm-session";
 import type { T3StreamItem, T3Subagent } from "./t3-wire";
 import { IS_RUN_END, T3Run, t3RowsOf } from "./t3-wire";
 
@@ -662,6 +664,27 @@ export async function runT3Turn(
       waitForSuggestion,
       waitMs: deps.promptSuggestionWaitMs ?? 5000,
     });
+    /** Whether the ended turn left nothing in its session that acts by itself. */
+    const isLeftQuiet = async () => {
+      try {
+        const why = whyNotKeptWarm(
+          await r.client.projection(threadId),
+          new Set(followers.flatMap((f) => f.runId ?? []))
+        );
+        if (why !== undefined) {
+          log("agent-service.runtime", {
+            runtime: "t3",
+            thread: threadId,
+            what: "t3.not_kept_warm",
+            why,
+          });
+        }
+        return why === undefined;
+      } catch (error) {
+        observed("warm session read")(error);
+        return false;
+      }
+    };
     // Disarm host MCP doors immediately (aborting any open relay and reporting quiescence), then stop left tasks
     // and keep healthy full-power main-session turns warm when quiescent.
     const done = (
@@ -678,7 +701,7 @@ export async function runT3Turn(
         tasks.unlink();
         deps.holdRecipients(threadId, undefined);
         await awaitSuggestion();
-        const canKeepWarm =
+        const isClean = () =>
           agent.isMainSession === true &&
           agent.power === "full" &&
           end.ok === true &&
@@ -687,9 +710,15 @@ export async function runT3Turn(
           quiescence.inFlightAtDisarm === 0 &&
           !quiescence.hadStrayWhileDisarmed &&
           !sawUnexpectedPostTurnRun &&
-          !ctx.dirtyThreads.has(threadId) &&
-          completedRunId !== undefined;
-        if (canKeepWarm) {
+          !ctx.dirtyThreads.has(threadId);
+        // Read last, once the stop and the suggestion's wait are over: T3 only accepted the stop, its projection says
+        // what is still under way. A read that fails keeps nothing.
+        if (
+          completedRunId !== undefined &&
+          isClean() &&
+          (await isLeftQuiet()) &&
+          isClean()
+        ) {
           ctx.lastKnownRuns.set(threadId, completedRunId);
           return;
         }

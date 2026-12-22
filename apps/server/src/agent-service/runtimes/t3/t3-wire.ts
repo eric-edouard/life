@@ -121,6 +121,8 @@ export const T3ProviderThread = z.object({
     .object({ nativeId: z.string().nullable() })
     .nullable()
     .optional(),
+  /** What its session still runs or waits for after a turn: Claude's background tasks and its scheduled wakeup. */
+  pendingBackgroundTasks: z.array(z.unknown()).default([]),
   providerSessionId: z.string().nullable(),
   status: z.string(),
 });
