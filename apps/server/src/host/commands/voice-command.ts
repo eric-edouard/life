@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { Command } from "commander";
 
 import { SECOND } from "../../core/clock";
-import { checkCodexHome } from "../../core/codex-login";
+import { checkCodexHome, voiceCodexHome } from "../../core/codex-login";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { isMac } from "../../core/platform";
 import type { Settings } from "../../core/settings";
@@ -14,11 +14,8 @@ import { readBackupTarget } from "../backups/backup";
 import { hostPlatform } from "../platform/host-platform";
 import {
   hasVoiceJobs,
-  OWNER_KEYS,
   passedWith,
-  setVoiceKey,
   VOICE_CHILDREN,
-  voiceCodexHome,
   voiceRun,
   voiceStart,
   voiceStatus,
@@ -30,7 +27,7 @@ import { effectiveVoiceTranscriberOf } from "../setup/computer";
 import type { ExitSlot } from "./cli-output";
 import { runCommander, setExit } from "./cli-output";
 
-const USAGE = `usage: life voice start [--refresh] | stop | status | key <${OWNER_KEYS.join("|")}> (value on stdin) | backup-password | sign-in-chatgpt | export <folder> | import <folder> | run <${VOICE_CHILDREN.join("|")}>`;
+const USAGE = `usage: life voice start [--refresh] | stop | status | backup-password | sign-in-chatgpt | export <folder> | import <folder> | run <${VOICE_CHILDREN.join("|")}>`;
 
 /**
  * Whether `voice start --refresh` should ensure voice jobs are running: always when jobs already exist, and on a
@@ -92,7 +89,7 @@ const writeStderr = (message: string): void => {
 
 /**
  * Ensures Life's managed Codex binary first, then becomes `codex login` in the browser so Life.app's Cancel stops it;
- * uses the voice helper's selected `CODEX_HOME` login directory.
+ * uses voice's own `CODEX_HOME` login directory.
  */
 const signInVoiceChatgpt = async ({
   codexHome = voiceCodexHome(),
@@ -155,19 +152,6 @@ const VOICE_ACTIONS: readonly [
     "Show voice status JSON",
     async (): Promise<number> => {
       console.log(JSON.stringify(await voiceStatus()));
-      return 0;
-    },
-  ],
-  [
-    "key <name>",
-    "Read an owner voice API key from stdin",
-    async (name: string): Promise<0 | 2> => {
-      if (!OWNER_KEYS.includes(name)) {
-        console.error(USAGE);
-        return 2;
-      }
-      setVoiceKey(name, await Bun.stdin.text());
-      await voiceStart();
       return 0;
     },
   ],

@@ -59,9 +59,8 @@ the server compares its hash.
   owner's explicit corrections (titles, speakers, people). Both see every transcript and the location history. Life
   mints no reader token: the voice server still honours a `corrections` token hash if one is set by hand
   (`CORRECTIONS_TOKEN_HASH`, `bun run --cwd apps/voice-server mint-token corrections`).
-- The **Mac token** opens only the helper's socket, but that socket carries the summaries' prompts (transcript text)
-  and the dictation ranges. A stolen one could read prompts while the real helper is away, answer them with made-up
-  summaries, and vouch for the Mac without sending ranges, which would let dictation reach MAI.
+- The **Mac token** opens only the helper's socket, which carries the dictation ranges and no transcript text. A
+  stolen one could vouch for the Mac without sending ranges, which would let dictation reach MAI.
 
 **Network exposure.** The server listens on 127.0.0.1 only.
 

@@ -309,7 +309,7 @@ test("open, the watermark advances only on ordered helper proof and freezes with
   expect(await macInFeed()).toEqual(frozen);
 });
 
-test("a ping, a pong or a model answer never moves the watermark, and a hello without ordered proof opens nothing (case voice-ping-watermark)", async () => {
+test("a ping or a pong never moves the watermark, and a hello without ordered proof opens nothing (case voice-ping-watermark)", async () => {
   // Sent after the frames under test, it is ignored once they were all handled: the socket is ordered.
   const ignored = () => eventsNamed("mac.ignored").length;
   const fence = async (socket: WebSocket) => {
@@ -319,34 +319,24 @@ test("a ping, a pong or a model answer never moves the watermark, and a hello wi
   };
   const ping = (socket: WebSocket) =>
     (socket as unknown as { ping: () => void }).ping();
-  const modelAnswer = {
-    id: randomUUID(),
-    status: 0,
-    stderr: "",
-    stdout: "",
-    timedOut: false,
-    type: "llm.output",
-  };
 
   // A hello without `at` and `lastSeq` (a helper of before protocol 3): an unknown frame. Nothing it or what
   // follows says vouches for the Mac.
   const bare = await open();
   send(bare, { engines: ["claude"], type: "hello" });
   ping(bare);
-  send(bare, modelAnswer);
   await fence(bare);
   expect(mac.live()).toBeNull();
   expect(await macInFeed()).toBeNull();
   await closed(bare);
 
-  // A hello a minute ago: the watermark is its `at`, and a ping or a model answer after it moves nothing.
+  // A hello a minute ago: the watermark is its `at`, and a ping after it moves nothing.
   const ws = await open();
   const helloAt = ago(60_000);
   send(ws, { at: helloAt, engines: ["claude"], lastSeq: 0, type: "hello" });
   const first = await feedWhen((m) => m !== null);
   expect(through(first)).toBe(Date.parse(helloAt));
   ping(ws);
-  send(ws, modelAnswer);
   await fence(ws);
   expect(await macInFeed()).toEqual(first);
   await closed(ws);
@@ -681,6 +671,25 @@ const transcript = (id: string) =>
   `${loadTurns(env.db, id)
     ?.turns.map((t) => `${t.speaker}: ${t.text}`)
     .join("\n")}\n`;
+
+test("a sleep sent again after the Mac woke leaves it awake", async () => {
+  // 26 Oct: the ack of the sleep was lost; the helper's ping sent it again after the hello, and the
+  // Mac stayed "away" until its next socket.
+  const slept = sleep(ago(0));
+  const before = await open();
+  hello(before);
+  send(before, slept);
+  await feedWhen((m) => m?.asleep === true);
+  await closed(before);
+  const ws = await open();
+  const got = frames(ws);
+  ws.send(macHello(["claude"], { lastSeq: slept.seq }));
+  await feedWhen((m) => m?.asleep === false);
+  send(ws, slept);
+  expect(await acked(got, slept.seq)).toBe(true);
+  expect((await macInFeed())?.asleep).toBe(false);
+  await closed(ws);
+});
 
 test("words inside a quiet range are hidden from fetch; a turn left empty goes", async () => {
   const lines = [

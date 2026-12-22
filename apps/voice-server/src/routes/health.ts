@@ -94,6 +94,7 @@ const Status = LiveStatus.extend({
 export function healthRoutes(
   s: Pick<
     Services,
+    | "calls"
     | "db"
     | "excerpts"
     | "heyLife"

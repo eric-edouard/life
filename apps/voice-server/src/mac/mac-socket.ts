@@ -1,12 +1,9 @@
 // The Mac helper's one WebSocket (apps/voice-quiet), opened with the Mac's token at protocol
-// MAC_PROTOCOL; another protocol is refused (routes/sync.ts). The helper is a sensor and a runner:
-// it reports raw facts and runs what it is told, and every rule lives here (docs/sync.md).
+// MAC_PROTOCOL; another protocol is refused (routes/sync.ts). The helper is a sensor: it reports raw
+// facts, and every rule lives here (docs/sync.md).
 //
-// Its events and the watermark they move are mac-events.ts's; the model calls it carries the other way
-// ({type: "llm", ...} out, {type: "llm.output" | "llm.unrun", id, ...} back) are llm-dispatch.ts's, and mac-llm.ts reads
-// their answers. The helper sends an ordered heartbeat every 10 s after draining its outbox (and a protocol ping every
-// 30 s, for its own liveness only). A hello means the Mac is awake; it lists the calls the Mac still runs (after a
-// restart here), which count against the slots until they answer.
+// Its events and the watermark they move are mac-events.ts's. The helper sends an ordered heartbeat every 10 s after draining its outbox (and a protocol ping every
+// 30 s, for its own liveness only). A hello means the Mac is awake.
 //
 // ponytail: one replica, socket state in memory. The dictation state and when the Mac was heard
 // are in mac_watch, so a restart falls back to them.
@@ -19,12 +16,10 @@ import { z } from "zod";
 
 import type { MacView } from "../shared/index";
 import { OffsetInstant } from "../shared/index";
-import { macRow, record, switches } from "../store/index";
-import { LLM_TIMEOUT_MS, llmDispatch } from "./llm-dispatch";
+import { macRow, record } from "../store/index";
 import type { ConnectionEvent } from "./mac-connection";
 import { connected, transitionConnection } from "./mac-connection";
 import { macEvents } from "./mac-events";
-import type { MacOutput } from "./mac-llm";
 import type { Session, Socket } from "./mac-types";
 import { macView } from "./mac-watch-view";
 import { dictatingSince } from "./quiet-dictation";
@@ -54,13 +49,10 @@ export function vouchedThrough(watch: MacView | null, now = clock()) {
 }
 
 // Not strict: a newer helper may add fields, and an older server must still hear it.
-const CallId = z.string().min(1).max(100);
 const Hello = z.object({
   at: OffsetInstant,
   engines: z.array(z.enum(macEngines)),
   lastSeq: z.int().min(0),
-  // The calls the Mac still runs, from before this socket.
-  running: z.array(CallId).max(100).default([]),
   type: z.literal("hello"),
 });
 const Heartbeat = z.object({
@@ -68,38 +60,13 @@ const Heartbeat = z.object({
   lastSeq: z.int().min(0),
   type: z.literal("heartbeat"),
 });
-const LlmOutput = z.discriminatedUnion("type", [
-  z.object({
-    final: z.string().optional(),
-    id: CallId,
-    status: z.int(),
-    stderr: z.string(),
-    stdout: z.string(),
-    timedOut: z.boolean(),
-    type: z.literal("llm.output"),
-  }),
-  z.object({
-    id: CallId,
-    signedOut: z.boolean(),
-    type: z.literal("llm.unrun"),
-    unrun: z.string(),
-  }),
-]);
-const FromMac = z.union([Hello, Heartbeat, LlmOutput]);
+const FromMac = z.union([Hello, Heartbeat]);
 
 export type MacSocket = ReturnType<typeof macSocket>;
 
-export function macSocket(
-  db: Db,
-  {
-    timeoutMs = LLM_TIMEOUT_MS,
-    readMacWatch = () => macRow(db),
-    currentEngine = () => switches().engine,
-  } = {}
-) {
+export function macSocket(db: Db, { readMacWatch = () => macRow(db) } = {}) {
   // The socket that said hello last.
   let current: Socket | null = null;
-  let onAble: (() => void) | null = null;
   let onState: (() => void) | null = null;
   const connection = {
     apply: (ws: Socket, event: ConnectionEvent) => {
@@ -108,23 +75,7 @@ export function macSocket(
     read: (ws: Socket) => ws.data.connection,
   };
   const events = macEvents(db, () => onState?.(), connection);
-  const calls = llmDispatch(
-    db,
-    {
-      // Said hello listing it, and awake as the stored rules say (a hello wakes it, only an applied sleep puts it to
-      // sleep: a sleep sent again never does).
-      isOnMac: (engine) =>
-        Boolean(current?.data.connection.engines?.includes(engine)) &&
-        !readMacWatch()?.state.asleep,
-      // 0: Bun dropped it, the socket is closing.
-      transmit: (message) =>
-        (current?.send(JSON.stringify(message)) ?? 0) !== 0,
-    },
-    timeoutMs,
-    currentEngine
-  );
-
-  // Events go through the rules; hello and model output continue to the live dispatcher.
+  // Events go through the rules; a hello and a heartbeat continue to the socket.
   const readFrame = (ws: Socket, raw: string | Buffer) => {
     try {
       const body: unknown = JSON.parse(String(raw));
@@ -137,21 +88,6 @@ export function macSocket(
       if (message.success) {
         return message.data;
       }
-      // An answer this server can't read fails its call as one the Mac couldn't run, at once: waiting out the
-      // timeout as MacGone would put the run back to waiting and ask again forever (#223). Other frames carrying
-      // an id (a newer helper's) are ignored, as any unknown message is.
-      const { id } = body as { id?: unknown };
-      if (
-        (type === "llm.output" || type === "llm.unrun") &&
-        typeof id === "string"
-      ) {
-        return {
-          id,
-          signedOut: false,
-          type: "llm.unrun",
-          unrun: `its answer could not be read: ${message.error.issues[0]?.message ?? "bad shape"}`,
-        } as const;
-      }
       record(db, "mac.ignored", { bytes: String(raw).length });
       return null;
     } catch {
@@ -162,28 +98,13 @@ export function macSocket(
   const handleHello = (ws: Socket, message: z.infer<typeof Hello>) => {
     record(db, "mac.hello", {
       engines: message.engines.join(","),
-      running: message.running.length,
     });
-    calls.hello(message.running);
-    const wasAble = calls.able();
     current = ws;
     connection.apply(ws, { engines: message.engines, kind: "hello" });
     events.hello(ws, message);
-    if (!wasAble && calls.able()) {
-      onAble?.();
-    }
     onState?.();
   };
-  const answer = (message: z.infer<typeof LlmOutput>) => {
-    const output: MacOutput =
-      message.type === "llm.unrun"
-        ? { signedOut: message.signedOut, unrun: message.unrun }
-        : message;
-    calls.answer(message.id, output);
-  };
-
   return {
-    able: calls.able,
     // When the dictation under way began, while the open socket's rules still count it.
     dictatingSince: () => {
       const row = current ? readMacWatch() : undefined;
@@ -201,12 +122,6 @@ export function macSocket(
           })
         : null;
     },
-    llm: calls.llm,
-    llmState: calls.llmState,
-    // Called each time the Mac becomes able: a socket's hello.
-    onAble(listener: () => void) {
-      onAble = listener;
-    },
     // Called whenever the watermark may move: a hello, an event, the rules settling.
     onState(listener: () => void) {
       onState = listener;
@@ -218,7 +133,6 @@ export function macSocket(
         (current?.send(JSON.stringify({ type: "proof.request" })) ?? 0) !== 0
       );
     },
-    resetUnable: calls.resetUnable,
     // Since when a refused event blocks the watermark, else null (`mac.stuck` recorded it). The
     // conversations ending after it are held by the watermark (grouping.ts: waiting reason
     // macAway).
@@ -253,7 +167,6 @@ export function macSocket(
           return;
         }
         current = null;
-        calls.closed();
         events.closed(ws);
         connection.apply(ws, { kind: "closed" });
         onState?.();
@@ -275,11 +188,7 @@ export function macSocket(
           events.heard(ws, Date.parse(message.at), message.lastSeq);
           return;
         }
-        if (message.type === "hello") {
-          handleHello(ws, message);
-          return;
-        }
-        answer(message);
+        handleHello(ws, message);
       },
       // The helper waits for this before its outbox. A file no welcome has numbered yet (the old one
       // lost) goes above the last applied, so it is never taken for a resend; a numbered one keeps its

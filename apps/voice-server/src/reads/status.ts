@@ -11,7 +11,7 @@ import type { macWatch } from "@voice/db/schema";
 import type { Restic } from "../backup/index";
 import { archiveHealth, backupStatus } from "../backup/index";
 import type { Rolling } from "../intelligence/index";
-import type { MacSocket } from "../mac/index";
+import type { MacSocket, ModelCalls } from "../mac/index";
 import { macView } from "../mac/index";
 import type { ExcerptSampler } from "../naming/index";
 import { Heartbeat, HeartbeatUpload, Instant } from "../shared/index";
@@ -32,6 +32,7 @@ import { summaryWait, summaryWaits } from "./conversation-state";
 import { latency } from "./latency";
 
 interface Parts {
+  calls: ModelCalls;
   excerpts: ExcerptSampler;
   mac: MacSocket;
   restic: Restic | null;
@@ -43,17 +44,20 @@ interface Parts {
 // `GET /status/live`, which the Mac host polls every 30 s: only what is cheap to read. What the
 // phone last reported about itself and the Pendant, each iPhone's build, what the Mac says now, the pipeline, the
 // backups and the switches.
-export function liveStatus(db: Db, { excerpts, mac, restic, rolling }: Parts) {
+export function liveStatus(
+  db: Db,
+  { calls, excerpts, mac, restic, rolling }: Parts
+) {
   const beat = latestHeartbeat(db);
   return {
     backup: { ...backupStatus(db), restic: restic?.status() ?? null },
     identity: excerpts.identity(),
-    mac: macStatus(mac, macRow(db)),
+    mac: macStatus(mac, calls, macRow(db)),
     pendant: beat && pendantOf(beat),
     phoneHeartbeat: beat,
     // Each iPhone's own newest report: the one above is whichever phone spoke last.
     phones: latestHeartbeatPerPhone(db),
-    pipeline: pipeline(db, mac, rolling),
+    pipeline: pipeline(db, calls, rolling),
     // The owner's switches: off, transcription or AI work waits until it is turned back on.
     switches: switches(),
     // Historical quota field: null since provider credit polling was removed.
@@ -154,8 +158,8 @@ export const Pipeline = z
   })
   .openapi("Pipeline");
 
-const pipeline = (db: Db, mac: MacSocket, rolling: Rolling) => ({
-  ai: aiNow(db, mac, rolling),
+const pipeline = (db: Db, calls: ModelCalls, rolling: Rolling) => ({
+  ai: aiNow(db, calls, rolling),
   transcription: transcriptionNow(db),
 });
 
@@ -176,14 +180,14 @@ function transcriptionNow(db: Db): z.infer<typeof Pipeline>["transcription"] {
 
 function aiNow(
   db: Db,
-  mac: MacSocket,
+  calls: ModelCalls,
   rolling: Rolling
 ): z.infer<typeof Pipeline>["ai"] {
   const running = runningSummaries(db);
   const [summary] = latestValidSummary(db);
   const rolls = new Set(running.map((r) => r.conversationId));
   return {
-    blockedBy: summaryWait({ ai: switches().ai, macAble: mac.able() }),
+    blockedBy: summaryWait({ ai: switches().ai, macAble: calls.able() }),
     lastSummaryAt: iso(summary?.at),
     running: running.map((r) => ({
       conversationId: r.conversationId,
@@ -223,6 +227,7 @@ const pendantOf = (
 // The Mac helper: what its open socket says, else what it last left; null if never heard.
 function macStatus(
   mac: MacSocket,
+  calls: ModelCalls,
   stored: typeof macWatch.$inferSelect | undefined
 ) {
   const live = mac.live();
@@ -242,8 +247,8 @@ function macStatus(
     ...view,
     connected: live !== null,
     dictatingSince,
-    // Whether summaries run on it now, and why not (auth, limit) when it says so.
-    llm: mac.llmState(),
+    // Whether model calls run now, and why not (auth, limit).
+    llm: calls.state(),
     state,
   };
 }

@@ -33,14 +33,12 @@ import {
   isVoiceAnswering,
   jobArgsOf,
   mintVoiceSecrets,
-  OWNER_KEYS,
   pairLinkOf,
   pairTokenOf,
   prepareVoiceSecrets,
   readVoiceServerFingerprint,
   recordingsEnvOf,
   serverEnvOf,
-  setVoiceKey,
   startVoiceChildren,
   VOICE_LAUNCHES,
   voiceLineOf,
@@ -441,15 +439,6 @@ it("start restarts a job only when its plist changed, stops one that can't run, 
     kept.length = 0;
     await voiceStart(paths, o);
     expect(kept).toStrictEqual([]);
-    setVoiceKey("claudeToken", "claude-token");
-    await voiceStart(paths, o);
-    expect([
-      kept,
-      readFileSync(plistOf("voice-quiet", "", []).path, "utf8").includes(
-        "claude-token"
-      ),
-    ]).toStrictEqual([["voice-quiet"], false]);
-    kept.length = 0;
     await voiceStart(paths, { ...o, loaded: () => Promise.resolve(false) });
     expect(kept).toStrictEqual(
       capable
@@ -552,31 +541,6 @@ it("only his own Life's helper reads voice's secrets: a checkout or a second Lif
       process.env.VOICE_TOKEN = token;
     }
     server.stop(true);
-  }
-});
-
-it("OWNER_KEYS retires elevenLabsKey while preserving existing private keys in secrets.json", (): void => {
-  expect(OWNER_KEYS).toStrictEqual(["claudeToken"]);
-  try {
-    rmSync(VOICE_SECRETS, { force: true });
-    setVoiceKey("elevenLabsKey", "legacy-private-key");
-    const stored = mintVoiceSecrets();
-    setVoiceKey("claudeToken", " claude-key\n");
-    const withClaude = readVoiceSecrets();
-    setVoiceKey("claudeToken", "");
-    expect([
-      stored.elevenLabsKey,
-      withClaude,
-      readVoiceSecrets(),
-      statSync(VOICE_SECRETS).mode.toString(8).endsWith("600"),
-    ]).toStrictEqual([
-      "legacy-private-key",
-      { ...stored, claudeToken: "claude-key" },
-      stored,
-      true,
-    ]);
-  } finally {
-    rmSync(VOICE_SECRETS, { force: true });
   }
 });
 

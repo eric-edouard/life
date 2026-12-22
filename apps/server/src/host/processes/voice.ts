@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { parseEnv } from "node:util";
 
 import { isMeasuredCopy } from "../../core/clock";
-import { checkCodexHome, linkedCodexHome } from "../../core/codex-login";
+import { checkCodexHome, voiceCodexHome } from "../../core/codex-login";
 import { EMBEDDER_URL } from "../../core/embedder";
 import { isThere } from "../../core/files";
 import { digest, sha256Hex, sha256Of } from "../../core/hash";
@@ -26,7 +26,7 @@ import {
   resticBinaryPath,
 } from "../../core/platform";
 import { execOk } from "../../core/proc";
-import { readOpenRouterKey, SECRETS, writeSecret } from "../../core/secret";
+import { readOpenRouterKey, writeSecret } from "../../core/secret";
 import type { PhoneDictation, VoiceTranscriber } from "../../core/settings";
 import { settings } from "../../core/settings";
 import { CODEX_COMPONENT_ROOT } from "../../models/runtime-auth";
@@ -157,8 +157,6 @@ export interface VoiceLaunch {
   args: string[];
   binary: string;
   env: Record<string, string>;
-  /** What else it reads only at its start (the Mac helper's Claude token), as a digest: in its plist's `--launch`, never in its run. */
-  readsAtStart?: string;
 }
 
 const defined = (o: Record<string, string | undefined>) =>
@@ -370,7 +368,7 @@ export const VOICE_LAUNCHES: Record<
       env: { ...env, ...service?.env },
     };
   },
-  quiet: ({ at, secrets, windows }) =>
+  quiet: ({ at, windows }) =>
     hostPlatformFor(windows).localVoiceLaunch(() => ({
       args: [],
       binary: join(at.helpers, "voice-quiet"),
@@ -378,11 +376,6 @@ export const VOICE_LAUNCHES: Record<
         VOICE_CODEX_ROOT: at.codexRoot || undefined,
         VOICE_URL,
       }),
-      readsAtStart: digest(
-        "sha256",
-        secretOf(secrets, "claudeToken") ?? "",
-        16
-      ),
     })),
   server: (v) => {
     if (canRunVoiceServerOf(v)) {
@@ -440,7 +433,7 @@ export async function readVoiceInputs(
 /**
  * The secrets with what they lack minted (32 random bytes, base64url), written back only when something was: any
  * already there is kept (a new phone token would unpair the phone), and so is every
- * key voice doesn't own (the Mac helper's Claude sign-in). With `setVoiceKey`, Life's only writes of the file (`SECRETS.voiceSecrets`).
+ * key voice doesn't own. Life's only write of the file (`SECRETS.voiceSecrets`).
  */
 export function mintVoiceSecrets() {
   const stored = readVoiceSecrets();
@@ -470,16 +463,6 @@ export function prepareVoiceSecrets(
       log("run.error", { ...errorOf(error), step: "voice.secrets" });
     }
   }
-}
-
-/** The keys the owner gives voice: the Claude token (summaries). */
-export const OWNER_KEYS = ["claudeToken"];
-
-/** One owner key set (blank removes it), every other secret kept as stored. */
-export function setVoiceKey(name: string, value: string) {
-  const { [name]: _, ...rest } = readVoiceSecrets();
-  const secrets = value.trim() ? { ...rest, [name]: value.trim() } : rest;
-  writeSecret("voiceSecrets", JSON.stringify(secrets));
 }
 
 /**
@@ -672,10 +655,6 @@ export async function voiceRun(child: VoiceChild, at = voicePathsHere()) {
   };
 }
 
-/** The Mac helper's own ChatGPT login (`codex login`), apart from the owner's everyday Codex. */
-export const voiceCodexHome = () =>
-  linkedCodexHome() ?? join(dirname(SECRETS.voiceSecrets), "codex");
-
 function hasVoiceCodexLogin() {
   try {
     const home = voiceCodexHome();
@@ -789,7 +768,6 @@ export async function voiceStatus(at = voicePathsHere(), isOwn = isOwnLife()) {
     backupSet: isOn("backup"),
     backups: inputs.backups,
     chatgpt: hasVoiceCodexLogin(),
-    claudeToken: secretOf(inputs.secrets, "claudeToken") !== undefined,
     line: voiceLineOf(children, answering),
     logs: Object.fromEntries(VOICE_CHILDREN.map((c) => [c, logOf(jobOf(c))])),
     openRouterKey: inputs.openRouterKey !== undefined,

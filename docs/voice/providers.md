@@ -53,13 +53,17 @@ VoxLingua107, Parakeet Ultra). No outside provider sees audio or embeddings for 
 
 ## The voices read: ChatGPT or Claude on the Mac
 
-The server sends each model call to the Mac helper over its socket, and the helper runs
-the selected CLI on the owner's subscription: Codex with `gpt-6.1-sol` and medium reasoning, or
+The server runs the selected CLI itself (`models/voice-model-call.ts`) on the owner's subscription: Codex with `gpt-6.1-sol` and medium reasoning, or
 Claude Code with `claude-sonnet-5-5`. Life's `engine` setting selects it (Life's gate writes it here when it is Claude or Codex). A run keeps its engine through its calls and retries. Switching does not rerun completed summaries.
 It costs nothing per call, but
-counts against the plan's limits. When the Mac is away, asleep, signed out or at its limit,
-runs wait. They start as soon as the Mac is back, and every 5 minutes after that. Nothing sends
-them to a paid API.
+counts against the plan's limits. While the engine is signed out, missing, updating or at its limit,
+runs wait: it is asked again after 10 minutes. Nothing sends them to a paid API.
+At most 4 calls run at once, each for at most 170 s. A call runs in an empty folder of its own, removed when it ends
+(or at the next start), with no tools, settings or MCP servers. Codex runs on voice's own ChatGPT login (or the one
+linked at setup), Claude Code on the login Life's own Claude calls use. Windows makes no such call yet.
+
+Where the call had never worked before the server ran it itself (22 Dec 2026), only conversations ending after that
+update are read (`processing_switches.voices_read_from`), never the archive.
 
 **What is sent**, per call (a call is asked again up to twice when its answer is unusable; a roll sends only the
 window past what the previous run read):
@@ -86,7 +90,7 @@ APIs keep their provider and cost. Each new raw call also keeps its own provider
 including retries. For historical raw calls without these fields, the containing run gives the provenance.
 
 Each call's JSON Schema is generated from the zod type the server reads the answer with
-(`contract` in `intelligence.ts`): every key required, no other key, as Codex's strict mode
+(`contract` in `voices-call.ts`): every key required, no other key, as Codex's strict mode
 wants. An answer that isn't that JSON is unusable and asked again.
 
 **Cost.** $0 a call on the selected subscription. An hour of talk is roughly 16,000 tokens of transcript.

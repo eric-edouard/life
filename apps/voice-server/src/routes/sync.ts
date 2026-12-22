@@ -293,10 +293,11 @@ const Feed = z
   .openapi("Feed");
 
 export function syncRoutes({
+  calls,
   config,
   db,
   mac,
-}: Pick<Services, "config" | "db" | "mac">) {
+}: Pick<Services, "calls" | "config" | "db" | "mac">) {
   const app = router();
   // The Mac helper's socket (mac-socket.ts), with Bun's own upgrade. A helper speaking another
   // protocol is refused, never misread.
@@ -346,7 +347,7 @@ export function syncRoutes({
             ...page,
             mac: {
               dictatingSince: mac.dictatingSince(),
-              llm: mac.llmState(),
+              llm: calls.state(),
               watch,
             },
             pushTokenRegistered: Boolean(latestPushToken(db)),

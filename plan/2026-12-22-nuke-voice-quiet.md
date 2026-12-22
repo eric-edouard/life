@@ -69,7 +69,7 @@ Two PRs, in order. An independent review on 22 Dec blocked the first draft; its 
 ## Milestones
 
 - [x] Plan cleared · Q01
-- [ ] Voice server runs its own call · Q02
+- [x] Voice server runs its own call · Q02
 - [ ] Prompt line, on the owner's yes · Q03
 - [ ] Helper and dictation exclusion removed · Q04
 - [ ] Upgrade proven, reviewed and landed · Q05

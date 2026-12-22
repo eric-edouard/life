@@ -1,0 +1,220 @@
+// The voice server's one model call (who each voice is), run on the owner's subscription by the Claude Code or Codex
+// program: the one entry of `models/` the voice server may import. The recorded words are data: the program runs in an
+// empty folder with no tools, settings or MCP servers. The caller names the engine and the model, so Life's own engine
+// (an OpenRouter one included) never runs it. It gives back the program's raw output; the voice server reads it.
+// Privacy: the recording's words and the names in it go to Anthropic or OpenAI under the owner's own login. Off: the
+// voice server's AI switch.
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { cliEnv } from "../core/cli-env";
+import { checkCodexHome, voiceCodexHome } from "../core/codex-login";
+import { isThere } from "../core/files";
+import { exec } from "../core/proc";
+import { claudeEnvOf, readClaudeLoginDir } from "./providers/claude";
+import { withCodexCatalog } from "./providers/codex-catalog";
+import {
+  CODEX_COMPONENT_ROOT,
+  resolveManagedCodex,
+} from "./providers/codex-component";
+import { duringCodexUse, isCodexBusyError } from "./providers/codex-use";
+import { codexVoiceArgsOf, verifyCodexBinary } from "./providers/codex-verify";
+
+export interface VoiceModelCall {
+  effort?: string | undefined;
+  engine: "claude" | "codex";
+  maxTokens: number;
+  model: string;
+  prompt: string;
+  schema: Record<string, unknown>;
+  system: string;
+  timeoutMs: number;
+}
+
+/**
+ * What one run gave: the program's stdout and stderr, Codex's final answer file, its exit status, and whether its time
+ * ran out. Or why it could not run; `canRetryLater` when only the owner's sign-in, an install or a Codex update stands in the way.
+ */
+export type VoiceModelOutput =
+  | {
+      final?: string | undefined;
+      status: number;
+      stderr: string;
+      stdout: string;
+      timedOut: boolean;
+    }
+  | { canRetryLater: boolean; unrun: string };
+
+const FOLDER = "life-voice-call-";
+const waits = (unrun: string): VoiceModelOutput => ({
+  canRetryLater: true,
+  unrun,
+});
+const refused = (unrun: string): VoiceModelOutput => ({
+  canRetryLater: false,
+  unrun,
+});
+
+/** Claude Code where its installers put it: a launchd job's PATH names none of these. */
+export const claudeForVoice = (
+  places = [
+    join(homedir(), ".local", "bin", "claude"),
+    "/opt/homebrew/bin/claude",
+    "/usr/local/bin/claude",
+  ]
+) => places.find(isThere) ?? null;
+
+async function run(
+  args: string[],
+  env: Record<string, string>,
+  cwd: string,
+  { prompt, timeoutMs }: VoiceModelCall
+) {
+  const { code, stderr, stdout, timedOut } = await exec(args, {
+    cwd,
+    env,
+    group: true,
+    stdin: prompt,
+    timeout: timeoutMs,
+  });
+  return { status: code, stderr, stdout, timedOut };
+}
+
+async function runClaude(
+  call: VoiceModelCall,
+  cwd: string,
+  program: string | null
+): Promise<VoiceModelOutput> {
+  if (program === null) {
+    return waits("Claude Code isn't installed.");
+  }
+  return await run(
+    [
+      program,
+      "-p",
+      "--model",
+      call.model,
+      "--system-prompt",
+      call.system,
+      "--tools",
+      "",
+      "--strict-mcp-config",
+      "--setting-sources",
+      "",
+      "--no-session-persistence",
+      "--output-format",
+      "json",
+      "--json-schema",
+      JSON.stringify(call.schema),
+    ],
+    {
+      ...claudeEnvOf(readClaudeLoginDir()),
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(call.maxTokens),
+    },
+    cwd,
+    call
+  );
+}
+
+interface CodexParts {
+  codexHome: string;
+  resolve: typeof resolveManagedCodex;
+  root: string;
+  verify: typeof verifyCodexBinary;
+}
+
+async function runCodex(
+  call: VoiceModelCall,
+  folder: string,
+  cwd: string,
+  { codexHome, resolve, root, verify }: CodexParts
+): Promise<VoiceModelOutput> {
+  if (!isThere(join(codexHome, "auth.json"))) {
+    return waits("ChatGPT isn't signed in for voice.");
+  }
+  checkCodexHome(codexHome);
+  return await duringCodexUse(root, async () => {
+    const found = await resolve();
+    if (!found.ok) {
+      return found.kind === "missing_cli"
+        ? waits(found.message)
+        : refused(found.message);
+    }
+    const report = await verify(found.binary, {
+      callerMode: "voice",
+      model: call.model,
+      ...(call.effort === undefined ? {} : { effort: call.effort }),
+    });
+    if (!report.ok) {
+      return refused(`Codex failed its isolation check: ${report.detail}`);
+    }
+    const binary = found.binary.stagedPath;
+    const reply = join(folder, "answer.txt");
+    const schema = join(folder, "schema.json");
+    await writeFile(schema, JSON.stringify(call.schema), { mode: 0o600 });
+    const output = await withCodexCatalog(
+      binary,
+      call.model,
+      call.timeoutMs,
+      (catalog) =>
+        run(
+          codexVoiceArgsOf({
+            binary,
+            catalog,
+            cwd,
+            model: call.model,
+            reply,
+            schema,
+            system: call.system,
+            ...(call.effort === undefined ? {} : { effort: call.effort }),
+          }),
+          { ...cliEnv(), CODEX_HOME: codexHome },
+          cwd,
+          call
+        )
+    );
+    const final = Bun.file(reply);
+    return {
+      ...output,
+      final: (await final.exists()) ? await final.text() : undefined,
+    };
+  });
+}
+
+/** Runs one call to its end. Never throws: a run that could not start says why. Nothing of it stays on disk. */
+export async function runVoiceModelCall(
+  call: VoiceModelCall,
+  {
+    claude = claudeForVoice(),
+    codexHome = voiceCodexHome(),
+    resolve = resolveManagedCodex,
+    root = CODEX_COMPONENT_ROOT,
+    verify = verifyCodexBinary,
+  }: Partial<CodexParts> & { claude?: string | null } = {}
+): Promise<VoiceModelOutput> {
+  let folder: string | undefined;
+  try {
+    folder = await mkdtemp(join(tmpdir(), FOLDER));
+    const cwd = join(folder, "empty");
+    await mkdir(cwd);
+    return call.engine === "claude"
+      ? await runClaude(call, cwd, claude)
+      : await runCodex(call, folder, cwd, { codexHome, resolve, root, verify });
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error);
+    return isCodexBusyError(error) ? waits(why) : refused(why);
+  } finally {
+    if (folder !== undefined) {
+      await rm(folder, { force: true, recursive: true });
+    }
+  }
+}
+
+/** Removes the folders of calls a stopped server left behind. Only at start, before the first call. */
+export async function clearVoiceModelCalls(parent = tmpdir()) {
+  const left = (await readdir(parent)).filter((n) => n.startsWith(FOLDER));
+  await Promise.all(
+    left.map((n) => rm(join(parent, n), { force: true, recursive: true }))
+  );
+}

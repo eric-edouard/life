@@ -105,6 +105,10 @@
         "patterns": ["apps/push-relay/**"]
       },
       {
+        "name": "voice-model-call",
+        "patterns": ["apps/server/src/models/voice-model-call.ts"]
+      },
+      {
         "name": "models",
         "patterns": ["apps/server/src/models/**"]
       },
@@ -532,8 +536,19 @@
         "allow": []
       },
       {
+        "from": "voice-model-call",
+        "allow": ["core-pure", "core-clock", "core-io", "models"]
+      },
+      {
         "from": "models",
-        "allow": ["core-pure", "core-clock", "core-io", "records", "wire"]
+        "allow": [
+          "voice-model-call",
+          "core-pure",
+          "core-clock",
+          "core-io",
+          "records",
+          "wire"
+        ]
       },
       {
         "from": "sources",
@@ -3671,6 +3686,7 @@
       {
         "from": "voice-tests",
         "allow": [
+          "voice-model-call",
           "core-pure",
           "core-clock",
           "core-io",
@@ -3744,6 +3760,8 @@
           "core-pure",
           "core-clock",
           "core-io",
+          "voice-mac",
+          "voice-model-call",
           "voice-backup",
           "voice-cut",
           "voice-db",
@@ -3777,6 +3795,7 @@
           "core-pure",
           "core-clock",
           "core-io",
+          "voice-model-call",
           "voice-db",
           "voice-shared",
           "voice-store"
