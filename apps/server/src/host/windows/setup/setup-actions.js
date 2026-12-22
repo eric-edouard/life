@@ -229,18 +229,20 @@ export function createSetupActions(rawCtx) {
    * @param {string} key
    * @param {unknown} value */
   async function writeSetting(key, value) {
-    const wrote = await command([
-      "settings",
-      "set",
-      key,
-      JSON.stringify(value),
-      "--setup",
-    ]);
+    // Nothing on the page can stop a save, so one that hangs ends by itself.
+    const timeout = AbortSignal.timeout(60_000);
+    const wrote = await command(
+      ["settings", "set", key, JSON.stringify(value), "--setup"],
+      undefined,
+      undefined,
+      timeout
+    );
     await readState(true);
     if (wrote.code !== 0) {
       const detail = wrote.error ?? "";
-      S.saveWhy =
-        detail !== ""
+      S.saveWhy = timeout.aborted
+        ? "Life took too long to save that."
+        : detail !== ""
           ? `Life couldn't save that: ${detail}`
           : "Life couldn't save that.";
       return false;
@@ -253,6 +255,7 @@ export function createSetupActions(rawCtx) {
    * connect stays ticked, ready to try again, and holds back no other source.
    * @param {AbortSignal | undefined} signal */
   async function connectAll(signal) {
+    S.saveWhy = "";
     const list = /** @type {{ id: string, state: string }[]} */ (sources());
     const on = list.filter((x) => S.picked[x.id] && x.state === "off");
     /** @type {string[]} */

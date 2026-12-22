@@ -630,6 +630,49 @@ test.skipIf(!browser)(
 );
 
 test.skipIf(!browser)(
+  "A source save that is refused or hangs says why, and only on its own step",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const { page, writes } = await openSources(browser);
+    try {
+      // The save's own minute, cut short.
+      await page.evaluate(() => {
+        const timeout = AbortSignal.timeout.bind(AbortSignal);
+        AbortSignal.timeout = (ms) => timeout(ms === 60_000 ? 1000 : ms);
+      });
+      await page.locator('[data-src="google"]').click();
+      await page.locator('[data-src="source:git"]').click();
+      const connect = page.locator("#go:enabled", { hasText: "Connect 1" });
+      await connect.click();
+      await until(() => writes.length === 1);
+      await writes[0]?.fulfill({ body: "error: Disk full\nexit: 1" });
+      const refused = page.getByText("Life couldn't save that: Disk full");
+      await refused.waitFor();
+      await connect.waitFor();
+      await captureOf(page, "windows-g3-refused-save");
+
+      await connect.click();
+      await until(() => writes.length === 2);
+      expect(await refused.count()).toBe(0);
+      const late = page.getByText("Life took too long to save that.");
+      await late.waitFor();
+      await connect.waitFor();
+      expect(await page.locator("#back").isVisible()).toBe(true);
+      await captureOf(page, "windows-g2-hung-save");
+
+      await page.locator("[data-skip-sources]").click();
+      await page.locator('[data-src="google"]').waitFor({ state: "detached" });
+      expect(await late.count()).toBe(0);
+    } finally {
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
   "Google tried again drops the last reason while it signs in",
   async () => {
     if (!browser) {
@@ -690,6 +733,7 @@ for (const [id, name] of [
       }
       const page = await browser.newPage();
       let engine = "";
+      let state = "waiting_on_user";
       const waiting = "Sample account needs its sign-in.";
       try {
         page.setDefaultTimeout(8000);
@@ -701,7 +745,7 @@ for (const [id, name] of [
         );
         await page.route("**/integrations", (route) =>
           route.fulfill({
-            json: [{ id: "ai", state: "waiting_on_user", why: waiting }],
+            json: [{ id: "ai", state, why: waiting }],
           })
         );
         await page.route("**/run", async (route) => {
@@ -744,6 +788,14 @@ for (const [id, name] of [
           .getByText(why)
           .waitFor();
         await captureOf(page, `windows-f4-${id}-finished`);
+        // Paid or signed in since: the same page says so by itself.
+        state = "working";
+        const ready = page
+          .locator(".kv", { hasText: "Memory" })
+          .getByText(/^✓ /u);
+        await ready.waitFor();
+        await captureOf(page, `windows-g1-${id}-ready`);
+        state = "waiting_on_user";
         // Opened again, the page knows it from the server alone.
         await page.reload();
         await page
@@ -829,6 +881,7 @@ test.skipIf(!browser)(
     const page = await browser.newPage();
     const picked = Promise.withResolvers<void>();
     let engine = "claude";
+    let codexState = "off";
     try {
       page.setDefaultTimeout(8000);
       await page.route("**/app", (route) =>
@@ -839,7 +892,9 @@ test.skipIf(!browser)(
       );
       await page.route("**/integrations", (route) =>
         route.fulfill({
-          json: [{ id: "ai", state: engine === "claude" ? "working" : "off" }],
+          json: [
+            { id: "ai", state: engine === "claude" ? "working" : codexState },
+          ],
         })
       );
       await page.route("**/run", async (route) => {
@@ -879,6 +934,16 @@ test.skipIf(!browser)(
       const said = (await page.locator("#body").textContent()) ?? "";
       expect(said.split(why).length - 1).toBe(1);
       await captureOf(page, "windows-2-failed");
+
+      codexState = "working";
+      await page.locator("[data-ai-readiness]", { hasText: "✓" }).waitFor();
+      expect(await page.locator("#go").textContent()).toBe("Continue");
+      expect(await page.getByText("Memory needs").count()).toBe(0);
+      await captureOf(page, "windows-g1-ai-step-ready");
+      codexState = "off";
+      await page
+        .locator("[data-ai-readiness]", { hasText: "Not ready" })
+        .waitFor();
 
       // His pick was saved before its sign-in failed, so Claude is no longer the one in use.
       await page.locator("[data-ai-change]").click();

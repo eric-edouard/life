@@ -1610,6 +1610,8 @@ internal func d4AICapabilityProof() async throws {
     }
 
     // 3. Inverse case: Memory failed while agent account is ready.
+    replay.integrations = [try fixtureIntegration("ai", ["state": "waiting_on_user"])]
+    await setup.refresh()
     setup.flows["ai"]?.why = "Memory sign-in did not finish."
     if case .notReady(let memWhy) = setup.aiReadiness?.memory, case .ready = setup.aiReadiness?.agents {
         #expect(memWhy.contains("Memory sign-in"))
@@ -1673,6 +1675,41 @@ internal func d4AICapabilityProof() async throws {
     setup.flows["ai"] = Flow(lines: [], cancellable: true)
     await setup.readAgents()
     #expect(setup.aiReadiness?.agents == .ready("Codex"))
+}
+
+@MainActor @Test("An AI never signed in says so after Life restarts, instead of checking forever")
+internal func aiNeverSignedInAfterRestart() async throws {
+    let replay: Replay = try Replay(started: true)
+    replay.replies["settings"] = (0, #"{"engine":"claude"}"#, "")
+    replay.integrations = [
+        try fixtureIntegration("ai", ["state": "waiting_on_user", "why": "Claude needs its sign-in."])
+    ]
+    let setup: Setup = replay.setup(step: .ai)
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.readSettings()
+    await setup.refresh()
+    #expect(setup.flows["ai"] == nil)
+    #expect(setup.aiReadiness?.memory == .notReady("Claude needs its sign-in."))
+}
+
+@MainActor @Test("A sign-in that lands after a failed setup is ready, but never on the AI before an unsaved pick")
+internal func aiRecoversAfterFailure() async throws {
+    let replay: Replay = try Replay(started: true)
+    replay.integrations = [try fixtureIntegration("ai", ["state": "waiting_on_user"])]
+    let setup: Setup = replay.setup(step: .ai) { args, _ in args.first == "sign-in" ? 1 : 0 }
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    await setup.pick(.claude)
+    let why: String = try #require(setup.flows["ai"]?.why)
+    #expect(setup.aiReadiness?.memory == .notReady(why) && setup.canDeferAISetup && setup.aiAnswer == nil)
+
+    replay.integrations = [try fixtureIntegration("ai", ["state": "working"])]
+    await setup.refresh()
+    #expect(setup.aiReadiness?.memory == .ready("Claude"))
+    #expect(!setup.canDeferAISetup && setup.aiAnswer == "Continue")
+
+    setup.needsAICommand = true
+    #expect(setup.aiReadiness?.memory == .notReady(why) && setup.aiAnswer == nil)
 }
 
 @MainActor @Test("D7 progress dots track deferred source flow cleanly and hide on standalone outside pages")

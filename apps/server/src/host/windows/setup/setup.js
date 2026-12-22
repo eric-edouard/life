@@ -266,6 +266,7 @@ function go(by) {
     actions.hideCode(false);
   }
   abortStreamsOutside(S.current);
+  S.saveWhy = "";
   S.explicitStep = keepExplicit;
   if (keepExplicit !== "") {
     sessionStorage.setItem("explicitStep", keepExplicit);
