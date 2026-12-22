@@ -333,3 +333,24 @@ without `closed`, today's join stays.
 **Shown live.** `hey_life.closed` with how (`over`, `quiet`, `limit`) and seconds, never words. Judged on real
 wakes: requests followed by other talk that were sent whole, false cuts (sent words against the recording), and the time from
 the last word to the send.
+
+## When to stop listening: benchmark of 22 Dec 2026
+
+42 real requests from 20 to 22 Dec, each true end labelled by reading it in context, then replayed on the stored audio
+(which leaves out what the voice server's Silero called no speech). Counts only.
+
+| Rule | Cut too early | Never ended on its own (others talked on) | Wait after the end, median |
+| --- | --- | --- | --- |
+| Silero, 0.6 s of quiet | 16 | 1 | 0.6 s |
+| Silero, 0.8 s | 6 | 1 | 0.8 s |
+| **Silero, 1.2 s** | **2** | **2** | **1.2 s** |
+| Silero, 1.6 s | 2 | 2 | 1.6 s |
+| Silero, 1.0 s if Smart Turn agrees, else 1.6 s | 2 | 2 | 1.0 s (p90 1.6 s) |
+
+- The longest pause inside a request was 0.99 s, but for one of 2.05 s. 1.0 s scores like 1.2 s with no margin.
+- "Finished?" at a pause: Smart Turn is wrong on 17 of 32 pauses inside a request and 9 of 39 ends; Haiku 5.5 on the
+  words, on 14 of 32 and 2 of 39. Neither can shorten the 1.2 s safely.
+- Haiku with the lines through 20 s later found where the talk turned away in 8 of 11 requests that others spoke after,
+  and called 16 of 22 false alarms "not for Life" with 1 of 42 requests wrongly refused. Worth testing live as `last: 0`.
+- Decision: Silero at 0.5, one 1.2 s rule, Smart Turn deleted, the text model running while he speaks.
+- Limits: one person, three days, the server's Silero and not the phone's, 2 requests left out as unclear.
