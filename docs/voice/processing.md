@@ -297,7 +297,13 @@ Mac and Windows: `life voice owner-state`, `owner-turns <since>`, `owner-clip <j
 `owner-confirm <json>` (`sources/voice-server/teach-owner-voice.ts`). Life takes the newest 50 turns of its own
 voice store begun since the page opened. A turn begun up to 5 s before counts only if it ended after the
 opening: a phone clock may run a little behind. Finding and playing save nothing. Only the owner's yes does,
-and an agent is refused `owner-confirm`.
+and an agent is refused `owner-confirm`. After a confirm that failed or was answered already, Life reads the state
+again: a voice it knows by then is a success.
+
+From his last word to the clip: the phone cuts and sends the speech once a page ends in a pause (at most 15 s
+between runs in the background), the block closes 30 s after the last kept speech (`cutter.ts`), it is
+transcribed, the watcher's long poll brings its turn into Life's store, and the step asks every 3 s. In a room that
+stays noisy the block closes later: at a 5 s pause once it holds a minute of speech, or at 2 minutes.
 
 When a block's job completes, the server cuts its clean turns itself (`excerpts.ts`). A clean turn has a
 speaker, at least 1.5 s and no overlap with another speaker. A word stretched over 3 s (the provider sometimes

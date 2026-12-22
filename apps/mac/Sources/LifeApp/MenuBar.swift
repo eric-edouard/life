@@ -253,6 +253,7 @@ struct MenuBar: View {
             setupButton("AI accounts…", step: .agents)
             setupButton("Set up Life…", step: supervisor.info?.started == true ? .sources : nil)
             setupButton("Pair an app…", step: .pair)
+            if supervisor.info?.started == true { setupButton("Teach Life your voice…", step: .voice) }
             if let updates { UpdateRow(updates: updates) }
             Button("Save diagnostics") { exportDiagnostics() }
                 .buttonStyle(.plain)

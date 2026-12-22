@@ -636,7 +636,12 @@ async function startVoice() {
       return;
     }
   }
-  await voice.offerOr(() => go(1));
+  // Before a phone is paired no pendant can reach Life: the step waits for it.
+  if (S.app?.phonePaired === true) {
+    await voice.offerOr(() => go(1));
+  } else {
+    go(1);
+  }
 }
 
 // MARK: - Agent accounts

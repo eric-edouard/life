@@ -121,7 +121,7 @@ async function open(browserNow: Browser, step: string, life = lifeOf()) {
         }[args[1] ?? ""] ?? answer;
     }
     await route.fulfill({
-      body: `${JSON.stringify(answer.out)}\nexit: ${answer.code}`,
+      body: `${JSON.stringify(answer.out, undefined, 2)}\nexit: ${answer.code}`,
     });
   });
   await page.goto(setupPageUrlOf(setup.url, step));
@@ -239,7 +239,7 @@ inChrome(
 );
 
 inChrome(
-  "every notice shows its words, listening ones the sentence too, and only voice not set up has an answer",
+  "every notice shows its words, listening ones the sentence too, and only those voice setup mends have an answer",
   async (b) => {
     const life = lifeOf();
     const { errors, page, press, title } = await open(b, "voice", life);

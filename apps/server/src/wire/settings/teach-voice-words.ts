@@ -25,7 +25,7 @@ export type OwnerVoiceNoticeId =
   | "off";
 
 interface Notice {
-  /** The cream answer, on the one notice that opens another step. */
+  /** The cream answer, on a notice that opens voice setup. */
   button?: string;
   /** Whether Life still listens for the sentence: then it shows again, with "Listening again…". */
   isListening: boolean;
@@ -50,8 +50,9 @@ const NOTICES: Record<OwnerVoiceNoticeId, Notice> = {
     title: "Getting ready to recognize you",
   },
   failed: {
+    button: "Set up voice",
     isListening: false,
-    lead: "{line} Leave this page open while Life tries again.",
+    lead: "{line} Open voice setup to try again.",
     title: "Life can’t recognize voices yet",
   },
   identity_unavailable: {

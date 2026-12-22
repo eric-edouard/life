@@ -15,6 +15,7 @@ Click the **L** to see how Life is doing: its rows,
 **Agent accounts…** to sign in the AI accounts your agents run on,
 **Set up Life…** to reopen setup,
 **Pair an app…** to pair your phone or another app,
+**Teach Life your voice…** so “Hey Life” answers you alone,
 and **Quit Life**. While something needs you, the **L** carries a flag.
 
 ## Sign in with Claude
@@ -85,6 +86,13 @@ to Microsoft MAI via OpenRouter, billed per use. Apple dictation stays on the iP
 See [what leaves your PC](../../SECURITY.md#what-leaves-the-mac).
 
 ## Teach Life your voice
+
+“Hey Life” answers only your voice. Once your phone is paired and voice is set up, setup asks you to read one
+sentence near your pendant, on your own. It can take a minute to reach this PC. Play what Life heard, then
+choose **That’s me**. **Not me** saves nothing and listens again. Open it later from **Teach Life your voice…** in
+the **L** menu.
+
+You can also do it from your phone:
 
 Once local speech is ready, open **Settings → Your voice** on the paired iPhone.
 Choose **Start with pendant** and wait for **Speak now**, or record on the iPhone. Read the phrase alone,
