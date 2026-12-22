@@ -18,7 +18,11 @@ import {
   storeVersionOf,
 } from "../../agent-service-reads/agent-service-shape";
 import { openWritable } from "../../core/sqlite";
-import { openAgentServiceStore } from "./agent-service-writes";
+import {
+  checkpointToRollbackJournal,
+  openAgentServiceStore,
+  writing,
+} from "./agent-service-writes";
 import type { StoreStep } from "./store-step";
 import {
   applyStoreStep,
@@ -829,4 +833,24 @@ it("migrateAgentServiceStore upgrades v8 with staged rollback-journal cleanup an
   expect(() => migrateAgentServiceStore(futurePath, dir)).toThrow(
     `Newer agent-service store version ${STORE_VERSION + 5}`
   );
+});
+
+it("checkpointToRollbackJournal switches a WAL store to delete mode, restores query_only, and refuses inside writing", () => {
+  const { path } = fresh();
+  const db = openAgentServiceStore(path);
+  try {
+    expect(() =>
+      writing(db, () => {
+        checkpointToRollbackJournal(db);
+      })
+    ).toThrow("cannot switch journal mode inside a store write");
+    expect(db.query("pragma query_only").values()[0]?.[0]).toBe(1);
+
+    checkpointToRollbackJournal(db);
+
+    expect(db.query("pragma journal_mode").values()[0]?.[0]).toBe("delete");
+    expect(db.query("pragma query_only").values()[0]?.[0]).toBe(1);
+  } finally {
+    db.close();
+  }
 });

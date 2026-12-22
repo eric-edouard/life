@@ -14,7 +14,11 @@ import { AGENT_SERVICE_STORE, LIFE_STATE_DIR } from "../../core/paths";
 import { isAppState, isPathInAppState } from "../../core/platform";
 import { backUpDb, openReadOnly, openWritable } from "../../core/sqlite";
 import { RETIRED_RUNTIMES } from "../runtimes/contract";
-import { openAgentServiceStore, writing } from "./agent-service-writes";
+import {
+  checkpointToRollbackJournal,
+  openAgentServiceStore,
+  writing,
+} from "./agent-service-writes";
 
 // The agent service's store steps (.claude/rules/memory.md): post-v8 schema changes append one numbered step
 // here and bump `STORE_VERSION`. Pre-v8 stores are never auto-migrated at startup: `openAgentServiceStore` refuses
@@ -471,9 +475,7 @@ export function migrateAgentServiceStore(
     }
     if (options.staged === true) {
       // Checkpoint and leave staged restore DBs in rollback-journal mode so no -wal/-shm side files remain.
-      verified.run("pragma query_only = 0");
-      verified.run("pragma wal_checkpoint(TRUNCATE)");
-      verified.run("pragma journal_mode = delete");
+      checkpointToRollbackJournal(verified);
     }
   } finally {
     verified.close();

@@ -115,10 +115,11 @@ function problemOf(example: string): string | undefined {
   let cmd = buildProgram([
     (slot) =>
       buildAgentServiceCommand(slot, {
-        run: runAgentService,
-        reportLine: postAgentServiceReportLine,
-        t3Pair: printT3OwnerPairingCredential,
+        migrate: () => 0,
         providers: runProviderSetupAsk,
+        reportLine: postAgentServiceReportLine,
+        run: runAgentService,
+        t3Pair: printT3OwnerPairingCredential,
       }),
   ]);
   for (

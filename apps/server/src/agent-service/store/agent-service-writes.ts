@@ -108,6 +108,28 @@ export const runWrite = (
 ): Changes => writing(db, () => db.run(sql, ...bindings));
 
 /**
+ * Checkpoints WAL and switches the store to rollback-journal mode outside a transaction so no `-wal`/`-shm` side
+ * files remain on a staged restore copy, then restores `pragma query_only` to its prior state.
+ */
+export function checkpointToRollbackJournal(db: Database): void {
+  if ((writeDepths.get(db) ?? 0) > 0) {
+    throw new Error("cannot switch journal mode inside a store write");
+  }
+  const wasQueryOnly = db.query("pragma query_only").values()[0]?.[0] === 1;
+  if (wasQueryOnly) {
+    db.run("pragma query_only = 0");
+  }
+  try {
+    db.run("pragma wal_checkpoint(TRUNCATE)");
+    db.run("pragma journal_mode = delete");
+  } finally {
+    if (wasQueryOnly) {
+      db.run("pragma query_only = 1");
+    }
+  }
+}
+
+/**
  * Opens the agent service's store, query-only (`writing` writes it). A store with no table is made from `SCHEMA` and stamped
  * `STORE_VERSION`; one of an old shape is refused, never migrated here (the helper's store steps run first). Each commit
  * is synced to disk (`synchronous = full`): a card's owner row must survive a crash of the Mac before its card is written.
