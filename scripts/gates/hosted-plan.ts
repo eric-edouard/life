@@ -49,6 +49,9 @@ const PROTECTED_BRANCH_REFS = new Set([
 const MAC_BRANCH_SLOT_GROUPS = [
   "mac-slot-branch-0",
   "mac-slot-branch-1",
+  "mac-slot-branch-2",
+  "mac-slot-branch-3",
+  "mac-slot-branch-4",
 ] as const;
 const MAC_MAIN_SLOT_GROUP = "mac-slot-main";
 const MAC_RELEASE_SLOT_GROUP = "mac-slot-release";
@@ -57,12 +60,12 @@ const MAC_PROMOTE_SLOT_GROUP = "mac-slot-promote";
 const isMacRunner = (runner: string): boolean =>
   runner.startsWith("xcode-") || runner.startsWith("macos-");
 
-const branchSlotBucketOf = (runId?: string): 0 | 1 => {
+const branchSlotBucketOf = (runId?: string): number => {
   const trimmed = runId?.trim() ?? "";
   if (!/^\d+$/u.test(trimmed)) {
     return 0;
   }
-  return BigInt(trimmed) % 2n === 0n ? 0 : 1;
+  return Number(BigInt(trimmed) % BigInt(MAC_BRANCH_SLOT_GROUPS.length));
 };
 
 /** Bounded repository-wide macOS runner concurrency group (empty for non-macOS runners). */
@@ -88,7 +91,10 @@ const macConcurrencyGroupOf = ({
   if (PROTECTED_BRANCH_REFS.has(normalizedRef)) {
     return MAC_MAIN_SLOT_GROUP;
   }
-  return MAC_BRANCH_SLOT_GROUPS[branchSlotBucketOf(runId)];
+  return (
+    MAC_BRANCH_SLOT_GROUPS[branchSlotBucketOf(runId)] ??
+    MAC_BRANCH_SLOT_GROUPS[0]
+  );
 };
 
 /** Promotion dispatches (titled or on promote/* refs) always verify in full. */
@@ -296,7 +302,7 @@ const isWindowsCheckPlanned = ({
 };
 
 // What a Mac packaged build or onboarding change touches: promotion always runs `mac-packaged`, and scoped
-// branch dispatches touching these paths run it too without slowing main landings or exceeding the 5-slot cap.
+// branch dispatches touching these paths run it too without slowing main landings.
 const MAC_PACKAGED_PATHS =
   /^(?:apps\/mac\/|apps\/server\/src\/host\/(?:platform|health|connector|updates|processes|bridges|messaging|setup|status)\/|apps\/server\/src\/host\/http\/(?:(?:channel-events|event|owner-request-events)[^/]*|(?:mac-link|status-reads)\.ts)$|apps\/server\/src\/core\/(?:git|helper-environment|paths|platform|lock|proc)\.ts$|apps\/server\/src\/models\/providers\/codex\/codex-|apps\/voice-server\/scripts\/build-server\.ts$|scripts\/packaging\/(?:app|bundled-tools|embedded-t3|google-client|helper|reporting-flags|rollback-shape)|scripts\/release\/(?:release|check-mac-)|scripts\/e2e\/(?:clean-env|packaged-onboarding|pair-fixture)\.ts$|\.github\/workflows\/(?:portable|release)\.yml$|bun\.lock$)/u;
 

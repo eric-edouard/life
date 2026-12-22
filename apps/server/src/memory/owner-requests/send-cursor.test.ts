@@ -60,7 +60,7 @@ function fakeChat(name: "imessage" | "line", chat: string) {
       ...(name === "line"
         ? {
             messageIdOf: (_c: string, id: string) =>
-              readIdOf(Number(id.slice(3))),
+              id.startsWith("$") ? readIdOf(Number(id.slice(3))) : id,
           }
         : {}),
       refusal: async () => undefined,

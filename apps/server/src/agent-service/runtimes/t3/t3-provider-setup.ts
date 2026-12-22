@@ -14,6 +14,7 @@ import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { ModelSelection, SelectionOption } from "../../../core/model-selection";
 import { LIFE_STATE_DIR } from "../../../core/paths";
+import { notDone } from "../../../core/refused";
 import type { T3Catalog } from "./t3-catalog";
 import { planUsagesOf, readT3Catalog, requireT3Selection } from "./t3-catalog";
 import { T3CallFailed } from "./t3-client";
@@ -496,7 +497,7 @@ async function readPlanUsage(client: ProviderSetupClient, instanceId: string) {
   const config = await client.rpc("server.getConfig", {});
   const usage = planUsagesOf(config).find((u) => u.instanceId === instanceId);
   if (usage === undefined) {
-    throw new Error(
+    throw notDone(
       "Life can't read this account's usage now. Check that it is signed in, then try again."
     );
   }
@@ -507,13 +508,15 @@ const ResetOutcome = z.object({
   outcome: z.enum(["reset", "nothingToReset", "noCredit", "alreadyRedeemed"]),
 });
 
+const NO_SAVED_RESET = "This account has no saved reset left.";
+
 /** Why a saved reset changed nothing, in his words; none when his limits were reset. */
 const RESET_REFUSALS: Record<
   z.infer<typeof ResetOutcome>["outcome"],
   string | undefined
 > = {
   alreadyRedeemed: "This saved reset was already used.",
-  noCredit: "This account has no saved reset left.",
+  noCredit: NO_SAVED_RESET,
   nothingToReset:
     "There is nothing to reset yet, so your saved reset was not used.",
   reset: undefined,
@@ -536,17 +539,37 @@ export interface AccountActDone {
  */
 const askedResets = new WeakMap<ProviderSetupClient, Map<string, number>>();
 
-/** T3's own words for a refused call, when it gave some that can't hold an email. */
-function t3WordsOf(error: unknown): string {
-  if (!(error instanceof T3CallFailed) || error.kind !== "refused") return "";
-  const words = t3RefusalDetailOf(error.message);
-  return words === error.message || words.includes("@") ? "" : ` ${words}`;
-}
+/**
+ * What T3 says, word for word at the pin, of a reset it surely didn't spend: it stopped before asking, or the provider
+ * turned the ask away. Any other words, its own time limit included, leave it unsure.
+ */
+const NOT_SPENT = new Map(
+  Object.entries({
+    "Claude could not read its account.":
+      "This account's sign-in can't be read on your computer, so your saved reset was not used.",
+    "Claude could not read its login.":
+      "This account's sign-in can't be read on your computer, so your saved reset was not used.",
+    "Claude is rate limiting resets. Try again soon.":
+      "Resets are being asked for too often, so your saved reset was not used. Try again soon.",
+    "Claude resets are cooling down. Try again later.":
+      "Resets are cooling down on this account, so your saved reset was not used. Try again later.",
+    "Sign in to Claude again to redeem resets.":
+      "This account is signed out on your computer, so your saved reset was not used. Sign in there, then try again.",
+    "This provider is disabled.":
+      "This account is turned off on your computer, so your saved reset was not used.",
+  })
+);
+
+/** Why T3 surely spent nothing, or none when that can't be told. */
+const notSpentWordsOf = (error: unknown) =>
+  error instanceof T3CallFailed && error.kind === "refused"
+    ? NOT_SPENT.get(t3RefusalDetailOf(error.message))
+    : undefined;
 
 /**
  * Spends one saved reset of `instanceId` (`provider.consumeResetCredit`), asked once and never again: only while the
- * account still holds the `savedCount` he saw. Once asked, only T3's outcome is sure: its refusals carry its own
- * timeouts too, and a reset it applied without reading the new limits.
+ * account still holds the `savedCount` he saw. Once asked, only T3's outcome and the refusals of `NOT_SPENT`
+ * are sure: its others carry its own timeouts too, and a reset it applied without reading the new limits.
  */
 async function consumeSavedReset(
   client: ProviderSetupClient,
@@ -560,7 +583,7 @@ async function consumeSavedReset(
   askedResets.set(client, asked);
   const before = asked.get(instanceId);
   if (before === Number.POSITIVE_INFINITY) {
-    throw new Error("A saved reset is already being used on this account.");
+    throw notDone("A saved reset is already being used on this account.");
   }
   // Held from here, before any wait: a second tap meets it.
   asked.set(instanceId, Number.POSITIVE_INFINITY);
@@ -578,13 +601,13 @@ async function consumeSavedReset(
       before !== undefined &&
       (usage.unavailable !== undefined || Date.parse(usage.checkedAt) <= before)
     ) {
-      throw new Error(
+      throw notDone(
         "Life asked for a saved reset here before and can't tell yet whether it was used. Try again once this account's usage can be read."
       );
     }
     const saved = usage.savedResets;
     if (saved === undefined || saved.count === 0) {
-      throw new Error(RESET_REFUSALS.noCredit);
+      throw notDone(NO_SAVED_RESET);
     }
     const held = [
       ...(saved.options ?? [])
@@ -598,7 +621,7 @@ async function consumeSavedReset(
         ? new Set(held).size > 1
         : !held.includes(creditId))
     ) {
-      throw new Error(
+      throw notDone(
         "Your saved resets changed. Look at them again, then choose one."
       );
     }
@@ -609,9 +632,14 @@ async function consumeSavedReset(
           instanceId,
         })
         .catch((error: unknown) => {
+          const notSpent = notSpentWordsOf(error);
+          if (notSpent !== undefined) {
+            after = undefined;
+            throw notDone(notSpent, { cause: error });
+          }
           after = realTime();
           throw new ProviderActUnsure(
-            `Your saved reset may have been used. Check this account's usage before trying again.${t3WordsOf(error)}`,
+            "Your saved reset may have been used. Check this account's usage before trying again.",
             { cause: error }
           );
         })
@@ -625,7 +653,7 @@ async function consumeSavedReset(
     after = undefined;
     const refusal = RESET_REFUSALS[read.data.outcome];
     if (refusal !== undefined) {
-      throw new Error(refusal);
+      throw notDone(refusal);
     }
   } finally {
     if (after === undefined) asked.delete(instanceId);
@@ -639,7 +667,7 @@ async function allowUsageAccess(
   instanceId: string
 ) {
   if ((await readPlanUsage(client, instanceId)).needsUsageAccess !== true) {
-    throw new Error("This account doesn't need usage access.");
+    throw notDone("This account doesn't need usage access.");
   }
   const { entry } = await readProvider(client, instanceId);
   await client
@@ -1007,7 +1035,7 @@ async function performSetup(
 }
 
 /** What T3 says when it refuses a call (its `ProviderSetupError`'s `detail`), else the failure as it came. Pure. */
-export function t3RefusalDetailOf(message: string): string {
+function t3RefusalDetailOf(message: string): string {
   const detail = /"detail":"((?:[^"\\]|\\.)*)"/u.exec(message)?.[1];
   if (detail === undefined) {
     return message;

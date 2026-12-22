@@ -10,7 +10,6 @@ import {
   runAccountAct,
   runProviderSetup,
   signInStepOf,
-  t3RefusalDetailOf,
 } from "./t3-provider-setup";
 
 // Made-up instances in T3's `server.getConfig` shape: no driver is special to Life.
@@ -442,19 +441,6 @@ describe("signing in", () => {
   });
 });
 
-describe("T3's refusals", () => {
-  test("say T3's own detail, not its wire", () => {
-    expect(
-      t3RefusalDetailOf(
-        '[{"_tag":"Fail","error":{"_tag":"ProviderSetupError","detail":"Provider setup is already in progress."}}]'
-      )
-    ).toBe("Provider setup is already in progress.");
-    expect(t3RefusalDetailOf("gave no answer in 60 s")).toBe(
-      "gave no answer in 60 s"
-    );
-  });
-});
-
 describe("saved resets and usage access", () => {
   const usageLimits = {
     checkedAt: "2026-12-22T08:00:00.000Z",
@@ -611,7 +597,7 @@ describe("saved resets and usage access", () => {
       // T3 gives its own time limit as a refusal: the reset may have gone through.
       [
         new T3CallFailed('{"detail":"Could not redeem."}', "refused"),
-        "trying again. Could not redeem.",
+        "trying again.",
       ],
       [
         new T3CallFailed('{"detail":"someone@example.test"}', "refused"),
@@ -626,6 +612,26 @@ describe("saved resets and usage access", () => {
       expect(String(failed)).toContain("may have been used");
       expect(String(failed)).toEndWith(why);
       expect(t3.asked()).toBe(1);
+    }
+  });
+
+  test("a refusal that surely spent nothing says so, and the next tap may try again", async () => {
+    for (const [detail, why] of [
+      ["Sign in to Claude again to redeem resets.", "signed out"],
+      ["Claude resets are cooling down. Try again later.", "cooling down"],
+    ] as const) {
+      const t3 = live({ config: holding(2) }, () =>
+        Promise.reject(new T3CallFailed(JSON.stringify({ detail }), "refused"))
+      );
+      for (const asked of [1, 2]) {
+        const failed = await runAccountAct(t3.client, USE).catch(
+          (e: unknown) => e
+        );
+        expect(failed).not.toBeInstanceOf(ProviderActUnsure);
+        expect(String(failed)).toContain(why);
+        expect(String(failed)).toContain("was not used");
+        expect(t3.asked()).toBe(asked);
+      }
     }
   });
 

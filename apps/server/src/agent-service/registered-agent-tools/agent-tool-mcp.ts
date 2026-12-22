@@ -14,7 +14,7 @@ import type {
   AgentToolRole,
   SharedWrite,
 } from "../../host/http/tools/shared-write";
-import { ANY_TURN, inputAt } from "../../host/http/tools/shared-write";
+import { inputAt } from "../../host/http/tools/shared-write";
 import { SHARED_WRITES } from "../../host/http/tools/shared-writes";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
 import { readSpokenEvidence } from "../main-session/spoken-evidence";
@@ -26,7 +26,7 @@ import { artifactToolsOf } from "./artifact-tools";
 import { mainSessionToolsOf } from "./main-session-tools";
 import { outsideWorkToolsOf } from "./outside-work-tools";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
-import { agentToolRoleOf } from "./registered-agent-tool";
+import { agentToolRoleOf, ANY_TURN } from "./registered-agent-tool";
 import { refuseAgentToolCall } from "./turn-refusal";
 import { workToolsOf } from "./work-tools";
 

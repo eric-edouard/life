@@ -108,11 +108,15 @@ const REFUSED: [string, GuardedCall][] = [
   ],
   [
     "his setting changed from a shell",
-    bash('bun life settings set preferences.askWithinDays 2 --said "ok"'),
+    bash(
+      'bun life settings set preferences.calendarReminderMinutes 2 --said "ok"'
+    ),
   ],
   [
     "his setting reset from a shell",
-    bash('bun life settings reset preferences.askWithinDays --said "ok"'),
+    bash(
+      'bun life settings reset preferences.calendarReminderMinutes --said "ok"'
+    ),
   ],
   [
     "his instructions converted from a shell",

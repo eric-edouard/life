@@ -1,5 +1,6 @@
 @testable import LifeWire
 import Foundation
+import LifeTransport
 import Testing
 import Wire
 
@@ -30,4 +31,23 @@ import Wire
 
     let unsure = try AIAccountChanged.parsed(wireText("life/change_ai_account_unsure.json"))
     #expect(unsure.result == .unsure && unsure.usage == nil && unsure.note?.contains("may have been used") == true)
+}
+
+@Test func anOlderLifeSaysToUpdateAndABrokenAnswerIsUnsure() async throws {
+    let request = AIAccountChangeRequest(
+        act: .useSavedReset, instanceId: "claude_2", savedCount: 1, creditId: nil)
+    func api(answering error: String) -> MCPLifeAPI {
+        let host = newHost()
+        let session = Stub.session(host: host) { _ in
+            .json(#"{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"\#(error)"}}"#)
+        }
+        let life = LifeSession(
+            store: MemoryStore(credentials(host: host, access: "access-1")),
+            oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
+        return MCPLifeAPI(client: MCPClient(session: life, urlSession: session))
+    }
+    await #expect(throws: MCPError.refused("Update Life on your computer to do this from your iPhone.")) {
+        try await api(answering: "Tool change_ai_account not found").changeAIAccount(request)
+    }
+    #expect(try await api(answering: "Internal error").changeAIAccount(request) == request.unsure)
 }

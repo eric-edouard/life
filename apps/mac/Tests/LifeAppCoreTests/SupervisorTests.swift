@@ -571,6 +571,58 @@ func supervisorAcknowledgesHandoffsAndFlagsMenuBar() async throws {
     #expect(!supervisor.isBroken)
 }
 
+/// Real processes take real time.
+@MainActor private func soon(_ condition: () -> Bool) async throws {
+    for _ in 0..<500 {
+        if condition() { return }
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(condition())
+}
+
+@MainActor
+@Test("mac-updates-voice-drain: a finished voice refresh lets an update start, and a failed one is tried again")
+func voiceRefreshEndsAndRetries() async throws {
+    let delays = Delays()
+    let ready = try answer(wanted: [["gateway"], ["archive"]])
+    let code = TestValue<Int32>(1)
+    var refreshes = 0
+    var sleepers: [Process] = []
+    let supervisor = Supervisor(
+        readInfo: { .success(ready) },
+        process: { args in
+            let process = Process()
+            guard args.first != "memory" else {
+                process.executableURL = URL(filePath: "/usr/bin/true")
+                return process
+            }
+            process.executableURL = URL(filePath: "/bin/sleep")
+            process.arguments = ["60"]
+            sleepers.append(process)
+            return process
+        },
+        refreshVoice: {
+            refreshes += 1
+            return code.value
+        }, delay: delays.wait, readIntegrations: { _ in .success([]) },
+        readHandoffs: { _, _, _ in .failure(.unreachable) }, handoffDelay: delays.wait)
+    defer { supervisor.stop() }
+    await supervisor.start()
+    try await soon { supervisor.canDrain }
+    #expect(refreshes == 1)
+    code.value = 0
+    await supervisor.refresh()
+    try await soon { refreshes == 2 && supervisor.canDrain }
+    #expect(!supervisor.failures.contains { $0.id == "voiceRefresh" })
+    await supervisor.refresh()
+    #expect(refreshes == 2)
+    #expect(await supervisor.drainForUpdate())
+    #expect(sleepers.allSatisfy { !$0.isRunning })
+    // The update was refused after the drain: Life starts again, voice's stopped jobs with it.
+    await supervisor.start()
+    try await soon { refreshes == 3 && supervisor.canDrain }
+}
+
 @MainActor
 @Test("mac-startup-admission: gateway launches before admission, non-gateway workers wait for admission to succeed")
 func startupAdmissionBarrierKeepsGatewayAliveAndGatesWorkers() async throws {

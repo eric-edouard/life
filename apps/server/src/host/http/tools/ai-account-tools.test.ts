@@ -7,6 +7,7 @@ import { OwnerChange } from "../../../records/owner-change";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
 import * as setup from "../../connector/provider-setup-call";
+import * as changes from "../../health/owner-changes";
 import { OWNER_CHANGES } from "../../health/owner-changes";
 
 const Answer = z.object({
@@ -121,4 +122,16 @@ test("a refusal says why; a lost answer is unsure, never failed; another account
   expect(JSON.parse((await call(await phone(), USE)).text)).toEqual({
     result: "done",
   });
+});
+
+test("a used reset is still done when its owner change can't be written", async () => {
+  door = answering({ json: { usage }, kind: "done" });
+  const record = spyOn(changes, "recordOwnerChange").mockImplementation(() => {
+    throw new Error("disk full");
+  });
+  const used = await call(await phone(), USE);
+  expect(record).toHaveBeenCalledTimes(1);
+  record.mockRestore();
+  expect(used.isError).toBe(false);
+  expect(JSON.parse(used.text)).toEqual({ result: "done", usage });
 });

@@ -168,7 +168,7 @@ takes authority away.
 
 - While on, `change_todo_item` with `obs` in place of `said` adds a to-do item (title, list, due, section) from the owner's current
   importance-3 to-do or promise in a voice turn the store credits to the owner at that moment.
-- At most 3 a day, one at a time, never on a shared list, and not again once one it made was removed (through Life or
+- At most 20 a day (`AUTO_ADDS_A_DAY`, a flood guard: below it the owner's words and the agent decide), one at a time, never on a shared list, and not again once one it made was removed (through Life or
   by hand) until the owner's next yes (`autoAddRefusal`, all derived from the ledger).
 - An unconfirmed automatic add reserves its original day's slot and pauses automatic adds until the owner explicitly re-enables them.
   Re-enabling preserves the count, never retries the uncertain item and leaves manual changes available.

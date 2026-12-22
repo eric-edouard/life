@@ -1,10 +1,11 @@
 import type { z } from "zod";
 
 import { sliceWellFormedOf } from "../../core/clip-words";
+import { sizeWords } from "../../core/size-words";
 import { SourceName } from "../../core/source-name";
 import { optionRoleOf } from "../../wire/answer-icon";
 import type { StoredDraft } from "../asks/draft";
-import { bubblesOf, quotedWordsOf, sizeWords } from "../asks/draft";
+import { bubblesOf, quotedWordsOf } from "../asks/draft";
 import { needsShownOf } from "../asks/needs";
 import { sourceOf } from "../units/sources";
 import type { HisMail } from "./draft-ask";

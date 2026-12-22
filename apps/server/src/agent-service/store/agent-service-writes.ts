@@ -24,6 +24,7 @@ import {
 } from "../../agent-service-reads/agent-service-turn-reads";
 import type { HandedRecord } from "../../agent-service-reads/handed-work-reads";
 import { handedRecordName } from "../../agent-service-reads/handed-work-reads";
+import type { WakeEventName } from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
 import type { Embedder } from "../../core/embedder";
 import { log } from "../../core/log";
@@ -284,7 +285,7 @@ export const markTurnHeard = (
  */
 export function queue(
   db: AgentService["db"],
-  name: string,
+  name: WakeEventName,
   wakes: { assignment: string; eventId: string; payload: unknown }[]
 ) {
   for (const w of wakes) {

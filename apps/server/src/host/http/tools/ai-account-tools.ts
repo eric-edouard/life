@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 import { AccountPlanUsage } from "../../../agent-service-reads/agent-choices";
+import { log } from "../../../core/log";
+import { errorOf } from "../../../core/log-line";
 import { notDone } from "../../../core/refused";
 import { callProviderSetup } from "../../connector/provider-setup-call";
 import type { Caller } from "../../connector/tool-call";
@@ -97,13 +99,22 @@ export const CHANGE_AI_ACCOUNT = connectorTool({
       throw notDone(reply.why);
     }
     const { done, unsure } = ACT_WORDS[ask.act];
-    recordOwnerChange({
-      act: "host",
-      allowedBy: "his tap in his app",
-      from: "tap",
-      ref: `ai-account:${ask.instanceId}`,
-      what: reply.kind === "done" ? done : `may have ${done}`,
-    });
+    try {
+      recordOwnerChange({
+        act: "host",
+        allowedBy: "his tap in his app",
+        from: "tap",
+        ref: `ai-account:${ask.instanceId}`,
+        what: reply.kind === "done" ? done : `may have ${done}`,
+      });
+    } catch (error) {
+      // The act is over: a line that can't be written never turns it into a refusal.
+      log("run.error", {
+        step: "mcp.owner-change",
+        tool: "change_ai_account",
+        ...errorOf(error),
+      });
+    }
     if (reply.kind !== "done") {
       return {
         note: reply.kind === "unsure" ? reply.why : unsure,

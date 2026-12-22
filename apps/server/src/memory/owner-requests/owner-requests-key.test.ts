@@ -156,12 +156,12 @@ test("owner-requests-key-hand-edit: his edit of a second bubble, on the same car
 });
 
 // Regression case preferences-inbox-rereads: his inbox was kept under a key that never saw `settings.json`, so a
-// preference he changed (`askWithinDays`, `minInterruptImpact`) showed only once another file moved.
+// preference he changed (`minInterruptImpact`) showed only once another file moved.
 test("preferences-inbox-rereads: the owner request key moves when he changes a preference", async () => {
   const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
   try {
     const { key } = await ownerRequestsAndKeyNow(held);
-    setSettings({ preferences: { askWithinDays: 7 } });
+    setSettings({ preferences: { calendarReminderMinutes: 7 } });
     expect((await ownerRequestsAndKeyNow(held)).key).not.toBe(key);
   } finally {
     setSettings({ preferences: null });
@@ -195,7 +195,7 @@ test("poll key completeness: every data/state path read by ownerRequestsAndKeyNo
   }) as typeof fs.readdirSync);
   try {
     // Force a cold read by toggling a harmless preference so base + inbox both execute.
-    setSettings({ preferences: { askWithinDays: 9 } });
+    setSettings({ preferences: { calendarReminderMinutes: 9 } });
     await ownerRequestsAndKeyNow(held);
   } finally {
     setSettings({ preferences: null });
@@ -265,7 +265,7 @@ describe("matter read isolation", () => {
     );
     const iconSpy = spyOn(iconPicks, "readIconPicks");
     try {
-      setSettings({ preferences: { askWithinDays: 11 } });
+      setSettings({ preferences: { calendarReminderMinutes: 11 } });
       const full = ownerRequestsAndKeyNow(held);
       const rows = await ownerRequestsAndKeyNow(held, undefined, {
         forMatters: true,
@@ -274,7 +274,7 @@ describe("matter read isolation", () => {
       expect(rows.requestsForOwner.some((c) => c.group === "voice")).toBe(
         false
       );
-      setSettings({ preferences: { askWithinDays: 12 } });
+      setSettings({ preferences: { calendarReminderMinutes: 12 } });
       wait.resolve([]);
       const answer = await full;
       expect((await ownerRequestsAndKeyNow(held)).key).toBe(answer.key);
@@ -400,7 +400,7 @@ describe("inbox coalescing", () => {
     const peopleSpy = spyOn(who, "readPeople");
     const iconSpy = spyOn(iconPicks, "readIconPicks");
     try {
-      setSettings({ preferences: { askWithinDays: 12 } });
+      setSettings({ preferences: { calendarReminderMinutes: 12 } });
       const opts = { isLocked: () => true, nowMs: () => laterPollTime };
       const [a, b] = await Promise.all([
         ownerRequestsAndKeyNow(held, undefined, opts),

@@ -10,14 +10,15 @@ import {
   storeAskFile,
 } from "../../agent-service-reads/ask-files";
 import type { UploadRefusal } from "../../agent-service-reads/ask-files";
-import { MAX_FILES } from "../../memory/asks/draft";
+import { chatOfRef } from "../../memory/communication-styles/style-samples";
 import { deletionsNow } from "../../memory/corrections/corrections";
-import { readVerifiedFile } from "../../memory/owner-requests/draft-send-parts";
+import { isAsStamped } from "../../memory/owner-requests/draft-send-parts";
 import {
   isHiddenByDeletion,
   readAll,
 } from "../../memory/owner-requests/submitted-request-state";
 import { SubmittedRequestId } from "../../memory/refs/ref-kinds";
+import { enabledSources } from "../../memory/units/sources";
 import { liftIdleLimit, text } from "../connector/connector-http";
 import { isGoneOf } from "../life-thread/life-thread";
 import type { Admitted } from "./auth";
@@ -42,12 +43,56 @@ const REFUSED = {
   stalled: ["no byte came for a minute", 408],
 } as const satisfies Record<UploadRefusal, readonly [string, number]>;
 
+/** The chat an upload is for, percent-encoded, when his chat composer sends it: never in the URL, which others log. */
+const CHAT_HEADER = "x-life-chat";
+
+/**
+ * Why chat `ref` can't take a file of this type and size, by its send path's own rule (`SendPath.refusal`), said before
+ * a byte of it is read; none for an ask's file, or a chat Life can't tell: its Send says it then.
+ */
+async function readChatRefusal(
+  ref: string | undefined,
+  type = "application/octet-stream",
+  size = 0
+): Promise<string | undefined> {
+  if (ref === undefined) {
+    return undefined;
+  }
+  const { chat, source } = chatOfRef(decodeURIComponent(ref));
+  const path = enabledSources().find(
+    (s) => s.name === source && s.kind === "chat"
+  )?.send;
+  const why = await path?.refusal({
+    chat,
+    files: [
+      {
+        mime: type.split(";")[0] ?? type,
+        name: "file",
+        path: "",
+        size,
+      },
+    ],
+  });
+  return why === undefined
+    ? undefined
+    : `${why.charAt(0).toUpperCase()}${why.slice(1)}.`;
+}
+
 /** `/files`, his own app's token only (`PUBLIC_PORT_ROUTES`). */
 export function askFileRoutes() {
   return new Hono<Admitted>()
     .post("/files", async (c) => {
       liftIdleLimit(c);
       const length = c.req.header("content-length");
+      const refusal = await readChatRefusal(
+        c.req.header(CHAT_HEADER),
+        c.req.header("content-type"),
+        Number(length)
+        // A check that can't be made never stops an upload.
+      ).catch(() => undefined);
+      if (refusal !== undefined) {
+        return text(refusal, 422);
+      }
       const kept = await storeAskFile(c.req.raw.body, {
         length: length === undefined ? undefined : Number(length),
       });
@@ -80,8 +125,7 @@ export function askFileRoutes() {
       const stored =
         SubmittedRequestId.safeParse(card).success &&
         Number.isInteger(n) &&
-        n >= 0 &&
-        n < MAX_FILES
+        n >= 0
           ? readAll().get(card)
           : undefined;
       const file =
@@ -89,14 +133,11 @@ export function askFileRoutes() {
           ? stored.draft?.files?.[n]
           : undefined;
       // Only the bytes he was asked about: a file gone or changed since is no longer this card's.
-      const bytes = file
-        ? await readVerifiedFile(file).catch(() => undefined)
-        : undefined;
-      if (!(file && bytes)) {
+      if (!(file && (await isAsStamped(file)))) {
         return text("not found", 404);
       }
       if (c.req.query("form") !== "thumb" || file.mime.startsWith("image/")) {
-        return downloadOf(bytes, file.name, file.mime);
+        return downloadOf(Bun.file(file.path), file.name, file.mime);
       }
       const poster = file.mime.startsWith("video/")
         ? await readPoster(file.path)

@@ -60,19 +60,21 @@ Found in review: `minInterruptImpact` only sorts the inbox today. No gate or pus
 
 **A hold that ended stays pending, and visible, until the gate reads it.** Today it turns into "delivered, silent" 10 minutes later, so a computer asleep at that moment loses the push for good. Read after the deadline, a card still open is delivered silently.
 
-| Asker's `push` | Urgent only | Important (default) | Everything |
+| Asker's `push` | Only what I ask | Urgent only | Life decides (default) |
 |---|---|---|---|
-| `now` | push | push | push |
-| `good_moment` | push at the deadline margin | push at a good moment | push at a good moment |
-| `none` | never | never | push at a good moment |
+| `now` | never | push | push |
+| `good_moment` | never | push at the deadline margin | push at a good moment |
+| `none` | never | never | never |
+
+**Only what I ask** (the owner's pick, 22 Dec; "Everything" is gone, "Important" is now called "Life decides"). Life never notifies by itself, not for an urgent thing, not at a deadline: it waits quietly in Life, and the page says so. What he asked for still reaches him at every level: his `interrupt` instructions, the follow-up to what he just did, his main session's cards, and the result or news he asked to be told about ("tell me when the plumber replies"). The agent says which of his asks a card answers and code checks that the ask is his; an agent's word alone is never enough. A stored "Everything" becomes "Life decides".
 
 Then, in order of strength:
 - Never pushed at any level: a sensitive subject, or a matter marked not useful unless his `interrupt` covers it: his explicit words win.
 - His `quiet`: no push while it is in force, not even at the deadline, unless his words say so. The card is in the inbox. The page says "Deadlines still reach you unless an exception says otherwise".
 - His `interrupt`: pushes at any level, time-sensitive, as today.
 - `batch`: waits for the time he named. A bad moment waits until it ends, 12 h at most, then pushes. The reply-hour hold stays as it is.
-- **At the deadline margin a held push goes out, even in a bad moment.** Today it goes out silently.
-- **A changed instruction or level reads held cards again**, from the card's own `push` and the instructions in force, never from stored readings. So "goblin" stops a waiting push, "castle" releases it, and switching to Everything does too. Today a second read ignores instructions, and the write refuses held cards. The card keeps its first visible time, so Ask Life is not told of it twice.
+- **At the deadline margin a held push goes out, even in a bad moment**, except under Only what I ask. Today it goes out silently.
+- **A changed instruction or level reads held cards again**, from the card's own `push` and the instructions in force, never from stored readings. So "goblin" stops a waiting push, "castle" releases it, and switching to Life decides does too. Today a second read ignores instructions, and the write refuses held cards. The card keeps its first visible time, so Ask Life is not told of it twice.
 - **A follow-up to what he just did** skips the level and the moment, never `quiet` or a sensitive subject. One asked `none` follows the table.
 - **Cards the gate never reads** (his main session's, Life's own) keep today's push: they answer something he asked, and his `quiet` makes them passive.
 - A card with no matter follows the same table: the level acts on `push`, never on a guessed impact. No `push` (older cards, Life's own askers) keeps today's default: `now` when due within 12 h, else `none`.
@@ -97,7 +99,7 @@ Selector, picture kit, page scaffold with the Ask pill, More, Defaults, All sett
 - **"Until I'm back":** first try one line in the tool's help: to wait for something, wait for it with the wake conditions agents already have (with a fallback time), then ask. Only if the run case still fails does a card get its own condition, always with a fallback time, a check of what already happened, and a name other than `after`.
 - **The numbers become constants of their rule** at today's defaults: 3 days ahead, 12 h, the promise wait (life#785 needs it), the settle and the gap. The flood guard on to-dos becomes a constant of 20 a day, the most the setting ever allowed, and the model judges below it. Per-step "ask from this day" by the observer is a prompt-version bump: not here, it needs the owner's yes.
 - **Read-back:** an instruction line gets an optional `understood`, written by the model that saves it, covering words that start and stop it. The page shows "Applies now" only for an effect in force and "Ended" past its `until`; otherwise only what Life understood. The `quiet` text says it covers Life's notifications only.
-- **Conversion,** coordinated in startup admission: read the raw numbers, back up, append the instruction with a stable id and no model call, commit, and only then drop the keys and parse strictly. Counted in `pendingCount`; a staged restore runs it too. Only the to-dos a day become an instruction, because only there does a model decide: `said` is his recorded words, or the line is marked as converted, never an invented quote. `autoAddDaily: 0` turns `autoAdd` off. The seven others are read by code alone, so an instruction would be a promise nothing keeps: they go back to the constant, with the old value in the backup. New writer in `memory.md`, converter in `rollback-shape.ts`, frozen fixtures, migration gate.
+- **Conversion,** coordinated in startup admission: read the raw numbers, back up, append the instruction with a stable id and no model call, commit, then drop the keys and parse strictly. Once the backup and the line are on disk nothing stops the start: a failed commit is logged and the night commits it. Counted in `pendingCount`; a staged restore runs it too. Only the to-dos a day become an instruction, because only there does a model decide: `said` is his recorded words, or the line is marked as converted, never an invented quote. `autoAddDaily: 0` turns `autoAdd` off. The seven others are read by code alone, so an instruction would be a promise nothing keeps: they go back to the constant, with the old value in the backup. New writer in `memory.md`, converter in `rollback-shape.ts`, frozen fixtures, migration gate.
 
 ### PR 7 · Yesterday, with another choice
 Once PR 1 is live: the gate's own pure rule run again over yesterday's stored cards with the chosen level. No model, writes and sends nothing. A new instruction in words is not replayed. Until then the page shows only what really happened.
