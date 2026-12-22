@@ -90,7 +90,8 @@ export function llmFor(tier: Tier, engine = readEngine()): Llm {
     tier !== "judge" &&
     tier !== "instant"
   ) {
-    resolvedTier = settings().memoryTier ?? tier;
+    // The cheapest by default (the owner, 21 Dec 2026); a dearer level is the user's own pick.
+    resolvedTier = settings().memoryTier ?? "fast";
   }
   const model =
     engine === "openrouter"

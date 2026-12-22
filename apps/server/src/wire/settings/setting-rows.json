@@ -1048,8 +1048,8 @@
     "key": "memoryTier",
     "label": "Subscription memory",
     "section": "ai",
+    "default": "fast",
     "choices": [
-      { "label": "Automatic", "value": null },
       { "label": "Economy", "value": "fast" },
       { "label": "Balanced", "value": "main" },
       { "label": "High", "value": "deep" }
@@ -1058,7 +1058,7 @@
       "title": "Subscription memory",
       "what": "Pick the model or reasoning level for memory and history on your subscriptions.",
       "effect": "Claude uses Haiku, Sonnet or Opus. ChatGPT uses your installed memory model with low, medium or high effort.",
-      "default": "Automatic keeps each task on its proven setting.",
+      "default": "Economy, the lightest on your plan.",
       "note": "OpenRouter uses DeepSeek Flash. This choice leaves your conversations and evaluation model alone."
     }
   },

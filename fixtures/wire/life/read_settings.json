@@ -2083,12 +2083,8 @@
       "value": 75
     },
     {
-      "caption": "Claude · haiku, sonnet, opus",
+      "caption": "Claude · haiku",
       "choices": [
-        {
-          "label": "Automatic",
-          "value": null
-        },
         {
           "label": "Economy",
           "value": "fast"
@@ -2105,9 +2101,9 @@
       "control": {
         "kind": "pills"
       },
-      "default": null,
+      "default": "fast",
       "info": {
-        "default": "Automatic keeps each task on its proven setting.",
+        "default": "Economy, the lightest on your plan.",
         "effect": "Claude uses Haiku, Sonnet or Opus. ChatGPT uses your installed memory model with low, medium or high effort.",
         "note": "OpenRouter uses DeepSeek Flash. This choice leaves your conversations and evaluation model alone.",
         "title": "Subscription memory",
@@ -2117,7 +2113,7 @@
       "key": "memoryTier",
       "label": "Subscription memory",
       "section": "ai",
-      "value": null
+      "value": "fast"
     },
     {
       "choices": [
