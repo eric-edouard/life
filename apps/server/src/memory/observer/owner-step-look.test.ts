@@ -356,6 +356,8 @@ test("owner-step-look-done-needs-proof: done stands only on another raw line rea
   const typed = type(2, "Omar has his money");
   const at = `${DAY}T12:00:00.000Z`;
   const early = "msg:whatsapp|early-1";
+  const page = "msg:whatsapp|page-1";
+  lines.set(page, { at, text: "I'll pay Omar back. And the weather?" });
   lines.set(PAID, { at, text: "Got your transfer, thanks!" });
   lines.set(early, { at: `${DAY}T08:00:00.000Z`, text: "Got your transfer" });
   // The model's own `at` never makes an old line a new one.
@@ -366,6 +368,8 @@ test("owner-step-look-done-needs-proof: done stands only on another raw line rea
   for (const [bad, reason] of [
     [done(PAID, "I received 500 EUR"), "proof_not_read"],
     [done("msg:whatsapp|m1", "I'll pay Omar back"), "proof_is_own_line"],
+    // A later line shown with the step's own words around it.
+    [done(page, "I'll pay Omar back"), "proof_is_own_line"],
     // Another open to-do item of the same call says nothing is over.
     [done(typed, "Omar has his money"), "proof_not_read"],
     [done(early, "Got your transfer"), "proof_not_later"],
@@ -520,22 +524,84 @@ test("owner-step-look-real-sources: a step from a note or from what he told Life
   ]);
 });
 
-test("owner-step-look-failing-group: a group whose call always fails never keeps the other steps from their look", async () => {
-  for (let n = 1; n <= 11; n += 1) {
-    say(n, `Errand ${n}`);
+test("owner-step-look-failing-group: a step whose call always fails never keeps the others from their look", async () => {
+  const errands = Array.from({ length: 11 }, (_, i) => `Errand ${i + 1}`);
+  for (const [i, words] of errands.entries()) {
+    say(i + 1, words);
   }
-  const { ask, calls } = model({ "Errand 11": noticed });
+  const { ask, calls } = model(
+    Object.fromEntries(errands.map((words) => [words, noticed]))
+  );
   const poisoned: OwnerStepAsk = (input, round) =>
     Payload.parse(input).steps.some((s) => s.words[0] === "Errand 1")
       ? Promise.reject(new Error("too long"))
       : ask(input, round);
-  expect(await look(poisoned)).toMatchObject({ failed: 1, left: 11 });
-  expect(calls).toHaveLength(0);
-  expect(await look(poisoned)).toMatchObject({
+  // A dry run goes on to the next group, and says which steps a failed call left.
+  const dry = await look(poisoned, { dry: true });
+  expect(dry).toMatchObject({
     failed: 1,
-    left: 10,
     verdicts: [{ steps: [{ words: "Errand 11" }], verdict: "noticed" }],
   });
+  expect(dry.unresolved.map((u) => u.reason)).toEqual(
+    Array.from({ length: 10 }, () => "call_failed")
+  );
+  calls.length = 0;
+  const left: number[] = [];
+  for (const day of ["10", "11", "12", "13"]) {
+    const now = new Date(`2031-08-${day}T04:00:00Z`);
+    left.push((await look(poisoned, { now })).left);
+  }
+  // The whole group, then all but the eleventh, then the failing step alone.
+  expect(left).toEqual([11, 10, 1, 1]);
+  expect(
+    calls.flatMap((c) => c.steps.map((s) => s.words[0])).toSorted()
+  ).toEqual(errands.slice(1).toSorted());
+});
+
+test("owner-step-look-bad-read-request: a read asked in the wrong form costs itself alone", async () => {
+  say(1, "I'll pay Omar back");
+  lines.set(PAID, { at: `${DAY}T12:00:00.000Z`, text: "Got your transfer" });
+  const { ask } = model({ "I'll pay Omar back": noticed });
+  const reads: unknown[] = [];
+  await look((input, round) => {
+    if (round === 1) {
+      return Promise.resolve({
+        need: [{ kind: "photo" }, { kind: "search", query: "Omar transfer" }],
+      });
+    }
+    reads.push(...z.object({ reads: z.array(z.unknown()) }).parse(input).reads);
+    return ask(input, round);
+  });
+  expect(reads).toMatchObject([{ request: { kind: "search" } }]);
+});
+
+test("owner-step-look-covered-by-new: on the second try a step can be covered by the matter the first answer opened", async () => {
+  say(1, "I'll file the appeal");
+  const other = say(2, "I'll send the appeal to the court");
+  const first = model({
+    "I'll file the appeal": follow("legal", "File the appeal"),
+    "I'll send the appeal to the court": follow("legal", "Pay 4821 EUR"),
+  });
+  const second = model({
+    "I'll send the appeal to the court": { matter: "m1", verdict: "covered" },
+  });
+  expect(
+    await look((input, round) =>
+      (Payload.parse(input).refused ? second : first).ask(input, round)
+    )
+  ).toMatchObject({
+    calls: 2,
+    unresolved: [],
+    verdicts: [
+      { matter: "File the appeal", verdict: "follow" },
+      {
+        matter: "File the appeal",
+        steps: [{ ref: other }],
+        verdict: "covered",
+      },
+    ],
+  });
+  expect(readOpenMatters()).toHaveLength(1);
 });
 
 test("owner-step-look-loose-form: a day alone is a deadline, and a bad next step or a needless watch goes, never the matter", async () => {

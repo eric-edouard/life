@@ -237,6 +237,8 @@ named: its send goes only while that answer stands and the stored draft still ha
 - A summary is redone only on new evidence for its subject: its `inputs` digest holds only that evidence, up to its
   newest (the story: to the last closed year), never today's date, page text or other summaries. Also in it: a history
   month's in-person conversations; a situation's page digest and persona.
+- What was never read is screened before what a change of his instructions reopens (`runMatterArrival`), and every open
+  matter is read against each new or changed episode (`showEpisodesToMatters`, day pass and night): a pointer to its words, never proof (22 Dec 2026).
 - A situation is rebuilt whole by the day pass and the night (`dayPass`), never edited, with no length limit. Its `shown`
   holds the units and facts behind its episodes; what it reads leaves out anything told from deleted words, and a
   deletion since the read refuses the write (`refuseIfDeletedSince`), as for episodes.

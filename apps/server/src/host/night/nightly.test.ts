@@ -310,7 +310,7 @@ it("a night with no source runs clean", (): void => {
   }
 }, 60_000);
 
-it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep run after extract and before the matters are read, the lock let go meanwhile", async (): Promise<void> => {
+it("case night-order, look-2-lone-step-never-read: the owner step look, held arrivals and the sweep run after extract and before the matters are read, the lock let go meanwhile", async (): Promise<void> => {
   const [lock, mods] = [
     await import("../../memory/store/memory-lock"),
     {
@@ -338,6 +338,13 @@ it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep r
     return Promise.resolve({ failed: 0, items: 0 } as never);
   };
   const logged = spyOn(mods.log, "log");
+  const held = spyOn(mods.arrival, "runMatterArrival").mockImplementation(() =>
+    at("held")
+  );
+  const ownerSteps = spyOn(
+    mods.ownerSteps,
+    "lookAtOwnerSteps"
+  ).mockImplementation(() => at("owner steps"));
   const spies = [
     spyOn(mods.settings, "settings").mockReturnValue({
       agentService: {},
@@ -352,13 +359,9 @@ it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep r
     ),
     spyOn(mods.episodes, "episodes").mockImplementation(() => at("episodes")),
     spyOn(mods.extract, "extract").mockImplementation(() => at("extract")),
-    spyOn(mods.arrival, "runMatterArrival").mockImplementation(() =>
-      at("held")
-    ),
+    held,
     spyOn(mods.sweep, "sweepMatters").mockImplementation(() => at("sweep")),
-    spyOn(mods.ownerSteps, "lookAtOwnerSteps").mockImplementation(() =>
-      at("owner steps")
-    ),
+    ownerSteps,
     spyOn(mods.matters, "readMatterRecords").mockImplementation(() => {
       at("read records");
       return Promise.resolve({} as never);
@@ -391,15 +394,19 @@ it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep r
     expect(order).toStrictEqual([
       "episodes:locked",
       "extract:locked",
+      "owner steps:free",
       "held:free",
       "sweep:free",
-      "owner steps:free",
       "read records:locked",
       "book from records:locked",
       // The open requests for the owner, for their icons and lines.
       "read records:locked",
       "icons:locked",
     ]);
+    // Each on a gate of its own: held arrivals never use up the look's calls, nor it theirs.
+    expect(ownerSteps.mock.calls[0]?.[0].mayStart).not.toBe(
+      held.mock.calls[0]?.[2].mayStart
+    );
     // The records and the icons' book were read cleanly: no error logged for either.
     const failedSteps = logged.mock.calls
       .filter(([event]) => event === "run.error")
@@ -580,6 +587,7 @@ describe("dayPass", (): void => {
     "index",
     "project-situations",
     "situations",
+    "matter-episodes",
   ];
 
   it("runs what says what is true now over the night's week, after a good night only", async (): Promise<void> => {

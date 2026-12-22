@@ -27,7 +27,7 @@ What decides is the consequence if it is never done, or missed when it is due, h
 You have no tools. When a step could deserve `follow`, look for what happened since before you decide: answer with `need` alone and you get the results in `reads`, while `roundsRemaining` is above 0 and within `readsRemaining`. Ask for all you need at once. A read that is `unavailable` or finds nothing proves nothing. Never look up a step that is plainly `noticed`. Before you cite a line a search found, open its `unit`: that shows its exact ref, words and time.
 
 - `{"kind":"search","query":"…","from":"YYYY-MM-DD","to":"YYYY-MM-DD"}` (`from` and `to` optional)
-- `{"kind":"unit","unitId":"unit_…"}`: the conversation around a line, such as a step's `unit`
+- `{"kind":"unit","unitId":"unit_…","from":"YYYY-MM-DD HH:MM","to":"YYYY-MM-DD HH:MM"}`: the conversation around a line, such as a step's `unit` (`from` and `to` optional, for a recording, in its local time: ask for the hours you need; `cutAt` in its result is where a long one stopped, ask on from there)
 - `{"kind":"payments","query":"…","from":"YYYY-MM-DD","to":"YYYY-MM-DD"}` (all but `kind` optional)
 - `{"kind":"appointments"}`
 

@@ -7,6 +7,7 @@ Use Life:
 - Install Life on [Windows](use/windows.md), [Mac](use/install.md#on-your-mac) and [iPhone](use/install.md#on-your-iphone).
 - [Examples](examples.md): questions to ask, with full answers.
 - [Connect your assistant](use/connect.md): ChatGPT, Claude, Claude Code and any MCP client.
+- [See your computer from your iPhone](use/computer-screen.md): its screen, your taps and your keyboard.
 - [Set up voice](use/voice.md): a pendant, your conversations, and "hey Life".
 - [Set up bridges](use/bridges.md): LINE, Instagram, Messenger, LinkedIn and Telegram.
 - [Your agents](use/agent.md): agents Life starts and wakes for you.

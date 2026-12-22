@@ -22,7 +22,7 @@ import { readOpenMatters } from "../matters/matter-index-reads";
 import type { MatterReading } from "../matters/matter-steps";
 import { sourceOfChannel } from "../matters/matter-subject";
 import type { FreshRead } from "../matters/matter-support";
-import { hasRawSupportOf } from "../matters/matter-support";
+import { hasRawSupportOf, isQuoteIn } from "../matters/matter-support";
 import {
   appendMatterEvents,
   projectMatterDrafts,
@@ -81,7 +81,7 @@ const Verdict = z.discriminatedUnion("verdict", [
 type Verdict = z.infer<typeof Verdict>;
 type Follow = Extract<Verdict, { verdict: "follow" }>;
 const Turn = z.object({
-  need: z.array(ReadRequest).optional(),
+  need: z.array(z.unknown()).optional(),
   verdicts: z.array(z.unknown()).optional(),
 });
 
@@ -351,7 +351,11 @@ async function askVerdicts(
       )
     );
     const need = (turn.data?.need ?? [])
-      .flatMap((r) => (r.kind === "matter" ? [] : [r]))
+      .flatMap((raw) => {
+        // One by one: a request in the wrong form costs itself alone.
+        const { data: r } = ReadRequest.safeParse(raw);
+        return r === undefined || r.kind === "matter" ? [] : [r];
+      })
       .slice(0, MAX_READS - reads.length);
     if (need.length === 0 || round === MAX_OBSERVER_ROUNDS) {
       return { reads, verdicts: turn.data?.verdicts ?? [] };
@@ -380,8 +384,13 @@ async function proofProblemOf(
   const [cited] = await citeUnitRefs([proof], reads, readers.unit, found);
   if (
     !cited ||
-    steps.some((s) =>
-      [s.own, s.line, ...s.items].some((r) => r.ref === cited.ref)
+    steps.some(
+      (s) =>
+        [s.own, s.line, ...s.items].some((r) => r.ref === cited.ref) ||
+        // A voice turn is read with the turns around it, the step's own among them.
+        (cited.quote !== undefined &&
+          s.line.quote !== undefined &&
+          isQuoteIn(cited.quote, s.line.quote))
     )
   ) {
     return "proof_is_own_line";
@@ -573,11 +582,13 @@ async function lookAtSteps(
   const left = new Map(
     [...shown].filter(([id]) => again.some(([a]) => a === id))
   );
+  // With what the first answer opened: it may cover a refused step.
+  const mattersNow = [...readOpenMatters(), ...look.drafted];
   try {
     const turn = Turn.safeParse(
       await look.ask(
         {
-          ...inputOf(left, matters, instructions, reads, look),
+          ...inputOf(left, mattersNow, instructions, reads, look),
           readsRemaining: 0,
           refused: again.map(([step, why]) => ({ step, ...why })),
           roundsRemaining: 0,
@@ -586,7 +597,7 @@ async function lookAtSteps(
       )
     );
     const second = turn.data?.verdicts ?? [];
-    await judge(second, left, matters, reads, fresh, look, judged);
+    await judge(second, left, mattersNow, reads, fresh, look, judged);
   } catch (error) {
     // What the first answer settled stands: only the refused steps are due again.
     log("run.error", { ...errorOf(error), step: "owner-step-look.retry" });
@@ -638,17 +649,14 @@ export async function lookAtOwnerSteps(opts: {
     unresolved: [],
     verdicts: [],
   };
-  // A step whose last look came to nothing never shares a call with a new one: it can fail its own group alone.
+  // A step whose last look came to nothing is asked alone: one that always fails takes no other down with it.
   const [retries = [], first = []] = [true, false].map((isRetry) =>
     due.slice(0, opts.limit ?? due.length).filter((s) => {
       const last = seenBefore[s.id];
       return (last !== undefined && last.digest === undefined) === isRetry;
     })
   );
-  const batches = [
-    ...chunks(first, STEPS_A_CALL),
-    ...chunks(retries, STEPS_A_CALL),
-  ];
+  const batches = [...chunks(first, STEPS_A_CALL), ...retries.map((s) => [s])];
   if (batches.length === 0 || !(await opts.mayStart())) {
     return result;
   }
@@ -739,8 +747,14 @@ export async function lookAtOwnerSteps(opts: {
       mark(batch, {});
       result.left += steps.length;
       result.failed += 1;
+      for (const s of steps) {
+        unresolved(s.step, { reason: "call_failed" });
+      }
       log("run.error", { ...errorOf(error), step: "owner-step-look" });
-      break;
+      // A dry run marks nothing, so only going on shows the other groups.
+      if (!dry) {
+        break;
+      }
     }
   }
   const spent = await readCallsOfRun(step.run);
