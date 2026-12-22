@@ -18,7 +18,7 @@ struct AgentWorkPage: View {
     /// Why its first read failed: stays through the poll's next tries, until one succeeds.
     @State private var failure: String?
 
-    private var isWaiting: Bool { life.agentWork.value == nil }
+    private var isWaiting: Bool { agentWork.value == nil }
 
     private enum Line: Identifiable, Equatable {
         case work(AgentWork)
@@ -70,7 +70,7 @@ struct AgentWorkPage: View {
             .animation(Motion.toast, value: lines.map(\.id))
         }
         .task { await life.refreshAgentWork() }
-        .onChange(of: life.agentWork.phase, initial: true) { _, phase in
+        .onChange(of: agentWork[""].phase, initial: true) { _, phase in
             switch phase {
             case .failed(let why): failure = why
             case .unreachable, .notPaired: failure = GlanceCopy.canTReachYourComputer

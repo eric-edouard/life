@@ -280,7 +280,7 @@ struct RootView: View {
             guard !life.isOutOfReach else { return }
             reconnected()
             // The thread's first read failed meanwhile and nothing else repeats it.
-            if life.cards.read.value == nil { refreshItems() }
+            if cards.read.value == nil { refreshItems() }
         }
         .onChange(of: life.isOutOfReach, initial: true) { life.noteReach() }
         // `life://pair?...` opens Pair inside Settings when already paired, else first-run onboarding;

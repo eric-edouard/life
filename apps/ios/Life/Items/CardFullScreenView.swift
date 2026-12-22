@@ -82,7 +82,7 @@ struct CardFullScreenView: View {
     @State private var inProgress = AskInProgressState()
     /// Going through guessed people: where he is in the list he opened.
     @State private var walk: CardWalk?
-    /// `life.cards.read.loadedAt` when the owner tapped a `show-on-computer` option: clears on the first refresh so a
+    /// `cards.read.loadedAt` when the owner tapped a `show-on-computer` option: clears on the first refresh so a
     /// cleared wire handoff is never resurrected by a stale local answer result.
     @State private var handoffTapLoadedAt: Date?
 
@@ -125,7 +125,7 @@ struct CardFullScreenView: View {
             cards.askNamed(
                 pushId: pushId, kept: kept, origin: origin, client: client, pairedWith: life.pairedTarget)
         case .people(let refs):
-            CardWalk(refs, isOpen: isOpen).flatMap { life.cards.askOnAMatter($0.ref) }
+            CardWalk(refs, isOpen: isOpen).flatMap { cards.askOnAMatter($0.ref) }
         default:
             nil
         }
