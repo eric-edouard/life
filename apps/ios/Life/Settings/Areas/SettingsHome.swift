@@ -129,7 +129,7 @@ private struct InterruptionsPicture: View {
     let level: InterruptionLevel?
 
     var body: some View {
-        let lit = level.flatMap { InterruptionLevel.allCases.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
+        let lit = level?.openness ?? 0
         VStack(spacing: Metrics.Spacing.compact) {
             ForEach(0..<3, id: \.self) { index in
                 let isLit = index < lit

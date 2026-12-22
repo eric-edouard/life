@@ -2,13 +2,15 @@ import LifeUI
 import SwiftUI
 import UIKit
 
-/// The system's own Liquid Glass lens, sliding between equal segments behind labels its owner draws: a trackless
+/// The system's own Liquid Glass lens, sliding between segments behind labels its owner draws: a trackless
 /// `UISegmentedControl` (adapted from MIT-licensed `union-tab-view`), so it follows the finger, springs and morphs as
 /// iOS's do. The owner draws the glass track and carries the accessibility.
 struct GlassSegments: View {
     let count: Int
     /// Nil: nothing is chosen.
     let selection: Int?
+    /// Each segment's width; none, or one not measured yet: equal ones.
+    var widths: [CGFloat] = []
     let choose: (Int) -> Void
     /// The chosen one tapped again.
     var reselected: (() -> Void)?
@@ -17,7 +19,10 @@ struct GlassSegments: View {
 
     var body: some View {
         GeometryReader { space in
-            Segments(size: space.size, count: count, selection: selection, touches: touches, reselected: reselected) {
+            Segments(
+                size: space.size, count: count, selection: selection, widths: widths, touches: touches,
+                reselected: reselected
+            ) {
                 choose($0)
                 touches += 1
             }
@@ -30,6 +35,7 @@ private struct Segments: UIViewRepresentable {
     let size: CGSize
     let count: Int
     let selection: Int?
+    let widths: [CGFloat]
     let touches: Int
     let reselected: (() -> Void)?
     let choose: (Int) -> Void
@@ -59,6 +65,11 @@ private struct Segments: UIViewRepresentable {
         }
         while control.numberOfSegments > count {
             control.removeSegment(at: control.numberOfSegments - 1, animated: false)
+        }
+        for segment in 0..<count {
+            // 0 is the control's own word for an equal share.
+            let width = widths.count == count && !widths.contains(0) ? widths[segment] : 0
+            if control.widthForSegment(at: segment) != width { control.setWidth(width, forSegmentAt: segment) }
         }
         let index = selection ?? UISegmentedControl.noSegment
         if control.selectedSegmentIndex != index { control.selectedSegmentIndex = index }
@@ -120,7 +131,12 @@ private final class TracklessSegmentedControl: UISegmentedControl {
     }
 
     private func segment(at x: CGFloat) -> Int {
-        let fromLeft = min(Int(x / bounds.width * CGFloat(numberOfSegments)), numberOfSegments - 1)
-        return effectiveUserInterfaceLayoutDirection == .rightToLeft ? numberOfSegments - 1 - fromLeft : fromLeft
+        var left = effectiveUserInterfaceLayoutDirection == .rightToLeft ? bounds.width - x : x
+        for segment in 0..<numberOfSegments {
+            let own = widthForSegment(at: segment)
+            left -= own > 0 ? own : bounds.width / CGFloat(numberOfSegments)
+            if left < 0 { return segment }
+        }
+        return numberOfSegments - 1
     }
 }

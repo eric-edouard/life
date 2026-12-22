@@ -17,8 +17,8 @@ extension CatalogView {
             },
             Sample("ExampleFigure", route: ("settings-pictures", 2)) {
                 ExampleFigure(
-                    caption: "Yesterday", figure: "2 notifications", side: "1 waited quietly",
-                    spoken: "2 notifications from Life, 1 more waited quietly in Life."
+                    caption: "Yesterday", figure: "2 notifications", side: "1 waiting quietly",
+                    spoken: "2 notifications from Life, 1 more waiting quietly in Life."
                 ) {
                     LockScreenPicture(notices: [
                         .init(title: "Dentist needs a yes by noon", time: "08:40"),
@@ -60,13 +60,16 @@ extension CatalogView {
 }
 
 private struct SelectorSample: View {
-    @State private var level: InterruptionLevel? = .important
+    private static let levels = [("asked", "Only what I ask"), ("high", "Urgent only"), ("medium", "Life decides")]
+        .map { InterruptionLevel(value: $0, title: $1) }
+
+    @State private var level: InterruptionLevel? = Self.levels[2]
     @State private var custom = "Custom"
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             ChoiceSelector(
-                label: "When Life can interrupt you", choices: InterruptionLevel.allCases.map { ($0, $0.title) },
+                label: "When Life can interrupt you", choices: Self.levels.map { ($0, $0.title) },
                 selection: level
             ) { level = $0 }
             if let level { InterruptionExample(level: level) }
@@ -76,7 +79,7 @@ private struct SelectorSample: View {
                 selection: custom
             ) { custom = $0 }
             ChoiceSelector(
-                label: "Unknown", choices: InterruptionLevel.allCases.map { ($0, $0.title) },
+                label: "Unknown", choices: Self.levels.map { ($0, $0.title) },
                 selection: InterruptionLevel?.none
             ) { _ in }
             .disabled(true)

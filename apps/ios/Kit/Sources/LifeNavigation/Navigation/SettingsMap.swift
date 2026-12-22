@@ -184,31 +184,45 @@ public enum SettingsMap {
     }
 }
 
-/// How much may interrupt him (`preferences.minInterruptImpact`), fewest first.
-public enum InterruptionLevel: String, CaseIterable, Hashable, Sendable {
-    case urgent = "high"
-    case important = "medium"
-    case everything = "low"
+/// When Life may interrupt him: one of `preferences.minInterruptImpact`'s choices, named and ordered by Life.
+public struct InterruptionLevel: Hashable, Sendable {
+    /// As Life stores it.
+    public let value: String
+    public let title: String
 
-    public var title: String {
-        switch self {
-        case .urgent: "Urgent only"
-        case .important: "Important"
-        case .everything: "Everything"
+    public init(value: String, title: String) { (self.value, self.title) = (value, title) }
+
+    /// How many of the three made-up notifications in the first screen's picture it lets through; nil when this app
+    /// doesn't know the choice.
+    public var openness: Int? { ["asked": 0, "high": 1, "medium": 2, "low": 3][value] }
+
+    /// What it does, in one sentence. Only about the push: where a card shows never depends on it.
+    public var does: String? {
+        switch value {
+        case "asked": "Only what you asked Life to tell you."
+        case "high": "Only what can’t wait. Anything else comes a few hours before its deadline."
+        case "medium": "What needs you, at a good moment."
+        case "low": "Also what would otherwise wait quietly in Life."
+        default: nil
         }
     }
 
-    /// What it does, in one sentence. Only about the push: where a card shows never depends on it.
-    public var does: String {
-        switch self {
-        case .urgent: "Only what can’t wait. Anything else comes a few hours before its deadline."
-        case .important: "What needs you, at a good moment."
-        case .everything: "Also what would otherwise wait quietly in Life."
+    /// What it leaves out, said once under his exceptions.
+    public var rest: String {
+        value == "asked"
+            ? "Everything else waits quietly in Life, even urgent things and deadlines. This is only about Life’s notifications. Other apps keep their own."
+            : "Deadlines still reach you unless an exception says otherwise. This is only about Life’s notifications. Other apps keep their own."
+    }
+
+    public static func all(in view: SettingsView?) -> [InterruptionLevel] {
+        (setting(in: view)?.choices ?? []).compactMap { choice in
+            choice.value.text.map { InterruptionLevel(value: $0, title: choice.label) }
         }
     }
 
     public static func now(in view: SettingsView?) -> InterruptionLevel? {
-        view?.setting(SettingsMap.interruptionLevel)?.value.text.flatMap(InterruptionLevel.init)
+        guard let value = setting(in: view)?.value.text else { return nil }
+        return all(in: view).first { $0.value == value }
     }
 
     public static func setting(in view: SettingsView?) -> Setting? { view?.setting(SettingsMap.interruptionLevel) }

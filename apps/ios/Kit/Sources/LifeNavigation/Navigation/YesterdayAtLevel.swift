@@ -22,12 +22,13 @@ public struct YesterdayAtLevel: Sendable, Equatable {
         var isAbout = false
         cards = yesterday.notifications.sorted { $0.at < $1.at }.compactMap { notification in
             guard let levels = notification.atLevels else { return nil }
-            let there =
-                switch level {
-                case .urgent: levels.high
-                case .important: levels.medium
-                case .everything: levels.low
-                }
+            let there: YesterdayNotifications.Notification.AtLevel
+            switch level.value {
+            case "high": there = levels.high
+            case "medium": there = levels.medium
+            case "low": there = levels.low
+            default: return nil
+            }
             // `earlier` counts among yesterday's cards, but its push would have come before that day.
             guard there.result != .unknown else { return nil }
             if there.isAbout == true { isAbout = true }

@@ -21,13 +21,19 @@ struct InterruptionsPage: View {
         ) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                    ChoiceSelector(
-                        label: "When Life can interrupt you",
-                        choices: InterruptionLevel.allCases.map { ($0, $0.title) }, selection: level, choose: choose
-                    )
-                    .disabled(life.isOutOfReach || InterruptionLevel.setting(in: view) == nil)
-                    if let level {
-                        Text(level.does).font(.line).foregroundStyle(Palette.muted)
+                    let choices = InterruptionLevel.all(in: view)
+                    if choices.isEmpty {
+                        ReadWait(state: life.settings)
+                    } else {
+                        ChoiceSelector(
+                            label: "When Life can interrupt you",
+                            choices: choices.map { ($0, $0.title) }, selection: level,
+                            choose: choose
+                        )
+                        .disabled(life.isOutOfReach)
+                    }
+                    if let does = level?.does {
+                        Text(does).font(.line).foregroundStyle(Palette.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
@@ -36,7 +42,7 @@ struct InterruptionsPage: View {
                     YesterdayFigure(
                         yesterday: yesterday, other: picked.flatMap { YesterdayAtLevel(yesterday, at: $0) },
                         words: heldWords)
-                } else if let level {
+                } else if let level, level.openness != nil {
                     InterruptionExample(level: level)
                 }
                 OwnWordsList(
@@ -47,10 +53,7 @@ struct InterruptionsPage: View {
                     door.open(.settingsAsk(.exception))
                 }
             }
-            SettingsAside(
-                text:
-                    "The rest waits quietly in Life. Deadlines still reach you unless an exception says otherwise. Other apps keep their own notifications."
-            )
+            if let level { SettingsAside(text: level.rest) }
             SettingsRowButton(
                 title: "More", detail: "Alerts, notification wording",
                 id: AID.settingsMore(SettingsArea.interruptions.rawValue)
@@ -85,7 +88,7 @@ struct InterruptionsPage: View {
         else { return }
         (pending, picked, failure) = (level, level, nil)
         Task {
-            failure = await life.changeSetting(setting, to: .string(level.rawValue), confirmed: false)
+            failure = await life.changeSetting(setting, to: .string(level.value), confirmed: false)
             pending = nil
             if failure != nil { picked = nil }
         }
@@ -107,7 +110,7 @@ private struct YesterdayFigure: View {
         let pushed = notices.count { $0.isShown }
         let figure = other?.words ?? (pushed == 1 ? "1 notification" : "\(pushed) notifications")
         let waited = notices.count - pushed
-        let side = waited > 0 ? "\(waited) waited quietly" : nil
+        let side = waited > 0 ? "\(waited) waiting quietly" : nil
         ExampleFigure(
             caption: "Yesterday", figure: figure, side: other == nil ? side : nil,
             spoken: other == nil
@@ -142,21 +145,20 @@ private struct YesterdayFigure: View {
 struct InterruptionExample: View {
     let level: InterruptionLevel
 
-    private static let day: [(level: InterruptionLevel, title: String, time: String)] = [
-        (.urgent, "Dentist needs a yes by noon", "08:40"), (.everything, "A parcel arrives today", "10:40"),
-        (.important, "Rent is due tomorrow", "14:30"), (.urgent, "Your train leaves 2 hours early", "18:20"),
-        (.important, "Robin can’t come on Sunday", "19:50"),
+    private static let day: [(openness: Int, title: String, time: String)] = [
+        (1, "Dentist needs a yes by noon", "08:40"), (3, "A parcel arrives today", "10:40"),
+        (2, "Rent is due tomorrow", "14:30"), (1, "Your train leaves 2 hours early", "18:20"),
+        (2, "Robin can’t come on Sunday", "19:50"),
     ]
 
     var body: some View {
-        let order = InterruptionLevel.allCases
-        let shown = Self.day.filter {
-            (order.firstIndex(of: $0.level) ?? 0) <= (order.firstIndex(of: level) ?? 0)
-        }
+        let shown = Self.day.filter { $0.openness <= level.openness ?? 0 }
         ExampleFigure(
             caption: "Example",
             spoken:
-                "On \(level.title), a day could bring \(shown.count) notifications: \(shown.map(\.title).joined(separator: ", "))."
+                shown.isEmpty
+                ? "On \(level.title), a day could bring no notification."
+                : "On \(level.title), a day could bring \(shown.count) notifications: \(shown.map(\.title).joined(separator: ", "))."
         ) {
             LockScreenPicture(notices: shown.map { LockScreenNotice(title: $0.title, time: $0.time) })
         }

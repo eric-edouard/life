@@ -160,12 +160,15 @@ private func spent(_ month: Double, left: Double?) -> ModelSpending {
     let day = try JSONDecoder.wire.decode(
         YesterdayNotifications.self,
         from: Data(#"{"day":"2026-12-21","notifications":[\#(cards.joined(separator: ","))]}"#.utf8))
-    #expect(YesterdayAtLevel(day, at: .urgent)?.words == "0 of yesterday’s 2")
-    #expect(YesterdayAtLevel(day, at: .important)?.words == "1 of yesterday’s 2")
-    #expect(YesterdayAtLevel(day, at: .everything)?.words == "About 2 of yesterday’s 2")
-    #expect(YesterdayAtLevel(day, at: .important)?.cards.map(\.isPushed) == [false, true], "oldest first")
+    #expect(YesterdayAtLevel(day, at: level("high"))?.words == "0 of yesterday’s 2")
+    #expect(YesterdayAtLevel(day, at: level("medium"))?.words == "1 of yesterday’s 2")
+    #expect(YesterdayAtLevel(day, at: level("low"))?.words == "About 2 of yesterday’s 2")
+    #expect(YesterdayAtLevel(day, at: level("medium"))?.cards.map(\.isPushed) == [false, true], "oldest first")
 
     let unanswered = try JSONDecoder.wire.decode(
         YesterdayNotifications.self, from: Data(#"{"day":"2026-12-21","notifications":[\#(card(12, nil))]}"#.utf8))
-    #expect(YesterdayAtLevel(unanswered, at: .urgent) == nil)
+    #expect(YesterdayAtLevel(unanswered, at: level("high")) == nil)
+    #expect(YesterdayAtLevel(day, at: level("a choice this app doesn’t know")) == nil)
 }
+
+private func level(_ value: String) -> InterruptionLevel { InterruptionLevel(value: value, title: "") }

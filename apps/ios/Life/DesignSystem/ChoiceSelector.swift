@@ -15,6 +15,8 @@ struct ChoiceSelector<Value: Hashable>: View {
 
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.isEnabled) private var isEnabled
+    /// Each label's drawn width, so the lens is as wide as the words under it.
+    @State private var widths: [Value: CGFloat] = [:]
 
     var body: some View {
         let stacks = size.isAccessibilitySize || choices.count > 4
@@ -33,9 +35,14 @@ struct ChoiceSelector<Value: Hashable>: View {
                     }
                 }
             } else {
-                HStack(spacing: Metrics.Spacing.zero) {
+                SegmentRow {
                     ForEach(choices, id: \.value) { choice in
                         title(choice)
+                            .onGeometryChange(for: CGFloat.self) {
+                                $0.size.width
+                            } action: {
+                                widths[choice.value] = $0
+                            }
                             .allowsHitTesting(false)
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(choice.title)
@@ -43,10 +50,10 @@ struct ChoiceSelector<Value: Hashable>: View {
                             .accessibilityAction { choose(choice.value) }
                     }
                 }
-                .fixedSize(horizontal: false, vertical: true)
                 .background {
                     GlassSegments(
                         count: choices.count, selection: choices.firstIndex { $0.value == selection },
+                        widths: choices.map { widths[$0.value] ?? 0 },
                         choose: { choose(choices[$0].value) })
                 }
             }
@@ -62,7 +69,7 @@ struct ChoiceSelector<Value: Hashable>: View {
     private func title(_ choice: (value: Value, title: String)) -> some View {
         Text(choice.title).font(.lineStrong).multilineTextAlignment(.center)
             .foregroundStyle(choice.value == selection ? Palette.fg : Palette.muted)
-            .padding(.horizontal, Metrics.Spacing.xs)
+            .padding(.horizontal, Metrics.Spacing.s)
             .frame(maxWidth: .infinity, minHeight: height, maxHeight: .infinity)
             // Dimmed inside the glass: a faded glass loses its material.
             .opacity(isEnabled ? 1 : Metrics.Opacity.dim)
