@@ -225,8 +225,9 @@ The speaker label is only a guess, so each rule asks the voice as well:
   between. The greeting is also sampled alone, and refused when it is under 0.5 s or sounds like someone else.
 - `language`: judged on the request's own turns only. A Thai guess, or Thai scoring above English and French, still
   refuses. Another guess on a short turn passes only beside a turn that is verified as his in a language we hear.
-- A turn after the greeting that fails the voice rule refuses the whole ask; the recording then decides, about 12 s
-  later. Talk before the greeting is still cut. This changes the owner's ruling of 21 Dec 2026, so it waits for his yes.
+- A turn after the greeting that is clearly someone else is cut out, as the owner ruled on 21 Dec 2026. One that is
+  neither clearly his nor clearly someone else's refuses the whole ask, and the recording decides about 12 s later: a
+  lost "Don't" would hide there. The bar for "clearly someone else" is set from replays.
 - A wrong send is worse than a refusal. These must still give no words, or never his words without their negation: a
   bystander's "Hey Life"; a bystander speaking right after his; "Don't" in a short turn of its own; a word between two
   speakers; a request cut in the middle.
