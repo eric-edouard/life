@@ -32,7 +32,7 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
             #expect(decision == nil)
             return .inactive()
         }
-        #expect(delay == (seconds == 0 ? 5 : 60))
+        #expect(delay == (seconds == 0 ? 5 : 15))
         #expect(reopened.expected == "2.0.0")
     }
     for phase in ["current", "checking", "updated"] {
@@ -147,7 +147,7 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
     #expect(!updates.showsInInbox)
 }
 
-@MainActor @Test func inboxBadgeCountsEachDeviceOnce() async throws {
+@MainActor @Test func inboxBadgeFollowsSingleBadgeDisciplineAndZeroDuringProgress() async throws {
     let paired = PairedLife(origin: testURL("https://example.invalid"), generation: 1)
     let updates = HostUpdates()
     let newer = PhoneVersionFit(range: "1-1", pilot: "20260102.1200", installed: "20260101.1200")
@@ -158,18 +158,117 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
     #expect(updates.inboxWaitingCount == 1)
     _ = await updates.refresh(paired) { _, _ in .status(offer, computer) }
     #expect(updates.inboxWaitingCount == 1)
+    // Even when BOTH computer and phone need updates, Inbox shows a single badge (1, never 2).
     for check in [newer, phone] {
         _ = await updates.refresh(paired) { _, _ in .inactive(check) }
         #expect(updates.inboxWaitingCount == 1)
         _ = await updates.refresh(paired) { _, _ in .status(offer, check) }
-        #expect(updates.inboxWaitingCount == 2)
+        #expect(updates.inboxWaitingCount == 1)
         _ = await updates.refresh(paired) { _, _ in .status(try snapshot("available", deferred: true), check) }
         #expect(updates.inboxWaitingCount == 1)
     }
+    // Zero badges during active progress (downloading, installing, checking).
+    for active in ["downloading", "waiting", "installing", "checking"] {
+        _ = await updates.refresh(paired) { _, _ in .status(try snapshot(active)) }
+        #expect(updates.inboxWaitingCount == 0)
+    }
+    // Genuine recovery attention raises 1 badge.
+    _ = await updates.refresh(paired) { _, _ in .status(try snapshot("rolledBack")) }
+    #expect(updates.inboxWaitingCount == 1)
     _ = await updates.refresh(paired) { _, _ in throw URLError(.timedOut) }
     #expect(updates.inboxWaitingCount == 0)
     _ = await updates.refresh(paired) { _, _ in .inactive(computer) }
     #expect(updates.inboxWaitingCount == 1)
     updates.reset()
     #expect(updates.inboxWaitingCount == 0)
+}
+
+@Test func twoDeviceOrderingRespectsAuthenticatedProtocolRangesAndSafeComputerFirstFallback() throws {
+    let newerPhone = PhoneVersionFit(
+        range: "1-1", pilot: "20261222.1200", installed: "20261221.1200", supported: 1...1)
+    func hostWith(targetProto: String?, phoneProto: String?) throws -> HostUpdate {
+        let tp = targetProto.map { "\"targetProtocolRange\":\"\($0)\"," } ?? ""
+        let pp = phoneProto.map { "\"targetPhoneProtocolRange\":\"\($0)\"," } ?? ""
+        let json = """
+            {"platform":"mac","phase":"available","current":"0.14.0","target":"0.15.0",
+            \(tp)\(pp)
+            "offerId":"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"}
+            """
+        return try JSONDecoder().decode(HostUpdate.self, from: Data(json.utf8))
+    }
+
+    // Compatible target (1-2 overlaps installed 1-1): computer first.
+    #expect(
+        UpdateCoordination.resolve(
+            phone: newerPhone,
+            hostStatus: try hostWith(targetProto: "1-2", phoneProto: "1-2"),
+            hasComputerUpdate: true
+        ) == .computerFirst(thenPhone: true, reconnectNote: false)
+    )
+    // Target requires newer phone (2-2) AND authenticated targetPhoneProtocolRange overlaps running host (1-2 overlaps 1-1): iPhone first!
+    #expect(
+        UpdateCoordination.resolve(
+            phone: newerPhone,
+            hostStatus: try hostWith(targetProto: "2-2", phoneProto: "1-2"),
+            hasComputerUpdate: true
+        ) == .phoneFirst
+    )
+    // Target requires newer phone (2-2) WITHOUT targetPhoneProtocolRange (or non-overlapping 2-2): SAFE computer-first fallback!
+    #expect(
+        UpdateCoordination.resolve(
+            phone: newerPhone,
+            hostStatus: try hostWith(targetProto: "2-2", phoneProto: nil),
+            hasComputerUpdate: true
+        ) == .computerFirst(thenPhone: true, reconnectNote: true)
+    )
+    #expect(
+        UpdateCoordination.resolve(
+            phone: newerPhone,
+            hostStatus: try hostWith(targetProto: "2-2", phoneProto: "2-2"),
+            hasComputerUpdate: true
+        ) == .computerFirst(thenPhone: true, reconnectNote: true)
+    )
+    // Unknown targetProtocolRange (older host): safe computer-first fallback.
+    #expect(
+        UpdateCoordination.resolve(
+            phone: newerPhone,
+            hostStatus: try hostWith(targetProto: nil, phoneProto: nil),
+            hasComputerUpdate: true
+        ) == .computerFirst(thenPhone: true, reconnectNote: false)
+    )
+}
+
+@MainActor @Test func disconnectTimelineProgressPersistenceAndCapabilityDecisions() async throws {
+    let name = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let paired = PairedLife(origin: testURL("https://example.invalid"), clientID: "phone-1", generation: 1)
+    let updates = HostUpdates(defaults: defaults)
+
+    let recoveryId = "11111111-2222-4333-8444-555555555555"
+    let rolledBackJson = """
+        {"platform":"mac","phase":"rolledBack","current":"0.14.0","target":"0.15.0",
+        "dataState":"restored","capabilities":["check","retry","skip"],"recoveryOfferId":"\(recoveryId)"}
+        """
+    let rolledBack = try JSONDecoder().decode(HostUpdate.self, from: Data(rolledBackJson.utf8))
+    #expect(HostUpdate.Decision(status: rolledBack, action: .retry) != nil)
+    #expect(HostUpdate.Decision(status: rolledBack, action: .skip) != nil)
+    #expect(HostUpdate.Decision(status: rolledBack, action: .check) != nil)
+
+    _ = await updates.refresh(paired) { _, _ in .status(rolledBack) }
+    await updates.choose(.retry, status: rolledBack, for: paired) { _, decision in
+        #expect(decision != nil)
+        return .received
+    }
+    let start = Date()
+    _ = await updates.refresh(paired, at: start) { _, _ in throw URLError(.timedOut) }
+    #expect(updates.disconnectStage(at: start.addingTimeInterval(5)) == .expectedRestart)
+    #expect(updates.disconnectStage(at: start.addingTimeInterval(40)) == .waiting(elapsedSeconds: 40))
+    #expect(updates.disconnectStage(at: start.addingTimeInterval(120)) == .takingLonger(elapsedSeconds: 120))
+    #expect(updates.disconnectStage(at: start.addingTimeInterval(700), isPhoneOffline: true) == .phoneOffline)
+
+    // Honest TestFlight handoff verification.
+    updates.markPhoneHandoffOpened(expectedBuild: "20261222.1200", at: start)
+    #expect(updates.phoneHandoffUnfinished(installedBuild: "20261221.1200"))
+    #expect(!updates.phoneHandoffUnfinished(installedBuild: "20261222.1200"))
 }

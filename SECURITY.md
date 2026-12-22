@@ -736,14 +736,20 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the host IP and fixed public path. No account, device version, Life content or token is sent.
   Turn off `updateChecks` to stop it. Only a build number and expiry are accepted. The file
   cannot change compatibility, select a package or supply a link. The phone opens TestFlight only on tap.
-- Paired computer updates (owner's instruction of 20 Dec 2026). Only the owner's still-paired native phone can read
-  `GET /host-update` and post one Update or Later decision for a fresh host-generated offer. No generic client or agent.
-  Only versions, protocol range, pilot build, platform, approved plain-text notes, status, deferral and an opaque offer ID reach the phone. Commands
-  contain the ID and choice only. The local updater rechecks eligibility. With `updateChecks` off, a paired phone
-  still receives the local protocol range alone. Offers, decisions and remote lookups stop. No new remote
-  service, installer command, path or URL comes from the phone. Host health and recovery files remain local.
-  With update checks on, a main-session check may reopen the native desktop prompt after Later or a failed attempt.
-  The owner must still confirm. A failed target remains ineligible for phone approval.
+- Paired computer updates (owner's instructions of 20 Dec 2026 and 22 Dec 2026). Only the owner's still-paired native phone can read
+  `GET /host-update` and post capability-gated decisions: Update, Later or Skip bound to a fresh host-issued `offerId`;
+  Retry or Skip bound to a fresh host-issued `recoveryOfferId` on a recoverable failure; or an explicit Check request
+  (`{ action: "check" }`). No generic client or agent.
+  Only versions, protocol range, authenticated target compatibility ranges (`targetProtocolRange`, optional `targetPhoneProtocolRange`),
+  pilot build, platform, approved plain-text notes, closed status phase plus optional progress/stage/reason/data-safety refinements
+  (`attemptId`, `stage`, `startedAt`, `stageAt`, `progress`, `reason`, `requiredBytes`, `dataState`, `capabilities`, `lastCheckedAt`),
+  deferral and opaque host-issued IDs reach the phone. Commands carry only the action and opaque host-issued ID — never a
+  phone-supplied target version, URL, path or installer command. The local updater rechecks eligibility and authenticated release metadata.
+  With `updateChecks` off or unreadable/unknown (fail closed via the independent permission mirror), a paired phone
+  receives the local `Life-Protocol` header alone; offers, remote lookups and all `POST /host-update` actions are refused (`403`).
+  Host health and recovery files remain local.
+  With update checks on, a main-session or phone check may reopen or retry an eligible update; destructive conversions are never
+  auto-repeated without a fresh host-issued `recoveryOfferId` and owner tap.
   On an owner ask, the chosen main-session provider may receive recent actionable issues (20 Dec 2026). Only
   platform, current and offered versions, where to confirm, signed-out provider families and messaging network
   names with reach and partial read status. Windows includes fixed retry or relinking guidance for WhatsApp.

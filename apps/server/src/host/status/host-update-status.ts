@@ -14,7 +14,12 @@ const VERSION = z
   .string()
   .max(64)
   .regex(/^\d+\.\d+\.\d+$/u);
+const PROTOCOL_RANGE = z
+  .string()
+  .max(32)
+  .regex(/^[1-9]\d{0,8}-[1-9]\d{0,8}$/u);
 export const OFFER = z.uuidv4().lowercase();
+export const HOST_UPDATE_CAPABILITIES = ["check", "retry", "skip"] as const;
 /** Closed `HostUpdate.Phase` enum decoded by shipped iOS clients: never add values here (use optional refinement fields). */
 export const HOST_UPDATE_PHASES = [
   "current",
@@ -29,16 +34,36 @@ export const HOST_UPDATE_PHASES = [
   "failed",
   "manual",
 ] as const;
+const RECOVERABLE_PHASES = new Set<string>(["failed", "rolledBack", "manual"]);
+const Progress = z.strictObject({
+  completed: z.number().int().nonnegative(),
+  total: z.number().int().positive().optional(),
+  unit: z.enum(["bytes", "steps"]),
+});
 const Status = z.strictObject({
   at: z.number().int().positive(),
+  attemptId: OFFER.optional(),
+  capabilities: z.array(z.enum(HOST_UPDATE_CAPABILITIES)).max(8).optional(),
   current: VERSION,
+  dataState: z.string().max(64).optional(),
   deferred: z.boolean().optional(),
+  lastCheckedAt: z.number().int().positive().optional(),
   notes: z.string().max(MAX_NOTES).optional(),
   offerId: OFFER.optional(),
   phase: z.enum(HOST_UPDATE_PHASES),
   platform: z.enum(["mac", "windows"]),
+  progress: Progress.optional(),
+  reason: z.string().max(64).optional(),
+  recoveryOfferId: OFFER.optional(),
+  requiredBytes: z.number().int().positive().optional(),
+  stage: z.string().max(64).optional(),
+  stageAt: z.number().int().positive().optional(),
+  startedAt: z.number().int().positive().optional(),
   target: VERSION.optional(),
+  targetPhoneProtocolRange: PROTOCOL_RANGE.optional(),
+  targetProtocolRange: PROTOCOL_RANGE.optional(),
 });
+export type HostUpdateStatus = Omit<z.infer<typeof Status>, "at">;
 /** Only a fresh publication by this machine's updater, never phone-supplied release metadata. */
 export function readHostUpdateStatus(dir: string, now: number) {
   const file = join(dir, "status.json");
@@ -63,6 +88,12 @@ export function readHostUpdateStatus(dir: string, now: number) {
       return undefined;
     }
   } else if (status.offerId !== undefined) {
+    return undefined;
+  }
+  if (
+    status.recoveryOfferId !== undefined &&
+    !RECOVERABLE_PHASES.has(status.phase)
+  ) {
     return undefined;
   }
   return { at, status };

@@ -1,131 +1,109 @@
+import LifeNavigation
 import LifeReadState
 import LifeTransport
 import LifeUI
 import LifeWire
 import SwiftUI
 
+/// Compact, text-first Inbox update row. Opens the shared Updates page (`SettingsPath.updates`) on tap;
+/// shows an inline Update pill only when a single, fully explained computer update is ready.
 struct HostUpdateRow: View {
     let inSettings: Bool
     @Environment(LifeStore.self) private var life
-    @Environment(\.openURL) private var openURL
-    @State private var expanded = false
+    @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         let updates = life.hostUpdates
-        if life.pairedLife != nil, life.hostExchange != nil, inSettings || updates.phone?.advice != nil {
-            phoneRow(updates.phone)
-        }
-        if let paired = life.pairedLife, let exchange = life.hostExchange,
-            updates.showsComputerInInbox || (inSettings && (updates.notice != nil || updates.status != nil))
-        {
+        if !inSettings, let paired = life.pairedLife, let exchange = life.hostExchange, updates.showsInInbox {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                Text(title(updates)).font(.threadBody).fontWeight(.semibold)
-                if updates.notice != nil, let status = updates.status {
-                    switch status.phase {
-                    case .downloading: Text("Last seen downloading").font(.line)
-                    case .waiting: Text("Last seen waiting").font(.line)
-                    case .installing: Text("Last seen installing").font(.line)
-                    case .checking: Text("Last seen checking the update").font(.line)
-                    default: EmptyView()
-                    }
-                }
-                if let version = updates.lastVersion {
-                    let host = updates.status?.platform == .windows ? "Windows" : "Computer"
-                    Text("\(host) · Last confirmed version \(version)").font(.line)
-                }
-                if let status = updates.status, updates.notice == nil, !updates.sending {
-                    if let notes = status.notes, !notes.isEmpty, status.target != nil {
-                        let summary = notes.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-                        let preview = summary.count > 160 ? String(summary.prefix(160)) + "…" : summary
-                        Text(verbatim: expanded ? String(notes.prefix(2000)) : preview).font(.line)
-                            .textSelection(.enabled)
-                        if summary.count > 160 {
-                            ActionPill(title: expanded ? "Show less" : "Show more", isFilled: false) {
-                                expanded.toggle()
-                            }
+                Button {
+                    door.open(.settingsPage(.updates))
+                } label: {
+                    HStack(alignment: .center, spacing: Metrics.Spacing.s) {
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                            Text(headline(updates))
+                                .font(.threadBody)
+                                .fontWeight(.semibold)
+                                .foregroundStyle(Palette.fg)
+                            Text(subtitle(updates))
+                                .font(.line)
+                                .foregroundStyle(updates.needsRecoveryAttention ? Palette.flag : Palette.muted)
+                        }
+                        Spacer(minLength: Metrics.Spacing.s)
+                        if updates.status?.phase == .updated {
+                            Glyph(.tick, size: 16).foregroundStyle(Palette.ok)
+                        } else if updates.isInProgress {
+                            Spinner(size: .small)
+                        } else {
+                            RowValue()
                         }
                     }
-                    if updates.canChoose {
-                        Text("Life will restart briefly on your computer.").font(.line)
-                        HStack(spacing: Metrics.Spacing.s) {
-                            ActionPill(title: "Update") {
-                                choose(.update, status: status, paired: paired, exchange: exchange)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if case .computerOnly = updates.coordination, updates.canChoose, let status = updates.status {
+                    HStack(spacing: Metrics.Spacing.s) {
+                        ActionPill(title: "Update") {
+                            Task {
+                                await updates.choose(.update, status: status, for: paired, exchange: exchange)
                             }
-                            if status.deferred != true {
-                                ActionPill(title: UICopy.later, isFilled: false) {
-                                    choose(.later, status: status, paired: paired, exchange: exchange)
+                        }
+                        if status.deferred != true {
+                            ActionPill(title: UICopy.later, isFilled: false) {
+                                Task {
+                                    await updates.choose(.later, status: status, for: paired, exchange: exchange)
                                 }
                             }
                         }
-                        .disabled(life.isOutOfReach)
                     }
+                    .disabled(life.isOutOfReach)
                 }
             }
-            .foregroundStyle(Palette.fg)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private func phoneRow(_ check: PhoneVersionFit?) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            switch check?.advice {
-            case .updateComputer:
-                Text("Update Life on your computer to work with this iPhone.").font(.threadBody)
-            case .updatePhone:
-                Text("Update Life on this iPhone to work with your computer.").font(.threadBody)
-            case .newerBuild(let build):
-                Text("A newer iPhone build is on TestFlight (\(build)).").font(.threadBody)
-            case nil:
-                Text(check?.isKnown == true ? "This iPhone and computer work together." : "Version support unknown.")
-                    .font(.threadBody)
-            }
-            if inSettings, let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
-                Text("iPhone · Build \(build)").font(.line)
-                if let pilot = check?.pilotBuild {
-                    Text("TestFlight · Pilot build \(pilot)").font(.line)
-                } else {
-                    Text("Pilot build unknown.").font(.line)
-                }
-            }
-            if check?.advice != .updateComputer {
-                Text("In TestFlight, choose Life and tap Update if available.").font(.line)
-                if let url = URL(string: "itms-beta://") {
-                    ActionPill(title: "Open TestFlight", isFilled: false) { openURL(url) }
-                }
-            }
-        }
-        .foregroundStyle(Palette.fg)
-        .frame(maxWidth: .infinity, alignment: .leading)
+    private func headline(_ updates: HostUpdates) -> String {
+        if updates.isInProgress { return "Updating Life" }
+        if updates.needsRecoveryAttention { return "Update needs attention" }
+        if updates.status?.phase == .updated { return "Life is updated" }
+        return "Life is ready to update"
     }
 
-    private func choose(
-        _ action: HostUpdate.Action, status: HostUpdate, paired: PairedLife, exchange: @escaping HostUpdates.Exchange
-    ) {
-        Task { await life.hostUpdates.choose(action, status: status, for: paired, exchange: exchange) }
-    }
-
-    private func title(_ updates: HostUpdates) -> String {
-        if updates.sending { return UICopy.sending }
-        if let notice = updates.notice {
-            if let expected = updates.expected { return "Life \(expected) · \(notice)" }
-            return notice
+    private func subtitle(_ updates: HostUpdates) -> String {
+        let device = updates.deviceLabel
+        if updates.isInProgress {
+            switch updates.lastKnownStage {
+            case "backingUp": return "Making a safety copy on your \(device)"
+            case "migrating":
+                if let p = updates.lastKnownProgress, p.unit == .steps, let total = p.total {
+                    return "Updating your data, step \(p.completed) of \(total)"
+                }
+                return "Updating your data on your \(device)"
+            case "verifying": return "Checking everything on your \(device)"
+            case "restarting": return "Restarting Life on your \(device)"
+            default: return updates.notice ?? "Updating your \(device)"
+            }
         }
-        guard let status = updates.status else { return "Computer updates" }
-        let release = status.target.map { "Life \($0)" } ?? "Life"
-        switch status.phase {
-        case .current: return "Life on your computer is up to date"
-        case .available where status.offer != nil: return "Update to \(release)?"
-        case .available, .desktop: return "Update \(release) on your computer"
-        case .downloading: return "Downloading \(release)…"
-        case .waiting: return "Waiting for Life to finish its work"
-        case .installing: return "Installing \(release)…"
-        case .checking: return "Checking \(release)…"
-        case .updated:
-            return status.target == nil || status.target == status.current
-                ? "Life updated" : "Check Life on your computer"
-        case .rolledBack: return "Update failed. Life restored the previous version."
-        case .failed: return "Update failed. Check Life on your computer."
-        case .manual: return "Open Life on your computer to finish recovery."
+        if updates.needsRecoveryAttention {
+            return "Tap to review your \(device)"
+        }
+        if updates.status?.phase == .updated {
+            if let version = updates.status?.current {
+                return "Your \(device) is running Life \(version)"
+            }
+            return "Your \(device) is up to date"
+        }
+        switch updates.coordination {
+        case .computerFirst(thenPhone: true, _), .phoneFirst:
+            return "Your \(device) and iPhone"
+        case .phoneOnly:
+            return "This iPhone"
+        case .computerOnly:
+            return "Your \(device)"
+        default:
+            return "Your \(device)"
         }
     }
 }

@@ -7,31 +7,105 @@ public struct HostUpdate: Decodable, Sendable, Equatable {
             manual
     }
     public enum Platform: String, Decodable, Sendable { case mac, windows }
+
+    public struct Progress: Codable, Sendable, Equatable {
+        public enum Unit: String, Codable, Sendable { case bytes, steps }
+        public let completed: Int
+        public let total: Int?
+        public let unit: Unit
+
+        public init(completed: Int, total: Int? = nil, unit: Unit) {
+            self.completed = completed
+            self.total = total
+            self.unit = unit
+        }
+
+        public var fraction: Double? {
+            guard unit == .bytes, let total, total > 0 else { return nil }
+            return min(max(Double(completed) / Double(total), 0), 1)
+        }
+    }
+
     public let platform: Platform
     public let current: String
     public let phase: Phase
     public let target: String?
     public let notes: String?
     public let deferred: Bool?
+    public let attemptId: String?
+    public let stage: String?
+    public let startedAt: Int64?
+    public let stageAt: Int64?
+    public let progress: Progress?
+    public let reason: String?
+    public let requiredBytes: Int64?
+    public let dataState: String?
+    public let targetProtocolRange: String?
+    public let targetPhoneProtocolRange: String?
+    public let capabilities: [String]?
+    public let lastCheckedAt: Int64?
     private let offerId: String?
+    private let recoveryOfferId: String?
 
-    public var offer: String? {
-        guard phase == .available, let target, !target.isEmpty, target != current,
-            let offerId,
-            offerId.wholeMatch(of: /[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/) != nil
+    private static func validUUID(_ raw: String?) -> String? {
+        guard let raw,
+            raw.wholeMatch(of: /[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/) != nil
         else { return nil }
-        return offerId
+        return raw
     }
 
-    public enum Action: String, Encodable, Sendable { case update, later }
+    public var offer: String? {
+        guard phase == .available, let target, !target.isEmpty, target != current else { return nil }
+        return Self.validUUID(offerId)
+    }
+
+    public var recoveryOffer: String? {
+        guard [.failed, .rolledBack, .manual].contains(phase) else { return nil }
+        return Self.validUUID(recoveryOfferId)
+    }
+
+    public func supports(_ capability: String) -> Bool {
+        capabilities?.contains(capability) == true
+    }
+
+    public enum Action: String, Encodable, Sendable { case update, later, skip, retry, check }
+
     public struct Decision: Encodable, Sendable {
-        let offerId: String
         let action: Action
+        let offerId: String?
+        let recoveryOfferId: String?
 
         public init?(status: HostUpdate, action: Action) {
-            guard let offer = status.offer else { return nil }
-            offerId = offer
-            self.action = action
+            switch action {
+            case .update, .later:
+                guard let offer = status.offer else { return nil }
+                self.action = action
+                self.offerId = offer
+                self.recoveryOfferId = nil
+            case .skip:
+                guard status.supports("skip") else { return nil }
+                if let offer = status.offer {
+                    self.action = .skip
+                    self.offerId = offer
+                    self.recoveryOfferId = nil
+                } else if let recovery = status.recoveryOffer {
+                    self.action = .skip
+                    self.offerId = nil
+                    self.recoveryOfferId = recovery
+                } else {
+                    return nil
+                }
+            case .retry:
+                guard status.supports("retry"), let recovery = status.recoveryOffer else { return nil }
+                self.action = .retry
+                self.offerId = nil
+                self.recoveryOfferId = recovery
+            case .check:
+                guard status.supports("check") else { return nil }
+                self.action = .check
+                self.offerId = nil
+                self.recoveryOfferId = nil
+            }
         }
     }
 

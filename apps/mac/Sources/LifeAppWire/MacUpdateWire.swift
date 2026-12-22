@@ -1,5 +1,18 @@
 import Foundation
 
+/// Measurable progress reported inside `UpdateStatus` (real bytes or real migration steps only).
+public struct UpdateProgress: Codable, Equatable, Sendable {
+    public let completed: Int
+    public let total: Int?
+    public let unit: String
+
+    public init(completed: Int, total: Int? = nil, unit: String) {
+        self.completed = completed
+        self.total = total
+        self.unit = unit
+    }
+}
+
 /// Status written by Life.app for the gateway and remote update UI.
 public struct UpdateStatus: Codable, Sendable {
     public var platform = "mac"
@@ -9,6 +22,19 @@ public struct UpdateStatus: Codable, Sendable {
     public var notes: String?
     public var offerId: String?
     public var deferred: Bool?
+    public var attemptId: String?
+    public var stage: String?
+    public var startedAt: Int64?
+    public var stageAt: Int64?
+    public var progress: UpdateProgress?
+    public var reason: String?
+    public var requiredBytes: Int64?
+    public var dataState: String?
+    public var targetProtocolRange: String?
+    public var targetPhoneProtocolRange: String?
+    public var capabilities: [String]? = ["check", "retry", "skip"]
+    public var recoveryOfferId: String?
+    public var lastCheckedAt: Int64?
     public var at: Int64 = 0
 
     public init(
@@ -19,6 +45,19 @@ public struct UpdateStatus: Codable, Sendable {
         notes: String? = nil,
         offerId: String? = nil,
         deferred: Bool? = nil,
+        attemptId: String? = nil,
+        stage: String? = nil,
+        startedAt: Int64? = nil,
+        stageAt: Int64? = nil,
+        progress: UpdateProgress? = nil,
+        reason: String? = nil,
+        requiredBytes: Int64? = nil,
+        dataState: String? = nil,
+        targetProtocolRange: String? = nil,
+        targetPhoneProtocolRange: String? = nil,
+        capabilities: [String]? = ["check", "retry", "skip"],
+        recoveryOfferId: String? = nil,
+        lastCheckedAt: Int64? = nil,
         at: Int64 = 0
     ) {
         self.platform = platform
@@ -28,20 +67,42 @@ public struct UpdateStatus: Codable, Sendable {
         self.notes = notes
         self.offerId = offerId
         self.deferred = deferred
+        self.attemptId = attemptId
+        self.stage = stage
+        self.startedAt = startedAt
+        self.stageAt = stageAt
+        self.progress = progress
+        self.reason = reason
+        self.requiredBytes = requiredBytes
+        self.dataState = dataState
+        self.targetProtocolRange = targetProtocolRange
+        self.targetPhoneProtocolRange = targetPhoneProtocolRange
+        self.capabilities = capabilities
+        self.recoveryOfferId = recoveryOfferId
+        self.lastCheckedAt = lastCheckedAt
         self.at = at
     }
 }
 
 /// Remote update offer answer written by the gateway for Life.app.
 public struct Decision: Codable, Sendable {
-    public enum Action: String, Codable, Sendable { case update, later }
+    public enum Action: String, Codable, Sendable { case update, later, skip, retry }
 
-    public let offerId: String
+    public let offerId: String?
+    public let recoveryOfferId: String?
     public let action: Action
     public let at: Int64
 
     public init(offerId: String, action: Action, at: Int64) {
         self.offerId = offerId
+        self.recoveryOfferId = nil
+        self.action = action
+        self.at = at
+    }
+
+    public init(recoveryOfferId: String, action: Action, at: Int64) {
+        self.offerId = nil
+        self.recoveryOfferId = recoveryOfferId
         self.action = action
         self.at = at
     }

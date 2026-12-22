@@ -198,3 +198,70 @@ test("the paired phone learns version support even without a desktop offer or pi
     expect(noPilot.headers.has("Life-Pilot-Build")).toBe(false);
   }
 });
+
+test("capability-gated check, retry, and offer-bound skip enforce host capabilities and opaque IDs", async () => {
+  using f = fixture();
+  // Without advertised capabilities, check and skip are refused (409).
+  expect((await f.request("phone", { action: "check" })).status).toBe(409);
+  expect(
+    (await f.request("phone", { action: "skip", offerId: f.status.offerId }))
+      .status
+  ).toBe(409);
+
+  // Advertise capabilities + additive protocol/progress refinements.
+  f.publish({
+    capabilities: ["check", "retry", "skip"],
+    lastCheckedAt: f.status.at - 1000,
+    targetPhoneProtocolRange: "1-2",
+    targetProtocolRange: "1-2",
+  });
+  const get = await f.request("phone");
+  expect(get.status).toBe(200);
+  expect(await get.json()).toMatchObject({
+    capabilities: ["check", "retry", "skip"],
+    targetPhoneProtocolRange: "1-2",
+    targetProtocolRange: "1-2",
+  });
+
+  // Check queues check.json cleanly.
+  expect((await f.request("phone", { action: "check" })).status).toBe(202);
+  expect(readJson(join(f.dir, "check.json"))).toBe(f.status.at);
+
+  // Offer-bound skip succeeds once, then conflicts on replay.
+  expect(
+    (await f.request("phone", { action: "skip", offerId: f.status.offerId }))
+      .status
+  ).toBe(202);
+  expect(
+    (await f.request("phone", { action: "skip", offerId: f.status.offerId }))
+      .status
+  ).toBe(409);
+
+  // Recovery retry binds strictly to host-issued recoveryOfferId on recoverable failure phases.
+  const recoveryOfferId = crypto.randomUUID();
+  f.publish({
+    capabilities: ["check", "retry", "skip"],
+    dataState: "restored",
+    offerId: undefined,
+    phase: "rolledBack",
+    recoveryOfferId,
+  });
+  expect(
+    (await f.request("phone", { action: "retry", recoveryOfferId })).status
+  ).toBe(202);
+  expect(readJson(join(f.dir, `decision-${recoveryOfferId}.json`))).toEqual({
+    action: "retry",
+    at: f.status.at,
+    recoveryOfferId,
+  });
+  // Phone-supplied target or mismatched recoveryOfferId is rejected (400 / 409).
+  expect(
+    (
+      await f.request("phone", {
+        action: "skip",
+        recoveryOfferId,
+        target: "9.9.9",
+      })
+    ).status
+  ).toBe(400);
+});

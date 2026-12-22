@@ -1,5 +1,5 @@
 import { linkSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { Hono } from "hono";
 import { z } from "zod";
@@ -9,24 +9,45 @@ import { readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { HEADERS, text } from "../connector/connector-http";
 import { isPhoneClient, readOAuthState } from "../connector/oauth-store";
+import type { HostUpdateStatus } from "../status/host-update-status";
 import { OFFER, readHostUpdateStatus } from "../status/host-update-status";
 import { pilotBuild } from "../status/pilot-build";
+import { readMigrationProgress } from "../status/recovery-handshake";
 import { isUpdateChecksAllowed } from "../status/update-checks-policy";
 import type { Admitted } from "./auth";
 import { isHisPhone, signInBodyLimit, signInJsonOf } from "./sign-in-routes";
 
 const DIR = join(LIFE_STATE_DIR, "host-update");
 const REFRESH = 10 * SECOND;
-const Decision = z.strictObject({
-  action: z.enum(["update", "later"]),
+const OfferDecision = z.strictObject({
+  action: z.enum(["update", "later", "skip"]),
   offerId: OFFER,
 });
+const RecoveryDecision = z.strictObject({
+  action: z.enum(["retry", "skip"]),
+  recoveryOfferId: OFFER,
+});
+const CheckDecision = z.strictObject({
+  action: z.literal("check"),
+});
+const Decision = z.union([OfferDecision, RecoveryDecision, CheckDecision]);
+type ParsedDecision = z.infer<typeof Decision>;
+
+const CHECKABLE_PHASES = new Set<string>([
+  "current",
+  "desktop",
+  "available",
+  "updated",
+  "rolledBack",
+  "failed",
+]);
 
 // An atomic create, never replacement. Even two connectors overlapping during a restart can't
 // replace the winning command. The updater binds it to its own release, expires it and rotates the id.
 function publishDecision(
   dir: string,
-  decision: z.infer<typeof Decision>,
+  id: string,
+  decision: ParsedDecision,
   at: number
 ) {
   const temp = join(dir, `.decision-${crypto.randomUUID()}.tmp`);
@@ -35,7 +56,7 @@ function publishDecision(
     mode: 0o600,
   });
   try {
-    linkSync(temp, join(dir, `decision-${decision.offerId}.json`));
+    linkSync(temp, join(dir, `decision-${id}.json`));
     return true;
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "EEXIST") {
@@ -45,6 +66,38 @@ function publishDecision(
   } finally {
     rmSync(temp, { force: true });
   }
+}
+
+/** Projects live `migration.json` stage/progress into `GET /host-update` without adding a second `status.json` writer. */
+function withMigrationOverlay(
+  dir: string,
+  status: HostUpdateStatus
+): HostUpdateStatus {
+  if (status.phase !== "checking" || status.stage !== undefined) {
+    return status;
+  }
+  const { active, progress } = readMigrationProgress(dirname(dir));
+  if (!active || !progress) {
+    return status;
+  }
+  const stage = progress.stage === "preflight" ? "preparing" : progress.stage;
+  return {
+    ...status,
+    ...(status.attemptId === undefined && OFFER.safeParse(active.id).success
+      ? { attemptId: active.id }
+      : {}),
+    ...(progress.step !== undefined && status.progress === undefined
+      ? {
+          progress: {
+            completed: progress.step,
+            ...(progress.total === undefined ? {} : { total: progress.total }),
+            unit: "steps" as const,
+          },
+        }
+      : {}),
+    stage,
+    ...(status.stageAt === undefined ? { stageAt: progress.at } : {}),
+  };
 }
 
 const local = {
@@ -86,19 +139,48 @@ export function hostUpdateRoutes(host = local): Hono<Admitted> {
             : new Response(null, { status: 204, headers });
         }
         const now = host.now();
-        const status = readHostUpdateStatus(host.dir, now)?.status;
+        const rawStatus = readHostUpdateStatus(host.dir, now)?.status;
         if (!parsed) {
           const build = host.pilot(host.dir, now);
           if (build !== undefined && build !== "") {
             headers.set("Life-Pilot-Build", build);
           }
+          const status = rawStatus
+            ? withMigrationOverlay(host.dir, rawStatus)
+            : undefined;
           return status
             ? Response.json(status, { headers })
             : new Response(null, { status: 204, headers });
         }
+        const cmd = parsed.data;
+        const caps = rawStatus?.capabilities ?? [];
+        if (cmd.action === "check") {
+          if (
+            !rawStatus ||
+            !caps.includes("check") ||
+            !CHECKABLE_PHASES.has(rawStatus.phase)
+          ) {
+            return text("offer changed", 409);
+          }
+          writeJson(join(host.dir, "check.json"), now);
+          return new Response(null, { status: 202, headers: HEADERS });
+        }
+        if ("recoveryOfferId" in cmd) {
+          if (
+            !caps.includes(cmd.action) ||
+            cmd.recoveryOfferId !== rawStatus?.recoveryOfferId ||
+            !publishDecision(host.dir, cmd.recoveryOfferId, cmd, now)
+          ) {
+            return text("offer changed", 409);
+          }
+          return new Response(null, { status: 202, headers: HEADERS });
+        }
+        if (cmd.action === "skip" && !caps.includes("skip")) {
+          return text("offer changed", 409);
+        }
         if (
-          parsed.data.offerId !== status?.offerId ||
-          !publishDecision(host.dir, parsed.data, now)
+          cmd.offerId !== rawStatus?.offerId ||
+          !publishDecision(host.dir, cmd.offerId, cmd, now)
         ) {
           return text("offer changed", 409);
         }

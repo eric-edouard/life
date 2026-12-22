@@ -78,6 +78,7 @@ struct SettingsSubpageView: View {
             }.navigationTitle(GlanceCopy.instructions)
         case .history: InstructionsHistoryPage()
         case .vault: VaultPage()
+        case .updates: UpdatesPage()
         case .ownerVoice: OwnerVoicePage()
         case .textAndSpacing: TextAndSpacingPage()
         case .profile, .agent, .reconnectNetwork, .chatFilter: settingsDetailPage(page)
@@ -174,6 +175,7 @@ struct SettingsScreen: View {
                 }.navigationTitle(GlanceCopy.instructions)
             case .history: InstructionsHistoryPage()
             case .vault: VaultPage()
+            case .updates: UpdatesPage()
             case .ownerVoice: OwnerVoicePage()
             case .textAndSpacing: TextAndSpacingPage()
             case .profile, .agent, .reconnectNetwork, .chatFilter: settingsDetailPage(page)
@@ -246,10 +248,20 @@ struct SettingsScreen: View {
         SettingsScroll(spacing: Metrics.Spacing.l) {
             VStack(spacing: Metrics.Spacing.l) {
                 if search.isEmpty
-                    || "Computer updates iPhone updates TestFlight version support"
+                    || "Updates Computer updates iPhone updates TestFlight version support"
                         .localizedCaseInsensitiveContains(search)
                 {
-                    HostUpdateRow(inSettings: true)
+                    group([SettingsPath.updates]) { _ in
+                        Row(
+                            title: "Updates",
+                            icon: "arrow.down.circle",
+                            isInList: true
+                        ) {
+                            RowValue(text: life.hostUpdates.trailingSettingsSummary)
+                        }
+                    } open: {
+                        $0
+                    }
                 }
                 if search.isEmpty {
                     if let view {

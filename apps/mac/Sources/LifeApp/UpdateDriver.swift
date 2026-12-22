@@ -21,8 +21,46 @@ extension MacUpdates: SPUUserDriver {
                 [tx.old, tx.target].contains(session.status.current)
             {
                 session.status.target = tx.target
-                session.status.phase =
-                    tx.phase == .repairNeeded ? "manual" : (tx.phase.terminal ? tx.phase.rawValue : "checking")
+                session.status.attemptId = tx.id.uuidString.lowercased()
+                session.status.startedAt = tx.started
+                switch tx.phase {
+                case .preflight:
+                    session.status.phase = "checking"
+                    session.status.stage = "preparing"
+                case .migrating:
+                    session.status.phase = "checking"
+                    session.status.stage = "migrating"
+                    if let step = tx.migrationStep {
+                        session.status.progress = UpdateProgress(
+                            completed: step, total: tx.migrationTotal, unit: "steps")
+                    }
+                case .validating:
+                    session.status.phase = "checking"
+                    session.status.stage = "verifying"
+                case .restarting:
+                    session.status.phase = "checking"
+                    session.status.stage = "restarting"
+                case .restoring, .restored:
+                    session.status.phase = "checking"
+                    session.status.stage = "recovering"
+                case .updated:
+                    session.status.phase = "updated"
+                    session.status.dataState = "verified"
+                case .rolledBack:
+                    session.status.phase = "rolledBack"
+                    session.status.dataState = "restored"
+                case .repairNeeded:
+                    session.status.phase = "manual"
+                    session.status.stage = "recovering"
+                    session.status.dataState = "backupVerified"
+                case .failed:
+                    session.status.phase = "failed"
+                    session.status.dataState = "untouched"
+                case .manual:
+                    session.status.phase = "manual"
+                default:
+                    session.status.phase = "checking"
+                }
             }
         }
         defer { session.publish() }
@@ -34,10 +72,10 @@ extension MacUpdates: SPUUserDriver {
             return
         }
         standard.dismissUpdateInstallation()
-        if choice == .later {
+        if choice == .later || choice == .skip {
             session.status.deferred = true
             session.status.phase = "desktop"
-            reply(.dismiss)
+            reply(choice == .skip ? .skip : .dismiss)
             return
         }
         let tx = Transaction(
@@ -96,26 +134,36 @@ extension MacUpdates: SPUUserDriver {
             old: session.status.current, target: target, shape: shape,
             targetShape: targetShape.isEmpty ? nil : targetShape,
             recoveryProtocol: recoveryProtocol)
+        let verifiedTargetProto: String?
+        let verifiedPhoneProto: String?
         let metadataOk: Bool
         if let sig = item.propertiesDictionary["sparkle:releaseMetadataSignature"] as? String {
             if let sha = item.propertiesDictionary["sparkle:sha256"] as? String,
                 let pubKey = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String
             {
+                let targetProto = item.propertiesDictionary["sparkle:targetProtocolRange"] as? String
+                let phoneProto = item.propertiesDictionary["sparkle:targetPhoneProtocolRange"] as? String
                 let metadata = SignedReleaseMetadata(
                     recoveryProtocol: recoveryProtocol,
                     rollbackShape: targetShape,
                     sha256: sha,
                     size: item.contentLength,
-                    targetPhoneProtocolRange: item.propertiesDictionary["sparkle:targetPhoneProtocolRange"] as? String,
-                    targetProtocolRange: item.propertiesDictionary["sparkle:targetProtocolRange"] as? String,
+                    targetPhoneProtocolRange: phoneProto,
+                    targetProtocolRange: targetProto,
                     version: target
                 )
                 metadataOk = metadata.verify(signatureBase64: sig, publicKeyBase64: pubKey)
+                verifiedTargetProto = metadataOk ? targetProto : nil
+                verifiedPhoneProto = metadataOk ? phoneProto : nil
             } else {
                 metadataOk = false
+                verifiedTargetProto = nil
+                verifiedPhoneProto = nil
             }
         } else {
             metadataOk = targetShape == shape
+            verifiedTargetProto = nil
+            verifiedPhoneProto = nil
         }
         let allowed =
             !suppressed && automatic && state.stage == .notDownloaded && !item.isInformationOnlyUpdate
@@ -125,7 +173,10 @@ extension MacUpdates: SPUUserDriver {
         session.size = item.contentLength
         let id = session.offer(
             target: target, notes: item.itemDescriptionFormat == "plain-text" ? item.itemDescription : nil,
-            eligible: allowed, reply: reply)
+            eligible: allowed,
+            targetProtocolRange: verifiedTargetProto,
+            targetPhoneProtocolRange: verifiedPhoneProto,
+            reply: reply)
         standard.showUpdateFound(with: item, state: state) { [weak self] choice in
             guard let self, let winner = self.session.take(id) else { return }
             self.session.status.phase = choice == .install ? "downloading" : "desktop"
@@ -185,7 +236,8 @@ extension MacUpdates: SPUUserDriver {
     }
     func showUpdateNotFoundWithError(_ error: any Error, acknowledgement: @escaping () -> Void) {
         if session.remote != nil { session.fail(); resumeWorkers(); acknowledgement(); return }
-        session.status = UpdateStatus(current: session.status.current)
+        session.status = UpdateStatus(current: session.status.current, lastCheckedAt: Files.now)
+        session.publish()
         standard.showUpdateNotFoundWithError(error, acknowledgement: acknowledgement)
     }
     func showUpdaterError(_ error: any Error, acknowledgement: @escaping () -> Void) {
@@ -203,10 +255,22 @@ extension MacUpdates: SPUUserDriver {
         }
     }
     func showDownloadDidReceiveExpectedContentLength(_ length: UInt64) {
-        if session.remote == nil { standard.showDownloadDidReceiveExpectedContentLength(length) }
+        if session.remote == nil {
+            standard.showDownloadDidReceiveExpectedContentLength(length)
+        } else if length > 0, length <= UInt64(Int.max) {
+            session.expectedBytes = Int(length)
+            session.status.progress = UpdateProgress(
+                completed: session.downloadedBytes, total: Int(length), unit: "bytes")
+        }
     }
     func showDownloadDidReceiveData(ofLength length: UInt64) {
-        if session.remote == nil { standard.showDownloadDidReceiveData(ofLength: length) }
+        if session.remote == nil {
+            standard.showDownloadDidReceiveData(ofLength: length)
+        } else if length <= UInt64(Int.max) {
+            session.downloadedBytes += Int(length)
+            session.status.progress = UpdateProgress(
+                completed: session.downloadedBytes, total: session.expectedBytes, unit: "bytes")
+        }
     }
     func showDownloadDidStartExtractingUpdate() {
         cancelDownload = nil

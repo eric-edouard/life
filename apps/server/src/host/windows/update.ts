@@ -3,7 +3,7 @@ import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, win32 } from "node:path";
 
 import { sliceWellFormedOf } from "../../core/clip-words";
-import { HOUR, MIN, SECOND } from "../../core/clock";
+import { HOUR, MIN, realTime, SECOND } from "../../core/clock";
 import { sha256Of } from "../../core/hash";
 import { takeHostUpdateCheck } from "../status/host-update-status";
 import { isUpdateChecksAllowed } from "../status/update-checks-policy";
@@ -396,6 +396,7 @@ export function updateLoopOf(
   let checking: Promise<void> | undefined;
   let downloading: Promise<void> | undefined;
   let minutes = 0;
+  let lastCheckedAt: number | undefined;
   const { phone } = machine;
   let installing: string | undefined;
   const enabled = () => !phone || phone.enabled();
@@ -431,7 +432,7 @@ export function updateLoopOf(
       return false;
     }
     active.offerId = undefined;
-    if (decision === "later") {
+    if (decision === "later" || decision === "skip") {
       later(target);
     }
     if (decision === "update" && enabled() && phone.eligible(active.asset)) {
@@ -482,6 +483,7 @@ export function updateLoopOf(
     }
     phone.publish({
       ...details,
+      ...(lastCheckedAt === undefined ? {} : { lastCheckedAt }),
       phase: active.offerId === undefined ? "desktop" : "available",
       offerId: active.offerId,
       deferred: active.deferred,
@@ -514,7 +516,10 @@ export function updateLoopOf(
           showOnLookup = true;
           void look();
         }
-        phone.publish(result ?? { phase: "current" });
+        phone.publish({
+          ...(lastCheckedAt === undefined ? {} : { lastCheckedAt }),
+          ...(result ?? { phase: "current" }),
+        });
         return;
       }
       publishActiveOffer(offer, requested, result);
@@ -665,6 +670,7 @@ export function updateLoopOf(
     checking ??= (async () => {
       try {
         const asset = await machine.check();
+        lastCheckedAt = realTime();
         if (!isBusyOffer()) {
           applyCheckedAsset(asset);
         }

@@ -245,20 +245,29 @@ export function takeDecision(folder: string, id: string, now: number) {
   }
   const d = readSmall<{
     offerId?: unknown;
+    recoveryOfferId?: unknown;
     action?: unknown;
     at?: unknown;
   }>(file);
   rmSync(file);
-  if (
+  const action =
     d?.offerId === id &&
+    (d.action === "update" || d.action === "later" || d.action === "skip")
+      ? d.action
+      : d?.recoveryOfferId === id &&
+          (d.action === "retry" || d.action === "skip")
+        ? d.action
+        : undefined;
+  if (
+    d &&
+    action !== undefined &&
     Object.keys(d).length === 3 &&
     typeof d.at === "number" &&
     Number.isSafeInteger(d.at) &&
     now >= d.at &&
-    now - d.at < 60 * SECOND &&
-    (d.action === "update" || d.action === "later")
+    now - d.at < 60 * SECOND
   ) {
-    return d.action;
+    return action;
   }
   return "invalid";
 }
@@ -304,16 +313,29 @@ export function outcome() {
   const target = "target" in t ? t.target : undefined;
   switch (t.phase) {
     case "updated": {
-      return windowsVersion === target ? { phase: t.phase, target } : undefined;
-    }
-    case "failed":
-    case "rolledBack": {
-      return "old" in t && windowsVersion === t.old
-        ? { phase: t.phase, target }
+      return windowsVersion === target
+        ? { dataState: "verified", phase: t.phase, target }
         : undefined;
     }
-    case "manual":
+    case "failed": {
+      return "old" in t && windowsVersion === t.old
+        ? { dataState: "untouched", phase: t.phase, target }
+        : undefined;
+    }
+    case "rolledBack": {
+      return "old" in t && windowsVersion === t.old
+        ? { dataState: "restored", phase: t.phase, target }
+        : undefined;
+    }
     case "repairNeeded": {
+      return {
+        dataState: "backupVerified",
+        phase: "manual",
+        stage: "recovering",
+        target,
+      };
+    }
+    case "manual": {
       return { phase: "manual", target };
     }
     case "prepared":
@@ -323,7 +345,21 @@ export function outcome() {
     case "validating":
     case "restoring":
     case "restarting": {
-      return { phase: "checking", target };
+      const stageMap: Record<string, string> = {
+        migrating: "migrating",
+        preflight: "preparing",
+        restarting: "restarting",
+        restoring: "recovering",
+        validating: "verifying",
+      };
+      return {
+        attemptId: "id" in t ? t.id : undefined,
+        phase: "checking",
+        ...(stageMap[t.phase] === undefined
+          ? {}
+          : { stage: stageMap[t.phase] }),
+        target,
+      };
     }
     default: {
       return { phase: "manual", target };
@@ -386,6 +422,7 @@ export function mayOffer(asset: FeedAsset) {
 
 export function publishWindows(status: object) {
   writeJsonRetried(join(dir, "status.json"), {
+    capabilities: ["check", "retry", "skip"],
     ...status,
     platform: "windows",
     current: windowsVersion,

@@ -35,6 +35,7 @@ public enum SettingsPath: Hashable, Sendable {
     case instruction(InstructionScope)
     case history
     case vault
+    case updates
     case ownerVoice
     case textAndSpacing
     case profile(ProfilePart)
