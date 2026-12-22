@@ -236,17 +236,21 @@ The speaker label is only a guess, so each rule asks the voice as well:
   bystander's "Hey Life"; a bystander speaking right after his; "Don't" in a short turn of its own; a word between two
   speakers; a request cut in the middle.
 
-**1d. The recording refuses for the same reason (added 22 Dec, not yet reviewed).** `verified` in `hear-wake-words.ts`
-refuses the whole ask when any turn of its span is still `unknown` after `NAMING_MS`. Seen on 22 Dec: the request's turn
-was his (0.903), ten turns of other talk followed, one of them unknown (0.565), and everything was refused. The
-recording gets 1c's rule: a turn clearly someone else's is cut, an unsure one that could hold his words still refuses,
-and talk after his request ended does not count as part of it. Regression case with made-up words. Its own plan review.
+**1d. The recording refuses for the same reason (added 22 Dec).** `verified` in `hear-wake-words.ts` refuses the whole ask
+when any turn of its span is still `unknown` after `NAMING_MS`. Life sees only his, a named person or `unknown`, so a voice
+the voice server knows is a stranger's looks the same as a short "Don't" of his.
+- The voice server, which holds the voices, says it: `notOwner: true` on a turn in `/changes` that passes 1c's "clearly
+  someone else" rule, through the same function. No threshold is written twice.
+- `whose` reads it as `other`. `spanFrom` then leaves the turn out and stops extending the join window, as for a named person.
+- An `unknown` turn still refuses, as today. The case seen on 22 Dec (his turn at 0.903, then ten turns of other talk, one
+  at 0.565) is an unsure voice, so 1d does not fix it: step 2's closed end does, by keeping that talk out.
+- Tests, made-up words: a stranger's turn after his is left out and does not extend the window; an unsure "Don't" refuses.
 
 Also in step 1: land the relaunch resume. Proof: Kit and server tests, a run in the simulator, the 8 replays and the
 refusal cases above, then his real wakes: the share sent hands-free on the first try, against 1 of 19 today, no wake
 without an ending, and a check of every sent text against its recording for words that are not his or are missing.
 
-## Step 2, as it will be built (22 Dec, for plan review)
+## Step 2, as it will be built (22 Dec, second version after plan review)
 
 **Goal.** The request closes when he turns to something else, not only when the room goes quiet. Only `over`. No early
 start, no steering, no held acts: those are steps 3 and 4. It builds on 1b and 1c, which land first.
@@ -263,28 +267,46 @@ voice server that instant (`speechEnd` on the wake's mark). Each live words `Pre
 - Anything but a whole number from 1 to the number of lines is no answer. So is an error, a refusal, a usage limit or more
   than 3 s. No retry.
 - The words are not stored or logged by Life: counts, times and the outcome only.
+- A connector tool and not a new route: the phone already speaks this contract, and the owner's phone is the only caller let in.
 
-**Lines.** The Mac hears the whole request again each time, so earlier words can change. The phone keeps, per preview, how
-many words it had and where its audio ended. A line is the words between two such counts, read from the newest preview.
-When a newer preview has fewer words than an earlier count, the counts beyond it are dropped. One line is
-shown as it stands, so a rewording never moves a line's end in time.
+**Lines.** `POST /dictation/hey-life` also returns each word's start and end, which the speech service already gives and the
+route drops today. They count from the start of that preview's audio, and only words from the greeting on are returned.
+- The phone keeps the instants where its earlier previews' audio ended. A word belongs to the stretch its start falls in.
+  A stretch with words is a line, and the line ends where its last word ends.
+- So the borders are fixed in time. Rewording changes a line's words, never its border.
 
 **The rule, in code, in `HeyLifeRun`.**
 - Asked when a new preview brought new words and at least two lines exist. One question at a time; the newest preview
   waits, older ones are skipped.
-- Closed only when two answers in a row, on two different previews, give the same `last`, with words after it in both.
-  One answer alone never closes (single false cuts were seen, and the next check reversed them).
-- Then `cut` at the end of that line's audio, with `isClosed`. The voice check gets the audio up to that instant only, so
-  talk after the request can no longer refuse it.
+- Closed only when two answers in a row, on two different previews, name the same stretch as the last, with words after it
+  in both. One answer alone never closes (single false cuts were seen, and the next check reversed them).
+- Then `cut` where that line ends in the newer preview, with `isClosed`.
 - The quiet rule keeps running beside it, unchanged. Whichever comes first ends the request. Listener off, slow, failed or
   unsure is exactly today's behaviour.
 - A dictation, a quiet range, a cancel, a new wake or a cut already made drops the question and its answer. The answer is
   checked against the shown ask after the wait, as every other late answer is.
 
-**Closed on both sides.** `isClosed` goes on the wake's mark beside `speechEnd` (contract field `closed`, absent means
-false). A closed ask stops listening on the phone: later speech never joins it. The recording's watcher takes no turn that starts
-after a closed `speechEnd` into that ask, whatever the join gap says. A turn that spans the end is judged by 1c's and 1d's voice rule on the part before it. A new "Hey Life" is a
-new ask. The mark is memory and an existing row's field: no migration of old asks.
+**The voice check hears the request only.** `verifiedWords` gets `through`, the cut. Packets that end after it are left out
+before the gap check, the quiet check and the sending. A quiet drop is kept with its time, so one after the cut refuses
+nothing and one before it still does. This holds for a quiet cut too.
+
+**Closed on both sides.** A closed ask takes nothing more in, wherever joining is decided today:
+- Phone, `HeyLifeAsks`: `speechEnded(isClosed: true)` closes the window. Then loud talk no longer turns "Transcribing" back
+  into listening or cancels the voice check, `sentVerified` opens no follow-up, and a new "Hey Life" starts its own ask
+  even while the first is still being checked.
+- Voice server: the wake on the job's settings gains `speechEnd` and `closed`. An end that arrives after the job is done
+  updates that job and logs a change, instead of living in memory only. A closed wake is not joined by later jobs
+  (`joinWakes`), and its Live Activity waits for no follow-up (`followUpPendingOf`, `followUpWaitMsOf`).
+- Life: the feed's `wakeRange` carries both fields and `voice.sqlite`, a copy of that feed, gains two columns the way
+  `wake_start_at` did. `spanFrom`, `continuationStart`, `uncoveredTailOf` and `laterWordsOf` take no turn that starts after
+  a closed end.
+- A turn that spans the end is never sliced: Life has no word times there. It counts whole, under the voice rule. When the
+  mark arrives in time the recording is cut at that instant, so this is only for a late mark.
+- Absent means not closed, so old asks behave as they do today. Nothing stored is converted.
+
+**One change to the model call.** `begin` and `askOnce` write each call's input and the provider's raw reply to disk, and
+retry once on a timeout. An `ephemeral` call writes neither and does not retry. One option, because this call needs both. Its
+spend and outcome are still logged.
 
 **What it can get wrong, and the bound.** A false `over` drops the end of his request, and "Don't" could be in it. Two in a row
 is the guard, and the words sent are shown in the thread. It never adds words, never decides whose voice it is and never
@@ -299,8 +321,11 @@ requests at least as well. Not a flag: both run live from the first day.
 
 **Tests.** Kit, with a fake clock: two equal answers close at that line's audio end; one does not; different `last` values
 do not; an answer after a cancel, a new wake, a dictation or a quiet cut changes nothing; a slow answer never delays the
-quiet cut; shrinking previews keep line ends right; the voice check gets no audio past the cut. Server: the tool refuses
-any token but the phone's, refuses empty or oversized input, and gives no answer on junk, `0`, a number past the end, a timeout and a provider limit; lines
+quiet cut; a reworded, longer or shorter preview keeps every border; the voice check gets no audio past the cut, and a
+quiet drop past it refuses nothing; talk after a closed cut neither cancels the voice check nor opens a follow-up; a new
+"Hey Life" during the check is its own ask. Voice server: an end that arrives after the job is done reaches the feed; a
+closed wake joins no later job and holds no Live Activity open. Server: the tool refuses
+any token but the phone's, refuses empty or oversized input, and gives no answer on junk, `0`, a number past the end, a timeout and a provider limit; a call leaves no file behind and is made once; lines
 that hold an instruction are only data. Watcher: after a closed end, later speech by him and by someone else does not join;
 without `closed`, today's join stays.
 
