@@ -18,7 +18,9 @@ struct ChatPagePresentation: Hashable {
 
 /// A chat page (§10.4), pushed on Messaging over `ChatPageStore`: its head in the bar, its whole history paged from the
 /// bottom, each day under its sticky pill, each message as its network draws it, and his long press. Read on open marks
-/// it read while its newest shows; scrolled above them, arrivals wait under the "3 new" pill, the page's one overlay.
+/// it read while its newest shows; scrolled above them, arrivals and Life's draft wait under one pill ("3 new", "Draft
+/// ready"), the page's one overlay. It scrolls by the thread's rules (`docs/design/thread-scroll-acceptance.md`): at the
+/// newest (`ChatPageStore.isAtNewest`) the foot stays in view whatever grows; above it only his finger or a jump moves it.
 /// Its own field at the foot (`ChatComposer`) sends into it; his Sends and Life's draft stand last (`ChatPageSends`).
 struct ChatPage: View {
     let presentation: ChatPagePresentation
@@ -26,7 +28,12 @@ struct ChatPage: View {
     @Environment(OutsideThreadDoor.self) private var door
     @State private var didOpen = false
     @State private var position = ScrollPosition(idType: MessageRef.self)
-    @State private var isAtBottom = true
+    /// The foot is in view above the field, as the geometry has it.
+    @State private var isAtFoot = true
+    /// On its way down because he asked: it lands at the foot even if that grew meanwhile.
+    @State private var isHeadedToFoot = false
+    /// Any of his Sends or Life's drafts shows.
+    @State private var showsSends = false
     /// The typing bubble's room at the foot: settled only when the page rests, so it never comes or goes under his
     /// finger, and never while he reads above.
     @State private var showsTyping = true
@@ -36,8 +43,8 @@ struct ChatPage: View {
     @State private var focus: FocusedMessage?
     /// The message just jumped to (a search hit, a quote), tinted a moment so he sees where he landed.
     @State private var flashed: MessageRef?
-    /// The page moves under his finger or its fling: the pinned day pill shows only then, as WhatsApp's does.
-    @State private var isScrolling = false
+    /// How the page moves now: the pinned day shows only while it does, as WhatsApp's.
+    @State private var phase = ScrollPhase.idle
     /// The visible top, under the bar, in the content's space: where a pinned day pill sits.
     @State private var visibleTop = VisibleTop()
 
@@ -47,10 +54,11 @@ struct ChatPage: View {
         Set(door.messagingPath.compactMap { if case .chatPage(let shown) = $0.what { shown.target } else { nil } })
     }
     private var chat: ChatPageChat? { page.read.value?.chat }
+    private var canDraw: Bool { page.canDraw(around: presentation.around, hasOpened: didOpen) }
 
     /// His field under the page (§10.5), with transparent top room so iOS 26's `.soft` edge blur extends higher.
     private var composer: some View {
-        ChatComposer(target: presentation.target, isMenuOpen: focus != nil)
+        ChatComposer(target: presentation.target)
             .padding(.top, Metrics.Spacing.l)
     }
 
@@ -63,7 +71,7 @@ struct ChatPage: View {
             .modifier(FollowsDraftReply(target: presentation.target))
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { composer }
             .task {
-                // Back from Life, or back from another page of this chat: the store is still open.
+                // Back from another tab, or from another page of this chat: the store is still open.
                 guard !didOpen || !page.isOpen else { return }
                 didOpen = true
                 await page.open(around: presentation.around)
@@ -74,14 +82,14 @@ struct ChatPage: View {
             }
             // A tab switch hides the page without closing it; it closes once no page of this chat is left on the path.
             .onDisappear { life.messaging.closePages(notIn: shownTargets) }
-            .timesFirstRender("chatPage", ready: chat != nil, rows: page.shown.count)
+            .timesFirstRender("chatPage", ready: canDraw, rows: page.shown.count)
             .accessibilityIdentifier(AID.chatPage)
     }
 
     // MARK: Content
 
     @ViewBuilder private var content: some View {
-        if let chat {
+        if let chat, canDraw {
             VStack(spacing: Metrics.Spacing.zero) {
                 notices
                 messages(of: chat)
@@ -89,12 +97,13 @@ struct ChatPage: View {
             .task(id: chat.networks) {
                 if chat.networks.count > 1 { await life.messaging.readListFirst(on: .messaging) }
             }
+            .transition(Motion.fade)
         } else if life.isOutOfReach {
             heldOnly
         } else if case .failed(let why) = page.read.phase {
             PageLoadNotice.failed(why) { Task { await page.open(around: presentation.around) } }
         } else {
-            Spinner().frame(maxWidth: .infinity, maxHeight: .infinity).transition(Motion.replaces)
+            ChatPageOpening().transition(Motion.fade)
         }
     }
 
@@ -130,18 +139,14 @@ struct ChatPage: View {
     private func messages(of chat: ChatPageChat) -> some View {
         let days = page.days
         let dividers = page.unreadDividers
-        let newest = page.shown.last?.message.id
         return ScrollView {
             LazyVStack(spacing: Metrics.Spacing.zero, pinnedViews: .sectionHeaders) {
                 // The top of what is held, reached (a fling outran the rows' own asks): the page before it, at once,
                 // and again while it stays in sight (a page that added no row leaves it there).
                 if page.hasEarlier {
-                    Color.clear.frame(height: Metrics.Spacing.hairlineGap)
+                    reading(page.isReadingEarlier)
                         // Its own task: scrolling the sentinel away never cancels a read under way.
                         .task(id: page.earlierCursor) { Task { await page.readEarlier() } }
-                }
-                if page.isReadingEarlier {
-                    Spinner(size: .small).frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.m)
                 }
                 if page.holdsStart, let first = days.first?.items.first {
                     CallLine(text: chat.startLine(since: first.message.at, calendar: .autoupdatingCurrent))
@@ -166,20 +171,21 @@ struct ChatPage: View {
                     } header: {
                         DayPill(
                             day: chatDayOf(day.day, now: life.now(), calendar: .autoupdatingCurrent),
-                            visibleTop: visibleTop, isScrolling: isScrolling)
+                            visibleTop: visibleTop, isScrolling: phase.isScrolling)
                     }
                 }
-                if page.isReadingLater {
-                    Spinner(size: .small).frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.m)
-                }
+                if page.hasLater { reading(page.isReadingLater) }
                 // At the foot only while he is there: above, the dots coming and going would move what he reads (the
                 // head says who is typing).
                 if showsTyping { typing(in: chat) }
                 ChatPageSends(target: presentation.target, chat: chat)
+                    .onScrollVisibilityChange(threshold: 0.2) { showsSends = $0 }
+                    .onDisappear { showsSends = false }
             }
             .scrollTargetLayout()
             .padding(.horizontal, Metrics.Spacing.l)
-            .padding(.bottom, Metrics.Spacing.m)
+            // The thread's own inset at its foot (`thread.gutter`), under the same room over the field.
+            .padding(.bottom, Metrics.Spacing.l)
             .motion(Motion.standard, value: page.showsHidden)
             .coordinateSpace(.named(DayPill.content))
         }
@@ -188,19 +194,26 @@ struct ChatPage: View {
         .scrollPosition($position)
         .onChange(of: life.messaging.sends(presentation.target).outgoing.map(\.id)) { old, new in
             guard let last = new.last, !old.contains(last) else { return }
-            leftAt = nil
-            isAtBottom = true
-            position.scrollTo(edge: .bottom)
+            page.goToFoot()
         }
         .onChange(of: page.footAsks) {
-            leftAt = nil
-            isAtBottom = true
+            isHeadedToFoot = !isAtFoot
             Motion.animate(Motion.standard) { position.scrollTo(edge: .bottom) }
         }
+        .onChange(of: page.isAtNewest) { _, isAtNewest in
+            // With later pages still to read, what they bring is not new.
+            leftAt = isAtNewest || page.hasLater ? nil : page.shown.last?.message.id
+        }
         .onScrollPhaseChange { _, phase in
-            isScrolling = phase.isScrolling
-            if phase == .interacting { page.scrolled() }
-            if phase == .idle { showsTyping = isAtBottom }
+            self.phase = phase
+            if Self.isHis(phase) { isHeadedToFoot = false }
+            if phase == .idle { settle() }
+        }
+        // What came in above him is laid out: from here growth is below him again.
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.contentSize.height
+        } action: { _, _ in
+            if phase == .idle { page.settled() }
         }
         // In the content's space: a short chat's bottom anchoring pads the top inset, which alone would hide its day pill.
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
@@ -208,25 +221,65 @@ struct ChatPage: View {
         } action: { _, top in
             visibleTop.minY = top
         }
-        // Opened at the newest. Growth keeps the edge it didn't happen at still: an earlier page or a row measured above
-        // never moves what he reads, at the bottom an arrival keeps it there, and a later page (opened around an older
-        // message) lands under him.
+        // Opened at the newest; then the edge he is at stays still (`ChatPageStore.keepsBottomOnGrowth`).
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
         .defaultScrollAnchor(page.keepsBottomOnGrowth ? .bottom : .top, for: .sizeChanges)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .onScrollGeometryChange(for: Bool.self) { geometry in
-            geometry.visibleRect.maxY >= geometry.contentSize.height - Metrics.tapTarget
-        } action: { _, isAtBottom in
-            self.isAtBottom = isAtBottom
-            page.isAtNewest = isAtBottom
-            leftAt = isAtBottom ? nil : leftAt ?? newest
-            if isAtBottom { Task { await page.readLater() } }
+            // `visibleRect` runs on under the field: its inset is not in view.
+            let bottom = geometry.visibleRect.maxY - geometry.contentInsets.bottom
+            return geometry.contentSize.height - bottom <= Metrics.tapTarget
+        } action: { _, isAtFoot in
+            footMoved(isInView: isAtFoot)
         }
+        // Other messages took these ones' place: a new list at its bottom, never this one's offset past their end.
+        .id(page.replacements)
+        .onChange(of: page.replacements) { position = ScrollPosition(idType: MessageRef.self) }
         .scrollDisabled(focus != nil)
         .overlay(alignment: .bottom) { newPill }
         .overlay { lifted }
         .coordinateSpace(.named(Self.space))
+    }
+
+    /// The room kept at an edge with more to read, the same while it is read: a spinner never moves the messages.
+    private func reading(_ isReading: Bool) -> some View {
+        ZStack { if isReading { Spinner(size: .small) } }
+            .frame(maxWidth: .infinity).frame(height: Metrics.tapTarget)
+    }
+
+    /// A finger on the page, or its fling.
+    private static func isHis(_ phase: ScrollPhase) -> Bool {
+        switch phase {
+        case .tracking, .interacting, .decelerating: true
+        case .idle, .animating: false
+        }
+    }
+
+    /// The foot came into view or left it. Only his finger takes him from the newest: anything that grew there brings the
+    /// page back down.
+    private func footMoved(isInView: Bool) {
+        isAtFoot = isInView
+        if isInView {
+            isHeadedToFoot = false
+            page.isAtNewest = true
+            Task { await page.readLater() }
+        } else if Self.isHis(phase) {
+            page.isAtNewest = false
+        } else if phase == .idle, page.isAtNewest {
+            position.scrollTo(edge: .bottom)
+        }
+    }
+
+    /// The page rests: down to the foot if he asked for it and it grew on the way, else where it stands is where he is.
+    private func settle() {
+        if isHeadedToFoot, !isAtFoot {
+            Motion.animate(Motion.standard) { position.scrollTo(edge: .bottom) }
+            return
+        }
+        page.isAtNewest = isAtFoot
+        page.settled()
+        showsTyping = isAtFoot
     }
 
     /// The message his long press lifted, with its reaction bar and menu.
@@ -263,16 +316,28 @@ struct ChatPage: View {
         }
     }
 
-    @ViewBuilder private var newPill: some View {
+    /// Above the newest, what waits at the foot: arrivals first (a draft stands right under them), else a draft out of
+    /// his sight.
+    private var newPill: some View {
         let count = leftAt.map(page.shownCount(after:)) ?? 0
-        if !isAtBottom, count > 0, focus == nil {
-            NewMessagesPill(count: count) {
-                leftAt = nil
-                Motion.animate(Motion.standard) { position.scrollTo(edge: .bottom) }
+        let isShown = !page.isAtNewest && focus == nil && (count > 0 || (hasDraft && !showsSends))
+        return GlassEffectContainer {
+            if isShown {
+                NewMessagesPill(count: count > 0 ? count : nil) { page.goToFoot() }
+                    .padding(.bottom, Metrics.Spacing.m)
+                    .appears(AnyTransition(GlassTravel(edge: .bottom)))
             }
-            .padding(.bottom, Metrics.Spacing.m)
-            .transition(.asymmetric(insertion: Motion.appears, removal: .identity))
         }
+        .motion(Motion.standard, value: count)
+        .motion(Motion.toast, value: isShown)
+    }
+
+    /// A draft waits at the foot: not one he is sending, nor one open in the field.
+    private var hasDraft: Bool {
+        let sending = life.messaging.sends(presentation.target).activeDrafts.values
+            .flatMap { [$0.originalRef, $0.activeRef] }
+        let editing = life.cards.draftEdit(in: presentation.target)?.ref
+        return page.drafts.contains { !sending.contains($0.requestForOwner) && $0.requestForOwner != editing }
     }
 
     // MARK: Acts
@@ -285,7 +350,7 @@ struct ChatPage: View {
             door.open(.chatPage(ChatPagePresentation(target: there, around: message)))
         } else {
             Task {
-                await page.open(around: message)
+                await page.open(around: message, isJump: true)
                 await land(on: message)
             }
         }
@@ -295,6 +360,8 @@ struct ChatPage: View {
     /// wash on it once the scroll has settled, held 1.5 s and faded (a cross-fade, so the same under Reduce Motion).
     private func land(on message: MessageRef) async {
         try? await Task.sleep(for: .milliseconds(80))
+        isHeadedToFoot = false
+        page.isAtNewest = false  // a jump leaves the foot; near it, the page says so once it rests
         Motion.animate(Motion.standard) { position.scrollTo(id: message, anchor: .center) }
         try? await Task.sleep(for: .milliseconds(300))
         Motion.animate(Motion.standard) { flashed = message }
@@ -336,4 +403,20 @@ struct ChatPage: View {
 
     typealias Item = ChatDisplayItem
 
+}
+
+/// A chat before anything of it is here: the page's own quiet ground, a spinner only once the read takes its time.
+private struct ChatPageOpening: View {
+    @State private var isSlow = false
+    /// A read this quick needs no sign of it.
+    private static let quick: Duration = .milliseconds(300)
+
+    var body: some View {
+        ZStack { if isSlow { Spinner().transition(Motion.fade) } }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .task {
+                do { try await Task.sleep(for: Self.quick) } catch { return }
+                isSlow = true
+            }
+    }
 }

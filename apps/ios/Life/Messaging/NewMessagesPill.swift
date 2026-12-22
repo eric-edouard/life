@@ -2,14 +2,16 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// What waits below him at a chat's foot: "3 new", or Life's draft ("Draft ready").
 struct NewMessagesPill: View {
-    let count: Int
+    /// How many messages came since he left the foot; nil: a draft waits there.
+    let count: Int?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: Metrics.Spacing.xs) {
-                Text("\(count) new").font(.lineStrong).monospacedDigit().contentTransition(.numericText())
+                Text(words).font(.lineStrong).monospacedDigit().contentTransition(.numericText())
                 Glyph(.fold, size: Metrics.Chat.badge * 0.75).rotationEffect(.degrees(180))
             }
             .foregroundStyle(Palette.fg)
@@ -20,7 +22,14 @@ struct NewMessagesPill: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(count == 1 ? "1 new message" : "\(count) new messages")
-        .accessibilityHint("Goes to the newest")
+        .accessibilityLabel(label)
+        .accessibilityHint(count == nil ? "Goes to the draft" : "Goes to the newest")
+    }
+
+    private var words: String { count.map { "\($0) new" } ?? "Draft ready" }
+
+    private var label: String {
+        guard let count else { return words }
+        return count == 1 ? "1 new message" : "\(count) new messages"
     }
 }
