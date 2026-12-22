@@ -39,7 +39,7 @@ extension DrainCoordinator {
     /// What one connection's Omi live streaming holds. Changed in place on `session` (`session?.omi`): a copy is
     /// never written back across an `await`, or it would undo what arrived meanwhile.
     struct OmiLive {
-        /// Where live streaming stands, on custody firmware (`>= 3.0.23`) and on the firmware before it.
+        /// Where live streaming stands, on custody firmware (`>= 3.0.24`) and on the firmware before it.
         var custodyState: OmiCustodyState = .inactive
         var audio = OmiLiveAudioReassembler()
         var frames: [Data] = []
