@@ -22,6 +22,8 @@ import UniformTypeIdentifiers
     @ObservationIgnored private var loading: Progress?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var openURL: OpenURLAction?
+    /// The item being added, by the name its app gives, else its file's (Files gives none).
+    @ObservationIgnored private var fileName: String?
 
     init(context: NSExtensionContext?) { self.context = context }
 
@@ -55,6 +57,7 @@ import UniformTypeIdentifiers
         var words: [String] = []
         var refused: [String] = []
         for (index, provider) in providers.prefix(SharedInbox.most).enumerated() {
+            fileName = provider.suggestedName
             do throws(SharedInbox.Refusal) {
                 switch SharedItem(types: provider.registeredTypeIdentifiers) {
                 case .file(let type, let isPicture):
@@ -65,7 +68,7 @@ import UniformTypeIdentifiers
                 case nil: throw .unreadable
                 }
             } catch {
-                refused.append(Self.line(provider.suggestedName, error))
+                refused.append(Self.line(fileName, error))
             }
             guard !Task.isCancelled else { return }
         }
@@ -94,15 +97,16 @@ import UniformTypeIdentifiers
         _ provider: NSItemProvider, type: String, isPicture: Bool, at index: Int, into draft: SharedInbox.Draft
     ) async throws(SharedInbox.Refusal) {
         let name = provider.suggestedName
-        let result: Result<Void, SharedInbox.Refusal> = await withCheckedContinuation { done in
+        let (own, result): (String?, Result<Void, SharedInbox.Refusal>) = await withCheckedContinuation { done in
             loading = provider.loadFileRepresentation(forTypeIdentifier: type) { file, _ in
-                guard let file else { return done.resume(returning: .failure(.unreadable)) }
-                done.resume(
-                    returning: Result { () throws(SharedInbox.Refusal) in
-                        try draft.add(file, at: index, named: name, isPicture: isPicture)
-                    })
+                guard let file else { return done.resume(returning: (nil, .failure(.unreadable))) }
+                let result = Result { () throws(SharedInbox.Refusal) in
+                    try draft.add(file, at: index, named: name, isPicture: isPicture)
+                }
+                done.resume(returning: (file.lastPathComponent, result))
             }
         }
+        fileName = name ?? own
         try result.get()
     }
 
