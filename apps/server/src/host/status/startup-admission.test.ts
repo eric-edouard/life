@@ -26,7 +26,10 @@ import { bootGateway } from "../gateway";
 import type { Child } from "../windows/children";
 import { serveSetup } from "../windows/setup-server";
 import { supervisorOf } from "../windows/supervisor-loop";
-import { readMigrationProgress } from "./recovery-handshake";
+import {
+  isBeforeWriteBoundary,
+  readMigrationProgress,
+} from "./recovery-handshake";
 import { runStartupAdmission } from "./startup-admission";
 import {
   readConnectorOriginPolicy,
@@ -241,14 +244,18 @@ describe("layer-clean host startup admission", () => {
   });
 
   test.each([
-    ["restoring", "b", false, false],
-    ["preflight", "b", false, false],
-    ["validating", "b", true, true],
-    ["restoring", "a", false, true],
-    ["updated", "b", false, true],
+    ["0.15.0", "restoring", "b", false, false],
+    ["0.15.0", "preflight", "b", false, false],
+    ["0.15.0", "validating", "b", true, true],
+    ["0.15.0", "restoring", "a", false, true],
+    ["0.15.0", "updated", "b", false, true],
+    ["0.14.0", "installing", "b", false, true],
+    ["0.14.0", "restored", "b", false, true],
+    ["0.14.0", "restarting", "b", false, true],
+    ["", "restored", "b", false, true],
   ])(
-    "nothing to convert here, %s, target shape %s, acknowledged %p: starts %p",
-    async (phase, targetShape, acknowledged, starts) => {
+    "nothing to convert, version %p, %s, target shape %s, acknowledged %p: starts %p",
+    async (version, phase, targetShape, acknowledged, starts) => {
       const root = mkdtempSync(join(tmpdir(), "admission-shape-"));
       try {
         const id = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
@@ -268,11 +275,13 @@ describe("layer-clean host startup admission", () => {
         if (acknowledged) {
           writeFileSync(join(folder, "write-boundary.ack"), JSON.stringify(id));
         }
+        // The voice server, which launchd starts on its own, waits exactly when Life does.
+        expect(isBeforeWriteBoundary(version, root)).toBe(!starts);
         const outcome = await runStartupAdmission({
           ackTimeoutMs: 50,
           dataDir: join(root, "data"),
           stateDir: root,
-          version: "0.15.0",
+          version,
         }).then(
           () => true,
           () => false

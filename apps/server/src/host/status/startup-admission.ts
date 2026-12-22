@@ -197,8 +197,8 @@ async function runAdmissionSteps(
       `Host update ${active?.id ?? "unknown"} is parked in ${active?.phase ?? "repairNeeded"}; refusing automatic migration retry without explicit recovery.`
     );
   }
-  const effectiveVersion =
-    version.length > 0 ? version : (active?.target ?? "0.0.0");
+  // Never the update's target by default: the previous app, put back, would ask for a boundary that isn't its own.
+  const effectiveVersion = version.length > 0 ? version : "0.0.0";
   let coordinated = false;
   let heartbeat: ReturnType<typeof startMigrationHeartbeat> | undefined;
 

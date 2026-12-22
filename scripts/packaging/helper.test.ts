@@ -70,6 +70,14 @@ it("every bundle the helper builds has its source", () => {
   expect(missing).toEqual([]);
 });
 
+it("both packaged helpers carry their own version", () => {
+  for (const builder of ["helper.ts", "windows.ts"]) {
+    expect(readFileSync(join(import.meta.dir, builder), "utf8")).toContain(
+      "`process.env.LIFE_VERSION="
+    );
+  }
+});
+
 // The search worker is its own bundle entry: the compiled app finds it under the src root, a source run beside its
 // caller. A move that strands either path fails only in the built app.
 it("the search worker's compiled and source paths both exist", () => {

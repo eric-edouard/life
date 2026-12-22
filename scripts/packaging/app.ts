@@ -279,7 +279,7 @@ const buildVoiceServer = async (): Promise<void> => {
 
 const buildLifeHelper = async (): Promise<void> => {
   const lifeResources = join(resources, "life");
-  await buildHelper(join(helpers, "life"), lifeResources);
+  await buildHelper(join(helpers, "life"), lifeResources, version);
   await Promise.all([
     copyGoogleClient(lifeResources),
     signWith(entitlements, join(helpers, "life")),

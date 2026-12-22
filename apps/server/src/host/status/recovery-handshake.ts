@@ -158,6 +158,25 @@ const hasWriteBoundaryAck = (stateDir: string, attemptId: string): boolean => {
 };
 
 /**
+ * Whether `version` is an update that stores data differently and whose watcher may still put the previous app back:
+ * a process launchd starts on its own (the voice server) converts nothing until then.
+ */
+export function isBeforeWriteBoundary(
+  version = process.env.LIFE_VERSION ?? "",
+  stateDir = LIFE_STATE_DIR
+): boolean {
+  const active = readActiveRecoveryTransaction(stateDir);
+  return (
+    active !== undefined &&
+    active.recoveryProtocol >= 2 &&
+    active.target === version &&
+    active.changesStoredData &&
+    !SETTLED_PHASES.has(active.phase) &&
+    !hasWriteBoundaryAck(stateDir, active.id)
+  );
+}
+
+/**
  * Coordinates the write boundary with the active recovery watcher before the first durable storage write.
  * - When no protocol v2+ recovery transaction is under way for `version`, returns `{ acknowledged: false, coordinated: false }`.
  * - When its watcher can no longer acknowledge (`restoring`, `validating`…) or its journal can't be read, throws.
