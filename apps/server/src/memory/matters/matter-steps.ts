@@ -225,7 +225,10 @@ function recordsOf(line: Line, ix: Index) {
   }
   for (const id of observations.keys()) {
     for (const item of ix.byRef.get(id) ?? []) {
-      items.set(item.key, item);
+      // One his lists only lost adds no second step: its observation still stands (case lost-item-of-a-promise).
+      if (isOpenTodoItem(item) || isTickedOrRemoved(item)) {
+        items.set(item.key, item);
+      }
     }
   }
   return {
