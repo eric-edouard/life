@@ -30,7 +30,6 @@
   "ChatListEmpty": "Messaging/ChatListEmpty.swift",
   "ChatListRow": "Messaging/ChatListRow.swift",
   "ChatListScreen": "Messaging/ChatListScreen.swift",
-  "ChatListSkeleton": "DesignSystem/PageLoadingSkeleton.swift",
   "ChatOpenLink": "Messaging/ChatOpenLink.swift",
   "ChatPage": "Messaging/ChatPage.swift",
   "ChatPageHead": "Messaging/ChatPageHead.swift",
