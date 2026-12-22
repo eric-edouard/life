@@ -93,8 +93,8 @@
   },
   "main-session.v26.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 38/38 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
-    "sha256": "b72a5ec1f07258e2f0d01003b3597cfa146f1af868b7095166610ea5ea60cced"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 41/41 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "sha256": "d6f2ac1b35aabf236b549ca3611e8a46e0881f9072af3967c878e38be26c545f"
   },
   "matter-visual.v1.md": {
     "receipt": "prompts/rechecks/matter-visual.json",
