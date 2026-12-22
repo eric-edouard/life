@@ -1,22 +1,20 @@
 import {
   existsSync,
   lstatSync,
-  mkdirSync,
   readdirSync,
   readFileSync,
   realpathSync,
-  renameSync,
   rmSync,
   statfsSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 import { realTime, SECOND } from "../../core/clock";
-import { readJson, writeJson, writeWhole } from "../../core/files";
+import { readJson, writeWhole } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { reportParkedUpdate } from "../updates/host-update-report";
-import { isParkedPhase } from "../updates/recovery-handshake";
+import { reportUnreadableUpdate } from "../updates/host-update-report";
+import { writeJsonRetried } from "../updates/parked-update";
 import type { FeedAsset } from "./feed-asset";
 import recovery from "./recover-update.ps1" with { type: "file" };
 
@@ -96,26 +94,6 @@ function readSmall<T>(file: string) {
     ? readJson<T>(file)
     : undefined;
 }
-
-const isWindowsRenameBusy = (error: unknown): boolean =>
-  error instanceof Error &&
-  "code" in error &&
-  (error.code === "EPERM" || error.code === "EBUSY" || error.code === "EACCES");
-
-// Concurrent Windows readers briefly block atomic renameSync with EPERM/EBUSY.
-const writeJsonRetried = (path: string, value: unknown): void => {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      writeJson(path, value);
-      return;
-    } catch (error) {
-      if (attempt >= 5 || !isWindowsRenameBusy(error)) {
-        throw error;
-      }
-      Bun.sleepSync(20 * (attempt + 1));
-    }
-  }
-};
 
 export function takeDecision(folder: string, id: string, now: number) {
   const file = join(folder, `decision-${id}.json`);
@@ -243,31 +221,6 @@ export function outcome(folder = dir) {
       return { phase: "manual", target };
     }
   }
-}
-
-/**
- * Life runs again after a parked update (its admission passed): the journal joins its attempt's records, so the next
- * update is offered. Called only once admitted; until then the phone keeps showing that recovery needs attention.
- */
-export function clearParkedUpdate(folder = dir): void {
-  const t = transaction(folder);
-  if (!t || !("id" in t) || !isParkedPhase(t.phase)) {
-    return;
-  }
-  reportParkedUpdate(t, dirname(folder));
-  if (t.old === windowsVersion) {
-    // The previous version still runs: that release failed here, so it isn't offered again as if new.
-    writeJsonRetried(join(folder, "refused.json"), {
-      old: t.old,
-      target: t.target,
-    });
-  }
-  const attempt = join(folder, t.id);
-  mkdirSync(attempt, { recursive: true });
-  renameSync(
-    join(folder, "transaction.json"),
-    join(attempt, "transaction.json")
-  );
 }
 
 let installedSize: number | undefined;
@@ -459,8 +412,7 @@ export function resumeRecovery(): void {
     return;
   }
   if (!("id" in t)) {
-    const { mtimeMs } = lstatSync(join(dir, "transaction.json"));
-    reportParkedUpdate({ id: `unreadable-${mtimeMs}` }, LIFE_STATE_DIR);
+    reportUnreadableUpdate("transaction.json", LIFE_STATE_DIR);
   }
   launchWatcher(
     `-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "${recoveryScript}"`

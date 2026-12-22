@@ -25,7 +25,6 @@ import {
   recordHandedWork,
   runWrite,
 } from "../store/agent-service-writes";
-import { openHandedRecord } from "../store/handed-results";
 import { setup } from "../test-support/test-agent-service";
 import { runAgentTurn } from "./run-agent-turn";
 
@@ -328,8 +327,13 @@ test("lost-result-after-refusal: his ask handed to work its scope now refuses ge
     [at, assignment]
   );
   const entry = openEntry(db, { words: "Restock it" });
-  recordHandedWork(db, entry, assignment, "other", new Date().toISOString());
-  openHandedRecord(db, entry, assignment, { ask: "ask-made-up-1" });
+  recordHandedWork(db, {
+    ask: "ask-made-up-1",
+    assignment,
+    at: new Date().toISOString(),
+    entry,
+    kind: "other",
+  });
   queue(db, ASK_TOLD, [{ assignment, eventId: "ask-made-up-1", payload: {} }]);
   runWrite(db, "update event set consumed_at = ? where event_id = ?", [
     new Date().toISOString(),

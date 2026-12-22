@@ -33,7 +33,10 @@ import {
   readActivityEvents,
   readActivitySummary,
 } from "../status/host-activity";
-import { readMigrationProgress } from "../updates/recovery-handshake";
+import {
+  isBeforeWriteBoundary,
+  readMigrationProgress,
+} from "../updates/recovery-handshake";
 import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
 
 const HandoffAckBody = z
@@ -103,7 +106,8 @@ export function createStatusReads(
   pairedPhoneCheck: {
     isPaired?: (clientId: string) => boolean;
     refusal?: (req: Request) => Promise<Response | null>;
-  } = {}
+  } = {},
+  isBeforeBoundary = () => isBeforeWriteBoundary()
 ) {
   const admit = localAdmission(port, refusal);
   const pairedAdmit = localAdmission(
@@ -128,6 +132,12 @@ export function createStatusReads(
     );
   const localRoutes = new Hono()
     .use("*", async (c, next) => (await admit(c.req.raw)) ?? (await next()))
+    // Until an update that stores data differently may write, nothing here may convert or write first.
+    .use("*", async (c, next) =>
+      c.req.path !== "/status/migration" && isBeforeBoundary()
+        ? text("an update is starting, try again in a minute", 503)
+        : await next()
+    )
     .get("/status/integrations", async () =>
       Response.json(await readIntegrations(), { headers: HEADERS })
     )

@@ -5,11 +5,11 @@ import type {
   SelectedEvent,
 } from "../../agent-service-reads/agent-service-read";
 import {
-  isHisOwn,
   isStandingAskEvent,
   readHandedByTurn,
   readStandingAskOf,
 } from "../../agent-service-reads/requested-work";
+import { isHisOwn } from "../../agent-service-reads/wake-policy";
 import { requestedWorkSince } from "../../core/settings";
 import type { MessagePayload } from "../../events/events";
 import { MESSAGE_RECEIVED } from "../../events/events";

@@ -447,7 +447,7 @@ const resumedWakeOf = async (
   await endOnWaitOf(t.agentService, t.fake, mine);
   const redraft = threadEntryOf(t.agentService.db, markOf("redraft"), "");
   seeding(t.agentService.db).run(
-    "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (?, ?, 'redraft', ?)",
+    "insert into handed_work (ask, entry_id, assignment_id, kind, handed_at) values ('ask_redraft', ?, ?, 'redraft', ?)",
     [redraft, mine.s.id, clock().toISOString()]
   );
   advance(HOUR);

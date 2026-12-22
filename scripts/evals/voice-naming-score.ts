@@ -2,7 +2,7 @@
 // the voices he answered; `bun scripts/evals/voice-naming-score.ts --hidden --trial <folder> [--from YYYY-MM-DD] [--run]` asks the naming
 // again with his answered voices shown as unnamed, into a trial folder outside his data, and scores that (docs/operations.md,
 // "Measuring"). Counts only: no name and no line of text is printed. Without `--run` the hidden mode asks nothing: it
-// prints how many parts and voices it would ask.
+// prints how many parts and voices it would ask. `--trial <folder>` alone scores that folder; `--days odd|even` scores one half.
 
 import { mkdirSync, realpathSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
@@ -52,7 +52,7 @@ import { parseTurnRef } from "@life/server/src/sources/voice-server/voice-turns"
 
 import { parseScriptArgs } from "../shared/script-cli";
 
-/** One guess on one voice, with what is known of the voice now. `answer`: his person ref, `not_relevant`, `unknown` ("A stranger"), or null when he did not answer the whole voice. */
+/** One guess on one voice, with what is known of the voice now. `answer`: his person ref, `me` for his own voice, `not_relevant`, `unknown` ("A stranger"), or null when he did not answer the whole voice. */
 export interface Guessed {
   answer: string | null;
   /** Why an answered voice is left out: the voice server says its sound mixes people, or he answered it turn by turn (no answer on the voice, each turn named). */
@@ -185,6 +185,7 @@ export function scoreOf(all: Guessed[]) {
       ])
     );
   const doubted = newestPerVoice(kept.filter((g) => g.recognized));
+  const own = byVoice.filter((g) => g.answer === "me");
   const notRelevantVoices = newestPerVoice(
     kept.filter((g) => g.answer === "not_relevant")
   );
@@ -208,7 +209,22 @@ export function scoreOf(all: Guessed[]) {
         .length,
     };
   };
+  // The person most often right at sure says how easy one voice is, not how good the naming is.
+  const sure = byVoice.filter((g) => namesOther(g) && g.confidence === "sure");
+  const [most] = [
+    ...Map.groupBy(
+      sure.filter((g) => !wrong(g)),
+      (g) => g.person
+    ),
+  ].toSorted((a, b) => b[1].length - a[1].length);
+  // By the answer alone: someone else's voice taken for that person is a miss and stays in.
+  const beyond = sure.filter((g) => g.answer !== most?.[0]);
   return {
+    beyondMost: {
+      ...rate(beyond, wrong),
+      parts: new Set(beyond.map((g) => g.part)).size,
+      people: new Set(beyond.map((g) => g.answer)).size,
+    },
     byGroup: byGroupOf(kept),
     byGuess: levels(persons),
     byVoice: levels(byVoice),
@@ -222,7 +238,7 @@ export function scoreOf(all: Guessed[]) {
     },
     media: nonPersonScore("media", "not_relevant"),
     meGuesses: byVoice.filter(
-      (g) => g.person === "me" && g.confidence !== "weak"
+      (g) => g.person === "me" && g.answer !== "me" && g.confidence !== "weak"
     ).length,
     noLikeness: levels(byVoice, (g) => !g.likeness),
     notRelevant: {
@@ -234,6 +250,13 @@ export function scoreOf(all: Guessed[]) {
         (g) => namesOther(g) && g.confidence === "sure"
       ).length,
       voices: notRelevantVoices.length,
+    },
+    own: {
+      asOther: own.filter(namesOther).length,
+      asOtherSure: own.filter((g) => namesOther(g) && g.confidence === "sure")
+        .length,
+      right: own.filter((g) => g.person === "me").length,
+      voices: own.length,
     },
     stranger: nonPersonScore("stranger", "unknown"),
     strangers: {
@@ -260,6 +283,8 @@ export function reportOf(s: ReturnType<typeof scoreOf>) {
   return [
     `answered person voices: ${s.voices}`,
     ...at("by voice", s.byVoice),
+    `by voice sure, without the person most often right: ${row(s.beyondMost)}, ${s.beyondMost.people} people, ${s.beyondMost.parts} parts`,
+    `voices answered as the owner's own: ${s.own.voices}, named the owner: ${s.own.right}, named someone else: ${s.own.asOther} (sure: ${s.own.asOtherSure})`,
     ...at("by guess", s.byGuess),
     `by group: ${s.byGroup.groups} answered groups, a name shown on ${s.byGroup.shown}, his answer on ${s.byGroup.right}`,
     ...LEVELS.map((c) => {
@@ -315,6 +340,12 @@ export function prepareTrial(folder: string, data = OWNER_DATA_DIR) {
 export const LIMITS =
   "limits: answers in other conversations still feed who could be there; an answer's date is not known, so 'answered since' means 'answered now'";
 
+/** Whether a line's first turn is on an `odd` or `even` UTC day of the month, for choosing a wording on one half and reading the result on the other; every line without `days`. */
+export const isOnDays = (key: string, days?: string) =>
+  days === undefined ||
+  (Number(turnRefOf(key).split("@")[1]?.slice(8, 10)) % 2 === 1) ===
+    (days === "odd");
+
 const WORD = /\S+/gu;
 
 /**
@@ -352,9 +383,17 @@ async function gather(lines: ModelAnalysisResult[]) {
       }
     }
   }
-  const { names, store } = await withStore(
+  const { names, owners, store } = await withStore(
     (s) => ({
       names: voiceNamesOf(speakerTurns(s, new Date(0))),
+      owners: new Set(
+        s.db
+          .query<{ id: string }, []>(
+            "select distinct person_id as id from turns where is_owner = 1 and person_id is not null"
+          )
+          .all()
+          .map((r) => r.id)
+      ),
       store: new Set(
         per.flatMap(({ g, row }) =>
           row?.basis !== "owner" &&
@@ -377,7 +416,7 @@ async function gather(lines: ModelAnalysisResult[]) {
   const answerOf = (row?: VoiceRow) => {
     const own = ownAnswerOf(row);
     if (own?.kind === "person") {
-      return person(own.personId);
+      return owners.has(own.personId) ? "me" : person(own.personId);
     }
     return own?.kind === "not_relevant" || own?.kind === "unknown"
       ? own.kind
@@ -405,7 +444,10 @@ async function gather(lines: ModelAnalysisResult[]) {
       apart = "turn";
     }
     return {
-      answer: answer && !NO_ONE.has(answer) ? people.refOf(answer) : answer,
+      answer:
+        answer === null || answer === "me" || NO_ONE.has(answer)
+          ? answer
+          : people.refOf(answer),
       ...(apart ? { apart } : {}),
       at: g.at,
       confidence: g.confidence,
@@ -434,13 +476,18 @@ async function gather(lines: ModelAnalysisResult[]) {
 if (import.meta.main) {
   const { values } = parseScriptArgs({
     options: {
+      days: { type: "string" },
       from: { type: "string" },
       hidden: { type: "boolean" },
       run: { type: "boolean" },
       trial: { type: "string" },
     },
   });
-  let where = READ_REPLIES;
+  if (values.days !== undefined && !["odd", "even"].includes(values.days)) {
+    throw new Error("--days is odd or even");
+  }
+  let where =
+    values.trial === undefined ? READ_REPLIES : prepareTrial(values.trial);
   if (values.hidden) {
     if (!values.trial) {
       throw new Error(
@@ -481,6 +528,7 @@ if (import.meta.main) {
     .filter(
       (l) =>
         l.read === "voice_naming" &&
+        isOnDays(l.messages[0] ?? "", values.days) &&
         isPromptVersion(l.madeBy.prompt, READS.voice_naming.prompt)
     );
   const { guessed, unplaced } = await gather(lines);

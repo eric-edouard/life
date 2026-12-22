@@ -19,7 +19,6 @@ import {
   pollOwnerRequests,
   requestAnswerEventIdOf,
 } from "../../events/events";
-import { ENDS_WORK } from "../../host/http/tools/shared-write";
 import {
   answerSubmittedRequest,
   recordDoneSeen,
@@ -42,6 +41,7 @@ import { askLifeRefOf } from "../main-session/main-session-turn-state";
 import { pollAnswers } from "../owner-requests/answer-poll";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import { spendingStopInTurn } from "../owner-requests/spending-stop";
+import { ENDS_WORK } from "../registered-agent-tools/registered-agent-tool";
 import { refusalOf } from "../registered-agent-tools/turn-refusal";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import {

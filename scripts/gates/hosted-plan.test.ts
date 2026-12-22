@@ -604,7 +604,7 @@ describe("hosted macOS runner concurrency slot allocation", () => {
     expect(isMacRunner("macos-15")).toBe(true);
     expect(isMacRunner("ubuntu-24.04")).toBe(false);
 
-    // Promote refs always get their dedicated slot, independent of runId.
+    // Promote refs always get their own group, independent of runId.
     expect(
       macConcurrencyGroupOf({
         ref: "refs/heads/promote/v0.10.3",
@@ -620,7 +620,7 @@ describe("hosted macOS runner concurrency slot allocation", () => {
       })
     ).toBe(MAC_PROMOTE_SLOT_GROUP);
 
-    // main and production share the single main slot.
+    // main and production share one group.
     expect(
       macConcurrencyGroupOf({
         ref: "refs/heads/main",
@@ -636,21 +636,22 @@ describe("hosted macOS runner concurrency slot allocation", () => {
       })
     ).toBe(MAC_MAIN_SLOT_GROUP);
 
-    // Feature branches shard across the two branch buckets by runId parity.
-    expect(
-      macConcurrencyGroupOf({
-        ref: "refs/heads/t3/feature",
-        runId: "50130772924",
-        runner: "xcode-27",
-      })
-    ).toBe(MAC_BRANCH_SLOT_GROUPS[0]);
-    expect(
-      macConcurrencyGroupOf({
-        ref: "refs/heads/t3/feature",
-        runId: "50130772925",
-        runner: "xcode-27",
-      })
-    ).toBe(MAC_BRANCH_SLOT_GROUPS[1]);
+    // Feature branches spread over the five branch groups by runId.
+    for (const [runId, slot] of [
+      ["50130772920", 0],
+      ["50130772921", 1],
+      ["50130772922", 2],
+      ["50130772923", 3],
+      ["50130772924", 4],
+    ] as const) {
+      expect(
+        macConcurrencyGroupOf({
+          ref: "refs/heads/t3/feature",
+          runId,
+          runner: "xcode-27",
+        })
+      ).toBe(MAC_BRANCH_SLOT_GROUPS[slot]);
+    }
 
     // Unknown, empty, tag, or non-numeric runId fail closed into branch bucket 0.
     for (const ref of ["refs/tags/v0.10.0", "", undefined]) {

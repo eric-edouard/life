@@ -181,10 +181,13 @@ export interface NamingContext {
   events: SourceEvent[];
   /** Persons in an active fact whose evidence is not a recording, by day. */
   facts: Map<string, Set<string>>;
+  /** Turns of people in person whose voice his own answer named: who could be there, and which recognised name is doubted. */
   heard: { at: string; ref: string }[];
+  /** `heard` and the turns the voice server recognised by sound: what a brief says of how often someone is there, never who could be (a wrong recognition would prove itself). */
+  met: { at: string; ref: string }[];
   /** The newest name the voice server gave each person id (`voiceNamesOf`), for the id the directory does not know. */
   names: Map<string, string>;
-  /** The people who spoke in person, by local day. */
+  /** The people who spoke in person (`met`), by local day. */
   onDay: Map<string, Set<string>>;
   people: People;
   /** Persons in a photo, by day. */
@@ -209,9 +212,10 @@ function heardOnDayOf(heard: { at: string; ref: string }[]) {
 }
 
 /**
- * The turns of people he heard in person, of the recordings since `since`: those of a voice his own answer named
- * (the voice server's `owner` basis, from `/speakers/voices` for each day with such a turn) that did not fall inside a phone
- * call he picked up with that same person (`direct`: his one-to-one chats).
+ * The turns of people he heard in person, of the recordings since `since`, that did not fall inside a phone call he
+ * picked up with that same person (`direct`: his one-to-one chats): `heard`, those of a voice his own answer named (the
+ * voice server's `owner` basis, from `/speakers/voices` for each day with such a turn), and `met`, all of them: a turn is
+ * named by his answer or by the voice server's sound, never a model's.
  */
 async function readHeardInPerson(
   turns: HeardTurn[],
@@ -244,7 +248,14 @@ async function readHeardInPerson(
           span.at < span.until
       );
     });
-  return turns.filter((t) => answered.has(`${t.job} ${t.id}`) && !onCall(t));
+  const inPerson = turns.filter((t) => !onCall(t));
+  const isAnswered = (t: HeardTurn) => answered.has(`${t.job} ${t.id}`);
+  const seen = (list: HeardTurn[]) =>
+    list.map((t) => ({ at: t.at, ref: t.ref }));
+  return {
+    heard: seen(inPerson.filter(isAnswered)),
+    met: seen(inPerson),
+  };
 }
 
 export type NamingBasis = Awaited<ReturnType<typeof readNamingBasis>>;
@@ -302,10 +313,7 @@ export async function readNamingContext(
     (store) => heardTurnsOf(store, people.resolve, since),
     open
   );
-  const heard = (await readHeardInPerson(turns, direct)).map((t) => ({
-    at: t.at,
-    ref: t.ref,
-  }));
+  const { heard, met } = await readHeardInPerson(turns, direct);
   const callDays = new Map(
     [...direct].map(([ref, list]) => [
       ref,
@@ -335,8 +343,9 @@ export async function readNamingContext(
     direct,
     events,
     heard,
+    met,
     names: voiceNamesOf(turns),
-    onDay: heardOnDayOf(heard),
+    onDay: heardOnDayOf(met),
     people,
     queue,
   };

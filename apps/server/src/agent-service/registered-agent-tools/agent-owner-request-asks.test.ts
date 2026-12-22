@@ -6,7 +6,6 @@ import { DAY } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { setSettings, settings } from "../../core/settings";
-import { ENDS_WORK, PARKS_TURN } from "../../host/http/tools/shared-write";
 import { deleteFromMemory } from "../../memory/delete-from-memory";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
@@ -34,6 +33,7 @@ import {
   setupWorker,
   withMatters,
 } from "../test-support/test-agent-service";
+import { ENDS_WORK, PARKS_TURN } from "./registered-agent-tool";
 import { refusalOf } from "./turn-refusal";
 
 // An agent's cards (bundle A of v4): no plan card; every card writes `ask` and `recommended`; a plan is an
