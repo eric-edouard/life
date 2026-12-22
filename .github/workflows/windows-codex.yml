@@ -500,7 +500,7 @@ jobs:
     name: Prepare Windows x64 runtime on macOS
     needs: t3-lookup
     if: needs.t3-lookup.outputs.hit != 'true'
-    # Shares the main Mac slot: the account's fifth macOS slot stays free for promotion.
+    # Shares main's Mac group.
     concurrency:
       group: mac-slot-main
       queue: max

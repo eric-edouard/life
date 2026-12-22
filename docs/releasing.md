@@ -375,7 +375,7 @@ in the release's notes.
 
 ## From GitHub's runner, attested
 
-Merge gates run locally. The synthetic jobs (promotion batches, main's Swift cache refresh) request no signing credentials. Only
+The hosted synthetic jobs (branch runs, promotion batches, main's Swift cache refresh) request no signing credentials. Only
 `.github/workflows/release.yml` runs `scripts/release/release.ts` on GitHub's macOS runner for
 selected Mac builds on public minor tags. The publish job attests the ZIP and DMG and only then
 publishes, so anyone can check that a file was built from that tag by that workflow (a Mac file published by hand has none):

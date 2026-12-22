@@ -142,7 +142,7 @@ export const CodeEffect = z
 export type CodeEffect = z.infer<typeof CodeEffect>;
 
 const MOST_SCOPE = 300;
-const MOST_SAID = 2000;
+export const MOST_SAID = 2000;
 const MOST_TEXT = 2000;
 
 /** His scope, in his words ("people whose number ends in 3", "everything"). */
@@ -213,7 +213,8 @@ export const OwnerInstruction = z
     scope: ScopeWords,
     text: z.string().min(1).max(MOST_TEXT),
     until: isoDateTime.optional(),
-    via: z.literal("tap").optional(),
+    /** `converted`: Life wrote it from a setting he had changed; `said` is then Life's line, never his words. */
+    via: z.enum(["tap", "converted"]).optional(),
   })
   .strict();
 export type OwnerInstruction = z.infer<typeof OwnerInstruction>;

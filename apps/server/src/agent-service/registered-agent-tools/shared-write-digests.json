@@ -31,7 +31,7 @@
   },
   "change_todo_item": {
     "agentTool": "f57e2bd017bedf77",
-    "connector": "54763497fb5d65c5"
+    "connector": "540c0d6dcda1a9b4"
   },
   "correct_memory": {
     "agentTool": "e61086f503cdc8de",
@@ -63,8 +63,8 @@
     "connector": "e35601b97390c331"
   },
   "submit_request_for_owner": {
-    "agentTool": "af97c96320797bcf",
-    "connector": "7338ccb0410a1e86",
-    "worker": "de689e6f37b15e13"
+    "agentTool": "abae977d01436d4b",
+    "connector": "9953a1039c47cd17",
+    "worker": "b99287dcd4d5755f"
   }
 }

@@ -22,7 +22,6 @@ import {
 import { recordDeliveredIfPending } from "../../memory/needs-owner/checked-background-writes";
 import type { GateVerdict } from "../../memory/owner-requests/gate-verdict";
 import {
-  cardHoldsOf,
   effectsOf,
   gateVerdictOf,
 } from "../../memory/owner-requests/gate-verdict";
@@ -176,11 +175,11 @@ const RETRY_AFTER = 15 * MIN;
 
 /** What every hold was last read on, by store: another reads the held cards again. */
 const heldReadOn = new WeakMap<AgentService["db"], string>();
-/** What his words and settings say now of every card: his instructions in force (one that ended leaves it), his level and his holds. */
+/** What his words and settings say now of every card: his instructions in force (one that ended leaves it), his level and his margin. */
 const standingStampOf = (now: Date) =>
   JSON.stringify([
     readPreferences().minInterruptImpact,
-    cardHoldsOf(readPreferences()),
+    readPreferences().cardDeadlineMarginHours,
     instructionsNow(now).map((i) => i.id),
   ]);
 
@@ -330,12 +329,12 @@ async function gateCard(
           : { badSince: Date.parse(d.badMomentSince) }),
         ...(moment.badUntil === undefined ? {} : { badUntil: moment.badUntil }),
         deadline: d.deadline,
-        holds: cardHoldsOf(preferences),
         isFollowUp,
         isNotUseful:
           d.matter !== undefined &&
           readMatterById(readMergedInto()(d.matter))?.feedback === "not_useful",
         level: preferences.minInterruptImpact,
+        marginHours: preferences.cardDeadlineMarginHours,
         now: clock(),
         ...(d.push === undefined ? {} : { push: d.push }),
         ...(replyAt === undefined ? {} : { replyAt }),

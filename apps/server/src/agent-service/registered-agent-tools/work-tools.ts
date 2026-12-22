@@ -6,7 +6,7 @@ import {
   assignmentForTurn,
   requestedWakeOf,
 } from "../../agent-service-reads/requested-work";
-import { clock } from "../../core/clock";
+import { clock, SECOND } from "../../core/clock";
 import { isOwnLife } from "../../core/platform";
 import { notDone } from "../../core/refused";
 import { requestedWorkSince } from "../../core/settings";
@@ -45,7 +45,7 @@ import {
   writeQuietLine,
 } from "../store/agent-service-writes";
 import { deliverHandedWork } from "../store/handed-results";
-import { AgentWaitAsk } from "../wakes/wake-rule";
+import { AgentWaitAsk, DEFAULT_SETTLE_MS } from "../wakes/wake-rule";
 import { createMatter } from "./create-matter";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import {
@@ -118,7 +118,7 @@ export function workToolsOf(
           "A Matter's chat or person watch alone does not hear recordings. A `voice` match gives `matter.woke` with the first turn in `source.sourceRef` for `fetch`. `effectiveAt` can include conversations ending since that instant (48-hour lookback, in requests-only mode, no earlier than the first turn that set a wait on this work). `until` lets you check for a recording even without an event.",
           "Outside a Matter, with Voice on, a person or chat filter also hears `call.ended` for matching calls (a person across apps). Empty `recordings` means none found yet. Late recordings can wake you within seven days.",
           `A wake names the message, never its text: read it yourself. Other channels wake you only when a filter names them: ${channels.map((c) => `\`${c.name}\` (${c.quantities.length ? `quantities ${c.quantities.map((q) => `\`${q}\``).join(", ")}; ` : ""}${c.about})`).join(", ")}. \`quantity\` with \`above\` and/or \`below\` compares. A`,
-          `channel that is off or unknown is refused. A wake hands facts and quantities, never text. Waits cover only Life's own sources; watch anything else yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never his name or common words; when a wake brought nothing for your work, tighten the wait. New events wake you once quiet for his default (\`wakeSettleSeconds\`); give a filter \`settle_seconds\` to wait longer for a chatty person`,
+          `channel that is off or unknown is refused. A wake hands facts and quantities, never text. Waits cover only Life's own sources; watch anything else yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never his name or common words; when a wake brought nothing for your work, tighten the wait. New events wake you once quiet for ${DEFAULT_SETTLE_MS / SECOND} seconds; give a filter \`settle_seconds\` to wait longer for a chatty person`,
           `or matter. When he asks you to watch a whole chat or person until he says stop, mark that filter \`standing: true\`: every later wait keeps it without naming it again; on his word to stop, set \`end_standing: true\`. With \`events: []\`, only his answer to your card, a result you wait for or \`until\` wakes you; several independent waits on one Matter: \`waitId\` or \`stepId\`, each set or \`cancel\`led alone. The wait survives restarts; a turn ending with neither this nor \`finish_assignment\` gets one reminder, then a default wait. ${QUIET_LINE}`,
         ].join(" "),
       ],

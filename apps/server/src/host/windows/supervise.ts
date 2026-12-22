@@ -394,7 +394,10 @@ export function trayStepOf(
       return "pair";
     case "teach-your-voice":
       return "voice";
-    default:
+    // A row's own setup page.
+    case "step:ai":
+    case "step:langs":
+    case "step:sources":
       return click.slice("step:".length);
   }
 }

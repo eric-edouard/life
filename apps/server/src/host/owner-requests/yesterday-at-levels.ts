@@ -5,7 +5,10 @@ import type {
   GateFacts,
   GateVerdict,
 } from "../../memory/owner-requests/gate-verdict";
-import { gateVerdictOf } from "../../memory/owner-requests/gate-verdict";
+import {
+  gateVerdictOf,
+  MAX_HOLD,
+} from "../../memory/owner-requests/gate-verdict";
 import {
   BAD_MOMENT,
   FACE_ID_INLINE,
@@ -36,7 +39,7 @@ export type AtLevels = Record<Level, AtLevel>;
 export interface StoredFacts {
   /** His words in force on the card at an instant (`effectsOf`). */
   effectsAt: (at: number) => Partial<GateFacts>;
-  holds: NonNullable<GateFacts["holds"]>;
+  marginHours: number;
 }
 
 /** The rules of a look no level changes and no stored fact explains: the gate's failure, and a Face ID check. */
@@ -53,13 +56,18 @@ export function atLevelsOf(
   card: Pick<SubmittedRequestForOwner, "at" | "deadline" | "push">,
   lines: readonly Delivered[],
   real: AtLevel["result"],
-  { effectsAt, from, holds, to }: StoredFacts & { from: number; to: number }
+  {
+    effectsAt,
+    from,
+    marginHours,
+    to,
+  }: StoredFacts & { from: number; to: number }
 ): AtLevels | undefined {
   const askedAt = Date.parse(card.at);
   const factsAt = (at: number): GateFacts => ({
     askedAt,
     deadline: card.deadline,
-    holds,
+    marginHours,
     now: new Date(at),
     ...(card.push === undefined ? {} : { push: card.push }),
     ...effectsAt(at),
@@ -78,9 +86,7 @@ export function atLevelsOf(
       .map((end) => ({
         ...facts,
         ...(has(BAD_MOMENT) ? { badUntil: end ?? Infinity } : {}),
-        ...(has("reply time")
-          ? { replyAt: end ?? askedAt + holds.maxHold }
-          : {}),
+        ...(has("reply time") ? { replyAt: end ?? askedAt + MAX_HOLD } : {}),
       }))
       .find((f) =>
         LEVELS.some((level) => {
