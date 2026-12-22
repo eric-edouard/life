@@ -192,7 +192,6 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
               by: closingSource?.by,
               channel: closingSource?.channel,
               day: localDate(closingSource?.at ?? m.lastEventAt),
-              isHeld: true,
               quote,
               ref: closingRef,
             },
@@ -288,11 +287,7 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
                 title: v.name,
               },
               day: first.day,
-              quote: stepQuoteOf(
-                { ...first, isHeld: true },
-                c.people,
-                firstLine
-              ),
+              quote: stepQuoteOf(first, c.people, firstLine),
             },
           ]
         : [];
