@@ -19,11 +19,11 @@ import {
   encodeStoredFailure,
   presentThreadFailure,
 } from "../../wire/main-session-wire";
+import { programLabelOf } from "../runtimes/runtime-for";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { advance, seeding, setup } from "../test-support/test-agent-service";
 import { followRuntimeSettings } from "./agent-changes";
 import { recordReassignmentOrRuntimeSwitch } from "./agent-moves";
-import { programLabelOf } from "../runtimes/runtime-for";
 
 // Synthetic acceptance cases 3, 4, 5, 6, 7, 8, 9, 11 for the shared AI accounts overview projection.
 

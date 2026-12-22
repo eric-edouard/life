@@ -1,4 +1,7 @@
-import { builtInProgramNameOf, readAgentChoices } from "../../agent-service-reads/agent-choices";
+import {
+  builtInProgramNameOf,
+  readAgentChoices,
+} from "../../agent-service-reads/agent-choices";
 import type { AgentRow } from "../../agent-service-reads/agent-service-read";
 import {
   readActiveAgentRuntimes,
@@ -66,8 +69,9 @@ export const programLabelOf = (instanceId: string): string => {
   }
   // An id from before T3's instances (`claude`) still reads as its program.
   return (
-    builtInProgramNameOf(instanceId === "claude" ? "claudeAgent" : instanceId) ??
-    instanceId
+    builtInProgramNameOf(
+      instanceId === "claude" ? "claudeAgent" : instanceId
+    ) ?? instanceId
   );
 };
 
