@@ -69,6 +69,8 @@ export interface HostPlatform {
         localLanguages: string[];
         suggestedName?: string;
       }>;
+  /** Whether the session is locked now; null when the OS gives no answer (never taken for unlocked). */
+  readIsLocked: () => Promise<boolean | null>;
   resources: (helpers: string) => string;
   resticPlatform: "win32" | "darwin";
   runChild: (
@@ -77,6 +79,8 @@ export interface HostPlatform {
     env: Record<string, string>
   ) => Promise<number>;
   sampleResources: boolean;
+  /** `life-screen`, the computer's screen on his phone; undefined where this install has none. */
+  screenHelper: () => string | undefined;
   sectionTitle: (id: string, title: string) => string;
   /** The terminal shows what he types again (`true`) or hides it (a pasted secret). */
   setTerminalEcho: (isOn: boolean) => void;

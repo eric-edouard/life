@@ -39,6 +39,11 @@ your question again. Leave other accounts alone. Never share a sign-in code.
 scan the QR with Life on your phone. The code expires after five minutes. Choose **Pair an app…** for
 a new one. A build without the encrypted link needs a reachable HTTPS connector address.
 
+## See this PC from your iPhone
+
+Once paired, open **Settings → Your computer → See my computer → Open** on your iPhone to see this PC and use its mouse and
+keyboard. There is nothing to set up. [How it works, and what Windows keeps to itself](computer-screen.md#on-windows).
+
 ## Choose what Life reads
 
 Google is optional. If you change your mind, go back to Life and choose **Cancel** or the back arrow.

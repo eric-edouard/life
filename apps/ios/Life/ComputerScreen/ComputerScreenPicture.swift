@@ -33,7 +33,7 @@ final class ComputerScreenPicture {
             needsWhole = false
             renderer.enqueue(sample)
             return true
-        case .opened, .ended: return true
+        case .opened, .outOfReach, .ended: return true
         }
     }
 
