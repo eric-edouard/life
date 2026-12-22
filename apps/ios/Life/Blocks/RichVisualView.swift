@@ -183,7 +183,7 @@ enum VisualSlotState: Equatable {
 /// Isolated offline WebKit renderer for `LifeBlock.Visual` across all Life surfaces.
 /// Sole owner of `VisualLoadingCanvas`, height+paint synchronization, per-visual `.nonPersistent()` isolation,
 /// fail-closed `WKContentRuleList` + CSP + WebRTC lockdown, `.defaultClient` height & trusted-link bridges,
-/// width-bucketed snapshot backing for zero-blink `LazyVStack` scrolling, and literal fallback on failure/timeout.
+/// width-bucketed snapshot backing for zero-blink `LazyVStack` scrolling, and literal fallback on failure, or in the kept room while slow.
 struct RichVisualView: View {
     let state: VisualSlotState
 
@@ -278,6 +278,12 @@ struct RichVisualView: View {
                                 .transition(.opacity)
                                 .allowsHitTesting(false)
                         }
+                        if let visual, lifecycle.isSlow, cachedSnapshot == nil {
+                            Text(visual.fallback)
+                                .font(.threadBody)
+                                .foregroundStyle(Palette.fg)
+                                .padding(Metrics.Spacing.m)
+                        }
                     }
 
                     if let visual, let ruleList {
@@ -300,7 +306,10 @@ struct RichVisualView: View {
                                         hasPainted: lifecycle.hasPainted
                                     )
                                 else { return }
-                                RichVisualHeightStore.shared.store(metrics.height, for: cacheKey, digest: digest)
+                                // A height after the paint can be a part he opened; only the resting one is kept.
+                                if !lifecycle.hasPainted {
+                                    RichVisualHeightStore.shared.store(metrics.height, for: cacheKey, digest: digest)
+                                }
                                 let shouldAnimate = cachedSnapshot == nil && !reduceMotion && !lifecycle.hasPainted
                                 if shouldAnimate {
                                     withAnimation(.easeInOut(duration: 0.35)) {
@@ -458,13 +467,15 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
             super.init()
         }
 
-        /// Wait for WebKit's GPU tile commit after `didFinish` before revealing the WebView over the snapshot.
+        /// Reveals the WebView once the page has drawn: a second animation frame runs only after the first was rendered,
+        /// so a visual WebKit is slow to draw keeps its placeholder instead of showing an empty gap.
         func scheduleCommittedPaint(isDark: Bool) {
             paintTask?.cancel()
-            let paintDelay: Duration = .milliseconds(110)
+            let drawn = "await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));"
             paintTask = Task { @MainActor [weak self] in
                 do {
-                    try await Task.sleep(for: paintDelay)
+                    _ = try await self?.webView?.callAsyncJavaScript(
+                        drawn, arguments: [:], in: nil, contentWorld: .defaultClient)
                 } catch {
                     return
                 }

@@ -400,13 +400,15 @@
 
     /// Deterministic lifecycle state for `RichVisualView`: synchronizes initial GPU paint with first height
     /// measurement (preventing empty-void layout shifts), supports one-retry Jetsam recovery, and enforces
-    /// per-generation watchdog timeouts so a terminated visual can never remain invisible indefinitely.
+    /// per-generation watchdog timeouts so a stalled visual shows its fallback words instead of staying blank.
     public struct RichVisualLifecycle: Equatable, Sendable {
         public private(set) var reloadGeneration = 0
         public private(set) var crashCount = 0
         public private(set) var hasFinishedNavigation = false
         public private(set) var hasMeasuredHeight = false
         public private(set) var hasPainted = false
+        /// Still unpainted when the watchdog fired: its fallback words show in the room it keeps until it paints.
+        public private(set) var isSlow = false
         public private(set) var failed = false
 
         public init() {
@@ -419,6 +421,7 @@
             hasFinishedNavigation = false
             hasMeasuredHeight = hasCachedHeight
             hasPainted = false
+            isSlow = false
             failed = false
         }
 
@@ -462,10 +465,10 @@
             }
         }
 
-        /// Watchdog fired for `generation`: if the current generation still hasn't painted, fail closed to fallback.
+        /// Watchdog fired for `generation`: slow is not failed, so a late paint still replaces the fallback words.
         public mutating func handleTimeout(for generation: Int) {
             if !hasPainted, generation == reloadGeneration {
-                failed = true
+                isSlow = true
             }
         }
     }

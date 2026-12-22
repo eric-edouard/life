@@ -99,7 +99,7 @@ import Testing
     }
 
     @MainActor
-    @Test internal func richVisualLifecycleRecoversOnceThenFallsBackOnTimeoutOrSecondTermination() {
+    @Test internal func richVisualLifecycleKeepsASlowVisualAndFallsBackOnSecondTermination() {
         var state = RichVisualLifecycle()
         state.markPainted()
         #expect(state.hasPainted)
@@ -111,13 +111,16 @@ import Testing
         #expect(!state.hasPainted)
         #expect(state.reloadGeneration == 1)
 
-        // A stale timeout from generation 0 does NOT fail generation 1.
+        // A stale timeout from generation 0 says nothing about generation 1.
         state.handleTimeout(for: 0)
-        #expect(!state.failed)
+        #expect(!state.isSlow)
 
-        // Watchdog timeout on generation 1 falls back cleanly so the visual never stays invisible.
+        // A slow generation 1 shows its fallback words but stays mounted, and a late paint still replaces them.
         state.handleTimeout(for: 1)
-        #expect(state.failed)
+        #expect(state.isSlow)
+        #expect(!state.failed)
+        state.markPainted()
+        #expect(state.hasPainted)
 
         // Second termination after a recovery also falls back immediately.
         var twice = RichVisualLifecycle()
@@ -153,7 +156,8 @@ import Testing
         stalledHeight.resetForNewHTML(hasCachedHeight: false)
         stalledHeight.markFinishedNavigation()
         stalledHeight.handleTimeout(for: 0)
-        #expect(stalledHeight.failed)
+        #expect(stalledHeight.isSlow)
+        #expect(!stalledHeight.failed)
     }
 
     @MainActor
