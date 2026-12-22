@@ -73,6 +73,7 @@ describe("trayStepOf", () => {
     expect(trayStepOf("set-up-life")).toBeUndefined();
     expect(trayStepOf("pair-an-app")).toBe("pair");
     expect(trayStepOf("agent-accounts")).toBe("agents");
+    expect(trayStepOf("teach-your-voice")).toBe("voice");
   });
 });
 

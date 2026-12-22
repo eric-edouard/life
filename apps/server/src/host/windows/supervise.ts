@@ -358,6 +358,7 @@ export function trayStepOf(click: Exclude<TrayClick, "quit">) {
     "agent-accounts": "agents",
     "pair-an-app": "pair",
     "set-up-life": undefined,
+    "teach-your-voice": "voice",
   }[click];
 }
 

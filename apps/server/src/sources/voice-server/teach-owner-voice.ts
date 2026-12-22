@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { z } from "zod";
 
 import { DAY, SECOND } from "../../core/clock";
+import { OWNER_VOICE_REASONS } from "../../wire/settings/teach-voice-words";
 import { call, writeVoiceServer } from "./voice-server-call";
 import type { Store } from "./voice-store";
 import { readStore, storeFiles } from "./voice-store";
@@ -15,18 +16,6 @@ import { LIVE } from "./voice-turns";
 const PHONE_CLOCK_BEHIND_MS = 5 * SECOND;
 /** The exact lookup's own bound (`POST /owner-voice/candidates`). */
 const MAX_EXACT_TURNS = 50;
-
-const REASONS = [
-  "too_short",
-  "overlap",
-  "media",
-  "someone_else",
-  "quiet",
-  "no_audio",
-  "answered",
-  "model_unavailable",
-  "identity_unavailable",
-] as const;
 
 export const OwnerVoice = z.object({
   state: z.enum(["ready", "needed", "unavailable", "retry", "busy"]),
@@ -43,11 +32,13 @@ export const OwnerVoiceTurns = z.object({
       words: z.array(z.object({ text: z.string() })),
     })
   ),
-  unavailable: z.array(Turn.extend({ reason: z.enum(REASONS) })).optional(),
+  unavailable: z
+    .array(Turn.extend({ reason: z.enum(OWNER_VOICE_REASONS) }))
+    .optional(),
 });
 export const OwnerVoiceClip = z.object({ wav: z.string() });
 export const OwnerVoiceConfirmed = z.object({
-  reason: z.enum(REASONS).nullable(),
+  reason: z.enum(OWNER_VOICE_REASONS).nullable(),
   state: z.enum(["added", "refused"]),
 });
 
@@ -114,7 +105,7 @@ const readTurnsSaidSince = (since: number, dir?: string) => {
 
 /**
  * What was heard since `since`: the turns he can play (`candidates`, newest first), those that cannot teach a voice and why
- * (`unavailable`), and how many the voice server has not judged yet (`checking`). No turn at all means nothing arrived.
+ * (`unavailable`, newest first), and how many the voice server has not judged yet (`checking`). No turn at all means nothing arrived.
  */
 export async function findOwnerVoiceTurns(since: number, dir?: string) {
   const none = { candidates: [], checking: 0, unavailable: [] };
@@ -133,6 +124,8 @@ export async function findOwnerVoiceTurns(since: number, dir?: string) {
       timeoutS: 30,
     })
   );
+  const placeOf = (t: { jobId: string; turnIndex: number }) =>
+    turns.findIndex((x) => x.jobId === t.jobId && x.turnIndex === t.turnIndex);
   return {
     candidates: candidates.map(({ end, jobId, start, turnIndex, words }) => ({
       end,
@@ -143,7 +136,7 @@ export async function findOwnerVoiceTurns(since: number, dir?: string) {
     })),
     checking: turns.length - candidates.length - unavailable.length,
     state,
-    unavailable,
+    unavailable: unavailable.toSorted((a, b) => placeOf(a) - placeOf(b)),
   };
 }
 

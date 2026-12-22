@@ -44,6 +44,7 @@ import setupHandlersJs from "./setup/setup-handlers.js" with { type: "file" };
 import setupRunJs from "./setup/setup-run.js" with { type: "file" };
 import setupStateJs from "./setup/setup-state.js" with { type: "file" };
 import setupStepsJs from "./setup/setup-steps.js" with { type: "file" };
+import setupVoiceJs from "./setup/setup-voice.js" with { type: "file" };
 import setupWhatsappJs from "./setup/setup-whatsapp.js" with { type: "file" };
 import setupJs from "./setup/setup.js" with { type: "file" };
 import { speechInstallation } from "./speech-installation";
@@ -111,6 +112,10 @@ const STATIC: Record<string, { file: string; type: string }> = {
   },
   "/setup-handlers.js": {
     file: setupHandlersJs,
+    type: "text/javascript; charset=utf-8",
+  },
+  "/setup-voice.js": {
+    file: setupVoiceJs,
     type: "text/javascript; charset=utf-8",
   },
   "/setup-whatsapp.js": {
@@ -247,6 +252,18 @@ const isWebAddressCommand = (rest: readonly string[]): boolean => {
   );
 };
 
+/** The voice step's commands (`life voice owner-…`): the helper checks their words, and only its owner's page runs them. */
+const VOICE_STEP_ARGS: Record<string, number> = {
+  "owner-clip": 2,
+  "owner-confirm": 1,
+  "owner-state": 0,
+  "owner-turns": 1,
+};
+const isVoiceStepCommand = ([command, verb = "", ...rest]: readonly string[]) =>
+  command === "voice" &&
+  rest.length === VOICE_STEP_ARGS[verb] &&
+  rest.every((arg) => arg !== "" && !arg.startsWith("-"));
+
 const isSpeechJobCommand = (
   command: string,
   rest: readonly string[]
@@ -292,7 +309,7 @@ export function isSetupCommand(
   ) {
     return true;
   }
-  if (isSpeechJobCommand(command, rest)) {
+  if (isSpeechJobCommand(command, rest) || isVoiceStepCommand(args)) {
     return true;
   }
   if (command === "install-speech") {
@@ -352,7 +369,8 @@ function fileOf(pathname: string): Response | null {
 }
 
 /** Setup commands that need not trigger supervisor reconciliation: they only read state, or change only the embedded
- * T3's own (`agent-service providers`), which the supervisor doesn't run. */
+ * T3's own (`agent-service providers`), which the supervisor doesn't run. The voice step's are none of its business either:
+ * his yes changes the voice server's own state. */
 const READ_ONLY_COMMANDS = new Set([
   "agent-service providers",
   "backup check",
@@ -387,6 +405,7 @@ async function runStreamedCommand(opts: {
   const reported = opts.reporter.command(opts.args);
   const isReadOnly =
     READ_ONLY_COMMANDS.has(opts.args.join(" ")) ||
+    isVoiceStepCommand(opts.args) ||
     (opts.args[0] === "web-address" &&
       (opts.args[1] === "status" || opts.args[1] === "check"));
   let ended: Awaited<ReturnType<SetupRunner>> = { code: -1 };

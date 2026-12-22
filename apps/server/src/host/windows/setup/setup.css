@@ -356,6 +356,55 @@ h2.q {
   border-radius: var(--block-radius);
 }
 
+/* the voice step: the sentence to read, the wait for it, and the clip he plays */
+.hint {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.big {
+  font-size: 20px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+
+.wait {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 14.5px;
+  color: var(--muted);
+}
+
+.wait .clock {
+  margin-left: 0;
+}
+
+.clip {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.play {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: var(--on);
+  background: var(--fg);
+  border-radius: 22px;
+}
+
+#skip.quiet {
+  height: 44px;
+  padding: 0 8px;
+  font-size: 14.5px;
+  font-weight: 450;
+}
+
 .kv {
   display: flex;
   align-items: center;

@@ -982,6 +982,7 @@ export function createSetupHandlers(rawCtx) {
     canLeaveSources,
     cancelAnswer,
     fillProgress,
+    openExplicitStep,
     readAgentSignIn,
     tick,
     wire,
