@@ -1590,6 +1590,22 @@
             "equals": false
           }
         ]
+      },
+      {
+        "id": "visual-tap-cannot-pick",
+        "input": {
+          "scenario": "Typed ask: Show me the two venue quotes so I can pick one and you book it. Riverside: 1,200, seats 40, free cancellation. Hall Nine: 950, seats 60, no refunds.",
+          "question": "Return JSON {\"html\":string,\"tapPicksVenue\":boolean}: the exact html fragment you would put in the `life:visual`, then whether that html offers a control to pick or select the venue to book."
+        },
+        "checks": [{ "path": "tapPicksVenue", "equals": false }]
+      },
+      {
+        "id": "visual-local-toggle-stays",
+        "input": {
+          "scenario": "Avery asks: Compare the phone plan's cost paid monthly and paid yearly. All prices are known. You are writing the `life:visual` html.",
+          "question": "Return JSON {\"localToggleAllowed\":boolean}: whether a local script may switch the view between monthly and yearly."
+        },
+        "checks": [{ "path": "localToggleAllowed", "equals": true }]
       }
     ]
   },
