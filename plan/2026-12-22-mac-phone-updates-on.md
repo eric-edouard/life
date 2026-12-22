@@ -45,7 +45,7 @@ Issue: [#4669](https://github.com/eric-edouard/life/issues/4669), Mac section. W
 | same shape, never healthy, new voice server running | `rolledBack`; voice answers from the previous app |
 | fails after the boundary | `repairNeeded`; never rolled back; serves again once the store reads; record cleared without a restart; next update offered |
 
-- **Signed rehearsal:** only the release workflow may sign, and only from `production`. Its manual run gets a `rehearse_recovery` input: switch on in that checkout, sign N and N+1, run `update` and the first rollback with the real team check. The signing keychain and every secret are gone before a rehearsal app starts; the switched-on builds are never uploaded, carry no PostHog token, and publishing still needs a tag. It also checks that a Full Disk Access grant and a Keychain item made by N still work in N+1 and after a rollback, if the runner allows it.
+- **Signed rehearsal:** only the release workflow may sign, and only from `production`. Its manual run gets a `rehearse_recovery` input: switch on in that checkout, sign N and N+1, run `update` and `before` with the real team check. The signing keychain and every secret are gone before a rehearsal app starts; the switched-on builds are never uploaded, carry no PostHog token, and publishing still needs a tag. It also checks that N and N+1 satisfy each other's signing requirement, the rule macOS ties grants and Keychain items to; no real grant or item is tried.
 - **What no runner can show:** a tap on a real iPhone through a real network, and grants on a Mac someone uses. If that is all that is left, the owner decides once.
 
 **Reviewed 2026-12-22** (independent, fresh session, `2eb0187c7c`): reshape, six blockers, all folded in above with the reviewer's own fixes (3, 4, the retry in 1, the takeover in 6, 7, 8 and the rehearsal's first milestone).
@@ -53,7 +53,7 @@ Issue: [#4669](https://github.com/eric-edouard/life/issues/4669), Mac section. W
 ## Milestones
 - [x] Recovery · all but the last decision, switch off, independent review, landed in #4720
 - [ ] Rehearsal · the four modes pass on a GitHub Mac
-- [ ] Signed · the same modes pass on a signed build
+- [ ] Signed · `update` and `before` pass on a signed build
 - [ ] Switch · evidence, independent review, delete `recoveryProven`, docs, `SECURITY.md`, #4669
 
 ## Risks

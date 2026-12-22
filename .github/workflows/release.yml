@@ -222,7 +222,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production' && inputs.rehearse_recovery
     environment: release-manual
     concurrency:
-      group: mac-slot-branch-2
+      group: mac-slot-recovery
       queue: max
     runs-on: macos-26
     env:
