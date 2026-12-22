@@ -38,7 +38,7 @@ agents that act for him. This page says what it protects and what it does not.
   machine folder). Derived and rebuildable, never in an export or backup: `chat-search.sqlite`, `chat-changes.sqlite`
   and its stamp (`chat-changes.stamp`), `chat-leases.json` (the chats his phone has open), `chat-files/` (a chat file's
   converted forms). None of it is memory.
-- Private artifact drafts and standing artifact preferences live under `LIFE_STATE_DIR/artifacts` (`host/outputs/artifact-store.ts`), outside memory and imports. Agents create drafts only through the agent tool server's narrow tools (`read_artifact_context`, `create_artifact_draft`, `update_artifact_preferences`); no connector write is added, no remote fonts/CDNs are embedded, and only the paired phone (`phone` claim) can download digest-verified preview bytes as an `application/octet-stream` attachment (`nosniff`, `no-store`, never a served HTML page) over `GET /artifacts/:artifactId/revisions/:revisionId/manifest` and `/preview`. Public artifact hosting (`PUBLIC_ARTIFACT_HOSTING_ENABLED`) remains disabled. The conditional exception of 20 Dec 2026 covers only phone-approved snapshots on a separate hostedbyme.app hostname and its necessary DNS, certificate and relay metadata after isolation is proved for that platform. Neither platform has qualified. See [the isolation checks](plan/2026-12-20-artifacts.md#isolation-evidence-before-provisioning).
+- Artifact drafts, standing artifact preferences and the list of published pages (`published.json`) live under `LIFE_STATE_DIR/artifacts` (`host/outputs/artifact-store.ts`, `artifact-publication.ts`), outside memory and imports. Agents reach them only through the agent tool server (`read_artifact_context`, `create_artifact_draft`, `publish_artifact`, `take_down_artifact`, `update_artifact_preferences`), never the connector. A draft is private: only the paired phone (`phone` claim) downloads its digest-verified bytes, as an `application/octet-stream` attachment, over `GET /artifacts/:artifactId/revisions/:revisionId/manifest` and `/preview`. A published one is public: see "What leaves the Mac".
 - In-thread generative visuals (`visual` answer blocks, `RichVisualWebKit` / `RichVisualView`) render strictly locally on the owner's phone inside a per-visual ephemeral `WKWebView` (`WKWebsiteDataStore.nonPersistent()`): fail-closed `WKContentRuleList` + strict CSP (`default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:;`) + `.atDocumentStart` WebRTC/mediaDevices lockdown block all network and UDP ICE/STUN traffic; height and trusted-link bridges run exclusively in `WKContentWorld.defaultClient` (inaccessible to page scripts); all WebKit navigations and popups are cancelled unconditionally, and only genuine `event.isTrusted === true` clicks on server-validated read-only `life:<ref>` links open natively through `AnswerView.handleLink` (never sends, approvals, or writes). Nothing leaves the phone or the Mac.
 - One Matrix `/sync` long-poll to his own homeserver (loopback), by `chat-sync`. His account joins a bridged room two
   ways only: a card's send joins its one room, as before; Life joins the other invited portals only after the one-room
@@ -244,7 +244,7 @@ Nothing new leaves the Mac.
 
 The connector (`/mcp`) is served by the Mac, behind Life's own OAuth (pairing codes,
 PKCE). Its origin also forwards `/voice/…` to the voice server on loopback, as it came, behind the voice server's own tokens
-(never its map page). Life serves no page; the app's local port needs a local key and is never exposed. The connector is
+(never its map page). The one page Life serves to anyone is an artifact he asked to publish (`GET /p/<token>`, below); the app's local port needs a local key and is never exposed. The connector is
 on unless set off (`connector.off: true`); without a tunnel its origin is this Mac's loopback. Exposure is through the Mac
 link (`host/http/mac-link.ts`: an iroh endpoint by the Mac's own key, `LIFE_STATE_DIR/mac-link.key`, made at the first
 pairing, which starts the link; no public discovery; the link takes only paired phones: the first connection proves the
@@ -345,6 +345,17 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
     60 days. Every certificate is public in Certificate Transparency logs: the address is public, nothing else.
   - to Cert Spotter (`api.certspotter.com`): the address, once a day, to find certificates for it whose key isn't this
     Mac's.
+- To anyone who has its link: an artifact he asked to publish (`publish_artifact`, `GET /p/<token>` in
+  `host/http/artifact-routes.ts`; the owner's decision of 22 Dec 2026: his request is the OK). The page and nothing else:
+  its text, images and scripts as drafted, his footer, no account, visit count or log. The link holds 128 random bits,
+  asks search engines not to index it, and any other address answers the same 404. Publishing needs his own words: the
+  main session quotes this turn, a worker names an ask handed to it from his thread; a `reads` turn (a stranger's
+  message) has no such tool. Agents are told to show a page holding private details privately and ask first: that is
+  their judgment, not a check in code. The page shares the connector's hostname, so its `Content-Security-Policy:
+  sandbox` gives it an origin of its own: it reads no storage or cookie, calls no route of Life's and loads nothing from
+  the network. It can still link or send its visitor to another site, as any web page can. After publishing, Life opens
+  the link once from this Mac to check it answers. Off: ask Life to take the page down (its link never works again), or
+  turn the connector off (every page).
 - To the website a sign-in card names (`host/owner-requests/site-sign-in.ts`), only on his own sign-in from his phone's
   form (`POST /sign-in`, `POST /sign-in/code`) or a matched 1Password login he tapped (`POST /sign-in/1password`, his phone's app only; his rulings D1 and D2 of 17 Dec
   2026 and Vault 3a of 18 Dec 2026): his account and password, and a one-use code he types, sent by Life's sign-in browser (Chrome in a fresh profile
@@ -697,6 +708,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 
 ## Known risks
 
+- An agent running as him on a full turn can write any file of Life's, so it could publish a page without his request by
+  editing `published.json`, as it could with any other hosting it can reach. The tools' check keeps out strangers' words
+  and honest mistakes, not a hostile agent on his Mac.
 - Never sleep (`host.neverSleep`, on by default, his ruling of 21 Dec 2026) needs root on macOS: setup asks his password
   once (macOS' own prompt) to install `/etc/sudoers.d/life`, which lets his user run exactly `/usr/bin/pmset -a
   disablesleep 1` and `... 0` without a password, nothing else (`sudoersRuleOf`, `host/platform/power-mac.ts`, checked

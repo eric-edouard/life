@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-// Artifact wire contracts shared by the host renderer, private phone preview, agent draft tools and the fail-closed
-// publication verifier. Pure schemas and bounds only; public hosting stays off until explicit owner exception and proof.
+// Artifact wire contracts shared by the host renderer, the private phone preview, the public page and the agent tools.
+// Pure schemas and bounds only.
 
 export const ARTIFACT_ID_PATTERN = /^art_[0-9a-f]{16}$/;
 export const ARTIFACT_REVISION_PATTERN = /^rev_[0-9a-f]{16}$/;
@@ -10,10 +10,6 @@ export const ARTIFACT_REF_PREFIX = "artifact:";
 
 /** Default editable footer text; owners can edit, replace or remove it globally or per artifact. */
 export const DEFAULT_ARTIFACT_FOOTER = "Hosted by me with Life";
-/** Suggested pilot default duration in days when proposing a share expiry; never auto-publishes. */
-export const DEFAULT_ARTIFACT_SHARE_DAYS = 30;
-/** Minimum random bits in a secret share token (128 bits = 16 OS random bytes = 32 hex chars). */
-export const MIN_SECRET_SHARE_BITS = 128;
 
 export const MAX_ARTIFACT_SOURCE_BYTES = 512 * 1024;
 export const MAX_ARTIFACT_ASSET_BYTES = 512 * 1024;
@@ -84,7 +80,8 @@ export const ArtifactStyleEffective = z.strictObject({
 });
 export type ArtifactStyleEffective = z.infer<typeof ArtifactStyleEffective>;
 
-export const ArtifactShareMetadataProposal = z.strictObject({
+/** Kept only so manifests stored before 22 Dec 2026 still read. */
+const ArtifactShareMetadataProposal = z.strictObject({
   coverAsset: ArtifactAssetPath.optional(),
   description: z
     .string()
@@ -94,15 +91,10 @@ export const ArtifactShareMetadataProposal = z.strictObject({
     .optional(),
   title: z.string().trim().min(1).max(MAX_ARTIFACT_TITLE_CHARS).optional(),
 });
-export type ArtifactShareMetadataProposal = z.infer<
-  typeof ArtifactShareMetadataProposal
->;
-
 export const ArtifactDraftInput = z.strictObject({
   artifactId: ArtifactId.optional(),
   assets: z.array(ArtifactAssetInput).max(MAX_ARTIFACT_ASSETS).optional(),
   format: ArtifactFormat,
-  metadata: ArtifactShareMetadataProposal.optional(),
   source: z.string().min(1).max(MAX_ARTIFACT_SOURCE_BYTES),
   style: ArtifactStyleOverride.optional(),
   summary: z.string().trim().min(1).max(MAX_ARTIFACT_SUMMARY_CHARS).optional(),
@@ -134,13 +126,8 @@ const ArtifactDesignSkillOfferPatch = ArtifactDesignSkillOffer.extend({
 });
 
 export const ArtifactPreferences = z.strictObject({
-  defaultShareDays: z
-    .number()
-    .int()
-    .min(1)
-    .max(3650)
-    .nullable()
-    .default(DEFAULT_ARTIFACT_SHARE_DAYS),
+  /** Unused, kept so stored preferences still read. */
+  defaultShareDays: z.number().int().min(1).max(3650).nullable().default(30),
   designSkill: ArtifactDesignSkillName.nullable().optional(),
   designSkillOffer: ArtifactDesignSkillOffer.default({ status: "unoffered" }),
   footer: z
@@ -156,7 +143,6 @@ export const ArtifactPreferences = z.strictObject({
 export type ArtifactPreferences = z.infer<typeof ArtifactPreferences>;
 
 export const artifactPreferencesPatchShape = {
-  defaultShareDays: z.number().int().min(1).max(3650).nullable().optional(),
   designSkill: ArtifactDesignSkillName.nullable().optional(),
   designSkillOffer: ArtifactDesignSkillOfferPatch.optional(),
   footer: z
@@ -198,6 +184,7 @@ export const ArtifactManifest = z.strictObject({
   documentDigest: z.string().regex(ARTIFACT_SHA256_PATTERN),
   format: ArtifactFormat,
   revisionId: ArtifactRevisionId,
+  /** Unused, still written so an older host reads new drafts. */
   sharePreview: z.strictObject({
     mode: z.enum(["generic", "proposed"]),
     proposed: ArtifactShareMetadataProposal.optional(),
@@ -209,83 +196,6 @@ export const ArtifactManifest = z.strictObject({
   wrapperDigest: z.string().regex(ARTIFACT_SHA256_PATTERN),
 });
 export type ArtifactManifest = z.infer<typeof ArtifactManifest>;
-
-export const ArtifactShareUrlMode = z.enum(["secret", "readable"]);
-export type ArtifactShareUrlMode = z.infer<typeof ArtifactShareUrlMode>;
-
-export const ArtifactPublicationOperation = z.enum([
-  "publish",
-  "replace",
-  "withdraw",
-  "rotate",
-  "disable",
-]);
-export type ArtifactPublicationOperation = z.infer<
-  typeof ArtifactPublicationOperation
->;
-
-const SECRET_PATH = /^\/s\/[0-9a-f]{32,64}$/;
-const READABLE_PATH = /^\/p\/[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])?$/;
-const HOSTNAME =
-  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
-
-export const ArtifactPublicationPath = z
-  .string()
-  .refine(
-    (p) => SECRET_PATH.test(p) || READABLE_PATH.test(p),
-    "path must be /s/<>=128-bit hex> or /p/<readable-slug>"
-  );
-
-/**
- * Exact manifest authorized by the owner tapping in the trusted paired phone UI, signed by a phone-held key.
- * All served bytes (wrapper, sandboxed document, assets), origin, path, expiry, version and operation are bound.
- */
-export const ArtifactAuthorizationPayload = z
-  .strictObject({
-    approvedMetadata: ArtifactShareMetadataProposal.optional(),
-    artifactId: ArtifactId,
-    contentDigest: z.string().regex(ARTIFACT_SHA256_PATTERN),
-    expiresAt: z.iso.datetime().nullable(),
-    issuedAt: z.iso.datetime(),
-    metadataMode: z.enum(["generic", "approved"]),
-    nonce: z.string().regex(/^[0-9a-f]{32,64}$/),
-    operation: ArtifactPublicationOperation,
-    origin: z.string().regex(HOSTNAME),
-    path: ArtifactPublicationPath,
-    revisionId: ArtifactRevisionId,
-    urlMode: ArtifactShareUrlMode,
-    version: z.number().int().min(1),
-    wrapperDigest: z.string().regex(ARTIFACT_SHA256_PATTERN),
-  })
-  .refine(
-    (p) =>
-      (p.urlMode === "secret" && SECRET_PATH.test(p.path)) ||
-      (p.urlMode === "readable" && READABLE_PATH.test(p.path)),
-    "path must match urlMode"
-  )
-  .refine(
-    (p) => p.metadataMode !== "approved" || p.approvedMetadata !== undefined,
-    "approved metadataMode requires approvedMetadata"
-  );
-export type ArtifactAuthorizationPayload = z.infer<
-  typeof ArtifactAuthorizationPayload
->;
-
-export const SignedArtifactAuthorization = z.strictObject({
-  keyId: z.string().min(1).max(128),
-  payload: ArtifactAuthorizationPayload,
-  signatureBase64: z.string().min(1).max(256),
-});
-export type SignedArtifactAuthorization = z.infer<
-  typeof SignedArtifactAuthorization
->;
-
-export interface ArtifactStatusReport {
-  externallyVerified: boolean;
-  local: "draft" | "missing";
-  publicActivationBlockedReason: string;
-  published: "off" | "active" | "expired" | "withdrawn" | "disabled";
-}
 
 /** Formats a private artifact preview ref for tappable `life:` links in Ask Life answers. */
 export const artifactRefOf = (artifactId: string, revisionId: string): string =>

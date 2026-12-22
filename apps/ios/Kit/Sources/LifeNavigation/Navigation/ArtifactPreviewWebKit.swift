@@ -64,13 +64,13 @@
             }
         }
 
-        /// Builds a non-persistent `WKWebViewConfiguration` with content JS disabled, the private in-memory scheme
-        /// handler registered for `life-preview`, fail-closed network blocking rules installed, and (for interactive HTML
-        /// only) the reviewed declarative runtime injected in `.defaultClient`.
+        /// Builds a non-persistent `WKWebViewConfiguration` with the private in-memory scheme handler registered for
+        /// `life-preview` and fail-closed network blocking rules installed. `allowsPageScripts` (an `html` draft) lets the
+        /// page's own scripts run, with WebRTC removed first: it is the one way out content rules can't block.
         public static func makeConfiguration(
             documentData: Data,
             contentRuleList: WKContentRuleList,
-            enablesReviewedInteractiveRuntime: Bool
+            allowsPageScripts: Bool
         ) -> WKWebViewConfiguration {
             let configuration = WKWebViewConfiguration()
             configuration.websiteDataStore = .nonPersistent()
@@ -80,23 +80,24 @@
                 forURLScheme: ArtifactPreviewScheme.scheme
             )
             configuration.userContentController.add(contentRuleList)
-            if enablesReviewedInteractiveRuntime {
+            if allowsPageScripts {
                 let userScript = WKUserScript(
-                    source: ArtifactInteractiveRuntime.source,
-                    injectionTime: .atDocumentEnd,
+                    source: RichVisualWebKit.webrtcLockdownScript,
+                    injectionTime: .atDocumentStart,
                     forMainFrameOnly: false,
-                    in: .defaultClient
+                    in: .page
                 )
                 configuration.userContentController.addUserScript(userScript)
             }
             return configuration
         }
 
-        /// Enforces `allowsContentJavaScript = false` on every navigation and permits only `about:blank` in the main frame
-        /// and `life-preview://local/content` in the sandboxed subframe.
+        /// Permits only `about:blank` in the main frame and `life-preview://local/content` in the sandboxed subframe, and
+        /// page scripts in that subframe alone, when `allowsPageScripts`.
         public static func decidePolicy(
             for navigationAction: WKNavigationAction,
-            preferences: WKWebpagePreferences
+            preferences: WKWebpagePreferences,
+            allowsPageScripts: Bool
         ) -> (WKNavigationActionPolicy, WKWebpagePreferences) {
             preferences.allowsContentJavaScript = false
             guard let targetFrame = navigationAction.targetFrame,
@@ -105,6 +106,7 @@
             else {
                 return (.cancel, preferences)
             }
+            preferences.allowsContentJavaScript = allowsPageScripts && !targetFrame.isMainFrame
             return (.allow, preferences)
         }
     }

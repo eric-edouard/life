@@ -117,7 +117,14 @@ private func makePayload(
             let jsAllowed: Bool
         }
 
+        let allowsPageScripts: Bool
         var navigations: [NavigationRecord] = []
+
+        init(allowsPageScripts: Bool) {
+            self.allowsPageScripts = allowsPageScripts
+            super.init()
+        }
+
         private var messageContinuation: CheckedContinuation<String, Never>?
         private var bufferedMessage: String?
 
@@ -153,9 +160,10 @@ private func makePayload(
             preferences: WKWebpagePreferences
         ) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
             await Task.yield()
-            // Seed true to prove ArtifactPreviewWebKit.decidePolicy always forces allowsContentJavaScript = false.
+            // Seed true to prove ArtifactPreviewWebKit.decidePolicy decides it alone.
             preferences.allowsContentJavaScript = true
-            let (policy, updated) = ArtifactPreviewWebKit.decidePolicy(for: navigationAction, preferences: preferences)
+            let (policy, updated) = ArtifactPreviewWebKit.decidePolicy(
+                for: navigationAction, preferences: preferences, allowsPageScripts: allowsPageScripts)
             let frame: FrameKind =
                 if let target = navigationAction.targetFrame {
                     target.isMainFrame ? .main : .subframe
@@ -204,7 +212,7 @@ private func makePayload(
     private func withProbeWebView(
         ruleSuffix: String,
         prepared: PreparedArtifactPreview,
-        enablesRuntime: Bool,
+        allowsPageScripts: Bool,
         probeScript: String,
         body: (WKWebView, PreviewProbeDelegate) async throws -> Void
     ) async throws {
@@ -214,9 +222,9 @@ private func makePayload(
         let config = ArtifactPreviewWebKit.makeConfiguration(
             documentData: prepared.documentData,
             contentRuleList: rules,
-            enablesReviewedInteractiveRuntime: enablesRuntime
+            allowsPageScripts: allowsPageScripts
         )
-        let probe = PreviewProbeDelegate()
+        let probe = PreviewProbeDelegate(allowsPageScripts: allowsPageScripts)
         config.userContentController.add(probe, contentWorld: .defaultClient, name: "probe")
         config.userContentController.addUserScript(
             WKUserScript(
@@ -280,56 +288,57 @@ private func makePayload(
             }
         }
 
-        @Test internal func artifactPreviewCalculatorRendersAndRecomputesWithPageJSDisabled() async throws {
+        @Test internal func artifactPreviewRunsAnHTMLDraftsOwnScriptsWithNoWayOut() async throws {
             let innerDocument = """
-                <!doctype html><html lang="en"><head><meta charset="utf-8">
-                <meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;; img-src data:; script-src &#39;none&#39;">
-                <title>Split Sandbox</title></head><body>
-                <input id="total" name="total" type="number" value="120">
-                <output data-calc="total/4" data-decimals="2" id="out">pending</output>
-                <script>document.documentElement.setAttribute("data-author-js", "ran");</script>
-                </body></html>
+                <!doctype html><meta charset="utf-8">
+                <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+                <title>Paddle</title><canvas id="c"></canvas><script>
+                (async () => {
+                  const r = [self.origin, !!c.getContext("2d"), typeof RTCPeerConnection, new AudioContext().state];
+                  try { localStorage.length; r.push("stored"); } catch { r.push("no storage"); }
+                  try { await fetch("https://example.com/"); r.push("fetched"); } catch { r.push("no fetch"); }
+                  r.push(await new Promise((done) => {
+                    const i = new Image(); i.onload = () => done("image"); i.onerror = () => done("no image");
+                    i.src = "https://example.com/x.png";
+                  }));
+                  try { top.location = "https://example.com/top"; } catch {}
+                  location.href = "https://example.com/self";
+                  setTimeout(() => { document.documentElement.dataset.result = r.join(","); }, 200);
+                })();
+                </script>
                 """
             let payload = try makePayload(
-                title: "Split Sandbox srcdoc=\"nope\"",
-                format: "html",
-                sandbox: "allow-scripts",
-                innerDocument: innerDocument
-            )
+                title: "Paddle", format: "html", sandbox: "allow-scripts", innerDocument: innerDocument)
             let prepared = try #require(ArtifactPreviewSecurity.prepare(payload))
-            #expect(prepared.sandboxAllowsScripts)
-
             let probeScript = """
                 (() => {
-                  const out = document.getElementById("out"), input = document.getElementById("total");
-                  if (!out || !input) return;
-                  const before = out.textContent;
-                  input.value = "160";
-                  input.dispatchEvent(new Event("input", { bubbles: true }));
-                  const author = document.documentElement.getAttribute("data-author-js") || "none";
-                  window.webkit.messageHandlers.probe.postMessage(document.URL + "|" + before + ">" + out.textContent + "|" + author);
+                  if (!document.getElementById("c")) return;
+                  const timer = setInterval(() => {
+                    const result = document.documentElement.dataset.result;
+                    if (!result) return;
+                    clearInterval(timer);
+                    window.webkit.messageHandlers.probe.postMessage(document.URL + "|" + result);
+                  }, 50);
                 })();
                 """
             try await withProbeWebView(
-                ruleSuffix: "calc.test",
+                ruleSuffix: "html.test",
                 prepared: prepared,
-                enablesRuntime: true,
+                allowsPageScripts: true,
                 probeScript: probeScript
             ) { webView, probe in
                 webView.loadHTMLString(prepared.outerHTML, baseURL: nil)
                 let message = await probe.waitForMessage()
-                #expect(message == "life-preview://local/content|30.00>40.00|none")
-                #expect(probe.navigations.allSatisfy { !$0.jsAllowed })
+                #expect(
+                    message
+                        == "life-preview://local/content|null,true,undefined,suspended,no storage,no fetch,no image")
                 #expect(
                     probe.navigations.contains(.init(url: "about:blank", frame: .main, allowed: true, jsAllowed: false))
                 )
                 #expect(
-                    probe.navigations.contains(
-                        .init(
-                            url: ArtifactPreviewScheme.contentURLString, frame: .subframe, allowed: true,
-                            jsAllowed: false)
-                    )
-                )
+                    probe.navigations.filter(\.allowed).allSatisfy {
+                        ["about:blank", ArtifactPreviewScheme.contentURLString].contains($0.url)
+                    })
             }
         }
 
@@ -355,7 +364,7 @@ private func makePayload(
             try await withProbeWebView(
                 ruleSuffix: "md.test",
                 prepared: prepared,
-                enablesRuntime: false,
+                allowsPageScripts: false,
                 probeScript: probeScript
             ) { webView, probe in
                 webView.loadHTMLString(prepared.outerHTML, baseURL: nil)

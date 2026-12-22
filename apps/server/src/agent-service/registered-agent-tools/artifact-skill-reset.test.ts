@@ -176,7 +176,6 @@ const PinnedSourceSchema = z.object({
 });
 
 const PrefsSchema = z.object({
-  defaultShareDays: z.number().nullable(),
   designSkill: z.string().nullable().optional(),
   designSkillOffer: z.object({
     decidedAt: z.string().optional(),
@@ -323,10 +322,9 @@ describe("artifact designSkill reset and pinned frontend-design source", () => {
     writeFileSync(join(autoSkillDir, "SKILL.md"), "# auto\n", "utf8");
 
     const optOutTurn =
-      "Disable artifact design skills, remove the default footer, use neutral styling, hide theme switch, and default shares to 7 days.";
+      "Disable artifact design skills, remove the default footer, use neutral styling and hide theme switch.";
     openMainTurn(t, mainId, optOutTurn);
     const optedOut = await updatePrefs({
-      defaultShareDays: 7,
       designSkill: null,
       footer: null,
       said: optOutTurn,
@@ -349,7 +347,6 @@ describe("artifact designSkill reset and pinned frontend-design source", () => {
     });
     expect(resetFromNull.designSkill).toBeUndefined();
     expect(resetFromNull).toMatchObject({
-      defaultShareDays: 7,
       designSkillOffer: {
         scope: "user",
         source: PINNED_FRONTEND_DESIGN_SOURCE.repository,
@@ -386,7 +383,6 @@ describe("artifact designSkill reset and pinned frontend-design source", () => {
       said: resetFromCustomTurn,
     });
     expect(resetFromCustom.designSkill).toBeUndefined();
-    expect(resetFromCustom.defaultShareDays).toBe(7);
     expect(resetFromCustom.footer).toBeNull();
     expect(resetFromCustom.designSkillOffer.status).toBe("offered");
 

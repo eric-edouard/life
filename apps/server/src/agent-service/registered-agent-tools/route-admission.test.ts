@@ -32,6 +32,8 @@ const PUBLIC = [
   /^\/docs\/brand\.md$/,
   /^\/assets\//,
   /^\/icon(?:-512\.png|\.svg)$/,
+  // An artifact he published, by its unguessable link (`artifact-publish.test.ts`).
+  /^\/p\//u,
 ];
 const REFUSED = new Set([401, 403]);
 const PARAM = /:\w+/g;

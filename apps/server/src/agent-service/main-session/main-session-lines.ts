@@ -254,6 +254,8 @@ const ACTIVITIES = new Map<string, [string, string]>([
   ["change_setting", ["Updating", "your settings"]],
   ["read_artifact_context", ["Checking", "your artifact settings"]],
   ["create_artifact_draft", ["Drafting", "your preview"]],
+  ["publish_artifact", ["Publishing", "your page"]],
+  ["take_down_artifact", ["Taking down", "your page"]],
   ["update_artifact_preferences", ["Updating", "your artifact settings"]],
   ["read_life_status", ["Checking", "how things are running"]],
   ["read_action_log", ["Checking", "recent changes"]],

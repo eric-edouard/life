@@ -1,4 +1,4 @@
-# Publish artifacts at the owner's web address [REVIEWING]
+# Publish artifacts at the owner's web address [IMPLEMENTING]
 
 Created: 2026-12-22
 Updated: 2026-12-22
@@ -88,8 +88,8 @@ Expiry, readable addresses, link-preview cards, visit counts, a publish screen, 
 
 ## Milestones
 
-- [ ] Plan review passes · P1
-- [ ] Server: page, route, tools, deletions, docs · P2
+- [x] Plan review passes · P1
+- [x] Server: page, route, tools, deletions, docs · P2
 - [ ] Phone preview runs scripts · P3
 - [ ] Independent security review clear and landed · P4
 - [ ] Live proof on another network and an iPhone · P5

@@ -159,7 +159,8 @@ doc named.
   text through the relay and Apple to his own phone, on each change of state only (the owner's ruling of 21 Dec 2026:
   "privacy not an issue, it's literally their phone and they decided to talk to it"; `SECURITY.md`).
 - **The connector writes only what `acts-and-sends.md` lists; never add a tool that sends or edits anything else.**
-  Life serves no page and signs its own tokens, except Windows' setup page, on 127.0.0.1 behind the local key (the owner's ruling).
+  Life signs its own tokens and serves no page but an artifact he asked to publish (`GET /p/<token>`, sandboxed; the owner's ruling
+  of 22 Dec 2026) and Windows' setup page, on 127.0.0.1 behind the local key.
 - **He is the center, not one more person:** his page and situation are projections like anyone's; his goals live only
   in `truth/me.md`; no separate record about him.
 - **Nothing draws over the thread except `OutsideThread`'s cases, the tabs (`TabView`, the Life and Messaging tabs;

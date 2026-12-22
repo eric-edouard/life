@@ -704,6 +704,7 @@ def main():
         "create_artifact_draft",
         "end_matter_steps",
         "mint_pairing_code",
+        "publish_artifact",
         "read_agent_work",
         "read_artifact_context",
         "read_hey_life_readiness",
@@ -714,6 +715,7 @@ def main():
         "request_host_update",
         "request_owner_face_id",
         "sleep_host",
+        "take_down_artifact",
         "update_artifact_preferences",
     }
     current = set(pairs.values()) - retired_tools
