@@ -129,6 +129,22 @@ const writePreference: (
   return JSON.parse(reply.text).line.id;
 };
 
+it("what Life understood is kept while its words stand, dropped when they change, and read back", async () => {
+  const understood = "Quiet from goblin until castle.";
+  const text = "When I say goblin, no notifications until I say castle";
+  const understoodNow = (of: string) =>
+    instructionsNow().find((i) => i.id === of)?.understood;
+  const id = await writePreference(text, { understood });
+  expect(JSON.stringify(await read())).toContain(understood);
+  const same = await writePreference(text, { replaces: id });
+  expect(understoodNow(same)).toBe(understood);
+  const other = await writePreference("When I say goblin, only the wedding", {
+    replaces: same,
+  });
+  expect(instructionsNow().map((i) => i.id)).toContain(other);
+  expect(understoodNow(other)).toBeUndefined();
+});
+
 it("the read lists his default on Everything; a pick replaces the line, the default's ends it with no model asked", async () => {
   interface Row {
     choices: { effect: string | null; label: string }[];

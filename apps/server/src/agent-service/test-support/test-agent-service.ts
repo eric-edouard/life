@@ -99,9 +99,10 @@ export function waitAssignments(agentService: AgentService, ...ids: string[]) {
   }
 }
 
-/** The fields every agent's card writes (`ask`, `recommended`: its best option's id). */
+/** The fields every agent's card writes (`ask`, `push`, `recommended`: its best option's id). */
 export const ownerRequestFields = (recommended: string) => ({
   ask: "Decide it",
+  push: "none" as const,
   recommended,
 });
 

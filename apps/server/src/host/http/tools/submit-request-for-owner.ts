@@ -19,6 +19,7 @@ import { readSubmittedRequestVersion } from "../../../memory/needs-owner/submitt
 import { resolveDraft } from "../../../memory/owner-requests/draft-ask";
 import { chatKeyOf } from "../../../memory/owner-requests/draft-contest";
 import { askedOrRecentMailWarningOf } from "../../../memory/owner-requests/owner-request-preview";
+import { askFieldsProblemOf } from "../../../memory/owner-requests/owner-request-problems";
 import {
   OwnerRequestSubmission,
   TYPED_ONLY_REFUSAL,
@@ -130,7 +131,12 @@ export function submitRequestAtConnector(
           files ? { ...ask, draft: files } : ask,
           undefined,
           undefined,
-          agent ? { acknowledgeRecentMail: isAcknowledged } : undefined
+          agent
+            ? {
+                acknowledgeRecentMail: isAcknowledged,
+                alsoRefuses: askFieldsProblemOf,
+              }
+            : undefined
         )
       );
     },

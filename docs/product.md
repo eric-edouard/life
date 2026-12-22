@@ -399,7 +399,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   | `good_moment` | only near its deadline | at a good moment | at a good moment |
   | `none` | never | never | at a good moment |
 
-  Asking nothing counts as `now` within 12 hours of the deadline (`CARD_MAX_HOLD_HOURS`), else `none`. A meeting, a Focus,
+  An agent's new card always says which; one asked without it (his main session's, Life's own, an older card) counts as `now` within 12 hours of the deadline (`CARD_MAX_HOLD_HOURS`), else `none`. A meeting, a Focus,
   a call or his `batch` time makes a buzz wait, 12 hours at most for a busy moment; 3 hours before the deadline
   (`cardDeadlineMarginHours`) it buzzes anyway. His `quiet` stops it, even at the deadline, and its end releases it; his
   "interrupt" buzzes it at any level. Changing his choice or his words acts on cards already waiting. A sensitive

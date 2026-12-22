@@ -208,6 +208,12 @@ export function appendOwnerInstruction(r: z.input<typeof InstructionRequest>) {
     const source = revisionSourceOf(request, now);
     const effect = revisedControlOf(request, source);
     const end = until ?? (restore === undefined ? source?.until : undefined);
+    // A reading is of its words: kept while they stand (an end, a restore), dropped when they change without a new one.
+    const understood =
+      request.understood ??
+      (source?.text === text && source.scope === scope
+        ? source.understood
+        : undefined);
     const line: OwnerInstruction = {
       at,
       id: newId("ins"),
@@ -215,6 +221,7 @@ export function appendOwnerInstruction(r: z.input<typeof InstructionRequest>) {
       scope,
       text,
       said,
+      ...(understood !== undefined && { understood }),
       ...(via && { via }),
       ...(replaces && { replaces }),
       ...(alsoReplaces && { alsoReplaces }),

@@ -277,6 +277,7 @@ it("the dispute, replayed: questions never withdraw drafts, explicit edits repla
       { id: "skip", label: "Don't send" },
     ],
     question: "Send this?",
+    push: "none",
     recommended: "send",
     subject: MATTER,
     title: "Reply to Ana",

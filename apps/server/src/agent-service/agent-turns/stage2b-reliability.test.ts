@@ -80,6 +80,7 @@ const spendingCardInput = (title = "Test bakery spending stop") => ({
     { id: "stop_here", label: "Stop here" },
   ],
   question: "Keep working on the bakery search?",
+  push: "none" as const,
   recommended: "keep_going",
   title,
 });

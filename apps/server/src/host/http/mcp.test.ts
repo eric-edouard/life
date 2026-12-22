@@ -481,15 +481,26 @@ test("a paired agent's card submits directly with shown and cursor; only he answ
     (await rpc(await token(over), "tools/call", { arguments: args, name })).json
       .result;
   const ownerRequest = {
+    ask: "Send the quote",
     context: "A made-up reason to ask.",
     deadline: new Date(Date.now() + DAY).toISOString(),
     options: [
       { id: "yes", label: "Send it" },
       { id: "no", label: "Not now" },
     ],
+    push: "none",
     question: "Send Kit the signed quote?",
+    recommended: "yes",
     title: "He asked for it by Friday.",
   };
+  expect(
+    JSON.stringify(
+      await call("submit_request_for_owner", {
+        ...ownerRequest,
+        push: undefined,
+      })
+    )
+  ).toContain("Not done: a card writes `push`");
   const asked = await call("submit_request_for_owner", ownerRequest);
   expect(asked.isError).toBe(false);
   const { cursor, deepLink, id, shown } = JSON.parse(asked.content[0].text);
