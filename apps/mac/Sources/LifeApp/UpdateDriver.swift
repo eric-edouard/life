@@ -322,5 +322,5 @@ extension MacUpdates: SPUUserDriver {
         session.reset()
         session.publish()
     }
-    func showUpdateInFocus() { if session.remote == nil { standard.showUpdateInFocus() } }
+    func showUpdateInFocus() { if session.remote == nil { standard.showUpdateInFocus?() } }
 }

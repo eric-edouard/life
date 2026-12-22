@@ -17,11 +17,11 @@ The paired phone gets one notification per new computer version. Tapping it open
 - A refusal of this kind never writes `phone-push-failing.json`: a relay behind the host must not raise "Notifications don't reach your phone". A push that lands still clears it.
 - A download under way sends and stores nothing, so one cancelled later is still announced unless it was deferred.
 - The hosted relay parses the same schema. `tools/release-main.sh` deploys it from main before any public host carries the kind. A relay that doesn't know it answers 400 and the job tries again.
-- `SECURITY.md`, `WIRE.md`, `openapi.json`, `docs/glossary.md` and `docs/product.md` name it in the same PR.
+- `SECURITY.md`, `openapi.json`, `docs/glossary.md` and `docs/product.md` name it in the same PR.
 
 ## Phone
 
-- `NotificationRoute.hostUpdate` opens `.settingsPage(.updates)` through the one door. In front, the banner shows and the update status is read at once.
+- `NotificationRoute.hostUpdate` opens `.settingsPage(.updates)` through the one door. In front, the banner shows; the page reads the status when it opens and every five seconds while it stays open.
 - `UpdatesPage` shows four plain steps while an update runs: Download, Install, Update your data, Final check. Done, current and coming are told apart by glyph and words, never colour alone. Kit derives them from the phase and stage already on the wire (`HostUpdates.steps`), so nothing changes in the protocol.
 - A bar appears only for bytes with a known size or migration steps with a known total. Everything else is the spinner. No invented percentage. Recovery and unknown states show no steps.
 - Phase `desktop` lists the exact clicks on the computer, per platform.

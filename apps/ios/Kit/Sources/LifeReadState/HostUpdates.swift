@@ -418,7 +418,8 @@ public final class HostUpdates {
             if (0..<600).contains(now.timeIntervalSince(attempt.began)) { return 5 }
             notice = unconfirmed
         }
-        return 60
+        // One accepted on the computer has no attempt here; the computer rewrites its progress every five seconds.
+        return isInProgress ? 5 : 60
     }
 
     private var unconfirmed: String { "We can’t confirm the update yet. We’ll keep checking." }

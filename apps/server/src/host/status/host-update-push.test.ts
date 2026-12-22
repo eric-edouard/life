@@ -9,6 +9,7 @@ import {
   notifyPhone,
   readPhonePushFailing,
 } from "../../sources/voice-server/voice-server-push";
+import { WATCH_JOBS } from "../watcher/watch-jobs";
 import { announceHostUpdate } from "./host-update-push";
 
 const START = 1_798_000_000_000;
@@ -121,4 +122,9 @@ test("host-update-push-old-relay: a relay that refuses the new kind raises no br
     missing.mockRestore();
     write.mockRestore();
   }
+});
+
+test("host-update-push: the watcher runs it every ten minutes", () => {
+  const job = WATCH_JOBS.find(({ name }) => name === "watch.host-update");
+  expect(job?.every).toBe(10 * MIN);
 });

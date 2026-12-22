@@ -74,7 +74,7 @@ struct UpdatesPage: View {
                     }
                     Text(supportingCopy)
                         .font(.threadBody)
-                        .foregroundStyle(updates.needsRecoveryAttention ? Palette.flag : Palette.muted)
+                        .foregroundStyle(updates.needsRecoveryAttention && !isDataSafe ? Palette.flag : Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -94,7 +94,14 @@ struct UpdatesPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             updates.markCompletedVisited()
-            passiveRefresh()
+        }
+        // While he looks at this page it follows the computer closely: an install accepted there starts without the phone.
+        .task(id: life.pairedLife) {
+            guard let paired = life.pairedLife, let exchange = life.hostExchange else { return }
+            while !Task.isCancelled {
+                await updates.refreshNow(for: paired, exchange: exchange)
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            }
         }
         .task {
             await detectDistributionChannel()
@@ -229,6 +236,12 @@ struct UpdatesPage: View {
         }
     }
 
+    /// Good news about his data is never drawn as an alarm; the headline already says what went wrong.
+    private var isDataSafe: Bool {
+        guard let status = updates.status, status.reason == nil else { return false }
+        return ["restored", "untouched", "verified", "backupVerified"].contains(status.dataState)
+    }
+
     private var supportingCopy: String {
         if updates.checkingNow { return "Checking this iPhone and your \(device)." }
         if updates.sending { return "Waiting for your \(device) to confirm." }
@@ -352,7 +365,7 @@ struct UpdatesPage: View {
                 CheckLines(
                     lines: CheckLine.lines(
                         "update", HostUpdates.Step.allCases.map(stepWords), passed: current.rawValue, failedAt: nil,
-                        isRunning: true))
+                        isRunning: !updates.isWaitingForClickOnMac))
             }
         }
     }

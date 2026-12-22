@@ -479,3 +479,17 @@ func anUpdatesStepFollowsWhatTheComputerSaid(phase: String, stage: String?, step
     #expect(HostUpdate.Progress(completed: 1, total: 4, unit: .steps).fraction == 0.25)
     #expect(HostUpdate.Progress(completed: 9, total: 4, unit: .bytes).fraction == 1)
 }
+
+@MainActor @Test func anInstallAcceptedOnTheComputerIsReadEveryFiveSeconds() async throws {
+    let name = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let paired = PairedLife(origin: testURL("https://example.invalid"), clientID: "phone-1", generation: 1)
+    let updates = HostUpdates(defaults: defaults)
+    for phase in ["downloading", "waiting", "installing", "checking"] {
+        #expect(await updates.refresh(paired) { _, _ in .status(try snapshot(phase)) } == 5, "\(phase)")
+    }
+    for phase in ["desktop", "current", "updated"] {
+        #expect(await updates.refresh(paired) { _, _ in .status(try snapshot(phase)) } == 60, "\(phase)")
+    }
+}
