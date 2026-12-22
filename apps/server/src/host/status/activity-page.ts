@@ -3,16 +3,17 @@ import { setImmediate } from "node:timers/promises";
 import { z } from "zod";
 
 import { LOG_DIR } from "../../core/log";
-import { WINDOWS } from "../../core/platform";
 import { shownRecipientOf } from "../../memory/asks/draft";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
+import { readHiddenSteps } from "../../memory/matters/matter-hidden-sources";
 import { readMatterTitles } from "../../memory/matters/matter-titles";
 import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
 import { isHiddenByDeletion } from "../../memory/owner-requests/submitted-request-state";
 import { readSubmittedRequestsByIds } from "../../memory/owner-requests/submitted-requests";
 import { readPeople } from "../../memory/people/read-people";
 import type { ActivityPage, ActivityWords } from "../../wire/overview";
+import { isWindowsHost } from "../platform/host-platform-os";
 import type { ActivityNames, CardNames, Line } from "./activity-words";
 import { cardIdOf, sweepWordsOf, wordsOfLine } from "./activity-words";
 import { ActivityQuery, LAYERS, readActivityEvents } from "./host-activity";
@@ -54,17 +55,18 @@ async function readNames(lines: readonly Line[]): Promise<ActivityNames> {
   ];
   const cardIds = idsOf(lines.filter((l) => isCardKind(l.kind)).map(cardIdOf));
   const deletions = deletionsNow();
-  const cards = unlessItFails(
-    () =>
-      readSubmittedRequestsByIds(cardIds, undefined, {
-        includeOwnerComposedMessages: true,
-      }).filter(
-        (c) =>
-          !isHiddenByDeletion(deletions.refs, c) &&
-          !hidden.some((source) => source === c.draft?.channel)
-      ),
-    []
-  );
+  const cards = unlessItFails(() => {
+    const found = readSubmittedRequestsByIds(cardIds, undefined, {
+      includeOwnerComposedMessages: true,
+    });
+    const isHidden = readHiddenSteps(found.length === 0 ? [] : hidden);
+    return found.filter(
+      (c) =>
+        !isHiddenByDeletion(deletions.refs, c) &&
+        !hidden.some((source) => source === c.draft?.channel) &&
+        !(c.subject !== undefined && isHidden({ ref: c.subject }))
+    );
+  }, []);
   const matters = idsOf([
     ...lines.map((l) => l.matter),
     ...cards.map((c) => c.matter),
@@ -93,7 +95,7 @@ async function readNames(lines: readonly Line[]): Promise<ActivityNames> {
         })
     ),
     hidden,
-    isWindows: WINDOWS,
+    isWindows: isWindowsHost,
     titles,
   };
 }

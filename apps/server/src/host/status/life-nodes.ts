@@ -9,6 +9,7 @@ import {
   moneyOf,
   overviewNodeOf,
   shortMomentOf,
+  withoutDetails,
 } from "./overview-words";
 
 // The right side of the overview: what Life does with what comes in. Pure, from facts already read: an absent one could
@@ -137,7 +138,7 @@ export function memoryNodeOf(r: MemoryRead): OverviewNode {
       dayWordsOf(c.changedAt, r.now) === "Today"
         ? clockOf(c.changedAt)
         : dayWordsOf(c.changedAt, r.now),
-    words: c.title,
+    words: withoutDetails(c.title),
   }));
   return overviewNodeOf({
     ...MEMORY,
@@ -251,7 +252,7 @@ export function agentsNodeOf(r: AgentsRead): OverviewNode {
         : isToday
           ? clockOf(t.at)
           : day,
-      words: t.title,
+      words: withoutDetails(t.title),
     };
   });
   const { today, working } = work;
@@ -363,7 +364,12 @@ export interface AIRead {
   creditUsd?: number;
   engine: { label: string; privacy: string };
   /** The memory's AI as an integration; absent when it could not be read. */
-  integration?: { isOffline: boolean; isWaiting: boolean };
+  integration?: {
+    isOffline: boolean;
+    isWaiting: boolean;
+    /** It waits on nothing but its credit: with an unread balance, that proves nothing. */
+    isWaitingOnCredit?: boolean;
+  };
   /** Whether Life read anything yet: before, nothing is said of money. */
   isNew: boolean;
   now: Date;
@@ -502,6 +508,11 @@ function moneyFactsOf(r: AIRead): OverviewNode["facts"] {
   ];
 }
 
+const isCreditUnread = (r: AIRead) =>
+  r.integration?.isWaiting === true &&
+  r.integration.isWaitingOnCredit === true &&
+  r.creditUsd === undefined;
+
 function aiProblemOf(
   r: AIRead,
   accounts: readonly Account[]
@@ -513,7 +524,7 @@ function aiProblemOf(
       status: `Your ${label} credit is used up. New messages wait until you add more.`,
     };
   }
-  if (r.integration?.isWaiting === true) {
+  if (r.integration?.isWaiting === true && !isCreditUnread(r)) {
     return {
       line: "Finish setup",
       status: `${label} isn’t set up. New messages wait until it is.`,
@@ -556,7 +567,7 @@ export function aiNodeOf(r: AIRead): OverviewNode {
   if (problem) {
     return overviewNodeOf({ ...base, ...problem, health: "broken" });
   }
-  if (r.integration === undefined) {
+  if (r.integration === undefined || isCreditUnread(r)) {
     return overviewNodeOf({
       ...base,
       health: "unknown",

@@ -45,6 +45,17 @@ test("nothing wrong: what came in today, and only what could be counted", () => 
     "Today: 1 email."
   );
   expect(say({}, { today: {} }).detail).toBe("Everything works.");
+  // One count missing: nothing new is not known.
+  const none = { emails: 0, messages: 0, speech: "" };
+  expect(say({}, { today: none }).detail).toBe(
+    "Everything works. Nothing new yet today."
+  );
+  for (const key of Object.keys(none)) {
+    const today = Object.fromEntries(
+      Object.entries(none).filter(([k]) => k !== key)
+    );
+    expect(say({}, { today }).detail).toBe("Everything works.");
+  }
 });
 
 test("one broken is named; several are counted, the first in the plan's order", () => {

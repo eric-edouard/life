@@ -4,6 +4,7 @@ import { onThisComputer } from "./overview-words";
 // never shown: they hold paths, accounts and ids, and stay in the log's own line.
 
 const CAUSES: readonly (readonly [RegExp, string])[] = [
+  [/invalid_grant|expired or revoked/i, "Google signed Life out"],
   [/keyring|keychain/i, "The Mac’s keychain was busy"],
   [
     /full disk access|operation not permitted|\beperm\b|authorization denied/i,
@@ -17,7 +18,7 @@ const CAUSES: readonly (readonly [RegExp, string])[] = [
     /econnrefused|econnreset|socket|unable to connect/i,
     "Another part of Life wasn’t running",
   ],
-  [/google|\bgog\b|oauth|invalid_grant/i, "Google didn’t answer"],
+  [/google|\bgog\b|oauth/i, "Google didn’t answer"],
 ];
 
 /** What is said when no plain cause fits. */

@@ -5,7 +5,7 @@ import { readAgentServiceStore } from "../../agent-service-reads/agent-service-r
 import { agentWorkSince } from "../../agent-service-reads/agent-service-turn-reads";
 import { cached } from "../../core/cached";
 import { clock, daysBefore, HOUR, MIN } from "../../core/clock";
-import { readJson } from "../../core/files";
+import { readJson, readJsonIfThere } from "../../core/files";
 import {
   readAccountsShortOfGrant,
   readGoogleAccounts,
@@ -17,7 +17,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { AGENT_SERVICE_PARKED } from "../../core/paths";
-import { systemZone, WINDOWS } from "../../core/platform";
+import { systemZone } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
 import {
@@ -54,6 +54,7 @@ import {
   integrationsNow,
   readEngineCheckFor,
 } from "../integrations/integrations";
+import { isWindowsHost } from "../platform/host-platform-os";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import { factWithin } from "./fact-within";
 import { readItemsIn } from "./host-activity";
@@ -134,18 +135,25 @@ async function readToday() {
   };
 }
 
-/** What Life saved of each source, on or off; one that can't be counted has no entry. */
+/** An empty answer of a count is asked again after this: the integrations keep a failed one as empty. */
+const RECOUNT_MS = 10_000;
+
+/** What Life saved of each source, on or off, and the sources that couldn't be counted: in neither, nothing is saved. */
 async function readHoldings() {
   const held = new Map<string, Holding>();
-  const memory = await cached("holding:memory", 60 * MIN, readMemoryHoldings);
+  const uncounted: string[] = [];
+  const memory = await cached(
+    "holding:memory",
+    60 * MIN,
+    readMemoryHoldings,
+    undefined,
+    RECOUNT_MS
+  );
   for (const d of SOURCES.filter((s) => s.integration !== undefined)) {
     // Each count holds the process: one at a time, the phone's requests let in between.
     await setImmediate();
-    if (d.kind === "voice") {
-      if (existsSync(storeFiles().file)) {
-        const { count, earliest } = readCaughtUpStore(conversationsHeldIn);
-        held.set(d.name, { count, earliest, noun: "conversations" });
-      }
+    // An archive never made holds nothing.
+    if (d.store !== undefined && !existsSync(archiveDb(d.name))) {
       continue;
     }
     const own = await readOwnHolding(d).catch((error: unknown) => {
@@ -155,26 +163,42 @@ async function readHoldings() {
         source: d.name,
         what: "overview: saved",
       });
+      return null;
     });
     const known =
       own ?? (d.store === undefined ? memory?.get(d.name) : undefined);
     if (known !== undefined) {
       held.set(d.name, known);
+    } else if (d.store !== undefined || (own === null && d.kind === "voice")) {
+      // One read in place (iMessage, Photos) can't be counted before its permission: what memory holds of it is the answer.
+      uncounted.push(d.name);
     }
   }
-  return held;
+  return { held, uncounted };
 }
 
-/** The source's own count, under the same key the integrations keep it. An archive never made holds nothing. */
-const readOwnHolding = async (d: (typeof SOURCES)[number]) =>
-  d.holding === undefined ||
-  (d.store !== undefined && !existsSync(archiveDb(d.name)))
+/** The source's own count, under the same key the integrations keep it; the pendant's is its live conversations. */
+async function readOwnHolding(
+  d: (typeof SOURCES)[number]
+): Promise<Holding | undefined> {
+  if (d.kind === "voice") {
+    return existsSync(storeFiles().file)
+      ? {
+          ...readCaughtUpStore(conversationsHeldIn),
+          noun: "conversations",
+        }
+      : undefined;
+  }
+  return d.holding === undefined
     ? undefined
     : await cached(
         `holding:${d.name}`,
         60 * MIN,
-        () => d.holding?.() ?? undefined
+        () => d.holding?.() ?? undefined,
+        undefined,
+        RECOUNT_MS
       );
+}
 
 /** His Google accounts, unless the read failed: its empty answer is then no fact. */
 async function readGoogle() {
@@ -218,23 +242,42 @@ function nightsOf(
   };
 }
 
+/** Absent when its file is there and can't be read: that is no Life that never reviewed a day. */
+function readNights(tick: ReturnType<typeof scheduleAt>) {
+  try {
+    return nightsOf(readState(tick, "nightly", readJsonIfThere), tick);
+  } catch (error) {
+    log("source.read", {
+      ...errorOf(error),
+      ok: false,
+      what: "overview: nightly review",
+    });
+    return undefined;
+  }
+}
+
 /** Whether Life's own jobs run, each from its own state: never the week of log `lifeStatus` reads. */
 async function readJobs() {
   const now = clock();
   const tick = scheduleAt(now);
   return {
-    nights: nightsOf(readState(tick), tick),
+    nights: readNights(tick),
     phone: await readPhoneStatus(),
     watcher: watcherOf(
-      watcherStateOf(readWatcherHealth(), listening(), now.getTime()).state
+      watcherStateOf(readWatcherHealth(), listening(), now.getTime()).state,
+      holder("watch") !== null
     ),
   };
 }
 
-const watcherOf = (state: unknown): MemoryRead["watcher"] =>
-  state === "ok" || state === "off"
+/** With the pendant off its health is judged by nothing it writes: then only whether it runs. */
+export const watcherOf = (
+  state: unknown,
+  isRunning: boolean
+): MemoryRead["watcher"] =>
+  state === "ok" || (state === "off" && isRunning)
     ? state
-    : state === "not-polling"
+    : state === "off" || state === "not-polling"
       ? "stopped"
       : "unknown";
 
@@ -339,7 +382,7 @@ export function remoteOf(
 export const OVERVIEW_READS = {
   accounts: () => readAIAccountsOverview(),
   backup: () => ({
-    ...readBackup(),
+    ...readBackup(readJsonIfThere),
     isOn: isOn("backup") && settings().backup !== undefined,
   }),
   bridges: readBridges,
@@ -379,7 +422,10 @@ const S = 1000;
 export function createOverview(
   readWebAddress: ReadWebAddress,
   own: Partial<OverviewReads> = {},
-  { isWindows = WINDOWS, waitMs }: { isWindows?: boolean; waitMs?: number } = {}
+  {
+    isWindows = isWindowsHost,
+    waitMs,
+  }: { isWindows?: boolean; waitMs?: number } = {}
 ): () => Promise<Overview> {
   const reads: OverviewReads = { ...OVERVIEW_READS, ...own };
   const kept = (everyMs: number, staleMs?: number) => ({
@@ -451,7 +497,8 @@ export function createOverview(
       ...(changes && { changes }),
       now,
       ...(people !== undefined && { people }),
-      ...(jobs && { nights: jobs.nights, watcher: jobs.watcher }),
+      ...(jobs?.nights && { nights: jobs.nights }),
+      ...(jobs?.watcher && { watcher: jobs.watcher }),
     };
     const isNew = isNewMemory(memoryRead);
     const phone = jobs?.phone;
@@ -467,7 +514,10 @@ export function createOverview(
         engine: { id: engine, label },
         ...(google && { google }),
         hidden: hiddenSourcesNow(),
-        ...(holdings && { holdings }),
+        ...(holdings && {
+          holdings: holdings.held,
+          uncounted: holdings.uncounted,
+        }),
         ...(integrations && { integrations }),
         isWindows,
         now,
@@ -521,6 +571,12 @@ export function createOverview(
           integration: {
             isOffline: ai.state === "broken",
             isWaiting: ai.state === "waiting_on_user",
+            isWaitingOnCredit: ai.requirements.every(
+              (q) =>
+                q.done ||
+                q.kind === "credits" ||
+                (q.kind === "key" && q.optional === true)
+            ),
           },
         }),
         isNew,

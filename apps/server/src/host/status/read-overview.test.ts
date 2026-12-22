@@ -1,6 +1,12 @@
 import { expect, spyOn, test } from "bun:test";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 import * as logs from "../../core/log";
+import { LIFE_STATE_DIR } from "../../core/paths";
+import { OUT } from "../../memory/store/memory-paths";
+import { SOURCES } from "../../memory/units/sources";
+import { archiveDb } from "../../sources/archive/archived";
 import { Overview } from "../../wire/overview";
 import type { OverviewReads } from "./read-overview";
 import {
@@ -8,6 +14,7 @@ import {
   createOverview,
   OVERVIEW_READS,
   remoteOf,
+  watcherOf,
 } from "./read-overview";
 
 // The whole answer over made-up reads: whatever a read does, the answer comes, and only its own fact goes.
@@ -28,7 +35,7 @@ const well: OverviewReads = {
     ]),
   credits: () => Promise.resolve(undefined),
   google: () => Promise.resolve({ accounts: [], short: [] }),
-  holdings: () => Promise.resolve(new Map()),
+  holdings: () => Promise.resolve({ held: new Map(), uncounted: [] }),
   integrations: () =>
     Promise.resolve([
       {
@@ -143,6 +150,89 @@ test("two broken nodes: counted, both red, the first one named", async () => {
     healthOf(o, "agents"),
     healthOf(o, "backup"),
   ]).toEqual(["2 things need you", "agents", "broken", "broken"]);
+});
+
+test("with the pendant off, a watcher that doesn't run has stopped", () => {
+  expect([
+    watcherOf("off", true),
+    watcherOf("off", false),
+    watcherOf("ok", true),
+    watcherOf("not-polling", true),
+    watcherOf("unknown", false),
+  ]).toEqual(["off", "stopped", "ok", "stopped", "unknown"]);
+});
+
+test("a state file cut short is unknown, never a new Life's", async () => {
+  const logged = spyOn(logs, "log").mockReturnValue();
+  const files = [
+    join(LIFE_STATE_DIR, "backup.json"),
+    join(OUT, "nightly.json"),
+  ];
+  const { backup, jobs } = OVERVIEW_READS;
+  const isRead = () => {
+    try {
+      backup();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  try {
+    for (const file of files) {
+      rmSync(file, { force: true });
+    }
+    expect([isRead(), (await jobs()).nights?.okAt]).toEqual([true, null]);
+    for (const file of files) {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, '{"okAt":"2026-');
+    }
+    expect([isRead(), (await jobs()).nights]).toEqual([false, undefined]);
+  } finally {
+    for (const file of files) {
+      rmSync(file, { force: true });
+    }
+    logged.mockRestore();
+  }
+});
+
+test("one archive that can't be counted is named; an empty count is asked again after ten seconds", async () => {
+  const logged = spyOn(logs, "log").mockReturnValue();
+  const source = SOURCES.find(
+    (s) => s.store !== undefined && s.integration !== undefined
+  );
+  if (!source) {
+    throw new Error("no archived source");
+  }
+  const file = archiveDb(source.name);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, "");
+  const counted = spyOn(source, "holding").mockImplementation(() => {
+    throw new Error("locked");
+  });
+  const from = performance.now();
+  const time = spyOn(performance, "now");
+  try {
+    const failed = await OVERVIEW_READS.holdings();
+    expect([failed.uncounted, failed.held.has(source.name)]).toEqual([
+      [source.name],
+      false,
+    ]);
+    // What the integrations keep of a count that failed: empty.
+    counted.mockReturnValue(null);
+    expect((await OVERVIEW_READS.holdings()).uncounted).toEqual([source.name]);
+    counted.mockReturnValue({ count: 3, earliest: null, noun: "messages" });
+    time.mockReturnValue(from + 60_000);
+    const again = await OVERVIEW_READS.holdings();
+    expect([again.uncounted, again.held.get(source.name)?.count]).toEqual([
+      [],
+      3,
+    ]);
+  } finally {
+    time.mockRestore();
+    counted.mockRestore();
+    logged.mockRestore();
+    rmSync(file, { force: true });
+  }
 });
 
 test("on Windows every word is a PC's", async () => {

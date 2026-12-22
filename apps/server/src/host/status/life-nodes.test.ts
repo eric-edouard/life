@@ -90,6 +90,40 @@ test("agents: at work, done, ready, off, stopped and unreadable", () => {
   ]);
 });
 
+test("neither Recent list shows a number or an address written in a title", () => {
+  const title = "Call +33600000000 or sam@example.com";
+  const plain = "Call a number or an address";
+  const at = ago(1);
+  expect(
+    memory({ changes: [{ changedAt: at, id: "matter_1", title }] }).recent[0]
+      ?.words
+  ).toBe(plain);
+  expect(
+    agentsNodeOf({
+      now,
+      work: {
+        ended: [{ at, id: "turn_1", isFailure: false, title }],
+        state: "on",
+        today: 1,
+        working: 0,
+      },
+    }).recent[0]?.words
+  ).toBe(plain);
+});
+
+test("AI: waiting on credit alone, with the balance unread, is unknown, never not set up", () => {
+  const waiting = { isOffline: false, isWaiting: true };
+  const at = (isWaitingOnCredit: boolean, creditUsd?: number) =>
+    looks(
+      ai({ creditUsd, integration: { ...waiting, isWaitingOnCredit } })
+    ).slice(0, 2);
+  expect([at(true), at(false), at(true, 0)]).toEqual([
+    ["unknown", "Not checked"],
+    ["broken", "Finish setup"],
+    ["broken", "Used up"],
+  ]);
+});
+
 test("the phone: connected only once it reported, and outside access only when proven", () => {
   const paired = { apps: ["Notes Helper"], isPaired: true, now };
   expect(

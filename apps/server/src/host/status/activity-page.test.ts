@@ -184,6 +184,16 @@ test("a card is named while its task and its chat may be, and a number is nobody
   expect(JSON.stringify(await wordsIn())).not.toContain("Nadia");
 });
 
+test("a card about a hidden source's message is not named, with neither a draft nor a task", async () => {
+  appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+    SubmittedRequestEvent.parse(asked(CARD, { subject: "msg:whatsapp|e9" })),
+  ]);
+  write(line("requestForOwner.asked", { id: CARD }));
+  expect((await wordsIn()).join("\n")).toContain("Send the lake plan?");
+  setSettings({ memory: { hiddenSources: ["whatsapp"] } });
+  expect((await wordsIn()).join("\n")).not.toContain("lake plan");
+});
+
 test("the same thing again is counted, a conversation never is, and one sweep of the sources is one line", async () => {
   const observer = () => line("run.end", { step: "memory.matter-observer" });
   const spoken = (id: string) =>

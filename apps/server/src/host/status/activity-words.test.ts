@@ -185,6 +185,34 @@ test.each([
   });
 });
 
+test("a send is said by its outcome: only one that surely didn't go couldn't be sent", () => {
+  const send = (outcome: string) =>
+    wordsOfLine(line("draft.send", { id: CARD, ok: false, outcome }), names());
+  expect(
+    ["not sent", "may have gone", "deleted-unrecorded"].map((o) => [
+      send(o)?.words,
+      send(o)?.isFailure,
+    ])
+  ).toEqual([
+    ["Couldn’t send a message you approved", true],
+    ["A message may have been sent. Check the chat.", true],
+    ["Deleted a message you had sent", false],
+  ]);
+});
+
+test("Google signing Life out is not Google failing to answer", () => {
+  expect(
+    wordsOfLine(
+      line("source.read", {
+        error: 'oauth2: "invalid_grant" "Token has been expired or revoked."',
+        ok: false,
+        source: "gmail",
+      }),
+      names()
+    )?.detail
+  ).toBe("Google signed Life out");
+});
+
 test("a failed run says what it was trying; one not known is a background job", () => {
   const failed = (step: string) =>
     said(line("run.error", { error: "x", level: "error", step }));

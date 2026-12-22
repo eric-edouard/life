@@ -44,9 +44,6 @@ const consequenceOf = (n: OverviewNode) =>
     : n.status;
 
 function todayLineOf({ emails, messages, speech }: HeadlineRead["today"]) {
-  if (emails === undefined && messages === undefined && speech === undefined) {
-    return "Everything works.";
-  }
   const parts = [
     ...(messages !== undefined && messages > 0
       ? [countWordsOf(messages, "message")]
@@ -56,9 +53,13 @@ function todayLineOf({ emails, messages, speech }: HeadlineRead["today"]) {
       : []),
     ...(speech !== undefined && speech !== "" ? [`${speech} of speech`] : []),
   ];
-  return parts.length === 0
-    ? "Everything works. Nothing new yet today."
-    : `Today: ${listOf(parts)}.`;
+  if (parts.length > 0) {
+    return `Today: ${listOf(parts)}.`;
+  }
+  // "Nothing" is said only of what was all counted.
+  return [emails, messages, speech].includes(undefined)
+    ? "Everything works."
+    : "Everything works. Nothing new yet today.";
 }
 
 export function headlineOf(

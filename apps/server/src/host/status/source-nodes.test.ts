@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 import { SOURCES } from "../../memory/units/sources";
 import { OverviewNode } from "../../wire/overview";
+import { PHONE_SILENT_WHY } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
 import { nodeOnThisComputer } from "./overview-words";
 import type { SourcesRead } from "./source-nodes";
@@ -285,6 +286,24 @@ test("today's amount, the hour and what is saved; a count that failed is Unknown
   ]);
 });
 
+test("a source whose count failed is unknown when signed out, never one to finish setting up", () => {
+  const line = integration("line", "waiting_on_user", SIGN_IN);
+  expect(looks(nodeFor(line))[0]).toBe("off");
+  expect(looks(nodeFor(line, { uncounted: ["line"] }))).toEqual([
+    "unknown",
+    "Not checked",
+    null,
+  ]);
+});
+
+test("Screen Time without its permission reads as words", () => {
+  expect(
+    nodeFor(integration("screen", "waiting_on_user", FDA), {
+      holdings: held("screen"),
+    }).status
+  ).toBe("Life needs Full Disk Access to read your screen time.");
+});
+
 test("the pendant: speech by its time, stopped speech to text, no contact, no phone", () => {
   const voice = integration("voice", "working", { id: "pendant" });
   const speech = (state: Integration["state"]) =>
@@ -309,10 +328,15 @@ test("the pendant: speech by its time, stopped speech to text, no contact, no ph
     kind: "retry",
     part: "voiceRefresh",
   });
-  expect(looks(pendant({ ...voice, state: "broken" }))).toEqual([
-    "broken",
-    "No contact",
-    null,
+  // The phone is blamed only when it is the cause.
+  expect(
+    [PHONE_SILENT_WHY, "Can't read what the pendant heard."].map((why) => {
+      const n = pendant({ ...voice, state: "broken", why });
+      return [n.health, n.line, n.status.includes("Your phone")];
+    })
+  ).toEqual([
+    ["broken", "No contact", true],
+    ["broken", "Can’t read", false],
   ]);
   expect(looks(pendant({ ...voice, state: "off" }))).toEqual([
     "off",

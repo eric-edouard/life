@@ -1,4 +1,5 @@
 import type { LogKind } from "../../core/log";
+import { SOURCES } from "../../memory/units/sources";
 import { causeOf } from "./activity-causes";
 import {
   countWordsOf,
@@ -34,6 +35,8 @@ export interface ActivityNames {
 export interface Said {
   /** Never folded with the same words before it: each is its own thing. */
   isAlone?: boolean;
+  /** What he sees was done, though the line says a later step of it failed. */
+  isDone?: boolean;
   opens?: string[];
   /** A source read without trouble: a sweep over all of them is one line (`sweepWordsOf`). */
   read?: string;
@@ -107,7 +110,7 @@ const savedOf: Word = (line, names) => {
     units.length === 1
       ? `${verb} ${/^[aeio]/i.test(noun) ? "an" : "a"} ${noun}`
       : `${verb} ${countWordsOf(units.length, noun)}`;
-  if (line.source === "voice") {
+  if (SOURCES.find((s) => s.name === line.source)?.kind === "voice") {
     return {
       isAlone: true,
       opens: units,
@@ -192,7 +195,7 @@ const titleOf = (line: Line, { titles }: ActivityNames) =>
 const ofCard = (
   line: Line,
   { cards }: ActivityNames,
-  say: (card: CardNames | undefined) => string | undefined
+  say: (card: CardNames | undefined) => Said | string | undefined
 ) => say(cards.get(cardIdOf(line)));
 
 /** A send's line names its card by the attempt's id: `<card>`, or `<card>.v2` once asked again, `.p2` for its next part. */
@@ -210,6 +213,13 @@ const sentOf: Word = (line, names) => {
       card?.isHisOwn === true ? "your message" : "a message you approved";
     if (line.outcome === "deleted") {
       return "Deleted a message you had sent";
+    }
+    if (line.outcome === "deleted-unrecorded") {
+      // Gone for everyone: only Life's note of it failed, and is written again.
+      return { isDone: true, words: "Deleted a message you had sent" };
+    }
+    if (line.outcome === "may have gone") {
+      return "A message may have been sent. Check the chat.";
     }
     return isFailedLine(line)
       ? `Couldn’t send ${message}${toOf(card)}`
@@ -390,7 +400,7 @@ export function wordsOfLine(line: Line, names: ActivityNames, isFull = false) {
   if (said === undefined) {
     return undefined;
   }
-  const isFailure = isFailedLine(line);
+  const isFailure = isFailedLine(line) && said.isDone !== true;
   return {
     detail: isFailure ? causeOf(line.error ?? line.why, names.isWindows) : null,
     isAlone: said.isAlone ?? false,

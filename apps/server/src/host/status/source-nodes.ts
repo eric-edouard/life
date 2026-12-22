@@ -1,6 +1,7 @@
 import type { Engine } from "../../core/engine";
 import type { Holding } from "../../sources/shared/contract";
 import type { OverviewAction, OverviewNode } from "../../wire/overview";
+import { PHONE_SILENT_WHY } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
 import {
   countWordsOf,
@@ -37,6 +38,8 @@ export interface SourcesRead {
   now: Date;
   screen?: { devices: number; ms: number };
   speech?: { conversations: number; ms: number };
+  /** The sources whose count failed: whether Life holds anything of them is not known. */
+  uncounted?: readonly string[];
   transcriber: "hybrid" | "local" | "mai";
 }
 
@@ -165,6 +168,12 @@ export const NOT_ON_MAP = ["git"] as const;
 const IMPORTED = new Set(["chatgpt", "claude"]);
 /** Its count means nothing to him: Screen Time's stints, Health's readings. */
 const UNCOUNTED = new Set(["screen", "apple-health"]);
+
+/** What no longer comes in, where "new" and its noun don't say it. */
+const NEW_WORDS: Record<string, string> = {
+  mail: "new mail",
+  screen: "your screen time",
+};
 
 type State = Pick<OverviewNode, "action" | "health" | "line" | "status">;
 const button = (words: string, does: OverviewAction) => ({ does, words });
@@ -343,7 +352,7 @@ function waitingStateOf(one: One): State {
           action,
           health: "broken",
           line: "No access",
-          status: `Life needs Full Disk Access to read new ${s.noun === "email" ? "mail" : `${s.noun}s`}.`,
+          status: `Life needs Full Disk Access to read ${NEW_WORDS[s.id] ?? `new ${s.noun}s`}.`,
         }
       : {
           action,
@@ -419,9 +428,17 @@ function pendantStateOf(one: One, speech: Integration | undefined): State {
     return {
       action: null,
       health: "broken",
-      line: "No contact",
-      status:
-        "Your phone hasn’t reached this Mac for 12 hours. Open Life on your phone.",
+      ...(i.why === PHONE_SILENT_WHY
+        ? {
+            line: "No contact",
+            status:
+              "Your phone hasn’t reached this Mac for 12 hours. Open Life on your phone.",
+          }
+        : {
+            line: "Can’t read",
+            status:
+              "Life can’t read your recordings right now. What it saved is safe.",
+          }),
     };
   }
   return i.state === "working"
@@ -621,7 +638,7 @@ export function sourceNodesOf(
       return [overviewNodeOf({ ...base, ...unknownOf(name) })];
     }
     const held =
-      r.holdings === undefined
+      r.holdings === undefined || r.uncounted?.includes(id) === true
         ? undefined
         : (r.holdings.get(id)?.count ?? 0) > 0;
     const state = stateOf({ i, isHeld: held, r, s }, speech);
