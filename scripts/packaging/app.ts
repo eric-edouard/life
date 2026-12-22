@@ -31,6 +31,7 @@ import {
   bundledNotice,
   bundleGit,
   bundleGog,
+  MACOS_MINIMUM,
 } from "./bundled-tools";
 import {
   buildEmbeddedT3,
@@ -130,7 +131,7 @@ const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${version}</string>
   <key>CFBundleVersion</key><string>${version}</string>
-  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSMinimumSystemVersion</key><string>${MACOS_MINIMUM}</string>
   <key>LSUIElement</key><true/>
   <key>CFBundleURLTypes</key><array><dict>
     <key>CFBundleURLName</key><string>app.life.mac.setup</string>
