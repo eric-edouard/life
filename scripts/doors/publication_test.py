@@ -104,7 +104,8 @@ class Contention(Fixture):
         run, tries = subprocess.run, []
         def release_after_first(*args, **kwargs):
             result = run(*args, **kwargs)
-            tries.append(result.returncode)
+            if "fetch" in args[0]:
+                tries.append(result.returncode)
             lock.unlink(missing_ok=True)
             return result
         with patch.object(turn.subprocess, "run", release_after_first):
