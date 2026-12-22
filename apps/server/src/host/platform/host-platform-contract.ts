@@ -141,6 +141,8 @@ export interface HostPlatform {
   lifeExecutable: string;
   /** Whether his phone can unlock this computer (`mac-unlock`). */
   unlocksFromPhone: boolean;
+  /** Whether Life's own start clears an update that was parked (`clearParkedUpdate`); else the host's supervisor does, and knows as soon. */
+  watcherClearsParkedUpdate: boolean;
   /** Which host this is, for picking the other one's answers in a test. A behaviour gets its own member instead. */
   windows: boolean;
   words: (text: string) => string;

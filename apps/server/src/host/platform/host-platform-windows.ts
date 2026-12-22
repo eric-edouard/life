@@ -68,6 +68,7 @@ export const WINDOWS_HOST: HostPlatform = {
   runsEmbedder: false,
   signsInToSites: false,
   unlocksFromPhone: false,
+  watcherClearsParkedUpdate: false,
   canRecognizeHere: () => hasSpeechBundle(),
   isCapableHere: () => !!readSpeechModel(),
   speech: {

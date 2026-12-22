@@ -379,8 +379,7 @@ const WATCH_JOB_DEFINITIONS: {
       if (isOwnLife() && !TEST) {
         reportHostUpdate();
         reportUnreadableUpdate("transaction.json.unreadable");
-        // Watching means this version was admitted. On Windows the supervisor clears it, and knows as soon.
-        if (isMac) {
+        if (hostPlatform.watcherClearsParkedUpdate) {
           clearParkedUpdate(process.env.LIFE_VERSION ?? "");
         }
         await announceHostUpdate();
