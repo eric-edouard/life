@@ -381,9 +381,9 @@ export const endWhenIdle = (
 
 /**
  * Work handed on from his thread entry `entry` to assignment `assignment` (`handed_work`), its `kind`, at `at`. One row
- * per entry and assignment while its result is owed: the same words handed again after that (delivered, or left on an
- * earlier subject) take a new row, so a new result is owed. An older handoff replayed changes nothing. The one writer of
- * `handed_work`.
+ * per entry and assignment while its result is owed or waits unread: the same words handed again after that (delivered,
+ * or left on an earlier subject) take a new row, so a new result is owed. An older handoff replayed changes nothing. The
+ * one writer of `handed_work`.
  */
 export const recordHandedWork = (
   db: Database,
@@ -397,7 +397,8 @@ export const recordHandedWork = (
     `insert or replace into handed_work (entry_id, assignment_id, kind, handed_at) select ?1, ?2, ?3, ?4
       where not exists (select 1 from handed_work h left join cursor c on c.name = ?5
         where h.entry_id = ?1 and h.assignment_id = ?2
-        and (h.handed_at >= ?4 or (h.rowid > ?6 and json_extract(c.value, '$.deliveredAt') is null)))`,
+        and (h.handed_at >= ?4 or (h.rowid > ?6 and json_extract(c.value, '$.deliveredAt') is null)
+          or (json_extract(c.value, '$.result') is not null and json_extract(c.value, '$.result.readAt') is null)))`,
     [
       entry,
       assignment,
@@ -417,17 +418,19 @@ export function recordToldWork(db: Database, a: LedgerEntry) {
   const { entry, kind, to } = a.after;
   if (typeof entry === "number" && typeof to === "string") {
     const k = HANDED_KINDS.find((x) => x === kind) ?? "other";
-    if (recordHandedWork(db, entry, to, k, a.at).changes > 0) {
-      const { reportsTo } = a.after;
-      saveCursor(
-        db,
-        handedRecordName(entry, to),
-        JSON.stringify({
-          ask: a.id,
-          ...(typeof reportsTo === "string" && { reportsTo }),
-        })
-      );
-    }
+    const { reportsTo } = a.after;
+    writing(db, () => {
+      if (recordHandedWork(db, entry, to, k, a.at).changes > 0) {
+        saveCursor(
+          db,
+          handedRecordName(entry, to),
+          JSON.stringify({
+            ask: a.id,
+            ...(typeof reportsTo === "string" && { reportsTo }),
+          })
+        );
+      }
+    });
   }
 }
 
