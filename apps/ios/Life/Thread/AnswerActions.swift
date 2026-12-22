@@ -30,7 +30,7 @@ extension AnswerPart {
     var hasWords: Bool {
         switch self {
         case .markdown: true
-        case .block(.visual(let visual)): visual.fallback.wordsOrNil != nil
+        case .block(.visual(let visual)): !visual.fallback.isEmpty
         case .block: false
         }
     }
