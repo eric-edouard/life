@@ -53,7 +53,10 @@ import {
   matterOfSteps,
   matterPeopleOf,
 } from "./matter-steps";
-import { readCachedMatterVisual } from "./matter-visual-cache";
+import {
+  isMatterRefVisibleSync,
+  readCachedMatterVisual,
+} from "./matter-visual-cache";
 import type { MatterView } from "./matters";
 import {
   matterBookOf,
@@ -570,22 +573,25 @@ export async function oneMatter<A, S = undefined>(
 /** A matter's steps as one matter's read gives them: who each is with as a party, and `undo` on one his Undo may still reopen (his Mark step done or Drop on its your move card, `moveEndToUndoOf`). */
 function stepsWithUndoOf(v: MatterView, people: People) {
   const corrections = readCorrections();
+  const d = deletionsNow();
   const hasEnds = corrections.some(
     (c) => c.kind === "move-ended" && c.matter === v.id
   );
-  return v.steps.map((s) => ({
-    ...s,
-    ...(s.with ? { with: people.partyOf(s.with) } : {}),
-    ...(hasEnds &&
-    moveEndToUndoOf(
-      corrections,
-      `move:${v.id}/${s.ref}`,
-      isMoveEndBack,
-      deletionsNow().refs
-    )
-      ? { undo: { line: null } }
-      : {}),
-  }));
+  return v.steps
+    .filter((s) => isMatterRefVisibleSync(s, d))
+    .map((s) => ({
+      ...s,
+      ...(s.with ? { with: people.partyOf(s.with) } : {}),
+      ...(hasEnds &&
+      moveEndToUndoOf(
+        corrections,
+        `move:${v.id}/${s.ref}`,
+        isMoveEndBack,
+        d.refs
+      )
+        ? { undo: { line: null } }
+        : {}),
+    }));
 }
 
 /** Unanswered Start offers inside `NEW_MATTER_DAYS`, with actionable steps and all automatic assignment gates passed. None when Agent service is unavailable; own matters use automatic assignment instead. */

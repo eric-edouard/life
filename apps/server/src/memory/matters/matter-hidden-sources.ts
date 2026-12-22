@@ -1,4 +1,5 @@
 import { parseSourcedRef } from "../../core/source-name";
+import { parseTurnRef } from "../../sources/voice-server/voice-turns";
 import { hiddenSourcesNow } from "../corrections/hidden-sources";
 import type { HiddenIds } from "../index/hidden-source-reads";
 import { hiddenIdsIn } from "../index/hidden-source-reads";
@@ -15,6 +16,9 @@ export const isStepHiddenOf =
   (hidden: readonly string[], ids: HiddenIds) =>
   (s: Pick<MatterStepNow, "channel" | "ref">): boolean => {
     if (s.channel !== undefined && hidden.includes(s.channel)) {
+      return true;
+    }
+    if (hidden.includes("voice") && parseTurnRef(s.ref) !== null) {
       return true;
     }
     const sourced = parseSourcedRef(s.ref);

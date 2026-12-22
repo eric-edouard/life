@@ -122,6 +122,37 @@ function visiblePeopleRefsOf(view: MatterVisualView, d: Deletions): string[] {
     .filter((ref) => !isGone(ref, d));
 }
 
+/** Synchronous visibility decision shared by Matter sources and source-backed steps (fails closed on scoped voice deletions). */
+export function isMatterRefVisibleSync(
+  s: { at?: string; channel?: string; ref: string },
+  d: Deletions = deletionsNow(),
+  hidden: readonly string[] = hiddenSourcesNow(),
+  isHidden = hiddenFilterOf(hidden),
+  hasScope = hasVoiceDeletionScope(d),
+  scope = hasScope ? voiceDeletionScopeOf(d) : undefined
+): boolean {
+  if (isGone(s.ref, d) || isCut(s.ref, d) || isHidden(s)) {
+    return false;
+  }
+  const turn = parseTurnRef(s.ref);
+  if (turn) {
+    if (
+      isVoiceTurnDeleted(
+        { at: s.at, jobId: turn.jobId, turnIndex: turn.turnIndex },
+        d,
+        scope
+      )
+    ) {
+      return false;
+    }
+    // Fail closed when unit/episode deletions exist and conversationId cannot be established synchronously.
+    if (hasScope) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /**
  * Synchronous privacy filter for Matter sources: enforces `isGone`, `isCut`, hidden-source filtering (including
  * channel-less voice turns when `voice` is hidden), and fails closed on voice-turn refs whenever `d` holds a
@@ -138,28 +169,82 @@ export function visibleRawSourcesSyncOf(
   const isHidden = hiddenFilterOf(hidden);
   const hasScope = hasVoiceDeletionScope(d);
   const scope = hasScope ? voiceDeletionScopeOf(d) : undefined;
-  return sourcesOfMatter(stored).filter((s) => {
+  return sourcesOfMatter(stored).filter((s) =>
+    isMatterRefVisibleSync(s, d, hidden, isHidden, hasScope, scope)
+  );
+}
+
+/**
+ * Async privacy filter for Matter steps (matching `resolveVisibleMatterSourcesOf`): removes deleted, cut, hidden
+ * (including channel-less voice turns), and conversation/episode-deleted voice-turn steps (failing closed if clip
+ * lookup fails while a voice deletion scope exists).
+ */
+export async function filterVisibleMatterStepsOf<
+  S extends { at?: string; channel?: string; ref: string },
+>(
+  steps: readonly S[],
+  {
+    d = deletionsNow(),
+    hidden = hiddenSourcesNow(),
+    resolveTurnClip = readTurnClip,
+  }: {
+    d?: Deletions;
+    hidden?: readonly string[];
+    resolveTurnClip?: TurnClipResolver;
+  } = {}
+): Promise<S[]> {
+  const isHidden = hiddenFilterOf(hidden);
+  const hasScope = hasVoiceDeletionScope(d);
+  const scope = hasScope ? voiceDeletionScopeOf(d) : undefined;
+  const out: S[] = [];
+  for (const s of steps) {
     if (isGone(s.ref, d) || isCut(s.ref, d) || isHidden(s)) {
-      return false;
+      continue;
     }
     const turn = parseTurnRef(s.ref);
-    if (turn) {
-      if (
-        isVoiceTurnDeleted(
-          { at: s.at, jobId: turn.jobId, turnIndex: turn.turnIndex },
-          d,
-          scope
-        )
-      ) {
-        return false;
-      }
-      // Fail closed when unit/episode deletions exist and conversationId cannot be established synchronously.
-      if (hasScope) {
-        return false;
-      }
+    if (!turn) {
+      out.push(s);
+      continue;
     }
-    return true;
-  });
+    if (
+      isVoiceTurnDeleted(
+        { at: s.at, jobId: turn.jobId, turnIndex: turn.turnIndex },
+        d,
+        scope
+      )
+    ) {
+      continue;
+    }
+    if (!hasScope) {
+      out.push(s);
+      continue;
+    }
+    let clip: Awaited<ReturnType<TurnClipResolver>> | undefined;
+    try {
+      clip = await resolveTurnClip(turn.jobId, turn.turnIndex);
+    } catch {
+      clip = undefined;
+    }
+    if (!clip) {
+      continue;
+    }
+    if (
+      isVoiceTurnDeleted(
+        {
+          at: clip.at ?? s.at,
+          conversationId: clip.conversationId,
+          jobId: clip.jobId ?? turn.jobId,
+          turnIndex: clip.turnIndex ?? turn.turnIndex,
+        },
+        d,
+        scope
+      )
+    ) {
+      continue;
+    }
+    out.push(s);
+  }
+  return out;
 }
 
 /** Visible undeleted, unhidden, uncut sources formatted for Matter visual generation and cache hashing. */
@@ -281,15 +366,19 @@ export async function resolveVisibleMatterSourcesOf(
   return out;
 }
 
-/** Visible undeleted, unhidden steps of a MatterView. */
+/** Visible undeleted, unhidden, uncut steps of a MatterView (applying the same voice-deletion guard as sources). */
 function visibleStepsOf(
   view: MatterVisualView,
   d: Deletions,
   hidden: readonly string[] = hiddenSourcesNow()
 ) {
   const isHidden = hiddenFilterOf(hidden);
+  const hasScope = hasVoiceDeletionScope(d);
+  const scope = hasScope ? voiceDeletionScopeOf(d) : undefined;
   return view.steps
-    .filter((s) => !isGone(s.ref, d) && !isCut(s.ref, d) && !isHidden(s))
+    .filter((s) =>
+      isMatterRefVisibleSync(s, d, hidden, isHidden, hasScope, scope)
+    )
     .slice(-15)
     .map((s) => ({
       day: s.day,

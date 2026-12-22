@@ -5,10 +5,13 @@ import { join } from "node:path";
 
 import type { Deletions } from "../corrections/deletions";
 import { NO_DELETIONS } from "../corrections/deletions";
+import { localDate } from "../time/zone-store";
+import { voiceUnitId } from "../units/unit-ids";
 import { sanitizeMatterVisual } from "./matter-visual-backfill";
 import {
   allowedMatterRefsOf,
   canPublishMatterVisual,
+  filterVisibleMatterStepsOf,
   isMatterVisualEligible,
   matterVisualInputHashOf,
   matterVisualInputOf,
@@ -452,6 +455,75 @@ describe("Matter.visual cache, privacy, deep links & evidence audio", () => {
       );
       expect(offlineNoDeletions).toHaveLength(1);
       expect(offlineNoDeletions[0]?.audio).toBeUndefined();
+
+      // 7. Source-backed synthesized steps follow the exact same privacy decision:
+      //    (a) channel-less hidden voice step is excluded from visual input, allowlist, and read_matter steps;
+      //    (b) conversation-deleted voice turn with a SUCCESSFUL clip lookup is dropped from BOTH sources and steps.
+      const viewWithVoiceStep: MatterVisualView = {
+        ...sampleView,
+        steps: [
+          ...sampleView.steps,
+          {
+            at: "2026-12-21T10:00:00Z",
+            day: "2026-12-21",
+            kind: "observation",
+            quote: "Let's ship the pendant audio play button",
+            ref: turnRefWithAt,
+            text: "Ship pendant audio play button",
+          },
+        ],
+      };
+      expect(
+        allowedMatterRefsOf(
+          storedWithChannelLessVoice,
+          viewWithVoiceStep,
+          NO_DELETIONS,
+          ["voice"]
+        )
+      ).not.toContain(turnRefWithAt);
+      expect(
+        await filterVisibleMatterStepsOf(viewWithVoiceStep.steps, {
+          d: NO_DELETIONS,
+          hidden: ["voice"],
+          resolveTurnClip: async () => {
+            throw new Error("must reject hidden voice step before clip fetch");
+          },
+        })
+      ).toHaveLength(sampleView.steps.length);
+
+      const convDayUnit = voiceUnitId(
+        "conv_1",
+        localDate("2026-12-21T10:00:00Z")
+      );
+      const convDeleted = deletionsOf([convDayUnit]);
+      expect(
+        allowedMatterRefsOf(
+          storedWithChannelLessVoice,
+          viewWithVoiceStep,
+          convDeleted
+        )
+      ).not.toContain(turnRefWithAt);
+      const successfulClipLookup = async () => ({
+        at: "2026-12-21T10:00:00Z",
+        audio: clipAudio,
+        conversationId: "conv_1",
+        jobId,
+        turnIndex: 3,
+      });
+      expect(
+        await resolveVisibleMatterSourcesOf(storedWithChannelLessVoice, {
+          d: convDeleted,
+          hidden: [],
+          resolveTurnClip: successfulClipLookup,
+        })
+      ).toEqual([]);
+      expect(
+        await filterVisibleMatterStepsOf(viewWithVoiceStep.steps, {
+          d: convDeleted,
+          hidden: [],
+          resolveTurnClip: successfulClipLookup,
+        })
+      ).toHaveLength(sampleView.steps.length);
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
