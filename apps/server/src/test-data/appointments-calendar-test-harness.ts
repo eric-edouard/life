@@ -15,10 +15,10 @@ import {
   APPOINTMENTS,
   readReplyPath,
 } from "../memory/store/memory-paths";
+import * as push from "../phone-push/voice-server-push";
 import type { Appointment } from "../records/appointment";
 import { Observation } from "../records/observation";
 import * as sourceCalendar from "../sources/calendar/google-calendar-events";
-import * as push from "../sources/voice-server/voice-server-push";
 // The arrival path on made-up data: a fake calendar, made-up replies, nothing reaches Google or a phone.
 export const NOW = new Date("2031-03-10T09:00:00Z");
 export const ARRIVAL_AT = "2031-03-10T08:00:00.000Z";

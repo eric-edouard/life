@@ -16,12 +16,8 @@ extension CatalogView {
                     Spinner(); Spinner(size: .small)
                 }
             },
-            Sample("PageLoadingSkeleton") {
-                PageLoadingSkeleton(kind: .ask)
-                PageLoadingSkeleton(kind: .matter(title: "Renew the lease"))
-                PageLoadingSkeleton(kind: .profile(title: "Ana", party: nil))
-                PageLoadingSkeleton(kind: .chatList)
-            },
+            Sample("PageLoading") { PageLoading() },
+            Sample("ProgressBar") { ProgressBar(value: 0.4) },
             Sample("PairsOrStack") {
                 PairsOrStack(spacing: Metrics.Spacing.s) {
                     ForEach(["Yes", "No", "Not yet"], id: \.self) {

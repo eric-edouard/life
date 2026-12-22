@@ -86,7 +86,7 @@ const gogAs = (account: string) => async (args: string[], timeout?: number) => {
   }
 };
 
-export async function readTaskListsAccess(account: string) {
+async function readTaskListsAccess(account: string) {
   const result = await gogJson<{ tasklists?: unknown[] }>(
     "tasks",
     account,
@@ -166,6 +166,7 @@ export function google(
       return { error, id: `${listId}/${id}`, list: l.title };
     },
     can: new Set(["subtasks"]),
+    caption: () => "Google Tasks accepts dates only, without alarms.",
     done: async (id) => await gog(["done", ...split(id)]),
     async edit(id, f) {
       if (f.subtasks?.length) {
@@ -211,6 +212,8 @@ export function google(
     label: "Google Tasks",
     lists,
     prefix: "gtask",
+    readAccess: () => readTaskListsAccess(account),
+    readLagMs: 0,
     remove: async (id) => await gog(["delete", ...split(id), "--force"]),
     sections: () => Promise.resolve({}),
     shared: () => Promise.resolve(false),

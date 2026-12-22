@@ -1,8 +1,11 @@
 import "./only-in-tests";
 import type { Party } from "../memory/identity/party";
+import type {
+  ChatTakes,
+  MessagingReads,
+} from "../sources/shared/chat-contract";
 import { pageOf } from "../sources/shared/chat-reads";
 import { NO_MESSAGE_ACTS } from "../sources/shared/chat-takes";
-import type { ChatTakes, MessagingReads } from "../sources/shared/contract";
 import type {
   ChatCursor,
   ChatMessage,

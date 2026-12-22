@@ -5,6 +5,7 @@ import type {
   AgentChoices,
 } from "../../agent-service-reads/agent-choices";
 import {
+  builtInProgramNameOf,
   readAgentChoices,
   selectionLabelOf,
   subscriptionReserveOf,
@@ -128,14 +129,9 @@ export const accountLabelOf = (
   if (known !== undefined && known !== "" && !known.includes("@")) {
     return known;
   }
-  if (instanceId === "codex") {
-    return "Codex";
-  }
-  if (instanceId === "claudeAgent") {
-    return "Claude";
-  }
-  if (instanceId === "pi") {
-    return "Pi";
+  const program = builtInProgramNameOf(instanceId);
+  if (program !== undefined) {
+    return program;
   }
   return instanceId !== undefined && !instanceId.includes("@")
     ? instanceId

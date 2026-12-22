@@ -254,7 +254,7 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     #expect(store.archived.rows.first?.name == "Dinner club")
 }
 
-/// A list (or the archived one) opened out of reach is read once Life answers: never left on its skeleton.
+/// A list (or the archived one) opened out of reach is read once Life answers: never left on its spinner.
 @Test @MainActor func aListOpenedOutOfReachIsReadOnceLifeAnswers() async throws {
     let life = FakeLife()
     let polls = Held<String>()

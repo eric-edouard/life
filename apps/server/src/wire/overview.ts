@@ -126,6 +126,15 @@ export const ActivityPage = z.strictObject({
 });
 export type ActivityPage = z.infer<typeof ActivityPage>;
 
+/** The words of one saved conversation, for reading: names, never ids. `more`: read on `from` here; null at its end. */
+export const ActivityText = z.strictObject({
+  id: z.string().min(1),
+  more: z.number().int().min(1).nullable(),
+  text: z.string(),
+  title: z.string().nullable(),
+});
+export type ActivityText = z.infer<typeof ActivityText>;
+
 /** What an export holds, before anything is read by a model or kept. `refused`: why it can't be imported, in words. */
 export const ImportPreview = z.discriminatedUnion("can", [
   z.strictObject({

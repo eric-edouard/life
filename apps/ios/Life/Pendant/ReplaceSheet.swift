@@ -73,8 +73,11 @@ struct ReplaceSheet: View {
             }
         case .uploading:
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                ProgressView(value: progress.fraction)
-                    .tint(Palette.fg)
+                if let fraction = progress.fraction {
+                    ProgressBar(value: fraction)
+                } else {
+                    Spinner().foregroundStyle(Palette.fg)
+                }
                 Text(uploadingLine).font(.line).foregroundStyle(Palette.muted)
             }
         }

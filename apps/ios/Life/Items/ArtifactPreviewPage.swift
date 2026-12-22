@@ -29,10 +29,10 @@ struct ArtifactPreviewPage: View {
     @State private var loaded: ReadyPreview??
 
     var body: some View {
-        Group {
+        ZStack {
             switch loaded {
             case .none:
-                Spinner().frame(maxWidth: .infinity, maxHeight: .infinity)
+                PageLoading()
             case .some(.none):
                 Text("Life couldn’t open this private preview.")
                     .font(.line)
@@ -48,7 +48,7 @@ struct ArtifactPreviewPage: View {
                         ready.payload.manifest.format == "html" && ready.prepared.sandboxAllowsScripts
                 )
                 .id(ready.payload.verifiedDigest)
-                .transition(.opacity)
+                .transition(Motion.replaces)
             }
         }
         .motion(Motion.standard, value: loaded == nil)

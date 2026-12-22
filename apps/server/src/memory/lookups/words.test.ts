@@ -8,7 +8,6 @@ import type { SourceEvent } from "../../records/source";
 import { readImessage } from "../../sources/imessage/imessage";
 import { readAppleNotes } from "../../sources/notes/notes";
 import { copyNotes } from "../../sources/notes/notes-copy";
-import { storeFiles } from "../../sources/voice-server/voice-store";
 import { readWhatsapp } from "../../sources/whatsapp/whatsapp";
 import { copyWhatsapp } from "../../sources/whatsapp/whatsapp-copy";
 import {
@@ -18,6 +17,7 @@ import {
   whatsappFixture,
 } from "../../test-data/store-fixtures";
 import { writePassages } from "../../test-data/write-passages";
+import { storeFiles } from "../../voice-server/voice-store";
 import { communicationStylePath } from "../communication-styles/communication-style-read";
 import { batchLines } from "../people/exchanges";
 import { openById } from "../reads/open-by-id";

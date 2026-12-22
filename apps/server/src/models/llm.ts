@@ -33,7 +33,7 @@ import {
 } from "./providers/api-engines";
 import { MAX_TOKENS } from "./providers/api-routes";
 import { claude, readClaudeLoginDir } from "./providers/claude";
-import { codex, CODEX_HOME } from "./providers/codex";
+import { codex, CODEX_HOME } from "./providers/codex/codex";
 import type { LocalPhotoCall } from "./providers/local-photo";
 import { askLocalPhoto } from "./providers/local-photo";
 /**

@@ -31,7 +31,7 @@ import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-ev
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import * as memoryLock from "../../memory/store/memory-lock";
 import { CORRECTIONS, MATTER_LOG } from "../../memory/store/memory-paths";
-import * as voiceServerPush from "../../sources/voice-server/voice-server-push";
+import * as voiceServerPush from "../../phone-push/voice-server-push";
 import { scriptedWatch } from "../../test-data/file-trigger-test-watch";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { CHAT_MARKS } from "../messaging/chat-marks";
@@ -218,10 +218,6 @@ test("a delivered card's push: time-sensitive within 3 hours of its deadline, un
   ).toBe("passive");
   expect(pushLevelOf(at(5), [interrupt], now)).toBe("time-sensitive");
   expect(pushLevelOf({ deadline: null }, [], now)).toBe("active");
-  // His `urgentWithinHours`: 6 breaks through sooner; 0 never by deadline alone, his `interrupt` still does.
-  expect(pushLevelOf(at(5), [], now, 6)).toBe("time-sensitive");
-  expect(pushLevelOf(at(2), [], now, 0)).toBe("active");
-  expect(pushLevelOf(at(2), [interrupt], now, 0)).toBe("time-sensitive");
 });
 
 test("a card that left the inbox (answered, withdrawn, lapsed) is removed from his phone; nothing changed is nothing", async () => {

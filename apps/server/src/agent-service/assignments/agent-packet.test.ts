@@ -25,7 +25,8 @@ import { MATTER_LOG } from "../../memory/store/memory-paths";
 import * as sourcesModule from "../../memory/units/sources";
 import { promptNameOf } from "../../models/prompt-parts";
 import type { SourceEvent } from "../../records/source";
-import type { Descriptor, MessagingReads } from "../../sources/shared/contract";
+import type { MessagingReads } from "../../sources/shared/chat-contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import { carriedOf } from "../main-session/main-session-fresh";
 import { messageOf, steeredOf } from "../main-session/main-session-prompt";
 import type { AgentService } from "../store/agent-service-writes";
@@ -447,7 +448,7 @@ const resumedWakeOf = async (
   await endOnWaitOf(t.agentService, t.fake, mine);
   const redraft = threadEntryOf(t.agentService.db, markOf("redraft"), "");
   seeding(t.agentService.db).run(
-    "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (?, ?, 'redraft', ?)",
+    "insert into handed_work (ask, entry_id, assignment_id, kind, handed_at) values ('ask_redraft', ?, ?, 'redraft', ?)",
     [redraft, mine.s.id, clock().toISOString()]
   );
   advance(HOUR);

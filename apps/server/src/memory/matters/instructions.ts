@@ -11,7 +11,7 @@ import { briefText, readOwnerName } from "../../models/prompt-parts";
 import { InstructionId, isoDateTime } from "../../records/fields";
 import { EventFilter } from "../../records/registered-agent";
 import { deletionsNow } from "../corrections/corrections";
-import type { Deletions, HoldsDeleted } from "../corrections/deletions";
+import type { Deletions } from "../corrections/deletions";
 import { isGone } from "../corrections/deletions";
 import { MEMORY } from "../store/memory-paths";
 import { interruptionLevelLine } from "./interruption-level";
@@ -142,11 +142,14 @@ export const CodeEffect = z
 export type CodeEffect = z.infer<typeof CodeEffect>;
 
 const MOST_SCOPE = 300;
-const MOST_SAID = 2000;
+export const MOST_SAID = 2000;
 const MOST_TEXT = 2000;
 
 /** His scope, in his words ("people whose number ends in 3", "everything"). */
 const ScopeWords = z.string().trim().min(1).max(MOST_SCOPE);
+
+/** What Life understood of an instruction, one plain sentence. */
+const Understood = z.string().trim().min(1).max(300);
 
 /**
  * What a door hands the writer: his words, the instruction as Life holds it, its scope in words, and, when it maps
@@ -171,6 +174,9 @@ export const InstructionRequest = z
     text: z.string().min(1).max(MOST_TEXT),
     /** A `batch` line's moments, or the time of day a `later` line's Later ends, as HH:MM in his zone. */
     times: ClockTimes.optional(),
+    understood: Understood.optional().describe(
+      'Always, from a model: how you understood it, one plain sentence to him ("you") that he reads under his words to check you, with any words, event or time that start and stop it. Never say whether it is on now.'
+    ),
     until: z
       .union([isoDateTime, z.literal("now"), z.literal("never")])
       .optional(),
@@ -212,8 +218,11 @@ export const OwnerInstruction = z
     schemaVersion: z.literal(2),
     scope: ScopeWords,
     text: z.string().min(1).max(MOST_TEXT),
+    /** How the model that saved it understood it, what starts and stops it included; none on a tap's line. Read by him alone: models follow `text`. */
+    understood: Understood.optional(),
     until: isoDateTime.optional(),
-    via: z.literal("tap").optional(),
+    /** `converted`: Life wrote it from a setting he had changed; `said` is then Life's line, never his words. */
+    via: z.enum(["tap", "converted"]).optional(),
   })
   .strict();
 export type OwnerInstruction = z.infer<typeof OwnerInstruction>;
@@ -335,16 +344,23 @@ export const readOnMattersNow = (
   d: Deletions
 ): OwnerInstruction => onMattersNow(i, readMergedInto(d));
 
-/** Every instruction in force now, oldest first: one he deleted (a `deleted` correction naming its id) is none. */
-export function instructionsNow(now = clock()): OwnerInstruction[] {
+/** What was in force at any instant, oldest first, the files read once: none he said later, and one he deleted (a `deleted` correction naming its id) is none. */
+export function readInstructionsAt(): (now: Date) => OwnerInstruction[] {
   const all = readInstructions();
-  const replaced = new Set(all.flatMap(predecessorsOf));
   const d = deletionsNow();
   const matterNow = readMergedInto(d);
-  return all
-    .filter((i) => isLiveOf(i, replaced, now) && !isGone(i.id, d))
-    .map((i) => onMattersNow(i, matterNow));
+  return (now) => {
+    const said = all.filter((i) => Date.parse(i.at) <= now.getTime());
+    const replaced = new Set(said.flatMap(predecessorsOf));
+    return said
+      .filter((i) => isLiveOf(i, replaced, now) && !isGone(i.id, d))
+      .map((i) => onMattersNow(i, matterNow));
+  };
 }
+
+/** Every instruction in force now (`readInstructionsAt`). */
+export const instructionsNow = (now = clock()): OwnerInstruction[] =>
+  readInstructionsAt()(now);
 
 /** His exact local alert instructions in force now, oldest first. */
 export const exactAlertsNow = (now = clock()) =>
@@ -354,12 +370,6 @@ export const exactAlertsNow = (now = clock()) =>
     ): i is Instruction & {
       effect: CodeEffect & { kind: "alert"; spec: ExactAlertSpec };
     } => i.effect?.kind === "alert" && i.effect.spec !== undefined
-  );
-
-/** The ids of the instructions in force whose words (`said`, `text`, `scope`) hold what a deletion removes: the door's preview. */
-export const instructionsHolding = (holds: HoldsDeleted, now = clock()) =>
-  instructionsNow(now).flatMap((i) =>
-    holds([i.said, i.text, i.scope], []) ? [i.id] : []
   );
 
 /**

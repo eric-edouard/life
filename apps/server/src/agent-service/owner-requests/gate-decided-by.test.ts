@@ -5,12 +5,18 @@ import { join } from "node:path";
 
 import { clock, DAY, HOUR, iso } from "../../core/clock";
 import { log } from "../../core/log";
+import { readPreferences, setSettings } from "../../core/settings";
 import { readYesterdayNotifications } from "../../host/owner-requests/yesterday-notifications";
 import { recordCorrection } from "../../memory/corrections/record-corrections";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import type { CodeEffect } from "../../memory/matters/instructions";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import type { GateFacts } from "../../memory/owner-requests/gate-verdict";
+import {
+  effectsOf,
+  gateVerdictOf,
+} from "../../memory/owner-requests/gate-verdict";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import { readDeliveredLinesSince } from "../../memory/owner-requests/owner-request-store";
 import {
@@ -22,8 +28,7 @@ import * as requests from "../../memory/owner-requests/submitted-requests";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { time } from "../../memory/time/zone-store";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import type { GateFacts } from "./gate";
-import { checkPendingOwnerRequests, effectsOf, gateVerdictOf } from "./gate";
+import { checkPendingOwnerRequests } from "./gate";
 
 const now = new Date("2026-11-25T12:00:00.000Z");
 const line = (
@@ -118,7 +123,7 @@ const store = () => ({
   ),
   runtimes: {},
 });
-const ask = (title: string, dueIn = 48 * HOUR) =>
+const ask = (title: string, dueIn = 48 * HOUR, push = "good_moment") =>
   submitOwnerRequest("agent_service", {
     agent: "agt_0123456789ab",
     ask: "Pick a day",
@@ -128,7 +133,7 @@ const ask = (title: string, dueIn = 48 * HOUR) =>
       { id: "tue", label: "Tuesday" },
       { id: "wed", label: "Wednesday" },
     ],
-    push: "good_moment",
+    push,
     question: "Which day suits you?",
     recommended: "tue",
     title,
@@ -213,6 +218,12 @@ test("a card his instruction held is in yesterday's read with that instruction, 
   setSystemTime(new Date(now.getTime() + DAY));
   const { day, notifications } = await readYesterdayNotifications();
   expect(day).toBe("2026-11-25");
+  const held = { result: "held" } as const;
+  expect(notifications[0]?.atLevels).toEqual({
+    high: held,
+    low: held,
+    medium: held,
+  });
   expect(notifications).toMatchObject([
     { heldBy: [quiet.id], id: kept.id, title: "Book the plumber" },
   ]);
@@ -235,4 +246,45 @@ test("a card his instruction held is in yesterday's read with that instruction, 
   });
   setSystemTime(new Date(now.getTime() + 33 * DAY));
   expect((await readYesterdayNotifications()).notifications).toEqual([]);
+});
+
+test("yesterday's read says what each level would have done, and the level he had says what happened", async () => {
+  const before = readPreferences().minInterruptImpact;
+  try {
+    for (const [i, level] of (["high", "medium", "low"] as const).entries()) {
+      // Its own day each, early in it: a bad moment would have ended the same day.
+      const asked = new Date(`2026-12-0${i + 1}T01:00:00.000Z`);
+      rmSync(OWNER_REQUESTS, { force: true });
+      setSystemTime(asked);
+      setSettings({ preferences: { minInterruptImpact: level } });
+      for (const push of ["now", "good_moment", "none"] as const) {
+        await ask(`Book for ${push}`, 72 * HOUR, push);
+      }
+      await checkPendingOwnerRequests(store());
+      for (const d of requests.agentQuestionsNow()) {
+        if (d.delivered?.verdict === "deliver" && !d.delivered.silent) {
+          log("requestForOwner.push_accepted", { ref: d.id });
+        }
+      }
+      setSystemTime(new Date(asked.getTime() + DAY));
+      const { notifications } = await readYesterdayNotifications();
+      expect(notifications).toHaveLength(3);
+      for (const n of notifications) {
+        expect(n.atLevels?.[level], n.title).toEqual({ result: n.result });
+      }
+      const of = (push: string) =>
+        notifications.find((n) => n.title.endsWith(push))?.atLevels;
+      expect(of("now")?.high.result).toBe("pushed");
+      expect([
+        of("good_moment")?.high.result,
+        of("good_moment")?.medium.result,
+      ]).toEqual(["held", "pushed"]);
+      expect([of("none")?.medium.result, of("none")?.low.result]).toEqual([
+        "silent",
+        "pushed",
+      ]);
+    }
+  } finally {
+    setSettings({ preferences: { minInterruptImpact: before } });
+  }
 });

@@ -31,8 +31,8 @@ import type {
 } from "../../sources/shared/contract";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
-import { readVoiceServerStatus } from "../../sources/voice-server/voice-server-status";
-import { newestTurn } from "../../sources/voice-server/voice-store";
+import { readVoiceServerStatus } from "../../voice-server/voice-server-status";
+import { newestTurn } from "../../voice-server/voice-store";
 import type { IntegrationTerms, Requirement } from "../../wire/integration";
 import { latestBridgeChecks } from "../bridges/bridge-check";
 import { isHomeserverInstalled } from "../bridges/bridges";

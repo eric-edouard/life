@@ -48,10 +48,11 @@ export const speechModeOf = (of: {
   recognizes: boolean;
   speakers: boolean;
   transcriber?: string;
-  windows: boolean;
+  /** The host's `hearsDictation`. */
+  hearsDictation: boolean;
 }): SpeechMode | undefined => {
   const isCloud = of.transcriber === "mai";
-  if (of.capable && !(of.windows && isCloud)) {
+  if (of.capable && (of.hearsDictation || !isCloud)) {
     return "full";
   }
   return isCloud && of.recognizes && of.speakers ? "recognition" : undefined;

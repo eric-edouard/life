@@ -246,7 +246,7 @@
     },
     "sha256": "e7d070e299dfc8a1c8991935d3b623e127cc45de5636a13d50b4cff3b47d589c"
   },
-  "apps/server/src/sources/voice-server/voice-server-spending.ts": {
+  "apps/server/src/voice-server/voice-server-spending.ts": {
     "contracts": {
       "n4-cost-fields": "speech-billing-outcome"
     },

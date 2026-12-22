@@ -354,14 +354,15 @@ const checks: Record<string, () => void> = {
     expect(place).toContain("openURL(url)");
   },
   "draft-ready-notification": () => {
-    // "Draft for X is ready" with every bubble whole; the tap reads first under the skeleton, then its chat page.
+    // "Draft for X is ready" with every bubble whole; the tap reads first under the chat's name, then its chat page.
     const words = phone(
       "LifeWire/Sources/LifeWire/Models/DraftReadyNotification.swift"
     );
     expect(words).toContain('"Draft for \\(name) is ready"');
     expect(words).toContain('bubbles.joined(separator: "\\n")');
     const landing = app("Messaging/DraftLandingPage");
-    expect(landing).toContain("PageLoadingSkeleton(kind: .chatList)");
+    expect(landing).toContain("PageLoading(since: began)");
+    expect(landing).toContain("ChatPageHead(faces: [], name: name");
     expect(landing).toContain("door.replace(with: .chatPage(");
     expect(app("Root/RootView")).toContain(".draftLanding(");
   },
@@ -531,6 +532,11 @@ const checks: Record<string, () => void> = {
     expect(app("Messaging/MessagingTab")).toContain(
       "PageRouter(path: Bindable(door).messagingPath)"
     );
+  },
+  "one-loading-look": () => {
+    // The ban on system indicators and placeholders is `design-system.test.ts`'s.
+    expect(app("DesignSystem/PageShell")).toContain("PageLoading()");
+    expect(app("Thread/ThreadView")).toContain(".pageLoading(");
   },
   "native-answer-blocks": () => {
     for (const block of ["PlaceBlock", "QuestionBlock"]) {
