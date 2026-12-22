@@ -97,7 +97,9 @@ extension ClockAnchor {
 }
 
 private func decoded(_ payload: Data, deviceID: String) throws(DecodeGap.Reason) -> DecodedPage {
-    guard let page = try? DeviceKind(deviceID: deviceID)?.decodePage(payload) else { throw .unreadablePage }
+    guard let kind = DeviceKind(deviceID: deviceID) else { throw .unreadablePage }
+    let page: DecodedPage
+    do { page = try kind.decodePage(payload) } catch { throw .unreadablePage }
     guard !page.encrypted else { throw .encryptedPage }
     return page
 }
