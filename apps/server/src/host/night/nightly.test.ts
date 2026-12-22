@@ -23,8 +23,9 @@ import { placed } from "../../memory/pages/page-format";
 import { forReaders } from "../../memory/pages/status-inputs";
 import { pagedNow } from "../../memory/people/closeness";
 import { readPeople } from "../../memory/people/read-people";
+import { inBatches, readsOf } from "../../memory/runs/run";
 import { runId } from "../../memory/runs/run-ids";
-import { scheduleAt } from "../../memory/runs/schedule";
+import { recordState, scheduleAt } from "../../memory/runs/schedule";
 import {
   EXTRACTED,
   OBSERVATIONS,
@@ -43,7 +44,8 @@ import {
   readRequestsForNightReport,
   whatIsNew,
 } from "./night-reads";
-import { dropOld, isBackfillTurn, runNight } from "./nightly";
+import { dayPass, dropOld, isBackfillTurn, runNight } from "./nightly";
+import { PROCESSING_STEPS } from "./processing-steps";
 
 // Quota is a provider boundary; these tests exercise the night without invoking an installed CLI.
 const quota = spyOn(PROVIDERS.claude, "quota").mockResolvedValue(undefined);
@@ -535,6 +537,104 @@ it("whatisnew-same-as-before: the night's new observations, key lines, retiremen
     rmSync(EXTRACTED, { force: true });
     rmSync(SUPERSESSIONS, { force: true });
   }
+});
+
+describe("dayPass", (): void => {
+  const tick = scheduleAt(new Date("2026-11-05T14:00:00Z"), "UTC");
+  /** One pass with every step replaced: which ran, in order, and `during` one of them. */
+  const passed = async (
+    during: Record<string, () => Promise<unknown>> = {}
+  ) => {
+    const gathering = await import("../../memory/units/gather");
+    const ran: string[] = [];
+    // No source is on in a test: the real gathering reads nothing.
+    const gathered = spyOn(gathering, "gather");
+    const spies = [
+      gathered,
+      ...PROCESSING_STEPS.map((s) =>
+        spyOn(s, "run").mockImplementation(async () => {
+          ran.push(s.name);
+          await during[s.name]?.();
+          return { failed: 0 };
+        })
+      ),
+    ];
+    try {
+      await dayPass(7, tick);
+      return { ran, window: gathered.mock.calls[0]?.[0] };
+    } finally {
+      for (const spy of spies) {
+        spy.mockRestore();
+      }
+    }
+  };
+  const ALL = [
+    "units",
+    "episodes",
+    "extract",
+    "index",
+    "project-situations",
+    "situations",
+  ];
+
+  it("runs what says what is true now over the night's week, after a good night only", async (): Promise<void> => {
+    recordState(tick, false);
+    expect((await passed()).ran).toStrictEqual([]);
+    recordState(tick, true);
+    expect(await passed()).toStrictEqual({
+      ran: ALL,
+      window: { from: "2026-10-30", to: "2026-11-05" },
+    });
+  });
+
+  it("a step that fails stops no other and never fails the tick", async (): Promise<void> => {
+    recordState(tick, true);
+    const boom = () => Promise.reject(new Error("provider down"));
+    expect((await passed({ episodes: boom })).ran).toStrictEqual(ALL);
+  });
+
+  it("memory is free while a model is asked, held while a step writes, and one call goes at a time", async (): Promise<void> => {
+    recordState(tick, true);
+    const lock = await import("../../memory/store/memory-lock");
+    const { begin } = await import("../../memory/runs/run");
+    const llm = await import("../../models/llm");
+    const seen: string[] = [];
+    let open = 0;
+    const asked = spyOn(llm, "askOnce").mockImplementation(async () => {
+      open += 1;
+      seen.push(`asked:${open}:${lock.isLocked() ? "held" : "free"}`);
+      await Bun.sleep(5);
+      open -= 1;
+      return "";
+    });
+    try {
+      await passed({
+        situations: async () => {
+          const step = await begin("situation", "main", {
+            prompt: "memory-situation.v6",
+          });
+          await inBatches([1, 2], step, async (_b, dir) => {
+            await step.ask({
+              dir,
+              input: {},
+              prompt: "memory-situation.v6",
+              reads: readsOf([]),
+            });
+            seen.push(`wrote:${lock.isLocked() ? "held" : "free"}`);
+          });
+        },
+      });
+    } finally {
+      asked.mockRestore();
+    }
+    expect(seen).toStrictEqual([
+      "asked:1:free",
+      "wrote:held",
+      "asked:1:free",
+      "wrote:held",
+    ]);
+    expect(lock.isLocked()).toBe(false);
+  });
 });
 
 describe("isBackfillTurn", (): void => {

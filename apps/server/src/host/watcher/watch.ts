@@ -48,8 +48,11 @@ import {
   unhandledPresses,
 } from "../../sources/voice-server/voice-server-feed";
 import { openStore } from "../../sources/voice-server/voice-store";
+import { supervisedJob } from "../health/job-status";
+import type { WatcherHealth } from "../health/watcher-health";
+import { readWatcherHealth, WATCHER_HEALTH } from "../health/watcher-health";
+import { readOpenRequests } from "../inbox/inbox";
 import { hostObserverReaders } from "../matters/observer-readers";
-import { readOpenRequests } from "../owner-requests/inbox";
 import {
   OWNER_REQUESTS_TRIGGER,
   pushNewRequestsIfChanged,
@@ -68,13 +71,10 @@ import {
   saveHearings,
   TRIES,
 } from "./hearing-queue";
-import { supervisedJob } from "./job-status";
 import { endSilentMarkedWakes } from "./marked-wake-ends";
 import { startTodoListRead } from "./todo-list-read";
 import { earliest, publishToday, syncVoiceIndex } from "./watch-index";
 import { appointmentsEvery, WATCH_JOBS } from "./watch-jobs";
-import type { WatcherHealth } from "./watcher-health";
-import { readWatcherHealth, WATCHER_HEALTH } from "./watcher-health";
 
 // `bun life watch` (kept running by the app): long-polls the voice server's change feed into the store and, when a page changed
 // anything, rewrites the voice units from where it touched and their index rows; the whole index when a unit went

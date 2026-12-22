@@ -1,6 +1,6 @@
 // Never sleep (`host.neverSleep`): the host stays awake with its lid closed so the phone always reaches Life. The watcher
 // owns it (Life's supervised child, restarted on a crash; it stops with Life, so his Quit lifts Life's own hold first):
-// each minute it matches the OS to the setting, and lifts it on a low battery or a hot machine. Each platform's `power` does the OS part (`power-mac.ts`, `windows/power-windows.ts`).
+// each minute it matches the OS to the setting, and lifts it on a low battery or a hot machine. Each platform's `power` does the OS part (`power-mac.ts`, `platform/power-windows.ts`).
 
 import { join } from "node:path";
 

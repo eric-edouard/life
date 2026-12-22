@@ -14,7 +14,7 @@
         "apps/server/src/host/processes/supervised.ts:19",
         "apps/server/src/host/processes/voice.ts:48",
         "apps/server/src/host/platform/host-platform-mac.ts:67",
-        "apps/server/src/host/windows/host-platform-windows.ts:68",
+        "apps/server/src/host/platform/host-platform-windows.ts:68",
         "apps/server/src/host/windows/supervise.ts:220"
       ],
       "tests": [
@@ -82,7 +82,7 @@
         "apps/server/src/host/outputs/report.ts:320",
         "apps/server/src/host/outputs/report.ts:353",
         "apps/server/src/host/outputs/report.ts:409",
-        "apps/server/src/host/status/crash-card.ts:50",
+        "apps/server/src/host/health/crash-card.ts:50",
         "apps/server/src/host/night/nightly.ts:164",
         "apps/server/src/host/watcher/watch-jobs.ts:138"
       ],
@@ -270,18 +270,18 @@
       "outcome": "Mac `mac-access` probes `full_disk_access`, `contacts`, `calendars`, `photos`, `accessibility` and `automation` via `life-eventkit`, opening prompts or System Settings panes and proving iMessage automation in note-to-self. Added bridges reconnect in the phone app from Home, notifications or Settings → Messaging and heal daily (`healBridges`). On iPhone, non-send card answers queue offline in `LifeStore` and replay when reconnected to the same pairing, while `ReadCache` serves cached reads and `MacLinkSecret` self-heals corrupt Keychain entries under an App Group lock.",
       "limits": "Chat draft sends and edits refuse offline queuing (`SendTap.delivery`). Rebuilding an ad hoc signed Mac app loses macOS Keychain items and Full Disk Access (`docs/use/install.md:20`), and macOS updates can invalidate iMessage automation proofs (`imessage-automation-command.ts:16`).",
       "sources": [
-        "apps/server/src/host/setup/mac-access.ts:69",
-        "apps/server/src/host/setup/mac-access.ts:95",
+        "apps/server/src/host/platform/mac-access.ts:69",
+        "apps/server/src/host/platform/mac-access.ts:95",
         "apps/server/src/host/commands/imessage-automation-command.ts:29",
-        "apps/server/src/host/messaging/network-sign-in.ts:27",
+        "apps/server/src/host/bridges/network-sign-in.ts:27",
         "apps/server/src/host/commands/sign-in-command.ts:335",
         "apps/ios/Life/Connector/LifeStore+Actions.swift:73",
         "apps/ios/Life/Connector/LifeStore+Actions.swift:115",
         "apps/ios/Kit/Sources/MacLink/MacLinkSecret.swift:38"
       ],
       "tests": [
-        "apps/server/src/host/setup/mac-access.test.ts:127",
-        "apps/server/src/host/messaging/network-sign-in.test.ts:316",
+        "apps/server/src/host/platform/mac-access.test.ts:127",
+        "apps/server/src/host/bridges/network-sign-in.test.ts:316",
         "apps/ios/Kit/Tests/LifeConnectorTests/LifeActionsTests.swift:558",
         "apps/ios/Kit/Tests/MacLinkTests/MacLinkTests.swift:481"
       ],
@@ -334,7 +334,7 @@
         "apps/server/src/host/backups/backup.ts:388",
         "apps/server/src/host/status/job-cards.ts:12",
         "apps/voice-server/src/backup/restic.ts:44",
-        "apps/server/src/host/windows/host-platform-windows.ts:48"
+        "apps/server/src/host/platform/host-platform-windows.ts:48"
       ],
       "tests": [
         "apps/server/src/host/backups/backup-results.test.ts:261",

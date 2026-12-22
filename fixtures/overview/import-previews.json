@@ -1,0 +1,34 @@
+[
+  {
+    "can": "import",
+    "file": "chatgpt-export.zip",
+    "known": 530,
+    "new": 212,
+    "source": "chatgpt",
+    "usage": "About $0.90"
+  },
+  {
+    "can": "import",
+    "file": "claude-export.zip",
+    "known": 0,
+    "new": 48,
+    "source": "claude",
+    "usage": "Included in your Claude plan"
+  },
+  {
+    "can": "import",
+    "file": "chatgpt-export.zip",
+    "known": 742,
+    "new": 0,
+    "source": "chatgpt",
+    "usage": "Nothing"
+  },
+  {
+    "can": "not",
+    "refused": "This file is a Claude export. Add it to Claude instead."
+  },
+  {
+    "can": "not",
+    "refused": "This isn’t an export Life can read. Choose the .zip you got by email."
+  }
+]

@@ -22,7 +22,7 @@ import { AGENT_SERVICE_ID } from "../../core/life-names";
 import * as lifeLog from "../../core/log";
 import { setSettings } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
-import { ask, asksFor, readAskForRef } from "../../host/owner-requests/asks";
+import { ask, asksFor, readAskForRef } from "../../host/acts/asks";
 import { spokenProblemsOf } from "../../host/status/spoken-health";
 import { hear } from "../../host/watcher/hear-wake-words";
 import { readFetch } from "../../memory/lookups/words";

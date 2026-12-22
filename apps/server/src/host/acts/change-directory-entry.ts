@@ -44,8 +44,7 @@ import {
 } from "../../records/owner-text";
 import { Bcp47, ME, PictureFrom } from "../../records/people-file";
 import { Project } from "../../records/project";
-import { recordOwnerChange } from "../settings/owner-changes";
-import { listRow } from "../setup/init";
+import { recordOwnerChange } from "../health/owner-changes";
 
 // Changes his directory (docs/glossary.md: his people, organizations, projects, areas and goals, in truth/) by his own
 // words, through the connector's `change_directory_entry`, his card's tap (`addDirectoryEntryByHisWord`,
@@ -60,6 +59,9 @@ import { listRow } from "../setup/init";
 // `bun life validate` on a copy of truth/ first; if it fails, nothing is written. A project is removed only while
 // nothing in truth/ names it and no open matter is filed under it. Left out on purpose: deleting any other entry, and
 // editing a person's birthday, projects or chats (their YAML carries his comments).
+
+/** One row of a truth/ list: a JSON flow mapping, which is YAML. */
+export const listRow = (x: unknown) => `  - ${JSON.stringify(x)}`;
 
 const Strings = z.array(z.string().min(1)).optional();
 

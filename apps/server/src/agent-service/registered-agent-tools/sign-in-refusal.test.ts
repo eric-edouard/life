@@ -7,7 +7,7 @@ import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
 import { setSettings } from "../../core/settings";
 import type { Caller } from "../../host/connector/tool-call";
 import { submitRequestAtConnector } from "../../host/http/tools/submit-request-for-owner";
-import { readOpenRequestForOwner } from "../../host/owner-requests/inbox";
+import { readOpenRequestForOwner } from "../../host/inbox/inbox";
 import {
   answerRequestForOwner,
   LATER,

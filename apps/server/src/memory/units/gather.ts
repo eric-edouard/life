@@ -68,6 +68,7 @@ export async function gather(
     voice?: false;
   } = {}
 ) {
+  const at = clock();
   const ranges = windowRanges(window, readZones());
   const since = ranges[0]?.from
     ? new Date(ranges[0].from)
@@ -145,6 +146,8 @@ export async function gather(
     counts[s.name] = events.length;
   }
   return {
+    /** When its reading started: a deletion since may have taken some of its words (`refuseIfDeletedSince`). */
+    at,
     built,
     conversations: voiceConversations,
     engine: options.engine,

@@ -110,8 +110,12 @@ test("a row: the closer of its two levels, its last exchange, and needsYou from 
   ).toEqual({ ...base, needsYou: false });
 });
 
-test("`now` holds under PART_CHARS with hundreds of open matters, the top-ranked first, and counts the rest", () => {
+test("`now` holds under PART_CHARS with hundreds of open matters, the top-ranked first, and counts the rest; a long situation is whole and takes none of their room", () => {
   const matters = Array.from({ length: 300 }, (_, i) => matter(i));
+  const situation = Array.from({ length: 60 }, (_, i) => ({
+    cites: ["ep_000000000001"],
+    markdown: `${i}: ${"On the move. ".repeat(20)}`,
+  }));
   const now = personNowOf({
     communicationStyle: [],
     details: [
@@ -137,10 +141,13 @@ test("`now` holds under PART_CHARS with hundreds of open matters, the top-ranked
       },
     ],
     row: row("person:me"),
-    situation: [{ cites: ["ep_000000000001"], markdown: "On the move." }],
+    situation,
     today: "2026-03-10",
   });
-  expect(JSON.stringify(now).length).toBeLessThanOrEqual(PART_CHARS);
+  expect(now.situation).toEqual(situation);
+  expect(JSON.stringify({ ...now, situation: [] }).length).toBeLessThanOrEqual(
+    PART_CHARS
+  );
   expect(now.open[0]?.id).toBe(matters[0]?.id);
   expect(now.open.length + (now.more?.open ?? 0)).toBe(300);
   expect(now.more?.open).toBeGreaterThan(0);
@@ -154,6 +161,7 @@ test("`now` holds under PART_CHARS with hundreds of open matters, the top-ranked
     },
     { from: "contacts", kind: "handles", text: "Facebook: ana.t" },
   ]);
+  now.situation = [];
   const few = personNowOf({ ...now, ...inputsOf(now), matters: [matter(1)] });
   expect(few.more).toBeUndefined();
   // Large asks are cut and counted after his details, which stay whole.
@@ -758,7 +766,7 @@ test("his own situation is checked against the episodes the index holds, by the 
   writeJson(situationPath(OWNER), {
     built: "2026-11-05T00:00:00.000Z",
     inputs: "0123456789abcdef",
-    madeBy: { ...madeBy, prompt: promptNameOf("memory-situation.v5") },
+    madeBy: { ...madeBy, prompt: promptNameOf("memory-situation.v6") },
     parts: [
       { cites: ["ep_00000000000e"], markdown: "You moved flats." },
       { cites: ["ep_00000000000f"], markdown: "An episode since gone." },

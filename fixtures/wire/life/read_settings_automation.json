@@ -1,0 +1,39 @@
+{
+  "level": "wait",
+  "levels": [
+    {
+      "id": "wait",
+      "label": "Only when asked",
+      "needsConfirm": false,
+      "parts": {
+        "agentService": true,
+        "agentService.requestedWorkSince": true,
+        "autoAdd": false,
+        "messaging.agentReplies": false
+      }
+    },
+    {
+      "id": "ask",
+      "label": "Asks first",
+      "needsConfirm": true,
+      "parts": {
+        "agentService": true,
+        "agentService.requestedWorkSince": false,
+        "autoAdd": false,
+        "messaging.agentReplies": true
+      }
+    },
+    {
+      "id": "small",
+      "label": "Does small tasks",
+      "needsConfirm": true,
+      "parts": {
+        "agentService": true,
+        "agentService.requestedWorkSince": false,
+        "autoAdd": true,
+        "messaging.agentReplies": true
+      }
+    }
+  ],
+  "needsTodoApp": false
+}

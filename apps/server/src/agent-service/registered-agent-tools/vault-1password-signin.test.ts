@@ -2,15 +2,15 @@ import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 
 import { SECRETS } from "../../core/secret";
-import { readOpenRequestForOwner } from "../../host/owner-requests/inbox";
-import type { OpExecResult } from "../../host/owner-requests/one-password-op";
-import { clearOnePasswordCache } from "../../host/owner-requests/one-password-vault";
+import { readOpenRequestForOwner } from "../../host/inbox/inbox";
+import type { OpExecResult } from "../../host/site-sign-in/one-password-op";
+import { clearOnePasswordCache } from "../../host/site-sign-in/one-password-vault";
 import {
   closeOnePasswordSessions,
   closeSignInSession,
   readSignedInSite,
   signInByHisWord,
-} from "../../host/owner-requests/sign-in-by-his-word";
+} from "../../host/site-sign-in/sign-in-by-his-word";
 import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { withMatters } from "../test-support/test-agent-service";

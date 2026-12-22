@@ -27,7 +27,7 @@ test("the two hosts agree across checkout line endings and reject individual sto
   for (const [path, before, after] of [
     ["apps/server/src/sources/shared/networks.ts", 'ref: "', 'ref: "new-'],
     [
-      "apps/server/src/host/messaging/bridges.ts",
+      "apps/server/src/host/bridges/bridges.ts",
       "matrix-synapse",
       "matrix-synapse==2",
     ],

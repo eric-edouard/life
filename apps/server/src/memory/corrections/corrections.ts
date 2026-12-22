@@ -138,6 +138,17 @@ const keptDeletions = keptReader(deletionsIn);
 export const deletionsNow = (path = CORRECTIONS) => keptDeletions(path);
 
 /**
+ * Refuses a write resting on words read before `since` (an instant) when he deleted something meanwhile: the words could
+ * be among them, and a deletion hides only what was already stored. The next run reads again without them.
+ */
+export const refuseIfDeletedSince = (since: Date) => {
+  const last = readCorrections().findLast((c) => c.kind === "deleted");
+  if (last && Date.parse(last.at) >= since.getTime()) {
+    throw new Error("something was deleted during the call: read again");
+  }
+};
+
+/**
  * When the owner last said each unit was read wrong: a `reread` of it, or a `wrong` on an episode of `episodes` it stands
  * on (its day is read again, with his note, `earlierFor`). Episodes and extraction read it again if they read it before.
  */

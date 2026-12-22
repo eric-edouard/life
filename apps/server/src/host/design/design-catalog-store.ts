@@ -6,7 +6,7 @@ import { rowsOf } from "../../core/jsonl";
 import { oneAtATimeAcross } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import type { OwnerChangeFrom } from "../../records/owner-change";
-import { recordOwnerChange } from "../settings/owner-changes";
+import { recordOwnerChange } from "../health/owner-changes";
 import type { DesignChange } from "./design-basics";
 import {
   checkDesignBasic,

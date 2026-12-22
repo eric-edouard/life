@@ -38,7 +38,7 @@ test("fix-at-mac-answer-decodes: the Messages fix's Check Messages again (run-ch
       ref,
     } as never,
   ] as InboxRequestForOwner[]);
-  const macAccess = await import("../setup/mac-access");
+  const macAccess = await import("../platform/mac-access");
   const check = spyOn(
     macAccess,
     "checkMessagesAutomation"

@@ -49,7 +49,7 @@ import {
   queryProblemsOf,
 } from "../../test-data/query-plan-fixture";
 import { action } from "../../test-data/record-fixtures";
-import { OWNER_CHANGES } from "../settings/owner-changes";
+import { OWNER_CHANGES } from "../health/owner-changes";
 import type { Act } from "./action-log";
 import { readActionLog } from "./action-log";
 

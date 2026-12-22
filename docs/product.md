@@ -328,8 +328,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   its notification leaves his phone and none comes while it is put off. A card he deleted, or one on a step he
   deleted, shows nowhere, his conversation's history included. An open agent payment card whose cited message is gone
   (deleted by him or at its source) shows nowhere and can't be answered; once closed, it stays in his conversation's
-  history with its bank details taken out. The gate's holds hide a card everywhere, except an urgent one he can act on now, on strong
-  evidence, waiting out a bad moment: that one shows on his screens but never buzzes.
+  history with its bank details taken out. The gate's holds
+  delay only a card's buzz: the card shows from the start.
 - A draft he sends from a chat page stays where it is, header and all: each bubble turns from dashed to sent in place,
   then "✓ Sent" with where it went, and leaves the foot as its own message lands above, so the page never jumps and no
   words show twice. One that may have gone offers only "Open the chat ↗" and "Copy the text", never a second Send. A
@@ -390,10 +390,21 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   the marks are off: rows
   don't swipe and every menu entry, Mute's included, is greyed, while the chats he holds stay at full contrast to read
   and open; a network signed out on his Mac keeps its Life-only marks.
-- An agent's card buzzes as its asker asked (`push`): `now` at once and `good_moment` once he is free, both waiting
-  out a meeting, a Focus, a call, his `quiet` and his `batch` time unless the deadline comes first; `none` never,
-  landing in his inbox only. A card asking
-  nothing buzzes only within his longest card hold of its deadline (`cardMaxHoldHours`, 12 hours by default). His "interrupt" on it always buzzes it; a sensitive subject never does.
+- An agent's card is in his inbox at once; when it buzzes follows his choice (`minInterruptImpact`) and what its asker
+  asked (`push`):
+
+  | Asked | Urgent only | Important (default) | Everything |
+  | --- | --- | --- | --- |
+  | `now` | buzzes | buzzes | buzzes |
+  | `good_moment` | only near its deadline | at a good moment | at a good moment |
+  | `none` | never | never | at a good moment |
+
+  Asking nothing counts as `now` within 12 hours of the deadline (`cardMaxHoldHours`), else `none`. A meeting, a Focus,
+  a call or his `batch` time makes a buzz wait, 12 hours at most for a busy moment; 3 hours before the deadline
+  (`cardDeadlineMarginHours`) it buzzes anyway. His `quiet` stops it, even at the deadline, and its end releases it; his
+  "interrupt" buzzes it at any level. Changing his choice or his words acts on cards already waiting. A sensitive
+  subject never buzzes, nor a matter he marked not useful unless his "interrupt" covers it. What follows up on what he
+  just did buzzes at once, unless its asker chose `none`.
 - Settings → Notifications → Notification wording lets the owner change each push title and body independently.
   Include `{original}` to keep the usual text inside a custom line. Remove a field to restore its default.
   The paired iPhone applies the wording after reading settings. Requests keep their actual question or draft.

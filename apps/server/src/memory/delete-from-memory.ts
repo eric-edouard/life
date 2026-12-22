@@ -28,7 +28,11 @@ import {
 } from "./corrections/deletions";
 import { recordCorrection } from "./corrections/record-corrections";
 import { extraUnitRefsOf, readResolvedTarget } from "./deletion-targets";
-import { readObservationsForRefs } from "./index/memory-reads";
+import { OWNER } from "./identity/read-truth";
+import {
+  readEpisodeLinesForUnits,
+  readObservationsForRefs,
+} from "./index/memory-reads";
 import { readUnitQuoteDaysIndexed } from "./index/memory-store";
 import { readLedgerForTodoPrefix } from "./ledger/ledger-store";
 import { instructionsHolding } from "./matters/instructions";
@@ -197,8 +201,8 @@ export async function collectShownDerived(
 
 /**
  * The derived reads the words of `units` could have been shown: each person's situation plus whatever personal add-on
- * derived reads (`addOnShownDerivedOf`) exist on disk, even if that add-on is currently off. The derived reads store no
- * list of the units they read, so this is who a unit could have reached: hiding one too many costs a redo, hiding one
+ * derived reads (`addOnShownDerivedOf`) exist on disk, even if that add-on is currently off. A page or a story can hold
+ * words of units no situation lists (`readShownSituations`), so this is who a unit could have reached: hiding one too many costs a redo, hiding one
  * too few shows words he deleted.
  */
 async function readShownDerived(
@@ -320,14 +324,31 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   };
   // Only reached units contribute to derived reads.
   const reaches = dependentsOf([...asked], layers);
+  // A fact deleted alone reaches what its unit could have been shown to as well.
+  const told = new Set([
+    ...reaches.units,
+    ...observations.flatMap((o) =>
+      reaches.facts.includes(o.id) ? [o.unit] : []
+    ),
+  ]);
   const shown = await readShownDerived(
-    units.filter((u) => reaches.units.includes(u.id)),
+    units.filter((u) => told.has(u.id)),
     host.addOnShownDerivedOf
   );
   const reachedRefs = new Set(
     [...asked].map(refKeyOf).concat(reaches.units, reaches.facts)
   );
-  reaches.shown.unshift(...shown.map((s) => s.id));
+  reaches.shown = [
+    ...new Set([
+      ...shown.map((s) => s.id),
+      // His own page is shown everything; an episode's words are told from all its units at once.
+      ...(told.size > 0 ? [shownKeyOf.situation(OWNER)] : []),
+      ...readEpisodeLinesForUnits({ unitIds: [...told] }).map((m) =>
+        shownKeyOf.episode(m.id)
+      ),
+      ...reaches.shown,
+    ]),
+  ];
   const whole = named.filter((n) => wholeRefs.includes(n.id));
   const words = resolved.flatMap((r) =>
     r.text !== undefined && r.text !== "" && wholeRefs.includes(r.named.id)

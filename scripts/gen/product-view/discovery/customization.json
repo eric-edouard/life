@@ -156,13 +156,13 @@
         "apps/server/src/agent-service/runtimes/runtime-fallback.ts:109",
         "apps/server/src/agent-service/runtimes/t3/t3-runtime.ts:46",
         "apps/server/src/agent-service/runtimes/t3/t3-pi.ts:11",
-        "apps/server/src/host/setup/computer.ts:24"
+        "apps/server/src/host/platform/computer.ts:24"
       ],
       "tests": [
         "apps/server/src/agent-service/moves/setting-runtimes.test.ts:43",
         "apps/server/src/agent-service/assignments/role-agents.test.ts:220",
         "apps/server/src/agent-service/assignments/role-agents.test.ts:270",
-        "apps/server/src/host/setup/computer.test.ts:80",
+        "apps/server/src/host/platform/computer.test.ts:80",
         "apps/server/src/host/settings/settings-gate.test.ts:471"
       ],
       "proof": "Unit tests verify standing runtime switching, fallback/return-home preservation of model and effort, and transcriber capability/key gates using fake runtimes.",
@@ -267,14 +267,14 @@
       "limits": "Removing budget.monthlyUsd triggers the disable confirmation gate. Subscription usage (Claude/Codex plans) is not counted toward monthlyUsd. budget instruction numbers always parse as dollars regardless of currency words in the instruction text. Recording and answering the owner continue even when monthlyUsd is reached.",
       "sources": [
         "apps/server/src/core/settings.ts:108",
-        "apps/server/src/host/status/spending.ts:279",
-        "apps/server/src/host/status/spending.ts:305",
-        "apps/server/src/host/status/spending.ts:347",
-        "apps/server/src/host/status/spending.ts:366"
+        "apps/server/src/host/health/spending.ts:279",
+        "apps/server/src/host/health/spending.ts:305",
+        "apps/server/src/host/health/spending.ts:347",
+        "apps/server/src/host/health/spending.ts:366"
       ],
       "tests": [
-        "apps/server/src/host/status/spending.test.ts:42",
-        "apps/server/src/host/status/spending.test.ts:158",
+        "apps/server/src/host/health/spending.test.ts:42",
+        "apps/server/src/host/health/spending.test.ts:158",
         "apps/server/src/host/settings/settings-gate.test.ts:47"
       ],
       "proof": "Tests check day-file aggregation separating billed vs list-price costs, spendingStopOf percentages and instruction overrides, and settings-gate monthlyUsd validation/reset.",
@@ -346,8 +346,8 @@
         "apps/server/src/memory/episodes/episodes.ts:201"
       ],
       "tests": [
-        "apps/server/src/host/owner-requests/owner-request-revision-flow.test.ts:65",
-        "apps/server/src/host/owner-requests/life-thread.test.ts:403",
+        "apps/server/src/host/inbox/owner-request-revision-flow.test.ts:65",
+        "apps/server/src/host/life-thread/life-thread.test.ts:403",
         "apps/server/src/memory/owner-requests/owner-request-delivery.test.ts:144",
         "apps/server/src/host/http/tools/owner-request-tools.test.ts:392"
       ],
@@ -416,7 +416,7 @@
     "Voice settings fail reads and writes when voice server is offline: apps/server/src/host/settings/settings-gate.ts:92 marks openAppAfterMinutes, transcription, vocabulary, and voice.ai as isUnavailable (null) and apps/server/src/host/settings/settings-gate.ts:153 rejects changes whenever the voice server does not answer, with no local queue or fallback.",
     "Runtime model/effort setting edits do not apply mid-session: apps/server/src/agent-service/moves/agent-changes.ts:536 (followRuntimeSettings) only watches roleRuntimes and defaultRuntime for standing roles, while apps/server/src/agent-service-reads/agent-service-read.ts:690 reads agentService.runtimes model/effort only at session spawn; changing runtimes or calling change_model waits for a new session or move.",
     "Spoken Ask Life can alter timing/notification preferences without typed guard: apps/server/src/wire/settings/setting-rows.json:59 omits the typed rule from preferences.* (askWithinDays, ownPromiseWaitHours, minInterruptImpact, urgentWithinHours, autoAddDaily, calendarReminderMinutes), letting spoken turns alter notification thresholds while phone.* and leaves settings block spoken edits in apps/server/src/host/settings/settings-gate.ts:261.",
-    "Platform parity differences in startup, updates, and setup steps: apps/server/src/core/settings.ts:231 and apps/server/src/core/settings.ts:326 defer openAtLogin and updateChecks changes to next Mac launch via SMAppService/Sparkle, whereas Windows updates HKCU Run on supervisor start and runs a 6-hour Velopack loop (apps/server/src/host/windows/update.ts:181); Windows also omits Mac permission, messaging, and remote address setup pages (apps/server/src/host/windows/host-platform-windows.ts:12)."
+    "Platform parity differences in startup, updates, and setup steps: apps/server/src/core/settings.ts:231 and apps/server/src/core/settings.ts:326 defer openAtLogin and updateChecks changes to next Mac launch via SMAppService/Sparkle, whereas Windows updates HKCU Run on supervisor start and runs a 6-hour Velopack loop (apps/server/src/host/windows/update.ts:181); Windows also omits Mac permission, messaging, and remote address setup pages (apps/server/src/host/platform/host-platform-windows.ts:12)."
   ],
   "outside": [
     "Design basics vs Theme split: thread typography, spacing, and owner bubble colors live in design-history.jsonl (change_design) while light/dark/auto Theme lives in settings.json (phone.appearance via change_setting), even though both style the thread and sit under Appearance.",

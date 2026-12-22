@@ -3,12 +3,12 @@ import { rmSync } from "node:fs";
 
 import { rowsOf } from "../../core/jsonl";
 import { OwnerChange } from "../../records/owner-change";
+import { OWNER_CHANGES } from "../health/owner-changes";
 import {
   CHAT_MARKS,
   CHAT_READ_THROUGH,
   readChatMarks,
 } from "../messaging/chat-marks";
-import { OWNER_CHANGES } from "../settings/owner-changes";
 import { buildChatMarksCommand } from "./chat-marks-command";
 import { runCommander } from "./cli-output";
 

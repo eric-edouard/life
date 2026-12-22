@@ -10,6 +10,7 @@
       "apps/server/src/memory/owner-requests",
       "apps/server/src/memory/needs-owner",
       "apps/server/src/host/messaging",
+      "apps/server/src/host/bridges",
       "--glob",
       "!*.test.ts"
     ]
@@ -167,6 +168,7 @@
       "-n",
       "export (interface|type|function) ",
       "apps/server/src/host/windows",
+      "apps/server/src/host/platform",
       "apps/server/src/host/processes",
       "--glob",
       "!*.test.ts"
@@ -349,6 +351,8 @@
       "apps/server/src/core/lock.ts",
       "apps/server/src/host/processes",
       "apps/server/src/host/watcher",
+      "apps/server/src/host/health",
+      "apps/server/src/host/platform",
       "apps/server/src/host/windows"
     ]
   },

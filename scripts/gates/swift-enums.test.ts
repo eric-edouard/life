@@ -2,6 +2,8 @@
 import { describe, expect, it } from "bun:test";
 import { readFile } from "node:fs/promises";
 
+import { AUTOMATION_LEVELS } from "../../apps/server/src/wire/settings/automation-level";
+
 const SOURCE_PATTERN = /"(?<capture1>[a-zA-Z_ ]+)"/gu;
 const SOURCE_PATTERN_2 = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"/gu;
 const SOURCE_PATTERN_3 = /[^\n]/gu;
@@ -35,6 +37,10 @@ const FAILURE_ACTIONS = /FAILURE_ACTIONS = \[(?<capture1>[^\]]*)\]/u;
 const AI_OVERVIEW_SOURCES = /AI_OVERVIEW_SOURCES = \[(?<capture1>[^\]]*)\]/u;
 const AI_OVERVIEW_SWITCH_STATUSES =
   /AI_OVERVIEW_SWITCH_STATUSES = \[(?<capture1>[^\]]*)\]/u;
+
+const PLAN_UNAVAILABLE = /unavailable: z\.enum\(\[(?<capture1>[^\]]*)\]/u;
+const PLAN_WINDOW_KINDS = /kind: z\.enum\(\[(?<capture1>[^\]]*)\]/u;
+const YESTERDAY_RESULTS = /result: (?<capture1>"held"[^;]*);/u;
 
 const SWIFT_PARITY_TEST =
   "apps/ios/Kit/Tests/LifeConnectorTests/LifesEnumsTests.swift";
@@ -413,6 +419,21 @@ describe("swift-enum-parity: ai accounts overview and refusal actions", (): void
         AI_OVERVIEW_SWITCH_STATUSES
       )
     ).toStrictEqual(client("AIAccountsOverview.SwitchStatus"));
+    expect(
+      quoted("agent-service-reads/agent-choices.ts", PLAN_UNAVAILABLE)
+    ).toStrictEqual(client("AccountPlanUsage.Unavailable"));
+    expect(
+      quoted("agent-service-reads/agent-choices.ts", PLAN_WINDOW_KINDS)
+    ).toStrictEqual(client("AccountPlanUsage.Window.Kind"));
+    expect(
+      quoted(
+        "host/owner-requests/yesterday-notifications.ts",
+        YESTERDAY_RESULTS
+      )
+    ).toStrictEqual(client("YesterdayNotifications.Notification.Result"));
+    expect(
+      new Set([...AUTOMATION_LEVELS.map((l) => l.id), "custom"])
+    ).toStrictEqual(client("Automation.Level"));
   });
 });
 
@@ -433,7 +454,7 @@ describe("swift parity assertions cannot change without updating the bun port", 
       "apps/ios/Kit/Tests/LifeConnectorTests/LifesEnumsTests.swift"
     );
     expect(new Bun.CryptoHasher("sha256").update(source).digest("hex")).toBe(
-      "323e00e1cb2c242c9f948bff224711956f4849ab920f5d4fd93eb8df2953794d"
+      "3f2a7530d32b48f9a19f20823c9e0d5ff1666e2807febb78899eeec0c4c0a312"
     );
   });
 });

@@ -33,6 +33,7 @@ const paths = {
     "apps/server/src/memory/intake/imports*",
     "apps/server/src/host/backups/import-data*",
     "apps/server/src/host/night/backfill*",
+    "apps/server/src/host/integrations/backfill-estimate*",
     "apps/server/src/memory/historical*",
   ],
   originals: [
@@ -79,7 +80,7 @@ const paths = {
     "apps/android/**/Thread*.kt",
   ],
   decisions: [
-    "apps/server/src/host/owner-requests",
+    "apps/server/src/host/{owner-requests,inbox,life-thread,site-sign-in}/**",
     "apps/server/src/agent-service/owner-requests",
     "apps/server/src/memory/owner-requests",
     "apps/server/src/memory/needs-owner",
@@ -90,7 +91,7 @@ const paths = {
     "apps/ios/Kit/Sources/LifeActions",
   ],
   inbox: [
-    "apps/server/src/host/messaging",
+    "apps/server/src/host/{messaging,bridges}/**",
     "apps/ios/Life/Messaging",
     "apps/ios/Kit/Sources/LifeMessaging",
     "apps/server/src/host/http/tools/messaging*",
@@ -127,7 +128,7 @@ const paths = {
     "apps/server/src/host/settings",
     "apps/ios/Life/{Settings,Profile}/**",
     "apps/server/src/core/preferences*",
-    "apps/server/src/host/status/spending*",
+    "apps/server/src/host/health/spending*",
     "apps/ios/Kit/Sources/OwnerSettings",
     "apps/server/src/host/http/tools/setting*",
   ],

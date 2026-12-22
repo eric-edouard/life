@@ -1,6 +1,9 @@
 import type { Database } from "bun:sqlite";
 
-import type { AgentChoices } from "../../agent-service-reads/agent-choices";
+import type {
+  AccountPlanUsage,
+  AgentChoices,
+} from "../../agent-service-reads/agent-choices";
 import {
   readAgentChoices,
   selectionLabelOf,
@@ -48,17 +51,33 @@ export const AI_OVERVIEW_SWITCH_STATUSES = ["pending", "failed"] as const;
 export type AIOverviewSwitchStatus =
   (typeof AI_OVERVIEW_SWITCH_STATUSES)[number];
 
+/**
+ * One of T3's signed-in accounts and how much of its plan is used. A window whose reset has passed has no
+ * `usedPercent`: what is used since is unknown until T3 reads it again, never 0.
+ */
+export type AIAccountPlanUsage = Omit<AccountPlanUsage, "label" | "windows"> & {
+  label: string;
+  windows: (Omit<AccountPlanUsage["windows"][number], "usedPercent"> & {
+    usedPercent?: number;
+  })[];
+};
+
 export interface AIAccountsOverview {
+  /** T3's accounts' plan usage, each its own row by `instanceId`; memory's is `memory.usage` alone, maybe another login's. */
+  accounts?: AIAccountPlanUsage[];
   agents: {
     configured: string;
     effective: string;
     hasNoAccount?: boolean;
+    /** The account it runs on, a row of `accounts` when T3 reads its plan. */
+    instanceId?: string;
     status?: string;
   };
   askLife: {
     configured: string;
     effective: string;
     hasNoAccount?: boolean;
+    instanceId?: string;
     source: AIOverviewSource;
     status?: string;
     switch?: {
@@ -71,9 +90,12 @@ export interface AIAccountsOverview {
   backup?: string;
   choicesAt?: string;
   memory: {
+    engine: Engine;
     isPausedReserve?: boolean;
     provider: string;
     status?: string;
+    /** The memory's own subscription reading; absent when unknown or when its engine has none. */
+    usage?: { resetsAt?: string; usedPercent: number };
   };
 }
 
@@ -97,9 +119,11 @@ export const accountLabelOf = (
   catalog: AgentChoices | undefined,
   instanceId: string | undefined
 ): string => {
-  const known = catalog?.instances.find(
-    (instance) => instance.instanceId === instanceId
-  )?.label;
+  const known =
+    catalog?.instances.find((instance) => instance.instanceId === instanceId)
+      ?.label ??
+    catalog?.planUsages?.find((account) => account.instanceId === instanceId)
+      ?.label;
   // A custom account label may be an email: the shared read never carries one.
   if (known !== undefined && known !== "" && !known.includes("@")) {
     return known;
@@ -130,6 +154,21 @@ export const limitSentenceOf = (
     ? `${label} reached its ${windowLabel} until ${until}.`
     : `${label} reached its ${windowLabel}.`;
 };
+
+/** T3's accounts' plan usage as shown at `now`. */
+const accountPlanUsagesAt = (
+  catalog: AgentChoices | undefined,
+  now: Date
+): AIAccountPlanUsage[] | undefined =>
+  catalog?.planUsages?.map((account) => ({
+    ...account,
+    label: accountLabelOf(catalog, account.instanceId),
+    windows: account.windows.map(({ usedPercent, ...window }) =>
+      window.resetsAt === undefined || isActiveReset(window.resetsAt, now)
+        ? { ...window, usedPercent }
+        : window
+    ),
+  }));
 
 const limitLineOf = (
   catalog: AgentChoices | undefined,
@@ -172,28 +211,36 @@ function memoryOverviewOf(
   const q = readLatestMemoryQuota(engine, now, quotaPath);
   if (!q) {
     if (engine === "openrouter")
-      return { provider, status: "DeepSeek Flash 1214" };
+      return { engine, provider, status: "DeepSeek Flash 1214" };
     return hasQuota(engine)
-      ? { provider, status: "Remaining allowance unknown" }
-      : { provider };
+      ? { engine, provider, status: "Remaining allowance unknown" }
+      : { engine, provider };
   }
+  const usage = {
+    ...(q.resetsAt !== null ? { resetsAt: q.resetsAt } : {}),
+    usedPercent: q.used,
+  };
   if (reserved(q, now.getTime())) {
     const until =
       q.resetsAt !== null
         ? formatLocalReset(q.resetsAt, zoneAt(q.resetsAt), now)
         : undefined;
     return {
+      engine,
       isPausedReserve: true,
       provider,
       status:
         until !== undefined
           ? `${q.used}% used, paused until ${until}`
           : `${q.used}% used, paused over reserve`,
+      usage,
     };
   }
   return {
+    engine,
     provider,
     status: `${q.used}% used`,
+    usage,
   };
 }
 
@@ -235,6 +282,10 @@ function agentsOverviewOf(
     (typeof reserve === "object" && reserve.over
       ? "Above reserve. Routine checks can wait."
       : undefined);
+  const account =
+    effectiveInstanceId !== undefined
+      ? { instanceId: effectiveInstanceId }
+      : {};
   if (service?.defaultSelection) {
     return {
       configured: "Chosen by you",
@@ -242,6 +293,7 @@ function agentsOverviewOf(
         selected ?? service.defaultSelection,
         catalog
       ),
+      ...account,
       ...(status !== undefined ? { status } : {}),
     };
   }
@@ -265,6 +317,7 @@ function agentsOverviewOf(
     return {
       configured: `From setup: ${setupName}`,
       effective,
+      ...account,
       ...(status !== undefined ? { status } : {}),
     };
   }
@@ -272,6 +325,7 @@ function agentsOverviewOf(
     return {
       configured: "Automatic default",
       effective: selectionLabelOf(selected, catalog),
+      ...account,
       ...(status !== undefined ? { status } : {}),
     };
   }
@@ -407,6 +461,9 @@ function askLifeOverviewOf(
     configured,
     effective,
     ...(hasNoAccount ? { hasNoAccount: true } : {}),
+    ...(effectiveInstanceId !== undefined
+      ? { instanceId: effectiveInstanceId }
+      : {}),
     source,
     ...(statusParts.length > 0 ? { status: statusParts.join(" ") } : {}),
     ...(pendingOrFailed !== undefined ? { switch: pendingOrFailed } : {}),
@@ -441,6 +498,7 @@ export function readAIAccountsOverview(
     opts.quotaPath ?? MEMORY_QUOTA_STATE
   );
   const backup = backupSummaryOf(catalog, now);
+  const accounts = accountPlanUsagesAt(catalog, now);
   const isAgentServiceOff =
     opts.service !== undefined
       ? service === undefined || service.off === true
@@ -450,6 +508,7 @@ export function readAIAccountsOverview(
 
   if (isAgentServiceOff) {
     return {
+      ...(accounts !== undefined ? { accounts } : {}),
       agents: { configured: "Agents are turned off", effective: "Off" },
       askLife: {
         configured: "Agents are turned off",
@@ -466,6 +525,7 @@ export function readAIAccountsOverview(
   const desired = selectionOf({ role: "main" });
   const standing = readStandingMainState(desired, opts.db);
   return {
+    ...(accounts !== undefined ? { accounts } : {}),
     agents: agentsOverviewOf(service, catalog, now),
     askLife: askLifeOverviewOf(service, catalog, standing, desired, now, words),
     at: now.toISOString(),

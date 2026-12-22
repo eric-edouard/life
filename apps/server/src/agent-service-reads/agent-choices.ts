@@ -62,8 +62,57 @@ export const AccountUsage = z.object({
     .optional(),
 });
 
+const isoTime = z.iso.datetime({ offset: true });
+
+/**
+ * One account's plan usage as T3 last read it: its windows, the resets it holds saved, and whether T3 may read it. Named
+ * parts only, so T3's credential fingerprint, emails and error text stop at the parser (`accountPlanUsagesOf`).
+ */
+export const AccountPlanUsage = z.object({
+  checkedAt: isoTime,
+  driver: z.string(),
+  instanceId: InstanceId,
+  /** Absent when it may be an email. */
+  label: z.string().optional(),
+  needsUsageAccess: z.literal(true).optional(),
+  savedResets: z
+    .object({
+      count: z.number().int().nonnegative(),
+      nextCreditId: z.string().optional(),
+      nextExpiresAt: isoTime.optional(),
+      options: z
+        .array(
+          z.object({
+            count: z.number().int().nonnegative(),
+            creditId: z.string(),
+            description: z.string(),
+            expiresAt: isoTime.optional(),
+            label: z.string(),
+          })
+        )
+        .optional(),
+    })
+    .optional(),
+  /** Why T3 has no reading: the plan has none, or the last read failed (the windows are then the last good ones). */
+  unavailable: z.enum(["unsupported", "probeFailed"]).optional(),
+  windows: z.array(
+    z.object({
+      id: z.string(),
+      kind: z.enum(["session", "weekly", "monthly", "other"]),
+      label: z.string(),
+      modelIds: z.array(z.string()).optional(),
+      resetsAt: isoTime.optional(),
+      usedPercent: z.number().min(0).max(100),
+      windowDurationMins: z.number().int().nonnegative().optional(),
+    })
+  ),
+});
+export type AccountPlanUsage = z.infer<typeof AccountPlanUsage>;
+
 export const AgentChoices = z.object({
   accounts: z.array(AccountUsage).optional(),
+  /** Every signed-in account T3 reads the plan of, one that can't run agents now included. */
+  planUsages: z.array(AccountPlanUsage).optional(),
   reservePercent: z.number().min(0).max(100).optional(),
   backup: ModelSelection.nullable().optional(),
   at: z.iso.datetime(),

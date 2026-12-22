@@ -24,7 +24,7 @@ const BRANCH = new RegExp(
 );
 // Kept on purpose, each with its reason: no capability fits a name that is a stored shape or an owner's order.
 const REASONS: Record<string, string> = {
-  "apps/server/src/host/messaging/portal-joins.ts DOUBLE_PUPPET_FIRST":
+  "apps/server/src/host/bridges/portal-joins.ts DOUBLE_PUPPET_FIRST":
     "An owner-ordered constant: which network double puppeting starts with.",
   "apps/server/src/records/zone.ts":
     "A stored `memory/zones.jsonl` schema names its sample's source.",

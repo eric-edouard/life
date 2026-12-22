@@ -57,7 +57,7 @@ For example, “Tell me immediately if delivery slips today” belongs with the 
 
 Only the receiving assignment gets a forwarded quote alongside its event, including on resume and mid-turn. Sibling notices carry facts only. A worker starting fresh sees the questions and times of its visible pending cards. A fresh main session sees outstanding work even when no earlier conversation fits. The runtime identifies the current host on full turns. Installed tools and account access still need verification.
 
-The main session's ask carries the running matters digest: the most pressing matters in a line each, whole on a fresh session or after a compaction, then only what changed. It decides what to open (`read_matter`) or hand on.
+The main session's ask carries the owner's situation (where they are, what is coming, who is involved, what is open or settled), whole on a fresh session, after a compaction and when it changed, so it answers without looking up what Life already knows. It also carries the running matters digest: the most pressing matters in a line each, whole on a fresh session or after a compaction, then only what changed. It decides what to open (`read_matter`) or hand on.
 
 Ask Life and workers receive their playbook as standing rules. Life refreshes active owner instructions for each turn through `sessionAgentFor` and `readInForce`. Check the input a resumed session actually receives, including after a priority changes.
 
@@ -79,7 +79,7 @@ Installing software does not authorize spending, sharing private data, granting 
 
 ## Attention and follow-up
 
-Life delivers events and keeps the evidence, commitments and wake times. The agent decides what warrants investigation, when a different approach might help, and whether to interrupt the person: a card's `push` (`now`, `good_moment`, `none`), with his instructions and moments enforced in code (`gate.ts`).
+Life delivers events and keeps the evidence, commitments and wake times. The agent decides what warrants investigation, when a different approach might help, and whether to interrupt the person: a card's `push` (`now`, `good_moment`, `none`), with his interruption level, instructions and moments enforced in code (`gate.ts`); each agent is told what a `push` does at his level now.
 
 Owner decision, 19 Dec 2026. Across tools, wakes and delivery, silence implies neither consent nor refusal. Give the deciding agent the prior question, when it was asked, who withdrew or answered it if anyone, the current trigger and the owner's instructions. An unanswered question may be worth leaving alone. A requested arrival reminder may be due even when the Matter's cited messages are unchanged.
 

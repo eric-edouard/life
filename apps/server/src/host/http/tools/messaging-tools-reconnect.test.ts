@@ -14,7 +14,7 @@ import {
   toolAnswerOf,
   useMessagingToolsSetup as setupMessagingTools,
 } from "../../../test-data/messaging-tools-test-harness";
-import { PHONE_RECONNECT_REFUSAL } from "../../messaging/network-sign-in";
+import { PHONE_RECONNECT_REFUSAL } from "../../bridges/network-sign-in";
 import { notHis } from "../mcp-tool";
 
 const ToolReply = z.object({

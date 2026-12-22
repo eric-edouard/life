@@ -38,8 +38,11 @@ import {
 import { LedgerEntry } from "../../records/ledger-entry";
 import { action } from "../../test-data/record-fixtures";
 import { seedMatterEvents } from "../../test-data/test-matters";
+import {
+  readOpenRequestForOwner,
+  readPendingOwnerRequests,
+} from "../inbox/inbox";
 import { answerWithResult } from "./answer-result";
-import { readOpenRequestForOwner, readPendingOwnerRequests } from "./inbox";
 
 const must = <T>(value: T | undefined): T => {
   if (value === undefined) {

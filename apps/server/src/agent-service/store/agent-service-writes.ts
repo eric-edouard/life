@@ -65,6 +65,8 @@ export interface AgentService {
   };
   /** The running matters the main session is told of; none given: the gateway's (`callRunningMatters`). */
   runningMatters?: () => Promise<{ matters: RunningMatter[] }>;
+  /** His situation the main session is told of; none given: the gateway's (`callOwnerSituation`). */
+  ownerSituation?: () => Promise<{ built: string; text: string }>;
   /** Runtimes by instance id that answer before `instances` (a test's fakes). */
   runtimes: Record<string, Runtime>;
   sources?: ListenedSource[];

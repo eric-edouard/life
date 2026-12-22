@@ -1,0 +1,735 @@
+{
+  "detail": "Start with AI usage.",
+  "headline": "7 things need you",
+  "life": [
+    {
+      "about": "Facts about your days, people and plans, taken from your sources.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "kind": "activity",
+          "layer": "memory"
+        },
+        "words": "See all"
+      },
+      "arrived": 0,
+      "facts": [
+        {
+          "label": "People",
+          "value": "26"
+        },
+        {
+          "label": "Full review",
+          "value": "Today at 5:12"
+        },
+        {
+          "label": "Next review",
+          "value": "Tomorrow around 5:00"
+        }
+      ],
+      "group": 0,
+      "health": "broken",
+      "icon": "memory",
+      "id": "memory",
+      "line": "2 days ago",
+      "name": "Memory",
+      "privacy": null,
+      "recent": [
+        {
+          "id": "memory-0",
+          "isFailure": false,
+          "when": "17:42",
+          "words": "Plan the lake weekend"
+        },
+        {
+          "id": "memory-1",
+          "isFailure": false,
+          "when": "17:20",
+          "words": "Renew the bike insurance"
+        },
+        {
+          "id": "memory-2",
+          "isFailure": false,
+          "when": "16:58",
+          "words": "Choose a school for Juno"
+        },
+        {
+          "id": "memory-3",
+          "isFailure": false,
+          "when": "15:31",
+          "words": "Repair the garden gate"
+        }
+      ],
+      "recentTitle": "Recent changes",
+      "status": "The last two nightly reviews didn’t finish. New messages are still saved."
+    },
+    {
+      "about": "They draft replies and do research. They never send a message without your OK.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "kind": "activity",
+          "layer": "agents"
+        },
+        "words": "See all"
+      },
+      "arrived": 0,
+      "facts": [
+        {
+          "label": "Waiting for your answer",
+          "value": "Unknown"
+        }
+      ],
+      "group": 0,
+      "health": "unknown",
+      "icon": "agents",
+      "id": "agents",
+      "line": "Not checked",
+      "name": "Agents",
+      "privacy": null,
+      "recent": [],
+      "recentTitle": null,
+      "status": "Life couldn’t check your agents just now."
+    },
+    {
+      "about": "The Life app on your iPhone. It reaches this Mac from anywhere, as long as the Mac is awake.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "kind": "page",
+          "page": "pair"
+        },
+        "words": "Pair your phone"
+      },
+      "arrived": 0,
+      "facts": [
+        {
+          "label": "Remote access",
+          "value": "Not set up"
+        }
+      ],
+      "group": 1,
+      "health": "off",
+      "icon": "iphone",
+      "id": "phone-app",
+      "line": "Not paired",
+      "name": "Phone",
+      "privacy": null,
+      "recent": [],
+      "recentTitle": null,
+      "status": "No phone is paired yet."
+    },
+    {
+      "about": "",
+      "accounts": [
+        {
+          "isAgents": false,
+          "left": "Unknown",
+          "level": null,
+          "name": "OpenRouter",
+          "use": "Memory AI",
+          "words": "Prepaid credit"
+        },
+        {
+          "isAgents": true,
+          "left": "Used up",
+          "level": 0,
+          "name": "Claude",
+          "use": "Agent AI",
+          "words": "Resets at 18:00"
+        }
+      ],
+      "action": {
+        "does": {
+          "kind": "page",
+          "page": "ai"
+        },
+        "words": "Change AI"
+      },
+      "arrived": 0,
+      "facts": [
+        {
+          "label": "Memory",
+          "value": "$8.10"
+        },
+        {
+          "label": "Speech, estimated",
+          "value": "$0.40"
+        }
+      ],
+      "group": 2,
+      "health": "broken",
+      "icon": "brain",
+      "id": "ai",
+      "line": "Used up",
+      "name": "AI usage",
+      "privacy": "What Life reads goes to OpenRouter, only to hosts that keep no data, paid from your OpenRouter credits.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Claude is used up until 18:00. Agents wait until then."
+    },
+    {
+      "about": "An encrypted copy of your memory, settings and recordings.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "kind": "page",
+          "page": "backup"
+        },
+        "words": "Backup settings"
+      },
+      "arrived": 0,
+      "facts": [
+        {
+          "label": "Last backup",
+          "value": "Today at 10:15"
+        },
+        {
+          "label": "Size",
+          "value": "11 GB"
+        }
+      ],
+      "group": 2,
+      "health": "broken",
+      "icon": "drive",
+      "id": "backup",
+      "line": "Not checked",
+      "name": "Backup",
+      "privacy": null,
+      "recent": [],
+      "recentTitle": null,
+      "status": "The last backup was made, but checking it failed."
+    }
+  ],
+  "needsHim": "ai",
+  "observedAt": "2026-12-22T17:45:00.000Z",
+  "sources": [
+    {
+      "about": "Your chats, sent and received.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "kind": "retry",
+          "part": "whatsapp"
+        },
+        "words": "Try again"
+      },
+      "arrived": 64,
+      "facts": [
+        {
+          "label": "Today",
+          "value": "64 messages"
+        },
+        {
+          "label": "Last received",
+          "value": "This hour"
+        },
+        {
+          "label": "Saved",
+          "value": "48,210 messages"
+        },
+        {
+          "label": "History since",
+          "value": "Mar 2019"
+        }
+      ],
+      "group": 0,
+      "health": "broken",
+      "icon": "whatsapp",
+      "id": "whatsapp",
+      "line": "Stopped",
+      "name": "WhatsApp",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "WhatsApp stopped answering. Your saved messages are safe."
+    },
+    {
+      "about": "Your messages, sent and received.",
+      "accounts": [],
+      "action": null,
+      "arrived": 12,
+      "facts": [
+        {
+          "label": "Today",
+          "value": "12 messages"
+        },
+        {
+          "label": "Last received",
+          "value": "This hour"
+        },
+        {
+          "label": "Saved",
+          "value": "21,904 messages"
+        },
+        {
+          "label": "History since",
+          "value": "Jan 2017"
+        }
+      ],
+      "group": 0,
+      "health": "ok",
+      "icon": "imessage",
+      "id": "imessage",
+      "line": "12 messages",
+      "name": "iMessage",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Working"
+    },
+    {
+      "about": "Your direct messages, sent and received.",
+      "accounts": [],
+      "action": null,
+      "arrived": 7,
+      "facts": [
+        {
+          "label": "Today",
+          "value": "7 messages"
+        },
+        {
+          "label": "Last received",
+          "value": "Around 14:00"
+        },
+        {
+          "label": "Saved",
+          "value": "3,118 messages"
+        },
+        {
+          "label": "History since",
+          "value": "Jun 2021"
+        }
+      ],
+      "group": 0,
+      "health": "ok",
+      "icon": "instagram",
+      "id": "instagram",
+      "line": "Needs your OK",
+      "name": "Instagram",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Older chats wait for your OK on your phone. New messages come in as usual."
+    },
+    {
+      "about": "Your chats, sent and received.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "kind": "page",
+          "page": "messaging"
+        },
+        "words": "Finish setup"
+      },
+      "arrived": 0,
+      "facts": [],
+      "group": 0,
+      "health": "off",
+      "icon": "line",
+      "id": "line",
+      "line": "Finish setup",
+      "name": "LINE",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "LINE needs its keys before you can sign in."
+    },
+    {
+      "about": "Your chats, sent and received.",
+      "accounts": [],
+      "action": null,
+      "arrived": 1,
+      "facts": [
+        {
+          "label": "Today",
+          "value": "1 message"
+        },
+        {
+          "label": "Last received",
+          "value": "Around 9:00"
+        },
+        {
+          "label": "Saved",
+          "value": "1,204 messages"
+        },
+        {
+          "label": "History since",
+          "value": "Oct 2022"
+        }
+      ],
+      "group": 0,
+      "health": "ok",
+      "icon": "messenger",
+      "id": "messenger",
+      "line": "1 message",
+      "name": "Messenger",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Working"
+    },
+    {
+      "about": "Your direct messages, sent and received.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "account": null,
+          "kind": "sign_in",
+          "with": "linkedin"
+        },
+        "words": "Connect"
+      },
+      "arrived": 0,
+      "facts": [],
+      "group": 0,
+      "health": "off",
+      "icon": "linkedin",
+      "id": "linkedin",
+      "line": "Add",
+      "name": "LinkedIn",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Not connected"
+    },
+    {
+      "about": "Your chats, sent and received.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "integration": "source:telegram",
+          "kind": "turn_on"
+        },
+        "words": "Turn on"
+      },
+      "arrived": 0,
+      "facts": [],
+      "group": 0,
+      "health": "off",
+      "icon": "telegram",
+      "id": "telegram",
+      "line": "Add",
+      "name": "Telegram",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Not connected"
+    },
+    {
+      "about": "Your Gmail accounts, sent and received.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "account": "nadia@example.com",
+          "kind": "sign_in",
+          "with": "google"
+        },
+        "words": "Sign in again"
+      },
+      "arrived": 38,
+      "facts": [
+        {
+          "label": "Today",
+          "value": "38 emails"
+        },
+        {
+          "label": "Last received",
+          "value": "This hour"
+        },
+        {
+          "label": "Saved",
+          "value": "12,480 emails"
+        },
+        {
+          "label": "History since",
+          "value": "Aug 2020"
+        }
+      ],
+      "group": 1,
+      "health": "broken",
+      "icon": "gmail",
+      "id": "gmail",
+      "line": "1 of 2 accounts",
+      "name": "Gmail",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Google signed Life out of nadia@example.com. Your other account still works."
+    },
+    {
+      "about": "The accounts in Apple Mail.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "kind": "permission",
+          "permission": "full_disk_access"
+        },
+        "words": "Open System Settings"
+      },
+      "arrived": 2,
+      "facts": [
+        {
+          "label": "Today",
+          "value": "2 emails"
+        },
+        {
+          "label": "Last received",
+          "value": "Around 11:00"
+        },
+        {
+          "label": "Saved",
+          "value": "640 emails"
+        },
+        {
+          "label": "History since",
+          "value": "May 2023"
+        }
+      ],
+      "group": 1,
+      "health": "broken",
+      "icon": "mail",
+      "id": "mail",
+      "line": "No access",
+      "name": "Mail",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Life needs Full Disk Access to read new mail."
+    },
+    {
+      "about": "Your issues and pull requests.",
+      "accounts": [],
+      "action": null,
+      "arrived": 0,
+      "facts": [],
+      "group": 1,
+      "health": "connecting",
+      "icon": "github",
+      "id": "github",
+      "line": "Connecting",
+      "name": "GitHub",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Connecting"
+    },
+    {
+      "about": "What your pendant records, turned into text.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "kind": "retry",
+          "part": "voice"
+        },
+        "words": "Try again"
+      },
+      "arrived": 9,
+      "facts": [
+        {
+          "label": "Speech today",
+          "value": "2 h 14 min"
+        },
+        {
+          "label": "Conversations",
+          "value": "9"
+        },
+        {
+          "label": "Last received",
+          "value": "This hour"
+        },
+        {
+          "label": "Saved",
+          "value": "1,310 conversations"
+        },
+        {
+          "label": "History since",
+          "value": "Jul 2025"
+        }
+      ],
+      "group": 2,
+      "health": "broken",
+      "icon": "waveform",
+      "id": "voice",
+      "line": "Stopped",
+      "name": "Pendant",
+      "privacy": "Turned into text on this Mac, unless you turn on cloud transcription. The text goes to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Speech to text stopped. Recordings wait safely until it starts again."
+    },
+    {
+      "about": "Who you called and for how long. Never what was said.",
+      "accounts": [],
+      "action": null,
+      "arrived": 3,
+      "facts": [
+        {
+          "label": "Today",
+          "value": "3 calls"
+        },
+        {
+          "label": "Last received",
+          "value": "Around 16:00"
+        },
+        {
+          "label": "Saved",
+          "value": "2,046 calls"
+        },
+        {
+          "label": "History since",
+          "value": "Jan 2022"
+        }
+      ],
+      "group": 2,
+      "health": "ok",
+      "icon": "phone",
+      "id": "phone",
+      "line": "3 calls",
+      "name": "Calls",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Working"
+    },
+    {
+      "about": "What your photos show, described on this Mac.",
+      "accounts": [],
+      "action": null,
+      "arrived": 0,
+      "facts": [],
+      "group": 2,
+      "health": "off",
+      "icon": "photos",
+      "id": "photos",
+      "line": "No library",
+      "name": "Photos",
+      "privacy": "Your photos never leave this Mac. Only a written description goes to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "There is no Photos library on this Mac."
+    },
+    {
+      "about": "Which apps and sites you use, on all your devices. Never what’s in them.",
+      "accounts": [],
+      "action": null,
+      "arrived": 31,
+      "facts": [
+        {
+          "label": "Today",
+          "value": "5 h 40 min"
+        },
+        {
+          "label": "Devices",
+          "value": "2"
+        },
+        {
+          "label": "History since",
+          "value": "Nov 2025"
+        }
+      ],
+      "group": 2,
+      "health": "ok",
+      "icon": "screen",
+      "id": "screen",
+      "line": "5 h 40 min",
+      "name": "Screen Time",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Working"
+    },
+    {
+      "about": "Your Apple Notes.",
+      "accounts": [],
+      "action": null,
+      "arrived": 0,
+      "facts": [],
+      "group": 2,
+      "health": "unknown",
+      "icon": "notes",
+      "id": "notes",
+      "line": "Not checked",
+      "name": "Notes",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Life couldn’t check Notes just now."
+    },
+    {
+      "about": "Sleep, steps and heart, from your iPhone.",
+      "accounts": [],
+      "action": null,
+      "arrived": 1,
+      "facts": [
+        {
+          "label": "Today",
+          "value": "Updated"
+        },
+        {
+          "label": "History since",
+          "value": "Aug 2025"
+        }
+      ],
+      "group": 2,
+      "health": "ok",
+      "icon": "heart",
+      "id": "apple-health",
+      "line": "Updated",
+      "name": "Health",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Working"
+    },
+    {
+      "about": "Your past conversations with ChatGPT.",
+      "accounts": [],
+      "action": {
+        "does": {
+          "kind": "continue_import",
+          "source": "chatgpt"
+        },
+        "words": "Continue"
+      },
+      "arrived": 0,
+      "facts": [
+        {
+          "label": "Saved",
+          "value": "530 conversations"
+        },
+        {
+          "label": "History since",
+          "value": "Feb 2023"
+        }
+      ],
+      "group": 3,
+      "health": "ok",
+      "icon": "chatgpt",
+      "id": "chatgpt",
+      "line": "Paused",
+      "name": "ChatGPT",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Reading paused after 120 of 212 conversations. Nothing is lost."
+    },
+    {
+      "about": "Your past conversations with Claude.",
+      "accounts": [],
+      "action": null,
+      "arrived": 0,
+      "facts": [],
+      "group": 3,
+      "health": "connecting",
+      "icon": "claude",
+      "id": "claude",
+      "line": "120 of 212",
+      "name": "Claude",
+      "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
+      "recent": [],
+      "recentTitle": null,
+      "status": "Reading 120 of 212 conversations. New messages wait until it is done."
+    }
+  ]
+}

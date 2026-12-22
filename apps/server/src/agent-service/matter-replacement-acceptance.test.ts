@@ -704,12 +704,12 @@ const answerAfterPoll = async (
 };
 
 describe("durable matter card edge cases", () => {
-  it("endAssignment withdraws undelivered held Matter cards cleanly", async () => {
+  it("endAssignment keeps a Matter card whose push is held: it is in his inbox like a delivered one", async () => {
     const s = setup();
     const held = await setupHeldMatterCard(s, "matter_00000000ac22");
     await endAssignment(s.agentService, held.row, "Done for now");
     expect(agentQuestionsNow().find((d) => d.id === held.cardId)?.state).toBe(
-      "withdrawn"
+      "open"
     );
     await rm(MATTER_LOG, { force: true });
   });

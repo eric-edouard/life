@@ -177,7 +177,7 @@
       "limits": "Check the selected mode, permission and available speech service. Language identification can be wrong. Windows has a different set of speech options.",
       "sources": [
         "apps/server/src/host/processes/voice.ts:146",
-        "apps/server/src/host/setup/computer.ts:24",
+        "apps/server/src/host/platform/computer.ts:24",
         "apps/voice-server/src/transcribe/route-turns.ts:74",
         "apps/voice-server/src/transcribe/mai.ts:108",
         "apps/voice-server/src/transcribe/config.ts:33",
@@ -259,8 +259,8 @@
       "sources": [
         "apps/server/src/host/messaging/translate-text.ts:56",
         "apps/ios/Life/Messaging/TranslationRow.swift:33",
-        "apps/server/src/host/messaging/bridges.ts:99",
-        "apps/server/src/host/messaging/network-sign-in.ts:303",
+        "apps/server/src/host/bridges/bridges.ts:99",
+        "apps/server/src/host/bridges/network-sign-in.ts:303",
         "apps/server/src/sources/matrix/matrix-remembered-sign-in.ts:55",
         "apps/server/src/host/setup/connect-google.ts:44"
       ],
@@ -278,7 +278,7 @@
       "sources": [
         "apps/server/src/core/redact.ts:14",
         "apps/server/src/core/redact.ts:37",
-        "apps/server/src/host/owner-requests/inbox.ts:232",
+        "apps/server/src/host/inbox/inbox.ts:232",
         "apps/server/src/host/http/tools/messaging-tools.ts:232",
         "apps/server/src/memory/delete-from-memory.ts:166",
         "apps/server/src/memory/delete-from-memory.ts:505"

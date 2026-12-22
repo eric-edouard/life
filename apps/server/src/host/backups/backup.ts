@@ -1,11 +1,5 @@
 import { randomBytes } from "node:crypto";
-import {
-  existsSync,
-  readFileSync,
-  rmSync,
-  statfsSync,
-  statSync,
-} from "node:fs";
+import { existsSync, rmSync, statfsSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 import { clock, HOUR, MIN } from "../../core/clock";
@@ -30,10 +24,11 @@ import {
 import { SECRETS, writeSecret } from "../../core/secret";
 import { expand, setSettings, settings } from "../../core/settings";
 import { localTime } from "../../memory/time/zone-store";
+import { supervisedJob } from "../health/job-status";
+import { recordOwnerChange } from "../health/owner-changes";
+import { readBackupTarget } from "../platform/backup-target";
 import { freeSpaceOf } from "../platform/computer-facts";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
-import { recordOwnerChange } from "../settings/owner-changes";
-import { supervisedJob } from "../watcher/job-status";
 import type { Manifest } from "./export";
 import { stage } from "./export";
 
@@ -153,36 +148,6 @@ function startBackup(folder: string): string {
     what: `backup configured at ${repository}`,
   });
   return key;
-}
-
-/**
- * Life's `backup` setting as voice needs it, its password read the way restic reads it: from Life's key file for a
- * setting made since (`passwordOf`), else from the command an older one stored (`sh` prints it, so the Mac only). None
- * when no backup is set, or when the password can't be read.
- */
-async function readBackupTarget() {
-  const target = settings().backup;
-  return target && isOn("backup")
-    ? await readBackupPassword(target.password).then((password) =>
-        password
-          ? { password, repository: expand(target.repository) }
-          : undefined
-      )
-    : undefined;
-}
-
-/** The password itself: the key's file (none where it isn't there), or the stored command's output (none where there is no `sh`). */
-async function readBackupPassword(
-  command?: string
-): Promise<string | undefined> {
-  if (!(typeof command === "string" && command.length > 0)) {
-    if (!existsSync(SECRETS.backupKey)) {
-      return undefined;
-    }
-    const key = readFileSync(SECRETS.backupKey, { encoding: "utf8" });
-    return key.trim() || undefined;
-  }
-  return await hostPlatform.readBackupPassword(command);
 }
 
 /** A repository restic reads from a path on this computer, not a backend (`s3:`, `b2:`, `rest:`…). Pure. */
@@ -529,6 +494,5 @@ export {
   isLocalRepository,
   passwordOf,
   readBackup,
-  readBackupTarget,
   startBackup,
 };

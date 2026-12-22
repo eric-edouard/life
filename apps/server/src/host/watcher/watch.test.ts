@@ -32,13 +32,14 @@ import {
   voiceStore,
 } from "../../test-data/store-fixtures";
 import * as todoList from "../../todo-list/backend";
+import { readJobStatuses } from "../health/job-status";
+import type { WatcherHealth } from "../health/watcher-health";
 import * as report from "../outputs/report";
 import * as runningCode from "../processes/running-code";
 import { hearPress, recordTranscriptUnavailablePress } from "./hear-press";
 import { hear } from "./hear-wake-words";
 import type { Pending } from "./hearing-queue";
 import { hearings, holdFor, readHearingOutage, resumed } from "./hearing-queue";
-import { readJobStatuses } from "./job-status";
 import * as todoListChanges from "./todo-list-changes";
 import { startTodoListRead } from "./todo-list-read";
 import {
@@ -51,7 +52,6 @@ import {
 } from "./watch";
 import { publishToday } from "./watch-index";
 import { mailStuckLock, syncMeasurements } from "./watch-jobs";
-import type { WatcherHealth } from "./watcher-health";
 
 const LOCK_KEY = /^lock\//u;
 const at = (m: number) => new Date(Date.UTC(2026, 9, 15, 10, m, 0));

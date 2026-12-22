@@ -59,6 +59,7 @@ import {
   WAIT_MS,
 } from "../agents/change-registered-agent";
 import type { Caller, ProgressStep, ToolCall } from "../connector/tool-call";
+import { readOpenRequestForOwner } from "../inbox/inbox";
 import {
   closedStepOf,
   endByHisWord,
@@ -70,12 +71,12 @@ import {
   noteCardPartSent,
 } from "../messaging/card-sends-in-flight";
 import { freshenChannel } from "../messaging/chat-sync";
-import { changeSetting } from "../settings/settings-gate";
-import { clearComputerHandoff } from "../setup/computer-handoffs";
+import { clearComputerHandoff } from "../platform/computer-handoffs";
 import {
   checkMessagesAutomation,
   showMessagesAutomationOnComputer,
-} from "../setup/mac-access";
+} from "../platform/mac-access";
+import { changeSetting } from "../settings/settings-gate";
 import {
   changedOf,
   computerHandoffOfLines,
@@ -84,7 +85,6 @@ import {
   readOwnerRequestResult,
 } from "./answer-result-view";
 import { lookForDone } from "./done-seen";
-import { readOpenRequestForOwner } from "./inbox";
 import { addEventByHisWord } from "./owner-request-event-calendar";
 
 /** An answer's call: `isHisPhone`, his phone's own app, alone runs what only his tap may (the Messages check). */

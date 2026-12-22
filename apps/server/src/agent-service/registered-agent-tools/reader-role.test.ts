@@ -3,7 +3,7 @@ import { describe, expect, it } from "bun:test";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { ASK_TOLD } from "../../events/events";
-import { ask as recordAsk } from "../../host/owner-requests/asks";
+import { ask as recordAsk } from "../../host/acts/asks";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { askAssignment } from "../main-session/main-questions";
 import type { AgentPower } from "../runtimes/contract";

@@ -29,17 +29,14 @@ import {
   changeRulesOf,
   settingDefinitionOf,
 } from "../../wire/settings/setting-definitions";
+import { OWNER_CHANGES } from "../health/owner-changes";
+import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform } from "../platform/host-platform";
 import * as neverSleep from "../platform/never-sleep";
 import * as unlockMac from "../platform/unlock-mac";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
-import { effectiveVoiceTranscriberOf } from "../setup/computer";
-import { OWNER_CHANGES } from "./owner-changes";
-import {
-  changeSetting,
-  connectorAddressOf,
-  readSettingsView,
-} from "./settings-gate";
+import { connectorAddressOf, readSettingsView } from "../setup/settings-view";
+import { changeSetting } from "./settings-gate";
 
 const BEFORE: Settings = readSettings();
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;

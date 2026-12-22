@@ -2,12 +2,12 @@ import { MIN, realTime } from "../../core/clock";
 import { isOwnLife } from "../../core/platform";
 import { readVoiceSecrets } from "../../sources/voice-server/voice-server-call";
 import { speechModeOf } from "../platform/computer-facts";
-import type { SpeechServiceRecord } from "./speech-install";
+import type { SpeechServiceRecord } from "../platform/speech-install";
 import {
   IDENTITY_URL,
   readSpeechRecord,
   RESTARTS_WITHIN,
-} from "./speech-install";
+} from "../platform/speech-install";
 import type { VoiceInputs } from "./voice";
 import {
   canRunVoiceServerOf,
@@ -86,7 +86,11 @@ export async function voiceRecognitionOf(
   if (!v.speakers) {
     return { state: "off" };
   }
-  if (isInstallingLocal && record === undefined) {
+  // Nothing starts before local speech is installed: a start on record is recognition's, from before he chose it.
+  if (
+    isInstallingLocal &&
+    (record === undefined || record.state === "starting")
+  ) {
     return { reason: "Local speech isn’t installed.", state: "failed" };
   }
   if (!isInstallingLocal && (await isAnswering())) {

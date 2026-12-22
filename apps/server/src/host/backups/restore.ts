@@ -26,7 +26,7 @@ import { ARCHIVED } from "../../memory/units/sources";
 import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
 import { storeFiles } from "../../sources/voice-server/voice-store";
 import { isEmpty } from "../setup/init";
-import { migrateStagedRestore } from "../status/startup-admission";
+import { migrateStagedRestore } from "../updates/startup-admission";
 import type { Manifest } from "./export";
 import {
   EMBEDDED_T3_IN_EXPORT,

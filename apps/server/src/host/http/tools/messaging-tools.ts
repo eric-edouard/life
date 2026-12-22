@@ -23,6 +23,10 @@ import { decode, encode } from "../../../memory/store/page-cursor";
 import { idPartsOfSource } from "../../../memory/units/sources";
 import { readChatVoiceNoteWords } from "../../../sources/voice-server/voice-notes";
 import { voiceNoteOf } from "../../../wire/chat-message";
+import {
+  PhoneNetworkReconnect,
+  reconnectMessagingNetwork,
+} from "../../bridges/network-sign-in";
 import { actInChatByHisWord, ChatAct } from "../../messaging/chat-acts";
 import type { ChatReadDeps } from "../../messaging/chat-fold";
 import { chatFoldReader, chatReadDepsNow } from "../../messaging/chat-fold";
@@ -39,10 +43,6 @@ import {
   chatOf,
 } from "../../messaging/chat-marks";
 import { chatPageReader } from "../../messaging/chat-page";
-import {
-  PhoneNetworkReconnect,
-  reconnectMessagingNetwork,
-} from "../../messaging/network-sign-in";
 import type { TranslateDeps } from "../../messaging/translate-text";
 import {
   adaptMessageToChatLanguage,
