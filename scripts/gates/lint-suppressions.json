@@ -11594,23 +11594,17 @@
     "typescript/no-unnecessary-condition": {
       "count": 1
     },
-    "typescript/no-unsafe-argument": {
-      "count": 4
-    },
     "typescript/no-unsafe-assignment": {
-      "count": 3
+      "count": 1
     },
     "typescript/no-unsafe-member-access": {
-      "count": 11
+      "count": 5
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     },
     "typescript/require-array-sort-compare": {
       "count": 2
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 1
     }
   },
   "scripts/gates/cases-check.ts": {
