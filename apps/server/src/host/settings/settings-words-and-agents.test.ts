@@ -12,7 +12,7 @@ import {
 } from "../../core/settings";
 import { OwnerChange } from "../../records/owner-change";
 import { SETTING_DEFINITIONS } from "../../wire/settings/setting-definitions";
-import { OWNER_CHANGES } from "./owner-changes";
+import { OWNER_CHANGES } from "../health/owner-changes";
 import { changeSetting } from "./settings-gate";
 
 const BEFORE: Settings = readSettings();

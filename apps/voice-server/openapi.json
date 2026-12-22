@@ -1362,6 +1362,11 @@
           "state": {
             "type": "string",
             "enum": ["ready", "needed", "unavailable", "retry", "busy"]
+          },
+          "takesRecordings": {
+            "type": "boolean",
+            "enum": [false],
+            "description": "false where the voice can't be learned from a recording, only from turns already heard"
           }
         },
         "required": ["exemplars", "state"]

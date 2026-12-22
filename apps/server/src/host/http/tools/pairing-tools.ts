@@ -8,7 +8,7 @@ import {
   revokePairedApp,
 } from "../../connector/oauth-store";
 import type { Caller } from "../../connector/tool-call";
-import { recordOwnerChange } from "../../settings/owner-changes";
+import { recordOwnerChange } from "../../health/owner-changes";
 import type { ConnectorTool, LifeServer } from "../mcp-tool";
 import { connectorTool } from "../mcp-tool";
 import { mintPairingCode } from "../oauth";

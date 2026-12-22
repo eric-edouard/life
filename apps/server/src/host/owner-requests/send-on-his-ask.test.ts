@@ -3,15 +3,15 @@ import { rmSync } from "node:fs";
 
 import { DAY } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/life-names";
-import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
-import { INSTRUCTIONS } from "../../memory/ledger/instructions";
-import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
+import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
+import { INSTRUCTIONS } from "../../memory/matters/instructions";
+import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import * as draftSend from "../../memory/owner-requests/draft-send";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { storedCardVersionNow } from "../../test-data/card-version";
-import * as inbox from "./inbox";
+import * as inbox from "../inbox/inbox";
 import { sendCardOnHisAsk } from "./send-on-his-ask";
 
 // Made-up people, chats and ids throughout. Send on his ask (the owner's ruling of 21 Dec 2026): the main session's

@@ -61,5 +61,6 @@
   "./scripts/gates/data-migration-gate.test.ts",
   "./scripts/gates/night-cursors.test.ts",
   "./scripts/gates/model-stage-reruns.test.ts",
-  "./scripts/gates/swift-enums.test.ts"
+  "./scripts/gates/swift-enums.test.ts",
+  "./scripts/shared/test-temp.test.ts"
 ]

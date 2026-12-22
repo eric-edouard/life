@@ -14,7 +14,7 @@ import { thrownErrorOf } from "../../core/thrown-error";
 import { enabledSources } from "../../memory/units/sources";
 import { windowProblemOf } from "../../sources/shared/chat-takes";
 import type { Descriptor, SendPath } from "../../sources/shared/contract";
-import { recordOwnerChange } from "../settings/owner-changes";
+import { recordOwnerChange } from "../health/owner-changes";
 import { changeLocalChatState, chatOf, readIdOf } from "./chat-marks";
 
 // His chat acts (docs/glossary.md "chat act"): content-free acts of his in a chat, on his tap, from his phone alone

@@ -51,6 +51,10 @@ interface ReleaseFaultOptions {
   macBuildBad?: boolean;
   /** The landing also touches the Mac app, whose swap finds an open agent turn. */
   macBusy?: boolean;
+  /** The landing also touches the Mac app, and another agent's pull moves the checkout before its build. */
+  macHeadMoves?: boolean;
+  /** Tailscale drops during the phone build, so neither it nor the restored one can be checked. */
+  phoneCutOff?: "previous restored" | "no previous";
   /** The phone build itself fails. */
   phoneFails?: boolean;
   probeFails?: boolean;
@@ -81,6 +85,8 @@ interface ReleaseOptions extends ReleaseFaultOptions, ReleaseTimingOptions {
   /** The kill switch's reason, when releases are held. */
   held?: string;
   priorRollbacks?: number;
+  /** What Tailscale says of this Mac, else no answer. */
+  tailscaleOnline?: boolean;
   /** What the model writes as the phone build's notes, else nothing (the PR titles are used). */
   whatsNew?: string;
 }
@@ -91,7 +97,14 @@ async function installReleaseStubs(
   calls: string,
   opts: Pick<
     ReleaseOptions,
-    "checksFail" | "hasRepairAgent" | "phoneFails" | "probeFails" | "whatsNew"
+    | "checksFail"
+    | "hasRepairAgent"
+    | "macHeadMoves"
+    | "phoneCutOff"
+    | "phoneFails"
+    | "probeFails"
+    | "tailscaleOnline"
+    | "whatsNew"
   >
 ) {
   const stub = async (name: string, body: string): Promise<void> => {
@@ -114,17 +127,25 @@ async function installReleaseStubs(
   await Promise.all(
     ["gh", "resend", "claude", "pgrep"].map((name) => stub(name, "exit 1"))
   );
+  await stub(
+    "tailscale",
+    opts.tailscaleOnline === undefined
+      ? "exit 1"
+      : `[ -f '${root}/cut-off' ] && { echo '{"Self":{"Online":false}}'; exit 0; }; echo '{"Self":{"Online":${opts.tailscaleOnline}}}'`
+  );
   if (opts.whatsNew !== undefined) {
     await stub("claude", `printf '%s\\n' '${opts.whatsNew}'`);
   }
+  const cutOff = `touch '${root}/cut-off'; echo "error: OTA_RECOVERY_FAILED: previous download could not be restored and verified" >&2; echo "error: ${opts.phoneCutOff === "no previous" ? "no previous download" : "/usr/bin/curl -q: curl: (28) Failed to connect"}" >&2; exit 1; `;
   // The phone build refuses a dash-led value after a bare --notes, as node:util's parseArgs does.
   await stub(
     "bun",
     `[ -z "$FLY_API_TOKEN" ] || exit 79
 case "$*" in
   *--mask*) cat ;;
-  *install:phone*) ${opts.phoneFails === true ? "echo broken >&2; exit 1; " : ""}[ -n "$USER" ] || { echo "Couldn't find current username" >&2; exit 1; }; prev=""; for a in "$@"; do if [ "$prev" = --notes ]; then case "$a" in -*) echo "Option '--notes' argument is ambiguous." >&2; exit 1 ;; esac; fi; prev=$a; done
+  *install:phone*) ${opts.phoneCutOff === undefined ? "" : cutOff}${opts.phoneFails === true ? "echo broken >&2; exit 1; " : ""}[ -n "$USER" ] || { echo "Couldn't find current username" >&2; exit 1; }; prev=""; for a in "$@"; do if [ "$prev" = --notes ]; then case "$a" in -*) echo "Option '--notes' argument is ambiguous." >&2; exit 1 ;; esac; fi; prev=$a; done
     echo "Life 20261216.1200 (abc1234, 1.0 MB)"; echo "Install page: https://phone.example.invalid/" ;;
+  *release-check*) ${opts.macHeadMoves === true ? "git -c user.name=T -c user.email=t@example.invalid commit -q --allow-empty -m pulled || exit 1; " : ""}exit ${opts.checksFail === true ? 1 : 0} ;;
   *) exit ${opts.checksFail === true ? 1 : 0} ;;
 esac`
   );
@@ -149,7 +170,12 @@ async function seedReleaseCommit(
   repo: string,
   opts: Pick<
     ReleaseOptions,
-    "bigDiff" | "hasWebToo" | "macBuildBad" | "macBusy" | "phoneAt"
+    | "bigDiff"
+    | "hasWebToo"
+    | "macBuildBad"
+    | "macBusy"
+    | "macHeadMoves"
+    | "phoneAt"
   >
 ) {
   // main moves: a push relay image change (the relay alone, not the Mac app).
@@ -172,14 +198,22 @@ async function seedReleaseCommit(
     await mkdir(join(repo, "apps/ios"), { recursive: true });
     await writeFile(join(repo, "apps/ios/x.swift"), "x");
   }
-  if (opts.macBusy === true || opts.macBuildBad === true) {
+  if (
+    opts.macBusy === true ||
+    opts.macBuildBad === true ||
+    opts.macHeadMoves === true
+  ) {
     await writeFile(join(repo, ".env"), "LIFE_SIGN_IDENTITY=fake\n");
-    await writeFile(
-      join(repo, "tools/build-and-swap.sh"),
-      opts.macBuildBad === true
-        ? 'mkdir -p "$HOME/tools-state"; { echo "Error: made-up mac compile failure"; seq 1 40; } >"$HOME/tools-state/build.log"; echo BUILD_BAD; exit 1\n'
-        : 'echo "build-and-swap $*" >>"$HOME/calls"; echo DRAIN_BUSY; exit 1\n'
-    );
+    const swap = join(repo, "tools/build-and-swap.sh");
+    // A moved checkout meets the real script, which compares it with the head it was given before anything else.
+    await (opts.macHeadMoves === true
+      ? copyFile(join(LIFE_CODE_DIR, "tools/build-and-swap.sh"), swap)
+      : writeFile(
+          swap,
+          opts.macBuildBad === true
+            ? 'mkdir -p "$HOME/tools-state"; { echo "Error: made-up mac compile failure"; seq 1 40; } >"$HOME/tools-state/build.log"; echo BUILD_BAD; exit 1\n'
+            : 'echo "build-and-swap $*" >>"$HOME/calls"; echo DRAIN_BUSY; exit 1\n'
+        ));
     await mkdir(join(repo, "apps/server"), { recursive: true });
     await writeFile(join(repo, "apps/server/x.ts"), "x");
   }
@@ -194,12 +228,15 @@ export async function release({
   checksFail = false,
   macBuildBad = false,
   macBusy = false,
+  macHeadMoves = false,
+  phoneCutOff,
   phoneFails = false,
   seenAt = 1,
   dueSince,
   macBusyAt,
   phoneAt,
   bigDiff = false,
+  tailscaleOnline,
   whatsNew,
   held,
   repairAt,
@@ -229,8 +266,11 @@ export async function release({
   const { launcher, stub } = await installReleaseStubs(root, stubs, calls, {
     checksFail,
     hasRepairAgent,
+    macHeadMoves,
+    phoneCutOff,
     phoneFails,
     probeFails,
+    tailscaleOnline,
     whatsNew,
   });
   const env = {
@@ -320,6 +360,7 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
     hasWebToo,
     macBuildBad,
     macBusy,
+    macHeadMoves,
     phoneAt,
   });
   await git(repo, "add", ".");

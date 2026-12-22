@@ -25,7 +25,7 @@ describe("nightly-qa 1", () => {
     expect(shouldRunDemo(null, [])).toBe(true);
     expect(
       shouldRunDemo("abc123", [
-        "apps/server/src/memory/reads/words.ts",
+        "apps/server/src/memory/lookups/words.ts",
         "docs/operations.md",
       ])
     ).toBe(false);

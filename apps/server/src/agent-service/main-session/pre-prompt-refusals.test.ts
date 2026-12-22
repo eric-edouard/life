@@ -6,7 +6,7 @@ import * as reporting from "../../core/developer-reporting";
 import * as lifeLog from "../../core/log";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
-import { readLifeConversation } from "../../host/owner-requests/life-thread";
+import { readLifeConversation } from "../../host/life-thread/life-thread";
 import type { Runtime } from "../runtimes/contract";
 import { T3CallFailed } from "../runtimes/t3/t3-client";
 import { t3RuntimesOf } from "../runtimes/t3/t3-runtime";

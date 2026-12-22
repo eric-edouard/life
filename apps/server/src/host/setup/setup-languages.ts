@@ -6,15 +6,15 @@ import { settings } from "../../core/settings";
 import { readOwnerEntry } from "../../memory/identity/read-truth";
 import { ME } from "../../records/people-file";
 import { changeDirectoryEntry } from "../acts/change-directory-entry";
-import { hostPlatform } from "../platform/host-platform";
-import { stopVoiceServer } from "../processes/voice";
-import { reconcileVoiceSwitches } from "../processes/voice-switches";
-import { changeSetting } from "../settings/settings-gate";
 import {
   setupLanguageCodesOf,
   setupLanguageModeOf,
   setupLanguageNamesOf,
-} from "./computer";
+} from "../platform/computer";
+import { hostPlatform } from "../platform/host-platform";
+import { stopVoiceServer } from "../processes/voice";
+import { reconcileVoiceSwitches } from "../processes/voice-switches";
+import { changeSetting } from "../settings/settings-gate";
 
 const writeLanguages = async (names: string[], said: string): Promise<void> => {
   // A saved language whose pill stays ticked keeps its own code: `pt-BR`, or one only Other stands for.

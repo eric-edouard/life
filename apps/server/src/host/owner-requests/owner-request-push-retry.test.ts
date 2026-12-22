@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 
 import { clock, DAY } from "../../core/clock";
-import { INSTRUCTIONS } from "../../memory/ledger/instructions";
-import * as checks from "../../memory/owner-requests/owner-request-model";
+import { INSTRUCTIONS } from "../../memory/matters/instructions";
+import * as checks from "../../memory/needs-owner/owner-request-model";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { CORRECTIONS, MATTER_LOG } from "../../memory/store/memory-paths";
 import * as voiceServerPush from "../../sources/voice-server/voice-server-push";

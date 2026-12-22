@@ -6,7 +6,7 @@
 
 import { clock } from "../../core/clock";
 import { isSendable } from "../../memory/asks/draft";
-import { effectOf } from "../../memory/ledger/instructions";
+import { effectOf } from "../../memory/matters/instructions";
 import { draftPersonOf } from "../../memory/owner-requests/draft-ask";
 import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
@@ -17,9 +17,9 @@ import {
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
+import { readOpenRequestForOwner } from "../inbox/inbox";
 import { answerWithResult } from "./answer-result";
 import { readOwnerRequestResult } from "./answer-result-view";
-import { readOpenRequestForOwner } from "./inbox";
 
 /** The answer door's call (`answerWithResult`): who called and how its steps are reported. */
 type AnswerCall = Parameters<typeof answerWithResult>[2];

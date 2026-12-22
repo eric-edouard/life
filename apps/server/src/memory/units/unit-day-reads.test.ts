@@ -15,8 +15,8 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { readFetch } from "../lookups/words";
 import { readPeople } from "../people/read-people";
-import { readFetch } from "../reads/words";
 import { UNITS, ZONES } from "../store/memory-paths";
 import { noteZones } from "../time/note-zones";
 import { readBuiltFor } from "./build-units";

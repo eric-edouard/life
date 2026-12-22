@@ -9,8 +9,9 @@ import type { Descriptor, MessagingReads } from "../../sources/shared/contract";
 import type { ChatMessage, ChatSummary } from "../../wire/chat-message";
 import type { MessageDraft, StoredDraft } from "../asks/draft";
 import { cursorAt } from "../asks/draft";
+import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { typedRequestOf } from "../owner-requests/request-submission";
-import { submitOwnerRequest } from "../owner-requests/submit-owner-request";
+import { sentDraftsOf } from "../owner-requests/sent-drafts";
 import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
 import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
 import * as agentQuestions from "../owner-requests/submitted-requests";
@@ -28,7 +29,7 @@ import {
   styleOrWant,
 } from "./record-style-wants";
 import type { StylePeople } from "./style-samples";
-import { MIN_HIS_MESSAGES, sentDraftsOf } from "./style-samples";
+import { MIN_HIS_MESSAGES } from "./style-samples";
 import { mailStyleRefOf, styleTargetOfChat } from "./style-targets";
 import { readStyleWants, STYLE_WANTS } from "./style-wants";
 

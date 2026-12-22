@@ -58,6 +58,7 @@ import {
   linkThreadEntryTurn,
   unlinkThreadEntryTurn,
 } from "../store/thread-writes";
+import { mainSessionDigest, warmRunningMatters } from "./main-session-digest";
 import { carriedOf, freshenSession } from "./main-session-fresh";
 import { hearAnswer, recordMainTurnSpan } from "./main-session-lines";
 import type { Ask } from "./main-session-prompt";
@@ -79,10 +80,6 @@ import {
   STOPPED,
   settleMainSessionAnswer,
 } from "./main-turn-end";
-import {
-  runningMattersDigest,
-  warmRunningMatters,
-} from "./running-matters-digest";
 import { hearStoredSteer, storedAnswerOf } from "./stored-ask-answers";
 import {
   answerEntry,
@@ -624,7 +621,7 @@ async function answerNow(
         const moved = movedLinesOf(agentService, move)
           .map((l) => `${l}\n\n`)
           .join("");
-        const digest = await runningMattersDigest(agentService, session);
+        const digest = await mainSessionDigest(agentService, session);
         if (signal.aborted) {
           throw new PrePromptCancelled("cancelled");
         }

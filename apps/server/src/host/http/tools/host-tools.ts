@@ -2,8 +2,8 @@ import { z } from "zod";
 
 import { notDone } from "../../../core/refused";
 import type { Caller } from "../../connector/tool-call";
+import { recordOwnerChange } from "../../health/owner-changes";
 import { sleepHostNow } from "../../platform/never-sleep";
-import { recordOwnerChange } from "../../settings/owner-changes";
 import type { ConnectorTool, LifeServer } from "../mcp-tool";
 import { connectorTool } from "../mcp-tool";
 

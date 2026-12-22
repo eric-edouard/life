@@ -411,7 +411,7 @@ const MENU_BAR_L_FULL_HEIGHT = 18;
 
 const buildIcons = async (): Promise<void> => {
   // Life's icon from assets/icon (rsvg-convert, Homebrew's librsvg): app.svg as the bundle's icon at every size macOS
-  // asks for, plus the L (the menu bar's and setup's) as a vector template image at 72 dpi (16 px = 16 pt: 18 pt at
+  // asks for, plus the L (the menu bar's and setup's) as a vector template image at 72 dpi (1 px = 1 pt: 18 pt at
   // the L's `MARK_SCALE`, whole points so it stays crisp).
   const iconset = join(out, "Life.iconset");
   await mkdir(iconset, { recursive: true });

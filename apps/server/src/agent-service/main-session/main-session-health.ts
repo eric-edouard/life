@@ -6,11 +6,11 @@ import { WINDOWS } from "../../core/platform";
 import { settings } from "../../core/settings";
 import type { Settings } from "../../core/settings";
 import { readNetworkReachIssues } from "../../host/messaging/chat-changes";
-import { readHostUpdateStatus } from "../../host/status/host-update-status";
 import {
   readLinkFailure,
   WHATSAPP_LINK_HEALTH,
-} from "../../host/status/whatsapp-link-health";
+} from "../../host/platform/whatsapp-link-health";
+import { readHostUpdateStatus } from "../../host/updates/host-update-status";
 import { appHere, enabledSources } from "../../memory/units/sources";
 import { signedOutProvidersAt } from "../runtimes/t3/t3-catalog";
 

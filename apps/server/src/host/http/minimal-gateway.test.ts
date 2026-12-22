@@ -12,20 +12,20 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { connector } from "../connector/connector-http";
 import { readOAuthState } from "../connector/oauth-store";
 import { bootGateway } from "../gateway";
-import { appAnswer } from "../status/app-answer";
-import { requestHostUpdate } from "../status/host-update-status";
-import {
-  readMigrationProgress,
-  requestWriteBoundary,
-  startMigrationHeartbeat,
-  writeMigrationProgress,
-} from "../status/recovery-handshake";
 import {
   isUpdateChecksAllowed,
   readUpdateChecksPermission,
   writeConnectorOriginPolicy,
   writeUpdateChecksPolicy,
-} from "../status/update-checks-policy";
+} from "../health/update-checks-policy";
+import { appAnswer } from "../status/app-answer";
+import { requestHostUpdate } from "../updates/host-update-status";
+import {
+  readMigrationProgress,
+  requestWriteBoundary,
+  startMigrationHeartbeat,
+  writeMigrationProgress,
+} from "../updates/recovery-handshake";
 import { checkForUpdate } from "../windows/update";
 import { SCOPE } from "./auth";
 import {

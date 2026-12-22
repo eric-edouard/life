@@ -9,7 +9,7 @@ import {
 } from "../../agent-service-reads/thread-reads";
 import { asDataOf } from "../../core/data-tag";
 import { wakePartsOf } from "../../core/wake-words";
-import { isGoneOf, spokenAsksOf } from "../../host/owner-requests/life-thread";
+import { isGoneOf, spokenAsksOf } from "../../host/life-thread/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { isPending } from "../../memory/owner-requests/draft-contest";
 import { isHiddenByDeletion } from "../../memory/owner-requests/submitted-request-state";

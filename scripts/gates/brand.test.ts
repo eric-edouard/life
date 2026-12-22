@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { C, RADIUS, SANS } from "@life/server/src/memory/units/email";
+import { C, RADIUS, SANS } from "@life/server/src/host/outputs/report-mail";
 
 const THREAD_GAP = /--thread-speaker-gap:\s*([\d.]+)px/u;
 const THREAD_BODY = /--text-thread-body:\s*([\d.]+)px/u;
@@ -283,7 +283,7 @@ test("no colour is written anywhere else: every hex colour is in tokens.css or a
     "assets/brand/tokens.css",
     // Anthropic's skill, shipped unchanged: its text names colours to avoid.
     "assets/default-skills/frontend-design/SKILL.md",
-    "apps/server/src/memory/units/email.ts",
+    "apps/server/src/host/outputs/report-mail.ts",
     "apps/ios/Shared/Palette.swift",
   ]);
   const read = repoFiles(
@@ -291,7 +291,7 @@ test("no colour is written anywhere else: every hex colour is in tokens.css or a
     ["apps/server/src", "assets", "apps/mac/Sources", "apps/ios/Shared"],
     ".ts .tsx .js .css .html .swift .json .jsonl .md".split(" ")
   );
-  expect(read).toContain("apps/server/src/memory/units/email.ts");
+  expect(read).toContain("apps/server/src/host/outputs/report-mail.ts");
   const texts = await Promise.all(read.map(asset));
   const strays = read.filter(
     (path, i) => !allowed.has(path) && HEX_COLOUR.test(texts[i] ?? "")

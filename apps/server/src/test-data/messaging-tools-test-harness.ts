@@ -5,6 +5,7 @@ import { rmSync } from "node:fs";
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 
+import { OWNER_CHANGES } from "../host/health/owner-changes";
 import { lifeServerOf, tool } from "../host/http/mcp-tool";
 import {
   changeLocalChatStateOver,
@@ -17,7 +18,6 @@ import type {
 } from "../host/messaging/chat-fold";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "../host/messaging/chat-marks";
 import type { TranslateDeps } from "../host/messaging/translate-text";
-import { OWNER_CHANGES } from "../host/settings/owner-changes";
 import type { Deletions } from "../memory/corrections/deletions";
 import { NO_DELETIONS } from "../memory/corrections/deletions";
 import { chatRefOf } from "../memory/refs/refs";

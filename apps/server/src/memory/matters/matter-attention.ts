@@ -2,11 +2,8 @@ import { DAY } from "../../core/clock";
 import type { Preferences } from "../../core/preferences";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { MatterNow } from "../../records/matter-event";
-import type {
-  InstructionSubject,
-  OwnerInstruction,
-} from "../ledger/instructions";
-import { effectOf, instructionsOn } from "../ledger/instructions";
+import type { InstructionSubject, OwnerInstruction } from "./instructions";
+import { effectOf, instructionsOn } from "./instructions";
 
 export type MatterOverrides = readonly Pick<
   OwnerInstruction,

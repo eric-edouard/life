@@ -140,7 +140,7 @@ export const runIconCasesCli = async (
     }
     return `icon fixtures valid: ${CASES.length + STEP_CASES.length}`;
   }
-  const { spendGuard } = await import("@life/server/src/host/status/spending");
+  const { spendGuard } = await import("@life/server/src/host/health/spending");
   await spendGuard();
   const { iconNow, matterItemOf, pickOf, readIconPicks } =
     await import("../../apps/server/src/memory/ledger/icon-picks");

@@ -638,7 +638,7 @@
           "value": "medium"
         },
         {
-          "label": "Only the biggest",
+          "label": "Urgent only",
           "value": "high"
         }
       ],
@@ -647,10 +647,10 @@
       },
       "default": "medium",
       "info": {
-        "default": "Important, so high-stakes items reach you while everyday errands wait silently.",
-        "effect": "Pick Only the biggest to keep minor errands quiet in your inbox, or Everything to get a push for every card that opens.",
+        "default": "Important, so what matters reaches you when you're free and the rest waits in your inbox.",
+        "effect": "Pick Urgent only to hear just what can't wait and what is nearly due, or Everything to hear about every card at a good moment.",
         "title": "Interrupt level",
-        "what": "The smallest matter importance allowed to send you a push notification."
+        "what": "Which of Life's cards may buzz your phone. Every card is in your inbox at once, whatever you pick."
       },
       "isChanged": false,
       "key": "preferences.minInterruptImpact",
@@ -691,10 +691,10 @@
       },
       "default": 12,
       "info": {
-        "default": "12 hours, so a card held overnight still reaches you the next morning.",
-        "effect": "Lower it to see cards sooner; set to 0 to never hold a card.",
+        "default": "12 hours, so a card held overnight still buzzes the next morning.",
+        "effect": "Lower it to be notified sooner; set to 0 to be notified even in a busy moment.",
         "title": "Longest card hold",
-        "what": "The longest an agent's card waits for a better moment before it reaches you. A card that asked no push also pushes once its deadline is this close."
+        "what": "The longest a busy moment, like a meeting or a Focus, holds back a card's notification. The card itself is in your inbox at once."
       },
       "isChanged": false,
       "key": "preferences.cardMaxHoldHours",
@@ -715,10 +715,10 @@
       },
       "default": 3,
       "info": {
-        "default": "3 hours, about the length of a busy stretch.",
-        "effect": "Lower it to be asked again sooner; never longer than your longest card hold.",
+        "default": "3 hours, unused.",
+        "effect": "Changing it does nothing. Longest card hold limits how long a busy moment can hold a notification.",
         "title": "Not now wait",
-        "what": "How long a card waits when now is not a good moment for you."
+        "what": "Nothing any more. A card's notification now waits until your busy moment ends."
       },
       "isChanged": false,
       "key": "preferences.notNowHoldHours",
@@ -740,9 +740,9 @@
       "default": 3,
       "info": {
         "default": "3 hours, so you always have time to act before a deadline.",
-        "effect": "Raise it to get cards earlier before their deadline; set to 0 to hold up to the deadline itself.",
+        "effect": "Raise it to be notified earlier before a deadline; set to 0 to wait until just before it.",
         "title": "Deadline margin",
-        "what": "How close to its deadline a card is never held back any more."
+        "what": "How close to its deadline a card's notification is never held back any more, unless you asked for quiet."
       },
       "isChanged": false,
       "key": "preferences.cardDeadlineMarginHours",

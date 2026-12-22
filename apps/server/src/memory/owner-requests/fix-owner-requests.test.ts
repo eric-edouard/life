@@ -13,7 +13,8 @@ import { BRIDGES } from "../../sources/matrix/matrix-homeserver";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { inputs } from "../../test-data/owner-requests-test-inputs";
 import { desktopSurfaceOf } from "../asks/computer-handoff";
-import { answerRequestForOwner } from "./answer-owner-request";
+import { answerRequestForOwner } from "../needs-owner/answer-owner-request";
+import { requestsForOwnerOf } from "../needs-owner/owner-request-model";
 import {
   fixesNow,
   fixesOf,
@@ -22,7 +23,6 @@ import {
   signInsOf,
   withPins,
 } from "./fix-owner-requests";
-import { requestsForOwnerOf } from "./owner-request-model";
 
 const budget = (spent: number, projected: number) => ({
   isPassed: spent >= 50,

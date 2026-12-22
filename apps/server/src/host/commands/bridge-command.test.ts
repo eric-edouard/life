@@ -5,13 +5,13 @@ describe("bridge sign-in interrupt", (): void => {
     // Isolated process: the real command owns SIGINT and exit; only external network/browser operations are replaced.
     const code = `
     import { mock, spyOn } from "bun:test";
-    const bridges = await import("./apps/server/src/host/messaging/bridges");
-    mock.module("./apps/server/src/host/messaging/bridges", () => ({ ...bridges, isAdded: () => true }));
-    const keys = await import("./apps/server/src/host/messaging/app-keys");
+    const bridges = await import("./apps/server/src/host/bridges/bridges");
+    mock.module("./apps/server/src/host/bridges/bridges", () => ({ ...bridges, isAdded: () => true }));
+    const keys = await import("./apps/server/src/host/bridges/app-keys");
     spyOn(keys, "pendingAppKeys").mockResolvedValue([]);
     const { matrixService } = await import("./apps/server/src/sources/matrix/matrix-service");
     spyOn(matrixService, "startLogin").mockResolvedValue({ type: "cookies", step_id: "test", cookies: {} });
-    mock.module("./apps/server/src/host/messaging/sign-in-browser", () => ({
+    mock.module("./apps/server/src/host/bridges/sign-in-browser", () => ({
       hasChrome: () => true,
       signInWithChrome: async (_step, signal) => {
         try {
@@ -47,9 +47,9 @@ describe("bridge sign-in interrupt", (): void => {
   it("bridge restart restarts only the bridge job via restartBridges", async (): Promise<void> => {
     const code = `
     import { mock } from "bun:test";
-    const bridges = await import("./apps/server/src/host/messaging/bridges");
+    const bridges = await import("./apps/server/src/host/bridges/bridges");
     let restarted = 0;
-    mock.module("./apps/server/src/host/messaging/bridges", () => ({
+    mock.module("./apps/server/src/host/bridges/bridges", () => ({
       ...bridges,
       inBridgeTurn: async (fn) => await fn(),
       restartBridges: async () => { restarted += 1; },

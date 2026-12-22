@@ -49,6 +49,9 @@
   --control-radius: 12px;
   --block-radius: 18px;
   --panel-radius: 22px;
+  /* How big Life's L is drawn, everywhere, against the size each place first drew it at (owner, 22 Dec 2026: 0.84, a
+     bit smaller again). After a change run `bun scripts/gen/draw-life-l.ts`: it redraws every icon. */
+  --mark-scale: 0.84;
   /* The thread reading size and its first-level heading. */
   --text-thread-body: 17px;
   --text-thread-headline: 48px;

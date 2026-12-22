@@ -159,6 +159,9 @@ SEEN=$(cut -d' ' -f2 $ST/main.seen)
 # landed. Each long step below has a time limit (`timeout` signals its whole tree); a timeout fails like any error.
 prs() { git log --first-parent --format='%s' $1..$HEAD | pr_numbers |
   while read n; do gh pr view $n --json title,state -q "select(.state==\"MERGED\") | \"#$n \" + .title" 2>/dev/null; done | grep -v '^#[0-9]* Land train' }
+# The install page is served over Tailscale alone. Offline there (a VPN cuts it), a good build fails its check, then so does
+# the restored one, which would hold every target (22 Dec 2026). Only a clear "offline" counts.
+phone_offline() { [[ $(timeout 10 tailscale status --json 2>/dev/null | jq -r .Self.Online 2>/dev/null) == false ]] }
 # The targets whose files changed since their last release (release-targets.zsh); one with nothing to do moves to HEAD
 # silently. Held before any check or build: the Mac for 15 min after open agent turns held its swap, the phone for 15 min
 # after its last build began, even a failed one.
@@ -177,6 +180,9 @@ for t in $RELEASE_TARGETS; do
   fi
   if [[ $t == phone && -s $ST/phone.at ]] && (( NOW - $(<$ST/phone.at) < 900 )); then
     HELD+=("phone waits 15 min since the last phone build"); continue
+  fi
+  if [[ $t == phone ]] && phone_offline; then
+    HELD+=("phone waits: this Mac is offline in Tailscale (is a VPN on?)"); continue
   fi
   DUE+=($t)
 done
@@ -267,6 +273,8 @@ release_mac() {
     done
     # An open agent turn holds the swap: nothing changed, so it is tried again after 15 min, never marked failed.
     [[ $out == *DRAIN_BUSY* ]] && { date +%s >$ST/mac.busy-at; say "mac waits for open agent turns (${HEAD:0:9})"; return }
+    # Another agent's pull moved the checkout during this pass, so nothing was built: the next tick takes the new head.
+    [[ $out == HEAD_CHANGED ]] && { MOVED=1; say "mac waits for the next tick: the checkout moved past ${HEAD:0:9}"; return }
     if (( swap_rc == 0 )) && [[ $out == *SWAP_OK* ]]; then
       print $HEAD >$ST/mac.released; rm -f $ST/mac.busy-at; print -r -- "${HEAD:0:9} at $(date '+%F %T')" >$ST/mac.swapped; rm -f $ST/mac.rollbacks $ST/mac.rollback-alert; say "mac released ${HEAD:0:9}: $(print -r -- $out | grep SWAP_OK)"
     else
@@ -286,14 +294,18 @@ release_phone() {
     news=$(print -r -- $titles | plain_notes $ST/phone.notes-error) ||
       say "phone notes: the plain words failed, the titles stand in: $(tail -1 $ST/phone.notes-error)"
     [[ -n $news ]] || news=$(print -r -- $titles | sed -E 's/^#[0-9]+ /- /')
-    # An hour holds a GitHub attempt that failed late (up to 24 min) and then this Mac's own build (up to 30).
-    out=$(child "$t" timeout -k 30 3600 bun run install:phone --delivery ota --compile-on github --notes="$news" 2>&1 | mask)
+    # Two hours hold every wait inside (phone-ci-archive.ts, heavy.sh): GitHub's queue 15 min and compile 30, then the
+    # handoff 15, memory 15, this Mac's own compile 30, and signing. A shorter bound kills a fallback that would deliver.
+    out=$(child "$t" timeout -k 30 7200 bun run install:phone --delivery ota --compile-on github --notes="$news" 2>&1 | mask)
     phone_rc=$?
     link=$(print -r -- $out | sed -n 's/^Install page: //p')
     if (( phone_rc == 0 )) && [[ -n $link ]]; then
       print $HEAD >$ST/phone.released; rm -f $ST/phone.rollbacks $ST/phone.rollback-alert
       version=$(print -r -- $out | grep -E '^Life ' | tail -1)
       say "phone released ${HEAD:0:9}: $version $link"
+    # curl's own error means the previous download is back in place and only the check could not reach it.
+    elif [[ $out == *OTA_RECOVERY_FAILED* && $out == *"curl: ("* ]] && phone_offline; then
+      say "phone waits: this Mac went offline in Tailscale during the build of ${HEAD:0:9}; the previous download is back"
     else
       local outcome=failed reason="build failed"
       [[ $out == *OTA_* ]] && reason="download verification failed"
@@ -332,11 +344,12 @@ The previous version, $previous, has been restored and verified." restored "$pre
 }
 release_web() { release_relay; }
 
+MOVED=0
 for t in $DUE; do
   [[ -s $ST/hold ]] && { say "held: $(<$ST/hold); ${t} and after wait"; break }
   from=$(<$ST/$t.released)
   "release_$t"
 done
 # A finished pass restarts the 15-minute clock for whatever is still due (the phone's 15-minute spacing), but a build of
-# the phone alone never restarts it for the targets it left waiting.
-(( ${#REST} )) || rm -f $ST/due.since
+# the phone alone never restarts it for the targets it left waiting, nor does a Mac the moving checkout skipped.
+(( ${#REST} || MOVED )) || rm -f $ST/due.since

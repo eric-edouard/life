@@ -5,12 +5,12 @@ import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { checks } from "../todo-list/backend";
+import { supervisedJob } from "./health/job-status";
 import { serve } from "./http/server";
 import type { ServeOptions, ServedGateway } from "./http/server";
-import { forgetSignInFiles } from "./owner-requests/sign-in-by-his-word";
 import { readRunning, untilNewCode } from "./processes/running-code";
-import { runStartupAdmission } from "./status/startup-admission";
-import { supervisedJob } from "./watcher/job-status";
+import { forgetSignInFiles } from "./site-sign-in/sign-in-by-his-word";
+import { runStartupAdmission } from "./updates/startup-admission";
 
 // `bun life gateway` (kept running by the app): Life's path in for the phone, Claude, ChatGPT and the app — the connector, the Mac link, the voice server's
 // routes and the status reads the app makes on loopback (`serve`) — on a process of its own, so a batch step in the

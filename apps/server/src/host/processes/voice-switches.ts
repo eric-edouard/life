@@ -6,7 +6,7 @@ import {
   voiceServerMissing,
   writeVoiceServer,
 } from "../../sources/voice-server/voice-server-call";
-import { effectiveVoiceTranscriberOf } from "../setup/computer";
+import { effectiveVoiceTranscriberOf } from "../platform/computer";
 
 // Syncs Life's settings that voice follows (`engine`, explicit `voice.transcriber` and `voice.heyLifeTranscriber`) to the voice server's
 // `PUT /switches` endpoint. Never infers cloud transcription from languages, legacy values, or credentials.

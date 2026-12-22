@@ -8,7 +8,7 @@ import { setSettings } from "../../core/settings";
 import { readAppointmentEvents } from "../../memory/appointments/appointments";
 import { meetingTimingOf } from "../../memory/appointments/arrival-appointments";
 import { plannedOf } from "../../memory/appointments/planned-appointments";
-import { readAppointmentSheet } from "../../memory/reads/read-appointments";
+import { readAppointmentSheet } from "../../memory/lookups/read-appointments";
 import {
   APPOINTMENT_EVENTS,
   readReplyPath,

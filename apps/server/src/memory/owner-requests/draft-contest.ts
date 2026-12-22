@@ -11,7 +11,7 @@ import {
   shownRecipientOf,
 } from "../asks/draft";
 import { enabledSources } from "../units/sources";
-import { deliveryOf } from "./owner-request-delivery";
+import { isVisibleToOwner } from "./owner-request-delivery";
 import { isRedraftOf } from "./request-submission";
 import type {
   Delivered,
@@ -554,16 +554,16 @@ export const isReplacedBySendOf = (
   (other.asker !== OWNER_ASKER && other.handEditedAt === undefined);
 
 /**
- * His card shown at once in the place of the card it revises (`revised`), as that one was: delivered at `now` (its gate
- * passed, or it went ungated past its wait), so the new card is delivered with no push (he is looking at it), stamped
- * when its line is written: it keeps the old card's `at`, so only this line says when it reached his thread.
+ * His card shown at once in the place of the card it revises (`revised`), when that one is in his inbox at `now`, its
+ * push still to come or not: the new card is delivered with no push (he asked for the change, he is looking at it),
+ * stamped when its line is written: it keeps the old card's `at`, so only this line says when it reached his thread.
  */
 export const revisionDeliveryOf = (
   revised: SubmittedRequestForOwner | undefined,
   id: string,
   now: Date
 ) =>
-  revised && deliveryOf(revised, now).state === "delivered"
+  revised && isVisibleToOwner(revised, now)
     ? [
         {
           at: clock().toISOString(),

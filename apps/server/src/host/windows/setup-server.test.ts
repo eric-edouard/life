@@ -10,9 +10,9 @@ import {
   phonePairProblemOf,
 } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
+import type { SetupRunner } from "../platform/children";
+import { openInBrowser } from "../platform/children";
 import { createSetupReporter } from "../setup/setup-reporting";
-import type { SetupRunner } from "./children";
-import { openInBrowser } from "./children";
 import { isSetupCommand, serveSetup } from "./setup-server";
 import {
   cleanPhone,
@@ -825,9 +825,9 @@ test("the page reports a step only from its own origin, with the key, and only o
   expect((await postEvent({ step: "Avery's diary" })).status).toBe(400);
   expect(reported).toEqual([]);
   expect((await postEvent({ step: "you" })).status).toBe(204);
-  expect(
-    reported.map((r) => [r.event, r.properties.step])
-  ).toStrictEqual([["setup_step", "you"]]);
+  expect(reported.map((r) => [r.event, r.properties.step])).toStrictEqual([
+    ["setup_step", "you"],
+  ]);
 });
 
 test("a /run command is reported by its fixed name, its outcome and seconds, never its arguments", async () => {

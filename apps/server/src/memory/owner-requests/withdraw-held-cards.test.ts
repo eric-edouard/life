@@ -7,11 +7,15 @@ import type { SourceEvent } from "../../records/source";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { cursorAt } from "../asks/draft";
 import { readMatterById } from "../matters/matter-index-reads";
+import { answerSubmittedRequest } from "../needs-owner/answer-submitted-request";
+import { withdrawDraftsAnsweredInChat } from "../needs-owner/answered-himself";
+import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { MATTER_LOG } from "../store/memory-paths";
-import { answerSubmittedRequest } from "./answer-submitted-request";
-import { withdrawDraftsAnsweredInChat } from "./answered-himself";
-import { recordDelivered } from "./owner-request-delivery";
-import { submitOwnerRequest } from "./submit-owner-request";
+import {
+  BAD_MOMENT,
+  FACE_ID_INLINE,
+  recordDelivered,
+} from "./owner-request-delivery";
 import { OWNER_REQUESTS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 
@@ -104,12 +108,11 @@ const seedBoilerMatter = (): void => {
   ]);
 };
 
-const holdCard = (id: string): void => {
+const holdCard = (id: string, rule = BAD_MOMENT): void => {
   recordDelivered(
     id,
     {
-      readings: { importance: 2 },
-      rules: ["bad moment"],
+      rules: [rule],
       until: later(HOLD_HOURS * HOUR).toISOString(),
       verdict: "hold",
     },
@@ -171,7 +174,7 @@ describe("agent held-card withdrawal (babysit-2026-12-13-withdraw-held-cards)", 
   it("allows owning agent to withdraw held cards while refusing other agents and hidden answers", async () => {
     await withCleanRequests(async () => {
       const id = await createHeldCard();
-      expect(stateOf(id)).toBe("held");
+      expect(stateOf(id)).toBe("open");
       await expect(
         submitOwnerRequest(
           "agent_service",
@@ -179,6 +182,8 @@ describe("agent held-card withdrawal (babysit-2026-12-13-withdraw-held-cards)", 
           NOW
         )
       ).rejects.toThrow("another agent");
+      // Hidden (an inline Face ID check's hold), it takes no answer.
+      holdCard(id, FACE_ID_INLINE);
       await expect(
         answerSubmittedRequest(id, ["yes"], undefined, { now: NOW })
       ).rejects.toThrow("is held");

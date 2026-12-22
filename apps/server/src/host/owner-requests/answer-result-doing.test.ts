@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 
 import { DAY } from "../../core/clock";
 import { setSettings } from "../../core/settings";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
@@ -18,7 +18,7 @@ beforeEach(async () => {
   rmSync(OWNER_REQUESTS, { force: true });
   rmSync(CORRECTIONS, { force: true });
   listed = spyOn(
-    await import("../../memory/owner-requests/owner-request-model"),
+    await import("../../memory/needs-owner/owner-request-model"),
     "readRequestsForOwner"
   ).mockImplementation(async () =>
     agentQuestionsNow()

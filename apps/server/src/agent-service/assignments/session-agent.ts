@@ -11,7 +11,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOwnLife } from "../../core/platform";
 import { requestedWorkSince, settings } from "../../core/settings";
-import { readInForce } from "../../memory/ledger/instructions";
+import { readInForce } from "../../memory/matters/instructions";
 import {
   readMatterById,
   readMergedInto,

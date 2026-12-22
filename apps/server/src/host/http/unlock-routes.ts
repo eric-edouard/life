@@ -4,12 +4,12 @@ import { z } from "zod";
 
 import { settings } from "../../core/settings";
 import { HEADERS, text } from "../connector/connector-http";
+import { recordOwnerChange } from "../health/owner-changes";
 import {
   keepPendingKey,
   unlockChallenge,
   unlockWithGrant,
 } from "../platform/unlock-mac";
-import { recordOwnerChange } from "../settings/owner-changes";
 import type { Admitted } from "./auth";
 import {
   isHisPhone,

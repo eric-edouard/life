@@ -6,7 +6,11 @@ import { parse, stringify } from "yaml";
 
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { Settings, setSettings, settings } from "../../core/settings";
-import { loadTruth, readOwnerEntry, TRUTH } from "../../memory/identity/read-truth";
+import {
+  loadTruth,
+  readOwnerEntry,
+  TRUTH,
+} from "../../memory/identity/read-truth";
 import { file, setupDirectoryRepo } from "../../test-data/directory-repo";
 import { voiceServer } from "../../test-data/store-fixtures";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
@@ -280,7 +284,7 @@ describe("speech authorization on Windows", (): void => {
   it("setup-windows-save-failure: a failed change log cannot leave an MAI grant for the supervisor", async (): Promise<void> => {
     await withSetupVoiceFixture("sk-or-setup-test", async () => {
       setSettings({ voice: {} });
-      const changes = await import("../settings/owner-changes");
+      const changes = await import("../health/owner-changes");
       const published: (string | undefined)[] = [];
       const log = spyOn(changes, "recordOwnerChange").mockImplementation(
         (): never => {

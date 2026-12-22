@@ -1,8 +1,8 @@
 import { clock, daysBefore } from "../../core/clock";
 import type { StoredDraft } from "../asks/draft";
 import { HOME_LATER_FOR } from "../intake/arrival-home";
-import type { CodeEffect } from "../ledger/instructions";
-import { decidingOf } from "../ledger/instructions";
+import type { CodeEffect } from "../matters/instructions";
+import { decidingOf } from "../matters/instructions";
 import { dayStart, wall, zoneNow } from "../time/zone-store";
 import { requestInstructionsOf } from "./owner-request-problems";
 import type { RequestForOwner } from "./requests-for-owner";

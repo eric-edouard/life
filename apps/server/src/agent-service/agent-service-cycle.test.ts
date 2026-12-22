@@ -20,7 +20,7 @@ import {
   setSettings,
   writeSettings,
 } from "../core/settings";
-import { crashCard, TICK_STEP } from "../host/status/crash-card";
+import { crashCard, TICK_STEP } from "../host/health/crash-card";
 import { OWNER_REQUESTS } from "../memory/owner-requests/submitted-request-events";
 import { LEDGER } from "../memory/store/memory-paths";
 import { scriptedWatch } from "../test-data/file-trigger-test-watch";

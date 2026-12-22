@@ -15,7 +15,7 @@ import {
 import { clock, MIN, realTime } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { wakePartsOf } from "../../core/wake-words";
-import { isGoneOf, spokenAsksOf } from "../../host/owner-requests/life-thread";
+import { isGoneOf, spokenAsksOf } from "../../host/life-thread/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { isGone } from "../../memory/corrections/deletions";
 import { isSourceHidden } from "../../memory/corrections/hidden-sources";

@@ -25,29 +25,29 @@ import {
   readComputerHandoffs,
 } from "../../memory/asks/computer-handoff";
 import { recordCorrection } from "../../memory/corrections/record-corrections";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { forgetSignIn } from "../../memory/owner-requests/fix-owner-requests";
 import { STALE_OWNER_REQUEST } from "../../memory/owner-requests/owner-request-version";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { BRIDGES } from "../../sources/matrix/matrix-homeserver";
 import { LOCAL_PORT } from "../connector/connector-http";
 import { keyRefusal, localKey } from "../connector/local-key";
 import { createStatusReads } from "../http/status-reads";
+import { readPendingOwnerRequests } from "../inbox/inbox";
 import {
   acknowledgeComputerHandoffs,
   putComputerHandoff,
   readComputerHandoffsReply,
-} from "../setup/computer-handoffs";
+} from "../platform/computer-handoffs";
 import {
   checkMessagesAutomation,
   readAccessNow,
   startMessagesAutomationCheck,
-} from "../setup/mac-access";
+} from "../platform/mac-access";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
 import { answerWithResult } from "./answer-result";
 import { lookAtMac, lookForAccessDone } from "./done-seen";
-import { readPendingOwnerRequests } from "./inbox";
 
 // End-to-end consumer proof for Vertical 1 S6 PR 1:
 // 1. `done-seen.ts` and phone `checkMessagesAutomation` never open permission prompts or System Settings by themselves.
@@ -650,7 +650,7 @@ test("S6 long-poll clamp, abort, in-process wake, and cross-process wake + file-
 
   // 3. Cross-process write wakes long poll promptly, and concurrent multi-process writes lose no entries.
   const writerCode = `
-    const { putComputerHandoff } = await import(${JSON.stringify(join(process.cwd(), "apps/server/src/host/setup/computer-handoffs.ts"))});
+    const { putComputerHandoff } = await import(${JSON.stringify(join(process.cwd(), "apps/server/src/host/platform/computer-handoffs.ts"))});
     const id = process.argv[1];
     const count = Number(process.argv[2] ?? "1");
     for (let i = 0; i < count; i += 1) {

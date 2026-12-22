@@ -323,6 +323,7 @@ const makeReplayUnits = (): {
 };
 
 const replayEvidenceOf = async (built: Built[]): Promise<Evidence> => ({
+  at: new Date(),
   built,
   conversations: [],
   engine: undefined,

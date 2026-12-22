@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 
-import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
+import type { InboxRequestForOwner } from "../../memory/needs-owner/owner-request-model";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";
 
@@ -9,7 +9,7 @@ import { answerWithResult } from "./answer-result";
 test("fix-at-mac-answer-decodes: the Messages fix's Check Messages again (run-check) and Show on my computer answer in the phone's AnswerResult shape", async () => {
   const ref = "fix:messages-automation/0.26.6 25B200";
   const listed = spyOn(
-    await import("../../memory/owner-requests/owner-request-model"),
+    await import("../../memory/needs-owner/owner-request-model"),
     "readRequestsForOwner"
   ).mockResolvedValue([
     {
@@ -38,7 +38,7 @@ test("fix-at-mac-answer-decodes: the Messages fix's Check Messages again (run-ch
       ref,
     } as never,
   ] as InboxRequestForOwner[]);
-  const macAccess = await import("../setup/mac-access");
+  const macAccess = await import("../platform/mac-access");
   const check = spyOn(
     macAccess,
     "checkMessagesAutomation"

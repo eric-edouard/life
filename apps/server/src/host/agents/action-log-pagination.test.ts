@@ -13,14 +13,14 @@ import { bubblesOf, shownRecipientOf } from "../../memory/asks/draft";
 import { readCorrections } from "../../memory/corrections/corrections";
 import type { Deletions } from "../../memory/corrections/deletions";
 import { deletionsOf, isCut, isGone } from "../../memory/corrections/deletions";
+import { readLedger } from "../../memory/ledger/read-ledger";
 import {
   INSTRUCTIONS,
   OwnerInstruction,
   readInstructions,
-} from "../../memory/ledger/instructions";
-import { readLedger } from "../../memory/ledger/read-ledger";
-import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
+} from "../../memory/matters/instructions";
+import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import {
   Added,
   AnswerWithdrawn,
@@ -49,7 +49,7 @@ import {
   queryProblemsOf,
 } from "../../test-data/query-plan-fixture";
 import { action } from "../../test-data/record-fixtures";
-import { OWNER_CHANGES } from "../settings/owner-changes";
+import { OWNER_CHANGES } from "../health/owner-changes";
 import type { Act } from "./action-log";
 import { readActionLog } from "./action-log";
 

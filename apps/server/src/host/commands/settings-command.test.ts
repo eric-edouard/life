@@ -8,7 +8,7 @@ import {
   SETTINGS,
   writeSettings,
 } from "../../core/settings";
-import { OWNER_CHANGES } from "../settings/owner-changes";
+import { OWNER_CHANGES } from "../health/owner-changes";
 import { runCommander } from "./cli-output";
 import { buildSettingsCommand } from "./settings-command";
 

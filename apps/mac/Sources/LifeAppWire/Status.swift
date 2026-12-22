@@ -157,7 +157,7 @@ public struct Status: Decodable, Sendable {
     }
 
     /// How long one sign-in step may take: safely above the homeserver's first install, whose uv steps alone may take
-    /// 900 s at their limits (`homeserverInstallStepsOf`, `host/messaging/bridges.ts`), then its own start and the
+    /// 900 s at their limits (`homeserverInstallStepsOf`, `host/bridges/bridges.ts`), then its own start and the
     /// bridge's; `bridges.test.ts` checks it stays above.
     public static let signInTimeout: TimeInterval = 1_800
 

@@ -72,6 +72,27 @@ describe("release-mac-hold", () => {
   });
 });
 
+describe("release-mac-moved", () => {
+  it.concurrent("release-mac-head-moved-retries: a checkout another agent moved mid-pass leaves the Mac due, with no failure or mail", async () => {
+    // regression case: release-mac-head-moved-retries
+    const dueSince = FIXTURE_NOW - STARVE_S;
+    const result = await release({
+      diverged: false,
+      dueSince,
+      hasRepairAgent: true,
+      macHeadMoves: true,
+    });
+    expect(result.read("release.log")).toContain("the checkout moved past");
+    expect(result.read("mac.failed")).toBe("");
+    expect(result.read("mac.released")).not.toBe(result.head);
+    expect(result.calls).not.toContain("repair-agent");
+    expect(result.calls).not.toContain("resend");
+    // Its 15 min clock keeps running, so landings can't push the next try back; the other targets still release.
+    expect(Number(result.read("due.since"))).toBe(dueSince);
+    expect(result.read("relay.released")).toBe(result.head);
+  });
+});
+
 describe("release-cadence", () => {
   it.concurrent("release-batches-quiet-main: a landing under 10 min old waits", async () => {
     const now = FIXTURE_NOW;
@@ -129,6 +150,46 @@ describe("release-phone-spacing", () => {
     });
     expect(result.read("phone.failed")).toBe("");
     expect(result.read("phone.released")).toBe(result.head);
+  });
+
+  it.concurrent("release-phone-offline-waits: with this Mac offline in Tailscale the phone waits unbuilt and unfailed, and the relay still goes", async () => {
+    // regression case: release-phone-offline-waits
+    const phoneAt = FIXTURE_NOW - PAST_PHONE_SPACING_S;
+    const [offline, online] = await Promise.all([
+      release({ diverged: false, phoneAt, tailscaleOnline: false }),
+      release({ diverged: false, phoneAt, tailscaleOnline: true }),
+    ]);
+    expect(offline.calls).not.toContain("install:phone");
+    expect(offline.read("phone.failed")).toBe("");
+    expect(offline.read("phone.released")).not.toBe(offline.head);
+    expect(offline.read("waiting")).toContain("offline in Tailscale");
+    expect(offline.read("relay.released")).toBe(offline.head);
+    expect(online.read("phone.released")).toBe(online.head);
+  });
+
+  it.concurrent("release-phone-offline-waits: Tailscale lost during the build holds nothing once the previous download is back, and still holds without one", async () => {
+    // regression case: release-phone-offline-waits
+    const phoneAt = FIXTURE_NOW - PAST_PHONE_SPACING_S;
+    const [restored, lost] = await Promise.all(
+      (["previous restored", "no previous"] as const).map((phoneCutOff) =>
+        release({
+          diverged: false,
+          phoneAt,
+          phoneCutOff,
+          tailscaleOnline: true,
+        })
+      )
+    );
+    expect(restored?.calls).toContain("install:phone");
+    expect(restored?.read("release.log")).toContain(
+      "went offline in Tailscale"
+    );
+    expect(restored?.read("phone.failed")).toBe("");
+    expect(restored?.read("phone.released")).not.toBe(restored?.head);
+    expect(restored?.read("hold")).toBe("");
+    expect(restored?.read("relay.released")).toBe(restored?.head);
+    expect(lost?.read("phone.failed")).toBe(lost?.head);
+    expect(lost?.read("hold")).toContain("restoring");
   });
 
   it.concurrent("release-phone-skips-quiet: while main keeps moving the phone is built alone, and the rest keeps its 15 min clock", async () => {

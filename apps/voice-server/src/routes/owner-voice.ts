@@ -31,6 +31,10 @@ const result = json(
     .object({
       exemplars: z.int().min(0),
       state: z.enum(["ready", "needed", "unavailable", "retry", "busy"]),
+      takesRecordings: z.literal(false).optional().openapi({
+        description:
+          "false where the voice can't be learned from a recording, only from turns already heard",
+      }),
     })
     .openapi("OwnerVoice"),
   "Owner evidence for the current local speaker model"

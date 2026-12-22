@@ -3,14 +3,14 @@ import { Command } from "commander";
 import { clock } from "../../core/clock";
 import { hold } from "../../core/lock";
 import { SourceName } from "../../core/source-name";
-import { healBridges } from "../messaging/bridges";
+import { healBridges } from "../bridges/bridges";
+import type { PortalJoinChange } from "../bridges/portal-joins";
+import { recordPortalJoinProof } from "../bridges/portal-joins";
 import {
   account,
   chatSyncDepsNow,
   startChatSync,
 } from "../messaging/chat-sync";
-import type { PortalJoinChange } from "../messaging/portal-joins";
-import { recordPortalJoinProof } from "../messaging/portal-joins";
 import type { ExitSlot } from "./cli-output";
 import { addSub } from "./cli-output";
 

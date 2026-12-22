@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
+import { setupPageUrlOf } from "../../apps/server/src/host/platform/children";
 import { hostPlatformFor } from "../../apps/server/src/host/platform/host-platform";
-import { setupPageUrlOf } from "../../apps/server/src/host/windows/children";
 import {
   MAC_ONLY,
   STEPS,
