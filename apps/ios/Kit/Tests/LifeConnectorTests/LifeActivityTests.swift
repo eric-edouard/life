@@ -235,10 +235,11 @@ private func held() -> (outside: HeyLifeOutside, asking: HeyLifeState, pushed: H
 private let away = HeyLifeOutside.Sight(isWorkRunning: nil, isInFront: false)
 
 @Test func awayFromLifeAnAnswerHisComputerPushedIsHisComputersToEnd() {
-    var (outside, asking, _) = held()
+    var (outside, asking) = (held().outside, held().asking)
+    let pushed = held().pushed
     asking.phase = .answered(entry: 4, firstLine: "On it.")
     let later = t0.addingTimeInterval(30)
-    #expect(outside.follow(asking, sight: away, now: later) == [])
+    #expect(outside.follow(asking, sight: away, now: later) == [.update(pushed)])
     #expect(outside.expire(sight: away, now: t0.addingTimeInterval(9000)) == [])
     // In front, with a read that shows no work left, the phone ends it.
     #expect(outside.follow(asking, now: later).isEnd)
@@ -271,6 +272,20 @@ private let away = HeyLifeOutside.Sight(isWorkRunning: nil, isInFront: false)
         #expect(outside.pushed(pushed, now: t0.addingTimeInterval(210)) == [])
         #expect(!outside.expire(sight: sight, now: t0.addingTimeInterval(9000)).isEnd)
     }
+}
+
+/// A noise in his pocket, dropped once its window closes: the ask is its answer again.
+@Test func aNoiseAfterAnAnswerLeavesTheAnswerShowing() {
+    var (outside, asking) = (held().outside, held().asking)
+    let pushed = held().pushed
+    asking.isContinuation = true
+    asking.phase = .listening
+    _ = outside.follow(asking, sight: away, now: t0.addingTimeInterval(5))
+    asking.isContinuation = nil
+    asking.phase = .answered(entry: 4, firstLine: "On it.")
+    #expect(outside.follow(asking, sight: away, now: t0.addingTimeInterval(20)) == [.update(pushed)])
+    #expect(outside.pushed(pushed, now: t0.addingTimeInterval(300)) == [])
+    #expect(outside.activityEnded(id: asking.id, now: t0.addingTimeInterval(400)) == [])
 }
 
 @Test func speechPushedAsItsOwnEntryWhileHeIsAwayShowsThatEntry() {

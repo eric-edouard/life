@@ -79,16 +79,16 @@ public struct HeyLifeOutside: Equatable, Sendable {
         }
         // Active speech resumed under the same wake after an earlier answer ended its activity: start a fresh one.
         if mode == .idle, ask != sent, ask.isBeforeEntry, ask.sent == nil {
-            (sent, sentAt, endsAt, mode) = (ask, now, nil, .starting)
+            (sent, sentAt, endsAt, computers, mode) = (ask, now, nil, nil, .starting)
             return [.endAll(except: nil), .start(ask)]
         }
         let step = ask.activityStep(after: sent, at: sentAt, now: now)
         guard step != .skip else { return [] }
         if case .ended = ask.phase, mode == .activity, let computers { return handBack(to: computers, now: now) }
         // Away, his computer's state stands: an end the phone alone sees neither shows over it nor closes it.
-        if case .end = step, mode == .activity, sight.isWorkRunning != true, isComputersToEnd(ask, sight) {
-            endsAt = nil
-            return []
+        if case .end = step, mode == .activity, sight.isWorkRunning != true, isComputersToEnd(ask, sight), let computers
+        {
+            return handBack(to: computers, now: now)
         }
         let isNewPhase = sent?.phase != ask.phase
         (sent, sentAt) = (ask, now)
@@ -157,7 +157,7 @@ public struct HeyLifeOutside: Equatable, Sendable {
             return []
         }
         revived = id
-        (mode, endsAt, sentAt) = (.starting, nil, now)
+        (mode, endsAt, sentAt, computers) = (.starting, nil, now, nil)
         return [.start(current)]
     }
 
