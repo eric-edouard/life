@@ -1,6 +1,6 @@
 import type { Unit } from "../../records/unit";
-import type { Store } from "../../sources/voice-server/voice-store";
-import { liveConversations } from "../../sources/voice-server/voice-turns";
+import type { Store } from "../../voice-server/voice-store";
+import { liveConversations } from "../../voice-server/voice-turns";
 import type { Built } from "./units";
 import { isFrozen, MARKED } from "./units";
 

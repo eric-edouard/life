@@ -1,5 +1,5 @@
 // Read-only, synthetic diagnostics. Deliberately no check-trees writer or local gate bypass.
-import { appendFile, mkdir } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 
 import { git } from "@life/server/src/core/git";
 
@@ -284,17 +284,11 @@ const partitionAppleSteps = (steps: readonly HostedStep[]): AppleStepPhases => {
   return { builds, indexScans, linters };
 };
 
-interface ApplePhaseOptions {
-  githubOutput?: string;
-  runStep?: (step: HostedStep, isParallel: boolean) => Promise<number>;
-}
-
 const runApplePhases = async (
   steps: readonly HostedStep[],
   failed: string[],
-  options: ApplePhaseOptions = {}
-): Promise<{ isBuildsOk: boolean }> => {
-  const runStep = options.runStep ?? runHostedStep;
+  runStep = runHostedStep
+): Promise<void> => {
   const { linters, builds, indexScans } = partitionAppleSteps(steps);
   // Short-lived read-only linters run safely in parallel with buffered output.
   await Promise.all(
@@ -315,13 +309,6 @@ const runApplePhases = async (
       failed.push(step.name);
     }
   });
-  const isBuildsOk = builds.length > 0 && buildFailed.length === 0;
-  if (options.githubOutput !== undefined && options.githubOutput !== "") {
-    await appendFile(
-      options.githubOutput,
-      `builds_ok=${isBuildsOk ? "true" : "false"}\n`
-    );
-  }
   if (buildFailed.length === 0) {
     await mapPool(indexScans, 1, async (step): Promise<void> => {
       const code = await runStep(step, false);
@@ -330,7 +317,6 @@ const runApplePhases = async (
       }
     });
   }
-  return { isBuildsOk };
 };
 
 interface SelectedHostedSteps {
@@ -423,11 +409,10 @@ if (import.meta.main) {
     options: {
       base: { type: "string" },
       filter: { type: "string" },
-      "github-output": { type: "string" },
       head: { type: "string" },
     },
     usage:
-      "Usage: bun scripts/gates/hosted-check.ts <group> [--base <sha>] [--head <sha>] [--filter <path>] [--github-output <path>]",
+      "Usage: bun scripts/gates/hosted-check.ts <group> [--base <sha>] [--head <sha>] [--filter <path>]",
   });
   const filter = values.filter?.trim() ?? "";
   if (filter.startsWith("-")) {
@@ -435,7 +420,6 @@ if (import.meta.main) {
   }
   const base = values.base?.trim() ?? "";
   const head = values.head?.trim() || "HEAD";
-  const githubOutput = values["github-output"]?.trim() ?? "";
   const selected = await selectSteps(group ?? "", filter, base, head);
   if (!filter && (Bun.env.COMPARE_BASE || base)) {
     process.stdout.write(
@@ -446,7 +430,7 @@ if (import.meta.main) {
   await prepareTestTimings();
   const failed: string[] = [];
   if (group === "apple" && !filter) {
-    await runApplePhases(selected.steps, failed, { githubOutput });
+    await runApplePhases(selected.steps, failed);
   } else {
     const concurrency = group === "static" && !filter ? STATIC_CONCURRENCY : 1;
     const isParallel = concurrency > 1;
@@ -462,7 +446,7 @@ if (import.meta.main) {
   }
 }
 
-export type { ApplePhaseOptions, HostedStep, SelectedHostedSteps };
+export type { HostedStep, SelectedHostedSteps };
 export {
   hostedGroups,
   hostedSteps,

@@ -7,7 +7,7 @@ import { setSettings } from "../core/settings";
 import { ASK_TOLD } from "../events/events";
 import { ask } from "../host/acts/asks";
 import { LEDGER } from "../memory/store/memory-paths";
-import * as push from "../sources/voice-server/voice-server-push";
+import * as push from "../phone-push/voice-server-push";
 import { tick } from "./agent-service-cycle";
 import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
 import type { AgentService } from "./store/agent-service-writes";

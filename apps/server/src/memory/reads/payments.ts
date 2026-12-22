@@ -4,7 +4,7 @@ import { payments } from "../../payments/backend";
 import type { Payment } from "../../payments/contract";
 import { paymentAccountOf } from "../../payments/contract";
 import type { Episode } from "../../records/episode";
-import type { Stay } from "../../sources/voice-server/voice-server-places";
+import type { Stay } from "../../voice-server/voice-server-places";
 import { amountWordsOf } from "../asks/needs";
 import { stayOf, where } from "../people/places";
 import { localDate, time } from "../time/zone-store";

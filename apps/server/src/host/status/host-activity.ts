@@ -5,6 +5,8 @@ import { z } from "zod";
 
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
+import { LAYERS, LIFE_PROCESSES } from "../../core/life-processes";
+import type { Layer } from "../../core/life-processes";
 import type { LogKind } from "../../core/log";
 import { LOG_DIR, logDays, logFileOf } from "../../core/log";
 import { deletionsNow } from "../../memory/corrections/corrections";
@@ -20,11 +22,8 @@ import { dayNow, dayRanges, localTime } from "../../memory/time/zone-store";
 import { readSourceEvents } from "../../memory/units/gather";
 import { listening, readySources } from "../../memory/units/sources";
 import { isoDateTime, UnitId } from "../../records/fields";
-import {
-  readCaughtUpStore,
-  storeFiles,
-} from "../../sources/voice-server/voice-store";
-import { turnRef, turnsBegun } from "../../sources/voice-server/voice-turns";
+import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";
+import { turnRef, turnsBegun } from "../../voice-server/voice-turns";
 import type { Act } from "../agents/action-log";
 import { readActionLog } from "../agents/action-log";
 
@@ -33,19 +32,11 @@ import { readActionLog } from "../agents/action-log";
 // it. The log holds ids and counts alone, so words come only from `readActivityContent`, through the readers that leave out
 // what he deleted and hid. His own app on this computer reads it (`GET /status/activity`): no agent and no paired app.
 
-export const LAYERS = ["capture", "memory", "agents", "host"] as const;
-export type Layer = (typeof LAYERS)[number];
-
-/** A run's layer, by the first word of its step (`archive.gmail`, `memory.extract`): the host's own upkeep unless named. */
+/** A run's layer, by the first word of its step (`archive.gmail`, `memory.extract`): its process's, else one named here, else the host's own upkeep. */
 const LAYER_OF_STEP: Record<string, Layer> = {
-  "agent-service": "agents",
-  archive: "capture",
-  "call-sound": "capture",
-  "chat-sync": "capture",
-  memory: "memory",
+  ...Object.fromEntries(LIFE_PROCESSES.map((p) => [p.name, p.layer])),
   "naming-queue": "memory",
   todo: "capture",
-  voice: "capture",
 };
 
 /** The layer of each kind of line; `run`: its step says (`LAYER_OF_STEP`). A new kind does not compile until it has one. */

@@ -18,9 +18,9 @@ import {
 import { Observation, ObservationId } from "../../records/observation";
 import { Supersession } from "../../records/supersession";
 import type { Unit } from "../../records/unit";
-import { withCaughtUpStore } from "../../sources/voice-server/voice-store";
-import type { VoiceTurn } from "../../sources/voice-server/voice-turns";
-import { turnsBetween } from "../../sources/voice-server/voice-turns";
+import { withCaughtUpStore } from "../../voice-server/voice-store";
+import type { VoiceTurn } from "../../voice-server/voice-turns";
+import { turnsBetween } from "../../voice-server/voice-turns";
 import { readCorrections } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import {

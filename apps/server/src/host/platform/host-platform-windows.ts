@@ -1,10 +1,15 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import type { LifeCommand } from "../../core/life-processes";
 import { SETUP_PAGE_FILE } from "../../core/platform";
 import { notDone } from "../../core/refused";
 import { windowsCloudFolders } from "./backup-windows";
 import { openInBrowser, setupPageUrlOf } from "./children";
+import {
+  claudeLoginProblemOf,
+  windowsClaudePageOf,
+} from "./claude-login-windows";
 import { readComputerOnWindows } from "./computer-windows";
 import type { HostPlatform } from "./host-platform-contract";
 import { MAC_JOBS } from "./launchd-mac";
@@ -37,15 +42,32 @@ export const WINDOWS_HOST: HostPlatform = {
   bridges: false,
   cloudFolders: windowsCloudFolders,
   defaultArgs: (args) => (args.length === 0 ? ["supervise"] : args),
-  isClaudePageCaught: false,
-  installClaudeArgs: [
-    "powershell",
-    "-NoProfile",
-    "-ExecutionPolicy",
-    "Bypass",
-    "-Command",
-    "irm https://claude.ai/install.ps1 | iex",
-  ],
+  claudeSignIn: {
+    checksProgram: true,
+    installArgs: [
+      "powershell",
+      "-NoProfile",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-Command",
+      "irm https://claude.ai/install.ps1 | iex",
+    ],
+    isLoginDirNamed: true,
+    isPageCaught: false,
+    loginArgs: ["--claudeai"],
+    readLine: (line) => ({
+      page: windowsClaudePageOf(line),
+      problem: claudeLoginProblemOf(line),
+    }),
+    stdin: "pipe",
+  },
+  hearsDictation: false,
+  keepsVoice: "supervisor",
+  localSpeechNeedsLanguages: true,
+  phoneNeedsReachableAddress: true,
+  runsEmbedder: false,
+  signsInToSites: false,
+  unlocksFromPhone: false,
   canRecognizeHere: () => hasSpeechBundle(),
   isCapableHere: () => !!readSpeechModel(),
   speech: {
@@ -97,13 +119,15 @@ export const WINDOWS_HOST: HostPlatform = {
     ["archive"],
     ["gateway"],
     ["watch"],
-    ...(host.agentService ? [["agent-service"]] : []),
+    ...(host.agentService ? ([["agent-service"]] satisfies LifeCommand[]) : []),
     ...(host.canRunVoiceServer &&
     host.speechMode &&
     installedSpeech(host.speechMode)
-      ? [["voice", "run", "identity"]]
+      ? ([["voice", "run", "identity"]] satisfies LifeCommand[])
       : []),
-    ...(host.canRunVoiceServer ? [["voice", "run", "server"]] : []),
+    ...(host.canRunVoiceServer
+      ? ([["voice", "run", "server"]] satisfies LifeCommand[])
+      : []),
   ],
   lifeExecutable: "life.exe",
   windows: true,

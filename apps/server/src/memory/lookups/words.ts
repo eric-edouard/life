@@ -5,18 +5,15 @@ import { redact } from "../../core/redact";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
-import { conversationMetaOf } from "../../sources/voice-server/voice-server-conversations";
-import type { openStore } from "../../sources/voice-server/voice-store";
-import {
-  readStore,
-  withCaughtUpStore,
-} from "../../sources/voice-server/voice-store";
+import { conversationMetaOf } from "../../voice-server/voice-server-conversations";
+import type { openStore } from "../../voice-server/voice-store";
+import { readStore, withCaughtUpStore } from "../../voice-server/voice-store";
 import {
   parseTurnRef,
   turnRef,
   turnsBetween,
   turnsOverlapping,
-} from "../../sources/voice-server/voice-turns";
+} from "../../voice-server/voice-turns";
 import { readChatsStyleLines } from "../communication-styles/record-style-wants";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";

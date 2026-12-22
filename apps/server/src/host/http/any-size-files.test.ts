@@ -9,7 +9,7 @@ import {
 import { sha256Hasher, sha256Of } from "../../core/hash";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import * as sources from "../../memory/units/sources";
-import type { Outgoing } from "../../sources/shared/contract";
+import type { Outgoing } from "../../sources/shared/chat-contract";
 import { token, verify } from "../../test-data/connector/mcp-test-harness";
 import { askFileRoutes } from "./ask-files-routes";
 import { admittedPort } from "./auth";

@@ -15,8 +15,8 @@ import { dayRange } from "@life/server/src/memory/time/zone-store";
 import { edgeTime, span } from "@life/server/src/memory/units/episode-span";
 import type { Episode } from "@life/server/src/records/episode";
 import { LocalTime } from "@life/server/src/records/episode";
-import type { Stay } from "@life/server/src/sources/voice-server/voice-server-places";
-import { visits } from "@life/server/src/sources/voice-server/voice-server-places";
+import type { Stay } from "@life/server/src/voice-server/voice-server-places";
+import { visits } from "@life/server/src/voice-server/voice-server-places";
 import { z } from "zod";
 
 import { parseScriptArgs } from "../shared/script-cli";

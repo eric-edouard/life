@@ -4,10 +4,6 @@ import { SECOND } from "../../core/clock";
 import { loadTruth } from "../../memory/identity/read-truth";
 import { readTasks } from "../../memory/ledger/read-ledger";
 import { voiceUnits } from "../../memory/units/gather";
-import { conversationsBetween } from "../../sources/voice-server/voice-server-conversations";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { recordingsOf } from "../../sources/voice-server/voice-server-speech";
-import { liveConversations } from "../../sources/voice-server/voice-turns";
 import {
   conversation,
   pageFixture,
@@ -15,6 +11,13 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { conversationsBetween } from "../../voice-server/voice-server-conversations";
+import { apply } from "../../voice-server/voice-server-feed";
+import { recordingsOf } from "../../voice-server/voice-server-speech";
+import {
+  liveConversations,
+  turnsBetween,
+} from "../../voice-server/voice-turns";
 import { readAskForRef } from "../acts/asks";
 import { hear } from "./hear-wake-words";
 import { endSilentMarkedWakes } from "./marked-wake-ends";
@@ -137,7 +140,7 @@ for (const [n, day, first, second] of [
       ]);
       expect(built[0]?.unit.marked).toHaveLength(1);
     } finally {
-      store.db.close();
+      store.close();
       server.close();
     }
   });
@@ -181,15 +184,12 @@ test("what the Pendant alone heard stays: before the call, and a source with no 
       }),
       call.iso(63)
     );
-    expect(
-      store.db
-        .query<{ job_id: string }, []>(
-          "select job_id from heard_turns where conversation_id = 'pendant-3' order by start_at"
-        )
-        .all()
-        .map((t) => t.job_id)
-    ).toEqual(["before", "import", "quiet"]);
+    expect(turnsBetween(store, "pendant-3").map((t) => t.jobId)).toEqual([
+      "before",
+      "import",
+      "quiet",
+    ]);
   } finally {
-    store.db.close();
+    store.close();
   }
 });

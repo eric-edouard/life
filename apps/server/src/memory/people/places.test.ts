@@ -3,14 +3,14 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { OWNER_DATA_DIR } from "../../core/paths";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import type { Stay } from "../../sources/voice-server/voice-server-places";
 import {
   conversation,
   pageFixture,
   turnFixture,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
+import type { Stay } from "../../voice-server/voice-server-places";
 import { readPlacesVisited } from "./places";
 
 test("places: a conversation's label names who spoke as the directory does, not as lifelog heard", async () => {

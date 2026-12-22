@@ -6,10 +6,6 @@ import { AGENT_WORD } from "../../core/life-names";
 import { readSettings, setSettings } from "../../core/settings";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
-import { apply, poll } from "../../sources/voice-server/voice-server-feed";
-import { openStore, WATCH } from "../../sources/voice-server/voice-store";
-import type { VoiceConversation } from "../../sources/voice-server/voice-turns";
-import { readConversations } from "../../sources/voice-server/voice-turns";
 import {
   chatEvent as msg,
   unitPeople as people,
@@ -21,6 +17,10 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { apply, poll } from "../../voice-server/voice-server-feed";
+import { openStore, WATCH } from "../../voice-server/voice-store";
+import type { VoiceConversation } from "../../voice-server/voice-turns";
+import { readConversations } from "../../voice-server/voice-turns";
 import { loadTruth } from "../identity/read-truth";
 import { foldsOf } from "../people/who";
 import { UNITS } from "../store/memory-paths";
@@ -707,7 +707,7 @@ test("a processing run reads a stored chapter unit as stored, a marked one still
   const store = openStore();
   apply(store, pageFixture({ conversations: [feedConversation("conv-1")] }));
   await poll(store, 0);
-  store.db.close();
+  store.close();
   try {
     setSettings({ sources: ["voice"] });
     await writeUnits([marked.date], [marked]);

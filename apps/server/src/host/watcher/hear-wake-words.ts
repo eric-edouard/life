@@ -10,8 +10,8 @@ import {
   isAcceleratedCut,
   isSettledAfter,
   wakeRangeOf,
-} from "../../sources/voice-server/voice-server-speech";
-import type { Store } from "../../sources/voice-server/voice-store";
+} from "../../voice-server/voice-server-speech";
+import type { Store } from "../../voice-server/voice-store";
 import {
   parseTurnRef,
   turnRef,
@@ -19,7 +19,7 @@ import {
   twinTurnRefs,
   whose,
   writeMarks,
-} from "../../sources/voice-server/voice-turns";
+} from "../../voice-server/voice-turns";
 import { ask, readAskForRef, readAsksForRefs } from "../acts/asks";
 import { NAMING_MS } from "./hearing-queue";
 

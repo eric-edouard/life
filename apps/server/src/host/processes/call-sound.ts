@@ -7,7 +7,7 @@ import { errorOf } from "../../core/log-line";
 import { isMac, MACHINE_DIR, permissionsHelperPath } from "../../core/platform";
 import { allowlistEnv } from "../../core/proc";
 import { settings } from "../../core/settings";
-import { writeVoiceServer } from "../../sources/voice-server/voice-server-call";
+import { writeVoiceServer } from "../../voice-server/voice-server-call";
 import { supervisedJob } from "../health/job-status";
 import type { CallBatch, CallSpool } from "./call-sound-spool";
 import { hasCallSoundToSend, openCallSpool } from "./call-sound-spool";
