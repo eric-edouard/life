@@ -69,6 +69,13 @@ const NEEDS: Record<(typeof NEED_KINDS)[number], RequestNeed> = {
   },
   amount: { currency: "THB", kind: "amount", value: 4500 },
   app: { kind: "app", name: "Grab", url: "https://grab.example.com/open" },
+  call: {
+    kind: "call",
+    name: "Kit Rowan",
+    number: "+33199001234",
+    role: "Notary",
+    source: "Kit's mail of 20 Nov",
+  },
   event: {
     end: "2036-12-01T12:00:00+07:00",
     kind: "event",

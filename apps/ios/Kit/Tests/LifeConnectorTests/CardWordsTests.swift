@@ -58,6 +58,14 @@ private let since = #"{"by":"Nora","channel":"whatsapp","text":"Signed it this m
     #expect(plain.leadContext(beside: plain.title) == "Nora asked twice.")
 }
 
+@Test func aCallIsItsOwnPartAndOneItCantDialARow() throws {
+    let kit = #"{"kind":"call","line":"Call Kit, +33 1 99 00 12 34","name":"Kit","source":"Mail","number":"#
+    let parts = try card("agent question", #","needs":[\#(kit)"+33199001234"},\#(kit)"112"}]"#).needParts
+    guard parts.count == 2, case .call(let call) = parts[0] else { Issue.record("\(parts)"); return }
+    #expect(call.number == "+33 1 99 00 12 34")
+    #expect(parts[1] == .rows([NeedRow(glyph: .note, text: "Call Kit, +33 1 99 00 12 34")]))
+}
+
 @Test func theNeedsAreDrawnInOneOrder() throws {
     let needs =
         #","needs":[{"kind":"text","line":"Reference: R-7","label":"Reference","text":"R-7"},"#

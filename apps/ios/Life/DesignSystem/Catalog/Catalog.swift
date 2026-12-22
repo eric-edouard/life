@@ -531,6 +531,13 @@ struct CatalogView: View {
                     .init(glyph: .note, text: "Reminders: 1 h before, 10 min before"),
                 ])
             },
+            Sample("CallBox") {
+                let needs: [RequestForOwner.Need] = Self.fixture(
+                    #"[{"kind":"call","line":"Call Kit Rowan, +33 1 99 00 12 34","name":"Kit Rowan","number":"+33199001234","role":"Notary","source":"Kit’s mail of 20 Nov"},{"kind":"call","line":"Call Alexandra Featherstonehaugh-Rowan, +33 1 99 00 12 35","name":"Alexandra Featherstonehaugh-Rowan","number":"+33199001235","source":"The letter she sent on 18 Nov"}]"#
+                )
+                ForEach(needs.compactMap(\.call), id: \.url) { CallBox(call: $0) }
+                if let call = needs.first?.call { CallBox(call: call, canCall: false) }
+            },
             Sample("PlanSentence") {
                 PlanSentence(
                     steps: Self.fixture(

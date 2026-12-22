@@ -22,6 +22,8 @@ public enum Metrics {
     public static let reactionMark: CGFloat = 24
     /// The disc that opens an ask on its own.
     public static let askDisc: CGFloat = 48
+    /// The disc that dials a card's phone call.
+    public static let callDisc: CGFloat = 56
     /// The cancel disc of the armed "Tell Life" bar over the field.
     public static let cancelDisc: CGFloat = 32
     /// A photo or file waiting in the field's tray, and its remove disc.

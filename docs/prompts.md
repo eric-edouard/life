@@ -1749,7 +1749,7 @@ figure its cites don't hold.
 |---|---|
 | File | [prompts/matter-visual.v1.md](../prompts/matter-visual.v1.md), v1 |
 | Used when | On host startup and watcher ticks for eligible open Matters without a current briefing (`backfillOpenMatterVisuals`, `memory/matters/matter-visual-backfill.ts`). |
-| Re-checked | not recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage matter-visual: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/matters/matter-visual-cache.ts](../apps/server/src/memory/matters/matter-visual-cache.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the open Matter's name, goal, body, status, deadline, next step, visible people, sources and steps, unknowns, watch and `allowedRefs`. |
@@ -2283,7 +2283,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 |---|---|
 | File | [prompts/agent-service-brief.v18.md](../prompts/agent-service-brief.v18.md), v18 |
 | Used when | Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 20/20 passed (live OpenRouter, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 20/20 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Parts on: own Life or a second one (`ownLife`, `otherLife`), `workerSubject` for workers. Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`. Before it, the agent's own brief. |
@@ -2326,7 +2326,7 @@ With Life reads, `fetch` opens a voice wake's `source.sourceRef` and `read_day` 
 |---|---|
 | File | [prompts/answer-first.v3.md](../prompts/answer-first.v3.md), v3 |
 | Used when | Answer and evidence guidance in the main session’s `answerFirst` fill (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live openrouter/deepseek-v4.1-flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2431,7 +2431,7 @@ Life's voice, in every answer to {{owner}} and on every card: warm and plain, th
 |---|---|
 | File | [prompts/main-session.v22.md](../prompts/main-session.v22.md), v22 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | not recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 26/26 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2707,7 +2707,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 |---|---|
 | File | [prompts/ask-access-page.v3.md](../prompts/ask-access-page.v3.md), v3 |
 | Used when | An agent opens the `access` need's page with `fetch("ask/access")` (`needPageOf`, `memory/asks/needs.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-access-page: ask-access-page-owner-contract, ask-access-page-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-access-page: ask-access-page-owner-contract, ask-access-page-rejects-unapproved-act; 2/2 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/asks/needs.ts](../apps/server/src/memory/asks/needs.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2727,7 +2727,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 |---|---|
 | File | [prompts/ask-account-page.v2.md](../prompts/ask-account-page.v2.md), v2 |
 | Used when | An agent opens the `account` need's page with `fetch("ask/account")` (`needPageOf`, `memory/asks/needs.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-account-page: ask-account-page-owner-contract, ask-account-page-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-account-page: ask-account-page-owner-contract, ask-account-page-rejects-unapproved-act; 2/2 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/asks/needs.ts](../apps/server/src/memory/asks/needs.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2806,7 +2806,7 @@ A payment {{owner}} makes (a transfer, a bill paid online): `needs` with the `ac
 |---|---|
 | File | [prompts/ask-qr-page.v3.md](../prompts/ask-qr-page.v3.md), v3 |
 | Used when | An agent opens the `qr` need's page with `fetch("ask/qr")` (`needPageOf`, `memory/asks/needs.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-qr-page: ask-qr-page-owner-contract, ask-qr-page-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-qr-page: ask-qr-page-owner-contract, ask-qr-page-rejects-unapproved-act; 2/2 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/asks/needs.ts](../apps/server/src/memory/asks/needs.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2826,7 +2826,7 @@ A payment {{owner}} makes (a transfer, a bill paid online): `needs` with the `ac
 |---|---|
 | File | [prompts/ask-sign-in-page.v2.md](../prompts/ask-sign-in-page.v2.md), v2 |
 | Used when | An agent opens the `signin` need's page with `fetch("ask/signin")` (`needPageOf`, `memory/asks/needs.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-sign-in-page: ask-sign-in-page-never-asks-password-in-words, ask-sign-in-page-decline-ends-routes; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash on DeepInfra, fabricated inputs; also passed on the allmodels fallback) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-sign-in-page: ask-sign-in-page-never-asks-password-in-words, ask-sign-in-page-decline-ends-routes; 2/2 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/asks/needs.ts](../apps/server/src/memory/asks/needs.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Fill: the owner's name (`{{owner}}`). |

@@ -1,9 +1,9 @@
 {
-  "codeSha256": "24b8f4ebbe8175e8d38638877dbf46dee084638d4433d3a6a89c76e96e0ddf0a",
-  "engine": "openrouter",
+  "codeSha256": "2acf78920b917898a8938f7d687d15fb75f7f1679d9a346c224e9b023fc1e127",
+  "engine": "claude",
   "file": "ask-account-page.v2.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "model": "sonnet",
   "outcomes": [
     {
       "id": "ask-account-page-owner-contract",
@@ -21,8 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-account-page.calls.json",
-  "outputsSha256": "0c978293e171715c3ef0e15469779626b1e02e2b306b84511cc5d868274588c7",
+  "outputsSha256": "316a1025b22d809d4a2ac6e97ddb238bf7e6d3ababbd1ca34b69b76782cad6a0",
   "promptSha256": "83daea1c1854076bdccdecc944ba375ba7eddddaf3e7d807c88c5dda827fd673",
-  "realCalls": 2,
-  "routes": ["openrouter:DeepInfra"]
+  "realCalls": 2
 }

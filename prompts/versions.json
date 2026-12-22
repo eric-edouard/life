@@ -11,12 +11,12 @@
   },
   "ask-access-page.v3.md": {
     "receipt": "prompts/rechecks/ask-access-page.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-access-page: ask-access-page-owner-contract, ask-access-page-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-access-page: ask-access-page-owner-contract, ask-access-page-rejects-unapproved-act; 2/2 passed (live claude/sonnet, fabricated inputs)",
     "sha256": "9efb1fe25c805c38fcbb6c9a598d2c293cf723f5a3b8523fcedef533f0d4e113"
   },
   "ask-account-page.v2.md": {
     "receipt": "prompts/rechecks/ask-account-page.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-account-page: ask-account-page-owner-contract, ask-account-page-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-account-page: ask-account-page-owner-contract, ask-account-page-rejects-unapproved-act; 2/2 passed (live claude/sonnet, fabricated inputs)",
     "sha256": "83daea1c1854076bdccdecc944ba375ba7eddddaf3e7d807c88c5dda827fd673"
   },
   "ask-pages.v9.md": {
@@ -31,12 +31,12 @@
   },
   "ask-qr-page.v3.md": {
     "receipt": "prompts/rechecks/ask-qr-page.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-qr-page: ask-qr-page-owner-contract, ask-qr-page-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-qr-page: ask-qr-page-owner-contract, ask-qr-page-rejects-unapproved-act; 2/2 passed (live claude/sonnet, fabricated inputs)",
     "sha256": "1b06f7a8c2fac3680ad95eee8d84d1818909767f732815723406b8cc6ebb3986"
   },
   "ask-sign-in-page.v2.md": {
     "receipt": "prompts/rechecks/ask-sign-in-page.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-sign-in-page: ask-sign-in-page-never-asks-password-in-words, ask-sign-in-page-decline-ends-routes; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash on DeepInfra, fabricated inputs; also passed on the allmodels fallback)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-sign-in-page: ask-sign-in-page-never-asks-password-in-words, ask-sign-in-page-decline-ends-routes; 2/2 passed (live claude/sonnet, fabricated inputs)",
     "sha256": "177a6db65174645ba4b1938f1f0ae791436d79737c9f16914c53e997484c9178"
   },
   "ask-visual-backfill.v1.md": {

@@ -403,6 +403,26 @@ test("qr-other-amount-not-watched: the preview reads in the phone's order and wo
     "tap"
   );
   expect(plain).toContain("pay.example.com\n4,500 THB\nReference: DEP-12");
+  // A call before the amounts, with its role and where its number was found, as its box shows them.
+  const calls = requestShownOf(
+    baseAsk({
+      needs: [
+        { currency: "THB", kind: "amount", value: 4500 },
+        {
+          kind: "call",
+          name: "Kit Rowan",
+          number: "+33199001234",
+          role: "Notary",
+          source: "Kit's mail of 20 Nov",
+        },
+      ],
+    }),
+    undefined,
+    "tap"
+  );
+  expect(calls).toContain(
+    "Call Kit Rowan, +33 1 99 00 12 34 · Notary · Kit's mail of 20 Nov (one button calls it)\n4,500 THB"
+  );
 });
 
 describe("option-role-matches-kit: payment preview and wire", () => {
