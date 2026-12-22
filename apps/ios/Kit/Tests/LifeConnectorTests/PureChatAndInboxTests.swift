@@ -242,10 +242,10 @@ private func makeClosedAskJSON(ref: String, undoLine: String? = nil, rateMark: S
     thread.adoptFocusedExchange(distantNotification)
     #expect(thread.historyCursor == LifeThread.HistoryCursor(before: "c1", beforeId: 50))
 
-    // Load page 1 (uses `beforeId: 50`, omits `ifNot`).
+    // Load page 1 (uses `beforeId: 50`, omits `ifNot`). `adoptEarlier` leaves `keepsBottomOnGrowth` to ThreadScrollState (#4580).
     thread.keepsBottomOnGrowth = false
     await thread.loadEarlier()
-    #expect(thread.keepsBottomOnGrowth == true)
+    #expect(thread.keepsBottomOnGrowth == false)
     #expect(thread.entries.map(\.entry) == [5, 49, 50])
     #expect(thread.historyCursor == LifeThread.HistoryCursor(before: "2026-12-17T00:00:00Z", beforeId: nil))
 
@@ -590,16 +590,16 @@ private func makeClosedAskJSON(ref: String, undoLine: String? = nil, rateMark: S
     thread.seedHistoryCursor(from: initial)
     thread.adopt(initial.entries)
 
-    // Reader scrolled up to history: isAtBottom is false, keepsBottomOnGrowth starts true at rest.
+    // Reader scrolled up to history: ThreadScrollState holds `.reading` (`isAtBottom = false`, `keepsBottomOnGrowth = false`).
     thread.isAtBottom = false
-    thread.keepsBottomOnGrowth = true
+    thread.keepsBottomOnGrowth = false
 
     let loadTask = Task { await thread.loadEarlier() }
     for await _ in started.stream { break }
     #expect(thread.isLoadingEarlier == true)
 
-    // While pagination waits on the network, a new entry arrives at the bottom: bottom anchor must turn off so
-    // the scrolled-up reader's viewport never shifts.
+    // While pagination waits on the network, a background entry arrives at the bottom: `adopt` must neither
+    // re-enable bottom anchoring nor emit a scroll jump that would shift the scrolled-up reader's viewport.
     let newer = try ThreadRead.parsed(
         """
         {"items":[\(makeEntryJSON(id: 2, at: base, words: "Visible")),\
@@ -607,12 +607,14 @@ private func makeClosedAskJSON(ref: String, undoLine: String? = nil, rateMark: S
         """)
     thread.adopt(newer.entries)
     #expect(thread.keepsBottomOnGrowth == false)
+    #expect(thread.scroll.jump == nil)
 
-    // Now release the network response: `adoptEarlier` prepends entry 1 and re-enables bottom anchoring for the prepend.
+    // Now release the network response: `adoptEarlier` prepends entry 1 without clobbering `keepsBottomOnGrowth`.
     gate.continuation.yield()
     await loadTask.value
     #expect(thread.isLoadingEarlier == false)
-    #expect(thread.keepsBottomOnGrowth == true)
+    #expect(thread.keepsBottomOnGrowth == false)
+    #expect(thread.scroll.jump == nil)
     #expect(thread.entries.map(\.entry) == [1, 2, 3])
 }
 
