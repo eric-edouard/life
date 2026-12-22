@@ -75,6 +75,7 @@ import {
   answerEntry,
   endEntryWith,
   openEntry,
+  tappedEntryHolding,
   wakeEntryOf,
 } from "./thread-entries";
 import {
@@ -2191,7 +2192,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
     }
   });
 
-  test("fast-verified continuation stamped with its own interval deduplicates the later batch continuation", async () => {
+  test("a follow-up stamped with its root wake and its own speechStart deduplicates the later batch continuation", async () => {
     const d = agentServiceOf();
     const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
     const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
@@ -2220,7 +2221,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
         {
           key: "fast-cont-key",
           speechStart: contStart,
-          wakeStart: contStart,
+          wakeStart,
           words: "calendar please",
           wroteAt: contEnd,
         },
@@ -2299,7 +2300,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
         {
           key: "fast-cont-combined",
           speechStart: contStart,
-          wakeStart: contStart,
+          wakeStart,
           words: "calendar please",
           wroteAt: contEnd,
         },
@@ -2351,5 +2352,137 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       pushes.mockRestore();
       heyLife.mockRestore();
     }
+  });
+
+  // A follow-up is an entry whose speech starts more than WAKE_TOLERANCE_MS after its wake: he spoke on after the
+  // first send, with no second "Hey Life".
+  const followUpCase = () => {
+    const d = agentServiceOf();
+    const wakeMs = Date.now() - 30_000;
+    const at = (s: number) => new Date(wakeMs + s * 1000).toISOString();
+    const send = (key: string, words: string, from: number, to: number) =>
+      askLife(
+        d.s.agentService,
+        { key, speechStart: at(from), wakeStart: at(0), words, wroteAt: at(to) },
+        () => {}
+      );
+    const live = () =>
+      d.s.agentService.db
+        .query<{ id: number; words: string }, []>(
+          "select id, words from thread_entry where deleted_at is null order by id"
+        )
+        .all();
+    return { at, d, live, send };
+  };
+  const pushesOff = () => {
+    const phone = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+    onTestFinished(() => {
+      phone.mockRestore();
+      heyLife.mockRestore();
+    });
+    return heyLife;
+  };
+
+  test("a follow-up of a wake already sent opens its own entry, once however often it is sent again", async () => {
+    const heyLife = pushesOff();
+    const { at, d, live, send } = followUpCase();
+    void send("root", "Hey Life check my calendar", 0, 3);
+    await settle();
+    void send("follow", "and move the dentist", 8, 10);
+    await settle();
+    expect(live().map((e) => e.words)).toEqual([
+      "Hey Life check my calendar",
+      "and move the dentist",
+    ]);
+    // Both states go to the one wake's Live Activity.
+    expect(heyLife.mock.calls.map(([state]) => state.wakeStart)).toEqual([
+      at(0),
+      at(0),
+    ]);
+    const { db } = d.s.agentService;
+    const [first, second] = live();
+    // A cancel names the wake alone: it finds the first send. A follow-up is found by its own start.
+    expect(wakeEntryOf(db, at(0), at(12))).toBe(first?.id);
+    expect(wakeEntryOf(db, at(0), at(10), at(8))).toBe(second?.id);
+    expect(wakeEntryOf(db, at(0), at(16), at(14))).toBeUndefined();
+    const again = await send("follow-again", "and move the dentist", 8, 10);
+    expect(again).toMatchObject({ code: "wake_already_asked" });
+    expect(live()).toHaveLength(2);
+  });
+
+  test("a first send whose audio starts up to the wake tolerance late is no follow-up", async () => {
+    pushesOff();
+    const { live, send } = followUpCase();
+    void send("root", "Hey Life check my calendar", 0, 3);
+    await settle();
+    expect(await send("tap", "check my calendar", 1, 3)).toMatchObject({
+      code: "wake_already_asked",
+    });
+    expect(live()).toHaveLength(1);
+  });
+
+  test("what he said between two sends is not taken as sent", async () => {
+    pushesOff();
+    const { at, d, live, send } = followUpCase();
+    void send("root", "Hey Life check my calendar", 0, 3);
+    await settle();
+    void send("follow", "and move the dentist", 12, 14);
+    await settle();
+    const { db } = d.s.agentService;
+    const [first, second] = live();
+    expect(tappedEntryHolding(db, { saidAt: at(2) })?.id).toBe(first?.id);
+    expect(tappedEntryHolding(db, { saidAt: at(13) })?.id).toBe(second?.id);
+    expect(tappedEntryHolding(db, { saidAt: at(7) })).toBeUndefined();
+    expect(
+      tappedEntryHolding(db, { saidAt: at(0), wakeStart: at(0) })?.id
+    ).toBe(first?.id);
+  });
+
+  test("a wake he cancelled refuses its racing follow-up", async () => {
+    pushesOff();
+    const { at, d, live, send } = followUpCase();
+    await cancelMainSessionWake(d.s.agentService, at(0), at(5));
+    expect(await send("follow", "and move the dentist", 8, 10)).toMatchObject({
+      code: "wake_already_asked",
+    });
+    expect(live()).toHaveLength(0);
+  });
+
+  test("cancelling after the first send ran also refuses a racing follow-up", async () => {
+    pushesOff();
+    const { at, d, live, send } = followUpCase();
+    void send("root", "Hey Life check my calendar", 0, 3);
+    await settle();
+    await cancelMainSessionWake(d.s.agentService, at(0), at(9));
+    expect(await send("follow", "and move the dentist", 8, 10)).toMatchObject({
+      code: "wake_already_asked",
+    });
+    expect(live().map((e) => e.words)).toEqual(["Hey Life check my calendar"]);
+  });
+
+  test("a deleted follow-up stays a follow-up: it never reads as the wake cancelled", async () => {
+    pushesOff();
+    const { at, d, live, send } = followUpCase();
+    void send("root", "Hey Life check my calendar", 0, 3);
+    await settle();
+    void send("follow", "and move the dentist", 8, 10);
+    await settle();
+    const { db } = d.s.agentService;
+    const [first, second] = live();
+    blankThreadEntries(db, [second?.id ?? 0], [], at(11));
+    expect(
+      tappedEntryHolding(db, { saidAt: at(0), wakeStart: at(0) })
+    ).toMatchObject({ id: first?.id, isCancelled: false });
+    expect(tappedEntryHolding(db, { saidAt: at(9) })).toMatchObject({
+      id: second?.id,
+      isCancelled: true,
+    });
+    void send("next", "and call the bakery", 14, 16);
+    await settle();
+    expect(live().map((e) => e.words)).toEqual([
+      "Hey Life check my calendar",
+      "and call the bakery",
+    ]);
   });
 });

@@ -1,5 +1,6 @@
 import { SPOKEN_KEY } from "../../agent-service-reads/thread-reads";
 import { clock, HOUR } from "../../core/clock";
+import { WAKE_TOLERANCE_MS } from "../../core/quiet";
 import { REPLY_REACTED } from "../../events/events";
 import { spokenAsksOf } from "../../host/owner-requests/life-thread";
 import type { MainSessionAsk } from "../../wire/main-session-wire";
@@ -51,8 +52,6 @@ export const openEntry = (db: AgentService["db"], ask: MainSessionAsk) =>
 
 /** How long after a wake its spoken ask may land, at most: the bound of every lookup by a wake's start. */
 const WAKE_ASK_WITHIN_MS = HOUR;
-/** How far before a tapped wake's start a turn of its speech may begin (the wake's own clip jitter). */
-const WAKE_TOLERANCE_MS = 1000;
 
 /** `ms` as Life stores an instant: the index's string bound only; every decision compares numbers. */
 const storedAt = (ms: number) => new Date(ms).toISOString();
@@ -73,6 +72,20 @@ const isInTappedSpan = (saidAt: number, start: number, sentAt: number) =>
 const isSameWake = (a: number, b: number) =>
   Math.abs(a - b) <= WAKE_TOLERANCE_MS;
 
+/**
+ * Where a sent entry's speech starts, when it is a follow-up: he spoke on after an earlier send of the same wake, so
+ * its speech starts more than `WAKE_TOLERANCE_MS` after it. Undefined for a wake's first send.
+ */
+const followUpStartOf = (e: {
+  speechStart?: string | null;
+  wakeStart: string;
+}) => {
+  const start = Date.parse(e.speechStart ?? e.wakeStart);
+  return start - Date.parse(e.wakeStart) > WAKE_TOLERANCE_MS
+    ? start
+    : undefined;
+};
+
 /** When his tap went: when he tapped (`wake_sent_at`), never after Life got it. */
 const tapSentAtOf = (e: { askedAt: string; sentAt: string | null }) =>
   Math.min(Date.parse(e.sentAt ?? e.askedAt), Date.parse(e.askedAt));
@@ -80,7 +93,7 @@ const tapSentAtOf = (e: { askedAt: string; sentAt: string | null }) =>
 /**
  * The entry his tap (or his phone at his speech end) sent from the "Hey Life" bubble that holds pendant speech `said`
  * (its first turn's instant and matched wake's start, `saidAtOf`), if any, and when it went (ms): its own wake, else
- * its span. A deleted one counts: what he deleted never
+ * its span. A follow-up holds only its own span, never its wake's speech. A deleted one counts: what he deleted never
  * runs again from the pendant. Only taps of the last `WAKE_ASK_WITHIN_MS` are read.
  */
 export function tappedEntryHolding(
@@ -94,12 +107,16 @@ export function tappedEntryHolding(
   const held = tappedWakeEntriesSinceOf(
     db,
     storedAt(saidAt - WAKE_ASK_WITHIN_MS)
-  ).find(
-    (e) =>
-      (said.wakeStart !== undefined &&
-        isSameWake(Date.parse(said.wakeStart), Date.parse(e.wakeStart))) ||
-      isInTappedSpan(saidAt, Date.parse(e.wakeStart), tapSentAtOf(e))
-  );
+  ).find((e) => {
+    const followUpStart = followUpStartOf(e);
+    const start = Date.parse(e.wakeStart);
+    return (
+      (followUpStart === undefined &&
+        said.wakeStart !== undefined &&
+        isSameWake(Date.parse(said.wakeStart), start)) ||
+      isInTappedSpan(saidAt, followUpStart ?? start, tapSentAtOf(e))
+    );
+  });
   return (
     held && {
       id: held.id,
@@ -112,23 +129,33 @@ export function tappedEntryHolding(
 /**
  * The entry that already holds his tap on the wake that started at `wakeStart`, tapped at `sentAt` (ISO): an earlier
  * tap on that wake (deleted included), or a pendant ask (never a press) of that same wake, or said in that tap's span
- * whatever wake it matched or none, asked within `WAKE_ASK_WITHIN_MS` of the wake.
+ * whatever wake it matched or none, asked within `WAKE_ASK_WITHIN_MS` of the wake. With a `speechStart` that makes the
+ * send a follow-up, only that same follow-up or a pendant ask said in its span; and the wake's first send once he
+ * cancelled or deleted it, so nothing more of that wake runs.
  */
 export function wakeEntryOf(
   db: AgentService["db"],
   wakeStart: string,
-  sentAt: string
+  sentAt: string,
+  speechStart?: string
 ) {
   const start = Date.parse(wakeStart);
+  const followUpStart = followUpStartOf({ speechStart, wakeStart });
   const tappedAt = Math.min(Date.parse(sentAt), clock().getTime());
   const near = threadEntriesAskedBetweenOf(
     db,
     storedAt(start - WAKE_TOLERANCE_MS),
     storedAt(start + WAKE_ASK_WITHIN_MS)
   );
-  const tapped = near.find(
-    (e) => e.wakeStart !== null && Date.parse(e.wakeStart) === start
-  );
+  const tapped = near.find((e) => {
+    if (e.wakeStart === null || Date.parse(e.wakeStart) !== start) {
+      return false;
+    }
+    const sent = followUpStartOf({ ...e, wakeStart: e.wakeStart });
+    return (
+      sent === followUpStart || (sent === undefined && e.isCancelled === 1)
+    );
+  });
   if (tapped) {
     return tapped.id;
   }
@@ -143,9 +170,10 @@ export function wakeEntryOf(
     return (
       a !== undefined &&
       !a.isPress &&
-      ((a.wakeStart !== undefined &&
+      ((followUpStart === undefined &&
+        a.wakeStart !== undefined &&
         isSameWake(Date.parse(a.wakeStart), start)) ||
-        isInTappedSpan(saidAtOf(a), start, tappedAt))
+        isInTappedSpan(saidAtOf(a), followUpStart ?? start, tappedAt))
     );
   })?.id;
 }
