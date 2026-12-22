@@ -15,8 +15,7 @@ struct AttachmentPhotos: View {
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.zero) {
-            SheetHeader(title: PhoneCopy.photos) { cancel() }
-                .padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.l)
+            // First in the sheet, with nothing over it: the system pushes a view above it into the status bar.
             picker
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                 if let problem {
@@ -28,6 +27,8 @@ struct AttachmentPhotos: View {
                     }
                 }
                 HStack(spacing: Metrics.Spacing.s) {
+                    Button(PhoneCopy.cancel) { cancel() }
+                        .buttonStyle(.pill(.quiet, isCompactWidth: true))
                     Button("Files") { chooseFiles() }
                         .buttonStyle(.pill(.quiet, isCompactWidth: true))
                         .disabled(reading != nil)
@@ -43,8 +44,9 @@ struct AttachmentPhotos: View {
             .padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.l)
         }
         .presentationDragIndicator(.visible)
-        // The system's default sheet is clear glass: the thread and its composer would show through the photos.
-        .presentationBackground(Palette.sheet)
+        // The system's default sheet is clear glass: the thread and its composer would show through the photos. The
+        // picker is drawn by the Photos service on the system's own ground, so the sheet takes that one, not Life's.
+        .presentationBackground(Color(uiColor: .systemBackground))
         .onDisappear { reading?.cancel() }
     }
 
