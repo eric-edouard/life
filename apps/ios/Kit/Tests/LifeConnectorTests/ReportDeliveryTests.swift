@@ -36,14 +36,18 @@ import Testing
     let before = AppEvents.sink
     defer { AppEvents.sink = before }
     let sinkDepth = Mutex(0)
-    AppEvents.sink = { _, _ in sinkDepth.withLock { $0 = Thread.callStackReturnAddresses.count } }
+    // Another test running now may record its own events through the same sink.
+    AppEvents.sink = { name, _ in
+        guard name == "sink-depth" else { return }
+        sinkDepth.withLock { $0 = Thread.callStackReturnAddresses.count }
+    }
     var (provider, sink) = (kept.withLock { $0 }, AppEvents.sink)
     _ = provider.client()
-    sink("test", [:])
+    sink("sink-depth", [:])
     let first = (depth.withLock { $0 }, sinkDepth.withLock { $0 })
     for _ in 0..<100 { (provider, sink) = (kept.withLock { $0 }, AppEvents.sink) }
     _ = provider.client()
-    sink("test", [:])
+    sink("sink-depth", [:])
     #expect(depth.withLock { $0 } == first.0)
     #expect(sinkDepth.withLock { $0 } == first.1)
 }

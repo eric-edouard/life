@@ -293,6 +293,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 if let life, life.isPaired { await life.thread.keepWarm() }
             }
         }
+        if life.isPaired, let left = heyLifeOutside.leftRunning { life.thread.resumeSpokenWake(left) }
         capture.onLiveWordsLost = { [weak self] reason in self?.life.thread.interruptSpokenWake(reason) }
         sync.onUploadsFailing = { [weak self] sentThrough, since in
             self?.life.thread.uploadsFailing(sentThrough: sentThrough, since: since)

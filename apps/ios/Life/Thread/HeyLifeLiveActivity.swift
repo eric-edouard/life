@@ -77,6 +77,14 @@ final class HeyLifeLiveActivity {
         run(outside.follow(ask, now: .now))
     }
 
+    /// The ask an earlier run of the app left showing, newest first by its wake: nil when none is live.
+    var leftRunning: HeyLifeState? {
+        Activity<HeyLifeActivityAttributes>.activities
+            .filter { $0.activityState == .active }
+            .map(\.content.state)
+            .max { ($0.wakes.last?.start ?? .distantPast) < ($1.wakes.last?.start ?? .distantPast) }
+    }
+
     /// The followed ask this wake opened or joined, and whether its activity shows now: the wake's post names the ask,
     /// and says the Mac need start none. Read from the ask itself, never from ActivityKit's content, which lags.
     func ask(holding wakeStart: Date) -> (id: UUID, isShowing: Bool)? {

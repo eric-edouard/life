@@ -687,6 +687,13 @@ public final class LifeThread {
         heyLife.advance(to: now())
     }
 
+    /// The app relaunched while its Live Activity still showed an ask: the thread and the composer take it up too
+    /// (`HeyLifeAsks.resume`).
+    public func resumeSpokenWake(_ ask: HeyLifeState) {
+        heyLife.resume(ask, now: now())
+        heyLife.received(wire)
+    }
+
     /// Logs each newly landed top-level entry with no wake start, not one of this phone's own asks, from around the
     /// waiting ask's first wake on: a spoken ask Life heard without matching the phone's wake mark. Ids and seconds only.
     private func traceUnmatchedSpokenEntries(new: [ThreadWireEntry], old: [ThreadWireEntry]) {

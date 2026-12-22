@@ -639,3 +639,29 @@ private func entry(
     #expect(bounds.start == t0.addingTimeInterval(4.5))
     #expect(bounds.end == t0.addingTimeInterval(7))
 }
+
+// Regression case hey-life-lost-on-relaunch: the app died mid-ask, the Live Activity went on listening and the composer
+// of the relaunched app showed nothing.
+@Test func aRelaunchedAppTakesUpTheAskItsLiveActivityStillShows() throws {
+    let start = Date(timeIntervalSinceReferenceDate: 1000)
+    let left = HeyLifeState(
+        wakes: [.init(start: start, end: start.addingTimeInterval(1))], joinsUntil: start.addingTimeInterval(60),
+        words: "Hey Life, make me a small game")
+    let now = start.addingTimeInterval(40)
+    var asks = HeyLifeAsks()
+    asks.resume(left, now: now)
+    let shown = try #require(asks.shown)
+    #expect(shown.id == left.id)
+    #expect(shown.phase == .listening)
+    #expect(shown.words == left.words)
+    #expect(shown.canSend)
+    #expect(asks.sendablePreviewBounds(for: left.id)?.end == now)
+    // This run's own ask is never replaced by an older one.
+    let own = asks
+    asks.resume(.init(wakes: [.init(start: now, end: now)], joinsUntil: now.addingTimeInterval(15)), now: now)
+    #expect(asks == own)
+    // One long past its window with no news ends, never listens again.
+    var late = HeyLifeAsks()
+    late.resume(left, now: start.addingTimeInterval(600))
+    #expect(late.shown?.phase == .ended(.noNews))
+}
