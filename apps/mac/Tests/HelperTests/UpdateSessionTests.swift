@@ -308,4 +308,30 @@ import Testing
         #expect(session.status.progress == nil)
         #expect(session.status.capabilities == ["check"])
     }
+
+    @Test("mac-updates-local-progress: an install accepted on the Mac shows its bytes, waits for the click, never sticks")
+    func localInstallIsFollowed() throws {
+        let root = try isolated()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = UpdateSession(root: root)
+        let id = session.offer(target: "1.2.3", notes: nil, eligible: false) { _ in
+            Issue.record("unexpected reply")
+        }
+        _ = session.take(id)
+        session.status.phase = "downloading"
+        session.receive(40)
+        #expect(session.status.progress?.total == nil)
+        session.expect(100)
+        session.receive(90)
+        #expect(session.status.progress?.completed == 100 && session.status.progress?.total == 100)
+        session.awaitRelaunch()
+        #expect(session.status.phase == "waiting" && session.status.progress == nil)
+        #expect(session.status.attemptId == nil)
+        session.endDownload()
+        #expect(session.status.phase == "desktop" && session.status.deferred == true)
+        session.awaitRelaunch()
+        session.beginLocalInstall()
+        session.endDownload()
+        #expect(session.status.phase == "installing")
+    }
 }

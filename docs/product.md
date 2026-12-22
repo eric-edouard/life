@@ -174,6 +174,9 @@ On his instruction of 20 Dec 2026, the paired phone shows a computer update in t
 and in Settings. It reads the live offer, with the current and offered versions and release notes.
 It creates no request in memory. An eligible offer gives Update and Later. Later quiets the reminder and
 leaves the offer in Settings. Unsupported or unverified installs direct the owner to the computer.
+The phone gets one notification per new version, never for a deferred one, and a tap opens Updates (an app older than
+this kind opens as it was). Updates lists the steps under way, with a bar only when the computer reports how much there
+is to do, and the exact clicks while the update can only be accepted on the computer.
 The phone never resends an install choice. During a restart it reconnects and waits for the host to report
 verified success or recovery. A prolonged loss of contact leaves the outcome unconfirmed.
 

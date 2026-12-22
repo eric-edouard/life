@@ -584,7 +584,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - To his own voice server, which Life's helper runs on the Mac: his corrections about recordings, and the pushes to his
   phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card, an appointment
   added to his calendar, a voice ask heard, answered or failed, cards gone from his inbox, the
-  Pendant's audio waiting or processed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
+  Pendant's audio waiting or processed, a new Life for his computer ready to install: its kind alone, never the version,
+  off with `updateChecks`), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
   key that never leaves the Mac. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the
   phone counts its inbox itself. An alert's words are fixed per kind ("Life needs your answer", "Added to your calendar", "Life heard
   you"…), the same for everyone, written where it is sent (`apps/push-relay/apns-request.ts`); his phone then reads the card or the

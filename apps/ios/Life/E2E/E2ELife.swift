@@ -389,6 +389,12 @@ import LifeTransport
                     "access_token": "e2e-access-\(name)", "refresh_token": "e2e-refresh-\(name)", "expires_in": 3600,
                 ])
             case "/mcp": return tool(held: held, step: step, steps: Array(steps), log: log)
+            // The computer's update status, as the run last wrote it: a screen walks through an update live.
+            case "/host-update":
+                let status = held.dir.appending(path: "host-update.json")
+                guard request.httpMethod != "POST" else { return Reply(status: 202) }
+                guard let body = try? Data(contentsOf: status) else { return Reply(status: 404) }
+                return Reply(headers: ["content-type": "application/json", "Life-Protocol": "1-1"], chunks: [body])
             case "/sign-in/matches":
                 return Self.json(["matches": []])
             // His card's sign-in form: the password asks a code, the code signs him in and the card settles (the

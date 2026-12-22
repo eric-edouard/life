@@ -408,6 +408,18 @@ test("every kind's push: the words, the category, and no id or word of ours besi
     kind: "exactAlert.matched",
     pushId: PUSH_ID,
   });
+  // No id: a phone that doesn't know this kind would open one as a card.
+  expect(payload({ kind: "hostUpdate.available" })).toEqual({
+    aps: {
+      alert: {
+        body: "Tap to see what's new and update your computer.",
+        title: "Life update ready",
+      },
+      "mutable-content": 1,
+      sound: "default",
+    },
+    kind: "hostUpdate.available",
+  });
   // Local wording needs the kind, never an id for this alert.
   expect(payload({ kind: "voice.waiting" })).toEqual({
     aps: {

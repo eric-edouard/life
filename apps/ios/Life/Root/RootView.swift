@@ -931,6 +931,8 @@ struct RootView: View {
             }
         case .pendant:
             door.replace(with: .pendant)
+        case .hostUpdate:
+            door.replace(with: .settingsPage(.updates))
         case let .thread(pushId, entryId, origin, client):
             let trustedEntryId: Int? =
                 PairingStamp(life: origin, client: client).isMismatched(life.pairedLife) ? nil : entryId

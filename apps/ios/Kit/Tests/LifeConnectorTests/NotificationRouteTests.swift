@@ -179,3 +179,11 @@ import Wire
     let mailAlert: ExactAlertTarget = try JSONDecoder.wire.decode(ExactAlertTarget.self, from: Data(mailJSON.utf8))
     #expect(mailAlert.destination(allowsChat: true) == .message("msg:gmail|gmail:m9"))
 }
+
+@Test func aComputerUpdateOpensUpdatesWithNothingToName() {
+    #expect(
+        NotificationRoute(userInfo: [
+            "aps": ["alert": ["title": "Life update ready"]], "kind": "hostUpdate.available",
+        ]) == .hostUpdate)
+    #expect(NotificationRoute.hostUpdate.pushId == nil)
+}

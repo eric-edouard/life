@@ -277,7 +277,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         _: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
         switch NotificationRoute(userInfo: notification.request.content.userInfo) {
-        case nil, .appointment, .pendant: break
+        case nil, .appointment, .hostUpdate, .pendant: break
         case .thread(let pushId, _, _, _):
             // The phone's own "Life is listening…" shows at once; Life's push waits for the open thread to show it.
             if notification.request.identifier != HeyLifeLocalFeedback.id {

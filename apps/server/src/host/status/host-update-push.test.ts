@@ -1,0 +1,124 @@
+import { expect, spyOn, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { HOUR, MIN } from "../../core/clock";
+import { writeJson } from "../../core/files";
+import {
+  notifyPhone,
+  readPhonePushFailing,
+} from "../../sources/voice-server/voice-server-push";
+import { announceHostUpdate } from "./host-update-push";
+
+const START = 1_798_000_000_000;
+const OFFER_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+
+function hostIn(dir: string) {
+  const host = {
+    announced: join(dir, "announced.json"),
+    dir,
+    isEnabled: () => true,
+    isPaired: () => true,
+    now: () => START,
+    push: () => {
+      pushes += 1;
+      return Promise.resolve(accepts);
+    },
+  };
+  let accepts = true;
+  let pushes = 0;
+  return {
+    host,
+    pushes: () => pushes,
+    refuse: (isRefused: boolean) => {
+      accepts = !isRefused;
+    },
+    status: (over: Record<string, unknown>, at = host.now()) =>
+      writeJson(join(dir, "status.json"), {
+        at,
+        current: "1.0.0",
+        phase: "desktop",
+        platform: "mac",
+        target: "1.1.0",
+        ...over,
+      }),
+  };
+}
+
+test("host-update-push: only a fresh, undeferred update he can act on is announced", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-update-push-"));
+  const h = hostIn(dir);
+  try {
+    expect(await announceHostUpdate(h.host)).toBe(false);
+    for (const quiet of [
+      { phase: "current", target: undefined },
+      { target: "1.0.0" },
+      { deferred: true },
+      { phase: "downloading" },
+      { phase: "waiting" },
+      { phase: "updated" },
+      { phase: "failed" },
+    ]) {
+      h.status(quiet);
+      expect(await announceHostUpdate(h.host)).toBe(false);
+    }
+    h.status({}, START - 2 * MIN);
+    expect(await announceHostUpdate(h.host)).toBe(false);
+    h.status({});
+    expect(
+      await announceHostUpdate({ ...h.host, isEnabled: () => false })
+    ).toBe(false);
+    expect(await announceHostUpdate({ ...h.host, isPaired: () => false })).toBe(
+      false
+    );
+    expect(h.pushes()).toBe(0);
+    // A download he cancelled stored nothing: the version is still news.
+    expect(await announceHostUpdate(h.host)).toBe(true);
+    expect(h.pushes()).toBe(1);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("host-update-push: once per version, a refused one again after an hour, a newer one at once", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-update-push-"));
+  const h = hostIn(dir);
+  try {
+    h.refuse(true);
+    h.status({});
+    expect(await announceHostUpdate(h.host)).toBe(false);
+    expect(await announceHostUpdate(h.host)).toBe(false);
+    expect(h.pushes()).toBe(1);
+    h.refuse(false);
+    h.host.now = () => START + HOUR;
+    h.status({});
+    expect(await announceHostUpdate(h.host)).toBe(true);
+    h.host.now = () => START + 50 * HOUR;
+    h.status({});
+    expect(await announceHostUpdate(h.host)).toBe(false);
+    expect(h.pushes()).toBe(2);
+    h.status({ offerId: OFFER_ID, phase: "available", target: "1.2.0" });
+    expect(await announceHostUpdate(h.host)).toBe(true);
+    expect(h.pushes()).toBe(3);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("host-update-push-old-relay: a relay that refuses the new kind raises no broken-notifications ask", async () => {
+  const call = await import("../../sources/voice-server/voice-server-call");
+  const missing = spyOn(call, "voiceServerMissing").mockReturnValue(undefined);
+  const write = spyOn(call, "writeVoiceServer");
+  try {
+    write.mockResolvedValue({ sent: true });
+    await notifyPhone({ kind: "hostUpdate.available" });
+    expect(readPhonePushFailing()).toBeUndefined();
+    write.mockResolvedValue({ reason: "400", sent: false });
+    expect(await notifyPhone({ kind: "hostUpdate.available" })).toBe(false);
+    expect(readPhonePushFailing()).toBeUndefined();
+  } finally {
+    missing.mockRestore();
+    write.mockRestore();
+  }
+});

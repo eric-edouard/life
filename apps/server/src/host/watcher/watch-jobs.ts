@@ -40,6 +40,7 @@ import {
 import { rotateProcessLogs } from "../processes/process-logs";
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
 import { isSetUp } from "../setup/init";
+import { announceHostUpdate } from "../status/host-update-push";
 import { chatFilterReader } from "./chat-filter-reader";
 import { describePhotos } from "./describe-photos";
 import { supervisedJob } from "./job-status";
@@ -361,6 +362,11 @@ const WATCH_JOB_DEFINITIONS: {
   },
   { every: DESCRIBE_EVERY, name: "watch.describe", run: describeNew },
   { every: HOUR, name: "watch.pictures", run: writePersonPictures },
+  {
+    every: 10 * MIN,
+    name: "watch.host-update",
+    run: () => (isOwnLife() && !TEST ? announceHostUpdate() : undefined),
+  },
   appointments,
   { every: HOUR, name: "watch.draft-files", run: sweepDraftFiles },
   {
