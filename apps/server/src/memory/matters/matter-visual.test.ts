@@ -166,6 +166,31 @@ describe("Matter.visual cache, privacy & freshness (Phase 4)", () => {
       ).toBe(false);
 
       // Privacy: bodySuppressed suppresses visual immediately.
+      // Also verify that deleting a `revised` event's source (changing projected `nextStep`/`name` without setting
+      // `bodySuppressed`) blocks publication and invalidates any cached visual.
+      const viewAfterRevisedSourceDeleted: MatterVisualView = {
+        ...sampleView,
+        name: "Bloom Phase 1",
+        nextStep: undefined,
+      };
+      expect(
+        canPublishMatterVisual(
+          sampleStored,
+          viewAfterRevisedSourceDeleted,
+          hash,
+          generatedVisual,
+          gone,
+          []
+        )
+      ).toBe(false);
+      expect(
+        readCachedMatterVisual(
+          sampleStored,
+          viewAfterRevisedSourceDeleted,
+          gone,
+          dir
+        )
+      ).toBeNull();
       expect(
         readCachedMatterVisual(
           { ...sampleStored, bodySuppressed: true },

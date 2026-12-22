@@ -106,6 +106,11 @@ export async function backfillOpenMatterVisuals({
     let consecutiveFailures = 0;
     let cursor = 0;
 
+    const freshVisibleViewOf = async (id: string, hidden: readonly string[]) =>
+      visibleMatterBookOf(await readMatterBook(people, dayNow()), hidden).find(
+        (m) => m.id === id
+      );
+
     const worker = async () => {
       while (
         cursor < todo.length &&
@@ -117,22 +122,24 @@ export async function backfillOpenMatterVisuals({
         if (!item) {
           return;
         }
-        const { view } = item;
-        // Refresh deletions, hidden sources, and stored matter immediately before each inference
-        // so a deletion while earlier items ran can never send deleted or hidden prose to the model.
+        const matterId = item.view.id;
+        // Refresh deletions, hidden sources, stored matter, and projected view immediately before each inference
+        // so a deletion while earlier items ran (including a `revised` event's source) can never send stale prose.
         const goneBefore = deletionsNow().refs;
         const hiddenBefore = hiddenSourcesNow();
-        const storedBefore = readMatterById(view.id);
+        const storedBefore = readMatterById(matterId);
+        const viewBefore = await freshVisibleViewOf(matterId, hiddenBefore);
         if (
+          !viewBefore ||
           !isMatterVisualEligible(
             storedBefore,
-            view,
+            viewBefore,
             goneBefore,
             hiddenBefore
           ) ||
           readCachedMatterVisualEntry(
             storedBefore,
-            view,
+            viewBefore,
             goneBefore,
             dir,
             hiddenBefore
@@ -142,26 +149,31 @@ export async function backfillOpenMatterVisuals({
         }
         const inputHash = matterVisualInputHashOf(
           storedBefore,
-          view,
+          viewBefore,
           goneBefore,
           hiddenBefore
         );
         const allowedBare = allowedMatterRefsOf(
           storedBefore,
-          view,
+          viewBefore,
           goneBefore,
           hiddenBefore
         );
         const input = {
-          ...matterVisualInputOf(storedBefore, view, goneBefore, hiddenBefore),
+          ...matterVisualInputOf(
+            storedBefore,
+            viewBefore,
+            goneBefore,
+            hiddenBefore
+          ),
           allowedRefs: allowedBare.map((r) => `life:${r}`),
         };
         try {
           const raw = await run.ask({
-            dir: join(run.dir, view.id),
+            dir: join(run.dir, matterId),
             input,
             prompt: MATTER_VISUAL_PROMPT,
-            reads: readsOf([{ source: "memory", unit: view.id }]),
+            reads: readsOf([{ source: "memory", unit: matterId }]),
           });
           const reply = BackfillReply.parse(raw);
           consecutiveFailures = 0;
@@ -173,14 +185,16 @@ export async function backfillOpenMatterVisuals({
                   allowedBare,
                   canOpenRef
                 );
-          // Recheck fresh state, deletions, and hidden sources immediately before writing (after async ref validation).
+          // Recheck fresh state, projected view, deletions, and hidden sources immediately before writing.
           const goneAfter = deletionsNow().refs;
           const hiddenAfter = hiddenSourcesNow();
-          const storedAfter = readMatterById(view.id);
+          const storedAfter = readMatterById(matterId);
+          const viewAfter = await freshVisibleViewOf(matterId, hiddenAfter);
           if (
+            !viewAfter ||
             !canPublishMatterVisual(
               storedAfter,
-              view,
+              viewAfter,
               inputHash,
               clean,
               goneAfter,
@@ -189,7 +203,7 @@ export async function backfillOpenMatterVisuals({
           ) {
             continue;
           }
-          writeCachedMatterVisual(view.id, inputHash, clean, clock(), dir);
+          writeCachedMatterVisual(matterId, inputHash, clean, clock(), dir);
           if (clean === null) {
             plain += 1;
           } else {
@@ -200,7 +214,7 @@ export async function backfillOpenMatterVisuals({
           consecutiveFailures += 1;
           log("run.error", {
             ...errorOf(error),
-            id: view.id,
+            id: matterId,
             step: "memory.matter-visual",
           });
         }
