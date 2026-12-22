@@ -66,7 +66,7 @@ const featuresInShared = (references: Reference[]) =>
 function foldersNamedOf(references: Reference[]) {
   const named: Record<string, string[]> = {};
   for (const { from, to } of references) {
-    if (from !== SHARED && to !== SHARED && !named[from]?.includes(to)) {
+    if (from !== SHARED && to !== SHARED && !(named[from] ?? []).includes(to)) {
       named[from] = [...(named[from] ?? []), to].sort();
     }
   }
