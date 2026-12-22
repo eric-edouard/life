@@ -93,12 +93,14 @@ private enum RichVisualFont {
     }()
 }
 
-/// Calm, zero-text ambient loading canvas shown inline while a `life:visual` block streams from the model.
+/// Calm, zero-text portrait ambient loading canvas shown inline while a `life:visual` block streams from the model.
 /// Softly blends a rounded `18 pt` card into the page background with two slow-drifting darkroom light fields.
 struct VisualLoadingCanvas: View {
-    private static let blobLargeSize: CGFloat = 220
-    private static let blobSmallSize: CGFloat = 200
-    private static let canvasHeight: CGFloat = 204
+    static let defaultHeight: CGFloat = 460
+    private static let blobLargeSize: CGFloat = 280
+    private static let blobSmallSize: CGFloat = 250
+
+    var height: CGFloat = Self.defaultHeight
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -106,10 +108,10 @@ struct VisualLoadingCanvas: View {
     var body: some View {
         TimelineView(.animation(paused: reduceMotion)) { context in
             let t = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
-            let dx1 = CGFloat(sin(t * 0.72) * 34)
-            let dy1 = CGFloat(cos(t * 0.58) * 18)
-            let dx2 = CGFloat(cos(t * 0.64) * -32)
-            let dy2 = CGFloat(sin(t * 0.52) * -16)
+            let dx1 = CGFloat(sin(t * 0.72) * 38)
+            let dy1 = CGFloat(cos(t * 0.58) * 34)
+            let dx2 = CGFloat(cos(t * 0.64) * -36)
+            let dy2 = CGFloat(sin(t * 0.52) * -30)
             let isDark = colorScheme == .dark
 
             ZStack {
@@ -118,17 +120,17 @@ struct VisualLoadingCanvas: View {
                 Circle()
                     .fill(Palette.ai.opacity(isDark ? 0.22 : 0.16))
                     .frame(width: Self.blobLargeSize, height: Self.blobLargeSize)
-                    .blur(radius: 44)
-                    .offset(x: -54 + dx1, y: -26 + dy1)
+                    .blur(radius: 56)
+                    .offset(x: -58 + dx1, y: -74 + dy1)
 
                 Circle()
                     .fill(Palette.fg.opacity(isDark ? 0.085 : 0.06))
                     .frame(width: Self.blobSmallSize, height: Self.blobSmallSize)
-                    .blur(radius: 42)
-                    .offset(x: 62 + dx2, y: 34 + dy2)
+                    .blur(radius: 52)
+                    .offset(x: 64 + dx2, y: 82 + dy2)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: Self.canvasHeight)
+            .frame(height: height)
             .clipShape(RoundedRectangle(cornerRadius: Metrics.Radius.block, style: .continuous))
             // Soft outer feather keeps the rounded card silhouette while melting its edge gently into the thread.
             .mask(
@@ -141,8 +143,8 @@ struct VisualLoadingCanvas: View {
                                 .init(color: .black.opacity(0.45), location: 1.0),
                             ],
                             center: .center,
-                            startRadius: 20,
-                            endRadius: 240
+                            startRadius: 28,
+                            endRadius: max(height * 0.68, 240)
                         )
                     )
             )
@@ -158,6 +160,7 @@ struct VisualLoadingCanvas: View {
 struct RichVisualView: View {
     let visual: LifeBlock.Visual
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.openURL) private var openURL
@@ -174,7 +177,8 @@ struct RichVisualView: View {
     }
 
     private var effectiveHeight: CGFloat {
-        measuredHeight ?? RichVisualHeightCache.height(for: cacheKey, digest: digest) ?? 120
+        measuredHeight ?? RichVisualHeightCache.height(for: cacheKey, digest: digest)
+            ?? VisualLoadingCanvas.defaultHeight
     }
 
     private var cachedSnapshot: UIImage? {
@@ -205,10 +209,10 @@ struct RichVisualView: View {
             } else {
                 ZStack(alignment: .topLeading) {
                     // Show the width-matched snapshot only while WebKit is painting/reloading (never underneath a
-                    // live painted visual, which would ghost interactive updates). Wrapped in `Color.clear.overlay`
-                    // so the snapshot's intrinsic aspect-filled width can never push `LazyVStack` wide on fold/unfold.
-                    if !lifecycle.hasPainted {
-                        if let snapshot = cachedSnapshot {
+                    // live painted visual, which would ghost interactive updates). On a fresh uncached visual, cross-fade
+                    // smoothly from the portrait loading canvas into the painted WebView.
+                    if let snapshot = cachedSnapshot {
+                        if !lifecycle.hasPainted {
                             Color.clear
                                 .frame(minWidth: 0, maxWidth: .infinity)
                                 .frame(height: effectiveHeight)
@@ -218,10 +222,11 @@ struct RichVisualView: View {
                                         .scaledToFill()
                                 }
                                 .clipped()
-                        } else {
-                            VisualLoadingCanvas()
-                                .frame(height: effectiveHeight)
                         }
+                    } else {
+                        VisualLoadingCanvas(height: effectiveHeight)
+                            .opacity(lifecycle.hasPainted ? 0 : 1)
+                            .allowsHitTesting(false)
                     }
 
                     if let ruleList {
@@ -237,18 +242,24 @@ struct RichVisualView: View {
                             allowsScroll: effectiveHeight >= RichVisualWebKit.maxHeight,
                             onHeight: { height in
                                 RichVisualHeightCache.store(height, for: cacheKey, digest: digest)
-                                var tx = Transaction()
-                                tx.disablesAnimations = true
-                                withTransaction(tx) {
-                                    measuredHeight = height
+                                if cachedSnapshot == nil && !reduceMotion && !lifecycle.hasPainted {
+                                    withAnimation(.easeInOut(duration: 0.32)) {
+                                        measuredHeight = height
+                                    }
+                                } else {
+                                    var tx = Transaction()
+                                    tx.disablesAnimations = true
+                                    withTransaction(tx) {
+                                        measuredHeight = height
+                                    }
                                 }
                             },
                             onCommittedPaint: {
                                 if !lifecycle.hasPainted {
-                                    if cachedSnapshot != nil {
+                                    if cachedSnapshot != nil || reduceMotion {
                                         lifecycle.markPainted()
                                     } else {
-                                        withAnimation(.easeOut(duration: 0.2)) { lifecycle.markPainted() }
+                                        withAnimation(.easeInOut(duration: 0.38)) { lifecycle.markPainted() }
                                     }
                                 }
                             },

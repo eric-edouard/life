@@ -536,6 +536,7 @@ private struct EntryView: View {
     var isVoiceConfirmed = false
     var onVoiceConfirmFinished: ((OwnerVoiceRecovery.ConfirmState) -> Void)?
     private static let reactions = Reaction.rating.map(\.rawValue)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.designCatalog) private var catalog
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
@@ -619,14 +620,23 @@ private struct EntryView: View {
                     }
                     .disabled(true).allowsHitTesting(false)
                 }
-                if live.isVisualLoading {
-                    VisualLoadingCanvas()
-                        .appears(Motion.fade)
+                let showsThinking = thread.activityID == entry.id && !live.isVisualLoading
+                let showsConnectionIssue = live.stage == .reconnecting || live.stage == .offline
+                if live.isVisualLoading || showsThinking {
+                    ZStack(alignment: .topLeading) {
+                        if live.isVisualLoading {
+                            VisualLoadingCanvas()
+                                .transition(.opacity)
+                        }
+                        if showsThinking {
+                            StepsLine(verb: live.step?.verb, what: live.step?.what ?? "", stage: live.stage)
+                                .transition(.opacity)
+                        }
+                    }
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: live.isVisualLoading)
                 }
                 InlineFaceIDRow(live: live)
-                if live.stage == .reconnecting || live.stage == .offline
-                    || (thread.activityID == entry.id && !live.isVisualLoading)
-                {
+                if showsConnectionIssue && !showsThinking {
                     StepsLine(verb: live.step?.verb, what: live.step?.what ?? "", stage: live.stage)
                         .appears(Motion.fade)
                 }
