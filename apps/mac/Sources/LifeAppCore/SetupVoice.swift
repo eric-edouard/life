@@ -20,6 +20,8 @@ public final class SetupVoice {
     /// When the wait shown began.
     public private(set) var waitingSince = Date()
     public private(set) var isSaving = false
+    /// Every recording is transcribed on this Mac, as last read: until it is, the step doesn't say so.
+    public private(set) var isKeptHere = false
     /// The last answer couldn't be saved: he can give it again.
     public private(set) var saveFailed = false
 
@@ -118,6 +120,7 @@ public final class SetupVoice {
         let from = since.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
         let heard = await readAnswer(["voice", "owner-turns", from], limit: Self.turnsLimit, as: OwnerVoiceHeard.self)
         guard !Task.isCancelled else { return }
+        isKeptHere = heard?.isKeptHere == true
         guard let heard else {
             notify(.init(id: "down"))
             return

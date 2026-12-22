@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 
 import { MIN } from "../../core/clock";
-import { ownerVoiceNoticeOf } from "./owner-voice-step";
+import { Settings } from "../../core/settings";
+import { isVoiceKeptHere, ownerVoiceNoticeOf } from "./owner-voice-step";
 
 const JOB = "00000000-0000-4000-8000-000000000001";
 type Given = Parameters<typeof ownerVoiceNoticeOf>[0];
@@ -72,3 +73,20 @@ test("nothing is said while it listens, five minutes of nothing is, and a turn t
     noticeOf({ state: "ready" }, { isTranscriptionSet: false })
   ).toBeNull();
 });
+
+test.each([
+  ["local", { transcriber: "local" }, true],
+  ["no choice made", undefined, true],
+  ["mixed", { transcriber: "hybrid" }, false],
+  ["cloud", { transcriber: "mai" }, false],
+  [
+    "local, with Hey Life in the cloud",
+    { heyLifeTranscriber: "mai", transcriber: "local" },
+    false,
+  ],
+])(
+  "teach-voice-stays-here: with %s, his voice is said to stay here only when it does",
+  (_choice, voice, isKept) => {
+    expect(isVoiceKeptHere(Settings.parse({ voice }))).toBe(isKept);
+  }
+);

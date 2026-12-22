@@ -133,10 +133,11 @@ export const TEACH_VOICE_WORDS = {
     again: "Listening again…",
     hint: "Read this aloud, near your pendant, on your own",
     lead: "So “Hey Life” answers you and nobody else.",
-    privacy:
-      "It can take a minute to reach this {computer}. Your voice stays on it.",
+    /** After `wait`, only while every recording is transcribed on this computer. */
+    privacy: "Your voice stays on it.",
     skip: "Skip for now",
     title: "Teach Life your voice",
+    wait: "It can take a minute to reach this {computer}.",
     waiting: "Listening for it…",
   },
   notices: NOTICES,

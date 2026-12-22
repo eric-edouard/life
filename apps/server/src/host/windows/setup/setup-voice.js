@@ -44,6 +44,8 @@ const keyOf = (turn) => `${turn.jobId}:${turn.turnIndex}`;
 /** @param {VoiceStepDeps} deps */
 export function voiceStep({ busy, command, draw, leave, open, shown }) {
   const view = {
+    /** Every recording is transcribed on this PC, as last read: until it is, the page doesn't say so. */
+    isKeptHere: false,
     /** @type {Notice | null} */
     notice: null,
     /** @type {"listen" | "confirm" | "known"} */
@@ -140,9 +142,10 @@ export function voiceStep({ busy, command, draw, leave, open, shown }) {
       return;
     }
     const found =
-      /** @type {{ candidates: Turn[], notice: Notice | null, state: string } | null} */ (
+      /** @type {{ candidates: Turn[], isKeptHere?: boolean, notice: Notice | null, state: string } | null} */ (
         json(out)
       );
+    view.isKeptHere = found?.isKeptHere === true;
     if (found === null) {
       notify({ id: "down" });
       return;
@@ -235,8 +238,11 @@ export function voiceStep({ busy, command, draw, leave, open, shown }) {
         : "";
       return `${headOf(notice.title, notice.lead.replace("{line}", view.notice?.line ?? ""))}${again}`;
     }
-    const { hint, lead, privacy, title, waiting } = WORDS.listen;
-    return `${headOf(title, lead)}<div class="tile"><div class="hint">${esc(hint)}</div>${SENTENCE}</div>${waitOf(waiting, view.waitingSince)}<div class="priv">${onThisPc(privacy)}</div>`;
+    const { hint, lead, privacy, title, wait, waiting } = WORDS.listen;
+    const where = view.isKeptHere
+      ? `<div class="priv">${onThisPc(`${wait} ${privacy}`)}</div>`
+      : `<div class="hint">${onThisPc(wait)}</div>`;
+    return `${headOf(title, lead)}<div class="tile"><div class="hint">${esc(hint)}</div>${SENTENCE}</div>${waitOf(waiting, view.waitingSince)}${where}`;
   }
 
   /** The cream answer, and the quiet one beside it. */
