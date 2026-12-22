@@ -117,8 +117,6 @@ struct AddressStep: View {
                     symbol: "eye")
                 PrivacyLine(
                     "You pick it once. Changing it later means connecting Claude and ChatGPT again.", symbol: "link")
-                Text("Have a domain of your own? You can use it later, in Settings.")
-                    .font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.faint)
             }
             .frame(maxWidth: Brand.Size.readingWidth, alignment: .leading)
         }
