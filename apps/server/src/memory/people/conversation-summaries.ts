@@ -301,30 +301,46 @@ let voiceStampMemo: { digest: string; key: string } | undefined;
 
 const VOICE_SUMMARY_DIGEST_HEX = 16;
 
-const summaryLinesOf = (where = READ_REPLIES): SummaryLine[] =>
-  readRepliesOfRead(SUMMARY_READ, where)
-    .flat()
-    .filter(
-      (l): l is SummaryLine =>
-        l.read === SUMMARY_READ && isPromptFamily(l.madeBy.prompt, PROMPT)
-    );
+const isSummaryLine = (l: ModelAnalysisResult): l is SummaryLine =>
+  l.read === SUMMARY_READ && isPromptFamily(l.madeBy.prompt, PROMPT);
 
-/** Latest turn instant referenced by any stored summary, or undefined if any timestamp is not UTC ISO. */
-const maxSummaryAtOf = (lines: readonly SummaryLine[]): string | undefined => {
-  let maxAt = "";
-  for (const line of lines) {
-    for (const key of line.messages) {
-      const ref = turnRefOf(key);
-      const at = ref.slice(ref.indexOf("@") + 1);
-      if (!at.endsWith("Z")) {
-        return undefined;
-      }
-      if (at > maxAt) {
-        maxAt = at;
+/** A month file's summaries so far: how many, and their latest turn instant ("" none, undefined once one is not UTC ISO). */
+interface SummarySpan {
+  /** How many of the file's lines are counted in. */
+  counted: number;
+  maxAt: string | undefined;
+  summaries: number;
+}
+
+/** Each month file's span, by its lines as `readAppended` keeps them: only the lines appended since are read. */
+const spanOfFile = new WeakMap<readonly ModelAnalysisResult[], SummarySpan>();
+
+const laterOf = (a: string | undefined, b: string | undefined) => {
+  if (a === undefined || b === undefined) {
+    return undefined;
+  }
+  return b > a ? b : a;
+};
+
+const instantOf = (key: string) => {
+  const ref = turnRefOf(key);
+  const at = ref.slice(ref.indexOf("@") + 1);
+  return at.endsWith("Z") ? at : undefined;
+};
+
+const summarySpanOf = (lines: readonly ModelAnalysisResult[]): SummarySpan => {
+  const span = spanOfFile.get(lines) ?? { counted: 0, maxAt: "", summaries: 0 };
+  for (const line of lines.slice(span.counted)) {
+    if (isSummaryLine(line)) {
+      span.summaries += 1;
+      for (const key of line.messages) {
+        span.maxAt = laterOf(span.maxAt, instantOf(key));
       }
     }
   }
-  return maxAt === "" ? undefined : maxAt;
+  span.counted = lines.length;
+  spanOfFile.set(lines, span);
+  return span;
 };
 
 const VOICE_DIGEST_COLUMNS =
@@ -386,17 +402,22 @@ const readVoiceSummaryDigest = (maxAt: string | undefined): string => {
 /** What can change a stored summary's validity, even without a new summary reply; ignores turns strictly newer than the newest stored summary. */
 export const readSummaryValidationStamp = (
   where = READ_REPLIES,
-  knownLines?: readonly SummaryLine[]
+  files?: readonly (readonly ModelAnalysisResult[])[]
 ): string => {
   const correctionsStamp = readChangeStamp([CORRECTIONS]);
   if (!listening()) {
     return `false/${correctionsStamp}`;
   }
-  const lines = knownLines ?? summaryLinesOf(where);
-  if (lines.length === 0) {
+  const spans = (files ?? readRepliesOfRead(SUMMARY_READ, where)).map(
+    summarySpanOf
+  );
+  if (spans.every((s) => s.summaries === 0)) {
     return `true/empty/${correctionsStamp}`;
   }
-  return `true/${readVoiceSummaryDigest(maxSummaryAtOf(lines))}/${correctionsStamp}`;
+  const maxAt = spans
+    .map((s) => s.maxAt)
+    .reduce<string | undefined>(laterOf, "");
+  return `true/${readVoiceSummaryDigest(maxAt === "" ? undefined : maxAt)}/${correctionsStamp}`;
 };
 
 const matchesHeldCache = (
@@ -431,13 +452,14 @@ async function heldSummaries(
   where = READ_REPLIES,
   snapshot?: SpokenTurn[]
 ) {
-  const lines = summaryLinesOf(where);
+  const files = readRepliesOfRead(SUMMARY_READ, where);
+  const lines = files.flat().filter(isSummaryLine);
   if (lines.length === 0) {
     return { current: [], stale: new Set<string>() };
   }
   const validationStamp =
     snapshot === undefined && (open === openStore || open === readStore)
-      ? readSummaryValidationStamp(where, lines)
+      ? readSummaryValidationStamp(where, files)
       : undefined;
   if (validationStamp !== undefined) {
     const cached = matchesHeldCache(where, validationStamp, lines);

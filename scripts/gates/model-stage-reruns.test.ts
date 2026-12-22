@@ -96,7 +96,7 @@ const MODEL_STAGES: readonly Stage[] = [
   {
     file: "memory/people/voice-naming.ts",
     key: "each part's unnamed turns key and prompt",
-    prompts: ["memory-voice-naming.v4"],
+    prompts: ["memory-voice-naming.v5"],
     rerun:
       "memory/people/voice-naming.test.ts::a night with nothing new makes no call to lifelog's voices",
     stage: "voice-naming",

@@ -205,13 +205,13 @@ test("readAssignmentOriginConversation returns the handed entry and prior same-d
   const e3 = openEntry(agentService.db, { words: "Please handle it" });
   setSystemTime(new Date(T0 + 3 * MIN));
   const eOther = openEntry(agentService.db, { words: "Unrelated entry" });
-  recordHandedWork(
-    agentService.db,
-    e3,
-    s.id,
-    "other",
-    new Date(T0 + 2 * MIN).toISOString()
-  );
+  recordHandedWork(agentService.db, {
+    ask: "ask_1",
+    assignment: s.id,
+    at: new Date(T0 + 2 * MIN).toISOString(),
+    entry: e3,
+    kind: "other",
+  });
 
   const conv = readAssignmentOriginConversation(agentService, s, e3);
   expect("entries" in conv ? conv.entries?.map((x) => x.id) : []).toEqual([
@@ -239,13 +239,13 @@ test("a handed conversation carries the chats Life's answer cited", () => {
   });
   setSystemTime(new Date(T0 + MIN));
   const e2 = openEntry(agentService.db, { words: "Send it to the lawyer" });
-  recordHandedWork(
-    agentService.db,
-    e2,
-    s.id,
-    "other",
-    new Date(T0 + MIN).toISOString()
-  );
+  recordHandedWork(agentService.db, {
+    ask: "ask_1",
+    assignment: s.id,
+    at: new Date(T0 + MIN).toISOString(),
+    entry: e2,
+    kind: "other",
+  });
   const conv = readAssignmentOriginConversation(agentService, s, e2);
   expect("entries" in conv ? conv.entries?.map((x) => x.refs) : []).toEqual([
     ["msg:whatsapp|chat-a|m1"],

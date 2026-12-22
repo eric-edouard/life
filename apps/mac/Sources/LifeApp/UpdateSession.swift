@@ -82,6 +82,15 @@ import Sparkle
         do { try Files.save(status, root.appending(path: "status.json")) } catch { HelperRead.log(error) }
     }
 
+    /// Life ran again after a parked update, so its record was cleared (`clearParkedUpdate`, the server's).
+    func clearParked() {
+        guard remote == nil, status.phase == "manual",
+            !FileManager.default.fileExists(atPath: root.appending(path: "transaction.json").path)
+        else { return }
+        let refused = RefusedRelease.target(for: status.current, root: root)
+        status = UpdateStatus(current: status.current, phase: refused == nil ? "current" : "failed", target: refused)
+    }
+
     func disable() {
         candidate = nil
         status = UpdateStatus(current: status.current)

@@ -60,19 +60,21 @@ Found in review: `minInterruptImpact` only sorts the inbox today. No gate or pus
 
 **A hold that ended stays pending, and visible, until the gate reads it.** Today it turns into "delivered, silent" 10 minutes later, so a computer asleep at that moment loses the push for good. Read after the deadline, a card still open is delivered silently.
 
-| Asker's `push` | Urgent only | Important (default) | Everything |
+| Asker's `push` | Only what I ask | Urgent only | Life decides (default) |
 |---|---|---|---|
-| `now` | push | push | push |
-| `good_moment` | push at the deadline margin | push at a good moment | push at a good moment |
-| `none` | never | never | push at a good moment |
+| `now` | never | push | push |
+| `good_moment` | never | push at the deadline margin | push at a good moment |
+| `none` | never | never | never |
+
+**Only what I ask** (the owner's pick, 22 Dec; "Everything" is gone, "Important" is now called "Life decides"). Life never notifies by itself, not for an urgent thing, not at a deadline: it waits quietly in Life, and the page says so. What he asked for still reaches him at every level: his `interrupt` instructions, the follow-up to what he just did, his main session's cards, and the result or news he asked to be told about ("tell me when the plumber replies"). The agent says which of his asks a card answers and code checks that the ask is his; an agent's word alone is never enough. A stored "Everything" becomes "Life decides".
 
 Then, in order of strength:
 - Never pushed at any level: a sensitive subject, or a matter marked not useful unless his `interrupt` covers it: his explicit words win.
 - His `quiet`: no push while it is in force, not even at the deadline, unless his words say so. The card is in the inbox. The page says "Deadlines still reach you unless an exception says otherwise".
 - His `interrupt`: pushes at any level, time-sensitive, as today.
 - `batch`: waits for the time he named. A bad moment waits until it ends, 12 h at most, then pushes. The reply-hour hold stays as it is.
-- **At the deadline margin a held push goes out, even in a bad moment.** Today it goes out silently.
-- **A changed instruction or level reads held cards again**, from the card's own `push` and the instructions in force, never from stored readings. So "goblin" stops a waiting push, "castle" releases it, and switching to Everything does too. Today a second read ignores instructions, and the write refuses held cards. The card keeps its first visible time, so Ask Life is not told of it twice.
+- **At the deadline margin a held push goes out, even in a bad moment**, except under Only what I ask. Today it goes out silently.
+- **A changed instruction or level reads held cards again**, from the card's own `push` and the instructions in force, never from stored readings. So "goblin" stops a waiting push, "castle" releases it, and switching to Life decides does too. Today a second read ignores instructions, and the write refuses held cards. The card keeps its first visible time, so Ask Life is not told of it twice.
 - **A follow-up to what he just did** skips the level and the moment, never `quiet` or a sensitive subject. One asked `none` follows the table.
 - **Cards the gate never reads** (his main session's, Life's own) keep today's push: they answer something he asked, and his `quiet` makes them passive.
 - A card with no matter follows the same table: the level acts on `push`, never on a guessed impact. No `push` (older cards, Life's own askers) keeps today's default: `now` when due within 12 h, else `none`.

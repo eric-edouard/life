@@ -224,7 +224,7 @@ const interruptedBefore = (
       handed: handedWorkOfEntry(db, e.id).map((h) => ({
         assignment: h.assignment_id,
         kind: h.kind,
-        state: handedActivityOf(db, e.id, h.assignment_id, h.handed_at),
+        state: handedActivityOf(db, e.id, h),
       })),
     }));
 };

@@ -939,7 +939,7 @@
   },
   "apps/server/src/agent-service/registered-agent-tools/agent-tool-server.ts": {
     "life/no-silent-catch": {
-      "count": 2
+      "count": 1
     },
     "typescript/await-thenable": {
       "count": 1
@@ -948,7 +948,7 @@
       "count": 4
     },
     "typescript/strict-boolean-expressions": {
-      "count": 4
+      "count": 3
     }
   },
   "apps/server/src/agent-service/registered-agent-tools/create-matter.test.ts": {
