@@ -254,7 +254,13 @@ test("his answer to a draft's outgoing option alone sends its exact text once, i
     [
       { ...draft, chat: "155@s.whatsapp.net", to: "Kit Moreau" },
       id,
-      { onStep: undefined, ownIds: new Set(), since: cursorAt(NOW) },
+      {
+        freshen: undefined,
+        onAllHanded: expect.any(Function) as unknown,
+        onStep: undefined,
+        ownIds: new Set(),
+        since: cursorAt(NOW),
+      },
     ],
   ]);
   expect(done.at(-1)).toMatchObject({ eventId: "$event1", kind: "sent" });
