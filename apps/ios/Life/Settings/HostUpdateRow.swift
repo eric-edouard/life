@@ -14,7 +14,7 @@ struct HostUpdateRow: View {
 
     var body: some View {
         let updates = life.hostUpdates
-        if !inSettings, let paired = life.pairedLife, let exchange = life.hostExchange, updates.showsInInbox {
+        if !inSettings, life.pairedLife != nil, life.hostExchange != nil, updates.showsInInbox {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 Button {
                     door.open(.settingsPage(.updates))
@@ -44,17 +44,9 @@ struct HostUpdateRow: View {
 
                 if case .computerOnly = updates.coordination, updates.canChoose, let status = updates.status {
                     HStack(spacing: Metrics.Spacing.s) {
-                        ActionPill(title: "Update") {
-                            Task {
-                                await updates.choose(.update, status: status, for: paired, exchange: exchange)
-                            }
-                        }
+                        ActionPill(title: "Update") { choose(.update, status: status) }
                         if status.deferred != true {
-                            ActionPill(title: UICopy.later, isFilled: false) {
-                                Task {
-                                    await updates.choose(.later, status: status, for: paired, exchange: exchange)
-                                }
-                            }
+                            ActionPill(title: UICopy.later, isFilled: false) { choose(.later, status: status) }
                         }
                     }
                     .disabled(!life.hasPath)
@@ -62,6 +54,11 @@ struct HostUpdateRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private func choose(_ action: HostUpdate.Action, status: HostUpdate) {
+        guard let paired = life.pairedLife, let exchange = life.hostExchange else { return }
+        Task { await life.hostUpdates.choose(action, status: status, for: paired, exchange: exchange) }
     }
 
     private func headline(_ updates: HostUpdates) -> String {
