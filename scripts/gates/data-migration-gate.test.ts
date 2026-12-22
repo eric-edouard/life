@@ -7,7 +7,10 @@ import { repoFiles } from "@life/server/src/core/git";
 import { PI_FLASH } from "@life/server/src/core/model-selection";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { readSettings, Settings } from "@life/server/src/core/settings";
-import { readHostUpdateStatus } from "@life/server/src/host/status/host-update-status";
+import {
+  HOST_UPDATE_PHASES,
+  readHostUpdateStatus,
+} from "@life/server/src/host/status/host-update-status";
 import {
   MEMORY_STORE_VERSION,
   openMemoryStore,
@@ -38,6 +41,7 @@ const FrozenRecordsFixture = z.object({
   settings: z.object({
     current: z.record(z.string(), z.unknown()),
     legacyFlashOpenRouter: z.record(z.string(), z.unknown()),
+    withOptionalFields: z.record(z.string(), z.unknown()),
   }),
 });
 
@@ -83,6 +87,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       "apps/server/src/agent-service-reads/agent-service-schema.ts",
       "apps/server/src/agent-service-reads/agent-service-shape.ts",
       "apps/server/src/agent-service/store/store-step.ts",
+      "apps/server/src/memory/ledger/convert-instructions-v2.ts",
       "apps/server/src/memory/ledger/instructions.ts",
       "apps/server/src/memory/owner-requests/submitted-request-events.ts",
       "apps/server/src/memory/units/told-life.ts",
@@ -103,7 +108,16 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
         : undefined
     ).toStrictEqual([]);
 
-    // Mutation self-test: an uncovered durable schema file is caught immediately.
+    // Mutation self-test: removing an actual required converter or adding an uncovered durable schema is caught.
+    const withoutConverter = new Set(covered);
+    withoutConverter.delete(
+      "apps/server/src/memory/ledger/convert-instructions-v2.ts"
+    );
+    expect(
+      missingRollbackInputsOf(requiredDurable, withoutConverter)
+    ).toStrictEqual([
+      "apps/server/src/memory/ledger/convert-instructions-v2.ts",
+    ]);
     expect(
       missingRollbackInputsOf(["apps/server/src/records/new-store.ts"], covered)
     ).toStrictEqual(["apps/server/src/records/new-store.ts"]);
@@ -153,7 +167,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       expect(OwnerInstruction.safeParse(JSON.parse(raw)).success).toBe(true);
     }
 
-    // Frozen v0.14 settings (current + legacy Flash OpenRouter) parse/convert strictly.
+    // Frozen v0.14 settings (current, optional-fields coverage, + legacy Flash OpenRouter) parse/convert strictly.
     expect(
       checkFrozenRecord(
         "v0.14:settings.json",
@@ -161,6 +175,33 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
         fixture.settings.current
       )
     ).toBeUndefined();
+    expect(
+      checkFrozenRecord(
+        "v0.14:settings.json(optional)",
+        Settings,
+        fixture.settings.withOptionalFields
+      )
+    ).toBeUndefined();
+    // Category A (additive .optional() field) passes automatically with zero ceremony.
+    const additiveSettings = Settings.extend({
+      futureOptionalFlag: z.boolean().optional(),
+    });
+    expect(
+      checkFrozenRecord(
+        "v0.14:settings.json(additive)",
+        additiveSettings,
+        fixture.settings.withOptionalFields
+      )
+    ).toBeUndefined();
+    // Regression self-test: removing an existing user-configurable optional field (`updateChecks`) fails loudly.
+    const removedOptional = Settings.omit({ updateChecks: true });
+    const removedProblem = checkFrozenRecord(
+      "v0.14:settings.json(optional)",
+      removedOptional,
+      fixture.settings.withOptionalFields
+    );
+    expect(removedProblem).toContain("Breaking durable-shape change detected");
+    expect(removedProblem).toContain(".claude/rules/memory.md");
     using dir = testWorkspace();
     const legacyPath = join(dir.path, "settings.json");
     writeFileSync(
@@ -247,8 +288,18 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       JSON.parse(readFileSync(join(FIXTURE_DIR, "host-update.json"), "utf8"))
     );
     const closed = new Set(fixture.closedPhases);
+    // Current production phase enum must match the closed v0.14 set exactly (never expand phase; use optional refinement fields).
+    expect([...HOST_UPDATE_PHASES].sort()).toStrictEqual(
+      [...fixture.closedPhases].sort()
+    );
+    // Mutation self-test: expanding the closed phase set with `"migrating"` fails immediately.
+    expect([...HOST_UPDATE_PHASES, "migrating"].sort()).not.toStrictEqual(
+      [...fixture.closedPhases].sort()
+    );
+
     using dir = testWorkspace();
     const statusPath = join(dir.path, "status.json");
+    const exercised = new Set<string>();
     for (const sample of fixture.statuses) {
       writeFileSync(statusPath, JSON.stringify(sample));
       const read = readHostUpdateStatus(dir.path, 1_797_948_005_000);
@@ -256,7 +307,13 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
         read,
         `v0.14 /host-update sample ${JSON.stringify(sample)}`
       ).toBeDefined();
-      expect(closed.has(read?.status.phase ?? "")).toBe(true);
+      const phase = read?.status.phase ?? "";
+      expect(closed.has(phase)).toBe(true);
+      exercised.add(phase);
     }
+    // Every closed phase must be exercised by a frozen sample.
+    expect([...exercised].sort()).toStrictEqual(
+      [...fixture.closedPhases].sort()
+    );
   });
 });

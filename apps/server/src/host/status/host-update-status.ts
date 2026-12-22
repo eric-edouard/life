@@ -15,25 +15,27 @@ const VERSION = z
   .max(64)
   .regex(/^\d+\.\d+\.\d+$/u);
 export const OFFER = z.uuidv4().lowercase();
+/** Closed `HostUpdate.Phase` enum decoded by shipped iOS clients: never add values here (use optional refinement fields). */
+export const HOST_UPDATE_PHASES = [
+  "current",
+  "available",
+  "desktop",
+  "downloading",
+  "waiting",
+  "installing",
+  "checking",
+  "updated",
+  "rolledBack",
+  "failed",
+  "manual",
+] as const;
 const Status = z.strictObject({
   at: z.number().int().positive(),
   current: VERSION,
   deferred: z.boolean().optional(),
   notes: z.string().max(MAX_NOTES).optional(),
   offerId: OFFER.optional(),
-  phase: z.enum([
-    "current",
-    "available",
-    "desktop",
-    "downloading",
-    "waiting",
-    "installing",
-    "checking",
-    "updated",
-    "rolledBack",
-    "failed",
-    "manual",
-  ]),
+  phase: z.enum(HOST_UPDATE_PHASES),
   platform: z.enum(["mac", "windows"]),
   target: VERSION.optional(),
 });

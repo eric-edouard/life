@@ -17,6 +17,7 @@ const server = [
   "core/replay-wake.ts",
   "host/design/design-basics.ts",
   "memory/communication-styles/style-wants.ts",
+  "memory/ledger/convert-instructions-v2.ts",
   "memory/ledger/instructions.ts",
   "memory/owner-requests/submitted-request-events.ts",
   "memory/units/told-life.ts",

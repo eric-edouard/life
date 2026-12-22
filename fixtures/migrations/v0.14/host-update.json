@@ -41,6 +41,27 @@
     {
       "at": 1797948000000,
       "current": "0.14.0",
+      "phase": "downloading",
+      "platform": "mac",
+      "target": "0.15.0"
+    },
+    {
+      "at": 1797948000000,
+      "current": "0.14.0",
+      "phase": "waiting",
+      "platform": "windows",
+      "target": "0.15.0"
+    },
+    {
+      "at": 1797948000000,
+      "current": "0.14.0",
+      "phase": "installing",
+      "platform": "mac",
+      "target": "0.15.0"
+    },
+    {
+      "at": 1797948000000,
+      "current": "0.14.0",
       "phase": "checking",
       "platform": "mac",
       "target": "0.15.0"

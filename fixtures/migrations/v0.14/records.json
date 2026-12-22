@@ -49,6 +49,38 @@
       "openrouter": {
         "model": "~deepseek/deepseek-flash-latest"
       }
+    },
+    "withOptionalFields": {
+      "connector": {
+        "off": true,
+        "origin": "https://life.example.test"
+      },
+      "describePhotos": {
+        "from": "2026-10-01"
+      },
+      "engine": "claude",
+      "memory": {
+        "hiddenSources": ["notes"]
+      },
+      "messaging": {
+        "agentReplies": false,
+        "readReceipts": {
+          "whatsapp": true
+        },
+        "typing": {
+          "whatsapp": false
+        }
+      },
+      "updateChecks": false,
+      "voice": {
+        "heyLifeThreshold": 0.94,
+        "heyLifeTranscriber": "local",
+        "speakers": true,
+        "transcriber": "local",
+        "url": "https://voice.example.test"
+      },
+      "voiceGuessesShown": true,
+      "voiceNaming": true
     }
   },
   "instructionsV1": [
