@@ -3,10 +3,10 @@ import { afterAll, expect, spyOn, test } from "bun:test";
 import { clock } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
 import { readCorrections } from "../../memory/corrections/corrections";
-import { forward } from "../../sources/voice-server/voice-server-corrections";
 import { correct } from "../../test-data/connector/correct-at-connector";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { voiceServer } from "../../test-data/store-fixtures";
+import { forward } from "../../voice-server/voice-server-corrections";
 import * as inbox from "../inbox/inbox";
 
 const server = voiceServer({

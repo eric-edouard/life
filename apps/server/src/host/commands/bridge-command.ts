@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { Command } from "commander";
 
 import { forgetCached } from "../../core/cached";
-import { forgetSignIn } from "../../memory/owner-requests/fix-owner-requests";
 import type {
   MatrixCookieStep as CookieStep,
   MatrixLoginStep as LoginStep,
@@ -26,6 +25,7 @@ import {
   setRegistration,
 } from "../bridges/bridges";
 import { hasChrome, signInWithChrome } from "../bridges/sign-in-browser";
+import { forgetSignIn } from "../health/networks-to-sign-in";
 import { hostPlatform } from "../platform/host-platform";
 import type { ExitSlot } from "./cli-output";
 import { addSub } from "./cli-output";

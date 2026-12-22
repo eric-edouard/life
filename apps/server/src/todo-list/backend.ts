@@ -1,9 +1,9 @@
 import { isOn, off } from "../core/outputs";
 import { WINDOWS } from "../core/platform";
-import { settings } from "../core/settings";
+import { settings, type Settings } from "../core/settings";
 import type { LedgerEntry } from "../records/ledger-entry";
 import type { Can, Change, TodoItem, TodoListBackend } from "./contract";
-import { google, readTaskListsAccess } from "./google";
+import { google } from "./google";
 import { reminders } from "./remctl";
 
 // The to-do list: one contract, two backends, one per install (the `todoList` setting): Apple Reminders through
@@ -13,32 +13,39 @@ import { reminders } from "./remctl";
 // task and action from the ledger (memory/ledger.jsonl). What one backend lacks is a capability (`can`), never a
 // branch on its name.
 let built: { b: TodoListBackend; of: unknown } | undefined;
-/** This install's backend, made once per settings read. The one gate: it throws while the to-do list is off. */
+type TodoListSetting = NonNullable<Settings["todoList"]>;
+
+/** The backend a setting names, made once per settings read. A new one without its case does not compile. */
+function backendOf(a: TodoListSetting): TodoListBackend {
+  if (built?.of !== a) built = { b: made(a), of: a };
+  return built.b;
+}
+function made(a: TodoListSetting): TodoListBackend {
+  if (a.backend === "google") return google(a.account);
+  // A third backend stops compiling here.
+  a.backend satisfies "reminders";
+  return reminders;
+}
+
+/** This install's backend. The one gate: it throws while the to-do list is off. */
 export function backend(): TodoListBackend {
   const a = settings().todoList;
   if (!a || !isOn("todoList")) {
     throw new Error(off("todoList"));
   }
-  if (built?.of !== a) {
-    built = {
-      b: a.backend === "google" ? google(a.account) : reminders,
-      of: a,
-    };
-  }
-  return built.b;
+  return backendOf(a);
 }
+
+/** Whether the set list rings timed alarms, on or off. */
+export const hasTimedAlarms = (list: TodoListSetting) =>
+  backendOf(list).can.has("alarms");
 
 /** Configuration never proves current access. The same facts reach Settings and both tool servers. */
 export function reminderChoices(windows = WINDOWS) {
   const { todoList, appointmentsCalendar } = settings();
-  const unavailable = windows && todoList?.backend === "reminders";
-  const list = !todoList
-    ? "To-do list off."
-    : unavailable
-      ? "Apple Reminders is unavailable on Windows."
-      : backend().can.has("alarms")
-        ? "Apple Reminders accepts dates and timed alarms."
-        : "Google Tasks accepts dates only, without alarms.";
+  const list = todoList
+    ? backendOf(todoList).caption(windows)
+    : "To-do list off.";
   const calendar = appointmentsCalendar
     ? "Google Calendar is set up. Add to calendar blocks busy time with popup reminders only after your tap."
     : "Appointments calendar off.";
@@ -47,11 +54,7 @@ export function reminderChoices(windows = WINDOWS) {
 
 export async function readListAccess() {
   const list = settings().todoList;
-  if (!list) return "Off.";
-  if (list.backend === "google") return readTaskListsAccess(list.account);
-  return (await reminders.lists(2000)).length
-    ? "Lists readable."
-    : "No list found.";
+  return list ? await backendOf(list).readAccess() : "Off.";
 }
 
 export const reminderZone = () =>
@@ -81,8 +84,8 @@ export function dueReader() {
       timed ? " and alarm" : ""
     } in the list.`;
     try {
-      // Reminders reads lag writes. Wait outside the change lock.
-      if (b.can.has("alarms")) await Bun.sleep(2000);
+      // Wait outside the change lock.
+      if (b.readLagMs > 0) await Bun.sleep(b.readLagMs);
       if (
         backend() !== b ||
         zone !== reminderZone() ||

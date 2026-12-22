@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
   LOCAL_PORT,
   MAIN_SESSION_PATH,
+  PROVIDER_SETUP_PATH,
 } from "../host/connector/connector-http";
 import { localKey } from "../host/connector/local-key";
 import type { AgentToolPortRoute } from "./agent-tool-port";
@@ -18,7 +19,6 @@ import { T3_RUNTIMES } from "./runtimes/t3/t3-runtime";
 import {
   T3_CLAIM_PATH,
   T3_OWNER_PAIRING_PATH,
-  T3_PROVIDER_SETUP_PATH,
 } from "./runtimes/t3/t3-tool-wire";
 import type { AgentService } from "./store/agent-service-writes";
 import { openAgentServiceStore } from "./store/agent-service-writes";
@@ -107,7 +107,7 @@ describe("agent tool port admission", () => {
         MAIN_SESSION_PATH,
         T3_CLAIM_PATH,
         T3_OWNER_PAIRING_PATH,
-        T3_PROVIDER_SETUP_PATH,
+        PROVIDER_SETUP_PATH,
       ].toSorted()
     );
     expect(await unguardedOf(AGENT_TOOL_PORT_ROUTES)).toEqual([]);
@@ -148,7 +148,7 @@ describe("agent tool port admission", () => {
   for (const path of [
     MAIN_SESSION_PATH,
     T3_OWNER_PAIRING_PATH,
-    T3_PROVIDER_SETUP_PATH,
+    PROVIDER_SETUP_PATH,
   ]) {
     it(`${path} asks the local key and a loopback Host before anything else, then a POST`, async () => {
       const route = AGENT_TOOL_PORT_ROUTES.get(path);

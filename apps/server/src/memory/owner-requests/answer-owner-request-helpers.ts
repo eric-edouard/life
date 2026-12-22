@@ -8,7 +8,7 @@ import {
   readNamingQueueNow,
   readOwnerVoiceId,
   readVoiceNames,
-} from "../../sources/voice-server/voice-server-speakers";
+} from "../../voice-server/voice-server-speakers";
 import { OWNER } from "../identity/read-truth";
 import { recordMatterControl } from "../matters/matter-controls";
 import { readMatterById } from "../matters/matter-index-reads";

@@ -12,9 +12,6 @@ import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { LEDGER } from "../../memory/store/memory-paths";
 import type { LedgerEntry } from "../../records/ledger-entry";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { openStore, storeFiles } from "../../sources/voice-server/voice-store";
-import { turnRef } from "../../sources/voice-server/voice-turns";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import {
@@ -22,6 +19,9 @@ import {
   pageFixture,
   turnFixture,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
+import { openStore, storeFiles } from "../../voice-server/voice-store";
+import { turnRef } from "../../voice-server/voice-turns";
 import {
   encodeStoredFailure,
   PROVIDER_FAILURE,
@@ -327,7 +327,7 @@ describe("missedWakeTurnsOf", () => {
         tWake
       );
     } finally {
-      store.db.close();
+      store.close();
     }
 
     const asks: LedgerEntry[] = [

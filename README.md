@@ -192,6 +192,7 @@ The journey guide links each goal to its source files and related checks.
 
 - [Install and update Life](docs/use/install.md) on your computer and iPhone.
 - [Connect your assistant](docs/use/connect.md): ChatGPT, Claude, Claude Code and any MCP client.
+- [See your computer from your iPhone](docs/use/computer-screen.md): its screen, your taps and your keyboard.
 - [Set up voice](docs/use/voice.md): a pendant, your conversations, and "hey Life".
 - [What leaves your computer](SECURITY.md#what-leaves-the-mac), and how to report a vulnerability.
 - [What comes next](docs/roadmap.md).

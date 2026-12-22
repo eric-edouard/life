@@ -16,6 +16,7 @@ import { readBridged } from "../bridges/bridged-reads";
 import { OWNER } from "../matrix/matrix-homeserver";
 import { NETWORKS } from "../shared/networks";
 import { readWhatsapp } from "../whatsapp/whatsapp";
+import { incomingWhatsapp } from "../whatsapp/whatsapp-bridge";
 import { copyWhatsapp } from "../whatsapp/whatsapp-copy";
 
 // memory-reads-unchanged: reactions enter memory through read, while incoming and messages stay unchanged.
@@ -114,7 +115,7 @@ test("memory-reads-unchanged: WhatsApp reads and arrivals are the same before an
   const { add, dir, now, source, wa } = whatsappFixture();
   const store = join(dir, "whatsapp.sqlite");
   const reads = () => ({
-    incoming: incomingArchived("whatsapp", "id", undefined, dir),
+    incoming: incomingWhatsapp(undefined, dir),
     read: readWhatsapp(new Date(0), undefined, {
       archive: dir,
       whatsapp: source,
