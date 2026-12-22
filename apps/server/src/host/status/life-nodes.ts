@@ -508,10 +508,11 @@ function moneyFactsOf(r: AIRead): OverviewNode["facts"] {
   ];
 }
 
+/** Waiting on credit alone while no empty balance was read: the balance is what isn't known, never that he has none. */
 const isCreditUnread = (r: AIRead) =>
   r.integration?.isWaiting === true &&
   r.integration.isWaitingOnCredit === true &&
-  r.creditUsd === undefined;
+  (r.creditUsd === undefined || r.creditUsd > 0);
 
 function aiProblemOf(
   r: AIRead,
