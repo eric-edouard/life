@@ -799,3 +799,42 @@ let drafted = requestForOwnerJSON(
     #expect(calls.withLock { $0 } == 3)
     #expect(view.value == delivered)
 }
+
+/// Regression case `ios-request-card-redraw-loop` (watchdog, 22 Dec 2026): the full-screen card looks up its notification's
+/// ask each time it draws. That lookup held the ask again, which redrew the card without end until iOS closed Life.
+@MainActor @Test func lookingUpANotificationsCardWhileDrawingChangesNothingItRead() throws {
+    let card = requestForOwnerJSON(pushId: "0123456789abcdef")
+    let read = try ThreadRead.parsed(
+        #"{"items":[{"kind":"ask","ref":"dec_0123456789abcdef","title":"Movers","state":"needs_you","isOpen":true,"requestForOwner":\#(card)}]}"#
+    )
+    let life = PairingTarget(origin: testURL("https://life.test"), clientID: "phone")
+    func isRedrawn(reading: Bool, lookup: @escaping (ThreadRequests) -> RequestThreadItem?) -> Bool {
+        let asks = ThreadRequests(cache: nil)
+        if reading { asks.read.apply(.succeeded(read, epoch)) }
+        let changed = Mutex(false)
+        withObservationTracking {
+            #expect(lookup(asks)?.ref == "dec_0123456789abcdef")
+            #expect(!asks.isWithdrawn("dec_0123456789abcdef"))
+        } onChange: {
+            changed.withLock { $0 = true }
+        }
+        // The next draw, reading what the first did.
+        #expect(lookup(asks)?.ref == "dec_0123456789abcdef")
+        return changed.withLock { $0 }
+    }
+    for reading in [true, false] {
+        #expect(
+            !isRedrawn(reading: reading) {
+                $0.askNamed(
+                    pushId: "0123456789abcdef", kept: card, origin: "https://life.test", client: "phone",
+                    pairedWith: life)
+            })
+    }
+    // Opening it is the write, once: a view that draws with it redraws itself.
+    #expect(
+        isRedrawn(reading: true) {
+            $0.notifiedAsk(
+                pushId: "0123456789abcdef", kept: card, origin: "https://life.test", client: "phone",
+                pairedWith: life, at: epoch)
+        })
+}
