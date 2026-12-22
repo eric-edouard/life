@@ -1989,7 +1989,7 @@ asked:
 |---|---|
 | File | [prompts/memory-owner-step-look.v1.md](../prompts/memory-owner-step-look.v1.md), v1 |
 | Used when | Night step `matters`, after the sweep, for owner steps new or changed since their last look (`lookAtOwnerSteps`, `memory/observer/owner-step-look.ts`); also `life memory look-at --owner-steps`. |
-| Re-checked | none yet: the text changed after its review and the 13 cases of scripts/evals/prompt-versions.ts --run-cases --stage memory-owner-step-look have not run on it (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | not run on this text yet: it changed after its review and the 13 cases of scripts/evals/prompt-versions.ts --run-cases --stage memory-owner-step-look come next (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/observer/owner-step-look.ts](../apps/server/src/memory/observer/owner-step-look.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the owner `steps` on no matter (`words`, `notes`, `due`, the line each came from), every open matter (`matters`), earlier read results (`reads`), the owner's standing instructions in words (`instructions`), reads and rounds left; on a second try, why code refused each step's verdict (`refused`). |
@@ -2282,14 +2282,14 @@ Describe this personal photo in one or two factual sentences: what the people ar
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [import-keep](#import-keep) | v1 | On `life import <folder>` of an assistant chat export (`importFolder`, `memory/intake/imports.ts`). |
+| [import-keep](#import-keep) | v1 | On `life import <file or folder>` of an assistant chat export (`importFolder`, `memory/intake/imports.ts`). |
 
 #### import-keep
 
 | | |
 |---|---|
 | File | [prompts/import-keep.v1.md](../prompts/import-keep.v1.md), v1 |
-| Used when | On `life import <folder>` of an assistant chat export (`importFolder`, `memory/intake/imports.ts`). |
+| Used when | On `life import <file or folder>` of an assistant chat export (`importFolder`, `memory/intake/imports.ts`). |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/intake/imports.ts](../apps/server/src/memory/intake/imports.ts) |
 | Frame | [A model call](#ask-frame) |
