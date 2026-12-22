@@ -9,6 +9,8 @@ nonisolated public enum PhoneCopy {
     public static let connectToChangeChats: String = "Connect to change chats"
     public static let scanAgain = "Scan again"
     public static let cancel = "Cancel"
+    /// A file could not be copied: no room on the phone's disk.
+    public static let phoneIsFull: String = "This iPhone is full."
     /// A voice clip's or a recording's Play while its audio loads, and after it couldn't.
     public static let loadingTheRecording = "Loading the recording"
     public static let couldntLoadTheRecording = "Couldn’t load it. Try again"

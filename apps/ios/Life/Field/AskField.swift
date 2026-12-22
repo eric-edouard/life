@@ -221,7 +221,7 @@ struct AskField: View {
                         .camera { image in
                             Task {
                                 add(
-                                    [await AskAttachment.photo(image)].compactMap(\.self), pairing: startPairing,
+                                    [try? await AskAttachment.photo(image)].compactMap(\.self), pairing: startPairing,
                                     owner: startOwner, target: target)
                             }
                         })
@@ -259,10 +259,13 @@ struct AskField: View {
                     .filesPicker(types: [.item]) { result in
                         Task {
                             let urls: [URL]
-                            do { urls = try result.get() } catch { urls = [] }
-                            let files = await AskAttachment.files(at: urls)
-                            add(files, pairing: startPairing, owner: startOwner, target: target)
-                            if files.count < urls.count { say("Couldn’t read all of those files") }
+                            do { urls = try result.get() } catch {
+                                if error.isOutOfSpace { say(PhoneCopy.phoneIsFull) }
+                                return
+                            }
+                            let read = await AskAttachment.files(at: urls)
+                            add(read.attachments, pairing: startPairing, owner: startOwner, target: target)
+                            say(read, of: urls.count, orElse: "Couldn’t read all of those files")
                         }
                     })
             } label: {
@@ -337,12 +340,20 @@ struct AskField: View {
         inbox.removeAbandoned(now: .now)
         for share in inbox.waiting() {
             let (pairing, target) = (life.cards.pairing, life.pairedLife)
-            let files = await AskAttachment.shared(at: share.files)
-            guard !Task.isCancelled, add(files, pairing: pairing, owner: .thread, target: target) else { return }
+            let read = await AskAttachment.shared(at: share.files)
+            guard !Task.isCancelled, add(read.attachments, pairing: pairing, owner: .thread, target: target) else {
+                return
+            }
             if let words = share.words { text = text.isEmpty ? words : "\(text)\n\(words)" }
             inbox.remove(share)
-            if files.count < share.files.count { say("Couldn’t read all of what you shared") }
+            say(read, of: share.files.count, orElse: "Couldn’t read all of what you shared")
         }
+    }
+
+    /// Says why when some of the `count` items were left out.
+    private func say(_ read: AskAttachment.Batch, of count: Int, orElse title: String) {
+        guard read.attachments.count < count else { return }
+        say(read.isPhoneFull ? PhoneCopy.phoneIsFull : title)
     }
 
     private func say(_ title: String) {

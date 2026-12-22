@@ -1,5 +1,6 @@
 import LifeUI
 import PhotosUI
+import Sharing
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -82,9 +83,10 @@ struct AttachmentPhotos: View {
                 switch result {
                 case .success(let urls):
                     load(count: urls.count) { await AskAttachment.files(at: urls) }
-                case .failure:
+                case .failure(let error):
                     clearProblem()
-                    problem = "Couldn’t open those files. Choose again."
+                    problem =
+                        error.isOutOfSpace ? PhoneCopy.phoneIsFull : "Couldn’t open those files. Choose again."
                 }
             })
     }
@@ -104,18 +106,20 @@ struct AttachmentPhotos: View {
         load(count: items.count) { await AskAttachment.photos(items) }
     }
 
-    private func load(count: Int, read: @escaping @MainActor () async -> [AskAttachment]) {
+    private func load(count: Int, read: @escaping @MainActor () async -> AskAttachment.Batch) {
         guard reading == nil, count > 0 else { return }
         clearProblem()
         reading = Task {
-            let photos = await read()
+            let batch = await read()
+            let photos = batch.attachments
             guard !Task.isCancelled else { return }
             reading = nil
             if photos.count == count {
                 finish(photos)
             } else {
                 partial = photos
-                problem = "Loaded \(photos.count) of \(count). Choose again or use Files."
+                let next = batch.isPhoneFull ? PhoneCopy.phoneIsFull : "Choose again or use Files."
+                problem = "Loaded \(photos.count) of \(count). \(next)"
             }
         }
     }

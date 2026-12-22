@@ -68,11 +68,17 @@ import Synchronization
     /// Ends iOS's background time, while it runs.
     private var endAwake: (() -> Void)?
     private let stayAwake: () -> () -> Void
+    private let keepUnlocked: (Bool) -> Void
     private let failed: (String) -> Void
 
-    /// `stayAwake` asks iOS for its short background time and gives its end; `failed` says why one could not go.
-    public init(stayAwake: @escaping () -> () -> Void, failed: @escaping (String) -> Void) {
+    /// `stayAwake` asks iOS for its short background time and gives its end; `keepUnlocked` holds off the phone's own lock, which
+    /// would cut a long one again and again; `failed` says why one could not go.
+    public init(
+        stayAwake: @escaping () -> () -> Void, keepUnlocked: @escaping (Bool) -> Void,
+        failed: @escaping (String) -> Void
+    ) {
         self.stayAwake = stayAwake
+        self.keepUnlocked = keepUnlocked
         self.failed = failed
     }
 
@@ -139,6 +145,7 @@ import Synchronization
             going.append(upload)
             go(upload)
         }
+        keepUnlocked(!isAway && !going.isEmpty)
         if going.isEmpty || !isAway {
             endAwake?()
             endAwake = nil

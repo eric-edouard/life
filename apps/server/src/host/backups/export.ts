@@ -17,6 +17,7 @@ import {
 import { basename, join, relative } from "node:path";
 
 import { STORE_VERSION } from "../../agent-service-reads/agent-service-shape";
+import { ASK_FILES_DIR } from "../../agent-service-reads/ask-files";
 import { CHAT_FILES } from "../../core/chat-file-token";
 import { clock } from "../../core/clock";
 import { isThere, writeJson } from "../../core/files";
@@ -110,8 +111,8 @@ const isKeptOut = (p: string) =>
 const PROJECTS_IN_STATE = pathIn(LIFE_STATE_DIR, PROJECT_WORK_FOLDERS);
 /** Inside a project's work folder, never exported: its `.git` (history is not backed up: life#1607), its secret files (any name starting `.env`) and its installed packages and build caches (its agent reinstalls packages after a restore; the owner, 28 Nov 2026). */
 const PROJECT_KEPT_OUT = /(^|\/)(node_modules|\.git|\.cache|\.env[^/]*)(\/|$)/;
-/** Life's own leftovers, never exported; a project's files of these names are its own, and kept. */
-const KEPT_OUT_END = [".bak", ".lock", ".tmp"];
+/** Life's own leftovers and half-uploaded files, never exported; a project's files of these names are its own, and kept. */
+const KEPT_OUT_END = [".bak", ".lock", ".part", ".tmp"];
 /** A store's files beside it: its copy (`copyDb`) is one whole file, and a rollback journal left beside it would be rolled onto that copy at its first open. */
 const DB_SIDE_FILES = ["-wal", "-shm", "-journal"];
 // SQLite file format sections 3 and 4.1. A project may also have a plain file named like a journal.
@@ -331,9 +332,14 @@ export const readDataHead = async (data: string) =>
       ).trim()
     : null;
 
-/** Whether `p` inside a staged folder is a Life SQLite store (never owner `data/`, `archive/media/`, or `state/projects/`). */
+/** The files he attached to his asks, inside Life's state: his bytes as they are, a broken database too. */
+const ASK_FILES_IN_STATE = pathIn(LIFE_STATE_DIR, ASK_FILES_DIR);
+
+/** Whether `p` inside a staged folder is a Life SQLite store (never owner `data/`, `archive/media/`, `state/projects/`, or a file he attached). */
 const isLifeStorePath = (p: string): boolean =>
-  (p.startsWith("state/") && !p.startsWith(`state/${PROJECTS_IN_STATE}/`)) ||
+  (p.startsWith("state/") &&
+    !p.startsWith(`state/${PROJECTS_IN_STATE}/`) &&
+    !p.startsWith(`state/${ASK_FILES_IN_STATE}/`)) ||
   (p.startsWith("archive/") && !p.startsWith("archive/media/"));
 
 /** What a staged folder holds: lines per JSONL file of his data, rows per table of each Life store, the data's commit. */
@@ -436,7 +442,10 @@ function stageStores(dir: string, copies: ProjectCopies): void {
   // A kept-out store there was copied under the lock, as it stays.
   const state = join(dir, "state");
   for (const p of filesUnder(state).filter(
-    (f) => !isKeptOut(f) && isDb(join(state, f))
+    (f) =>
+      !isKeptOut(f) &&
+      (isInProject(f) || isLifeStorePath(`state/${f}`)) &&
+      isDb(join(state, f))
   )) {
     const staged = join(state, p);
     const from = join(LIFE_STATE_DIR, p);

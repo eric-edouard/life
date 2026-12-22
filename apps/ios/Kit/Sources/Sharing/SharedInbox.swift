@@ -10,7 +10,12 @@ nonisolated public struct SharedInbox: Sendable {
     private static let wordsFile = "words.txt"
 
     /// Why an item stayed out.
-    public enum Refusal: Error, Equatable, Sendable { case folder, unreadable }
+    public enum Refusal: Error, Equatable, Sendable {
+        case folder, full, unreadable
+
+        /// What stopped a copy.
+        public init(_ error: any Error) { self = error.isOutOfSpace ? .full : .unreadable }
+    }
 
     /// One share, whole.
     public struct Share: Equatable, Sendable, Identifiable {
@@ -39,7 +44,9 @@ nonisolated public struct SharedInbox: Sendable {
                 try FileManager.default.copyItem(
                     at: file, to: slot.appending(path: Self.fileName(name, of: file), directoryHint: .notDirectory))
             } catch {
-                throw .unreadable
+                // Half a file, or its empty place, is nothing to share.
+                try? FileManager.default.removeItem(at: slot)
+                throw Refusal(error)
             }
         }
 
@@ -150,5 +157,16 @@ nonisolated public enum SharedItem: Equatable, Sendable {
     private static func isFile(_ type: UTType, isOnDisk: Bool) -> Bool {
         guard type.conforms(to: .data), !type.conforms(to: .url) else { return false }
         return isOnDisk || type.conforms(to: .vCard) || type.conforms(to: .calendarEvent) || !type.conforms(to: .text)
+    }
+}
+
+nonisolated extension Error {
+    /// The phone's disk is full.
+    public var isOutOfSpace: Bool {
+        let error = self as NSError
+        return switch (error.domain, error.code) {
+        case (NSCocoaErrorDomain, CocoaError.fileWriteOutOfSpace.rawValue), (NSPOSIXErrorDomain, Int(ENOSPC)): true
+        default: (error.userInfo[NSUnderlyingErrorKey] as? any Error)?.isOutOfSpace ?? false
+        }
     }
 }

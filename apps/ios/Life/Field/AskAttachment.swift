@@ -2,6 +2,7 @@ import LifeTransport
 import LifeWire
 import LifeUI
 import PhotosUI
+import Sharing
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -46,7 +47,7 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
 
     /// A photo goes as a JPEG at 0.8, its long edge at most 3072 px (never enlarged): about 1 MB, small text in a
     /// photographed page still readable.
-    @concurrent static func photo(_ image: UIImage, named name: String = "Photo.jpg") async -> Self? {
+    @concurrent static func photo(_ image: UIImage, named name: String = "Photo.jpg") async throws -> Self {
         let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
         let shrink = min(1, longEdge / max(pixels.width, pixels.height, 1))
         let size = CGSize(width: (pixels.width * shrink).rounded(), height: (pixels.height * shrink).rounded())
@@ -55,42 +56,61 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
         let drawn = UIGraphicsImageRenderer(size: size, format: format).image { _ in
             image.draw(in: CGRect(origin: .zero, size: size))
         }
-        guard let data = drawn.jpegData(compressionQuality: 0.8), let file = try? Uploads.newFile(),
-            (try? data.write(to: file)) != nil
-        else { return nil }
+        guard let data = drawn.jpegData(compressionQuality: 0.8) else { throw CocoaError(.fileReadCorruptFile) }
+        let file = try Uploads.newFile()
+        do { try data.write(to: file) } catch {
+            try? FileManager.default.removeItem(at: file)
+            throw error
+        }
         return Self(name: name, type: .jpeg, file: file, thumbnail: thumbnail(of: drawn))
     }
 
     static let longEdge: CGFloat = 3072
 
-    /// Files from Files, each copied inside its security scope; an unreadable one is left out.
-    @concurrent static func files(at urls: [URL]) async -> [Self] { urls.compactMap(file(at:)) }
-
-    /// What he shared from another app: a picture shrunk from its file as a picked photo is, any other file as it is.
-    @concurrent static func shared(at urls: [URL]) async -> [Self] {
-        var shared: [Self] = []
-        for url in urls {
-            if UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) != true {
-                if let file = file(at: url) { shared.append(file) }
-            } else if let image = await ImageDecoding.image(at: url, maxPixels: Int(longEdge)),
-                let photo = await photo(image, named: url.deletingPathExtension().lastPathComponent + ".jpg")
-            {
-                shared.append(photo)
-            }
-        }
-        return shared
+    /// What was read of several items; the others are left out.
+    struct Batch {
+        fileprivate(set) var attachments: [AskAttachment] = []
+        /// One was left out because the phone's disk is full.
+        fileprivate(set) var isPhoneFull = false
     }
 
-    private static func file(at url: URL) -> Self? {
+    private static func batch<Item>(_ items: [Item], _ read: (Item) async throws -> Self) async -> Batch {
+        var batch = Batch()
+        for item in items {
+            do { batch.attachments.append(try await read(item)) } catch {
+                batch.isPhoneFull = batch.isPhoneFull || error.isOutOfSpace
+            }
+        }
+        return batch
+    }
+
+    /// Files from Files, each copied inside its security scope.
+    @concurrent static func files(at urls: [URL]) async -> Batch { await batch(urls) { try file(at: $0) } }
+
+    /// What he shared from another app: a picture shrunk from its file as a picked photo is, any other file as it is.
+    @concurrent static func shared(at urls: [URL]) async -> Batch {
+        await batch(urls) { url in
+            guard UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true else {
+                return try file(at: url)
+            }
+            guard let image = await ImageDecoding.image(at: url, maxPixels: Int(longEdge)) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            return try await photo(image, named: url.deletingPathExtension().lastPathComponent + ".jpg")
+        }
+    }
+
+    private static func file(at url: URL) throws -> Self {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         // A folder is no file to send. A copy on the same disk is a clone: nothing is written, whatever its size.
-        guard (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == false,
-            let copy = try? Uploads.newFile()
-        else { return nil }
+        guard try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == false else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        let copy = try Uploads.newFile()
         do { try FileManager.default.copyItem(at: url, to: copy) } catch {
             try? FileManager.default.removeItem(at: copy)
-            return nil
+            throw error
         }
         let type = UTType(filenameExtension: url.pathExtension) ?? .data
         return Self(
@@ -105,20 +125,17 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
         }
-        return await photo(image, named: "Screen.jpg")
+        return try? await photo(image, named: "Screen.jpg")
     }
 
     /// Picks from the photo library, in the order he chose them.
-    @concurrent static func photos(_ items: [PhotosPickerItem]) async -> [Self] {
-        var picked: [Self] = []
-        for item in items {
-            if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data),
-                let photo = await photo(image)
-            {
-                picked.append(photo)
+    @concurrent static func photos(_ items: [PhotosPickerItem]) async -> Batch {
+        await batch(items) { item in
+            guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
+                throw CocoaError(.fileReadCorruptFile)
             }
+            return try await photo(image)
         }
-        return picked
     }
 
     private static let thumbPixels = Int(Metrics.attachTile * Metrics.Attachment.thumbMultiplier)

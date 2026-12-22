@@ -9,6 +9,7 @@ import Testing
     private(set) var tries: [Upload.ID: Int] = [:]
     private(set) var failures: [String] = []
     private(set) var awake = 0
+    private(set) var isKeptUnlocked = false
     private var ends: [Upload.ID: CheckedContinuation<ThreadFile, any Error>] = [:]
     private var heard: [Upload.ID: @Sendable (Int64) -> Void] = [:]
     private(set) lazy var uploads = Uploads(
@@ -16,6 +17,7 @@ import Testing
             self?.awake += 1
             return { self?.awake -= 1 }
         },
+        keepUnlocked: { [weak self] in self?.isKeptUnlocked = $0 },
         failed: { [weak self] in self?.failures.append($0) })
     let kept = URL.temporaryDirectory.appending(path: "kept-\(UUID().uuidString)")
 
@@ -163,6 +165,38 @@ private func isOnDisk(_ upload: Upload) -> Bool {
         bench.fails(upload, .failed("The Mac’s disk is full."))
         await bench.until { upload.failure == "The Mac’s disk is full." }
         #expect(bench.awake == 0)
+    }
+
+    /// The phone put down with Life open would lock itself and cut a long one, again and again.
+    @Test func thePhoneStaysUnlockedOnlyWhileOneGoesAndHeIsThere() async throws {
+        #expect(!bench.isKeptUnlocked)
+        let upload = try bench.upload()
+        #expect(bench.isKeptUnlocked)
+        await bench.until { bench.tries[upload.id] == 1 }
+        bench.uploads.left()
+        #expect(!bench.isKeptUnlocked)
+        bench.fails(upload, .unreachable)
+        await bench.until { bench.awake == 0 }
+        #expect(!bench.isKeptUnlocked)
+        bench.uploads.cameBack()
+        #expect(bench.isKeptUnlocked)
+        await bench.until { bench.tries[upload.id] == 2 }
+        bench.fails(upload, .failed("The Mac’s disk is full."))
+        await bench.until { upload.failure != nil }
+        #expect(!bench.isKeptUnlocked)
+        bench.uploads.retry(upload)
+        #expect(bench.isKeptUnlocked)
+        await bench.until { bench.tries[upload.id] == 3 }
+        bench.lands(upload)
+        await bench.until { upload.sent != nil }
+        #expect(!bench.isKeptUnlocked)
+        let removed = try bench.upload()
+        bench.uploads.remove(removed)
+        #expect(!bench.isKeptUnlocked)
+        _ = try (0..<4).map { _ in try bench.upload() }
+        #expect(bench.isKeptUnlocked)
+        bench.uploads.startOver()
+        #expect(!bench.isKeptUnlocked)
     }
 
     @Test func oneNothingShowsLeavesNoFile() async throws {

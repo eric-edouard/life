@@ -176,6 +176,7 @@ final class LifeStore {
                 awake.id = UIApplication.shared.beginBackgroundTask(withName: "uploads") { awake.end() }
                 return awake.end
             },
+            keepUnlocked: { UIApplication.shared.isIdleTimerDisabled = $0 },
             failed: { [toasts] why in
                 toasts.post(Toast(mark: .clip, title: why), about: .notice("upload"), stay: .seconds(5))
             })

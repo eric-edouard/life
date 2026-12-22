@@ -49,8 +49,9 @@ import UniformTypeIdentifiers
     private func add() async {
         let items = (context?.inputItems ?? []).compactMap { $0 as? NSExtensionItem }
         let providers = items.flatMap { $0.attachments ?? [] }
-        guard let draft = try? SharedInbox(folder: AppGroup.shares).begin() else {
-            step = .leftOut(["Couldn’t save it on this iPhone."], isSomeAdded: false)
+        let draft: SharedInbox.Draft
+        do { draft = try SharedInbox(folder: AppGroup.shares).begin() } catch {
+            step = .leftOut([Self.notSaved(error)], isSomeAdded: false)
             return
         }
         self.draft = draft
@@ -72,7 +73,11 @@ import UniformTypeIdentifiers
             }
             guard !Task.isCancelled else { return }
         }
-        let isSomeAdded = (try? draft.finish(words: words)) ?? false
+        var isSomeAdded = false
+        do { isSomeAdded = try draft.finish(words: words) } catch {
+            draft.discard()
+            refused.append(Self.notSaved(error))
+        }
         if refused.isEmpty, isSomeAdded {
             await openLife()
         } else {
@@ -97,8 +102,10 @@ import UniformTypeIdentifiers
     ) async throws(SharedInbox.Refusal) {
         let name = provider.suggestedName
         let (own, result): (String?, Result<Void, SharedInbox.Refusal>) = await withCheckedContinuation { done in
-            loading = provider.loadFileRepresentation(forTypeIdentifier: type) { file, _ in
-                guard let file else { return done.resume(returning: (nil, .failure(.unreadable))) }
+            loading = provider.loadFileRepresentation(forTypeIdentifier: type) { file, error in
+                guard let file else {
+                    return done.resume(returning: (nil, .failure(error.map(SharedInbox.Refusal.init) ?? .unreadable)))
+                }
                 let result = Result { () throws(SharedInbox.Refusal) in
                     try draft.add(file, at: index, named: name)
                 }
@@ -124,10 +131,15 @@ import UniformTypeIdentifiers
         return said
     }
 
+    private static func notSaved(_ error: any Error) -> String {
+        error.isOutOfSpace ? PhoneCopy.phoneIsFull : "Couldn’t save it on this iPhone."
+    }
+
     private static func line(_ name: String?, _ refusal: SharedInbox.Refusal) -> String {
         let why =
             switch refusal {
             case .folder: "Life takes files, not folders."
+            case .full: PhoneCopy.phoneIsFull
             case .unreadable: "It couldn’t be read."
             }
         return name.map { "\($0): \(why)" } ?? why

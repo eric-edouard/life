@@ -17,6 +17,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 
+import { ASK_FILES_DIR } from "../../agent-service-reads/ask-files";
 import { CHAT_FILES } from "../../core/chat-file-token";
 import { sha256Of } from "../../core/hash";
 import {
@@ -540,6 +541,30 @@ const opaqueSqliteFixture = async (): Promise<{
     walkDir,
   };
 };
+
+// Regression case: backup-attached-sqlite
+test("backup-attached-sqlite: a database the owner attached never stops a backup: whole, it is kept as it is; half uploaded, left out", async () => {
+  const bytes = makeOpaqueSqliteBytes();
+  const whole = join(ASK_FILES_DIR, "a".repeat(64));
+  const half = join(ASK_FILES_DIR, "made-up.part");
+  await mkdir(ASK_FILES_DIR, { recursive: true });
+  try {
+    await Promise.all([writeFile(whole, bytes), writeFile(half, bytes)]);
+    const [out, archive] = await Promise.all([
+      mkdtemp(join(tmpdir(), "life-export-")),
+      writeOpaqueArchive(bytes),
+    ]);
+    const m = await stage(join(out, "out"), archive);
+    const hashOf = (file: string) =>
+      m.files.find((f) => f.path.endsWith(`/ask-files/${basename(file)}`))
+        ?.sha256;
+    expect(hashOf(whole)).toBe(await sha256Of(whole));
+    expect(hashOf(half)).toBeUndefined();
+  } finally {
+    rmSync(whole, { force: true });
+    rmSync(half, { force: true });
+  }
+});
 
 // Regression case: backup-inventory-non-store-sqlite
 describe("backup-inventory-non-store-sqlite", () => {

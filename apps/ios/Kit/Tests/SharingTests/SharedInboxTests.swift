@@ -58,8 +58,20 @@ private struct Desk {
     #expect(throws: SharedInbox.Refusal.folder) { try draft.add(desk.folder, at: 1, named: nil) }
     let missing = desk.folder.appending(path: "gone.pdf")
     #expect(throws: SharedInbox.Refusal.unreadable) { try draft.add(missing, at: 2, named: nil) }
+    let locked = try desk.file("locked.pdf")
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+    #expect(throws: SharedInbox.Refusal.unreadable) { try draft.add(locked, at: 3, named: nil) }
     #expect(try !draft.finish(words: []))
     #expect(desk.inbox.waiting().isEmpty)
+}
+
+@Test func aFullPhoneIsSaidAsOne() {
+    let noSpace = NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC))
+    let wrapped = NSError(domain: NSCocoaErrorDomain, code: 512, userInfo: [NSUnderlyingErrorKey: noSpace])
+    for error in [CocoaError(.fileWriteOutOfSpace) as any Error, noSpace, wrapped] {
+        #expect(SharedInbox.Refusal(error) == .full)
+    }
+    #expect(SharedInbox.Refusal(CocoaError(.fileReadNoPermission)) == .unreadable)
 }
 
 @Test func manyItemsKeepTheirOrder() throws {
