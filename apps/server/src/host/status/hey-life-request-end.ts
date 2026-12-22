@@ -57,9 +57,18 @@ async function askRequestEnd(lines: readonly string[]) {
 export async function readHeyLifeRequestEnd(
   lines: readonly string[]
 ): Promise<{ last: number | null }> {
-  // The call has the same limit; starting a provider's program comes on top of it.
-  const late = Bun.sleep(LIMIT_MS).then(() => null);
-  return {
-    last: await Promise.race([askRequestEnd(lines).catch(() => null), late]),
-  };
+  // The call has the same limit and sends nothing after it. A step before it (finding hosts, checking a program) may
+  // still be waited on: his phone is answered on time.
+  const late = Promise.withResolvers<null>();
+  const timer = setTimeout(() => late.resolve(null), LIMIT_MS);
+  try {
+    return {
+      last: await Promise.race([
+        askRequestEnd(lines).catch(() => null),
+        late.promise,
+      ]),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 }

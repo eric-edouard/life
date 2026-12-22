@@ -40,6 +40,7 @@ import {
   quotaOf,
 } from "./providers/codex";
 import { codexTokens } from "./providers/codex-verify";
+import * as catalog from "./providers/openrouter-catalog";
 
 test("the engine is the one chosen; a Life set up before the choice keeps claude", () => {
   expect(readEngine({ engine: "openrouter" } as Settings)).toBe("openrouter");
@@ -405,14 +406,17 @@ interface Run {
   /** Its folder had nothing in it. */
   empty: boolean;
   env: Record<string, string>;
+  timeout?: number;
 }
 
-const fakeCatalog = (): {
+const fakeCatalog = (
+  ms = 0
+): {
   exited: Promise<number>;
   stderr: Response["body"];
   stdout: Response["body"];
 } => ({
-  exited: Promise.resolve(0),
+  exited: Bun.sleep(ms).then(() => 0),
   stderr: new Response("").body,
   stdout: new Response('{"models":[{"slug":"m","base_instructions":""}]}').body,
 });
@@ -433,7 +437,9 @@ const writeFixtureReply = (argv: string[]): void => {
 /** One claude call then one codex call, each CLI faked where it is spawned, with secrets in the environment. */
 async function spawnBoth(
   opts: { ephemeral?: boolean; timeoutMs?: number } = {},
-  exit = 0
+  exit = 0,
+  catalogMs = 0,
+  expected?: unknown[]
 ) {
   const fakeCodex = spyOn(codexProvider, "ask").mockImplementation((call) =>
     askCodexWith(call, { binary: "fixture-codex" })
@@ -443,16 +449,17 @@ async function spawnBoth(
   const replies: unknown[] = [];
   const spawned = spyOn(Bun, "spawn").mockImplementation(((
     argv: string[],
-    o: { cwd: string; env: Record<string, string> }
+    o: { cwd: string; env: Record<string, string>; timeout?: number }
   ) => {
     if (argv.includes("--bundled")) {
-      return fakeCatalog();
+      return fakeCatalog(catalogMs);
     }
     runs.push({
       argv,
       cwd: o.cwd,
       empty: readdirSync(o.cwd).length === 0,
       env: o.env,
+      timeout: o.timeout,
     });
     writeFixtureReply(argv);
     return {
@@ -494,7 +501,7 @@ async function spawnBoth(
     process.env = env;
   }
   const each = exit ? "timed_out" : { ok: true };
-  expect(replies).toEqual([each, each]);
+  expect(replies).toEqual(expected ?? [each, each]);
   return { dirs, runs };
 }
 
@@ -648,6 +655,73 @@ test("an ephemeral call to an API engine keeps nothing on disk, and is asked onc
       delete process.env.OPENROUTER_API_KEY;
     }
   }
+});
+
+test("one-deadline: a slow host list on OpenRouter uses up the call's time, and the words are never sent after it", async () => {
+  const hosts = spyOn(catalog, "readOpenRouterHosts").mockImplementation(
+    async () => {
+      await Bun.sleep(150);
+      return { hosts: ["deepinfra/fp8"] } as Awaited<
+        ReturnType<typeof catalog.readOpenRouterHosts>
+      >;
+    }
+  );
+  const fetched = spyOn(globalThis, "fetch").mockImplementation((() =>
+    Promise.resolve(new Response("busy", { status: 503 }))) as never);
+  const old = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "made-up";
+  const ask = (timeoutMs: number, at = "auto:balanced") =>
+    askOnce({
+      dir: "unused",
+      ephemeral: true,
+      input: { a: 1 },
+      llm: {
+        engine: "openrouter",
+        model: `openrouter:${FLASH_MODEL}@${at}=none`,
+      },
+      prompt: "eval-judge.v4",
+      reads: { memory: 1 } as CallReads,
+      run: "r",
+      timeoutMs,
+    }).catch((error: Error) => error.name);
+  try {
+    expect(await ask(50)).toBe("timed_out");
+    expect(fetched).not.toHaveBeenCalled();
+    // With time left it goes.
+    expect(await ask(5000)).toBe("http_503");
+    expect(fetched).toHaveBeenCalledTimes(1);
+
+    // A host that fails once the time is up is the last: no other is tried or logged as tried.
+    fetched.mockClear();
+    fetched.mockImplementation((async () => {
+      await Bun.sleep(100);
+      return new Response("busy", { status: 503 });
+    }) as never);
+    const today = logFileOf(new Date().toISOString());
+    const retries = logEvents(today, "model.retry").length;
+    expect(await ask(50, "deepinfra/fp8,morph/fp8")).toBe("timed_out");
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(logEvents(today, "model.retry")).toHaveLength(retries);
+  } finally {
+    hosts.mockRestore();
+    fetched.mockRestore();
+    process.env.OPENROUTER_API_KEY = old;
+    if (old === undefined) {
+      delete process.env.OPENROUTER_API_KEY;
+    }
+  }
+});
+
+test("one-deadline: Codex's own catalog read uses up the call's time, and no program starts after it", async () => {
+  const slow = await spawnBoth({ ephemeral: true, timeoutMs: 400 }, 0, 200);
+  // Claude has no step before it: nearly all its time; Codex what its catalog left.
+  expect(slow.runs.map((r) => (r.timeout ?? 0) > 300)).toEqual([true, false]);
+  expect(slow.runs[1]?.timeout).toBeLessThanOrEqual(200);
+  const late = await spawnBoth({ ephemeral: true, timeoutMs: 100 }, 0, 200, [
+    { ok: true },
+    "timed_out",
+  ]);
+  expect(late.runs).toHaveLength(1);
 });
 
 const SECRETISH = /KEY|TOKEN|SECRET/i;

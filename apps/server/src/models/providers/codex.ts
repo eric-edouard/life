@@ -11,7 +11,7 @@ import { checkCodexHome, memoryCodexHome } from "../../core/codex-login";
 import { isMac } from "../../core/platform";
 import { exec, firstLine } from "../../core/proc";
 import type { ModelCall, Provider, Quota, Tier } from "../model-call";
-import { AI_VALUE, failureOf } from "../model-call";
+import { AI_VALUE, failureOf, leftMs } from "../model-call";
 import { CLI_CALLS_AT_ONCE, runModelCli } from "./cli-engines";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
 import {
@@ -72,7 +72,7 @@ const runAskCodex = async (
   fields: { tokens: ReturnType<typeof codexTokens> | undefined };
   text: string;
 }> => {
-  const { dir, images, input, llm, system, timeoutMs } = call;
+  const { dir, images, input, llm, system } = call;
   if (!(await Bun.file(join(codexHome, "auth.json")).exists())) {
     // codex refuses a CODEX_HOME that doesn't exist, even to log in.
     await mkdir(codexHome, { recursive: true });
@@ -90,7 +90,7 @@ const runAskCodex = async (
     const events = await withCodexCatalog(
       binary,
       llm.model,
-      timeoutMs,
+      leftMs(call),
       (catalog) =>
         runModelCli(
           "codex",
@@ -116,7 +116,7 @@ const runAskCodex = async (
               classifyCodexError({ ...info, model: llm.model, source }),
             env: { ...cliEnv(), CODEX_HOME: codexHome },
             stdin: JSON.stringify(input),
-            timeoutMs,
+            timeoutMs: leftMs(call),
           }
         )
     );
@@ -293,6 +293,7 @@ const askCodexWith = async (
   if (!resolved.ok) {
     throw failureOf(resolved.kind, resolved.message);
   }
+  leftMs(call);
   const report = deps.verifyBinary
     ? await deps.verifyBinary(resolved.binary, call.llm.model, call.llm.effort)
     : await verifyCodexBinary(resolved.binary, {

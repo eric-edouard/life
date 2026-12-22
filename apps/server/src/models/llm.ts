@@ -346,12 +346,12 @@ export async function askOnce(
   let fields: Answer["fields"];
   try {
     const answer = await PROVIDERS[llm.engine].ask({
+      deadline: opts.timeoutMs && started + opts.timeoutMs,
       dir,
       images: opts.images ?? [],
       input: opts.input,
       llm,
       system,
-      timeoutMs: opts.timeoutMs,
     });
     ({ fields } = answer);
     if (answer.refusal) {

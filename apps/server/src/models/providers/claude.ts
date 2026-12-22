@@ -10,7 +10,7 @@ import { HOME, MACHINE_DIR, WINDOWS } from "../../core/platform";
 import { exec, readProgram } from "../../core/proc";
 import { settings } from "../../core/settings";
 import type { ModelCall, Provider, Quota, Tier, Tokens } from "../model-call";
-import { AI_VALUE, imageBlock } from "../model-call";
+import { AI_VALUE, imageBlock, leftMs } from "../model-call";
 import { CLI_CALLS_AT_ONCE, runModelCli, tokenCountOf } from "./cli-engines";
 
 const QUOTA_LINE =
@@ -155,7 +155,7 @@ export const claudeTokens = (u: Record<string, unknown> = {}): Tokens => ({
 });
 
 async function askClaude(call: ModelCall) {
-  const { dir, images, input, llm, system, timeoutMs } = call;
+  const { dir, images, input, llm, system } = call;
   const stdout = await runModelCli(
     "claude",
     () => [
@@ -177,7 +177,7 @@ async function askClaude(call: ModelCall) {
         },
         type: "user",
       }),
-      timeoutMs,
+      timeoutMs: leftMs(call),
     }
   );
   if (dir !== undefined) {
