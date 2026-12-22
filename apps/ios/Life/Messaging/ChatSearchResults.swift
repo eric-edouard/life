@@ -25,6 +25,7 @@ struct ChatSearchResults: View {
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.immediately)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
+        .pageLoading(search.read.isAwaitingFirstValue && search.chats.isEmpty && !life.isOutOfReach)
         .background(Palette.bg.ignoresSafeArea())
         .motion(Motion.standard, value: search.hits.map(\.message.id))
         .motion(Motion.standard, value: life.isOutOfReach)
@@ -80,8 +81,6 @@ struct ChatSearchResults: View {
             }
         } else if case .failed(let why) = search.read.phase {
             PageLoadNotice.failed(why) { Task { await search.again() } }
-        } else if search.chats.isEmpty {
-            PageLoadingSkeleton(kind: .chatList).transition(Motion.replaces)
         }
     }
 

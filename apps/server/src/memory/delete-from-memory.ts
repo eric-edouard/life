@@ -87,10 +87,10 @@ export interface DeletionHostReads {
   thread?: DeletionThreadReads;
 }
 
-/** The ids of the instructions in force whose words (`said`, `text`, `scope`) hold what a deletion removes: the door's preview. */
+/** The ids of the instructions in force whose words (`said`, `text`, `scope`, `understood`) hold what a deletion removes: the door's preview. */
 const instructionsHolding = (holds: HoldsDeleted) =>
   instructionsNow().flatMap((i) =>
-    holds([i.said, i.text, i.scope], []) ? [i.id] : []
+    holds([i.said, i.text, i.scope, i.understood ?? ""], []) ? [i.id] : []
   );
 
 /** What goes alone when named, its own copy and nothing it rests on: his instruction line, his entry on the thread. */

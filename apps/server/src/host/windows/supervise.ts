@@ -678,10 +678,9 @@ export async function superviseCommand(): Promise<number> {
   });
 
   // Velopack's update: checked at start and every six hours; prompts via the tray and only downloads/applies after
-  // acceptance for that version, at the first idle minute (setup done, no nightly running).
+  // acceptance for that version, at the first idle minute (setup done, no nightly or import running).
   const updates = updateLoopOf({
-    isIdle: () =>
-      supervisor.latestAnswer().started && !supervisor.isNightlyRunning(),
+    isIdle: supervisor.isIdle,
     onChange: () => {
       tell(lastMenu);
       updates.heartbeat();

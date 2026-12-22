@@ -10,14 +10,15 @@ import { recordDelivered } from "../../memory/owner-requests/owner-request-deliv
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { localTime } from "../../memory/time/zone-store";
 import { Correction } from "../../records/correction";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { openStore, storeFiles } from "../../sources/voice-server/voice-store";
 import {
   conversation,
   pageFixture,
   turnFixture,
   voiceServer,
 } from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
+import { apply } from "../../voice-server/voice-server-feed";
+import { openStore, storeFiles } from "../../voice-server/voice-store";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { seeding } from "../test-support/test-agent-service";
 import { messageOf, steeredOf } from "./main-session-prompt";
@@ -362,7 +363,7 @@ test("live Hey Life asks expose actual wake time and the latest visible recordin
 
     // Seed caught-up voice store with a prior midnight-crossing conversation, dictation, retired, deleted, stale and future rows.
     const store = openStore();
-    store.db.run("update feed_state set refolding = 0 where id = 1");
+    voiceDbOf(store).run("update feed_state set refolding = 0 where id = 1");
     apply(
       store,
       pageFixture({
@@ -401,7 +402,7 @@ test("live Hey Life asks expose actual wake time and the latest visible recordin
         ],
       })
     );
-    store.db.close();
+    store.close();
 
     // Picks `conv-midnight` (crossing midnight), skips dictation, retired, stale and future; never injects transcript text.
     const withRec = messageOf(db, {
@@ -442,7 +443,7 @@ test("live Hey Life asks expose actual wake time and the latest visible recordin
         ],
       })
     );
-    pendingStore.db.close();
+    pendingStore.close();
     const pendingPrompt = messageOf(db, {
       wakeStart,
       words: "Hey Life, what was that?",

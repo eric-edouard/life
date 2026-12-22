@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
-import { clock, MIN, SECOND } from "../../core/clock";
+import { clock, DAY, MIN, SECOND } from "../../core/clock";
 import {
   cloneFileAtomically,
   isThere,
@@ -38,6 +38,7 @@ import {
   readYaml,
 } from "../matrix/matrix-homeserver";
 import type { Copied } from "../shared/contract";
+import { fileWaitMs } from "../shared/file-wait";
 import {
   WHATSAPP_BRIDGE_MESSAGE_SHAPE,
   WHATSAPP_PORTALS,
@@ -76,7 +77,12 @@ const EXTENSIONS = new Map(
 const messageContent = z.object({
   body: z.string().optional(),
   filename: z.string().optional(),
-  info: z.object({ mimetype: z.string().optional() }).optional(),
+  info: z
+    .object({
+      mimetype: z.string().optional(),
+      size: z.number().nonnegative().optional().catch(undefined),
+    })
+    .optional(),
   msgtype: z.string().optional(),
   url: z.string().optional(),
   "com.beeper.action_message": z.unknown().optional(),
@@ -591,7 +597,7 @@ function copySlice({
     )
       return undefined;
     // Give the original its full mapping window before minting a non-actionable redacted id.
-    if (relation && pending.has(original.stream)) return "retry";
+    if (relation && pending.has(original.stream)) return "held";
     const known = index.get(original);
     if (known && !keys.includes(known.chat)) return undefined;
     if (!relation && known && a.bridgeVersion(known.chat, known.id))
@@ -701,12 +707,18 @@ function copySlice({
     });
     return undefined;
   }
+  /** How long an event waits for the bridge's record. The bridge writes his own file's only once it is uploaded, on any line: a day and its upload on a slow one. Waiting holds nothing else back. */
+  function recordWaitOf(e: MatrixEvent) {
+    const c = e.sender === OWNER ? parse(e)?.content : undefined;
+    return c?.url === undefined ? MIN : fileWaitMs(DAY, c.info?.size ?? 0);
+  }
   function attempt(e: MatrixEvent, started: number) {
-    const expired = now - started >= MIN;
-    if (capture(e, expired) === "retry") {
-      if (expired) state.skipped++;
-      else pending.set(e.stream, started);
-    }
+    const expired = now - started >= recordWaitOf(e);
+    const left = capture(e, expired);
+    // An edit or a deletion waits as long as its original does.
+    if (left === undefined) return;
+    if (left === "held" || !expired) pending.set(e.stream, started);
+    else state.skipped++;
   }
   for (const [stream, started] of state.pending) {
     const e = byStream.get(stream);

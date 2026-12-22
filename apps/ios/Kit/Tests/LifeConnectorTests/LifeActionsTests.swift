@@ -95,6 +95,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         try MintedPairingCode.parsed(try wireText("life/mint_pairing_code.json"))
     }
     func sleepHost() -> String { "{}" }
+    func changeAIAccount(_ request: AIAccountChangeRequest) -> AIAccountChanged { request.unsure }
     func changeDesign(_: DesignChange) -> String { "{}" }
     func changeDirectoryEntry(_: DirectoryEntryChange) -> String { "{}" }
     func readRegisteredAgents(ifNot _: String?) async throws -> VersionedReadResponse<RegisteredAgents> {
@@ -136,7 +137,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     }
 
     func uploadFile(
-        _: URL, type _: String, for _: PairingTarget, sent _: @escaping @Sendable (Int64) -> Void
+        _: URL, type _: String, chat _: ChatRef?, for _: PairingTarget, sent _: @escaping @Sendable (Int64) -> Void
     ) -> String { "file_1" }
     func readFile(_: String, for _: PairingTarget) throws -> URL { throw MCPError.failed("unused") }
     func readArtifactPreview(_: ArtifactRef, for _: PairingTarget) async throws -> ArtifactPreviewPayload {

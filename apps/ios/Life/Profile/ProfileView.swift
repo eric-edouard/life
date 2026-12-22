@@ -1,3 +1,4 @@
+import LifeReadState
 import LifeThreadState
 import LifeWire
 import LifeUI
@@ -26,41 +27,58 @@ struct ProfileView: View {
 
     private var read: PersonNow? { life.person[ref]?.value }
 
-    private var isUnreachable: Bool { life.person[ref]?.phase == .unreachable }
+    /// Who it is, as far as the phone knows before the read.
+    private var party: Party? { read?.row.party ?? life.parties.byRef[ref] }
+
+    private var isLoading: Bool { (life.person[ref] ?? ReadState()).isAwaitingFirstValue && !life.isOutOfReach }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            if isLoading || party != nil || name != nil { head }
             if let read {
-                VStack(spacing: Metrics.Spacing.s) {
-                    Face(party: read.row.party, size: Metrics.profileFace)
-                    Text(read.row.party.name).font(.profileName).multilineTextAlignment(.center)
-                    if let line = read.row.party.line {
-                        Text(line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    if !read.asks.isEmpty { CardList(rows: CardRow.rows(of: read.asks, ask: life.cards.ask)) }
+                    matters(read.openShown(isAll: false, all: nil))
+                    SituationView(parts: read.situation)
+                }
+                .arrivesAfterLoading(1)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    details(read.details)
+                    reach(read.reach)
+                    if read.row.party.ref != "person:me" {
+                        HowLifeHandles(
+                            title: "How Life handles this", subject: read.instructionSubject, name: read.row.party.name)
                     }
                 }
-                .frame(maxWidth: .infinity)
-                if !read.asks.isEmpty { CardList(rows: CardRow.rows(of: read.asks, ask: life.cards.ask)) }
-                matters(read.openShown(isAll: false, all: nil))
-                SituationView(parts: read.situation)
-                details(read.details)
-                reach(read.reach)
-                if read.row.party.ref != "person:me" {
-                    HowLifeHandles(
-                        title: "How Life handles this", subject: read.instructionSubject, name: read.row.party.name)
-                }
-            } else if isUnreachable {
-                PageLoadNotice.unreachable { refreshProfile() }
+                .arrivesAfterLoading(2)
             } else if case .failed(let message)? = life.person[ref]?.phase {
                 PageLoadNotice.failed(message) { refreshProfile() }
-            } else {
-                PageLoadingSkeleton(kind: .profile(title: name, party: life.parties.byRef[ref]))
+            } else if !isLoading {
+                PageLoadNotice.unreachable { refreshProfile() }
             }
         }
-        .motion(Motion.standard, value: read != nil)
         .task { await refresh() }
         .onChange(of: life.isOutOfReach) { _, isOutOfReach in
             if !isOutOfReach, read == nil { refreshProfile() }
         }
+    }
+
+    /// The face, the name and what they are to him: what is known stands from the first frame and never moves (a face
+    /// not known yet has its room kept), the rest fades in with the read.
+    private var head: some View {
+        VStack(spacing: Metrics.Spacing.s) {
+            ZStack {
+                if let party { Face(party: party, size: Metrics.profileFace).transition(Motion.replaces) }
+            }
+            .frame(width: Metrics.profileFace, height: Metrics.profileFace)
+            if let name = party?.name ?? name {
+                Text(name).font(.profileName).multilineTextAlignment(.center).transition(Motion.replaces)
+            }
+            if let line = party?.line {
+                Text(line).foregroundStyle(Palette.muted).multilineTextAlignment(.center).transition(Motion.replaces)
+            }
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func refresh() async {

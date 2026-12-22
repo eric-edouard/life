@@ -272,8 +272,8 @@ const settingCaller = (isHisPhone: boolean, word: "his" | "agent" = "his") =>
   }) as never;
 
 const BEFORE_SETTINGS = readSettings();
-const ASK_AHEAD_TEST_DAYS = 5;
-const PROMISE_WAIT_TEST_HOURS = 6;
+const REMINDER_TEST_MINUTES = 5;
+const MARGIN_TEST_HOURS = 6;
 const PAGE_HEAD = 80;
 
 /** A caller of the agent tool server: the main session, or a worker whose assignment holds his words `said` (none: Life opened it). */
@@ -353,38 +353,43 @@ describe("a worker's words on change_setting", (): void => {
   test("worker-settings-set-and-reset: a worker sets a setting on his words, then resets it on his words", async (): Promise<void> => {
     const workerCaller = callerForRole(
       "worker",
-      "Ask me 5 days ahead. Later: Reset ask ahead to default"
+      "Remind me 5 minutes ahead. Later: Reset the reminder to default"
     );
     try {
       await CHANGE_SETTING.run(
         {
           changes: [
-            { key: "preferences.askWithinDays", value: ASK_AHEAD_TEST_DAYS },
+            {
+              key: "preferences.calendarReminderMinutes",
+              value: REMINDER_TEST_MINUTES,
+            },
           ],
-          said: "Ask me 5 days ahead",
+          said: "Remind me 5 minutes ahead",
         },
         workerCaller
       );
       expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
         act: "setting",
-        allowedBy: "Ask me 5 days ahead",
+        allowedBy: "Remind me 5 minutes ahead",
         from: "agent",
-        ref: "preferences.askWithinDays",
-        what: "preferences.askWithinDays set to 5 (was 3)",
+        ref: "preferences.calendarReminderMinutes",
+        what: "preferences.calendarReminderMinutes set to 5 (was 30)",
       });
       await CHANGE_SETTING.run(
         {
-          changes: [{ key: "preferences.askWithinDays", value: undefined }],
-          said: "Reset ask ahead to default",
+          changes: [
+            { key: "preferences.calendarReminderMinutes", value: undefined },
+          ],
+          said: "Reset the reminder to default",
         },
         workerCaller
       );
       expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
         act: "setting",
-        allowedBy: "Reset ask ahead to default",
+        allowedBy: "Reset the reminder to default",
         from: "agent",
-        ref: "preferences.askWithinDays",
-        what: "preferences.askWithinDays reset to default 3 (was 5)",
+        ref: "preferences.calendarReminderMinutes",
+        what: "preferences.calendarReminderMinutes reset to default 30 (was 5)",
       });
     } finally {
       writeSettings(SETTINGS, BEFORE_SETTINGS);
@@ -397,30 +402,33 @@ describe("a worker's setting rests on its assignment's words", (): void => {
   test("worker-setting-words-from-assignment: a worker changes a setting only on a quote of the words he gave its assignment", async (): Promise<void> => {
     const ask = {
       changes: [
-        { key: "preferences.askWithinDays", value: ASK_AHEAD_TEST_DAYS },
+        {
+          key: "preferences.calendarReminderMinutes",
+          value: REMINDER_TEST_MINUTES,
+        },
       ],
     };
     try {
       await CHANGE_SETTING.run(
-        { ...ask, said: "ask me 5 days ahead" },
-        callerForRole("worker", "Please ask me 5 days ahead from now on.")
+        { ...ask, said: "remind me 5 minutes ahead" },
+        callerForRole("worker", "Please remind me 5 minutes ahead from now on.")
       );
       expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
-        allowedBy: "ask me 5 days ahead",
+        allowedBy: "remind me 5 minutes ahead",
         from: "agent",
-        ref: "preferences.askWithinDays",
+        ref: "preferences.calendarReminderMinutes",
       });
       // Words he never gave this assignment.
       await expect(
         CHANGE_SETTING.run(
-          { ...ask, said: "Ask me 5 days ahead" },
+          { ...ask, said: "Remind me 5 minutes ahead" },
           callerForRole("worker", "Book the dentist for Tuesday")
         )
       ).rejects.toThrow("quote his words from this assignment");
       // Work Life opened holds no words of his.
       await expect(
         CHANGE_SETTING.run(
-          { ...ask, said: "Ask me 5 days ahead" },
+          { ...ask, said: "Remind me 5 minutes ahead" },
           callerForRole("worker")
         )
       ).rejects.toThrow("this assignment holds no words of his");
@@ -435,7 +443,7 @@ describe("typed-only settings through a worker", (): void => {
   test("worker-typed-only-setting: a worker never changes a typed-only setting, for it can't show he typed the words; an ordinary one it does", async (): Promise<void> => {
     const worker = callerForRole(
       "worker",
-      "Dictate on my phone and ask me 5 days ahead"
+      "Dictate on my phone and remind me 5 minutes ahead"
     );
     try {
       await expect(
@@ -451,14 +459,17 @@ describe("typed-only settings through a worker", (): void => {
       await CHANGE_SETTING.run(
         {
           changes: [
-            { key: "preferences.askWithinDays", value: ASK_AHEAD_TEST_DAYS },
+            {
+              key: "preferences.calendarReminderMinutes",
+              value: REMINDER_TEST_MINUTES,
+            },
           ],
-          said: "ask me 5 days ahead",
+          said: "remind me 5 minutes ahead",
         },
         worker
       );
-      expect(readSettings().preferences?.askWithinDays).toBe(
-        ASK_AHEAD_TEST_DAYS
+      expect(readSettings().preferences?.calendarReminderMinutes).toBe(
+        REMINDER_TEST_MINUTES
       );
     } finally {
       writeSettings(SETTINGS, BEFORE_SETTINGS);
@@ -478,7 +489,7 @@ describe("worker MCP change_setting", (): void => {
     seeding(testService.agentService.db).run(
       "update assignment set said = ? where agent_id = ?",
       [
-        "Read from March 2021. Draft my replies. And wait 6 hours on my own promises",
+        "Read from March 2021. Draft my replies. And push cards 6 hours before their deadline",
         worker,
       ]
     );
@@ -495,7 +506,10 @@ describe("worker MCP change_setting", (): void => {
       expect(
         await callWorker({
           changes: [
-            { key: "preferences.askWithinDays", value: ASK_AHEAD_TEST_DAYS },
+            {
+              key: "preferences.calendarReminderMinutes",
+              value: REMINDER_TEST_MINUTES,
+            },
           ],
         })
       ).toContain('"isError":true');
@@ -508,19 +522,19 @@ describe("worker MCP change_setting", (): void => {
       const ok = await callWorker({
         changes: [
           {
-            key: "preferences.ownPromiseWaitHours",
-            value: PROMISE_WAIT_TEST_HOURS,
+            key: "preferences.cardDeadlineMarginHours",
+            value: MARGIN_TEST_HOURS,
           },
         ],
-        said: "Wait 6 hours on my own promises",
+        said: "Push cards 6 hours before their deadline",
       });
       expect(ok).toContain('"isError":false');
       expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
         act: "setting",
-        allowedBy: "wait 6 hours on my own promises",
+        allowedBy: "push cards 6 hours before their deadline",
         from: "agent",
-        ref: "preferences.ownPromiseWaitHours",
-        what: "preferences.ownPromiseWaitHours set to 6 (was 3)",
+        ref: "preferences.cardDeadlineMarginHours",
+        what: "preferences.cardDeadlineMarginHours set to 6 (was 3)",
       });
     } finally {
       writeSettings(SETTINGS, BEFORE_SETTINGS);

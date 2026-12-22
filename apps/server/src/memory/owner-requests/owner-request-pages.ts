@@ -54,7 +54,7 @@ const PAGES: Record<string, string> = Object.fromEntries([
       const [name = "", ...text] = page.split("\n");
       return [name, text.join("\n").trim()];
     }),
-  ["push", briefText("ask-push-page.v1", [], { owner: "{{owner}}" }).trim()],
+  ["push", briefText("ask-push-page.v2", [], { owner: "{{owner}}" }).trim()],
 ]);
 
 /** All detail pages `fetch("ask/<name>")` opens (excluding `ask/owner_request` itself). */

@@ -3,7 +3,8 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import type { SourceEvent } from "../../records/source";
-import type { ChatTakes, Descriptor } from "../../sources/shared/contract";
+import type { ChatTakes } from "../../sources/shared/chat-contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import { readPeople } from "../people/read-people";
 import { reindex } from "../search/index-writer";

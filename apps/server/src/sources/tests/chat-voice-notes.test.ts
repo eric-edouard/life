@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { toOggOpus } from "../voice-server/voice-notes";
+import { toOggOpus } from "../../voice-server/voice-notes";
 
 test.skipIf(!(Bun.which("say") && Bun.which("ffmpeg")))(
   "a voice note that is not Ogg Opus (a bridge's M4A) is made Ogg Opus; an Ogg one passes as it is",

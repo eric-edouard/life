@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "bun:test";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -46,6 +46,13 @@ function gog(
     staging: mkdtempSync(join(tmpdir(), "gmail-test-")),
   });
   return { calls, files, path };
+}
+
+/** A made-up file holding `text`: its path. */
+function fileOf(text: string) {
+  const path = join(mkdtempSync(join(tmpdir(), "gmail-file-")), "file");
+  writeFileSync(path, text);
+  return path;
 }
 
 const mail = {
@@ -105,11 +112,12 @@ test("a message the Gmail source read replies by its Message-ID, its thread's id
 test("files are staged for gog, each apart (two of one name never overwrite each other), in one mail, then removed", async () => {
   const g = gog();
   const file = {
-    bytes: new Uint8Array([1]),
     mime: "application/pdf",
     name: "a.pdf",
+    path: fileOf("1"),
+    size: 1,
   };
-  const other = { ...file, bytes: new Uint8Array([2]) };
+  const other = { ...file, path: fileOf("2") };
   await g.path.send({ ...mail, files: [file, other] }, "t");
   expect(g.files).toEqual([true, true]);
   const staged = (g.calls.at(-1) as string[])
@@ -180,9 +188,10 @@ test("a Message-ID that could widen the search is refused before it", async () =
 test("an answer that isn't JSON still counts as sent; a comma in a file name and a file over 25 MB do not reach gog", async () => {
   const g = gog(FOUND, { stdout: "Sent." });
   const file = {
-    bytes: new Uint8Array([1]),
     mime: "text/plain",
     name: "a,b.txt",
+    path: fileOf("1"),
+    size: 1,
   };
   expect(await g.path.send({ ...mail, files: [file] }, "t")).toEqual([
     "gmail: no id came back",
@@ -191,7 +200,8 @@ test("an answer that isn't JSON still counts as sent; a comma in a file name and
     a.startsWith("--attach=")
   );
   expect(staged).toEndWith("a_b.txt");
-  const big = { ...file, bytes: new Uint8Array(25_000_001) };
+  // By its size alone: its bytes are not read to refuse it.
+  const big = { ...file, size: 25_000_001 };
   expect(await g.path.refusal({ ...mail, files: [big] })).toContain(
     "at most 25 MB"
   );

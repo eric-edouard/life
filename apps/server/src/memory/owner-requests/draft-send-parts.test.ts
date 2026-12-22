@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
+import type { SendPath } from "../../sources/shared/chat-contract";
 import { NO_MESSAGE_ACTS } from "../../sources/shared/chat-takes";
-import type { SendPath } from "../../sources/shared/contract";
 import type { StoredDraft } from "../asks/draft";
 import { readPathRefusal, sendBubbles } from "./draft-send-parts";
 
@@ -45,7 +45,7 @@ test("an edit card goes as one edit of his message, its id the send's; a chat th
   const steps: string[] = [];
   expect(
     await sendBubbles(draft, "dec_1", {
-      bytes: [],
+      paths: [],
       check: () => Promise.resolve(),
       onStep: (s) => steps.push(s),
       path,
@@ -53,9 +53,47 @@ test("an edit card goes as one edit of his message, its id the send's; a chat th
   ).toEqual(["line:!mai/7"]);
   expect(calls).toEqual([["edit", "!mai", "line:!mai/7", "See you at 9"]]);
   expect(steps).toEqual(["handed", "confirmed"]);
-  expect(await readPathRefusal(pathWith(false).path, draft, [])).toBe(
+  expect(await readPathRefusal(pathWith(false).path, draft)).toBe(
     "this chat allows no editing"
   );
+});
+
+test("every id is told once, when the last bubble's last message is taken", async () => {
+  const told: string[][] = [];
+  let sends = 0;
+  const path = Object.assign(pathWith(true).path, {
+    block: () => Promise.resolve(undefined),
+    send: (
+      _d: unknown,
+      _txn: string,
+      onHanded?: (ids?: readonly string[], isLast?: boolean) => void
+    ) => {
+      sends += 1;
+      const ids = [`$${sends}a`, `$${sends}b`];
+      onHanded?.(ids.slice(0, 1), false);
+      expect(told).toEqual([]);
+      onHanded?.(ids.slice(1), true);
+      return Promise.resolve(ids);
+    },
+  });
+  await sendBubbles(
+    {
+      bubbles: ["Hi", "See you at 8"],
+      channel: "line",
+      chat: "!mai",
+      to: "Mai",
+    },
+    "dec_3",
+    {
+      check: () => Promise.resolve(),
+      onAllHanded: (ids) => {
+        told.push([...ids]);
+      },
+      path,
+      paths: [],
+    }
+  );
+  expect(told).toEqual([["$1a", "$1b", "$2a", "$2b"]]);
 });
 
 test("draft-shown-twice: a bubble's id goes with its handed step, before the path's wait for the confirm", async () => {
@@ -79,7 +117,7 @@ test("draft-shown-twice: a bubble's id goes with its handed step, before the pat
     },
     "dec_2",
     {
-      bytes: [],
+      paths: [],
       check: () => Promise.resolve(),
       onStep: (s, detail) => steps.push([s, detail]),
       path,

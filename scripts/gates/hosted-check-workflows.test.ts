@@ -100,8 +100,9 @@ const addDynamicNonPromoteGroups = (
   runner: string
 ): void => {
   for (const ref of SAMPLE_REFS) {
-    for (const runId of ["100", "101", ""]) {
-      target.add(macConcurrencyGroupOf({ ref, runId, runner }));
+    const group = macConcurrencyGroupOf({ ref, runner });
+    if (group !== "") {
+      target.add(group);
     }
   }
 };
@@ -168,7 +169,7 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     );
   });
 
-  it("bounds non-promotion macOS jobs across every workflow to at most 4 of 5 slots", async () => {
+  it("groups main, release and promotion Mac jobs and never makes one branch wait for another", async () => {
     const workflowDir = ".github/workflows";
     const files = (await readdir(workflowDir))
       .filter((name) => name.endsWith(".yml") || name.endsWith(".yaml"))
@@ -213,6 +214,7 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     expect(audit.plannedMacGroups).toHaveLength(1);
     for (const group of audit.plannedMacGroups) {
       expect(group).toContain("needs.plan.outputs.mac_packaged_concurrency");
+      expect(group).toContain("unbounded-{0}-mac-packaged");
       expect(group).not.toContain(MAC_PROMOTE_SLOT_GROUP);
     }
     expect(audit.staticLiteralGroups).toHaveLength(7);
@@ -232,9 +234,7 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       "windows-codex.yml:t3-stage",
       "windows-t3-isolation.yml:stage",
     ]);
-    // Account cap is 5 hosted macOS slots; repository non-promotion cap is <= 4 so slot 5 stays open for promote/*.
-    // The one exception: a release's or rehearsal's Windows stage has its own slot instead of queueing behind Life
-    // CI's; a promotion may wait behind it. Only that job may use the group.
+    // Branches have no group: groups by run id left Macs unused while several runs waited in one (23 Dec 2026). Only a release's Windows stage may use its own group.
     const RELEASE_STAGE_GROUP = "mac-slot-release-stage";
     const stageGroupJobs = [...parsedWorkflows].flatMap(([file, workflow]) =>
       Object.entries(workflow.jobs)
@@ -243,7 +243,9 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     );
     expect(stageGroupJobs).toStrictEqual(["release.yml:stage"]);
     audit.nonPromoteMacGroups.delete(RELEASE_STAGE_GROUP);
-    expect(audit.nonPromoteMacGroups.size).toBeLessThanOrEqual(4);
-    expect(audit.nonPromoteMacGroups.has(MAC_PROMOTE_SLOT_GROUP)).toBe(false);
+    expect([...audit.nonPromoteMacGroups].sort(compare)).toStrictEqual([
+      "mac-slot-main",
+      "mac-slot-release",
+    ]);
   });
 });

@@ -6,7 +6,7 @@ import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import * as checks from "../../memory/needs-owner/owner-request-model";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { CORRECTIONS, MATTER_LOG } from "../../memory/store/memory-paths";
-import * as voiceServerPush from "../../sources/voice-server/voice-server-push";
+import * as voiceServerPush from "../../phone-push/voice-server-push";
 import {
   pushLevelOf,
   pushNewRequestsForOwner,

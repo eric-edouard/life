@@ -30,6 +30,8 @@ public struct Info: Decodable, Sendable {
     public let settingsFingerprint: String?
     /// Changes restart only the gateway, preserving the configured issuer across pauses.
     public let gatewayFingerprint: String?
+    /// Whether a ChatGPT or Claude export is being imported now, whoever started it: an update waits for its end.
+    public let importRunning: Bool?
     /// Whether Sparkle looks for updates (the `updateChecks` setting), applied whenever it changes.
     public let updateChecks: Bool
     /// What setup draws: its pages, lists and words (`SETUP_CATALOG`).

@@ -297,7 +297,7 @@ is written on refusal.
 
 The computer's setup teaches the voice through the pendant with these routes, by the same helper commands on
 Mac and Windows: `life voice owner-state`, `owner-turns <since>`, `owner-clip <jobId> <turnIndex>` and
-`owner-confirm <json>` (`sources/voice-server/teach-owner-voice.ts`). Life takes the newest 50 turns of its own
+`owner-confirm <json>` (`voice-server/teach-owner-voice.ts`). Life takes the newest 50 turns of its own
 voice store begun since the page opened. A turn begun up to 5 s before counts only if it ended after the
 opening: a phone clock may run a little behind. Finding and playing save nothing. Only the owner's yes does,
 and an agent is refused `owner-confirm`.

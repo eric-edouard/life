@@ -32,9 +32,9 @@ import Testing
     let view = try SettingsView.parsed(wireText("life/read_settings.json"))
     let setting = try #require(view.setting("transcription"))
     #expect(setting.value == .null && setting.isUnavailable && !setting.differs(setting.value))
-    let days = try #require(view.setting("preferences.askWithinDays"))
-    #expect(!days.isUnavailable)
-    #expect(days.differs(.number(17)))
+    let hours = try #require(view.setting("preferences.cardDeadlineMarginHours"))
+    #expect(!hours.isUnavailable)
+    #expect(hours.differs(.number(17)))
 }
 
 @Test func settingsGoalEditKeepsNumberAndText() throws {

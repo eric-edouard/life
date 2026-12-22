@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -146,15 +146,15 @@ test("a chat's people are its handles, each address once whatever its service, a
 test("text goes into the newest chat of a handle, as argv only, and the matching row confirms", async () => {
   const f = fixture();
   const m = messages(f, { text: 'say "hi"; rm -rf /' });
-  const handed: string[] = [];
+  const handed: unknown[] = [];
   const id = await path(f, m.run).send(
     { chat: "+15550100", text: 'say "hi"; rm -rf /' },
     "t",
-    () => handed.push("handed")
+    (ids) => handed.push(ids)
   );
   expect(id).toEqual(["imessage:new-11"]);
-  // Called once, after osascript exited 0.
-  expect(handed).toEqual(["handed"]);
+  // Once after osascript exited 0, then once with its id, as its row shows.
+  expect(handed).toEqual([undefined, ["imessage:new-11"]]);
   expect(m.calls[0]?.slice(-2)).toEqual([
     "iMessage;-;+15550100",
     'say "hi"; rm -rf /',
@@ -181,7 +181,7 @@ test("its limit counts one hand-over per tell, and the confirmations", () => {
   const text = p.limitMs({ chat: "+15550100", text: "hi" });
   const both = p.limitMs({
     chat: "+15550100",
-    files: [{ bytes: new Uint8Array(), mime: "text/plain", name: "a.txt" }],
+    files: [{ mime: "text/plain", name: "a.txt", path: "", size: 0 }],
     text: "hi",
   });
   expect(both).toBeGreaterThan(text);
@@ -211,6 +211,48 @@ test("an error row is not sent", async () => {
   ).rejects.toThrow("not sent: Messages reports error 22");
 });
 
+/** A made-up picture in `dir`: its path. */
+function pictureIn(dir: string) {
+  const at = join(dir, "picture");
+  writeFileSync(at, new Uint8Array([1, 2]));
+  return at;
+}
+
+test("slow-large-send: Messages marking a large file sent long after a small one's wait confirms it, and the limit counts that wait", async () => {
+  const sendOf = (size: number) => {
+    const f = fixture();
+    const m = messages(f, { file: "a.png", sent: 0 });
+    const run = (cmd: string[]) => {
+      setTimeout(() => {
+        f.db.run("update message set is_sent = 1");
+      }, 1800);
+      return m.run(cmd);
+    };
+    const p = path(f, run, join(f.dir, "s"));
+    const d = {
+      chat: "+15550100",
+      files: [
+        { mime: "image/png", name: "a.png", path: pictureIn(f.dir), size },
+      ],
+    };
+    const handed: unknown[] = [];
+    const sent = p.send(d, "t", (ids, isLast) => {
+      handed.push([ids, isLast]);
+    });
+    return { handed, limit: p.limitMs(d), sent };
+  };
+  const small = sendOf(2);
+  await expect(small.sent).rejects.toThrow("may have gone");
+  const large = sendOf(1_000_002);
+  await expect(large.sent).resolves.toEqual(["imessage:new-11"]);
+  expect(large.limit - small.limit).toBe(4000);
+  // Its id is told once, as Messages writes its row, before it is sent: this one never was in time.
+  expect(small.handed).toEqual([
+    [undefined, undefined],
+    [["imessage:new-11"], true],
+  ]);
+});
+
 test("a file is staged, sent first, confirmed by its name, and removed; then the text", async () => {
   const f = fixture();
   const staging = join(f.dir, "staging");
@@ -229,9 +271,10 @@ test("a file is staged, sent first, confirmed by its name, and removed; then the
         chat: "+15550100",
         files: [
           {
-            bytes: new Uint8Array([1, 2]),
             mime: "image/png",
             name: "a.png",
+            path: pictureIn(f.dir),
+            size: 2,
           },
         ],
         text: "caption",
@@ -299,9 +342,14 @@ test("a row not yet sent waits: then sent confirms, then an error is not sent, n
 });
 
 test("after a file, a failed text says how many parts went, and that the next was not sent, or may have gone", async () => {
-  const file = { bytes: new Uint8Array([1]), mime: "image/png", name: "a.png" };
-  const d = { chat: "+15550100", files: [file], text: "hello" };
   const f = fixture();
+  const file = {
+    mime: "image/png",
+    name: "a.png",
+    path: pictureIn(f.dir),
+    size: 2,
+  };
+  const d = { chat: "+15550100", files: [file], text: "hello" };
   const m = messages(f, { file: "a.png", text: "" });
   const failing = (cmd: string[]) =>
     m.calls.length === 0
@@ -470,7 +518,7 @@ test("imessage-draft-routes-by-part: a reaction runs imessage-cli react, a reply
   expect(
     await p.refusal({
       chat: "+15550100",
-      files: [{ bytes: new Uint8Array(), mime: "image/png", name: "a.png" }],
+      files: [{ mime: "image/png", name: "a.png", path: "", size: 0 }],
       onMessage: "imessage:old-im",
     })
   ).toBe("Messages replies carry text only");

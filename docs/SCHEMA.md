@@ -266,7 +266,7 @@ writes `truth/`.
 ## imported.jsonl
 
 Which conversations of the owner's claude.ai and ChatGPT exports are about the owner's life, written by `bun life import
-<folder>` (the fast-tier model, once per conversation and prompt version, from its title and the start of the owner's pruned
+<file or folder>` (the fast-tier model, once per conversation and prompt version, from its title and the start of the owner's pruned
 messages), append-only: `{schemaVersion: 1, conversation, keep, why, hash?, madeBy, at}`. `conversation` is
 `<source>:<id>`; the latest line per conversation wins. `hash` is a hash of what the model read (the title and the start
 of the owner's pruned messages): a newer export judges a conversation again only when it differs. A line from before
@@ -301,8 +301,8 @@ outside the lock, schemaVersion 3, by `kind`:
   the agent service's `request_owner` row is missing; optional), `subject` (a matter step's id, `project:<id>` or `area:<id>`,
   optional), `matter` (the matter it was asked on, as the ask resolved it: the finder's pick on a tie among the
   matters its subject step rides on, which the inbox and his answer take; optional, cards before it have none), `project` (on cards from 4 to 8 Dec 2026 only: the asking agent's project, whose instructions the gate and the push still read on them; no new card carries it), `title` (one line, 80 chars), `question` (one line, 120 chars), `draft` (optional, `memory/asks/draft.ts`. What the
-  agent gives: `channel`, the source it goes through; `to`, the chat's name once stored; `text`, `files` (1 to 10
-  absolute paths, sent in order; since 4 Dec 2026, a single `file` before, rewritten by the app's migration), or `reaction` (an emoji, with `onMessage` and nothing else); `onMessage`, a message's id as `read_chat_history`
+  agent gives: `channel`, the source it goes through; `to`, the chat's name once stored; `text`, `files` (absolute
+  paths, as many as he likes, sent in order; since 4 Dec 2026, a single `file` before, rewritten by the app's migration), or `reaction` (an emoji, with `onMessage` and nothing else); `onMessage`, a message's id as `read_chat_history`
   gives it (replied to, or reacted to); `mentions` (`[{name, sender}]`, each an `@name` of `text`, in order); for mail,
   `from`, `subject`, `cc`, with addresses as `to`. What Life stamps when asked: `chat`, the chat key it resolved (none
   on cards asked before Life could send, which send nothing); `files`, each as `{path (its real path), name, size, mime,
@@ -318,7 +318,7 @@ outside the lock, schemaVersion 3, by `kind`:
   when asked, in UTC), `onSilence` (an option id, never an outgoing or `ends` one, or null), `contests` (Life's stamp:
   the open card of another asker that held the draft's chat when asked, which this one waits on, `memory/owner-requests/draft-contest.ts`),
   `merges` (the waiting card this one, the holder's, asks for both: that card is withdrawn for it, worked out when read),
-  `plan` and `gathered` (on any card, optional: the steps after his yes, each `{text, by, when?, channel?}`, and `{text}`, the line its source chip shows; plan cards before 25 Nov 2026 have options `start` and `decline`). `ask`, `recommended` (every agent's card since 25 Nov 2026: its imperative line, the recommended option's id; cards before 3 Dec 2026 may also hold `follow`, suggested next asks never shown, ignored), `edits` (a draft's quick changes), `push` (since 19 Dec 2026: its asker's call on telling him, `now`, `good_moment` or `none`, read by the gate; unset pushes only when due within his `cardMaxHoldHours`, 12 by default), `changed` (what changed on a subject asked again after his Drop or take-over), `instructions` (the ids of his instructions in force when asked), `sourceVersions` (the agent service's fingerprint of its matter's cited sources when asked, since 3 Dec 2026); cards before them have none, which is true of them. `origin: "typed"` (Life's stamp, since 9 Dec 2026): his typed card, typed in Messaging on his phone, written only when the connector's `typed` part came from his phone's token (`isHisPhone`), never from an asker's field; it decides that only his phone answers the card, that it is never pushed nor in any inbox (delivered silently in its ask's own append), and that it preempts an agent's draft only at his Send. A `draft` needs
+  `plan` and `gathered` (on any card, optional: the steps after his yes, each `{text, by, when?, channel?}`, and `{text}`, the line its source chip shows; plan cards before 25 Nov 2026 have options `start` and `decline`). `ask`, `recommended` (every agent's card since 25 Nov 2026: its imperative line, the recommended option's id; cards before 3 Dec 2026 may also hold `follow`, suggested next asks never shown, ignored), `edits` (a draft's quick changes), `push` (since 19 Dec 2026: its asker's call on telling him, `now`, `good_moment` or `none`, read by the gate; unset pushes only when due within 12 hours, `CARD_MAX_HOLD_HOURS`), `changed` (what changed on a subject asked again after his Drop or take-over), `instructions` (the ids of his instructions in force when asked), `sourceVersions` (the agent service's fingerprint of its matter's cited sources when asked, since 3 Dec 2026); cards before them have none, which is true of them. `origin: "typed"` (Life's stamp, since 9 Dec 2026): his typed card, typed in Messaging on his phone, written only when the connector's `typed` part came from his phone's token (`isHisPhone`), never from an asker's field; it decides that only his phone answers the card, that it is never pushed nor in any inbox (delivered silently in its ask's own append), and that it preempts an agent's draft only at his Send. A `draft` needs
   exactly one outgoing option; a draft with `sendBlocked` none, alone on its card. A payment card adds `needs` (typed facts he needs in hand, `memory/asks/needs.ts`; one is an
   `amount`; an access card's one is `access`, `{steps: [{text, check, freeGb?}]}`), `doneSeenBy` (`payment`, `access` or `tap`: who sees the step done), `looks` on an option (his pick of it alone makes
   Life look for the step done) and `takes: "note"` on an option (it needs his words). An `ends` option needs a subject on an open matter: for `step`, one of its open steps.
@@ -464,10 +464,10 @@ never his.
 ## instructions.jsonl
 
 What he wants of Life, append-only, one synchronous line each under the short instruction lock (`appendOwnerInstruction`, `memory/matters/apply-instruction.ts`,
-called only by `applyInstruction`): `{schemaVersion: 2, id: "ins_…", at, scope, text, said, effect?, until?, replaces?, alsoReplaces?, via?}`;
+called only by `applyInstruction`): `{schemaVersion: 2, id: "ins_…", at, scope, text, said, understood?, effect?, until?, replaces?, alsoReplaces?, via?}`;
 `via: "tap"` when he set it on his screen (`said` his typed words or the row's sentence; older lines lack it). `scope` is
 where it holds, in words (1–300 characters: "everything", "the shop's supplier orders"), read by the model deciding;
-`text` the instruction as Life holds it; `said` his words verbatim. `effect`, only when code enforces it:
+`text` the instruction as Life holds it; `said` his words verbatim; `understood` how the model that saved it understood it (what starts and stops it included), for him to check on the page, never read by a model as an instruction; kept while the words, control and expiry stand or the line just ends, dropped when one changes without a new reading, absent on a tap's line and on older ones. `effect`, only when code enforces it:
 `{kind, about, spec?}`, `kind` one of push level (`quiet`, `interrupt`), `batch`, `later`, `budget`, `sensitive`, an
 exact `alert` (`spec`), impact, `offer`/`private`, `drafts`/`no-drafts` and `direct`/`no-direct`; `about` the one
 subject it holds on (`all`, `person:<id>`, `project:<id>`, `matter:<id>` or `channel:<source or chat key>`). Every other
@@ -849,7 +849,8 @@ One rebuildable derived SQLite store in `LIFE_STATE_DIR/memory/matter-index.sqli
   leave the deletions stamp unchanged and never trigger a rebuild.
 
 Grow and full rebuild each run in one `BEGIN IMMEDIATE` transaction, re-reading the cursor inside it so concurrent
-processes never interleave. Every connection and corrupt-file recovery holds the sibling `.lock` through close; a lock timeout
+processes never interleave. A read of an index that already covers the log and the deletions (version, cursor and stamp) takes no lock
+and writes nothing, on a kept read-only connection (Windows opens one per read: it deletes no file held open). Every connection that writes, and corrupt-file recovery, holds the sibling `.lock` through close; a lock timeout
 or SQLite busy answers a read from the last committed snapshot and refuses a write as `busy`, never reading the log whole. The next read rebuilds a missing or corrupt index. Each custom log defaults to
 its own `<log>.sqlite`; an explicit cache path wins.
 
@@ -874,6 +875,15 @@ the watcher's minute job (`host/owner-requests/done-seen.ts`).
 `LIFE_STATE_DIR/mac-steps-opened.json`: `{<step id>: {at, was}}`, the Mac steps last opened on his Mac (`openMacSetupStep`,
 `host/setup/mac-steps.ts`): when (ms), and the step's status then. A step reads `waiting` while its status is still `was` (not
 `done`), an hour at most. Rewritten whole on each opening, never migrated: machine state.
+
+## Unfinished imports (not in memory/)
+
+`LIFE_STATE_DIR/imports/<chatgpt|claude>.json`: `{source, folder, startedAt, done, total, days?}`, an import of his export that has
+not ended (`host/integrations/unfinished-imports.ts`; written by `host/backups/assistant-import.ts` alone): `folder` its
+unpacked export beside it (`unpacked-<12 hex>/`, its conversation files alone, `<folder>.lock` while a process uses it), `done` the
+conversations judged of the `total` it judges, `days` the first and last day to collect when it ends (`{from, to}`, those of an import it took the place of included). A new file of the same assistant takes a stopped import's place, its copy kept first. Rewritten whole as each call ends, removed with its folder when the import
+ends. `import.lock` is held while one runs, the assistant as its note. What is judged is in `imported.jsonl`: this file only counts and lets
+"Continue" find its export. Never exported, never migrated: machine state.
 
 ## Why the agent service parked (not in memory/)
 

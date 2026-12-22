@@ -20,7 +20,7 @@ import {
 import { dayNow } from "../../memory/time/zone-store";
 import { SOURCES } from "../../memory/units/sources";
 import type { OwnerChangeFrom } from "../../records/owner-change";
-import { writeVoiceServer } from "../../sources/voice-server/voice-server-call";
+import { writeVoiceServer } from "../../voice-server/voice-server-call";
 import type { AutomationUndo } from "../../wire/settings/automation-level";
 import {
   agentServiceRestoredOf,
