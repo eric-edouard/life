@@ -1,0 +1,87 @@
+import AVFoundation
+import CoreGraphics
+import Foundation
+import ListenRules
+import ScreenCaptureKit
+
+/// Waits for a call, captures it, waits again. One beat a second.
+@MainActor final class Listener {
+    /// How long it stays without permission: a grant given meanwhile reaches a new process alone, which Life starts.
+    private static let waitsForPermission = 60
+
+    private var gate = CallGate()
+    private var capture: CallCapture?
+    /// He stopped the recording in macOS' own menu: this call is left alone to its end.
+    private var isRefused = false
+    private var said: ListenFrame.State?
+
+    func run() async {
+        guard await isAllowed() else {
+            say(.notAllowed)
+            try? await Task.sleep(for: .seconds(Self.waitsForPermission))
+            exit(0)
+        }
+        while true {
+            await beat()
+            try? await Task.sleep(for: .seconds(1))
+        }
+    }
+
+    /// Life is done with it: what it has goes out, then it leaves.
+    func leave() async {
+        await end()
+        exit(0)
+    }
+
+    /// Asks macOS once for each; it shows its question the first time only. Life starts this helper only when he turned
+    /// listening on.
+    private func isAllowed() async -> Bool {
+        let microphone = await AVCaptureDevice.requestAccess(for: .audio)
+        return (CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess()) && microphone
+    }
+
+    private func beat() async {
+        gate.see(AudioUses.now(), own: getpid(), at: ProcessInfo.processInfo.systemUptime)
+        if !gate.isCall {
+            isRefused = false
+            await end()
+        } else if let capture {
+            capture.followMicrophone()
+        } else if !isRefused {
+            await begin()
+        }
+        say(capture == nil ? .waiting : .listening)
+    }
+
+    private func begin() async {
+        do {
+            let capture = try CallCapture(page: Self.write) { [weak self] in self?.stopped($0) }
+            self.capture = capture
+            try await capture.start()
+        } catch { stopped(error) }
+    }
+
+    private func end() async {
+        let last = capture
+        capture = nil
+        await last?.stop()
+    }
+
+    /// A capture that failed or was stopped: what it heard is kept, and the next beat tries again unless he stopped it.
+    private func stopped(_ error: any Error) {
+        isRefused = (error as? SCStreamError)?.code == .userStopped
+        FileHandle.standardError.write(Data("life-listen: capture ended: \(error)\n".utf8))
+        Task { await end() }
+    }
+
+    private func say(_ state: ListenFrame.State) {
+        guard state != said else { return }
+        said = state
+        Self.write(ListenFrame.state(state))
+    }
+
+    private static func write(_ frame: Data) {
+        // Life gone: nobody left to hear for.
+        do { try FileHandle.standardOutput.write(contentsOf: frame) } catch { exit(0) }
+    }
+}

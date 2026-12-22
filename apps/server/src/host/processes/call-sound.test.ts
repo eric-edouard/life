@@ -23,7 +23,10 @@ const voice = () => {
     upload: ({ pages, source }: CallBatch) => {
       const rows = pages.map(
         (p) =>
-          [`${source}#${p.index}`, `${p.startMs} ${sha256Hex(p.bytes)}`] as const
+          [
+            `${source}#${p.index}`,
+            `${p.startMs} ${sha256Hex(p.bytes)}`,
+          ] as const
       );
       if (rows.some(([key, row]) => (held.get(key) ?? row) !== row)) {
         return Promise.reject(
@@ -74,7 +77,11 @@ test("off, nothing starts: no helper, no process kept, whatever the setting's fi
   const dir = tmp("life-call-sound-");
   expect(wantsCallSound(dir)).toBe(false);
   expect(
-    supervisedOf({ agentService: false, canRunVoiceServer: false, windows: false })
+    supervisedOf({
+      agentService: false,
+      canRunVoiceServer: false,
+      windows: false,
+    })
   ).not.toContainEqual(["call-sound"]);
   let asked = 0;
   const sound = callSound({
@@ -102,7 +109,12 @@ test("a call's pages reach the voice server once, through an outage, a lost answ
   let on = true;
   const at = {
     command: helperOf(
-      [frame(2, Buffer.from("listening")), pageFrame(0), pageFrame(1), pageFrame(2)],
+      [
+        frame(2, Buffer.from("listening")),
+        pageFrame(0),
+        pageFrame(1),
+        pageFrame(2),
+      ],
       dir
     ),
     dir: join(dir, "spool"),
@@ -144,7 +156,9 @@ test("a call's pages reach the voice server once, through an outage, a lost answ
   expect([...server.held.keys()].map((k) => Number(k.split("#")[1]))).toEqual([
     0, 1, 2, 3,
   ]);
-  expect(new Set([...server.held.keys()].map((k) => k.split("#")[0])).size).toBe(1);
+  expect(
+    new Set([...server.held.keys()].map((k) => k.split("#")[0])).size
+  ).toBe(1);
 });
 
 test("a full spool keeps what it has and leaves no hole; a folder gone back in time never writes over what is held", async () => {
@@ -173,7 +187,9 @@ test("a full spool keeps what it has and leaves no hole; a folder gone back in t
   }
   const back = callSound({ dir, isOn: () => false, upload: server.upload });
   expect((await back.tick())?.ok).toBe(true);
-  expect(server.held.get(`${sent.source}#0`)).toBe(`${T} ${sha256Hex(page(0))}`);
+  expect(server.held.get(`${sent.source}#0`)).toBe(
+    `${T} ${sha256Hex(page(0))}`
+  );
   expect(files(dir)).toEqual([]);
 });
 
@@ -194,7 +210,8 @@ test("no permission shows as the job's failure, and a frame Life can't read ends
   await sound.stop();
   expect(why).toContain("Screen Recording is off");
   const read = readCallFrames(
-    new Response(new Uint8Array([0, 0, 0, 2, 9, 9])).body as ReadableStream<Uint8Array>,
+    new Response(new Uint8Array([0, 0, 0, 2, 9, 9]))
+      .body as ReadableStream<Uint8Array>,
     { page: () => undefined, state: () => undefined }
   );
   await expect(read).rejects.toThrow("can't read");

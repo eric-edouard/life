@@ -147,6 +147,7 @@ const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
   <key>NSContactsUsageDescription</key><string>Life reads your contacts to know who wrote to you.</string>
   <key>NSCalendarsFullAccessUsageDescription</key><string>Life writes what happened as past events, when you turn that on.</string>
   <key>NSAppleEventsUsageDescription</key><string>Life uses Messages to send iMessages when you ask, and keeps the apps you archive open.</string>
+  <key>NSMicrophoneUsageDescription</key><string>When you turn on Listens to calls, Life hears your side of the calls you take on this Mac, to remember them.</string>
   <key>NSPhotoLibraryUsageDescription</key><string>When you turn on Photos, Life reads your photo library to remember where you went and who you were with.</string>
 </dict></plist>
 `;
@@ -161,7 +162,7 @@ const HELPER_ENTITLEMENTS = `<?xml version="1.0" encoding="UTF-8"?>
 </dict></plist>
 `;
 
-/** What the app and life-eventkit ask macOS for, under the hardened runtime. */
+/** What the app, life-eventkit and life-listen ask macOS for, under the hardened runtime. */
 const APP_ENTITLEMENTS = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -169,6 +170,7 @@ const APP_ENTITLEMENTS = `<?xml version="1.0" encoding="UTF-8"?>
   <key>com.apple.security.personal-information.addressbook</key><true/>
   <key>com.apple.security.personal-information.photos-library</key><true/>
   <key>com.apple.security.automation.apple-events</key><true/>
+  <key>com.apple.security.device.audio-input</key><true/>
 </dict></plist>
 `;
 
@@ -243,6 +245,7 @@ const buildMacApp = async (): Promise<void> => {
     cp(join(bin, "LifeApp"), join(contents, "MacOS", "Life")),
     cp(join(bin, "LifeRecovery"), join(helpers, "LifeRecovery")),
     cp(join(bin, "life-eventkit"), join(helpers, "life-eventkit")),
+    cp(join(bin, "life-listen"), join(helpers, "life-listen")),
     cp(join(bin, "life-unlock"), join(helpers, "life-unlock")),
     run(["ditto", "--norsrc", join(bin, "Sparkle.framework"), framework]),
     buildUnlockPlugin(),
@@ -255,6 +258,7 @@ const buildMacApp = async (): Promise<void> => {
   await Promise.all([
     sign(join(helpers, "LifeRecovery")),
     signWith(appEntitlements, join(helpers, "life-eventkit")),
+    signWith(appEntitlements, join(helpers, "life-listen")),
     sign(join(helpers, "life-unlock")),
     sign(join(framework, "Versions", "B", "Autoupdate")),
     sign(join(framework, "Versions", "B", "Updater.app")),

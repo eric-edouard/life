@@ -33,8 +33,8 @@ import {
 import { priceAdmission } from "../transcribe/mai-pricing";
 import { rebuildTurns } from "../transcribe/turns";
 import type { VadWorker } from "./page-audio";
-import { computerPackets } from "./page-rules";
 import { pageProcessor } from "./page-processing";
+import { computerPackets } from "./page-rules";
 
 const LIFE = "life-test-token";
 const MAC = "computer:mac-1";
@@ -215,10 +215,12 @@ test("a two-sided call is one conversation, both sides once, placed to the milli
     sourceId: MAC,
   });
   const { turns } = feed(env.db, 0);
-  expect(turns.map((t) => [t.conversationId, t.text, t.speaker.label])).toEqual([
-    [live()[0]?.id ?? "", "I will send Nora the plan.", "speaker_0"],
-    [live()[0]?.id ?? "", "Good, by Friday.", "speaker_1"],
-  ]);
+  expect(turns.map((t) => [t.conversationId, t.text, t.speaker.label])).toEqual(
+    [
+      [live()[0]?.id ?? "", "I will send Nora the plan.", "speaker_0"],
+      [live()[0]?.id ?? "", "Good, by Friday.", "speaker_1"],
+    ]
+  );
   expect(turns[0]?.startAt).toBe(new Date(T + SECOND).toISOString());
 
   // Nothing more ever comes for it: ten quiet minutes close it.
@@ -229,7 +231,9 @@ test("a two-sided call is one conversation, both sides once, placed to the milli
 
 test("the Pendant hearing it too: each turn stays in its own source's conversation, and no overlap is alarming", async () => {
   const world = setup(T + 40 * SECOND);
-  const pendant = pendantHeard(T, T + 60 * SECOND, ["I will send Nora the plan."]);
+  const pendant = pendantHeard(T, T + 60 * SECOND, [
+    "I will send Nora the plan.",
+  ]);
   await upload(world, 0, 60);
   world.at.now = T + 2 * MINUTE;
   await transcribe(world);
@@ -257,9 +261,9 @@ test("a computer's transcript covers the Pendant's fragment, never the other way
   await transcribe(world);
   expect(bought(env.db, mapOf(T, T + 40 * SECOND), PENDANT)).toBe(true);
   // Mostly said before the call: still bought.
-  expect(
-    bought(env.db, mapOf(T - 50 * SECOND, T + 10 * SECOND), PENDANT)
-  ).toBe(false);
+  expect(bought(env.db, mapOf(T - 50 * SECOND, T + 10 * SECOND), PENDANT)).toBe(
+    false
+  );
 });
 
 test("the phone's quiet range takes nothing out of a call", async () => {

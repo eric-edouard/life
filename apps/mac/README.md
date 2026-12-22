@@ -29,6 +29,7 @@ The macOS menu-bar app (SwiftUI, macOS 14+) that installs and runs Life.
   (`SetupFlowTests`).
   - `Supervisor.swift`: keeps the helper commands a host keeps running (`supervised`), starts the nightly tick at its
     interval, and reads `life app` and the integrations every minute. Failed commands use one capped exponential backoff, suspended during sleep and rechecked on wake; failures stay visible in the menu without clearing the last integrations read. Secondary failures can be dismissed; the same operation succeeding clears its status too. Setup read failures also clear when its window closes.
+- `Sources/LifeListen`: `life-listen`, which hears the owner's calls for `life call-sound`, only while Listens to calls is on; when it counts as a call, how the two sides are mixed and what it writes are `Sources/ListenRules`.
 - `Sources/LifeEventKit`: `life-eventkit`, the permissions helper: one-shot commands for an access card (`access status|ask`) and the Past calendar through EventKit.
 - The app never reads Life's files: it asks the helper (`life app`, `life settings`, …).
 

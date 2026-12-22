@@ -68,6 +68,7 @@ flowchart TB
   Android -- "raw pages, device token (docs/voice/sync.md)" --> Server
   Server -. "silent push" .-> SyncStore
   Server --> Identity
+  Life -- "calls heard on the Mac, as raw pages, Life token" --> Server
   Life -- "REST, read or corrections token (docs/voice/voice-source.md)" --> Server
 ```
 

@@ -138,8 +138,8 @@ async function send(
   const res = await fetch(`${url}${path}`, {
     body:
       body === undefined ||
-        body instanceof Uint8Array ||
-        body instanceof FormData
+      body instanceof Uint8Array ||
+      body instanceof FormData
         ? (body as BodyInit | undefined)
         : JSON.stringify(body),
     headers: reqHeaders,

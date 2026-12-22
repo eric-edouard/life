@@ -306,10 +306,7 @@ function loadFeedTurns(
   );
   const quiet = quietForTurns(db, rows);
   const holder = holdersOf(db, rows);
-  const names = namesIn(
-    db,
-    rows.map(holder)
-  );
+  const names = namesIn(db, rows.map(holder));
   return {
     removed,
     turns: rows.map((t) => {

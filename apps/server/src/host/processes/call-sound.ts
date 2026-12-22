@@ -196,7 +196,9 @@ export function callSound({
       }
       await sendCallSound(spool, upload);
       if (on && isFull) {
-        throw new Error("the calls waiting for the voice server fill their space: new ones are not kept");
+        throw new Error(
+          "the calls waiting for the voice server fill their space: new ones are not kept"
+        );
       }
       if (on && state === "not-allowed") {
         throw new Error(

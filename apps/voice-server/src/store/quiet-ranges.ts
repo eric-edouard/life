@@ -156,7 +156,9 @@ export const heldBack = (
   db: Db,
   job: { map: JobMap | null; sourceId: string | null }
 ) =>
-  job.map && touchesQuiet(db, job.map, job.sourceId) ? "a quiet range touches it" : null;
+  job.map && touchesQuiet(db, job.map, job.sourceId)
+    ? "a quiet range touches it"
+    : null;
 export function touchesQuiet(db: Db, map: JobMap, sourceId: string | null) {
   const range = captureRange(map);
   if (!range) {

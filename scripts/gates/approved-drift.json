@@ -3229,6 +3229,12 @@
     "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Lint upper-case hex escape change only; no behaviour change."
   },
   {
+    "after": ["sha256:6ea0599e6fc82a7c"],
+    "before": ["sha256:c94719534a176b62"],
+    "key": "const:APP_ENTITLEMENTS",
+    "ruling": "The owner's \"Full send\" of 22 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, Sound): the microphone, for the owner's calls on the Mac, asked for only once Listens to calls is on."
+  },
+  {
     "after": ["sha256:9eab8b7a1d61f591"],
     "before": ["sha256:10886c8ca1444f39"],
     "key": "const:VOICE_SERVER_WRITES",

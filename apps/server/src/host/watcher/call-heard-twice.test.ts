@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 
 import { SECOND } from "../../core/clock";
+import { loadTruth } from "../../memory/identity/read-truth";
 import { readTasks } from "../../memory/ledger/read-ledger";
 import { voiceUnits } from "../../memory/units/gather";
-import { loadTruth } from "../../memory/identity/read-truth";
 import { conversationsBetween } from "../../sources/voice-server/voice-server-conversations";
 import { apply } from "../../sources/voice-server/voice-server-feed";
 import { recordingsOf } from "../../sources/voice-server/voice-server-speech";
@@ -101,7 +101,8 @@ for (const [n, day, first, second] of [
     });
     const call = callOn(day, n);
     const store = voiceStore();
-    const asked = () => readTasks().filter((t) => JSON.stringify(t).includes(day)).length;
+    const asked = () =>
+      readTasks().filter((t) => JSON.stringify(t).includes(day)).length;
     const now = Date.parse(call.iso(90));
     try {
       for (const side of [first, second]) {
@@ -119,12 +120,9 @@ for (const [n, day, first, second] of [
 
       expect([...liveConversations(store)]).toEqual([call.computer.c]);
       expect(
-        conversationsBetween(
-          store,
-          call.iso(0),
-          call.iso(60),
-          new Map()
-        ).map((c) => [c.id, c.names])
+        conversationsBetween(store, call.iso(0), call.iso(60), new Map()).map(
+          (c) => [c.id, c.names]
+        )
       ).toEqual([[call.computer.c, ["Ana"]]]);
       expect(
         recordingsOf(store, call.iso(0), call.iso(30))?.map((r) => [
@@ -133,11 +131,7 @@ for (const [n, day, first, second] of [
         ])
       ).toEqual([[call.computer.c, 3]]);
       // One unit, so one reading, so each promise once; it holds the wake whichever recording was asked.
-      const { built } = await voiceUnits(
-        store,
-        new Date(0),
-        await loadTruth()
-      );
+      const { built } = await voiceUnits(store, new Date(0), await loadTruth());
       expect(built.map((b) => [b.unit.key, b.unit.stats.items])).toEqual([
         [call.computer.c, 3],
       ]);

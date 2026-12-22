@@ -536,13 +536,10 @@ const twinAskOf = (
   if (!turn) {
     return undefined;
   }
-  const asks = readAsksForRefs(
-    twinTurnRefs(store, turn.jobId, turn.turnIndex)
-  );
+  const asks = readAsksForRefs(twinTurnRefs(store, turn.jobId, turn.turnIndex));
   if (
     asks.some(
-      (a) =>
-        a.after.confidence !== "low" && (a.instruction?.quote ?? "") !== ""
+      (a) => a.after.confidence !== "low" && (a.instruction?.quote ?? "") !== ""
     )
   ) {
     return "asked";

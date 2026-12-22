@@ -416,11 +416,7 @@ function write(
   }
   const gone = [...byId.values()].filter((c) => c.retiredAt === null);
   for (const old of gone) {
-    retireGroupedConversation(
-      tx,
-      old.id,
-      successor(old, grouped, sourceId)
-    );
+    retireGroupedConversation(tx, old.id, successor(old, grouped, sourceId));
     deleteConversationPassages(tx, old.id);
     written.conversations.push(old.id);
     written.ranges.push(was(old));
