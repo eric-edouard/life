@@ -622,7 +622,7 @@ test.skipIf(!browser)(
       await page.locator('[data-src="google"]').click();
       await page.locator("#email").waitFor();
       expect(await page.locator("#body").textContent()).toContain(
-        "Google may warn that Life isn’t verified"
+        "permission to send mail"
       );
       await page.locator("[data-skip-sources]").click();
       await page.locator("h2.q", { hasText: "Almost ready" }).waitFor();
@@ -950,19 +950,28 @@ test.skipIf(!browser)(
       expect(bodyText).not.toContain("too hot");
       expect(await page.locator("[data-never-sleep]").isChecked()).toBe(true);
 
-      // Expand optional contact details, confirm invalid phone blocks continuing, then clear it.
+      // Expand optional contact details, confirm invalid phone disables continuing, then clear it via button.
       await page.locator(".more-opts > summary").click();
       await page.locator("#phone").fill("0612345678");
       await page.locator("#phone-why").waitFor({ state: "visible" });
-      expect(await page.locator("#go").isHidden()).toBe(true);
-      await page.locator("#phone").fill("");
+      expect(await page.locator("#go").isDisabled()).toBe(true);
+      await page.locator("[data-clear-phone]").click();
       await page.locator("#go", { hasText: "That’s me" }).waitFor();
+      expect(await page.locator("#go").isDisabled()).toBe(false);
 
-      // Turn Always On off, advance to AI, reload the browser tab, and verify init STILL receives --never-sleep false.
+      // Turn Always On off (verifying copy switches immediately), advance to AI, reload the browser tab:
+      // pre-init reload returns to YouStep with keepsAwake=false preserved so detached confirmation can never run init.
       await page.locator("[data-never-sleep]").uncheck();
+      expect(await page.locator(".toggle-note").innerText()).toContain(
+        "usual sleep settings"
+      );
       await page.locator("#go").click();
       await page.locator('[data-ai="claude"]').waitFor();
       await page.reload();
+      await page.locator("[data-never-sleep]").waitFor();
+      expect(await page.locator("[data-never-sleep]").isChecked()).toBe(false);
+      await page.locator("#go", { hasText: "That’s me" }).click();
+      await page.locator('[data-ai="claude"]').waitFor();
       await page.locator('[data-ai="claude"]').click();
       await page.locator("#go", { hasText: "Continue" }).waitFor();
       expect(initCommands).toHaveLength(1);
@@ -972,9 +981,6 @@ test.skipIf(!browser)(
       ).toBe("false");
       expect(
         await page.evaluate(() => sessionStorage.getItem("keepsAwake"))
-      ).toBeNull();
-      expect(
-        await page.evaluate(() => sessionStorage.getItem("youConfirmed"))
       ).toBeNull();
 
       // Verify fresh `#<key>&step=pair` before init (and when `/app` fails) hides Back so users cannot walk backward into AI without YouStep.
@@ -1545,7 +1551,7 @@ test.skipIf(!browser)(
         .locator("h2.q", { hasText: "What should Life read?" })
         .waitFor();
       expect(await page.locator("#body").textContent()).toContain(
-        "Google may warn that Life isn’t verified"
+        "permission to send mail"
       );
       expect(await page.locator("#body").textContent()).toContain(
         "Google Workspace"

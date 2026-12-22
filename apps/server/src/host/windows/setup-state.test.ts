@@ -760,7 +760,8 @@ test("D6 Windows sources disclose Google unverified/Workspace warning and closin
   ];
   S.picked = { google: true };
   const initialGoogle = ui.sources();
-  expect(initialGoogle).toContain("Google may warn that Life isn’t verified");
+  expect(initialGoogle).toContain("permission to send mail");
+  expect(initialGoogle).toContain("Connecting sends nothing");
   expect(initialGoogle).toContain("Google Workspace");
 
   S.ints = [
@@ -773,7 +774,8 @@ test("D6 Windows sources disclose Google unverified/Workspace warning and closin
     },
   ];
   const extraGoogle = ui.sources();
-  expect(extraGoogle).toContain("Google may warn that Life isn’t verified");
+  expect(extraGoogle).toContain("permission to send mail");
+  expect(extraGoogle).toContain("Connecting sends nothing");
   expect(extraGoogle).toContain("Google Workspace");
 
   // Paired Windows closing screen offers Set up voice transcription when transcriptionStatus is "needed"
@@ -1008,6 +1010,7 @@ describe("D3 simplified YouStep and always-on power choice", () => {
     if (!hasYouStep(ui)) {
       throw new TypeError("missing you step renderer");
     }
+    S.keepsAwake = true;
     S.computer = { suggestedName: "Sam Rivera" };
     const withSuggestion = ui.you();
     expect(withSuggestion).toContain("We found this name on your PC.");
@@ -1016,6 +1019,12 @@ describe("D3 simplified YouStep and always-on power choice", () => {
     expect(withSuggestion).toContain("10% battery");
     expect(withSuggestion).not.toContain("too hot");
     expect(withSuggestion).not.toContain("—");
+
+    S.keepsAwake = false;
+    const withOff = ui.you();
+    expect(withOff).toContain("usual sleep settings");
+    expect(withOff).not.toContain("10% battery");
+    S.keepsAwake = true;
 
     S.computer = {};
     expect(ui.you()).not.toContain("We found this name on your PC.");

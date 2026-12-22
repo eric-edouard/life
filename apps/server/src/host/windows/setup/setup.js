@@ -22,11 +22,13 @@ import {
 import {
   aiIntegration,
   aiPicks,
+  confirmYouDraft,
   enterPair,
   FAR,
   hasEnabledSources,
   integrationWithId,
   isFinished,
+  isYouConfirmed,
   LANGS,
   live,
   memoryLanguage,
@@ -45,6 +47,7 @@ import {
 } from "./setup-state.js";
 import {
   createStepsUI,
+  invalidPhone,
   pageNow,
   speechStatusOf,
   stepAnswerOf,
@@ -219,10 +222,12 @@ function go(by) {
   const from = stepNow();
   if (by === 1) {
     if (from === "you") {
+      if (!S.name.trim() || invalidPhone(S.phone)) {
+        return;
+      }
       S.current = "you";
       S.explicitStep = "";
-      S.youConfirmed = true;
-      sessionStorage.setItem("youConfirmed", "1");
+      confirmYouDraft();
     }
     const next = nextStep();
     if (next === null) {
@@ -366,12 +371,14 @@ function syncFooter() {
   /** @type {HTMLButtonElement} */
   const goButton = document.querySelector("#go");
   const label = answer();
+  const youInvalid =
+    stepNow() === "you" && (!S.name.trim() || invalidPhone(S.phone));
   goButton.hidden = !(label || S.busy);
   if (S.busy) {
     goButton.disabled = true;
     goButton.innerHTML = `<span class="spin"></span>${escHtml(S.busy.label)}<span class="clock" data-since="${S.busy.since}"></span>`;
   } else {
-    goButton.disabled = false;
+    goButton.disabled = youInvalid;
     goButton.textContent = label ?? "";
   }
   /** @type {HTMLButtonElement} */
@@ -696,8 +703,9 @@ function finish() {
   sessionStorage.removeItem("step");
   sessionStorage.removeItem("explicitStep");
   sessionStorage.removeItem("keepsAwake");
-  sessionStorage.removeItem("youConfirmed");
   S.youConfirmed = false;
+  S.confirmedDraft = null;
+  S.youReviewNotice = "";
   // A reload keeps the closing screen, also when he chose to pair later.
   sessionStorage.setItem("done", "1");
   reportStep("done");
@@ -804,6 +812,10 @@ async function start() {
   }
   if (!pairing && stepNow() === "pair") {
     enterPair(S.app);
+  }
+  if (S.app?.started !== true && S.current === "ai" && !isYouConfirmed()) {
+    S.youReviewNotice =
+      "This page reloaded. Review your details before continuing.";
   }
   if (stepNow() === "ai") {
     const pending = sessionStorage.getItem("aiPending") ?? "";

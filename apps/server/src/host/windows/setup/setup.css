@@ -609,6 +609,16 @@ h2.q {
   background: var(--ai);
 }
 
+.why-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.why-row[hidden] {
+  display: none;
+}
+
 .more-opts,
 .codex-advanced {
   display: flex;

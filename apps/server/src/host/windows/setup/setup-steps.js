@@ -240,8 +240,7 @@ const STEP_ANSWERS = {
   far: farAnswerOf,
   langs: ({ S }) => langsAnswerOf(S),
   sources: ({ S, sources }) => sourcesStepAnswerOf(S, sources),
-  you: ({ S }) =>
-    S.name.trim() && !invalidPhone(S.phone) ? "That’s me" : null,
+  you: () => "That’s me",
 };
 
 /** The one cream answer at the foot for `id`, or null while the step has nothing to answer. */
@@ -829,7 +828,7 @@ export function createStepsUI(ctx) {
       const googleConnected = google === "working";
       const retryGoogle = google === "broken" || google === "waiting_on_user";
       const googleDisclosure =
-        '<div class="priv">Google may warn that Life isn’t verified: choose Advanced, then Go to Life. If you use Google Workspace, your admin may need to allow Life.</div>';
+        '<div class="priv">Life reads Gmail and requests permission to send mail, plus Google Calendar, Tasks and Contacts. It uses Google Calendar and Tasks if you haven’t chosen others. Connecting sends nothing. If you use Google Workspace, your admin may need to allow Life.</div>';
       const anotherGoogle =
         googleConnected || retryGoogle
           ? `<div class="tile"><div class="field"><label for="extra-google">${retryGoogle ? "Reconnect Google" : "Add another Google account"}</label><input id="extra-google" placeholder="work@example.com" value="${esc(extraGoogle)}" autocomplete="off"></div>${googleDisclosure}<div class="chips"><button type="button" class="chip" data-add-google>Connect account</button></div>${whyLine(rowWhy?.google)}</div>`
@@ -859,12 +858,20 @@ export function createStepsUI(ctx) {
         ? "We found this name on your PC. Life calls you by your first name."
         : "Life calls you by your first name.";
       const badPhone = invalidPhone(S.phone);
-      const phoneHint = `<div class="why" id="phone-why"${badPhone ? "" : " hidden"}>Use international format, like +33612345678, or leave blank.</div>`;
+      const phoneHint = `<div class="why-row" id="phone-why"${badPhone ? "" : " hidden"}><span class="why">Use international format, like +33612345678, or leave blank.</span><button type="button" class="chip sm quiet" data-clear-phone>Clear phone</button></div>`;
       const detailsOpen =
         (email ?? "") !== "" || (phone ?? "") !== "" || badPhone;
-      const details = `<details class="more-opts"${detailsOpen ? " open" : ""}><summary>Add email or phone (optional)</summary><div class="more-fields"><div class="field"><label for="email">Email</label><input id="email" value="${esc(S.email)}" autocomplete="off"></div><div class="field"><label for="phone">Phone</label><input id="phone" placeholder="+33612345678" value="${esc(S.phone)}" autocomplete="off"></div>${phoneHint}<div class="priv">Life uses your name, email and phone to know which messages and mail are yours. You can change the Google address when you connect.</div></div></details>`;
-      const power = `<div class="tile"><label class="toggle-row"><input type="checkbox" data-never-sleep${keepsAwake === false ? "" : " checked"}><span><b>Keep this PC always on</b></span></label><div class="toggle-note">The screen still turns off. Your PC stays awake with the lid closed, and sleeps on its own at 10% battery. Your power plan is restored if you turn this off or quit Life.</div></div>`;
-      return `${mark()}<h2 class="q">Is this you?</h2><p class="lead">${lead}</p><div class="field"><label for="name">Name</label><input id="name" value="${esc(S.name)}" autocomplete="off"></div>${details}${power}`;
+      const details = `<details class="more-opts"${detailsOpen ? " open" : ""}><summary>Add email or phone (optional)</summary><div class="more-fields"><div class="field"><label for="email">Email (optional)</label><input id="email" type="email" value="${esc(S.email)}" autocomplete="off"></div><div class="field"><label for="phone">Phone (optional)</label><input id="phone" type="tel" placeholder="+33612345678" value="${esc(S.phone)}" autocomplete="off" aria-invalid="${badPhone ? "true" : "false"}" aria-describedby="phone-why"></div>${phoneHint}<div class="priv">Life uses your name, email and phone to know which messages and mail are yours. You can change the Google address when you connect.</div></div></details>`;
+      const powerOn = keepsAwake !== false;
+      const powerText = powerOn
+        ? "Windows keeps this PC awake with the lid closed. The screen can turn off. At 10% battery the PC sleeps. Turning this off or quitting Life restores your power plan."
+        : "Windows uses your usual sleep settings. Life pauses when this PC sleeps.";
+      const power = `<div class="tile"><label class="toggle-row"><input type="checkbox" data-never-sleep${powerOn ? " checked" : ""}><span><b>Keep this PC always on</b></span></label><div class="toggle-note">${powerText}</div></div>`;
+      const reviewNote =
+        typeof S.youReviewNotice === "string" && S.youReviewNotice !== ""
+          ? `<div class="why" role="status">${esc(S.youReviewNotice)}</div>`
+          : "";
+      return `${mark()}<h2 class="q">Is this you?</h2><p class="lead">${lead}</p>${reviewNote}<div class="field"><label for="name">Name</label><input id="name" value="${esc(S.name)}" autocomplete="off"></div>${details}${power}`;
     },
   };
 }

@@ -36,6 +36,21 @@ public final class Setup {
         }
     }
 
+    /// Confirmed identity & power snapshot frozen at `"That’s me"` so late discovery or edits never silently alter `init`.
+    public struct ConfirmedIdentity: Equatable, Sendable {
+        public let name: String
+        public let email: String
+        public let phone: String
+        public let keepsAwake: Bool
+
+        public init(name: String, email: String, phone: String, keepsAwake: Bool) {
+            self.name = name
+            self.email = email
+            self.phone = phone
+            self.keepsAwake = keepsAwake
+        }
+    }
+
     /// An ordinary reopen only resumes unfinished onboarding. Explicit setup links remain available afterward.
     public static func needsSetup(_ info: Info) -> Bool { !info.started || !info.phonePaired }
 
@@ -51,6 +66,10 @@ public final class Setup {
     public var name = NSFullUserName()
     public var email = ""
     public var phone = ""
+    /// Suggested iCloud address discovered on this Mac; kept separate from `email` until explicitly accepted.
+    public internal(set) var suggestedEmail: String?
+    /// Identity & Always On values explicitly confirmed via `"That’s me"`, invalidated on any edit.
+    public internal(set) var confirmedIdentity: ConfirmedIdentity?
     // Step 3: how Life thinks.
     public var ai: AIPick?
     /// Whether the AI's pick still has to be started: the command `pick` chose, run before its flow's first line and again
@@ -312,7 +331,7 @@ public final class Setup {
                     explicit = nil
                     inSourceFlow = false
                     keep(.fullDiskAccess)
-                } else if (target == .ai || target == .pair), current != .ai {
+                } else if (target == .ai || target == .pair), current != .ai || !hasMatchingIdentityConfirmation {
                     closingState = nil
                     explicit = nil
                     inSourceFlow = false
@@ -346,7 +365,10 @@ public final class Setup {
             }
         }
         await refresh()
-        if email.isEmpty { email = await icloudAddress() }
+        if email.isEmpty && suggestedEmail == nil {
+            let icloud = await icloudAddress()
+            if !icloud.isEmpty { suggestedEmail = icloud }
+        }
         await readSettings()
         if supervisor.info?.started == true { await readCodexScope() }
         await readVoiceKey()
@@ -558,6 +580,10 @@ public final class Setup {
     /// `sources -> messaging -> far` (when sources are enabled and no range is picked yet), then finishes cleanly.
     public func advance() {
         guard step != .fullDiskAccess || fullDiskAccess else { return }
+        if step == .you {
+            guard canConfirmYou else { return }
+            confirmedIdentity = currentIdentityDraft
+        }
         let firstRun = catalog.map(SetupStep.firstRun) ?? []
         if step == .sources, !firstRun.contains(.sources) {
             inSourceFlow = true

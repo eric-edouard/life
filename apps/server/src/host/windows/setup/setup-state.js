@@ -99,8 +99,50 @@ export const S = {
   speechProgress: "",
   unloading: false,
   voiceKeySet: false,
-  youConfirmed: globalThis.sessionStorage?.getItem("youConfirmed") === "1",
+  confirmedDraft: null,
+  youConfirmed: false,
+  youReviewNotice: "",
 };
+
+/** Returns the normalized identity & power draft currently displayed on YouStep. */
+export function currentIdentityDraft() {
+  return {
+    email: S.email.trim(),
+    keepsAwake: S.keepsAwake !== false,
+    name: S.name.trim(),
+    phone: cleanPhone(S.phone),
+  };
+}
+
+/** Whether YouStep has an active, matching confirmation in this page session. */
+export function isYouConfirmed() {
+  if (!S.youConfirmed) {
+    return false;
+  }
+  if (!S.confirmedDraft) {
+    return true;
+  }
+  const now = currentIdentityDraft();
+  return (
+    S.confirmedDraft.name === now.name &&
+    S.confirmedDraft.email === now.email &&
+    S.confirmedDraft.phone === now.phone &&
+    S.confirmedDraft.keepsAwake === now.keepsAwake
+  );
+}
+
+/** Freezes the currently visible YouStep identity & power values in memory (never detached across reloads). */
+export function confirmYouDraft() {
+  S.confirmedDraft = currentIdentityDraft();
+  S.youConfirmed = true;
+  S.youReviewNotice = "";
+}
+
+/** Invalidates identity confirmation whenever any YouStep field or power preference changes. */
+export function invalidateYouConfirmation() {
+  S.youConfirmed = false;
+  S.confirmedDraft = null;
+}
 
 /** The integration `id` as the supervisor reads it now. */
 export const integrationWithId = (id) => S.ints.find((x) => x.id === id);
@@ -215,7 +257,7 @@ export function stepNow() {
     const at = all.indexOf(S.current);
     candidate = at !== -1 ? S.current : (all[0] ?? "pair");
   }
-  if (!started() && !S.youConfirmed && candidate === "ai") {
+  if (!started() && !isYouConfirmed() && candidate === "ai") {
     return "you";
   }
   return candidate;
@@ -292,18 +334,18 @@ export function aiCommand() {
   if (started()) {
     return ["ai", S.ai];
   }
-  if (!S.youConfirmed) {
+  if (!isYouConfirmed()) {
     return null;
   }
-  const email = S.email.trim();
-  const cleaned = cleanPhone(S.phone);
-  const { keepsAwake } = /** @type {{ keepsAwake?: boolean }} */ (
-    /** @type {unknown} */ (S)
-  );
+  const draft = S.confirmedDraft ?? currentIdentityDraft();
+  if (!draft.name || (draft.phone !== "" && !E164.test(draft.phone))) {
+    return null;
+  }
+  const { email, keepsAwake, name, phone: cleaned } = draft;
   return [
     "init",
     "--name",
-    S.name.trim(),
+    name,
     "--engine",
     S.ai,
     "--language",

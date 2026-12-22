@@ -718,7 +718,22 @@ internal struct SetupRenderedUITests {
         supervisor.loginItemNeedsApproval = true
         await RenderedSetupHarness.pump(hosting)
         let approvalText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(approvalText.contains("Allow Life to open at login"))
+        #expect(approvalText.contains("Open Life when you log in"))
+        // Turning Always On off immediately updates the disclosure copy.
+        setup.keepsAwake = false
+        await RenderedSetupHarness.pump(hosting)
+        let offText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(offText.contains("Your Mac can sleep as usual. Life pauses while it sleeps."))
+        #expect(!offText.contains("10% battery"))
+        // Invalid phone keeps "That’s me" visible and offers "Clear phone".
+        setup.phone = "0612345678"
+        await RenderedSetupHarness.pump(hosting)
+        #expect(RenderedSetupHarness.findButton(named: "That’s me", in: hosting) != nil)
+        let clearPhone: AnyObject = try #require(RenderedSetupHarness.findButton(named: "Clear phone", in: hosting))
+        #expect(clearPhone.accessibilityPerformPress?() == true)
+        await RenderedSetupHarness.pump(hosting)
+        #expect(setup.phone.isEmpty)
+        setup.keepsAwake = true
         let openLoginItems: AnyObject = try #require(
             RenderedSetupHarness.findButton(named: "Open Login Items", in: hosting))
         #expect(openLoginItems.accessibilityPerformPress?() == true)
@@ -1086,7 +1101,8 @@ internal struct SetupRenderedUITests {
         setup.toggle(google)
         await RenderedSetupHarness.pump(hosting)
         let sourcesText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(sourcesText.contains("Google may warn that Life isn’t verified"))
+        #expect(sourcesText.contains("permission to send mail"))
+        #expect(sourcesText.contains("Connecting sends nothing"))
         #expect(sourcesText.contains("Google Workspace"))
         try await capture("mac-sources-google.png")
 

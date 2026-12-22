@@ -446,7 +446,8 @@ export function createSetupActions(rawCtx) {
               S.needsAI = false;
               if (args?.[0] === "init") {
                 sessionStorage.removeItem("keepsAwake");
-                sessionStorage.removeItem("youConfirmed");
+                S.confirmedDraft = null;
+                S.youReviewNotice = "";
               }
               await readState();
               return "";

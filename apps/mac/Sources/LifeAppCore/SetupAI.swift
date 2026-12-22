@@ -186,6 +186,11 @@ extension Setup {
             keep(.fullDiskAccess)
             return
         }
+        if supervisor.info?.started != true, confirmedIdentity != nil, !hasMatchingIdentityConfirmation {
+            explicit = nil
+            keep(.you)
+            return
+        }
         confirmingDeepSeek = false
         agentChanges += 1
         ai = pick
@@ -212,13 +217,16 @@ extension Setup {
         guard let ai else { return nil }
         if supervisor.info?.started == true { return ["ai", ai.rawValue] }
         guard fullDiskAccess, let memoryLanguage else { return nil }
-        let normalized = PhoneNumber.cleaned(phone)
-        let phoneArgs = !normalized.isEmpty && !hasInvalidPhone ? ["--phone", normalized] : []
+        if confirmedIdentity != nil, !hasMatchingIdentityConfirmation { return nil }
+        let identity = confirmedIdentity ?? currentIdentityDraft
+        guard !identity.name.isEmpty, !hasInvalidPhone else { return nil }
+        let phoneArgs =
+            !identity.phone.isEmpty && !PhoneNumber.isInvalid(identity.phone) ? ["--phone", identity.phone] : []
         return [
-            "init", "--name", name, "--engine", ai.rawValue, "--language", memoryLanguage,
-            "--never-sleep", keepsAwake ? "true" : "false",
+            "init", "--name", identity.name, "--engine", ai.rawValue, "--language", memoryLanguage,
+            "--never-sleep", identity.keepsAwake ? "true" : "false",
         ]
-            + (email.trimmed.isEmpty ? [] : ["--email", email.trimmed])
+            + (identity.email.isEmpty ? [] : ["--email", identity.email])
             + phoneArgs
     }
 
@@ -395,6 +403,7 @@ extension Setup {
             if started.code == 0 {
                 needsAICommand = false
                 if command.first == "init" {
+                    confirmedIdentity = nil
                     host.defaults.removeObject(forKey: Self.keptNeverSleep)
                 }
             }

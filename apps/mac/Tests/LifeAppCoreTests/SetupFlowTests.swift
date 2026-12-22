@@ -60,6 +60,7 @@ struct SetupReplayGateway: WebAddressGateway {
     var onReadInfo: (@MainActor () async -> Void)?
     var readInfoCount = 0
     var opened: [URL] = []
+    var icloud = ""
     var languageReader: (@MainActor ([String], Bool) async -> Result<LanguageMode, HelperReadFailure>)?
     let defaults: UserDefaults
     let supervisor: Supervisor
@@ -109,7 +110,7 @@ struct SetupReplayGateway: WebAddressGateway {
                     if let read = self.languageReader { return await read(names, capable) }
                     return self.languageResult
                 },
-                icloudAccounts: { "" },
+                icloudAccounts: { self.icloud },
                 open: { self.opened.append($0) }, activate: { self.activations += 1 },
                 closeWindow: { self.closed += 1 },
                 signIn: { _, _, _, _ in },
@@ -1122,7 +1123,8 @@ internal func googleSignInOneAtATime() async throws {
     setup.toggle(try #require(setup.sourceIntegrations.first { $0.id == "google" }))
     setup.googleEmail = "ana@example.test"
     #expect(setup.googleSignInNote == nil)
-    #expect(Setup.googleUnverifiedNote.contains("Advanced"))
+    #expect(Setup.googleUnverifiedNote.contains("permission to send mail"))
+    #expect(Setup.googleUnverifiedNote.contains("Connecting sends nothing"))
 
     let first: Task<Void, Never> = Task { await setup.connectOrAdvance() }
     try await eventually { setup.isSigningInToGoogle }
@@ -1138,6 +1140,40 @@ internal func googleSignInOneAtATime() async throws {
     #expect(!setup.isSigningInToGoogle && setup.googleSignInNote == nil)
     #expect(setup.rowWhy["google"]?.contains("Google Workspace") == true)
     #expect(!setup.ticked.contains("google"))
+}
+
+@MainActor
+@Test("wp1-identity-confirmation: iCloud email is suggested (never silently saved), edits invalidate confirmation")
+internal func wp1IdentityConfirmationAndSuggestedEmail() async throws {
+    let replay: Replay = try Replay(started: false, paired: false, fullDiskAccess: true)
+    replay.icloud = "hidden-icloud@example.test"
+    let setup: Setup = replay.setup()
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.start()
+    // Discovered iCloud address stays in suggestedEmail; never silently populates hidden email field.
+    #expect(setup.suggestedEmail == "hidden-icloud@example.test")
+    #expect(setup.email.isEmpty)
+    setup.begin()
+    #expect(setup.step == .you)
+    setup.name = "Sample Person"
+    setup.confirmYou()
+    #expect(setup.step == .ai)
+    #expect(setup.hasMatchingIdentityConfirmation)
+    setup.ai = .claude
+    let cmd: [String] = try #require(setup.aiCommand)
+    #expect(!cmd.contains("--email"))
+    // Editing email or power invalidates the frozen confirmation and refuses init until re-confirmed.
+    setup.keepsAwake = false
+    #expect(!setup.hasMatchingIdentityConfirmation)
+    #expect(setup.aiCommand == nil)
+    // Explicitly accepting the suggestion populates email and requires fresh confirmation.
+    setup.acceptSuggestedEmail()
+    #expect(setup.email == "hidden-icloud@example.test" && setup.suggestedEmail == nil)
+    setup.jump(to: .you)
+    setup.confirmYou()
+    let cmdWithEmail: [String] = try #require(setup.aiCommand)
+    #expect(cmdWithEmail.contains("--email") && cmdWithEmail.contains("hidden-icloud@example.test"))
+    #expect(cmdWithEmail.contains("--never-sleep") && cmdWithEmail.contains("false"))
 }
 
 @MainActor

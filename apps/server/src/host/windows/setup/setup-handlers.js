@@ -11,6 +11,7 @@ import {
   enterPair,
   hasEnabledSources,
   integrationWithId,
+  invalidateYouConfirmation,
   sources,
   stepAt,
   stepNow,
@@ -89,7 +90,7 @@ import { elapsedOf, invalidPhone, pageNow, progressOf } from "./setup-steps.js";
  */
 
 const TAP_SELECTOR =
-  "[data-accounts],[data-close-page],[data-open-step],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-ai-cancel-confirm],[data-ai-confirm],[data-check-agents],[data-pair-later],[data-refresh-folders],[data-resume-ai],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-src],[data-voice-openrouter]";
+  "[data-accounts],[data-clear-phone],[data-close-page],[data-open-step],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-ai-cancel-confirm],[data-ai-confirm],[data-check-agents],[data-pair-later],[data-refresh-folders],[data-resume-ai],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-src],[data-voice-openrouter]";
 
 /** Each plain control's T3 ask, by the data attribute its chip carries. */
 const PLAIN_AGENT_TAPS = [
@@ -539,6 +540,13 @@ export function createSetupHandlers(rawCtx) {
 
   /** @param {DOMStringMap} data */
   function handleActionButtonTap(data) {
+    if (data.clearPhone !== undefined) {
+      S.phone = "";
+      S.drawn = "";
+      invalidateYouConfirmation();
+      draw();
+      return;
+    }
     if (data.addGoogle !== undefined) {
       void busy(
         "Finish signing in to Google in your browser…",
@@ -656,6 +664,9 @@ export function createSetupHandlers(rawCtx) {
       }
       const label = answer();
       goButton.hidden = label === null || label === "";
+      goButton.disabled =
+        Boolean(S.busy) ||
+        (stepNow() === "you" && (!S.name.trim() || invalidPhone(S.phone)));
       goButton.textContent = label ?? "";
     };
     /** @type {HTMLInputElement | null} */
@@ -672,6 +683,7 @@ export function createSetupHandlers(rawCtx) {
     if (name !== null) {
       name.oninput = () => {
         S.name = name.value;
+        invalidateYouConfirmation();
         syncGo();
       };
     }
@@ -680,6 +692,7 @@ export function createSetupHandlers(rawCtx) {
     if (email !== null) {
       email.oninput = () => {
         S.email = email.value;
+        invalidateYouConfirmation();
       };
     }
     /** @type {HTMLInputElement | null} */
@@ -688,6 +701,13 @@ export function createSetupHandlers(rawCtx) {
       neverSleep.onchange = () => {
         S.keepsAwake = neverSleep.checked;
         sessionStorage.setItem("keepsAwake", S.keepsAwake ? "true" : "false");
+        invalidateYouConfirmation();
+        const note = body.querySelector(".toggle-note");
+        if (note !== null) {
+          note.textContent = S.keepsAwake
+            ? "Windows keeps this PC awake with the lid closed. The screen can turn off. At 10% battery the PC sleeps. Turning this off or quitting Life restores your power plan."
+            : "Windows uses your usual sleep settings. Life pauses when this PC sleeps.";
+        }
       };
     }
     /** @type {HTMLInputElement | null} */
@@ -695,10 +715,13 @@ export function createSetupHandlers(rawCtx) {
     if (phone !== null) {
       phone.oninput = () => {
         S.phone = phone.value;
+        invalidateYouConfirmation();
+        const bad = invalidPhone(S.phone);
+        phone.setAttribute("aria-invalid", bad ? "true" : "false");
         /** @type {HTMLElement | null} */
         const why = body.querySelector("#phone-why");
         if (why !== null) {
-          why.hidden = !invalidPhone(S.phone);
+          why.hidden = !bad;
         }
         syncGo();
       };

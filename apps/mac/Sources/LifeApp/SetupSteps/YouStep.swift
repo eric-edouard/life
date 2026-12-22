@@ -9,20 +9,38 @@ struct YouStep: View {
     @State private var showContactDetails = false
 
     private var detailsExpanded: Bool {
-        showContactDetails || setup.hasInvalidPhone
+        showContactDetails
+            || !setup.email.trimmed.isEmpty
+            || !setup.phone.trimmed.isEmpty
+            || setup.hasInvalidPhone
+    }
+
+    private var alwaysOnExplanation: String {
+        setup.keepsAwake
+            ? "Life keeps working with the lid closed. The screen can turn off. Your Mac sleeps at 10% battery or if it gets too hot. After you choose an AI, macOS asks for your password once."
+            : "Your Mac can sleep as usual. Life pauses while it sleeps."
     }
 
     var body: some View {
         SetupPage(
             setup: setup,
-            answer: setup.youAnswer,
-            act: { setup.advance() }
+            answer: "That’s me",
+            isAnswerOn: setup.canConfirmYou,
+            act: { setup.confirmYou() }
         ) {
             Part(at: 0) { Question("Is this you?") }
             Part(at: 1) { Lead("We found this name on your Mac. Life calls you by your first name.") }
             Part(at: 2) { Field(label: "Name", text: $setup.name) }
             Part(at: 3) {
                 VStack(alignment: .leading, spacing: Brand.Spacing.row) {
+                    if let suggested = setup.suggestedEmail, setup.email.trimmed.isEmpty {
+                        HStack(spacing: Brand.Spacing.s) {
+                            Chip(words: "Use \(suggested)", small: true) {
+                                setup.acceptSuggestedEmail()
+                                showContactDetails = true
+                            }
+                        }
+                    }
                     Button {
                         showContactDetails.toggle()
                     } label: {
@@ -39,12 +57,16 @@ struct YouStep: View {
 
                     if detailsExpanded {
                         VStack(alignment: .leading, spacing: Brand.Spacing.row) {
-                            Field(label: "Email", text: $setup.email)
-                            Field(label: "Phone", text: $setup.phone, placeholder: "+33612345678")
+                            Field(label: "Email (optional)", text: $setup.email)
+                            Field(label: "Phone (optional)", text: $setup.phone, placeholder: "+33612345678")
                             if setup.hasInvalidPhone {
-                                Text("Use international format, like +33612345678, or leave blank.")
-                                    .font(Brand.sans(Brand.TextSize.line))
-                                    .foregroundStyle(Brand.flag)
+                                HStack(spacing: Brand.Spacing.row) {
+                                    Text("Use international format, like +33612345678, or leave blank.")
+                                        .font(Brand.sans(Brand.TextSize.line))
+                                        .foregroundStyle(Brand.flag)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    QuietChip(words: "Clear phone") { setup.clearPhone() }
+                                }
                             }
                             PrivacyLine(
                                 "Life uses your name, email and phone to know which messages and mail are yours."
@@ -58,19 +80,17 @@ struct YouStep: View {
                     Toggle("Keep this Mac always on", isOn: $setup.keepsAwake)
                         .toggleStyle(AlwaysOnSwitchStyle())
                         .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
-                    Text(
-                        "The screen still turns off. Your Mac stays awake with the lid closed, and sleeps at 10% battery or if it gets too hot. macOS will ask for your password once after you pick an AI."
-                    )
-                    .font(Brand.sans(Brand.FontSize.small))
-                    .lineSpacing(Brand.Spacing.optical)
-                    .foregroundStyle(Brand.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                    Text(alwaysOnExplanation)
+                        .font(Brand.sans(Brand.TextSize.line))
+                        .lineSpacing(Brand.Spacing.optical)
+                        .foregroundStyle(Brand.muted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             if setup.supervisor.loginItemNeedsApproval {
                 Part(at: 5) {
                     Tile {
-                        Text("Allow Life to open at login so it stays running after a restart.")
+                        Text("Open Life when you log in so it starts after a restart.")
                             .font(Brand.sans(Brand.TextSize.line))
                             .foregroundStyle(Brand.flag)
                             .fixedSize(horizontal: false, vertical: true)
