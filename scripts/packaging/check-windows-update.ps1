@@ -518,6 +518,37 @@ if ($Mode -eq 'recovery') {
   Move-Item "$updateDir/transaction.json" "$updateDir/rollback-proof.json"
   Remove-Item -LiteralPath (Join-Path $root "packages/$($newPackage.Name)") -Force -ErrorAction SilentlyContinue
 
+  # Past the write boundary: N+1's own conversion fails on a store no step can convert. The old app must never come
+  # back over data a conversion touched: recovery parks, N+1 stays installed and its gateway still answers the phone.
+  $store = Join-Path $life 'state/agent-service/agent-service.sqlite'
+  if (Test-Path -LiteralPath $store) { throw 'Expected no agent service store on this synthetic host' }
+  $null = Start-Life $good
+  Wait-Until { $s = Read-Update; $s.phase -eq 'available' -and $s.offerId } 120 'the offer to return'
+  Choose-Offer (Read-Update) 'update'
+  # Planted once N has checked its own data and is handing off, so only N+1 meets it.
+  Wait-Until { (Read-Update 'transaction').phase -eq 'installing' } 300 'the handoff to N+1'
+  $null = New-Item -ItemType Directory -Force -Path (Split-Path $store)
+  [IO.File]::WriteAllBytes($store, [byte[]]@())
+  Wait-Until { (Read-Update 'transaction').phase -in @('repairNeeded', 'manual', 'failed', 'rolledBack', 'updated') } 900 'the failed conversion to settle'
+  $parked = Read-Update 'transaction'
+  if ($parked.phase -ne 'repairNeeded') { throw "A failed conversion ended as '$($parked.phase)'" }
+  $attempt = Join-Path $updateDir $parked.id
+  if (!$parked.writeBoundaryAt -or !(Test-Path (Join-Path $attempt 'write-boundary.ack'))) { throw 'The conversion never crossed the write boundary' }
+  if ((Get-Content -LiteralPath (Join-Path $attempt 'migration.json') -Raw | ConvertFrom-Json).stage -ne 'failed') { throw 'The conversion did not fail' }
+  Wait-Until { !(Get-Process -Id $parked.watcher -ErrorAction SilentlyContinue) } 60 'recovery to stop'
+  Start-Sleep -Seconds 30
+  if ((Get-FileHash -LiteralPath $exe).Hash -ne $newHash -or (Read-Update 'transaction').phase -ne 'repairNeeded') { throw 'The old app came back over converted data' }
+  if (!(Test-Gateway)) { throw 'The phone lost the computer after a failed conversion' }
+  if (!(Test-Path (Join-Path $life 'data/truth/people.yaml'))) { throw 'Data missing after a failed conversion' }
+  Write-Host 'A conversion that failed past the write boundary parked for repair without a rollback'
+  # Put N back by hand for the desktop acceptance below.
+  Stop-Life
+  Remove-Item -Path "$store*" -Force
+  Move-Item -LiteralPath (Join-Path $root 'current') -Destination (Join-Path $attempt 'parked')
+  Copy-Item -LiteralPath (Join-Path $attempt 'previous') -Destination (Join-Path $root 'current') -Recurse
+  if ((Get-FileHash -LiteralPath $exe).Hash -ne $oldHash) { throw 'N was not put back' }
+  Move-Item "$updateDir/transaction.json" "$updateDir/repair-proof.json"
+  Remove-Item -LiteralPath (Join-Path $root "packages/$($newPackage.Name)") -Force -ErrorAction SilentlyContinue
 }
 
 # 2) Valid feed: prompt appears without downloading, Later dismisses, tray menu reopens, Update accepts and triggers
