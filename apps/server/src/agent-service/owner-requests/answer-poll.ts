@@ -8,6 +8,7 @@ import {
   requestAssignmentsOf,
 } from "../../agent-service-reads/owner-request-assignment-reads";
 import { isClosedMatter } from "../../agent-service-reads/requested-work";
+import { isWakeEventName } from "../../agent-service-reads/wake-policy";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { initiativeSince, ownerWorkSince } from "../../core/settings";
 import {
@@ -37,6 +38,14 @@ import {
   saveCursor,
 } from "../store/agent-service-writes";
 import { claimStandingWorkerForMatter } from "../store/agent-session-writes";
+
+/** The request events, each with its row in the wake policy: one without a row fails as this file loads, never at a poll. */
+const REQUEST_WAKES = OWNER_REQUEST_EVENTS.map((name) => {
+  if (!isWakeEventName(name)) {
+    throw new Error(`${name} has no row in the wake policy`);
+  }
+  return name;
+});
 
 const claimMatterCardWorker = (
   agentService: AgentService,
@@ -119,7 +128,7 @@ const canClaimForCard = (
 export function pollAnswers(agentService: AgentService) {
   const { db } = agentService;
   const all = agentQuestionsNow();
-  const reads = OWNER_REQUEST_EVENTS.map((name) => ({
+  const reads = REQUEST_WAKES.map((name) => ({
     name,
     read: pollOwnerRequests(name, readCursor(db, name), AGENT_SERVICE_ID, all),
   }));

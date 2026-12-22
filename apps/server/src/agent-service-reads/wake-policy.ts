@@ -103,6 +103,10 @@ export const WAKE_EVENT_NAMES = Object.keys(WAKE_POLICY);
 
 const POLICY_BY_NAME = new Map<string, WakePolicy>(Object.entries(WAKE_POLICY));
 
+/** Whether `name` has its row, so `queue` takes it. */
+export const isWakeEventName = (name: string): name is WakeEventName =>
+  POLICY_BY_NAME.has(name);
+
 /** What the wake rules make of a stored event `name`; one no longer queued counts as something that happened. */
 export const wakePolicyOf = (name: string): WakePolicy =>
   POLICY_BY_NAME.get(name) ?? HAPPENED;

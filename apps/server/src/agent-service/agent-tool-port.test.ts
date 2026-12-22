@@ -9,7 +9,11 @@ import {
 } from "../host/connector/connector-http";
 import { localKey } from "../host/connector/local-key";
 import type { AgentToolPortRoute } from "./agent-tool-port";
-import { AGENT_TOOL_PORT_ROUTES } from "./agent-tool-port";
+import {
+  AGENT_TOOL_PORT_ROUTES,
+  agentToolPortHandler,
+} from "./agent-tool-port";
+import { agentToolRequestHandler } from "./registered-agent-tools/agent-tool-server";
 import { T3_RUNTIMES } from "./runtimes/t3/t3-runtime";
 import {
   T3_CLAIM_PATH,
@@ -21,7 +25,9 @@ import { openAgentServiceStore } from "./store/agent-service-writes";
 import { fakeRuntime } from "./test-support/fake-runtime";
 
 // Each path of the agent tool server's port that is no agent's own holds its admission in its own handler: the table
-// adds none. A route whose handler lost its check, or never had one, answers something else than 401 or 403 here.
+// adds none. A route whose handler lost its check, or never had one, answers something else than 401 or 403 here, on any
+// method. A path answered beside the table, in either handler's own body, is found by its text: it reads the path twice.
+// Not seen: a path answered in a function those two call, or a branch on something other than the path.
 
 afterEach(() => {
   mock.restore();
@@ -35,6 +41,7 @@ const agentService: AgentService = {
 };
 const REFUSED = new Set([401, 403]);
 const METHOD_REFUSED = 405;
+const METHODS = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"];
 const key = () => `Bearer ${localKey()}`;
 
 /** What no handler of the port may let through, whatever its method. */
@@ -62,7 +69,7 @@ const unguardedOf = async (
   const open: string[] = [];
   for (const [path, route] of routes) {
     for (const [who, headers] of Object.entries(intruders())) {
-      for (const method of ["GET", "POST"]) {
+      for (const method of METHODS) {
         // oxlint-disable-next-line no-await-in-loop -- one request at a time, so a finding names its own.
         const res = await ask(route, path, {
           headers,
@@ -76,6 +83,14 @@ const unguardedOf = async (
     }
   }
   return open;
+};
+
+/** How often `handler` reads the request's address, then its path: once each, for the table or the agents' paths alone. */
+const pathReadsOf = (handler: (...args: never[]) => unknown) => {
+  const source = handler.toString();
+  return [/\breq\.url\b/g, /\bpathname\b/g].map(
+    (read) => source.match(read)?.length ?? 0
+  );
 };
 
 describe("agent tool port admission", () => {
@@ -104,8 +119,30 @@ describe("agent tool port admission", () => {
     const open = await unguardedOf([
       ["/made-up", () => Promise.resolve(Response.json({ his: "words" }))],
     ]);
-    expect(open).toHaveLength(6);
-    expect(open[0]).toBe("GET /made-up to a page, with the key: 200");
+    expect(open).toHaveLength(3 * METHODS.length);
+    expect(open[0]).toBe("DELETE /made-up to a page, with the key: 200");
+  });
+
+  it("a route open to one method alone is found", async () => {
+    const open = await unguardedOf([
+      [
+        "/made-up",
+        (_, req) =>
+          Promise.resolve(
+            new Response(null, { status: req.method === "PUT" ? 200 : 401 })
+          ),
+      ],
+    ]);
+    expect(open).toHaveLength(3);
+    expect(open[0]).toBe("PUT /made-up to a page, with the key: 200");
+  });
+
+  it("neither handler answers a path of its own beside its table", () => {
+    expect(pathReadsOf(agentToolPortHandler)).toEqual([1, 1]);
+    expect(pathReadsOf(agentToolRequestHandler)).toEqual([1, 1]);
+    const branching = (req: Request) =>
+      new URL(req.url).pathname === "/made-up" || new URL(req.url).pathname;
+    expect(pathReadsOf(branching)).toEqual([2, 2]);
   });
 
   for (const path of [

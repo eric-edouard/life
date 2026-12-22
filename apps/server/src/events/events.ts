@@ -196,10 +196,7 @@ export const OWNER_REQUEST_EVENTS = [
   OWNER_REQUEST_REVISION_ASKED,
   OWNER_REQUEST_DRAFT_EDITED,
   OWNER_REQUEST_WITHDRAWN,
-] as const;
-/** Whether `name` is one of the request events. */
-export const isOwnerRequestEvent = (name: string): boolean =>
-  OWNER_REQUEST_EVENTS.some((event) => event === name);
+];
 /** How often an agent should poll when nothing is waiting. */
 const NEXT_POLL_MS = 30_000;
 /** How long a poll waits for its page's voice notes to be heard. */
