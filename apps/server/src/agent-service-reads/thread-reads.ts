@@ -302,11 +302,15 @@ export const isEntryUnderWay = (db: Database, entry: number): boolean =>
     )
     .get(entry) !== null;
 
-/** Entry `entry`'s handed work, oldest first: its kind, since when, its assignment and that one's matter, and whether it runs. */
-export const handedWorkOfEntry = (db: Database, entry: number) =>
-  db
+/**
+ * Entry `entry`'s handed work, oldest first, one row per assignment: its ask still owed a result, else its newest. Each
+ * with its kind, since when, its matter, and whether it runs.
+ */
+export const handedWorkOfEntry = (db: Database, entry: number) => {
+  const rows = db
     .query<
       {
+        ask: string;
         assignment_id: string;
         handed_at: string;
         kind: HandedKind;
@@ -315,16 +319,21 @@ export const handedWorkOfEntry = (db: Database, entry: number) =>
       },
       [number]
     >(
-      `select h.kind, h.handed_at, h.assignment_id, s.matter_id as matter, ${HANDED_END} is null as running from handed_work h ${HANDED_END_JOINS} where h.entry_id = ? group by h.entry_id, h.assignment_id order by h.handed_at`
+      `select h.ask, h.kind, h.handed_at, h.assignment_id, s.matter_id as matter, ${HANDED_END} is null as running from handed_work h ${HANDED_END_JOINS}
+        left join cursor c on c.name = 'work:' || h.entry_id || ':' || h.ask
+        where h.entry_id = ? group by h.ask order by c.value is not null and json_extract(c.value, '$.deliveredAt') is null, h.handed_at, h.rowid`
     )
     .all(entry);
+  return [...new Map(rows.map((h) => [h.assignment_id, h])).values()].sort(
+    (a, b) => a.handed_at.localeCompare(b.handed_at)
+  );
+};
 
 /** The phone needs a begun turn, not the estimate window used for handed work. A delivered update remains visible after later turns. */
 export function handedActivityOf(
   db: Database,
   entry: number,
-  assignment: string,
-  since: string
+  h: { ask: string; assignment_id: string; handed_at: string }
 ) {
   return (
     db
@@ -332,7 +341,7 @@ export function handedActivityOf(
         {
           activity: "reported" | "running" | "failed" | "unknown" | "assigned";
         },
-        [string, number, string]
+        [string, number, string, string]
       >(
         `select case
       when json_extract(c.value, '$.result.isFailure') = 1 then 'failed'
@@ -342,11 +351,11 @@ export function handedActivityOf(
       when t.begun_at is not null and t.ended_at is null then 'running'
       else 'assigned' end as activity
     from assignment s
-    left join cursor c on c.name = 'work:' || ?2 || ':' || s.id
+    left join cursor c on c.name = 'work:' || ?2 || ':' || ?4
     left join turn t on t.id = (select id from turn where assignment_id = ?1 and started_at >= ?3 and ${AGENT_SERVICE_RUN} order by id desc limit 1)
     where s.id = ?1`
       )
-      .get(assignment, entry, since)?.activity ?? "unknown"
+      .get(h.assignment_id, entry, h.handed_at, h.ask)?.activity ?? "unknown"
   );
 }
 
@@ -461,7 +470,7 @@ export const latestAskedAtOf = (db: Database) =>
 export const toldOnMatterOf = (db: Database, id: string) =>
   db
     .query<{ at: string; kind: string; words: string }, [string]>(
-      "select h.handed_at as at, h.kind, e.words from handed_work h join assignment s on s.id = h.assignment_id join thread_entry e on e.id = h.entry_id where s.matter_id = ? and e.deleted_at is null and e.words is not null order by h.handed_at, h.rowid"
+      "select min(h.handed_at) as at, h.kind, e.words from handed_work h join assignment s on s.id = h.assignment_id join thread_entry e on e.id = h.entry_id where s.matter_id = ? and e.deleted_at is null and e.words is not null group by h.entry_id, h.kind order by min(h.handed_at), h.rowid"
     )
     .all(id);
 
