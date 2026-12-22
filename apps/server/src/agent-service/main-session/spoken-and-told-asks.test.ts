@@ -2364,7 +2364,13 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
     const send = (key: string, words: string, from: number, to: number) =>
       askLife(
         d.s.agentService,
-        { key, speechStart: at(from), wakeStart: at(0), words, wroteAt: at(to) },
+        {
+          key,
+          speechStart: at(from),
+          wakeStart: at(0),
+          words,
+          wroteAt: at(to),
+        },
         () => {}
       );
     const live = () =>
@@ -2438,6 +2444,105 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
     expect(
       tappedEntryHolding(db, { saidAt: at(0), wakeStart: at(0) })?.id
     ).toBe(first?.id);
+  });
+
+  // The recording holds both parts, his last word `ended` seconds after the wake: Life asks the part no send took.
+  const landRecording = async (
+    c: ReturnType<typeof followUpCase>,
+    ended: number
+  ) => {
+    n += 1;
+    ask(
+      {
+        at: c.at(0),
+        quote: "Hey Life check my calendar and text Marc yes",
+        ref: `job-both${n}:0@x`,
+      },
+      {
+        agent: AGENT_SERVICE_ID,
+        confidence: "high",
+        conversation: `conv_both${n}`,
+        turns: [0, 1],
+        turnsSaid: [
+          { at: c.at(0), quote: "Hey Life check my calendar" },
+          { at: c.at(8), quote: "and text Marc yes" },
+        ],
+        wakeStart: c.at(0),
+      },
+      "watch",
+      "heard its wake",
+      Date.now(),
+      { arrived: c.at(ended), ended: c.at(ended) }
+    );
+    await c.d.receive();
+    await settle();
+  };
+
+  test("a follow-up that lands after the recording that holds it asks nothing again", async () => {
+    pushesOff();
+    const c = followUpCase();
+    void c.send("root", "Hey Life check my calendar", 0, 3);
+    await settle();
+    await landRecording(c, 10);
+    const both = ["Hey Life check my calendar", "and text Marc yes"];
+    expect(c.live().map((e) => e.words)).toEqual(both);
+    // His phone's audio runs from the end of the first send to the quiet after his last word.
+    for (const [from, to] of [
+      [8, 10],
+      [5, 12],
+    ] as const) {
+      expect(
+        await c.send(`late-${from}`, "and text Marc yes", from, to)
+      ).toMatchObject({ code: "wake_already_asked" });
+    }
+    expect(c.live().map((e) => e.words)).toEqual(both);
+  });
+
+  test("a follow-up said after the recording's end is still asked", async () => {
+    pushesOff();
+    const c = followUpCase();
+    void c.send("root", "Hey Life check my calendar", 0, 3);
+    await settle();
+    await landRecording(c, 10);
+    void c.send("next", "and call the bakery", 12, 16);
+    await settle();
+    expect(c.live().map((e) => e.words)).toEqual([
+      "Hey Life check my calendar",
+      "and text Marc yes",
+      "and call the bakery",
+    ]);
+  });
+
+  test("a follow-up said before a later recording of its wake is still asked", async () => {
+    pushesOff();
+    const c = followUpCase();
+    void c.send("root", "Hey Life check my calendar", 0, 3);
+    await settle();
+    n += 1;
+    ask(
+      { at: c.at(18), quote: "and call the bakery", ref: `job-later${n}:0@x` },
+      {
+        agent: AGENT_SERVICE_ID,
+        confidence: "high",
+        conversation: `conv_later${n}`,
+        rootWakeStart: c.at(0),
+        trigger: "continuation",
+        turns: [0],
+      },
+      "watch",
+      "continued its wake",
+      Date.now(),
+      { arrived: c.at(20), ended: c.at(20) }
+    );
+    await c.d.receive();
+    await settle();
+    void c.send("late", "and text Marc yes", 8, 10);
+    await settle();
+    expect(c.live().map((e) => e.words)).toEqual([
+      "Hey Life check my calendar",
+      "and call the bakery",
+      "and text Marc yes",
+    ]);
   });
 
   test("a wake he cancelled refuses its racing follow-up", async () => {

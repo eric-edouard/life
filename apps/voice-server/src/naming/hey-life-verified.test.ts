@@ -592,6 +592,57 @@ describe("hey-life-verified: who may speak in his request", () => {
       });
     });
 
+    describe("an earlier greeting than his", () => {
+      /** `first` in turn 0 (0 s to `end`), then his own request. */
+      const earlier = (first: string, end = 3.5) =>
+        heardOf(
+          [turn("0", 0, end), turn("1", end + 0.2, end + 3.2)],
+          [...said(0, first), ...said(end + 0.3, "Hey Life, call Marc tonight")]
+        );
+
+      it("refuses it all when that greeting's voice is unsure", () => {
+        for (const first of [
+          "Hey Life, only if Anna says yes,",
+          "Hey live, only if Anna says yes,",
+        ]) {
+          expect(verdict(earlier(first), [UNSURE, HIS])).toEqual({
+            why: "unsure_voice",
+          });
+        }
+      });
+
+      it("refuses it all when that greeting is too short to check", () => {
+        expect(verdict(earlier("Hey Life, don't", 1.4), [HIS])).toEqual({
+          why: "no_clean_sample",
+        });
+      });
+
+      it("refuses it all when a word after that greeting is in no turn", () => {
+        const gap = heardOf(
+          [turn("0", 0, 3), turn("1", 5, 8)],
+          [
+            ...said(0, "Hey Life, order ten pizzas"),
+            spokenWord(3.8, "don't"),
+            ...said(5.1, "Hey Life, call Marc tonight"),
+          ]
+        );
+        expect(verdict(gap, [CLARA, HIS])).toEqual({
+          why: "words_outside_turns",
+        });
+      });
+
+      it("cuts it when it is clearly someone else's", () => {
+        for (const first of [
+          "Hey Life, order ten pizzas",
+          "Hey live, order ten pizzas",
+        ]) {
+          expect(verdict(earlier(first), [CLARA, HIS])).toEqual({
+            text: "Hey Life, call Marc tonight",
+          });
+        }
+      });
+    });
+
     it("holds a follow-up to the same rule from its first word", () => {
       const followUp = heardOf(
         [turn("0", 0, 2), turn("0", 2.2, 5)],
@@ -801,11 +852,6 @@ describe("hey-life-verified: heard on this computer", () => {
       "Hey Life, add milk. Hey Life, add bread",
       "Hey Life, add milk. Hey Life, add bread",
     ],
-    [
-      "a misheard greeting before the real one",
-      "Hey live, sorry, Hey Life, add oat milk",
-      "Hey Life, add oat milk",
-    ],
   ] as const) {
     it(`sends his request from its first real greeting: ${what}`, async () => {
       const { answer } = await run(
@@ -813,6 +859,20 @@ describe("hey-life-verified: heard on this computer", () => {
         () => HIS
       );
       expect(answer).toEqual({ text });
+    });
+  }
+
+  for (const words of [
+    "Hey live, sorry, Hey Life, add oat milk",
+    "Hey live, only if Anna says yes, Hey Life, book the table",
+    "Hey live, don't call Marc yet. Hey Life, call Marc tonight",
+  ]) {
+    it(`refuses a misheard greeting before the real one: ${words}`, async () => {
+      const { answer } = await run(
+        heardOf([turn("0", 0, 8)], said(0, words)),
+        () => HIS
+      );
+      expect(answer).toEqual({ why: "no_wake" });
     });
   }
 

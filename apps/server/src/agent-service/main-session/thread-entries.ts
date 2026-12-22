@@ -130,8 +130,9 @@ export function tappedEntryHolding(
  * The entry that already holds his tap on the wake that started at `wakeStart`, tapped at `sentAt` (ISO): an earlier
  * tap on that wake (deleted included), or a pendant ask (never a press) of that same wake, or said in that tap's span
  * whatever wake it matched or none, asked within `WAKE_ASK_WITHIN_MS` of the wake. With a `speechStart` that makes the
- * send a follow-up, only that same follow-up or a pendant ask said in its span; and the wake's first send once he
- * cancelled or deleted it, so nothing more of that wake runs.
+ * send a follow-up, only that same follow-up, a pendant ask said in its span, or one of the same wake whose recording
+ * already held it (`isHeldFollowUp`); and the wake's first send once he cancelled or deleted it, so nothing more of
+ * that wake runs.
  */
 export function wakeEntryOf(
   db: AgentService["db"],
@@ -165,6 +166,20 @@ export function wakeEntryOf(
       : []
   );
   const asks = spokenAsksOf(spoken);
+  // The recording landed first: its ask runs from before the follow-up's end to over `WAKE_TOLERANCE_MS` into it. Never
+  // compared with that end: his phone's audio runs on through the quiet after his last word.
+  const isHeldFollowUp = (a: {
+    rootWakeStart?: string;
+    saidAt: string;
+    speechEnd?: string;
+    wakeStart?: string;
+  }) =>
+    followUpStart !== undefined &&
+    a.rootWakeStart !== undefined &&
+    a.speechEnd !== undefined &&
+    isSameWake(Date.parse(a.rootWakeStart), start) &&
+    saidAtOf(a) <= tappedAt &&
+    Date.parse(a.speechEnd) - followUpStart > WAKE_TOLERANCE_MS;
   return spoken.find((e) => {
     const a = asks.get(e.askKey);
     return (
@@ -173,7 +188,8 @@ export function wakeEntryOf(
       ((followUpStart === undefined &&
         a.wakeStart !== undefined &&
         isSameWake(Date.parse(a.wakeStart), start)) ||
-        isInTappedSpan(saidAtOf(a), followUpStart ?? start, tappedAt))
+        isInTappedSpan(saidAtOf(a), followUpStart ?? start, tappedAt) ||
+        isHeldFollowUp(a))
     );
   })?.id;
 }
