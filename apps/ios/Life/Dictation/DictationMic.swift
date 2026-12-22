@@ -125,7 +125,7 @@ struct DictationMic: View {
     private func act(_ act: DictationPress.Act?) {
         switch act {
         case .start: begin()
-        case .stop: dictation.pause()
+        case .stop: dictation.stop()
         case .cancel: dictation.cancel()
         case .send: fly()
         case nil: break

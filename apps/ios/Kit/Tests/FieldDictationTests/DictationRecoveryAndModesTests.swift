@@ -245,6 +245,26 @@ private let kLocalQuickStopFillByte: UInt8 = 7
     #expect(quickLocal.problem == nil && quickLocal.landed == nil)
     #expect(store.latestPending(forTarget: "composer") == nil)
 
+    // Stopped too soon to hold a word: its recording goes with it, whether or not the microphone had opened.
+    for opensFirst in [true, false] {
+        let dropped: (recording: DictationRecoveryStore.PendingRecording, pcmURL: URL) = try store.begin(
+            mode: .appleOnDevice, target: "composer", pairingScope: nil, createdAt: created)
+        try pcm.write(to: dropped.pcmURL)
+        let tooShort = Dictation(
+            begin: { _ in
+                DictationRun(level: { kSampleLevel }, recoveryID: dropped.recording.id, finish: { pcm })
+            },
+            words: { _ in "never asked" },
+            refused: { false })
+        tooShort.recoveryStore = store
+        tooShort.start()
+        if opensFirst { try await until { tooShort.phase == .listening } }
+        tooShort.stop(at: tooShort.runStarted)
+        #expect(tooShort.phase == .rest)
+        try await until { store.latestPending(forTarget: "composer") == nil }
+        #expect(tooShort.landed == nil)
+    }
+
     // Explicit retry of short saved audio with empty words preserves audio instead of silently discarding it.
     let retryStarted: (recording: DictationRecoveryStore.PendingRecording, pcmURL: URL) = try store.begin(
         mode: .pairedHost, target: "composer", pairingScope: "scope", createdAt: created)

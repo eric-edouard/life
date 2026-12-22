@@ -58,7 +58,7 @@ struct Dictating: ViewModifier {
             // The start's tap is the microphone's, as the finger goes down (`DictationMic`).
             .haptic(trigger: dictation.phase) { old, new in
                 switch (old, new) {
-                case (.starting, .writing), (.listening, .writing): .impact(weight: .light)
+                case (.starting, .writing), (.listening, .writing), (.listening, .rest): .impact(weight: .light)
                 default: nil
                 }
             }
