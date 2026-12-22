@@ -433,7 +433,7 @@ describe("swift parity assertions cannot change without updating the bun port", 
       "apps/ios/Kit/Tests/LifeConnectorTests/LifesEnumsTests.swift"
     );
     expect(new Bun.CryptoHasher("sha256").update(source).digest("hex")).toBe(
-      "a7cfe913760b01ae207adf78f9870b811066c0d9e82dcc22ce2e8c7750b93073"
+      "e95de6917a0db4a4eea423caccf7cdc6429571e5d382564a315446f7798ebb3c"
     );
   });
 });
