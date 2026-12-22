@@ -154,6 +154,25 @@ export const askIdOfWake = (db: Db, wakeStart: number): string | null =>
     .orderBy(asc(sql`abs(${heyLifeWake.wakeStart} - ${wakeStart})`))
     .get()?.askId ?? null;
 
+/** Marked wake start instants (ms) recorded for `sourceId` within `[fromMs, toMs]`. */
+export const readWakeStartsInRange = (
+  db: Db,
+  sourceId: string,
+  fromMs: number,
+  toMs: number
+): number[] =>
+  db
+    .select({ wakeStart: heyLifeWake.wakeStart })
+    .from(heyLifeWake)
+    .where(
+      and(
+        eq(heyLifeWake.sourceId, sourceId),
+        between(heyLifeWake.wakeStart, new Date(fromMs), new Date(toMs))
+      )
+    )
+    .all()
+    .map((r) => r.wakeStart.getTime());
+
 export const readHeyLifeAsk = (db: Db, askId: string) =>
   db.select().from(heyLifeAsk).where(eq(heyLifeAsk.askId, askId)).get() ?? null;
 

@@ -154,3 +154,29 @@ test("a completed hand-over of main outranks setup, never a pending or failed on
   seeding(db).run("update move set failed = 'refused' where ask = 'pick'");
   expect(current().setupProvider).toBe("codex");
 });
+
+test("followRuntimeSettings moves active roleless workers without overrides to defaultSelection, preserving overridden and inactive workers", async () => {
+  const { db } = t.agentService;
+  t.agentService.runtimes.codex = claude.runtime;
+  seeding(db).run(
+    "insert into agent(id, brief, runtime, folder, model, options, status, role, created_at) values ('w_default', 'b', 'claudeAgent', '/tmp', null, null, 'active', null, '2026-12-21T00:00:00.000Z')"
+  );
+  seeding(db).run(
+    "insert into agent(id, brief, runtime, folder, model, options, status, role, created_at) values ('w_override', 'b', 'claudeAgent', '/tmp', 'claude-opus-5-5', null, 'active', null, '2026-12-21T00:00:00.000Z')"
+  );
+  seeding(db).run(
+    "insert into agent(id, brief, runtime, folder, model, options, status, role, created_at) values ('w_stopped', 'b', 'claudeAgent', '/tmp', null, null, 'stopped', null, '2026-12-21T00:00:00.000Z')"
+  );
+  setSettings({
+    agentService: {
+      defaultSelection: { instanceId: "codex", model: "gpt-6.3-astra" },
+    },
+  });
+  await followRuntimeSettings(t.agentService);
+  const moves = db
+    .query<{ agent_id: string; to_runtime: string }, []>(
+      "select agent_id, to_runtime from move where agent_id in ('w_default', 'w_override', 'w_stopped')"
+    )
+    .all();
+  expect(moves).toEqual([{ agent_id: "w_default", to_runtime: "codex" }]);
+});

@@ -65,8 +65,17 @@ test("no sample when the run left is shorter than a clean turn", () => {
 test("no sample without a speaker, too short, or overlapping another speaker", () => {
   expect(sampleRange(parsed([turn(0, 5, null)], []), 0)).toBeNull();
   expect(sampleRange(parsed([turn(0, 1)], []), 0)).toBeNull();
+  expect(sampleRange(parsed([turn(0, 1.28)], []), 0)).toBeNull();
+  expect(sampleRange(parsed([turn(0, 1.28)], []), 0, 1.0)).toEqual([0, 1.28]);
   expect(
     sampleRange(parsed([turn(0, 5), turn(4, 9, "speaker_1")], []), 0)
+  ).toBeNull();
+  expect(
+    sampleRange(
+      parsed([turn(0, 1.28), turn(1.0, 2.5, "speaker_1")], []),
+      0,
+      1.0
+    )
   ).toBeNull();
 });
 

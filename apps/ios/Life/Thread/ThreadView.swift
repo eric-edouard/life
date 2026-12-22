@@ -64,7 +64,8 @@ struct ThreadView: View {
     }
 
     @ViewBuilder private func line(
-        _ line: ThreadTimeline.Line, of timeline: ThreadTimeline, activeSendID: UUID?, previousHadResponse: Bool = true
+        _ line: ThreadTimeline.Line, of timeline: ThreadTimeline, visibleEntries: [ThreadEntry], activeSendID: UUID?,
+        previousHadResponse: Bool = true
     ) -> some View {
         switch line {
         case .turn(let turn, let day, let isDayApart, _):
@@ -77,7 +78,9 @@ struct ThreadView: View {
                 }
             VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
                 if let day { mark(day).padding(.top, isDayApart ? Metrics.Spacing.s : Metrics.Spacing.zero) }
-                turnView(turn, isLatest: turn.id == timeline.latest, activeSendID: activeSendID)
+                turnView(
+                    turn, isLatest: turn.id == timeline.latest,
+                    isLatestAsk: turn.entry.id == visibleEntries.last?.id, activeSendID: activeSendID)
             }
             .padding(.top, max(0, topGap - catalog.number("thread.itemGap")))
         case .spokenWake:
@@ -88,7 +91,9 @@ struct ThreadView: View {
 
     /// His ask's bubble (none on a late reply or a tapped quick edit), then what Life does and says. Only the latest
     /// turn's questions can be answered: an earlier one's are stale once he has said more.
-    private func turnView(_ turn: ThreadTimeline.Turn, isLatest: Bool, activeSendID: UUID?) -> some View {
+    private func turnView(
+        _ turn: ThreadTimeline.Turn, isLatest: Bool, isLatestAsk: Bool, activeSendID: UUID?
+    ) -> some View {
         let entry = turn.entry
         let actions = isLatest ? actions : BlockActions()
         return VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
@@ -111,7 +116,7 @@ struct ThreadView: View {
                 EntryView(
                     entry: response,
                     thread: thread,
-                    isLatestAsk: entry.id == thread.entries.last?.id,
+                    isLatestAsk: isLatestAsk,
                     actions: actions,
                     voiceCandidate: candidate(for: response),
                     isVoiceConfirmed: isVoiceConfirmed(for: response),
@@ -200,6 +205,25 @@ struct ThreadView: View {
             OwnerVoiceTurnKey(pairing: pairing, jobId: turn.jobId, turnIndex: turn.turnIndex))
     }
 
+    /// True only once candidate lookup has finished and confirmed no interactive recovery control exists for an empty
+    /// unverified spoken refusal, so it can be hidden from the chat thread without suppressing loading recovery cards.
+    private func isHiddenUnverifiedRefusal(_ entry: ThreadEntry) -> Bool {
+        guard entry.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            entry.phase == .failed,
+            entry.answer == nil,
+            let turn = entry.spoken?.turn,
+            !isVoiceConfirmed(for: entry),
+            candidate(for: entry) == nil
+        else { return false }
+        guard let pairing = sync.pairedServerID, sync.client != nil else { return true }
+        if !OwnerVoiceRecovery.canConfirmSpokenRefusal(
+            isFailed: true, hasAnswer: false, jobId: turn.jobId, turnIndex: turn.turnIndex, isHostSupported: true)
+        {
+            return true
+        }
+        return voiceCandidates.hasUnavailableResult(pairing: pairing, jobId: turn.jobId, turnIndex: turn.turnIndex)
+    }
+
     private func finishVoiceConfirm(for entry: ThreadEntry, outcome: OwnerVoiceRecovery.ConfirmState) {
         guard let pairing = sync.pairedServerID, let turn = entry.spoken?.turn else { return }
         if outcome == .added {
@@ -267,7 +291,13 @@ struct ThreadView: View {
     }
 
     var body: some View {
-        let timeline = thread.timeline(calendar: calendar)
+        let visibleEntries = thread.entries.filter { !isHiddenUnverifiedRefusal($0) }
+        let timeline =
+            visibleEntries.count == thread.entries.count
+            ? thread.timeline(calendar: calendar)
+            : ThreadTimeline(
+                entries: visibleEntries, lateReplies: thread.lateReplies(to:), calendar: calendar,
+                pendingSpokenWakeID: thread.heyLifeBubble?.id)
         let activeSendID = latestSendingTurnID(in: timeline)
         let effectivePinnedID = activeSendID ?? pinnedTurnID
         let pinnedLastID: UUID? = {
@@ -288,16 +318,19 @@ struct ThreadView: View {
                 ForEach(Array(timeline.lines.enumerated()), id: \.element.turnID) { index, item in
                     let prevHasResponse = index > 0 ? lineHasVisibleResponse(timeline.lines[index - 1]) : true
                     let isPinnedRow = item.turnID == pinnedLastID
-                    line(item, of: timeline, activeSendID: activeSendID, previousHadResponse: prevHasResponse)
-                        .frame(minHeight: isPinnedRow ? activeMinHeight : nil, alignment: .top)
-                        .id(item.turnID)
-                        .modifier(
-                            PrependAnchorTracker(isAnchor: item.turnID == prependAnchorID && !isAtBottom) { delta in
-                                let targetY = max(0, scrollOffset.top + delta)
-                                scrollOffset.top = targetY
-                                position.scrollTo(y: targetY)
-                            }
-                        )
+                    line(
+                        item, of: timeline, visibleEntries: visibleEntries, activeSendID: activeSendID,
+                        previousHadResponse: prevHasResponse
+                    )
+                    .frame(minHeight: isPinnedRow ? activeMinHeight : nil, alignment: .top)
+                    .id(item.turnID)
+                    .modifier(
+                        PrependAnchorTracker(isAnchor: item.turnID == prependAnchorID && !isAtBottom) { delta in
+                            let targetY = max(0, scrollOffset.top + delta)
+                            scrollOffset.top = targetY
+                            position.scrollTo(y: targetY)
+                        }
+                    )
                 }
                 Notices()
             }

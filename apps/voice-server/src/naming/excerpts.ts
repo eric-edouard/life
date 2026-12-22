@@ -13,10 +13,11 @@ import { setImmediate } from "node:timers/promises";
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import type { ParsedTranscript } from "@voice/db/schema";
+import type { JobMap, ParsedTranscript } from "@voice/db/schema";
 
 import { macSocket } from "../mac/index";
-import { recognize, sampleRange } from "../speakers/index";
+import { captureRange, startsOf } from "../shared/index";
+import { RECOGNITION, recognize, sampleRange } from "../speakers/index";
 import type { AudioStore } from "../store/index";
 import {
   heldBack,
@@ -29,6 +30,7 @@ import {
   readJobAssignments,
   readJobExcerptAudio,
   readPendingJobExcerpts,
+  readWakeStartsInRange,
   record,
   sampledTurnIndexes,
   speakerOf,
@@ -52,17 +54,78 @@ const EXCERPTS = {
   // cut to its first `maxSeconds`.
   maxPerJob: 200,
   maxSeconds: 30,
+  // A short solo wake turn (e.g. "life can you hear me", 1.28 s) may clip below the general 1.5 s floor;
+  // allow 1.0 s strictly for the turn whose capture span overlaps a recorded `hey_life_wake`.
+  wakeMinTurnSeconds: 1.0,
+  wakeOverlapLeadMs: 1500,
 } as const;
+
+const captureMsOf = (map: JobMap, offsetSec: number): number | null => {
+  const offsetMs = offsetSec * 1000;
+  const starts = startsOf(map);
+  for (let i = 0; i < map.segments.length; i += 1) {
+    const seg = map.segments[i];
+    const segStart = starts[i];
+    if (!seg || segStart === undefined) continue;
+    const dur = seg[1] - seg[0];
+    if (offsetMs >= segStart && offsetMs <= segStart + dur) {
+      return seg[0] + (offsetMs - segStart);
+    }
+  }
+  return null;
+};
+
+/** Turn indexes in `parsed` whose capture span directly overlaps a recorded `hey_life_wake` for `sourceId`. */
+function wakeTurnIndexes(
+  db: Db,
+  sourceId: string,
+  map: JobMap | null,
+  parsed: ParsedTranscript
+): Set<number> {
+  const matched = new Set<number>();
+  if (!map) return matched;
+  const range = captureRange(map);
+  if (!range) return matched;
+  const wakes = readWakeStartsInRange(
+    db,
+    sourceId,
+    range.start - EXCERPTS.wakeOverlapLeadMs,
+    range.end + EXCERPTS.wakeOverlapLeadMs
+  );
+  if (wakes.length === 0) return matched;
+  for (const [index, turn] of parsed.turns.entries()) {
+    const startMs = captureMsOf(map, turn.start);
+    const endMs = captureMsOf(map, turn.end);
+    if (startMs === null || endMs === null) continue;
+    if (
+      wakes.some(
+        (wakeMs) =>
+          wakeMs >= startMs - EXCERPTS.wakeOverlapLeadMs && wakeMs <= endMs
+      )
+    ) {
+      matched.add(index);
+    }
+  }
+  return matched;
+}
 
 // The clean turns of a job without a sample yet, longest first up to the cap, in order, each with the stretch
 // sampled (`sampleRange`).
-function wantedTurns(db: Db, jobId: string, parsed: ParsedTranscript) {
+function wantedTurns(
+  db: Db,
+  jobId: string,
+  parsed: ParsedTranscript,
+  wakeTurns: Set<number> = new Set()
+) {
   const sampled = sampledTurnIndexes(db, jobId);
   const assignments = readJobAssignments(db, [jobId]);
   return parsed.turns
     .flatMap((turn, index) => {
       const assignment = speakerOf(assignments, turn.speakerId, index);
-      const range = sampleRange(parsed, index);
+      const minSeconds = wakeTurns.has(index)
+        ? EXCERPTS.wakeMinTurnSeconds
+        : RECOGNITION.minTurnSeconds;
+      const range = sampleRange(parsed, index, minSeconds);
       return turn.speakerId !== null &&
         turn.speakerId !== "" &&
         range !== null &&
@@ -280,7 +343,13 @@ export function excerptSampler(
     ) {
       return { kind: "retry_later" };
     }
-    const wanted = wantedTurns(db, jobId, transcript.parsed);
+    const wakeTurns = wakeTurnIndexes(
+      db,
+      cuttable.sourceId,
+      cuttable.map,
+      transcript.parsed
+    );
+    const wanted = wantedTurns(db, jobId, transcript.parsed, wakeTurns);
     if (wanted.length === 0) {
       return done(jobId);
     }
@@ -320,8 +389,14 @@ export function excerptSampler(
     ) {
       return null;
     }
-    const ranges = wantedTurns(db, jobId, predicted).map(({ range }) =>
-      excerptRange(range)
+    const wakeTurns = wakeTurnIndexes(
+      db,
+      cuttable.sourceId,
+      cuttable.map,
+      predicted
+    );
+    const ranges = wantedTurns(db, jobId, predicted, wakeTurns).map(
+      ({ range }) => excerptRange(range)
     );
     let ogg: Uint8Array | null = null;
     if (ranges.length > 0) {

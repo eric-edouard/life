@@ -137,6 +137,15 @@ public final class OwnerVoiceCandidateBatcher {
         return clip
     }
 
+    /// Returns `true` only after candidate lookup has completed and confirmed no playable recovery clip exists for
+    /// `(pairing, jobId, turnIndex)`. Returns `false` while uncached or still loading so interactive recovery controls
+    /// are never suppressed prematurely.
+    public func hasUnavailableResult(pairing: String, jobId: String, turnIndex: Int) -> Bool {
+        let key = OwnerVoiceTurnKey(pairing: pairing, jobId: jobId, turnIndex: turnIndex)
+        guard case .unavailable(let at) = cached[key] else { return false }
+        return now().timeIntervalSince(at) < negativeTTL
+    }
+
     /// Removes one turn from the cache (for example, right after `POST /owner-voice/confirm` completes).
     public func invalidate(pairing: String, jobId: String, turnIndex: Int) {
         let key = OwnerVoiceTurnKey(pairing: pairing, jobId: jobId, turnIndex: turnIndex)

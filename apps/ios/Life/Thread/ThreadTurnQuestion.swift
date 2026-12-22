@@ -64,7 +64,7 @@ struct ThreadTurnQuestion: View {
     }
 
     private var isSpokenSent: Bool {
-        (spoken != nil || isFromPendant) && heyLife == nil
+        !words.isEmpty && (spoken != nil || isFromPendant) && heyLife == nil
     }
 
     private var question: some View {

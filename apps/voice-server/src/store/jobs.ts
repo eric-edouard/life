@@ -740,6 +740,7 @@ export const readJobExcerptAudio = (db: Db, jobId: string) =>
       cutAt: transcripts.excerptsAt,
       map: transcriptionJobs.map,
       objectKey: transcriptionJobs.objectKey,
+      sourceId: transcriptionJobs.sourceId,
     })
     .from(transcripts)
     .innerJoin(transcriptionJobs, eq(transcriptionJobs.id, transcripts.jobId))

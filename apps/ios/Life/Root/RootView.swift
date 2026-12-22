@@ -56,6 +56,10 @@ struct RootView: View {
     @State private var isInterviewShown = false
     /// Bounded post-answer refresh task waiting for T3's ephemeral prompt suggestion (2 s and 6 s).
     @State private var suggestionFollowUpTask: Task<Void, Never>?
+    /// Empty unverified spoken refusals already seen (seeded on first load so historical refusals never resurface).
+    @State private var seenUnverifiedRefusalIDs: Set<UUID>? = nil
+    /// Latest newly-arrived unverified spoken refusal surfaced in the composer instead of a ghost thread row.
+    @State private var voiceRefusalNoticeID: UUID? = nil
 
     /// Read before building either tab. A tab that has not appeared cannot override the current rail.
     @Environment(\.systemRailEdge) private var sideBar
@@ -171,6 +175,12 @@ struct RootView: View {
         // An answer may have changed the design or settled a card (his words naming a guessed person).
         .onChange(of: thread.latestLandedAnswer) {
             answerLanded()
+        }
+        .onChange(of: thread.entries.map(\.id), initial: true) {
+            reconcileVoiceRefusalNotice()
+        }
+        .onChange(of: thread.heyLifeBubble?.id) {
+            if thread.heyLifeBubble != nil { voiceRefusalNoticeID = nil }
         }
         .environment(\.windowSizeClass, sizeClass)
         .preferredColorScheme(appearance.scheme)
@@ -550,38 +560,80 @@ struct RootView: View {
     }
 
     private var pendantNotice: PendantNotice? {
-        guard door.topField == nil, let ask = thread.heyLifeBubble, case .ended(let end) = ask.phase else { return nil }
-        let shown = HeyLifePresentation(ask)
-        let (tone, title, subtitle): (PendantNotice.Tone, String, String) =
-            switch end {
-            case .uploadFailed:
-                (.warning, "Pendant couldn’t send yet", "It will try again automatically.")
-            case .offline:
-                (.info, "You’re offline", "Life will hear your pendant when you’re back.")
-            case .macNotAnswering:
-                (.warning, "Your computer isn’t answering", "Life will hear your pendant once it’s back.")
-            case .macBehind:
-                (.info, "Your computer is catching up", "Life will hear your pendant shortly.")
-            case .pendantDropped:
-                (.warning, "Pendant disconnected", "Life will hear your request once it syncs.")
-            case .liveLost:
-                (.info, "Live listening stopped", "Life will hear your request once it syncs.")
-            case .transcriptionOff:
-                (.warning, "Transcription is off", "Turn it on so Life can hear your pendant.")
-            case .wakeRefused:
-                (.warning, "Hey Life is turned off", "Enable Hey Life in Settings to use wake words.")
-            case .noNews:
-                (.info, "Pendant didn’t catch a request", "Say Hey Life again if you still want it.")
-            }
-        return PendantNotice(
-            id: ask.id,
-            tone: tone,
-            title: title,
-            subtitle: subtitle,
-            actionLabel: shown.action?.label,
-            action: shown.action != nil ? { openAppURL(shown.link) } : nil,
-            dismiss: { thread.cancelHeyLife(ask: ask.id) }
-        )
+        guard door.topField == nil else { return nil }
+        if let ask = thread.heyLifeBubble, case .ended(let end) = ask.phase {
+            let shown = HeyLifePresentation(ask)
+            let (tone, title, subtitle): (PendantNotice.Tone, String, String) =
+                switch end {
+                case .uploadFailed:
+                    (.warning, "Pendant couldn’t send yet", "It will try again automatically.")
+                case .offline:
+                    (.info, "You’re offline", "Life will hear your pendant when you’re back.")
+                case .macNotAnswering:
+                    (.warning, "Your computer isn’t answering", "Life will hear your pendant once it’s back.")
+                case .macBehind:
+                    (.info, "Your computer is catching up", "Life will hear your pendant shortly.")
+                case .pendantDropped:
+                    (.warning, "Pendant disconnected", "Life will hear your request once it syncs.")
+                case .liveLost:
+                    (.info, "Live listening stopped", "Life will hear your request once it syncs.")
+                case .transcriptionOff:
+                    (.warning, "Transcription is off", "Turn it on so Life can hear your pendant.")
+                case .wakeRefused:
+                    (.warning, "Hey Life is turned off", "Enable Hey Life in Settings to use wake words.")
+                case .noNews:
+                    (.info, "Pendant didn’t catch a request", "Say Hey Life again if you still want it.")
+                }
+            return PendantNotice(
+                id: ask.id,
+                tone: tone,
+                title: title,
+                subtitle: subtitle,
+                actionLabel: shown.action?.label,
+                action: shown.action != nil ? { openAppURL(shown.link) } : nil,
+                dismiss: { thread.cancelHeyLife(ask: ask.id) }
+            )
+        }
+        if let noticeID = voiceRefusalNoticeID {
+            return PendantNotice(
+                id: noticeID,
+                tone: .info,
+                title: "Voice not recognized",
+                subtitle: "Say Hey Life to try again.",
+                actionLabel: nil,
+                action: nil,
+                dismiss: { voiceRefusalNoticeID = nil }
+            )
+        }
+        return nil
+    }
+
+    private func reconcileVoiceRefusalNotice() {
+        let entries = thread.entries
+        let refusals = entries.filter {
+            $0.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && $0.phase == .failed
+                && $0.answer == nil
+                && $0.spoken?.turn != nil
+        }
+        if seenUnverifiedRefusalIDs == nil {
+            guard !entries.isEmpty else { return }
+            seenUnverifiedRefusalIDs = Set(refusals.map(\.id))
+            return
+        }
+        var seen = seenUnverifiedRefusalIDs ?? []
+        var newestRefusal: UUID?
+        for entry in refusals where !seen.contains(entry.id) {
+            seen.insert(entry.id)
+            newestRefusal = entry.id
+        }
+        seenUnverifiedRefusalIDs = seen
+        if let newestRefusal {
+            voiceRefusalNoticeID = newestRefusal
+        } else if let last = entries.last, !refusals.contains(where: { $0.id == last.id }) {
+            // A real new ask or reply clears any previous voice-not-recognized composer notice.
+            voiceRefusalNoticeID = nil
+        }
     }
 
     /// The files the phone may keep a copy of: his thread's, and the tray's.

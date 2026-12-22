@@ -42,13 +42,14 @@ export const identityClipSeconds = (start: number, end: number): number =>
  */
 export function sampleRange(
   parsed: ParsedTranscript,
-  index: number
+  index: number,
+  minSeconds: number = RECOGNITION.minTurnSeconds
 ): [number, number] | null {
   const { turns, words } = parsed;
   const turn = turns[index];
   if (
     !turn?.speakerId ||
-    turn.end - turn.start < RECOGNITION.minTurnSeconds ||
+    turn.end - turn.start < minSeconds ||
     turns.some(
       (o) =>
         o.speakerId !== turn.speakerId &&
@@ -69,7 +70,7 @@ export function sampleRange(
   const last = run?.at(-1);
   const best: [number, number] | null =
     first && last ? [first.start, Math.min(last.end, turn.end)] : null;
-  return best && best[1] - best[0] >= RECOGNITION.minTurnSeconds ? best : null;
+  return best && best[1] - best[0] >= minSeconds ? best : null;
 }
 
 function nonOverlappingSpans(

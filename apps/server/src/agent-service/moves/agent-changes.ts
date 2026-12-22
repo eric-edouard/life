@@ -701,16 +701,83 @@ async function followRoleRuntimeSetting(
   commitRoleRuntimeSetting(agentService, role, wantKey, switchTo, blocked);
 }
 
+const WORKERS_RUNTIME_KEY = "workers";
+
+async function followWorkerRuntimeSetting(
+  agentService: AgentService,
+  set: ReturnType<typeof settings>["agentService"]
+) {
+  const { db } = agentService;
+  const want = set?.defaultSelection;
+  if (want === undefined) {
+    return;
+  }
+  const wantKey = selectionKeyOf(want);
+  const seen = db
+    .query<{ runtime: string }, [string]>(
+      "select runtime from role_runtime_seen where role = ?"
+    )
+    .get(WORKERS_RUNTIME_KEY)?.runtime;
+  if (seen === wantKey) {
+    return;
+  }
+  // Only active roleless workers without explicit per-agent model/options overrides follow the global Agents setting.
+  const workers = db
+    .query<{ id: string }, [string]>(
+      "select id from agent where role is null and status = 'active' and ended_at is null and model is null and options is null and runtime != ?"
+    )
+    .all(want.instanceId);
+  const blocked =
+    workers.length > 0
+      ? await blockOf(agentService, want.instanceId)
+      : undefined;
+  if (blocked !== undefined && blocked !== "") {
+    return;
+  }
+  const results = db.transaction(() => {
+    upsertRoleRuntimeSeen(db, WORKERS_RUNTIME_KEY, wantKey, now());
+    return workers.map((worker) => {
+      const ask = `setting:worker:${worker.id}:${want.instanceId}:${now()}`;
+      const r = recordReassignmentOrRuntimeSwitch(
+        agentService,
+        ask,
+        {
+          action: "hand_over",
+          agent: worker.id,
+          runtime: want.instanceId,
+        },
+        { blocked }
+      );
+      recordAgentChange(db, {
+        agentId: worker.id,
+        appliedAt: now(),
+        ask,
+        error: "error" in r ? r.error : null,
+      });
+      return { agent: worker.id, ask, refused: "error" in r };
+    });
+  })();
+  for (const done of results) {
+    log("agent-service.change", {
+      agent: done.agent,
+      ask: done.ask,
+      ...(done.refused ? { refused: "refused" } : {}),
+    });
+  }
+}
+
 /**
  * His selection setting for a standing role (`roleSelections`, else `defaultSelection`: `selectionOf`) followed (his word
  * of 9 Dec 2026, #2668): once it changes from what the agent service last saw (`role_runtime_seen`, its `selectionKeyOf`),
  * its standing agent is switched to its instance as by his `hand_over` (one move, `setting:<role>:<instance>:<at>`, its
  * refusal kept), so a switch of his own away from the setting is never undone; on that instance already, its model and
  * options follow the setting at its next turn (`agentSelectionOf`). First seen, it is only recorded.
+ * Active roleless workers without explicit per-agent overrides also follow `defaultSelection` under the `"workers"` key.
  */
 export async function followRuntimeSettings(agentService: AgentService) {
   const set = settings().agentService;
   for (const role of AgentRole.options) {
     await followRoleRuntimeSetting(agentService, role, set);
   }
+  await followWorkerRuntimeSetting(agentService, set);
 }

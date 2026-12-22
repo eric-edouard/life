@@ -278,6 +278,7 @@ export {
 export {
   activityCountOf,
   askIdOfWake,
+  readWakeStartsInRange,
   clearHeyLifeTokens,
   deleteStartToken,
   dropHeyLifeToken,
