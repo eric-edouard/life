@@ -115,23 +115,45 @@ that safe.
 
 ## The phone
 
+### What Life is doing, outside Life
+
+One Live Activity says what Life is doing about the newest thing he asked, spoken or typed in the app, on the Lock
+Screen and in the Dynamic Island, in the thread's own words and order (the owner's yes to each state, 22 Dec 2026). A
+newer ask takes its place; background work he didn't ask for never starts one; Siri's and other apps' asks don't either.
+
+| What is going on | It says | Island |
+| --- | --- | --- |
+| On its way | "Sending…", his question | Sending |
+| Life works | its step, with one sweep of the thread's shimmer each, his question under it; the agents at work beside it | Answering, or their rings |
+| It waits for Face ID | "Confirm with Face ID" | Needs you |
+| The computer, or the phone, is out of reach | "Your computer isn’t answering" ("You’re offline"), how many requests wait | Waiting |
+| The computer went quiet while Life worked | "No news from your computer", when it was last heard and what it did | No news |
+| No answer came | the thread's reason, what happened first | Stopped |
+| Answered | the answer's first line | Answered |
+| An agent still works on what he asked, 5 minutes after the answer | one: its step, its task and how far it is; several: a ring each, "3 agents working" | 3 of 5, or 3 |
+
+It ends when the answer lands in the open app. Away, an answer stays 5 minutes and a reason 15; work an agent still does
+on that ask keeps it, 8 hours at most. The phone asleep can't send: after two minutes "Your computer isn’t answering"
+becomes "Open Life to send it". A message he approved that still goes after 3 seconds shows too, when nothing else does:
+"Sending your message", then "Sent" for a minute, or why it wasn't.
+
 ### A "Hey Life" ask outside Life
 
-One Live Activity follows his newest ask on the Lock Screen (and the Dynamic Island where the phone has one), started
+The same Live Activity follows it, started
 by the phone itself while Life is in front, else by the Mac's push the moment his wake reaches it; the Mac pushes each
 later state to it, so it moves on with Life asleep. "Life is listening…" (after the owner's "Hey Life request heard"
 alert; the pendant's live level while Life is in front;
 "You can keep talking." only while Life would still join his speech, two minutes at most), Transcribing… (at once
 when the phone hears his speech end, two seconds of quiet after it), Life is
-answering (its latest step, else his words), Life answered you (the answer's first line), or ended with the reason in
+answering (as above), Life answered you (the answer's first line), or ended with the reason in
 full. One mark
-carries it, changing form: level bars, one writing line, Life's L breathing, a calm tick, or the flag. The whole
+carries it, changing form: level bars, one writing line, Life's L, a calm tick, or the flag. The whole
 activity is one tap: the answer's entry, the reason's screen (the pendant, transcription), or the thread. A reason
 that only delays the ask (the pendant dropped, offline, the computer not answering or behind, an upload failing)
 keeps it, and Life's entry moves it on once his words get through; an answer stays nonterminal while follow-up speech
 can still join (bounded by the join window and any in-flight transcription), then ends and stays 5 minutes, a final
 reason 15, or until he swipes it away (a deliberate dismissal is never revived for that ask). With no news it says so
-(before an entry after 3 minutes, while answering after 10).
+(before an entry after 3 minutes, while answering after 11).
 In the background (iOS refuses the phone a start there) one notification says the same at once, replaced in place,
 gone by itself 15 minutes after its last change, or as soon as the Mac's activity shows and the app is awake to see
 it; asleep, both stay until the app next runs. Offline, the Mac hears nothing: the notification stays and says why. In

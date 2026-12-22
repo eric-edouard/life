@@ -45,6 +45,9 @@ export const router = () =>
           ),
   });
 
+/** A Live Activity's ask, as its rows are keyed: Swift writes a UUID in capitals, Life in small letters. */
+export const ActivityAskId = z.uuid().toLowerCase();
+
 export const IdParam = z.object({ id: z.uuid() });
 // A page batch's first index, in the path. Coerced, it would document as optional and nullable, which no client
 // generator accepts for a path parameter.

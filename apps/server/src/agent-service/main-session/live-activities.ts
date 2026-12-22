@@ -204,7 +204,7 @@ function agentsAround(
       isSilent: w.isSilent,
       ...(doing ? { doing } : {}),
       ...(w.runsOn.driver === null ? {} : { provider: w.runsOn.driver }),
-      ...(w.steps ?? {}),
+      ...w.steps,
       ...(title ? { title } : {}),
     };
   });

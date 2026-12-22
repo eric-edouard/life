@@ -36,7 +36,15 @@ import {
   storePushToken,
   tokenPrefix,
 } from "../store/index";
-import { ApiError, json, Notified, router, Stored, sizeLimit } from "./common";
+import {
+  ActivityAskId,
+  ApiError,
+  json,
+  Notified,
+  router,
+  Stored,
+  sizeLimit,
+} from "./common";
 
 const MAX_EVENT_BYTES = 8 * 1024;
 const LiveStatus = z
@@ -183,7 +191,7 @@ export function healthRoutes(
               "application/json": {
                 schema: z
                   .object({
-                    askId: z.uuid().optional(),
+                    askId: ActivityAskId.optional(),
                     clientId: z.string().min(1).max(500),
                     token: z.string().regex(PUSH_TOKEN),
                   })
@@ -260,7 +268,7 @@ export function healthRoutes(
                     ask: z.union([
                       z.object({ wakeStart: OffsetInstant }).strict(),
                       z
-                        .object({ askedAt: OffsetInstant, id: z.uuid() })
+                        .object({ askedAt: OffsetInstant, id: ActivityAskId })
                         .strict(),
                     ]),
                     asked: z.string().max(4000).optional(),

@@ -8,8 +8,6 @@ public struct HeyLifeOutside: Equatable, Sendable {
     public enum Command: Equatable, Sendable {
         /// End every activity running now but the one showing this ask (nil: every one), at once.
         case endAll(except: UUID?)
-        /// End every activity past its stale date: one an earlier run left, that no push moved on.
-        case endStale
         /// Start an activity for it, or take the one the Mac pushed for it; the owner answers `started`, `adopted` or
         /// `refused`.
         case start(HeyLifeState)
@@ -36,12 +34,9 @@ public struct HeyLifeOutside: Equatable, Sendable {
 
     public init() {}
 
-    /// The app launched: the notification and the stale activities an earlier run left go. A live activity stays: the
-    /// Mac's pushes move it on and end it, and one it just started may be what woke the app.
-    public func launched() -> [Command] { [.endStale, .clearNotification] }
-
-    /// The newest ask moved (nil: the thread started over).
-    public mutating func follow(_ ask: HeyLifeState?, now: Date) -> [Command] {
+    /// The newest ask moved (nil: the thread started over). `isWorkRunning`: an agent still works on what its entry
+    /// handed over, so his computer ends the activity, never the phone.
+    public mutating func follow(_ ask: HeyLifeState?, isWorkRunning: Bool = false, now: Date) -> [Command] {
         guard let ask else { return stop() }
         guard ask.id == followed else {
             (followed, dismissed, revived, sent, sentAt, endsAt, mode) = (ask.id, nil, nil, ask, now, nil, .starting)
@@ -74,7 +69,9 @@ public struct HeyLifeOutside: Equatable, Sendable {
                 endsAt = at
                 return [.update(ask), .expireAt(at)]
             case .end(let stays):
-                (mode, endsAt) = (.idle, nil)
+                endsAt = nil
+                if ask.hasEntry, isWorkRunning { return [.update(ask)] }
+                mode = .idle
                 return [.end(ask, stays: stays)]
             }
         }
@@ -99,7 +96,8 @@ public struct HeyLifeOutside: Equatable, Sendable {
         return (wasNotified ? [.clearNotification] : []) + started(now: now)
     }
 
-    /// The owner deliberately dismissed the Live Activity for `id`: stay idle and never revive it for this ask.
+    /// The owner deliberately dismissed the Live Activity for `id`, or a newer ask took its place: stay idle and never
+    /// revive it for this ask.
     public mutating func activityDismissed(id: UUID) -> [Command] {
         guard followed == id else { return [] }
         dismissed = id
@@ -135,7 +133,7 @@ public struct HeyLifeOutside: Equatable, Sendable {
         let isActiveContinuation = current.isContinuation == true && current.isBeforeEntry
         let isActivelyListening = current.phase == .listening && current.sent == nil
         let isOlderEntryPush: Bool = {
-            guard let pushedEntry = Self.entryID(of: state.phase), let currentEntry = Self.entryID(of: current.phase)
+            guard let pushedEntry = state.entry, let currentEntry = current.entry
             else { return false }
             return pushedEntry < currentEntry
         }()
@@ -152,13 +150,6 @@ public struct HeyLifeOutside: Equatable, Sendable {
         return [.update(merged)]
     }
 
-    private static func entryID(of phase: HeyLifeState.Phase) -> Int? {
-        switch phase {
-        case .answering(let id, _), .answered(let id, _), .entryEnded(let id, _, _): id
-        case .listening, .transcribing, .ended: nil
-        }
-    }
-
     /// iOS refused it an activity (the app in the background): the notification carries it.
     public mutating func refused() -> [Command] {
         mode = .notification
@@ -166,9 +157,14 @@ public struct HeyLifeOutside: Equatable, Sendable {
     }
 
     /// Its time came (`expireAt`): an answered activity whose join window closed ends with its normal Lock Screen stay;
-    /// an activity nothing moved on goes, as it shows when stale.
-    public mutating func expire(now: Date) -> [Command] {
+    /// an activity nothing moved on goes, as it shows when stale. An answer whose work an agent still does stays: his
+    /// computer ends it.
+    public mutating func expire(isWorkRunning: Bool = false, now: Date) -> [Command] {
         guard mode == .activity, let endsAt, now >= endsAt, let sent else { return [] }
+        if sent.isFinal, sent.hasEntry, isWorkRunning {
+            self.endsAt = nil
+            return []
+        }
         (mode, self.endsAt) = (.idle, nil)
         switch sent.phase {
         case .answered: return [.end(sent, stays: HeyLifeActivityStep.answerStays)]
