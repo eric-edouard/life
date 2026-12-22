@@ -448,7 +448,8 @@ function syncFooter() {
   const goButton = document.querySelector("#go");
   const label = answer();
   goButton.hidden = !(label || S.busy);
-  goButton.disabled = isAnswerOff();
+  goButton.disabled =
+    isAnswerOff() || (shownStep() === "voice" && voice.answers().isOff);
   if (S.busy) {
     // Built once per answer: a poll that rebuilt it would blank the clock and restart the spinner.
     const key = `${S.busy.since} ${S.busy.label}`;
@@ -629,6 +630,17 @@ function snapshot() {
   );
 }
 
+/** The key is saved: the page it came before (the tray's voice step), else the next step. */
+function leaveKey() {
+  const opened = sessionStorage.getItem("afterKey");
+  sessionStorage.removeItem("afterKey");
+  if (opened === "voice") {
+    handlers.openExplicitStep(opened);
+  } else {
+    go(1);
+  }
+}
+
 const actions = createSetupActions({
   S,
   codex,
@@ -638,6 +650,7 @@ const actions = createSetupActions({
   go,
   isFinished,
   json,
+  leaveKey,
   readAgents,
   readApp,
   readState,
@@ -973,7 +986,8 @@ async function start() {
     sessionStorage.removeItem("explicitStep");
     sessionStorage.setItem("step", S.current);
   } else if (S.explicitStep === "voice" && S.app?.backupKeyUnsaved === true) {
-    // The key he hasn't saved comes first, also after a reload.
+    // The key he hasn't saved comes first, also after a reload, then the page he opened.
+    sessionStorage.setItem("afterKey", "voice");
     handlers.openExplicitStep("backup");
     await actions.readUnsavedKey();
   }

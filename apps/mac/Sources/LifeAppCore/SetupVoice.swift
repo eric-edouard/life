@@ -19,6 +19,8 @@ public final class SetupVoice {
     public private(set) var turn: OwnerVoiceTurn?
     /// When the wait shown began.
     public private(set) var waitingSince = Date()
+    /// He heard the clip shown: only then can he say it is him.
+    public private(set) var isPlayed = false
     public private(set) var isSaving = false
     /// Every recording is transcribed on this Mac, as last read: until it is, the step doesn't say so.
     public private(set) var isKeptHere = false
@@ -61,12 +63,18 @@ public final class SetupVoice {
     }
 
     public func play() {
-        if !host.playClip(wav) { listen(after: .init(id: "no_audio")) }
+        guard let turn else { return }
+        if host.playClip(wav) {
+            isPlayed = true
+        } else {
+            refused.insert(key(turn))
+            listen(after: .init(id: "no_audio"))
+        }
     }
 
     /// "That's me": the one write.
     public func confirm() async {
-        guard let turn, !isSaving else { return }
+        guard let turn, isPlayed, !isSaving else { return }
         silence()
         isSaving = true
         saveFailed = false
@@ -101,7 +109,8 @@ public final class SetupVoice {
         stop()
         since = Date()
         waitingSince = since
-        (screen, notice, refusal, turn, wav, saveFailed) = (.listen, why, why, nil, nil, false)
+        (screen, notice, refusal, turn, wav) = (.listen, why, why, nil, nil)
+        (isPlayed, saveFailed) = (false, false)
         listening = Task { [weak self, host] in
             while !Task.isCancelled {
                 if host.isWindowVisible() { await self?.read() }
@@ -122,7 +131,7 @@ public final class SetupVoice {
         guard !Task.isCancelled else { return }
         isKeptHere = heard?.isKeptHere == true
         guard let heard else {
-            notify(.init(id: "down"))
+            notify(.init(id: "unread"))
             return
         }
         if heard.state == "ready" {

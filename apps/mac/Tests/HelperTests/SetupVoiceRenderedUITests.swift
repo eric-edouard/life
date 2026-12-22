@@ -67,6 +67,11 @@ internal struct SetupVoiceRenderedUITests {
         #expect(page.button(words.confirm.no) != nil && page.button("Skip for now") == nil)
         try await page.capture("mac-voice-2-confirm")
 
+        // His yes is on a clip he played: before that it takes no tap.
+        #expect(page.button(words.confirm.yes)?.isAccessibilityEnabled?() == false)
+        _ = page.button(words.confirm.play)?.accessibilityPerformPress?()
+        await page.settle { page.setup.voice.isPlayed }
+        #expect(page.button(words.confirm.yes)?.isAccessibilityEnabled?() == true)
         answers.confirm = (2, [:])
         _ = page.button(words.confirm.yes)?.accessibilityPerformPress?()
         await page.settle { page.says(words.notSaved) }
@@ -115,6 +120,6 @@ internal struct SetupVoiceRenderedUITests {
             if let button = notice.button { #expect(page.button(button) != nil, "\(id)") }
             try await page.capture("mac-voice-3-\(id)")
         }
-        #expect(words.notices.count == 15)
+        #expect(words.notices.count == 16)
     }
 }

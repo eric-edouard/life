@@ -56,7 +56,8 @@ struct VoiceStep: View {
 
     private func confirm(_ words: TeachVoiceWords) -> some View {
         SetupPage(
-            setup: setup, answer: voice.isSaving ? "Saving…" : words.confirm.yes, isAnswerOn: !voice.isSaving,
+            setup: setup, answer: voice.isSaving ? "Saving…" : words.confirm.yes,
+            isAnswerOn: voice.isPlayed && !voice.isSaving,
             act: { Task { await voice.confirm() } }
         ) {
             Part(at: 0) { Question(words.confirm.title) }

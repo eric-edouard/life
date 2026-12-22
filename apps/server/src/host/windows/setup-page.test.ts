@@ -88,7 +88,13 @@ const setup = serveSetup(
 );
 const browser: Browser | null = await chromium
   .launch({ channel: "chrome", headless: true })
-  .catch(() => null);
+  .catch((error: unknown) => {
+    // Hosted CI has Chrome: a page nobody opened there would pass unseen.
+    if (process.env.GITHUB_ACTIONS === "true") {
+      throw error;
+    }
+    return null;
+  });
 afterAll(async () => {
   await browser?.close();
   setup.close();

@@ -46,6 +46,8 @@ export function voiceStep({ busy, command, draw, leave, open, shown }) {
   const view = {
     /** Every recording is transcribed on this PC, as last read: until it is, the page doesn't say so. */
     isKeptHere: false,
+    /** He heard the clip shown: only then can he say it is him. */
+    isPlayed: false,
     /** @type {Notice | null} */
     notice: null,
     /** @type {"listen" | "confirm" | "known"} */
@@ -98,6 +100,7 @@ export function voiceStep({ busy, command, draw, leave, open, shown }) {
     since = pageNow();
     refusal = why;
     Object.assign(view, {
+      isPlayed: false,
       notice: why,
       screen: "listen",
       turn: null,
@@ -134,7 +137,7 @@ export function voiceStep({ busy, command, draw, leave, open, shown }) {
 
   async function read() {
     const asked = listen;
-    const { out } = await run(
+    const { code, out } = await run(
       ["owner-turns", new Date(since).toISOString()],
       TURNS_LIMIT_MS
     );
@@ -143,11 +146,11 @@ export function voiceStep({ busy, command, draw, leave, open, shown }) {
     }
     const found =
       /** @type {{ candidates: Turn[], isKeptHere?: boolean, notice: Notice | null, state: string } | null} */ (
-        json(out)
+        code === 0 ? json(out) : null
       );
     view.isKeptHere = found?.isKeptHere === true;
     if (found === null) {
-      notify({ id: "down" });
+      notify({ id: "unread" });
       return;
     }
     if (found.state === "ready") {
@@ -196,7 +199,7 @@ export function voiceStep({ busy, command, draw, leave, open, shown }) {
 
   async function confirm() {
     const { turn } = view;
-    if (turn === null) {
+    if (turn === null || !view.isPlayed) {
       return;
     }
     audio?.pause();
@@ -248,27 +251,49 @@ export function voiceStep({ busy, command, draw, leave, open, shown }) {
   /** The cream answer, and the quiet one beside it. */
   function answers() {
     if (view.screen === "known") {
-      return { go: WORDS.known.answer, skip: null };
+      return { go: WORDS.known.answer, isOff: false, skip: null };
     }
     return view.screen === "confirm"
-      ? { go: WORDS.confirm.yes, skip: WORDS.confirm.no }
+      ? {
+          go: WORDS.confirm.yes,
+          isOff: !view.isPlayed,
+          skip: WORDS.confirm.no,
+        }
       : {
           go: (view.notice && NOTICES[view.notice.id]?.button) ?? null,
+          isOff: false,
           skip: WORDS.listen.skip,
         };
+  }
+
+  /** Plays the clip from its start; one that can't be played is waited for again, as on the Mac. */
+  async function play() {
+    const { turn } = view;
+    if (!(audio && turn)) {
+      return;
+    }
+    audio.currentTime = 0;
+    const isPlaying = await audio.play().then(
+      () => true,
+      () => false
+    );
+    if (view.turn !== turn || !isShown()) {
+      return;
+    }
+    if (isPlaying) {
+      view.isPlayed = true;
+      draw();
+    } else {
+      refused.add(keyOf(turn));
+      startListening({ id: "no_audio" });
+    }
   }
 
   /** A tap on one of the page's own buttons, or on the foot's. True when it was the step's to take.
    * @param {HTMLButtonElement} button */
   function tap(button) {
     if (button.dataset.playVoice !== undefined) {
-      if (audio) {
-        audio.currentTime = 0;
-        void audio.play().catch(() => {
-          view.why = NOTICES.no_audio?.title ?? "";
-          draw();
-        });
-      }
+      void play();
     } else if (button.id === "back" || button.id === "skip") {
       if (view.screen === "confirm") {
         refuse();

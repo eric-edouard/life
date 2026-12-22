@@ -22,7 +22,8 @@ export type OwnerVoiceNoticeId =
   | "failed"
   | "not_set_up"
   | "nothing"
-  | "off";
+  | "off"
+  | "unread";
 
 interface Notice {
   /** The cream answer, on a notice that opens voice setup. */
@@ -83,7 +84,7 @@ const NOTICES: Record<OwnerVoiceNoticeId, Notice> = {
   },
   nothing: {
     isListening: true,
-    lead: "Check that your pendant is on and connected to your phone, then read the sentence again.",
+    lead: "Check that your pendant is on, not paused, and connected to your phone, then read the sentence again.",
     title: "Nothing has arrived yet",
   },
   off: {
@@ -110,6 +111,11 @@ const NOTICES: Record<OwnerVoiceNoticeId, Notice> = {
     isListening: true,
     lead: "Read the whole sentence, without a pause.",
     title: "That one was too short",
+  },
+  unread: {
+    isListening: true,
+    lead: "Trying again.",
+    title: "Life couldn’t check",
   },
 };
 

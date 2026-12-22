@@ -23,6 +23,7 @@ const NOTICE_IDS: readonly OwnerVoiceNoticeId[] = [
   "not_set_up",
   "nothing",
   "off",
+  "unread",
 ];
 const JOB = "00000000-0000-4000-8000-000000000001";
 const turnOf = (turnIndex: number, text = WORDS.sentence) => ({
@@ -70,7 +71,13 @@ const browser: Browser | null = await chromium
     channel: "chrome",
     headless: true,
   })
-  .catch(() => null);
+  .catch((error: unknown) => {
+    // Hosted CI has Chrome: a page nobody opened there would pass unseen.
+    if (process.env.GITHUB_ACTIONS === "true") {
+      throw error;
+    }
+    return null;
+  });
 afterAll(async () => {
   await browser?.close();
   setup.close();
@@ -101,6 +108,7 @@ const lifeOf = () => ({
   clip: { code: 0, out: { wav: toneWav() } as object },
   confirm: { code: 0, out: { reason: null, state: "added" } as object },
   isKnown: false,
+  turnsCode: 0,
   turns: {
     candidates: [] as ReturnType<typeof turnOf>[],
     checking: 0,
@@ -135,7 +143,10 @@ async function open(browserNow: Browser, step: string, life = lifeOf()) {
             code: 0,
             out: { isKnown: life.isKnown, state: "needed" },
           },
-          "owner-turns": { code: 0, out: life.turns },
+          "owner-turns": {
+            code: life.turnsCode,
+            out: life.turnsCode === 0 ? life.turns : {},
+          },
         }[args[1] ?? ""] ?? answer;
     }
     if (args[1] === "unsaved-key") {
@@ -201,6 +212,8 @@ inChrome(
     expect(asked.at(-1)).toEqual(["owner-clip", JOB, "3"]);
     await captureOf(page, "2-confirm");
 
+    // His yes is on a clip he played (`acts-and-sends.md`).
+    expect(await page.locator("#go").isDisabled()).toBe(true);
     await page.getByRole("button", { name: WORDS.confirm.play }).click();
     await page.waitForFunction(() => document.title === "played 2", null, {
       timeout: 30_000,
@@ -271,6 +284,7 @@ inChrome(
     life.confirm = { code: 2, out: {} };
     const { page, press, title } = await open(b, "voice", life);
     await title(WORDS.confirm.title);
+    await press(WORDS.confirm.play);
     await press(WORDS.confirm.yes);
     await page.getByText(WORDS.notSaved).waitFor();
     await captureOf(page, "2-not-saved");
@@ -281,6 +295,38 @@ inChrome(
     expect(await page.locator("h2.q").innerText()).toBe(
       WORDS.notices.overlap.title
     );
+    await page.close();
+  }
+);
+
+inChrome(
+  "teach-voice-clip-unplayable: a clip that can't be played can't be answered for, and isn't offered again",
+  async (b) => {
+    const life = lifeOf();
+    life.turns.candidates = [turnOf(1)];
+    life.clip.out = { wav: "bm90IGF1ZGlv" };
+    const { count, page, press, title } = await open(b, "voice", life);
+    await title(WORDS.confirm.title);
+    await press(WORDS.confirm.play);
+    await title(WORDS.notices.no_audio.title);
+    await page.waitForTimeout(3500);
+    expect(await page.locator("h2.q").innerText()).toBe(
+      WORDS.notices.no_audio.title
+    );
+    expect([count("owner-clip"), count("owner-confirm")]).toEqual([1, 0]);
+    await page.close();
+  }
+);
+
+inChrome(
+  "teach-voice-unread-is-not-down: a read that fails says it is tried again, and the next good one goes on",
+  async (b) => {
+    const life = lifeOf();
+    life.turnsCode = 2;
+    const { page, title } = await open(b, "voice", life);
+    await title(WORDS.notices.unread.title);
+    life.turnsCode = 0;
+    await title(WORDS.listen.title);
     await page.close();
   }
 );
@@ -402,6 +448,13 @@ inChrome(
     const before = tray.count("owner-turns");
     await tray.page.waitForTimeout(3500);
     expect(tray.count("owner-turns")).toBe(before);
+    // Saved, also after a reload: the page he had opened comes back.
+    await tray.page.reload();
+    await tray.page.getByText("MADE-UP-KEY").waitFor();
+    life.app.backupKeyUnsaved = false;
+    await tray.press("I saved it");
+    await tray.title(WORDS.listen.title);
+    life.app.backupKeyUnsaved = true;
     await tray.page.close();
 
     life.app.phonePaired = false;

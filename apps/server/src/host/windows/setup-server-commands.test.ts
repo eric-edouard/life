@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
+import {
+  clearSpeechRecord,
+  readSpeechRecord,
+} from "../platform/speech-install";
+import { speechPaths } from "../platform/speech-windows";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { isSetupCommand } from "./setup-server";
 import { optionCard } from "./setup/setup-steps.js";
@@ -287,6 +292,23 @@ describe("voice recognition follows the choice of cloud transcription", () => {
     await end({ code: 1 });
     job.keepRecognition();
     expect(b.started).toEqual(["recognition", "ultra", "recognition"]);
+  });
+
+  test("teach-voice-while-installing: an install is on record from the moment it is asked for", () => {
+    const { home } = speechPaths();
+    clearSpeechRecord(home);
+    const job = speechInstallation(
+      () => new Promise(() => undefined),
+      quietReporter(),
+      undefined,
+      () => true
+    );
+    expect(job.command("install-speech", "ultra")).toBeUndefined();
+    expect(readSpeechRecord(home)).toMatchObject({
+      line: "Preparing local speech…",
+      state: "installing",
+    });
+    clearSpeechRecord(home);
   });
 
   test("a choice that can't be read never stops the supervisor", () => {

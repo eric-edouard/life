@@ -179,6 +179,8 @@ public final class Setup {
     public internal(set) var folders: [CloudFolder] = []
     public internal(set) var folder: CloudFolder?
     public internal(set) var backupKey: String?
+    /// The page he opened that the unsaved key came before: shown once he saved it.
+    var afterKey: SetupStep?
     public internal(set) var backupWhy: String?
     public internal(set) var hasBackup = false
     /// Where the copy goes, once a backup is set, whether or not it opens right now.
@@ -366,6 +368,7 @@ public final class Setup {
 
     public func openPage(_ id: String?) {
         pendingPageID = id
+        afterKey = nil
         if id != nil {
             resolvePage()
             return
@@ -381,7 +384,9 @@ public final class Setup {
             // Nothing to teach before Life is set up: setup itself goes on.
             if target == .voice, supervisor.info?.started != true { target = nil }
             // A backup key he hasn't saved comes first.
-            if target == .voice, let info = supervisor.info { target = Self.unsavedKeyPage(info) ?? target }
+            if target == .voice, let info = supervisor.info, let key = Self.unsavedKeyPage(info) {
+                (target, afterKey) = (key, .voice)
+            }
             if supervisor.info?.started != true {
                 if !fullDiskAccess, let target, target != .computer {
                     closingState = nil

@@ -94,6 +94,7 @@ import {
  *   go: (by: number) => void,
  *   isFinished: (app: unknown) => boolean,
  *   json: (text: string) => unknown,
+ *   leaveKey: () => void,
  *   readAgents?: (isPoll?: boolean) => Promise<void>,
  *   readApp: () => Promise<void>,
  *   readState: (quick?: boolean) => Promise<void>
@@ -404,7 +405,7 @@ export function createSetupActions(rawCtx) {
       S.app.backupKeyUnsaved = false;
     }
     S.backupKey = null;
-    go(1);
+    leaveKey();
   }
 
   /** "Stop waiting", while a copy is being made: it goes on without the page. */

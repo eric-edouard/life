@@ -53,6 +53,7 @@ extension Setup {
             backupKey = key
         }
         // Also a key read while another step showed: it is never left behind the closing screen.
+        if step == .voice { afterKey = .voice }
         if closingState != nil || step == .voice { jump(to: .backup) }
     }
 
@@ -122,8 +123,8 @@ extension Setup {
         }
         backupWhy = nil
         // Clearing the key removes Backup from the live steps. Move from Backup while it is still shown.
-        advance()
-        backupKey = nil
+        if let opened = afterKey { jump(to: opened) } else { advance() }
+        (backupKey, afterKey) = (nil, nil)
     }
 
     /// Whether a `backup start` helper run is currently executing in the background.
