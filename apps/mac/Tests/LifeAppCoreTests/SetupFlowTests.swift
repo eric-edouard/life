@@ -207,6 +207,22 @@ struct SetupReplayGateway: WebAddressGateway {
         #expect(setup.closingState == .connected)
     }
 
+    @Test("setup-review: Review setup walks the first-run pages again from the first, then ends on the closing screen")
+    func reviewSetup() async throws {
+        let replay = try Replay(paired: true)
+        defer { replay.supervisor.stop() }
+        await replay.supervisor.refresh()
+        let setup = replay.setup()
+        setup.openPage(nil)
+        setup.openFromClosing(.computer)
+        #expect(setup.step == .computer && setup.closingState == nil && !setup.canGoBack)
+        #expect(setup.progressSteps == setup.live)
+        while setup.closingState == nil, setup.step != .pair { setup.advance() }
+        #expect(setup.step == .pair)
+        setup.advance()
+        #expect(setup.closingState == .connected)
+    }
+
     @Test("setup-power-unlock-alone: saved on their own page, both end on the closing screen, never on Welcome")
     func alonePagesClose() async throws {
         for paired in [true, false] {

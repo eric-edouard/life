@@ -146,6 +146,9 @@ struct AddressStep: View {
                         CopyChip(text: current)
                     }
                     Chip(words: "Pick my own") { picker.pickOwn() }
+                    if picker.canUseRandom {
+                        QuietChip(words: "Use random name") { Task { await picker.pickRandom() } }
+                    }
                 } else {
                     own
                 }
