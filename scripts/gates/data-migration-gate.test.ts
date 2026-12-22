@@ -95,6 +95,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       "apps/server/src/agent-service-reads/agent-service-schema.ts",
       "apps/server/src/agent-service-reads/agent-service-shape.ts",
       "apps/server/src/agent-service/store/store-step.ts",
+      "apps/server/src/memory/matters/convert-daily-todo-limit.ts",
       "apps/server/src/memory/matters/convert-instructions-v2.ts",
       "apps/server/src/memory/matters/instructions.ts",
       "apps/server/src/memory/owner-requests/submitted-request-events.ts",
@@ -236,17 +237,26 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
         fixture.settings.current
       )
     ).toBeUndefined();
+    // The pacing numbers retired after v0.14 leave through the settings converter; everything else is as frozen.
+    using numbers = testWorkspace();
+    const numbersPath = join(numbers.path, "settings.json");
+    writeFileSync(
+      numbersPath,
+      JSON.stringify(fixture.settings.withOptionalFields)
+    );
+    expect(migrateSettingsFile(numbersPath, numbers.path).changed).toBe(true);
+    const withOptionalFields = z
+      .record(z.string(), z.unknown())
+      .parse(JSON.parse(readFileSync(numbersPath, "utf8")));
     expect(
       checkFrozenRecord(
         "v0.14:settings.json(optional)",
         Settings,
-        fixture.settings.withOptionalFields
+        withOptionalFields
       )
     ).toBeUndefined();
     // Every top-level key shipped in v0.14 is represented in `withOptionalFields` (future additive optional keys remain zero-ceremony).
-    const coveredSettingsKeys = new Set(
-      Object.keys(fixture.settings.withOptionalFields)
-    );
+    const coveredSettingsKeys = new Set(Object.keys(withOptionalFields));
     expect(coveredSettingsKeys.size).toBeGreaterThanOrEqual(36);
     const omittedProblems = Object.keys(Settings.shape)
       .filter((key) => coveredSettingsKeys.has(key))
@@ -264,7 +274,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
           problem: checkFrozenRecord(
             `v0.14:settings.json(omit:${shippedKey})`,
             omitted,
-            fixture.settings.withOptionalFields
+            withOptionalFields
           ),
           shippedKey,
         };
@@ -291,7 +301,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     // Every nested phone setting shipped in v0.14 is represented in `withOptionalFields.phone`, and removing a nested choice (like phone.pendantLight = 35) trips the gate!
     const phoneSample = z
       .record(z.string(), z.unknown())
-      .parse(fixture.settings.withOptionalFields.phone);
+      .parse(withOptionalFields.phone);
     expect(Object.keys(phoneSample).length).toBeGreaterThanOrEqual(11);
     const narrowedPendantLight = z.object({
       phone: z
@@ -326,7 +336,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       checkFrozenRecord(
         "v0.14:settings.json(additive)",
         additiveSettings,
-        fixture.settings.withOptionalFields
+        withOptionalFields
       )
     ).toBeUndefined();
     // Explicit regression checks for `budget` and `updateChecks` removal.
@@ -337,7 +347,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       const removedProblem = checkFrozenRecord(
         "v0.14:settings.json(optional)",
         removed,
-        fixture.settings.withOptionalFields
+        withOptionalFields
       );
       expect(removedProblem).toContain(
         "Breaking durable-shape change detected"

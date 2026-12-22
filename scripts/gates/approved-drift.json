@@ -1033,10 +1033,10 @@
     "ruling": "Owner speech decision 2026-12-14. Switch cloud speech to synchronous MAI through OpenRouter and retire the previous API, webhook and balance checks. Owner's nuke of Apify (19 Dec 2026): no `apify` kind."
   },
   {
-    "after": ["sha256:ce39e6780bbe5f7a"],
+    "after": ["sha256:bf56aa09185a5108"],
     "before": ["sha256:6ceb8cd99c7ec341"],
     "key": "tool:set_assignment_wake_conditions",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences. Owner requested discoverable transcript waits (20 Dec 2026). Show Voice availability and explain the Matter wake and fallback."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences. Owner requested discoverable transcript waits (20 Dec 2026). Show Voice availability and explain the Matter wake and fallback. The eight pacing numbers are constants of their rules: the owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6)."
   },
   {
     "after": [
@@ -1842,10 +1842,10 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner's direction of 19 Dec 2026 (Life writes no instance; agents run on T3's own provider instances and his picks from T3's catalog, no fallback; hard one-time migrations, no compatibility aliases; .claude/rules/agent-service.md, #3705): the tool's text names an agent's T3 selection, not a runtime. Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired."
   },
   {
-    "after": ["sha256:d6d201d590b942dd"],
+    "after": ["sha256:1da61c74fd64188b"],
     "before": ["sha256:ad19158e459a0daa"],
     "key": "tool:submit_request_for_owner",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change; its sign-in need page states a Drop closes the whole site for the task (ask-sign-in-page v2, owner-approved 19 Dec 2026) Then the owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\"; the description no longer lists a paid web run. Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): the card hold names his `cardMaxHoldHours` preference (#3704), worded within 600 characters (#3718). Then the owner's agent choices by scope (19 Dec 2026: \"anything that relates to work, should be through Claude, anything that relates to personal should be through Codex\"): its settings block lists the new `agentService.scopes` key. 22 Dec 2026, plan/2026-12-22-asked-messages-and-standing-asks.md A (\"make plan for all, neon review, full send\"): a message he asks for is the main session's own card, waiting on no other."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change; its sign-in need page states a Drop closes the whole site for the task (ask-sign-in-page v2, owner-approved 19 Dec 2026) Then the owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\"; the description no longer lists a paid web run. Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): the card hold names his `cardMaxHoldHours` preference (#3704), worded within 600 characters (#3718). Then the owner's agent choices by scope (19 Dec 2026: \"anything that relates to work, should be through Claude, anything that relates to personal should be through Codex\"): its settings block lists the new `agentService.scopes` key. 22 Dec 2026, plan/2026-12-22-asked-messages-and-standing-asks.md A (\"make plan for all, neon review, full send\"): a message he asks for is the main session's own card, waiting on no other. The eight pacing numbers are constants of their rules: the owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6)."
   },
   {
     "after": null,
@@ -2944,10 +2944,10 @@
     "ruling": "Owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\". The integration, its card need, `runs` option, tools and spend are removed. Model engines compose the canonical provider registry (B-BASE, 10 Dec 2026)."
   },
   {
-    "after": ["sha256:9500a4da4899d4a1"],
+    "after": ["sha256:e6c4fcddc7c28690"],
     "before": ["sha256:faf560c9d3b5ce56"],
     "key": "const:PREFERENCE_DEFAULTS",
-    "ruling": "The owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences. The owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): Life's spending numbers for agents (the per-work share, the important multiplier, the slowdown past the month, calls past a stop) become his preferences, today's values by default."
+    "ruling": "The owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences. The owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): Life's spending numbers for agents (the per-work share, the important multiplier, the slowdown past the month, calls past a stop) become his preferences, today's values by default. The eight pacing numbers are constants of their rules: the owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6)."
   },
   {
     "after": null,

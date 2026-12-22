@@ -9,11 +9,9 @@ import { oneAtATime, oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { TimedOut } from "../../core/proc";
 import { mayHaveHappened } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
-import { readPreferences } from "../../core/settings";
 import { normalize } from "../../memory/identity/unit-names";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { endStepsOnRecords } from "../../memory/matters/matter-controls";
@@ -406,17 +404,18 @@ export function autoAddOffOf(
   return undone ? "he undid one of its to-do items" : undefined;
 }
 
+/** The flood guard on automatic to-dos; below it, his words and the agent's judgment decide. */
+export const AUTO_ADDS_A_DAY = 20;
+
 /**
  * Why the auto-add permission (his yes, decision 2 of the 21 Oct review) may not add a to-do item from this observation, or
  * nothing when it may. All of it derived from the ledger: it is off until his words in a Claude session turn it on
  * (`setAutoAdd`, the latest such line standing), and off again once a to-do item it added was removed after that (his undo),
- * it adds at most his `autoAddDaily` a day (his local day; 0 pauses it), only from his current importance-3 to-do or promise in a voice server
+ * it adds at most `AUTO_ADDS_A_DAY` (his local day), only from his current importance-3 to-do or promise in a voice server
  * turn the store credits to him now (`mine`); a shared list is the backend's `shared`, checked last (it reads his lists).
  */
 export function autoAddRefusal(g: {
   actions: readonly LedgerEntry[];
-  /** His `autoAddDaily`; absent, its default. */
-  daily?: number;
   mine: boolean;
   now: string;
   o: Pick<Observation, "importance" | "source" | "type">;
@@ -436,15 +435,11 @@ export function autoAddRefusal(g: {
   if (kindOf(g.o.source.channel) !== "voice" || !g.mine) {
     return "only from a turn the voice server credits to his voice";
   }
-  const daily = g.daily ?? PREFERENCE_DEFAULTS.autoAddDaily;
-  if (daily === 0) {
-    return "his daily auto-adds are paused (`autoAddDaily` 0)";
-  }
   const today = localDate(g.now);
   return made.filter(
     (a) => a.result !== "duplicate" && localDate(a.at) === today
-  ).length >= daily
-    ? `already ${daily} today`
+  ).length >= AUTO_ADDS_A_DAY
+    ? `already ${AUTO_ADDS_A_DAY} today`
     : undefined;
 }
 
@@ -506,7 +501,6 @@ export function autoAddTodoItem(
     }
     const no = autoAddRefusal({
       actions,
-      daily: readPreferences().autoAddDaily,
       // A chat or mail ref is no turn: never his voice.
       mine: await withStore((s) => ownerSpoke(s, o.source.ref)),
       now: clock().toISOString(),

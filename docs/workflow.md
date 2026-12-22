@@ -63,8 +63,8 @@ sequenceDiagram
   participant Main as main
 
   B->>B: worktree from origin/main, bun install --ignore-scripts
-  B->>Mac: single test files (tools/heavy.sh for anything bigger)
-  opt Mac loaded, or a repo-wide gate, Swift build or suite
+  B->>Mac: single test files (tools/heavy.sh for simulators and app builds)
+  opt a repo-wide gate, a suite, or a finished Swift change
     B->>GH: gh workflow run portable.yml -f group=...
     GH-->>B: Life CI / group on the head (never waited on)
   end
@@ -97,13 +97,12 @@ ask once with `tools/release-main.sh now mac` ([Releasing](releasing.md)).
 ```mermaid
 flowchart TD
   Q{"What are you checking?"} -->|"one to ten test files, bun check"| L["Locally<br/>(heavy.sh routes it to the light lane)"]
-  Q -->|"repo-wide gates, Swift builds,<br/>full suites"| M{"Is the Mac loaded?"}
-  M -->|"yes, or you are unsure"| H["Hosted CI<br/>portable.yml group=static, voice,<br/>application, apple or all"]
-  M -->|"no"| HL["Locally through tools/heavy.sh<br/>(one default job at a time)"]
+  Q -->|"repo-wide gates, full suites,<br/>a finished Swift change"| H["Hosted CI<br/>portable.yml group=static, voice,<br/>application, apple or all"]
+  Q -->|"simulators, app builds,<br/>Swift while iterating"| HL["Locally through tools/heavy.sh<br/>(one default job at a time)"]
   Q -->|"private, live, secrets,<br/>the owner's data"| P["Never on runners:<br/>locally, and on promotion"]
 ```
 
-The shared Mac runs the owner's live services. Hosted CI is the easy option when it is busy, not a rule
+The shared Mac runs the owner's live services, so suites go to hosted CI whether it is busy or not
 ([What you can run](../CONTRIBUTING.md#what-you-can-run)). One dispatch per branch and group at a time: a new one of
 the same group cancels the running one; other groups keep running.
 
@@ -203,7 +202,7 @@ in its final message, and the thread settles.
 | 17 Dec | Repair starts on the first failed hosted job, not after the slowest one, with scoped workers tiered by difficulty. | #3291 |
 | 17 Dec | Strict work needs an independent reviewer, enforced by the door. Builders are told what they can run on hosted CI. | #3331, #3503 |
 | 17 Dec | Every promotion is a version (`Promote v0.x.y · n changes`, patch tags). A minor `vX.Y.0` is a public release, on the owner's word only. | #3326, #3330 |
-| 17 Dec | Hosted CI is an option when the Mac is busy, not a rule. | #3357 |
+| 17 Dec | Hosted CI is an option when the Mac is busy, not a rule. Replaced on 22 Dec. | #3357 |
 | 17 Dec | Style findings are listed, never blocking; real risks keep blocking. Daily capped cleanup. | #3421 |
 | 17 Dec | A hosted failure inherited from main is told apart from a new one on the exact PR base. | #3436 |
 | 17 Dec | The phone builds on GitHub at once after a landing, at most every 15 minutes; the Mac signs it. Delivery never starves: 15 minutes at most behind a stream of landings. | #3365, #3383, #3487 |
@@ -219,6 +218,7 @@ in its final message, and the thread settles.
 | 21 Dec | A batch failing only on regression cases main already holds picks the commits the cases gate names and rechecks without a coordinator, each commit once; new cases landing during a recheck can repeat it, off the 8-round cap. Batch 9db7ca48 spent three of six rounds naming such commits. | `plan/2026-12-21-held-cases-recheck.md`, `heldCasesRecheckOf` |
 | 22 Dec | The iPhone and the Mac release in separate lanes: an iPhone build held the Mac for up to an hour, and its failed recovery held every target. A failed recovery now holds its own lane; the kill switch still holds all (narrows #3278). | `plan/2026-12-22-release-lanes.md` D1, D5 |
 | 22 Dec | The owner: agents may ask for his Mac's update at once (`tools/release-main.sh now mac`), skipping the 10-minute rest, at most every 15 minutes. His Mac can pause alone, so he can test an update approved from his phone on a public release. | `plan/2026-12-22-release-lanes.md` D4, D6 |
+| 22 Dec | Suites run on hosted CI, busy Mac or not: optional hosted CI left the Mac at load 780 with ten jobs queued. Branches can use all five hosted Macs. | `CONTRIBUTING.md` |
 
 Next: [Contributing](../CONTRIBUTING.md) for the exact door rules, [Releasing](releasing.md) for promotion and
 releases, [the maintainer reference](builders.md) for locks and uncertain writes.

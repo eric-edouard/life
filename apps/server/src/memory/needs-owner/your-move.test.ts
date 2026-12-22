@@ -426,9 +426,8 @@ test("card sort: a matter-hidden matter is on its matter's page only, with no St
   expect(moves(solo)[0]?.[HOW_ASKED]?.isMoveHidden).toBe(false);
 });
 
-// Regression case preferences-ask-within-days: his step asked him 3 days ahead whatever he said; his `askWithinDays`
-// moves when it blocks his inbox, 0 only on its day.
-test("preferences-ask-within-days: his step blocks from his `askWithinDays` before its due day", () => {
+// Regression case preferences-ask-within-days: his step blocks his inbox from 3 days before its due day.
+test("preferences-ask-within-days: his step blocks from 3 days before its due day", () => {
   const dueIn = (days: number) => ({
     matters: [
       {
@@ -440,11 +439,9 @@ test("preferences-ask-within-days: his step blocks from his `askWithinDays` befo
   });
   const blocks = (over: Partial<RequestInputs>) =>
     moves(over)[0]?.[HOW_ASKED]?.isBlocking;
-  expect(blocks(dueIn(5))).toBe(false);
-  expect(blocks({ ...dueIn(5), askWithinDays: 5 })).toBe(true);
-  expect(blocks({ ...dueIn(6), askWithinDays: 5 })).toBe(false);
-  expect(blocks({ ...dueIn(1), askWithinDays: 0 })).toBe(false);
-  expect(blocks({ ...dueIn(0), askWithinDays: 0 })).toBe(true);
+  expect(blocks(dueIn(4))).toBe(false);
+  expect(blocks(dueIn(3))).toBe(true);
+  expect(blocks(dueIn(-1))).toBe(true);
 });
 
 // Regression case private-matter-never-in-inbox: a private matter's move was on its page only, so he could never clean it up.
