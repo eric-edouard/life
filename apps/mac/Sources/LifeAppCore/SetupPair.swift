@@ -7,6 +7,8 @@ extension Setup {
     /// How long a pairing code lives: the connector's `PAIRING_MS` (`apps/server/src/host/http/oauth.ts`), checked by
     /// `macMirrorsTheServersPairingAndPhoneRules`.
     internal static let pairingCodeLifetime: Duration = .seconds(300)
+    /// How long a code shows before the page says what to check.
+    internal static let pairLateAfter: Duration = .seconds(180)
     public var pairMode: PairMode { paired ? .paired : pairedAtEntry ? .app : .firstPhone }
 
     // MARK: - Step 9: pairing
@@ -29,6 +31,7 @@ extension Setup {
         codeShown?.cancel()
         loadingCode = true
         codeExpired = false
+        isPairLate = false
         pairingWhy = nil
         codeShown = Task {
             let result: SetupHost.Ran = await host.run(["pair", "--link"])
@@ -43,7 +46,10 @@ extension Setup {
                 URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "code" }?.value
                 ?? ""
             qr = image
-            do { try await host.sleep(Self.pairingCodeLifetime) } catch { return }
+            do { try await host.sleep(Self.pairLateAfter) } catch { return }
+            guard !Task.isCancelled else { return }
+            isPairLate = true
+            do { try await host.sleep(Self.pairingCodeLifetime - Self.pairLateAfter) } catch { return }
             guard !Task.isCancelled else { return }
             hideCode(expired: true)
         }
@@ -53,6 +59,7 @@ extension Setup {
     public func hideCode(expired: Bool = false) {
         codeShown?.cancel()
         loadingCode = false
+        isPairLate = false
         qr = nil
         pairingCode = ""
         codeExpired = expired

@@ -99,7 +99,7 @@ enum SetupWindow {
         window?.close()
     }
 
-    /// Recent enum-only setup timeline from the active setup window (used by MenuBar's `"Copy diagnostics…"`).
+    /// Recent enum-only setup timeline from the active setup window (used by MenuBar's `"Save diagnostics"`).
     @MainActor
     static var recentDiagnosticsEvents: [DiagnosticsExport.EventRecord] {
         setup?.host.progress.recentEvents ?? []

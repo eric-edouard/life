@@ -459,7 +459,7 @@ export const createCodexActions = (deps) => {
       const line = {
         fix: "Try again",
         run: () => runCodexInstallLine(ctx, line),
-        t: "Install and sign in to Codex",
+        t: "Sign in with ChatGPT",
         wait: "Checking Codex…",
         why: "Codex couldn’t finish setup.",
       };
@@ -1122,7 +1122,7 @@ const agentMarkHtmlOf = (instanceId) => {
  * @param {unknown} [rawState] */
 export function agentsPage(rawState) {
   const lead =
-    '<p class="lead">Sign in to the subscription you chose in setup. If you have several accounts, pick one in Settings › Agents › Agents run on.</p>';
+    '<p class="lead">Manage the accounts your agents run on and the account Life uses for memory.</p>';
   const summary = overviewTileOf(aiOverviewOf(rawState));
   if (AGENTS.rows === undefined) {
     return `${mark()}<h2 class="q">AI accounts</h2>${lead}${summary}<div class="say">${AGENTS.why === "" ? "Checking accounts…" : ""}</div>${whyLine(AGENTS.why)}`;

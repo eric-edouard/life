@@ -91,6 +91,7 @@ struct ConnectedStep: View {
                         .foregroundStyle(Brand.flag)
                 }
             }
+            if let voice = setup.voiceWhere { Sentence(voice) }
         }
     }
 
