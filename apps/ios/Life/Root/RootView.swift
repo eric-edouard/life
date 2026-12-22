@@ -178,12 +178,16 @@ struct RootView: View {
         .onChange(of: thread.latestLandedAnswer) {
             answerLanded()
         }
-        .onChange(of: thread.entries.map(\.id), initial: true) {
-            reconcileVoiceRefusalNotice()
-        }
-        .onChange(of: thread.heyLifeBubble?.id) {
-            if thread.heyLifeBubble != nil { voiceRefusalNoticeID = nil }
-        }
+        .modifier(
+            VoiceRefusalObserver(
+                entryIDs: thread.entries.map(\.id),
+                heyLifeBubbleID: thread.heyLifeBubble?.id,
+                onEntriesChanged: reconcileVoiceRefusalNotice,
+                onBubbleChanged: {
+                    if thread.heyLifeBubble != nil { voiceRefusalNoticeID = nil }
+                }
+            )
+        )
         .environment(\.windowSizeClass, sizeClass)
         .preferredColorScheme(appearance.scheme)
         .task(id: scenePhase == .active) {
@@ -1032,4 +1036,18 @@ extension View {
 private struct MessagingFront: Equatable {
     let isActive: Bool
     let tab: AppTab
+}
+
+/// Keeps RootView.body's modifier chain small enough for Swift's type checker while watching thread & wake changes.
+private struct VoiceRefusalObserver: ViewModifier {
+    let entryIDs: [UUID]
+    let heyLifeBubbleID: UUID?
+    let onEntriesChanged: () -> Void
+    let onBubbleChanged: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: entryIDs, initial: true) { onEntriesChanged() }
+            .onChange(of: heyLifeBubbleID) { onBubbleChanged() }
+    }
 }
