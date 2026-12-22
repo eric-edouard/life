@@ -10,7 +10,7 @@ export const admissionOf = () => {
 };
 
 /** A request's JSON body parsed by the agent tool server's wire (`parse`), or none (no JSON, or not its shape). */
-export const bodyOf = async <T>(
+export const portBodyOf = async <T>(
   req: Request,
   parse: (v: unknown) => T | undefined
 ): Promise<T | undefined> => parse(await req.json().catch(() => null));

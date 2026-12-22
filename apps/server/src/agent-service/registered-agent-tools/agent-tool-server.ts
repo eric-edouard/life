@@ -15,7 +15,7 @@ import {
 import { text } from "../../host/connector/connector-http";
 import type { LifeServer } from "../../host/http/mcp-tool";
 import { spendingStopInTurn } from "../owner-requests/spending-stop";
-import { bodyOf } from "../runtimes/agent-tool-port-requests";
+import { portBodyOf } from "../runtimes/agent-tool-port-requests";
 import { isReadingThisLife } from "../runtimes/connector-reads";
 import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
 import {
@@ -44,7 +44,7 @@ async function spendingFetch(
   req: Request,
   grant: TurnCredentialGrant
 ) {
-  const spend = await bodyOf(req, parseSpend);
+  const spend = await portBodyOf(req, parseSpend);
   if (spend === undefined) {
     return text("not a spend", 400);
   }

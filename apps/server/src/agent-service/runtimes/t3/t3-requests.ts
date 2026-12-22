@@ -5,7 +5,7 @@ import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { text } from "../../../host/connector/connector-http";
 import type { AgentService } from "../../store/agent-service-writes";
-import { admissionOf, bodyOf } from "../agent-tool-port-requests";
+import { admissionOf, portBodyOf } from "../agent-tool-port-requests";
 import { issueChildTurnCredential } from "../session-tool-credentials";
 import { ProviderSetupAsk, t3RefusalDetailOf } from "./t3-provider-setup";
 import { T3_RUNTIMES } from "./t3-runtime";
@@ -31,7 +31,7 @@ export async function t3ClaimFetch(agentService: AgentService, req: Request) {
   if (req.method !== "POST" || req.headers.get("origin") !== null) {
     return text("unauthorized", HTTP_UNAUTHORIZED);
   }
-  const body = await bodyOf(req, (v) => T3_CLAIM.safeParse(v).data);
+  const body = await portBodyOf(req, (v) => T3_CLAIM.safeParse(v).data);
   const c =
     body === undefined
       ? undefined
