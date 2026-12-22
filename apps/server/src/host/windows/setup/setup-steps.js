@@ -1,6 +1,7 @@
 // Pure HTML renderers and phone validation for the Windows setup page (`setup.js`).
 
 import {
+  CANCELLED,
   AGENTS,
   agentsPage,
   aiReadinessOf,
@@ -74,9 +75,6 @@ export const createClaudeLines = ({ command, draw }) => {
   };
   return [install, login];
 };
-
-/** A setup he stopped: what he can do now, by the buttons' own names. */
-export const CANCELLED = "Cancelled. Try again, or press Change account.";
 
 /** Runs a setup flow's lines in order; sets `flow.done = true` once every line passes so Continue / key fields unlock. */
 export async function runFlowSteps(flow, { before, draw, onStartLine }) {

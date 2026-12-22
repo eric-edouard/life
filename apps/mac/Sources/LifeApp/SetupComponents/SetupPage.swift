@@ -27,6 +27,9 @@ struct SetupPage<Parts: View>: View {
                     if setup.sourceProgress != nil { Spinner() }
                     Sentence(feedback)
                     Spacer()
+                    if setup.isSigningInToGoogle {
+                        Chip(words: "Cancel", small: true) { setup.cancelGoogleSignIn() }
+                    }
                 }
                 .accessibilityElement(children: .combine)
             }

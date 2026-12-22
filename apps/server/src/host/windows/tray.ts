@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { ComputerHandoff } from "../../memory/asks/computer-handoff";
 import type { IntegrationState } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
+import type { Diagnostics } from "./diagnostics";
 
 // The Windows tray's menu, as the supervisor works it out and `tray.ps1` draws it: one row per integration that is on, what
 // needs him first, the same order and dots as the Mac's menu bar (apps/mac/Sources/LifeApp/MenuBar.swift). Pure.
@@ -100,8 +101,9 @@ export function trayMenuOf(
   };
 }
 
-/** The menu as the tray reads it: one JSON line on its stdin (`tray.ps1`). */
-export const trayMessageOf = (menu: TrayMenu) => JSON.stringify(menu);
+/** The menu as the tray reads it, with what "Copy diagnostics…" would save now: one JSON line on its stdin (`tray.ps1`). */
+export const trayMessageOf = (menu: TrayMenu, diagnostics: Diagnostics) =>
+  JSON.stringify({ ...menu, diagnostics });
 
 /** The steps a tray click can ask the supervisor for: the only four `tray.ps1` writes. */
 export type TrayClick =

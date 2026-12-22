@@ -30,6 +30,12 @@ public struct SetupSettings: Decodable, Sendable {
     public let sources: [String]?
     /// His host's controls; `neverSleep` set once he answered setup's never sleep step.
     public let host: Host?
+    /// Where the encrypted copy goes, once a backup is set.
+    public let backup: Backup?
+
+    public struct Backup: Decodable, Sendable {
+        public let repository: String
+    }
 
     public struct Host: Decodable, Sendable {
         public let neverSleep: Bool?

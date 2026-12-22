@@ -3,7 +3,11 @@ import { readFileSync } from "node:fs";
 
 import { hostPlatformFor } from "../../apps/server/src/host/platform/host-platform";
 import { setupPageUrlOf } from "../../apps/server/src/host/windows/children";
-import { STEPS } from "../../apps/server/src/host/windows/setup/setup-state.js";
+import {
+  MAC_ONLY,
+  STEPS,
+} from "../../apps/server/src/host/windows/setup/setup-state.js";
+import { createStepsUI } from "../../apps/server/src/host/windows/setup/setup-steps.js";
 import {
   ALL_SETUP_PAGES,
   SETUP_CATALOG,
@@ -77,6 +81,21 @@ test("setup-page-parity: the catalog's pages are exactly Swift's SetupStep cases
   expect(setupPageUrlOf("http://127.0.0.1:1/#key")).toBe(
     "http://127.0.0.1:1/#key"
   );
+});
+
+test("setup-page-parity: every page is drawn on Windows, or listed as the Mac's alone with its reason", (): void => {
+  const drawn = Object.keys(createStepsUI({}));
+  for (const page of ALL_SETUP_PAGES) {
+    expect([page, drawn.includes(page)]).toEqual([page, !MAC_ONLY.has(page)]);
+  }
+  const pages: readonly string[] = ALL_SETUP_PAGES;
+  for (const [page, reason] of MAC_ONLY) {
+    expect([page, pages.includes(page), reason.length > 0]).toEqual([
+      page,
+      true,
+      true,
+    ]);
+  }
 });
 
 test("setup-page-parity rejects a page on one side only, either way", (): void => {

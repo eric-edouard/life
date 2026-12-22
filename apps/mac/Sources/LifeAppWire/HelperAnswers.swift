@@ -8,9 +8,13 @@ public struct Info: Decodable, Sendable {
         public let name: String
         public let email: String?
         public let phone: String?
+        /// The languages he saved, as setup names them; empty until he does.
+        public let languages: [String]?
     }
 
     public let started: Bool
+    /// His backup's key was made and he hasn't said he saved it: setup shows it until he does. Never the key itself.
+    public let backupKeyUnsaved: Bool?
     /// The owner's persisted name, email and phone from truth/people.yaml once started.
     public let owner: Owner?
     /// No phone paired means setup never finished: the app opens its window.

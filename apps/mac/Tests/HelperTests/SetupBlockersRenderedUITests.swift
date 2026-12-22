@@ -190,6 +190,75 @@ internal struct SetupBlockersRenderedUITests {
         #expect(helper.backupStarts == 1)
     }
 
+    @Test("rendered-google-waiting-offers-cancel-and-a-signed-out-google-offers-reconnect")
+    internal func googleCancelAndReconnect() async throws {
+        func google(_ state: String) throws -> Integration {
+            try RenderedSetupHarness.makeIntegration(
+                id: "google", name: "Google", state: state, overrides: ["requirements": []])
+        }
+        let page: Page = try .init(
+            info: ["started": true], integrations: [try google("off")], step: .sources,
+            run: { args in
+                guard args.first == "connect-google" else { return (0, "{}", "") }
+                while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(20)) }
+                return (143, "", "")
+            })
+        defer { page.close() }
+        page.setup.jump(to: .sources)
+        await page.setup.refresh()
+        page.setup.toggle(try google("off"))
+        page.setup.googleEmail = "sample@example.test"
+        await page.show { page.button("Connect Google") != nil }
+        #expect(page.button("Cancel") == nil)
+        _ = page.button("Connect Google")?.accessibilityPerformPress?()
+        await page.settle { page.button("Cancel") != nil }
+        try await page.capture("mac-p1-google-waiting")
+        _ = page.button("Cancel")?.accessibilityPerformPress?()
+        await page.settle { page.says("Sign-in stopped. You can connect Google later.") }
+        #expect(page.says("Sign-in stopped. You can connect Google later.") && page.button("Cancel") == nil)
+
+        let out: Page = try .init(
+            info: ["started": true], integrations: [try google("waiting_on_user")], step: .sources)
+        defer { out.close() }
+        out.setup.jump(to: .sources)
+        await out.show { out.says("Reconnect Google") }
+        #expect(out.says("Reconnect Google") && out.button("Connect account") != nil)
+        #expect(out.says("Waiting") && !out.says("In System Settings"))
+        try await out.capture("mac-p1-google-reconnect")
+    }
+
+    @Test("rendered-backup-shows-an-unsaved-key-until-saved-and-is-not-offered-twice")
+    internal func backupAgain() async throws {
+        let page: Page = try .init(
+            info: ["started": true, "backupKeyUnsaved": true], step: .backup,
+            run: { args in args == ["backup", "unsaved-key"] ? (0, "made-up-recovery-key", "") : (0, "{}", "") })
+        defer { page.close() }
+        page.setup.jump(to: .backup)
+        await page.show { page.says("made-up-recovery-key") }
+        #expect(page.says("made-up-recovery-key") && page.says("Life shows it until you say you saved it."))
+        try await page.capture("mac-p1-backup-key")
+        _ = page.button("I saved it")?.accessibilityPerformPress?()
+        await page.settle { page.setup.closingState != nil }
+        #expect(!page.says("made-up-recovery-key"))
+
+        for ready in [true, false] {
+            let kept: Page = try .init(
+                info: ["started": true], step: .backup,
+                run: { args in
+                    if args == ["settings"] { return (0, #"{"backup":{"repository":"/fake/Life"}}"#, "") }
+                    return (0, args == ["backup", "check"] ? #"{"ready":\#(ready)}"# : "{}", "")
+                })
+            defer { kept.close() }
+            await kept.setup.readSettings()
+            kept.setup.jump(to: .backup)
+            await kept.show { kept.says("Life already keeps a copy") }
+            #expect(kept.says("Life already keeps a copy") && kept.button("Continue") != nil)
+            #expect(kept.button("Back up here") == nil && kept.button("Skip for now") == nil)
+            #expect(kept.says("Check that /fake/Life is still there.") == !ready)
+            try await kept.capture(ready ? "mac-p1-backup-again" : "mac-p1-backup-unreachable")
+        }
+    }
+
     private static func ai(_ state: String, why: String? = nil) throws -> Integration {
         var overrides: [String: Any] = ["group": "ai"]
         overrides["why"] = why
@@ -224,7 +293,7 @@ private final class Page {
     ) throws {
         _ = RenderedSetupHarness.launchAppOnce
         let made: Info = try RenderedSetupHarness.makeInfo(
-            started: info["started"] as? Bool == true, paired: false, aiOverview: info["aiOverview"] as? [String: Any])
+            started: info["started"] as? Bool == true, paired: false, merging: info)
         let helper: FakeHelper = helper
         helper.integrations = integrations
         supervisor = RenderedSetupHarness.makeSupervisor(info: made, integrations: helper.integrations)

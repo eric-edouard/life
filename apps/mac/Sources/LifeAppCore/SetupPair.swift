@@ -36,8 +36,7 @@ extension Setup {
             loadingCode = false
             let out: String = result.out.trimmed
             guard result.code == 0, let link = URL(string: out), let image = host.qrImage(out) else {
-                let detail: String = result.err.trimmed
-                pairingWhy = detail.isEmpty ? "Could not create a pairing code." : detail
+                pairingWhy = "Could not create a pairing code. Check that Life is running on this Mac, then try again."
                 return
             }
             pairingCode =

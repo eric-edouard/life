@@ -49,12 +49,12 @@ import {
   stopChild,
   setupPageUrlOf,
 } from "./children";
+import { diagnosticsRecordOf } from "./diagnostics";
 import { supervisorJob } from "./job-object";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
 import { serveSetup } from "./setup-server";
 import {
   readSpeechModel,
-  speechPaths,
   speechToRecheck,
 } from "./speech-windows";
 import { answerWithin, MENU_READ_MS, supervisorOf } from "./supervisor-loop";
@@ -88,8 +88,10 @@ import {
  * sends only while setup is unfinished and `reporting.setup` is on. */
 let reporter: SetupReporter | undefined;
 
-/** The supervisor's own log, its stages and failures one line each, so the tray's "Copy diagnostics…" names the stuck
- * step. A `life-` log: the process logs' one rotation rule bounds it (`process-logs.ts`). */
+/** What the tray's "Copy diagnostics…" saves: this start's stages, failures and last-read integrations. */
+const diagnostics = diagnosticsRecordOf();
+
+/** The supervisor's own log, its stages and failures one line each. A `life-` log: the process logs' one rotation rule bounds it (`process-logs.ts`). */
 const SUPERVISOR_LOG = join(LOGS, "life-supervisor.log");
 
 const supervisorLine = (line: string): void => {
@@ -106,6 +108,7 @@ const supervisorLine = (line: string): void => {
 /** A stage the supervisor reached: its log's line, and setup's report (fixed words only). */
 const reached = (stage: SupervisorStage): void => {
   supervisorLine(`stage ${stage}`);
+  diagnostics.stage(stage, "ok");
   reporter?.supervisor("supervisor_stage", stage);
 };
 
@@ -116,6 +119,7 @@ const failedAt =
     const err = errorOf(error);
     log("run.error", { ...err, stage, step: "supervisor" });
     supervisorLine(`error ${stage} ${err.error}`);
+    diagnostics.stage(stage, "failed");
     reporter?.supervisor("supervisor_error", stage);
   };
 
@@ -323,10 +327,12 @@ export async function activateExistingSupervisor({
   open = openInBrowser,
   reachPage = (url: string) =>
     fetch(url, { signal: AbortSignal.timeout(1000) }),
+  stepOf = () => trayStepOf("set-up-life"),
 }: {
   file?: string;
   open?: (url: string) => Promise<boolean>;
   reachPage?: (url: string) => Promise<unknown>;
+  stepOf?: () => string | undefined;
 } = {}): Promise<"activated" | "activation_failed" | "takeover"> {
   let rawUrl: string;
   let probeUrl: string;
@@ -344,7 +350,7 @@ export async function activateExistingSupervisor({
     return "takeover";
   }
   try {
-    return (await open(setupPageUrlOf(rawUrl, trayStepOf("set-up-life"))))
+    return (await open(setupPageUrlOf(rawUrl, stepOf())))
       ? "activated" : "activation_failed";
   } catch {
     return "activation_failed";
@@ -588,7 +594,10 @@ export async function superviseCommand(): Promise<number> {
       };
     },
     menu: async () =>
-      trayMenuOf(await integrationsNow(), readComputerHandoffs()),
+      trayMenuOf(
+        diagnostics.integrations(await integrationsNow()),
+        readComputerHandoffs()
+      ),
     start: (name, args) => {
       const child = startChild(
         name,
@@ -634,11 +643,9 @@ export async function superviseCommand(): Promise<number> {
       String(process.pid),
       "-Exe",
       process.execPath,
-      // What its "Copy diagnostics…" zips, and where it logs its own state (`tray.log`).
+      // Where it logs its own state (`tray.log`).
       "-Logs",
       LOGS,
-      "-CheckLog",
-      join(speechPaths().home, "check.log"),
     ],
     { stderr: "ignore", stdin: "pipe", stdout: "pipe", windowsHide: true }
   );
@@ -661,7 +668,10 @@ export async function superviseCommand(): Promise<number> {
     lastMenu = base;
     const update = readUpdate();
     const message: TrayMenu = update === undefined ? base : { ...base, update };
-    tray.stdin.write(`${trayMessageOf(message)}\n`);
+    const { phonePaired, started } = supervisor.latestAnswer();
+    tray.stdin.write(
+      `${trayMessageOf(message, diagnostics.summary({ phonePaired, started }))}\n`
+    );
   };
 
   let updateTimer: Timer | undefined;
@@ -816,6 +826,7 @@ export async function superviseCommand(): Promise<number> {
     }
   }, HANDOFF_POLL_MS);
   timer = setInterval(() => {
+    diagnostics.minute();
     // A minute that failed changes nothing: the next one reconciles again, and the tray keeps its last rows.
     supervisor
       .minute()

@@ -288,7 +288,7 @@ test.skipIf(!browser)(
 );
 
 test.skipIf(!browser)(
-  "Google decline and Cancel keep it ticked for another try, Skip and Back on the arrow still leave",
+  "Google decline and Cancel keep it ticked for another try, Skip still leaves",
   async () => {
     if (!browser) {
       return;
@@ -343,7 +343,7 @@ test.skipIf(!browser)(
       const tick = page.locator('[data-src="google"]');
       await tick.click();
       await page.locator("#go").click();
-      await page.getByText("Sign-in declined").waitFor();
+      await page.getByText("Sign-in wasn’t finished.").waitFor();
       expect(await tick.getAttribute("aria-checked")).toBe("true");
       expect(await page.locator("#go").innerText()).toBe("Connect Google");
       expect(await page.locator("#email").inputValue()).toBe(
@@ -363,8 +363,9 @@ test.skipIf(!browser)(
       await page.locator("#extra-google").fill("second@example.com");
       await page.locator("[data-add-google]").click();
       await page.locator("#cancel").waitFor();
-      await page.locator("#back path").dispatchEvent("click");
-      await tick.waitFor({ state: "detached" });
+      expect(await page.locator("#back").isVisible()).toBe(false);
+      await page.locator("#cancel").click();
+      await page.getByText("Sign-in stopped.").waitFor();
       finish.resolve();
       await page.goto(sources);
       await page
@@ -575,29 +576,6 @@ const until = async (isDone: () => boolean): Promise<void> => {
 };
 
 test.skipIf(!browser)(
-  "Back during a Google sign-in saves nothing",
-  async () => {
-    if (!browser) {
-      return;
-    }
-    const { google, page, writes } = await openSources(browser);
-    try {
-      await page.locator('[data-src="source:git"]').click();
-      const connect = page.locator("#go:enabled", { hasText: "Connect 2" });
-      await connect.click();
-      await until(() => google.length === 1);
-      await page.locator("#back").click();
-      await page.locator('[data-src="google"]').waitFor({ state: "detached" });
-      await page.waitForTimeout(500);
-      expect(writes).toHaveLength(0);
-    } finally {
-      await page.close();
-    }
-  },
-  25_000
-);
-
-test.skipIf(!browser)(
   "Cancel of Google keeps the foot busy until the other source is saved",
   async () => {
     if (!browser) {
@@ -666,7 +644,7 @@ test.skipIf(!browser)(
       const late = page.getByText("Life took too long to save that.");
       await late.waitFor();
       await connect.waitFor();
-      expect(await page.locator("#back").isVisible()).toBe(true);
+      expect(await page.locator("#back").isVisible()).toBe(false);
       await captureOf(page, "windows-g2-hung-save");
 
       // It landed after all: the next step, which draws its own refused save, starts clean.
@@ -695,10 +673,10 @@ test.skipIf(!browser)(
       await connect.click();
       await until(() => google.length === 1);
       await google[0]?.fulfill({ body: "error: Sign-in declined\nexit: 1" });
-      await page.getByText("Sign-in declined").waitFor();
+      await page.getByText("Sign-in wasn’t finished.").waitFor();
       await connect.click();
       await until(() => google.length === 2);
-      expect(await page.getByText("Sign-in declined").count()).toBe(0);
+      expect(await page.getByText("Sign-in wasn’t finished.").count()).toBe(0);
       await captureOf(page, "windows-f3-google-again");
     } finally {
       await page.close();
@@ -2613,4 +2591,326 @@ test.skipIf(!browser)(
     }
   },
   20_000
+);
+
+/** `step` over a helper whose `/app`, `/settings` and `/integrations` read `state` at each poll, and whose commands
+ * `run` answers (nothing: an empty success). */
+const openOver = async (
+  browserNow: Browser,
+  step: string,
+  state: { app: object; integrations?: object[]; settings?: object },
+  run: (args: string[], route: Route) => Promise<string | undefined>,
+  limitMs?: number
+) => {
+  const page = await browserNow.newPage();
+  page.setDefaultTimeout(8000);
+  if (limitMs !== undefined) {
+    // The page's two minutes, cut short.
+    await page.addInitScript((ms) => {
+      const timeout = AbortSignal.timeout.bind(AbortSignal);
+      AbortSignal.timeout = (asked) =>
+        timeout(asked === 120_000 ? ms : asked);
+    }, limitMs);
+  }
+  await page.route("**/app", (route) => route.fulfill({ json: state.app }));
+  await page.route("**/settings", (route) =>
+    route.fulfill({ json: state.settings ?? {} })
+  );
+  await page.route("**/integrations", (route) =>
+    route.fulfill({ json: state.integrations ?? [] })
+  );
+  await page.route("**/run", async (route) => {
+    const args = runBodyOf(route.request().postDataJSON())?.args ?? [];
+    const body = await run(args, route);
+    await route.fulfill({ body: body ?? "{}\nexit: 0" }).catch(() => {
+      // The page stopped waiting, or closed.
+    });
+  });
+  await page.goto(setupPageUrlOf(setup.url, step));
+  return page;
+};
+const DRIVE = { name: "Google Drive", path: "G:\\My Drive" };
+
+test.skipIf(!browser)(
+  "The recovery key comes back after a reload, until he says he saved it",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const state = {
+      app: { backupKeyUnsaved: true, phonePaired: true, started: true },
+      settings: { backup: { repository: DRIVE.path } },
+    };
+    let isRefused = true;
+    const page = await openOver(browser, "backup", state, (args) => {
+      if (args[1] === "unsaved-key") {
+        return Promise.resolve("sample-recovery-key\nexit: 0");
+      }
+      if (args[1] === "key-saved") {
+        if (isRefused) {
+          return Promise.resolve("error: disk full\nexit: 1");
+        }
+        state.app.backupKeyUnsaved = false;
+      }
+      return Promise.resolve(undefined);
+    });
+    try {
+      const key = page.getByText("sample-recovery-key");
+      await key.waitFor();
+      await page.reload();
+      await key.waitFor();
+      expect(await page.locator("#back").isVisible()).toBe(false);
+      expect(await page.locator("#skip").isVisible()).toBe(false);
+      await captureOf(page, "win-p1-backup-key");
+
+      const saved = page.locator("#go:enabled", { hasText: "I saved it" });
+      await saved.click();
+      await page.getByText("Life couldn't save that. Try again.").waitFor();
+      expect(await key.isVisible()).toBe(true);
+      isRefused = false;
+      await saved.click();
+      await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
+
+      await page.goto(setupPageUrlOf(setup.url, "backup"));
+      await page.reload();
+      await page.getByText("Life already keeps a copy").waitFor();
+      expect(await key.count()).toBe(0);
+    } finally {
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "A backup that hangs lets him go on, and its key still shows when it lands late",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const state: Parameters<typeof openOver>[2] & { settings: object } = {
+      app: { phonePaired: true, started: true },
+      settings: {},
+    };
+    const page = await openOver(
+      browser,
+      "backup",
+      state,
+      async (args) => {
+        if (args[1] === "folders") {
+          return `${JSON.stringify([DRIVE])}\nexit: 0`;
+        }
+        if (args[1] === "start") {
+          await Bun.sleep(3000);
+        }
+        return args[1] === "unsaved-key"
+          ? "late-recovery-key\nexit: 0"
+          : undefined;
+      },
+      800
+    );
+    try {
+      await page.locator('[data-bk][role="radio"]').click();
+      await page.locator("#go:enabled").click();
+      await page.getByText("Stopped waiting.").waitFor();
+      const skip = page.getByRole("button", { name: "Skip for now" });
+      expect(await skip.isEnabled()).toBe(true);
+      await captureOf(page, "win-p1-backup-stopped-waiting");
+      await skip.click();
+      await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
+
+      state.app = { ...state.app, backupKeyUnsaved: true };
+      state.settings = { backup: { repository: DRIVE.path } };
+      await page.getByText("late-recovery-key").waitFor();
+    } finally {
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "Backup opened again says a copy is kept, and starts nothing",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const ran: string[][] = [];
+    const page = await openOver(
+      browser,
+      "backup",
+      {
+        app: { phonePaired: true, started: true },
+        settings: { backup: { repository: DRIVE.path } },
+      },
+      (args) => {
+        ran.push(args);
+        return Promise.resolve(
+          args[1] === "check" ? '{"ready":true}\nexit: 0' : undefined
+        );
+      }
+    );
+    try {
+      await page.getByText("Life already keeps a copy").waitFor();
+      expect(await page.locator("#back").isVisible()).toBe(false);
+      expect(await page.locator("#skip").isVisible()).toBe(false);
+      await captureOf(page, "win-p1-backup-again");
+      await page.locator("#go:enabled", { hasText: "Continue" }).click();
+      await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
+      expect(ran.some((args) => args[1] === "start")).toBe(false);
+    } finally {
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "Languages opened again starts from the saved ones, and a save that hangs says so",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const page = await openOver(
+      browser,
+      "langs",
+      {
+        app: {
+          owner: { languages: ["French", "German"] },
+          phonePaired: true,
+          started: true,
+        },
+      },
+      async (args) => {
+        if (args[0] === "computer") {
+          return '{"speech":{"model":"ultra"}}\nexit: 0';
+        }
+        if (args[0] === "setup-languages") {
+          await Bun.sleep(3000);
+        }
+        return undefined;
+      },
+      800
+    );
+    try {
+      await page.locator('[data-lang="French"][aria-pressed="true"]').waitFor();
+      expect(
+        await page
+          .locator('[data-lang][aria-pressed="true"]')
+          .evaluateAll((pills) => pills.map((pill) => pill.textContent))
+      ).toEqual(["French", "German"]);
+      expect(await page.locator("#back").isVisible()).toBe(false);
+      await captureOf(page, "win-p1-languages-again");
+      await page.locator("#go:enabled").click();
+      await page.getByText("Life took too long to save that.").waitFor();
+      expect(await page.locator("#go").isEnabled()).toBe(true);
+    } finally {
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "A broken source says why, can be unticked, and never holds Sources",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const git = {
+      group: "sources",
+      id: "source:git",
+      name: "Git",
+      state: "broken",
+      why: "Life can’t find Git on this PC.",
+    };
+    const writes: string[] = [];
+    const page = await openOver(
+      browser,
+      "sources",
+      {
+        app: { phonePaired: true, started: true },
+        integrations: [
+          git,
+          {
+            group: "sources",
+            id: "source:notes",
+            name: "Notes",
+            state: "connecting",
+          },
+        ],
+        settings: { sources: ["git", "notes"] },
+      },
+      (args) => {
+        if (args[0] === "settings" && args[2] === "sources") {
+          writes.push(args[3] ?? "");
+          git.state = "off";
+        }
+        return Promise.resolve(undefined);
+      }
+    );
+    try {
+      await page.getByText("Life can’t find Git on this PC.").waitFor();
+      await page
+        .locator("#go:enabled", { hasText: "Continue, finish 2 later" })
+        .waitFor();
+      await captureOf(page, "win-p1-source-broken");
+      await page.locator('[data-src="source:git"]').click();
+      await page
+        .locator('[data-src="source:git"][aria-checked="false"]')
+        .waitFor();
+      expect(writes).toEqual(['["notes"]']);
+    } finally {
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "An old AI failure goes once memory works, and Cancel during a save starts no sign-in",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const ai = { id: "ai", state: "off" };
+    const saved = Promise.withResolvers<void>();
+    const ran: string[] = [];
+    const page = await openOver(
+      browser,
+      "ai",
+      { app: { started: true }, integrations: [ai] },
+      async (args) => {
+        ran.push(args.join(" "));
+        if (args[0] === "ai") {
+          await saved.promise;
+        }
+        return args[0] === "sign-in" ? "error: sample\nexit: 1" : undefined;
+      }
+    );
+    try {
+      await page.locator('[data-ai="claude"]').click();
+      await page.locator('[data-cancel="ai"]').click();
+      expect(await page.locator('[data-cancel="ai"]').count()).toBe(0);
+      saved.resolve();
+      await page
+        .getByText("Cancelled. Try again, or press Change account.")
+        .waitFor();
+      expect(ran.some((line) => line.startsWith("sign-in"))).toBe(false);
+      expect(await page.locator("[data-ai-change]").innerText()).toBe(
+        "Change account"
+      );
+      await captureOf(page, "win-p1-ai-cancelled");
+
+      ai.state = "working";
+      await page.locator(".steps li.bad").waitFor({ state: "detached" });
+      expect(await page.getByText("Cancelled.").count()).toBe(0);
+      expect(await page.locator("#go").textContent()).toBe("Continue");
+      await captureOf(page, "win-p1-ai-recovered");
+    } finally {
+      saved.resolve();
+      await page.close();
+    }
+  },
+  25_000
 );

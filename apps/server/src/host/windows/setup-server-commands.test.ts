@@ -135,6 +135,13 @@ test("Windows address commands admit only status, random pick and single valid l
   }
 });
 
+test("the unsaved key and its I saved it are setup's, with nothing after them", () => {
+  for (const verb of ["unsaved-key", "key-saved"]) {
+    expect(isSetupCommand(["backup", verb])).toBe(true);
+    expect(isSetupCommand(["backup", verb, "extra"])).toBe(false);
+  }
+});
+
 test("Windows backup check command is allowlisted with zero extra arguments", () => {
   expect(isSetupCommand(["backup", "check"])).toBe(true);
   expect(isSetupCommand(["backup", "check", "extra"])).toBe(false);

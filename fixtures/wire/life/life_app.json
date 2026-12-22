@@ -15,6 +15,7 @@
       "status": "Remaining allowance unknown"
     }
   },
+  "backupKeyUnsaved": false,
   "connectorAddress": "https://life.example.test/mcp",
   "fullDiskAccess": true,
   "gatewayCommand": ["gateway"],

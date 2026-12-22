@@ -51,8 +51,23 @@ public final class Setup {
         }
     }
 
-    /// An ordinary reopen only resumes unfinished onboarding. Explicit setup links remain available afterward.
-    public static func needsSetup(_ info: Info) -> Bool { !info.started || !info.phonePaired }
+    /// An ordinary reopen only resumes unfinished onboarding, or shows a backup key he hasn't saved. Explicit setup links
+    /// remain available afterward.
+    public static func needsSetup(_ info: Info) -> Bool {
+        !info.started || !info.phonePaired || info.backupKeyUnsaved == true
+    }
+
+    /// Backup, while his key was made and not saved: what a launch opens before anything else.
+    public static func unsavedKeyPage(_ info: Info) -> SetupStep? {
+        info.started && info.backupKeyUnsaved == true ? .backup : nil
+    }
+
+    /// Where "Set up Life…" opens setup (Windows' `startupPageOf`): a key still to save, pairing while no phone is
+    /// paired, else where he was (nil), which is the closing screen once nothing is left.
+    public static func startPage(_ info: Info?) -> SetupStep? {
+        guard let info, info.started else { return nil }
+        return unsavedKeyPage(info) ?? (info.phonePaired ? nil : .pair)
+    }
 
     public let supervisor: Supervisor
     /// Step 10: his Life's web address.
@@ -103,6 +118,10 @@ public final class Setup {
     internal var codexTask: Task<Void, Never>?
     internal var backupInFlightTask: Task<Void, Never>?
     internal var backupCancelled = false
+    /// He said he saved the key shown: a read under way must not bring it back.
+    internal var saidKeySaved = false
+    internal var readingUnsavedKey = false
+    internal var googleTask: Task<SetupHost.Ran, Never>?
     public internal(set) var restartingBridge: String?
     // Step 4: his languages, and OpenRouter readiness when cloud transcription is chosen.
     public var langs: Set<String> = []
@@ -156,6 +175,8 @@ public final class Setup {
     public internal(set) var backupKey: String?
     public internal(set) var backupWhy: String?
     public internal(set) var hasBackup = false
+    /// Where the copy goes, once a backup is set, whether or not it opens right now.
+    public internal(set) var backupRepository: String?
     public internal(set) var checkingPair = false
     public internal(set) var pairCheckNote: String?
     public internal(set) var checkingFolders = false
@@ -228,6 +249,7 @@ public final class Setup {
     public var catalog: SetupCatalog? { supervisor.info?.setup }
     private var pendingPageID: String?
     private var hasSeededLanguages = false
+    private var hasSavedLanguages = false
 
     func persistTicked() {
         if ticked.isEmpty {
@@ -302,7 +324,13 @@ public final class Setup {
         return nil
     }
 
+    /// The page starts from the languages he saved, so opening it again never replaces them with this Mac's own.
     private func seedLanguages() {
+        if !hasSavedLanguages, let saved = supervisor.info?.owner?.languages, !saved.isEmpty {
+            langs = Set(saved)
+            hasSavedLanguages = true
+            hasSeededLanguages = true
+        }
         guard !hasSeededLanguages, let catalog else { return }
         let code = Locale.current.language.languageCode?.identifier
         if let language = catalog.initialLanguage(for: code) {
@@ -319,7 +347,9 @@ public final class Setup {
 
     public func openPage(_ id: String?) {
         pendingPageID = id
-        if id == nil { jump(to: nil) } else { resolvePage() }
+        guard id == nil else { return resolvePage() }
+        jump(to: nil)
+        if let info = supervisor.info, !Self.needsSetup(info) { closingState = .connected }
     }
 
     private func resolvePage() {
@@ -401,6 +431,8 @@ public final class Setup {
         if ticked != hadTicked { persistTicked() }
         seedLanguages()
         resolvePage()
+        settleFailedAI()
+        await readUnsavedKey()
         if let owner = supervisor.info?.owner {
             if name.trimmed.isEmpty { name = owner.name }
             if email.trimmed.isEmpty, let stored = owner.email { email = stored }
@@ -441,6 +473,7 @@ public final class Setup {
         let ready = check?.ready == true
         let becameReady = ready && !hasBackup
         hasBackup = ready
+        backupRepository = read.backup?.repository
         configuredEngine = read.engine
         sources = read.sources ?? []
         if let answered = read.host?.neverSleep, neverSleepAnswered == nil {

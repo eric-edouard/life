@@ -1,5 +1,8 @@
 // Codex management controls, AI accounts rendering, and shared HTML helpers for the Windows setup page (`setup.js`).
 
+/** A setup he stopped: what he can do now, by the buttons' own names. */
+export const CANCELLED = "Cancelled. Try again, or press Change account.";
+
 /** @param {unknown} text */
 export const esc = (text) =>
   (typeof text === "string" ||
@@ -355,7 +358,7 @@ const updateCodexWait = (ctx, line, text) => {
  * @param {{ aborted?: boolean, code: number, error?: string }} out */
 const finishCodexInstallLine = (ctx, line, out) => {
   if (out.aborted === true) {
-    return { ok: false, why: "Cancelled. Try again, or press Change account." };
+    return { ok: false, why: CANCELLED };
   }
   if (out.code !== 0) {
     const why =

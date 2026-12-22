@@ -1,5 +1,6 @@
 // Async setup step actions (web address, sources, backup, AI/voice flows, phone pairing) for the Windows setup page (`setup.js`).
 
+import { CANCELLED } from "./setup-agents.js";
 import {
   aiCommand,
   aiIntegration,
@@ -14,7 +15,6 @@ import {
 } from "./setup-state.js";
 import {
   aiCardStatusOf,
-  CANCELLED,
   createClaudeLines,
   pageNow,
   runFlowSteps,

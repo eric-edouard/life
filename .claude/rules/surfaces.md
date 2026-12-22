@@ -16,6 +16,8 @@ Optional SwiftUI references in `.claude/skills/` include `apple-motion-feel`, `l
 
 - Nightly mail's exception is in the brief; the report implementation is documented in `docs/operations.md`,
   "The nightly report".
+- Setup has a Mac twin (`apps/mac`, `SetupSteps/`) and a Windows twin (`host/windows/setup/`): a setup fix changes both, or
+  its PR says why the other needs nothing. A page one lacks is in `MAC_ONLY` (`setup-state.js`) with its reason.
 - Brand token copies and literals are checked by `scripts/gates/brand.test.ts`; the tokens win over global brand skills.
 
 - The Mac serves designs from the live checkout, fast-forwarded to main every minute. Catalog the dated file and
