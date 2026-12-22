@@ -126,6 +126,7 @@ struct PictureFlowTests {
         }
         #expect(sent < 20)
         flow.acknowledged(UInt32(sent), at: 40)
-        #expect(flow.hasRoom())
+        let hasRoom = flow.hasRoom()
+        #expect(hasRoom)
     }
 }

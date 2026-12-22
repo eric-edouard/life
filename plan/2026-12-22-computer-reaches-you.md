@@ -141,6 +141,12 @@ suggested. C5 also waits for his OK on the table, C2 for his OK on the page.
 C1 starts by proving, on a signed Life.app, that the Screen Recording grant reaches the helper. If it does not, capture
 moves into Life.app itself and the rest of the contract stands.
 
+C1 as built (22 Dec 2026): a child process answers with its parent app's grants, shown with a throwaway helper under
+another granted app, and the live gateway's responsible app is Life.app; a first real view on a signed Life.app is still
+to be seen. The lock is read by `readIsLocked` before a view and by the helper itself each second and before each input during it, since a
+process per check is too slow there. The sign and its Stop are the helper's own menu bar item, so they last exactly as
+long as the view. The permissions helper reports `screen_recording`; it joins the access checks in C2.
+
 ## Checks that would expose a wrong result
 
 - Routes: an agent, another paired app and an unpaired caller are each refused both routes; so is his
