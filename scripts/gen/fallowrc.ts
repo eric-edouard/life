@@ -1,6 +1,11 @@
 import { execSyncResult } from "../shared/script-cli";
 import type { Zone } from "./folder-order";
-import { MEMORY_ZONES, memoryZones } from "./folder-order";
+import {
+  HOST_ZONES,
+  hostZones,
+  MEMORY_ZONES,
+  memoryZones,
+} from "./folder-order";
 
 // Zone order matters: narrow exceptions precede their containing layer.
 const WHITESPACE = /\s+/u;
@@ -22,18 +27,6 @@ const AGENT_SERVICE_WITH_OWNER_REQUESTS: string[] = [
 const AGENT_SERVICE_WITH_ASSIGNMENTS: string[] = [
   ...AGENT_SERVICE_WITH_OWNER_REQUESTS,
   "agent-service-assignments",
-];
-const HOST_BASE = [
-  ...MEMORY_ZONES,
-  ...words(
-    "core-pure core-clock core-io models sources todo-list payments personal records events agent-service-reads wire push-relay host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector"
-  ),
-];
-const HOST_FULL: string[] = [
-  ...HOST_BASE,
-  ...words(
-    "host-night host-messaging host-outputs host-backups host-matters host-entry host-http"
-  ),
 ];
 // The only boundary definition. Regenerate with bun scripts/gen/fallowrc.ts.
 const zones: Zone[] = [
@@ -124,91 +117,7 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts`
       ),
     ],
   ],
-  [
-    "host-tests",
-    words("apps/server/src/host/**/*.test.ts"),
-    [
-      ...MEMORY_ZONES,
-      ...words(
-        "core-pure core-clock core-io models sources todo-list payments personal records events agent-service-reads host-http host-entry wire push-relay host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters"
-      ),
-    ],
-  ],
-  [
-    "host-http",
-    words("apps/server/src/host/http/**"),
-    [
-      ...MEMORY_ZONES,
-      ...words(
-        "core-pure core-clock core-io models sources todo-list payments personal records events agent-service-reads host-http wire push-relay host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters"
-      ),
-    ],
-  ],
-  [
-    "host-entry",
-    words("apps/server/src/host/cli.ts apps/server/src/host/gateway.ts"),
-    [
-      ...MEMORY_ZONES,
-      ...words(
-        "core-pure core-clock core-io models sources todo-list payments personal records events agent-service-reads host-http wire push-relay host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters"
-      ),
-    ],
-  ],
-  ["host-settings", words("apps/server/src/host/settings/**"), HOST_FULL],
-  ["host-design", words("apps/server/src/host/design/**"), HOST_FULL],
-  ["host-watcher", words("apps/server/src/host/watcher/**"), HOST_FULL],
-  ["host-processes", words("apps/server/src/host/processes/**"), HOST_FULL],
-  [
-    "host-owner-requests",
-    words("apps/server/src/host/owner-requests/**"),
-    HOST_FULL,
-  ],
-  [
-    "host-platform",
-    words("apps/server/src/host/platform/**"),
-    [
-      ...HOST_BASE,
-      ...words(
-        "host-windows host-night host-messaging host-outputs host-backups host-matters host-entry host-http"
-      ),
-    ],
-  ],
-  ["host-setup", words("apps/server/src/host/setup/**"), HOST_FULL],
-  ["host-agents", words("apps/server/src/host/agents/**"), HOST_FULL],
-  ["host-status", words("apps/server/src/host/status/**"), HOST_FULL],
-  ["host-acts", words("apps/server/src/host/acts/**"), HOST_FULL],
-  ["host-search", words("apps/server/src/host/search/**"), HOST_FULL],
-  [
-    "host-integrations",
-    words("apps/server/src/host/integrations/**"),
-    HOST_FULL,
-  ],
-  ["host-connector", words("apps/server/src/host/connector/**"), HOST_FULL],
-  [
-    "host-commands",
-    words("apps/server/src/host/commands/**"),
-    [
-      ...HOST_BASE,
-      ...words(
-        "host-commands host-night host-messaging host-outputs host-backups host-matters host-entry host-http"
-      ),
-    ],
-  ],
-  [
-    "host-windows",
-    words("apps/server/src/host/windows/**"),
-    [
-      ...HOST_BASE,
-      ...words(
-        "host-windows host-night host-messaging host-outputs host-backups host-matters host-entry host-http"
-      ),
-    ],
-  ],
-  ["host-night", words("apps/server/src/host/night/**"), HOST_FULL],
-  ["host-messaging", words("apps/server/src/host/messaging/**"), HOST_FULL],
-  ["host-outputs", words("apps/server/src/host/outputs/**"), HOST_FULL],
-  ["host-backups", words("apps/server/src/host/backups/**"), HOST_FULL],
-  ["host-matters", words("apps/server/src/host/matters/**"), HOST_FULL],
+  ...hostZones(),
   [
     "agent-service-tests",
     words(
@@ -216,9 +125,9 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts`
     ),
     [
       ...AGENT_SERVICE_WITH_ASSIGNMENTS,
+      ...HOST_ZONES,
       ...words(
-        `agent-service-agent-turns agent-service-moves agent-service-wakes agent-service-main-session agent-service-registered-agent-tools agent-service host-entry host-http wire push-relay host-settings host-design host-watcher host-processes host-owner-requests
-host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters`
+        "agent-service-agent-turns agent-service-moves agent-service-wakes agent-service-main-session agent-service-registered-agent-tools agent-service host-entry host-http wire push-relay"
       ),
     ],
   ],
@@ -250,51 +159,30 @@ host-platform host-setup host-agents host-status host-acts host-search host-inte
   [
     "agent-service-runtimes",
     words("apps/server/src/agent-service/runtimes/**"),
-    [
-      ...AGENT_SERVICE_BASE,
-      ...words(
-        "host-http wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters"
-      ),
-    ],
+    [...AGENT_SERVICE_BASE, ...HOST_ZONES, ...words("host-http wire")],
   ],
   [
     "agent-service-owner-requests",
     words("apps/server/src/agent-service/owner-requests/**"),
-    [
-      ...AGENT_SERVICE_WITH_RUNTIMES,
-      ...words(
-        "wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters"
-      ),
-    ],
+    [...AGENT_SERVICE_WITH_RUNTIMES, ...HOST_ZONES, ...words("wire")],
   ],
   [
     "agent-service-assignments",
     words("apps/server/src/agent-service/assignments/**"),
-    [
-      ...AGENT_SERVICE_WITH_OWNER_REQUESTS,
-      ...words(
-        "wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters"
-      ),
-    ],
+    [...AGENT_SERVICE_WITH_OWNER_REQUESTS, ...HOST_ZONES, ...words("wire")],
   ],
   [
     "agent-service-agent-turns",
     words("apps/server/src/agent-service/agent-turns/**"),
-    [
-      ...AGENT_SERVICE_WITH_ASSIGNMENTS,
-      ...words(
-        "wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters"
-      ),
-    ],
+    [...AGENT_SERVICE_WITH_ASSIGNMENTS, ...HOST_ZONES, ...words("wire")],
   ],
   [
     "agent-service-moves",
     words("apps/server/src/agent-service/moves/**"),
     [
       ...AGENT_SERVICE_WITH_ASSIGNMENTS,
-      ...words(
-        "agent-service-agent-turns wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters"
-      ),
+      ...HOST_ZONES,
+      ...words("agent-service-agent-turns wire"),
     ],
   ],
   [
@@ -302,9 +190,8 @@ host-platform host-setup host-agents host-status host-acts host-search host-inte
     words("apps/server/src/agent-service/wakes/**"),
     [
       ...AGENT_SERVICE_WITH_ASSIGNMENTS,
-      ...words(
-        "agent-service-agent-turns agent-service-moves wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters"
-      ),
+      ...HOST_ZONES,
+      ...words("agent-service-agent-turns agent-service-moves wire"),
     ],
   ],
   [
@@ -312,9 +199,9 @@ host-platform host-setup host-agents host-status host-acts host-search host-inte
     words("apps/server/src/agent-service/main-session/**"),
     [
       ...AGENT_SERVICE_WITH_ASSIGNMENTS,
+      ...HOST_ZONES,
       ...words(
-        `agent-service-agent-turns agent-service-moves agent-service-wakes wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search
-host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters`
+        "agent-service-agent-turns agent-service-moves agent-service-wakes wire"
       ),
     ],
   ],
@@ -323,9 +210,9 @@ host-integrations host-connector host-commands host-windows host-night host-mess
     words("apps/server/src/agent-service/registered-agent-tools/**"),
     [
       ...AGENT_SERVICE_WITH_ASSIGNMENTS,
+      ...HOST_ZONES,
       ...words(
-        `agent-service-agent-turns agent-service-moves agent-service-wakes agent-service-main-session host-http wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status
-host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters`
+        "agent-service-agent-turns agent-service-moves agent-service-wakes agent-service-main-session host-http wire"
       ),
     ],
   ],
@@ -334,9 +221,9 @@ host-acts host-search host-integrations host-connector host-commands host-window
     words("apps/server/src/agent-service/**"),
     [
       ...AGENT_SERVICE_WITH_ASSIGNMENTS,
+      ...HOST_ZONES,
       ...words(
-        `agent-service-agent-turns agent-service-moves agent-service-wakes agent-service-main-session agent-service-registered-agent-tools host-entry host-http wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup
-host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters`
+        "agent-service-agent-turns agent-service-moves agent-service-wakes agent-service-main-session agent-service-registered-agent-tools host-entry host-http wire"
       ),
     ],
   ],

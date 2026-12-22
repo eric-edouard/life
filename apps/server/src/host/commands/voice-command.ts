@@ -17,7 +17,7 @@ import {
   readOwnerVoiceClip,
   readOwnerVoiceState,
 } from "../../sources/voice-server/teach-owner-voice";
-import { readBackupTarget } from "../backups/backup";
+import { readBackupTarget } from "../platform/backup-target";
 import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform } from "../platform/host-platform";
 import {

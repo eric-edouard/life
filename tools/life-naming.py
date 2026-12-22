@@ -106,7 +106,7 @@ SPENDING_LINE = re.compile(
     r'billedUsd|equivalentUsd|"currency"\s*:\s*"USD"|tokens.*reported|reported.*tokens|spending'
 )
 MESSAGING_REACH_PATH = re.compile(
-    r"ChatWire|ChatRowLines|ChatSendsTests|MessageActsTests|apps/server/src/host/messaging/|"
+    r"ChatWire|ChatRowLines|ChatSendsTests|MessageActsTests|apps/server/src/host/(?:messaging|bridges)/|"
     r"messaging-tools-test-harness|fixtures/wire/life/read_(?:chat_list|messaging_chat_page)"
 )
 MESSAGING_REACH_LINE = re.compile(

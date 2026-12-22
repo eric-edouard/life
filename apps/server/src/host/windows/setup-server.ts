@@ -15,6 +15,7 @@ import whatsappMark from "../../../../../assets/marks/networks/whatsapp.png" wit
 import claudeMark from "../../../../../assets/marks/providers/claude.svg" with { type: "file" };
 import deepseekMark from "../../../../../assets/marks/providers/deepseek.svg" with { type: "file" };
 import openaiMark from "../../../../../assets/marks/providers/openai.svg" with { type: "file" };
+import { ENGINE_CHOICES } from "../../core/engine";
 import { isObject, settings } from "../../core/settings";
 import {
   connectorOrigin,
@@ -34,7 +35,6 @@ import { hasPhoneLink } from "../platform/phone-link";
 import { hasSpeechBundle, isSpeechModel } from "../platform/speech-windows";
 import type { whatsappLive } from "../platform/whatsapp-live";
 import { SETUP_SETTINGS } from "../settings/setup-settings";
-import { ENGINE_CHOICES } from "../setup/init";
 import { parseSetupLanguages } from "../setup/setup-languages";
 import type { SetupReporter } from "../setup/setup-reporting";
 import { createSetupReporter } from "../setup/setup-reporting";

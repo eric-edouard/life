@@ -26,6 +26,7 @@ import { DAYS } from "../../memory/units/gather";
 import { deleteFromMemoryAndTodoItems } from "../acts/deletion-door";
 import { spendGuard } from "../health/spending";
 import { readOpenRequestForOwner, readOpenRequests } from "../inbox/inbox";
+import { deletionThreadReads } from "../life-thread/life-thread";
 import { recordHisCorrection } from "../matters/correct-matter";
 import { readPeopleAndOrganizations } from "../matters/matter-rows";
 import { hostObserverReaders } from "../matters/observer-readers";
@@ -314,7 +315,8 @@ function buildMemoryCommand(slot: ExitSlot): Command {
         console.log(
           JSON.stringify(
             await deleteFromMemoryAndTodoItems(
-              opts.dry ? { ...said, confirm: undefined } : said
+              opts.dry ? { ...said, confirm: undefined } : said,
+              deletionThreadReads
             ),
             undefined,
             1

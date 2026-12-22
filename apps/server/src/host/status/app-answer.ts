@@ -20,9 +20,9 @@ import {
 } from "../processes/supervised";
 import { canRunVoiceServerOf, voicePathsHere } from "../processes/voice";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
-import { connectorAddressOf } from "../settings/settings-gate";
 import { isSetUp } from "../setup/init";
 import { transcriptionStepStatus } from "../setup/mac-steps";
+import { connectorAddressOf } from "../setup/settings-view";
 
 // `life app`'s answer, one object: the Mac app reads it as the helper's JSON, the Windows host calls it in process.
 // Neither keeps a copy of what a host keeps running or how often it runs the nightly.

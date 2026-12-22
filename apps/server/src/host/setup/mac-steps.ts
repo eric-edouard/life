@@ -28,11 +28,11 @@ import {
   macStepNotificationOf,
   networkStepOf,
 } from "../../wire/settings/mac-step-catalog";
-import { readBackupTarget } from "../backups/backup";
 import { hasPairedPhone } from "../connector/oauth-store";
 import type { IntegrationState } from "../integrations/integration-health";
 import { isWorkingOrConnecting } from "../integrations/integration-health";
 import { integrationsNow } from "../integrations/integrations";
+import { readBackupTarget } from "../platform/backup-target";
 import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform } from "../platform/host-platform";
 import { readAccessNow } from "../platform/mac-access";

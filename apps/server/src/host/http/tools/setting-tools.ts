@@ -5,12 +5,9 @@ import {
   SettingChange,
   settingDefinitionOf,
 } from "../../../wire/settings/setting-definitions";
-import {
-  changeSettingOf,
-  readSettingsView,
-  SettingsQuery,
-} from "../../settings/settings-gate";
+import { changeSettingOf } from "../../settings/settings-gate";
 import { openMacSetupStep } from "../../setup/mac-steps";
+import { readSettingsView, SettingsQuery } from "../../setup/settings-view";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 

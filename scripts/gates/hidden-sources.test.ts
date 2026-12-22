@@ -22,7 +22,7 @@ const DOORS: Record<string, string> = {
   "agent-service/assignments/packet-records.ts":
     "the agent packet's and a resumed wake's fact line",
   "host/matters/matter-rows.ts": "matter rows' cache key",
-  "host/settings/settings-gate.ts": "read_settings' fact line",
+  "host/setup/settings-view.ts": "read_settings' fact line",
   "host/status/host-activity.ts": "what came in, per source",
   "memory/needs-owner/matter-list.ts":
     "read_matters, read_matter, auto-assignment",

@@ -9,6 +9,10 @@ import { repoFiles } from "@life/server/src/core/git";
 
 import type { Zone } from "../gen/folder-order";
 import {
+  HOST_DIR,
+  HOST_FOLDERS,
+  HOST_ROOT,
+  hostZones,
   MEMORY_DIR,
   MEMORY_FOLDERS,
   MEMORY_ROOT,
@@ -138,32 +142,6 @@ test("voice runtime and dev scripts each use only their declared shared core clo
   expect(voiceSharedOf(made, true)).toStrictEqual([`${SHARED}platform.ts`]);
 });
 
-// host/'s job folders (docs/architecture.md, the `host/` row); its root holds only the two entry points.
-const HOST = `${SERVER}host/`;
-const HOST_FOLDERS = [
-  "acts",
-  "agents",
-  "backups",
-  "owner-requests",
-  "commands",
-  "connector",
-  "design",
-  "http",
-  "integrations",
-  "matters",
-  "messaging",
-  "night",
-  "outputs",
-  "platform",
-  "processes",
-  "search",
-  "settings",
-  "setup",
-  "status",
-  "watcher",
-  "windows",
-];
-
 const misplacedOf = (
   files: string[],
   under: string,
@@ -175,27 +153,40 @@ const misplacedOf = (
     return rest.length > 0 ? !folders.includes(first) : !root.includes(first);
   });
 
-test("memory/: every file sits in a stage folder; the root holds only the cross-stage entry points", (): void => {
-  const misplaced = (files: string[]) =>
-    misplacedOf(files, MEMORY_DIR, MEMORY_FOLDERS, MEMORY_ROOT);
-  expect(misplaced(listed(MEMORY_DIR))).toStrictEqual([]);
-  const made = [`${MEMORY_DIR}made-up.ts`, `${MEMORY_DIR}odd/made-up.ts`];
-  expect(misplaced([...made, `${MEMORY_DIR}units/units.ts`])).toStrictEqual(
-    made
-  );
+/** The two layers split into folders, each with its one order (`scripts/gen/folder-order.ts`). */
+const ORDERED = [
+  {
+    dir: MEMORY_DIR,
+    folders: MEMORY_FOLDERS,
+    layer: "memory",
+    root: MEMORY_ROOT,
+  },
+  { dir: HOST_DIR, folders: HOST_FOLDERS, layer: "host", root: HOST_ROOT },
+];
+
+test("memory/ and host/: every file sits in a folder of the order; the root holds only the entry points", (): void => {
+  for (const { dir, folders, root } of ORDERED) {
+    const misplaced = (files: string[]) =>
+      misplacedOf(files, dir, folders, root);
+    expect(misplaced(listed(dir))).toStrictEqual([]);
+    const made = [`${dir}made-up.ts`, `${dir}odd/made-up.ts`];
+    expect(
+      misplaced([...made, `${dir}${root[0]}`, `${dir}${folders[0]}/made-up.ts`])
+    ).toStrictEqual(made);
+  }
 });
 
-test("docs/architecture.md's memory/ row names every stage folder, in zone order", (): void => {
+test("docs/architecture.md's memory/ and host/ rows name every folder, in zone order", (): void => {
   const namedInOrder = (line: string, folders: string[]) =>
     folders
       .map((f) => line.indexOf(`\`${f}/\``))
       .every((at, i, all) => at > (all[i - 1] ?? -1));
-  const row =
-    readFileSync("docs/architecture.md", "utf8")
-      .split("\n")
-      .find((line) => line.startsWith("| `memory/` ")) ?? "";
-  expect(namedInOrder(row, MEMORY_FOLDERS)).toBe(true);
-  expect(namedInOrder(row, [...MEMORY_FOLDERS, "made-up"])).toBe(false);
+  const lines = readFileSync("docs/architecture.md", "utf8").split("\n");
+  for (const { folders, layer } of ORDERED) {
+    const row = lines.find((line) => line.startsWith(`| \`${layer}/\` `)) ?? "";
+    expect(namedInOrder(row, folders)).toBe(true);
+    expect(namedInOrder(row, [...folders, "made-up"])).toBe(false);
+  }
 });
 
 interface FallowBoundaries {
@@ -208,25 +199,20 @@ const EXPORTED = /^export (?:const|function|async function) (\w+)/gmu;
 const SPLIT_LAYER = /^(?:memory|host)-/u;
 
 /**
- * What is wrong with the zones of `memory/` and `host/`: `memory/`'s are the ones the order generates
- * (`scripts/gen/folder-order.ts`), byte for byte; `host/` has one per job folder, its tests and its two entry points.
- * Any other `memory-*` or `host-*` zone is an exception to the order, and there are none. Pure.
+ * What is wrong with the zones of `memory/` and `host/`: they are the ones the order generates
+ * (`scripts/gen/folder-order.ts`), byte for byte. Any other `memory-*` or `host-*` zone is an exception to the order,
+ * and there are none. Pure.
  */
 export function folderZoneProblemsOf({ rules, zones }: FallowBoundaries) {
-  const generated = memoryZones();
-  const hostZones = new Set([
-    ...HOST_FOLDERS.map((f) => `host-${f}`),
-    "host-tests",
-    "host-entry",
-  ]);
+  const generated = [...memoryZones(), ...hostZones()];
   const known = new Set(generated.map(([name]) => name));
   const problems = zones
     .map((z) => z.name)
-    .filter((n) => SPLIT_LAYER.test(n) && !known.has(n) && !hostZones.has(n))
+    .filter((n) => SPLIT_LAYER.test(n) && !known.has(n))
     .map((name) => `${name} is not a zone the order generates`);
   const order = zones.map((z) => z.name).filter((name) => known.has(name));
   if (order.join(",") !== [...known].join(",")) {
-    problems.push(`memory zones out of order: ${order.join(", ")}`);
+    problems.push(`zones out of order: ${order.join(", ")}`);
   }
   for (const [name, patterns, allow] of generated) {
     const zone = zones.find((z) => z.name === name);
@@ -245,24 +231,24 @@ export function folderZoneProblemsOf({ rules, zones }: FallowBoundaries) {
   return problems;
 }
 
-/** What is wrong with the order itself: a folder zone allowed a `memory/` zone that does not come before it. Pure. */
+/** What is wrong with the order itself: a folder zone allowed a zone of its layer that does not come before it. Pure. */
 const orderProblemsOf = (zones: Zone[]) =>
-  MEMORY_FOLDERS.flatMap((folder, at) => {
-    const below = new Set(
-      MEMORY_FOLDERS.slice(0, at).map((f) => `memory-${f}`)
-    );
-    const allow = zones.find(([n]) => n === `memory-${folder}`)?.[2] ?? [];
-    return allow
-      .filter((to) => to.startsWith("memory-") && !below.has(to))
-      .map((to) => `memory-${folder} allows ${to}`);
-  });
+  ORDERED.flatMap(({ folders, layer }) =>
+    folders.flatMap((folder, at) => {
+      const below = new Set(folders.slice(0, at).map((f) => `${layer}-${f}`));
+      const allow = zones.find(([n]) => n === `${layer}-${folder}`)?.[2] ?? [];
+      return allow
+        .filter((to) => to.startsWith(`${layer}-`) && !below.has(to))
+        .map((to) => `${layer}-${folder} allows ${to}`);
+    })
+  );
 
 test("memory/ and host/: the zones are exactly the order's, one way, with no exception", (): void => {
   const { boundaries } = JSON.parse(readFileSync(".fallowrc.json", "utf8")) as {
     boundaries: FallowBoundaries;
   };
   expect(folderZoneProblemsOf(boundaries)).toStrictEqual([]);
-  expect(orderProblemsOf(memoryZones())).toStrictEqual([]);
+  expect(orderProblemsOf([...memoryZones(), ...hostZones()])).toStrictEqual([]);
   const changed = (change: (b: FallowBoundaries) => void) => {
     const copy = structuredClone(boundaries);
     change(copy);
@@ -290,6 +276,18 @@ test("memory/ and host/: the zones are exactly the order's, one way, with no exc
       b.zones.find((z) => z.name === "memory-entry")?.patterns.push(...refs);
     })
   ).toHaveLength(1);
+  // host/ the same: a new folder given reach over one after it, and the Windows host given the terminal's commands.
+  for (const [from, to] of [
+    ["host-bridges", "host-messaging"],
+    ["host-platform", "host-http"],
+    ["host-windows", "host-commands"],
+  ] as const) {
+    expect(
+      changed((b) => {
+        b.rules.find((r) => r.from === from)?.allow.push(to);
+      })
+    ).toStrictEqual([`${from} allows ${to}, not before it`]);
+  }
   // A second rule for the same zone counts too, and so does a zone listed out of turn or gone.
   expect(
     changed((b) => {
@@ -309,6 +307,13 @@ test("memory/ and host/: the zones are exactly the order's, one way, with no exc
   expect(
     orderProblemsOf([["memory-store", [], ["core-io", "memory-reads"]]])
   ).toStrictEqual(["memory-store allows memory-reads"]);
+  expect(
+    orderProblemsOf([["host-health", [], ["core-io", "host-status"]]])
+  ).toStrictEqual(["host-health allows host-status"]);
+  // The Windows host comes last and still runs no command of the terminal's.
+  expect(
+    hostZones().find(([name]) => name === "host-windows")?.[2]
+  ).not.toContain("host-commands");
 });
 
 /** A module's exported names: declarations, each `export { … }` specifier, a default. Pure. */
@@ -488,21 +493,6 @@ test("a stored line is never read or written with a wire/ schema", (): void => {
   expect(wireStoredOf(`${SERVER}memory/x.ts`, fixture)).toStrictEqual([
     `${SERVER}memory/x.ts: ChatMessage`,
   ]);
-});
-
-test("host/: every file sits in a job folder; the root holds only cli.ts and gateway.ts", (): void => {
-  const misplaced = (files: string[]) =>
-    misplacedOf(files, HOST, HOST_FOLDERS, ["cli.ts", "gateway.ts"]);
-  expect(misplaced(listed(HOST))).toStrictEqual([]);
-  const made = [`${HOST}made-up.ts`, `${HOST}odd/made-up.ts`];
-  expect(misplaced([...made, `${HOST}cli.ts`])).toStrictEqual(made);
-  const row =
-    readFileSync("docs/architecture.md", "utf8")
-      .split("\n")
-      .find((line) => line.startsWith("| `host/` ")) ?? "";
-  expect(HOST_FOLDERS.filter((f) => !row.includes(`\`${f}/\``))).toStrictEqual(
-    []
-  );
 });
 
 // G12 (memory.modularity.pure-domain): rules compose independently of storage. A pure module takes every context it

@@ -11,7 +11,7 @@ import { LEDGER } from "../../memory/store/memory-paths";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { observationOf, unitOf } from "../../test-data/index-history";
 import { reminders, unshared } from "../../todo-list/remctl";
-import { readSettingsView } from "../settings/settings-gate";
+import { readSettingsView } from "../setup/settings-view";
 import {
   AutoAdded,
   autoAddedFrom,

@@ -11,10 +11,8 @@ import {
   accountLabelOf,
   readAIAccountsOverview,
 } from "../../host/settings/ai-accounts-overview";
-import {
-  changeSetting,
-  readSettingsView,
-} from "../../host/settings/settings-gate";
+import { changeSetting } from "../../host/settings/settings-gate";
+import { readSettingsView } from "../../host/setup/settings-view";
 import { PROVIDERS, quota, readLatestMemoryQuota } from "../../models/llm";
 import {
   encodeStoredFailure,

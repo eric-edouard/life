@@ -37,15 +37,15 @@ import type { IntegrationTerms, Requirement } from "../../wire/integration";
 import { latestBridgeChecks } from "../bridges/bridge-check";
 import { isHomeserverInstalled } from "../bridges/bridges";
 import { safe } from "../health/safe-read";
-import type { BackfillState, HoldingSource } from "../night/backfill";
+import { readFullDiskAccess } from "../platform/mac-access";
+import { archiveFailing } from "../processes/archive";
+import { voiceStatus } from "../processes/voice";
+import type { BackfillState, HoldingSource } from "./backfill-estimate";
 import {
   backfillEstimateOf,
   backfillProgressOf,
   readBackfillState,
-} from "../night/backfill";
-import { readFullDiskAccess } from "../platform/mac-access";
-import { archiveFailing } from "../processes/archive";
-import { voiceStatus } from "../processes/voice";
+} from "./backfill-estimate";
 import type {
   IntegrationFacts,
   IntegrationState,

@@ -1,0 +1,570 @@
+import { z } from "zod";
+
+import {
+  readAgentChoices,
+  selectionChoicesOf,
+  selectionLabelOf,
+} from "../../agent-service-reads/agent-choices";
+import { selectionOf } from "../../agent-service-reads/agent-service-read";
+import { clock } from "../../core/clock";
+import { gogJson } from "../../core/gog";
+import type { Settings } from "../../core/settings";
+import { settings } from "../../core/settings";
+import { hiddenSourcesLineOf } from "../../memory/corrections/hidden-sources";
+import { readMeSync, readOwnerEntry } from "../../memory/identity/read-truth";
+import { llmFor } from "../../models/llm";
+import {
+  DEFAULT_OPENROUTER_MODEL,
+  ensureModelEndpoints,
+  openRouterSettingOverlay,
+  readOpenRouterCatalog,
+} from "../../models/runtime-auth";
+import { goalsOf } from "../../records/owner-text";
+import { ownerNameOf } from "../../records/people-file";
+import {
+  reminderChoices,
+  reminderZone,
+  readListAccess,
+} from "../../todo-list/backend";
+import type { MacStepStatus } from "../../wire/settings/mac-step-catalog";
+import { MAC_STEP_WORDS } from "../../wire/settings/mac-step-catalog";
+import type { SettingDefinition } from "../../wire/settings/setting-definitions";
+import {
+  controlOf,
+  SETTING_DEFINITIONS,
+} from "../../wire/settings/setting-definitions";
+import { SETTING_SECTIONS } from "../../wire/settings/setting-sections";
+import { UNKNOWN_ADD } from "../acts/change-todo-item";
+import { connectorOrigin, isLoopbackOrigin } from "../connector/connector-http";
+import { readPairedApps } from "../connector/oauth-store";
+import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
+import { readHostPower } from "../platform/never-sleep";
+import { readUnlock } from "../platform/unlock-mac";
+import type { AIAccountsOverview } from "../settings/ai-accounts-overview";
+import {
+  accountLabelOf,
+  activeAccountLimitOf,
+  backupSummaryOf,
+  limitSentenceOf,
+  readAIAccountsOverview,
+} from "../settings/ai-accounts-overview";
+import {
+  makeDisplayProbeCache,
+  settingsProbeGenerationNow,
+} from "../settings/display-probes";
+import {
+  autoAddReason,
+  keysNear,
+  readValuesNow,
+} from "../settings/setting-values";
+import { macStepsOf, readMacStepStatuses } from "./mac-steps";
+
+// Every setting as the screen, Ask Life and the terminal read it (`readSettingsView`), with the steps that set each up.
+// It changes nothing: the one writer is `changeSetting` (`settings/settings-gate.ts`).
+
+const cachedStepsProbe =
+  makeDisplayProbeCache<Awaited<ReturnType<typeof readMacStepStatuses>>>();
+const cachedOpenRouterProbe = makeDisplayProbeCache<
+  OpenRouterOverlay | undefined
+>();
+const cachedHostPowerProbe =
+  makeDisplayProbeCache<Awaited<ReturnType<typeof readHostPower>>>();
+
+const readDefaultHost = async (windows: boolean, scopeKey: string) => ({
+  hostPower: await cachedHostPowerProbe(scopeKey, () =>
+    readHostPower(hostPlatformFor(windows).power)
+  ),
+  // Unlock state changes outside changeSettingOf (iPhone sends key), so never cache it.
+  ...(!windows ? { hostUnlock: await readUnlock() } : {}),
+});
+
+/** What a settings read shows: a section's, or one key's; none, every setting. */
+const settingSectionIds = (): [string, ...string[]] => {
+  const first = SETTING_SECTIONS[0];
+  const rest = SETTING_SECTIONS.slice(1);
+  return [first.id, ...rest.map((section) => section.id)];
+};
+
+export const SettingsQuery = z
+  .object({
+    key: z.string().optional().describe("One setting, by its key"),
+    section: z
+      .enum(settingSectionIds())
+      .optional()
+      .describe("Only this section's settings"),
+  })
+  .strict();
+
+/** His profile from truth/ (`me.md` + owner entry in `people.yaml`), for Settings → Profile. */
+function readProfile() {
+  const me = readMeSync();
+  const owner = readOwnerEntry();
+  return {
+    about: me?.about ?? null,
+    called: owner ? ownerNameOf(owner) : null,
+    goals: goalsOf(me?.goals).map((g, i) => ({
+      number: i + 1,
+      projects: g.projects,
+      text: g.text,
+    })),
+    languages: owner?.languages ?? [],
+    mayKeep: me?.mayKeep ?? null,
+  };
+}
+
+/**
+ * His settings as the screen, Ask Life and the terminal read them: per setting its key, words, section, choices, how
+ * it is drawn (`controlOf`), default, value now, whether it differs from the default, its rules, and the Mac step that
+ * sets it up with its status (`macStep`); the sections in the screen's order; the Mac steps of those sections, each with
+ * its words and status, and the words every step's row shares; with Profile, `profile`;
+ * and, with Devices and pairing, his paired apps.
+ */
+type OpenRouterOverlay = ReturnType<typeof openRouterSettingOverlay>;
+
+const loadOpenRouterOverlay = async (
+  current: Settings
+): Promise<OpenRouterOverlay> => {
+  const catalog = await readOpenRouterCatalog();
+  if (catalog) await ensureModelEndpoints(DEFAULT_OPENROUTER_MODEL, catalog);
+  return openRouterSettingOverlay(
+    current.openrouter?.speed ?? "balanced",
+    catalog
+  );
+};
+
+const readOpenRouterOverlay = (
+  defs: readonly SettingDefinition[],
+  current: Settings
+): Promise<OpenRouterOverlay> | undefined => {
+  const isOpenRouterActive =
+    current.engine === "openrouter" || current.backfillEngine === "openrouter";
+  const hasOpenRouterRow = defs.some(
+    (d): boolean => d.key === "openrouter.speed"
+  );
+  return isOpenRouterActive && hasOpenRouterRow
+    ? loadOpenRouterOverlay(current)
+    : undefined;
+};
+
+const hasAgentChoices = (d: SettingDefinition) =>
+  d.key === "agentService.defaultSelection" ||
+  d.key === "agentService.roleSelections";
+
+const backupSentenceOf = (
+  catalog: ReturnType<typeof readAgentChoices>,
+  now: Date
+) => {
+  const summary = backupSummaryOf(catalog, now);
+  return summary !== undefined
+    ? `Backup: ${summary}. Change in AI accounts on your computer.`
+    : undefined;
+};
+
+const overlayRowOf = (
+  d: SettingDefinition,
+  overlay: OpenRouterOverlay | undefined,
+  current: Settings,
+  catalog: ReturnType<typeof readAgentChoices>,
+  aiOverview: AIAccountsOverview | undefined
+): {
+  caption: string | undefined;
+  choices:
+    | readonly {
+        label: string;
+        value: unknown;
+        agent?: ReturnType<typeof selectionChoicesOf>[number]["agent"];
+      }[]
+    | undefined;
+} => {
+  const service = current.agentService;
+  if (d.key === "memoryTier") {
+    const lines: string[] = [];
+    for (const engine of new Set([current.engine, current.backfillEngine])) {
+      if (engine !== "claude" && engine !== "codex") continue;
+      const { model, effort } = llmFor("main", engine);
+      lines.push(
+        `${engine === "codex" ? "ChatGPT" : "Claude"} · ${effort !== undefined && effort !== "" ? `${model} (${effort})` : model}`
+      );
+    }
+    return {
+      caption:
+        lines.join(" · ") ||
+        "Applies when you use Claude or ChatGPT for memory.",
+      choices: d.choices,
+    };
+  }
+  if (overlay && d.key === "openrouter.speed") {
+    return { caption: overlay.speedCaption, choices: d.choices };
+  }
+  if (hasAgentChoices(d)) {
+    const now = clock();
+    const provider = service?.setupProvider;
+    const setup =
+      provider === "codex"
+        ? "ChatGPT from setup"
+        : provider === "claudeAgent"
+          ? "Claude from setup"
+          : "None";
+    const choices = selectionChoicesOf(catalog);
+    // A saved model can inherit effort even when the menu only offers explicit efforts.
+    const saved =
+      d.key === "agentService.roleSelections"
+        ? service?.roleSelections?.main
+        : service?.defaultSelection;
+    const match = choices.find(
+      ({ value }) =>
+        value.instanceId === saved?.instanceId && value.model === saved.model
+    );
+    if (
+      saved?.model !== undefined &&
+      (saved.options?.length ?? 0) === 0 &&
+      match &&
+      ("options" in match.value || saved.options !== undefined)
+    ) {
+      choices.unshift({
+        agent: { ...match.agent, effort: "Default" },
+        label: `${selectionLabelOf(saved, catalog)} · Default effort`,
+        value: { ...saved, model: saved.model },
+      });
+    }
+    const backupNote = backupSentenceOf(catalog, now);
+    if (d.key === "agentService.roleSelections") {
+      // Ask Life is the only standing role. Keep the existing page and write rules, including reset confirmation.
+      const inherited =
+        service?.defaultSelection || setup === "None"
+          ? "Use Agents run on"
+          : `Use ${setup}`;
+      const selected = selectionOf({ role: "main" });
+      const model =
+        selected?.model !== undefined &&
+        selected.model !== null &&
+        catalog?.instances.some(
+          (i) =>
+            i.instanceId === selected.instanceId &&
+            i.models.some((m) => m.id === selected.model)
+        ) === true
+          ? selectionLabelOf(selected, catalog)
+          : undefined;
+      const ask = aiOverview?.askLife;
+      const baseParts =
+        ask !== undefined && ask.effective !== "Off"
+          ? [
+              `Ask Life now runs on: ${ask.effective}.`,
+              `Configured: ${ask.configured}.`,
+              ...(ask.switch !== undefined
+                ? [
+                    ask.switch.status === "failed"
+                      ? `Switch to ${ask.switch.target} failed: ${ask.switch.reason}`
+                      : `Pending switch to ${ask.switch.target}: ${ask.switch.reason}`,
+                  ]
+                : []),
+            ]
+          : [
+              model !== undefined
+                ? `Selected model: ${model}. Change it here for Ask Life only.`
+                : "Optional. Ask Life follows Agents run on unless you choose a different model here.",
+            ];
+      const baseCaption = baseParts.join(" ");
+      const roleLimit = activeAccountLimitOf(
+        catalog,
+        selected?.instanceId,
+        now
+      );
+      const caption = roleLimit
+        ? [
+            baseCaption,
+            limitSentenceOf(
+              accountLabelOf(catalog, selected?.instanceId),
+              roleLimit,
+              now
+            ),
+            service?.roleSelections?.main
+              ? "Automatic backup does not apply while Ask Life uses a custom model."
+              : (backupNote ??
+                "Choose a backup in AI accounts on your computer."),
+          ].join(" ")
+        : baseCaption;
+      return {
+        caption,
+        choices: [
+          { label: inherited, value: null },
+          ...choices.map(({ agent, label, value }) => ({
+            agent,
+            label,
+            value: { main: value },
+          })),
+        ],
+      };
+    }
+    if (provider === "none" && !service?.defaultSelection) {
+      return {
+        caption:
+          "Your memory account doesn’t cover agents. Connect an account in AI accounts on your computer, then choose it here.",
+        choices: [{ label: setup, value: null }, ...choices],
+      };
+    }
+    const primary = selectionOf({});
+    const primaryLimit = activeAccountLimitOf(
+      catalog,
+      primary?.instanceId,
+      now
+    );
+    const parts = [
+      ...(primaryLimit
+        ? [
+            limitSentenceOf(
+              accountLabelOf(catalog, primary?.instanceId),
+              primaryLimit,
+              now
+            ),
+          ]
+        : []),
+      ...(backupNote !== undefined
+        ? [backupNote]
+        : primaryLimit
+          ? ["Choose a backup in AI accounts on your computer."]
+          : []),
+    ];
+    return {
+      caption: parts.length > 0 ? parts.join(" ") : d.caption,
+      choices: [{ label: setup, value: null }, ...choices],
+    };
+  }
+  return { caption: d.caption, choices: d.choices };
+};
+
+/**
+ * Where an assistant (Claude, ChatGPT, any MCP client) adds Life: the connector's `/mcp` on the address a tunnel or the
+ * web address gave it. None while the connector is off or only this Mac reaches it (its loopback origin).
+ */
+export function connectorAddressOf(origin: string | undefined): {
+  connectorAddress?: string;
+} {
+  return origin !== undefined && origin !== "" && !isLoopbackOrigin(origin)
+    ? { connectorAddress: `${origin}/mcp` }
+    : {};
+}
+
+/** Probe only a requested destination, never all integrations when opening Settings. */
+async function readDestinationAccess(
+  key: string | undefined,
+  windows: boolean
+) {
+  const { todoList, appointmentsCalendar } = settings();
+  try {
+    if (
+      key === "todoList" &&
+      todoList &&
+      !(windows && todoList.backend === "reminders")
+    )
+      return await readListAccess();
+    if (key === "appointmentsCalendar" && appointmentsCalendar) {
+      const { calendar, account } = appointmentsCalendar;
+      const result = await gogJson<{
+        calendars?: { id: string; primary?: boolean; accessRole?: string }[];
+      }>(
+        "calendar",
+        account,
+        ["calendars", "--max=100", "--readonly"],
+        undefined,
+        2000
+      );
+      const role = result.calendars?.find((c) =>
+        calendar === "primary" ? c.primary === true : c.id === calendar
+      )?.accessRole;
+      if (role !== undefined)
+        return ["writer", "owner"].includes(role)
+          ? "Calendar allows edits."
+          : "No edit access.";
+    }
+  } catch (error) {
+    if (
+      /insufficient|invalid_grant|revoked|denied|not authorized/i.test(
+        String(error)
+      )
+    )
+      return "Access denied. Check permissions.";
+  }
+  return "Access unverified.";
+}
+
+export async function readSettingsView(
+  q: z.infer<typeof SettingsQuery> = {},
+  readStatuses = readMacStepStatuses,
+  windows = hostPlatform.windows,
+  readHost?: () => Promise<{
+    hostPower: unknown;
+    hostUnlock?: unknown;
+  }>
+) {
+  const platform = hostPlatformFor(windows);
+  const { words } = platform;
+  const defs = SETTING_DEFINITIONS.filter(
+    (d) =>
+      (q.key === undefined || d.key === q.key) &&
+      (q.section === undefined || d.section === q.section)
+  );
+  if (q.key !== undefined && defs.length === 0) {
+    throw new Error(
+      `Not done: no setting \`${q.key}\`. Settings: ${keysNear(q.key)}.`
+    );
+  }
+  const steps = macStepsOf().filter(
+    (m) =>
+      (q.key === undefined && (q.section ?? m.section) === m.section) ||
+      defs.some((d) => d.macStep === m.id)
+  );
+  const current = settings();
+  const reason = autoAddReason(defs) ?? null;
+  const choicesNow = reminderChoices(windows);
+  const scopeKey = `${settingsProbeGenerationNow()}:${windows ? 1 : 0}:${q.key ?? ""}:${q.section ?? ""}:${JSON.stringify(current)}`;
+  const unlockSteps = steps.filter((m) => m.id === "unlock");
+  const cachedSteps = steps.filter((m) => m.id !== "unlock");
+  const [values, cachedStatuses, unlockStatuses, openRouterOverlay, access] =
+    await Promise.all([
+      readValuesNow(defs, current, reason),
+      cachedSteps.length > 0
+        ? readStatuses === readMacStepStatuses
+          ? cachedStepsProbe(scopeKey, () =>
+              readStatuses(cachedSteps, undefined, current)
+            )
+          : readStatuses(cachedSteps, undefined, current)
+        : new Map<string, MacStepStatus>(),
+      // Unlock step status changes outside changeSettingOf (iPhone sends key), so always read fresh.
+      unlockSteps.length > 0
+        ? readStatuses(unlockSteps, undefined, current)
+        : new Map<string, MacStepStatus>(),
+      cachedOpenRouterProbe(scopeKey, () =>
+        Promise.resolve(readOpenRouterOverlay(defs, current))
+      ),
+      readDestinationAccess(q.key, windows),
+    ]);
+  const statuses = new Map([...cachedStatuses, ...unlockStatuses]);
+  const listOn =
+    Boolean(current.todoList) &&
+    !(windows && current.todoList?.backend === "reminders");
+  const zone =
+    listOn && current.todoList?.backend === "reminders"
+      ? ` ${reminderZone()}.`
+      : "";
+  const destinationCaptions = new Map([
+    ["todoList", choicesNow.list + zone + (listOn ? " " + access : "")],
+    [
+      "appointmentsCalendar",
+      choicesNow.calendar + (current.appointmentsCalendar ? " " + access : ""),
+    ],
+  ]);
+  const includes = (section: string) =>
+    q.key === undefined && (q.section ?? section) === section;
+  const needsAIOverview =
+    includes("ai") || includes("agents") || defs.some(hasAgentChoices);
+  const catalog = needsAIOverview ? readAgentChoices() : undefined;
+  const aiOverview = needsAIOverview
+    ? readAIAccountsOverview({ catalog, current, words })
+    : undefined;
+  const rows = defs.map((d, i) => {
+    const value = values[i];
+    const stepStatus =
+      d.macStep === undefined ? undefined : statuses.get(d.macStep);
+    const { caption: rawCaption, choices: rawChoices } = overlayRowOf(
+      d,
+      openRouterOverlay,
+      current,
+      catalog,
+      aiOverview
+    );
+    const caption =
+      destinationCaptions.get(d.key) ??
+      (d.store === "ledger" && reason === UNKNOWN_ADD
+        ? UNKNOWN_ADD
+        : rawCaption !== undefined && rawCaption.length > 0
+          ? words(rawCaption)
+          : undefined);
+    const choices = rawChoices?.map((choice) => ({
+      ...choice,
+      label: words(choice.label),
+      value: choice.value,
+    }));
+    return {
+      ...(caption !== undefined ? { caption } : {}),
+      ...(choices !== undefined ? { choices } : {}),
+      control: controlOf(d),
+      default: d.default,
+      // A reset of a set one asks "Are you sure?" (`changeRulesOf`): the phone asks before it sends.
+      ...(d.hasLiveDefault === true ? { hasLiveDefault: true } : {}),
+      info: {
+        ...d.info,
+        default: words(d.info.default),
+        effect: words(d.info.effect),
+        title: words(d.info.title),
+        what: words(d.info.what),
+        ...(d.info.note !== undefined && d.info.note !== ""
+          ? { note: words(d.info.note) }
+          : {}),
+      },
+      ...(d.store === "voice" && value === null ? { isUnavailable: true } : {}),
+      // A voice setting the voice server didn't answer is unknown, not changed.
+      isChanged:
+        !(d.store === "voice" && value === null) &&
+        JSON.stringify(value) !== JSON.stringify(d.default),
+      ...(d.needs ? { needs: d.needs } : {}),
+      key: d.key,
+      label: words(d.label),
+      ...(d.macStep !== undefined &&
+        stepStatus !== undefined && {
+          macStep: { id: d.macStep, status: stepStatus },
+        }),
+      ...(d.rules.length > 0 ? { rules: d.rules } : {}),
+      section: d.section,
+      ...(d.unit !== undefined ? { unit: d.unit } : {}),
+      value,
+    };
+  });
+  const visibleSteps = steps.filter((step) => statuses.has(step.id));
+  const hiddenFromMemory = hiddenSourcesLineOf();
+  return {
+    ...((includes("ai") || includes("agents")) && aiOverview !== undefined
+      ? { aiOverview }
+      : {}),
+    ...(visibleSteps.length > 0 && {
+      macSteps: visibleSteps.map(({ page, permission: _, ...m }) => ({
+        ...m,
+        canOpen: page !== undefined,
+        caption: words(m.caption),
+        label: !windows && m.id === "agents" ? "AI accounts" : words(m.label),
+        status: statuses.get(m.id),
+      })),
+      macStepWords: {
+        ...MAC_STEP_WORDS,
+        button: words(MAC_STEP_WORDS.button),
+        buttonCaption: words(MAC_STEP_WORDS.buttonCaption),
+        statuses: Object.fromEntries(
+          Object.entries(MAC_STEP_WORDS.statuses).map(([key, text]) => [
+            key,
+            words(text),
+          ])
+        ),
+      },
+    }),
+    ...(includes("devicesAndPairing") && {
+      ...connectorAddressOf(connectorOrigin()),
+      pairedApps: readPairedApps(),
+    }),
+    ...(includes("profile") && { profile: readProfile() }),
+    // The sources he hid from memory, as the fact an agent reads (`hiddenSourcesLineOf`).
+    ...(includes("sources") &&
+      hiddenFromMemory !== undefined && { hiddenFromMemory }),
+    // What never sleep is doing now (Your Mac / Your PC's live line); unlock stays uncached.
+    ...(includes("host") &&
+      (readHost ? await readHost() : await readDefaultHost(windows, scopeKey))),
+    sections: SETTING_SECTIONS.filter(
+      (s) =>
+        defs.some((d) => d.section === s.id) ||
+        steps.some((m) => m.section === s.id)
+    ).map((section) => ({
+      ...section,
+      title: platform.sectionTitle(section.id, section.title),
+    })),
+    settings: rows,
+  };
+}

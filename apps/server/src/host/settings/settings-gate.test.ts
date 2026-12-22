@@ -35,11 +35,8 @@ import { hostPlatform } from "../platform/host-platform";
 import * as neverSleep from "../platform/never-sleep";
 import * as unlockMac from "../platform/unlock-mac";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
-import {
-  changeSetting,
-  connectorAddressOf,
-  readSettingsView,
-} from "./settings-gate";
+import { connectorAddressOf, readSettingsView } from "../setup/settings-view";
+import { changeSetting } from "./settings-gate";
 
 const BEFORE: Settings = readSettings();
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;

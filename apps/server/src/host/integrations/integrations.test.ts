@@ -16,7 +16,7 @@ import { NETWORKS } from "../../sources/shared/networks";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import type { IntegrationTerms } from "../../wire/integration";
 import { networkReachOf } from "../messaging/network-reach";
-import type { HoldingSource } from "../night/backfill";
+import type { HoldingSource } from "./backfill-estimate";
 import { googleMissingOf, integrationHealthOf } from "./integration-health";
 import type { IntegrationReads } from "./integrations";
 import {

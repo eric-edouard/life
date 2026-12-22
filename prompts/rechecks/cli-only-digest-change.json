@@ -552,5 +552,62 @@
       }
     },
     "diff": "diff --git a/apps/server/src/agent-service/assignments/agent-packet.ts b/apps/server/src/agent-service/assignments/agent-packet.ts\nindex 93121580b1..1a099e2568 100644\n--- a/apps/server/src/agent-service/assignments/agent-packet.ts\n+++ b/apps/server/src/agent-service/assignments/agent-packet.ts\n@@ -24,13 +24,13 @@ import {\n   PROJECT_NOTES_MAX,\n   projectHeaderOf,\n } from \"../../memory/identity/read-truth\";\n-import { lifeVoice } from \"../../memory/ledger/instructions\";\n+import { lifeVoice } from \"../../memory/matters/instructions\";\n import { renderMatterDocument } from \"../../memory/matters/matter-document\";\n import {\n   readMatterById,\n   readMergedInto,\n } from \"../../memory/matters/matter-index-reads\";\n-import { readPacketMatter } from \"../../memory/matters/matter-list\";\n+import { readPacketMatter } from \"../../memory/needs-owner/matter-list\";\n import { RECIPIENT_RULE } from \"../../memory/owner-requests/owner-request-pages\";\n import { clip } from \"../../memory/units/units\";\n import { briefText } from \"../../models/prompt-parts\";\n"
+  },
+  "hostFoldersPrompt": {
+    "kind": "non-prompt-code-digest-reattestation",
+    "sourceCommit": "1454d8c102c0b2e1db3eb7b06cc761aa52918fd4",
+    "reason": "Plan 2026-12-22 separation of concerns, step M3: host/ files moved between folders, so import lines in this file changed and nothing else. The rendered system prompt of every case of these stages is byte-identical before and after. No paid rerun.",
+    "file": "apps/server/src/agent-service/main-session/main-session-prompt.ts",
+    "beforeFileSha256": "aa8b4922a69f7f07e454b01d2a0c263e5091d5e5b440c446651b9f246e580049",
+    "afterFileSha256": "9e5e255b793380da839c2ade8bee731ee2b7b2e01024d03678babe85f8820f4c",
+    "receipts": {
+      "prompts/rechecks/main-session-health.json": {
+        "before": "5421224229150e8036ff8e99626ebfa7db91b5bf6112260cce63cf81a16791a2",
+        "after": "9eaca8a35d782d39b897561da78ca2cfbef79dc00ab87fc637d4fc48798c450a"
+      },
+      "prompts/rechecks/main-session-steer.json": {
+        "before": "07968a33a8a9731303b5c0d249763a422a237009d898ee317d0dced235d479ac",
+        "after": "21823da6e15577e552054c023e778b2a0cf8630cac9b87b53f49f6795cc7eeb9"
+      },
+      "prompts/rechecks/setup-interview.json": {
+        "before": "4af06cdc3280781ba1b2a53b0f139455249369376070a07ca341aa810c41f80e",
+        "after": "dd60900f40b817e5d37890bd5eb5aaab8ff41404c4833d6f5067f7c9c2a15dc6"
+      }
+    },
+    "diff": "diff --git a/apps/server/src/agent-service/main-session/main-session-prompt.ts b/apps/server/src/agent-service/main-session/main-session-prompt.ts\nindex 49429c5be4..5cc002db02 100644\n--- a/apps/server/src/agent-service/main-session/main-session-prompt.ts\n+++ b/apps/server/src/agent-service/main-session/main-session-prompt.ts\n@@ -15,7 +15,7 @@ import {\n import { clock, MIN, realTime } from \"../../core/clock\";\n import { asDataOf } from \"../../core/data-tag\";\n import { wakePartsOf } from \"../../core/wake-words\";\n-import { isGoneOf, spokenAsksOf } from \"../../host/owner-requests/life-thread\";\n+import { isGoneOf, spokenAsksOf } from \"../../host/life-thread/life-thread\";\n import { deletionsNow } from \"../../memory/corrections/corrections\";\n import { isGone } from \"../../memory/corrections/deletions\";\n import { isSourceHidden } from \"../../memory/corrections/hidden-sources\";\n"
+  },
+  "hostFoldersHealth": {
+    "kind": "non-prompt-code-digest-reattestation",
+    "sourceCommit": "1454d8c102c0b2e1db3eb7b06cc761aa52918fd4",
+    "reason": "Plan 2026-12-22 separation of concerns, step M3: host/ files moved between folders, so import lines in this file changed and nothing else. The rendered system prompt of every case of these stages is byte-identical before and after. No paid rerun.",
+    "file": "apps/server/src/agent-service/main-session/main-session-health.ts",
+    "beforeFileSha256": "7d8c26c62b7cba1c5442c17b821069356447eb41a5ffd2e338cb4f6d58eeb027",
+    "afterFileSha256": "008a4b4ddc1c20077dec6d002fe91a9cf73beb0442de3ee8c37bce73f3414f92",
+    "receipts": {
+      "prompts/rechecks/main-session-health.json": {
+        "before": "5421224229150e8036ff8e99626ebfa7db91b5bf6112260cce63cf81a16791a2",
+        "after": "9eaca8a35d782d39b897561da78ca2cfbef79dc00ab87fc637d4fc48798c450a"
+      }
+    },
+    "diff": "diff --git a/apps/server/src/agent-service/main-session/main-session-health.ts b/apps/server/src/agent-service/main-session/main-session-health.ts\nindex 81a1e37ae5..87dc194a9b 100644\n--- a/apps/server/src/agent-service/main-session/main-session-health.ts\n+++ b/apps/server/src/agent-service/main-session/main-session-health.ts\n@@ -6,11 +6,11 @@ import { WINDOWS } from \"../../core/platform\";\n import { settings } from \"../../core/settings\";\n import type { Settings } from \"../../core/settings\";\n import { readNetworkReachIssues } from \"../../host/messaging/chat-changes\";\n-import { readHostUpdateStatus } from \"../../host/status/host-update-status\";\n import {\n   readLinkFailure,\n   WHATSAPP_LINK_HEALTH,\n-} from \"../../host/status/whatsapp-link-health\";\n+} from \"../../host/platform/whatsapp-link-health\";\n+import { readHostUpdateStatus } from \"../../host/updates/host-update-status\";\n import { appHere, enabledSources } from \"../../memory/units/sources\";\n import { signedOutProvidersAt } from \"../runtimes/t3/t3-catalog\";\n \n"
+  },
+  "hostFoldersSpendingStop": {
+    "kind": "non-prompt-code-digest-reattestation",
+    "sourceCommit": "1454d8c102c0b2e1db3eb7b06cc761aa52918fd4",
+    "reason": "Plan 2026-12-22 separation of concerns, step M3: host/ files moved between folders, so import lines in this file changed and nothing else. The rendered system prompt of every case of these stages is byte-identical before and after. No paid rerun.",
+    "file": "apps/server/src/agent-service/owner-requests/spending-stop.ts",
+    "beforeFileSha256": "be8dda91cbb42f35247e88b26e5bc74330328aa208c05e71700d5e972ea3169f",
+    "afterFileSha256": "9b6d572fcc3468fda093319fb7e106d174fb0d4ed97cd65de0c2829b52cfccbd",
+    "receipts": {
+      "prompts/rechecks/spending-stop-waiting.json": {
+        "before": "da9441751f13bf15ce49ad0b3ee9c2988b831aeff0e3da5dd7d100867ab9c8c3",
+        "after": "1de747ef5169e315f964513de59d4a4df06f520d7c3a85a728be34e213baf3ac"
+      },
+      "prompts/rechecks/spending-stop.json": {
+        "before": "0d4d594233b5f63fbda83df08f9fa3869318fe351514cc96da74c8b6d0aee8ef",
+        "after": "9f38cc49827c556196efddb5601353be788a34ca28679d92a92668e1ea158ac6"
+      }
+    },
+    "diff": "diff --git a/apps/server/src/agent-service/owner-requests/spending-stop.ts b/apps/server/src/agent-service/owner-requests/spending-stop.ts\nindex e1b1deb8ac..8544eb5ae4 100644\n--- a/apps/server/src/agent-service/owner-requests/spending-stop.ts\n+++ b/apps/server/src/agent-service/owner-requests/spending-stop.ts\n@@ -23,7 +23,7 @@ import {\n   budgetOf,\n   monthBudgetOf,\n   spendingStopOf,\n-} from \"../../host/status/spending\";\n+} from \"../../host/health/spending\";\n import { readMergedInto } from \"../../memory/matters/matter-index-reads\";\n import { deliveryOf } from \"../../memory/owner-requests/owner-request-delivery\";\n import { readSubmittedRequestsByIds } from \"../../memory/owner-requests/submitted-requests\";\n"
   }
 }
