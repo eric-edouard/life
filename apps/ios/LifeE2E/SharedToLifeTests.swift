@@ -33,8 +33,9 @@ import XCTest
     }
 
     private func leaveAndComeBack() {
-        XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
-        poll("the app in the background") { self.app.state != .runningForeground }
+        let other = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        other.activate()
+        XCTAssertTrue(other.wait(for: .runningForeground, timeout: 20))
         app.activate()
     }
 }
