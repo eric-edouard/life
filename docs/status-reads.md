@@ -251,7 +251,7 @@ Life.app's menu bar and setup window (`apps/mac/Sources/LifeApp/`), native Swift
 (`/status/integrations`), read and toggle on-demand semantic search model download progress (`GET /status/embedder`,
 `POST /status/embedder` through `settings-gate.ts` with `by: "tap"`, status derived purely from disk state in
 `host/processes/embedder-model.ts`), watch and acknowledge computer handoffs (`/status/handoffs`,
-`POST /status/handoffs/ack`, `POST /status/handoffs/open`, `POST /status/handoffs/dismiss`), run local messaging bridge sign-ins
+`POST /status/handoffs/ack`, `POST /status/handoffs/open`, `POST /status/handoffs/dismiss`), read the [host activity](#host-activity), run local messaging bridge sign-ins
 (`POST /network/sign-in` on `LOCAL_PORT`, gated by loopback `Host`, no `Origin`, and `local.key`), and act through the
 helper's commands (`init`, `ai`, `settings set`, `backup start`, `pair`, `connect-google`).
 
@@ -275,3 +275,16 @@ helper's commands (`init`, `ai`, `settings set`, `backup start`, `pair`, `connec
   (`backup -> address -> pair`, shared with Windows), then scans the pairing QR to finish setup; when reopened after
   pairing, the web address step's Done closes the window.
 - **Look.** Life's brand (`docs/brand.md`, DM Sans bundled from `assets/fonts`), dark only.
+
+# Host activity
+
+Everything this host takes in, works out and does, at three levels (`host/status/host-activity.ts`). Nothing is stored for it: it is read from the log, the sources and the action log. Only the app on this computer reads it (`LOCAL_PORT`, loopback `Host`, no `Origin`, `local.key`): no agent, paired app or phone.
+
+| Route | Answers |
+|---|---|
+| `GET /status/activity?day=2026-12-22` | One local day (today by default) by hour, layer (`capture`, `memory`, `agents`, `host`) and source: `items` that came in, `units` of memory written, log `lines` and `failures`. `unreadable` names the sources that could not be read, so a missing count is never a quiet day. |
+| `GET /status/activity/events?cursor=&limit=&layer=&source=&id=` | Every log line, newest first, whole under `line`, with what Life did on his word between them (`kind: "act"`). `id` keeps the lines that name a unit, matter or run. A page may be short or empty: read on until `cursor` is null. No words. |
+| `GET /status/activity/content?id=&from=` | The words behind a unit id a line names (as `fetch` reads it, a page at a time from `from`) or an act's event id. |
+
+- Items are counted by their own date with his deletions applied and hidden sources left out. An edit, a regrouped conversation or old mail fetched today is not new today, and an imported export is its import's run, not its messages' old dates.
+- A line about deleted or hidden words stays, since it holds ids and counts alone. Its words do not open.

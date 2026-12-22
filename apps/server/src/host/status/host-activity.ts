@@ -17,9 +17,8 @@ import { linesFromEnd } from "../../memory/runs/run-log";
 import { decode, encode, MAX_PAGE, PAGE } from "../../memory/store/page-cursor";
 import { dayNow, dayRanges, localTime } from "../../memory/time/zone-store";
 import { readSourceEvents } from "../../memory/units/gather";
-import { listening, quietly } from "../../memory/units/sources";
-import { UNIT_ID } from "../../memory/units/unit-ids";
-import { isoDate } from "../../records/fields";
+import { listening, quietly, readySources } from "../../memory/units/sources";
+import { isoDate, UnitId } from "../../records/fields";
 import {
   readCaughtUpStore,
   storeFiles,
@@ -138,7 +137,12 @@ const isFailure = (line: Line) => line.level === "error";
 /** One raw line as an event reads it: its instant and kind, then its own fields. None when it does not parse. */
 const lineOf = (raw: string): Line | undefined => {
   try {
-    const { category: _c, msg: _m, time, ...own } = JSON.parse(raw);
+    const {
+      category: _c,
+      msg: _m,
+      time,
+      ...own
+    } = JSON.parse(raw) as Record<string, unknown>;
     const at = own.at ?? time;
     return typeof at === "string" && typeof own.kind === "string"
       ? { ...own, at }
@@ -153,10 +157,18 @@ const hourOf = (at: string) => localTime(at).slice(0, 13);
 
 // ── a day, by the hour ────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** What came in on `ranges`, each by its own instant: a message fetched late, edited or regrouped is never new. */
+/**
+ * What came in on `ranges`, each by its own instant: a message fetched late, edited or regrouped is never new. An
+ * imported export comes in whole the day he drops it in, not on its messages' dates, and reading one parses it all: the
+ * import's own run is its line.
+ */
 async function readItemsIn(ranges: ReturnType<typeof dayRanges>) {
   const hidden = hiddenSourcesNow();
-  const { failed, read } = await readSourceEvents(ranges, quietly);
+  const { failed, read } = await readSourceEvents(
+    ranges,
+    quietly,
+    readySources().filter((s) => s.imported !== true)
+  );
   const items = read
     .filter(({ s }) => !isSourceHidden(s.name, hidden))
     .flatMap(({ events, s }) =>
@@ -273,9 +285,10 @@ export async function readActivitySummary(day = dayNow(), dir = LOG_DIR) {
 
 /** An act's event: what kind and when. Its words, and its record's ref (a chat act's holds a phone number), are its content. */
 const actEventsOf = (acts: readonly Act[]) => {
-  let [instant, n] = ["", 0];
+  let [instant, n] = [Number.NaN, 0];
   return acts.map(({ act, at }) => {
-    [instant, n] = at === instant ? [at, n + 1] : [at, 0];
+    n = Date.parse(at) === instant ? n + 1 : 0;
+    instant = Date.parse(at);
     return {
       act,
       at,
@@ -288,18 +301,19 @@ const actEventsOf = (acts: readonly Act[]) => {
 
 /** What Life did on his word from `until` on, before `before`: whole pages, so none is left between two of the log's. */
 function readActsSince(until: string, before: string | undefined) {
+  const from = Date.parse(until);
   const acts: Act[] = [];
   let page = readActionLog({ before });
   let isDone = false;
   while (!isDone) {
     acts.push(...page.acts);
     const last = page.acts.at(-1);
-    isDone = !(page.more && last && last.at >= until);
+    isDone = !(page.more && last && Date.parse(last.at) >= from);
     if (!isDone) {
       page = readActionLog({ before: last?.at });
     }
   }
-  return actEventsOf(acts).filter((a) => a.at >= until);
+  return actEventsOf(acts).filter((a) => Date.parse(a.at) >= from);
 }
 
 /** Where a page ended: the log file's day, the byte its last line ended at (null: the file is read), and its instant. */
@@ -310,7 +324,17 @@ const FILES_A_PAGE = 2;
 
 export const ActivityQuery = z
   .object({
-    cursor: z.string().optional(),
+    cursor: z
+      .string()
+      .transform((c, ctx) => {
+        try {
+          return decode(c, Position);
+        } catch {
+          ctx.addIssue("bad cursor: start again without one");
+          return z.NEVER;
+        }
+      })
+      .optional(),
     /** An id a line names (a unit, a matter, a run): the lines that hold it. */
     id: z.string().min(1).max(200).optional(),
     layer: z.enum(LAYERS).optional(),
@@ -319,64 +343,78 @@ export const ActivityQuery = z
   })
   .strict();
 
+type Query = z.infer<typeof ActivityQuery>;
+
+/** The lines a page may read, newest first from where the last one ended, each with where the next page would begin. */
+function* readLinesFrom(days: string[], from: Query["cursor"], dir: string) {
+  let until = from?.[2] ?? clock().toISOString();
+  for (const day of days.slice(0, FILES_A_PAGE)) {
+    const stop = from?.[0] === day ? from[1] : null;
+    for (const { end, raw } of linesFromEnd(join(dir, `${day}.jsonl`), stop)) {
+      const line = lineOf(raw);
+      until = line && line.at < until ? line.at : until;
+      const rest = end - Buffer.byteLength(raw) - 1;
+      const position: z.infer<typeof Position> = [
+        day,
+        rest > 0 ? rest : null,
+        until,
+      ];
+      yield { id: `${day}:${end}`, line, position, raw };
+    }
+  }
+}
+
+const isAsked = (q: Query, line: Line, raw: string) =>
+  (q.id === undefined || raw.includes(JSON.stringify(q.id))) &&
+  (q.layer === undefined || q.layer === layerOf(line)) &&
+  (q.source === undefined || q.source === line.source);
+
+/** Acts name no source and no unit, and are the agents' layer. */
+const isWithActs = (q: Query) =>
+  q.id === undefined &&
+  q.source === undefined &&
+  (q.layer === undefined || q.layer === "agents");
+
 /**
  * Every line of the log, newest first, with what Life did on his word between them. A page holds `limit` lines at most and
  * may hold fewer: read on until `cursor` is null.
  */
-export async function readActivityEvents(
-  q: z.infer<typeof ActivityQuery>,
-  dir = LOG_DIR
-) {
-  const from = q.cursor ? decode(q.cursor, Position) : undefined;
-  const files = (await logDays(dir)).filter(
-    (n) =>
-      !from ||
-      n.slice(0, 10) < from[0] ||
-      (n.slice(0, 10) === from[0] && from[1] !== null)
-  );
-  const id = q.id === undefined ? undefined : JSON.stringify(q.id);
-  const lines: (Line & { id: string; layer: Layer })[] = [];
+export async function readActivityEvents(q: Query, dir = LOG_DIR) {
+  const from = q.cursor;
+  const days = (await logDays(dir))
+    .map((n) => n.slice(0, 10))
+    .filter((d) => !from || d < from[0] || (d === from[0] && from[1] !== null));
+  const lines: {
+    at: string;
+    id: string;
+    kind: string;
+    layer: Layer;
+    line: Line;
+  }[] = [];
   let position: z.infer<typeof Position> | undefined;
-  for (const file of files.slice(0, FILES_A_PAGE)) {
-    const day = file.slice(0, 10);
-    const stop = from?.[0] === day ? from[1] : null;
-    let until = position?.[2] ?? from?.[2] ?? clock().toISOString();
-    let isFull = false;
-    for (const { end, raw } of linesFromEnd(join(dir, file), stop)) {
-      if (lines.length >= q.limit) {
-        isFull = true;
-        break;
-      }
-      const line = lineOf(raw);
-      until = line && line.at < until ? line.at : until;
-      position = [day, end - Buffer.byteLength(raw) - 1, until];
-      if (!line || (id !== undefined && !raw.includes(id))) {
-        continue;
-      }
-      const layer = layerOf(line);
-      if (
-        (q.layer === undefined || q.layer === layer) &&
-        (q.source === undefined || q.source === line.source)
-      ) {
-        lines.push({ ...line, id: `${day}:${end}`, layer });
-      }
+  for (const { id, line, position: next, raw } of readLinesFrom(
+    days,
+    from,
+    dir
+  )) {
+    position = next;
+    if (line && isAsked(q, line, raw)) {
+      const { at, kind } = line;
+      lines.push({ at, id, kind, layer: layerOf(line), line });
     }
-    if (isFull) {
+    if (lines.length >= q.limit) {
       break;
     }
-    position = [day, null, until];
   }
-  const isWithActs =
-    q.id === undefined &&
-    q.source === undefined &&
-    (q.layer === undefined || q.layer === "agents");
   const acts =
-    position && isWithActs ? readActsSince(position[2], from?.[2]) : [];
-  const last = files.at(-1)?.slice(0, 10);
-  const isEnd = !position || (position[0] === last && position[1] === null);
+    position && isWithActs(q) ? readActsSince(position[2], from?.[2]) : [];
+  const isEnd =
+    !position || (position[0] === days.at(-1) && position[1] === null);
   return {
     cursor: isEnd ? null : encode(position),
-    events: [...lines, ...acts].toSorted((a, b) => b.at.localeCompare(a.at)),
+    events: [...lines, ...acts].toSorted(
+      (a, b) => Date.parse(b.at) - Date.parse(a.at)
+    ),
     observedAt: clock().toISOString(),
   };
 }
@@ -390,7 +428,7 @@ const ACT_ID = /^act:(\d+):(.+)$/;
  * at a time from `fromLine`), or what an act did and which words of his allowed it. Undefined for any other id.
  */
 export async function readActivityContent(id: string, fromLine?: number) {
-  if (UNIT_ID.test(id)) {
+  if (UnitId.safeParse(id).success) {
     return { id, text: await readFetch(id, fromLine) };
   }
   const [, n, at] = ACT_ID.exec(id) ?? [];
@@ -401,6 +439,6 @@ export async function readActivityContent(id: string, fromLine?: number) {
   const act = readActionLog({
     before: new Date(Date.parse(at) + 1).toISOString(),
     limit: 1,
-  }).acts.filter((a) => a.at === at)[Number(n)];
+  }).acts.filter((a) => Date.parse(a.at) === Date.parse(at))[Number(n)];
   return act && { ...act, id };
 }
