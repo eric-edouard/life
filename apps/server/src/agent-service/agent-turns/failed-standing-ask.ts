@@ -1,13 +1,15 @@
 import type { Database } from "bun:sqlite";
 
-import type { EventRow } from "../../agent-service-reads/agent-service-read";
 import {
   agentOf,
   assignmentOf,
-  eventRefOf,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
-import { readHandedByTurn } from "../../agent-service-reads/requested-work";
+import { lastEndsByMatter } from "../../agent-service-reads/agent-service-turn-reads";
+import {
+  readHandedByTurn,
+  readHandedToTurn,
+} from "../../agent-service-reads/requested-work";
 import { noticesOf } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import {
@@ -34,27 +36,6 @@ import { insertNoticeEntry } from "../store/thread-writes";
 // A standing ask (docs/glossary.md) whose work ends without a result: no words of his to answer under, so it is told as
 // a notice of its own on his thread, once a matter until a turn on it runs to its end again.
 
-type HandedEvent = Pick<EventRow, "name" | "payload">;
-
-/** The events turn `turn` was handed, begun or not; read before it closes (`closeTurn` drops an unbegun turn's). */
-const handedTo = (db: Database, turn: number, assignment: string) =>
-  db
-    .query<HandedEvent, [string, number]>(
-      `select e.name, e.payload from event e where e.assignment_id = ? and ${eventRefOf("e")} in (select ref from turn_input where turn_id = ? and source = 'event')`
-    )
-    .all(assignment, turn);
-
-/** When a turn last ran to its end (`ran`) and last failed, by its matter and its agent's runtime. */
-const lastTurnsOf = (db: Database) =>
-  db
-    .query<
-      { at: string; matter: string | null; ran: number; runtime: string },
-      []
-    >(
-      "select t.matter_id as matter, a.runtime, t.outcome not in ('failed', 'cut') as ran, max(t.ended_at) as at from turn t join agent a on a.id = t.agent_id where t.ended_at is not null group by 1, 2, 3"
-    )
-    .all();
-
 /**
  * How to tell him should turn `turn`'s work, on his standing ask, end now without a result, called with why in the
  * transaction that closes it. None on work he opened himself, nor unless the newest message that work took in is an ask
@@ -71,7 +52,7 @@ export async function readFailedStandingAsk(
   }
   const matterNow = readMergedInto();
   const matter = readMatterById(matterNow(s.matter_id));
-  const refs = [handedTo(db, turn, s.id), ...readHandedByTurn(db, s)]
+  const refs = [readHandedToTurn(db, turn, s.id), ...readHandedByTurn(db, s)]
     .map((events) => events.flatMap((e) => messageRefOfEvent(e) ?? []))
     .find((r) => r.length > 0);
   if (!matter || refs === undefined) {
@@ -117,7 +98,7 @@ export async function readFailedStandingAsk(
   };
   const runtime = agentOf(db, s.agent_id)?.runtime ?? "";
   return (why) => {
-    const turns = lastTurnsOf(db);
+    const turns = lastEndsByMatter(db);
     const hasRunSince = (
       at: string,
       on: (t: (typeof turns)[number]) => boolean
