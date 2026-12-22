@@ -34,6 +34,7 @@ import {
   unsupportedOf,
 } from "../matters/matter-support";
 import type { MatterEventDraft } from "../matters/matter-writer";
+import { isDerivedRefOf } from "../refs/refs";
 import {
   isSameOpeningOf,
   replyPeopleOf,
@@ -616,6 +617,36 @@ function buildMutateDrafts(
   return drafts;
 }
 
+/**
+ * Whether the reason `a` gives would lift the protection of `existing` on what `items` show: only a look at the matter
+ * itself (no items) may judge it `none`; one not judged yet becomes `asked` or `instruction` only on a line of his own
+ * among the items, which `a` cites (never on an episode, Life's own account).
+ */
+const isLiftingProtection = (
+  a: MutateAction,
+  existing: MatterNow | undefined,
+  sources: readonly RawRef[],
+  items: readonly MatterBatchItem[]
+): boolean => {
+  if (items.length === 0 || a.followedFor === undefined) {
+    return false;
+  }
+  if (a.followedFor === "none") {
+    return true;
+  }
+  return (
+    existing !== undefined &&
+    existing.followedFor === undefined &&
+    !isOneOfTheFour(a.followedFor) &&
+    !items.some(
+      (i) =>
+        i.sender === undefined &&
+        !isDerivedRefOf(i.ref) &&
+        sources.some((s) => s.ref === i.ref)
+    )
+  );
+};
+
 function primarySourceOf(
   a: MutateAction,
   existing: MatterNow | undefined,
@@ -692,13 +723,9 @@ export function buildObserverAction(
     {
       ...a,
       nextLook: valid.nextLook,
-      // Only a look at the matter itself may judge it optional: a new message or an episode never lifts its protection,
-      // by `none` or by a lesser reason on one not judged yet.
-      ...(ctx.items.length > 0 &&
-        (a.followedFor === "none" ||
-          (existing !== undefined &&
-            existing.followedFor === undefined &&
-            !isOneOfTheFour(a.followedFor))) && { followedFor: undefined }),
+      ...(isLiftingProtection(a, existing, sources, ctx.items) && {
+        followedFor: undefined,
+      }),
     },
     existing,
     matterId,

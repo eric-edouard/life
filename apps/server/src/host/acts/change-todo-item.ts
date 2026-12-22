@@ -32,6 +32,7 @@ import {
 } from "../../todo-list/backend";
 import { Change, UnconfirmedAdd } from "../../todo-list/contract";
 import {
+  isTickedOrRemoved,
   isTickOrRemoval,
   openTodoItemsOf,
   todoItemsOf,
@@ -248,7 +249,7 @@ export function endStepsOfTodoLines(lines: readonly LedgerEntry[]) {
     endStepsOnRecords(
       lines.flatMap((l) => {
         const it = items.get(l.target);
-        return it && Boolean(it.fields.completed ?? it.fields.deleted)
+        return it && isTickedOrRemoved(it)
           ? [
               {
                 at: it.closedAt ?? l.at,
@@ -303,7 +304,8 @@ const MATTER_CHANGE = {
 /**
  * Changes the to-do items `keys` (their ledger keys, as a matter's steps name them) on his word `said` about their
  * matter: ticks them (`done`), removes them from his list (`remove`: his Drop, won't be done), or unticks the ticked
- * ones still on it (`undone`: his Reopen), puts removed ones back into their list (`restore`: his Undo of a Drop), one `changeTodoItem` each, in turn, `onChanged` after each. Refused,
+ * ones still on it (`undone`: his Reopen), puts removed ones back into their list (`restore`: his Undo of a Drop), one `changeTodoItem` each, in turn, `onChanged` after each. One his lists no longer
+ * have (`lost`) is left out: nothing there to change, and his word stands without it. Refused,
  * changing none, when one is an item of another list app than this install's; a change the list app refused throws its
  * error, the ones before it standing. None to change: nothing asked of the list app, even one turned off.
  */
@@ -316,9 +318,9 @@ export async function changeMatterTodoItems(
   const items = [...todoItemsOf(await readLedger()).values()].filter(
     (it) =>
       keys.includes(it.key) &&
-      (kind !== "undone" ||
-        (it.fields.completed && !it.fields.deleted && !it.fields.lost)) &&
-      (kind !== "restore" || (it.fields.deleted && !it.fields.lost))
+      !it.fields.lost &&
+      (kind !== "undone" || (it.fields.completed && !it.fields.deleted)) &&
+      (kind !== "restore" || it.fields.deleted)
   );
   if (items.length === 0) {
     return [];

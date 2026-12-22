@@ -88,8 +88,7 @@ function apply(it: LedgerTodoItem, a: LedgerEntry) {
     it.removedAt = after.deleted ? a.at : it.removedAt;
     const closed = !isOpenTodoItem(it);
     it.closedAt = closed ? (it.closedAt ?? a.at) : undefined;
-    const isHisEnd = Boolean(it.fields.completed ?? it.fields.deleted);
-    it.lastClosedAt = isHisEnd ? it.closedAt : it.lastClosedAt;
+    it.lastClosedAt = isTickedOrRemoved(it) ? it.closedAt : it.lastClosedAt;
   }
   return tried;
 }
@@ -149,6 +148,11 @@ export const isTickOrRemoval = (l: LedgerEntry) =>
   stands(l) &&
   l.target.includes(":") &&
   Boolean(norm(l.after.completed) ?? norm(l.after.deleted));
+
+/** Whether an item stands ticked or removed: ended by him. One his lists only lost is neither this nor open. */
+export const isTickedOrRemoved = ({
+  fields: f,
+}: Pick<LedgerTodoItem, "fields">) => Boolean(f.completed ?? f.deleted);
 
 /** Whether an item is still open: not ticked, not removed, not lost. */
 export const isOpenTodoItem = ({ fields: f }: Pick<LedgerTodoItem, "fields">) =>
