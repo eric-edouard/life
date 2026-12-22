@@ -103,6 +103,7 @@ const BEHIND = [
 const show = async (
   actions: unknown[],
   {
+    answer = { actions } as unknown,
     behind = BEHIND,
     isWhole = false,
     mayStart = () => Promise.resolve(true),
@@ -122,7 +123,7 @@ const show = async (
       return Promise.resolve(
         round === 1
           ? { need: [{ kind: "unit", unitId: "unit_333333333333" }] }
-          : { actions }
+          : answer
       );
     },
     readers,
@@ -214,6 +215,11 @@ it("matter-behind-its-day: an account whose look did not start is shown again by
   expect((await show([], { mayStart })).inputs).toHaveLength(1);
   expect((await show([paid(TURN, PAID)])).result.changed).toBe(1);
   expect((await show([])).inputs).toHaveLength(0);
+});
+
+it("matter-behind-its-day: an account whose look gave no readable answer is shown again by the next pass", async () => {
+  await show([], { answer: "unreadable" });
+  expect((await show([paid(TURN, PAID)])).result.changed).toBe(1);
 });
 
 it("matter-behind-its-day: something deleted once the episodes are read stops the pass before its next call", async () => {

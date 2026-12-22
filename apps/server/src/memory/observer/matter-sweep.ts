@@ -5,7 +5,7 @@ import { errorOf } from "../../core/log-line";
 import { readPreferences } from "../../core/settings";
 import type { MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
-import { deletionsNow } from "../corrections/corrections";
+import { deletionsNow, refuseIfDeletedSince } from "../corrections/corrections";
 import {
   instructionsNow,
   matterOverridesNow,
@@ -213,6 +213,7 @@ async function lookAtOneMatter(
         return read ? [[x.matterId, read.revision] as const] : [];
       })
     );
+  const startedAt = clock();
   try {
     const res = await observeMatter(
       {
@@ -227,7 +228,11 @@ async function lookAtOneMatter(
         readers: ctx.readers,
       }
     );
-    ctx.inspected.add(m.id);
+    // Words deleted meanwhile may be in this answer: it is not written.
+    refuseIfDeletedSince(startedAt);
+    if (!res.rejected.some((r) => r.kind === "parse")) {
+      ctx.inspected.add(m.id);
+    }
     const events = opts.shownOf
       ? res.events.filter((e) => ctx.pool.has(e.matterId))
       : res.events;
@@ -403,6 +408,8 @@ export async function sweepMatters(opts: {
     failed,
     missed: due
       .map((m) => m.id)
-      .filter((id) => !inspected.has(id) || refused.has(id)),
+      .filter(
+        (id) => !inspected.has(id) || refused.has(id) || failed.includes(id)
+      ),
   };
 }
