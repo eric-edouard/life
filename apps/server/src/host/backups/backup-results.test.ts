@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { STORE_VERSION } from "../../agent-service-reads/agent-service-shape";
 import { HOUR } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { rowsOf } from "../../core/jsonl";
@@ -235,6 +236,7 @@ const fakeStage = () =>
       secrets: "",
     },
     projectFilesLeftOut: [],
+    storeVersions: { agentService: STORE_VERSION },
   });
 
 test("host-backup-initializes-before-snapshot: a missing repository is initialized before staging or backup", async (): Promise<void> => {

@@ -172,7 +172,7 @@ export function isRecoverableFullAsset(
 export function recoveryWatcherArgsOf(input: {
   attemptId: string;
   installedShape: string;
-  oldVersion: string;
+  previousVersion: string;
   parentId: number;
   scriptPath: string;
   asset: FeedAsset;
@@ -191,7 +191,7 @@ export function recoveryWatcherArgsOf(input: {
     "-Attempt",
     input.attemptId,
     "-Old",
-    input.oldVersion,
+    input.previousVersion,
     "-Target",
     input.asset.Version,
     "-PackageName",
@@ -497,7 +497,7 @@ export async function armRecovery(asset: FeedAsset) {
     asset,
     attemptId: id,
     installedShape,
-    oldVersion: windowsVersion,
+    previousVersion: windowsVersion,
     parentId: process.pid,
     scriptPath: script,
   }).join(" ");

@@ -27,6 +27,7 @@ const helperProgram = () =>
   buildProgram([
     (slot) =>
       buildAgentServiceCommand(slot, {
+        migrate: () => 0,
         providers: () => Promise.resolve(0),
         reportLine: () => 0,
         run: () => Promise.resolve(0),

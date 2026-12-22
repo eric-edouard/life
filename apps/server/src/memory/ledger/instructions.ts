@@ -25,7 +25,8 @@ import { MEMORY } from "../store/memory-paths";
 // writer (every door calls it through `applyInstruction`); a line is never rewritten: a correction is a new line that
 // `replaces` an older one.
 
-export const INSTRUCTIONS = join(MEMORY, "instructions.jsonl");
+export const INSTRUCTIONS_FILE = "instructions.jsonl";
+export const INSTRUCTIONS = join(MEMORY, INSTRUCTIONS_FILE);
 
 /** The effects code enforces without a model (an instruction with none is words a model follows). */
 export const EFFECTS = [

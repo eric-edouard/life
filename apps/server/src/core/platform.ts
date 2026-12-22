@@ -1,9 +1,8 @@
 import { existsSync, readlinkSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
 import { appMachineDir } from "./helper-environment";
-import { pathInside } from "./path-inside";
 import {
   LIFE_CODE_DIR,
   LIFE_STATE_DIR,
@@ -76,10 +75,11 @@ export const isPathInAppState = (target: string): boolean => {
     return false;
   }
   const appState = real(APP_FOLDERS.state);
-  return (
-    pathInside(appState, real(target)) !== null ||
-    pathInside(appState, real(dirname(target))) !== null
-  );
+  const isInside = (candidate: string): boolean => {
+    const r = relative(appState, candidate);
+    return !(r === ".." || r.startsWith(`..${sep}`) || isAbsolute(r));
+  };
+  return isInside(real(target)) || isInside(real(dirname(target)));
 };
 
 /** Is `archive` the app's own archive, which a checkout never migrates (the app runs its archive step itself). */

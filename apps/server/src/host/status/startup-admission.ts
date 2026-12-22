@@ -25,6 +25,7 @@ import {
   convertedFileOf,
   convertInstructionsAtStart,
 } from "../../memory/ledger/convert-instructions-v2";
+import { INSTRUCTIONS_FILE } from "../../memory/ledger/instructions";
 import {
   readActiveRecoveryTransaction,
   requestWriteBoundary,
@@ -67,7 +68,7 @@ const agentServiceStoreOf = (stateDir: string) =>
   join(stateDir, "agent-service", "agent-service.sqlite");
 
 const instructionsFileOf = (dataDir: string) =>
-  join(dataDir, "memory", "instructions.jsonl");
+  join(dataDir, "memory", INSTRUCTIONS_FILE);
 
 const needsInstructionsMigration = (file: string): boolean => {
   if (!existsSync(file)) {

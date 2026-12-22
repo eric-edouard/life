@@ -304,7 +304,7 @@ test("recoveryWatcherArgsOf passes installed -Shape, target -TargetShape, and -R
     asset: { ...full, RecoveryProtocol: 2, RollbackShape: targetShape },
     attemptId: "11111111-2222-4333-8444-555555555555",
     installedShape: shape,
-    oldVersion: "1.2.2",
+    previousVersion: "1.2.2",
     parentId: 4242,
     scriptPath: "C:\\Users\\test\\recover-update.ps1",
   });

@@ -62,6 +62,8 @@ const NOT_SETTING_ENV: Record<string, string> = {
   LIFE_NOW: "the clock, for tests and replays",
   LIFE_OWNER_DATA_DIR: "a path override for a checkout or a copy",
   LIFE_PORT: "a process override for a second server",
+  LIFE_RELEASE_METADATA_PUBLIC_KEY:
+    "Life's own release metadata signing key, for build/rehearsal verification",
   LIFE_REPLAY_CLOCK: "the replay's clock",
   LIFE_STATE_DIR: "a path override for a checkout or a test",
   LIFE_UPDATE_FEED: "Life's own release infrastructure",

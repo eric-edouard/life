@@ -194,10 +194,9 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     const omittedProblems = Object.keys(Settings.shape)
       .filter((key) => coveredSettingsKeys.has(key))
       .map((shippedKey) => {
-        const omitted = Settings.omit({ [shippedKey]: true } as Record<
-          string,
-          true
-        >);
+        const omitted = Settings.omit({
+          [shippedKey]: true,
+        } as Parameters<typeof Settings.omit>[0]);
         return {
           problem: checkFrozenRecord(
             `v0.14:settings.json(omit:${shippedKey})`,
@@ -304,7 +303,8 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     using dir = testWorkspace();
     const indexPath = join(dir.path, "index.sqlite");
     const stale = new Database(indexPath);
-    stale.run("create table legacy_table (id text primary key)");
+    stale.run("create table units (id text primary key)");
+    stale.run("insert into units (id) values ('stale-sentinel')");
     stale.run("pragma user_version = 1");
     stale.close();
 
@@ -314,8 +314,8 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       expect(readUserVersion(db)).toBe(MEMORY_STORE_VERSION);
       expect(
         db
-          .query<{ name: string }, []>(
-            "select name from sqlite_master where type = 'table' and name = 'legacy_table'"
+          .query<{ id: string }, []>(
+            "select id from units where id = 'stale-sentinel'"
           )
           .get()
       ).toBeNull();
@@ -330,7 +330,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     );
     const closed = new Set(fixture.closedPhases);
     // Current production phase enum must match the closed v0.14 set exactly (never expand phase; use optional refinement fields).
-    expect([...HOST_UPDATE_PHASES].sort()).toStrictEqual(
+    expect<string[]>([...HOST_UPDATE_PHASES].sort()).toStrictEqual(
       [...fixture.closedPhases].sort()
     );
     // Mutation self-test: expanding the closed phase set with `"migrating"` fails immediately.

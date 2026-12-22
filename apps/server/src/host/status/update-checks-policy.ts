@@ -15,7 +15,7 @@ export type UpdateChecksPermission = "disabled" | "enabled" | "unknown";
 
 const POLICY_DIR = "host-update";
 const POLICY_FILE = "update-checks-policy.json";
-const ORIGIN_FILE = "connector-origin.json";
+const CONNECTOR_MIRROR_FILE = "connector-origin.json";
 
 const PolicyRecord = z.strictObject({
   at: z.number().int().positive(),
@@ -32,7 +32,7 @@ const policyPathOf = (stateDir: string) =>
   join(stateDir, POLICY_DIR, POLICY_FILE);
 
 const originPathOf = (stateDir: string) =>
-  join(stateDir, POLICY_DIR, ORIGIN_FILE);
+  join(stateDir, POLICY_DIR, CONNECTOR_MIRROR_FILE);
 
 /** Persists the owner's `updateChecks` opt-out mirror beside host-update state. */
 export function writeUpdateChecksPolicy(
