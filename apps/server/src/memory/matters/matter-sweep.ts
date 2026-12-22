@@ -262,6 +262,8 @@ export async function sweepMatters(
     cap?: number;
     engine?: Engine;
     file?: string;
+    /** Asked before each matter; a no leaves the rest due for the next sweep. */
+    mayStart?: () => Promise<boolean>;
     now?: Date;
     only?: readonly string[];
     persist?: boolean;
@@ -360,6 +362,9 @@ export async function sweepMatters(
     const m = pool.get(queued.id) ?? queued;
     if (m.revision !== queued.revision) {
       continue;
+    }
+    if (opts.mayStart && !(await opts.mayStart())) {
+      break;
     }
     const lookedAt = opts.only ? { ...m, nextLook: now.toISOString() } : m;
     await lookAtOneMatter(m, lookedAt, ctx, opts);

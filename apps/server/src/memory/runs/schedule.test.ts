@@ -15,6 +15,7 @@ import { localTime } from "../time/zone-store";
 import type { JobState } from "./schedule";
 import {
   afterNightDue,
+  arrivalsGate,
   decide,
   nextNight,
   quotaLine,
@@ -184,4 +185,43 @@ test("over 75% of his Codex quota what can wait waits, until the quota resets", 
   expect(quotaLine(undefined, undefined, "codex")).toBe(
     "Codex quota: not read"
   );
+});
+
+test("arrivals-over-reserve: one chunk an hour while over, every five minutes in the day's last hour, all once spare", async () => {
+  let now = new Date(`${day}T10:00:00.000Z`);
+  let headroom: "over" | "spare" | "unknown" = "spare";
+  let reads = 0;
+  const may = arrivalsGate(
+    () => {
+      reads += 1;
+      return Promise.resolve(headroom);
+    },
+    () => now
+  );
+  const after = (minutes: number) => {
+    now = new Date(now.getTime() + minutes * 60_000);
+  };
+  expect(await may()).toBe(true);
+  expect(await may()).toBe(true);
+  expect(reads).toBe(1);
+  headroom = "over";
+  after(5);
+  expect(await may()).toBe(true);
+  expect(await may()).toBe(false);
+  after(59);
+  expect(await may()).toBe(false);
+  after(1);
+  expect(await may()).toBe(true);
+  // The local day's last hour, wherever this machine is.
+  while (localTime(now.toISOString()).slice(11, 13) !== "23") {
+    after(30);
+  }
+  expect(await may()).toBe(true);
+  expect(await may()).toBe(false);
+  after(5);
+  expect(await may()).toBe(true);
+  headroom = "unknown";
+  after(5);
+  expect(await may()).toBe(true);
+  expect(await may()).toBe(true);
 });

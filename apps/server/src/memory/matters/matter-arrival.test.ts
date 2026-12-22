@@ -332,6 +332,28 @@ describe("arrival ticks (findings 1, 2, 11a)", () => {
     expect(Object.keys(seen)).toHaveLength(MAX_CHUNKS_PER_TICK * CHUNK_ITEMS);
   });
 
+  it("arrival-held-at-reserve: a no before a chunk runs no more calls and leaves the rest unseen", async () => {
+    const seen: number[] = [];
+    let asked = 0;
+    let calls = 0;
+    await screenChunks(
+      [[], [], []],
+      () => {
+        calls += 1;
+        return Promise.resolve({ applied: 0, isSeen: true, reviewed: true });
+      },
+      () => {
+        seen.push(calls);
+      },
+      () => {
+        asked += 1;
+        return Promise.resolve(asked === 1);
+      }
+    );
+    expect(calls).toBe(1);
+    expect(seen).toStrictEqual([1]);
+  });
+
   it("matter-arrival-chunk-error-logged: a throwing chunk is logged as matter.arrival and stops the run", async () => {
     const logs = await import("../../core/log");
     const lines: unknown[][] = [];
