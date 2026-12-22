@@ -68,6 +68,7 @@ import {
 import { ARCHIVE_LOOKBACK, openIncidents } from "../processes/archive";
 import { snapshot } from "../status/snapshot";
 import { writeSpendingDays } from "../status/spending";
+import { isUpdateChecksAllowed } from "../status/update-checks-policy";
 import { supervisedJob } from "../watcher/job-status";
 import { backfill } from "./backfill";
 import {
@@ -211,7 +212,7 @@ async function runNightly(
     emit({ kind: "offline" });
     return { failed: 0 };
   }
-  if (!force && settings().updateChecks !== false) {
+  if (!force && isUpdateChecksAllowed()) {
     await installCodex("daily").catch((error: unknown) =>
       log("run.error", { ...errorOf(error), step: "codex.update" })
     );

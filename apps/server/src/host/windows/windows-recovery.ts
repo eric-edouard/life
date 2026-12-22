@@ -88,172 +88,54 @@ export function verifySignedReleaseMetadata(
   }
 }
 
-export interface WindowsMigrationProgress {
-  at: number;
-  attempt: string;
-  error?: string;
-  requestWriteBoundary: boolean;
-  stage: "backingUp" | "failed" | "migrating" | "preflight" | "verifying";
-  step?: number;
-  total?: number;
-  version: string;
-}
-
-export type WindowsRecoveryPhase =
-  | "failed"
-  | "installing"
-  | "manual"
-  | "migrating"
-  | "preflight"
-  | "prepared"
-  | "repairNeeded"
-  | "restarting"
-  | "restored"
-  | "restoring"
-  | "rolledBack"
-  | "updated"
-  | "validating";
+/** Pinned release-metadata Ed25519 public key (PEM) supplied at build/rehearsal time, if configured. */
+const releaseMetadataPublicKey = (override?: string): string | undefined => {
+  const raw = override ?? process.env.LIFE_RELEASE_METADATA_PUBLIC_KEY;
+  return raw !== undefined && raw.trim().length > 0 ? raw.trim() : undefined;
+};
 
 /**
- * Pure write-boundary-aware state transition for Windows recovery (mirrors Mac `Observation.swift`).
- * Once `writeBoundaryAt` is stamped (or `phase === "migrating"`), rollback (`"restoring"`) is permanently forbidden.
+ * Verifies signed release metadata carried on a Windows `FeedAsset` against `publicKeyPem`.
+ * Returns `true` only when the signature is present and valid over canonical release fields.
  */
-export function nextWindowsRecoveryPhase(input: {
-  elapsedMs: number;
-  installed: "missing" | "new" | "old" | "other";
-  migration?: WindowsMigrationProgress;
-  migrationHeartbeatAt?: number;
-  nowMs: number;
-  phase: WindowsRecoveryPhase;
-  recoveryProtocol?: number;
-  shape: string;
-  stable: boolean;
-  target: string;
-  targetShape?: string;
-  attemptId: string;
-  writeBoundaryAt?: number;
-}): WindowsRecoveryPhase {
-  const {
-    attemptId,
-    elapsedMs,
-    installed,
-    migration,
-    migrationHeartbeatAt,
-    nowMs,
-    phase,
-    recoveryProtocol = 1,
-    shape,
-    stable,
-    target,
-    targetShape,
-    writeBoundaryAt,
-  } = input;
-  const terminal: readonly WindowsRecoveryPhase[] = [
-    "failed",
-    "updated",
-    "rolledBack",
-    "manual",
-    "repairNeeded",
-  ];
-  if (terminal.includes(phase)) {
-    return phase;
+export function verifyFeedAssetMetadata(
+  asset: FeedAsset,
+  publicKeyPem = releaseMetadataPublicKey()
+): boolean {
+  if (
+    publicKeyPem === undefined ||
+    asset.ReleaseMetadataSignature === undefined ||
+    asset.RollbackShape === undefined
+  ) {
+    return false;
   }
-  const crossed =
-    writeBoundaryAt !== undefined ||
-    phase === "migrating" ||
-    phase === "repairNeeded";
-  if (elapsedMs < 0 || installed === "other") {
-    return crossed ? "repairNeeded" : "manual";
-  }
-  const expired = elapsedMs >= 600_000;
-  const effectiveTargetShape = targetShape ?? shape;
-  const matching =
-    migration?.attempt === attemptId && migration.version === target
-      ? migration
-      : undefined;
-  const safeRollback = !crossed && effectiveTargetShape === shape;
-
-  switch (phase) {
-    case "installing": {
-      if (installed === "new") {
-        return recoveryProtocol >= 2 ? "preflight" : "validating";
-      }
-      if (installed === "missing") {
-        return expired ? "restoring" : "installing";
-      }
-      return expired ? "restarting" : "installing";
-    }
-    case "preflight": {
-      if (installed !== "new") {
-        return expired ? "restoring" : "preflight";
-      }
-      if (matching?.stage === "failed") {
-        return "restoring";
-      }
-      if (matching?.requestWriteBoundary === true) {
-        return "migrating";
-      }
-      if (matching?.stage === "verifying") {
-        return "validating";
-      }
-      if (matching === undefined && stable) {
-        return "updated";
-      }
-      return expired ? "restoring" : "preflight";
-    }
-    case "migrating": {
-      if (installed !== "new" || matching?.stage === "failed") {
-        return "repairNeeded";
-      }
-      if (matching?.stage === "verifying") {
-        return "validating";
-      }
-      const lastBeat =
-        matching?.at ?? migrationHeartbeatAt ?? nowMs - elapsedMs;
-      if (nowMs < lastBeat || nowMs - lastBeat >= MIGRATION_STALL_LIMIT_MS) {
-        return "repairNeeded";
-      }
-      return "migrating";
-    }
-    case "validating": {
-      if (installed === "new" && stable) {
-        return "updated";
-      }
-      if (expired) {
-        return safeRollback ? "restoring" : "repairNeeded";
-      }
-      return "validating";
-    }
-    case "restoring": {
-      if (crossed) {
-        return "repairNeeded";
-      }
-      if (installed === "old") {
-        return "restored";
-      }
-      return elapsedMs >= 120_000 ? "manual" : "restoring";
-    }
-    case "restarting":
-    case "restored": {
-      if (installed === "old" && stable) {
-        return phase === "restored" ? "rolledBack" : "failed";
-      }
-      return expired ? "manual" : phase;
-    }
-    case "prepared":
-    case "failed":
-    case "updated":
-    case "rolledBack":
-    case "manual":
-    case "repairNeeded": {
-      return phase;
-    }
-  }
-  return phase;
+  return verifySignedReleaseMetadata(
+    {
+      platform: "windows",
+      recoveryProtocol: asset.RecoveryProtocol ?? 2,
+      rollbackShape: asset.RollbackShape,
+      sha256: asset.SHA256,
+      size: asset.Size,
+      ...(asset.TargetPhoneProtocolRange === undefined
+        ? {}
+        : { targetPhoneProtocolRange: asset.TargetPhoneProtocolRange }),
+      ...(asset.TargetProtocolRange === undefined
+        ? {}
+        : { targetProtocolRange: asset.TargetProtocolRange }),
+      version: asset.Version,
+    },
+    asset.ReleaseMetadataSignature,
+    publicKeyPem
+  );
 }
 
-export function isRecoverableFullAsset(asset: FeedAsset, shape: string) {
-  return (
+export function isRecoverableFullAsset(
+  asset: FeedAsset,
+  installedShape: string,
+  options: { publicKeyPem?: string } = {}
+) {
+  const targetShape = asset.RollbackShape?.toLowerCase() ?? "";
+  const baseValid =
     semver.test(asset.Version) &&
     asset.Type === "Full" &&
     asset.PackageId === "LifeApp" &&
@@ -263,9 +145,70 @@ export function isRecoverableFullAsset(asset: FeedAsset, shape: string) {
     Number.isSafeInteger(asset.Size) &&
     asset.Size > 0 &&
     hex.test(asset.SHA256.toLowerCase()) &&
-    hex.test(shape) &&
-    asset.RollbackShape === shape
-  );
+    hex.test(installedShape) &&
+    hex.test(targetShape);
+  if (!baseValid) {
+    return false;
+  }
+  const publicKeyPem = releaseMetadataPublicKey(options.publicKeyPem);
+  const protocol = asset.RecoveryProtocol ?? 1;
+  // Whenever signed metadata is present or a pinned release key is configured, verify authenticity first.
+  const hasSignedMetadata =
+    asset.ReleaseMetadataSignature !== undefined || publicKeyPem !== undefined;
+  const authenticated = hasSignedMetadata
+    ? verifyFeedAssetMetadata(asset, publicKeyPem)
+    : false;
+  if (hasSignedMetadata && !authenticated) {
+    return false;
+  }
+  // Cross-shape schema-changing upgrades require authenticated protocol v2+ release metadata.
+  if (targetShape !== installedShape) {
+    return protocol >= 2 && authenticated;
+  }
+  return true;
+}
+
+/** Builds the exact PowerShell watcher argv used by `armRecovery`, carrying installed shape, target shape and protocol. */
+export function recoveryWatcherArgsOf(input: {
+  attemptId: string;
+  installedShape: string;
+  oldVersion: string;
+  parentId: number;
+  scriptPath: string;
+  asset: FeedAsset;
+}): string[] {
+  const targetShape = input.asset.RollbackShape ?? input.installedShape;
+  const recoveryProtocol = input.asset.RecoveryProtocol ?? 2;
+  return [
+    "-NoProfile",
+    "-NonInteractive",
+    "-WindowStyle",
+    "Hidden",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    `"${input.scriptPath}"`,
+    "-Attempt",
+    input.attemptId,
+    "-Old",
+    input.oldVersion,
+    "-Target",
+    input.asset.Version,
+    "-PackageName",
+    input.asset.FileName,
+    "-Digest",
+    input.asset.SHA256,
+    "-Bytes",
+    String(input.asset.Size),
+    "-Shape",
+    input.installedShape,
+    "-TargetShape",
+    targetShape,
+    "-RecoveryProtocol",
+    String(recoveryProtocol),
+    "-ParentId",
+    String(input.parentId),
+  ];
 }
 
 function readSmall<T>(file: string) {
@@ -501,32 +444,18 @@ export async function armRecovery(asset: FeedAsset) {
     "v1.0",
     "powershell.exe"
   );
-  const watcherArgs = [
-    "-NoProfile",
-    "-NonInteractive",
-    "-WindowStyle",
-    "Hidden",
-    "-ExecutionPolicy",
-    "Bypass",
-    "-File",
-    `"${script}"`,
-    "-Attempt",
-    id,
-    "-Old",
-    windowsVersion,
-    "-Target",
-    asset.Version,
-    "-PackageName",
-    asset.FileName,
-    "-Digest",
-    asset.SHA256,
-    "-Bytes",
-    String(asset.Size),
-    "-Shape",
-    String(asset.RollbackShape),
-    "-ParentId",
-    String(process.pid),
-  ].join(" ");
+  const installedShape = readFileSync(
+    join(current, "resources", "rollback-shape.txt"),
+    "utf-8"
+  ).trim();
+  const watcherArgs = recoveryWatcherArgsOf({
+    asset,
+    attemptId: id,
+    installedShape,
+    oldVersion: windowsVersion,
+    parentId: process.pid,
+    scriptPath: script,
+  }).join(" ");
   // Bun.spawn({ detached: true }) passes DETACHED_PROCESS (no console -> powershell.exe 5.1 exits 0 immediately),
   // while non-detached Bun.spawn terminates the watcher when the supervisor exits for Update.exe.
   // Start-Process -WindowStyle Hidden detaches with a hidden console so the watcher survives supervisor exit.

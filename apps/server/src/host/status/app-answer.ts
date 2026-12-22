@@ -21,6 +21,7 @@ import { connectorAddressOf } from "../settings/settings-gate";
 import { isSetUp } from "../setup/init";
 import { readFullDiskAccessBootstrap } from "../setup/mac-access";
 import { transcriptionStepStatus } from "../setup/mac-steps";
+import { isUpdateChecksAllowed } from "./update-checks-policy";
 
 // `life app`'s answer, one object: the Mac app reads it as the helper's JSON, the Windows host calls it in process.
 // Neither keeps a copy of what a host keeps running or how often it runs the nightly.
@@ -91,7 +92,7 @@ export function appAnswer() {
       windows: hostPlatform.windows,
     }),
     transcriptionStatus: transcriptionStepStatus(current),
-    updateChecks: current.updateChecks !== false,
+    updateChecks: isUpdateChecksAllowed(),
   };
 }
 

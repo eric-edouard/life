@@ -1,0 +1,232 @@
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { z } from "zod";
+
+import { realTime, SECOND } from "../../core/clock";
+import { writeWhole } from "../../core/files";
+import { LIFE_STATE_DIR } from "../../core/paths";
+
+// Shared production migration progress writer and write-boundary acknowledgement handshake.
+// Both Mac (`LifeRecovery`) and Windows (`recover-update.ps1`) read `<host-update>/<attemptId>/migration.json`
+// and stamp `<host-update>/<attemptId>/write-boundary.ack` with the quoted attempt ID once they have durably
+// transitioned the transaction journal to `migrating` (making rollback permanently impossible).
+
+const HOST_UPDATE_DIR = "host-update";
+const DEFAULT_ACK_TIMEOUT_MS = 30 * SECOND;
+const DEFAULT_HEARTBEAT_MS = 15 * SECOND;
+
+export type MigrationStage =
+  | "backingUp"
+  | "failed"
+  | "migrating"
+  | "preflight"
+  | "verifying";
+
+export interface MigrationProgressRecord {
+  at: number;
+  attempt: string;
+  error?: string;
+  requestWriteBoundary: boolean;
+  stage: MigrationStage;
+  step?: number;
+  total?: number;
+  version: string;
+}
+
+const ActiveTransactionSchema = z.looseObject({
+  id: z.string().min(1),
+  phase: z.string().min(1),
+  recoveryProtocol: z.number().int().positive().optional(),
+  target: z.string().min(1),
+});
+
+const MigrationProgressSchema = z.strictObject({
+  at: z.number().int().positive(),
+  attempt: z.string().min(1),
+  error: z.string().optional(),
+  requestWriteBoundary: z.boolean(),
+  stage: z.enum(["backingUp", "failed", "migrating", "preflight", "verifying"]),
+  step: z.number().int().nonnegative().optional(),
+  total: z.number().int().positive().optional(),
+  version: z.string().min(1),
+});
+
+export interface ActiveRecoveryTransaction {
+  id: string;
+  phase: string;
+  recoveryProtocol: number;
+  target: string;
+}
+
+const hostUpdateDirOf = (stateDir: string) => join(stateDir, HOST_UPDATE_DIR);
+
+/** Reads the active host update transaction journal without depending on `settings()`. */
+export function readActiveRecoveryTransaction(
+  stateDir = LIFE_STATE_DIR
+): ActiveRecoveryTransaction | undefined {
+  const file = join(hostUpdateDirOf(stateDir), "transaction.json");
+  if (!existsSync(file)) {
+    return undefined;
+  }
+  try {
+    const parsed = ActiveTransactionSchema.safeParse(
+      JSON.parse(readFileSync(file, "utf8"))
+    );
+    if (!parsed.success) {
+      return undefined;
+    }
+    return {
+      id: parsed.data.id,
+      phase: parsed.data.phase,
+      recoveryProtocol: parsed.data.recoveryProtocol ?? 1,
+      target: parsed.data.target,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+const attemptDirOf = (stateDir: string, attemptId: string) =>
+  join(hostUpdateDirOf(stateDir), attemptId);
+
+/** Atomically publishes migration progress for the active recovery transaction (or diagnostic state). */
+export function writeMigrationProgress(
+  progress: MigrationProgressRecord,
+  stateDir = LIFE_STATE_DIR
+): void {
+  const dir = attemptDirOf(stateDir, progress.attempt);
+  mkdirSync(dir, { recursive: true });
+  writeWhole(join(dir, "migration.json"), JSON.stringify(progress));
+}
+
+/** Reads the latest migration progress for the active recovery transaction (used by local `/status/migration`). */
+export function readMigrationProgress(stateDir = LIFE_STATE_DIR): {
+  active?: ActiveRecoveryTransaction;
+  progress?: MigrationProgressRecord;
+} {
+  const active = readActiveRecoveryTransaction(stateDir);
+  if (!active) {
+    return {};
+  }
+  const file = join(attemptDirOf(stateDir, active.id), "migration.json");
+  if (!existsSync(file)) {
+    return { active };
+  }
+  try {
+    const parsed = MigrationProgressSchema.safeParse(
+      JSON.parse(readFileSync(file, "utf8"))
+    );
+    return parsed.success ? { active, progress: parsed.data } : { active };
+  } catch {
+    return { active };
+  }
+}
+
+const hasWriteBoundaryAck = (stateDir: string, attemptId: string): boolean => {
+  const file = join(attemptDirOf(stateDir, attemptId), "write-boundary.ack");
+  if (!existsSync(file)) {
+    return false;
+  }
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    return parsed === attemptId;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Coordinates the write boundary with the active recovery watcher before the first durable storage write.
+ * - When no protocol v2+ recovery transaction is active for `version`, returns `{ acknowledged: false, coordinated: false }`.
+ * - When an active protocol v2+ transaction matches `version`, publishes `requestWriteBoundary: true` and waits
+ *   for `<attempt>/write-boundary.ack` matching the attempt ID. Throws if the watcher does not acknowledge in time
+ *   so durable writes never proceed while rollback is still armed.
+ */
+export async function requestWriteBoundary({
+  now = realTime,
+  pollMs = 100,
+  stateDir = LIFE_STATE_DIR,
+  step,
+  timeoutMs = DEFAULT_ACK_TIMEOUT_MS,
+  total,
+  version,
+}: {
+  now?: () => number;
+  pollMs?: number;
+  stateDir?: string;
+  step?: number;
+  timeoutMs?: number;
+  total?: number;
+  version: string;
+}): Promise<{
+  acknowledged: boolean;
+  attemptId?: string;
+  coordinated: boolean;
+}> {
+  const active = readActiveRecoveryTransaction(stateDir);
+  if (
+    !active ||
+    active.recoveryProtocol < 2 ||
+    active.target !== version ||
+    !["installing", "preflight", "migrating"].includes(active.phase)
+  ) {
+    return { acknowledged: false, coordinated: false };
+  }
+  writeMigrationProgress(
+    {
+      at: now(),
+      attempt: active.id,
+      requestWriteBoundary: true,
+      stage: "migrating",
+      ...(step === undefined ? {} : { step }),
+      ...(total === undefined ? {} : { total }),
+      version,
+    },
+    stateDir
+  );
+  const deadline = now() + timeoutMs;
+  while (now() <= deadline) {
+    if (hasWriteBoundaryAck(stateDir, active.id)) {
+      return { acknowledged: true, attemptId: active.id, coordinated: true };
+    }
+    await Bun.sleep(pollMs);
+  }
+  throw new Error(
+    `Recovery watcher did not acknowledge write boundary for attempt ${active.id}`
+  );
+}
+
+/**
+ * Keeps `migration.json`'s heartbeat timestamp fresh during long migrations so the recovery watcher's
+ * 120s stall detector never mistakes active work for a dead process.
+ */
+export function startMigrationHeartbeat(
+  initial: Omit<MigrationProgressRecord, "at">,
+  {
+    intervalMs = DEFAULT_HEARTBEAT_MS,
+    now = realTime,
+    stateDir = LIFE_STATE_DIR,
+  }: {
+    intervalMs?: number;
+    now?: () => number;
+    stateDir?: string;
+  } = {}
+) {
+  let current = initial;
+  const beat = () => {
+    writeMigrationProgress({ ...current, at: now() }, stateDir);
+  };
+  beat();
+  const timer = setInterval(beat, intervalMs);
+  timer.unref();
+  return {
+    stop() {
+      clearInterval(timer);
+    },
+    update(patch: Partial<Omit<MigrationProgressRecord, "at" | "attempt">>) {
+      current = { ...current, ...patch };
+      beat();
+    },
+  };
+}

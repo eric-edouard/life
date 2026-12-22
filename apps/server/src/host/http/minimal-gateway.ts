@@ -9,7 +9,10 @@ import { realTime } from "../../core/clock";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { PUBLIC_PORT, text } from "../connector/connector-http";
 import { isPairedClient } from "../connector/oauth-store";
-import { isUpdateChecksAllowed } from "../status/update-checks-policy";
+import {
+  isUpdateChecksAllowed,
+  readConnectorOriginPolicy,
+} from "../status/update-checks-policy";
 import type { Admitted } from "./auth";
 import { admittedPort, ownerTokens } from "./auth";
 import { hostUpdateRoutes } from "./host-update-routes";
@@ -23,9 +26,22 @@ const BODY = 256 * 1024;
 
 const JsonObject = z.record(z.string(), z.unknown());
 
+const mirroredOriginOf = (
+  stateDir: string,
+  fallback: string
+): string | undefined => {
+  const mirror = readConnectorOriginPolicy(stateDir);
+  if (mirror?.off === true) {
+    return undefined;
+  }
+  return mirror?.origin ?? fallback;
+};
+
 /**
  * Reads connector origin from raw `settings.json` without strict Zod parsing so minimal gateway
  * can authenticate the paired phone even if `settings.json` needs migration or failed parsing.
+ * When `settings.json` is corrupt or absent, preserves the independent `connector-origin.json` mirror so
+ * already-paired external-origin phone tokens keep authenticating in diagnostic mode.
  * Returns `undefined` when the owner explicitly turned the connector off.
  */
 export function connectorOriginSafe(
@@ -35,12 +51,12 @@ export function connectorOriginSafe(
   const fallback = `http://127.0.0.1:${port}`;
   const file = join(stateDir, "settings.json");
   if (!existsSync(file)) {
-    return fallback;
+    return mirroredOriginOf(stateDir, fallback);
   }
   try {
     const parsed = JsonObject.safeParse(JSON.parse(readFileSync(file, "utf8")));
     if (!parsed.success) {
-      return fallback;
+      return mirroredOriginOf(stateDir, fallback);
     }
     const conn = parsed.data.connector;
     if (conn === false) {
@@ -60,7 +76,7 @@ export function connectorOriginSafe(
     }
     return fallback;
   } catch {
-    return fallback;
+    return mirroredOriginOf(stateDir, fallback);
   }
 }
 
@@ -73,11 +89,14 @@ export function minimalGatewayRoutes(
     hostUpdateDir?: string;
     isPaired?: (clientId: string) => boolean;
     origin?: string;
+    port?: number;
     stateDir?: string;
   } = {}
 ): Hono {
   const stateDir = options.stateDir ?? LIFE_STATE_DIR;
-  const origin = options.origin ?? connectorOriginSafe(stateDir);
+  const origin =
+    options.origin ??
+    connectorOriginSafe(stateDir, options.port ?? PUBLIC_PORT);
   if (origin === undefined) {
     return new Hono().all("*", () => text("connector is off", 503));
   }
@@ -118,14 +137,17 @@ export function createPromotableGateway(
   idleTimeout = 120
 ) {
   let active = initial;
+  const dispatch = (request: Request, server?: Bun.Server<undefined>) =>
+    active.fetch(request, server);
   const server = Bun.serve({
     development: false,
-    fetch: (request) => active.fetch(request),
+    fetch: (request, srv) => dispatch(request, srv),
     hostname: "127.0.0.1",
     idleTimeout,
     port,
   });
   return {
+    fetch: dispatch,
     port: server.port,
     promote(full: Hono) {
       active = full;

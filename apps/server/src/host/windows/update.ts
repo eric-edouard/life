@@ -5,8 +5,8 @@ import { basename, dirname, join, win32 } from "node:path";
 import { sliceWellFormedOf } from "../../core/clip-words";
 import { HOUR, MIN, SECOND } from "../../core/clock";
 import { sha256Of } from "../../core/hash";
-import { settings } from "../../core/settings";
 import { takeHostUpdateCheck } from "../status/host-update-status";
+import { isUpdateChecksAllowed } from "../status/update-checks-policy";
 import type { FeedAsset } from "./feed-asset";
 import type { TrayUpdate } from "./tray";
 import {
@@ -306,7 +306,7 @@ export async function checkForUpdate({
   read = readFeed,
   root = velopackRoot(),
   source = updateFeed(),
-  updateChecks = settings().updateChecks,
+  updateChecks = isUpdateChecksAllowed(),
 }: {
   current?: string;
   read?: typeof readFeed;
@@ -379,7 +379,7 @@ export function updateLoopOf(
     check: () => checkForUpdate(),
     takeCheck: takeHostUpdateCheck,
     phone: {
-      enabled: () => settings().updateChecks !== false,
+      enabled: () => isUpdateChecksAllowed(),
       eligible: mayOffer,
       result: outcome,
       publish: publishWindows,

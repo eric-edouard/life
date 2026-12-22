@@ -23,6 +23,7 @@ import {
   readComputerHandoffsReply,
 } from "../setup/computer-handoffs";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
+import { readMigrationProgress } from "../status/recovery-handshake";
 import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
 
 const HandoffAckBody = z
@@ -108,6 +109,9 @@ export function createStatusReads(
     .use("*", async (c, next) => (await admit(c.req.raw)) ?? (await next()))
     .get("/status/integrations", async () =>
       Response.json(await readIntegrations(), { headers: HEADERS })
+    )
+    .get("/status/migration", () =>
+      Response.json(readMigrationProgress(), { headers: HEADERS })
     )
     .get("/status/embedder", () =>
       Response.json(readEmbedder(), { headers: HEADERS })

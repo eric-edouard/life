@@ -120,6 +120,8 @@ export function watchServingConnector(port: number, dir = DIR) {
         tx?.phase === undefined ||
         ![
           "installing",
+          "preflight",
+          "migrating",
           "validating",
           "restoring",
           "restored",

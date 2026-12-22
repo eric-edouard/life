@@ -80,7 +80,10 @@ import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { effectiveVoiceTranscriberOf } from "../setup/computer";
 import type { EngineChoice } from "../setup/init";
 import { macStepsOf, readMacStepStatuses } from "../setup/mac-steps";
-import { writeUpdateChecksPolicy } from "../status/update-checks-policy";
+import {
+  writeConnectorOriginPolicy,
+  writeUpdateChecksPolicy,
+} from "../status/update-checks-policy";
 import type { AIAccountsOverview } from "./ai-accounts-overview";
 import {
   accountLabelOf,
@@ -494,6 +497,17 @@ export async function changeSettingOf(
     saved = settings();
     if (inFile.some(({ def }) => def.key === "updateChecks")) {
       writeUpdateChecksPolicy(saved.updateChecks !== false);
+    }
+    if (
+      inFile.some(
+        ({ def }) => def.key === "connector" || def.key.startsWith("connector.")
+      )
+    ) {
+      writeConnectorOriginPolicy(
+        saved.connector?.off === true
+          ? { off: true }
+          : { off: false, origin: saved.connector?.origin }
+      );
     }
   }
   await syncVoiceAfterSettings(checked, from, saved);

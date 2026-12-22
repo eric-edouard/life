@@ -16,6 +16,7 @@ import { SECRET_DIRS, writePrivate } from "../../core/secret";
 import { setSettings } from "../../core/settings";
 import { text } from "../connector/connector-http";
 import { recordOwnerChange } from "../settings/owner-changes";
+import { writeConnectorOriginPolicy } from "../status/update-checks-policy";
 import type { Admitted } from "./auth";
 import {
   acmeAnswers,
@@ -463,6 +464,7 @@ function takeAsOrigin(origin: string, previous?: string) {
   if (written === undefined) {
     return;
   }
+  writeConnectorOriginPolicy({ off: false, origin: written });
   recordOwnerChange({
     act: "setting",
     allowedBy: "web-address setup",

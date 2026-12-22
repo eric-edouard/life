@@ -6,7 +6,7 @@ import { bodyLimit } from "hono/body-limit";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn, off } from "../../core/outputs";
-import { LIFE_CODE_DIR } from "../../core/paths";
+import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "../../core/paths";
 import { isOwnLife } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { MAX_POLL_WAIT_MS } from "../../events/events";
@@ -21,6 +21,10 @@ import {
 import { keyRefusal } from "../connector/local-key";
 import { isPairedClient } from "../connector/oauth-store";
 import { hostPlatform } from "../platform/host-platform";
+import {
+  writeConnectorOriginPolicy,
+  writeUpdateChecksPolicy,
+} from "../status/update-checks-policy";
 import { syncEmbedderModel } from "../watcher/watch-jobs";
 import { artifactRoutes } from "./artifact-routes";
 import { askFileRoutes } from "./ask-files-routes";
@@ -31,6 +35,11 @@ import { hostUpdateRoutes, watchServingConnector } from "./host-update-routes";
 import { liveActivityRoutes } from "./live-activity-routes";
 import { startMacLinkOnceKeyed } from "./mac-link";
 import { createMcp } from "./mcp";
+import {
+  connectorOriginSafe,
+  createPromotableGateway,
+  minimalGatewayRoutes,
+} from "./minimal-gateway";
 import { createIssuer } from "./oauth";
 import { phoneReportingRoute } from "./phone-reporting-route";
 import { signInRoutes } from "./sign-in-routes";
@@ -53,45 +62,144 @@ const LOCAL_RETRY_START_MS = 500;
 const PUBLIC_IDLE_S = MAX_POLL_WAIT_MS / 1000 + 10;
 const LOCAL_RETRY_MAX_MS = 10_000;
 
+export interface ServeOptions {
+  /** Optional async startup admission step run while the minimal gateway is already live. */
+  beforePromote?: () => Promise<void>;
+  buildFullRoutes?: () => Hono;
+  localPort?: number;
+  minimalOptions?: Parameters<typeof minimalGatewayRoutes>[0];
+  publicPort?: number;
+  startBackground?: boolean;
+  stateDir?: string;
+}
+
+export interface ServedGateway {
+  local: ReturnType<typeof listenWithRetry>;
+  promoted: Promise<boolean>;
+  publicPort?: number;
+  stop: () => void;
+}
+
 /**
  * Serves on loopback, bodies up to 256 KiB: the app's status reads on `LOCAL_PORT`, by its local key, always; and
- * unless the connector is off, on `PUBLIC_PORT` (where a tunnel forwards its origin, and the Mac link its streams) the
- * connector, its issuer, Life's brand and the voice server's routes (`/voice/*`, its bodies capped by the voice
- * server). The key is never taken on the public port. 404 for any other path.
+ * unless the connector is off, on `PUBLIC_PORT` (where a tunnel forwards its origin, and the Mac link its streams)
+ * boots immediately into the continuous authenticated minimal gateway (`/host-update` + OAuth), then promotes
+ * atomically in-place to full connector routes (`publicPortRoutes()`) with zero port drop. If startup admission or
+ * strict settings loading fails, stays alive in diagnostic minimal mode so the paired phone remains connected.
  */
-export function serve() {
+export function serve(options: ServeOptions = {}): ServedGateway | undefined {
+  const stateDir = options.stateDir ?? LIFE_STATE_DIR;
+  const localPort = options.localPort ?? LOCAL_PORT;
+  const publicPort = options.publicPort ?? PUBLIC_PORT;
+  const background = options.startBackground ?? true;
+  const buildFull = options.buildFullRoutes ?? (() => publicPortRoutes());
+
   // The app's port taken (a transient restart clash or another install's gateway) only leaves the app without its
   // status until a retry binds it; the public port never waits on it.
   const local = listenWithRetry(
-    LOCAL_PORT,
-    createStatusReads(keyRefusal()).notFound(notFound),
+    localPort,
+    createStatusReads(keyRefusal(), localPort).notFound(notFound),
     // Disable Bun's 10 s default idle timeout: `/network/sign-in` holds display-and-wait polls (25 s) and first-time Synapse setup.
     { idleTimeout: 0, maxRequestBodySize: BODY }
   );
-  const why = off("connector");
-  if (why) {
-    console.log(`${why}: /mcp is off`);
-    return;
+  const safeOrigin =
+    options.minimalOptions?.origin ?? connectorOriginSafe(stateDir, publicPort);
+  if (safeOrigin === undefined) {
+    console.log("Connector is off: /mcp is off");
+    return {
+      local,
+      promoted: Promise.resolve(false),
+      stop: () => local.stop(),
+    };
   }
-  // Bun's own cap only: Life's routes keep theirs (`bodyLimit`), and the voice server caps its own. Idle past a held
-  // `events/poll` (`MAX_POLL_WAIT_MS`), never cut by Bun's 10 s default.
-  const routes = publicPortRoutes();
+
+  // Bind the public port immediately with the authenticated minimal gateway so paired phones remain reachable
+  // throughout preflight, migration, verification, and diagnostic failure recovery without dropping the port.
+  let gw: ReturnType<typeof createPromotableGateway>;
   try {
-    listen(PUBLIC_PORT, routes, undefined, PUBLIC_IDLE_S);
+    gw = createPromotableGateway(
+      minimalGatewayRoutes({
+        ...options.minimalOptions,
+        origin: safeOrigin,
+        port: publicPort,
+        stateDir,
+      }),
+      publicPort,
+      PUBLIC_IDLE_S
+    );
   } catch (error) {
     local.stop();
     throw error;
   }
-  watchServingConnector(PUBLIC_PORT);
-  startMacLinkOnceKeyed();
-  // The web address's TLS end: the same routes behind its certificate, listened again on each renewal.
+
   let web: ReturnType<typeof Bun.serve> | undefined;
-  startWebAddress((tls) => {
-    web?.stop();
-    web = listen(WEB_PORT, routes, undefined, PUBLIC_IDLE_S, tls);
-  });
-  // Off the start's own turn: the fold's whole read (~2 s) never holds the ports before they answer once.
-  setTimeout(warmChatFold, 0);
+  let watcher: ReturnType<typeof watchServingConnector> | undefined;
+  if (background) {
+    watcher = watchServingConnector(gw.port ?? publicPort);
+    startMacLinkOnceKeyed();
+    // The web address's TLS end forwards to the same promotable dispatcher, so promotion needs no TLS restart.
+    startWebAddress((tls) => {
+      void web?.stop();
+      web = listenFetch(WEB_PORT, gw.fetch, undefined, PUBLIC_IDLE_S, tls);
+    });
+  }
+
+  const mirrorTrustedPolicy = () => {
+    try {
+      const current = settings();
+      writeUpdateChecksPolicy(current.updateChecks !== false, stateDir);
+      const isOff = Boolean(off("connector"));
+      writeConnectorOriginPolicy(
+        isOff
+          ? { off: true }
+          : { off: false, origin: current.connector?.origin },
+        stateDir
+      );
+    } catch {
+      // Never block promotion on best-effort mirror refresh.
+    }
+  };
+
+  const promoteNow = (): boolean => {
+    try {
+      const routes = buildFull();
+      gw.promote(routes);
+      if (background) {
+        mirrorTrustedPolicy();
+        // Off the start's own turn: the fold's whole read (~2 s) never holds the ports before they answer once.
+        setTimeout(warmChatFold, 0);
+      }
+      return true;
+    } catch (error) {
+      // Stay running in minimal diagnostic mode so the paired phone still sees /host-update status & recovery.
+      log("run.error", { ...errorOf(error), step: "gateway.promote" });
+      return false;
+    }
+  };
+
+  const promoted = options.beforePromote
+    ? options.beforePromote().then(
+        () => promoteNow(),
+        (error: unknown) => {
+          log("run.error", { ...errorOf(error), step: "gateway.admission" });
+          return false;
+        }
+      )
+    : Promise.resolve(promoteNow());
+
+  return {
+    local,
+    promoted,
+    publicPort: gw.port,
+    stop() {
+      if (watcher) {
+        clearInterval(watcher);
+      }
+      void web?.stop(true);
+      gw.stop();
+      local.stop();
+    },
+  };
 }
 
 /**
@@ -148,7 +256,7 @@ export function listenWithRetry(
         clearTimeout(timer);
         timer = undefined;
       }
-      server?.stop(true);
+      void server?.stop(true);
       server = undefined;
     },
   };
@@ -165,10 +273,24 @@ function listen(
   idleTimeout?: number,
   tls?: { cert: string; key: string }
 ) {
+  return listenFetch(port, app.fetch, maxRequestBodySize, idleTimeout, tls);
+}
+
+/** One listener on loopback backed by a dynamic fetch dispatcher (used by both `listen` and TLS web-address forwarding). */
+function listenFetch(
+  port: number,
+  fetch: (
+    request: Request,
+    server: Bun.Server<undefined>
+  ) => Response | Promise<Response>,
+  maxRequestBodySize?: number,
+  idleTimeout?: number,
+  tls?: { cert: string; key: string }
+) {
   const server = Bun.serve({
     // No stack traces or source in an error page: much of this answers before a token.
     development: false,
-    fetch: app.fetch,
+    fetch,
     hostname: "127.0.0.1",
     ...(idleTimeout === undefined ? {} : { idleTimeout }),
     ...(maxRequestBodySize ? { maxRequestBodySize } : {}),

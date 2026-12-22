@@ -104,7 +104,7 @@ Extend the existing recovery transaction (`apps/mac/Sources/MacRecovery/Transact
 
 ### 6. Layer-Clean Host Startup Admission & Continuous Minimal Gateway
 
-- **Continuous authenticated minimal gateway (zero blackout during migration):** Start a minimal authenticated HTTP listener serving `/status` and `/host-update` *before* preflight and migration begin, keeping it reachable throughout `Preflight → Migrating → Verifying`:
+- **Continuous authenticated minimal gateway (zero blackout during migration):** Start a minimal authenticated HTTP listener serving `/host-update` + OAuth on the public port (zero new public routes) and local `/status/migration` (beside existing `/status/*` on `LOCAL_PORT`) *before* preflight and migration begin, keeping it reachable throughout `Preflight → Migrating → Verifying`:
   - Authenticates the paired native phone directly from OAuth/pairing state without depending on `settings.json` or `memory/` readers.
   - **Preserves `SECURITY.md` `updateChecks` opt-out independently:** Read the `updateChecks` opt-out independently of strict `settings.json` parsing (e.g. a dedicated local opt-out mirror updated by `changeSetting`, plus raw pre-validation check). Whenever `updateChecks` is `false` **or cannot be verified (unknown)**, **fail closed**: return `Life-Protocol` header alone on `GET /host-update` and refuse all remote lookups and `POST` decisions (`403`).
   - On admission/verification success, hand off cleanly to full connector serving (same port/process promotion) and launch workers.

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { MIN, realTime } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { settings } from "../../core/settings";
+import { isUpdateChecksAllowed } from "./update-checks-policy";
 
 const MAX_STATUS_BYTES = 16 * 1024;
 const MAX_NOTES = 2000;
@@ -73,7 +73,7 @@ const folder = join(LIFE_STATE_DIR, "host-update");
 export function requestHostUpdate(
   dir = folder,
   now = realTime(),
-  enabled = settings().updateChecks !== false
+  enabled = isUpdateChecksAllowed()
 ) {
   if (!enabled) {
     return { error: "Update checks are turned off on this computer." };

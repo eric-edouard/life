@@ -276,59 +276,61 @@ function Recover {
   return 'failed'
 }
 
-try {
-  if ($PSScriptRoot -ne $dir) { throw 'Unexpected recovery directory' }
-  foreach ($path in @($root,"$local\Life","$local\Life\state",$dir)) { Assert-Plain $path }
-  $lock = [IO.File]::Open("$dir\recovery.lock",'OpenOrCreate','ReadWrite','None')
+if ($MyInvocation.InvocationName -ne '.') {
   try {
-    $t = if (Test-Path -LiteralPath $journal) { Read-State $journal }
-    if ($Attempt) {
-      if ($t -and $t.phase -notin @('updated','rolledBack','failed')) { throw 'Recovery pending' }
-      if ($Attempt -notmatch '^[a-f0-9-]{36}$' -or (Installer-Active)) { throw 'Unsafe preparation' }
-      $parent = [Diagnostics.Process]::GetProcessById($ParentId)
-      if ($parent.Path -ne $exe) { throw 'Invalid supervisor' }
-      $work = Join-Path $dir $Attempt
-      $null = New-Item -ItemType Directory -Path $work
-      $backup = Join-Path $work 'previous'
-      $newHash = Assert-Package
-      [IO.File]::Delete("$work\staged.bin")
-      $size = (Files-Under $current | Measure-Object Length -Sum).Sum
-      if ([IO.DriveInfo]::new([IO.Path]::GetPathRoot($root)).AvailableFreeSpace -lt (3 * $size + $Bytes)) { throw 'Insufficient space' }
-      $tree = Fingerprint $current
-      Copy-Verified $current $backup $tree
-      if ((Sha256-File "$root\packages\$PackageName") -ne $Digest -or (Installer-Active)) { throw 'Package or installer changed' }
-      $effectiveTargetShape = if ($TargetShape) { $TargetShape } else { $Shape }
-      $t = [pscustomobject]@{id=$Attempt; old=$Old; target=$Target; shape=$Shape; targetShape=$effectiveTargetShape;
-        recoveryProtocol=$RecoveryProtocol; writeBoundaryAt=$null; migrationHeartbeatAt=$null;
-        oldHash=(Sha256-File $exe); newHash=$newHash; restored=$false; tree=$tree; start=(NowMs); watcher=$PID; phase='prepared'}
-      $command = '"' + $PSHOME + '\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $PSCommandPath + '"'
-      if ($command.Length -gt 259) { throw 'Login command too long' }
-      if (!(Test-Path -LiteralPath $run)) { $null = New-Item -Path $run }
-      Set-ItemProperty -LiteralPath $run -Name LifeRecovery -Value $command
-      if ((Get-ItemProperty -LiteralPath $run).LifeRecovery -ne $command) { throw 'Login recovery unavailable' }
-      Save-Phase 'prepared'
-      Save-Phase 'installing'
-      if (!$parent.WaitForExit(60000)) { Save-Phase 'manual'; throw 'Supervisor still running' }
-    } else {
-      if (!$t -or $t.phase -in @('updated','failed','rolledBack','manual')) {
-        Remove-ItemProperty -LiteralPath $run -Name LifeRecovery -ErrorAction SilentlyContinue
-        return
+    if ($PSScriptRoot -ne $dir) { throw 'Unexpected recovery directory' }
+    foreach ($path in @($root,"$local\Life","$local\Life\state",$dir)) { Assert-Plain $path }
+    $lock = [IO.File]::Open("$dir\recovery.lock",'OpenOrCreate','ReadWrite','None')
+    try {
+      $t = if (Test-Path -LiteralPath $journal) { Read-State $journal }
+      if ($Attempt) {
+        if ($t -and $t.phase -notin @('updated','rolledBack','failed')) { throw 'Recovery pending' }
+        if ($Attempt -notmatch '^[a-f0-9-]{36}$' -or (Installer-Active)) { throw 'Unsafe preparation' }
+        $parent = [Diagnostics.Process]::GetProcessById($ParentId)
+        if ($parent.Path -ne $exe) { throw 'Invalid supervisor' }
+        $work = Join-Path $dir $Attempt
+        $null = New-Item -ItemType Directory -Path $work
+        $backup = Join-Path $work 'previous'
+        $newHash = Assert-Package
+        [IO.File]::Delete("$work\staged.bin")
+        $size = (Files-Under $current | Measure-Object Length -Sum).Sum
+        if ([IO.DriveInfo]::new([IO.Path]::GetPathRoot($root)).AvailableFreeSpace -lt (3 * $size + $Bytes)) { throw 'Insufficient space' }
+        $tree = Fingerprint $current
+        Copy-Verified $current $backup $tree
+        if ((Sha256-File "$root\packages\$PackageName") -ne $Digest -or (Installer-Active)) { throw 'Package or installer changed' }
+        $effectiveTargetShape = if ($TargetShape) { $TargetShape } else { $Shape }
+        $t = [pscustomobject]@{id=$Attempt; old=$Old; target=$Target; shape=$Shape; targetShape=$effectiveTargetShape;
+          recoveryProtocol=$RecoveryProtocol; writeBoundaryAt=$null; migrationHeartbeatAt=$null;
+          oldHash=(Sha256-File $exe); newHash=$newHash; restored=$false; tree=$tree; start=(NowMs); watcher=$PID; phase='prepared'}
+        $command = '"' + $PSHOME + '\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $PSCommandPath + '"'
+        if ($command.Length -gt 259) { throw 'Login command too long' }
+        if (!(Test-Path -LiteralPath $run)) { $null = New-Item -Path $run }
+        Set-ItemProperty -LiteralPath $run -Name LifeRecovery -Value $command
+        if ((Get-ItemProperty -LiteralPath $run).LifeRecovery -ne $command) { throw 'Login recovery unavailable' }
+        Save-Phase 'prepared'
+        Save-Phase 'installing'
+        if (!$parent.WaitForExit(60000)) { Save-Phase 'manual'; throw 'Supervisor still running' }
+      } else {
+        if (!$t -or $t.phase -in @('updated','failed','rolledBack','manual','repairNeeded')) {
+          Remove-ItemProperty -LiteralPath $run -Name LifeRecovery -ErrorAction SilentlyContinue
+          return
+        }
+        if ($t.id -notmatch '^[a-f0-9-]{36}$' -or $t.old -notmatch $versionPattern -or $t.target -notmatch $versionPattern) { throw 'Invalid recovery record' }
+        $work = Join-Path $dir $t.id
+        Assert-Plain $work
+        $backup = Join-Path $work 'previous'
       }
-      if ($t.id -notmatch '^[a-f0-9-]{36}$' -or $t.old -notmatch $versionPattern -or $t.target -notmatch $versionPattern) { throw 'Invalid recovery record' }
-      $work = Join-Path $dir $t.id
-      Assert-Plain $work
-      $backup = Join-Path $work 'previous'
-    }
-    try { $result = Recover }
-    catch {
-      if ($t -and $t.writeBoundaryAt) { Save-Phase 'repairNeeded' }
-      else { Save-Phase 'manual' }
-      throw
-    }
-    Save-Phase $result
-    Remove-ItemProperty -LiteralPath $run -Name LifeRecovery -ErrorAction SilentlyContinue
-  } finally { $lock.Dispose() }
-} catch {
-  Write-RecoveryError $_
-  throw
+      try { $result = Recover }
+      catch {
+        if ($t -and $t.writeBoundaryAt) { Save-Phase 'repairNeeded' }
+        else { Save-Phase 'manual' }
+        throw
+      }
+      Save-Phase $result
+      Remove-ItemProperty -LiteralPath $run -Name LifeRecovery -ErrorAction SilentlyContinue
+    } finally { $lock.Dispose() }
+  } catch {
+    Write-RecoveryError $_
+    throw
+  }
 }

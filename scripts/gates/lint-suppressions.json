@@ -2834,9 +2834,6 @@
     "no-console": {
       "count": 3
     },
-    "typescript/no-floating-promises": {
-      "count": 2
-    },
     "typescript/no-misused-promises": {
       "count": 1
     },
@@ -2847,7 +2844,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 3
+      "count": 2
     },
     "typescript/strict-void-return": {
       "count": 1
