@@ -355,7 +355,8 @@ outside the lock, schemaVersion 3, by `kind`:
   answer, it never ended (worked out when read).
 - `delivered` (`recordDelivered`, the gate's): `id`, `at`, `verdict` (`deliver`, `hold` with `until`, `send_back`), `silent`
   (a delivered card never pushed), `note` (what a sent-back card's agent is told), `rules` (what decided it) and, on lines
-  before 22 Dec 2026, `readings`, no longer read. The latest stands; `deliveryOf` reads it: a hold delays only the push, so
+  before 22 Dec 2026, `readings`, no longer read; `decidedBy` (since 22 Dec 2026, optional: the ids of his instructions behind that
+  rule; absent on older lines and when none decided), read by `read_settings`' `yesterday` and to tell a repeated hold. The latest stands; `deliveryOf` reads it: a hold delays only the push, so
   the card stays open and in his lists (but one held with the rule `face id inline`); once `until` passed, or with no line on
   an agent's card with `ask`, it is `pending`, its push for the gate to decide; sent back, it is in no list; a card before the
   gate is delivered. The first line that shows it dates it in his thread.

@@ -11,6 +11,7 @@ import { readPeople } from "../../memory/people/read-people";
 import type { Basis, TurnSpent } from "../../memory/runs/spends";
 import { spendOfTurn } from "../../memory/runs/spends";
 import { dayNow, dayRange } from "../../memory/time/zone-store";
+import { readEngine } from "../../models/llm";
 import type { RegisteredAgents } from "../agents/registered-agents";
 import type {
   DaySpending,
@@ -23,6 +24,7 @@ import {
   readModelSpendingDay,
   spendingOf,
 } from "../health/spending";
+import { readEngineCheckFor } from "../integrations/integrations";
 
 // `read_model_spending` and the `spending` of an agent's and a matter's reads (decision 83's wire, canvas v126): metered
 // usage cost and his plans' tokens at list price (`estimatedListPriceCost`) are two bases, never summed. Agents and matters: their
@@ -147,11 +149,7 @@ function topOf(
 }
 
 /** The month's matters by their turns' tokens. Unknown historical matters contribute only to overall totals. */
-async function readTops(from: string, to: string) {
-  const turns = agentServiceValueOf(
-    readAgentServiceStore((db) => turnsEndedIn(db, from, to), [], true),
-    []
-  );
+async function readTops(turns: ReturnType<typeof turnsEndedIn>) {
   const book = turns.some((t) => t.matter_id)
     ? await readMatterBook(await readPeople(), dayNow())
     : [];
@@ -164,14 +162,89 @@ async function readTops(from: string, to: string) {
   };
 }
 
+/** The first day of the month after `month`. */
+const monthAfter = (month: string) =>
+  `${daysBefore(`${month}-28`, -4).slice(0, 7)}-01`;
+
+/** The month-end figure waits for this many closed days with Life on OpenRouter: fewer say nothing of the month. */
+const CLOSED_DAYS_FOR_MONTH_END = 4;
+
+/**
+ * What OpenRouter costs him: the credit left (his engine's own check, `readEngineCheckFor`; absent when unknown or with
+ * another engine), what it charged for memory and voice, and his agents' turns on it, which T3 reports without their
+ * charge: their list-price estimate, never added to it. `monthEnd`: memory and voice at their daily
+ * average from the first day of the month that has any, over the days from then on.
+ */
+async function readOpenRouterSpending(
+  held: DaySpending[],
+  turns: ReturnType<typeof turnsEndedIn>,
+  today: string | undefined
+) {
+  const rows = held.flatMap(({ byProvider, day }) =>
+    byProvider
+      .filter((p) => p.provider === "openrouter")
+      .map((p) => ({ ...p, day }))
+  );
+  // Tasks a turn delegated ran on accounts of their own.
+  const onIt = turns
+    .filter((t) => t.model?.includes(":openrouter/") === true)
+    .map((t) => ({ ...t, delegated_usd: null }));
+  const engine = readEngine();
+  const credits =
+    engine === "openrouter"
+      ? ((await readEngineCheckFor(engine)).credits ?? undefined)
+      : undefined;
+  if (rows.length === 0 && onIt.length === 0 && credits === undefined) {
+    return {};
+  }
+  const billed = rows.reduce((n, p) => n + p.billedUsd, 0);
+  // Days before he installed Life, or moved to OpenRouter, cost nothing and say nothing of the days ahead.
+  const first = rows.map((p) => p.day).toSorted()[0];
+  const closed = held.filter(
+    (d) => first !== undefined && d.day >= first && d.day !== today
+  ).length;
+  const spanDays =
+    today === undefined || first === undefined
+      ? 0
+      : Number(daysBefore(monthAfter(today.slice(0, 7)), 1).slice(8)) -
+        Number(first.slice(8)) +
+        1;
+  const average =
+    rows.filter((p) => p.day !== today).reduce((n, p) => n + p.billedUsd, 0) /
+    Math.max(closed, 1);
+  return {
+    openRouter: {
+      agents: turnSpendingOf(onIt),
+      ...(credits === undefined
+        ? {}
+        : {
+            creditLeft: {
+              amount: Math.round(credits * 100) / 100,
+              currency: "USD" as const,
+            },
+          }),
+      memoryAndVoice: {
+        hasCompleteCostData: rows.every((p) => p.hasCompleteCostData),
+        meteredUsageCost: amountOf(billed, "meteredUsageCost"),
+        ...(today !== undefined && closed >= CLOSED_DAYS_FOR_MONTH_END
+          ? {
+              monthEnd: amountOf(
+                Math.max(billed, average * spanDays),
+                "meteredUsageCost"
+              ),
+            }
+          : {}),
+      },
+    },
+  };
+}
+
 /** `read_model_spending`: his month (default the current one), each day held, today always; billed and equivalent apart. A read that fails throws. */
 export async function readModelSpending(month = dayNow().slice(0, 7)) {
   const today = dayNow();
   const isCurrent = month === today.slice(0, 7);
   // A past month ends the day before the next month's first.
-  const end = isCurrent
-    ? today
-    : daysBefore(`${daysBefore(`${month}-28`, -4).slice(0, 7)}-01`, 1);
+  const end = isCurrent ? today : daysBefore(monthAfter(month), 1);
   const days: string[] = [];
   for (let d = `${month}-01`; d <= end; d = daysBefore(d, -1)) {
     days.push(d);
@@ -191,6 +264,10 @@ export async function readModelSpending(month = dayNow().slice(0, 7)) {
     (k) => k.kind
   );
   const { from = "", to } = dayRange(`${month}-01`, end);
+  const turns = agentServiceValueOf(
+    readAgentServiceStore((db) => turnsEndedIn(db, from, to), [], true),
+    []
+  );
   return {
     // The agents run on his plans (tokens and their list price, never a billed $0), and on pi billed by OpenRouter.
     byKind: kinds.map((k) => ({
@@ -239,7 +316,12 @@ export async function readModelSpending(month = dayNow().slice(0, 7)) {
     ),
     // Voice work not settled when its day was written (or now, today): not counted, so the month is a floor.
     unsettled: held.reduce((n, d) => n + d.unsettled, 0),
-    ...(await readTops(from, to)),
+    ...(await readOpenRouterSpending(
+      held,
+      turns,
+      isCurrent ? today : undefined
+    )),
+    ...(await readTops(turns)),
   };
 }
 

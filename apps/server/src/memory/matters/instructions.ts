@@ -462,6 +462,17 @@ export function decidingOf<I extends Ranked>(
   );
 }
 
+/** The lines that decide a grant against its refusal (`decidingOf`), his `direct` read as the grant where it means it. Pure. */
+export const decidingBetween = <I extends Ranked>(
+  list: readonly I[],
+  grant: Effect,
+  refusal: Effect
+) =>
+  decidingOf(DIRECT_MEANS.has(grant) ? withDirectOf(list, grant) : list, [
+    grant,
+    refusal,
+  ]);
+
 /**
  * Whether the grant (`drafts`, `interrupt`) or its refusal (`no-drafts`, `quiet`) holds among `list` (`decidingOf`):
  * across the lines left a refusal beats a grant; undefined when neither is given. Pure.
@@ -471,13 +482,10 @@ export function effectOf(
   grant: Effect,
   refusal: Effect
 ): boolean | undefined {
-  const deciding: Ranked[] = decidingOf(
-    DIRECT_MEANS.has(grant) ? withDirectOf(list, grant) : list,
-    [grant, refusal]
-  );
+  const deciding = decidingBetween(list, grant, refusal);
   return deciding.length === 0
     ? undefined
-    : !deciding.some((i) => i.effect?.kind === refusal);
+    : !deciding.some((i) => i.effect.kind === refusal);
 }
 
 /**
@@ -496,10 +504,10 @@ export const isDirectOn = (list: readonly Ranked[]) =>
   effectOf(list, "direct", "no-direct") === true;
 
 /** `list` with each deciding `direct` line read as `grant`, at its own time and subject, while `direct` holds. Pure. */
-function withDirectOf(
-  list: readonly Ranked[],
+function withDirectOf<I extends Ranked>(
+  list: readonly I[],
   grant: Effect
-): readonly Ranked[] {
+): readonly I[] {
   if (!isDirectOn(list)) {
     return list;
   }

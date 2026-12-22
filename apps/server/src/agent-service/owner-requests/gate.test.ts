@@ -402,9 +402,11 @@ test("a batch counts from the later of the ask and his words; a quiet's end is t
   const askedAt = new Date(at(-30));
   expect(effectsOf([line("batch", at(-60), { times })], askedAt)).toEqual({
     batchAt: nextTimeOfDayAt(times, askedAt) ?? 0,
+    decidedBy: { batch: ["ins_000000000001"] },
   });
   expect(effectsOf([line("batch", at(-1), { times })], askedAt)).toEqual({
     batchAt: nextTimeOfDayAt(times, new Date(at(-1))) ?? 0,
+    decidedBy: { batch: ["ins_000000000001"] },
   });
   expect(
     effectsOf(
@@ -414,7 +416,7 @@ test("a batch counts from the later of the ask and his words; a quiet's end is t
       ],
       askedAt
     )
-  ).toEqual({ effect: "quiet", quietUntil: hoursOn(4) });
+  ).toMatchObject({ effect: "quiet", quietUntil: hoursOn(4) });
 });
 
 afterEach(() => rmSync(OWNER_REQUESTS, { force: true }));

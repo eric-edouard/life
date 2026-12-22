@@ -14,7 +14,8 @@ import { errorOf } from "../../../core/log-line";
 import { ModelSelection, SelectionOption } from "../../../core/model-selection";
 import { LIFE_STATE_DIR } from "../../../core/paths";
 import type { T3Catalog } from "./t3-catalog";
-import { readT3Catalog, requireT3Selection } from "./t3-catalog";
+import { planUsagesOf, readT3Catalog, requireT3Selection } from "./t3-catalog";
+import { T3CallFailed } from "./t3-client";
 import {
   observeUpdates,
   recordUpdate,
@@ -30,7 +31,8 @@ import { readT3Usage } from "./t3-usage";
 // turned on or off (`server.updateSettings` with a `providerInstanceMutation`), signed in (`provider.auth.*`, the
 // callback caught by T3 itself on loopback), signed out, updated (`server.updateProvider`), another account of its
 // provider added (`provider.addAccount`, Life's T3 patch 0007) or an added one removed (the `remove` mutation, as T3's
-// app deletes a non-default instance). No driver is named here:
+// app deletes a non-default instance), a saved reset used (`provider.consumeResetCredit`) or T3 allowed to read its
+// usage (`usageAccess` on its instance). No driver is named here:
 // what an instance can do is what T3 says of it.
 
 /** What the setup pages ask: one T3 provider call. A credentials sign-in's `values` (a key he types) come on stdin. */
@@ -72,6 +74,18 @@ export const ProviderSetupAsk = z.discriminatedUnion("op", [
     options: z.array(SelectionOption).optional(),
   }),
   z.strictObject({ op: z.literal("clear-backup") }),
+  z.strictObject({
+    confirmed: z.literal(true),
+    // The saved reset he saw, so another one is never spent in its place.
+    creditId: z.string().min(1).optional(),
+    instanceId: z.string().min(1),
+    op: z.literal("use-saved-reset"),
+  }),
+  z.strictObject({
+    confirmed: z.literal(true),
+    instanceId: z.string().min(1),
+    op: z.literal("allow-usage-access"),
+  }),
 ]);
 export type ProviderSetupAsk = z.infer<typeof ProviderSetupAsk>;
 
@@ -466,6 +480,79 @@ async function readProvider(client: ProviderSetupClient, instanceId: string) {
   };
 }
 
+/** `instanceId`'s plan usage as T3 reads it now; refused when T3 reads none. */
+async function readPlanUsage(client: ProviderSetupClient, instanceId: string) {
+  const config = await client.rpc("server.getConfig", {});
+  const usage = planUsagesOf(config).find((u) => u.instanceId === instanceId);
+  if (usage === undefined) {
+    throw new Error(
+      "Life can't read this account's usage now. Check that it is signed in, then try again."
+    );
+  }
+  return usage;
+}
+
+const ResetOutcome = z.object({
+  outcome: z.enum(["reset", "nothingToReset", "noCredit", "alreadyRedeemed"]),
+});
+
+/** Why a saved reset changed nothing, in his words; none when his limits were reset. */
+const RESET_REFUSALS: Record<
+  z.infer<typeof ResetOutcome>["outcome"],
+  string | undefined
+> = {
+  alreadyRedeemed: "This saved reset was already used.",
+  noCredit: "This account has no saved reset left.",
+  nothingToReset:
+    "There is nothing to reset yet, so your saved reset was not used.",
+  reset: undefined,
+};
+
+const RESET_UNSURE =
+  "Life can't tell whether your saved reset was used. Check this account's usage before trying again.";
+
+/**
+ * Spends one saved reset of `instanceId` (`provider.consumeResetCredit`), asked once and never again: only one T3 still
+ * lists on that very account. T3's answer is read before the rows, so a refusal is his to see.
+ */
+async function consumeSavedReset(
+  client: ProviderSetupClient,
+  { creditId, instanceId }: { creditId?: string; instanceId: string }
+) {
+  const saved = (await readPlanUsage(client, instanceId)).savedResets;
+  if (saved === undefined || saved.count === 0) {
+    throw new Error(RESET_REFUSALS.noCredit);
+  }
+  const held = [
+    ...(saved.options ?? []).filter((o) => o.count > 0).map((o) => o.creditId),
+    ...(saved.nextCreditId === undefined ? [] : [saved.nextCreditId]),
+  ];
+  if (creditId === undefined ? held.length > 1 : !held.includes(creditId)) {
+    throw new Error(
+      "Your saved resets changed. Look at them again, then choose one."
+    );
+  }
+  const answer = await client
+    .rpc("provider.consumeResetCredit", {
+      ...(creditId === undefined ? {} : { creditId }),
+      instanceId,
+    })
+    .catch((error: unknown) => {
+      // T3's own refusal says what happened; a lost connection or a timeout leaves it unknown.
+      throw error instanceof T3CallFailed && error.kind === "refused"
+        ? error
+        : new Error(RESET_UNSURE, { cause: error });
+    });
+  const read = ResetOutcome.safeParse(answer);
+  if (!read.success) {
+    throw new Error(RESET_UNSURE);
+  }
+  const refusal = RESET_REFUSALS[read.data.outcome];
+  if (refusal !== undefined) {
+    throw new Error(refusal);
+  }
+}
+
 /** The sign-in now, from T3's `provider.auth.subscribe` (its first value is the current state). */
 async function readAuthState(client: ProviderSetupClient, instanceId: string) {
   return AuthState.parse(
@@ -607,6 +694,29 @@ async function performSetup(
         patch: {},
         providerInstanceMutation: {
           instance: { ...entry, enabled: ask.op === "enable" },
+          instanceId: ask.instanceId,
+          operation: "upsert",
+        },
+      });
+      await client.rpc("server.refreshProviders", {
+        instanceId: ask.instanceId,
+      });
+      return await rows();
+    }
+    case "use-saved-reset":
+      await consumeSavedReset(client, ask);
+      return await rows();
+    case "allow-usage-access": {
+      if (
+        (await readPlanUsage(client, ask.instanceId)).needsUsageAccess !== true
+      ) {
+        throw new Error("This account doesn't need usage access.");
+      }
+      const { entry } = await readProvider(client, ask.instanceId);
+      await client.rpc("server.updateSettings", {
+        patch: {},
+        providerInstanceMutation: {
+          instance: { ...entry, usageAccess: "allowed" },
           instanceId: ask.instanceId,
           operation: "upsert",
         },

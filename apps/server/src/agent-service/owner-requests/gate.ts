@@ -18,8 +18,8 @@ import { OWNER } from "../../memory/identity/read-truth";
 import { readPaymentEvidenceProblem } from "../../memory/lookups/payment-evidence";
 import type { instructionsFor } from "../../memory/matters/instructions";
 import {
+  decidingBetween,
   decidingOf,
-  effectOf,
   instructionsNow,
 } from "../../memory/matters/instructions";
 import {
@@ -72,8 +72,8 @@ export const cardHoldsOf = (
 const LEAST_MARGIN = 5 * MIN;
 const DEFAULT_HOLDS = cardHoldsOf(PREFERENCE_DEFAULTS);
 
-/** What code decides; `rules` are the limits and effects that decided it. */
-export type GateVerdict = { rules: string[] } & (
+/** What code decides; `rules` are the limits and effects that decided it, `decidedBy` his instructions behind them. */
+export type GateVerdict = { decidedBy?: string[]; rules: string[] } & (
   | { silent?: true; verdict: "deliver" }
   | { until: string; verdict: "hold" }
 );
@@ -89,6 +89,8 @@ export interface GateFacts {
   /** His `batch` moment for it (`effectsOf`), when one holds on it. */
   batchAt?: number;
   deadline: string;
+  /** His instructions behind each rule that rests on them, by its name (`effectsOf`). */
+  decidedBy?: Readonly<Record<string, string[]>>;
   /** `interrupt` or `quiet` in force on it, by the one precedence (`effectOf`). */
   effect?: "interrupt" | "quiet";
   /** His hold preferences (`cardHoldsOf`); his defaults when left out. */
@@ -109,6 +111,13 @@ export interface GateFacts {
   replyAt?: number;
 }
 
+/** The card's verdict, with his instructions behind the rule that decided it (the last one named). Pure. */
+export function gateVerdictOf(f: GateFacts): GateVerdict {
+  const v = verdictOf(f);
+  const ids = f.decidedBy?.[v.rules.at(-1) ?? ""];
+  return ids ? { ...v, decidedBy: ids } : v;
+}
+
 /**
  * When a card pushes, the one rule (pure), strongest first. Never: a sensitive subject, a deadline already passed, a
  * matter he marked not useful (but by his `interrupt` or on a follow-up). His `quiet` holds it as long as it lasts, its deadline included. His `interrupt` pushes
@@ -117,7 +126,7 @@ export interface GateFacts {
  * bad moment (`maxHold` at most) and, but for `now`, his reply hour; `now` waits for none that its deadline comes before.
  * No wait but `quiet` goes past the margin before its deadline: there it pushes, even in a bad moment.
  */
-export function gateVerdictOf(f: GateFacts): GateVerdict {
+function verdictOf(f: GateFacts): GateVerdict {
   const now = f.now.getTime();
   const deadline = Date.parse(f.deadline);
   const { deadlineMargin, maxHold } = f.holds ?? DEFAULT_HOLDS;
@@ -167,6 +176,9 @@ export function gateVerdictOf(f: GateFacts): GateVerdict {
     : { rules: [wait.rule, "deadline near"], verdict: "deliver" };
 }
 
+/** The rule of a card on a subject he keeps off his lock screen. */
+const SENSITIVE = "sensitive: no push";
+
 /** Why a card never pushes, whatever his level; undefined when it may. */
 const neverPushedOf = (
   f: GateFacts,
@@ -174,7 +186,7 @@ const neverPushedOf = (
   isPastDeadline: boolean
 ) => {
   if (f.isSensitive) {
-    return "sensitive: no push";
+    return SENSITIVE;
   }
   if (isPastDeadline) {
     return "deadline passed: no push";
@@ -218,33 +230,48 @@ function waitsOf(
 /**
  * What of his instructions in force on a card the gate's code enforces, by the one precedence (`decidingOf`): `interrupt`
  * or `quiet` (with when it ends), and his `batch` moment. A batch counts from the later of the ask and his words, so a
- * card whose moment came is never held for the next one.
+ * card whose moment came is never held for the next one. `decidedBy`: which of them each rule rests on.
  */
 export function effectsOf(
   list: readonly Instruction[],
   askedAt: Date
-): Pick<GateFacts, "batchAt" | "effect" | "quietUntil"> {
-  const interrupt = effectOf(list, "interrupt", "quiet");
+): Pick<
+  GateFacts,
+  "batchAt" | "decidedBy" | "effect" | "isSensitive" | "quietUntil"
+> {
+  const deciding = decidingBetween(list, "interrupt", "quiet");
+  // Across the lines left a refusal beats a grant.
+  const quiets = deciding.filter((i) => i.effect.kind === "quiet");
   // The first to end: the card is read again then, on what is left.
-  const quietEnds = decidingOf(list, ["interrupt", "quiet"]).flatMap((i) =>
-    i.effect.kind === "quiet" && i.until ? [Date.parse(i.until)] : []
+  const quietEnds = quiets.flatMap((i) =>
+    i.until ? [Date.parse(i.until)] : []
   );
+  const batches = decidingOf(list, ["batch"]).flatMap((b) => {
+    const at = nextTimeOfDayAt(
+      b.effect.times ?? [],
+      new Date(Math.max(askedAt.getTime(), Date.parse(b.at)))
+    );
+    return at === undefined ? [] : [{ at, id: b.id }];
+  });
   // Of the batch lines the precedence leaves, the most restrained: the latest moment.
-  const batches = decidingOf(list, ["batch"]).flatMap(
-    (b) =>
-      nextTimeOfDayAt(
-        b.effect.times ?? [],
-        new Date(Math.max(askedAt.getTime(), Date.parse(b.at)))
-      ) ?? []
-  );
+  const batchAt = Math.max(...batches.map((b) => b.at));
+  const sensitive = list.filter((i) => i.effect.kind === "sensitive");
+  const effect = quiets.length > 0 ? "quiet" : "interrupt";
+  const decidedBy = {
+    ...(batches.length > 0 && {
+      batch: batches.filter((b) => b.at === batchAt).map((b) => b.id),
+    }),
+    ...(deciding.length > 0 && {
+      [effect]: (quiets.length > 0 ? quiets : deciding).map((i) => i.id),
+    }),
+    ...(sensitive.length > 0 && { [SENSITIVE]: sensitive.map((i) => i.id) }),
+  };
   return {
-    ...(batches.length > 0 ? { batchAt: Math.max(...batches) } : {}),
-    ...(interrupt === undefined
-      ? {}
-      : { effect: interrupt ? "interrupt" : "quiet" }),
-    ...(interrupt === false && quietEnds.length > 0
-      ? { quietUntil: Math.min(...quietEnds) }
-      : {}),
+    ...(batches.length > 0 ? { batchAt } : {}),
+    ...(Object.keys(decidedBy).length > 0 ? { decidedBy } : {}),
+    ...(deciding.length > 0 ? { effect } : {}),
+    ...(sensitive.length > 0 ? { isSensitive: true } : {}),
+    ...(quietEnds.length > 0 ? { quietUntil: Math.min(...quietEnds) } : {}),
   };
 }
 
@@ -487,12 +514,13 @@ const didSendBackInvalidPaymentCard = async (
   return true;
 };
 
-/** Whether `v` only repeats the hold `d` is already under: nothing to write, it is read again when that one ends. */
+/** Whether `v` only repeats the hold `d` is already under, for the same instructions: nothing to write, it is read again when that one ends. */
 const isSameHold = (d: SubmittedRequestForOwner, v: GateVerdict, now: Date) =>
   v.verdict === "hold" &&
   d.delivered?.until !== undefined &&
   deliveryOf(d, now).state === "held" &&
   isDeepStrictEqual(d.delivered.rules, v.rules) &&
+  isDeepStrictEqual(d.delivered.decidedBy, v.decidedBy) &&
   Date.parse(d.delivered.until) <= Date.parse(v.until);
 
 /**
@@ -531,7 +559,6 @@ async function gateCard(
         isNotUseful:
           d.matter !== undefined &&
           readMatterById(readMergedInto()(d.matter))?.feedback === "not_useful",
-        isSensitive: instructions.some((i) => i.effect.kind === "sensitive"),
         level: preferences.minInterruptImpact,
         now: clock(),
         ...(d.push === undefined ? {} : { push: d.push }),

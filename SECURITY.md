@@ -284,7 +284,7 @@ exchange or at renewal is refused (proof in #3516). A thread he starts or steers
 there runs on the same providers, under the same send guard and with the same agents' mark (`LIFE_AGENT_SERVICE_AGENT`, so `bun life` refuses his writes there too) as Life's own turns (a session on a driver that can't run Life's hooks is refused by T3, Life's patch 0004), but
 outside Life's turn records and spending stop. Life mints one only on `bun life agent-service t3-pair`, a loopback call to the agent tool server
 behind the local key (`/t3-pair`), printed to the terminal that asked. His agent accounts themselves (T3's provider
-instances: on or off, sign-in, install, update, adding another account of a provider with its own sign-in kept under T3's state, and removing an added account) he manages in AI accounts on Mac or Agent accounts on Windows, through the helper's
+instances: on or off, sign-in, install, update, adding another account of a provider with its own sign-in kept under T3's state, removing an added account, allowing T3 to read an account's plan usage, and using a reset saved on his plan, each on his confirmed tap) he manages in AI accounts on Mac or Agent accounts on Windows, through the helper's
 `agent-service providers`, a loopback call to the agent tool server behind the local key (`/t3-providers`) that makes
 only T3's own provider calls (`t3-provider-setup.ts`); a key he types there goes on stdin to T3, never stored by Life.
 `bun life agent-service providers` is one of `OWNER_WRITES`: no agent can run it. On a fresh Mac, ChatGPT setup can use one private Life login
@@ -473,7 +473,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   only an allowlisted non-PII summary archive (`setup-summary.json` and enum `setup-events.json`, never raw logs) to
   `~/Downloads` and uploads nothing.
 - With OpenRouter as his engine, its key alone to OpenRouter's credits API (`creditsNow`, `models/providers/api-engines.ts`), at most once a
-  minute while the integrations are read, to show whether his balance is above zero: nothing of his data.
+  minute while the integrations or model spending are read, to show whether his balance is above zero and what is left: nothing of his data.
 - What he dictates to his computer the pendant hears as ordinary speech, under the same settings as the rest (his decision of 22 Dec 2026).
 - Pendant recordings and chat voice notes (including past notes read during a backfill) stay on this Mac in local mode.
   The iPhone excludes phone dictation intervals by time. An inaccurate Omi timestamp can put the pendant's copy
