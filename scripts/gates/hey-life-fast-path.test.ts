@@ -72,24 +72,54 @@ describe("hey-life-fast-path regression gate", () => {
     });
     // Holds pre-wake until wake's 2 s pause completes (doesn't clog worker early).
     expect(
-      blockFrom([span(0, 4), span(5, 3)], 0, 8000, 9000, 20_000, [], {
-        end: 6200,
-        start: 5500,
-      }).last
+      blockFrom(
+        [span(0, 4), span(5, 3)],
+        0,
+        8000,
+        9000,
+        20_000,
+        [],
+        [
+          {
+            end: 6200,
+            start: 5500,
+          },
+        ]
+      ).last
     ).toBeNull();
     // Once 2 s pause is proven, splits pre-wake off at index 0.
     expect(
-      blockFrom([span(0, 4), span(5, 3)], 0, 12_000, 12_000, 20_000, [], {
-        end: 6200,
-        start: 5500,
-      }).last
+      blockFrom(
+        [span(0, 4), span(5, 3)],
+        0,
+        12_000,
+        12_000,
+        20_000,
+        [],
+        [
+          {
+            end: 6200,
+            start: 5500,
+          },
+        ]
+      ).last
     ).toBe(0);
     // Seam-spanning greeting stays together in one wake job.
     expect(
-      blockFrom([span(0, 4), span(4.5, 4.5)], 0, 11_000, 11_000, 20_000, [], {
-        end: 5300,
-        start: 3800,
-      }).last
+      blockFrom(
+        [span(0, 4), span(4.5, 4.5)],
+        0,
+        11_000,
+        11_000,
+        20_000,
+        [],
+        [
+          {
+            end: 5300,
+            start: 3800,
+          },
+        ]
+      ).last
     ).toBe(1);
   });
 

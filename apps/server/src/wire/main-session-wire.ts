@@ -654,7 +654,7 @@ export const MainSessionAskFields = z
       .optional(),
     screen: MainSessionScreen.optional(),
     siri: z.literal(true).optional(),
-    /** Captured audio start of a tapped or verified "Hey Life" ask (may precede `wakeStart` by pre-roll); only with `wakeStart`. */
+    /** Captured audio start of a tapped or verified "Hey Life" ask (may precede `wakeStart` by pre-roll); only with `wakeStart`. Over `WAKE_TOLERANCE_MS` after it, the ask is a follow-up of that wake. */
     speechStart: z.iso
       .datetime({ offset: true })
       .transform((at) => new Date(at).toISOString())

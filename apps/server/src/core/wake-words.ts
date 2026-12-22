@@ -35,6 +35,8 @@ const WAKE = new RegExp(
   String.raw`${GREETING}(${[...LIFE_WAKE.wake, ...LIFE_WAKE.misheard].map(phrase).join("|")})\b`,
   "i"
 );
+/** Every wake in a text. */
+const WAKES = new RegExp(WAKE.source, "gi");
 /** Life's wake: the pattern, and whether a wake word is its name, not a mishearing (a misheard one wakes only on his own turn, as `low`). */
 export const wakes = () => ({
   isName: (word: string) => Object.hasOwn(NAMES, asHeard(word)),
@@ -44,35 +46,48 @@ export const wakes = () => ({
 const sentences = new Intl.Segmenter("und", { granularity: "sentence" });
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 
+/** Whether he asks something past the greeting: "Hey Life" said again, with nothing else, is no request. */
+const hasRequest = (words: string) =>
+  LETTER_OR_DIGIT.test(words.replace(WAKES, " "));
+
 /**
- * Strips all text before the first explicit Life wake greeting (`isName`) and withholds bare,
- * clipped, or absent greetings so pre-wake words never leak into live previews or submissions.
+ * The one rule for where a request starts: at the first greeting followed by Life's own name ("ey Life" counts). Said
+ * again, "Hey Life" is part of that request. Undefined with no such greeting, or with nothing asked after it.
+ */
+export function anchoredWakeOf(
+  words: string
+): { end: number; start: number } | undefined {
+  for (const match of words.matchAll(WAKES)) {
+    if (match[1] === undefined || !wakes().isName(match[1])) continue;
+    const end = match.index + match[0].length;
+    return hasRequest(words.slice(end))
+      ? { end, start: match.index }
+      : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Strips all text before the wake that anchors his request and withholds bare or absent greetings,
+ * so pre-wake words never leak into live previews or submissions.
  */
 export function wakeAnchoredTextOf(words: string): string | null {
-  for (const match of words.matchAll(new RegExp(WAKE.source, "gi"))) {
-    const name = match[1];
-    if (name === undefined || !wakes().isName(name)) continue;
-    if (!LETTER_OR_DIGIT.test(words.slice(match.index + match[0].length))) {
-      return null;
-    }
-    return words.slice(match.index).trim();
-  }
-  return null;
+  const wake = anchoredWakeOf(words);
+  return wake ? words.slice(wake.start).trim() : null;
 }
 
 /** A verbatim excerpt for a confirmed wake. Sentence breaks are display hints only.
  * Keep context, negations and later requests intact for judgment, never for a separate dispatch. */
 export function wakePartsOf(words: string) {
-  const match = WAKE.exec(words);
-  if (match?.[1] === undefined || !wakes().isName(match[1])) return undefined;
-  const start = match.index;
-  const capture = words.slice(start);
+  const wake = anchoredWakeOf(words);
+  if (!wake) return undefined;
+  const capture = words.slice(wake.start);
   for (const { index, segment } of sentences.segment(capture)) {
     const end = index + segment.trimEnd().length;
-    if (!/[\p{L}\p{N}]/u.test(capture.slice(match[0].length, end))) continue;
-    if (start === 0 && end === words.length) return undefined;
+    if (!hasRequest(capture.slice(wake.end - wake.start, end))) continue;
+    if (wake.start === 0 && end === words.length) return undefined;
     return {
-      before: words.slice(0, start),
+      before: words.slice(0, wake.start),
       opening: capture.slice(0, end),
       following: capture.slice(end),
     };

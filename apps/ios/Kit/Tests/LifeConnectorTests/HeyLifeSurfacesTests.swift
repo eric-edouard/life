@@ -225,7 +225,8 @@ private func opens(_ url: URL) -> ScreenLink? {
 @Test func noNoiseKeepsAnAskListeningPastItsLongestListening() {
     var asks = HeyLifeAsks()
     asks.heard(wake(0), joinGap: 15)
-    let most = t0.addingTimeInterval(1 + HeyLifeState.longestListening)
+    // Counted from the first wake's start, as the voice server counts it.
+    let most = t0.addingTimeInterval(HeyLifeState.longestListening)
     var at: TimeInterval = 2
     while at < 400 {
         asks.heard(level: 0.9, at: t0.addingTimeInterval(at), joinGap: 15)
@@ -809,4 +810,54 @@ private func opens(_ url: URL) -> ScreenLink? {
     let settled = first.settled()
     first.thread.cancelHeyLife(ask: second)
     #expect(first.settled() == settled + 1)
+}
+
+// A follow-up names the wake it follows and its own start, so Life never takes it for a second send of that wake.
+@MainActor @Test func aFollowUpGoesUnderItsWakeWithItsOwnStartAndWaitsOfflineLikeAnyAsk() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"kind":"reply","entry":9,"text":"Added.","refs":[],"acts":[]}"# }
+    let thread = LifeThread(api: life, cache: nil, now: { t0.addingTimeInterval(8) })
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    let ask = try #require(thread.heyLife.shown?.id)
+    let end = t0.addingTimeInterval(3)
+    thread.speechEnded(wakeStart: t0, at: end)
+    // The kept audio starts late, as when the pendant's first page was lost: still this wake's first send.
+    #expect(
+        thread.sendHeyLifeWords(
+            "Hey Life, add oat milk", ask: ask, speechEnd: end, audioStart: t0.addingTimeInterval(1.4), audioEnd: end)
+            != nil)
+    try await until { thread.entries.first?.phase == .answered }
+    let first = try #require(life.askedRequests.withLock { $0.last })
+    #expect(first.wakeStart == MainSessionRequest.instant(t0))
+    #expect(first.speechStart == MainSessionRequest.instant(t0))
+
+    life.asked = { _ in throw MCPError.offline }
+    let (from, to) = (t0.addingTimeInterval(5), t0.addingTimeInterval(7))
+    thread.heardLevel(0.9, at: from)
+    thread.speechEnded(wakeStart: t0, at: to)
+    #expect(
+        thread.sendHeyLifeWords("and test bread", ask: ask, speechEnd: to, audioStart: from, audioEnd: to) != nil)
+    try await until { thread.entries.last?.phase == .waiting }
+    let followUp = try #require(life.askedRequests.withLock { $0.last })
+    #expect(followUp.words == "and test bread")
+    #expect(followUp.wakeStart == MainSessionRequest.instant(t0))
+    #expect(followUp.speechStart == MainSessionRequest.instant(from))
+    #expect(followUp.wroteAt == MainSessionRequest.instant(to))
+    #expect(HeyLifePresentation(try #require(thread.heyLife.shown)).title == "Waiting for a connection")
+}
+
+// Two wakes joined, the first one sent: what follows, and its cancel, are of the wake that was sent.
+@Test func aFollowUpAndItsCancelNameTheWakeThatWasSent() throws {
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    asks.heard(wake(4), joinGap: 15)
+    let ask = try #require(asks.shown?.id)
+    asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(8))
+    #expect(
+        asks.sentVerified(
+            ask: ask, words: "Hey Life, add milk", speechEnd: t0.addingTimeInterval(8), audioStart: t0,
+            audioEnd: t0.addingTimeInterval(8)) == true)
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(10), joinGap: 15)
+    #expect(asks.shown?.isContinuation == true)
+    #expect(asks.cancel(ask: ask) == t0)
 }

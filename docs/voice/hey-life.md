@@ -20,4 +20,13 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
 - The ask state is changed only through `HeyLifeAsks`. The run reads it again after every wait.
 - A wrong send is worse than a refusal: with any doubt about whose words they are, the phone sends nothing and the
   recording decides.
+- A follow-up is his speech after a wake whose words already went. It names that wake as `wakeStart` and its own start
+  as `speechStart`. Life matches a first send by its wake, and a follow-up only by its own start and span, so one never
+  passes for the other. A cancelled wake refuses its follow-ups too.
+- The request starts at the first greeting with Life's own name ("ey Life" counts). "Hey Life" said again is part of it.
+  One rule, `core/wake-words.ts`.
+- The voice check counts from the first greeting anyone said, misheard ones included: past it, any word not surely his or
+  surely someone else's refuses the whole request. So does his own misheard greeting before the real one.
+- An ask listens 120 s at most from its first wake's start, on the phone and on the voice server.
+- Each wake ends once: the phone logs `hey_life.ended` with why (`bun run events hey_life.ended`), instants and codes only.
 - Test the run with `swift test --package-path apps/ios/Kit --filter HeyLifeTests`: it needs no simulator.

@@ -2,7 +2,10 @@
 // phone, each with its token and the last state sent to it), the wakes that belong to it, and each phone's
 // push-to-start token. Kept in the archive so a restart loses no state still owed.
 import { clock } from "@life/server/src/core/clock";
-import { ASK_JOIN_GAP_MS } from "@life/server/src/core/quiet";
+import {
+  ASK_JOIN_GAP_MS,
+  WAKE_TOLERANCE_MS,
+} from "@life/server/src/core/quiet";
 import type { Db } from "@voice/db";
 import {
   heyLifeActivityToken,
@@ -32,7 +35,7 @@ import {
 
 /** An ask's rows are kept this long after its first wake: past it, nothing of it is pushed any more. */
 export const ASK_KEPT_MS = 24 * 60 * 60 * 1000;
-/** Longest an ask listens past its latest wake end (matches iOS `HeyLifeState.longestListening`). */
+/** Longest an ask listens past its first wake's start, however many wakes join it (matches iOS `HeyLifeState.longestListening`). */
 export const HEY_LIFE_LONGEST_LISTENING_MS = 120 * 1000;
 /** Bounded upper limit for holding an answered Live Activity nonterminal while follow-up speech may arrive. */
 export const HEY_LIFE_MAX_FOLLOW_UP_HOLD_MS =
@@ -42,8 +45,6 @@ export const heyLifeJoinsUntilOf = (wakeEndMs: number) =>
   wakeEndMs + ASK_JOIN_GAP_MS;
 /** Current epoch ms from Life's clock, for `push/hey-life-activity.ts`. */
 export const heyLifeNow = () => clock().getTime();
-/** How far a wake start Life names may sit from the one the phone posted: its ISO coding drops below a millisecond. */
-const WAKE_MATCH_MS = 1000;
 /** Phones that start an activity: one per paired iPhone, with room for a rotated token or two. */
 const MAX_START_TOKENS = 10;
 
@@ -139,7 +140,7 @@ export function markHeyLifeWake(
   });
 }
 
-/** The ask a wake starting at `wakeStart` belongs to: the nearest marked wake within `WAKE_MATCH_MS`, if any. */
+/** The ask a wake starting at `wakeStart` belongs to: the nearest marked wake within `WAKE_TOLERANCE_MS`, if any. */
 export const askIdOfWake = (db: Db, wakeStart: number): string | null =>
   db
     .select({ askId: heyLifeWake.askId })
@@ -147,8 +148,8 @@ export const askIdOfWake = (db: Db, wakeStart: number): string | null =>
     .where(
       between(
         heyLifeWake.wakeStart,
-        new Date(wakeStart - WAKE_MATCH_MS),
-        new Date(wakeStart + WAKE_MATCH_MS)
+        new Date(wakeStart - WAKE_TOLERANCE_MS),
+        new Date(wakeStart + WAKE_TOLERANCE_MS)
       )
     )
     .orderBy(asc(sql`abs(${heyLifeWake.wakeStart} - ${wakeStart})`))
@@ -231,8 +232,8 @@ export function followUpPendingOf(
   }
   const wakeStartMs = ask.wakeStart.getTime();
   const wakeEndMs = ask.wakeEnd.getTime();
-  const maxListenAt = wakeEndMs + HEY_LIFE_LONGEST_LISTENING_MS;
-  const hardEndAt = wakeEndMs + HEY_LIFE_MAX_FOLLOW_UP_HOLD_MS;
+  const maxListenAt = wakeStartMs + HEY_LIFE_LONGEST_LISTENING_MS;
+  const hardEndAt = wakeStartMs + HEY_LIFE_MAX_FOLLOW_UP_HOLD_MS;
   let joinsUntil = Math.min(heyLifeJoinsUntilOf(wakeEndMs), maxListenAt);
   const sources = [
     ...new Set(
