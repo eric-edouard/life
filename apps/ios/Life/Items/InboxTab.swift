@@ -47,6 +47,7 @@ struct InboxTab<BottomBar: View>: View {
             .environment(\.isTopLayer, door.isTopLayer(nil, in: .inbox))
             .navigationTitle(GlanceCopy.inbox)
             .navigationBarTitleDisplayMode(.large)
+            .modifier(PhoneControls(scope: "inbox"))
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { CompactTabsSlot() }
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 OverlayPage(door: door, page: page)

@@ -266,6 +266,15 @@ struct OverlayPage: View {
         .background(Palette.bg.ignoresSafeArea())
         .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
         .environment(\.pageID, page.id)
+        // Not over their own pages, nor a file's or web page's, whose bar is its own.
+        .phoneControls(page.what.isFieldPage ? page.id : nil)
+    }
+}
+
+extension View {
+    /// The Pendant and Settings in the Duo's rail on a pushed page; nil: a page that keeps none.
+    @ViewBuilder fileprivate func phoneControls(_ page: UUID?) -> some View {
+        if let page { modifier(PhoneControls(scope: page.uuidString, isRailOnly: true)) } else { self }
     }
 }
 
