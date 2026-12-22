@@ -1,6 +1,7 @@
 import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
 import { recentOwnerAsksBefore } from "../../agent-service-reads/thread-reads";
 import { digest } from "../../core/hash";
+import { oneAtATimePer } from "../../core/lock";
 import { notDone } from "../../core/refused";
 import type { CHANGES } from "../../memory/owner-requests/request-submission";
 import { isRedraftOf } from "../../memory/owner-requests/request-submission";
@@ -34,6 +35,8 @@ export interface FollowUp {
 /** One running turn of his words: his words, its thread entry, its durable ask key, its acts in order and how it speaks to his phone. */
 export interface TurnState {
   acts: MainSessionAct[];
+  /** The drafts its card submits already asked, each (`draftVersionOf`) with its card: a retry returns it (`askCardInTurn`). */
+  askedDrafts?: Map<string, string>;
   /** Client-provided durable ask key (`MainSessionAsk.key`), if any. */
   askKey?: string;
   entry: number;
@@ -135,6 +138,28 @@ export function hisWordsOfThisTurn(
   }
   return matched.verbatim;
 }
+
+/** Each turn's card submits, one after the other: two at once would each miss what the other asked. */
+const inTurn = oneAtATimePer();
+
+/**
+ * Runs a card submit of main session turn `turn` in its turn, handed the drafts that turn already asked: a runtime that
+ * repeats a call, or a model that retries one, gets the first card, never a second message.
+ */
+export const askCardInTurn = <T>(
+  agentService: AgentService,
+  turn: number | undefined,
+  submit: (cards: Map<string, string>) => Promise<T>
+) =>
+  inTurn(String(turn), () => {
+    const state =
+      turn === undefined ? undefined : turnsIn(agentService.db).get(turn);
+    const cards = state?.askedDrafts ?? new Map<string, string>();
+    if (state) {
+      state.askedDrafts = cards;
+    }
+    return submit(cards);
+  });
 
 /** Locate the source of a handoff, refusing collisions between steered asks on different screens. */
 export function hisWordsEntryOf(

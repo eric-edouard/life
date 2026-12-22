@@ -8,7 +8,7 @@ extension RequestForOwner {
     /// the read.
     public struct Need: Decodable, Sendable, Equatable {
         public enum Kind: String, UnknownTolerant, Sendable {
-            case access, account, amount, signin, app, event, link, place, text, qr
+            case access, account, amount, signin, app, call, event, link, place, text, qr
             case unknown
         }
 
@@ -35,11 +35,13 @@ extension RequestForOwner {
         /// An event's place and its popup reminders, in minutes before it starts.
         let place: String?
         let reminders: [Int]?
-        /// An app's name.
+        /// An app's name, or who a call reaches.
         let name: String?
         /// Set false only when a text need should not carry the copy button (default: copyable).
         let copy: Bool?
-        /// A QR code's text, and where the payee sent it.
+        /// What the person a call reaches is to him ("Notary").
+        let role: String?
+        /// A QR code's text, and where the payee sent it; for a call, where its number was found.
         let payload: String?
         let source: String?
         /// A sign-in's account at its site, as the card names it (`signin`).
@@ -78,6 +80,7 @@ extension RequestForOwner {
             label = try? c.decodeIfPresent(String.self, forKey: .label)
             text = try? c.decodeIfPresent(String.self, forKey: .text)
             name = try? c.decodeIfPresent(String.self, forKey: .name)
+            role = try? c.decodeIfPresent(String.self, forKey: .role)
             place = try? c.decodeIfPresent(String.self, forKey: .place)
             reminders = try? c.decodeIfPresent([Int].self, forKey: .reminders)
             vendor = try? c.decodeIfPresent(String.self, forKey: .vendor)
@@ -99,7 +102,7 @@ extension RequestForOwner {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case kind, line, bank, number, holder, scheme, value, currency, label, text, url, vendor, name, place,
+            case kind, line, bank, number, holder, scheme, value, currency, label, text, url, vendor, name, role, place,
                 reminders, copy,
                 payload, source, account, asks, asksOther, ref, googleMapsUrl, appleMapsUrl, boltUrl, steps
         }
@@ -191,9 +194,23 @@ extension RequestForOwner {
                         account.map { NeedRow(glyph: .person, text: $0) },
                     ].compactMap(\.self)
             // A code's line without its text; an access card's steps (Life's line: numbered, each with its status) until its own view (life#1558).
-            case .access, .qr, .unknown: rows = []
+            // A call is its own box (`call`); one whose number this phone won't dial is its line, with no button.
+            case .access, .call, .qr, .unknown: rows = []
             }
             return rows.isEmpty ? [NeedRow(glyph: .note, text: line)] : rows
+        }
+
+        /// A call he can make by one tap (`call`). The phone checks the number itself, a full international one or nothing,
+        /// and builds the address to dial from it: never a URL from the wire.
+        public var call: Call? {
+            guard kind == .call, let name = name?.wordsOrNil, let source = source?.wordsOrNil, let number,
+                number.wholeMatch(of: /\+[1-9][0-9]{6,14}/) != nil, let url = URL(string: "tel:\(number)")
+            else { return nil }
+            // Life's grouping of it, only while it is the very number dialled.
+            let grouped = line.components(separatedBy: ", ").last ?? ""
+            return Call(
+                name: name, number: grouped.filter { $0 != " " } == number ? grouped : number,
+                role: role?.wordsOrNil, source: source, url: url)
         }
 
         /// A sign-in's site as he reads it: its host, only for an https address (`signin`).
@@ -231,6 +248,18 @@ extension RequestForOwner {
             value.rounded() == value ? String(Int(value)) : String(format: "%.2f", value)
         }
     }
+}
+
+/// A phone call only he can make, as its box draws it (`RequestForOwner.Need.call`).
+public struct Call: Sendable, Equatable {
+    public let name: String
+    /// The number as he reads it, grouped.
+    public let number: String
+    public let role: String?
+    /// Where the number was found.
+    public let source: String
+    /// What his tap dials.
+    public let url: URL
 }
 
 /// One row of a need: a glyph, the fact, and at most one press.

@@ -17,7 +17,7 @@ import SwiftUI
         return MacUpdates()
     }
 
-    lazy var standard = SPUStandardUserDriver(hostBundle: .main, delegate: self)
+    lazy var standard: any SPUUserDriver = SPUStandardUserDriver(hostBundle: .main, delegate: self)
     private lazy var updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: self, delegate: nil)
     weak var supervisor: Supervisor?
     let session: UpdateSession

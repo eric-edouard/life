@@ -520,15 +520,17 @@ public struct PhoneSettingValues: Equatable, Sendable {
     /// Read from Life only (`phone.pendantLightOff`), never written up from the phone: it turns the light off over
     /// `pendantLight`.
     public let isPendantLightOff: Bool?
+    /// Read from Life only (`phone.haptics`), kept by `PhoneHaptics`.
+    public let isHapticsOn: Bool?
 
     public init(
         appearance: Appearance? = nil, dictation: Dictation? = nil, messagingRows: MessagingRows? = nil,
         pendantLight: Int? = nil, pendantBatteryWarning: Int? = nil, pendantStorageWarning: Int? = nil,
-        hasNoPendant: Bool? = nil, isPendantLightOff: Bool? = nil
+        hasNoPendant: Bool? = nil, isPendantLightOff: Bool? = nil, isHapticsOn: Bool? = nil
     ) {
         (self.appearance, self.dictation, self.messagingRows) = (appearance, dictation, messagingRows)
         (self.pendantLight, self.hasNoPendant) = (pendantLight, hasNoPendant)
-        self.isPendantLightOff = isPendantLightOff
+        (self.isPendantLightOff, self.isHapticsOn) = (isPendantLightOff, isHapticsOn)
         (self.pendantBatteryWarning, self.pendantStorageWarning) = (pendantBatteryWarning, pendantStorageWarning)
     }
 
@@ -544,6 +546,7 @@ public struct PhoneSettingValues: Equatable, Sendable {
         static let siri = "phone.siri"
         static let composerScreenCapture = "phone.composerScreenCapture"
         static let pendantLightOff = "phone.pendantLightOff"
+        static let haptics = "phone.haptics"
     }
 
     public static let keys = PhoneSettingValues().byKey.map(\.key)
@@ -582,7 +585,8 @@ extension SettingsView {
             pendantLight: value(Key.pendantLight)?.number,
             pendantBatteryWarning: value(Key.pendantBatteryWarning)?.number,
             pendantStorageWarning: value(Key.pendantStorageWarning)?.number,
-            hasNoPendant: value(Key.noPendant)?.isOn, isPendantLightOff: value(Key.pendantLightOff)?.isOn)
+            hasNoPendant: value(Key.noPendant)?.isOn, isPendantLightOff: value(Key.pendantLightOff)?.isOn,
+            isHapticsOn: value(Key.haptics)?.isOn)
     }
 
     /// Whether Siri may ask Life and tell it things (`phone.siri`, on by default), as Life holds it now; a Life without it counts as off.

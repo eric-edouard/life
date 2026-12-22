@@ -103,8 +103,7 @@ if (kind === "pages") {
     testConfig("http://crash-fixture.invalid", {
       LIFE_CLOUD_SPEECH_SCOPE: "mai",
     }),
-    audio,
-    { vouchedThrough: () => new Date("2099-01-01") }
+    audio
   );
   worker.onCompleted(() => {
     if (phase === "after-result") {

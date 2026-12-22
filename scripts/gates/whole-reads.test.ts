@@ -199,7 +199,6 @@ const BASELINE: Record<string, Record<string, number>> = {
   },
   "apps/voice-server/src/store:voice-unfiltered-all": {
     "apps/voice-server/src/store/assignments.ts": 1,
-    "apps/voice-server/src/store/feed-rows.ts": 1,
     "apps/voice-server/src/store/people.ts": 2,
     "apps/voice-server/src/store/profiles.ts": 2,
     "apps/voice-server/src/store/push-tokens.ts": 1,
@@ -240,7 +239,6 @@ const EPOCH_BASELINE: Record<string, number> = {
   // A cold changed-periods cursor reads once from the epoch a source that names no earliest day: Messages, Mail read in place.
   "apps/server/src/memory/units/changed-periods.ts": 1,
   "apps/server/src/memory/units/historical-zones.ts": 1,
-  "apps/voice-server/src/mac/mac-connection.ts": 1,
 };
 
 test("architecture-whole-read-ratchet: no new caller or whole-history call per folder", () => {

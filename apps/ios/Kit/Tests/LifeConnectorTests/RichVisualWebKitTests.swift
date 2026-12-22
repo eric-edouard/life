@@ -99,7 +99,7 @@ import Testing
     }
 
     @MainActor
-    @Test internal func richVisualLifecycleRecoversOnceThenFallsBackOnTimeoutOrSecondTermination() {
+    @Test internal func richVisualLifecycleKeepsASlowVisualAndFallsBackOnSecondTermination() {
         var state = RichVisualLifecycle()
         state.markPainted()
         #expect(state.hasPainted)
@@ -111,13 +111,25 @@ import Testing
         #expect(!state.hasPainted)
         #expect(state.reloadGeneration == 1)
 
-        // A stale timeout from generation 0 does NOT fail generation 1.
+        // A stale timeout from generation 0 says nothing about generation 1.
         state.handleTimeout(for: 0)
-        #expect(!state.failed)
+        #expect(!state.isSlow)
 
-        // Watchdog timeout on generation 1 falls back cleanly so the visual never stays invisible.
+        // A slow generation 1 shows its fallback words but stays mounted, and a late paint still replaces them.
         state.handleTimeout(for: 1)
-        #expect(state.failed)
+        #expect(state.isSlow)
+        #expect(!state.failed)
+        state.markPainted()
+        #expect(state.hasPainted)
+
+        // A page that never paints is given up on, so it stops running and its fallback words show in full.
+        var hung = RichVisualLifecycle()
+        hung.handleTimeout(for: 0)
+        #expect(!hung.failed)
+        hung.handleTimeout(for: 0, givesUp: true)
+        #expect(hung.failed)
+        state.handleTimeout(for: 1, givesUp: true)
+        #expect(!state.failed)
 
         // Second termination after a recovery also falls back immediately.
         var twice = RichVisualLifecycle()
@@ -132,13 +144,15 @@ import Testing
         navFirst.resetForNewHTML(hasCachedHeight: false)
         navFirst.markFinishedNavigation()
         #expect(!navFirst.hasPainted)
-        navFirst.markMeasuredHeight()
+        navFirst.holdHeight(300)
         #expect(navFirst.hasPainted)
+        // A page that fills itself late still has its height to keep.
+        #expect(navFirst.heldHeight == 300)
 
         // Reverse order: height arriving before GPU commit waits for navigation finish before revealing.
         var heightFirst = RichVisualLifecycle()
         heightFirst.resetForNewHTML(hasCachedHeight: false)
-        heightFirst.markMeasuredHeight()
+        heightFirst.holdHeight(300)
         #expect(!heightFirst.hasPainted)
         heightFirst.markFinishedNavigation()
         #expect(heightFirst.hasPainted)
@@ -153,7 +167,25 @@ import Testing
         stalledHeight.resetForNewHTML(hasCachedHeight: false)
         stalledHeight.markFinishedNavigation()
         stalledHeight.handleTimeout(for: 0)
-        #expect(stalledHeight.failed)
+        #expect(stalledHeight.isSlow)
+        #expect(!stalledHeight.failed)
+    }
+
+    @MainActor
+    @Test internal func richVisualKeepsTheLastHeightReportedBeforeItsPaint() {
+        // The page reports 120 while it builds itself, then its real 600: the row moves once, at the paint, to 600.
+        for hasCachedHeight in [true, false] {
+            var state = RichVisualLifecycle()
+            state.resetForNewHTML(hasCachedHeight: hasCachedHeight)
+            state.holdHeight(120)
+            state.holdHeight(600)
+            #expect(!state.hasPainted)
+            state.markFinishedNavigation()
+            #expect(state.hasPainted)
+            #expect(state.heldHeight == 600)
+            state.dropHeldHeight()
+            #expect(state.heldHeight == nil)
+        }
     }
 
     @MainActor
@@ -524,6 +556,27 @@ import Testing
         try #require(loaded)
         try await Task.sleep(for: .milliseconds(150))
         #expect(delegate.metrics.contains { $0.overflowsHorizontally })
+    }
+
+    @MainActor
+    @Test internal func richVisualMeasurementReturnsHeightAtItsWidthAndGivesUpOnAHungScript() async throws {
+        let ruleList = try #require(
+            await RichVisualWebKit.compileBlockingRules(identifier: "life-rich-visual-measure-\(UUID().uuidString)")
+        )
+        func height(_ fragment: String, width: CGFloat, timeout: Duration = .seconds(10)) async -> CGFloat? {
+            await RichVisualMeasurement.height(
+                document: RichVisualWebKit.wrappedHTML(fragment: fragment, isDark: false),
+                width: width, viewportHeight: 460, ruleList: ruleList, timeout: timeout)
+        }
+        // Two 200 pt tiles stack in a narrow column and share a row in a wide one; content a script adds counts too.
+        let tile = "<div style='display:inline-block;vertical-align:top;width:200px;height:100px'></div>"
+        let wrapping = "<div style='font-size:0;line-height:0'>\(tile)\(tile)</div>"
+        #expect(await height(wrapping, width: 320) == 200)
+        #expect(await height(wrapping, width: 700) == 100)
+        let scripted =
+            "<div id='s'></div><script>document.getElementById('s').style.height='730px'</script>"
+        #expect(await height(scripted, width: 320) == 730)
+        #expect(await height("<script>while (true) {}</script>", width: 320, timeout: .seconds(1)) == nil)
     }
 
     @MainActor

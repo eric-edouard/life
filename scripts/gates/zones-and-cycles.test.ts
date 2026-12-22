@@ -155,7 +155,7 @@ test("architecture-zone-cycle-ratchet: voice cycles including type-only edges ca
   ).toStrictEqual(VOICE_CYCLES);
 });
 
-test("architecture-zone-cycle-ratchet: the voice server bundle never transitively reaches core/paths (Life.app guard) or host/", (): void => {
+test("architecture-zone-cycle-ratchet: the voice server bundle never reaches host/, and core/paths (Life.app guard) only through its one model call", (): void => {
   const all = readGateCode([
     "apps/voice-server/src",
     "packages/voice-db/src",
@@ -163,35 +163,41 @@ test("architecture-zone-cycle-ratchet: the voice server bundle never transitivel
   ]);
   const byFile = new Map(all.map((entry) => [entry.file, entry.source]));
   const known = new Set(byFile.keys());
-  const seen = new Set<string>();
-  const queue = all
-    .filter((entry) => entry.file.startsWith("apps/voice-server/src/"))
-    .map((entry) => entry.file);
-  while (queue.length > 0) {
-    const file = queue.pop() as string;
-    if (seen.has(file)) {
-      continue;
-    }
-    seen.add(file);
-    const source = byFile.get(file);
-    if (!source) {
-      continue;
-    }
-    for (const spec of importsOf(source, file)) {
-      const target = importedFileOf(file, spec, known);
-      if (target !== undefined && target !== "" && !seen.has(target)) {
-        queue.push(target);
+  /** Every file the server reaches, `door` itself included but nothing past it. */
+  const reachedOf = (door?: string): string[] => {
+    const seen = new Set<string>();
+    const queue = all
+      .filter((entry) => entry.file.startsWith("apps/voice-server/src/"))
+      .map((entry) => entry.file);
+    while (queue.length > 0) {
+      const file = queue.pop() as string;
+      if (seen.has(file)) {
+        continue;
+      }
+      seen.add(file);
+      const source = byFile.get(file);
+      if (!source || file === door) {
+        continue;
+      }
+      for (const spec of importsOf(source, file)) {
+        const target = importedFileOf(file, spec, known);
+        if (target !== undefined && target !== "" && !seen.has(target)) {
+          queue.push(target);
+        }
       }
     }
-  }
-  const forbidden = [...seen]
-    .filter(
-      (f) =>
-        f === "apps/server/src/core/paths.ts" ||
-        f.startsWith("apps/server/src/host/")
+    return [...seen].toSorted();
+  };
+  // The model call reads Life's settings and Codex installation; the voice job sets the folders they need
+  // (`LIFE_CODE_DIR`, `LIFE_STATE_DIR`, `host/processes/voice.ts`).
+  expect(
+    reachedOf("apps/server/src/models/voice-model-call.ts").filter(
+      (f) => f === "apps/server/src/core/paths.ts"
     )
-    .toSorted();
-  expect(forbidden).toStrictEqual([]);
+  ).toStrictEqual([]);
+  expect(
+    reachedOf().filter((f) => f.startsWith("apps/server/src/host/"))
+  ).toStrictEqual([]);
 });
 
 test("architecture-zone-cycle-ratchet: a new cycle, type import or workspace edge cannot hide", (): void => {

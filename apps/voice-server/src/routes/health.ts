@@ -43,7 +43,9 @@ const LiveStatus = z
   .object({
     backup: BackupStatus,
     identity: IdentityStatus,
-    mac: z.unknown().describe("The Mac helper, live or as it last left"),
+    mac: z
+      .unknown()
+      .describe("Whether model calls run on this computer now, and why not"),
     pendant: PendantStatus.nullable().describe(
       "The Pendant as the phone last saw it; null before any heartbeat"
     ),
@@ -94,10 +96,10 @@ const Status = LiveStatus.extend({
 export function healthRoutes(
   s: Pick<
     Services,
+    | "calls"
     | "db"
     | "excerpts"
     | "heyLife"
-    | "mac"
     | "notice"
     | "restic"
     | "rolling"
@@ -323,7 +325,7 @@ export function healthRoutes(
       createRoute({
         description:
           "How capture and processing are doing, for the owner's own sessions: the archive's " +
-          "invariants, the Pendant and phone as last reported, the Mac helper, the backups, " +
+          "invariants, the Pendant and phone as last reported, the model calls, the backups, " +
           "transcription latency, where audio and summaries are (`pipeline`), and the " +
           "last day's problems and chain steps. It scans the last day: call it on demand, poll " +
           "`/status/live`. Spending is not here.",

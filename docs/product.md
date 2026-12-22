@@ -135,13 +135,14 @@ reason 15, or until he swipes it away (a deliberate dismissal is never revived f
 In the background (iOS refuses the phone a start there) one notification says the same at once, replaced in place,
 gone by itself 15 minutes after its last change, or as soon as the Mac's activity shows and the app is awake to see
 it; asleep, both stay until the app next runs. Offline, the Mac hears nothing: the notification stays and says why. In
-the app his own "Hey Life…" bubble says it inside, under his words, until Life's entry lands (listening, transcribing,
+the app his own "Hey Life…" bubble says it inside, under his words, until Life's entry lands, which the open app looks for
+every 2 seconds for five minutes even once a delay's bubble is dismissed (listening, transcribing,
 or a reason with its pill; never on Life's side, which shows only Life's work), and the toast away from the thread (a
 reason at reading weight, its action as the bubble's pill) draws the same words and mark (`HeyLifePresentation`,
 `HeyLifeMark`).
 While it listens and until Life's entry has his words, his words so far show too: in the thread as the words of his own bubble,
 and as the last two lines on the Lock Screen. The paired computer previews them about once a second from the pendant
-(`POST /dictation/hey-life`, local Parakeet), held while he may be dictating to his Mac; they stay on the phone, never
+(`POST /dictation/hey-life`, local Parakeet); they stay on the phone, never
 in a push. With no computer's speech service (Windows) only the states show. While he is dictating on the phone (or
 whenever a candidate or live page overlaps a stored quiet range), the phone suppresses "Hey Life" wake triggers, live
 previews, verified auto-sends, and open continuation listening so phone dictation never opens a second ask.
@@ -174,6 +175,9 @@ On his instruction of 20 Dec 2026, the paired phone shows a computer update in t
 and in Settings. It reads the live offer, with the current and offered versions and release notes.
 It creates no request in memory. An eligible offer gives Update and Later. Later quiets the reminder and
 leaves the offer in Settings. Unsupported or unverified installs direct the owner to the computer.
+The phone gets one notification per new version, never for a deferred one, and a tap opens Updates (an app older than
+this kind opens as it was). Updates lists the steps under way, with a bar only when the computer reports how much there
+is to do, and the exact clicks while the update can only be accepted on the computer.
 The phone never resends an install choice. During a restart it reconnects and waits for the host to report
 verified success or recovery. A prolonged loss of contact leaves the outcome unconfirmed.
 
@@ -210,6 +214,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   a picture of the screen he is on, for feedback without a screenshot (his ask of 6 Dec 2026), shown only while
   Settings › Developer tools' Screen capture in composer is on (off by default, his pick of 19 Dec 2026). Send waits until all are up, and his sent
   ask shows them. A matter's conversation takes words only.
+- Life is in the share sheet of any app (his ask of 22 Dec 2026): what he shares, up to 10 photos, videos, files,
+  links or texts, copies to the phone, then Life opens on the main chat with it in the composer, after anything he
+  had typed there. Nothing is sent until he taps Send. What Life can't take (a file over 25 MB, a folder) is named
+  before Life opens. A draft he is editing keeps its page, and the share waits.
 - A draft's Edit opens it in that same field, holding the matter while open and handing it back if cancelled unchanged.
 - An ask's answers sit right under its draft or card. Only the tapped button shows progress ("Sending…",
   "Confirming…", then a calm "✓ Sent" or "✓ Done"), the others fade, and the screen goes back on its own after a
@@ -355,6 +363,13 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   page, or Messaging's list when the read names no chat. Out of reach, the skeleton shows the out-of-reach notice and
   reads again once Life answers; a read that fails, or 15 s with no answer, ends on Messaging's list with "Couldn't open
   that draft: <reason>". Messages themselves never notify: the real apps do.
+- Haptics: every microphone taps as the finger starts a dictation, and lighter as it stops. An ask he sends gives a light
+  tap, and so does a new card's notification while the app is open, once for each card. With the thread in front, an answer to
+  his ask, a "Hey Life" one included, gives one light tap as it starts to show (never per word, never for history), and an
+  ask that fails gives the error tap. The scroll-to-bottom button ticks; unlocking his computer with Face ID gives the
+  success or error tap (none when he cancels), and a finished pairing the success tap. Settings → Appearance → Haptics (`phone.haptics`, on by default, also
+  `bun life settings set phone.haptics false --said "<his words>"`) turns off every haptic Life's app makes;
+  notifications, the iPhone's own controls and the Watch keep theirs.
 - Toasts are small capsules of the bars' clear glass floating at the top, just under the top bars, over both tabs and
   every page pushed on them; the screen never moves for one. Its glass forms as it settles into place, with a light tap of the haptics (the success tap
   for good news), and dissolves as it lifts off. Several stack, newest on top, three at most (older ones wait for room). A new one

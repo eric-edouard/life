@@ -67,7 +67,6 @@ export const coversWake = (
 export const claimDueJobsQuery = (
   db: Db,
   at: Date,
-  vouched: Date,
   room: number,
   near?: ClaimWindow
 ) =>
@@ -81,7 +80,6 @@ export const claimDueJobsQuery = (
         near && gte(jobs.captureEnd, new Date(near.from)),
         sql`${jobs.state} = 'queued'`,
         sql`${jobs.objectKey} is not null`,
-        or(isNull(jobs.captureEnd), lte(jobs.captureEnd, vouched)),
         or(isNull(jobs.nextAttemptAt), lte(jobs.nextAttemptAt, at))
       )
     )
@@ -91,18 +89,17 @@ export const claimDueJobsQuery = (
 export const claimDueJobs = (
   db: Db,
   at: Date,
-  vouched: Date,
   room: number,
   mark?: WakeMark
 ): (typeof jobs.$inferSelect)[] => {
   // Keep the normal indexed claim bounded. Each boosted job must independently pass the same gates: the wake's job
   // first, then every job a pending press waits on, oldest press first.
-  const due = claimDueJobsQuery(db, at, vouched, room).all();
+  const due = claimDueJobsQuery(db, at, room).all();
   if (!room) {
     return due;
   }
   const wake = mark
-    ? claimDueJobsQuery(db, at, vouched, 1, {
+    ? claimDueJobsQuery(db, at, 1, {
         from: mark.start,
         sourceId: mark.sourceId,
         to: mark.end,
@@ -111,7 +108,7 @@ export const claimDueJobs = (
   const boosted = [
     ...(wake && coversWake(wake, mark) ? [wake] : []),
     ...pendingPressWindows(db).flatMap((w) =>
-      claimDueJobsQuery(db, at, vouched, room, w).all()
+      claimDueJobsQuery(db, at, room, w).all()
     ),
   ];
   const ids = new Set<string>();

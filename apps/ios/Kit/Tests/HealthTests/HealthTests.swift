@@ -372,7 +372,7 @@ private actor Sent {
     let outbox = HealthOutbox(directory: directory)
     let reporter = EventReporter(outbox: outbox)
     for _ in 0..<EventReporter.limit {
-        #expect(try await reporter.record("activity.content_update", ["macDictating": "true"], now: now))
+        #expect(try await reporter.record("activity.content_update", ["phase": "listening"], now: now))
     }
     #expect(try await !reporter.record("activity.content_update", [:], now: now.addingTimeInterval(1)))
     #expect(try await reporter.record("activity.started", [:], now: now.addingTimeInterval(1)))
@@ -388,7 +388,7 @@ private actor Sent {
     let first = try #require(await sent.bodies.first)
     let event = try #require(try JSONSerialization.jsonObject(with: first) as? [String: Any])
     #expect(Set(event.keys) == ["id", "at", "name", "fields"])
-    #expect(event["fields"] as? [String: String] == ["macDictating": "true"])
+    #expect(event["fields"] as? [String: String] == ["phase": "listening"])
 }
 
 @Test("ios-screen-shown-emitted: a screen is timed once, whether its rows were ready before or after it appeared")

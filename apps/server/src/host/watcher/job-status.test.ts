@@ -1,4 +1,5 @@
 import { describe, expect, test as it } from "bun:test";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { HOUR, MIN, SECOND } from "../../core/clock";
@@ -70,7 +71,7 @@ describe("job switches", (): void => {
       {
         every: SECOND,
         isOn: () => false,
-        name: "test.off",
+        name: "watch.voice-naming",
         run: () => {
           throw new Error("must not run");
         },
@@ -97,7 +98,7 @@ describe("job results", (): void => {
       {
         every: SECOND,
         failureOf: (result) => (result.failed ? "reported failure" : undefined),
-        name: "test.operation",
+        name: "backfill",
         run: (value: number) => {
           if (value < 0) {
             throw failure;
@@ -161,6 +162,35 @@ describe("job failure history", (): void => {
 });
 
 describe("stuck jobs", (): void => {
+  it("requests-push-in-health: the job that pushes his requests is in the health read, and one pass of arrivals is not stuck at five minutes", (): void => {
+    const startedAt = "2026-12-10T10:00:00Z";
+    const names = ["watch.requests_for_owner", "watch.arrivals"];
+    const fileOf = (name: string) =>
+      join(LIFE_STATE_DIR, "jobs", `${name}.json`);
+    for (const name of names) {
+      writeJson(fileOf(name), {
+        consecutiveFailures: name === "watch.arrivals" ? 0 : JOB_FAILURE_LOOP,
+        every: MIN,
+        lastFailedAt: startedAt,
+        name,
+        pid: process.pid,
+        ...(name === "watch.arrivals" ? { startedAt } : {}),
+        timeout: MIN,
+      });
+    }
+    const states = new Map(
+      readJobStatuses(Date.parse("2026-12-10T10:07:00Z")).map((job) => [
+        job.name,
+        job.state,
+      ])
+    );
+    for (const name of names) {
+      rmSync(fileOf(name));
+    }
+    expect(states.get("watch.requests_for_owner")).toBe("failed");
+    expect(states.get("watch.arrivals")).toBe("running");
+  });
+
   it("host-model-job-timeouts: a style refresh 30 seconds into model work is running, not stuck", (): void => {
     const style = WATCH_JOBS.find((job) => job.name === "watch.style-refresh");
     if (style === undefined) {
@@ -275,7 +305,7 @@ describe("hot job health", (): void => {
     const job = supervisedJob(
       {
         every: SECOND,
-        name: "test.hot-overrun",
+        name: "chat-sync.typing",
         timeout: 1,
         run: () => {
           observed.calls += 1;
@@ -318,7 +348,7 @@ describe("job bookkeeping", (): void => {
       {
         every: 30 * SECOND,
         isQuietWhileFailing: true,
-        name: "test.quiet-outage",
+        name: "chat-sync.reach",
         run: () => {
           if (outcomes.shift() !== true) {
             throw new Error("made-up homeserver outage");
@@ -336,7 +366,7 @@ describe("job bookkeeping", (): void => {
     }
     expect(
       (await recentEvents(1, "run.error")).filter(
-        (e) => e.step === "test.quiet-outage"
+        (e) => e.step === "chat-sync.reach"
       )
     ).toHaveLength(2);
   });
@@ -346,7 +376,7 @@ describe("job bookkeeping", (): void => {
     const job = supervisedJob(
       {
         every: HOUR,
-        name: "test.unwritable-status",
+        name: "watch.pictures",
         run: () => {
           runs += 1;
           return "ran";

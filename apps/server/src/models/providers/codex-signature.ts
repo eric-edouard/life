@@ -38,6 +38,7 @@ const PS_REVOCATION_MODE = [
 ].join("");
 
 // PowerShell Authenticode + X509Chain check reading target path strictly from env var (never interpolated).
+// Name each cmdlet's module: a bare name makes PowerShell scan every installed module, 20 s or more on a cold PC.
 const WINDOWS_AUTHENTICODE_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
   "$p = $env:LIFE_VERIFY_PATH",
@@ -53,18 +54,18 @@ const WINDOWS_AUTHENTICODE_SCRIPT = [
   "$cn = ($parts | Where-Object { $_ -eq 'CN=\"OpenAI OpCo, LLC\"' -or $_ -eq 'CN=OpenAI OpCo, LLC' }).Count -gt 0",
   "if (-not ($o -and $cn)) { exit 5 }",
   "[Console]::Error.WriteLine('chain')",
-  "$chain = New-Object System.Security.Cryptography.X509Certificates.X509Chain",
+  "$chain = Microsoft.PowerShell.Utility\\New-Object System.Security.Cryptography.X509Certificates.X509Chain",
   PS_REVOCATION_MODE,
   "$valid = $chain.Build($cert)",
   "if ($chain.ChainElements.Count -lt 2) { exit 6 }",
   "if ($valid) { [Console]::WriteLine('verified'); exit 0 }",
-  "$issuers = @($chain.ChainElements | Select-Object -Skip 1 | ForEach-Object { $_.ChainElementStatus })",
+  "$issuers = @($chain.ChainElements | Microsoft.PowerShell.Utility\\Select-Object -Skip 1 | ForEach-Object { $_.ChainElementStatus })",
   "$evidence = @{issuerErrors = $issuers.Count}",
   "$evidence.timestamped = ($null -ne $sig.TimeStamperCertificate)",
   "$evidence.expired = ($cert.NotAfter -lt [DateTime]::Now)",
   "$evidence.chain = @($chain.ChainStatus | ForEach-Object { [int]$_.Status })",
   "$evidence.leaf = @($chain.ChainElements[0].ChainElementStatus | ForEach-Object { [int]$_.Status })",
-  "$evidence | ConvertTo-Json -Compress",
+  "$evidence | Microsoft.PowerShell.Utility\\ConvertTo-Json -Compress",
   "exit 0",
 ].join("; ");
 

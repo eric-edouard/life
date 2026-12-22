@@ -1,3 +1,5 @@
+import type { z } from "zod";
+
 import type {
   AgentRow,
   AssignmentRow,
@@ -12,13 +14,18 @@ import type { Caller } from "../../host/connector/tool-call";
 import type { WriteCaller } from "../../host/http/tools/shared-write";
 import { requestSubmitterOf } from "../../host/http/tools/submit-request-for-owner";
 import { FACE_ID_INLINE_GRACE_MS } from "../../host/owner-requests/face-id-check";
-import { sendCardOnHisAsk } from "../../host/owner-requests/send-on-his-ask";
+import {
+  sendCardOnHisAsk,
+  withAskedOutcomeOf,
+} from "../../host/owner-requests/send-on-his-ask";
 import { askedOrRecentMailWarningOf } from "../../memory/owner-requests/owner-request-preview";
+import type { OwnerRequestSubmission } from "../../memory/owner-requests/request-submission";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { agentQuestionVersionOf } from "../../memory/owner-requests/submitted-request-summary";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { locate } from "../../memory/units/quote-check";
 import {
+  askCardInTurn,
   askLifeRefOf,
   changedOn,
   faceIdInAppOf,
@@ -83,6 +90,28 @@ export function agentToolCallerOf(
       keepAct(agentService, turn.id, act);
     }
   };
+  // The main session's card, asked as his own: what it replaces is said by how he asked it, never by the session.
+  const askHisCard = (
+    { changed, ...ask }: z.infer<typeof OwnerRequestSubmission>,
+    cards: Map<string, string>,
+    more: { silent?: true } = {}
+  ) =>
+    submitOwnerRequest(
+      OWNER_ASKER,
+      {
+        ...ask,
+        changed: changedOn(
+          agentService,
+          turn?.id,
+          ask.revises !== undefined
+            ? [...(changed ?? []), "edit:words"]
+            : changed
+        ),
+      },
+      undefined,
+      undefined,
+      { mainSession: { cards }, ...more }
+    );
   return {
     ...call,
     acted,
@@ -134,7 +163,7 @@ export function agentToolCallerOf(
     },
     submitRequestForOwner: requestSubmitterOf({
       addedTo: (asked, settled): Record<string, unknown> => {
-        if (word === "his" && !settled) {
+        if (word === "his" && !settled && asked.alreadyAsked !== true) {
           acted({
             kind: "requestForOwner",
             requestForOwner: String(asked.id),
@@ -152,58 +181,60 @@ export function agentToolCallerOf(
             submitAgentRequest(agentService, s, ask, isRecentMailAcknowledged)
           );
         }
-        return submitOwnerRequest(
-          OWNER_ASKER,
-          settled
-            ? ask
-            : {
-                ...ask,
-                changed: changedOn(agentService, turn?.id, ask.changed),
-              }
-        );
+        return askCardInTurn(agentService, turn?.id, async (cards) => {
+          if (!settled) {
+            return (await withAskedOutcomeOf(await askHisCard(ask, cards)))
+              .asked;
+          }
+          const done = await submitOwnerRequest(OWNER_ASKER, ask);
+          // Its own withdrawal ends the retry: the same draft asked again is a new card.
+          for (const [draft, id] of cards) {
+            if (id === ask.withdraw) {
+              cards.delete(draft);
+            }
+          }
+          return done;
+        });
       },
     }),
     // The main session alone, on his words of this very turn: its card, asked silently (he is in the conversation),
     // then answered at once on its outgoing option (`sendCardOnHisAsk`) unless code says it waits for his Send.
     ...(word === "his"
       ? {
-          sendOnHisAsk: async (
-            card,
-            said
-          ): Promise<Record<string, unknown>> => {
-            hisWordsOfThisTurn(agentService, turn?.id, said);
-            const { keep, withdraw, typed, ...ask } = card;
-            if (keep !== undefined || withdraw !== undefined || typed) {
-              throw notDone(
-                "`sendNow` asks one new card: no `keep`, `withdraw` or `typed`."
-              );
-            }
-            const asked = await submitOwnerRequest(
-              OWNER_ASKER,
-              {
-                ...ask,
-                changed: changedOn(agentService, turn?.id, ask.changed),
-              },
-              undefined,
-              undefined,
-              { silent: true }
-            );
-            acted({
-              kind: "requestForOwner",
-              requestForOwner: String(asked.id),
-            });
-            // His Stop while the card was asked holds it for his Send.
-            try {
+          sendOnHisAsk: (card, said): Promise<Record<string, unknown>> =>
+            askCardInTurn(agentService, turn?.id, async (cards) => {
               hisWordsOfThisTurn(agentService, turn?.id, said);
-            } catch (error) {
-              return {
-                ...asked,
-                answered: false,
-                why: error instanceof Error ? error.message : String(error),
-              };
-            }
-            return { ...asked, ...(await sendCardOnHisAsk(asked, call)) };
-          },
+              const { keep, withdraw, typed, ...ask } = card;
+              if (keep !== undefined || withdraw !== undefined || typed) {
+                throw notDone(
+                  "`sendNow` asks one new card: no `keep`, `withdraw` or `typed`."
+                );
+              }
+              const { asked, isNew, isSendable } = await withAskedOutcomeOf(
+                await askHisCard(ask, cards, { silent: true }),
+                true
+              );
+              if (isNew) {
+                acted({
+                  kind: "requestForOwner",
+                  requestForOwner: String(asked.id),
+                });
+              }
+              if (!isSendable) {
+                return asked;
+              }
+              // His Stop while the card was asked holds it for his Send.
+              try {
+                hisWordsOfThisTurn(agentService, turn?.id, said);
+              } catch (error) {
+                return {
+                  ...asked,
+                  answered: false,
+                  why: error instanceof Error ? error.message : String(error),
+                };
+              }
+              return { ...asked, ...(await sendCardOnHisAsk(asked, call)) };
+            }),
         }
       : {}),
     askedVia: { via: "session", why: "asked through Ask Life" },

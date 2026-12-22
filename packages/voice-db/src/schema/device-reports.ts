@@ -23,17 +23,17 @@ import {
 } from "./columns";
 import { macEngines } from "./processing-switches";
 
-// A stretch the owner spent dictating to the Mac (FluidVoice, macOS dictation, an AI app), posted by the
-// Mac helper (apps/voice-quiet) already padded. The phone leaves it out of the audio it sends, and
-// words already bought inside it are hidden wherever transcripts are read. Never edited; the
-// helper's own id makes a retried post a no-op.
+// A stretch the phone played a recording out loud or heard its owner dictate, posted by the phone already padded; and
+// the dictations to the Mac stored until 22 Dec 2026. The phone leaves it out of the audio it sends, and words already
+// bought inside it are hidden wherever transcripts are read. Never edited; the row's own id makes a retried post a
+// no-op.
 export const quietRanges = sqliteTable(
   "quiet_ranges",
   {
     createdAt,
     endedAt: instant("ended_at").notNull(),
     id: uuid("id").primaryKey(),
-    // The dictating app's bundle id; "playback" or "dictation" from the phone.
+    // "playback" or "dictation" from the phone; a Mac dictation's app bundle id on older rows.
     source: text("source").notNull(),
     startedAt: instant("started_at").notNull(),
   },
@@ -43,19 +43,17 @@ export const quietRanges = sqliteTable(
   ]
 );
 
-// What the Mac helper said, one row (mac-socket.ts): when the server last heard it, and the
-// dictation rules' state its events left (dictation.ts). Every dictation before the watermark
-// (quiet-ranges.ts `macView`, derived) is among the quiet ranges. The phone sends audio only once
-// the Mac vouched for it.
+// What the Mac helper retired on 22 Dec 2026 last said, one row nothing reads or writes any more. Kept one release, so
+// the version before still opens this database; then dropped.
 export interface Dictation {
   asleep: boolean;
   // An event from the Mac was refused (invalid, or not stored), or the cutover from protocol 1 left a hold:
-  // nothing from here on is vouched for until the next event applies (quiet-ranges.ts).
+  // nothing from here on was vouched for until the next event applied.
   blockedSince: number | null;
   // Sleep or the stuck-flag rule cut a dictation: the flag is ignored until it goes off.
   interrupted: boolean;
   // An event refused as invalid was dropped from here: whatever it was (a dictation's start, maybe),
-  // the span to the next event applied becomes a quiet range of unknown source (`unblocked`).
+  // the span to the next event applied became a quiet range of unknown source.
   lostFrom: number | null;
   open: { source: string; start: number } | null;
 }
@@ -65,7 +63,7 @@ export const macWatch = sqliteTable("mac_watch", {
   heardAt: instant("heard_at").notNull(),
   id: integer("id").primaryKey().default(1),
   // The helper's last event applied, with its time as the Mac sent it: one with a seq no greater is
-  // a resend, acked and not applied, unless it was sent later (quiet-ranges.ts `applyMacEvent`).
+  // a resend, acked and not applied, unless it was sent later.
   lastAt: instant("last_at"),
   lastSeq: integer("last_seq").notNull().default(0),
   // SQL default keeps "finished":null to match committed migration 20261022145553_mac_watch_state.sql.

@@ -17,7 +17,6 @@ import { sha256Hex } from "../../core/hash";
 import { withSyncLock } from "../../core/lock";
 import { ARTIFACTS_DIR } from "../../core/paths";
 import type {
-  ArtifactDesignSkillOffer,
   ArtifactDraftInput,
   ArtifactId,
   ArtifactManifest,
@@ -26,7 +25,6 @@ import type {
   ArtifactRevisionId,
 } from "../../wire/artifact-wire";
 import {
-  ArtifactDesignSkillOffer as ArtifactDesignSkillOfferSchema,
   ArtifactId as ArtifactIdSchema,
   ArtifactManifest as ArtifactManifestSchema,
   ArtifactPreferences as ArtifactPreferencesSchema,
@@ -71,7 +69,9 @@ export type ArtifactRevisionReadResult =
 
 const draftsRootOf = (baseDir: string) => join(baseDir, "drafts");
 const prefsPathOf = (baseDir: string) => join(baseDir, "preferences.json");
-const lockPathOf = (baseDir: string) => join(baseDir, "artifacts.lock");
+/** The one lock of every write under the artifact store, `published.json` included. */
+export const artifactLockOf = (baseDir: string) =>
+  join(baseDir, "artifacts.lock");
 const draftDirOf = (baseDir: string, artifactId: string) =>
   join(draftsRootOf(baseDir), artifactId);
 const revisionDirOf = (
@@ -92,75 +92,24 @@ export function readArtifactPreferences(
   return parsed.success ? parsed.data : ArtifactPreferencesSchema.parse({});
 }
 
-type DesignSkillOfferRecordResult =
-  | { ok: true; preferences: ArtifactPreferences }
-  | { ok: false; preferences: ArtifactPreferences; reason: "already_decided" };
-
 /** Updates standing artifact preferences atomically under the artifact store lock. */
 export function updateArtifactPreferences(
   patch: ArtifactPreferencesPatch,
   baseDir = ARTIFACTS_DIR
 ): ArtifactPreferences {
-  const { resetDesignSkill, ...rest } =
-    ArtifactPreferencesPatchSchema.parse(patch);
-  const stamped =
-    rest.designSkillOffer === undefined
-      ? rest
-      : {
-          ...rest,
-          designSkillOffer: {
-            ...rest.designSkillOffer,
-            decidedAt: rest.designSkillOffer.decidedAt ?? clock().toISOString(),
-          },
-        };
   const definedPatch = Object.fromEntries(
-    Object.entries<unknown>(stamped).filter(([, value]) => value !== undefined)
+    Object.entries<unknown>(ArtifactPreferencesPatchSchema.parse(patch)).filter(
+      ([, value]) => value !== undefined
+    )
   );
   mkdirSync(baseDir, { mode: 0o700, recursive: true });
-  return withSyncLock(lockPathOf(baseDir), () => {
-    const current = readArtifactPreferences(baseDir);
-    const merged: Record<string, unknown> = {
-      ...current,
-      ...definedPatch,
-    };
-    if (resetDesignSkill === true) {
-      delete merged.designSkill;
-    }
-    const next = ArtifactPreferencesSchema.parse(merged);
-    writeJson(prefsPathOf(baseDir), next);
-    return next;
-  });
-}
-
-/**
- * Atomically records a one-time `frontend-design` install offer (`unoffered` -> `offered`) under the artifact store
- * lock. Never overwrites an already-recorded offer, refusal or install, and never modifies any other preference.
- */
-export function recordDesignSkillOffer(
-  offer: Omit<ArtifactDesignSkillOffer, "status">,
-  baseDir = ARTIFACTS_DIR
-): DesignSkillOfferRecordResult {
-  const valid = ArtifactDesignSkillOfferSchema.parse({
-    ...offer,
-    decidedAt: offer.decidedAt ?? clock().toISOString(),
-    status: "offered",
-  });
-  mkdirSync(baseDir, { mode: 0o700, recursive: true });
-  return withSyncLock(lockPathOf(baseDir), () => {
-    const current = readArtifactPreferences(baseDir);
-    if (current.designSkillOffer.status !== "unoffered") {
-      return {
-        ok: false,
-        preferences: current,
-        reason: "already_decided",
-      };
-    }
+  return withSyncLock(artifactLockOf(baseDir), () => {
     const next = ArtifactPreferencesSchema.parse({
-      ...current,
-      designSkillOffer: valid,
+      ...readArtifactPreferences(baseDir),
+      ...definedPatch,
     });
     writeJson(prefsPathOf(baseDir), next);
-    return { ok: true, preferences: next };
+    return next;
   });
 }
 
@@ -183,7 +132,7 @@ export function saveArtifactDraft(
 
   mkdirSync(draftsRootOf(baseDir), { mode: 0o700, recursive: true });
 
-  return withSyncLock(lockPathOf(baseDir), () => {
+  return withSyncLock(artifactLockOf(baseDir), () => {
     const nowIso = clock().toISOString();
     const artifactId = input.artifactId ?? randomIdOf("art");
     const revisionId = randomIdOf("rev");
@@ -200,9 +149,7 @@ export function saveArtifactDraft(
       documentDigest: compiled.documentDigest,
       format: input.format,
       revisionId,
-      sharePreview: input.metadata
-        ? { mode: "proposed", proposed: input.metadata }
-        : { mode: "generic" },
+      sharePreview: { mode: "generic" },
       style: compiled.style,
       ...(input.summary !== undefined && input.summary !== ""
         ? { summary: input.summary }
@@ -333,6 +280,20 @@ export function readArtifactRevision(
   };
 }
 
+const readDraftIndex = (baseDir: string, artifactId: string) =>
+  DraftIndex.safeParse(
+    readJson<unknown>(join(draftDirOf(baseDir, artifactId), "meta.json"))
+  ).data;
+
+/** The newest revision of artifact `artifactId`, or none when there is no such draft. */
+export const latestRevisionOf = (
+  artifactId: string,
+  baseDir = ARTIFACTS_DIR
+): ArtifactRevisionId | undefined =>
+  ArtifactIdSchema.safeParse(artifactId).success
+    ? readDraftIndex(baseDir, artifactId)?.latestRevisionId
+    : undefined;
+
 /** Lists recent local artifact drafts, newest first. */
 export function listArtifactDrafts(
   baseDir = ARTIFACTS_DIR,
@@ -347,9 +308,7 @@ export function listArtifactDrafts(
     if (!entry.isDirectory()) {
       continue;
     }
-    const idx = DraftIndex.safeParse(
-      readJson<unknown>(join(root, entry.name, "meta.json"))
-    ).data;
+    const idx = readDraftIndex(baseDir, entry.name);
     if (!idx) {
       continue;
     }
@@ -379,7 +338,7 @@ export function removeArtifactDraft(
   if (!existsSync(baseDir)) {
     return false;
   }
-  return withSyncLock(lockPathOf(baseDir), () => {
+  return withSyncLock(artifactLockOf(baseDir), () => {
     const dir = draftDirOf(baseDir, artifactId);
     if (!existsSync(dir)) {
       return false;

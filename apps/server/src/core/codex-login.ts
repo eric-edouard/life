@@ -1,7 +1,13 @@
 import { lstatSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { HOME, isMac, isOwnLife, MACHINE_DIR } from "./platform";
+import {
+  APP_MACHINE_DIR,
+  HOME,
+  isMac,
+  isOwnLife,
+  MACHINE_DIR,
+} from "./platform";
 
 // A machine-local decision only. No account IDs or credentials are read or copied.
 // The marker lives outside the CLI home so signing out cannot switch back to another login.
@@ -20,6 +26,10 @@ export function linkedCodexHome(
     throw new Error("Cannot verify Life's ChatGPT sign-in choice.");
   return join(root, "codex");
 }
+
+/** The ChatGPT login voice's model calls run on: the linked one, else its own, apart from the owner's everyday Codex. */
+export const voiceCodexHome = () =>
+  linkedCodexHome() ?? join(APP_MACHINE_DIR, "voice-quiet", "codex");
 
 export function linkCodexHome(root: string) {
   writeFileSync(marker(root), "", { flag: "wx", mode: 0o600 });

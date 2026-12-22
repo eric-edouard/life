@@ -54,7 +54,6 @@ export async function pageProcessingBench() {
     const at = {
       clock: clock().getTime(),
       pokes: 0,
-      vouched: Number.POSITIVE_INFINITY,
     };
     const pages = pageProcessor(
       env.db,
@@ -64,7 +63,7 @@ export async function pageProcessingBench() {
           at.pokes += 1;
         },
       },
-      { batchPages, now: () => at.clock, vad, vouched: () => at.vouched }
+      { batchPages, now: () => at.clock, vad }
     );
     return { at, audio, pages };
   }
@@ -163,7 +162,7 @@ export async function pageProcessingBench() {
         ? Promise.reject(failure)
         : original(req, () => {
             const packets = packetsNow();
-            sent.push(...(packets ?? []).map((p) => p.at));
+            sent.push(...packets.map((p) => p.at));
             return packets;
           });
     });
@@ -176,28 +175,21 @@ export async function pageProcessingBench() {
       // the next batch
     }
   }
-  async function lateOverBothSpans(stop: "none" | "fails" | "retreats") {
+  async function lateOverBothSpans(stop: "none" | "fails") {
     const audio = memoryAudioStore();
-    let vouched = Number.POSITIVE_INFINITY;
     const labelBatch = pageLabeler(env.db, audio, {
       batchPages: 3000,
       now: () => clock().getTime() + 11 * 60_000,
       vad,
-      vouched: () => vouched,
     });
     await store(audio, 0, 100);
     await store(audio, 251);
     await labelAll(labelBatch);
     quiet([expected.pieces[1].start + 2000, expected.pieces[1].start + 5000]);
     await store(audio, 100, 251);
-    const sent = watching((n) => {
-      if (n === 2 && stop === "retreats") {
-        vouched = expected.pieces[1].start;
-      }
-      return n === 2 && stop === "fails"
-        ? new Error("the worker stopped")
-        : undefined;
-    });
+    const sent = watching((n) =>
+      n === 2 && stop === "fails" ? new Error("the worker stopped") : undefined
+    );
     if (stop === "fails") {
       // Not `rejects`: it waits without letting the worker's answers in.
       const error = await labelAll(labelBatch).catch((e: unknown) => e);
@@ -205,7 +197,6 @@ export async function pageProcessingBench() {
     } else {
       await labelAll(labelBatch);
     }
-    vouched = Number.POSITIVE_INFINITY;
     await labelAll(labelBatch);
     return { pieces: pieces(), sent: sent.toSorted(), timeline: timeline() };
   }

@@ -153,7 +153,7 @@ export const intelligenceStates = [
   "failed",
   "waiting",
 ] as const;
-// claude-code and codex: the Mac helper runs the call on the owner's subscription. openai and
+// claude-code and codex: the server runs the call on the owner's subscription. openai and
 // anthropic are paid APIs, kept so old runs decode; nothing calls them any more.
 export const intelligenceProviders = [
   "openai",

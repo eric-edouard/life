@@ -35,8 +35,8 @@ const makeVoiceCodexHome = async (
 // options, so no voice child started.
 describe("voice run", (): void => {
   it("voice-run-takes-launchd-stamps: the arguments launchd's plist carries parse as `voice run <child>`", async (): Promise<void> => {
-    const launch = { args: [], binary: "/app/Helpers/voice-quiet", env: {} };
-    const args = jobArgsOf("quiet", launch, "b1");
+    const launch = { args: [], binary: "/app/Helpers/life", env: {} };
+    const args = jobArgsOf("server", launch, "b1");
     const slot = { code: 0 };
     // A refused parse throws.
     await applyExitOverride(buildVoiceCommand(slot)).parseAsync(

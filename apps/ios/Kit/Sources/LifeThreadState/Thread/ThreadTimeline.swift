@@ -18,8 +18,10 @@ public struct ThreadTimeline {
         }
 
         public var id: UUID { entry.id }
-        /// His ask heads it; a late reply or a tapped quick edit has no question bubble.
-        public var hasQuestion: Bool { origin == nil && entry.tap != true }
+        /// His ask heads it; a late reply, a tapped quick edit or a notice of Life's own has no question bubble.
+        public var hasQuestion: Bool {
+            origin == nil && entry.tap != true && !(entry.words.isEmpty && (entry.files ?? []).isEmpty)
+        }
     }
 
     /// A quiet line naming a day in its local time zone.

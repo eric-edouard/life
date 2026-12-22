@@ -20,8 +20,9 @@ public struct HostUpdate: Decodable, Sendable, Equatable {
             self.unit = unit
         }
 
+        /// How far along, only when the computer said out of how much: never an invented measure.
         public var fraction: Double? {
-            guard unit == .bytes, let total, total > 0 else { return nil }
+            guard let total, total > 0 else { return nil }
             return min(max(Double(completed) / Double(total), 0), 1)
         }
     }

@@ -496,8 +496,8 @@ export async function readRequestRefsProblem(
     (await readRefsProblem(
       needRefsOf(ask.needs),
       reads,
-      (ref) => `the qr need's \`ref\` ${ref}`,
-      "a QR's `ref`"
+      (ref) => `the need's \`ref\` ${ref}`,
+      "a need's `ref`"
     )) ??
     (await readRefsProblem(
       (ask.visual?.refs ?? []).map((r) =>

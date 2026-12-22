@@ -23,7 +23,6 @@
   {"count": 1, "detail": "\"exclamationmark\"", "file": "apps/ios/Life/Messaging/ReadAlong.swift", "rule": "system symbol", "view": "ReadAlong"},
   {"count": 1, "detail": "isPlaying ? \"pause.fill\" : \"play.fill\"", "file": "apps/ios/Life/Messaging/ReadAlong.swift", "rule": "system symbol", "view": "ReadAlong"},
   {"count": 1, "detail": "\"lock\"", "file": "apps/ios/Life/Onboarding/OnboardingView.swift", "rule": "system symbol", "view": "OnboardingView"},
-  {"count": 1, "detail": "\"laptopcomputer\"", "file": "apps/ios/Life/Pendant/PendantScreen.swift", "rule": "system symbol", "view": "PendantScreen"},
   {"count": 1, "detail": "check.phase == .verified ? \"checkmark\" : (method ?? .faceID", "file": "apps/ios/Life/Thread/InlineFaceIDRow.swift", "rule": "system symbol", "view": "InlineFaceIDCheckRow"},
   {"count": 1, "detail": "name", "file": "apps/ios/Life/Thread/ItemDisc.swift", "rule": "system symbol", "view": "ItemDisc"},
   {"count": 1, "detail": "\"exclamationmark.circle\"", "file": "apps/ios/Life/Thread/NoticeBlock.swift", "rule": "system symbol", "view": "NoticeBlock"},

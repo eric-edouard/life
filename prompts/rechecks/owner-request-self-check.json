@@ -1,9 +1,9 @@
 {
-  "codeSha256": "a9e157f3058206f72f6eacf68ff056c05b52c93d70e158e8ccfb71ea430827cd",
-  "engine": "openrouter",
+  "codeSha256": "84ca687b7d146bc45ddce41be7e8d8ff68ea7a6f9b7d9998a1df69b9b6038110",
+  "engine": "claude",
   "file": "owner-request-self-check.v2.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "model": "sonnet",
   "outcomes": [
     {
       "id": "q4-self-check-checks-before-asking",
@@ -21,8 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/owner-request-self-check.calls.json",
-  "outputsSha256": "93b73b16931a91fe6c26616a34db869a5c2c657a48d55fb59e12cfea472fcade",
+  "outputsSha256": "c41cd7349cebead69f513ad3098460cf0643a9780a0fc0621ace944e3787be6f",
   "promptSha256": "f419b3fee68fe03438c655712a64a07fb4f1615ee6b38dab35beedd15bd144c4",
-  "realCalls": 2,
-  "routes": ["openrouter:DeepInfra"]
+  "realCalls": 2
 }

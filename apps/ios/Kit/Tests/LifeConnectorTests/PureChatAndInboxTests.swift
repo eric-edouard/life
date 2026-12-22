@@ -101,6 +101,21 @@ private func makeClosedAskJSON(ref: String, undoLine: String? = nil, rateMark: S
     }
 }
 
+@Test func aNoticeWithNoWordsOfHisHasNoQuestion() {
+    func turn(words: String, files: [ThreadFile]? = nil) -> ThreadTimeline.Turn? {
+        let entry = ThreadEntry(
+            id: UUID(), at: Date(timeIntervalSince1970: 1_797_782_400), words: words, files: files, key: "",
+            phase: .answered, entry: 1, answer: "Life couldn’t finish “Call the lawyer”.")
+        let lines = ThreadTimeline(entries: [entry], lateReplies: { _ in [] }, calendar: .current).lines
+        guard case .turn(let turn, _, _, _)? = lines.first else { return nil }
+        return turn
+    }
+    let photo = ThreadFile(id: "file_1", name: "photo.jpg", type: "image/jpeg")
+    #expect(turn(words: "")?.hasQuestion == false)
+    #expect(turn(words: "Call them")?.hasQuestion == true)
+    #expect(turn(words: "", files: [photo])?.hasQuestion == true)
+}
+
 @MainActor @Test func pendingSpokenWakeAppearsAsTimelineLine() throws {
     let t0 = Date(timeIntervalSince1970: 1_797_800_000)
     let thread = LifeThread(api: FakeLife(), cache: nil, now: { t0 })

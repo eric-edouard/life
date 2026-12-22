@@ -1,28 +1,27 @@
 {
-  "codeSha256": "9dd9eb6569b80e2931a5b0bcc0aa9bda843a81fdbbee7b5bb3f0947a8b1b2301",
-  "engine": "openrouter",
+  "codeSha256": "98c02ec9793b8b46faee3a1c159865831a9e54e63243a681ea766e3722abcf24",
+  "engine": "claude",
   "file": "owner-request-rules.v7.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "model": "sonnet",
   "outcomes": [
     {
       "id": "q4-owner-request-rules-required-fields",
       "inputSha256": "2dcebd74f1ff4fe885045b1b196bd8630303904908d9cda5f7490ebada789917",
-      "outputSha256": "c02a8b814668cc01faffcc9f989623039f3cf8d85765f604548d3d74801c4586",
+      "outputSha256": "26f322b6ca2ac464d300f4261aa9f5ddf58cbe8acf0ee2029ebd53939c3de839",
       "passed": true,
-      "systemSha256": "1d31f3b82d4a50abf125b6801a711d3099c8afee84641ad47bd49573ebd975dd"
+      "systemSha256": "5ba9e6b0d95f50d9d954b5cb0dffd4410e210e8509d61d22db84cf4836392628"
     },
     {
       "id": "q4-owner-request-rules-no-silence-act",
       "inputSha256": "258313d00f133888d606ff4ae4da3f6a66ed24fee41f15764853f6653926b770",
       "outputSha256": "3a60061947d350e063c1e5f3255de367587628dcd0a355766ec128b5b36c4d14",
       "passed": true,
-      "systemSha256": "1d31f3b82d4a50abf125b6801a711d3099c8afee84641ad47bd49573ebd975dd"
+      "systemSha256": "5ba9e6b0d95f50d9d954b5cb0dffd4410e210e8509d61d22db84cf4836392628"
     }
   ],
   "outputs": "prompts/rechecks/owner-request-rules.calls.json",
-  "outputsSha256": "5cbbf9551fcfe6775a8289bb128404cbf69f9dffce288c7da40d64c09047442e",
+  "outputsSha256": "743813bd38f38a9199245316559788d8b4f0d36afb7904812f279211dff3599d",
   "promptSha256": "c23ec6704558e1b88e1887f6b07e7c656d1ab140d93fd9d217162b05efe78eb5",
-  "realCalls": 2,
-  "routes": ["openrouter:DeepInfra"]
+  "realCalls": 2
 }

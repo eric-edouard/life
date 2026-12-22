@@ -39,9 +39,9 @@ export const readRequestRules = () =>
 export const RECIPIENT_RULE =
   "when a name fits several people, pick the one the context makes certain (who the matter or ask is about, who he last wrote to about it: `read_chat_history` with `who`, `read_people_and_organizations`); only when it is not certain, ask him which one, the likeliest people as the answers, and nothing else";
 
-/** The pages `fetch("ask/<name>")` opens (`prompts/ask-pages.v9.md`, one `## <name>` heading each: `draft`, `options`, `payment`, `plan`, `visual`; and `push`, its own prompt). */
+/** The pages `fetch("ask/<name>")` opens (`prompts/ask-pages.v10.md`, one `## <name>` heading each: `draft`, `options`, `payment`, `plan`, `visual`; and `push`, its own prompt). */
 const PAGES: Record<string, string> = Object.fromEntries([
-  ...briefText("ask-pages.v9", [], {
+  ...briefText("ask-pages.v10", [], {
     answerIcons: ANSWER_ICONS.filter((i) => !isLifeActIcon(i)).join(", "),
     lifeActIcons: LIFE_ACT_ICONS.join(", "),
     owner: "{{owner}}",

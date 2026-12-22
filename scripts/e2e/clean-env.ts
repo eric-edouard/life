@@ -27,7 +27,7 @@ export interface CleanEnvOptions {
   extraPath?: string[];
   /** Plant hostile ~/.gitconfig (mandatory SSH signing + failing hooks) + hostile GIT_* env vars. */
   hostileGit?: boolean;
-  /** Optional LIFE_CODE_DIR to preserve (required by compiled Mac helper for checkout/runtime lookup). */
+  /** Optional LIFE_CODE_DIR to preserve (required by the compiled life helper for checkout/runtime lookup). */
   lifeCodeDir?: string;
   /** Optional base directory; defaults to a fresh mkdtemp folder under os.tmpdir(). */
   root?: string;

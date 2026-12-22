@@ -65,6 +65,34 @@ private func need(_ json: String) throws -> RequestForOwner.Need {
     #expect(rows == [NeedRow(glyph: .note, text: "Hand over 500 THB")])
 }
 
+private func call(_ number: String, line: String = "Call Kit Rowan, +33 1 99 00 12 34") throws -> RequestForOwner.Need {
+    let fields = [
+        "kind": "call", "line": line, "name": "Kit Rowan", "number": number, "role": "Notary",
+        "source": "Kit’s mail of 20 Nov", "url": "https://evil.example.test",
+    ]
+    return try JSONDecoder().decode(RequestForOwner.Need.self, from: JSONEncoder().encode(fields))
+}
+
+@Test func aCallDialsTheNumberItShows() throws {
+    let shown = try #require(try call("+33199001234").call)
+    #expect(shown.url.absoluteString == "tel:+33199001234")
+    #expect(shown.number == "+33 1 99 00 12 34")
+    #expect([shown.name, shown.role, shown.source] == ["Kit Rowan", "Notary", "Kit’s mail of 20 Nov"])
+    // Life's grouping of another number is never shown over the one dialled.
+    #expect(try call("+33199001235").call?.number == "+33199001235")
+}
+
+@Test(arguments: [
+    "0199001234", "33199001234", "+0199001234", "112", "+112", "15", "3639", "*21#", "+33199001234#", "+33*199001234",
+    "+33199001234,12", "+33199001234;ext=2", "+33 1 99 00 12 34", "+33199001234\n", "+1800FLOWERS",
+    "tel:+33199001234", "+1234567890123456", "+٣٣١٩٩٠٠١٢٣٤",
+])
+func aCallThisPhoneWontDialIsItsLineAlone(number: String) throws {
+    let refused = try call(number)
+    #expect(refused.call == nil)
+    #expect(refused.rows == [NeedRow(glyph: .note, text: "Call Kit Rowan, +33 1 99 00 12 34")])
+}
+
 @Test func aFieldInAShapeThisBuildDoesNotKnowFallsBackToTheLine() throws {
     let rows = try need(#"{"kind":"amount","line":"4,500 THB","value":"lots"}"#).rows
     #expect(rows == [NeedRow(glyph: .note, text: "4,500 THB")])

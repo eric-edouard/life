@@ -64,7 +64,6 @@ test("a worker that dies mid-piece loses nothing: the piece is labeled again fro
     batchPages: 100,
     now: () => at.clock,
     vad,
-    vouched: () => Number.POSITIVE_INFINITY,
   });
   // Pages 0 to 99 are an open piece in the worker; then the worker ends.
   expect(await labelBatch(SOURCE)).toBe(true);

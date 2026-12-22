@@ -218,6 +218,10 @@ export function runFollowerOf(
       }
       return;
     }
+    if (i.type === "compaction") {
+      on.update({ kind: "compacted" });
+      return;
+    }
     if (i.type === "todo_list") {
       const steps = PlanSteps.safeParse(i.steps);
       if (steps.success) {

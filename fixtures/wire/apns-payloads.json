@@ -24,6 +24,17 @@
     "kind": "exactAlert.matched",
     "pushId": "0123456789abcdef"
   },
+  "hostUpdate.available": {
+    "aps": {
+      "alert": {
+        "body": "Tap to see what's new and update your computer.",
+        "title": "Life update ready"
+      },
+      "mutable-content": 1,
+      "sound": "default"
+    },
+    "kind": "hostUpdate.available"
+  },
   "requestForOwner.new": {
     "aps": {
       "alert": {

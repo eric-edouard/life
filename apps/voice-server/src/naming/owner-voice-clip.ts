@@ -188,7 +188,6 @@ function assignmentRefusal(
 
 export function checkTxEligibility(
   tx: Db,
-  vouched: () => Date,
   jobId: string,
   turnIndex: number,
   speakerLabel: string,
@@ -209,7 +208,7 @@ export function checkTxEligibility(
   if (denied) {
     return { ok: false, reason: denied };
   }
-  if (touchesQuiet(tx, job.map) || heldBack(tx, job, vouched) !== null) {
+  if (touchesQuiet(tx, job.map)) {
     return { ok: false, reason: "quiet" };
   }
   return { ok: true, ownerId: owners[0] };
@@ -359,20 +358,15 @@ function hasSampleReady(
 
 function quietBlockRefusal(
   db: Db,
-  job: { captureEnd: Date | null; map: JobMap },
-  vouched: () => Date
+  job: { captureEnd: Date | null; map: JobMap }
 ): { ok: false; reason: "quiet"; transient: boolean } | null {
-  if (touchesQuiet(db, job.map)) {
-    return { ok: false, reason: "quiet", transient: false };
-  }
-  return heldBack(db, job, vouched) !== null
-    ? { ok: false, reason: "quiet", transient: true }
+  return touchesQuiet(db, job.map)
+    ? { ok: false, reason: "quiet", transient: false }
     : null;
 }
 
 export function validateTurnDb(
   db: Db,
-  vouched: () => Date,
   model: IdentityModel,
   ref: OwnerVoiceTurnRef,
   minSamples: number
@@ -389,7 +383,7 @@ export function validateTurnDb(
   if (!job?.map) {
     return { ok: false, reason: "no_audio" };
   }
-  const quiet = quietBlockRefusal(db, { ...job, map: job.map }, vouched);
+  const quiet = quietBlockRefusal(db, { ...job, map: job.map });
   if (quiet) {
     return quiet;
   }
@@ -448,7 +442,6 @@ export function validateTurnDb(
 export async function embedCleanRange(
   config: OwnerVoiceIdentityConfig,
   db: Db,
-  vouched: () => Date,
   model: IdentityModel,
   job: ValidatedTurn["job"],
   ogg: Uint8Array,
@@ -459,7 +452,7 @@ export async function embedCleanRange(
     config,
     ogg,
     [range],
-    () => heldBack(db, job, vouched) !== null,
+    () => heldBack(db, job) !== null,
     "interactive",
     { localOnly: true, signal }
   );
@@ -468,7 +461,7 @@ export async function embedCleanRange(
       ok: false,
       reason: "quiet",
       serviceDown: false,
-      transient: !touchesQuiet(db, job.map),
+      transient: false,
     };
   }
   if (!("embeddings" in result)) {

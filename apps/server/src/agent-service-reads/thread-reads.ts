@@ -241,6 +241,14 @@ export const exchangesBefore = (
     )
     .all(entry, limit);
 
+/** Life's own notices on his thread (`insertNoticeEntry`), not deleted: what each says, of which message on which matter. */
+export const noticesOf = (db: Database) =>
+  db
+    .query<{ answer: string; at: string; matter: string; message: string }, []>(
+      "select answer, asked_at as at, refs ->> 0 as message, refs ->> 1 as matter from thread_entry where words is null and follows is null and answer is not null and deleted_at is null and refs ->> 1 is not null"
+    )
+    .all();
+
 /** An ask and how it ended, when it ended without an answer. */
 export interface EndedAsk {
   askKey: string | null;
@@ -251,7 +259,7 @@ export interface EndedAsk {
   words: string | null;
 }
 
-/** The `limit` newest entries of his before `entry`, newest first, not deleted. */
+/** The `limit` newest entries of his before `entry`, newest first, not deleted; never a notice of Life's own (`insertNoticeEntry`). */
 export const endedAsksBefore = (
   db: Database,
   entry: number,
@@ -259,7 +267,7 @@ export const endedAsksBefore = (
 ): EndedAsk[] =>
   db
     .query<EndedAsk, [number, number]>(
-      "select id, ask_key as askKey, words, error, acts, refs from thread_entry where id < ? and follows is null and deleted_at is null order by id desc limit ?"
+      "select id, ask_key as askKey, words, error, acts, refs from thread_entry where id < ? and follows is null and deleted_at is null and (words is not null or answer is null) order by id desc limit ?"
     )
     .all(entry, limit);
 

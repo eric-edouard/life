@@ -1,11 +1,12 @@
 import Capture
 import FieldDictation
 import LifeMessaging
+import LifeUI
 import LifeWire
 import OwnerSettings
 import SwiftUI
 
-/// His phone's own settings (Life's `phone.*`), carried out from each read of `read_settings`: the appearance, how
+/// His phone's own settings (Life's `phone.*`), carried out from each read of `read_settings`: the appearance, haptics, how
 /// Messaging lists his chats, the Pendant's warnings and "no pendant" where the phone keeps them, the light sent to
 /// the Pendant. Life holds them; the phone writes one only through `change_setting`, coordinated by
 /// `PhoneSettingsCoordinator` so overlapping uploads never resend `noPendant` or drop the latest read (#2922).
@@ -116,6 +117,7 @@ import SwiftUI
         if let appearance = phone.appearance.map(Appearance.init), appearance != Appearance.stored {
             UserDefaults.standard.set(appearance.rawValue, forKey: Appearance.key)
         }
+        Haptics.keep(phone.isHapticsOn)
         // Kept on the phone too, the shape the chat list starts in; both lists read again in the new one.
         if let rows = phone.messagingRows, rows != MessagingRows.kept() {
             UserDefaults.standard.set(rows.rawValue, forKey: MessagingRows.key)

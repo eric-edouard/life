@@ -20,7 +20,7 @@ struct SettingStepper: View {
             }
             .pillFill(Palette.wash)
         }
-        .sensoryFeedback(.selection, trigger: value)
+        .haptic(.selection, trigger: value)
     }
 
     private func step(_ by: Int, mark: Glyph.Mark, label: String) -> some View {

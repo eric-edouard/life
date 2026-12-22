@@ -140,6 +140,7 @@ import Wire
     let expected: [String: NotificationRoute?] = [
         "calendar.added": .appointment("0123456789abcdef", kept: nil),
         "exactAlert.matched": .exactAlert(pushId: "0123456789abcdef", life: nil, client: nil),
+        "hostUpdate.available": .hostUpdate,
         "requestForOwner.new": .requestForOwner("9f2c41d07ab35e68", requestForOwner: nil, life: nil),
         "requestsForOwner.removed": .removed(["9f2c41d07ab35e68", "0123456789abcdef"]),
         "thread.answered": .thread(pushId: "0123456789abcdef", entryId: nil, life: nil, client: nil),
@@ -178,4 +179,12 @@ import Wire
         """
     let mailAlert: ExactAlertTarget = try JSONDecoder.wire.decode(ExactAlertTarget.self, from: Data(mailJSON.utf8))
     #expect(mailAlert.destination(allowsChat: true) == .message("msg:gmail|gmail:m9"))
+}
+
+@Test func aComputerUpdateOpensUpdatesWithNothingToName() {
+    #expect(
+        NotificationRoute(userInfo: [
+            "aps": ["alert": ["title": "Life update ready"]], "kind": "hostUpdate.available",
+        ]) == .hostUpdate)
+    #expect(NotificationRoute.hostUpdate.pushId == nil)
 }

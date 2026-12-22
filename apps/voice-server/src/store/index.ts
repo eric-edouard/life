@@ -109,7 +109,6 @@ export {
 export {
   changePage,
   conversationsByIds,
-  feedMacRows,
   feedOwner,
   feedTurns,
   holdersAroundInstants,
@@ -307,17 +306,12 @@ export {
   addQuietRange,
   dictationRanges,
   heldBack,
-  macRow,
   quietForTurns,
   quietIn,
   quietRangeInput,
   quietRangesByIds,
   quietView,
   touchesQuiet,
-  writeApplyMacEvent,
-  writeBlockMac,
-  writeSettleMac,
-  writeStoreMacHeard,
 } from "./quiet-ranges";
 export {
   type ExcerptJobMeta,

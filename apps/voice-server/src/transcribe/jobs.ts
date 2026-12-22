@@ -14,8 +14,6 @@ import type {
 import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
 
 import { cut } from "../cut/index";
-import type { MacSocket } from "../mac/index";
-import { macSocket } from "../mac/index";
 import { singleFlight } from "../shared/index";
 import type {
   AudioStore,
@@ -147,8 +145,6 @@ interface Worker {
   // Runs the worker again in `ms`, for a requeue due before the next poke would come.
   pokeIn: (ms: number) => void;
   slots: Slots;
-  // Its vouched mark: the live socket's view first, else the stored row.
-  vouched: () => Date;
 }
 
 // How long a job may wait for its slot: a block heard at the speech service, what is left of its
@@ -173,7 +169,7 @@ function dispatch(
   job: Job,
   set: SQLiteUpdateSetSource<typeof jobs>
 ) {
-  const held = heldBack(w.db, job, w.vouched);
+  const held = heldBack(w.db, job);
   if (held) {
     return held;
   }
@@ -196,7 +192,7 @@ function dispatch(
 // Queued jobs due to go, as many as there is room for, oldest first. The speech service takes one block at a time
 // and no MAI slot: it is claimed here, `requestSentAt` its claim, so a send cut off by a restart is known
 // (reconcile). One for whole MAI stays queued until its audio is read and it holds its slot (`toMai`). Each is still
-// queued, ends where the Mac vouches and has no quiet range touching it: the cutter checks the same before a job
+// queued and has no quiet range touching it: the cutter checks the same before a job
 // exists, on purpose: there a late range withdraws one fragment; here it withdraws the whole job, which a range
 // coming after its block closed (the phone's playback) still needs. `wakeOnly`: the wake's own slot takes nothing else.
 function claim(
@@ -211,13 +207,7 @@ function claim(
     return { picked: [], quiet: [], transcriber };
   }
   return inTransaction(w.db, (tx) => {
-    const due = claimDueJobs(
-      tx,
-      at,
-      w.vouched(),
-      room + inFlightIds.size,
-      w.mark()
-    )
+    const due = claimDueJobs(tx, at, room + inFlightIds.size, w.mark())
       .filter(
         (job) =>
           !inFlightIds.has(job.id) && (!wakeOnly || coversWake(job, w.mark()))
@@ -263,7 +253,7 @@ async function send(
   // Checked again once read: a quiet range that came meanwhile keeps it from the speech service
   // too, and a switched transcriber sends it the new way (a queued job is left for the next claim).
   const why =
-    heldBack(w.db, job, w.vouched) ??
+    heldBack(w.db, job) ??
     (transcriberNow(w.config) === transcriber
       ? null
       : "the transcriber changed");
@@ -322,7 +312,7 @@ async function toMai(
 async function submitWhole(w: Worker, job: Job, bytes: Uint8Array) {
   const started = performance.now();
   const outcome = await submit(w.config, job, new Blob([bytes.slice()]), () =>
-    heldBack(w.db, job, w.vouched)
+    heldBack(w.db, job)
   );
   record(w.db, `mai.${outcome.kind}`, {
     job: job.id,
@@ -409,7 +399,7 @@ async function hear(w: Worker, job: Job, bytes: Uint8Array, isWake: boolean) {
     route.routed,
     {
       clip,
-      heldBack: () => heldBack(db, job, w.vouched),
+      heldBack: () => heldBack(db, job),
       keyterms: job.settings.keyterms,
       ref: { job: job.id },
       // A send that may be billed leaves, only while it is still this send: from here it is never
@@ -572,7 +562,7 @@ async function drainPool(
 // attempt is due, oldest first, each read from the audio store: to MAI while it has a slot
 // (mai-slots.ts, shared with every other MAI send), or to the speech service one at a time (and the
 // block covering a greeting beside it, `drainPool`). A
-// stored fragment, the phone's timeline, a freed MAI slot, each state the Mac sends, the switch
+// stored fragment, the phone's timeline, a freed MAI slot, the switch
 // turned back on, the 5-minute tick and the time the next block may close start it (`poke`); a call
 // while it runs makes it go round once more. Nothing is sent while transcription is switched off.
 // ponytail: one in-process worker per db (a test stops the last, `stop`): a claim is one synchronous transaction.
@@ -580,8 +570,6 @@ export function jobWorker(
   db: Db,
   config: TranscriptionConfig,
   audio: AudioStore,
-  // Its vouched mark: the live socket's view first, else the stored row.
-  mac: Pick<MacSocket, "vouchedThrough"> = macSocket(db),
   now = () => clock().getTime()
 ) {
   const reconcileCursor: {
@@ -648,7 +636,6 @@ export function jobWorker(
       retries.add(at);
     },
     slots,
-    vouched: () => mac.vouchedThrough(),
   };
 
   let stopped = false;
@@ -695,7 +682,6 @@ export function jobWorker(
         : await cut(
             db,
             audio,
-            w.vouched,
             now(),
             priceAdmission,
             w.mark() ?? (switches().heyLife ? heard : undefined)
@@ -719,7 +705,7 @@ export function jobWorker(
       () => (needsCut ? closeDue() : undefined),
       cutRequested
     );
-    settlePendingPresses(db, w.vouched(), new Date(now()));
+    settlePendingPresses(db, new Date(now()));
   });
   // `work` for a caller that doesn't wait; a failure is logged.
   const poke = () => {

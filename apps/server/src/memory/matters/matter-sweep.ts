@@ -256,19 +256,19 @@ async function lookAtOneMatter(
 }
 
 /** Runs a bounded periodic sweep over due matters and persists validated events via `appendMatterEvents`. */
-export async function sweepMatters(
-  opts: {
-    ask?: ObserverAsk;
-    cap?: number;
-    engine?: Engine;
-    file?: string;
-    now?: Date;
-    only?: readonly string[];
-    persist?: boolean;
-    readers?: ObserverReaders;
-    refOf?: (ref: string) => string;
-  } = {}
-): Promise<SweepResult> {
+export async function sweepMatters(opts: {
+  ask?: ObserverAsk;
+  cap?: number;
+  engine?: Engine;
+  file?: string;
+  /** Asked before each matter; a no leaves the rest due for the next sweep. */
+  mayStart: () => Promise<boolean>;
+  now?: Date;
+  only?: readonly string[];
+  persist?: boolean;
+  readers?: ObserverReaders;
+  refOf?: (ref: string) => string;
+}): Promise<SweepResult> {
   const now = opts.now ?? clock();
   const file = opts.file ?? MATTER_LOG;
   const refOf = opts.refOf ?? (await readPeople()).refOf;
@@ -360,6 +360,9 @@ export async function sweepMatters(
     const m = pool.get(queued.id) ?? queued;
     if (m.revision !== queued.revision) {
       continue;
+    }
+    if (!(await opts.mayStart())) {
+      break;
     }
     const lookedAt = opts.only ? { ...m, nextLook: now.toISOString() } : m;
     await lookAtOneMatter(m, lookedAt, ctx, opts);

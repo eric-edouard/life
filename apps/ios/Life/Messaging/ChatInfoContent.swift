@@ -86,7 +86,7 @@ struct ChatInfoContent: View {
         .motion(Motion.standard, value: marks)
         .motion(Motion.standard, value: person)
         .motion(Motion.standard, value: failure)
-        .sensoryFeedback(.selection, trigger: marks)
+        .haptic(.selection, trigger: marks)
     }
 
     private var identity: some View {

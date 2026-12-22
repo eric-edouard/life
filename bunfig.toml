@@ -2,3 +2,6 @@
 # (apps/server/src/test-data/codex-fixture.ts, CODEX), which only a hoisted install puts there.
 [install]
 linker = "hoisted"
+
+[test]
+preload = ["./scripts/shared/test-temp.ts"]

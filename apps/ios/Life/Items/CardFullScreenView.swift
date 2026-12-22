@@ -106,29 +106,31 @@ struct CardFullScreenView: View {
         !PairingStamp(life: notificationOrigin, client: notificationClient).isMismatched(life.pairedLife)
     }
 
-    /// Active ask ref: falls back to `cachedRef` on frame 0 before `onAppear` runs so already-loaded asks render
+    /// Active ask ref: falls back to `cachedAsk` on frame 0 before `onAppear` runs so already-loaded asks render
     /// immediately with zero skeleton flash.
     private var activeRef: String? {
         guard isOriginAllowed, resolution.phase != .notFound else { return nil }
-        return resolution.ref ?? cachedRef(clearNaming: false)
+        return resolution.ref ?? cachedAsk?.ref
     }
 
-    /// The ask a link or notification names when it is already cached.
-    private func cachedRef(clearNaming: Bool) -> String? {
+    /// The ask a link or notification names when it is already cached. Read while drawing: it writes nothing.
+    private var cachedAsk: RequestThreadItem? {
         switch presentation.kind {
         case .ref(let ref, _, _):
-            let latest = life.cards.latestRef(from: ref)
-            return life.cards.askOnAMatter(latest) != nil ? latest : nil
+            life.cards.askOnAMatter(life.cards.latestRef(from: ref))
         case .notification(let pushId, let kept, let origin, let client):
-            return life.cachedNotifiedAsk(
-                pushId: pushId, kept: kept, origin: origin, client: client, clearNaming: clearNaming)?.ref
+            life.cards.askNamed(
+                pushId: pushId, kept: kept, origin: origin, client: client, pairedWith: life.pairedTarget)
         default:
-            return nil
+            nil
         }
     }
 
     private var ask: RequestThreadItem? {
-        activeRef.flatMap { life.cards.askOnAMatter(life.cards.latestRef(from: $0)) }
+        guard let activeRef else { return nil }
+        // Until `seedInitialAsk` holds it, only the notification itself may carry the card.
+        return life.cards.askOnAMatter(life.cards.latestRef(from: activeRef))
+            ?? (resolution.ref == nil ? cachedAsk : nil)
     }
 
     /// True when the notification or link is confirmed no longer waiting on the owner, including when a kept card was
@@ -308,7 +310,11 @@ struct CardFullScreenView: View {
             if !isOriginAllowed {
                 resolution.phase = .notFound
                 life.cards.changeOpenedAsk(id: presentation.id, .clear)
-            } else if let ref = cachedRef(clearNaming: true) {
+            } else if case .notification(let pushId, let kept, let origin, let client) = presentation.kind,
+                let held = life.holdNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client)
+            {
+                open(held.ref)
+            } else if let ref = cachedAsk?.ref {
                 open(ref)
             } else if case .notification = presentation.kind {
                 resolution.isResolving = true

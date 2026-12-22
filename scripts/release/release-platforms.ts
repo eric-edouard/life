@@ -46,7 +46,7 @@ const platformTargetsOf = (
     return { ios: true };
   }
   if (
-    /^(?:apps\/(?:mac|voice-quiet)\/|scripts\/packaging\/app\.ts$|scripts\/release\/release\.ts$)/u.test(
+    /^(?:apps\/mac\/|scripts\/packaging\/app\.ts$|scripts\/release\/release\.ts$)/u.test(
       path
     )
   ) {

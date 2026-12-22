@@ -17,7 +17,7 @@ export const macEngines = ["claude", "codex"] as const;
 export type MacEngine = (typeof macEngines)[number];
 
 // The owner's switches, one row (switches.ts). Transcription: local speech, optional MAI cloud
-// transcription, and voices to apps/identity. AI: summaries on the Mac. Off, that work waits.
+// transcription, and voices to apps/identity. AI: who each voice is, on the owner's subscription. Off, that work waits.
 // No row: `switches.ts` DEFAULTS.
 export const processingSwitches = sqliteTable("processing_switches", {
   ai: boolean("ai").notNull(),
@@ -40,5 +40,8 @@ export const processingSwitches = sqliteTable("processing_switches", {
     .notNull()
     .default("local"),
   transcription: boolean("transcription").notNull(),
+  // Only conversations ending after this get their voices read; null: all. Set once, by the migration that added
+  // it, where no run was ever valid: that archive was never read, and is not read now.
+  voicesReadFrom: instant("voices_read_from"),
   updatedAt: instant("updated_at").notNull().$defaultFn(clock),
 });

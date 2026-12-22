@@ -76,7 +76,7 @@ function made(more: Partial<ChatSyncDeps> = {}) {
       return r === room ? chat : undefined;
     },
   });
-  const sources: IndexedSource[] = [
+  const sources: ReturnType<ChatSyncDeps["sources"]> = [
     { messaging: claiming(line, "!line-room", "!line-room"), name: "line" },
     {
       messaging: claiming(wa, "!wa-room", "66800000001@s.whatsapp.net"),
@@ -385,7 +385,7 @@ describe("chat sync 7", (): void => {
     writer.run("pragma journal_mode = wal");
     writer.run("create table message (id integer primary key)");
     const f = fakeMessaging([{ chat: "chat-a", members: ["a"] }]);
-    const s: IndexedSource = {
+    const s: ReturnType<ChatSyncDeps["sources"]>[number] = {
       messaging: {
         ...f.reads,
         inPlace: () => new Map(),

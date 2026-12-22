@@ -8,6 +8,8 @@ Branch: t3/artifact-followup-source
 
 PRs: #4070 (private previews, merged), #4077 (optional design preferences, merged), #4080 (automatic selection, merged)
 
+**Superseded in part on 22 Dec 2026** by [publish artifacts](2026-12-22-publish-artifacts.md): sharing, phone approval, isolation proof, expiry and the script limits below no longer apply. The design-skill offer, its pinned source and the design-skill preference went the same day: sessions see the owner's own skills, and any wish about artifacts is a standing instruction.
+
 An artifact is a document or interactive page the owner makes with their agent. A published version is a self-contained snapshot that visitors can open in a browser while the owner's computer is online.
 
 ## The experience

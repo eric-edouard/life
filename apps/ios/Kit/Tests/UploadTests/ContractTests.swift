@@ -81,7 +81,7 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
 @Test func unknownServerValuesNeverFailTheFeedsState() throws {
     let state = Data(
         #"""
-        {"mac":{"dictatingSince":null,"llm":{"able":false,"reason":"vacation"}},
+        {"mac":{"llm":{"able":false,"reason":"vacation"}},
          "switches":{"transcription":true,"ai":true,"engine":"future","openAppAfterMinutes":15}}
         """#.utf8)
     let decoded = try JSONDecoder.wire.decode(ServerClient.FeedState.self, from: state)

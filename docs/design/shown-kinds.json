@@ -542,6 +542,9 @@
     "need kind: app": {
       "component": "AskCard"
     },
+    "need kind: call": {
+      "component": "AskCard"
+    },
     "need kind: event": {
       "component": "AskCard",
       "states": [
@@ -659,6 +662,7 @@
     "push kind: thread.heard": {},
     "push kind: thread.answered": {},
     "push kind: thread.failed": {},
+    "push kind: hostUpdate.available": {},
     "push kind: voice.waiting": {},
     "push kind: requestsForOwner.removed": {},
     "push kind: voice.ready": {},

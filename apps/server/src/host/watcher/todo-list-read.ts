@@ -2,12 +2,12 @@ import { clock, HOUR, MIN } from "../../core/clock";
 import { onFileChange } from "../../core/file-trigger";
 import { appendJsonl } from "../../core/jsonl";
 import { log } from "../../core/log";
-import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { LedgerEntry } from "../../records/ledger-entry";
 import { pull, watchedTodoListFiles } from "../../todo-list/backend";
 import { endStepsOfTodoLines } from "../acts/change-todo-item";
+import { supervisedJob } from "./job-status";
 import { inbound, lagLeftOf, readTodoLedger } from "./todo-list-changes";
 
 // His changes in his to-do list (apps/server/src/todo-list) recorded as state: read when its store changes (hourly
@@ -55,6 +55,12 @@ async function readTodoList(byFallback = false) {
   }
 }
 
+const pullJob = supervisedJob({
+  every: HOUR,
+  name: "todo.pull",
+  run: readTodoList,
+});
+
 /** Starts reading his to-do list on its store's change, when it has files here; returns the stop. A failed read is tried again in a minute. */
 export function startTodoListRead(): () => void {
   const files = watchedTodoListFiles();
@@ -66,12 +72,11 @@ export function startTodoListRead(): () => void {
     ...files,
     debounceMs: TODO_SETTLE_MS,
     fallbackMs: HOUR,
-    job: "todo.pull",
-    run: (byFallback) =>
-      readTodoList(byFallback).catch((e: unknown) => {
-        log("run.error", { ...errorOf(e), step: "todo.read" });
-        return { againInMs: MIN };
-      }),
+    job: pullJob.name,
+    run: async (byFallback) => {
+      const ran = await pullJob.run(byFallback);
+      return ran?.ok === false ? { againInMs: MIN } : ran?.value;
+    },
     statEveryMs: TODO_STAT_MS,
   });
 }

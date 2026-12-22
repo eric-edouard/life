@@ -48,7 +48,7 @@ const WAKE_WORD_GAP_S = 1;
  * turn's ECAPA sample range (without crossing another turn) so its audio enters voice verification.
  */
 const BOUNDARY_SLACK = 0.35;
-/** How far before `from` the Mac's dictation still holds the audio: the preview's own slack (`SPAN_SLACK_MS`). */
+/** How far before `from` a quiet range still holds the audio: the preview's own slack (`SPAN_SLACK_MS`). */
 const QUIET_SLACK_MS = 1000;
 
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
@@ -416,7 +416,7 @@ function outsideStatsOf(heard: Pick<Heard, "turns" | "words">): {
 
 /**
  * His words from the pendant's `from`..`to` (epoch ms), heard and checked on this computer alone, at interactive
- * priority; never MAI. `{ text }` only when verified as his. The Mac's dictation is checked again before any voice
+ * priority; never MAI. `{ text }` only when verified as his. Quiet ranges are checked again before any voice
  * leaves for the identity service (`quietIn`). Logs carry counts, a reason and times, never words.
  */
 export async function hearVerifiedHeyLife(

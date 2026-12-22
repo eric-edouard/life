@@ -29,12 +29,12 @@ A self-running memory of one person's life (the owner), built on the owner's Mac
 Notes, git and imported assistant chats: sources → units → episodes → observations → people and area pages, plus an
 always-on archive of deleted messages and old note versions. The host runs as Life.app on macOS and life.exe on Windows. A checkout is for development.
 
-Voice, Life's voice layer (the pendant pipeline: the phone app, the voice server, the Mac helper), lives in
-`apps/ios`, `apps/voice-server`, `apps/voice-identity`, `apps/voice-quiet`, `apps/android` and `packages/voice-db`.
-Its pipeline rules are in `apps/voice-server/AGENTS.md`; read them before changing any of these or `scripts/voice/`. Life.app runs the voice server and the Mac helper as launchd jobs
+Voice, Life's voice layer (the pendant pipeline: the phone app, the voice server), lives in
+`apps/ios`, `apps/voice-server`, `apps/voice-identity`, `apps/android` and `packages/voice-db`.
+Its pipeline rules are in `apps/voice-server/AGENTS.md`; read them before changing any of these or `scripts/voice/`. Life.app runs the voice server as a launchd job
 (`apps/server/src/host/processes/voice.ts`). The voice server runs as its own process; Life reads it only through its
 REST contract (`apps/voice-server/openapi.json`), never its code or its database; the voice server may use
-Life's `core/`. Only instants cross that contract: a local day is Life's to bound (`zoneAt`). The phone app is a client
+Life's `core/` and one entry of `models/` (`voice-model-call.ts`). Only instants cross that contract: a local day is Life's to bound (`zoneAt`). The phone app is a client
 of Life's connector, paired like any app; it holds no second API. One gate, `bun run check` at the root, covers both.
 
 ## Where Life's value is
@@ -159,7 +159,8 @@ doc named.
   text through the relay and Apple to his own phone, on each change of state only (the owner's ruling of 21 Dec 2026:
   "privacy not an issue, it's literally their phone and they decided to talk to it"; `SECURITY.md`).
 - **The connector writes only what `acts-and-sends.md` lists; never add a tool that sends or edits anything else.**
-  Life serves no page and signs its own tokens, except Windows' setup page, on 127.0.0.1 behind the local key (the owner's ruling).
+  Life signs its own tokens and serves no page but a web page he asked to publish (`GET /p/<token>`, sandboxed; the owner's ruling
+  of 22 Dec 2026) and Windows' setup page, on 127.0.0.1 behind the local key.
 - **He is the center, not one more person:** his page and situation are projections like anyone's; his goals live only
   in `truth/me.md`; no separate record about him.
 - **Nothing draws over the thread except `OutsideThread`'s cases, the tabs (`TabView`, the Life and Messaging tabs;

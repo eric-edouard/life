@@ -110,6 +110,19 @@ export function insertLateReplyEntry(
   return r.changes > 0 ? Number(r.lastInsertRowid) : null;
 }
 
+/** Inserts a `thread_entry` of Life's own that answers no words of his (`words` and `follows` null), on a message and its matter (`noticesOf`). Returns its id. */
+export const insertNoticeEntry = (
+  db: Database,
+  e: { answer: string; at: string; refs: [message: string, matter: string] }
+) =>
+  Number(
+    runWrite(
+      db,
+      "insert into thread_entry (asked_at, answer, refs, answered_at) values (?1, ?2, ?3, ?1)",
+      [e.at, e.answer, JSON.stringify(e.refs)]
+    ).lastInsertRowid
+  );
+
 /** Links `thread_entry` `entryId` to running turn `turnId`. */
 export const linkThreadEntryTurn = (
   db: Database,

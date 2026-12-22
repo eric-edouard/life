@@ -59,8 +59,7 @@ export const SECRETS = {
    */
   signInKeys: join(LIFE_STATE_DIR, "sign-in-keys.json"),
   /**
-   * Voice's secrets (its tokens, the Mac helper's Claude sign-in): Life writes it in `host/processes/voice.ts` alone
-   * (`mintVoiceSecrets`, `setVoiceKey`), but for voice's Mac helper (`--setup-claude-token`).
+   * Voice's secrets (its tokens): Life writes it in `host/processes/voice.ts` alone (`mintVoiceSecrets`).
    */
   voiceSecrets: join(APP_MACHINE_DIR, "voice-quiet", "secrets.json"),
 };

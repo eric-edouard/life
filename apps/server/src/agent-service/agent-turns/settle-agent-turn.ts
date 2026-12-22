@@ -58,6 +58,7 @@ import {
   trackActiveTurn,
   unwatchTurn,
 } from "./active-turns";
+import { readFailedStandingAsk } from "./failed-standing-ask";
 import { turnRuleOf } from "./turn-modes";
 
 // One settlement path for every agent service turn (clock wakes, Ask Life, reminders, move fencing, recovery): tracks active
@@ -106,8 +107,8 @@ const now = () => clock().toISOString();
 export const markTurnBegun = (db: AgentService["db"], turn: number) =>
   db.transaction(() => {
     const t = db
-      .query<Pick<TurnRow, "assignment_id" | "cause">, [number]>(
-        "select assignment_id, cause from turn where id = ? and begun_at is null and ended_at is null"
+      .query<Pick<TurnRow, "assignment_id" | "cause" | "matter_id">, [number]>(
+        "select assignment_id, cause, matter_id from turn where id = ? and begun_at is null and ended_at is null"
       )
       .get(turn);
     if (!t) {
@@ -116,6 +117,7 @@ export const markTurnBegun = (db: AgentService["db"], turn: number) =>
     beginTurn(db, turn, now());
     log("agent-service.turn", {
       assignment: t.assignment_id,
+      matter: t.matter_id ?? undefined,
       phase: "begun",
       turn,
     });
@@ -212,6 +214,8 @@ function applyUsage(
 }
 
 export interface SettleOptions {
+  /** Why Life refused the turn before its prompt, in words he reads. */
+  ownerLine?: string;
   /** Runs inside the winning terminal transaction after `turn.ended_at` and events are updated (e.g. atomic `thread_entry` write). */
   settleInTx?: (
     db: AgentService["db"],
@@ -228,6 +232,7 @@ export const logTurnEnded = (
 ) =>
   log("agent-service.turn", {
     assignment: t.assignment_id,
+    matter: t.matter_id ?? undefined,
     ok: outcome !== "failed",
     outcome,
     phase: "ended",
@@ -304,17 +309,33 @@ function endNotStarted({ db }: AgentService, t: TurnRow, why: string) {
   return true;
 }
 
+/** Whether a failure can pass by itself (a usage limit, a provider or T3 unreachable), so the retries are worth their wait. */
+const isPassing = (end: RunEnd) =>
+  end.failure !== undefined &&
+  end.providerFailure !== "permission_error" &&
+  end.providerFailure !== "validation_error";
+
 /** What he (or the assignment it reports to) is told when work he asked for ends without a result. */
 const KEPT_FAILING =
   "The agent on this kept running into errors and stopped without a result.";
 const NO_RESULT = "The agent on this stopped without giving a result.";
+const NOT_STARTED = "The agent on this could not start.";
 
+/** Tells him, once, where the work he handed on is owed, else of the standing ask it was for (`tellAsk`). */
 const reportNoResult = (
   db: AgentService["db"],
   assignment: string,
-  text: string
+  text: string,
+  tellAsk?: (why: string) => void
 ): void => {
-  deliverHandedWork(db, assignment, { isFailure: true, refs: [], text });
+  const told = deliverHandedWork(db, assignment, {
+    isFailure: true,
+    refs: [],
+    text,
+  });
+  if (told === undefined) {
+    tellAsk?.(text);
+  }
 };
 
 /** Safe user-facing failure line for a worker's provider error (never exposes raw provider prose). */
@@ -342,24 +363,27 @@ function workerFailureLineOf(end: RunEnd): string | undefined {
  * After a failed turn of `s`: direct non-Matter tasks fall back to `defaultWaitOf`; Matters never silently invent a
  * renewal timer. A Matter's run of failures where no turn began (its runtime never started it) is not the agent's: the
  * assignment stays open on its own wait and watch, untouched (a default wait would silence it in requests-only mode),
- * tried again once its next wake comes due (`nextWakeOf`'s floor after spent retries).
+ * tried again once its next wake comes due (`nextWakeOf`'s floor after spent retries). Work his standing ask
+ * (`tellAsk`) started ends there instead, and he is told: nobody else would.
  */
 function afterFailure(
   { db }: AgentService,
   a: AgentRow,
   s: AssignmentRow,
+  tellAsk?: (why: string) => void,
   providerLine?: string
 ) {
   const turns = lastTurns(db, s.id);
   const failures = failuresOf(turns);
   if (isWaiting(a, s) && failures >= MAX_HANDED) {
     if (
+      tellAsk === undefined &&
       s.matter_id !== null &&
       turns.slice(0, failures).every((t) => t.begun_at === null)
     ) {
       return;
     }
-    reportNoResult(db, s.id, providerLine ?? KEPT_FAILING);
+    reportNoResult(db, s.id, providerLine ?? KEPT_FAILING, tellAsk);
     if (s.matter_id !== null) {
       closeOpenAssignment(db, s.id, {
         outcome: "failed: released compute without default timer",
@@ -450,7 +474,7 @@ async function tryRemind(
       const isReads = isReadsSession(db, t.agent_id, decision.session);
       const power = isReads
         ? "reads"
-        : await readAssignmentPower(assignmentOf(db, t.assignment_id));
+        : await readAssignmentPower(db, assignmentOf(db, t.assignment_id));
       if (power === "reads" && !isReads) {
         trackActiveTurn(db, t.id, { isReminding: false });
         return { fallback: true, usageRecorded: true };
@@ -523,6 +547,19 @@ export async function settleAgentTurn(
   options?: SettleOptions
 ) {
   const { db } = agentService;
+  // Read first: it awaits, and what follows must see the turn and its assignment as they are when it settles.
+  const tellAsk = end.ok
+    ? undefined
+    : await readFailedStandingAsk(
+        db,
+        turn,
+        options?.ownerLine === undefined &&
+          (end.failure !== undefined || turnOf(db, turn)?.begun_at === null)
+      ).catch((error: unknown) => {
+        // The turn settles whatever could not be read.
+        log("agent-service.turn", { ...errorOf(error), ok: false, turn });
+        return undefined;
+      });
   const t = turnOf(db, turn);
   const a = t && !t.ended_at && agentOf(db, t.agent_id);
   const s = a && assignmentOf(db, t.assignment_id);
@@ -536,21 +573,24 @@ export async function settleAgentTurn(
   let isNotStarted = false;
   let ended: [TurnOutcome, Usage | undefined] = ["failed", usage];
   if (!end.ok) {
-    const providerLine = workerFailureLineOf(end);
+    const providerLine = options?.ownerLine ?? workerFailureLineOf(end);
     closed = db.transaction(() => {
       const ok = closeTurnInTx(db, t, "failed", { options, usage });
       isNotStarted =
         ok &&
+        !(tellAsk && isPassing(end)) &&
         endNotStarted(
           agentService,
           t,
           providerLine ?? end.why ?? "its first turn ended before it began"
         );
-      if (isNotStarted && providerLine !== undefined) {
-        reportNoResult(db, s.id, providerLine);
+      // Not when it had closed already or he stopped its agent: that end is not a failure to tell.
+      const tell = isWaiting(a, s) ? tellAsk : undefined;
+      if (isNotStarted && (providerLine !== undefined || tell)) {
+        reportNoResult(db, s.id, providerLine ?? NOT_STARTED, tell);
       }
       if (ok && !isNotStarted) {
-        afterFailure(agentService, a, s, providerLine);
+        afterFailure(agentService, a, s, tell, providerLine);
       }
       return ok;
     })();

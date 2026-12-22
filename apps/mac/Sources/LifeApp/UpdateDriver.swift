@@ -208,7 +208,14 @@ extension MacUpdates: SPUUserDriver {
     }
 
     func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
-        guard let tx = session.remote else { standard.showReady(toInstallAndRelaunch: reply); return }
+        guard let tx = session.remote else {
+            session.awaitRelaunch()
+            standard.showReady { [weak self] choice in
+                if choice == .install { self?.session.beginLocalInstall() }
+                reply(choice)
+            }
+            return
+        }
         // Sparkle documents that dismissing here permits installation on quit. Skip cancels it.
         guard !session.ready, session.status.phase != "failed" else { reply(.skip); return }
         session.ready = true
@@ -279,26 +286,19 @@ extension MacUpdates: SPUUserDriver {
         }
     }
     func showDownloadDidReceiveExpectedContentLength(_ length: UInt64) {
-        if session.remote == nil {
-            standard.showDownloadDidReceiveExpectedContentLength(length)
-        } else if length > 0, length <= UInt64(Int.max) {
-            session.expectedBytes = Int(length)
-            session.status.progress = UpdateProgress(
-                completed: session.downloadedBytes, total: Int(length), unit: "bytes")
-        }
+        if session.remote == nil { standard.showDownloadDidReceiveExpectedContentLength(length) }
+        session.expect(length)
     }
     func showDownloadDidReceiveData(ofLength length: UInt64) {
-        if session.remote == nil {
-            standard.showDownloadDidReceiveData(ofLength: length)
-        } else if length <= UInt64(Int.max) {
-            session.downloadedBytes += Int(length)
-            session.status.progress = UpdateProgress(
-                completed: session.downloadedBytes, total: session.expectedBytes, unit: "bytes")
-        }
+        if session.remote == nil { standard.showDownloadDidReceiveData(ofLength: length) }
+        session.receive(length)
     }
     func showDownloadDidStartExtractingUpdate() {
         cancelDownload = nil
-        if session.remote == nil { standard.showDownloadDidStartExtractingUpdate() }
+        if session.remote == nil {
+            standard.showDownloadDidStartExtractingUpdate()
+            session.awaitRelaunch()
+        }
     }
     func showExtractionReceivedProgress(_ progress: Double) {
         if session.remote == nil { standard.showExtractionReceivedProgress(progress) }
@@ -322,5 +322,5 @@ extension MacUpdates: SPUUserDriver {
         session.reset()
         session.publish()
     }
-    func showUpdateInFocus() { if session.remote == nil { standard.showUpdateInFocus() } }
+    func showUpdateInFocus() { if session.remote == nil { standard.showUpdateInFocus?() } }
 }

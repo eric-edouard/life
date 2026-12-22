@@ -99,6 +99,11 @@
       "file": "0015-warm-host-mcp-gateway.patch",
       "purpose": "Route host-armed loopback MCP doors (hostArmedMcpServers) through T3's McpGateway with per-load fresh McpSessionRegistry credentials, host-only host.armMcpDoors/host.disarmMcpDoors/host.unloadThread RPCs, starting-vs-running discovery/execution gating, subagent armedRuns lineage validation, zero 401 retry, quiescence reporting, and strict error-propagating unload so healthy full-power main-session turns can stay warm across turns without per-provider plumbing. Remove when upstream T3 supports host-armed per-turn MCP doors and strict unload.",
       "sha256": "d9a5f1f454a7cf1b5a68cbcbb30c912a338326a49e7b52a4f62c4aadb906c6e3"
+    },
+    {
+      "file": "0016-host-instructed-threads.patch",
+      "purpose": "A thread with host instructions (patch 0003) hears its current ones on a live Claude query too, where the hook held the text the query opened with, and again with the first prompt after a compaction, which may drop text given with a prompt. T3 adds only its delegation rules to such a thread on Claude and Codex: the host says the rest, and Life refuses the other tools they describe. Remove with 0003.",
+      "sha256": "5f1f51d6858bdaa1e0fae21d2519f7150173342cba8ba308ad0fd0c0656c57ff"
     }
   ],
   "production": {

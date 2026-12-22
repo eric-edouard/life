@@ -30,7 +30,6 @@ const DEFAULT_MTIMES_PATH = ".build/swift-cache-mtimes.json";
 const SWIFT_MTIME_PREFIXES = [
   "apps/ios/",
   "apps/mac/",
-  "apps/voice-quiet/",
   "assets/fonts/",
 ] as const;
 const GENERATED_PROJECT_PATHS = ["apps/ios/Life.xcodeproj/project.pbxproj"];

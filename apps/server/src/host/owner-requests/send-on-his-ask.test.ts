@@ -141,17 +141,6 @@ test("a recipient Life only guesses, or can't tell: held for his confirmation", 
   expect(sends).not.toHaveBeenCalled();
 });
 
-test("a card waiting behind another in its chat is never sent at once", async () => {
-  const asked = await ownerCard();
-  const r = await sendCardOnHisAsk(
-    { ...asked, waits: { on: "req_x", until: "", why: "" } },
-    call,
-    peopleOf()
-  );
-  expect(r.answered).toBe(false);
-  expect(sends).not.toHaveBeenCalled();
-});
-
 test("a session's `bun life` answer still never sends", async () => {
   const asked = await ownerCard();
   await expect(

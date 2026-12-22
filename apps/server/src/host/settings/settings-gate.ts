@@ -649,14 +649,9 @@ const overlayRowOf = (
     const lines: string[] = [];
     for (const engine of new Set([current.engine, current.backfillEngine])) {
       if (engine !== "claude" && engine !== "codex") continue;
-      const levels = new Set(
-        (["fast", "main", "deep"] as const).map((tier) => {
-          const { model, effort } = llmFor(tier, engine);
-          return effort ? `${model} (${effort})` : model;
-        })
-      );
+      const { model, effort } = llmFor("main", engine);
       lines.push(
-        `${engine === "codex" ? "ChatGPT" : "Claude"} · ${[...levels].join(", ")}`
+        `${engine === "codex" ? "ChatGPT" : "Claude"} · ${effort ? `${model} (${effort})` : model}`
       );
     }
     return {

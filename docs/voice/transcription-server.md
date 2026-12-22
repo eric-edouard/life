@@ -77,13 +77,10 @@ authorization, with the usual preflight checks. No previous recording is reproce
   cutover left without pages is never bought again (`sources.handed_over_at`); the source's own jobs since its handover
   are judged by pages alone. Audio that starts before the Mac's first quiet range (`QUIET_RANGES_FROM`,
   2026-10-10 07:14 UTC) is covered too: no range hides the dictation it may hold.
-- Dictation never reaches MAI, checked twice on purpose. The cutter reads no fragment of a block that ends past
-  where the Mac vouches (`vouchedThrough` in `mac-socket.ts`), and withdraws a fragment a stored quiet range touches
-  (the Mac's dictation, the phone's playback): its row and audio go, and the feed lists it as a removed job with its
-  first page, so the phone sends those pages again without the range. The worker's `claim`, the one way to
-  MAI, checks the same again: a job past the Mac's mark waits queued, and a queued job a range touches (one
-  that came after its block closed) is withdrawn with its fragments. The first check costs one fragment, the second
-  the whole job. Every state the Mac sends starts the worker.
+- A quiet range never reaches MAI, checked twice on purpose. The cutter withdraws a fragment one touches: its row and
+  audio go, and the feed lists it as a removed job with its first page, so the phone sends those pages again without the
+  range. The worker's `claim`, the one way to MAI, checks again: a queued job a range touches (one that came after its
+  block closed) is withdrawn with its fragments. The first check costs one fragment, the second the whole job.
 
 ## Vocabulary and pricing
 
@@ -177,8 +174,7 @@ See `docs/voice/providers.md` for standalone setup.
   saved without some file (exit 3) is incomplete, stays retryable and never triggers retention. `GET /status` `backup.restic` gives
   the last snapshot and the last error; never the repository or the password (readers see `/status`).
 - To restore: `restic restore latest --host voice --tag daily,voice,complete --target <dir>`, then
-  `voice-server import <dir>/…/restic-staging` into an empty install (`apps/voice-quiet/README.md`, "Restoring a
-  backup"). To recover locally pruned cold raw packs, restore their `backup_files.cold_snapshot_id` snapshot
+  `voice-server import <dir>/…/restic-staging` into an empty install. To recover locally pruned cold raw packs, restore their `backup_files.cold_snapshot_id` snapshot
   (`restic restore <cold_snapshot_id> --target <dir>`, or `--host voice --tag cold-packs,voice,complete`).
 - Once a night after 04:00 in the owner's time zone (`tiering.ts`), the server tiers older audio locally:
   - 0–30 days (tier 0): raw packs and 24 kbps speech blocks stay untouched.

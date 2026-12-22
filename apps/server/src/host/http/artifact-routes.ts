@@ -4,11 +4,15 @@ import { Hono } from "hono";
 import { ARTIFACTS_DIR } from "../../core/paths";
 import { HEADERS, text } from "../connector/connector-http";
 import { isPhoneClient, readOAuthState } from "../connector/oauth-store";
-import { artifactStatusReportOf } from "../outputs/artifact-publication";
+import { readPublishedRevision } from "../outputs/artifact-publication";
+import { publicPageHeadersOf, publicPageOf } from "../outputs/artifact-render";
 import { readArtifactRevision } from "../outputs/artifact-store";
 import type { Admitted } from "./auth";
 import { isHisPhone } from "./sign-in-routes";
 
+// `GET /p/:token`: the one page Life serves to anyone, an artifact he asked to publish, sandboxed by its headers
+// (`publicPageHeadersOf`). A token that shows nothing answers the port's plain 404, whatever the reason.
+//
 // Paired-phone-only private artifact preview routes (`/artifacts/*`, behind `PUBLIC_PORT_ROUTES["his-app"]` and
 // `isHisPhone`). Delivers the verified manifest and exact immutable snapshot bytes as a binary download attachment
 // (`application/octet-stream`, never a served HTML page) over the existing authenticated paired channel.
@@ -23,7 +27,7 @@ const defaultDeps: ArtifactRouteDeps = {
   isPairedPhone: (clientId) => isPhoneClient(readOAuthState(), clientId),
 };
 
-/** Non-executable binary attachment headers for paired-phone preview delivery (Life serves no web pages). */
+/** Non-executable binary attachment headers for paired-phone preview delivery. */
 const previewAttachmentHeadersOf = (manifestDigest: string) => ({
   "cache-control": "no-store",
   "content-disposition": 'attachment; filename="artifact-preview.bin"',
@@ -35,7 +39,7 @@ const previewAttachmentHeadersOf = (manifestDigest: string) => ({
   "x-robots-tag": "noindex, nofollow, noarchive",
 });
 
-/** Private artifact preview routes for the paired phone app alone. */
+/** Published artifact pages for anyone with the link, and private previews for the paired phone app alone. */
 export function artifactRoutes(
   deps: ArtifactRouteDeps = defaultDeps
 ): Hono<Admitted> {
@@ -43,6 +47,15 @@ export function artifactRoutes(
     isHisPhone(c) && deps.isPairedPhone(c.get("auth").clientId);
 
   return new Hono<Admitted>()
+    .get("/p/:token", (c) => {
+      const shown = readPublishedRevision(c.req.param("token"), deps.baseDir);
+      return shown
+        ? new Response(
+            publicPageOf(shown.documentHtml, shown.manifest.style.footer),
+            { headers: publicPageHeadersOf(shown.manifest) }
+          )
+        : c.notFound();
+    })
     .get("/artifacts/:artifactId/revisions/:revisionId/manifest", (c) => {
       if (!admitPhone(c)) {
         return text("phone only", 403);
@@ -58,12 +71,8 @@ export function artifactRoutes(
           read.reason === "integrity_mismatch" ? 409 : 404
         );
       }
-      const status = artifactStatusReportOf({
-        artifactId,
-        hasLocalDraft: true,
-      });
       return Response.json(
-        { manifest: read.revision.manifest, status },
+        { manifest: read.revision.manifest },
         {
           headers: {
             ...HEADERS,

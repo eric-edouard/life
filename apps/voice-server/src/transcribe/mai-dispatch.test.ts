@@ -340,28 +340,21 @@ const quietStart = 11_000;
 const quietEnd = 13_000;
 
 const watchPreparation = (
-  app: App,
-  jobId: string,
-  change: "quiet" | "watermark"
+  jobId: string
 ): Disposable & { changed: () => boolean } => {
   const read = Blob.prototype.arrayBuffer;
-  const watermark = spyOn(app.s.mac, "vouchedThrough");
   let hasChanged = false;
   const prepare = spyOn(Blob.prototype, "arrayBuffer").mockImplementation(
     async function readPayload(this: Blob) {
       const data = await read.call(this);
       if (!hasChanged && jobRow(jobId).maybeBilled) {
         hasChanged = true;
-        if (change === "quiet") {
-          addQuietRange(env.db, {
-            endedAt: new Date(T0 + quietEnd).toISOString(),
-            id: randomUUID(),
-            source: "playback",
-            startedAt: new Date(T0 + quietStart).toISOString(),
-          });
-        } else {
-          watermark.mockReturnValue(new Date(T0));
-        }
+        addQuietRange(env.db, {
+          endedAt: new Date(T0 + quietEnd).toISOString(),
+          id: randomUUID(),
+          source: "playback",
+          startedAt: new Date(T0 + quietStart).toISOString(),
+        });
       }
       return data;
     }
@@ -370,20 +363,14 @@ const watchPreparation = (
     changed: () => hasChanged,
     [Symbol.dispose](): void {
       prepare.mockRestore();
-      watermark.mockRestore();
     },
   };
 };
 
 describe("mai-final-privacy", () => {
-  it.each([
-    ["mai", "quiet"],
-    ["hybrid", "quiet"],
-    ["mai", "watermark"],
-    ["hybrid", "watermark"],
-  ] as const)(
-    "%s stops before upload after a %s update during payload preparation",
-    async (mode, change) => {
+  it.each(["mai", "hybrid"] as const)(
+    "%s stops before upload after a quiet range during payload preparation",
+    async (mode) => {
       const app = appWith(mode === "mai" ? oneSlotMai : oneSlotHybrid);
       setSwitches(env.db, { transcriber: mode });
       speech.heard = THAI;
@@ -392,7 +379,7 @@ describe("mai-final-privacy", () => {
         speechAudio(THAI.durationSeconds),
         1
       );
-      using preparation = watchPreparation(app, jobId, change);
+      using preparation = watchPreparation(jobId);
       await app.s.worker.work();
       expect(preparation.changed()).toBe(true);
       expect(uploads()).toHaveLength(0);

@@ -313,13 +313,11 @@ describe("release prerequisites", () => {
     expect(release.env.GOTOOLCHAIN).toBe("local");
     expect(preflight?.run).toContain('test "$(go env GOVERSION)" = go1.27.4');
   });
-  it("release-toolchain: validates the three release packages with the selected Xcode", () => {
+  it("release-toolchain: validates both release packages with the selected Xcode", () => {
     expect(release.env.DEVELOPER_DIR).toBe(
       "/Applications/Xcode_26.3.app/Contents/Developer"
     );
-    expect(preflight?.run).toContain(
-      "apps/mac apps/voice-quiet apps/ios/LifeWire"
-    );
+    expect(preflight?.run).toContain("apps/mac apps/ios/LifeWire");
     expect(preflight?.run).toContain(
       'swift package --package-path "$package" dump-package'
     );

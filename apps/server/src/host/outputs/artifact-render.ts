@@ -1,4 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { sha256Hex } from "../../core/hash";
+import { LIFE_CODE_DIR } from "../../core/paths";
 import type {
   ArtifactAssetInput,
   ArtifactAssetRecord,
@@ -13,20 +17,20 @@ import {
   MAX_ARTIFACT_SOURCE_BYTES,
 } from "../../wire/artifact-wire";
 import { TOKENS } from "../connector/connector-http";
-import {
-  ArtifactRejectedError,
-  REVIEWED_INTERACTIVE_RUNTIME_CSP_HASH,
-  REVIEWED_INTERACTIVE_RUNTIME_JS,
-} from "./artifact-interactive";
-import {
-  sanitizeHtmlFragment,
-  sanitizeStandaloneHtml,
-} from "./artifact-sanitize";
 
-// Offline artifact renderer, restrictive sanitizer and zero-JS outer wrapper.
-// Uses Bun's built-in Bun.markdown and HTMLRewriter (lol-html) with zero external packages, remote fonts or CDNs.
-// Arbitrary author <script> tags and inline on* event handlers are always rejected (fail closed); interactive HTML uses
-// reviewed declarative data-* attributes validated by `artifact-interactive.ts`.
+// Turns an agent's Markdown or HTML into one self-contained page. Nothing is filtered: the page's own CSP blocks every
+// network load, and whoever shows it (the phone's preview, `GET /p/:token`) sandboxes it into an origin of its own.
+// What the CSP will block is said in `warnings`, so the agent can fix it.
+
+/** Why a draft was refused: `code` and words for the agent. */
+export class ArtifactRejectedError extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = "ArtifactRejectedError";
+    this.code = code;
+  }
+}
 
 const REMOTE_IMPORT = /@import\s+url\([^)]*\)\s*;?/giu;
 const MERMAID_FENCE = /^```(?:mermaid|diagram)\s*\r?\n([\s\S]*?)^```\s*$/gmu;
@@ -93,53 +97,83 @@ function escapeHtml(raw: string): string {
     .replaceAll("'", "&#39;");
 }
 
-/** Strict security headers applied to isolated static reader HTML responses (disabled while public hosting is off). */
-export function artifactResponseHeadersOf(
-  manifestDigest: string,
-  extra: Record<string, string> = {}
-): Record<string, string> {
-  return {
-    "cache-control": "no-store",
-    "content-security-policy":
-      "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-src about:; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; script-src 'none'; connect-src 'none'; font-src 'none'; worker-src 'none'",
-    "content-type": "text/html; charset=utf-8",
-    "cross-origin-opener-policy": "same-origin",
-    "cross-origin-resource-policy": "same-origin",
-    "referrer-policy": "no-referrer",
-    "x-content-type-options": "nosniff",
-    "x-frame-options": "DENY",
-    "x-life-artifact-digest": manifestDigest,
-    "x-robots-tag": "noindex, nofollow, noarchive",
-    ...extra,
-  };
-}
-
-/** Inner CSP embedded in every sandboxed artifact document: zero unsafe-inline scripts, hash-pinned reviewed runtime only. */
-function innerCspOf(hasInteractiveRuntime: boolean): string {
-  const scriptPolicy = hasInteractiveRuntime
-    ? `script-src 'sha256-${REVIEWED_INTERACTIVE_RUNTIME_CSP_HASH}'`
-    : "script-src 'none'";
-  return [
+/** What the page itself may load or run: its own inline code and styles, data images and fonts, nothing from the network. */
+const documentCspOf = (format: ArtifactFormat): string =>
+  [
     "default-src 'none'",
     "style-src 'unsafe-inline'",
+    `script-src ${format === "html" ? "'unsafe-inline'" : "'none'"}`,
     "img-src data:",
-    scriptPolicy,
+    "font-src data:",
     "connect-src 'none'",
-    "font-src 'none'",
-    "frame-src 'none'",
-    "child-src 'none'",
-    "object-src 'none'",
-    "worker-src 'none'",
     "form-action 'none'",
     "base-uri 'none'",
   ].join("; ");
-}
 
-/** Validates, sanitizes (for SVG) and hashes explicitly supplied local assets. */
-function compileAssets(
-  inputs: readonly ArtifactAssetInput[] | undefined,
-  warnings: string[]
-): { byPath: Map<string, CompiledAsset>; list: CompiledAsset[] } {
+/**
+ * The headers of a public page (`GET /p/:token`). Its `sandbox` gives the page an origin of its own, so it shares nothing
+ * with the connector on the same address: no storage, no cookies, no calls.
+ */
+export const publicPageHeadersOf = ({
+  digest,
+  format,
+}: {
+  digest: string;
+  format: ArtifactFormat;
+}): Record<string, string> => ({
+  "cache-control": "no-store",
+  "content-security-policy": [
+    `sandbox ${format === "html" ? "allow-scripts " : ""}allow-popups allow-popups-to-escape-sandbox`,
+    "frame-ancestors 'none'",
+    documentCspOf(format),
+  ].join("; "),
+  "content-type": "text/html; charset=utf-8",
+  "referrer-policy": "no-referrer",
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "x-life-artifact-digest": digest,
+  "x-robots-tag": "noindex, nofollow, noarchive",
+});
+
+/** Life's wordmark (`assets/brand/life.svg`) in the text's colour. */
+const WORDMARK = readFileSync(
+  join(LIFE_CODE_DIR, "assets", "brand", "life.svg"),
+  "utf8"
+)
+  .replace(/<title>.*?<\/title>/u, "")
+  .replace(/fill="#[0-9a-f]+"/u, 'fill="currentColor"')
+  .replace("<svg ", '<svg aria-hidden="true" ');
+
+/**
+ * The footer under a page: one quiet line in the page's own colour, a closing "Life" drawn as the wordmark. It draws in
+ * its own shadow tree, so a page's styles reach only its place and colour; the text stays beside it for a browser that
+ * knows no shadow template.
+ */
+const footerHtmlOf = (footer: string): string => {
+  const text = escapeHtml(footer);
+  const line = / Life$/u.test(footer)
+    ? `<p role="img" aria-label="${text}">${text.slice(0, -" Life".length)}<span class="life">${WORDMARK}</span></p>`
+    : `<p>${text}</p>`;
+  const css = [
+    ":host { display: block; padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); text-align: center; }",
+    "p { display: inline-flex; align-items: baseline; gap: 6px; margin: 0; opacity: 0.6; font: 15px/1.2 -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', sans-serif; }",
+    ".life svg { display: block; height: 17px; width: auto; }",
+  ].join("\n");
+  return `<footer><template shadowrootmode="open"><style>${css}</style>${line}</template>${text}</footer>`;
+};
+
+/** The public page: the stored document, then his footer when he has one. */
+export const publicPageOf = (
+  documentHtml: string,
+  footer: string | null
+): string =>
+  footer === null ? documentHtml : `${documentHtml}\n${footerHtmlOf(footer)}`;
+
+/** Checks and hashes the supplied assets. */
+function compileAssets(inputs: readonly ArtifactAssetInput[] | undefined): {
+  byPath: Map<string, CompiledAsset>;
+  list: CompiledAsset[];
+} {
   const byPath = new Map<string, CompiledAsset>();
   const list: CompiledAsset[] = [];
   if (!inputs || inputs.length === 0) {
@@ -165,21 +199,7 @@ function compileAssets(
         `Asset exceeds ${MAX_ARTIFACT_ASSET_BYTES} bytes: ${asset.path}`
       );
     }
-    let bytes = new Uint8Array(decoded);
-    if (asset.mime === "image/svg+xml") {
-      const sanitizedSvg = sanitizeHtmlFragment(
-        decoded.toString("utf8"),
-        new Map(),
-        warnings
-      );
-      if (!sanitizedSvg.includes("<svg")) {
-        throw new ArtifactRejectedError(
-          "unsafe_svg_asset",
-          `SVG asset had no safe root element: ${asset.path}`
-        );
-      }
-      bytes = new TextEncoder().encode(sanitizedSvg);
-    }
+    const bytes = new Uint8Array(decoded);
     const sha256 = sha256Hex(bytes);
     const dataUri = `data:${asset.mime};base64,${Buffer.from(bytes).toString("base64")}`;
     const compiled: CompiledAsset = {
@@ -258,61 +278,105 @@ function documentBaseCss(style: ArtifactStyleEffective): string {
   ].join("\n");
 }
 
-/** Builds the complete sandboxed inner HTML document. */
-function buildInnerDocumentHtml(
-  format: ArtifactFormat,
-  title: string,
-  bodyContent: string,
-  style: ArtifactStyleEffective,
-  hasInteractiveRuntime: boolean
+const REMOTE_URL = /^(?:[a-z][a-z0-9+.-]*:)?\/\//iu;
+const REMOTE_CSS =
+  /(?:@import\s+(?:url\(\s*)?|url\(\s*)['"]?((?:https?:)?\/\/[^'")\s;]+)/giu;
+const FILE_ATTR: Readonly<Record<string, string>> = {
+  audio: "src",
+  iframe: "src",
+  img: "src",
+  link: "href",
+  script: "src",
+  source: "src",
+  video: "src",
+};
+
+/** The page with its supplied assets put in, and a warning for each file it names that will not load. */
+function withAssets(
+  html: string,
+  byPath: ReadonlyMap<string, CompiledAsset>,
+  warnings: string[]
 ): string {
-  const csp = escapeHtml(innerCspOf(hasInteractiveRuntime));
-  const baseCss = documentBaseCss(style);
-  const inner =
-    format === "markdown" ? `<main>${bodyContent}</main>` : bodyContent;
-  const runtimeTag = hasInteractiveRuntime
-    ? `\n<script>${REVIEWED_INTERACTIVE_RUNTIME_JS}</script>`
-    : "";
-  return [
-    "<!doctype html>",
-    '<html lang="en">',
-    "<head>",
-    '<meta charset="utf-8">',
-    '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    '<meta name="referrer" content="no-referrer">',
-    `<meta http-equiv="Content-Security-Policy" content="${csp}">`,
-    `<title>${escapeHtml(title)}</title>`,
-    `<style>${baseCss}</style>`,
-    "</head>",
-    `<body>${inner}${runtimeTag}</body>`,
-    "</html>",
-  ].join("\n");
+  const warn = (line: string) => {
+    if (!warnings.includes(line)) {
+      warnings.push(line);
+    }
+  };
+  const warnCss = (css: string) => {
+    for (const [, url = ""] of css.matchAll(REMOTE_CSS)) {
+      warn(`Will not load: ${url.slice(0, 200)} (in CSS). Put it inline.`);
+    }
+  };
+  let css = "";
+  return new HTMLRewriter()
+    .on("style", {
+      text(chunk) {
+        css += chunk.text;
+        if (chunk.lastInTextNode) {
+          warnCss(css);
+          css = "";
+        }
+      },
+    })
+    .on("*", {
+      element(el) {
+        warnCss(el.getAttribute("style") ?? "");
+        const attr = FILE_ATTR[el.tagName];
+        const url = attr === undefined ? "" : (el.getAttribute(attr) ?? "");
+        const path = url.trim().replace(/^\.\//u, "");
+        if (attr === undefined || path === "" || /^(?:data:|#)/iu.test(path)) {
+          return;
+        }
+        const asset = el.tagName === "img" ? byPath.get(path) : undefined;
+        if (asset) {
+          el.setAttribute(attr, asset.dataUri);
+          return;
+        }
+        const why = REMOTE_URL.test(path)
+          ? "pages load nothing from the network"
+          : "no image asset has this path";
+        warn(
+          `Will not load: ${path.slice(0, 200)} (<${el.tagName}>, ${why}). Put it inline.`
+        );
+      },
+    })
+    .transform(html);
 }
 
+/** The page as stored: Life's head first (so its CSP covers everything after), then the page's own markup unchanged. */
+const documentHtmlOf = (
+  format: ArtifactFormat,
+  title: string,
+  content: string,
+  style: ArtifactStyleEffective
+): string =>
+  [
+    "<!doctype html>",
+    '<meta charset="utf-8">',
+    `<meta http-equiv="Content-Security-Policy" content="${documentCspOf(format)}">`,
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    '<meta name="referrer" content="no-referrer">',
+    `<title>${escapeHtml(title)}</title>`,
+    `<style>${documentBaseCss(style)}</style>`,
+    format === "markdown" ? `<main>${content}</main>` : content,
+  ].join("\n");
+
 /**
- * Trusted outer wrapper HTML with zero JavaScript (`script-src 'none'`), pure-CSS keyboard-accessible theme switcher,
- * editable quiet footer, and an opaque sandboxed iframe holding the untrusted artifact document.
+ * The private preview's outer page: a pure-CSS theme switch, the footer, and a sandboxed iframe holding the document.
+ * The public page does not use it: inside a frame a link to `#section` loads the outer address, which breaks the page.
  */
 export function buildArtifactWrapperHtml(args: {
   documentHtml: string;
   format: ArtifactFormat;
-  hasInteractiveRuntime?: boolean;
-  pageDescription?: string;
   pageTitle: string;
   style: ArtifactStyleEffective;
 }): string {
   const tokens = args.style.useLifeTheme
     ? offlineLifeTokensCss()
     : NEUTRAL_WRAPPER_TOKENS_CSS;
-  const allowScripts =
-    args.format === "html" && (args.hasInteractiveRuntime ?? false);
-  const sandbox = allowScripts ? "allow-scripts" : "";
+  const sandbox = args.format === "html" ? "allow-scripts" : "";
   const escapedSrcdoc = escapeHtml(args.documentHtml);
   const escapedTitle = escapeHtml(args.pageTitle);
-  const descriptionTag =
-    args.pageDescription !== undefined && args.pageDescription !== ""
-      ? `<meta name="description" content="${escapeHtml(args.pageDescription)}">`
-      : "";
   const themeControls = args.style.themeSwitch
     ? [
         '<fieldset class="life-theme-switch" aria-label="Appearance">',
@@ -327,9 +391,7 @@ export function buildArtifactWrapperHtml(args: {
       ].join("")
     : "";
   const footerHtml =
-    args.style.footer !== null
-      ? `<footer class="life-footer"><p>${escapeHtml(args.style.footer)}</p></footer>`
-      : "";
+    args.style.footer === null ? "" : footerHtmlOf(args.style.footer);
 
   const wrapperCss = [
     tokens,
@@ -349,12 +411,6 @@ export function buildArtifactWrapperHtml(args: {
     ".life-theme-switch input:focus-visible + label { outline: 2px solid var(--ai); outline-offset: 2px; }",
     ".sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }",
     ".life-frame { flex: 1 1 auto; width: 100%; min-height: 70dvh; border: 0; background: var(--bg); }",
-    ...(footerHtml
-      ? [
-          ".life-footer { padding: 10px 16px; border-top: 1px solid var(--line); font-size: var(--text-meta); color: var(--muted); text-align: center; }",
-          ".life-footer p { margin: 0; }",
-        ]
-      : []),
     "@media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }",
   ].join("\n");
 
@@ -366,7 +422,6 @@ export function buildArtifactWrapperHtml(args: {
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta name="robots" content="noindex, nofollow, noarchive">',
     '<meta name="referrer" content="no-referrer">',
-    descriptionTag,
     `<title>${escapedTitle}</title>`,
     `<style>${wrapperCss}</style>`,
     "</head>",
@@ -386,8 +441,8 @@ export function buildArtifactWrapperHtml(args: {
 }
 
 /**
- * Compiles one artifact draft into immutable, self-contained offline bytes (sanitized inner document + zero-JS
- * isolated outer wrapper + verified local assets) with deterministic SHA-256 digests.
+ * Compiles one artifact draft into immutable, self-contained bytes (the document, the preview's wrapper and the assets)
+ * with deterministic SHA-256 digests.
  */
 export function compileArtifactDraft(
   input: ArtifactDraftInput,
@@ -397,41 +452,30 @@ export function compileArtifactDraft(
   if (sourceBytes > MAX_ARTIFACT_SOURCE_BYTES) {
     throw new ArtifactRejectedError(
       "source_too_large",
-      `Artifact source exceeds ${MAX_ARTIFACT_SOURCE_BYTES} bytes.`
+      `The page source exceeds ${MAX_ARTIFACT_SOURCE_BYTES} bytes.`
     );
   }
   const warnings: string[] = [];
   const style = resolveArtifactStyle(prefs, input.style);
-  const { byPath, list } = compileAssets(input.assets, warnings);
+  const { byPath, list } = compileAssets(input.assets);
 
-  let bodyHtml: string;
-  let hasInteractiveRuntime = false;
-  if (input.format === "markdown") {
-    const withDiagrams = replaceDiagramFences(input.source, warnings);
-    const rendered = Bun.markdown.html(withDiagrams, {
-      strikethrough: true,
-      tables: true,
-      tagFilter: true,
-      tasklists: true,
-    });
-    bodyHtml = sanitizeHtmlFragment(rendered, byPath, warnings);
-  } else {
-    const standalone = sanitizeStandaloneHtml(input.source, byPath);
-    bodyHtml = standalone.bodyHtml;
-    hasInteractiveRuntime = standalone.hasInteractive;
-  }
-
-  const documentHtml = buildInnerDocumentHtml(
+  const html =
+    input.format === "markdown"
+      ? Bun.markdown.html(replaceDiagramFences(input.source, warnings), {
+          strikethrough: true,
+          tables: true,
+          tasklists: true,
+        })
+      : input.source;
+  const documentHtml = documentHtmlOf(
     input.format,
     input.title,
-    bodyHtml,
-    style,
-    hasInteractiveRuntime
+    withAssets(html, byPath, warnings),
+    style
   );
   const wrapperHtml = buildArtifactWrapperHtml({
     documentHtml,
     format: input.format,
-    hasInteractiveRuntime,
     pageTitle: input.title,
     style,
   });
@@ -443,7 +487,7 @@ export function compileArtifactDraft(
   if (totalBytes > MAX_ARTIFACT_SNAPSHOT_BYTES) {
     throw new ArtifactRejectedError(
       "snapshot_too_large",
-      `Compiled artifact snapshot (${totalBytes} bytes) exceeds ${MAX_ARTIFACT_SNAPSHOT_BYTES} bytes.`
+      `The built page (${totalBytes} bytes) exceeds ${MAX_ARTIFACT_SNAPSHOT_BYTES} bytes.`
     );
   }
 

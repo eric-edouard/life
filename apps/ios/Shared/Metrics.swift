@@ -22,6 +22,8 @@ public enum Metrics {
     public static let reactionMark: CGFloat = 24
     /// The disc that opens an ask on its own.
     public static let askDisc: CGFloat = 48
+    /// The disc that dials a card's phone call.
+    public static let callDisc: CGFloat = 56
     /// The cancel disc of the armed "Tell Life" bar over the field.
     public static let cancelDisc: CGFloat = 32
     /// A photo or file waiting in the field's tray, and its remove disc.
@@ -57,6 +59,9 @@ public enum Metrics {
         /// The page colour laid into the bars' glass (`Glass.bar`), so it reads a touch lighter than the page without
         /// going grey (owner, 18 Dec 2026).
         public static let barTint = 0.18
+        /// The ink in a call button's glass: strong enough to be the thing to press, short of the full ink that hides
+        /// the glass.
+        public static let callTint = 0.75
         /// A chat bubble that did not go, still in its place.
         public static let notSent = 0.7
         /// A bubble of his on its way, until it went.

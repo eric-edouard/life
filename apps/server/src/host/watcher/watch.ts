@@ -30,6 +30,10 @@ import {
 import type { readPeople } from "../../memory/people/read-people";
 import { findRef, readsOnce } from "../../memory/reads/find-refs";
 import { parseRef } from "../../memory/refs/refs";
+import {
+  arrivalsGate,
+  headroomEveryFiveMinutes,
+} from "../../memory/runs/schedule";
 import { isLocked } from "../../memory/store/memory-lock";
 import { dayNow } from "../../memory/time/zone-store";
 import type { gather } from "../../memory/units/gather";
@@ -123,6 +127,16 @@ const OWNER_REQUESTS_SETTLE_MS = 50;
 const WITHDRAW_EVERY = 30_000;
 /** A message archived looks for his answers after this: a burst, once. */
 const WITHDRAW_SETTLE_MS = 1000;
+const withdrawJob = supervisedJob({
+  every: WITHDRAW_EVERY,
+  name: "watch.withdraw",
+  run: () => withdrawDraftsAnsweredInChat(),
+});
+const todayJob = supervisedJob({
+  every: TODAY_EVERY,
+  name: "watch.today",
+  run: () => syncToday(),
+});
 /**
  * What a message the archive copied (`MESSAGES_ARRIVED`) starts, each on its own trigger (runs never overlap) with its
  * old timer the fallback: draft cards he answered in the chat itself withdrawn, today's units built. Their stops.
@@ -131,18 +145,20 @@ export const watchMessagesArrived = () => [
   onFileChange({
     debounceMs: WITHDRAW_SETTLE_MS,
     fallbackMs: WITHDRAW_EVERY,
-    job: "watch.withdraw",
+    job: withdrawJob.name,
     ...fileAt(MESSAGES_ARRIVED),
     run: async () => {
-      await withdrawDraftsAnsweredInChat();
+      await withdrawJob.run();
     },
   }),
   onFileChange({
     debounceMs: TODAY_SETTLE_MS,
     fallbackMs: TODAY_EVERY,
-    job: "watch.today",
+    job: todayJob.name,
     ...fileAt(MESSAGES_ARRIVED),
-    run: syncToday,
+    run: async () => {
+      await todayJob.run();
+    },
   }),
 ];
 
@@ -189,6 +205,15 @@ export const fileDescriptions = supervisedJob({
   run: (events: SourceEvent[]) => describeFilesOnArrival(events),
 });
 
+const headroom = headroomEveryFiveMinutes();
+const mayScreenArrivals = arrivalsGate(headroom);
+/** Drawing visuals can wait: none starts while memory's subscription is over its reserve. */
+const unlessOverReserve = async (draw: () => Promise<unknown>) => {
+  if ((await headroom()) !== "over") {
+    await draw();
+  }
+};
+
 const startArrivalReader = supervisedJob({
   every: TODAY_EVERY,
   name: "watch.arrivals",
@@ -200,21 +225,23 @@ const startArrivalReader = supervisedJob({
     const res = await runMatterArrival(
       { ...evidence, voice: await voice() },
       people,
-      { readers: hostObserverReaders() }
+      { mayStart: mayScreenArrivals, readers: hostObserverReaders() }
     );
     if (!isOn("agentService")) {
       recordInboxDelivered();
     }
     if (!isMeasuredCopy()) {
       const reads = readsOnce();
-      backfillOpenMatterVisuals({
-        canOpenRef: async (bare) => {
-          const parsed = parseRef(bare);
-          return "error" in parsed
-            ? false
-            : (await findRef(parsed, reads)).found;
-        },
-      }).catch((error: unknown) =>
+      unlessOverReserve(() =>
+        backfillOpenMatterVisuals({
+          canOpenRef: async (bare) => {
+            const parsed = parseRef(bare);
+            return "error" in parsed
+              ? false
+              : (await findRef(parsed, reads)).found;
+          },
+        })
+      ).catch((error: unknown) =>
         log("run.error", {
           ...errorOf(error),
           step: "watch.matter-visual-arrival",
@@ -245,6 +272,12 @@ const startVoiceNaming = supervisedJob({
       }));
   },
 }).start;
+const requestsPush = supervisedJob({
+  every: MIN,
+  name: "watch.requests_for_owner",
+  run: pushNewRequestsIfChanged,
+});
+
 const startIconPicks = supervisedJob({
   every: TODAY_EVERY,
   name: "watch.icons",
@@ -269,21 +302,25 @@ export async function watch(
     installCodex("startup").catch((error: unknown) =>
       log("run.error", { ...errorOf(error), step: "watch.codex" })
     );
-    backfillOpenAskVisuals(() => {
-      const reads = readsOnce();
-      return (ref) => findRef(ref, reads);
-    }).catch((error: unknown) =>
+    unlessOverReserve(() =>
+      backfillOpenAskVisuals(() => {
+        const reads = readsOnce();
+        return (ref) => findRef(ref, reads);
+      })
+    ).catch((error: unknown) =>
       log("run.error", { ...errorOf(error), step: "watch.ask-visual-backfill" })
     );
     const matterReads = readsOnce();
-    backfillOpenMatterVisuals({
-      canOpenRef: async (bare) => {
-        const parsed = parseRef(bare);
-        return "error" in parsed
-          ? false
-          : (await findRef(parsed, matterReads)).found;
-      },
-    }).catch((error: unknown) =>
+    unlessOverReserve(() =>
+      backfillOpenMatterVisuals({
+        canOpenRef: async (bare) => {
+          const parsed = parseRef(bare);
+          return "error" in parsed
+            ? false
+            : (await findRef(parsed, matterReads)).found;
+        },
+      })
+    ).catch((error: unknown) =>
       log("run.error", {
         ...errorOf(error),
         step: "watch.matter-visual-backfill",
@@ -306,8 +343,10 @@ export async function watch(
       debounceMs: OWNER_REQUESTS_SETTLE_MS,
       ...OWNER_REQUESTS_TRIGGER,
       fallbackMs: MIN,
-      job: "watch.requests_for_owner",
-      run: pushNewRequestsIfChanged,
+      job: requestsPush.name,
+      run: async () => {
+        await requestsPush.run();
+      },
     }),
     stopTodoListRead,
     ...watchMessagesArrived(),
@@ -496,7 +535,7 @@ async function listen(
       // The nightly rewrites the same unit files and index: while it holds the lock (`isLocked` spares the log a line
       // each poll), `owed` keeps the sync due.
       if (!(more || isLocked())) {
-        const afterSync = await syncVoiceIndex(store, page.cursor, owed);
+        const afterSync = await syncVoiceIndex(store, owed);
         owed = afterSync;
       }
       return { cursor: page.cursor };

@@ -131,10 +131,6 @@ struct PendantScreen: View {
                 }
                 .accessibilityHidden(true)
             Text(GlanceCopy.pendant).font(.profileName).accessibilityIdentifier("pendant.status")
-            if capture.macDictatingSince != nil {
-                Text("\(Image(systemName: "laptopcomputer")) Computer dictating").font(.line)
-                    .foregroundStyle(Palette.muted).accessibilityIdentifier("pendant.macDictating")
-            }
             if let line = line(reading) {
                 Text(line).font(.line).foregroundStyle(reading.isFlag ? Palette.flag : Palette.muted)
                     .multilineTextAlignment(.center)

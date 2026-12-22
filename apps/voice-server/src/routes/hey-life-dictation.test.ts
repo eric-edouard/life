@@ -55,7 +55,6 @@ const world = async (
 
 const postPreview = (
   services: ReturnType<typeof speechServices>,
-  mac: Partial<ReturnType<typeof speechServices>["mac"]> = {},
   {
     continuation = false,
     from = FROM,
@@ -63,7 +62,7 @@ const postPreview = (
   }: { continuation?: boolean; from?: string; to?: string } = {}
 ): Promise<Response> =>
   Promise.resolve(
-    createApp({ ...services, mac: { ...services.mac, ...mac } }).request(
+    createApp(services).request(
       `/dictation/hey-life?from=${from}&to=${to}${continuation ? "&continuation=1" : ""}`,
       {
         body: new Blob([pendantOgg(SECONDS).slice()]),
@@ -208,11 +207,9 @@ describe("Hey Life live words", (): void => {
   it("holds audio longer than the stretch it names", async (): Promise<void> => {
     // 3 s of audio stamped as 1 s: a late burst whose stamps can't bound what it holds.
     await world(async (_, speech, services): Promise<void> => {
-      const res = await postPreview(
-        services,
-        {},
-        { to: "2026-01-05T10:00:01.000Z" }
-      );
+      const res = await postPreview(services, {
+        to: "2026-01-05T10:00:01.000Z",
+      });
       expect(res.status).toBe(HTTP_HELD);
       expect(await res.json()).toMatchObject({ error: "held" });
       expect(speech.dictates).toBe(0);
@@ -221,44 +218,11 @@ describe("Hey Life live words", (): void => {
 
   it("refuses a stretch over 10 minutes", async (): Promise<void> => {
     await world(async (_, speech, services): Promise<void> => {
-      const res = await postPreview(
-        services,
-        {},
-        { to: "2026-01-05T10:10:00.001Z" }
-      );
+      const res = await postPreview(services, {
+        to: "2026-01-05T10:10:00.001Z",
+      });
       expect(res.status).toBe(HTTP_INVALID);
       expect(speech.dictates).toBe(0);
-    });
-  });
-
-  it("asks the Mac for fresh proof and holds what it never vouches for", async (): Promise<void> => {
-    await world(async (_, speech, services): Promise<void> => {
-      let asked = 0;
-      const res = await postPreview(services, {
-        requestProof: () => {
-          asked += 1;
-          return true;
-        },
-        vouchedThrough: () => new Date(FROM),
-      });
-      expect(asked).toBe(1);
-      expect(res.status).toBe(HTTP_HELD);
-      expect(speech.dictates).toBe(0);
-    });
-  });
-
-  it("goes once the Mac's fresh proof reaches its end", async (): Promise<void> => {
-    await world(async (_, speech, services): Promise<void> => {
-      let vouched = new Date(FROM);
-      const res = await postPreview(services, {
-        requestProof: () => {
-          vouched = new Date(TO);
-          return true;
-        },
-        vouchedThrough: () => vouched,
-      });
-      expect(res.status).toBe(HTTP_OK);
-      expect(speech.dictates).toBe(1);
     });
   });
 
@@ -275,7 +239,7 @@ describe("Hey Life live words", (): void => {
       expect(defaultRes.status).toBe(HTTP_OK);
       expect(await defaultRes.json()).toStrictEqual({ text: "" });
       // Continuation preview returns trimmed follow-up text.
-      const contRes = await postPreview(services, {}, { continuation: true });
+      const contRes = await postPreview(services, { continuation: true });
       expect(contRes.status).toBe(HTTP_OK);
       expect(await contRes.json()).toStrictEqual({
         text: "also check the hotel",
@@ -287,7 +251,7 @@ describe("Hey Life live words", (): void => {
         source: "com.example.dictation",
         startedAt: "2026-01-05T09:59:59.500Z",
       });
-      const heldRes = await postPreview(services, {}, { continuation: true });
+      const heldRes = await postPreview(services, { continuation: true });
       expect(heldRes.status).toBe(HTTP_HELD);
     });
   });

@@ -55,7 +55,11 @@ export async function notifyPhone(push: Push) {
   })
     .then((answer) => {
       const a = (answer ?? {}) as { reason?: string; sent?: boolean };
-      recordPhonePush(a);
+      // A relay behind this host refuses the newest kind while every other push still lands: no "notifications don't
+      // reach your phone" from that one alone.
+      if (a.sent === true || push.kind !== "hostUpdate.available") {
+        recordPhonePush(a);
+      }
       if (a.sent !== true) {
         log("voice.write", { phase: "not-sent", reason: a.reason ?? null });
       }

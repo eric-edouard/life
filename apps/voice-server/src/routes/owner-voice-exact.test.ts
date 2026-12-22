@@ -114,7 +114,7 @@ const ExactReply = z.object({
   ),
 });
 
-function buildApp(vouchedAt?: Date) {
+function buildApp() {
   const cfg = testConfig("http://localhost:1", {
     IDENTITY_SECRET: secret,
     IDENTITY_URL: worker.url.href,
@@ -122,14 +122,6 @@ function buildApp(vouchedAt?: Date) {
   return createApp(
     services(cfg, env.db, {
       audio,
-      ...(vouchedAt
-        ? {
-            mac: {
-              ...services(cfg, env.db).mac,
-              vouchedThrough: () => vouchedAt,
-            },
-          }
-        : {}),
       queue: {
         invalidateStale: () => undefined,
         items: () => [],
@@ -322,7 +314,7 @@ test("exact: true returns all 3 refusals in one conversation (and >8 total) with
   ).toBe(false);
 });
 
-test("exact: true leaves turns unlisted when identity/model is down, busy, or unvouched, and when embed budget runs out", async () => {
+test("exact: true leaves turns unlisted when identity/model is down, or busy, and when embed budget runs out", async () => {
   seedOwner();
   const fast = seedJob({ at: NOW - 10 * MIN });
   const slow = seedJob({ at: NOW - 11 * MIN });
@@ -358,19 +350,8 @@ test("exact: true leaves turns unlisted when identity/model is down, busy, or un
     unavailable: [{ jobId: short.jobId, turnIndex: 0 }],
   });
 
-  // 3. Unvouched Mac watermark -> turn is unlisted (transient), not unavailable.
   embedAnswer = defaultEmbedAnswer;
-  const unvouchedApp = buildApp(new Date(NOW - 20 * MIN));
-  const unvouchedRes = await post(unvouchedApp, {
-    exact: true,
-    turns: [{ jobId: fast.jobId, turnIndex: 0 }],
-  });
-  expect(ExactReply.parse(await unvouchedRes.json())).toEqual({
-    candidates: [],
-    unavailable: [],
-  });
-
-  // 4. Shared embed budget exhaustion -> fast is returned, short is unavailable, slow is unlisted (neither list).
+  // 3. Shared embed budget exhaustion -> fast is returned, short is unavailable, slow is unlisted (neither list).
   let calls = 0;
   embedAnswer = async (ranges) => {
     calls += 1;
@@ -390,7 +371,6 @@ test("exact: true leaves turns unlisted when identity/model is down, busy, or un
       config: cfg,
       db: env.db,
       embedBudgetMs: 120,
-      mac: { vouchedThrough: () => new Date(NOW + DAY) },
     },
     [
       { jobId: fast.jobId, turnIndex: 0 },

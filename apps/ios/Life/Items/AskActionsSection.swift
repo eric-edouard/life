@@ -246,7 +246,7 @@ struct AskActionsSection: View {
             : requestForOwner.isMultiSelect
                 ? AppPillID.donePicks
                 // Cream only when the server sends an explicit recommendation (SHARED-RULES §3).
-                : requestForOwner.recommended
+                : requestForOwner.filledPick
         let handedPassed = action.steps.contains { $0.kind == .handed && $0.passedAt != nil }
         let blocked = !isConfirmed && isOnce && failure?.canTryAgain == false ? tapped : nil
         let isOutOfReach = life.isOutOfReach

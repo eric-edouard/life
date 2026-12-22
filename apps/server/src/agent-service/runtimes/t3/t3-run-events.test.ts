@@ -279,6 +279,57 @@ test("only a failed provider usage_limit item with a validated ISO resetAt sets 
 
 // The phone's overview of agents' work: a run's task list (T3's `todo_list` item: Claude's TodoWrite or task tools,
 // Codex's plan) reaches Life as a `plan` update; one another run of the same thread wrote is never this run's.
+test("a compaction in the run is told once; an earlier run's is not", () => {
+  const heard: string[] = [];
+  const follower = runFollowerOf("msg_test", {
+    begun: () => undefined,
+    ended: () => undefined,
+    toolStarted: () => undefined,
+    update: (u) => {
+      heard.push(u.kind);
+    },
+    used: () => undefined,
+  });
+  const compaction = (runId: string) => ({
+    id: `item_${runId}`,
+    providerTurnId: "pturn_test",
+    runId,
+    status: "completed",
+    type: "compaction",
+  });
+  follower.hear({
+    kind: "snapshot",
+    projection: {
+      messages: [],
+      providerThreads: [],
+      providerTurns: [],
+      runs: [
+        {
+          activeAttemptId: "att_test",
+          id: "run_test",
+          ordinal: 2,
+          startedAt: null,
+          status: "running",
+          threadId: "thr_test",
+          userMessageId: "msg_test",
+        },
+      ],
+      turnItems: [compaction("run_earlier")],
+    },
+    sequence: 1,
+  });
+  expect(heard).toEqual([]);
+  follower.hear({
+    event: {
+      payload: compaction("run_test"),
+      type: "turn-item.updated",
+    },
+    kind: "event",
+    sequence: 2,
+  });
+  expect(heard).toEqual(["compacted"]);
+});
+
 test("a run's todo_list item is its plan; another run's is ignored", () => {
   const plans: unknown[] = [];
   const follower = runFollowerOf("msg_test", {

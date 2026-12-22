@@ -110,6 +110,22 @@ const withQuietCli = async <T>(
   }
 };
 
+it("settings-cli-haptics: phone.haptics is on until his words turn it off, and reset turns it back on", async (): Promise<void> => {
+  await withQuietCli(undefined, async (run): Promise<void> => {
+    const off = ["set", "phone.haptics", "false", "--said", "no haptics"];
+    expect(await run(off)).toBe(CLI_OK);
+    expect(readSettings().phone?.haptics).toBe(false);
+    expect(await run(["set", "phone.haptics", "soft", "--said", "x"])).toBe(
+      CLI_REFUSED
+    );
+    expect(readSettings().phone?.haptics).toBe(false);
+    expect(await run(["reset", "phone.haptics", "--said", "back"])).toBe(
+      CLI_OK
+    );
+    expect(readSettings().phone?.haptics).toBeUndefined();
+  });
+});
+
 describe("bun life settings messaging", (): void => {
   it("settings-cli-messaging: accepts messaging switches and confirmed Draft my replies from owner terminal", async (): Promise<void> => {
     await withQuietCli(undefined, async (run): Promise<void> => {

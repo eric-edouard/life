@@ -261,3 +261,14 @@ export const isReadsSession = (
       "select 1 from session where agent_id = ? and ref = ? and why_ended = ? limit 1"
     )
     .get(agentId, session, READS_SESSION) !== null;
+
+/** When a turn last ran to its end (`ran`) and last failed, by its matter and its agent's runtime. */
+export const lastEndsByMatter = (db: Database) =>
+  db
+    .query<
+      { at: string; matter: string | null; ran: number; runtime: string },
+      []
+    >(
+      "select t.matter_id as matter, a.runtime, t.outcome not in ('failed', 'cut') as ran, max(t.ended_at) as at from turn t join agent a on a.id = t.agent_id where t.ended_at is not null group by 1, 2, 3"
+    )
+    .all();

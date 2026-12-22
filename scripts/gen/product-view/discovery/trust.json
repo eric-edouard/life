@@ -106,19 +106,17 @@
       "title": "Did that person actually say it?",
       "trigger": "Nightly voice naming guesses unnamed speakers, or the watcher evaluates spoken asks and dictation.",
       "outcome": "voice-naming stores speaker guesses with computed confidence (sure, likely, weak) in read-replies/ without creating or folding people or modifying voice-server speaker labels. Guesses render only as \"(probably X)\" in fetch when voiceGuessesShown is enabled or as \"Is this X?\" cards; spoken asks (\"Hey Life\") ignore uncertain or non-owner attribution.",
-      "limits": "A \"probably\" voice guess leaves downstream observation speakers as unknown: rather than promoting them to confirmed person refs. Local speech errors back off in route-turns without silently switching to paid cloud transcription, and quiet-dictation waits when Mac mic event ordering is lost without erasing raw audio.",
+      "limits": "A \"probably\" voice guess leaves downstream observation speakers as unknown: rather than promoting them to confirmed person refs. Local speech errors back off in route-turns without silently switching to paid cloud transcription.",
       "sources": [
         "apps/server/src/memory/people/voice-naming.ts:188",
         "apps/server/src/memory/people/voice-guesses.ts:61",
-        "apps/voice-server/src/transcribe/route-turns.ts:74",
-        "apps/voice-server/src/mac/quiet-dictation.ts:91"
+        "apps/voice-server/src/transcribe/route-turns.ts:74"
       ],
       "tests": [
         "apps/server/src/memory/people/voice-guesses.test.ts:98",
-        "apps/voice-server/src/transcribe/route-turns.test.ts:37",
-        "apps/voice-server/src/mac/quiet-dictation.test.ts:41"
+        "apps/voice-server/src/transcribe/route-turns.test.ts:37"
       ],
-      "proof": "Inspected tests verify voice-guess key binding, non-overwriting of invalid newer guesses, language routing consent boundaries, and Mac dictation interval padding; real speaker recognition accuracy and live audio capture are untested.",
+      "proof": "Inspected tests verify voice-guess key binding, non-overwriting of invalid newer guesses, and language routing consent boundaries; real speaker recognition accuracy and live audio capture are untested.",
       "behaviors": ["speaker", "visits", "wake", "voice-feed"],
       "journeys": ["J003", "J033"],
       "answer": "A suggested voice identity has a confidence level. Recordings, dictation and a confirmed association are different kinds of evidence."

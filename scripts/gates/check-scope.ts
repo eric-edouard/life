@@ -130,8 +130,8 @@ const KEY_FLOW_PROOFS = [
   "./scripts/gates/instructions-paths.test.ts",
 ];
 
-/** The phone, the Mac helper and Life.app's Swift sources. */
-export const SWIFT_DIR = /^apps\/(?:mac|ios|voice-quiet)\//u;
+/** The phone's and Life.app's Swift sources. */
+export const SWIFT_DIR = /^apps\/(?:mac|ios)\//u;
 
 /** Files Swift reads from the server (wire fixtures and OpenAPI schema). */
 export const isSwiftWire = (f: string) =>

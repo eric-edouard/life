@@ -51,7 +51,7 @@ struct PendantView: View {
         let cachedLatest = PendantCache.serverID == sync.pairedServerID ? PendantCache.latest : nil
         let cachedReadiness = PendantCache.serverID == sync.pairedServerID ? PendantCache.readiness : nil
         PendantScreen(
-            capture: CaptureFacts(capture, macDictatingSince: sync.macDictatingSince, uploads: sync.uploads),
+            capture: CaptureFacts(capture, uploads: sync.uploads),
             latest: latest ?? cachedLatest, journey: journey,
             readiness: readiness ?? cachedReadiness,
             isVoiceServerReachable: !health.hasFailed,
@@ -209,7 +209,6 @@ private extension SoundJourney.Standing {
         case .leavingPhone: "from_phone"
         case .gettingWords: "transcribing"
         case .wordsLate: "words_late"
-        case .waitsForMac: "helper_away"
         case .transcriptionOff: "transcription_off"
         case .computerAway: "computer_away"
         case .notPaired: "not_paired"
