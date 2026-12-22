@@ -111,7 +111,7 @@ private struct YesterdayFigure: View {
         ExampleFigure(
             caption: "Yesterday", figure: figure, side: other == nil ? side : nil,
             spoken: other == nil
-                ? "\(figure) from Life\(side.map { ", \($0)" } ?? "")." : "\(figure) notifications would come through."
+                ? "\(figure) from Life\(side.map { ", \($0)" } ?? "")." : "\(figure) notifications."
         ) {
             LockScreenPicture(notices: Array(notices.suffix(Self.drawn)), earlier: max(0, notices.count - Self.drawn))
         }
