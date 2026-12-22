@@ -126,6 +126,9 @@ export function tappedEntryHolding(
   );
 }
 
+type SpokenAsk =
+  ReturnType<typeof spokenAsksOf> extends Map<string, infer A> ? A : never;
+
 /**
  * The entry that already holds his tap on the wake that started at `wakeStart`, tapped at `sentAt` (ISO): an earlier
  * tap on that wake (deleted included), or a pendant ask (never a press) of that same wake, or said in that tap's span
@@ -165,21 +168,38 @@ export function wakeEntryOf(
       ? [{ askKey: e.askKey, id: e.id }]
       : []
   );
-  const asks = spokenAsksOf(spoken);
+  const asks = spokenAsksOf(spoken, {
+    withTurnEnds: followUpStart !== undefined,
+  });
+  // A send took this ask's turns that started before it went, whole (`laterWordsOf`): one that runs on into the
+  // follow-up, or whose end can't be read, may hold words nothing asked. Asking twice beats losing them.
+  const hasAskedAll = (a: SpokenAsk, into: number) => {
+    const sent = tappedEntryHolding(db, a);
+    return (
+      sent === undefined ||
+      a.turnsSaid?.every((t) => {
+        const at = Date.parse(t.at);
+        const isTaken =
+          at <= sent.sentAt ||
+          (at <= tappedAt &&
+            tappedEntryHolding(db, { saidAt: t.at }) !== undefined);
+        return (
+          !isTaken ||
+          (t.end !== undefined && Date.parse(t.end) - into <= WAKE_TOLERANCE_MS)
+        );
+      }) === true
+    );
+  };
   // The recording landed first: its ask runs from before the follow-up's end to over `WAKE_TOLERANCE_MS` into it. Never
   // compared with that end: his phone's audio runs on through the quiet after his last word.
-  const isHeldFollowUp = (a: {
-    rootWakeStart?: string;
-    saidAt: string;
-    speechEnd?: string;
-    wakeStart?: string;
-  }) =>
+  const isHeldFollowUp = (a: SpokenAsk) =>
     followUpStart !== undefined &&
     a.rootWakeStart !== undefined &&
     a.speechEnd !== undefined &&
     isSameWake(Date.parse(a.rootWakeStart), start) &&
     saidAtOf(a) <= tappedAt &&
-    Date.parse(a.speechEnd) - followUpStart > WAKE_TOLERANCE_MS;
+    Date.parse(a.speechEnd) - followUpStart > WAKE_TOLERANCE_MS &&
+    hasAskedAll(a, followUpStart);
   return spoken.find((e) => {
     const a = asks.get(e.askKey);
     return (

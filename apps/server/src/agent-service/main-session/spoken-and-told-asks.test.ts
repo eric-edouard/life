@@ -31,6 +31,7 @@ import { localTime, time } from "../../memory/time/zone-store";
 import { apply } from "../../sources/voice-server/voice-server-feed";
 import * as push from "../../sources/voice-server/voice-server-push";
 import * as speakers from "../../sources/voice-server/voice-server-speakers";
+import { openStore } from "../../sources/voice-server/voice-store";
 import { turnRef } from "../../sources/voice-server/voice-turns";
 import {
   pageFixture,
@@ -2446,26 +2447,48 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
     ).toBe(first?.id);
   });
 
-  // The recording holds both parts, his last word `ended` seconds after the wake: Life asks the part no send took.
+  /**
+   * The recording of the wake lands with two turns, `first` from the wake and `second` from 8 s, his last word `ended`
+   * seconds after the wake: Life asks the part no send took. `firstEnd`: when the first turn ended, as the voice store
+   * has it; null when the store does not have the turn.
+   */
   const landRecording = async (
     c: ReturnType<typeof followUpCase>,
-    ended: number
+    ended: number,
+    {
+      first = "Hey Life check my calendar",
+      firstEnd = 3.2,
+      second = "and text Marc yes",
+    }: { first?: string; firstEnd?: number | null; second?: string } = {}
   ) => {
     n += 1;
+    const jobId = `job-both${n}`;
+    if (firstEnd !== null) {
+      const store = openStore();
+      apply(
+        store,
+        pageFixture({
+          turns: [
+            {
+              ...turnFixture(0, c.at(0), null, null, `conv_both${n}`),
+              endAt: c.at(firstEnd),
+              jobId,
+            },
+          ],
+        })
+      );
+      store.db.close();
+    }
     ask(
-      {
-        at: c.at(0),
-        quote: "Hey Life check my calendar and text Marc yes",
-        ref: `job-both${n}:0@x`,
-      },
+      { at: c.at(0), quote: `${first} ${second}`, ref: `${jobId}:0@x` },
       {
         agent: AGENT_SERVICE_ID,
         confidence: "high",
         conversation: `conv_both${n}`,
         turns: [0, 1],
         turnsSaid: [
-          { at: c.at(0), quote: "Hey Life check my calendar" },
-          { at: c.at(8), quote: "and text Marc yes" },
+          { at: c.at(0), quote: first },
+          { at: c.at(8), quote: second },
         ],
         wakeStart: c.at(0),
       },
@@ -2496,6 +2519,45 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       ).toMatchObject({ code: "wake_already_asked" });
     }
     expect(c.live().map((e) => e.words)).toEqual(both);
+  });
+
+  for (const [what, firstEnd] of [
+    ["he spoke on past his tap", 6],
+    ["the voice store does not have that turn", null],
+  ] as const) {
+    test(`a follow-up is asked when the recording may have dropped its first words: ${what}`, async () => {
+      pushesOff();
+      const c = followUpCase();
+      // He taps at 3 s and goes on with no pause: the recording's first turn holds both sides of the tap.
+      void c.send("root", "Hey Life call Marc", 0, 3);
+      await settle();
+      await landRecording(c, 10, {
+        first: "Hey Life call Marc but only after six",
+        firstEnd,
+        second: "and tell him why",
+      });
+      const late = "but only after six and tell him why";
+      void c.send("late", late, 3, 12);
+      await settle();
+      expect(c.live().map((e) => e.words)).toEqual([
+        "Hey Life call Marc",
+        "and tell him why",
+        late,
+      ]);
+    });
+  }
+
+  test("a recording that landed before any send holds the follow-up, however long its turns", async () => {
+    pushesOff();
+    const c = followUpCase();
+    await landRecording(c, 10, { firstEnd: 6 });
+    expect(await c.send("root", "Hey Life check my", 0, 3)).toMatchObject({
+      code: "wake_already_asked",
+    });
+    expect(
+      await c.send("late", "calendar and text Marc yes", 3, 12)
+    ).toMatchObject({ code: "wake_already_asked" });
+    expect(c.live()).toHaveLength(1);
   });
 
   test("a follow-up said after the recording's end is still asked", async () => {
