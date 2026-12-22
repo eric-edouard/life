@@ -130,6 +130,71 @@ internal struct OverviewWindowTests {
         }
     }
 
+    /// Setup on its own page in its real window, over a made-up host; `backup` answers `backup start`.
+    private func openSetup(
+        _ fake: FakeOverview, at step: String, defaults: UserDefaults,
+        backup: @escaping @MainActor () async -> SetupHost.Ran = { (0, "", "") }
+    ) async throws -> Setup {
+        RenderedSetupHarness.launchAppOnce
+        SetupWindow.resetForTesting()
+        OverviewWindow.close()
+        let stay: () -> Void = {
+            // a test never comes to the front
+        }
+        SetupWindow.activate = stay
+        OverviewWindow.activate = stay
+        OverviewWindow.hostOf = { _ in fake.host }
+        await fake.supervisor.refresh()
+        let host = RenderedSetupHarness.makeHost(defaults: defaults) { args, _ in
+            switch args.prefix(2) {
+            case ["backup", "folders"]: (0, #"[{"name":"iCloud Drive","path":"/made-up/icloud","free":"120 GB"}]"#, "")
+            case ["backup", "start"]: await backup()
+            default: (0, "{}", "")
+            }
+        }
+        SetupWindow.show(supervisor: fake.supervisor, step: step, host: host)
+        return try #require(SetupWindow.setup)
+    }
+
+    @Test(
+        "setup-hands-over: Pair later turns setup's own window into the map's, and a late recovery key brings setup back"
+    )
+    internal func setupHandsItsWindowOver() async throws {
+        let suite = "test.handover.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let fake = try FakeOverview("new", isPaired: false)
+        var gate: CheckedContinuation<SetupHost.Ran, Never>?
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            SetupWindow.resetForTesting()
+            OverviewWindow.close()
+            OverviewWindow.hostOf = { .mac(supervisor: $0) }
+            fake.supervisor.stop()
+        }
+        let setup = try await openSetup(fake, at: "backup", defaults: defaults) {
+            await withCheckedContinuation { gate = $0 }
+        }
+        let window = try #require(SetupWindow.open)
+        await setup.readFolders()
+        setup.select(folder: try #require(setup.folders.first))
+        let backup = Task { await setup.startBackup() }
+        await FakeOverview.eventually("the backup starts") { gate != nil }
+        setup.cancelBackup()
+
+        setup.jump(to: .pair)
+        setup.pairLater()
+        #expect(defaults.bool(forKey: Setup.reachedEnd))
+        #expect(SetupWindow.open == nil && OverviewWindow.window === window)
+        #expect(OverviewWindow.model?.notice == .pairLater)
+        #expect(window.contentMinSize.width == 980 && window.styleMask.contains(.resizable))
+
+        gate?.resume(returning: (0, "MADE-UP-RECOVERY-KEY\n", ""))
+        await backup.value
+        let second = try #require(SetupWindow.open, "the key has no window to be read in")
+        #expect(second !== window && OverviewWindow.window === window)
+        #expect(setup.step == .backup && setup.backupKey == "MADE-UP-RECOVERY-KEY")
+    }
+
     // MARK: - Activity
 
     @Test("overview-activity-drawn: every line in plain words, its log line whole, its words or that they were deleted")

@@ -37,12 +37,17 @@ internal final class FakeOverview {
     internal let supervisor: Supervisor
     internal let model: OverviewModel
 
+    /// The closures alone, for a window that makes its own model.
+    internal var host: OverviewHost { box.host }
+    private let box = Box()
     private let suite = "test.overview.\(UUID().uuidString)"
 
-    internal init(_ name: String, integrations: [Integration] = [], end: OverviewNotice? = nil) throws {
+    internal init(_ name: String, integrations: [Integration] = [], isPaired: Bool = true, end: OverviewNotice? = nil)
+        throws
+    {
         overview = .success(try Self.fixture(name))
-        let info = try RenderedSetupHarness.makeInfo(started: true, paired: true)
-        let box = Box()
+        let info = try RenderedSetupHarness.makeInfo(started: true, paired: isPaired)
+        let box = box
         supervisor = Supervisor(
             readInfo: { .success(info) }, process: { _ in Process() },
             refreshVoice: {
