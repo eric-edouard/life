@@ -144,11 +144,16 @@ public struct HeyLifeSpeechEnd: Sendable, Equatable {
         return ask.speechEnd
     }
 
+    /// Whether enough loud speech followed `after` for a plain-quiet cut to fire.
+    public var canEnd: Bool { loudFor >= Self.spoken - Self.slack }
+    /// Whether enough loud speech followed `quickAfter` for Smart Turn to be asked.
+    public var canAskSmartTurn: Bool { quickLoudFor >= Self.spoken - Self.slack }
+
     /// Advances silence to `at` when the pendant's firmware VAD pauses BLE page streaming after speech ends.
     /// Returns `lastLoud` once `quiet` (1.6 s) has elapsed past `lastLoud`, without marking `heardSpans` so any late
     /// arriving BLE page for that span still merges cleanly.
     public mutating func silenceElapsed(to at: Date) -> Date? {
-        guard ended == nil, loudFor >= Self.spoken - Self.slack, let lastLoud,
+        guard ended == nil, canEnd, let lastLoud,
             at.timeIntervalSince(lastLoud) >= Self.quiet - Self.slack
         else { return nil }
         ended = lastLoud

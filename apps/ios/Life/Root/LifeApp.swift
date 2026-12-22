@@ -436,9 +436,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         guard !decoded.isEmpty else { return }
         keepSmartTurnAudio(decoded)
         let sampleRate = Int(PendantAudio.sampleRate)
+        var lastSeedEnd: Date?
         for (start, pcm) in decoded {
             let frames = HeyLifeSpeechEnd.levels(of: pcm, sampleRate: sampleRate)
             let duration = Double(pcm.count) / Double(sampleRate)
+            lastSeedEnd = max(lastSeedEnd ?? start, start.addingTimeInterval(duration))
             record(start: start, frames: frames, duration: duration, wake: wake)
             guard ask.phase == .listening, ask.sent == nil, speechEnd?.wake == wake, speechEnd?.end.ended == nil
             else { continue }
@@ -448,8 +450,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 cut(ask: ask.id, wake: wake, at: end, isContinuation: ask.isContinuation == true)
             }
         }
-        guard ask.phase == .listening, ask.sent == nil, speechEnd?.wake == wake, speechEnd?.end.ended == nil,
-            let asks = speechEnd?.end.asks, !asks.isEmpty,
+        guard ask.phase == .listening, ask.sent == nil, speechEnd?.wake == wake, speechEnd?.end.ended == nil
+        else { return }
+        if let lastSeedEnd {
+            armSilenceWatchdog(askId: ask.id, wake: wake, pageEnd: lastSeedEnd)
+        }
+        guard let asks = speechEnd?.end.asks, !asks.isEmpty,
             let armAfter = speechEnd?.end.after
         else { return }
         Task { await askSmartTurn(asks, askId: ask.id, wake: wake, armAfter: armAfter) }
@@ -556,19 +562,23 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// `quickQuiet` + BLE margin, then falls back to plain `quiet`, always calling `cut(...)` + fast verification.
     private var silenceWatchdog: Task<Void, Never>?
 
-    private static let bleSilenceMargin: TimeInterval = 0.4
+    /// Minimum inactivity past the pendant's normal ~1.5 s BLE page cadence before assuming firmware VAD paused pages.
+    private static let blePageCadenceMargin: TimeInterval = 1.8
 
     private func armSilenceWatchdog(askId: UUID, wake: HeyLifeState.Wake, pageEnd: Date) {
         silenceWatchdog?.cancel()
         silenceWatchdog = nil
         guard let current = speechEnd, current.wake == wake, current.end.ended == nil,
             let lastLoud = current.end.lastLoud,
-            current.end.loudFor >= HeyLifeSpeechEnd.spoken - HeyLifeSpeechEnd.slack
+            current.end.canEnd
         else { return }
         let armAfter = current.end.after
         let alreadyQuiet = max(0, pageEnd.timeIntervalSince(lastLoud))
-        let quickDelay = max(Self.bleSilenceMargin, HeyLifeSpeechEnd.quickQuiet - alreadyQuiet + Self.bleSilenceMargin)
-        let quietDelay = max(quickDelay, HeyLifeSpeechEnd.quiet - alreadyQuiet + Self.bleSilenceMargin)
+        // Never fire before a normal 1.5 s live BLE page has had time to arrive and cancel this watchdog.
+        let quickDelay = max(Self.blePageCadenceMargin, HeyLifeSpeechEnd.quickQuiet - alreadyQuiet)
+        let quietDelay = max(
+            quickDelay + (HeyLifeSpeechEnd.quiet - HeyLifeSpeechEnd.quickQuiet),
+            HeyLifeSpeechEnd.quiet - alreadyQuiet + Self.blePageCadenceMargin)
         silenceWatchdog = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(quickDelay)) } catch { return }
             guard let self, !Task.isCancelled,
@@ -577,7 +587,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 let shown = self.life.thread.heyLife.shown, shown.id == askId,
                 shown.phase == .listening, shown.sent == nil
             else { return }
-            if active.end.quickLoudFor >= HeyLifeSpeechEnd.spoken - HeyLifeSpeechEnd.slack {
+            if active.end.canAskSmartTurn {
                 await self.smartTurnKeep?.value
                 let syntheticAsk = HeyLifeSpeechEnd.Ask(
                     at: lastLoud.addingTimeInterval(HeyLifeSpeechEnd.quickQuiet),
