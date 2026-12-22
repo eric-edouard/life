@@ -58,6 +58,8 @@ struct AttachmentPhotos: View {
         .photosPickerStyle(.inline)
         .photosPickerDisabledCapabilities(.selectionActions)
         .photosPickerAccessoryVisibility(.hidden, edges: .bottom)
+        // The picker numbers each pick in white on the tint: Life's cream would hide it in dark.
+        .tint(Palette.switchOn)
         .disabled(reading != nil)
         .onChange(of: selection) { clearProblem() }
     }
