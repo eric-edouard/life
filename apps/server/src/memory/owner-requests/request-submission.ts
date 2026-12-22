@@ -181,7 +181,7 @@ export const Ask = z
     options: z.array(Option).min(2).max(4),
     /** What happens after his yes, its steps in order (`fetch("ask/plan")`), on any card. */
     plan: z.array(PlanStep).min(1).max(12).optional(),
-    /** The asker's call on telling him (`gate.ts`): what each value does at his interruption level is `gateVerdictOf`'s table, told to the asker by `interruptionLevelLine`. Unset: `now` when due within his `cardMaxHoldHours` (12 by default), else `none`. His `interrupt`, `quiet`, `batch` and a bad moment still decide. */
+    /** The asker's call on telling him (`gate.ts`): what each value does at his interruption level is `gateVerdictOf`'s table, told to the asker by `interruptionLevelLine`. Unset: `now` when due within 12 h, else `none`. His `interrupt`, `quiet`, `batch` and a bad moment still decide. */
     push: z
       .enum(["now", "good_moment", "none"])
       .optional()

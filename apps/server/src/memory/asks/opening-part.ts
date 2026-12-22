@@ -1,5 +1,4 @@
 import { daysBefore } from "../../core/clock";
-import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { RequestForOwnerGroup } from "../../core/request-for-owner-group";
 import { wall } from "../time/zone-store";
 
@@ -53,16 +52,15 @@ export const openingPartOf = (c: Rankable): OpeningPart | null => {
   return NOW.has(c.group) ? "now" : "questions";
 };
 
+/** A step he owes asks him (blocks his inbox) from this many days before its due day. */
+export const ASK_WITHIN_DAYS = 3;
+
 /**
  * How his open step is asked (his words of 28 Nov 2026), pure: never hidden here (the matter gate hides, `askOf` in
- * `your-move.ts`); it blocks when its due day (`due`, a whole date) is within his `askWithinDays`, passed included.
+ * `your-move.ts`); it blocks when its due day (`due`, a whole date) is within `ASK_WITHIN_DAYS`, passed included.
  */
-export const askOfStep = (
-  due: string | undefined,
-  today: string,
-  askWithinDays = PREFERENCE_DEFAULTS.askWithinDays
-) => ({
-  isBlocking: due !== undefined && due <= daysBefore(today, -askWithinDays),
+export const askOfStep = (due: string | undefined, today: string) => ({
+  isBlocking: due !== undefined && due <= daysBefore(today, -ASK_WITHIN_DAYS),
   isMoveHidden: false,
 });
 

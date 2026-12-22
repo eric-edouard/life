@@ -156,27 +156,19 @@ test("settings-cross-process-freshness: a process reads changes without invalida
 
 test("preferences-safety-not-settable: his preferences are only Life's pacing; no safety rule is a setting or a preference", () => {
   expect(Object.keys(Preferences.shape).toSorted()).toEqual([
-    "askWithinDays",
-    "autoAddDaily",
     "calendarReminderMinutes",
     "callsPastSpendingStop",
     "cardDeadlineMarginHours",
-    "cardMaxHoldHours",
-    "eventWakeGapMinutes",
     "importantWorkStopTimes",
     "minInterruptImpact",
-    "notNowHoldHours",
-    "ownPromiseWaitHours",
     "pastMonthWakeDelayMinutes",
-    "urgentWithinHours",
-    "wakeSettleSeconds",
     "workSpendingStopPercent",
   ]);
   for (const safety of [
     { sendGuard: false },
     { preferences: { sendGuard: false } },
     { preferences: { exactDraftSend: false } },
-    { preferences: { askWithinDays: 31 } },
+    { preferences: { calendarReminderMinutes: 1441 } },
     { preferences: { minInterruptImpact: "none" } },
   ]) {
     expect(Settings.safeParse(safety).success).toBe(false);
@@ -271,7 +263,7 @@ test("convert saved OpenRouter pins just once, keep other accounts and reject un
     });
     expect(readSettings(file)).toEqual(converted);
     const backups = readdirSync(dir).filter((name) =>
-      name.startsWith("settings.json.before-flash-")
+      name.startsWith("settings.json.before-conversion-")
     );
     expect(backups).toHaveLength(1);
     const [backupName] = backups;

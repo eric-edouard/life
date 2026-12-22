@@ -5,7 +5,6 @@ import { readPreferences } from "../../core/settings";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { readInstructionsAt } from "../../memory/matters/instructions";
 import {
-  cardHoldsOf,
   effectsOf,
 } from "../../memory/owner-requests/gate-verdict";
 import { isFaceIdInlineHold } from "../../memory/owner-requests/owner-request-delivery";
@@ -170,14 +169,14 @@ function withLevels(
   }[],
   day: DayRange
 ): YesterdayNotification[] {
-  const holds = cardHoldsOf(readPreferences());
+  const { cardDeadlineMarginHours: marginHours } = readPreferences();
   const instructionsAt = readInstructionsAt();
   return rows.map(({ card, own, row }) => {
     const wordsAt = requestInstructionsAt(card, instructionsAt);
     const atLevels = atLevelsOf(card, own, row.result, {
       ...day,
       effectsAt: (at) => effectsOf(wordsAt(new Date(at)), new Date(card.at)),
-      holds,
+      marginHours,
     });
     return atLevels ? { ...row, atLevels } : row;
   });

@@ -89,56 +89,6 @@
       "value": "apple"
     },
     {
-      "caption": "Days before a step is due",
-      "control": {
-        "kind": "stepper",
-        "max": 30,
-        "min": 0
-      },
-      "default": 3,
-      "info": {
-        "default": "3 days, giving you enough time to act without crowding your inbox early.",
-        "effect": "Raise it to 7 days to plan a week early, or lower it to 1 day to see only tomorrow's deadlines.",
-        "title": "Ask ahead",
-        "what": "How many days before a due date Life surfaces a step you owe in your inbox."
-      },
-      "isChanged": true,
-      "key": "preferences.askWithinDays",
-      "label": "Ask ahead",
-      "rules": [],
-      "section": "general",
-      "unit": {
-        "isBefore": false,
-        "word": "days"
-      },
-      "value": 5
-    },
-    {
-      "caption": "Hours before Life acts on your promise",
-      "control": {
-        "kind": "stepper",
-        "max": 72,
-        "min": 0
-      },
-      "default": 3,
-      "info": {
-        "default": "3 hours, so quick tasks you do yourself never trigger unnecessary follow-ups.",
-        "effect": "Set it to 0 hours if you want help right away, or 24 hours if you prefer a full day to handle it yourself.",
-        "title": "Promise wait",
-        "what": "How long Life waits after you promise to do something before an agent steps in."
-      },
-      "isChanged": false,
-      "key": "preferences.ownPromiseWaitHours",
-      "label": "Promise wait",
-      "rules": [],
-      "section": "general",
-      "unit": {
-        "isBefore": false,
-        "word": "hours"
-      },
-      "value": 3
-    },
-    {
       "choices": [
         {
           "label": "Everything",
@@ -179,21 +129,20 @@
       },
       "default": 3,
       "info": {
-        "default": "3 hours, so only genuinely pressing deadlines break through your Focus.",
-        "effect": "At 6 hours, a card due at 5 pm can break through Focus at 11 am. Set to 0 to disable deadline breakthroughs.",
-        "title": "Urgent window",
-        "what": "How close a deadline must be before a card breaks through as time-sensitive."
+        "default": "3 hours, so you always have time to act before a deadline.",
+        "effect": "Raise it to be notified earlier before a deadline; set to 0 to wait until just before it.",
+        "title": "Deadline margin",
+        "what": "How close to its deadline a card's notification is never held back any more, unless you asked for quiet."
       },
-      "isChanged": false,
-      "key": "preferences.urgentWithinHours",
-      "label": "Urgent window",
-      "rules": [],
+      "isChanged": true,
+      "key": "preferences.cardDeadlineMarginHours",
+      "label": "Deadline margin",
       "section": "notifications",
       "unit": {
         "isBefore": false,
         "word": "hours"
       },
-      "value": 3
+      "value": 5
     },
     {
       "choices": [
@@ -469,30 +418,6 @@
       "rules": [],
       "section": "todosAndCalendar",
       "value": false
-    },
-    {
-      "control": {
-        "kind": "stepper",
-        "max": 20,
-        "min": 0
-      },
-      "default": 3,
-      "info": {
-        "default": "3 per day, preventing a busy conversation from flooding your task list.",
-        "effect": "Once reached, extra items wait for your approval. Set to 0 to pause auto-adding without turning it off.",
-        "title": "Daily limit",
-        "what": "The maximum number of to-dos Life may auto-add in a single day."
-      },
-      "isChanged": false,
-      "key": "preferences.autoAddDaily",
-      "label": "Daily limit",
-      "rules": [],
-      "section": "todosAndCalendar",
-      "unit": {
-        "isBefore": false,
-        "word": "per day"
-      },
-      "value": 3
     },
     {
       "control": {
@@ -1552,30 +1477,6 @@
       "rules": [],
       "section": "host",
       "value": true
-    },
-    {
-      "control": {
-        "kind": "stepper",
-        "max": 600,
-        "min": 0
-      },
-      "default": 60,
-      "info": {
-        "default": "60 seconds, grouping quick back-to-back messages into one wake.",
-        "effect": "Raise it if rapid bursts of messages wake agents too early; set to 0 seconds to wake immediately.",
-        "title": "Agent wake delay",
-        "what": "How long new events must stay quiet before waking a waiting agent."
-      },
-      "isChanged": false,
-      "key": "preferences.wakeSettleSeconds",
-      "label": "Agent wake delay",
-      "rules": ["developer"],
-      "section": "developer",
-      "unit": {
-        "isBefore": false,
-        "word": "seconds"
-      },
-      "value": 60
     },
     {
       "control": {
