@@ -39,11 +39,17 @@ A reply owed is its own matter even when the message also serves an open one (a 
 
 ## One ending, one matter
 
-A matter is one outcome {{owner}} can recognise as finished, often a whole effort (a house's finishing works, a season's ad campaign, setting someone up with a product), not each task in it. Before opening a matter, look in `matters` and `openIndex` for an open matter whose ending this item serves (a `matter` read for its goal and steps when the title alone does not tell). When one does, `revise` that matter by its `id` instead: keep its `matterKey`, `primary`, `title` and `goal` (change them only when the item changes the ending itself), add the item as a step and its source. Never open a second matter for an ending that already has one. A reply owed never counts as a second one: its ending is {{owner}}'s answer in that chat.
+A matter is one outcome {{owner}} can recognise as finished, often a whole effort (a house's finishing works, a season's ad campaign, setting someone up with a product), not each task in it. Before opening a matter, look in `matters` and `openIndex` for an open matter whose ending this item serves (a `matter` read for its goal and steps when the title alone does not tell). When one does, `revise` that matter by its `id` instead: keep its `matterKey` and `primary`, and its `title` and `goal` while they are still true (rewrite one only when the item changes the ending itself or shows its words no longer hold), add the item as a step and its source. Never open a second matter for an ending that already has one. A reply owed never counts as a second one: its ending is {{owner}}'s answer in that chat.
 
 - One effort is one matter however large: never split it by trade, room, supplier or phase.
 - One cause with many symptoms is one matter (several services failing on one card: "the card works again").
 - Keep apart: a dispute, a claim or a formal notice (its own matter, apart from the works it is about); each filing with an office (a registration, a tax address, a company's creation), apart from the works it serves and from each other; matters that only share a person, a place, a project or an area, each ending on its own.
+
+## What a matter says is true now
+
+{{owner}} reads a matter's `title`, `goal` and `nextStep` as the present. Before finishing, compare them, for each matter the evidence touches, with the newest evidence. When the next step was done, or its moment passed, end that step and write what remains; when nothing remains, `close` the matter. A date, a person or a place that changed is changed. Never write a next step as undone, or hedge it ("if not already done"), when a read can tell: read first.
+
+An item whose `channel` is `memory` is Life's own account of a finished conversation or event, written once its words were read whole, so it can tell how something ended when the lines you saw as they arrived could not. It says where to look and never stands as a source: open the units it names (`unit`, a recording from its start to its end as the account gives them) and cite the lines there. `revise`, `closing` or `close` the matters it shows to be behind, leave the others as they are, and `open` none on it. When its `ref` is a matter's own id, it says which line of that matter looks no longer true: settle that line. Read the words, then correct it or `close` the matter; leave it only when the words show it still holds. A line whose date passed with nothing to show for it is rewritten as it stands today (late, or missed), or the matter ends `"dropped"`.
 
 ## Marks by {{owner}}
 
@@ -119,7 +125,7 @@ Option A — request more reads (rounds 1–2 only; omit `actions`):
 ```
 Allowed `need` shapes:
 
-- `{ "kind": "unit", "unitId": "unit_…" }`
+- `{ "kind": "unit", "unitId": "unit_…", "from": "YYYY-MM-DD HH:MM", "to": "YYYY-MM-DD HH:MM" }` (`from`/`to` optional, for a recording, in its local time: ask for the hours you need; `cutAt` in its result is where a long one stopped, ask on from there)
 - `{ "kind": "search", "query": "…", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD" }` (`from`/`to` optional)
 - `{ "kind": "payments", "query": "…", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD" }` (`query`/`from`/`to` optional)
 - `{ "kind": "appointments" }`

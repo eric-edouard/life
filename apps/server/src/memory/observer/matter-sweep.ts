@@ -11,6 +11,7 @@ import {
   matterOverridesNow,
   policyHashOf,
 } from "../matters/instructions";
+import type { MatterBatchItem } from "../matters/matter-candidates";
 import type { AskPreferences, GateMatter } from "../matters/matter-delivery";
 import { askLookOf, readGateMatters } from "../matters/matter-delivery";
 import {
@@ -198,7 +199,7 @@ async function lookAtOneMatter(
   m: GateMatter,
   lookedAt: GateMatter,
   ctx: SweepRunnerContext,
-  opts: { ask?: ObserverAsk; engine?: Engine }
+  opts: Pick<Parameters<typeof sweepMatters>[0], "ask" | "engine" | "shownOf">
 ) {
   // Every matter a look writes to, as the look read it (its lookups too): a change since drops its events.
   const expectedOf = (
@@ -212,7 +213,11 @@ async function lookAtOneMatter(
     );
   try {
     const res = await observeMatter(
-      { items: [], lookup: [...ctx.pool.values()], matters: [lookedAt] },
+      {
+        items: opts.shownOf?.(m.id) ?? [],
+        lookup: [...ctx.pool.values()],
+        matters: [lookedAt],
+      },
       {
         ask: opts.ask,
         engine: opts.engine,
@@ -221,9 +226,12 @@ async function lookAtOneMatter(
       }
     );
     ctx.inspected.add(m.id);
-    if (res.events.length > 0) {
+    const events = opts.shownOf
+      ? res.events.filter((e) => ctx.pool.has(e.matterId))
+      : res.events;
+    if (events.length > 0) {
       if (ctx.persist) {
-        ctx.commitDrafts(res.events, res.readInRun, expectedOf(res.events));
+        ctx.commitDrafts(events, res.readInRun, expectedOf(events));
       } else {
         ctx.applied.push(...res.applied);
       }
@@ -268,6 +276,8 @@ export async function sweepMatters(opts: {
   persist?: boolean;
   readers?: ObserverReaders;
   refOf?: (ref: string) => string;
+  /** Life's own accounts to look at a matter with: it may change then, and nothing new is opened. */
+  shownOf?: (id: string) => readonly MatterBatchItem[];
 }): Promise<SweepResult> {
   const now = opts.now ?? clock();
   const file = opts.file ?? MATTER_LOG;
@@ -364,7 +374,8 @@ export async function sweepMatters(opts: {
     if (!(await opts.mayStart())) {
       break;
     }
-    const lookedAt = opts.only ? { ...m, nextLook: now.toISOString() } : m;
+    const lookedAt =
+      opts.only && !opts.shownOf ? { ...m, nextLook: now.toISOString() } : m;
     await lookAtOneMatter(m, lookedAt, ctx, opts);
   }
 

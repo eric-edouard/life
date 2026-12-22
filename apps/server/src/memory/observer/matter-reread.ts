@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { daysBefore } from "../../core/clock";
 import type { Episode } from "../../records/episode";
+import { LocalTime } from "../../records/episode";
 import { EpisodeId, UnitId } from "../../records/fields";
 import type { RawRef } from "../../records/matter-event";
 import { ObservationId } from "../../records/observation";
@@ -16,9 +17,10 @@ import type { FreshRead } from "../matters/matter-support";
 import { isQuoteFound, isQuoteIn } from "../matters/matter-support";
 import { readPeople } from "../people/read-people";
 import { parseRef } from "../refs/refs";
+import { localTime, time } from "../time/zone-store";
 import { readMessageById } from "../units/message-by-id";
 import { kindOf } from "../units/sources";
-import { unitLines } from "../units/unit-lines";
+import { messageLine, unitLines } from "../units/unit-lines";
 import { spokenLines } from "../units/unit-words";
 
 // What the observer reads again before a write rests on it (`observer-cites-what-it-searched`): a unit it opens, and
@@ -28,7 +30,13 @@ const isoDay = z.iso.date();
 const windowFields = { from: isoDay.optional(), to: isoDay.optional() };
 
 export const ReadRequest = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("unit"), unitId: z.string().min(1) }),
+  z.strictObject({
+    /** A recording's part, in its local time. */
+    from: LocalTime.optional(),
+    kind: z.literal("unit"),
+    to: LocalTime.optional(),
+    unitId: z.string().min(1),
+  }),
   z.strictObject({
     ...windowFields,
     kind: z.literal("search"),
@@ -67,6 +75,33 @@ export const unavailable = (request: ReadRequest): ObserverReadResult => ({
 const FETCH_MISSING =
   /^\((?:not found|nothing found|no words:|no conversation|no unit|\S+ is hidden: )/m;
 
+/** What one read shows of a unit: hours of talk fit, a whole day's recording is read in parts (case matter-look-long-recording). */
+const UNIT_READ_CHARS = 100_000;
+
+/** A recording's `lines` between the read's `from` and `to`, up to what one read shows; `cutAt` says where it stopped. */
+export function recordingPartOf(
+  lines: readonly { at: string; line: string; ref: string }[],
+  { from, to }: { from?: string; to?: string }
+) {
+  const part: { ref: string; text: string }[] = [];
+  let used = 0;
+  for (const l of lines) {
+    const at = localTime(l.at);
+    if (
+      at < (from ?? "") ||
+      (to !== undefined && at.slice(0, to.length) > to)
+    ) {
+      continue;
+    }
+    used += l.line.length + l.ref.length;
+    if (used > UNIT_READ_CHARS) {
+      return { cutAt: at, lines: part };
+    }
+    part.push({ ref: l.ref, text: l.line });
+  }
+  return { lines: part };
+}
+
 /** A unit's lines by their refs: a recording's turns (`spokenLines`), a chat's or mail's messages; none when gone. */
 async function unitLinesNow(unitId: string) {
   const found = await findUnit(unitId);
@@ -75,42 +110,65 @@ async function unitLinesNow(unitId: string) {
   }
   const { unit } = found;
   const people = await readPeople();
-  const lines =
-    kindOf(unit.source) === "voice"
-      ? ((await spokenLines([unit], people.resolve, people.truth)).get(
+  const isRecording = kindOf(unit.source) === "voice";
+  const lines = isRecording
+    ? (
+        (await spokenLines([unit], people.resolve, people.truth)).get(
           unit.id
-        ) ?? [])
-      : (unitLines(unit, people)?.built.messages ?? []).map((m) => ({
-          ref: sourceRefOf(unit.source, m.id),
-          text: m.text,
-        }));
-  return lines.filter((l) => l.ref.length > 0);
+        ) ?? []
+      ).map((l) => ({
+        at: l.at,
+        line: messageLine(time(l.at), people.nameOf(l.speaker), l.text),
+        ref: l.ref,
+        text: l.text,
+      }))
+    : (unitLines(unit, people)?.built.messages ?? []).map((m) => ({
+        at: m.at,
+        line: m.text,
+        ref: sourceRefOf(unit.source, m.id),
+        text: m.text,
+      }));
+  return { isRecording, lines: lines.filter((l) => l.ref.length > 0) };
 }
 
-/** The observer's `unit` read: its page as `fetch` shows it, and each of its lines read fresh under its ref. */
+/** The observer's `unit` read: a recording's lines each under its ref, any other unit's page as `fetch` shows it. */
 export async function readUnitForObserver(
   req: Extract<ReadRequest, { kind: "unit" }>
 ): Promise<ObserverReadResult> {
   try {
+    const unit = req.unitId.startsWith("unit_")
+      ? await unitLinesNow(req.unitId)
+      : undefined;
+    if (unit?.isRecording === true) {
+      return unit.lines.length === 0
+        ? unavailable(req)
+        : {
+            // As shown, so words copied with their time and speaker are still found.
+            fresh: Object.fromEntries(
+              unit.lines.map((l) => [l.ref, { text: l.line }])
+            ),
+            payload: recordingPartOf(unit.lines, req),
+            request: req,
+            status: "ok",
+          };
+    }
     const text = await readFetch(req.unitId);
-    if (FETCH_MISSING.test(text)) {
+    if (FETCH_MISSING.test(text) || (!unit && req.unitId.startsWith("unit_"))) {
       return unavailable(req);
     }
     const fresh: Record<string, FreshRead> = {};
-    if (req.unitId.startsWith("unit_")) {
-      const lines = await unitLinesNow(req.unitId);
-      if (!lines) {
-        return unavailable(req);
-      }
-      for (const l of lines) {
-        fresh[l.ref] = { text: l.text };
-      }
-    } else if (parseTurnRef(req.unitId)) {
+    for (const l of unit?.lines ?? []) {
+      fresh[l.ref] = { text: l.text };
+    }
+    if (parseTurnRef(req.unitId)) {
       fresh[req.unitId] = { text };
     }
     return {
       fresh,
-      payload: { refs: Object.keys(fresh), text: text.slice(0, 12_000) },
+      payload: {
+        refs: Object.keys(fresh),
+        text: text.slice(0, UNIT_READ_CHARS),
+      },
       request: req,
       status: "ok",
     };
@@ -149,7 +207,7 @@ async function readObservationNow(id: string): Promise<FreshRead | undefined> {
   if (o === undefined || hiding(corrections, o.id).some((c) => !c.page)) {
     return;
   }
-  const lines = o.unit ? await unitLinesNow(o.unit) : undefined;
+  const lines = o.unit ? (await unitLinesNow(o.unit))?.lines : undefined;
   if (!(lines && lines.length > 0)) {
     return;
   }
