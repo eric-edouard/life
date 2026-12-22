@@ -4,13 +4,44 @@ import LifeUI
 import SwiftUI
 
 /// What Life says: its Markdown (headings, lists, quotes, code, tables) and, between, its own semantic blocks.
+/// Renders both live-streaming parts and settled answers through one stable slot tree so visuals never remount.
 struct AnswerView: View {
-    let parts: [AnswerPart]
+    enum Item: Equatable {
+        case markdown(String, isLive: Bool = false)
+        /// Unified visual slot (`.loading` → `.ready(Visual)`) so SwiftUI keeps one `RichVisualView` identity across
+        /// streaming, WebKit warm-up, and turn settlement.
+        case visual(VisualSlotState)
+        case block(LifeBlock)
+
+        static func from(_ part: AnswerPart) -> Self {
+            switch part {
+            case .markdown(let text): .markdown(text, isLive: false)
+            case .block(.visual(let visual)): .visual(.ready(visual))
+            case .block(let block): .block(block)
+            }
+        }
+    }
+
+    let items: [Item]
     let actions: BlockActions
     /// It just landed: its parts arrive one after another, each from blur.
     var arrives = false
     /// Only explicit live-chat/preview consumers execute `visual` blocks; others render `visual.fallback`.
     var allowsVisual = false
+
+    init(items: [Item], actions: BlockActions, arrives: Bool = false, allowsVisual: Bool = false) {
+        self.items = items
+        self.actions = actions
+        self.arrives = arrives
+        self.allowsVisual = allowsVisual
+    }
+
+    init(parts: [AnswerPart], actions: BlockActions, arrives: Bool = false, allowsVisual: Bool = false) {
+        self.items = parts.map(Item.from)
+        self.actions = actions
+        self.arrives = arrives
+        self.allowsVisual = allowsVisual
+    }
 
     @Environment(\.designCatalog) private var catalog
     @Environment(\.openURL) private var openURL
@@ -18,16 +49,63 @@ struct AnswerView: View {
     /// An unrecognized `life:` link tapped in a part unfolds as plain text under it.
     @State private var unfolded: [Int: String] = [:]
 
+    private struct IdentifiedItem: Identifiable {
+        let id: String
+        let offset: Int
+        let item: Item
+    }
+
+    /// Assigns stable IDs keyed by visual ordinal (`"visual-0"`, `"visual-1"`, ...) so a visual preserves the exact
+    /// same `RichVisualView` + `WKWebView` identity across `.loading` → `.ready` → settled even if earlier
+    /// pre-tool-call prose disappears on settlement.
+    private var identifiedItems: [IdentifiedItem] {
+        var visualOrdinal = 0
+        return items.enumerated().map { offset, item in
+            let id: String
+            if case .visual = item {
+                id = "visual-\(visualOrdinal)"
+                visualOrdinal += 1
+            } else {
+                id = "part-\(offset)"
+            }
+            return IdentifiedItem(id: id, offset: offset, item: item)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
-            ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
+            ForEach(identifiedItems) { entry in
+                let i = entry.offset
+                let item = entry.item
                 Group {
-                    switch part {
-                    case .markdown(let text):
-                        MarkdownView(text: text, isAnswer: true)
-                            .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
-                        if let ref = unfolded[i] {
+                    switch item {
+                    case .markdown(let text, let isLive):
+                        if isLive && !text.contains("```") && !text.contains("\n|") {
+                            LiveWords(text)
+                                .font(.threadBody)
+                                .foregroundStyle(Palette.fg)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .disabled(true)
+                                .allowsHitTesting(false)
+                        } else {
+                            MarkdownView(text: text, isAnswer: true)
+                                .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
+                                .disabled(isLive)
+                                .allowsHitTesting(!isLive)
+                        }
+                        if !isLive, let ref = unfolded[i] {
                             LinkUnfold(ref: ref, allowsVisual: allowsVisual).id(ref).transition(Motion.appears)
+                        }
+                    case .visual(let slotState):
+                        if RichVisualWebKit.shouldRenderVisual(allowsVisual: allowsVisual, failed: false) {
+                            RichVisualView(state: slotState)
+                                .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
+                            if let ref = unfolded[i] {
+                                LinkUnfold(ref: ref, allowsVisual: allowsVisual).id(ref).transition(Motion.appears)
+                            }
+                        } else if let visual = slotState.visual {
+                            MarkdownView(text: visual.fallback, isAnswer: true)
+                                .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
                         }
                     case .block(.timeline(let timeline)):
                         // A row's ref opens through the same router as a link in the words; only here, so other
@@ -36,17 +114,6 @@ struct AnswerView: View {
                             .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
                         if let ref = unfolded[i] {
                             LinkUnfold(ref: ref, allowsVisual: allowsVisual).id(ref).transition(Motion.appears)
-                        }
-                    case .block(.visual(let visual)):
-                        if RichVisualWebKit.shouldRenderVisual(allowsVisual: allowsVisual, failed: false) {
-                            BlockView(block: .visual(visual), actions: actions)
-                                .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
-                            if let ref = unfolded[i] {
-                                LinkUnfold(ref: ref, allowsVisual: allowsVisual).id(ref).transition(Motion.appears)
-                            }
-                        } else {
-                            MarkdownView(text: visual.fallback, isAnswer: true)
-                                .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
                         }
                     case .block(let block): BlockView(block: block, actions: actions)
                     }

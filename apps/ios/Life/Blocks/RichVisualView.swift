@@ -153,12 +153,33 @@ struct VisualLoadingCanvas: View {
     }
 }
 
-/// Isolated offline WebKit renderer for `LifeBlock.Visual` inside `ThreadView`.
-/// Enforces per-visual `.nonPersistent()` store, fail-closed `WKContentRuleList` + CSP + WebRTC lockdown,
-/// `.defaultClient` height & trusted-link bridges, permanent snapshot backing for zero-blink `LazyVStack`
-/// scrolling, and automatic fallback to `visual.fallback` on real failure/timeout.
+/// Progressive state for a single visual slot across every Life surface (live chat, asks, matters, link unfolds).
+/// Keeping `.loading` and `.ready` in one view preserves SwiftUI identity across the stream → mount → settle handoff
+/// so `VisualLoadingCanvas` never resets its animation and `WKWebView` never unmounts when a turn finishes.
+enum VisualSlotState: Equatable {
+    case loading
+    case ready(LifeBlock.Visual)
+
+    var visual: LifeBlock.Visual? {
+        if case .ready(let visual) = self { return visual }
+        return nil
+    }
+}
+
+/// Isolated offline WebKit renderer for `LifeBlock.Visual` across all Life surfaces.
+/// Sole owner of `VisualLoadingCanvas`, height+paint synchronization, per-visual `.nonPersistent()` isolation,
+/// fail-closed `WKContentRuleList` + CSP + WebRTC lockdown, `.defaultClient` height & trusted-link bridges,
+/// width-bucketed snapshot backing for zero-blink `LazyVStack` scrolling, and literal fallback on failure/timeout.
 struct RichVisualView: View {
-    let visual: LifeBlock.Visual
+    let state: VisualSlotState
+
+    init(state: VisualSlotState) {
+        self.state = state
+    }
+
+    init(visual: LifeBlock.Visual) {
+        self.state = .ready(visual)
+    }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
@@ -170,19 +191,25 @@ struct RichVisualView: View {
     @State private var measuredHeight: CGFloat?
     @State private var containerWidth: CGFloat = 350
 
-    private var digest: String { RichVisualHeightCache.digest(of: visual.html) }
+    private var visual: LifeBlock.Visual? { state.visual }
+
+    private var digest: String {
+        visual.map { RichVisualHeightCache.digest(of: $0.html) } ?? ""
+    }
 
     private var cacheKey: String {
         RichVisualHeightCache.key(digest: digest, width: containerWidth, dynamicType: dynamicTypeSize)
     }
 
     private var effectiveHeight: CGFloat {
-        measuredHeight ?? RichVisualHeightCache.height(for: cacheKey, digest: digest)
+        guard visual != nil else { return VisualLoadingCanvas.defaultHeight }
+        return measuredHeight ?? RichVisualHeightCache.height(for: cacheKey, digest: digest)
             ?? VisualLoadingCanvas.defaultHeight
     }
 
     private var cachedSnapshot: UIImage? {
-        RichVisualSnapshotCache.image(digest: digest, width: containerWidth, isDark: colorScheme == .dark)
+        guard visual != nil else { return nil }
+        return RichVisualSnapshotCache.image(digest: digest, width: containerWidth, isDark: colorScheme == .dark)
     }
 
     private var textScale: Double {
@@ -200,7 +227,7 @@ struct RichVisualView: View {
 
     var body: some View {
         Group {
-            if !RichVisualWebKit.shouldRenderVisual(allowsVisual: true, failed: lifecycle.failed) {
+            if let visual, !RichVisualWebKit.shouldRenderVisual(allowsVisual: true, failed: lifecycle.failed) {
                 Text(visual.fallback)
                     .font(.threadBody)
                     .foregroundStyle(Palette.fg)
@@ -209,9 +236,9 @@ struct RichVisualView: View {
             } else {
                 ZStack(alignment: .topLeading) {
                     // Show the width-matched snapshot only while WebKit is painting/reloading (never underneath a
-                    // live painted visual, which would ghost interactive updates). On a fresh uncached visual, cross-fade
-                    // smoothly from the portrait loading canvas into the painted WebView and unmount TimelineView after paint.
-                    if !lifecycle.hasPainted {
+                    // live painted visual, which would ghost interactive updates). While streaming or warming up an
+                    // uncached visual, keep the same VisualLoadingCanvas mounted until BOTH height and GPU commit land.
+                    if visual == nil || !lifecycle.hasPainted {
                         if let snapshot = cachedSnapshot {
                             Color.clear
                                 .frame(minWidth: 0, maxWidth: .infinity)
@@ -229,7 +256,7 @@ struct RichVisualView: View {
                         }
                     }
 
-                    if let ruleList {
+                    if let visual, let ruleList {
                         RichVisualWebViewRepresentable(
                             visual: visual,
                             digest: digest,
@@ -242,24 +269,29 @@ struct RichVisualView: View {
                             allowsScroll: effectiveHeight >= RichVisualWebKit.maxHeight,
                             onHeight: { height in
                                 RichVisualHeightCache.store(height, for: cacheKey, digest: digest)
-                                if cachedSnapshot == nil && !reduceMotion && !lifecycle.hasPainted {
-                                    withAnimation(.easeInOut(duration: 0.32)) {
+                                let shouldAnimate = cachedSnapshot == nil && !reduceMotion && !lifecycle.hasPainted
+                                if shouldAnimate {
+                                    withAnimation(.easeInOut(duration: 0.35)) {
                                         measuredHeight = height
+                                        lifecycle.markMeasuredHeight()
                                     }
                                 } else {
                                     var tx = Transaction()
                                     tx.disablesAnimations = true
                                     withTransaction(tx) {
                                         measuredHeight = height
+                                        lifecycle.markMeasuredHeight()
                                     }
                                 }
                             },
                             onCommittedPaint: {
                                 if !lifecycle.hasPainted {
                                     if cachedSnapshot != nil || reduceMotion {
-                                        lifecycle.markPainted()
+                                        lifecycle.markFinishedNavigation()
                                     } else {
-                                        withAnimation(.easeInOut(duration: 0.38)) { lifecycle.markPainted() }
+                                        withAnimation(.easeInOut(duration: 0.35)) {
+                                            lifecycle.markFinishedNavigation()
+                                        }
                                     }
                                 }
                             },
@@ -290,11 +322,13 @@ struct RichVisualView: View {
         } action: { width in
             if width > 0 { containerWidth = width }
         }
-        .task(id: visual.html) {
+        .task(id: visual?.html ?? "__loading__") {
+            guard visual != nil else { return }
             if initializedDigest != digest {
                 initializedDigest = digest
-                lifecycle.resetForNewHTML()
-                measuredHeight = RichVisualHeightCache.height(for: cacheKey, digest: digest)
+                let cached = RichVisualHeightCache.height(for: cacheKey, digest: digest)
+                lifecycle.resetForNewHTML(hasCachedHeight: cached != nil)
+                measuredHeight = cached
             }
             if ruleList == nil {
                 guard let compiled = await RichVisualRuleCache.resolve() else {
@@ -304,7 +338,8 @@ struct RichVisualView: View {
                 ruleList = compiled
             }
         }
-        .task(id: "\(visual.html):\(lifecycle.reloadGeneration)") {
+        .task(id: "\(visual?.html ?? "__loading__"):\(lifecycle.reloadGeneration)") {
+            guard visual != nil else { return }
             await waitForRenderTimeout(generation: lifecycle.reloadGeneration)
         }
     }

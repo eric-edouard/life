@@ -573,42 +573,64 @@ private struct EntryView: View {
         }
     }
 
+    /// Maps live-streaming parts or settled answer parts into one stable `AnswerView.Item` sequence so visuals keep
+    /// their exact SwiftUI identity (and `WKWebView` instance) from `block_loading` through settlement.
+    private func answerItems(live: LiveAnswer?) -> [AnswerView.Item] {
+        if let live {
+            return live.parts.compactMap { part in
+                switch part {
+                case .words(let text):
+                    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return trimmed.isEmpty ? nil : .markdown(text, isLive: true)
+                case .visualLoading:
+                    return .visual(.loading)
+                case .block(.visual(let visual)):
+                    return .visual(.ready(visual))
+                case .block(let block):
+                    return .block(block)
+                }
+            }
+        }
+        if entry.answer != nil {
+            return thread.parts(of: entry).map(AnswerView.Item.from)
+        }
+        return []
+    }
+
     var body: some View {
         // Read here, not by the thread: `live` changes only as an ask starts or ends, and a streamed word changes this
         // entry's own `LiveAnswer`, so it redraws this turn alone.
         let live = thread.live[entry.id]
+        let items = answerItems(live: live)
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            if let live {
-                let words: [String] = live.words.filter { !$0.isEmpty }
-                if !words.isEmpty {
-                    VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
-                        ForEach(Array(words.enumerated()), id: \.offset) { _, run in
-                            if run.contains("```") || run.contains("\n|") {
-                                AnswerView(parts: [.markdown(run)], actions: BlockActions())
-                            } else {
-                                LiveWords(run)
-                                    .font(.threadBody)
-                                    .foregroundStyle(Palette.fg)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
-                    }
-                    .disabled(true).allowsHitTesting(false)
+            if live == nil, let receipt = entry.memoryReceipt, !receipt.isEmpty {
+                WriteReceiptRow(receipt: receipt)
+            }
+            if !items.isEmpty {
+                AnswerView(
+                    items: items,
+                    actions: live == nil ? actions : BlockActions(),
+                    arrives: live == nil && wasLive && !wasStreamed,
+                    allowsVisual: true
+                )
+                // A long press selects his words in place; his reaction is in the selection's menu.
+                .selectionMenu { _ in
+                    guard live == nil else { return [] }
+                    return [
+                        UIMenu(
+                            title: "React", options: .displayInline,
+                            children: Self.reactions.map { e in
+                                UIAction(title: e) { _ in react(e) }
+                            })
+                    ]
                 }
+            }
+            if let live {
                 let showsThinking = thread.activityID == entry.id && !live.isVisualLoading
                 let showsConnectionIssue = live.stage == .reconnecting || live.stage == .offline
-                if live.isVisualLoading || showsThinking {
-                    ZStack(alignment: .topLeading) {
-                        if live.isVisualLoading {
-                            VisualLoadingCanvas()
-                                .transition(.opacity)
-                        }
-                        if showsThinking {
-                            StepsLine(verb: live.step?.verb, what: live.step?.what ?? "", stage: live.stage)
-                                .transition(.opacity)
-                        }
-                    }
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: live.isVisualLoading)
+                if showsThinking {
+                    StepsLine(verb: live.step?.verb, what: live.step?.what ?? "", stage: live.stage)
+                        .appears(Motion.fade)
                 }
                 InlineFaceIDRow(live: live)
                 if showsConnectionIssue && !showsThinking {
@@ -616,24 +638,7 @@ private struct EntryView: View {
                         .appears(Motion.fade)
                 }
             } else {
-                if let receipt = entry.memoryReceipt, !receipt.isEmpty {
-                    WriteReceiptRow(receipt: receipt)
-                }
                 if entry.answer != nil {
-                    AnswerView(
-                        parts: thread.parts(of: entry), actions: actions, arrives: wasLive && !wasStreamed,
-                        allowsVisual: true
-                    )
-                    // A long press selects his words in place; his reaction is in the selection's menu.
-                    .selectionMenu { _ in
-                        [
-                            UIMenu(
-                                title: "React", options: .displayInline,
-                                children: Self.reactions.map { e in
-                                    UIAction(title: e) { _ in react(e) }
-                                })
-                        ]
-                    }
                     if let mine = entry.ownerReaction.flatMap(Reaction.init(rawValue:)) { ReactionMark(reaction: mine) }
                 } else if entry.phase == .failed {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
@@ -718,8 +723,8 @@ private struct EntryView: View {
         .onChange(of: live != nil || thread.activityID == entry.id, initial: true) { _, active in
             if active { wasLive = true }
         }
-        .onChange(of: live?.words.contains { !$0.isEmpty } == true, initial: true) { _, hasWords in
-            if hasWords { wasStreamed = true }
+        .onChange(of: live?.hasStreamedContent == true, initial: true) { _, hasStreamed in
+            if hasStreamed { wasStreamed = true }
         }
     }
     private func react(_ reaction: String) { Task { await thread.react(entry.id, with: reaction) } }

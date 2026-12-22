@@ -97,6 +97,34 @@ import Testing
         twice.markPainted()
         twice.handleTermination()
         #expect(twice.failed)
+
+        // Height + navigation synchronization: navigation finishing before first height never reveals an unmeasured void.
+        var navFirst = RichVisualLifecycle()
+        navFirst.resetForNewHTML(hasCachedHeight: false)
+        navFirst.markFinishedNavigation()
+        #expect(!navFirst.hasPainted)
+        navFirst.markMeasuredHeight()
+        #expect(navFirst.hasPainted)
+
+        // Reverse order: height arriving before GPU commit waits for navigation finish before revealing.
+        var heightFirst = RichVisualLifecycle()
+        heightFirst.resetForNewHTML(hasCachedHeight: false)
+        heightFirst.markMeasuredHeight()
+        #expect(!heightFirst.hasPainted)
+        heightFirst.markFinishedNavigation()
+        #expect(heightFirst.hasPainted)
+
+        // Cached height allows immediate reveal on navigation commit; missing height still trips watchdog timeout.
+        var cached = RichVisualLifecycle()
+        cached.resetForNewHTML(hasCachedHeight: true)
+        cached.markFinishedNavigation()
+        #expect(cached.hasPainted)
+
+        var stalledHeight = RichVisualLifecycle()
+        stalledHeight.resetForNewHTML(hasCachedHeight: false)
+        stalledHeight.markFinishedNavigation()
+        stalledHeight.handleTimeout(for: 0)
+        #expect(stalledHeight.failed)
     }
 
     @MainActor

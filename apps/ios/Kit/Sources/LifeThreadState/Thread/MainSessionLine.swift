@@ -8,10 +8,10 @@ enum MainSessionLine: Equatable {
     case thinking(entry: Int?, replyEntry: Int?)
     case step(verb: String, what: String)
     case words(String)
-    /// A block's opening fence just started streaming (e.g. `visual`), so the phone can show a calm loading canvas.
+    /// A block's opening fence just started streaming (e.g. `visual`), so the phone can reserve its in-place slot.
     case blockLoading(String)
-    /// A block Life checked: the words after it are a new stretch (the block itself shows in the settled answer).
-    case block
+    /// A block Life checked: decoded in-place so visuals render progressively while trailing text streams below.
+    case block(LifeBlock?)
     case reaction(String)
     /// A Face ID check to confirm in place (`request_owner_face_id` on his phone's ask): its card and that card's version.
     case faceID(ref: String, cardVersion: String)
@@ -29,7 +29,16 @@ enum MainSessionLine: Equatable {
         case "block_loading":
             guard let type = o["type"] as? String else { return nil }
             self = .blockLoading(type)
-        case "block": self = .block
+        case "block":
+            if let type = o["type"] as? String,
+                let rawBody = o["block"],
+                JSONSerialization.isValidJSONObject(rawBody),
+                let bodyData = try? JSONSerialization.data(withJSONObject: rawBody)
+            {
+                self = .block(LifeBlock(kind: type, json: bodyData))
+            } else {
+                self = .block(nil)
+            }
         case "face_id":
             guard let ref = o["ref"] as? String, let cardVersion = o["cardVersion"] as? String else { return nil }
             self = .faceID(ref: ref, cardVersion: cardVersion)

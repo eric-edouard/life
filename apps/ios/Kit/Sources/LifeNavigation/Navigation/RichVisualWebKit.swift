@@ -329,11 +329,14 @@
         }
     }
 
-    /// Deterministic lifecycle state for `RichVisualView`: tracks initial paint, one-retry Jetsam recovery, and
+    /// Deterministic lifecycle state for `RichVisualView`: synchronizes initial GPU paint with first height
+    /// measurement (preventing empty-void layout shifts), supports one-retry Jetsam recovery, and enforces
     /// per-generation watchdog timeouts so a terminated visual can never remain invisible indefinitely.
     public struct RichVisualLifecycle: Equatable, Sendable {
         public private(set) var reloadGeneration = 0
         public private(set) var crashCount = 0
+        public private(set) var hasFinishedNavigation = false
+        public private(set) var hasMeasuredHeight = false
         public private(set) var hasPainted = false
         public private(set) var failed = false
 
@@ -341,14 +344,35 @@
             // Explicit default initializer for public struct.
         }
 
-        public mutating func resetForNewHTML() {
+        public mutating func resetForNewHTML(hasCachedHeight: Bool = false) {
             reloadGeneration = 0
             crashCount = 0
+            hasFinishedNavigation = false
+            hasMeasuredHeight = hasCachedHeight
             hasPainted = false
             failed = false
         }
 
+        /// Records that WebKit reported a validated height (or height came from cache). Reveals the visual once
+        /// navigation has also finished committing.
+        public mutating func markMeasuredHeight() {
+            hasMeasuredHeight = true
+            if hasFinishedNavigation {
+                hasPainted = true
+            }
+        }
+
+        /// Records that WebKit finished navigation and GPU tile commit. Reveals the visual once a height is known.
+        public mutating func markFinishedNavigation() {
+            hasFinishedNavigation = true
+            if hasMeasuredHeight {
+                hasPainted = true
+            }
+        }
+
         public mutating func markPainted() {
+            hasFinishedNavigation = true
+            hasMeasuredHeight = true
             hasPainted = true
         }
 
@@ -361,6 +385,7 @@
         public mutating func handleTermination() {
             crashCount += 1
             if crashCount <= 1 {
+                hasFinishedNavigation = false
                 hasPainted = false
                 reloadGeneration += 1
             } else {

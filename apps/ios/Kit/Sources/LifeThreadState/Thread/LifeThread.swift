@@ -66,6 +66,13 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var progress: ThreadWireEntry.Progress?
 }
 
+/// Ordered pieces of an in-flight streamed answer so visuals and trailing prose stay in their final positions.
+public enum LivePart: Equatable, Sendable {
+    case words(String)
+    case visualLoading
+    case block(LifeBlock)
+}
+
 /// Streaming progress observed by one row.
 @preconcurrency
 @MainActor @Observable
@@ -81,12 +88,16 @@ public final class LiveAnswer {
     @ObservationIgnored internal var lineCount: Int = 0
     @ObservationIgnored internal var attempt: Int = 0
     public var step: Step?
-    /// Provisional answer runs. Blocks appear only once the answer settles.
+    /// Ordered provisional answer parts (prose runs, in-place visual loading slots, and server-validated blocks).
+    public var parts: [LivePart] = []
+    /// Provisional text runs (kept alongside `parts` for trace/test compatibility).
     public var words: [String] = []
     /// The next words begin a separate run, leaving earlier public updates in place.
     public var isPastStep = false
-    /// True while a `life:visual` block is actively streaming from the model before its closing fence lands.
-    public var isVisualLoading = false
+    /// True while any `life:visual` slot is actively streaming before its closing fence lands.
+    public var isVisualLoading: Bool { parts.contains(.visualLoading) }
+    /// True once any prose, visual slot, or block has streamed on screen (suppresses duplicate arrival animations).
+    public var hasStreamedContent: Bool { !parts.isEmpty }
     /// A Face ID check this answer confirms in place, once Life asked one.
     public var faceID: InlineFaceID?
     public init() {}
@@ -1258,21 +1269,42 @@ public final class LifeThread {
             if answer.progress == .sending || answer.progress == .received { answer.progress = stage }
         case .thinking: (answer.progress, answer.step) = (.thinking, nil)
         case .step(let verb, let what):
-            (answer.progress, answer.step, answer.isPastStep, answer.isVisualLoading) = (
-                .thinking, .init(verb: verb, what: what), true, false
+            // A new tool step clears any unfinished visual-loading slot so a cancelled fence never lingers.
+            if answer.parts.last == .visualLoading { answer.parts.removeLast() }
+            (answer.progress, answer.step, answer.isPastStep) = (
+                .thinking, .init(verb: verb, what: what), true
             )
         case .words(let text):
             guard !text.isEmpty else { return }
+            // Words arriving while a visual slot is still loading means server validation emitted plain fallback
+            // instead of a block: remove the pending slot so prose takes its place cleanly.
+            if answer.parts.last == .visualLoading { answer.parts.removeLast() }
             let startsRun: Bool = answer.isPastStep && answer.words.last?.isEmpty == false
             if answer.words.isEmpty || startsRun { answer.words.append("") }
             (answer.isPastStep, answer.step) = (false, nil)
             answer.words[answer.words.count - 1] += text
+            if !startsRun, case .words(let existing) = answer.parts.last {
+                answer.parts[answer.parts.count - 1] = .words(existing + text)
+            } else {
+                answer.parts.append(.words(text))
+            }
         case .blockLoading(let type):
-            if type == "visual" { answer.isVisualLoading = true }
-        case .block:
-            // Keep `isVisualLoading` up until the settled `AnswerView` swaps in so trailing streamed words
-            // never leave a blank gap where the visual is about to appear.
+            if type == "visual", answer.parts.last != .visualLoading {
+                answer.step = nil
+                answer.parts.append(.visualLoading)
+            }
+        case .block(let block):
             answer.words.append("")
+            if let block {
+                if case .visual = block, let idx = answer.parts.lastIndex(of: .visualLoading) {
+                    answer.parts[idx] = .block(block)
+                } else {
+                    if answer.parts.last == .visualLoading { answer.parts.removeLast() }
+                    answer.parts.append(.block(block))
+                }
+            } else if answer.parts.last == .visualLoading {
+                answer.parts.removeLast()
+            }
         case .reaction(let emoji): update(id) { $0.lifeReaction = emoji }
         // One check per card: a replayed line keeps the row where it is.
         case .faceID(let ref, let cardVersion) where answer.faceID?.ref != ref:
