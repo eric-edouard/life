@@ -201,7 +201,7 @@ const HANDED_GUESS_MS: Record<HandedKind, number> = {
 export const HANDED_END =
   "(case when h.kind = 'project' then s.closed_at else min(t.ended_at) end)";
 
-/** What `HANDED_END` reads, joined to handed work row `h` (each row its own group: `group by h.entry_id, h.assignment_id`): its assignment `s` and the turns `t` that began after the hand-over. */
+/** What `HANDED_END` reads, joined to handed work row `h` (each row its own group: `group by h.ask`): its assignment `s` and the turns `t` that began after the hand-over. */
 export const HANDED_END_JOINS = `left join assignment s on s.id = h.assignment_id left join turn t on h.kind <> 'project' and t.assignment_id = h.assignment_id and t.started_at >= h.handed_at and t.ended_at is not null and t.${AGENT_SERVICE_RUN}`;
 
 /** How many of a kind's last hand-overs `estimateOf` reads, and how many it needs before it trusts them over its guess. */
@@ -216,7 +216,7 @@ export function estimateOf(db: Database, kind: HandedKind) {
   const took = db
     .query<{ ms: number }, [string, number]>(
       `select (julianday(${HANDED_END}) - julianday(h.handed_at)) * 86400000 as ms
-        from (select * from handed_work where kind = ? order by handed_at desc limit ?) h ${HANDED_END_JOINS} group by h.entry_id, h.assignment_id`
+        from (select * from handed_work where kind = ? order by handed_at desc limit ?) h ${HANDED_END_JOINS} group by h.ask`
     )
     .all(kind, ESTIMATE_OF_LAST)
     .flatMap((r) => (r.ms === null ? [] : [r.ms]))

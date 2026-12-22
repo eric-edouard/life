@@ -20,7 +20,7 @@ afterAll(async () => {
   await harness.cleanup();
 });
 
-test("skips queueing parts whose unnamed voices all belong to recurring queue groups already at sure consensus, respecting where, again, and hiding", async () => {
+test("asks a new recording of a recurring voice whose group already holds a sure guess", async () => {
   const sOpen = harness.sceneOf({
     before: true,
     queue: (job) => [
@@ -82,53 +82,8 @@ test("skips queueing parts whose unnamed voices all belong to recurring queue gr
     "2026-10-09T10:00:00.000Z",
     sOpen.where
   );
-  // Both c0 and c1 belong to q-sure which already has a sure consensus in sOpen.where -> 0 calls queued.
-  const skipped = await harness.workOf(sOpen);
-  expect(skipped.counts.calls).toBe(0);
-  // Bypassed when `again: true`.
-  const againWork = await harness.workOf(sOpen, [], { again: true });
-  expect(againWork.counts.calls).toBeGreaterThanOrEqual(1);
-  // Bypassed when `hiding: true` (on a scene with answered voices).
-  const s = harness.sceneOf({
-    before: true,
-    name: "Dana",
-    queue: (job) => [
-      {
-        clips: [],
-        conversations: 2,
-        evidence: [],
-        id: "q-sure",
-        isLikely: false,
-        kind: "new_person",
-        likely: [],
-        name: null,
-        personId: null,
-        voices: [
-          {
-            conversationId: "c0",
-            jobId: `${job}-0`,
-            speakerLabel: "speaker_1",
-          },
-          { conversationId: "c1", jobId: job, speakerLabel: "speaker_1" },
-        ],
-        words: 100,
-      },
-    ],
-    voices: (job, before) => [
-      harness.row(before, {
-        basis: "owner",
-        personId: "p1",
-        status: "person",
-      }),
-      harness.row(job, {
-        basis: "owner",
-        personId: "p1",
-        status: "person",
-      }),
-    ],
-  });
-  const hidingWork = await harness.workOf(s, [], { hiding: true });
-  expect(hidingWork.counts.calls).toBeGreaterThanOrEqual(1);
+  const work = await harness.workOf(sOpen);
+  expect(work.counts.calls).toBeGreaterThanOrEqual(1);
 });
 
 test("a card's voice heard as not talking with him is still read, from its own recording and with no such prefix, however old, and once", async () => {

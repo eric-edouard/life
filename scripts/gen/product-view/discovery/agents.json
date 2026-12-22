@@ -149,20 +149,20 @@
       "outcome": "`codex-component` stages the Codex binary into `MACHINE_DIR/codex-component` only after verifying publisher signature, release version, model compatibility, memory isolation and voice isolation, and runs daily update checks when `updateChecks` is on. `t3-runtime` runs Codex through the embedded T3 server with `t3-codex-home` linking owner `auth.json` and `skills/`, writing `config.toml` and `AGENTS.md` with trusted send-guard hooks and configured MCP servers (excluding Life's reserved servers), and disabling plugins, account apps and Codex memory.",
       "limits": "Codex is an optional component defaulting to `gpt-6.1-sol`: it can be removed while retaining login credentials and chosen model, and has `fallsBackToBuiltIn: false` so blocked Codex agents stall instead of falling back to `pi`. Untrusted local binaries are rejected (`untrusted_cli`), and `codexQuota` reads private `CODEX_HOME` rather than owner `~/.codex`.",
       "sources": [
-        "apps/server/src/models/providers/codex-component.ts:45",
-        "apps/server/src/models/providers/codex-component.ts:106",
-        "apps/server/src/models/providers/codex.ts:200",
-        "apps/server/src/models/providers/codex.ts:553",
+        "apps/server/src/models/providers/codex/codex-component.ts:45",
+        "apps/server/src/models/providers/codex/codex-component.ts:106",
+        "apps/server/src/models/providers/codex/codex.ts:200",
+        "apps/server/src/models/providers/codex/codex.ts:553",
         "apps/server/src/agent-service/runtimes/t3/t3-runtime.ts:45",
         "apps/server/src/agent-service/runtimes/t3/t3-codex-home.ts:18",
         "apps/server/src/host/commands/sign-in-command.ts:282",
-        "apps/server/src/models/providers/codex.ts:587"
+        "apps/server/src/models/providers/codex/codex.ts:587"
       ],
       "tests": [
-        "apps/server/src/models/providers/codex-component.test.ts:77",
-        "apps/server/src/models/providers/codex-component.test.ts:163",
-        "apps/server/src/models/providers/codex-readiness.test.ts:210",
-        "apps/server/src/models/providers/codex-readiness.test.ts:386",
+        "apps/server/src/models/providers/codex/codex-component.test.ts:77",
+        "apps/server/src/models/providers/codex/codex-component.test.ts:163",
+        "apps/server/src/models/providers/codex/codex-readiness.test.ts:210",
+        "apps/server/src/models/providers/codex/codex-readiness.test.ts:386",
         "apps/server/src/host/commands/sign-in-command.test.ts:50",
         "apps/server/src/host/commands/sign-in-command.test.ts:90",
         "apps/server/src/host/integrations/integrations-codex.test.ts:33",
@@ -358,9 +358,9 @@
   "gaps": [
     "Fallback behavior contradicts settings documentation: apps/server/src/core/settings.ts:135 documents that any configured runtime unable to run falls back to pi, whereas apps/server/src/core/runtimes.ts:28, apps/server/src/core/runtimes.ts:34, and apps/server/src/agent-service/runtimes/runtime-fallback.ts:34 restrict automatic fallback exclusively to sessionless Claude agents and never Codex.",
     "Changing defaultRuntime or roleRuntimes leaves existing workers behind: apps/server/src/agent-service/moves/agent-changes.ts:536 only tracks and switches standing role [\"main\"], so registered workers remain on their previous runtime unless switched individually.",
-    "Codex model lists and efforts diverge across surfaces: apps/server/src/models/providers/codex-component.ts:45, apps/server/src/models/providers/codex.ts:39, and apps/voice-server/src/mac/providers.ts:15 default to gpt-6.1-sol, while apps/ios/LifeWire/Sources/LifeWire/Models/RegisteredAgent.swift:34 offers hardcoded gpt-6.2-astra, gpt-6.2-sol, and gpt-6-luna, and apps/ios/Life/Settings/AgentPage.swift:84 omits none, minimal, xhigh, and max effort levels supported by apps/server/src/models/llm.ts:66.",
+    "Codex model lists and efforts diverge across surfaces: apps/server/src/models/providers/codex/codex-component.ts:45, apps/server/src/models/providers/codex/codex.ts:39, and apps/voice-server/src/mac/providers.ts:15 default to gpt-6.1-sol, while apps/ios/LifeWire/Sources/LifeWire/Models/RegisteredAgent.swift:34 offers hardcoded gpt-6.2-astra, gpt-6.2-sol, and gpt-6-luna, and apps/ios/Life/Settings/AgentPage.swift:84 omits none, minimal, xhigh, and max effort levels supported by apps/server/src/models/llm.ts:66.",
     "Unavailable subscription quota silently bypasses heavy-work guards while OpenRouter null credits fail readiness: apps/server/src/memory/runs/schedule.ts:91 and apps/server/src/test-data/model-policy.test.ts:73 pass spareQuota when quota() returns undefined, whereas apps/server/src/host/integrations/integrations.ts:165 marks OpenRouter unready when online with credits === null.",
-    "Do the account being metered and the account doing the work match? The quota check and the owner’s Codex runtime can use different login environments. See apps/server/src/models/providers/codex.ts:190 and :200.",
+    "Do the account being metered and the account doing the work match? The quota check and the owner’s Codex runtime can use different login environments. See apps/server/src/models/providers/codex/codex.ts:190 and :200.",
     "An agent’s tools and local permissions can extend beyond Life’s send guard. Verify them separately for each runtime and role. See SECURITY.md:99."
   ],
   "outside": [

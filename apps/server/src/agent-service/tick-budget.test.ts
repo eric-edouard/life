@@ -130,8 +130,8 @@ const seedClosed = (db: Database, i: number, at: string): string[] => {
   );
   seedWork(db, agent, i, at);
   seeding(db).run(
-    "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (?, ?, 'lookup', ?)",
-    [i + 1, s, at]
+    "insert into handed_work (ask, entry_id, assignment_id, kind, handed_at) values (?, ?, ?, 'lookup', ?)",
+    [`ask_${i}`, i + 1, s, at]
   );
   return Array.from({ length: CARDS_PER_ASSIGNMENT }, (_, j) => {
     const card = `dec_${String(i * CARDS_PER_ASSIGNMENT + j).padStart(ID_DIGITS, "0")}`;

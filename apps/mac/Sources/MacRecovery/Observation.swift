@@ -27,6 +27,33 @@ extension Transaction {
     /// Bounded stall window (ms) for an active migration heartbeat before parking safely in `.repairNeeded`.
     public static let migrationStallLimitMs: Int64 = 120_000
 
+    /// How long the current phase has lasted, by its own limits. Installing counts from when Life hands over to the
+    /// installer (`installFile`): the download before it depends on the connection, so it gets an hour.
+    public func elapsed(now: Int64, installingSince: Int64?) -> Int64 {
+        guard phase == .installing, now >= since else { return now - since }
+        guard let installingSince, installingSince >= since else { return max(0, now - since - 3_000_000) }
+        return now - installingSince
+    }
+
+    /// Life hands over only while the watcher is sure to still be there: a little before that hour ends.
+    public func canHandOver(now: Int64) -> Bool { phase == .installing && now - since < 3_480_000 }
+
+    /// Why a release isn't offered again: it failed here after it was installed, or it failed before that and he
+    /// didn't ask himself. A failed update installed nothing, so his own check may offer it again.
+    public static func isSuppressed(prior: Phase?, refused: Bool, userInitiated: Bool) -> Bool {
+        switch prior {
+        case .rolledBack, .manual, .repairNeeded: true
+        case .failed: !userInitiated
+        case nil: refused
+        default: false
+        }
+    }
+
+    /// Both releases say how they store data. Without that, no rollback can be proven safe.
+    public var hasShapes: Bool {
+        [shape, effectiveTargetShape].allSatisfy { $0.wholeMatch(of: /[0-9a-f]{64}/) != nil }
+    }
+
     /// An absent or failed target can be replaced only after the installer has gone quiet.
     /// A different release may be a newer manual installation. Leave it alone.
     /// Once `writeBoundaryAt` is stamped (or `targetShape != shape` after preflight), rollback is permanently forbidden.
@@ -75,7 +102,8 @@ extension Transaction {
         case .restoring:
             if hasCrossedWriteBoundary { return .repairNeeded }
             if installed == old { return .restored }
-            if elapsed >= 120000 { return .manual }
+            // With no app installed there is nothing to settle for: keep restoring.
+            if elapsed >= 120000, installed != nil { return .manual }
         case .restarting, .restored:
             if installed == old && stable { return phase == .restored ? .rolledBack : .failed }
             if expired { return .manual }

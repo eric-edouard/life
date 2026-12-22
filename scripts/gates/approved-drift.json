@@ -572,10 +572,10 @@
     "ruling": "2026-12-11 B-VOICE A-polish owner authorization: move recheckShare=0.5 unchanged from NAMING to speaker-owned RECOGNITION to eliminate the reverse stage dependency."
   },
   {
-    "after": ["sha256:4cf1a0c787264104", "sha256:ee542dd5a97c9655"],
+    "after": ["sha256:24abb7faa33d4e88", "sha256:ee542dd5a97c9655"],
     "before": ["sha256:7fa437051ce8f566", "sha256:83e3563657dbdddc"],
     "key": "const:READS",
-    "ruling": "2026-12-11 B-VOICE A-polish owner authorization removed GET /capabilities from Voice READS; 2026-12-20 owner request bumped READS.arrival_appointment.prompt to memory-arrival-appointment.v3 to unhobble contextual timing."
+    "ruling": "2026-12-11 B-VOICE A-polish owner authorization removed GET /capabilities from Voice READS; 2026-12-20 owner request bumped READS.arrival_appointment.prompt to memory-arrival-appointment.v3 to unhobble contextual timing; 2026-12-22 owner approval of the voice naming plan moved READS.voice_naming.prompt to memory-voice-naming.v5."
   },
   {
     "after": ["sha256:f55e7ec882fcd2fd"],
@@ -3371,5 +3371,23 @@
     ],
     "key": "const:WEAK_NOTE",
     "ruling": "Unreachable since the gate's second model judge was retired: its evidence was always \"strong\", so no card was sent back with this note. Its dead branch went with the gate's rewrite in PR 1 of the owner's settings plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md)."
+  },
+  {
+    "after": ["600"],
+    "before": ["300"],
+    "key": "const:BRIEF_CHARS",
+    "ruling": "Owner approved on 22 Dec 2026 (\"yes\" to the four-part voice naming plan, plan/2026-12-22-voice-naming-sure.md): the brief also counts people the sound recognised and says their home, family and work."
+  },
+  {
+    "after": ["40"],
+    "before": ["12"],
+    "key": "const:POSSIBLE_SPEAKERS",
+    "ruling": "Owner approved on 22 Dec 2026 (\"yes\" to the four-part voice naming plan, plan/2026-12-22-voice-naming-sure.md): twelve places left out people who were there."
+  },
+  {
+    "after": ["sha256:538a44a199abb834"],
+    "before": ["sha256:0adc3ca6c559b557"],
+    "key": "prompt:prompts/memory-voice-naming.v5.md",
+    "ruling": "Owner approved on 22 Dec 2026 (\"yes\" to the four-part voice naming plan, plan/2026-12-22-voice-naming-sure.md): the model judges its own confidence, and is told the recorder splits one person into several voices."
   }
 ]

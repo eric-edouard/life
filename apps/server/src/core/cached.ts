@@ -22,10 +22,15 @@ export class BoundedCache<K, V> {
   private readonly entries = new Map<K, CacheEntry<V>>();
   private retained = 0;
   readonly max: number;
-  readonly maxWeight = RETAINED_BYTES_MAX;
+  readonly maxWeight: number;
   private readonly onEvict?: (value: V, key: K) => void;
-  constructor(max: number, onEvict?: (value: V, key: K) => void) {
+  constructor(
+    max: number,
+    onEvict?: (value: V, key: K) => void,
+    maxWeight = RETAINED_BYTES_MAX
+  ) {
     this.max = max;
+    this.maxWeight = maxWeight;
     this.onEvict = onEvict;
     if (!(Number.isFinite(max) && max > 0)) {
       throw new Error("cache bounds must be positive");

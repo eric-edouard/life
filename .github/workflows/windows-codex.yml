@@ -147,8 +147,8 @@ jobs:
         run: |
           bun -e '
             import { resolve } from "node:path";
-            import { stageAndVerifyCodexBinary } from "./apps/server/src/models/providers/codex-trust";
-            import { probeCodexBinary } from "./apps/server/src/models/providers/codex-verify";
+            import { stageAndVerifyCodexBinary } from "./apps/server/src/models/providers/codex/codex-trust";
+            import { probeCodexBinary } from "./apps/server/src/models/providers/codex/codex-verify";
             const staged = await stageAndVerifyCodexBinary(resolve(process.env.PINNED_CLI), {
               stagingRoot: resolve(process.env.LOCALAPPDATA, "life-codex")
             });
@@ -165,7 +165,7 @@ jobs:
         run: |
           bun -e '
             import { resolve } from "node:path";
-            import { verifyOsPublisherSignature } from "./apps/server/src/models/providers/codex-signature";
+            import { verifyOsPublisherSignature } from "./apps/server/src/models/providers/codex/codex-signature";
             const invalid = resolve(process.env.RUNNER_TEMP, "invalid.exe");
             await Bun.write(invalid, "unsigned fixture");
             const other = resolve(process.env.SystemRoot ?? process.env.SYSTEMROOT ?? process.env.WINDIR, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
@@ -383,8 +383,8 @@ jobs:
           bun -e '
             import { mkdir, realpath } from "node:fs/promises";
             import { join, sep } from "node:path";
-            import { resolveTrustedCodexBinary } from "./apps/server/src/models/providers/codex-trust";
-            import { readCodexReadiness } from "./apps/server/src/models/providers/codex";
+            import { resolveTrustedCodexBinary } from "./apps/server/src/models/providers/codex/codex-trust";
+            import { readCodexReadiness } from "./apps/server/src/models/providers/codex/codex";
             const root = await realpath(process.env.RUNNER_TEMP);
             const stagingRoot = join(await realpath(process.env.LOCALAPPDATA), "separate-stage");
             const resolved = await resolveTrustedCodexBinary({ stagingRoot });
@@ -413,8 +413,8 @@ jobs:
           bun -e '
             import { mkdir, realpath, stat } from "node:fs/promises";
             import { join } from "node:path";
-            import { verifyOsPublisherSignature } from "./apps/server/src/models/providers/codex-signature";
-            import { stageAndVerifyCodexBinary, resolveTrustedCodexBinary } from "./apps/server/src/models/providers/codex-trust";
+            import { verifyOsPublisherSignature } from "./apps/server/src/models/providers/codex/codex-signature";
+            import { stageAndVerifyCodexBinary, resolveTrustedCodexBinary } from "./apps/server/src/models/providers/codex/codex-trust";
             const root = join(await realpath(process.env.LOCALAPPDATA), "LifeCodexFixture");
             const stagingRoot = join(root, "codex-verified");
             await mkdir(root);
@@ -445,7 +445,7 @@ jobs:
           bun -e '
             import { mkdir, realpath, symlink, writeFile } from "node:fs/promises";
             import { join } from "node:path";
-            import { resolveTrustedCodexBinary, stageAndVerifyCodexBinary } from "./apps/server/src/models/providers/codex-trust";
+            import { resolveTrustedCodexBinary, stageAndVerifyCodexBinary } from "./apps/server/src/models/providers/codex/codex-trust";
             const root = join(await realpath(process.env.LOCALAPPDATA),"LifeStageFixture");
             await mkdir(root);
             const stagingRoot = join(root,"stage");

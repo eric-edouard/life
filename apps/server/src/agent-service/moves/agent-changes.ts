@@ -17,7 +17,7 @@ import {
   selectionOf,
 } from "../../agent-service-reads/agent-service-read";
 import { holderOfMatter } from "../../agent-service-reads/move-read";
-import { ASSIGNMENT_RESUMED } from "../../agent-service-reads/requested-work";
+import { ASSIGNMENT_RESUMED } from "../../agent-service-reads/wake-policy";
 import { AgentRole } from "../../core/agent-role";
 import { clock, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";

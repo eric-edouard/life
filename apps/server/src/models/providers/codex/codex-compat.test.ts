@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { runModelCli } from "./cli-engines";
+import { runModelCli } from "../cli-engines";
 import { askCodexWith, codexQuotaWith, readCodexReadiness } from "./codex";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
 import type {

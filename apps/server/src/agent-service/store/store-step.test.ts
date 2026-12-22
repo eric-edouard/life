@@ -232,7 +232,7 @@ describe("the old shape", () => {
   });
 
   it("turn-delegated-usd gives a v16 store's turns a null delegated_usd, keeping every turn, at schema parity", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 5);
+    const { dir, path } = freshAt(16);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run(
       "insert into turn (id, agent_id, assignment_id, cause, started_at, tokens_in) values (1, 'agt_a', 'asg_a', 'tick', '2026-12-01T00:00:00Z', 10)"
@@ -258,7 +258,7 @@ describe("the old shape", () => {
   });
 
   it("drop-native-session drops the runtimes' own session ids, keeping every turn", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 6);
+    const { dir, path } = freshAt(15);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run(
       "create table native_session (native_id text primary key, session text not null, seen_at text not null)"
@@ -286,7 +286,7 @@ describe("the old shape", () => {
   });
 
   it("drop-retired-runtimes drops the Claude and pi runtime blocks and turn.search_usd, keeping every turn, the open one untouched", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 10);
+    const { dir, path } = freshAt(11);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run("alter table turn add column search_usd real");
     db.run(
@@ -330,7 +330,7 @@ describe("the old shape", () => {
   // Regression case t3-cached-input-counted-twice: turns T3 ran on Codex before the fix stored their cache reads in
   // `tokens_in` too. Made-up agents, sessions and counts.
   it("t3-cache-counted-once takes the cache reads out of the input of T3 Codex turns before the fix, and of no other turn", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 8);
+    const { dir, path } = freshAt(13);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run(
       `insert into session (agent_id, runtime, ref, link, started_at) values
@@ -395,7 +395,7 @@ describe("the old shape", () => {
   // Regression case shared-instructions-identity: sessions opened while every agent's brief shared one provider file
   // never resume. Made-up agents and sessions.
   it("end-shared-instruction-sessions ends every open session and clears each agent's, once, behind its own copy", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 7);
+    const { dir, path } = freshAt(14);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run(
       `insert into agent (id, brief, runtime, folder, session, link, status, created_at) values
@@ -454,7 +454,7 @@ describe("the old shape", () => {
   // Regression case selection-not-runtime: a v16 store's runtime names become T3 instance ids, an effort that
   // instance's option, and the fallback's table goes. Made-up agents; the open turn gets only its own row's rename.
   it("selections-from-runtimes maps runtime names to T3 instances and efforts to options, sends the fallback's agents home, and drops the fallback", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 4);
+    const { dir, path } = freshAt(17);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run("alter table agent drop column options");
     db.run("alter table agent add column effort text");
@@ -647,7 +647,7 @@ describe("the old shape", () => {
 
   // The phone's overview of agents' work (21 Dec 2026): a store before it gets its `turn_plan` table, nothing else.
   it("turn-plan adds the running turns' task list table to a v19 store, keeping every turn", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 2);
+    const { dir, path } = freshAt(19);
     const seed = openWritable(path, WAIT_MS, { strict: true });
     seed.run("drop table turn_plan");
     seed.run(
@@ -671,7 +671,7 @@ describe("the old shape", () => {
 
   // The owner's ruling of 19 Dec 2026: Siri's asks are the main session's; the `siri` role and its agent retire.
   it("retire-siri ends the Siri session's agent, its assignment and session, and leaves the main session and his thread as they are", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 3);
+    const { dir, path } = freshAt(18);
     const seed = openWritable(path, WAIT_MS, { strict: true });
     seed.run(
       "insert into agent (id, brief, runtime, folder, session, link, status, role, created_at) values ('agt_siri', 'b', 'codex', '/tmp', 'thr_s', 't3-thread:thr_s', 'active', 'siri', '2026-12-17T00:00:00Z'), ('agt_main', 'b', 'codex', '/tmp', null, null, 'active', 'main', '2026-12-17T00:00:00Z')"
@@ -722,7 +722,7 @@ describe("the old shape", () => {
 
 // His tap on a "Hey Life" bubble's Send (21 Dec 2026): entries get the wake they sent, older ones none.
 it("thread-entry-wake-start gives a v20 store's thread entries an empty wake, keeping their rows, at schema parity", () => {
-  const { dir, path } = freshAt(STORE_VERSION - 1);
+  const { dir, path } = freshAt(20);
   const seed = openWritable(path, WAIT_MS, { strict: true });
   seed.run("drop index thread_entry_by_wake");
   seed.run("alter table thread_entry drop column wake_start");
@@ -852,5 +852,114 @@ it("checkpointToRollbackJournal switches a WAL store to delete mode, restores qu
     expect(db.query("pragma query_only").values()[0]?.[0]).toBe(1);
   } finally {
     db.close();
+  }
+});
+
+it("handed-work-per-ask keeps every row, rowid and record, by its told ask, exactly as a fresh store is shaped", () => {
+  const { dir, path } = freshAt(21);
+  const db = openWritable(path, WAIT_MS, { strict: true });
+  db.run("drop table handed_work");
+  db.run(
+    "create table handed_work (entry_id integer not null, assignment_id text not null, kind text not null, handed_at text not null, ended_at text, primary key (entry_id, assignment_id))"
+  );
+  const at = "2026-12-20T10:00:00.000Z";
+  const row = (id: number, entry: number, asg: string, record?: object) => {
+    db.run(
+      "insert into handed_work (rowid, entry_id, assignment_id, kind, handed_at) values (?, ?, ?, 'other', ?)",
+      [id, entry, asg, at]
+    );
+    if (record) {
+      db.run("insert into cursor (name, value) values (?, ?)", [
+        `work:${entry}:${asg}`,
+        JSON.stringify(record),
+      ]);
+    }
+  };
+  const result = { at, isFailure: false, readAt: null, text: "Made up." };
+  row(3, 1, "asg_a", { ask: "ask_owed", reportsTo: "asg_b" });
+  row(5, 1, "asg_b", { ask: "ask_done", deliveredAt: at });
+  row(8, 2, "asg_a", { ask: "ask_unread", deliveredAt: at, result });
+  row(9, 3, "asg_a");
+  row(11, 4, "asg_a", { ask: "ask_twice" });
+  row(13, 4, "asg_b", { ask: "ask_twice" });
+  db.run("insert into cursor (name, value) values ('workday', 'kept')");
+  // SQLite's own default, whatever this build's: the rebuild may not lean on a rename.
+  db.run("pragma legacy_alter_table = 0");
+  db.close();
+
+  runStoreSteps(path, dir);
+  runStoreSteps(path, dir);
+
+  const shapeOf = (store: ReturnType<typeof openWritable>) => ({
+    columns: store.query("pragma table_info(handed_work)").all(),
+    indexes: store
+      .query<{ name: string }, []>(
+        "select name from pragma_index_list('handed_work') order by name"
+      )
+      .all()
+      .map((i) => [
+        i.name,
+        store.query(`pragma index_info(${i.name})`).values(),
+      ]),
+    triggers: store
+      .query(
+        "select name, sql from sqlite_master where type = 'trigger' order by name"
+      )
+      .values(),
+  });
+  const now = openAgentServiceStore(path);
+  const clean = openAgentServiceStore(join(dir, "clean.sqlite"));
+  try {
+    expect(shapeOf(now)).toEqual(shapeOf(clean));
+    expect(
+      now
+        .query(
+          "select rowid, ask, entry_id, assignment_id from handed_work order by rowid"
+        )
+        .values()
+    ).toEqual([
+      [3, "ask_owed", 1, "asg_a"],
+      [5, "ask_done", 1, "asg_b"],
+      [8, "ask_unread", 2, "asg_a"],
+      [9, "before:3:asg_a", 3, "asg_a"],
+      [11, "before:4:asg_a", 4, "asg_a"],
+      [13, "ask_twice", 4, "asg_b"],
+    ]);
+    expect(
+      now
+        .query<{ name: string; value: string }, []>(
+          "select name, value from cursor where name glob 'work*' order by name"
+        )
+        .all()
+        .map((c) => [c.name, c.value])
+    ).toEqual([
+      ["work:1:ask_done", JSON.stringify({ ask: "ask_done", deliveredAt: at })],
+      [
+        "work:1:ask_owed",
+        JSON.stringify({ ask: "ask_owed", reportsTo: "asg_b" }),
+      ],
+      [
+        "work:2:ask_unread",
+        JSON.stringify({ ask: "ask_unread", deliveredAt: at, result }),
+      ],
+      ["work:4:ask_twice", JSON.stringify({ ask: "ask_twice" })],
+      ["workday", "kept"],
+    ]);
+    // The triggers still write the rebuilt table.
+    writing(now, () => {
+      now.run(
+        "insert into turn (agent_id, assignment_id, cause, started_at) values ('agt_a', 'asg_a', 'start', ?)",
+        [at]
+      );
+      now.run("update turn set ended_at = ?", [at]);
+    });
+    expect(
+      now
+        .query("select count(*) from handed_work where ended_at is not null")
+        .values()
+    ).toEqual([[4]]);
+  } finally {
+    now.close();
+    clean.close();
   }
 });

@@ -351,11 +351,15 @@ const seedHanding = (
     }
   }
   for (let i = 0; i < HANDED; i += 1) {
+    // One ask per entry and assignment: the old queries read one row of each.
+    const entry = i % HANDED_ENTRIES;
+    const assignment = r.pick(assignments);
     db.run(
-      "insert or ignore into handed_work (entry_id, assignment_id, kind, handed_at) values (?, ?, ?, ?)",
+      "insert or ignore into handed_work (ask, entry_id, assignment_id, kind, handed_at) values (?, ?, ?, ?, ?)",
       [
-        i % HANDED_ENTRIES,
-        r.pick(assignments),
+        `${entry}:${assignment}`,
+        entry,
+        assignment,
         r.pick(["lookup", "project", "reply"]),
         atMinute(i * HANDED_SPACING),
       ]
@@ -383,7 +387,7 @@ const DAY_MS = 86_400_000;
 const OLD_HANDED_END = `(case when h.kind = 'project' then (select s.closed_at from assignment s where s.id = h.assignment_id) else (select min(t.ended_at) from turn t where t.assignment_id = h.assignment_id and t.started_at >= h.handed_at and t.ended_at is not null and ${reads.AGENT_SERVICE_RUN}) end)`;
 const OLD = {
   estimateOf: `select (julianday(${OLD_HANDED_END}) - julianday(h.handed_at)) * ${DAY_MS} as ms from handed_work h where h.kind = ? order by h.handed_at desc limit 20`,
-  handedWorkOfEntry: `select h.kind, h.handed_at, h.assignment_id, (select s.matter_id from assignment s where s.id = h.assignment_id) as matter, ${OLD_HANDED_END} is null as running from handed_work h where h.entry_id = ? order by h.handed_at`,
+  handedWorkOfEntry: `select 0 as owed, h.ask, h.kind, h.handed_at, h.assignment_id, (select s.matter_id from assignment s where s.id = h.assignment_id) as matter, ${OLD_HANDED_END} is null as running from handed_work h where h.entry_id = ? order by h.handed_at`,
   turnInputCleanup:
     "delete from turn_input where source = 'event' and turn_id in (select id from turn where assignment_id = ?1) and ref in (select e.event_id || '@' || e.received_at from event e where e.assignment_id = ?1 and (e.consumed_at is not null or e.dropped_at is not null))",
 };
@@ -403,7 +407,7 @@ const sortedMsOf = (db: Database, sql: string, kind: string): number[] =>
     .flatMap((r) => (r.ms === null ? [] : [r.ms]))
     .sort((a, b) => a - b);
 
-const NEW_ESTIMATE = `select (julianday(${turns.HANDED_END}) - julianday(h.handed_at)) * ${DAY_MS} as ms from (select * from handed_work where kind = ? order by handed_at desc limit ${LAST_TURNS}) h ${turns.HANDED_END_JOINS} group by h.entry_id, h.assignment_id`;
+const NEW_ESTIMATE = `select (julianday(${turns.HANDED_END}) - julianday(h.handed_at)) * ${DAY_MS} as ms from (select * from handed_work where kind = ? order by handed_at desc limit ${LAST_TURNS}) h ${turns.HANDED_END_JOINS} group by h.ask`;
 
 /** Each rewritten read's answer over `db` (`now`) beside the old query's (`old`). */
 const readPairsOf = (db: Database): { now: unknown[]; old: unknown[] } => ({

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { parseJsonWith } from "../../core/json";
-import { exec } from "../../core/proc";
+import { parseJsonWith } from "../../../core/json";
+import { exec } from "../../../core/proc";
 import type { SignatureVerifyResult } from "./codex-binary";
 import { hostPlatform } from "./codex-binary";
 import type { SignatureExec } from "./codex-windows-stage";

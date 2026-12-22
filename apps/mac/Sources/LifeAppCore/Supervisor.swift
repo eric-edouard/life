@@ -96,6 +96,9 @@ public final class Supervisor {
     private var generation = 0
     private var integrationRead = 0
     private var voiceRefresh: Task<Void, Never>?
+    private var voiceRefreshNumber = 0
+    /// Voice's jobs may be stopped or out of date: each pass tries again until a refresh works.
+    private var isVoiceStale = false
     public var loginItemNeedsApproval = false
     public var onOpenAtLogin: ((Bool) -> Void)?
     public var onOpenLoginItems: (() -> Void)?
@@ -244,16 +247,10 @@ public final class Supervisor {
                 }
                 if first || previous?.updateChecks != loaded.updateChecks { onUpdateChecks?(loaded.updateChecks) }
                 let changed = startHelpers(previous: previous)
-                if first || changed || previous?.settingsFingerprint != loaded.settingsFingerprint {
-                    let previousRefresh = voiceRefresh
-                    let voiceGeneration = generation
-                    voiceRefresh = Task { [weak self] in
-                        await previousRefresh?.value
-                        guard !Task.isCancelled, let self, !self.isStopped, !self.isAsleep else { return }
-                        let code = await self.refreshVoice()
-                        guard !Task.isCancelled, !self.isStopped, self.generation == voiceGeneration else { return }
-                        self.report(HelperRead.failure(code: code), for: .voiceRefresh)
-                    }
+                if first || changed || previous?.settingsFingerprint != loaded.settingsFingerprint
+                    || (isVoiceStale && voiceRefresh == nil)
+                {
+                    startVoiceRefresh()
                 }
                 if first { let hook = onFirstInfo; onFirstInfo = nil; hook?(loaded) }
                 readRetrySeconds = 1
@@ -268,6 +265,26 @@ public final class Supervisor {
             startHandoffsWatcher()
             if !hasPendingRefresh { return }
         }
+    }
+
+    private func startVoiceRefresh() {
+        let previous = voiceRefresh
+        let current = generation
+        voiceRefreshNumber += 1
+        let number = voiceRefreshNumber
+        isVoiceStale = true
+        voiceRefresh = Task { [weak self] in
+            await previous?.value
+            await self?.runVoiceRefresh(generation: current)
+            if let self, self.voiceRefreshNumber == number { self.voiceRefresh = nil }
+        }
+    }
+
+    private func runVoiceRefresh(generation current: Int) async {
+        guard !Task.isCancelled, !isStopped, !isAsleep else { return }
+        let code = await refreshVoice()
+        guard !Task.isCancelled, !isStopped, generation == current else { return }
+        report(HelperRead.failure(code: code), for: .voiceRefresh)
     }
 
     private func scheduleRecovery(after seconds: Int) {
@@ -402,6 +419,7 @@ public final class Supervisor {
 
     public func report(_ failure: HelperReadFailure?, for operation: Operation) {
         operationFailures[operation] = failure
+        if operation == .voiceRefresh { isVoiceStale = failure != nil }
     }
 
     /// Setup reads expire with their window; refresh/archive errors can also be dismissed explicitly.
@@ -482,7 +500,7 @@ public final class Supervisor {
         isStopped = true; hasPendingRefresh = false; generation += 1; integrationRead += 1
         recovery?.cancel(); recovery = nil
         handoffsWatcher?.cancel(); handoffsWatcher = nil; handoffs = []; handoffsVersion = nil
-        voiceRefresh?.cancel(); voiceRefresh = nil
+        voiceRefresh?.cancel(); voiceRefresh = nil; voiceRefreshNumber += 1
         readRetrySeconds = 1
         timer?.invalidate(); timer = nil
         endServices()

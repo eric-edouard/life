@@ -6,8 +6,8 @@ import type { TarHeader } from "modern-tar";
 import { unpackTar } from "modern-tar/fs";
 import { z } from "zod";
 
-import { MIN } from "../../core/clock";
-import { parseJsonWith } from "../../core/json";
+import { MIN } from "../../../core/clock";
+import { parseJsonWith } from "../../../core/json";
 import { codexHostName, hostPlatform, targetTripleOf } from "./codex-binary";
 
 // Only explicit installation and enabled update checks send public package requests to npm.

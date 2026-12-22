@@ -15,9 +15,9 @@ import {
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { sha256Of } from "../../core/hash";
-import { MACHINE_DIR } from "../../core/platform";
-import { exec } from "../../core/proc";
+import { sha256Of } from "../../../core/hash";
+import { MACHINE_DIR } from "../../../core/platform";
+import { exec } from "../../../core/proc";
 import type {
   BinaryIdentity,
   CodexBinaryOps,
