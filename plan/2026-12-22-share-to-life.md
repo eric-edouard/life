@@ -1,4 +1,4 @@
-# Share anything to Life [PLANNED]
+# Share anything to Life [AGREED]
 
 Created: 2026-12-22
 Branch: ios/life-in-share-sheet
@@ -20,15 +20,18 @@ So opening Life is tried with the documented call and never relied on.
 2. It copies each item as a file into the app group, in a folder renamed into place once whole (`SharedInbox`, in
    `Shared/`). Copied, never read into memory. The size is read first: any file but a picture over 25 MB is refused on
    the sheet, uncopied. An iCloud file downloads first, with a Cancel; one that fails is named.
-3. It calls `open(life://open?screen=thread)`. If iOS opens Life, done. If not, the sheet says "Added to Life. Open Life
+3. It calls `open(life://open?screen=share)`. If iOS opens Life, done. If not, the sheet says "Added to Life. Open Life
    to send it." and closes on his tap. If that is what his iPhone does, he is told: it is less than he asked for.
-4. Life in front with a share waiting goes to the main chat, as the link does, unless a draft edit or a name being typed
-   is open: then the share waits for it to close.
-5. The main chat's `AskField` takes it, nobody else: only while it owns the thread, is the top layer and edits no draft.
-   It uses its own `add`, so upload, pairing, owner and the 10-item limit are the ones a picked file has. It does not
-   exist during onboarding or unpaired, so nothing is taken then. Words go after any he typed.
-6. One take at a time, on the main actor. A folder is deleted only after `add` put its items in the tray. If they do not
-   all fit beside what is there, the whole share waits until he sends or removes some, and a toast says so.
+4. The link is its own, never `screen=thread`, which would pop a page with a draft edit on it. Life in front with a
+   share waiting, by that link or by hand, goes to the main chat only when no draft edit is open and no name is being
+   typed; else the share waits for that to close.
+5. The main chat's `AskField` takes it, nobody else, from a task keyed on: Life in front, `door.isTopLayer(nil, in:
+   .life)` (passed in: the field's own `isTopLayer` is always true there), the thread owns the field, no draft edit. The
+   task starts after the owner's change has settled, so its clearing of the tray never takes the share. It uses the
+   field's own `add`, so upload, pairing and the 10-item limit are a picked file's. Words go after any he typed.
+6. One take at a time. `add` says whether it took the items; the folder is deleted only then. If they do not all fit
+   beside what is there, the share waits until he sends or removes some, and a toast says so. A folder with nothing
+   readable is dropped with a toast, so it never blocks the next.
 7. Pictures are decoded at 3072 px from the file (`ImageDecoding`), never whole, and go as a JPEG like picked ones.
    Half-written folders older than a day are removed on the next take.
 
