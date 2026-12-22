@@ -152,6 +152,21 @@ describe("release-phone-spacing", () => {
     expect(result.read("phone.released")).toBe(result.head);
   });
 
+  it.concurrent("release-phone-offline-waits: with this Mac offline in Tailscale the phone waits unbuilt and unfailed, and the relay still goes", async () => {
+    // regression case: release-phone-offline-waits
+    const phoneAt = FIXTURE_NOW - PAST_PHONE_SPACING_S;
+    const [offline, online] = await Promise.all([
+      release({ diverged: false, phoneAt, tailscaleOnline: false }),
+      release({ diverged: false, phoneAt, tailscaleOnline: true }),
+    ]);
+    expect(offline.calls).not.toContain("install:phone");
+    expect(offline.read("phone.failed")).toBe("");
+    expect(offline.read("phone.released")).not.toBe(offline.head);
+    expect(offline.read("waiting")).toContain("offline in Tailscale");
+    expect(offline.read("relay.released")).toBe(offline.head);
+    expect(online.read("phone.released")).toBe(online.head);
+  });
+
   it.concurrent("release-phone-skips-quiet: while main keeps moving the phone is built alone, and the rest keeps its 15 min clock", async () => {
     const dueSince = FIXTURE_NOW - QUIET_S;
     const result = await release({

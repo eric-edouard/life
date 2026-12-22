@@ -83,6 +83,8 @@ interface ReleaseOptions extends ReleaseFaultOptions, ReleaseTimingOptions {
   /** The kill switch's reason, when releases are held. */
   held?: string;
   priorRollbacks?: number;
+  /** What Tailscale says of this Mac, else no answer. */
+  tailscaleOnline?: boolean;
   /** What the model writes as the phone build's notes, else nothing (the PR titles are used). */
   whatsNew?: string;
 }
@@ -98,6 +100,7 @@ async function installReleaseStubs(
     | "macHeadMoves"
     | "phoneFails"
     | "probeFails"
+    | "tailscaleOnline"
     | "whatsNew"
   >
 ) {
@@ -120,6 +123,12 @@ async function installReleaseStubs(
   );
   await Promise.all(
     ["gh", "resend", "claude", "pgrep"].map((name) => stub(name, "exit 1"))
+  );
+  await stub(
+    "tailscale",
+    opts.tailscaleOnline === undefined
+      ? "exit 1"
+      : `echo '{"Self":{"Online":${opts.tailscaleOnline}}}'`
   );
   if (opts.whatsNew !== undefined) {
     await stub("claude", `printf '%s\\n' '${opts.whatsNew}'`);
@@ -222,6 +231,7 @@ export async function release({
   macBusyAt,
   phoneAt,
   bigDiff = false,
+  tailscaleOnline,
   whatsNew,
   held,
   repairAt,
@@ -254,6 +264,7 @@ export async function release({
     macHeadMoves,
     phoneFails,
     probeFails,
+    tailscaleOnline,
     whatsNew,
   });
   const env = {

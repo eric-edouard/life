@@ -178,6 +178,11 @@ for t in $RELEASE_TARGETS; do
   if [[ $t == phone && -s $ST/phone.at ]] && (( NOW - $(<$ST/phone.at) < 900 )); then
     HELD+=("phone waits 15 min since the last phone build"); continue
   fi
+  # The install page is served over Tailscale alone. Offline there (a VPN cuts it), a finished build fails its check, then
+  # so does the restored one, and that holds every target (22 Dec 2026). Only a clear "offline" waits.
+  if [[ $t == phone && $(timeout 10 tailscale status --json 2>/dev/null | jq -r .Self.Online 2>/dev/null) == false ]]; then
+    HELD+=("phone waits: this Mac is offline in Tailscale (is a VPN on?)"); continue
+  fi
   DUE+=($t)
 done
 (( ${#DUE} )) || { if (( ${#HELD} )); then print -r -- "$(date '+%F %T') ${(j:; :)HELD}" >$ST/waiting; else rm -f $ST/waiting; fi; rm -f $ST/due.since; exit 0 }
