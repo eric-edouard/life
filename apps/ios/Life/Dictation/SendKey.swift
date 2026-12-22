@@ -9,6 +9,8 @@ struct SendKey: View {
     let isLit: Bool
     let send: () -> Void
     var isCard = false
+    /// Its tap area's width when the slot sets it (a chat's); nil: its look's own.
+    var width: CGFloat?
 
     var body: some View {
         Button {
@@ -36,7 +38,9 @@ struct SendKey: View {
             )
             .scaleEffect(isCard && !isOn ? 0.96 : 1)
             .motion(Motion.standard, value: isOn)
-            .frame(width: isCard ? 38 : Metrics.tapTarget, height: Metrics.tapTarget)
+            .frame(
+                width: width ?? (isCard ? Metrics.Dictation.cardDiscMin : Metrics.tapTarget), height: Metrics.tapTarget
+            )
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
