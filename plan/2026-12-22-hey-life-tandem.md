@@ -1,8 +1,9 @@
-# Hey Life, listening and acting in tandem [GROUNDWORK]
+# Hey Life, listening and acting in tandem [STEP 1 AGREED]
 
 Created: 2026-12-22
 Goal: Life starts as soon as a request is clear, keeps listening, steers the same conversation when he adds to it, and
-stops when he turns to someone else. Nothing is built from this page until its order is agreed.
+stops when he turns to someone else. The owner agreed
+the order and the hold on outgoing acts on 22 Dec 2026.
 
 ## Measured: 43 wakes in 22 hours (21 Dec 17:14 to 22 Dec 15:27, local)
 
@@ -164,3 +165,31 @@ The audit proposed a folder in the app target. Kit is chosen instead because onl
 the voice server, the voice check, ask store and push move into one `hey-life/` folder when step 1 touches them.
 
 Step 1 in order: extract with tests; fix 8 to 12, each with a failing test first; then the voice check's refusals.
+
+## Step 1, as it will be built
+
+Three changes, each landed and live before the next. Each needs an independent review.
+
+**1a. The module, no behaviour change.** A Kit target `HeyLife` with one `@MainActor` class, `HeyLifeRun`: the speech
+end, turn record, watchdog, Smart Turn queue, voice check task and cut from `LifeApp`. It depends on `AudioPipeline` and
+`Glance`. `LifeApp` passes in what it cannot own: the shown ask, quiet and dictation checks, Smart Turn, live words, the
+voice check request, the thread's calls, the event log and the clock. Tests first pin today's behaviour: quiet ends the
+request; pages stop and the watchdog ends it; he speaks again during the voice check and nothing is sent; a cancel
+during the check sends nothing; a late Smart Turn answer for an older wake changes nothing; a new wake starts over; a
+dictation page is ignored. The gate's string checks on this flow go once these tests cover them.
+
+**1b. The confirmed bugs.** A failing test first for each.
+- Follow-up (8): the ask carries the root wake beside its own start, from the phone to the thread entry and the push.
+  Its own start still tells it apart from the first request. A new stored field follows the storage rules in
+  `memory.md`; reuse an existing one if it can say this.
+- One wake phrase rule (9) for live words, voice check and recording. Whose voice it is stays checked as strictly.
+- Stored wakes instead of `mark` and `heard` in memory (10).
+- Pre-roll left out of the gap check, and of the audio sent, but for what the wake phrase itself needs (11).
+- One 120 s limit from the first wake, and one "same wake" value on each side of the contract (12, 3).
+- Every wake logs one ending with its reason.
+
+**1c. The voice check's refusals.** First log counts that tell the cases apart, never words. Then fix each from
+replayed real wakes kept on the Mac. A word or turn that cannot be shown to be his still never goes out as his.
+
+Also in step 1: land the relaunch resume. Proof: Kit and server tests, a run in the simulator, then his real wakes: the
+share sent hands-free on the first try, against 1 of 19 today, and no wake without an ending.
