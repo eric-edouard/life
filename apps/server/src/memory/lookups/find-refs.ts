@@ -338,7 +338,7 @@ async function findConversation(id: string, open = openStore) {
     (store) =>
       store.db
         .query(
-          `select 1 from conversations c join turns t on t.conversation_id = c.id where ${LIVE} and c.id = ? limit 1`
+          `select 1 from conversations c join heard_turns t on t.conversation_id = c.id where ${LIVE} and c.id = ? limit 1`
         )
         .get(id),
     open

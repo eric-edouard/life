@@ -6,13 +6,14 @@ import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import type { MarkedWakeEnd } from "../../records/ledger-entry";
 import type { Store } from "../../sources/voice-server/voice-store";
 import {
+  storedTurnsBetween,
   turnRef,
-  turnsBetween,
+  twinTurnRefs,
   type VoiceTurnRow,
   voiceTurnOf,
   whose,
 } from "../../sources/voice-server/voice-turns";
-import { ask, readAskForRef } from "../acts/asks";
+import { ask, readAskForRef, readAsksForRefs } from "../acts/asks";
 import { NAMING_MS, type Pending } from "./hearing-queue";
 
 // A wake his phone marked ("On it") always ends with something he sees (`.claude/rules/agent-service.md`, "Every spoken ask
@@ -50,11 +51,11 @@ const turnsOf = (store: Store, job: string) =>
     }));
 type JobTurn = ReturnType<typeof turnsOf>[number];
 
-/** Whether an ask or a mark of the hearing already covers this recording's speech. */
+/** Whether an ask or a mark of the hearing already covers this recording's speech, or a computer that recorded it too asked it. */
 const isCovered = (
   store: Store,
   job: MarkedJob,
-  turns: readonly { at: string; conversation: string }[]
+  turns: readonly JobTurn[]
 ): boolean => {
   if (
     store.db
@@ -62,6 +63,15 @@ const isCovered = (
         "select 1 as one from marks where job_id = ?1 or refs like ?2 limit 1"
       )
       .get(job.id, `%"${job.id}:%`)
+  ) {
+    return true;
+  }
+  if (
+    readAsksForRefs(
+      wakeTurnsOf(job, turns).flatMap((t) =>
+        twinTurnRefs(store, t.jobId, t.turnIndex)
+      )
+    ).length > 0
   ) {
     return true;
   }
@@ -76,7 +86,7 @@ const isCovered = (
       .at(-1) ?? from;
   const to = new Date(Date.parse(last) + 1).toISOString();
   return [...near].some((conversation) =>
-    turnsBetween(store, conversation, from, to).some(
+    storedTurnsBetween(store, conversation, from, to).some(
       (t) => readAskForRef(turnRef(t.jobId, t.turnIndex, t.at)) !== undefined
     )
   );

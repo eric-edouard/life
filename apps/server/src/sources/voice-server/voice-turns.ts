@@ -36,6 +36,9 @@ export interface VoiceConversation {
 /** A live conversation (`c`) of the kinds Life reads: not replaced or retired (see `successor`), not dictation or silence. */
 export const LIVE =
   "c.successor is null and c.kind in ('conversation', 'imported')";
+/** A live conversation (`c`) Life still reads something of: not one whose every turn a computer recorded too (`heard_turns`). */
+export const HEARD = `${LIVE} and (not exists (select 1 from turns where conversation_id = c.id)
+  or exists (select 1 from heard_turns where conversation_id = c.id))`;
 /** A transcript turn's ref, the `<job>:<turn>@<instant>` every reader cites. */
 export const turnRef = (job: string, turn: number, at: string) =>
   `${job}:${turn}@${at}`;
@@ -276,7 +279,7 @@ export function readConversations(
   const turns = Map.groupBy(
     db
       .query<VoiceTurnRow, [string]>(
-        `select t.* from turns t where t.conversation_id in (select c.id ${live}) order by t.start_at, t.job_id, t.turn_index`
+        `select t.* from heard_turns t where t.conversation_id in (select c.id ${live}) order by t.start_at, t.job_id, t.turn_index`
       )
       .all(from),
     (t) => t.conversation_id
@@ -333,7 +336,7 @@ export const liveConversations = (store: Store) =>
   new Set(
     store.db
       .query<{ id: string }, []>(
-        `select c.id from conversations c where ${LIVE}`
+        `select c.id from conversations c where ${HEARD}`
       )
       .all()
       .map((c) => c.id)
@@ -349,14 +352,31 @@ export const turnsBegun = (store: Store, from: string, to: string) =>
       >,
       [string, string]
     >(
-      `select t.conversation_id, t.job_id, t.start_at, t.turn_index from turns t
+      `select t.conversation_id, t.job_id, t.start_at, t.turn_index from heard_turns t
        join conversations c on c.id = t.conversation_id
        where ${LIVE} and t.start_at >= ? and t.start_at < ?`
     )
     .all(from, to);
 
-/** The turns of a conversation between two instants (a unit's range; the whole conversation by default), in order. */
-export function turnsBetween(
+/** The turns of a conversation between two instants (a unit's range; the whole conversation by default), in order (`heard_turns`). */
+export const turnsBetween = (
+  store: Store,
+  conversationId: string,
+  start?: string,
+  end?: string,
+  byId?: Map<string, string>
+) => turnsFrom("heard_turns", store, conversationId, start, end, byId);
+
+/** `turnsBetween` as stored, a Pendant's that a computer recorded too included: for a press or a marked wake, the Pendant's own. */
+export const storedTurnsBetween = (
+  store: Store,
+  conversationId: string,
+  start?: string,
+  end?: string
+) => turnsFrom("turns", store, conversationId, start, end);
+
+function turnsFrom(
+  from: "heard_turns" | "turns",
   store: Store,
   conversationId: string,
   start = "",
@@ -365,7 +385,7 @@ export function turnsBetween(
 ): VoiceTurn[] {
   return store.db
     .query<VoiceTurnRow, [string, string, string]>(
-      "select * from turns where conversation_id = ? and start_at >= ? and start_at < ? order by start_at, job_id, turn_index"
+      `select * from ${from} where conversation_id = ? and start_at >= ? and start_at < ? order by start_at, job_id, turn_index`
     )
     .all(conversationId, start, end)
     .map((t) => voiceTurnOf(t, byId));
@@ -402,7 +422,7 @@ export function turnsOverlapping(
 ): VoiceTurn[] {
   return store.db
     .query<VoiceTurnRow, [string, string, string, string]>(
-      `select t.* from turns t where ${OVERLAPS} and t.conversation_id = ?4 order by t.start_at, t.job_id, t.turn_index`
+      `select t.* from heard_turns t where ${OVERLAPS} and t.conversation_id = ?4 order by t.start_at, t.job_id, t.turn_index`
     )
     .all(...overlapArgs(from, to), conversationId)
     .map((t) => voiceTurnOf(t, byId));
@@ -445,13 +465,41 @@ export function turnPlace(store: Store, jobId: string, turnIndex: number) {
       { at: string; conversation: string; offset: number },
       [string, number]
     >(
-      `select t.start_at as at, t.conversation_id as conversation, (select count(*) from turns o where o.conversation_id = t.conversation_id
+      `select t.start_at as at, t.conversation_id as conversation, (select count(*) from heard_turns o where o.conversation_id = t.conversation_id
         and (o.start_at, o.job_id, o.turn_index) < (t.start_at, t.job_id, t.turn_index)) as offset
         from turns t where t.job_id = ?1 and t.turn_index = ?2`
     )
     .get(jobId, turnIndex);
 }
 
+/** Whether Life reads this turn: false for a Pendant's that a computer recorded too (`heard_turns`). */
+export const isHeardTurn = (store: Store, jobId: string, turnIndex: number) =>
+  store.db
+    .query<unknown, [string, number]>(
+      "select 1 from heard_turns where job_id = ? and turn_index = ?"
+    )
+    .get(jobId, turnIndex) !== null;
+
+/** How far two sources may place the same words apart (their clocks). */
+const SAME_ASK_S = 2;
+
+/** The refs of the turns another source recorded at the same time as this one, within `SAME_ASK_S`: the same words, heard twice. */
+export const twinTurnRefs = (store: Store, jobId: string, turnIndex: number) =>
+  store.db
+    .query<
+      { job_id: string; start_at: string; turn_index: number },
+      [string, number]
+    >(
+      `select o.job_id, o.turn_index, o.start_at from turns t
+        join transcription_jobs j on j.id = t.job_id
+        join turns o on o.start_at >= strftime('%Y-%m-%dT%H:%M:%fZ', t.start_at, '-1 hour')
+          and o.start_at <= strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(t.end_at, t.start_at), '+${SAME_ASK_S} seconds')
+          and julianday(coalesce(o.end_at, o.start_at)) >= julianday(t.start_at) - ${SAME_ASK_S} / 86400.0
+        join transcription_jobs k on k.id = o.job_id and k.source_id <> j.source_id
+        where t.job_id = ? and t.turn_index = ?`
+    )
+    .all(jobId, turnIndex)
+    .map((o) => turnRef(o.job_id, o.turn_index, o.start_at));
 /** The people the voice server names in the store's turns: its person id and the name it gave. */
 export function speakers(store: Store) {
   return store.db

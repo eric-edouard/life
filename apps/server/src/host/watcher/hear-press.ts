@@ -22,8 +22,8 @@ import type { TranscriptTurn } from "../../sources/voice-server/voice-server-tra
 import type { Store } from "../../sources/voice-server/voice-store";
 import {
   LIVE,
+  storedTurnsBetween,
   turnRef,
-  turnsBetween,
   whose,
   writeMarks,
 } from "../../sources/voice-server/voice-turns";
@@ -238,7 +238,7 @@ const readPressSlices = async (
 ): Promise<(after: number) => BoundedTurn[]> => {
   const pressedMs = Date.parse(press.pressedAt);
   const sourceJobs = findSourceJobsOf(store, press.sourceId);
-  const all = turnsBetween(store, conversation).filter((t) =>
+  const all = storedTurnsBetween(store, conversation).filter((t) =>
     sourceJobs.has(t.jobId)
   );
   const cutoffMs = pressedMs + PRESS_WORD_GRACE_MS;

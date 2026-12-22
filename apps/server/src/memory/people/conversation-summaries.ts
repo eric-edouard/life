@@ -360,7 +360,7 @@ const hashStoreTurnsUpTo = (
     return "refolding";
   }
   const hash = sha256Hasher();
-  const sql = `select ${VOICE_DIGEST_COLUMNS} as row from turns t join conversations c on c.id = t.conversation_id where ${LIVE}${maxAt === undefined ? "" : " and t.start_at <= ?"} order by t.start_at, t.job_id, t.turn_index`;
+  const sql = `select ${VOICE_DIGEST_COLUMNS} as row from heard_turns t join conversations c on c.id = t.conversation_id where ${LIVE}${maxAt === undefined ? "" : " and t.start_at <= ?"} order by t.start_at, t.job_id, t.turn_index`;
   const rows =
     maxAt === undefined
       ? db.query<{ row: string }, []>(sql).iterate()
