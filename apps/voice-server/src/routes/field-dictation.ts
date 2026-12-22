@@ -188,14 +188,6 @@ export function dictationRoutes({
   worker,
 }: Pick<Services, "config" | "db" | "mac" | "worker">) {
   const field = fieldDictation({ config, db, worker });
-  const heyLifeQuery = z
-    .object({ from: OffsetInstant, to: OffsetInstant })
-    .refine(
-      (q) =>
-        Date.parse(q.from) <= Date.parse(q.to) &&
-        Date.parse(q.to) - Date.parse(q.from) <= MAX_SPAN_MS,
-      { message: "from must be before to, at most 10 minutes" }
-    );
   const heyLifePreviewQuery = z
     .object({
       continuation: z.literal("1").optional(),

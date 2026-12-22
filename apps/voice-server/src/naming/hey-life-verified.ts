@@ -142,7 +142,7 @@ function anchoredWakeOf(
     return null;
   }
   const firstWord = spans.findIndex((s) => s.end > matchStart);
-  return firstWord < 0 ? null : { firstWord, text: anchored };
+  return firstWord === -1 ? null : { firstWord, text: anchored };
 }
 
 export interface CandidateSample {
