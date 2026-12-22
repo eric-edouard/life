@@ -103,10 +103,15 @@ const BEHIND = [
 const show = async (
   actions: unknown[],
   {
-    answer = { actions } as unknown,
+    answer = { actions },
     behind = BEHIND,
     isWhole = false,
     mayStart = () => Promise.resolve(true),
+  }: {
+    answer?: unknown;
+    behind?: typeof BEHIND;
+    isWhole?: boolean;
+    mayStart?: () => Promise<boolean>;
   } = {}
 ) => {
   const inputs: unknown[] = [];
@@ -254,6 +259,10 @@ it("matter-goal-revised: a goal that is no longer true is rewritten where it is 
         },
       ],
       title: "Get the plumber's invoice",
+      watch: {
+        expects: "P One sends the invoice",
+        triggers: [{ person: "person:p-one" }],
+      },
     },
   ]);
   expect(
