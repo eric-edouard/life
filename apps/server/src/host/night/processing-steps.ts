@@ -60,7 +60,11 @@ import {
   ADD_ON_STEPS,
   situationReadingsNow,
 } from "../../personal/personal-add-ons";
-import { openMattersForIcons, runNightlyMatterSweep } from "./matter-night";
+import {
+  openMattersForIcons,
+  runNightlyMatterSweep,
+  showDayToMatters,
+} from "./matter-night";
 import { readRequestsForNightReport, whatIsNew } from "./night-reads";
 import type {
   NightProcessingContext,
@@ -105,6 +109,7 @@ interface ProcessingStepResults extends AddOnStepResults {
   "historical-units": Awaited<ReturnType<typeof collectHistorical>>;
   icons: { failed: number };
   index: { failed: number };
+  "matter-episodes": { failed: number };
   "matter-records": { failed: number };
   matters: { failed: number };
   mentions: ReturnType<typeof writeMentions>;
@@ -541,6 +546,33 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
   }),
   defineStep({
     inNight: true,
+    // No `logStep`, as for `matters`: a lock not taken back stops the night, never the night going on without it.
+    // After the index: a look opens the episodes' words through it.
+    name: "matter-episodes",
+    nightName: "matter episodes",
+    perNight:
+      "The window's episodes and the open matters: one call per 20 matters, then one look at each matter behind.",
+    run: async (ctx, opts = {}) => {
+      const people = await peopleIn(ctx);
+      const window = opts.window ?? ctx.window ?? lastDays(ctx.now, DAYS);
+      const isWhole = ctx.isNight === true;
+      const show = () =>
+        showDayToMatters(window, people, { isWhole, now: ctx.now });
+      await (isWhole
+        ? unlockedFor(() =>
+            show().catch((error: unknown) => {
+              log("run.error", {
+                ...errorOf(error),
+                step: "memory.matter-episodes",
+              });
+            })
+          )
+        : show());
+      return { failed: 0 };
+    },
+  }),
+  defineStep({
+    inNight: true,
     logStep: "memory.day-records",
     name: "day-records",
     nightWhen: (ctx) => Boolean(ctx.closedDays?.length),
@@ -678,6 +710,8 @@ const DAY_STEPS = [
   "index",
   "project-situations",
   "situations",
+  // Last: its calls are slow, and no page waits for them.
+  "matter-episodes",
 ] as const satisfies readonly ProcessingStepName[];
 
 /**

@@ -54,7 +54,15 @@ const MINIMUM_LOOK_MS: number = MINIMUM_LOOK_MINUTES * MIN;
 const str = (max: number) => z.string().trim().min(1).max(max);
 const goalStr = str(400).transform((s) => s.slice(0, 200));
 
-/** Strips `waitsOn: null` on a `do` nextStep (`observer-null-waits-on`) and a `pays` that is not `true`, and clamps long text. */
+const MOST_QUOTE = 300;
+const MOST_LINE = 200;
+const cut = (v: unknown, most: number): unknown =>
+  typeof v === "string" ? v.trim().slice(0, most) : v;
+
+/**
+ * Strips `waitsOn: null` on a `do` nextStep (`observer-null-waits-on`) and a `pays` that is not `true`, reads a step's
+ * word for a wait as the next step's (`observer-wait-by-step-word`), and clamps long text.
+ */
 const ObserverNextStep = z.preprocess((val) => {
   if (!isObject(val)) {
     return val;
@@ -67,15 +75,13 @@ const ObserverNextStep = z.preprocess((val) => {
     obj.waitsOn === null && obj.kind === "do"
       ? (({ waitsOn: _, ...rest }) => rest)(obj)
       : obj;
-  return typeof cleaned.text === "string" && cleaned.text.length > 200
-    ? { ...cleaned, text: cleaned.text.slice(0, 200) }
-    : cleaned;
+  return {
+    ...cleaned,
+    ...(cleaned.kind === "waiting_on_someone" && { kind: "wait_event" }),
+    text: cut(cleaned.text, MOST_LINE),
+  };
 }, NextStep);
 
-const MOST_QUOTE = 300;
-const MOST_LINE = 200;
-const cut = (v: unknown, most: number): unknown =>
-  typeof v === "string" ? v.trim().slice(0, most) : v;
 const cutField = (list: unknown, key: string, most: number): unknown =>
   Array.isArray(list)
     ? list.map((x: unknown) =>
@@ -580,6 +586,7 @@ function buildMutateDrafts(
       ...defined({
         body: a.body,
         evidence: a.evidence,
+        goal: a.goal,
         impact: a.impact,
         matterKey: a.matterKey,
         title: a.title,

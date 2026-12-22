@@ -6,7 +6,7 @@ import {
   Fix,
   FORWARD_KINDS,
   forward,
-} from "../../../sources/voice-server/voice-server-corrections";
+} from "../../../voice-server/voice-server-corrections";
 import { deleteFromMemoryAndTodoItems } from "../../acts/deletion-door";
 import { deletionThreadReads } from "../../life-thread/life-thread";
 import { correctByHisWord, isHisOnly } from "../../matters/correct-matter";

@@ -360,7 +360,7 @@ interface ActiveOffer {
 /**
  * The update loop: at start and every six hours checks `releases.win.json` for a newer Full release and offers it via
  * the tray prompt (Update or Later) without downloading. Only when the user accepts that exact version does it download
- * and verify the package, then hand it to Quit at the first idle minute (`isIdle`: setup done, no nightly running).
+ * and verify the package, then hand it to Quit at the first idle minute (`isIdle`: setup done, no nightly or import running).
  * Choosing Later dismisses the prompt until the user reopens it from the tray or the next scheduled check reminds them;
  * a newer published release supersedes any unaccepted or errored offer.
  */

@@ -14,14 +14,14 @@ import { pushIdOf } from "../../core/push-id";
 import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import { setSettings } from "../../core/settings";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { openStore, storeFiles } from "../../sources/voice-server/voice-store";
 import {
   conversation,
   pageFixture,
   turnFixture,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
+import { openStore, storeFiles } from "../../voice-server/voice-store";
 import { ask as recordAsk, readAskForRef } from "../acts/asks";
 import { endSilentMarkedWakes } from "../watcher/marked-wake-ends";
 import { readLifeConversation } from "./life-thread";
@@ -383,7 +383,7 @@ describe("a spoken ask's wake", (): void => {
         wakeStart
       );
       endSilentMarkedWakes(store, new Map(), clock().getTime());
-      store.db.close();
+      store.close();
       const key = readAskForRef("wake:job-thread-wake")?.id ?? "";
       expect(key).toMatch(SPOKEN_KEY);
       // The entry the intake opens for it (`openEntry`, keyed by the ask's id) with its line, no words.
@@ -568,7 +568,7 @@ describe("a spoken ask's wake", (): void => {
         }),
         tWake
       );
-      store.db.close();
+      store.close();
 
       // 1. New silent end with explicit wakeTurnRef: exposes turn 1, not earlier guest turn 0.
       recordAsk(

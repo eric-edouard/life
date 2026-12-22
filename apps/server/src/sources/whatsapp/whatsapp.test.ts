@@ -16,13 +16,13 @@ import { proto, whatsappFixture } from "../../test-data/store-fixtures";
 import { openWhatsapp } from "../archive/archive-store";
 import {
   archiveCheckpointPath,
-  incomingArchived,
   readArchivedMessageAt,
 } from "../archive/archived";
 import { BRIDGES } from "../matrix/matrix-homeserver";
 import { toAppleS } from "../shared/normalize";
 import { phoneCallOf, readEndedWhatsappCalls, readWhatsapp } from "./whatsapp";
 import {
+  incomingWhatsapp,
   whatsappEventOf,
   whatsappGhostOf,
   whatsappHandleOf,
@@ -368,9 +368,9 @@ test("incoming: an edit or a delete is a later row of the same message, never a 
   add(2, "S2", 0, "on my way");
   copyWhatsapp(source, dir, now + 5000);
   const ids = readIn(dir, source, new Date(now - HOUR)).map((e) => e.id);
-  const fresh = incomingArchived("whatsapp", "id", 1, dir);
+  const fresh = incomingWhatsapp(1, dir);
   expect(fresh.rows.map((r) => r.id).sort()).toEqual(ids.sort());
-  expect(incomingArchived("whatsapp", "id", fresh.end, dir).rows).toEqual([]);
+  expect(incomingWhatsapp(fresh.end, dir).rows).toEqual([]);
 });
 
 test("an archived source range excludes its end instant", () => {

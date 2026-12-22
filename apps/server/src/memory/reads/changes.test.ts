@@ -12,8 +12,6 @@ import { InferredPerson } from "../../records/inferred-person";
 import { isListed, LedgerEntry } from "../../records/ledger-entry";
 import { Observation } from "../../records/observation";
 import { Supersession } from "../../records/supersession";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import * as voiceStores from "../../sources/voice-server/voice-store";
 import { action, unit } from "../../test-data/record-fixtures";
 import {
   conversation,
@@ -21,6 +19,8 @@ import {
   turnFixture,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
+import * as voiceStores from "../../voice-server/voice-store";
 import {
   CORRECTIONS,
   EXTRACTED,
@@ -570,7 +570,7 @@ test("a turn deleted inside a voice chapter (never read again) takes the quotes 
     expect(JSON.stringify(items)).not.toContain("lantern");
   } finally {
     read.mockRestore();
-    s.db.close();
+    s.close();
     for (const f of [month, day, SUPERSESSIONS, INFERRED, CORRECTIONS]) {
       rmSync(f, { force: true });
     }

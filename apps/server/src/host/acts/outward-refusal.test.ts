@@ -4,7 +4,7 @@ import { refuseOutwardInCopy } from "../../core/replay";
 import { cursorAt } from "../../memory/asks/draft";
 import { sendDraft } from "../../memory/owner-requests/draft-send";
 import { sendOnAnswer } from "../../memory/owner-requests/owner-request-send";
-import { writeVoiceServer } from "../../sources/voice-server/voice-server-call";
+import { writeVoiceServer } from "../../voice-server/voice-server-call";
 import { changeTodoItem } from "./change-todo-item";
 
 const refused = /refused in a measured copy/;

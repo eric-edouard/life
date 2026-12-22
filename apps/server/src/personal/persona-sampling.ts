@@ -26,7 +26,7 @@ import { PersonaLine } from "../records/persona";
 import type { SourceEvent } from "../records/source";
 import { chatGroups } from "../records/source";
 import type { Unit } from "../records/unit";
-import { openStore } from "../sources/voice-server/voice-store";
+import { openStore } from "../voice-server/voice-store";
 
 /** One message or recorded turn as the persona call is shown it: who said it ("me" or their name). */
 interface Shown {

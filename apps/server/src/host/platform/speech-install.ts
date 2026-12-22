@@ -6,7 +6,7 @@ import { readJson, writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
-import { secretOf } from "../../sources/voice-server/voice-server-call";
+import { secretOf } from "../../voice-server/voice-server-call";
 
 // What installing the speech service shares on both hosts: a download's line, and the small file that says how far it
 // is, so any process can tell (`voice-recognition.ts`). `home` is the service's own folder (`voice/identity`).

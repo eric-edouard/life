@@ -2,8 +2,8 @@ import { describe, expect, it, test } from "bun:test";
 
 import { Payment, paymentLineOf } from "../../payments/contract";
 import type { Episode } from "../../records/episode";
-import type { Stay } from "../../sources/voice-server/voice-server-places";
 import { madeBy } from "../../test-data/record-fixtures";
+import type { Stay } from "../../voice-server/voice-server-places";
 import { episodeSpanOf } from "../units/episode-span";
 import { byTime, euros, paid, paymentLine, place } from "./payments";
 

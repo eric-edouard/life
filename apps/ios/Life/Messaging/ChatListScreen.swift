@@ -37,6 +37,7 @@ struct ChatListScreen: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
+        .pageLoading(list.read.isAwaitingFirstValue && !life.isOutOfReach)
         .background(Palette.bg.ignoresSafeArea())
         .onScrollGeometryChange(for: Bool.self) { scroll in
             scroll.contentOffset.y + scroll.contentInsets.top > Metrics.tapTarget
@@ -46,7 +47,7 @@ struct ChatListScreen: View {
         .motion(Motion.standard, value: life.isOutOfReach)
         // Chats a filter, a mode or a new message moves slide or fade, each one the same row throughout.
         .motion(Motion.standard, value: list.rows.map(\.target))
-        .refreshable {
+        .refreshes(underLargeTitle: !list.isArchived) {
             await list.refresh()
             if held?.networkReach.contains(where: { $0.notice != nil }) == true {
                 await life.refreshIntegrations()
@@ -124,8 +125,6 @@ struct ChatListScreen: View {
             notLoaded
         } else if case .failed(let why) = list.read.phase {
             PageLoadNotice.failed(why) { Task { await list.refresh() } }
-        } else {
-            PageLoadingSkeleton(kind: .chatList).transition(Motion.replaces)
         }
     }
 

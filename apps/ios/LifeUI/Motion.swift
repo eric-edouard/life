@@ -34,7 +34,9 @@ public enum Motion {
     /// One state of a screen taking another's place where it stood (a first load giving way to a notice): the old fades
     /// out first, then the new fades in, neither moving, so the two never show over each other.
     public static let replaces = AnyTransition.asymmetric(
-        insertion: .opacity.animation(standard.delay(leaving)), removal: .opacity.animation(leave))
+        insertion: .opacity.animation(follows), removal: .opacity.animation(leave))
+    /// What comes once something left (`leave`): `standard`, begun when the old is gone.
+    public static let follows = standard.delay(leaving)
     /// One step of a guided flow giving way to the next (one voice to name, then the next): the old leaves to the
     /// left first, then the new comes in from the right, so the two never show over each other.
     public static let nextStep = AnyTransition.asymmetric(
@@ -167,17 +169,32 @@ extension View {
     public func arrives(after n: Int?) -> some View { modifier(Arriving(order: n)) }
 }
 
+extension View {
+    /// Hidden for `delay` seconds, then faded in, under Reduce Motion too (a fade moves nothing); at once with none left.
+    public func fadesIn(after delay: TimeInterval) -> some View { modifier(FadingIn(delay: delay)) }
+}
+
+private struct FadingIn: ViewModifier {
+    let delay: TimeInterval
+    @State private var isIn = false
+
+    func body(content: Content) -> some View {
+        content.opacity(isIn ? 1 : 0)
+            .onAppear { withAnimation(delay > 0 ? Motion.standard.delay(delay) : nil) { isIn = true } }
+    }
+}
+
 private struct Arriving: ViewModifier {
     let order: Int?
     @State private var isIn = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        content.modifier(Blurred(amount: order == nil || isIn ? 0 : 1))
+        content.modifier(Blurred(amount: order == nil || isIn ? 0 : 1, moves: !reduceMotion))
             .blur(radius: order == nil || isIn || reduceMotion ? 0 : 6)
             .onAppear {
                 guard let order, !isIn else { return }
-                withAnimation(reduceMotion ? Motion.standard : Motion.turn.delay(0.12 + Double(order) * 0.08)) {
+                withAnimation(reduceMotion ? Motion.follows : Motion.turn.delay(0.12 + Double(order) * 0.08)) {
                     isIn = true
                 }
             }
@@ -187,9 +204,11 @@ private struct Arriving: ViewModifier {
 /// What a thing arriving looks like at its start: faded and 8 pt below its place (`amount` 1), or as it is (0).
 private struct Blurred: ViewModifier {
     let amount: Double
+    /// False under Reduce Motion: it only fades.
+    var moves = true
 
     func body(content: Content) -> some View {
-        content.opacity(1 - amount).offset(y: amount * 8)
+        content.opacity(1 - amount).offset(y: moves ? amount * 8 : 0)
     }
 }
 

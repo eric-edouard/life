@@ -25,6 +25,15 @@ export const normalizedRecipientsOf = (raw: string | null | undefined) =>
     .map((s) => s.trim())
     .filter(Boolean);
 
+/** Whether `recipients` (one address a line, as Mail and the Gmail archive keep them) holds any of `addresses`, case aside. */
+export const isSentToAny = (
+  recipients: string | null,
+  addresses: readonly string[]
+) => {
+  const to = new Set(normalizedRecipientsOf(recipients));
+  return addresses.some((a) => to.has(a.toLowerCase()));
+};
+
 /** Resolves a file's MIME type, falling back from missing/generic `application/octet-stream` to its filename/path type. */
 export const fileMimeOf = (
   mime: string | null | undefined,

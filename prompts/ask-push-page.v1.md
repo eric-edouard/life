@@ -1,1 +1,0 @@
-`push`, how to tell {{owner}} about the card: `now` when waiting for {{owner}}'s next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when {{owner}} loses nothing by seeing it only on opening Life. Unset: pushed only when asked within 12h of the deadline. {{owner}}'s quiet, batch and a bad moment still hold any push.

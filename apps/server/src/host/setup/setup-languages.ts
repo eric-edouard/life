@@ -9,7 +9,7 @@ import {
   setupLanguageCodesOf,
   setupLanguageModeOf,
 } from "../platform/computer";
-import { hostPlatform } from "../platform/host-platform";
+import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { stopVoiceServer } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { changeSetting } from "../settings/settings-gate";
@@ -129,7 +129,7 @@ export async function setupLanguages(
     changeSetting([{ key: "voice.transcriber", value }], reason, "setup", {
       by: "tap",
     });
-  if (windows) {
+  if (hostPlatformFor(windows).keepsVoice === "supervisor") {
     return await publishWindowsChoice(
       startVoice,
       () => save(mode, said),

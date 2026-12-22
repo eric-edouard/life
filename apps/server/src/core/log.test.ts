@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { clock } from "./clock";
 import { linesOf } from "./file-lines";
+import { LIFE_PROCESSES } from "./life-processes";
 import { heapMarkOf, isTrimDue, LOG_DIR, log, logFileOf } from "./log";
 import { errorOf, fromModel } from "./log-line";
 
@@ -49,6 +50,11 @@ test("a run's line is under its step; an error makes it an error, a refusal a wa
     category: ["life", "chat-sync", "join"],
     level: "error",
   });
+  // regression case: gateway-and-voice-errors-under-their-own-name. A new process is in the table, so it is held to this.
+  for (const { name } of LIFE_PROCESSES) {
+    log("run.error", { error: "boom", step: `${name}.secrets` });
+    expect(lastLine()).toMatchObject({ category: ["life", name, "secrets"] });
+  }
   log("run.end", { ms: 3, step: "persona" });
   expect(lastLine()).toMatchObject({
     category: ["life", "memory", "persona"],

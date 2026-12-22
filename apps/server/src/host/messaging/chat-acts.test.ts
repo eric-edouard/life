@@ -12,11 +12,12 @@ import type { StoredDraft } from "../../memory/asks/draft";
 import { unsendDraft } from "../../memory/owner-requests/draft-unsend";
 import { chatRefOf } from "../../memory/refs/refs";
 import { OwnerChange } from "../../records/owner-change";
+import type { SendPath } from "../../sources/shared/chat-contract";
 import {
   NO_MESSAGE_ACTS,
   windowProblemOf,
 } from "../../sources/shared/chat-takes";
-import type { Descriptor, SendPath } from "../../sources/shared/contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import { OWNER_CHANGES } from "../health/owner-changes";
