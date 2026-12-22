@@ -111,7 +111,8 @@ public enum ContextMarkdown {
         func words(_ runs: [Inline]) -> String {
             runs.indices.map { index in
                 let run = runs[index]
-                guard case .web(let url) = run.link, !url.absoluteString.hasSuffix(run.text),
+                guard case .web(let url) = run.link,
+                    !["", "https://", "http://"].contains(where: { $0 + run.text == url.absoluteString }),
                     index == runs.count - 1 || runs[index + 1].link != run.link
                 else { return run.text }
                 return "\(run.text) (\(url.absoluteString))"

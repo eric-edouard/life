@@ -238,6 +238,10 @@ func aQuoteKeepsItsSourceLineWhereverItIsWritten(markdown: String) throws {
     #expect(
         ContextMarkdown.plainText("Here: [the **Q3** plan](https://example.com/q3), or https://example.com/q4")
             == "Here: the Q3 plan (https://example.com/q3), or https://example.com/q4")
+    // A file's name ends its address, and is not the address.
+    #expect(
+        ContextMarkdown.plainText("[report.pdf](https://example.com/report.pdf)")
+            == "report.pdf (https://example.com/report.pdf)")
 }
 
 @Test func copiedWordsCarryNoMarkdownMarks() {
