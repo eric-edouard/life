@@ -35,11 +35,11 @@ The CSP and the sandbox do the protecting, so the tag, attribute and expression 
 - `take_down_artifact {artifactId, said | ask}` removes the entry. The next request is a 404.
 - Both need a full-power turn and the owner's own words, by role:
   - main session: `said` quoted from this very turn, neither stopped nor a tap (`requireFullMainTurn` and `hasCurrentTurnQuote`, already in `artifact-tools.ts`);
-  - worker: `ask`, the id of an ask the main session handed to this assignment on its current subject, checked by `readForwardedOwnerAsk`. The worker already has it in its packet.
+  - worker: `ask`, the id of an ask the main session handed to this assignment on its current subject, checked by `readForwardedOwnerAsk`, and only one that came from his thread (`entry` present). A tapped Start on work already held also arrives as a told ask, with Life's goal as its words and no entry: refused. The worker already has the id in its packet.
 - The address is the web address's own (`web-address/state.json`), never a custom connector origin. None yet, or connector off: refused in plain words, with the private preview still there.
 - `read_artifact_context` replaces its blocked-publishing fields with the address and, on each recent draft, its live `url` and published revision, so a later turn can update or take down.
 
-**Route.** `GET /p/:token`, one new `public` row in `PUBLIC_PORT_ROUTES`. It answers `document.html` itself, no frame, after the store's digest check, with the owner's footer added after it when he has one. Anything else is the same 404. Headers: `sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; frame-ancestors 'none';` plus the document's own CSP (`default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'`, or `'none'` for markdown; `img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'`), `nosniff`, `no-referrer`, `no-store`, `noindex`, `x-frame-options: DENY`. No `cross-origin-opener-policy`: an opened link already gets no opener (measured). The wrapper's light/dark switch is not on the public page, which follows the visitor's device.
+**Route.** `GET /p/:token`, one new `public` row in `PUBLIC_PORT_ROUTES`. It answers `document.html` itself, no frame, after the store's digest check, with the owner's footer added after it when he has one. Anything else is the same 404. Headers: `sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox;` (no `allow-scripts` for markdown) ` frame-ancestors 'none';` plus the document's own CSP (`default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'`, or `'none'` for markdown; `img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'`), `nosniff`, `no-referrer`, `no-store`, `noindex`, `x-frame-options: DENY`, and `x-life-artifact-digest`, which the self-fetch compares. No `cross-origin-opener-policy`: an opened link already gets no opener (measured). The wrapper's light/dark switch is not on the public page, which follows the visitor's device.
 
 **Phone preview.** Page scripts on for `html` drafts only, still a non-persistent web view with every network load blocked, plus the WebRTC lockdown `RichVisualWebKit` already uses. The phone's own copy of the mini-language goes.
 
@@ -52,8 +52,9 @@ The CSP and the sandbox do the protecting, so the tag, attribute and expression 
 | Main session, quoting this turn | publishes |
 | Main session on a stopped or tap turn, or quoting an earlier ask | refused |
 | Worker, with an ask of his handed to it | publishes |
-| Worker, with another assignment's or an older subject's ask | refused |
-| Worker on work he only tapped Start on | refused: the goal is Life's text, not his words |
+| Worker, with an ask handed to another assignment | refused |
+| Worker moved to another Matter, with an ask of his from before the move | publishes: he said it, to this worker. Where work counts only from a date he set, an ask from an older subject is refused as everywhere else |
+| Worker on work he only tapped Start on, new or already held | refused: the goal is Life's text, not his words |
 | Worker on work Life opened (known person's message, observer) | refused: no words of his |
 | `reads` turn (a stranger's message) | tool not offered; refused |
 | Paired agent app, connector, phone tap | no such tool |
