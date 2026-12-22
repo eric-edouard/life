@@ -58,7 +58,7 @@ jobs:
             xcrun simctl install "$U" "$APP"
             for LOOK in dark light; do
               xcrun simctl ui "$U" appearance "$LOOK"
-              for POSE in noRecording unavailable thinNoRecording thin; do
+              for POSE in noRecording unavailable thinNoRecording thinNoClips thin; do
                 xcrun simctl terminate "$U" "$ID" || true
                 xcrun simctl launch "$U" "$ID" -ownerVoiceDemo "$POSE"
                 sleep 12
