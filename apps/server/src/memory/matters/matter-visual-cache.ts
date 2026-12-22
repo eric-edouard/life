@@ -51,7 +51,7 @@ export type MatterVisualView = Pick<
   | "nextStep"
   | "openSteps"
   | "owedTo"
-  | "project"
+  | "projects"
   | "status"
   | "steps"
   | "waitingOn"
@@ -159,7 +159,7 @@ export function isMatterRefVisibleSync(
  * unit/episode deletion scope whose conversation match cannot be verified synchronously.
  */
 export function visibleRawSourcesSyncOf(
-  stored: MatterVisualStored | undefined,
+  stored: MatterVisualStored | null | undefined,
   d: Deletions = deletionsNow(),
   hidden: readonly string[] = hiddenSourcesNow()
 ): RawRef[] {
@@ -249,7 +249,7 @@ export async function filterVisibleMatterStepsOf<
 
 /** Visible undeleted, unhidden, uncut sources formatted for Matter visual generation and cache hashing. */
 function visibleSourcesOf(
-  stored: MatterVisualStored | undefined,
+  stored: MatterVisualStored | null | undefined,
   d: Deletions,
   hidden: readonly string[] = hiddenSourcesNow()
 ) {
@@ -270,7 +270,7 @@ function visibleSourcesOf(
  * and attaches optional `audio` for up to `maxAudioClips` newest visible voice-turn sources.
  */
 export async function resolveVisibleMatterSourcesOf(
-  stored: MatterVisualStored | undefined,
+  stored: MatterVisualStored | null | undefined,
   {
     d = deletionsNow(),
     hidden = hiddenSourcesNow(),
@@ -382,7 +382,18 @@ function visibleStepsOf(
     .slice(-15)
     .map((s) => ({
       day: s.day,
-      ended: s.ended ? { by: s.ended.by, why: s.ended.why ?? null } : null,
+      ending: s.ending
+        ? {
+            by: s.ending.by,
+            dropped: "dropped" in s.ending && s.ending.dropped === true,
+            why:
+              s.ending.by === "record"
+                ? s.ending.why
+                : s.ending.by === "link"
+                  ? s.ending.quote
+                  : null,
+          }
+        : null,
       kind: s.kind,
       ref: s.ref,
       text: s.text,
@@ -392,7 +403,7 @@ function visibleStepsOf(
 
 /** Bare refs already present on the visible Matter that may appear in `visual.refs`. */
 export function allowedMatterRefsOf(
-  stored: MatterVisualStored | undefined,
+  stored: MatterVisualStored | null | undefined,
   view: MatterVisualView,
   d: Deletions = deletionsNow(),
   hidden: readonly string[] = hiddenSourcesNow()
@@ -407,8 +418,14 @@ export function allowedMatterRefsOf(
   for (const personRef of visiblePeopleRefsOf(view, d)) {
     refs.add(personRef);
   }
-  if (view.project && !isGone(`project:${view.project}`, d)) {
-    refs.add(`project:${view.project}`);
+  for (const id of view.projects) {
+    if (id.length === 0) {
+      continue;
+    }
+    const projectRef = id.startsWith("project:") ? id : `project:${id}`;
+    if (!isGone(projectRef, d)) {
+      refs.add(projectRef);
+    }
   }
   return [...refs];
 }
@@ -419,12 +436,17 @@ export function allowedMatterRefsOf(
  * can never enter the prompt or survive in cache.
  */
 export function matterVisualInputOf(
-  stored: MatterVisualStored | undefined,
+  stored: MatterVisualStored | null | undefined,
   view: MatterVisualView,
   d: Deletions = deletionsNow(),
   hidden: readonly string[] = hiddenSourcesNow()
 ) {
-  const body = stored?.body && !stored.bodySuppressed ? stored.body : null;
+  const body =
+    stored?.body !== undefined &&
+    stored.body.length > 0 &&
+    stored.bodySuppressed !== true
+      ? stored.body
+      : null;
   return {
     body,
     control: stored?.control ?? "life",
@@ -458,7 +480,7 @@ export function matterVisualInputOf(
 
 /** Stable fingerprint of prompt + canonical visible Matter state. */
 export const matterVisualInputHashOf = (
-  stored: MatterVisualStored | undefined,
+  stored: MatterVisualStored | null | undefined,
   view: MatterVisualView,
   d: Deletions = deletionsNow(),
   hidden: readonly string[] = hiddenSourcesNow()
@@ -467,7 +489,7 @@ export const matterVisualInputHashOf = (
 
 /** Whether a Matter is eligible for visual generation (open, not suppressed, non-trivial). */
 export function isMatterVisualEligible(
-  stored: MatterVisualStored | undefined,
+  stored: MatterVisualStored | null | undefined,
   view: MatterVisualView,
   d: Deletions = deletionsNow(),
   hidden: readonly string[] = hiddenSourcesNow()
@@ -494,7 +516,7 @@ export function isMatterVisualEligible(
 
 /** Verifies a generated or cached visual is still eligible, matches `inputHash`, and cites only currently visible refs. */
 export function canPublishMatterVisual(
-  stored: MatterVisualStored | undefined,
+  stored: MatterVisualStored | null | undefined,
   view: MatterVisualView,
   inputHash: string,
   visual: VisualBody | null,
@@ -521,7 +543,7 @@ export function canPublishMatterVisual(
 
 /** Reads the cached visual entry if present, eligible, and fresh for current visible state, deletions, and hidden sources. */
 export function readCachedMatterVisualEntry(
-  stored: MatterVisualStored | undefined,
+  stored: MatterVisualStored | null | undefined,
   view: MatterVisualView,
   d: Deletions = deletionsNow(),
   dir = MATTER_VISUALS_DIR,
@@ -558,7 +580,7 @@ export function readCachedMatterVisualEntry(
 
 /** Reads the validated cached `VisualBody` for a Matter, or `null` if none/stale/ineligible/suppressed. */
 export const readCachedMatterVisual = (
-  stored: MatterVisualStored | undefined,
+  stored: MatterVisualStored | null | undefined,
   view: MatterVisualView,
   d: Deletions = deletionsNow(),
   dir = MATTER_VISUALS_DIR,

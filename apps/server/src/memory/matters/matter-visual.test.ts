@@ -27,10 +27,7 @@ import type {
 
 const deletionsOf = (
   refs: readonly string[] = [],
-  cuts: ReadonlyMap<
-    string,
-    { at: string; digest: string; end: number; start: number }[]
-  > = new Map()
+  cuts: Deletions["cuts"] = new Map()
 ): Deletions => ({
   cuts,
   deletedAt: new Map(),
@@ -40,10 +37,15 @@ const deletionsOf = (
 });
 
 const sampleView: MatterVisualView = {
-  goal: { by: "life", text: "Close Phase 1 with Bloom" },
+  goal: {
+    at: "2026-12-16T08:00:00Z",
+    by: "life",
+    text: "Close Phase 1 with Bloom",
+  },
   id: "matter_aaaaaaaaaaaa",
   name: "Bloom Phase 1 sign-off",
   nextStep: {
+    at: "2026-12-19T08:00:00Z",
     by: "life",
     context: "Waiting on TJ to link remaining groups",
     kind: "wait_event",
@@ -52,7 +54,7 @@ const sampleView: MatterVisualView = {
   },
   openSteps: [],
   owedTo: ["person:alex"],
-  project: "bloom",
+  projects: ["bloom"],
   status: "moving",
   steps: [
     {
@@ -66,7 +68,7 @@ const sampleView: MatterVisualView = {
     {
       at: "2026-12-19T08:00:00Z",
       day: "2026-12-19",
-      kind: "observation",
+      kind: "to_do",
       quote: "32 groups unlinked",
       ref: "obs_222222222222",
       text: "32 of 64 groups still unlinked",
@@ -78,7 +80,6 @@ const sampleView: MatterVisualView = {
 
 const sampleStored: MatterVisualStored = {
   body: "Live with 0 errors, 32 of 64 groups unlinked.",
-  bodySuppressed: false,
   control: "life",
   deadline: "2026-12-31T00:00:00Z",
   lifecycle: "open",
@@ -99,7 +100,10 @@ const sampleStored: MatterVisualStored = {
   steps: [],
   unknowns: ["Whether bank statement arrives this week"],
   watch: {
+    ends: false,
     expects: "TJ links remaining groups",
+    since: "2026-12-19T08:00:00Z",
+    triggers: [],
     until: "2026-12-25T00:00:00Z",
     who: "TJ",
   },
@@ -319,15 +323,15 @@ describe("Matter.visual cache, privacy, deep links & evidence audio", () => {
         {
           d: NO_DELETIONS,
           hidden: [],
-          resolveTurnClip: async () => {
+          resolveTurnClip: () => {
             fetchCount += 1;
-            return {
+            return Promise.resolve({
               at: "2026-12-21T10:00:00Z",
               audio: clipAudio,
               conversationId: "conv_1",
               jobId,
               turnIndex: 3,
-            };
+            });
           },
         }
       );
@@ -345,9 +349,8 @@ describe("Matter.visual cache, privacy, deep links & evidence audio", () => {
         await resolveVisibleMatterSourcesOf(storedWithChannelLessVoice, {
           d: altDeleted,
           hidden: [],
-          resolveTurnClip: async () => {
-            throw new Error("should not fetch deleted turn");
-          },
+          resolveTurnClip: () =>
+            Promise.reject(new Error("should not fetch deleted turn")),
         })
       ).toEqual([]);
 
@@ -357,7 +360,7 @@ describe("Matter.visual cache, privacy, deep links & evidence audio", () => {
         new Map([
           [
             `${jobId}:3`,
-            [{ at: "2026-12-21T10:05:00Z", digest: "abc", end: 10, start: 0 }],
+            [{ digest: "abc", from: 0, ref: `${jobId}:3`, to: 10 }],
           ],
         ])
       );
@@ -369,9 +372,8 @@ describe("Matter.visual cache, privacy, deep links & evidence audio", () => {
         await resolveVisibleMatterSourcesOf(storedWithChannelLessVoice, {
           d: cutDeleted,
           hidden: [],
-          resolveTurnClip: async () => {
-            throw new Error("should not fetch cut turn");
-          },
+          resolveTurnClip: () =>
+            Promise.reject(new Error("should not fetch cut turn")),
         })
       ).toEqual([]);
 
@@ -415,9 +417,10 @@ describe("Matter.visual cache, privacy, deep links & evidence audio", () => {
         await resolveVisibleMatterSourcesOf(storedWithChannelLessVoice, {
           d: NO_DELETIONS,
           hidden: ["voice"],
-          resolveTurnClip: async () => {
-            throw new Error("must reject hidden voice turn before clip fetch");
-          },
+          resolveTurnClip: () =>
+            Promise.reject(
+              new Error("must reject hidden voice turn before clip fetch")
+            ),
         })
       ).toEqual([]);
 
@@ -436,9 +439,8 @@ describe("Matter.visual cache, privacy, deep links & evidence audio", () => {
         await resolveVisibleMatterSourcesOf(storedWithChannelLessVoice, {
           d: scopedDeletion,
           hidden: [],
-          resolveTurnClip: async () => {
-            throw new Error("voice server offline");
-          },
+          resolveTurnClip: () =>
+            Promise.reject(new Error("voice server offline")),
         })
       ).toEqual([]);
 
@@ -448,9 +450,8 @@ describe("Matter.visual cache, privacy, deep links & evidence audio", () => {
         {
           d: NO_DELETIONS,
           hidden: [],
-          resolveTurnClip: async () => {
-            throw new Error("voice server offline");
-          },
+          resolveTurnClip: () =>
+            Promise.reject(new Error("voice server offline")),
         }
       );
       expect(offlineNoDeletions).toHaveLength(1);
@@ -466,7 +467,7 @@ describe("Matter.visual cache, privacy, deep links & evidence audio", () => {
           {
             at: "2026-12-21T10:00:00Z",
             day: "2026-12-21",
-            kind: "observation",
+            kind: "to_do",
             quote: "Let's ship the pendant audio play button",
             ref: turnRefWithAt,
             text: "Ship pendant audio play button",
@@ -485,9 +486,10 @@ describe("Matter.visual cache, privacy, deep links & evidence audio", () => {
         await filterVisibleMatterStepsOf(viewWithVoiceStep.steps, {
           d: NO_DELETIONS,
           hidden: ["voice"],
-          resolveTurnClip: async () => {
-            throw new Error("must reject hidden voice step before clip fetch");
-          },
+          resolveTurnClip: () =>
+            Promise.reject(
+              new Error("must reject hidden voice step before clip fetch")
+            ),
         })
       ).toHaveLength(sampleView.steps.length);
 
@@ -503,13 +505,14 @@ describe("Matter.visual cache, privacy, deep links & evidence audio", () => {
           convDeleted
         )
       ).not.toContain(turnRefWithAt);
-      const successfulClipLookup = async () => ({
-        at: "2026-12-21T10:00:00Z",
-        audio: clipAudio,
-        conversationId: "conv_1",
-        jobId,
-        turnIndex: 3,
-      });
+      const successfulClipLookup = () =>
+        Promise.resolve({
+          at: "2026-12-21T10:00:00Z",
+          audio: clipAudio,
+          conversationId: "conv_1",
+          jobId,
+          turnIndex: 3,
+        });
       expect(
         await resolveVisibleMatterSourcesOf(storedWithChannelLessVoice, {
           d: convDeleted,
@@ -567,7 +570,7 @@ describe("Matter.visual cache, privacy, deep links & evidence audio", () => {
         refs: ["life:msg:whatsapp|ok", "life:msg:whatsapp|invented"],
       },
       allowed,
-      async (bare) => bare === "msg:whatsapp|ok"
+      (bare) => Promise.resolve(bare === "msg:whatsapp|ok")
     );
     expect(sanitized.refs).toEqual(["life:msg:whatsapp|ok"]);
   });

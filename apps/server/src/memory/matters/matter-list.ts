@@ -543,6 +543,8 @@ export async function oneMatter<A, S = undefined>(
   const row = rowOf(v, people, openAgentQuestions(), readIconPicks());
   const isWaiting = row.nextStep?.kind === "wait_owner_request";
   const context = isWaiting ? undefined : v.nextStep?.context;
+  const stored = readMatterById(v.id);
+  const visual = readCachedMatterVisual(stored, v, deletionsNow());
   return {
     ...row,
     ...(context && row.nextStep
@@ -553,20 +555,18 @@ export async function oneMatter<A, S = undefined>(
       knownPeopleOf(v, people),
       people.nameOf
     ),
-    situation: (() => {
-      const stored = readMatterById(v.id);
-      return stored?.body && !stored.bodySuppressed
+    situation:
+      stored?.body && !stored.bodySuppressed
         ? [
             {
               cites: sourcesOfMatter(stored).map((s) => s.ref),
               markdown: stored.body,
             },
           ]
-        : [];
-    })(),
+        : [],
     spending: spendingOf?.(v.id),
     steps: stepsWithUndoOf(v, people),
-    visual: readCachedMatterVisual(readMatterById(v.id), v, deletionsNow()),
+    ...(visual ? { visual } : {}),
   };
 }
 

@@ -224,7 +224,7 @@ export async function backfillOpenMatterVisuals({
     await Promise.all(
       Array.from({ length: Math.min(CONCURRENCY, todo.length) }, () => worker())
     );
-    await run.end({ failed, generated, plain, total: todo.length });
+    run.end({ failed, generated, plain, total: todo.length });
     return {
       failed,
       generated,
