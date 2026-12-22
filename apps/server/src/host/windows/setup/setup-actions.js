@@ -12,7 +12,12 @@ import {
   started,
   stepNow,
 } from "./setup-state.js";
-import { createClaudeLines, pageNow, runFlowSteps } from "./setup-steps.js";
+import {
+  aiCardStatusOf,
+  createClaudeLines,
+  pageNow,
+  runFlowSteps,
+} from "./setup-steps.js";
 
 /**
  * @typedef {{ code: number, error?: string, out: string }} CommandOut
@@ -342,7 +347,7 @@ export function createSetupActions(rawCtx) {
     go(1);
   }
 
-  /** Where a cloud copy could go (`backup folders`), the first one picked. */
+  /** Where a cloud copy could go (`backup folders`). He picks one: none is picked for him. */
   async function readFolders() {
     if (S.checkingFolders) {
       return;
@@ -362,10 +367,7 @@ export function createSetupActions(rawCtx) {
       S.backupWhy =
         "Life couldn’t check your cloud folders. Check drive access and try again.";
     }
-    S.folder =
-      S.folders.find((f) => f.path === S.folder?.path) ??
-      S.folders.at(0) ??
-      null;
+    S.folder = S.folders.find((f) => f.path === S.folder?.path) ?? null;
     draw();
   }
 
@@ -383,7 +385,6 @@ export function createSetupActions(rawCtx) {
   /** "Back up here": the helper mints the key and prints it once; that key is the page's whole body until he saved it. */
   async function startBackup() {
     if (S.folder === null) {
-      go(1);
       return;
     }
     const made = await command(["backup", "start", S.folder.path]);
@@ -714,9 +715,13 @@ export function createSetupActions(rawCtx) {
     const picks = /** @type {{ id: string }[]} */ (
       /** @type {unknown} */ (aiPicks())
     );
+    const memoryAi = /** @type {{ state?: string } | undefined} */ (
+      /** @type {unknown} */ (aiIntegration())
+    );
     if (
       (S.flows.ai !== undefined && S.flows.ai.running) ||
-      picks.every((pick) => pick.id !== choice)
+      picks.every((pick) => pick.id !== choice) ||
+      aiCardStatusOf(S, memoryAi?.state, choice) === "In use"
     ) {
       return;
     }

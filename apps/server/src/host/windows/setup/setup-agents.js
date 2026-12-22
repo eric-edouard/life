@@ -862,7 +862,8 @@ const memoryReadinessOf = (engine, overview, aiInt, flow) => {
         ? "DeepSeek"
         : "Claude");
   if (flow?.why !== undefined && flow.why !== "") {
-    return { detail: flow.why, kind: "not_ready", label: "Not ready" };
+    // The failed line above already says why.
+    return { kind: "not_ready", label: "Not ready" };
   }
   if (aiInt?.state === "broken") {
     return {

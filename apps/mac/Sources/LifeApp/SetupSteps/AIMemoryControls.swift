@@ -354,7 +354,8 @@ internal struct AIMemoryControls: View {
                         .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
                         .foregroundStyle(Brand.flag)
                 }
-                if title == "Memory" {
+                // A failed setup's own line above already says why.
+                if title == "Memory", detail != setup.flows["ai"]?.why {
                     Text(detail)
                         .font(Brand.sans(Brand.FontSize.small))
                         .foregroundStyle(Brand.flag)

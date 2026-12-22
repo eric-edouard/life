@@ -186,7 +186,7 @@ const backupAnswerOf = (S) => {
   if (S.backupKey) {
     return "I saved it";
   }
-  return S.folders.length === 0 ? "Skip for now" : "Back up here";
+  return "Back up here";
 };
 
 const langsAnswerOf = (S) => {
@@ -413,23 +413,76 @@ const sourceIconUrlOf = (sourceId) => {
   return "";
 };
 
-/** An option card: a radio, optional provider/storage mark, its name, one line of facts and what it costs. */
+/** Where an AI card stands: what a tap does, or whether Life uses it. A setup that failed or was cancelled leaves `ai`
+ * set, so only a finished flow or a saved engine that works reads "In use".
+ * @param {unknown} rawState
+ * @param {string | undefined} aiState the memory AI's own state in `/integrations`
+ * @param {string} id
+ * @returns {"In use" | "Set up" | "Setting up"} */
+export function aiCardStatusOf(rawState, aiState, id) {
+  const { ai, app, flows, needsAI, settings } =
+    /** @type {{ ai: string | null, app: { started?: boolean } | null, flows: { ai?: { done?: boolean, running?: boolean } }, needsAI?: boolean, settings?: { engine?: string } | null }} */ (
+      rawState
+    );
+  if (ai === id) {
+    if (flows.ai?.running === true) {
+      return "Setting up";
+    }
+    return flows.ai?.done === true && aiState !== "broken"
+      ? "In use"
+      : "Set up";
+  }
+  // Until the new pick's own command worked, the saved engine is still the one Life uses.
+  const isSaved =
+    app?.started === true &&
+    settings?.engine === id &&
+    (ai === null || needsAI === true);
+  return isSaved && aiState === "working" ? "In use" : "Set up";
+}
+
+const STATUS_TONES = { "In use": "ok", "Set up": "ai", "Setting up": "" };
+
+/** An AI account's card: the same card with no radio, since a tap starts a setup. The one card left after a failure
+ * says nothing of itself: the line below it says how to go on.
+ * @param {{ id: string, fig?: string, figSmall?: string, line: string, name: string }} pick
+ * @param {"In use" | "Set up" | "Setting up"} status
+ * @param {boolean} isCollapsed */
+const aiCard = (pick, status, isCollapsed) => {
+  const words =
+    isCollapsed && status === "Set up"
+      ? ""
+      : ` <span class="state ${STATUS_TONES[status]}">${status}</span>`;
+  return optionCard({
+    data: `data-ai="${pick.id}"${isCollapsed ? " disabled" : ""}`,
+    fig: pick.fig,
+    figSmall: pick.figSmall,
+    isInUse: status !== "Set up",
+    providerId: pick.id,
+    text: pick.line,
+    title: pick.name,
+    words,
+  });
+};
+
+/** An option card: a radio (but on an AI card), optional provider/storage mark, its name, one line of facts and what it costs.
+ * @param {{ chosen?: string, data: string, fig?: string, figSmall?: string, iconUrl?: string, isInUse?: boolean, pick?: boolean, providerId?: string, text: string, title: string, words?: string }} o */
 export function optionCard(o) {
   const fig = o.fig
     ? `<span class="fig">${esc(o.fig)}${o.figSmall ? `<small>${esc(o.figSmall)}</small>` : ""}</span>`
     : "";
   const pick = o.pick ? " <em>Life's pick</em>" : "";
-  const { iconUrl, providerId } =
-    /** @type {{ iconUrl?: string, providerId?: string }} */ (
-      /** @type {unknown} */ (o)
-    );
+  const { iconUrl, providerId } = o;
   const marks =
     typeof providerId === "string" && providerId !== ""
       ? providerMarksHtml(providerId)
       : typeof iconUrl === "string" && iconUrl !== ""
         ? `<img class="net-mark" src="${esc(iconUrl)}" alt="" aria-hidden="true">`
         : "";
-  return `<button type="button" class="opt" role="radio" ${o.data} aria-checked="${o.chosen}"><i></i>${marks}<span><b>${esc(o.title)}${pick}</b><small>${esc(o.text)}</small></span>${fig}</button>`;
+  const isChoice = o.words === undefined;
+  const kind = isChoice
+    ? `class="opt" role="radio" ${o.data} aria-checked="${o.chosen ?? "false"}"><i></i>`
+    : `class="opt${o.isInUse === true ? " on" : ""}" ${o.data}>`;
+  return `<button type="button" ${kind}${marks}<span><b>${esc(o.title)}${pick}${o.words ?? ""}</b><small>${esc(o.text)}</small></span>${fig}</button>`;
 }
 
 /** Builds each setup step's HTML renderer from shared state `S` and host helpers. */
@@ -461,17 +514,13 @@ export function createStepsUI(ctx) {
         S.confirmingDeepSeek === true
           ? "openrouter"
           : (S.ai ?? (S.app?.started ? S.settings?.engine : null));
-      /** @param {{ id: string, fig?: string, figSmall?: string, line: string, name: string }} pick */
-      const cardOf = (pick) =>
-        optionCard({
-          chosen: String(selected === pick.id),
-          data: `data-ai="${pick.id}"${running ? " disabled" : ""}`,
-          fig: pick.fig,
-          figSmall: pick.figSmall,
-          providerId: pick.id,
-          text: pick.line,
-          title: pick.name,
-        });
+      const readAiIntegration =
+        /** @type {(() => { problem?: string, state?: string } | undefined) | undefined} */ (
+          /** @type {unknown} */ (aiIntegration)
+        );
+      /** @param {string} id */
+      const statusOf = (id) =>
+        aiCardStatusOf(S, readAiIntegration?.()?.state, id);
       const activePick =
         S.confirmingDeepSeek === true
           ? picks.find((p) => p.id === "openrouter")
@@ -480,16 +529,10 @@ export function createStepsUI(ctx) {
             : undefined;
       const cards =
         activePick !== undefined
-          ? optionCard({
-              chosen: "true",
-              data: `data-ai="${activePick.id}" disabled`,
-              fig: activePick.fig,
-              figSmall: activePick.figSmall,
-              providerId: activePick.id,
-              text: activePick.line,
-              title: activePick.name,
-            })
-          : picks.map(cardOf).join("");
+          ? aiCard(activePick, statusOf(activePick.id), true)
+          : picks
+              .map((pick) => aiCard(pick, statusOf(pick.id), running))
+              .join("");
       const changeAccount =
         activePick !== undefined && S.confirmingDeepSeek !== true && !running
           ? '<div class="chips chips-start"><button type="button" class="chip sm quiet" data-ai-change>Change account</button></div>'
@@ -513,10 +556,6 @@ export function createStepsUI(ctx) {
       const flow = S.flows.ai
         ? `<div class="tile">${flowLines(S, "ai")}</div>`
         : "";
-      const readAiIntegration =
-        /** @type {(() => { problem?: string, state?: string } | undefined) | undefined} */ (
-          /** @type {unknown} */ (aiIntegration)
-        );
       const readiness =
         S.confirmingDeepSeek === true
           ? ""
@@ -567,7 +606,7 @@ export function createStepsUI(ctx) {
           })
         )
         .join("");
-      return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Choose a folder for nightly encrypted backups. The first backup runs overnight.</p><div class="opts">${cards}</div><div class="tile"><div class="say">Life writes an encrypted copy locally first, then your cloud folder syncs only the locked files.</div></div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div><div class="priv">Only a locked copy goes there. Its key stays with you.</div>${whyLine(S.saveWhy)}`;
+      return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Choose a folder for nightly encrypted backups. The first backup runs overnight.</p><div class="opts">${cards}</div><div class="tile"><div class="say">Life writes an encrypted copy locally first, then your cloud folder syncs only the locked files.</div></div><div class="priv">Only a locked copy goes there. Its key stays with you.</div>${whyLine(S.saveWhy)}`;
     },
     computer() {
       const pc = S.computer;

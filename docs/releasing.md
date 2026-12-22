@@ -274,7 +274,7 @@ From a clean checkout of the release's tag, with no `dist/windows`, in the order
 3. Run `scripts/release/check-mac-update.ts` and `scripts/release/check-mac-dmg.ts` on those files. A failure ends the release.
 4. `bun scripts/release/release-assets.ts carry` with the same variables, so the last Windows files stay in the release. Without them
    Windows loses its download and its updates.
-5. `gh release create v<version> --draft --verify-tag --notes-file dist/approved-notes.md` with the nine files of
+5. `gh release create v<version> --draft --verify-tag --title "Life <version>" --notes-file dist/approved-notes.md` with the nine files of
    `dist/release-assets.txt`. Compare each uploaded file's SHA-256 with the checked one's, then publish the draft.
 
 Both scripts print a `[<seconds>s] <phase>` line per phase (`timedStep`): `release.ts` for the app build, the zip's notarization,

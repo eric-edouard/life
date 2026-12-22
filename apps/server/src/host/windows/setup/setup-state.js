@@ -287,15 +287,19 @@ export function stepNow() {
 }
 
 /** Whether the foot's one answer can't be pressed: one runs, Life stopped answering (closing the finished page needs no
- * answer from it), or his details aren't complete. */
+ * answer from it), his details aren't complete, or he picked no folder for the copy yet. */
 export function isAnswerOff() {
-  const { busy, done, lost, name, phone } =
-    /** @type {{ busy: object | null, done: boolean, lost: boolean, name: string, phone: string }} */ (
+  const { backupKey, busy, done, folder, lost, name, phone } =
+    /** @type {{ backupKey: string | null, busy: object | null, done: boolean, folder: object | null, lost: boolean, name: string, phone: string }} */ (
       /** @type {unknown} */ (S)
     );
   return (
     busy !== null ||
     (lost && !done) ||
+    (stepNow() === "backup" &&
+      !done &&
+      (backupKey ?? "") === "" &&
+      folder === null) ||
     (stepNow() === "you" && (name.trim() === "" || invalidPhone(phone)))
   );
 }

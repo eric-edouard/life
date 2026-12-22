@@ -517,6 +517,152 @@ const pressableOf = async (
 };
 
 test.skipIf(!browser)(
+  "Windows AI cards say what a tap does, and a failed setup is never in use and says why once",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const page = await browser.newPage();
+    const picked = Promise.withResolvers<void>();
+    let engine = "claude";
+    try {
+      page.setDefaultTimeout(8000);
+      await page.route("**/app", (route) =>
+        route.fulfill({ json: { started: true } })
+      );
+      await page.route("**/settings", (route) =>
+        route.fulfill({ json: { engine } })
+      );
+      await page.route("**/integrations", (route) =>
+        route.fulfill({
+          json: [{ id: "ai", state: engine === "claude" ? "working" : "off" }],
+        })
+      );
+      await page.route("**/run", async (route) => {
+        const args = runBodyOf(route.request().postDataJSON())?.args ?? [];
+        if (args[0] === "ai") {
+          await picked.promise;
+          engine = args[1] ?? "";
+        }
+        await route.fulfill({
+          body: args[0] === "sign-in" ? "exit: 1" : "{}\nexit: 0",
+        });
+      });
+      await page.goto(setupPageUrlOf(setup.url, "ai"));
+      const stateOf = (id: string) =>
+        page.locator(`[data-ai="${id}"] .state`).textContent();
+      await page.locator('[data-ai="claude"]', { hasText: "In use" }).waitFor();
+      expect(await stateOf("codex")).toBe("Set up");
+      expect(await stateOf("openrouter")).toBe("Set up");
+      expect(await page.locator("#body [role=radio]").count()).toBe(0);
+      await captureOf(page, "windows-2-cards");
+
+      await page.locator('[data-ai="codex"]').click();
+      await page
+        .locator('[data-ai="codex"]', { hasText: "Setting up" })
+        .waitFor();
+      await captureOf(page, "windows-2-setting-up");
+
+      picked.resolve();
+      await page.locator(".steps li.bad .why").waitFor();
+      await page
+        .locator("[data-ai-readiness]", { hasText: "Not ready" })
+        .waitFor();
+      expect(await page.locator("[data-ai] .state").count()).toBe(0);
+      const line = page.locator(".steps li.bad .why");
+      const why = await line.evaluate((el) => el.firstChild?.textContent ?? "");
+      expect(why).not.toBe("");
+      const said = (await page.locator("#body").textContent()) ?? "";
+      expect(said.split(why).length - 1).toBe(1);
+      await captureOf(page, "windows-2-failed");
+
+      // His pick was saved before its sign-in failed, so Claude is no longer the one in use.
+      await page.locator("[data-ai-change]").click();
+      await page.locator('[data-ai="claude"]').waitFor();
+      expect(await stateOf("claude")).toBe("Set up");
+      expect(await stateOf("codex")).toBe("Set up");
+    } finally {
+      picked.resolve();
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "Windows backup picks no folder for him, and one found late moves no button",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const page = await browser.newPage();
+    let folders: object[] = [];
+    const starts: string[][] = [];
+    try {
+      page.setDefaultTimeout(8000);
+      await page.route("**/app", (route) =>
+        route.fulfill({ json: { phonePaired: true, started: true } })
+      );
+      await page.route("**/settings", (route) => route.fulfill({ json: {} }));
+      await page.route("**/integrations", (route) =>
+        route.fulfill({ json: [] })
+      );
+      await page.route("**/run", async (route) => {
+        const args = runBodyOf(route.request().postDataJSON())?.args ?? [];
+        if (args[0] === "backup" && args[1] === "start") {
+          starts.push(args);
+          await route.fulfill({ body: "sample-key\nexit: 0" });
+          return;
+        }
+        const isFolders = args[0] === "backup" && args[1] === "folders";
+        await route.fulfill({
+          body: `${isFolders ? JSON.stringify(folders) : "{}"}\nexit: 0`,
+        });
+      });
+      await page.goto(setupPageUrlOf(setup.url, "backup"));
+      await page.locator("[data-refresh-folders]").waitFor();
+      const go = page.locator("#go");
+      const skip = page.getByRole("button", { name: "Skip for now" });
+      expect(await go.textContent()).toBe("Back up here");
+      expect(await go.isEnabled()).toBe(false);
+      const before = [await skip.boundingBox(), await go.boundingBox()];
+      await captureOf(page, "windows-5-no-folder");
+
+      folders = [
+        { name: "OneDrive", path: "C:\\Users\\demo\\OneDrive" },
+        { name: "Google Drive", path: "G:\\My Drive" },
+      ];
+      await page.locator("[data-refresh-folders]").click();
+      const cards = page.locator('[data-bk][role="radio"]');
+      await cards.first().waitFor();
+      expect([await skip.boundingBox(), await go.boundingBox()]).toEqual(
+        before
+      );
+      expect(await page.locator('[data-bk][aria-checked="true"]').count()).toBe(
+        0
+      );
+      await go.click({ force: true });
+      expect(await go.isEnabled()).toBe(false);
+      expect(starts).toEqual([]);
+      await captureOf(page, "windows-5-folder-found");
+
+      await cards.nth(1).click();
+      await captureOf(page, "windows-5-folder-picked");
+      await go.click();
+      await page.getByText("sample-key").waitFor();
+      expect(starts).toEqual([["backup", "start", "G:\\My Drive"]]);
+      expect(await skip.isVisible()).toBe(false);
+      await go.click();
+      await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
+      expect(await go.isEnabled()).toBe(true);
+    } finally {
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
   "Life stops answering on Start: nothing that needs it can be pressed, and all of it comes back by itself",
   async () => {
     if (!browser) {
@@ -901,12 +1047,15 @@ test.skipIf(!browser)(
       await page.getByText("Life couldn’t check your cloud folders.").waitFor();
       await page.locator("[data-refresh-folders]").click();
       await page.getByText("OneDrive", { exact: true }).waitFor();
-      // Skip to You're connected and re-enter Backup in the same session so S.folder still held OneDrive before attempt 3 returns empty.
-      await page.locator("[data-skip]").click();
+      // Picked, then skipped and entered again in the same session: attempt 3 returns empty and drops the pick.
+      await page.locator("[data-bk]").click();
+      await page.locator("#go:enabled").waitFor();
+      await page.locator("#skip").click();
       await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
       await page.locator('[data-open-step="backup"]').click();
       await page.locator("[data-refresh-folders]").waitFor();
-      await page.locator("#go", { hasText: "Skip for now" }).click();
+      await page.locator("#go:disabled", { hasText: "Back up here" }).waitFor();
+      await page.locator("#skip").click();
       await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
       expect(backupStarts).toEqual([]);
     } finally {
@@ -1279,6 +1428,7 @@ test.skipIf(!browser)(
     const page = await browser.newPage();
     const ranCommands: string[][] = [];
     let claudeAgentReady = false;
+    let claudeMemory = "working";
     let holdClaudeSignIn = false;
     let releaseClaudeSignIn: (() => void) | undefined;
     const claudeSignInStarted = Promise.withResolvers<void>();
@@ -1325,7 +1475,7 @@ test.skipIf(!browser)(
         route.fulfill({ json: { engine: "claude" } })
       );
       await page.route("**/integrations", (route) =>
-        route.fulfill({ json: [{ id: "ai", state: "working" }] })
+        route.fulfill({ json: [{ id: "ai", state: claudeMemory }] })
       );
       await page.route("**/run", async (route) => {
         const body = runBodyOf(route.request().postDataJSON());
@@ -1438,10 +1588,15 @@ test.skipIf(!browser)(
         .waitFor();
 
       // 4. Real reload during an active Claude sign-in surfaces provider-named interrupted notice and recovers on Try again.
-      holdClaudeSignIn = true;
+      // Claude works, so its card does nothing; once it broke, a tap sets it up again.
       await page.locator('[data-ai="claude"]').click();
+      expect(ranCommands.some((cmd) => cmd[0] === "ai")).toBe(false);
+      claudeMemory = "broken";
+      holdClaudeSignIn = true;
+      await page.locator('[data-ai="claude"]', { hasText: "Set up" }).click();
       await claudeSignInStarted.promise;
       holdClaudeSignIn = false;
+      claudeMemory = "working";
       await page.reload();
       releaseClaudeSignIn?.();
       await page.locator("[data-ai-interrupted]").waitFor();
@@ -1845,6 +2000,8 @@ test.skipIf(!browser)(
       await page
         .locator("h2.q", { hasText: "How far back should Life read?" })
         .waitFor();
+      // A real choice keeps its radio.
+      expect(await page.locator('[data-far][role="radio"]').count()).toBe(3);
       await page.locator("#go", { hasText: "Read the last year" }).click();
       await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
       expect(savedBackfillFrom).toBe("2025-12-21");
@@ -1867,7 +2024,7 @@ test.skipIf(!browser)(
         });
       }
       backupReady = true;
-      await page.locator("[data-skip]").click();
+      await page.locator("#skip").click();
       await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
     } finally {
       await page.close();

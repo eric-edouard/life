@@ -72,6 +72,8 @@ internal struct SetupBlockersRenderedUITests {
         await pick.value
         await page.settle { page.setup.flows["ai"]?.failed == true }
         #expect(page.setup.ai == .codexCLI && !page.says("In use") && !page.says("Setting up"))
+        let why: String = try #require(page.setup.flows["ai"]?.why)
+        #expect(page.count(why) == 1 && page.says("Not ready"))
         try await page.capture("mac-2-failed")
 
         // His pick was saved before its sign-in failed, so Claude is no longer the one in use.

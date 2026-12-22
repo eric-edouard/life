@@ -392,6 +392,10 @@ function syncFooter() {
   /** @type {HTMLButtonElement} */
   const cancel = document.querySelector("#cancel");
   cancel.hidden = S.busy === null || S.busy.abort === null;
+  /** @type {HTMLButtonElement} */
+  const skip = document.querySelector("#skip");
+  skip.hidden = shownStep() !== "backup" || Boolean(S.backupKey);
+  skip.disabled = S.busy !== null || S.lost === true;
   /** @type {HTMLElement} */
   const status = document.querySelector("#status");
   status.hidden = !S.lost;
@@ -710,6 +714,8 @@ document.addEventListener("click", (event) => {
       handlers.cancelAnswer();
     }
     go(-1);
+  } else if (button.id === "skip") {
+    go(1);
   } else if (button.id === "cancel") {
     handlers.cancelAnswer();
   } else if (button.dataset.retryConnection !== undefined) {
