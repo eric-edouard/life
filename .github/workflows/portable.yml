@@ -167,7 +167,6 @@ jobs:
             --filter="$DISPATCH_FILTER" \
             --base="$RAW_BASE" \
             --head="$HEAD_SHA" \
-            --run-id="$GITHUB_RUN_ID" \
             --skip-groups="$SKIP_CSV" \
             --github-output "$GITHUB_OUTPUT"
 
@@ -524,13 +523,13 @@ jobs:
     uses: ./.github/workflows/windows-codex.yml
 
   # Mac packaged onboarding & Codex trust proof: promotion, mac-e2e dispatch, and branch runs touching Mac packaging/onboarding.
-  # Shares the mac-slot-promote / mac-slot-branch-* concurrency groups.
+  # A promotion or main run waits in its Mac slot group; a branch takes the next free Mac.
   mac-packaged:
     name: Mac packaged onboarding & Codex proof
     needs: plan
     if: needs.plan.outputs.mac_packaged == 'true'
     concurrency:
-      group: ${{ needs.plan.outputs.mac_packaged_concurrency || 'mac-slot-branch-0' }}
+      group: ${{ needs.plan.outputs.mac_packaged_concurrency || format('unbounded-{0}-mac-packaged', github.run_id) }}
       queue: max
     runs-on: macos-15
     env:
