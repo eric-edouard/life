@@ -98,6 +98,7 @@ const ownerActionAt = (
       return p?.subject === subject ? at : "";
     case "subjectRef":
       return p?.subjectRef === subjectRef ? at : "";
+    case undefined:
     default:
       return undefined;
   }

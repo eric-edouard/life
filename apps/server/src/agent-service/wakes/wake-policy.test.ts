@@ -345,6 +345,7 @@ describe("wake policy", () => {
   it("queues no event without a row: it does not compile", () => {
     const { agentService } = setup();
     // @ts-expect-error -- a made-up event with no row in the wake policy.
-    queue(agentService.db, "made_up.event", []);
+    const queueIt = () => queue(agentService.db, "made_up.event", []);
+    expect(queueIt).not.toThrow();
   });
 });

@@ -17,6 +17,26 @@ import type { AgentPower } from "../runtimes/contract";
 // One tool of the agent tool server (`agent-tool-mcp.ts` registers each): its definition, the roles whose agent tool server lists it, and its
 // run, given the assignment its call acts on, that call's agent service turn and its caller.
 
+/** No turn rule: the main session's turn check alone. */
+export const ANY_TURN: TurnRules = {};
+/** Parks the turn (`set_assignment_wake_conditions`). */
+export const PARKS_TURN: TurnRules = { waitsForQuestion: true };
+/** Ends the work, an act on his words (`finish_assignment`). */
+export const ENDS_WORK: TurnRules = {
+  isActOf: () => true,
+  waitsForNews: true,
+  waitsForQuestion: true,
+};
+/** Gives the result of his ask, an act on his words (`report_work_result`): a correction of his is read first. */
+export const REPORTS_RESULT: TurnRules = {
+  isActOf: () => true,
+  waitsForQuestion: true,
+};
+/** The agent's packet: read even while inactive (`read_agent_turn_context`). */
+export const READS_PACKET: TurnRules = {
+  whileInactive: true,
+};
+
 /**
  * A registered agent tool: a `ToolDefinition` but its run, which takes the assignment the call is on (`s`), its agent service turn
  * and its caller (`agentToolCallerOf`); `allowedAgentRoles`, the agents whose agent tool server lists it (`agentToolRoleOf`);

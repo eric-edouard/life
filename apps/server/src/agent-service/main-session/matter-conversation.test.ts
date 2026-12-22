@@ -5,7 +5,6 @@ import { openTurn } from "../../agent-service-reads/agent-service-read";
 import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
 import { clock, DAY, MIN } from "../../core/clock";
 import { setSettings } from "../../core/settings";
-import { ENDS_WORK } from "../../host/http/tools/shared-write";
 import type { Cursor } from "../../memory/asks/draft";
 import { cursorAt } from "../../memory/asks/draft";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
@@ -29,6 +28,7 @@ import type { MainSessionLine } from "../../wire/main-session-wire";
 import { tellAssignment } from "../assignments/assignment-writes";
 import { hisDraftChangesOf } from "../assignments/packet-records";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
+import { ENDS_WORK } from "../registered-agent-tools/registered-agent-tool";
 import { refusalOf } from "../registered-agent-tools/turn-refusal";
 import {
   advance,

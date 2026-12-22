@@ -14,13 +14,6 @@ import {
   CONVERSATION_RECORDED,
   EVENT_CHANNELS,
 } from "../../events/event-channels";
-import {
-  ANY_TURN,
-  ENDS_WORK,
-  PARKS_TURN,
-  READS_PACKET,
-  REPORTS_RESULT,
-} from "../../host/http/tools/shared-write";
 import { PersonRef, slug } from "../../records/fields";
 import { GoalText } from "../../records/matter";
 import { QuietLine } from "../../records/registered-agent";
@@ -57,7 +50,12 @@ import { createMatter } from "./create-matter";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import {
   agentToolCapabilitiesOf,
+  ANY_TURN,
+  ENDS_WORK,
+  PARKS_TURN,
+  READS_PACKET,
   registeredAgentTool,
+  REPORTS_RESULT,
 } from "./registered-agent-tool";
 import { admitAssignmentCall } from "./turn-refusal";
 

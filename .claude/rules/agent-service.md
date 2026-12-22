@@ -187,7 +187,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - The wake rule (when an assignment wakes and why, what holds it, the wait contract) is one file of rules over the
   agent service's store and the settle preference (it reads them, never writes), `agent-service/wakes/wake-rule.ts`, its own fallow zone
   below the turns; it reads in three places (`isHoldingHisWords`'s query, `readIsHeld`, `assignmentWakeOf`'s settle
-  and gap preferences); the first event after a turn woke at once (`AT_ONCE`: his answer to a card, its lapse or withdrawal, a contested or kept draft, his hand-back, his reaction, a resume, a handoff) or by its deadline, on its explicit current wait,
+  and gap preferences); what each event means is one table (`agent-service-reads/wake-policy.ts`; `queue` takes no event without a row); the first event after a turn woke at once (`isAtOnce`: his answer to a card, its lapse or withdrawal, a contested or kept draft, his hand-back, his reaction, a resume, a handoff) or by its deadline, on its explicit current wait,
   skips his `eventWakeGapMinutes` (10 by default) after that turn, so one extra event turn at most per such turn; an event after an event's turn never (`turnGapOf`); `wakes/wake-due.ts` starts the turns it says are due,
   `wakes/agent-service-polls.ts` queues what the polls read, and the tick (`agent-service/agent-service-cycle.ts`) is a table of its phases, each naming the phases it runs after (`TICK_PHASES`; `agent-service-cycle.test.ts` checks the order).
 - `agent-service/runtimes/` is the layer every runtime shares (the contract, the send guard, the agent tool server's keys,
