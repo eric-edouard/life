@@ -325,7 +325,7 @@ import Testing
             session.status.phase = "downloading"
         }
         accept()
-        driver.showDownloadInitiated {}
+        driver.showDownloadInitiated { Issue.record("nothing cancels") }
         driver.showDownloadDidReceiveData(ofLength: 40)
         #expect(session.status.progress?.total == nil)
         driver.showDownloadDidReceiveExpectedContentLength(100)
