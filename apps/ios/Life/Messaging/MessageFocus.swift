@@ -66,7 +66,7 @@ struct MessageFocus<Bar: View>: View {
         }
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, close)
-        .sensoryFeedback(.impact(weight: .medium), trigger: isLifted) { _, lifted in lifted }
+        .haptic(.impact(weight: .medium), trigger: isLifted) { _, lifted in lifted }
         .onAppear { Motion.animate(Motion.rise) { isLifted = true } }
     }
 

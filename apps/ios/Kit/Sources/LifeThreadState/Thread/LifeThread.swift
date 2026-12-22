@@ -101,6 +101,8 @@ public final class LiveAnswer {
     public var isVisualLoading: Bool { parts.contains(.visualLoading) }
     /// True once any prose, visual slot, or block has streamed on screen (suppresses duplicate arrival animations).
     public var hasStreamedContent: Bool { !parts.isEmpty }
+    /// This answer was counted in `answersBegun`.
+    @ObservationIgnored internal var hasBegun = false
     /// A Face ID check this answer confirms in place, once Life asked one.
     public var faceID: InlineFaceID?
     public init() {}
@@ -230,6 +232,11 @@ public final class LifeThread {
 
     /// The answer just received on this phone. Restoring history never sets it.
     public private(set) var latestLandedAnswer: UUID?
+    /// How many answers to his asks from this phone began to show, each counted once: its first words, visual or block,
+    /// or the whole of one that didn't stream. A follow-up sharing an earlier ask's answer isn't one, nor is history.
+    public private(set) var answersBegun = 0
+    /// How many of his asks from this phone failed; one he stopped isn't one.
+    public private(set) var asksFailed = 0
     /// Ephemeral predicted follow-up for the latest completed main-session reply.
     public private(set) var promptSuggestion: ThreadRead.PromptSuggestion?
     /// The predicted follow-up offered to the composer while idle on the matching settled reply entry.
@@ -1180,6 +1187,7 @@ public final class LifeThread {
                 answer.lineCount = position
                 traces[e.key]?.saw(line, at: now())
                 apply(line, to: answer, id: id)
+                if answer.hasStreamedContent { answerBegan(answer, id: id) }
             }
         }
         // His screen when he wrote them: the setup interview's words stay the interview's, whatever screen sends them.
@@ -1206,6 +1214,7 @@ public final class LifeThread {
         case let .success(.reply(number, text, refs, reaction, acts)):
             // A follow-up answered on its own keeps its answer; one answered with the earlier ask shares that one.
             if !text.isEmpty { update(id) { $0.replyEntry = nil } }
+            if !text.isEmpty { answerBegan(answer, id: id) }
             if pending.first(where: { $0.id == id })?.replyEntry == nil {
                 latestLandedAnswer = id
                 completedReply()
@@ -1252,6 +1261,7 @@ public final class LifeThread {
                 } else { failure.reason }
             update(id) { ($0.phase, $0.why, $0.code) = (.failed, why, nil) }
         }
+        if pending.first(where: { $0.id == id })?.phase == .failed { asksFailed += 1 }
         if !pending.contains(where: { $0.id == id && $0.phase == .sending }) { live[id] = nil }
         endTrace(ofDelivered: id, outcome)
         save()
@@ -1277,6 +1287,12 @@ public final class LifeThread {
     private func endTrace(_ key: String, _ outcome: AskTrace.Outcome, reason: AskTrace.Reason? = nil) {
         guard let trace = traces.removeValue(forKey: key) else { return }
         traceAsk(trace.fields(key: key, outcome, reason: reason, at: now()))
+    }
+
+    private func answerBegan(_ answer: LiveAnswer, id: UUID) {
+        guard !answer.hasBegun, pending.first(where: { $0.id == id })?.replyEntry == nil else { return }
+        answer.hasBegun = true
+        answersBegun += 1
     }
 
     private func apply(_ line: MainSessionLine, to answer: LiveAnswer, id: UUID) {

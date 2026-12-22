@@ -55,15 +55,15 @@ struct Dictating: ViewModifier {
         content
             .motion(target == .composer ? nil : Motion.standard, value: dictation.phase)
             .motion(Motion.standard, value: dictation.problem)
-            .sensoryFeedback(trigger: dictation.phase) { old, new in
+            // The start's tap is the microphone's, as the finger goes down (`DictationMic`).
+            .haptic(trigger: dictation.phase) { old, new in
                 switch (old, new) {
-                case (.rest, .starting): .impact(weight: .medium)
                 case (.starting, .writing), (.listening, .writing): .impact(weight: .light)
                 default: nil
                 }
             }
-            .sensoryFeedback(.success, trigger: dictation.landed)
-            .sensoryFeedback(.error, trigger: dictation.problem) { _, new in new != nil }
+            .haptic(.success, trigger: dictation.landed)
+            .haptic(.error, trigger: dictation.problem) { _, new in new != nil }
             .onAppear {
                 configure()
                 restorePendingIfComposer()

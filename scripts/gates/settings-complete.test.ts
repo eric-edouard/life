@@ -285,6 +285,7 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   lightBrightnessLevel:
     "last brightness applied to this pendant; phone.pendantLight owns the setting",
   macReach: "last connector reachability state",
+  haptics: "local cache of phone.haptics, followed by PhoneSettings",
   "messaging.rows":
     "local cache of phone.messagingRows, followed by PhoneSettings",
   noPendantUnsent: "pending onboarding answer to be sent to Life",

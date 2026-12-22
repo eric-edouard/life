@@ -70,13 +70,13 @@ struct DictationMic: View {
                     down: pressed, moved: { press.move(up: $0) }, up: { act(press.release(at: Self.now)) },
                     takenAway: { act(press.takenAway()) })
             )
-            .sensoryFeedback(trigger: press.isArmed) { _, armed in
+            .haptic(trigger: press.isArmed) { _, armed in
                 armed ? .impact(flexibility: .rigid) : .impact(flexibility: .soft, intensity: 0.5)
             }
             .accessibilityElement()
             .accessibilityLabel(isRunning ? "Stop dictating" : dictation.phase == .writing ? "Transcribing" : "Dictate")
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { dictation.phase == .rest ? start() : dictation.tap() }
+            .accessibilityAction { dictation.phase == .rest ? begin() : dictation.tap() }
             .accessibilityAction(named: GlanceCopy.send) { if press.canSend, isRunning { dictation.send() } }
     }
 
@@ -115,9 +115,15 @@ struct DictationMic: View {
         }
     }
 
+    /// Felt at once, before the run opens the microphone.
+    private func begin() {
+        Haptics.play(.medium)
+        start()
+    }
+
     private func act(_ act: DictationPress.Act?) {
         switch act {
-        case .start: start()
+        case .start: begin()
         case .stop: dictation.pause()
         case .cancel: dictation.cancel()
         case .send: fly()

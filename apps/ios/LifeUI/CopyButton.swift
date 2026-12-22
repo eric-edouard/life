@@ -38,7 +38,7 @@ public struct CopyButton: View {
             }
         }
         .motion(Motion.react, value: isCopied)
-        .sensoryFeedback(.success, trigger: isCopied) { _, isCopied in isCopied }
+        .haptic(.success, trigger: isCopied) { _, isCopied in isCopied }
         // One clock for the tick: a second copy restarts it, and a cancelled wait clears nothing.
         .task(id: isCopied) { await clearCopied() }
     }

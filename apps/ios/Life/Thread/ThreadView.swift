@@ -403,6 +403,9 @@ struct ThreadView: View {
                 jumpToEntry(id, token: jump.token)
             }
         }
+        // Felt only with the thread in front of him.
+        .haptic(.impact(weight: .light), trigger: thread.answersBegun) { _, _ in thread.isOnMainThread }
+        .haptic(.error, trigger: thread.asksFailed) { _, _ in thread.isOnMainThread }
         .task(id: voiceCandidateBatchID) {
             resolveRefusedVoiceCandidates()
         }

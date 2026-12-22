@@ -499,7 +499,7 @@ enum HeyLifeCue {
         if played.count > 48 { played = [key] }
         if isOnMainThread {
             if kind == .wake || kind == .sent {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                Haptics.play(.light)
             }
             return
         }

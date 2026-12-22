@@ -347,6 +347,8 @@ export const Settings = z
         appearance: z.enum(["auto", "dark", "light"]).optional(),
         /** How the iPhone transcribes dictation: Apple on-device Speech (`apple`, default, no streaming), Mac Parakeet Ultra (`host`, streaming), or Remote Microsoft MAI via OpenRouter (`remote`, chunked streaming). */
         dictation: PhoneDictation.optional(),
+        /** The app's taps and buzzes; on unless false. */
+        haptics: z.boolean().optional(),
         /** How Messaging lists his chats: one row per chat, or one per person, their 1:1 chats merged. */
         messagingRows: z.enum(["chat", "person"]).optional(),
         notificationWording: z

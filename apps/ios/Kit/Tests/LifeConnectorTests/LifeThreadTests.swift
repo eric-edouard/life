@@ -139,6 +139,36 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     #expect(life.askedKeys.withLock { $0.count } == 2)
 }
 
+/// Each answer to his ask begins once (its haptic), however many words, tools or parts it has, and whole or streamed;
+/// words sharing an earlier ask's answer, a failure, a stop and history begin none.
+@MainActor @Test func anAnswerBeginsOnceAndHistoryNever() async throws {
+    let life = FakeLife()
+    let thread = LifeThread(api: life)
+    func ask(_ lines: [String], _ end: String) async throws {
+        life.asked = { progress in
+            for line in lines { progress(Data(line.utf8)) }
+            return end
+        }
+        let id = try #require(thread.ask("Hello", screen: MainSessionScreen()))
+        try await until { ![.sending, .waiting].contains(thread.entries.first { $0.id == id }?.phase) }
+    }
+    func reply(_ entry: Int, _ text: String) -> String {
+        #"{"kind":"reply","entry":\#(entry),"text":"\#(text)","refs":[],"acts":[]}"#
+    }
+    let words = #"{"kind":"words","text":"Friday "}"#
+    let step = #"{"kind":"step","verb":"Reading","what":"the card"}"#
+    try await ask([step, words, words, step, words], reply(4, "Friday works."))
+    #expect(thread.answersBegun == 1)
+    try await ask([], reply(5, "Whole."))
+    #expect(thread.answersBegun == 2)
+    try await ask([#"{"kind":"thinking","entry":6,"replyEntry":5}"#, words], reply(6, ""))
+    #expect(thread.answersBegun == 2 && thread.asksFailed == 0)
+    try await ask([step], #"{"kind":"error","what":"Try again."}"#)
+    #expect(thread.answersBegun == 2 && thread.asksFailed == 1)
+    thread.adopt([try wireEntry(1, words: "Old", answer: "Then.")])
+    #expect(thread.answersBegun == 2 && thread.asksFailed == 1)
+}
+
 @MainActor @Test func filesGoWithAnAskEvenAloneAndIntoAMattersConversation() async throws {
     let life = FakeLife()
     life.asked = { _ in #"{"kind":"reply","entry":9,"text":"A receipt.","refs":[],"acts":[]}"# }

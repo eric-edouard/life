@@ -23,7 +23,7 @@ struct ChoicePills: View {
             FlowLayout(spacing: Metrics.Spacing.s) { pills(choices, wraps: true) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .sensoryFeedback(.selection, trigger: selection)
+        .haptic(.selection, trigger: selection)
     }
 
     private func pills(_ shown: [String], wraps: Bool, fills: Bool = false) -> some View {
