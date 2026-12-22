@@ -95,14 +95,7 @@ struct UpdatesPage: View {
         .onAppear {
             updates.markCompletedVisited()
         }
-        // While he looks at this page it follows the computer closely: an install accepted there starts without the phone.
-        .task(id: life.pairedLife) {
-            guard let paired = life.pairedLife, let exchange = life.hostExchange else { return }
-            while !Task.isCancelled {
-                await updates.refreshNow(for: paired, exchange: exchange)
-                do { try await Task.sleep(for: .seconds(5)) } catch { return }
-            }
-        }
+        .task(id: life.pairedLife) { await followWhileOpen() }
         .task {
             await detectDistributionChannel()
         }
@@ -524,6 +517,15 @@ struct UpdatesPage: View {
                 }
             }
             .frame(maxWidth: .infinity)
+        }
+    }
+
+    /// While he looks at this page it follows the computer closely: an install accepted there starts without the phone.
+    private func followWhileOpen() async {
+        guard let paired = life.pairedLife, let exchange = life.hostExchange else { return }
+        while !Task.isCancelled {
+            await updates.refreshNow(for: paired, exchange: exchange)
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
         }
     }
 
