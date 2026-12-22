@@ -32,11 +32,12 @@ Observable success:
 
 ### A. One PR: Claude plan, Google tool, release doc (Strict: `scripts/packaging`)
 
-- **Claude plan (D01).** Stop listing accepted spellings. Accept a string `auth.type` unless it is one of T3's non-subscriptions (`apiKey`, `bedrock`, `customEndpoint`) or names a plan Life refuses today (free, team, enterprise). A new spelling of Pro or Max then works on the day it appears. The other conditions stay: one ready, authenticated account, the chosen one, no `auth.endpoint`. Codex is unchanged.
-  - Input classes, each with a test: every spelling accepted today, `Claude Ultra`, an unknown plan name (accepted); `apiKey`, `bedrock`, `customEndpoint`, endpoint set, type absent, free, team, enterprise in raw and `claude_x_subscription` form, signed out, two accounts, another instance (refused).
-- **Google tool (D03).** `bundleGog` builds gog from its tag with `cloneAtRef` and `MACOS_TARGET`, checks the result with `checkMacOSMinimum`, and caches by ref, flags, target, chip, Go and C compiler, as the bridges do. The ref is the tag's full commit, so a moved tag cannot change it. Delete `gogRelease` (Mac) and its hashes if nothing else uses them. Windows keeps its release zip. Raising the minimum to macOS 15 would be less code but drops macOS 14 users.
-  - Also check `minos` over every Mach-O file in the packaged app in `app.ts`, before signing ends: that is what would have caught both gog and the removed voice helper.
-- **Release doc (D04).** `docs/releasing.md` gains one rule: a hand release runs both Mac checks, or the Windows install check, on the exact files to upload, compares their SHA-256 with the uploaded assets, and publishes nothing that did not pass. No new gate, workflow or script.
+- **Claude plan (D01).** Stop listing accepted spellings. After today's normalizing (lower case, no spaces, `_` or `-`), refuse a type that is absent, contains `free`, `team`, `enterprise` or `api`, or is `bedrock` or `customendpoint`; accept any other name. A new spelling of Pro or Max then works on the day it appears. The cost, taken on purpose: a work plan under a name nobody has seen would be accepted too. The other conditions stay: one ready, authenticated account, the chosen one, no `auth.endpoint`. Codex is unchanged.
+  - Accepted, each with a test: every spelling accepted today, `Claude Ultra`, `Claude Pro`, `Claude Max`, an unknown name.
+  - Refused, each with a test: `apiKey`, `Claude API`, `bedrock`, `customEndpoint`, an endpoint set, type absent (Vertex, Foundry and gateways arrive this way), `free`, `team`, `enterprise`, `Claude Free`, `Claude Team`, `Claude Enterprise`, `claude_team_subscription`, `team_premium`, signed out, two accounts, another instance.
+- **Google tool (D03).** `bundleGog` builds gog from its tag with `cloneAtRef` and `MACOS_TARGET`, checks the result with `checkMacOSMinimum`, and caches by ref, flags, target, chip, Go and C compiler, as the bridges do. The version goes in through `-ldflags -X`, since a clone by commit has no tag. The ref is the tag's full commit, so a moved tag cannot change it. Delete `gogRelease` (Mac) and its hashes if nothing else uses them. Windows keeps its release zip. Raising the minimum to macOS 15 would be less code but drops macOS 14 users.
+  - Also check `minos` over every Mach-O file in the packaged app in `app.ts`, before signing ends, reading every `minos` of a universal file: that is what would have caught both gog and the removed voice helper.
+- **Release doc (D04).** `docs/releasing.md` says, replacing "Only the approved GitHub tag job publishes": Windows is published by `release.yml` only, since its install check runs only on GitHub's Windows runner. A Mac release may be published by hand: run `check-mac-update.ts` and `check-mac-dmg.ts` on the exact files, upload them to a draft, compare SHA-256 with the checked files, then publish. No new gate: an administrator publishing by hand is the only route left, and a script would not stop that either.
 
 ### B. #4574 (D02)
 
@@ -48,13 +49,13 @@ No new screens or settings. Existing components and words, in the existing layou
 
 | # | Today | After | Check |
 |---|---|---|---|
-| 1 Mac, ComputerStep | The privacy line says steps are sent while the switch is off; "Try again" hides which way it goes | The line follows the switch's state; the button says "Turn on" or "Turn off" from `lastRequestedOn` | Core tests on the words |
-| 2 Mac, AI cards | Cards look like radio options but start setup when clicked | Cards say what a click does ("Set up", "Setting up", "In use") and lose the radio mark | Core test on the label for each state |
-| 3 Mac, AI recovery | Recovery buttons sit under the full picker, below the fold | A flow or readiness problem comes before the picker | Snapshot at the smallest window |
-| 4 Mac, Google refusal | A refusal unticks Google and hides the typed address; the same error shows twice | Google stays ticked with its address until it connects or he unticks it; the error shows once, on its row | Setup test: refuse, then retry succeeds |
-| 5 Mac, backup | "Skip for now" turns into "Back up here" in the same place when a folder is found on the 5 s poll | Skip keeps its own place; the main button starts a backup only after he picks a folder | Setup test on a folder arriving late |
-| 6 Windows, lost contact | Start stays pressable after Life stops answering | The main button and flow starters are off while contact is lost, with the existing banner's "Try again" on; they come back on the next good read, with no reload | Chromium: drop, press, recover |
-| 7 Windows, Google | The same untick on refusal; the connected address is not shown | As row 4, plus the connected address on the row | Setup test on a non-zero exit |
+| 1 Mac, ComputerStep | The privacy line says steps are sent while the switch is off; "Try again" hides which way it goes | The line follows the saved state; the button says "Turn on" or "Turn off" from `lastRequestedOn`. After a failed "Turn off" it keeps "Sharing is paused" and never implies off | Rendered through `RenderedSetupHarness` |
+| 2 Mac, AI cards | Cards look like radio options but start setup when clicked | AI cards only (`OptionCard` stays a real choice in Backup, Power and Far): they say what a click does ("Set up", "Setting up", "In use") and lose the radio mark | Rendered for each state; a failed setup never says "In use" |
+| 3 Mac, AI recovery | A readiness problem and its buttons sit under the full picker, below the fold (a running setup already collapses the picker) | The readiness problem comes before the picker | Rendered at the window's one size, 780×620 |
+| 4 Mac, Google refusal | A refusal unticks Google and hides the typed address; the same error shows twice | Google stays ticked with its address until it connects or he unticks it; the error shows once, on its row. This reverses the tested "unticks on failure to avoid loops" (`SetupSourcesTests`): safe because Skip shows while a ticked source is pending | That test rewritten: refuse, other sources saved, Skip leaves the step, retry succeeds |
+| 5 Mac, backup | "Skip for now" turns into "Back up here" in the same place when a folder is found on the 5 s poll | Skip keeps its own place; no folder is picked for him (`SetupBackup.swift`), and the main button starts a backup only after he picks one | Setup test on a folder arriving late |
+| 6 Windows, lost contact | Start stays pressable after Life stops answering | One disabled rule used by both `syncFooter` and `syncGo`; the footer and banner update even while an input has focus; the accounts step reads `/app` too, so it notices a loss and a recovery. "Try again" stays on, and everything comes back on the next good read with no reload | Chromium: drop, press, recover on Start, on You while typing, and on accounts |
+| 7 Windows, Google | A refusal, a blank email or Cancel unticks Google; an early return leaves the other ticked sources unsaved | Google stays ticked and the run continues to the other sources, as the Mac does. The connected address is left out: the server has no such field | Refused Google with a second source ticked: that one is saved, Google stays, Skip works |
 | 8 Windows, address | The working address is labelled "Setting up" while a new name is pending | "Current address" with Copy for the working one, "Setting up" on the requested one | Test with a pending name |
 
 Built by one builder in its own worktree after this plan passes. Independent review: setup is the first thing every user meets.
@@ -63,7 +64,8 @@ Built by one builder in its own worktree after this plan passes. Independent rev
 
 - Follows A to C on main. The promotion and its repair stay with the thread that owns them; this work adds no second promoter.
 - **Permission still needed:** a public release needs the owner's word "release" to the agent that runs it. Ask once, when a candidate has passed, never tag on "full send".
-- Then download `Setup.exe` from the public release page on a clean GitHub Windows runner, compare its SHA-256 with the attested one, install, and finish the packaged setup check with made-up data. A failure after publishing is fixed forward; Windows files are withdrawn only on his word.
+- The Mac job must succeed for `publish` when Mac code changed, and GitHub may have no Mac runner for it. Fallback: rerun the failed jobs until one is free. Publishing Windows without the Mac is the owner's decision, asked only if reruns do not clear it.
+- Check the public file with a release-tag input on `windows-codex.yml`, reusing `release.yml`'s install step and `scripts/e2e/windows-setup.ts`: download the published `Setup.exe` on a clean Windows runner, compare its SHA-256 with the attested one, install, finish setup in Chromium with made-up data. This workflow change goes in PR A. A failure after publishing is fixed forward; Windows files are withdrawn only on his word.
 - Not covered by this: a real person's Claude, Google and phone sign-ins on Windows.
 
 ### E. Windows voice step (D08)
@@ -74,9 +76,13 @@ Design only, for his pick, using the voice server's existing owner-voice routes 
 
 AI settings (#4659), phone updates, the 0.17.1 repair and update rehearsals belong to threads already on them.
 
+## Plan review
+
+Opus 5.6 at `98bd46a9db`: reshape, six blockers, all taken above. It cleared #4574 and the Google build to start.
+
 ## Order and next action
 
-Plan review, then A and C at the same time in separate worktrees. #4574 lands on its own. Next: the independent plan review.
+Plan review, then A and C at the same time in separate worktrees. #4574 lands on its own. Next: a recheck of the changed decisions.
 
 ## Milestones
 
