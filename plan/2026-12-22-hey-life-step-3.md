@@ -1,4 +1,4 @@
-# Hey Life step 3: why Life starts slowly, and the fix [FOR RE-CHECK: change 1 passed and is built; change 2 is reshaped, no code yet]
+# Hey Life step 3: why Life starts slowly, and the fix [change 1 landed in #4750; change 2 re-checked, its one blocker answered below, being built]
 
 Created: 2026-12-22. Step 3 of `2026-12-22-hey-life-tandem.md` (branch `docs/hey-life-tandem`).
 Goal: once a request ends, the main session starts at once, and a Stop acts at once. Counts and times only. All times UTC.
@@ -93,7 +93,7 @@ others can move it later. 56 of the 80 could be matched to one.
 
 ## What to build, in order
 
-### 1. A matter read stops writing (built; saves about 18 s of the 23, and 22 of the Stop's 23, if the inference holds)
+### 1. A matter read stops writing (landed, #4750; saves about 18 s of the 23, and 22 of the Stop's 23, if the inference holds)
 
 Branch `hey-life/matter-reads-do-not-write`. When the index already covers the log and the deletions, `syncAndRead` reads it
 on a read-only connection, with no lock and no write. Otherwise, today's locked path, unchanged.
@@ -118,33 +118,54 @@ Codex is out of this step. Patch 0015 and its guard stay as they are.
 in `agent-tool-mcp.ts` (about line 172, `tools: {}` today) and `host/http/mcp.ts` (about line 97, no capabilities today).
 It is true: both are built again for each request and never send a list change. Confirmed in the installed SDK: the first
 tool registered sets `listChanged` to `true` unless the server said otherwise. Neither server registers resources or prompts,
-which have the same default.
+which have the same default. `host/http/mcp.ts` is also the public connector: his other apps (Claude, ChatGPT) get the same true statement.
 
 **Not proven:** that Claude then opens no listening connection. The reviewer read it in Claude's log text only. So the
 first test decides whether the rest is worth building.
 
-**First test, live. Written down, not run:** not on this Mac during the relief.
+**Live gate, before the PR lands. Written down, not run:** not on this Mac before the relief ends (about 13:00 local, 23 Dec).
+The pinned T3 with real Claude, a made-up Life, one run:
 
-1. The pinned T3 with real Claude, a made-up Life, both servers with the new capability.
-2. One main session turn that calls one tool on each server, then ends.
-3. Pass: no `subscriptions/listen` request reaches either server, `inFlightAtDisarm` is 0, `hadStrayWhileDisarmed` is false,
-   and nothing is refused in the 10 s after.
-4. The same turn without the change must show the listening connection. Otherwise the test proves nothing.
-5. Fail: change 2 stops here.
+1. Control, the servers as on main: one main session turn that calls one tool on each server. A
+   `subscriptions/listen` request must arrive. Without it the gate proves nothing.
+2. The same turn with the change. Pass (a): no `subscriptions/listen` in the turn or the 10 s after, `inFlightAtDisarm` 0,
+   `hadStrayWhileDisarmed` false, nothing refused.
+3. In that same session, ask Claude to list its tools. Pass (b): no `CronCreate` and no `/loop`. Note whether `ScheduleWakeup` is there.
+4. If (a) fails, change 2 stops here. The PR holds the exact commands.
 
 **Also needed: nothing left running before a session is kept.** Checked in the code, and the gap is real. `canKeepWarm`
 (`t3-turn.ts`, about line 681) takes `stopOk`, which only says T3 accepted `thread.stop`. In the pinned T3 that command
 queues the interrupt of pending background work and returns; an interrupt that fails is only a warning in its log. So after the
-stop, Life reads the thread again and keeps the session only when T3 lists no pending background task and no running
-native subagent. A read that fails, or work still listed, unloads as today. It does not wait for the work to end.
+stop, Life reads the thread again and keeps the session only when T3 lists no pending background task, no running item and no running
+subagent. A read that fails, a row Life cannot read, or work still listed unloads as today. It does not wait for the work to end. The read stays at
+the end of the turn: at the next one's start it would not protect against a process that will not close.
+
+**Also needed: Claude must not wake itself.** Claude has two clocks of its own, and T3 lists neither as pending work
+(`ClaudeAdapter.ts`, `sessionCronNativeThreads` and `scheduledWakeupsByNativeThread`). A kept session could run on its own clock, or inside the
+next turn with that turn's access, and T3 would not unload it at 2 minutes.
+
+- **Scheduled jobs (`CronCreate`, `/loop`): `CLAUDE_CODE_DISABLE_CRON=1`** in the environment Life starts T3 with (`t3LaunchOf`, beside the other
+  features kept off by launch). Unloading alone would not do: Claude's documentation says a resumed session restores
+  these jobs. It also says the variable stops jobs already scheduled.
+- By reading: T3 hands its own environment to Claude (`makeClaudeEnvironment`, then `claudeQueryEnvironment`).
+- **Who else gets it:** every Claude agent on Life's embedded T3: workers, `reads` turns and delegated tasks. It cannot be limited to the main
+  session: there is one T3 server with one environment, an instance's own environment is shared by all its agents, and T3 takes none per
+  thread. A limit would need a new T3 patch.
+- What they lose: a job that fires only while its session is idle. A worker's session is unloaded when its turn ends, and
+  Life's own waits are what wakes it (`set_assignment_wake_conditions`). No doc or prompt of Life's gives an agent these jobs. A
+  delegated task could loop inside its parent's turn; it no longer can. The owner's personal T3 is another server and keeps them.
+- **`ScheduleWakeup`** is another tool, and the documentation does not say the variable removes it. It is not restored on resume, so a turn that
+  called it, or `CronCreate` all the same, unloads.
+- Limit: Claude Code ranks the `env` of the user's own settings file above the process's. Someone who sets the variable to 0 there gets the jobs back.
 
 **Tests:**
 
 - A second turn reaches both servers on the same process, with a new turn key.
 - A background agent started in turn 1 cannot call a tool in turn 2.
-- Full, then `reads`, then full: the `reads` turn has the reader's tools only.
+- Full, then `reads`, then full: the `reads` turn has the reader's tools only, and no native tool such as Bash.
+- A main session turn leaves no scheduled job behind: the variable is set, and a turn that called either tool unloads.
 - A late `tools/call` is refused and forces an unload.
-- Background work still listed after the stop, or a failed read of it, unloads.
+- Background work still listed after the stop, a failed read of it, or a row Life cannot read, unloads.
 - A worker, a failed turn and a stopped turn still unload.
 
 **Live proof:** two asks a minute apart, the second with no session opening in T3's trace.
