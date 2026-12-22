@@ -35,7 +35,7 @@ import { recordImported } from "./record-imported";
 /** What a run that spends waits on: the host passes its `spendGuard`; the reserve alone by default. */
 type SpendGuard = (engine?: Engine) => Promise<void>;
 
-// `bun life import <folder> [--dry]`: the one door for an export of his, routed to the source whose export it is
+// `bun life import <path> [--dry]`: the one door for an export of his, routed to the source whose export it is
 // (`ExportDoor`, `sources/shared/contract.ts`). His claude.ai or ChatGPT export (~/Life/docs/claude-import-scope-2026-10-21.md),
 // a newer one too. The export is kept in his data as a copy of its own (`sources/assistants/assistants.ts`), never replacing or
 // merging an older one, and each conversation is judged by the fast model from the start of his messages: about his
@@ -169,28 +169,6 @@ function planOf(folder: string) {
   };
 }
 
-/** `import --dry`: what importing `folder` would read and judge, and what is new in it; no copy, no model call. */
-export function dryRun(folder: string) {
-  const plan = planOf(folder);
-  const due = plan.due();
-  const words = (c: ExportConversation | undefined) =>
-    new Set(c?.messages.map((m) => `${m.id} ${m.text}`));
-  return {
-    new: {
-      changed: plan.changed.filter((c) => c.before).length,
-      conversations: plan.changed.filter((c) => !c.before).length,
-      messages: plan.changed.reduce((n, { before, now }) => {
-        const had = words(before);
-        return (
-          n + now.messages.filter((m) => !had.has(`${m.id} ${m.text}`)).length
-        );
-      }, 0),
-    },
-    source: plan.source,
-    ...summaryOf(plan.after.size, due, plan.isKept),
-  };
-}
-
 /** The UTC days of a conversation's kept messages. */
 const utcDaysOf = (
   c: ExportConversation | undefined,
@@ -200,11 +178,57 @@ const utcDaysOf = (
     isKept(m.text) ? [wall(m.at, "UTC").day] : []
   );
 
+/** The days to collect once an import's judging is over: those of the conversations it changes or judges, in order. */
+const daysToCollectOf = (
+  { changed, isKept }: Pick<ReturnType<typeof planOf>, "changed" | "isKept">,
+  due: ExportConversation[]
+) =>
+  [
+    ...new Set([
+      ...changed.flatMap((c) => [
+        ...utcDaysOf(c.before, isKept),
+        ...utcDaysOf(c.now, isKept),
+      ]),
+      ...due.flatMap((c) => utcDaysOf(c, isKept)),
+    ]),
+  ].sort();
+
+/**
+ * What importing `folder` would bring, before anything is kept or read by a model: the conversations new or changed in
+ * it (`new`), the ones Life already has (`known`), the ones to judge (`due`), how much text judging them reads and the
+ * first and last day to collect after it (`days`).
+ */
+export function readImportCounts(folder: string) {
+  const plan = planOf(folder);
+  const due = plan.due();
+  const changed = plan.isHeld ? [] : plan.changed.map((c) => c.now);
+  const fresh = new Set([...changed, ...due].map((c) => c.id));
+  const added = plan.merged.filter((c) => fresh.has(c.id)).length;
+  const { calls, gistChars } = summaryOf(plan.after.size, due, plan.isKept);
+  const days = daysToCollectOf(plan, due);
+  return {
+    calls,
+    days: { from: days[0], to: days.at(-1) },
+    due: due.length,
+    gistChars,
+    known: plan.merged.length - added,
+    new: added,
+  };
+}
+
+/** Keeps the export in `folder` as a copy of its own, unjudged, unless these very bytes are kept already. */
+export const keepJudgeableExport = (folder: string) =>
+  judgeableDoorOf(folder).judgeable.plan(folder).keep();
+
 /**
  * Keeps the export as a copy of its own (unless these very bytes are kept already) and judges each conversation due.
  * Collection covers the days of the conversations it changed or judged again.
  */
-async function importJudged(folder: string, guard: SpendGuard) {
+async function importJudged(
+  folder: string,
+  guard: SpendGuard,
+  onLeft: (left: number) => void
+) {
   const plan = planOf(folder);
   const { isKept, label, source } = plan;
   const engine = llmFor("fast", readBackfillEngine()).engine;
@@ -224,6 +248,8 @@ async function importJudged(folder: string, guard: SpendGuard) {
   };
   const context = meContext(await loadTruth());
   let invalid = 0;
+  let left = due.length;
+  onLeft(left);
   // One bad call costs only its conversations: they are asked again on the next run.
   await inBatches(
     chunks(due, PER_CALL),
@@ -261,21 +287,15 @@ async function importJudged(folder: string, guard: SpendGuard) {
         // Written as each call ends: a stopped run resumes from them.
         recordImported(checked.records);
         invalid += checked.invalid;
+        left -= checked.records.length;
+        onLeft(left);
       });
     },
     historyLimitOf(engine)
   );
   // Model eligibility counts kept conversations; search collects every pruned owner message.
   const keptKeys = readKeptConversations();
-  const days = [
-    ...new Set([
-      ...plan.changed.flatMap((c) => [
-        ...utcDaysOf(c.before, isKept),
-        ...utcDaysOf(c.now, isKept),
-      ]),
-      ...due.flatMap((c) => utcDaysOf(c, isKept)),
-    ]),
-  ].sort();
+  const days = daysToCollectOf(plan, due);
   return step.end({
     asked: due.length,
     invalid,
@@ -309,12 +329,11 @@ export const exportContextNow = async (): Promise<ExportContext> => ({
 export const isMemoryImport = (source: Exportable) =>
   Boolean(source.imported || source.exports.filesOf);
 
-/** `import <path> --dry`: what importing it would bring, printed, nothing kept; exit 2 when Life can't read its shape. */
+/** `import <path> --dry` of an export no model judges: what importing it would bring, printed, nothing kept; exit 2 when Life can't read its shape. */
 export async function dryImportFolder(path: string, source: Exportable) {
   const { dry } = source.exports;
-  if (source.imported || !dry) {
-    console.log(JSON.stringify(dryRun(path)));
-    return 0;
+  if (!dry) {
+    throw new Error(`${source.label} has no dry run`);
   }
   const counted = dry(path, await exportContextNow());
   console.log(JSON.stringify(counted.counts));
@@ -360,13 +379,15 @@ export async function importFolder(
   source: Exportable | undefined = exportSourceOf(path),
   guard: SpendGuard = async (engine) => {
     await spareQuota(engine);
-  }
+  },
+  /** Told how many conversations are still to judge: as the judging starts, and after each call. */
+  onLeft: (left: number) => void = () => undefined
 ) {
   if (!source) {
     throw new Error(NOT_AN_EXPORT);
   }
   if (source.imported) {
-    return await importJudged(path, guard);
+    return await importJudged(path, guard, onLeft);
   }
   const ctx = await exportContextNow();
   const engine = llmFor("fast", readBackfillEngine()).engine;

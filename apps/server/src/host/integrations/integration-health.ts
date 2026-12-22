@@ -248,12 +248,15 @@ function sourceHealthOf(f: SourceFacts): IntegrationHealth {
 }
 
 /** The pendant's health: the phone silent or the store unreadable is broken; silent while recording is amber. */
+/** Why the pendant is broken when its phone is the cause: what tells it from a store Life can't read. */
+export const PHONE_SILENT_WHY = `Your phone hasn't reported to this computer for ${PHONE_SILENT_MS / HOUR} hours.`;
+
 function pendantHealthOf(f: PendantFacts): IntegrationHealth {
   if (f.phoneSilent) {
     return {
       state: "broken",
       tone: "bad",
-      why: `Your phone hasn't reported to this computer for ${PHONE_SILENT_MS / HOUR} hours.`,
+      why: PHONE_SILENT_WHY,
       word: "phone not reporting",
     };
   }

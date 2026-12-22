@@ -132,7 +132,7 @@ Measured first, tonight. Built after P1 lands, since both touch `watch` and `gat
 - Live: on the owner's Mac after the automatic update, every fact read against its source.
 
 ## Order
-The contract lands first. Then P1, with P2's launch and quit work and its drawing from fixtures beside it, then P3 and P4, then P5. The Settings thread owns the phone's Settings and #4702.
+The contract lands first. Then P1, P2 and P3 side by side; P4 after P1 and #4712; P5 after P1. The Settings thread owns the phone's Settings and #4702.
 
 ## Not in this plan
 Replacing setup's Sources and Messaging pages; the phone app rebuilt on the Mac; settings on the Mac; memory browsing; a live stream; sounds; telemetry; reading the owner's exports; revoking old pairings.
@@ -141,10 +141,10 @@ Replacing setup's Sources and Messaging pages; the phone app rebuilt on the Mac;
 Independent plan review, Opus 5.6 in a fresh session, on `cb8b3a93f8`: reshape, ten blockers. All ten are taken with the smallest fix: quitting and Never sleep, marked launches, "Pair later", the state table and headline order, facts whose read was wrong, hidden sources, missing actions, the import's lock and restart, the Windows page's policy, and parity tests that look inside a node.
 
 ## Milestones
-- [ ] Contract, fixtures and pictures · P0
+- [x] Contract, fixtures and pictures · P0 (#4713)
 - [ ] The host's answer · P1
 - [ ] The Mac window · P2
-- [ ] Importing ChatGPT and Claude · P3
+- [ ] Importing ChatGPT and Claude · P3 (in review)
 - [ ] The Windows page · P4
 - [ ] Life's memory use · P5
 - [ ] Live proof on the owner's Mac · P6
