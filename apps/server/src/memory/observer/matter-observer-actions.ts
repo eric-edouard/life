@@ -586,6 +586,7 @@ function buildMutateDrafts(
       ...defined({
         body: a.body,
         evidence: a.evidence,
+        goal: a.goal,
         impact: a.impact,
         matterKey: a.matterKey,
         title: a.title,

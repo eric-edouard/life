@@ -10,7 +10,11 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import type { Episode } from "../../records/episode";
 import type { MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter, titleOfMatter } from "../../records/matter-event";
-import { deletionsNow, readCorrections } from "../corrections/corrections";
+import {
+  deletionsNow,
+  readCorrections,
+  refuseIfDeletedSince,
+} from "../corrections/corrections";
 import { isHiddenUntilRedone, shownKeyOf } from "../corrections/deletions";
 import { episodesNow } from "../corrections/status-folds";
 import { readEpisodeFiles } from "../episodes/read-episodes";
@@ -113,7 +117,13 @@ const shownOf = (
 async function mattersBehind(
   matters: MatterNow[],
   episodes: readonly Episode[],
-  opts: { ask?: ObserverAsk; nameOf: (ref: string) => string; now: Date }
+  opts: {
+    ask?: ObserverAsk;
+    nameOf: (ref: string) => string;
+    now: Date;
+    /** When the episodes were read: something deleted since may be in them, so no later call shows them. */
+    readAt: Date;
+  }
 ): Promise<ReadonlyMap<string, Behind>> {
   const accounts = episodes.map((m) => ({
     id: m.id,
@@ -147,6 +157,7 @@ async function mattersBehind(
         const reads = readsOf(
           some.map((m) => ({ source: "memory", unit: m.id }))
         );
+        refuseIfDeletedSince(opts.readAt);
         const reply = opts.ask
           ? await opts.ask(input, 0)
           : await step.ask({
@@ -190,7 +201,7 @@ export async function showEpisodesToMatters(
     ask?: ObserverAsk;
     file?: string;
     isWhole?: boolean;
-    /** Asked before the call and before each look; a no leaves the episodes to the next pass. */
+    /** Asked before the calls and before each look; a no leaves the episodes it would have settled to the next pass. */
     mayStart: () => Promise<boolean>;
     now?: Date;
     readers?: ObserverReaders;
@@ -200,6 +211,7 @@ export async function showEpisodesToMatters(
   const now = opts.now ?? clock();
   const file = opts.file ?? MATTER_LOG;
   const shownPath = opts.shownPath ?? SHOWN;
+  const readAt = clock();
   const all = await episodesOf(window);
   const shown = new Set(readShown(shownPath));
   const episodes =
@@ -213,14 +225,17 @@ export async function showEpisodesToMatters(
   const behind = await mattersBehind(
     readOpenMatters(deletionsNow(), file).filter(isEligibleForMatterReview),
     episodes,
-    { ask: opts.ask, nameOf: people.nameOf, now }
+    { ask: opts.ask, nameOf: people.nameOf, now, readAt }
   );
   const byId = new Map(episodes.map((m) => [m.id, m]));
-  const { applied } = behind.size
+  const { applied, missed } = behind.size
     ? await sweepMatters({
         ask: opts.ask,
         file,
-        mayStart: opts.mayStart,
+        mayStart: async () => {
+          refuseIfDeletedSince(readAt);
+          return await opts.mayStart();
+        },
         now,
         only: [...behind.keys()],
         readers: opts.readers,
@@ -230,9 +245,11 @@ export async function showEpisodesToMatters(
           return b ? shownOf(b, byId, people.refOf, now) : [];
         },
       })
-    : { applied: [] };
-  // Only the window's own are kept: an episode past it is never shown again.
-  writeJson(shownPath, all.map(shownAs));
+    : { applied: [], missed: [] };
+  refuseIfDeletedSince(readAt);
+  // Those behind a look that did not end are shown again by the next pass. Only the window's own are kept.
+  const again = new Set(missed.flatMap((id) => behind.get(id)?.accounts ?? []));
+  writeJson(shownPath, all.filter((m) => !again.has(m.id)).map(shownAs));
   return {
     behind: behind.size,
     changed: new Set(applied.map((m) => m.id)).size,

@@ -546,7 +546,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
   }),
   defineStep({
     inNight: true,
-    logStep: "memory.matter-episodes",
+    // No `logStep`, as for `matters`: a lock not taken back stops the night, never the night going on without it.
     // After the index: a look opens the episodes' words through it.
     name: "matter-episodes",
     nightName: "matter episodes",
@@ -558,7 +558,16 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
       const isWhole = ctx.isNight === true;
       const show = () =>
         showDayToMatters(window, people, { isWhole, now: ctx.now });
-      await (isWhole ? unlockedFor(show) : show());
+      await (isWhole
+        ? unlockedFor(() =>
+            show().catch((error: unknown) => {
+              log("run.error", {
+                ...errorOf(error),
+                step: "memory.matter-episodes",
+              });
+            })
+          )
+        : show());
       return { failed: 0 };
     },
   }),

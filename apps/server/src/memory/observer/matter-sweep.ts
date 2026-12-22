@@ -176,6 +176,8 @@ export interface SweepResult {
   applied: MatterNow[];
   checked: number;
   failed: string[];
+  /** Due, but not looked at to its end: not started, failed, or changed meanwhile so its write was refused. */
+  missed: string[];
 }
 
 interface SweepRunnerContext {
@@ -299,6 +301,7 @@ export async function sweepMatters(opts: {
   const applied: MatterNow[] = [];
   const failed: string[] = [];
   const inspected = new Set<string>();
+  const refused = new Set<string>();
   const pool = new Map(rawMatters.map((x) => [x.id, x]));
 
   const commitDrafts: SweepRunnerContext["commitDrafts"] = (
@@ -321,6 +324,9 @@ export async function sweepMatters(opts: {
       pool.set(id, { ...resolved, delivered: pool.get(id)?.delivered });
     }
     for (const r of res.refused) {
+      if (r.reason === "stale" || r.reason === "busy") {
+        refused.add(r.draft.matterId);
+      }
       if (r.reason !== "stale") {
         continue;
       }
@@ -391,5 +397,12 @@ export async function sweepMatters(opts: {
     failed: failed.length,
     lookedAt: inspected.size,
   });
-  return { applied, checked: due.length, failed };
+  return {
+    applied,
+    checked: due.length,
+    failed,
+    missed: due
+      .map((m) => m.id)
+      .filter((id) => !inspected.has(id) || refused.has(id)),
+  };
 }

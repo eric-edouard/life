@@ -102,13 +102,17 @@ const BEHIND = [
 ];
 const show = async (
   actions: unknown[],
-  { behind = BEHIND, isWhole = false } = {}
+  {
+    behind = BEHIND,
+    isWhole = false,
+    mayStart = () => Promise.resolve(true),
+  } = {}
 ) => {
   const inputs: unknown[] = [];
   const result = await showEpisodesToMatters(DAY, people, {
     file: join(dir, "matter-log.jsonl"),
     isWhole,
-    mayStart: () => Promise.resolve(true),
+    mayStart,
     now: NOW,
     ask: (input, round) => {
       inputs.push(input);
@@ -199,4 +203,57 @@ it("matter-behind-its-day: only a matter that was asked about is looked at, and 
   expect(
     readMatterById(PAY, NO_DELETIONS, join(dir, "matter-log.jsonl"))?.nextLook
   ).toBe(NEXT_LOOK);
+});
+
+it("matter-behind-its-day: an account whose look did not start is shown again by the next pass", async () => {
+  let asked = 0;
+  const mayStart = () => {
+    asked += 1;
+    return Promise.resolve(asked === 1);
+  };
+  expect((await show([], { mayStart })).inputs).toHaveLength(1);
+  expect((await show([paid(TURN, PAID)])).result.changed).toBe(1);
+  expect((await show([])).inputs).toHaveLength(0);
+});
+
+it("matter-behind-its-day: something deleted once the episodes are read stops the pass before its next call", async () => {
+  const corrections = await import("../corrections/corrections");
+  const stopped = spyOn(corrections, "refuseIfDeletedSince");
+  stopped.mockImplementationOnce(() => {});
+  stopped.mockImplementationOnce(() => {
+    throw new Error("something was deleted during the call: read again");
+  });
+  try {
+    await expect(show([paid(TURN, PAID)])).rejects.toThrow("read again");
+  } finally {
+    stopped.mockRestore();
+  }
+  // Nothing was marked shown: the next pass reads them again.
+  expect((await show([paid(TURN, PAID)])).result.changed).toBe(1);
+});
+
+it("matter-goal-revised: a goal that is no longer true is rewritten where it is stored", async () => {
+  await show([
+    {
+      action: "revise",
+      goal: "The invoice for the leak is here.",
+      id: PAY,
+      nextStep: { kind: "do", text: "Ask for the invoice" },
+      sources: [
+        {
+          at: "2026-12-02T11:20:00.000Z",
+          channel: "voice",
+          quote: PAID,
+          ref: TURN,
+        },
+      ],
+      title: "Get the plumber's invoice",
+    },
+  ]);
+  expect(
+    readMatterById(PAY, NO_DELETIONS, join(dir, "matter-log.jsonl"))
+  ).toMatchObject({
+    goal: "The invoice for the leak is here.",
+    title: "Get the plumber's invoice",
+  });
 });
