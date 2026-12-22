@@ -205,6 +205,44 @@ public enum Metrics {
     /// A settings row outside a grouped list: one line or two, at least this tall.
     public static let settingsRow: CGFloat = 52
 
+    /// Settings' pages and what they draw.
+    public enum Settings {
+        /// The one choice: its track, and the sliding choice inside it.
+        public static let selector: CGFloat = 56
+        public static let choice: CGFloat = 48
+        /// "Ask for any change".
+        public static let askPill: CGFloat = 54
+        /// The first screen's row of things, and each one's height or width in it.
+        public static let scene: CGFloat = 176
+        public static let pendant: CGFloat = 166
+        public static let handset: CGFloat = 142
+        public static let laptop: CGFloat = 158
+        /// An area's tile and the picture in it.
+        public static let tile: CGFloat = 172
+        public static let tilePicture: CGFloat = 92
+        public static let tileRadius: CGFloat = 26
+        /// The lock screen: its frame, its screen's corner, its notch, a notification and Life's mark in it.
+        public static let lockScreen: CGFloat = 332
+        public static let lockFrame: CGFloat = 8
+        public static let lockRadius: CGFloat = 46
+        public static let lockScreenRadius: CGFloat = 38
+        public static let notchWidth: CGFloat = 74
+        public static let notchHeight: CGFloat = 16
+        public static let lockTop: CGFloat = 34
+        public static let banner: CGFloat = 38
+        public static let bannerRadius: CGFloat = 13
+        public static let bannerMark: CGFloat = 24
+        public static let bannerMarkRadius: CGFloat = 7
+        /// A task's bar, on its page and in the tile.
+        public static let bar: CGFloat = 14
+        public static let tileBar: CGFloat = 18
+        /// The broken link between two things.
+        public static let link: CGFloat = 96
+        public static let linkHeight: CGFloat = 10
+        public static let linkEnd: CGFloat = 34
+        public static let chain: CGFloat = 150
+    }
+
     /// Life's compact tab bar under the field.
     public enum CompactTab {
         /// The pill behind the selected tab.

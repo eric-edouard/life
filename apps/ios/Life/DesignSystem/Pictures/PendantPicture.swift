@@ -1,0 +1,35 @@
+import LifeUI
+import SwiftUI
+
+/// The pendant on its cord, its light as bright as it is set.
+struct PendantPicture: View {
+    /// The recording light's level, from 0 (off) to 1.
+    var light = 0.75
+
+    private static let box = CGSize(width: 120, height: 220)
+
+    var body: some View {
+        Canvas { context, size in
+            context.scaleBy(x: size.width / Self.box.width, y: size.height / Self.box.height)
+            var cord = Path()
+            cord.move(to: CGPoint(x: 60, y: 146))
+            cord.addCurve(
+                to: CGPoint(x: 22, y: 40), control1: CGPoint(x: 30, y: 116), control2: CGPoint(x: 12, y: 74))
+            cord.addCurve(to: CGPoint(x: 98, y: 40), control1: CGPoint(x: 32, y: 8), control2: CGPoint(x: 88, y: 8))
+            cord.addCurve(
+                to: CGPoint(x: 60, y: 146), control1: CGPoint(x: 108, y: 74), control2: CGPoint(x: 90, y: 116))
+            context.stroke(cord, with: .color(Palette.frame), lineWidth: 5)
+            func disc(_ radius: Double, _ color: Color) {
+                context.fill(
+                    Path(ellipseIn: CGRect(x: 60 - radius, y: 176 - radius, width: radius * 2, height: radius * 2)),
+                    with: .color(color))
+            }
+            disc(20 + 40 * light, Palette.fg.opacity(light * 0.13))
+            disc(36, Palette.frame)
+            disc(31, Palette.line)
+            disc(7, Palette.fg.opacity(light))
+        }
+        .aspectRatio(Self.box, contentMode: .fit)
+        .accessibilityHidden(true)
+    }
+}

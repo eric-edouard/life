@@ -19,6 +19,8 @@ nonisolated public enum Palette {
     public static let muted = token(dark: 0x8a867e, light: 0x57544f)
     public static let faint = token(dark: 0x85817a, light: 0x6c6964)
     public static let line = token(dark: 0x1f2024, light: 0xd8d9dc)
+    /// The body of a thing drawn in Settings (`PendantPicture`, `HandsetPicture`, `LaptopPicture`).
+    public static let frame = token(dark: 0x44474e, light: 0xaeb1b7)
     public static let flag = token(dark: 0xf0896f, light: 0xb3412b)
     public static let ai = token(dark: 0x9aa8ec, light: 0x33468f)
     public static let ok = token(dark: 0x78b88a, light: 0x2c7a4b)

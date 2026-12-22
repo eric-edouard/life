@@ -57,6 +57,12 @@ public struct Automation: Equatable, Sendable {
         self.hasTodoApp = hasTodoApp
     }
 
+    /// The parts as `level` would leave them: what shows while his choice is on its way.
+    public init(_ level: AutomationLevel, hasTodoApp: Bool) {
+        let on = level.switches
+        self.init(works: on[0], onlyWhenAsked: on[1], drafts: on[2], addsTodos: on[3], hasTodoApp: hasTodoApp)
+    }
+
     public var state: State {
         guard let works, let onlyWhenAsked, let drafts, let addsTodos else { return .unknown }
         let now = [works, onlyWhenAsked, drafts, addsTodos]
