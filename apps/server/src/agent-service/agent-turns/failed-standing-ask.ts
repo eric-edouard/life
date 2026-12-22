@@ -34,7 +34,7 @@ import { oweThreadPush } from "../store/thread-push-queue";
 import { insertNoticeEntry } from "../store/thread-writes";
 
 // A standing ask (docs/glossary.md) whose work ends without a result: no words of his to answer under, so it is told as
-// a notice of its own on his thread, once a matter until a turn on it runs to its end again.
+// a notice of its own on his thread, once a cause on a matter until a turn there, or on a failed runtime, ends well.
 
 /**
  * How to tell him should turn `turn`'s work, on his standing ask, end now without a result, called with why in the
@@ -111,9 +111,16 @@ export async function readFailedStandingAsk(
     const notices = noticesOf(db).filter(
       (n) => !isGone(n.message, deletionsNow())
     );
+    // The same cause, and for an outage its runtime not back since.
+    const isSameFailure = (n: (typeof notices)[number]) =>
+      n.answer.endsWith(why) &&
+      !(isOutage && hasRunSince(n.at, (t) => t.runtime === runtime));
     if (
       notices.some(
-        (n) => isHere(n.matter) && !hasRunSince(n.at, (t) => isHere(t.matter))
+        (n) =>
+          isHere(n.matter) &&
+          isSameFailure(n) &&
+          !hasRunSince(n.at, (t) => isHere(t.matter))
       )
     ) {
       return;
@@ -125,11 +132,10 @@ export async function readFailedStandingAsk(
         return (
           isOutage &&
           from !== undefined &&
-          n.answer.endsWith(why) &&
+          isSameFailure(n) &&
           turns.some(
             (t) => !t.ran && t.matter === n.matter && t.runtime === runtime
           ) &&
-          !hasRunSince(n.at, (t) => t.runtime === runtime) &&
           isPushed(n.matter, n.message, from)
         );
       })

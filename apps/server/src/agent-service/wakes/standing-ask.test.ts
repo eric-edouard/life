@@ -254,8 +254,8 @@ const admittedOf = (s: Service, id = CALL) => {
 };
 
 /** The worker's turn ends, then its reminder's. */
-const endTurns = async (s: Service) => {
-  const agent = workerOf(s)?.agent_id ?? "";
+const endTurns = async (s: Service, id = CALL) => {
+  const agent = workerOf(s, id)?.agent_id ?? "";
   for (let i = 0; i < 2; i++) {
     await s.end(agent);
     await flush();
@@ -1353,6 +1353,41 @@ describe("a standing ask that ends without a result ends with something he sees"
     await failNext(s, MIN, DENIED);
     await failOther(s, 2);
     expect(noticesOf(s).map((n) => n.isPushed)).toEqual([true, false]);
+  });
+
+  it("standing-ask-failed-recovered: a new ask failing after the provider worked elsewhere is told again", async () => {
+    const { s } = await claimed();
+    await failNext(s, MIN, DENIED);
+    seed(write(2), { id: DIVORCE, matterKey: "divorce", title: "Sign it" });
+    await poll(s);
+    await nextPowerOf(s);
+    s.fake.begin(s.fake.said.at(-1)?.ref ?? "");
+    await flush();
+    await endTurns(s, DIVORCE);
+    cite(write(3));
+    await poll(s);
+    await failNext(s, HOUR, DENIED);
+    expect(noticesOf(s).map((n) => [n.refs, n.isPushed])).toEqual([
+      [JSON.stringify([refOf(1), CALL]), true],
+      [JSON.stringify([refOf(3), CALL]), true],
+    ]);
+  });
+
+  it("standing-ask-failed-other-cause: a new ask failing for another reason is told too", async () => {
+    const { s } = await claimed();
+    await failNext(s, MIN, DENIED);
+    cite(write(2));
+    await poll(s);
+    s.fake.isFailing = true;
+    await nextPowerOf(s);
+    expect(noticesOf(s)).toEqual([
+      ...told(RUN_FAILURE.permission_error),
+      {
+        answer: `${LEAD} The agent on this could not start.`,
+        isPushed: true,
+        refs: JSON.stringify([refOf(2), CALL]),
+      },
+    ]);
   });
 
   it("standing-ask-failed-outage-quiet: a first notice that pushed nothing never stands for the push", async () => {

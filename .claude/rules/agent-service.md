@@ -125,7 +125,8 @@ The dated rulings below say what each step may and may not do.
   words of his to follow: one notice on his thread (who asked, for what, a safe why), written with the close, and one push.
   A first turn refused for a passing reason (usage limit, provider or T3 unreachable) is retried on the usual gaps first;
   spent retries close the work even when no turn began. Only the ask among the newest messages that work took in is told.
-  One notice a matter until a turn on it runs to its end, and one push an outage of a runtime across matters, both read from
+  One notice a cause on a matter until a turn there runs to its end or its failed runtime is back, and one push an outage
+  of a runtime across matters, both read from
   stored turns and notices. The push follows a card's rules (`sensitive`, `quiet`, the chat's own notify and mute). Nothing
   is told once his `direct` no longer holds or he stopped the agent, nor when a turn simply ends with neither a wait nor a
   finish.
