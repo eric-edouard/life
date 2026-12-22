@@ -4,7 +4,8 @@ import LifeWire
 import SwiftUI
 
 /// An answer as a card (the design's `.opt`): a radio, optional provider/storage mark, its name, Life's pick in blue,
-/// one line of facts, its price.
+/// one line of facts, its price. A card whose tap starts something at once is no choice: it has no radio, and its
+/// `status` says where it stands or what the tap does.
 struct OptionCard: View {
     let title: String
     var small: String?
@@ -14,21 +15,25 @@ struct OptionCard: View {
     var pick = false
     var provider: AIPick?
     var iconName: String?
+    var isChoice = true
+    var status: AICardStatus?
     let chosen: Bool
     let act: () -> Void
 
     var body: some View {
         Button(action: act) {
             HStack(alignment: .top, spacing: Brand.Spacing.content) {
-                Circle()
-                    .fill(chosen ? Brand.fg : Brand.tint)
-                    .frame(width: Brand.Size.optionIndicator, height: Brand.Size.optionIndicator)
-                    .overlay {
-                        if chosen {
-                            Circle().fill(Brand.on).frame(width: Brand.Size.optionDot, height: Brand.Size.optionDot)
+                if isChoice {
+                    Circle()
+                        .fill(chosen ? Brand.fg : Brand.tint)
+                        .frame(width: Brand.Size.optionIndicator, height: Brand.Size.optionIndicator)
+                        .overlay {
+                            if chosen {
+                                Circle().fill(Brand.on).frame(width: Brand.Size.optionDot, height: Brand.Size.optionDot)
+                            }
                         }
-                    }
-                    .padding(.top, Brand.Spacing.optical)
+                        .padding(.top, Brand.Spacing.optical)
+                }
                 if let provider {
                     ProviderMark(provider: provider)
                 } else if let iconName {
@@ -42,6 +47,11 @@ struct OptionCard: View {
                             Text("Life's pick").font(Brand.sans(Brand.FontSize.caption, Brand.Weight.bold))
                                 .foregroundStyle(
                                     Brand.ai)
+                        }
+                        if let status {
+                            Text(status.rawValue).font(Brand.sans(Brand.FontSize.caption, Brand.Weight.bold))
+                                .foregroundStyle(
+                                    status == .inUse ? Brand.ok : status == .setUp ? Brand.ai : Brand.muted)
                         }
                     }
                     if let small {
@@ -78,7 +88,7 @@ struct OptionCard: View {
         }
         .buttonStyle(.plain)
         .multilineTextAlignment(.leading)
-        .accessibilityAddTraits(chosen ? .isSelected : [])
+        .accessibilityAddTraits(isChoice && chosen ? .isSelected : [])
     }
 }
 

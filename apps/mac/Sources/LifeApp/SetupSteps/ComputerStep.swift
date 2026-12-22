@@ -27,15 +27,19 @@ struct ComputerStep: View {
                         .toggleStyle(.switch)
                         .disabled(!progress.isReady || progress.isSaving)
                     PrivacyLine(
-                        "Until your phone is paired, Life sends steps, outcomes and wait times to its developer via PostHog EU. Your answers and accounts stay private."
+                        progress.isOn
+                            ? "Until your phone is paired, Life sends steps, outcomes and wait times to its developer via PostHog EU. Your answers and accounts stay private."
+                            : "When on, Life sends steps, outcomes and wait times to its developer via PostHog EU until your phone is paired. Your answers and accounts stay private."
                     )
                     if progress.failed {
                         HStack(spacing: Brand.Spacing.s) {
                             Text("Life couldn’t save this choice. Sharing is paused.")
                                 .font(Brand.sans(Brand.TextSize.line))
                                 .foregroundStyle(Brand.flag)
-                            Chip(words: "Try again", small: true) { progress.retry() }
-                                .disabled(progress.isSaving)
+                            Chip(words: progress.lastRequestedOn ? "Turn on" : "Turn off", small: true) {
+                                progress.retry()
+                            }
+                            .disabled(progress.isSaving)
                         }
                     }
                 }

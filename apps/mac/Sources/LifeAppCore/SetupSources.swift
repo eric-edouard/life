@@ -109,8 +109,11 @@ extension Setup {
 
     public var sourceFeedback: String? {
         if let sourceProgress { return sourceProgress }
-        if let why = rowWhy["google"] { return why }
-        if !rowWhy.isEmpty { return "Life couldn’t save all your choices. Try again or skip for now." }
+        if rowWhy.keys.contains(where: { $0 != "google" }) {
+            return "Life couldn’t save all your choices. Try again or skip for now."
+        }
+        // Google's row, where its address is, already says why.
+        if rowWhy["google"] != nil { return nil }
         if !savedSourceIDs.isEmpty { return sourceNotice }
         if sourceNotice != nil { return "Choices saved. Check any remaining permissions or continue." }
         return nil
@@ -180,9 +183,8 @@ extension Setup {
                     continue
                 }
                 if let why = await signInToGoogle(address) {
+                    // It stays ticked with its address, ready to try again: Skip is what leaves it.
                     rowWhy["google"] = why
-                    ticked.remove("google")
-                    persistTicked()
                     continue
                 }
                 // `connect-google` already enabled gmail, appointmentsCalendar and todoList; restart picks them up.

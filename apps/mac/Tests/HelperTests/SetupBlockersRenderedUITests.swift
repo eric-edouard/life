@@ -1,0 +1,268 @@
+import AppKit
+import LifeAppCore
+import LifeAppWire
+import LifeWire
+import SwiftUI
+import Testing
+@testable import LifeApp
+
+/// Setup's controls say what they do and stay where they are, on the real pages at the window's one size.
+@MainActor
+@Suite(.serialized)
+internal struct SetupBlockersRenderedUITests {
+    @Test("rendered-share-progress-line-follows-the-switch-and-the-retry-names-its-direction")
+    internal func shareProgress() async throws {
+        let helper: FakeHelper = .init()
+        let progress: SetupProgress = .init { args in
+            if args == ["settings", "setup-report", "status"] { return (0, #""on""#, "") }
+            return (args.contains("set") && helper.refuses ? 1 : 0, "", "")
+        }
+        let page: Page = try .init(info: ["started": false], step: .computer, progress: progress)
+        defer { page.close() }
+        await page.show { progress.isReady }
+        #expect(page.says("Until your phone is paired, Life sends"))
+
+        progress.set(false)
+        await page.settle { !progress.isSaving }
+        #expect(!page.says("Until your phone is paired, Life sends") && page.says("When on, Life sends"))
+        try await page.capture("mac-1-sharing-off")
+
+        helper.refuses = true
+        progress.set(true)
+        await page.settle { progress.failed }
+        #expect(page.button("Turn on") != nil && page.button("Try again") == nil)
+
+        helper.refuses = false
+        _ = page.button("Turn on")?.accessibilityPerformPress?()
+        await page.settle { progress.isOn }
+        #expect(progress.isOn && page.says("Until your phone is paired, Life sends"))
+
+        helper.refuses = true
+        progress.set(false)
+        await page.settle { progress.failed }
+        #expect(page.button("Turn off") != nil && page.says("Sharing is paused."))
+        #expect(!page.says("Until your phone is paired, Life sends"))
+        try await page.capture("mac-1-turn-off-failed")
+    }
+
+    @Test("rendered-ai-cards-say-what-a-tap-does-and-a-failed-setup-is-never-in-use")
+    internal func aiCards() async throws {
+        let (gate, release): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>.makeStream()
+        let page: Page = try .init(
+            info: ["started": true], integrations: [Self.ai("working")], step: .ai,
+            stream: { _, _ in
+                for await _ in gate { break }; return 1
+            },
+            run: { args in args == ["settings"] ? (0, #"{"engine":"claude"}"#, "") : (0, "{}", "") })
+        defer { page.close() }
+        await page.setup.readSettings()
+        page.setup.jump(to: .ai)
+        await page.show { page.card("Claude") != nil }
+        #expect(page.card("Claude")?.contains("In use") == true)
+        #expect(page.card("ChatGPT")?.contains("Set up") == true)
+        #expect(page.card("DeepSeek")?.contains("Set up") == true)
+        try await page.capture("mac-2-cards")
+
+        let pick: Task<Void, Never> = Task { await page.setup.pick(.codexCLI) }
+        await page.settle { page.card("ChatGPT")?.contains("Setting up") == true }
+        #expect(page.card("ChatGPT")?.contains("Setting up") == true)
+        try await page.capture("mac-2-setting-up")
+
+        release.finish()
+        await pick.value
+        await page.settle { page.setup.flows["ai"]?.failed == true }
+        #expect(page.setup.ai == .codexCLI && !page.says("In use") && !page.says("Setting up"))
+        try await page.capture("mac-2-failed")
+
+        // His pick was saved before its sign-in failed, so Claude is no longer the one in use.
+        page.setup.changeAIAccount()
+        #expect(page.setup.aiCardStatus("claude") == .setUp)
+    }
+
+    @Test("rendered-ai-problem-and-its-buttons-come-before-the-picker")
+    internal func aiProblemFirst() async throws {
+        let page: Page = try .init(
+            info: [
+                "started": true,
+                "aiOverview": [
+                    "at": "2026-12-21T22:30:00Z", "memory": ["provider": "Claude"],
+                    "agents": ["configured": "Claude", "effective": "Claude"],
+                    "askLife": [
+                        "configured": "Claude", "effective": "Off", "source": "unset",
+                        "status": "Sign in to Claude in AI accounts so Ask Life can run.",
+                    ],
+                ],
+            ],
+            integrations: [Self.ai("working")], step: .ai,
+            run: { args in args == ["settings"] ? (0, #"{"engine":"claude"}"#, "") : (0, "{}", "") })
+        defer { page.close() }
+        await page.setup.readSettings()
+        page.setup.jump(to: .ai)
+        await page.show { page.button("Open AI accounts") != nil }
+        let recovery: NSRect = try #require(page.button("Open AI accounts")?.accessibilityFrame?())
+        let picker: NSRect = try #require(page.cardElement("Claude")?.accessibilityFrame?())
+        // Screen coordinates grow upwards: the problem sits above the first card, inside the window.
+        #expect(recovery.minY > picker.maxY)
+        #expect(page.window.frame.contains(recovery))
+        try await page.capture("mac-3-problem-first")
+    }
+
+    @Test("rendered-refused-google-keeps-its-address-and-says-why-once")
+    internal func refusedGoogle() async throws {
+        let google: Integration = try RenderedSetupHarness.makeIntegration(
+            id: "google", name: "Google", state: "off", overrides: ["requirements": []])
+        let page: Page = try .init(
+            info: ["started": true], integrations: [google], step: .sources,
+            run: { args in args.first == "connect-google" ? (1, "", "admin_policy_enforced") : (0, "{}", "") })
+        defer { page.close() }
+        page.setup.jump(to: .sources)
+        await page.setup.refresh()
+        page.setup.toggle(google)
+        page.setup.googleEmail = "sample@example.test"
+        await page.show { page.button("Connect Google") != nil }
+        _ = page.button("Connect Google")?.accessibilityPerformPress?()
+        await page.settle { page.setup.sourceProgress == nil && !page.setup.rowWhy.isEmpty }
+        #expect(page.count("Your Google Workspace admin blocked Life") == 1)
+        #expect(page.says("Google email address") && page.setup.googleEmail == "sample@example.test")
+        try await page.capture("mac-4-google-refused")
+        _ = page.button("Skip for now")?.accessibilityPerformPress?()
+        await page.settle { page.setup.step == .messaging }
+        #expect(page.setup.step == .messaging)
+    }
+
+    @Test("rendered-a-folder-found-late-moves-no-button-and-is-not-picked")
+    internal func lateFolder() async throws {
+        let helper: FakeHelper = .init()
+        let page: Page = try .init(
+            info: ["started": true], step: .backup,
+            run: { args in
+                if args == ["backup", "folders"] { return (0, helper.folders, "") }
+                if args.starts(with: ["backup", "start"]) { helper.backupStarts += 1 }
+                return (0, "{}", "")
+            })
+        defer { page.close() }
+        page.setup.jump(to: .backup)
+        await page.show { page.setup.checkedFolders }
+        let skip: NSRect = try #require(page.button("Skip for now")?.accessibilityFrame?())
+        #expect(page.button("Back up here")?.isAccessibilityEnabled?() == false)
+        try await page.capture("mac-5-no-folder")
+
+        helper.folders = #"[{"name":"iCloud Drive","path":"/fake/icloud","free":"120 GB"}]"#
+        await page.setup.readFolders()
+        await page.settle { page.says("Found on this Mac") }
+        #expect(page.button("Skip for now")?.accessibilityFrame?() == skip)
+        #expect(page.count("Skip for now") == 1)
+        _ = page.button("Back up here")?.accessibilityPerformPress?()
+        await page.settle { false }
+        #expect(helper.backupStarts == 0 && page.setup.folder == nil)
+        try await page.capture("mac-5-folder-found")
+
+        _ = page.cardElement("iCloud Drive")?.accessibilityPerformPress?()
+        await page.settle { page.setup.folder != nil }
+        #expect(page.button("Back up here")?.isAccessibilityEnabled?() == true)
+        try await page.capture("mac-5-folder-picked")
+        _ = page.button("Back up here")?.accessibilityPerformPress?()
+        await page.settle { helper.backupStarts == 1 }
+        #expect(helper.backupStarts == 1)
+    }
+
+    private static func ai(_ state: String) throws -> Integration {
+        try RenderedSetupHarness.makeIntegration(id: "ai", name: "Claude", state: state, overrides: ["group": "ai"])
+    }
+}
+
+/// What the made-up helper answers, changed while a page is up.
+@MainActor
+private final class FakeHelper {
+    var refuses: Bool = false
+    var folders: String = "[]"
+    var backupStarts: Int = 0
+}
+
+/// One setup page in a real window, read through accessibility.
+@MainActor
+private final class Page {
+    let setup: Setup
+    let supervisor: Supervisor
+    let window: NSWindow
+    private let hosting: NSHostingView<SetupView>
+    private let suite: String = "test.rendered.blockers.\(UUID().uuidString)"
+
+    init(
+        info: [String: Any], integrations: [Integration] = [], step: SetupStep,
+        progress: SetupProgress = SetupProgress { _ in (0, "", "") },
+        stream: @escaping @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32 = { _, _ in 0 },
+        run: @escaping @MainActor ([String]) async -> SetupHost.Ran = { _ in (0, "{}", "") }
+    ) throws {
+        _ = RenderedSetupHarness.launchAppOnce
+        let made: Info = try RenderedSetupHarness.makeInfo(
+            started: info["started"] as? Bool == true, paired: false, aiOverview: info["aiOverview"] as? [String: Any])
+        supervisor = RenderedSetupHarness.makeSupervisor(info: made, integrations: integrations)
+        let defaults: UserDefaults = try #require(UserDefaults(suiteName: suite))
+        let host: SetupHost = RenderedSetupHarness.makeHost(
+            defaults: defaults, progress: progress,
+            sleep: { try await Task.sleep(for: max($0, .seconds(60))) }, stream: stream
+        ) { args, _ in await run(args) }
+        setup = Setup(supervisor: supervisor, step: step, host: host)
+        hosting = NSHostingView(rootView: SetupView(setup: setup))
+        window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    }
+
+    func show(until ready: () -> Bool) async {
+        await setup.refresh()
+        window.contentView = hosting
+        window.orderBack(nil)
+        await settle(until: ready)
+    }
+
+    /// Waits for `ready`, then for the page's parts to finish rising in.
+    func settle(until ready: () -> Bool) async {
+        for _ in 0..<25 {
+            await RenderedSetupHarness.pump(hosting)
+            if ready() { break }
+        }
+        for _ in 0..<8 { await RenderedSetupHarness.pump(hosting) }
+    }
+
+    func close() {
+        setup.pause()
+        supervisor.stop()
+        window.orderOut(nil)
+        UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+    }
+
+    func button(_ title: String) -> AnyObject? { RenderedSetupHarness.findButton(named: title, in: hosting) }
+    func count(_ words: String) -> Int {
+        RenderedSetupHarness.accessibilityTree(of: hosting).filter { element in
+            // Other elements' values can be numbers, which bridging to text crashes on.
+            let value: String? = element.accessibilityRole?() == .staticText ? element.accessibilityValue?() : nil
+            return [value, element.accessibilityLabel?(), element.accessibilityTitle?()]
+                .contains { $0?.contains(words) == true }
+        }.count
+    }
+    func says(_ words: String) -> Bool { count(words) > 0 }
+
+    /// The option card whose words start with `name`.
+    func cardElement(_ name: String) -> AnyObject? {
+        RenderedSetupHarness.accessibilityTree(of: hosting).first {
+            $0.accessibilityRole?() == .button && Self.words($0).hasPrefix(name)
+        }
+    }
+    func card(_ name: String) -> String? { cardElement(name).map(Self.words) }
+    private static func words(_ element: AnyObject) -> String {
+        [element.accessibilityLabel?(), element.accessibilityTitle?()].compactMap { $0 }.joined()
+    }
+
+    /// Writes the page in light and dark when `LIFE_CAPTURE_SETUP_DIR` names a folder outside the repo.
+    func capture(_ name: String) async throws {
+        guard let dir = ProcessInfo.processInfo.environment["LIFE_CAPTURE_SETUP_DIR"] else { return }
+        for (look, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            window.appearance = NSAppearance(named: appearance)
+            await settle { true }
+            try RenderedSetupHarness.savePNG(of: hosting, to: URL(filePath: dir).appending(path: "\(name)-\(look).png"))
+        }
+        window.appearance = nil
+    }
+}

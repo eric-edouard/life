@@ -78,6 +78,7 @@ internal enum RenderedSetupHarness {
 
     internal static func makeHost(
         defaults: UserDefaults,
+        progress: SetupProgress = SetupProgress { _ in (0, "", "") },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         stream: @escaping @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32 = { _, _ in 0 },
         computer: @escaping @MainActor () async -> Result<Computer, HelperReadFailure> = { .failure(.unreachable) },
@@ -87,7 +88,7 @@ internal enum RenderedSetupHarness {
         run: @escaping @MainActor ([String], String?) async -> SetupHost.Ran
     ) -> SetupHost {
         SetupHost(
-            progress: SetupProgress { _ in (0, "", "") },
+            progress: progress,
             run: run,
             stream: stream,
             computer: computer,

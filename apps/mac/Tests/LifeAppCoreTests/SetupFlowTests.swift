@@ -1149,7 +1149,7 @@ internal func googleSignInOneAtATime() async throws {
     await first.value
     #expect(!setup.isSigningInToGoogle && setup.googleSignInNote == nil)
     #expect(setup.rowWhy["google"]?.contains("Google Workspace") == true)
-    #expect(!setup.ticked.contains("google"))
+    #expect(setup.ticked.contains("google"))
 }
 
 @MainActor
