@@ -453,9 +453,10 @@ export async function runT3Turn(
     }
   };
 
-  if (hostDoors !== undefined && r.client.armMcpDoors) {
+  const armMcpDoors = r.client.armMcpDoors;
+  if (hostDoors !== undefined && armMcpDoors) {
     const armOnce = () =>
-      r.client.armMcpDoors!({
+      armMcpDoors({
         armedRuns: [],
         doors: hostDoors,
         threadId,
