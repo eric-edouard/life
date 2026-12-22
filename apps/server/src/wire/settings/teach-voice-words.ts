@@ -1,5 +1,5 @@
 // The words of setup's "Teach Life your voice" step, once for Life.app and Windows' setup page (`SETUP_CATALOG`): the
-// owner approved each. `{computer}` is `PC` or `Mac`, `{line}` what the notice carries (`readOwnerVoiceStep`).
+// owner approves each. `{computer}` is `PC` or `Mac`, `{line}` what the notice carries (`readOwnerVoiceStep`).
 
 /** Why a turn can't teach Life a voice, as the voice server says it (`OWNER_VOICE_REFUSAL_REASONS`). */
 export const OWNER_VOICE_REASONS = [
