@@ -142,9 +142,7 @@ export async function spareQuota(engine?: Engine) {
 }
 
 /** What memory's subscription can still give: `spare`, `over` its reserve, or `unknown` when no reading came. A metered engine always has room here. */
-export const readHeadroom = async (): Promise<
-  "over" | "spare" | "unknown"
-> => {
+export const readHeadroom = async (): Promise<"over" | "spare" | "unknown"> => {
   if (historyLimitOf(llmFor("main").engine) === undefined) {
     return "spare";
   }
@@ -157,27 +155,32 @@ export const readHeadroom = async (): Promise<
 
 const HEADROOM_READ_EVERY = 5 * MIN;
 
-/**
- * Whether the next chunk of today's arrivals may be screened. Over the reserve one goes through each hour, so a deadline
- * is still heard, and every five minutes in the day's last hour, since voice is read on its own day only. Held items
- * stay unseen and go together later.
- */
-export function arrivalsGate(read = readHeadroom, instant = clock) {
-  let headroom: Awaited<ReturnType<typeof readHeadroom>> = "unknown";
+/** `readHeadroom` shared by a process's readers: a reading starts the provider's own program, so one holds five minutes. */
+export function headroomEveryFiveMinutes(read = readHeadroom, instant = clock) {
+  let headroom: ReturnType<typeof readHeadroom> | undefined;
   let readAt = Number.NEGATIVE_INFINITY;
-  let passedAt = Number.NEGATIVE_INFINITY;
-  return async (): Promise<boolean> => {
-    const now = instant();
-    const at = now.getTime();
-    if (at - readAt >= HEADROOM_READ_EVERY) {
-      headroom = await read();
+  return () => {
+    const at = instant().getTime();
+    if (headroom === undefined || at - readAt >= HEADROOM_READ_EVERY) {
+      headroom = read();
       readAt = at;
     }
-    if (headroom !== "over") {
+    return headroom;
+  };
+}
+
+/**
+ * Whether the next chunk of recent arrivals may be screened. Over the reserve one goes through each hour, so a deadline
+ * is still heard. Held items stay unseen and go together later.
+ */
+export function arrivalsGate(read: typeof readHeadroom, instant = clock) {
+  let passedAt = Number.NEGATIVE_INFINITY;
+  return async (): Promise<boolean> => {
+    if ((await read()) !== "over") {
       return true;
     }
-    const isDayEnding = localTime(now.toISOString()).slice(11, 13) === "23";
-    if (at - passedAt < (isDayEnding ? HEADROOM_READ_EVERY : HOUR)) {
+    const at = instant().getTime();
+    if (at - passedAt < HOUR) {
       return false;
     }
     passedAt = at;

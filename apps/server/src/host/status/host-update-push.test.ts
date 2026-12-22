@@ -10,7 +10,8 @@ import {
   readPhonePushFailing,
 } from "../../sources/voice-server/voice-server-push";
 import { WATCH_JOBS } from "../watcher/watch-jobs";
-import { announceHostUpdate, reportHostUpdate } from "./host-update-push";
+import { announceHostUpdate } from "./host-update-push";
+import { reportHostUpdate, reportParkedUpdate } from "./host-update-report";
 
 const START = 1_798_000_000_000;
 const OFFER_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
@@ -161,6 +162,38 @@ test("host-update-reported: each step and failure once, the new version's first 
       "host_update_failed",
       { ...step, step: "started" },
     ]);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("host-update-parked-reported: a start that finds the update parked reports it once per attempt, and never throws", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-update-parked-"));
+  const reports: unknown[] = [];
+  const host = {
+    dir,
+    now: () => START,
+    report: (event: unknown) => {
+      reports.push(event);
+    },
+    reported: join(dir, "reported.json"),
+  };
+  try {
+    const parked = { id: "attempt-1", target: "1.2.0" };
+    reportParkedUpdate(parked, dir, host);
+    reportParkedUpdate(parked, dir, host);
+    reportParkedUpdate({ ...parked, id: "attempt-2" }, dir, host);
+    expect(reports).toEqual([
+      "host_update_needs_help",
+      "host_update_needs_help",
+    ]);
+    const broken = () => {
+      throw new Error("disk full");
+    };
+    reportParkedUpdate({ ...parked, id: "attempt-3" }, dir, {
+      ...host,
+      report: broken,
+    });
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }

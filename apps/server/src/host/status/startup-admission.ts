@@ -26,6 +26,7 @@ import {
   convertInstructionsAtStart,
 } from "../../memory/ledger/convert-instructions-v2";
 import { INSTRUCTIONS_FILE } from "../../memory/ledger/instructions";
+import { reportParkedUpdate } from "./host-update-report";
 import {
   isRecoveryRepairPaused,
   readActiveRecoveryTransaction,
@@ -189,6 +190,9 @@ async function runAdmissionSteps(
 
   const active = staged ? undefined : readActiveRecoveryTransaction(stateDir);
   if (!staged && isRecoveryRepairPaused(stateDir)) {
+    if (active) {
+      reportParkedUpdate(active, stateDir);
+    }
     throw new Error(
       `Host update ${active?.id ?? "unknown"} is parked in ${active?.phase ?? "repairNeeded"}; refusing automatic migration retry without explicit recovery.`
     );

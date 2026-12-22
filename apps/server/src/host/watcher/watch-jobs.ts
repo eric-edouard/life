@@ -40,7 +40,8 @@ import {
 import { rotateProcessLogs } from "../processes/process-logs";
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
 import { isSetUp } from "../setup/init";
-import { announceHostUpdate, reportHostUpdate } from "../status/host-update-push";
+import { announceHostUpdate } from "../status/host-update-push";
+import { reportHostUpdate } from "../status/host-update-report";
 import { chatFilterReader } from "./chat-filter-reader";
 import { describePhotos } from "./describe-photos";
 import { supervisedJob } from "./job-status";

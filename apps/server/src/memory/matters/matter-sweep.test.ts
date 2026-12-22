@@ -38,6 +38,7 @@ afterEach(() => {
   }
 });
 
+const anytime = () => Promise.resolve(true);
 const stubReaders = (over: Partial<ObserverReaders> = {}): ObserverReaders => ({
   appointments: () => Promise.resolve(unavailable({ kind: "appointments" })),
   openSteps: () => Promise.resolve(new Map()),
@@ -85,6 +86,7 @@ test("quiet-matter-backs-off & sweep-update-on-stored-raw: clean no-op advances 
     file
   );
   const res = await sweepMatters({
+    mayStart: anytime,
     ask: (payload) => {
       const [m] = (payload as { matters: { id: string }[] }).matters;
       if (m?.id === "matter_0000000000a2") {
@@ -218,6 +220,7 @@ test("quietSteplessClosuresOf auto-closes step-less matters quiet > 7 days", asy
     file
   );
   await sweepMatters({
+    mayStart: anytime,
     ask: () => Promise.resolve({ actions: [] }),
     file,
     now,
@@ -272,6 +275,7 @@ describe("sweep passes", () => {
       ask: () => Promise<unknown>
     ): ReturnType<typeof sweepMatters> =>
       sweepMatters({
+        mayStart: anytime,
         ask,
         file,
         now: NOW,
@@ -285,6 +289,7 @@ describe("sweep passes", () => {
     const later = new Date("2026-12-11T04:00:00Z");
     const again = (): ReturnType<typeof sweepMatters> =>
       sweepMatters({
+        mayStart: anytime,
         ask: () => Promise.resolve({ actions: [] }),
         file,
         now: later,
@@ -301,6 +306,7 @@ describe("sweep passes", () => {
     const file = tempLog();
     seedOne(file);
     await sweepMatters({
+      mayStart: anytime,
       ask: () => {
         appendMatterEvent(
           {
@@ -403,6 +409,7 @@ describe("matter-sweep-lookup-stale-revision-dropped", () => {
     seedOther(file);
     const before = (await linesOf(file)).length;
     await sweepMatters({
+      mayStart: anytime,
       ask: lookOf(file),
       file,
       now: NOW,
@@ -447,6 +454,7 @@ describe("matter-sweep-read-budget", () => {
     readOpenMatters(NO_DELETIONS, file);
     const count = await countReads(() =>
       sweepMatters({
+        mayStart: anytime,
         ask: () => Promise.resolve({ actions: [] }),
         file,
         now: NOW,
@@ -461,4 +469,43 @@ describe("matter-sweep-read-budget", () => {
   it("a sweep reads its open matters and the recently closed, never the closed history", async () => {
     expect(await readsWith(many)).toBe(await readsWith(few));
   });
+});
+
+test("sweep-reserve-stops-calls: a no looks at no matter and leaves it due", async () => {
+  const file = tempLog();
+  const nextLook = "2026-12-09T09:00:00Z";
+  seedMatterEvents(
+    [
+      {
+        at: "2026-12-01T10:00:00Z",
+        goal: "Wait for landlord deposit",
+        id: "matter_0000000000a1",
+        nextLook,
+        primary: {
+          at: "2026-12-01T09:00:00Z",
+          quote: "Return deposit",
+          ref: "msg:whatsapp|m1",
+        },
+        steps: [{ kind: "to_do", ref: "msg:whatsapp|m1" }],
+        title: "Landlord deposit",
+      },
+    ],
+    file
+  );
+  let calls = 0;
+  await sweepMatters({
+    ask: () => {
+      calls += 1;
+      return Promise.resolve({ actions: [] });
+    },
+    file,
+    mayStart: () => Promise.resolve(false),
+    now: new Date("2026-12-10T03:00:00Z"),
+    readers: stubReaders(),
+    refOf: (r) => r,
+  });
+  expect(calls).toBe(0);
+  expect(
+    readMatterById("matter_0000000000a1", NO_DELETIONS, file)?.nextLook
+  ).toBe(nextLook);
 });

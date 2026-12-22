@@ -222,6 +222,13 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
       })
     ).rejects.toThrow("refusing automatic migration retry");
     expect(rerunCalled).toBe(false);
+    // The developer hears of it from this start: no watcher runs while the update is parked.
+    expect(
+      readFileSync(
+        join(after.stateDir, "watch", "host-update-reported.json"),
+        "utf8"
+      )
+    ).toContain(`host_update_needs_help 0.15.0 ${attemptAfter}`);
     // Pre-migration backups were saved before writing.
     const stateEntries = readdirSync(after.stateDir);
     expect(

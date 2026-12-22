@@ -30,7 +30,10 @@ import {
 import type { readPeople } from "../../memory/people/read-people";
 import { findRef, readsOnce } from "../../memory/reads/find-refs";
 import { parseRef } from "../../memory/refs/refs";
-import { arrivalsGate, readHeadroom } from "../../memory/runs/schedule";
+import {
+  arrivalsGate,
+  headroomEveryFiveMinutes,
+} from "../../memory/runs/schedule";
 import { isLocked } from "../../memory/store/memory-lock";
 import { dayNow } from "../../memory/time/zone-store";
 import type { gather } from "../../memory/units/gather";
@@ -190,10 +193,11 @@ export const fileDescriptions = supervisedJob({
   run: (events: SourceEvent[]) => describeFilesOnArrival(events),
 });
 
-const mayScreenArrivals = arrivalsGate();
+const headroom = headroomEveryFiveMinutes();
+const mayScreenArrivals = arrivalsGate(headroom);
 /** Drawing visuals can wait: none starts while memory's subscription is over its reserve. */
 const unlessOverReserve = async (draw: () => Promise<unknown>) => {
-  if ((await readHeadroom()) !== "over") {
+  if ((await headroom()) !== "over") {
     await draw();
   }
 };

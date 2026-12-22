@@ -486,7 +486,7 @@ export async function runMatterArrival(
       | ((ready: AppointmentCandidate[]) => Promise<AppointmentReads>);
     file?: string;
     /** Asked before each chunk: the subscription's reserve (`arrivalsGate`, the night's `readHeadroom`). */
-    mayStart?: () => Promise<boolean>;
+    mayStart: () => Promise<boolean>;
     night?: boolean;
     now?: Date;
     observerAsk?: ObserverAsk;
@@ -498,7 +498,7 @@ export async function runMatterArrival(
       conversations: string[]
     ) => Promise<ReadonlyMap<string, SourceLine[]>>;
     where?: string;
-  } = {}
+  }
 ): Promise<ArrivalMatterResult> {
   const now = opts.now ?? clock();
   const online = opts.online ?? isModelProviderReachable;
@@ -523,7 +523,8 @@ export async function runMatterArrival(
     dayNow(now),
     opts.spoken ?? ((turns, convs) => turnLines(turns, convs, people.resolve))
   );
-  const items = [...chatItems, ...voiceItems];
+  // Voice first: it is read for two days only, chats have the night for a month (case voice-before-held-chats).
+  const items = [...voiceItems, ...chatItems];
   if (items.length === 0 && candidates.length === 0) {
     return { applied: 0, appointmentReads: 0, items: 0, reviewed: false };
   }
