@@ -16,7 +16,6 @@ import { stringify } from "yaml";
 import { forgetCached } from "../../core/cached";
 import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
-import { errorOf } from "../../core/log-line";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "../../core/paths";
 import { SYNAPSE_VERSION, UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
 import { bundledBridge } from "../../core/platform";
@@ -41,7 +40,7 @@ import { recordOwnerChange } from "../settings/owner-changes";
 import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
 import { forgetBridgeChecks } from "./bridge-check";
 import { ensureOwnerHomeserverToken } from "./bridge-homeserver-token";
-import { installRefusalOf } from "./homeserver-install-refusal";
+import { logInstallRefusal } from "./homeserver-install-refusal";
 import type { PortalJoins } from "./portal-joins";
 import { isPortalJoinGateOpen, readPortalJoins } from "./portal-joins";
 
@@ -410,8 +409,7 @@ export async function runInstallStep(
     if (isAbortError(error)) {
       throw error;
     }
-    log("run.error", { ...errorOf(error), step: "bridge.homeserver" });
-    throw installRefusalOf(error);
+    throw logInstallRefusal(error);
   }
 }
 
