@@ -9,6 +9,7 @@ import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { readPromptFiles } from "../gen/prompts-doc";
 import type { StageFixture } from "./prompt-versions";
 import {
+  casePasses,
   bootstrapFabricatedPromptDir,
   evaluateStage,
   jsonDigest,
