@@ -800,10 +800,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:615cae22c79414cf"],
+    "after": ["sha256:707341a853a68c85"],
     "before": ["sha256:88bc5c0f596c069f"],
     "key": "const:CONNECTOR_WRITES",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); the owner's yes to mint_pairing_code and reconnect_messaging_network, 2026-12-17; the owner's request for request_owner_face_id, 2026-12-21 Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): `sleep_host`, his phone's tap alone with its confirm. Then the owner's \"remote unlock, yes\" and \"go ahead, build it\" of 21 Dec 2026: `ask_owner_to_unlock_host`, an agent's ask whose card only his Face ID tap answers."
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); the owner's yes to mint_pairing_code and reconnect_messaging_network, 2026-12-17; the owner's request for request_owner_face_id, 2026-12-21 Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): `sleep_host`, his phone's tap alone with its confirm. Then the owner's \"remote unlock, yes\" and \"go ahead, build it\" of 21 Dec 2026: `ask_owner_to_unlock_host`, an agent's ask whose card only his Face ID tap answers. Then the owner's yes of 22 Dec 2026 to his phone using a saved limit reset and allowing usage access, asking \"Are you sure?\" each time: `change_ai_account`, his phone's tap alone with its confirm."
   },
   {
     "after": [

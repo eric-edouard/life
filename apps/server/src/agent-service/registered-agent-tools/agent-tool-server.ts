@@ -23,9 +23,11 @@ import {
 import {
   AGENT_TOOL_PORT,
   MAIN_SESSION_PATH,
+  PROVIDER_SETUP_PATH,
   text,
 } from "../../host/connector/connector-http";
 import { localAdmission } from "../../host/connector/local-key";
+import { UNSURE_STATUS } from "../../host/connector/provider-setup-call";
 import type { LifeServer } from "../../host/http/mcp-tool";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import {
@@ -51,6 +53,7 @@ import {
   verifyTurnCredential,
 } from "../runtimes/session-tool-credentials";
 import {
+  ProviderActUnsure,
   ProviderSetupAsk,
   t3RefusalDetailOf,
 } from "../runtimes/t3/t3-provider-setup";
@@ -59,7 +62,6 @@ import { claimT3Tools } from "../runtimes/t3/t3-tool-claims";
 import {
   T3_CLAIM_PATH,
   T3_OWNER_PAIRING_PATH,
-  T3_PROVIDER_SETUP_PATH,
 } from "../runtimes/t3/t3-tool-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { readsServerOf, registeredAgentToolServer } from "./agent-tool-mcp";
@@ -238,8 +240,9 @@ async function t3OwnerPairingFetch(req: Request) {
 }
 
 /**
- * His provider setup on the embedded T3 (`T3_PROVIDER_SETUP_PATH`): one ask of setup's pages (`ProviderSetupAsk`), by
- * the local key, on loopback. Starts the server if it isn't running. 422 with T3's words when T3 refuses it.
+ * His provider setup on the embedded T3 (`PROVIDER_SETUP_PATH`): one ask of setup's pages (`ProviderSetupAsk`), by
+ * the local key, on loopback. Starts the server if it isn't running. 422 with T3's words when T3 refuses it,
+ * `UNSURE_STATUS` when it may have happened.
  */
 async function t3ProviderSetupFetch(req: Request) {
   const refused = await admissionOf()(req);
@@ -256,7 +259,9 @@ async function t3ProviderSetupFetch(req: Request) {
   try {
     return Response.json(await T3_RUNTIMES.providerSetup(ask.data));
   } catch (error) {
-    return text(t3RefusalDetailOf(errorOf(error).error), 422);
+    return error instanceof ProviderActUnsure
+      ? text(error.message, UNSURE_STATUS)
+      : text(t3RefusalDetailOf(errorOf(error).error), 422);
   }
 }
 
@@ -397,7 +402,7 @@ export function agentToolRequestHandler(agentService: AgentService) {
     if (url.pathname === T3_OWNER_PAIRING_PATH) {
       return await t3OwnerPairingFetch(req);
     }
-    if (url.pathname === T3_PROVIDER_SETUP_PATH) {
+    if (url.pathname === PROVIDER_SETUP_PATH) {
       // T3's start and a provider's update can each take most of a minute (`CALL_TIMEOUT_MS`).
       server?.timeout(req, MCP_IDLE_S);
       return await t3ProviderSetupFetch(req);

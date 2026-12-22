@@ -61,6 +61,7 @@ export const CONNECTOR_WRITES = [
   "answer_request_for_owner",
   "ask_life",
   "remove_or_restore_life_appointment",
+  "change_ai_account",
   "change_local_chat_state",
   "change_design",
   "change_directory_entry",
