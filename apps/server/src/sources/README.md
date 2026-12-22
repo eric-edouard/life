@@ -58,7 +58,7 @@ The smallest one to copy is `phone/`: `phone/phone-copy.ts` copies, `phone/phone
    listed first keeps it.
 5. **Name its door** in `SOURCE_DOORS` (`scripts/gates/surfaces.test.ts`).
 6. **Let the owner turn it on**: add it to the `sources` choices, and to the list of sources that can be hidden, in
-   `../wire/settings/setting-rows.json`.
+   `../wire/settings/setting-rows.json`. Both follow the order of `SOURCE_NAMES`.
 7. **Say what it reads**: a row in `docs/sources.md`, and in `SECURITY.md` if anything goes to a new service.
 
 Does the app lose things Life should keep? Then Life needs its own copy. That is a new table in the archive, so ask the

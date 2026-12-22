@@ -3,7 +3,9 @@
 Reference: how Life talks to the voice server.
 
 The voice server is a program of its own ([its page](../../../voice-server/src/README.md)). It keeps the sound and the
-words. This folder is the only part of Life that asks it anything, and it asks through its API, never through its code.
+words. Life asks it for them here, through its API, never through its code. Two other files reach it:
+`../host/http/voice-forward.ts` passes the phone's requests on, and `../host/processes/voice.ts` checks that it answers.
+
 A file uses only the files above it.
 
 | Part | What it does |

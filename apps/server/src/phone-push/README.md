@@ -9,8 +9,8 @@ Life writes no notification to Apple itself. It hands each one to the voice serv
 | `hey-life-state.ts` | What the "Hey Life" activity on the Lock Screen says, cut to fit. |
 | `voice-server-push.ts` | Sends: a notification, that activity's next step, or the removal of old ones. Remembers when the phone can't be reached. |
 
-This folder decides nothing. When to interrupt the owner is decided in `../memory/owner-requests/gate-verdict.ts`, before
-anything gets here.
+This folder decides nothing: whoever calls it has already decided to interrupt the owner. For an agent's card, that is
+`../memory/owner-requests/gate-verdict.ts`. Every other caller, like an exact alert or an update, decides for itself.
 
 ## Where to start
 

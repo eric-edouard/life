@@ -14,8 +14,9 @@ the list can do. A file uses only the files above it.
 | `backend.ts` | Picks the owner's list app, reads it, and makes a change once it is decided. |
 
 Only `changeTodoItem` (`../host/acts/change-todo-item.ts`) may change the list. `scripts/gates/todo-list-writers.test.ts`
-finds everything in `backend.ts` that can write and refuses any other user of it. Two writers once made 147 copies of
-the same items.
+lists every export of `backend.ts` as writing or reading, and refuses any other user of a writing one. A new export fails
+until you list it. The test finds most writes by itself, but not a list app passed to a callback: check for that before
+you list an export as reading. Two writers once made 147 copies of the same items.
 
 ## Where to start
 
