@@ -89,6 +89,8 @@ Selector, picture kit, page scaffold with the Ask pill, More, Defaults, All sett
 ### PR 5 · Phone: Pendant, Phone, Computer and the remaining pages
 4 and 5 start from PR 3 and run side by side. The old pages go with the last one.
 
+**Updates sheet:** the reference shows only the calm state. Every state of today's `UpdatesPage.swift` stays reachable: progress by step, restarting or not answering, which device goes first, not enough space, back on the previous version, open Life on the computer. The phone's button says what it really does (open TestFlight or the App Store), never "Install". The words in `UpdatesPage.swift`, `HostUpdateRow.swift` and `HostUpdates.swift` belong to the updates thread's PR: reuse them.
+
 ### PR 6 · Eight numbers gone, words understood (server, strict)
 - **`push` is required on a new agent card.** Older cards and Life's own askers keep PR 1's default.
 - **"Until I'm back":** first try one line in the tool's help: to wait for something, wait for it with the wake conditions agents already have (with a fallback time), then ask. Only if the run case still fails does a card get its own condition, always with a fallback time, a check of what already happened, and a name other than `after`.
