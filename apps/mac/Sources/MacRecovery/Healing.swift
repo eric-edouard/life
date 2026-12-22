@@ -52,6 +52,12 @@ extension Transaction {
         guard !tx.phase.terminal else { return }
         let folder = root.appending(path: tx.id.uuidString)
         guard FileManager.default.fileExists(atPath: folder.path) else { setAside(file); return }
+        // Life starts again before it handed over: the download went with the Life that ran it.
+        if [.prepared, .installing].contains(tx.phase),
+            !FileManager.default.fileExists(atPath: folder.appending(path: "install").path)
+        {
+            do { try Files.save(tx.id, folder.appending(path: "cancel")) } catch { HelperRead.log(error) }
+        }
         guard !isWatched(folder) else { return }
         if let start { start(tx) } else { tx.startWatcher() }
         let until = Date(timeIntervalSinceNow: patience)
