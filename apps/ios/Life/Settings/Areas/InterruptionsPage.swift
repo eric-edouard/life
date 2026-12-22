@@ -32,10 +32,6 @@ struct InterruptionsPage: View {
                         )
                         .disabled(life.isOutOfReach)
                     }
-                    if let does = level?.does {
-                        Text(does).font(.line).foregroundStyle(Palette.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                     if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
                 }
                 if let yesterday, !yesterday.notifications.isEmpty {
@@ -106,38 +102,39 @@ private struct YesterdayFigure: View {
     private static let drawn = 6
 
     var body: some View {
-        let notices = other.map { $0.cards.map(notice) } ?? real
+        let notices = other.map { $0.cards.map(notice) } ?? cards.map(real)
         let pushed = notices.count { $0.isShown }
         let figure = other?.words ?? (pushed == 1 ? "1 notification" : "\(pushed) notifications")
-        let waited = notices.count - pushed
-        let side = waited > 0 ? "\(waited) waiting quietly" : nil
+        let waiting = notices.count - pushed
+        let side = waiting > 0 ? "\(waiting) waiting quietly" : nil
+        // One that neither came through nor was held by an exception only counts. One that did come through stays in
+        // its place, dimmed, when the choice he slid to would keep it.
+        let drawn = zip(notices, cards).filter { $0.isShown || $0.reason != nil || $1.result == .pushed }.map { $0.0 }
         ExampleFigure(
-            caption: "Yesterday", figure: figure, side: other == nil ? side : nil,
-            spoken: other == nil
-                ? "\(figure) from Life\(side.map { ", \($0)" } ?? "")." : "\(figure) notifications."
+            caption: other == nil ? "Yesterday" : "With this choice", figure: figure, side: side,
+            spoken: "\(figure)\(other == nil ? " from Life" : "")\(side.map { ", \($0)" } ?? "")."
         ) {
-            LockScreenPicture(notices: Array(notices.suffix(Self.drawn)), earlier: max(0, notices.count - Self.drawn))
+            LockScreenPicture(notices: Array(drawn.suffix(Self.drawn)), earlier: max(0, drawn.count - Self.drawn))
         }
     }
 
-    private var real: [LockScreenNotice] {
-        yesterday.notifications.sorted { $0.at < $1.at }.map { item in
-            notice(
-                item, isPushed: item.result == .pushed,
-                reason: item.heldBy?.lazy.compactMap(words).first.map { "Held: \($0)" })
-        }
+    private var cards: [YesterdayNotifications.Notification] {
+        other?.cards.map { $0.notification } ?? yesterday.notifications.sorted { $0.at < $1.at }
+    }
+
+    private func real(_ item: YesterdayNotifications.Notification) -> LockScreenNotice {
+        let isPushed = item.result == .pushed
+        return LockScreenNotice(
+            title: item.title, time: time(item), isShown: isPushed,
+            reason: isPushed ? nil : item.heldBy?.lazy.compactMap(words).first.map { "Held: \($0)" })
     }
 
     private func notice(_ card: YesterdayAtLevel.Card) -> LockScreenNotice {
-        notice(card.notification, isPushed: card.isPushed, reason: nil)
+        LockScreenNotice(title: card.notification.title, time: time(card.notification), isShown: card.isPushed)
     }
 
-    private func notice(
-        _ item: YesterdayNotifications.Notification, isPushed: Bool, reason: String?
-    ) -> LockScreenNotice {
-        LockScreenNotice(
-            title: item.title, time: item.at.formatted(.dateTime.hour().minute()), isShown: isPushed,
-            reason: isPushed ? nil : reason)
+    private func time(_ item: YesterdayNotifications.Notification) -> String {
+        item.at.formatted(.dateTime.hour().minute())
     }
 }
 
@@ -148,7 +145,7 @@ struct InterruptionExample: View {
     private static let day: [(openness: Int, title: String, time: String)] = [
         (1, "Dentist needs a yes by noon", "08:40"), (3, "A parcel arrives today", "10:40"),
         (2, "Rent is due tomorrow", "14:30"), (1, "Your train leaves 2 hours early", "18:20"),
-        (2, "Robin can’t come on Sunday", "19:50"),
+        (0, "Robin can’t come on Sunday", "19:50"),
     ]
 
     var body: some View {
@@ -156,9 +153,7 @@ struct InterruptionExample: View {
         ExampleFigure(
             caption: "Example",
             spoken:
-                shown.isEmpty
-                ? "On \(level.title), a day could bring no notification."
-                : "On \(level.title), a day could bring \(shown.count) notifications: \(shown.map(\.title).joined(separator: ", "))."
+                "On \(level.title), a day could bring \(shown.map(\.title).joined(separator: ", "))."
         ) {
             LockScreenPicture(notices: shown.map { LockScreenNotice(title: $0.title, time: $0.time) })
         }
