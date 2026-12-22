@@ -476,6 +476,7 @@ it("matterArrivalFactsOf resolves unit people via refOf and leaves non-chat sour
     chat: "Test Ana",
     id: "whatsapp:9",
     people: ["person:p-one"],
+    ref: resolvedFacts?.ref ?? "",
     source: "whatsapp",
   });
 

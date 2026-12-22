@@ -88,6 +88,8 @@ targetTemplates:
       - package: LifeKit
         product: HeyLife
       - package: LifeKit
+        product: Sharing
+      - package: LifeKit
         product: Library
       - package: LifeKit
         product: Export
@@ -203,6 +205,7 @@ targets:
       - target: LifeWatch
       - target: LifeNotificationService
       - target: LifeNotificationContent
+      - target: LifeShare
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID)
@@ -401,6 +404,58 @@ targets:
             UNNotificationExtensionUserInteractionEnabled: true
     entitlements:
       path: NotificationContent/NotificationContent.entitlements
+      properties:
+        com.apple.security.application-groups: [group.$(PHONE_BUNDLE_ID)]
+  # Life in the share sheet: puts what he shares in the app group and opens Life, whose composer takes it.
+  LifeShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Share
+      - Shared/AppGroup.swift
+      # Life's type, one copy for every app (`assets/fonts`).
+      - ../../assets/fonts/DMSans.ttf
+      - ../../assets/fonts/DMSans-Italic.ttf
+      # Required-reason APIs: UserDefaults (the app group's defaults). The app's own is Life/PrivacyInfo.xcprivacy.
+      - Privacy/PrivacyInfo.xcprivacy
+    dependencies:
+      - target: LifeUI
+        embed: false
+      - package: LifeKit
+        product: Glance
+      - package: LifeKit
+        product: Sharing
+      - package: LifeWire
+        product: Wire
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID).share
+        PRODUCT_NAME: LifeShare
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Life
+    info:
+      path: Share/Info.plist
+      properties:
+        # The app group, read at run time (Shared/AppGroup.swift).
+        LifeAppGroup: group.$(PHONE_BUNDLE_ID)
+        CFBundleDevelopmentRegion: en
+        UIAppFonts: [DMSans.ttf, DMSans-Italic.ttf]
+        # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Only HTTPS/TLS, the Mac link's iroh (QUIC/TLS) and CryptoKit: exempt, so App Store Connect asks nothing.
+        ITSAppUsesNonExemptEncryption: false
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            # Anything that is data: pictures, movies, documents, contacts, links, words. iOS's own counted rule left
+            # Life out for a PDF shown in Safari, whose one item holds several kinds at once.
+            NSExtensionActivationRule: >-
+              SUBQUERY(extensionItems, $item, SUBQUERY($item.attachments, $attachment,
+              ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.data").@count > 0).@count > 0
+    entitlements:
+      path: Share/Share.entitlements
       properties:
         com.apple.security.application-groups: [group.$(PHONE_BUNDLE_ID)]
   # The Watch: the glance the iPhone relays (`WatchRelay`), as complications and a remote (Record/Pause, Split).

@@ -7,6 +7,7 @@ import {
   titleOfMatter,
 } from "../../records/matter-event";
 import type { Unit } from "../../records/unit";
+import { sourceRefOf } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
 import type { InstructionSubject } from "../ledger/instructions";
 import type { People } from "../people/read-people";
@@ -81,7 +82,16 @@ function chatOfSources(
           u.source === source && u.people.some((up) => people.has(refOf(up)))
       ))
     : undefined;
-  return { at: newest.at, chat: unit?.key ?? "", id, people, source };
+  const canonical = sourceRefOf(channel, newest.ref);
+  return {
+    at: newest.at,
+    chat: unit?.key ?? "",
+    id,
+    people,
+    // `sourceRefOf` drops a recorded turn's instant, and `fetch` can't open it without.
+    ref: canonical.startsWith("msg:") ? canonical : newest.ref,
+    source,
+  };
 }
 
 /** Current matter's newest source placed among an arrival's already-read units. */

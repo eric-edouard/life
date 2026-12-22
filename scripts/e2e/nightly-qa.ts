@@ -269,6 +269,17 @@ export const releaseCheckArgs = [
   String(RELEASE_CHECK_TIMEOUT_MS),
   path,
 ]);
+// `execOk` ends a command at one minute by default, which killed a passing suite partway on a loaded Mac.
+export const RELEASE_CHECK_SUITE_TIMEOUT_MS = 10 * 60_000;
+
+export async function runReleaseChecks(
+  repo: string,
+  run: typeof execOk = execOk
+): Promise<void> {
+  for (const args of releaseCheckArgs) {
+    await run(args, { cwd: repo, timeout: RELEASE_CHECK_SUITE_TIMEOUT_MS });
+  }
+}
 
 /** Launch without a login shell; only the executable search path is needed. */
 export const nightlyArgs = (bun = process.execPath): string[] => [
@@ -447,9 +458,7 @@ if (import.meta.main) {
     if (hasNightlyFailedAt(readNightlyLog(join(repo, LOG_FILE)), sha)) {
       throw new Error("nightly QA failed on the release SHA");
     }
-    for (const args of releaseCheckArgs) {
-      await execOk(args, { cwd: repo });
-    }
+    await runReleaseChecks(repo);
   } else if (cmd === "status") {
     for (const r of readNightlyLog(join(repo, LOG_FILE)).slice(-5)) {
       console.log(JSON.stringify(r));

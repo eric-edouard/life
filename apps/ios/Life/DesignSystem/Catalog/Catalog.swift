@@ -509,7 +509,7 @@ struct CatalogView: View {
             Sample("RequestCard") {
                 let requestForOwner: RequestForOwner = Self.fixture(
                     String(Self.cardJSON("whatsapp").dropLast())
-                        + #","needs":[{"kind":"amount","line":"180 €","value":"180"}]}"#
+                        + #","needs":[{"kind":"amount","line":"180 €","value":180,"currency":"EUR"}]}"#
                 )
                 RequestCard(requestForOwner: requestForOwner)
             },
@@ -530,6 +530,13 @@ struct CatalogView: View {
                     .init(glyph: .note, text: "Lunch on Sunday"), .init(glyph: .note, text: "10:00 · Café Lune"),
                     .init(glyph: .note, text: "Reminders: 1 h before, 10 min before"),
                 ])
+            },
+            Sample("CallBox") {
+                let needs: [RequestForOwner.Need] = Self.fixture(
+                    #"[{"kind":"call","line":"Call Kit Rowan, +33 1 99 00 12 34","name":"Kit Rowan","number":"+33199001234","role":"Notary","source":"Kit’s mail of 20 Nov"},{"kind":"call","line":"Call Alexandra Featherstonehaugh-Rowan, +33 1 99 00 12 35","name":"Alexandra Featherstonehaugh-Rowan","number":"+33199001235","source":"The letter she sent on 18 Nov"}]"#
+                )
+                ForEach(needs.compactMap(\.call), id: \.url) { CallBox(call: $0) }
+                if let call = needs.first?.call { CallBox(call: call, canCall: false) }
             },
             Sample("PlanSentence") {
                 PlanSentence(
@@ -672,7 +679,7 @@ struct CatalogView: View {
     /// A draft with a photo of its own (`GET /files/<card>/<n>`), drawn as its thumbnail.
     private static func photoDraft() -> RequestForOwner {
         let json: String =
-            #"{"ref":"dec_catalog_photo","group":"agent question","title":"Reply","question":"Send this?","#
+            #"{"ref":"dec_catalog_photo","cardVersion":"0000000000000000","group":"agent question","title":"Reply","question":"Send this?","#
             + #""asker":"agent_service","options":[],"clips":[],"likelyPeople":[],"links":[],"#
             + #""draft":{"to":"Lena","channel":"whatsapp","text":"Here's the view from the terrace","#
             + #""files":[{"mime":"image/jpeg","name":"Photo","size":284000}]}}"#
@@ -687,7 +694,7 @@ struct CatalogView: View {
         let who: String = #""sender":{"kind":"person","name":"Lena Moreau","ref":"person:inf_lena"}"#
         let recent: String = #"[{"at":"2026-11-25T09:00:00.000Z",\#(who),"text":"Are you still coming Sunday?"}]"#
         let json: String =
-            #"{"ref":"dec_catalog_mention","group":"agent question","title":"Reply","question":"Send this?","#
+            #"{"ref":"dec_catalog_mention","cardVersion":"0000000000000000","group":"agent question","title":"Reply","question":"Send this?","#
             + #""asker":"agent_service","options":[],"clips":[],"likelyPeople":[],"links":[],"#
             + #""draft":{"to":"Sunday plans","channel":"whatsapp","text":"Hi @Lena, I'll be there by 10:15!","#
             + #""mentions":[{"name":"Lena"}],"recent":\#(recent)}}"#
@@ -701,15 +708,7 @@ struct CatalogView: View {
     private static func draft(
         _ channel: String, isMail: Bool = false, hasBubbles: Bool = false, isToCopy: Bool = false
     ) -> RequestForOwner {
-        // The JSON is this file's own; it decodes or the catalog is wrong.
-        guard
-            let ownerRequest = try? JSONDecoder.wire.decode(
-                RequestForOwner.self,
-                from: Data(cardJSON(channel, isMail: isMail, hasBubbles: hasBubbles, isToCopy: isToCopy).utf8))
-        else {
-            preconditionFailure("the catalog's own card does not decode")
-        }
-        return ownerRequest
+        fixture(cardJSON(channel, isMail: isMail, hasBubbles: hasBubbles, isToCopy: isToCopy))
     }
 
     /// That card's JSON, also a component link's default card (`ComponentLinkView`).
@@ -730,7 +729,7 @@ struct CatalogView: View {
                 ? #"{\#(blocked)"to":"Helene","channel":"mail","from":"me@example.test","subject":"Re: Lease","text":"Signed, attached."}"#
                 : #"{\#(blocked)"to":"Lena","channel":"\#(channel)","text":"Yes, I'll be there by 10:15. Sorry!","recent":\#(recent)}"#
         return
-            #"{"ref":"dec_catalog","group":"\#(group)","title":"Reply","question":"Send this?","asker":"agent_service","#
+            #"{"ref":"dec_catalog","cardVersion":"0000000000000000","group":"\#(group)","title":"Reply","question":"Send this?","asker":"agent_service","#
             + #""options":[],"clips":[],"likelyPeople":[],"links":[],"draft":\#(draft)}"#
     }
 

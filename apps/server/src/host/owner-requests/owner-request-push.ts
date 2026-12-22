@@ -455,12 +455,10 @@ export const OWNER_REQUESTS_TRIGGER = {
  * read: only a new open request still pushes, from the requests' lines; the run's end shows as the next full look.
  */
 export async function pushNewRequestsIfChanged() {
-  const failed = (e: Error) =>
-    log("run.error", { ...errorOf(e), step: "watch.requests_for_owner" });
   // Every minute, not only on a new line: a waiting card that opens after `CONTEST_WAIT` writes none.
   if (isLocked()) {
-    await pushNewSubmittedRequests().catch(failed);
+    await pushNewSubmittedRequests();
     return;
   }
-  await pushNewRequestsForOwner().catch(failed);
+  await pushNewRequestsForOwner();
 }

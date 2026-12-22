@@ -13,12 +13,7 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import type { Coverage, RawCall, TurnRef } from "@voice/db/schema";
 
-import type {
-  MacModel,
-  ModelCall,
-  ModelReply,
-  ModelSession,
-} from "../mac/index";
+import type { MacModel, ModelCall, ModelSession } from "../mac/index";
 import { MacGone } from "../mac/index";
 import { isCalled } from "../speakers/index";
 import type { Run } from "../store/index";
@@ -106,8 +101,7 @@ async function execute(
 ): Promise<Run> {
   const started = performance.now();
   const raw: RawCall[] = [];
-  // One call, in raw. Its answer is kept when usable, even one that comes after the call
-  // failed (`late`): the run, resumed, finds it instead of asking again.
+  // One call, in raw. Its answer is kept when usable: the run, resumed, finds it instead of asking again.
   const once = async <T>(
     stage: string,
     call: ModelCall,
@@ -116,30 +110,24 @@ async function execute(
     turns?: Range
   ) => {
     const t0 = performance.now();
-    const keep = (answer: ModelReply) => {
-      const made: RawCall = {
-        inputTokens: answer.inputTokens,
-        latencyMs: Math.round(performance.now() - t0),
-        ...stamp(provider),
-        outputTokens: answer.outputTokens,
-        stage,
-        text: answer.text,
-        ...(turns ? { turns } : {}),
-      };
-      const attempt = read(answer.text);
-      if (attempt.errors.length === 0) {
-        storeIntelligenceCall(db, { call: made, key, runId, stage });
-      }
-      return { attempt, made };
+    const answer = await provider.call(call);
+    const made: RawCall = {
+      inputTokens: answer.inputTokens,
+      latencyMs: Math.round(performance.now() - t0),
+      ...stamp(provider),
+      outputTokens: answer.outputTokens,
+      stage,
+      text: answer.text,
+      ...(turns ? { turns } : {}),
     };
-    const reply = await provider.call(call, (late) =>
-      logged(db, "late answer", () => keep(late))
-    );
-    const { attempt, made } = keep(reply);
+    const attempt = read(answer.text);
+    if (attempt.errors.length === 0) {
+      storeIntelligenceCall(db, { call: made, key, runId, stage });
+    }
     raw.push(made);
     return attempt;
   };
-  // A usable answer this run already has: it waited for the Mac, or a restart cut it off.
+  // A usable answer this run already has: it waited, or a restart cut it off.
   const kept = (stage: string, key: string) =>
     readIntelligenceCall(db, runId, stage, key)[0]?.call;
   const ask: Ask = async (stage, call, read, turns) => {
@@ -156,7 +144,7 @@ async function execute(
           return labelled(stage, attempt);
         }
       } catch (error) {
-        // The Mac left: asking again can't help, the run waits.
+        // The engine can't answer now: asking again can't help, the run waits.
         if (error instanceof MacGone || tries >= retries.count) {
           throw error;
         }

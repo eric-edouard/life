@@ -53,11 +53,12 @@ flowchart LR
   P(["Pendant or Omi"]) -- "Bluetooth" --> I["iPhone<br/>stores every page, uploads speech"]
   subgraph Mac["Your Mac · Life.app"]
     S["voice server<br/>SQLite · audio folder"]
-    H["Mac helper<br/>your ChatGPT or Claude subscription"]
+    H["Mac helper"]
   end
   I -- "Mac link, tailnet or your domain" --> S
   S -- "speech blocks" --> E["Local or MAI<br/>transcription"]
-  S <-- "chapters, titles, summaries" --> H
+  S <-- "who each voice is" --> C["Claude or ChatGPT<br/>your subscription"]
+  H -- "when you dictate" --> S
   S -- "read API" --> R["Readers such as Life"]
   S -. "words, summaries" .-> I
 ```
@@ -65,8 +66,8 @@ flowchart LR
 - The phone acknowledges a page to the recorder (which then deletes it) only once the page is on disk and fsync'd.
 - Speech goes up in fragments; the server closes them into short blocks, transcribes each block in the selected language mode, and
   places every word back in capture time.
-- Summaries run through the Mac helper on your own subscription, in an empty folder with no tools. When the Mac is
-  away, they wait; there is no paid fallback.
+- The server reads who each voice is on your own subscription, in an empty folder with no tools. When you are signed
+  out or at your limit, it waits; there is no paid fallback.
 - The phone keeps a local copy of everything it shows, so every screen opens at once, offline.
 
 More in [docs/voice/architecture.md](architecture.md).
@@ -106,8 +107,8 @@ in Life’s menu. The phone reaches the Mac over the Mac link carried by its
 pairing QR (iroh, encrypted end to end), and Life's connector for other clients goes on your tailnet with
 `bun life connect`. Life.app then keeps the voice server and the Mac
 helper running as launchd jobs (`apps/server/src/host/processes/voice.ts`), even while Life is closed. Under **Settings ›
-Voice**, sign the Mac helper in to your subscription: ChatGPT in the browser (Life carries its own Codex), or Claude
-by pasting the token `claude setup-token` prints. Turn on the daily backup and keep its password somewhere safe.
+Voice**, sign voice in to ChatGPT in the browser (Life carries its own Codex); with Claude, it uses the Claude Code login
+Life already has. Turn on the daily backup and keep its password somewhere safe.
 
 **The iPhone.**
 

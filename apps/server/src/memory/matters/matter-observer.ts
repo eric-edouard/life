@@ -44,7 +44,7 @@ import { projectMatterDrafts } from "./matter-writer";
 
 // The v12 observer has no native tools: at most 3 rounds / 12 reads, writing MatterNow events.
 
-export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v16";
+export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v17";
 export const MAX_OBSERVER_ROUNDS = 3;
 export const MAX_READS = 12;
 export const MAX_LOOKED_UP_MATTERS = 8;

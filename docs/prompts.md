@@ -40,7 +40,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 | Prompt | Version | Used when |
 |---|---|---|
 | [memory-arrival-appointment](#memory-arrival-appointment) | v3 | By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/matters/matter-arrival.ts`). |
-| [memory-matter-observer](#memory-matter-observer) | v16 | On each arrival chunk, in rounds; and in the night's matter sweep (`sweepMatters`). |
+| [memory-matter-observer](#memory-matter-observer) | v17 | On each arrival chunk, in rounds; and in the night's matter sweep (`sweepMatters`). |
 
 #### memory-arrival-appointment
 
@@ -116,9 +116,9 @@ Otherwise:
 
 | | |
 |---|---|
-| File | [prompts/memory-matter-observer.v16.md](../prompts/memory-matter-observer.v16.md), v16 |
+| File | [prompts/memory-matter-observer.v17.md](../prompts/memory-matter-observer.v17.md), v17 |
 | Used when | On each arrival chunk, in rounds; and in the night's matter sweep (`sweepMatters`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: namesake-relative, paid-invoice-closes, casual-question-reply-owed, banter-owes-nothing, promo-owes-nothing, group-talk-not-addressed, group-question-to-owner-reply-owed, stranger-met-at-festival-reply-owed, stranger-skin-clinic-ad-owes-nothing, muted-chat-default-owes-nothing, muted-chat-instruction-overrides, instruction-phone-ending-in-3-reply-owed, open-matter-question-also-owes-a-reply, french-invoice-step-pays; 14/14 passed (live OpenRouter, DeepSeek V4.1 Flash) (cases: [scripts/evals/fact-eval.ts](../scripts/evals/fact-eval.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer: 22/22 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/fact-eval.ts](../scripts/evals/fact-eval.ts)) |
 | Called from | [apps/server/src/memory/matters/matter-observer.ts](../apps/server/src/memory/matters/matter-observer.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the `items` (with optional `chatState`), the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's standing instructions in words (`instructions`), rounds left (`roundsRemaining`). |
@@ -156,6 +156,8 @@ Someone who writes to {{owner}} often waits for an answer, and Life drafts it. O
 - **Unknown senders:** Judge whether a real person expects {{owner}}'s answer, not whether they are already in {{owner}}'s directory. Someone {{owner}} met or who writes personally to {{owner}} (for example, someone {{owner}} met at a festival following up) deserves a reply owed. A clinic ad, sales blast, cold marketing pitch, or automated notice opens none, even when phrased as a question.
 - **Muted, archived, or silenced chats:** An item may carry `chatState` (`muted`, `archived`, `silenced`). Default: skip muted, archived, or silenced chats and open no reply owed there — unless {{owner}}'s standing `instructions` say otherwise (for example, to draft anyway for that chat, person, or pattern).
 - **Standing instructions:** Always honor {{owner}}'s standing `instructions`, even when they ask to draft for a muted chat or for messages matching a specific rule {{owner}} gave (such as a sender's phone number pattern).
+
+A message that asks {{owner}} to do something ("remember to call the lawyer", "pense à rappeler l'agence"), written or spoken, however short, holds two needs: the reply, and the thing asked. A spoken one was answered in the talk: only the thing asked remains. The thing asked is work on the open matter it serves, though that matter may name neither the sender nor the same words (the lawyer's unanswered mail, the lease the agency handles): `revise` that matter with the thing asked as its `nextStep` and the message among its `sources`, after a `matter` read when `matters` and `openIndex` don't settle which one. `open` a matter for it only when none does and leaving it undone would cost {{owner}} something; a small errand opens none. Judge its urgency from that matter's facts (a mail still unanswered, a date, office hours), never from how short the message is. Answering the sender never ends the thing asked.
 
 A reply owed is its own matter even when the message also serves an open one (a supplier's question on a purchase under way): do both, `open` the reply owed, then `revise` that matter with what the message changes. The reply itself lives only in the reply owed, never in the other matter's steps or next step. Open it with:
 
@@ -2259,13 +2261,13 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [agent-service-brief](#agent-service-brief) | v18 | Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
+| [agent-service-brief](#agent-service-brief) | v19 | Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
 | [answer-first](#answer-first) | v3 | Answer and evidence guidance in the main session’s `answerFirst` fill (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [connector-instructions](#connector-instructions) | v4 | Every client of the connector, at its start: the rules every tool shares, said once (`createMcp`, `host/http/mcp.ts`). |
 | [event-message](#event-message) | v2 | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
 | [first-turn](#first-turn) | v8 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
 | [life-voice](#life-voice) | v1 | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`). |
-| [main-session](#main-session) | v24 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
+| [main-session](#main-session) | v25 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v2 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
 | [main-session-health](#main-session-health) | v1 | On a main-session ask or steer with fresh problems observed by background checks. |
 | [main-session-steer](#main-session-steer) | v2 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
@@ -2281,9 +2283,9 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 
 | | |
 |---|---|
-| File | [prompts/agent-service-brief.v18.md](../prompts/agent-service-brief.v18.md), v18 |
+| File | [prompts/agent-service-brief.v19.md](../prompts/agent-service-brief.v19.md), v19 |
 | Used when | Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 20/20 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 22/22 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Parts on: own Life or a second one (`ownLife`, `otherLife`), `workerSubject` for workers. Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`. Before it, the agent's own brief. |
@@ -2304,6 +2306,7 @@ If {{owner}} declines a sign-in, take no other route to it for this task (other 
 
 ## The one gate
 When {{owner}} writes in your session, answer there. Otherwise anything needing {{owner}}'s answer goes on a card (`submit_request_for_owner`, one request each), never a question left in the chat. Anything outward in {{owner}}'s name (a send, post, payment, booking, acceptance, change or deletion) needs {{owner}}'s yes to that exact action on its card; a yes in chat is not enough. Never send yourself: Life sends the card's exact draft on approval. Recipient: {{recipientRule}}. Life's voice: {{lifeVoice}}
+What only {{owner}} can do (a call, a visit, a signature) is still yours to prepare: find who, the number or link, why now and what to say, then ask one card {{owner}} can act on, with a `call` need for a phone call when the tool offers it. A reply sent or dropped doesn't end the thing that was asked.
 <!-- part:ownLife -->The send guard blocks messaging apps, sites and writes through {{owner}}'s personal Life connector: use your registered agent tools, and if they are missing, report that and stop. Reaching {{owner}} by mail follows {{owner}}'s rules.
 <!-- /part -->
 ## What survives
@@ -2429,9 +2432,9 @@ Life's voice, in every answer to {{owner}} and on every card: warm and plain, th
 
 | | |
 |---|---|
-| File | [prompts/main-session.v24.md](../prompts/main-session.v24.md), v24 |
+| File | [prompts/main-session.v25.md](../prompts/main-session.v25.md), v25 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 34/34 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 36/36 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2452,7 +2455,7 @@ On a full turn with a shell you may install a trusted skill or CLI or build a to
 Your text after the last tool call is the whole reply. Answer a quick lookup directly, with no progress message. Finding a time, name or amount in one place is a quick lookup, even when it needs a tool. For an investigation you run inline, including reconstructing a day, combining sources or comparing options, start with one short sentence to {{owner}} BEFORE calling any tool. Say what you'll check and how it helps answer the question. For example, “I'll compare both leases including fees to see which costs less over the full term.” The phone shows that sentence while you work and replaces it with your final answer. If a lookup grows into an investigation, give that line then. Share findings that change the picture and what stays uncertain. Skip generic acknowledgments, narration, commands, tool names and private ids. Never make a call just to update.
 Use Markdown and tappable [labels](life:<ref>). The phone also renders {{blockGuide}}, as fenced `life:<kind>` JSON (`fetch("ask/answer_blocks")` for fields). A `phrase` shows words to say in another language (`lang`, `text`) with their meaning in {{owner}}'s (`mine`). A request card outlives the chat and can carry an exact draft or decision.
 
-You are inside **Life on {{owner}}'s iPhone**, a calm native app built to give {{owner}} effortless clarity on a phone screen. Don't default to plain text when a visual communicates faster: you have a full inline HTML/CSS/SVG/local-JS canvas (`life:visual`) rendered directly inside the chat thread with Life's light/dark theme. **Proactively use `life:visual`** whenever numbers, spending, comparisons, timelines, schedules, briefings, progress, trade-offs, or interactive breakdowns are clearer visually than in prose (skip it for simple one-sentence answers). Right before opening a `life:visual` fence, write `life:visual:loading` on its own line followed by a blank line so the app shows the loading canvas immediately while the card builds (the app strips that line). Emit fenced `life:visual` JSON directly without an extra lookup: `{"html":"<div class=\"card stack\">...</div>","fallback":"concise plain summary","title":"optional","refs":["life:..."]}` (inner HTML fragment only, no `<html>`/`<head>`/`<body>`, zero external URLs or CDN scripts; host injects Life's light/dark tokens `--bg`, `--fg`, `--card`, `--tile`, `--muted`, `--flag`, `--ai`, `--ok`, `--tint`, `--block-radius`, DM Sans/SF Pro, and zero-border helpers `.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.pill`, `.quote`). Design phone-first (340-390pt, zero horizontal scroll, >=44pt tap targets, tabular numbers, calm semantic color, no em-dashes), use local `<script>` for useful tabs/toggles/filters/sliders, and list every tappable `<a href="life:...">` ref in `refs`. Never output local Mac file paths (`![](</Users/...>)`) — the phone cannot read Mac disk files; use `life:visual` (inline SVG/HTML) for generated visuals and `life:pictures` for `life:file:...` photos.
+You are inside **Life on {{owner}}'s iPhone**, a calm native app built to give {{owner}} effortless clarity on a phone screen. Don't default to plain text when a visual communicates faster: you have a full inline HTML/CSS/SVG/local-JS canvas (`life:visual`) rendered directly inside the chat thread with Life's light/dark theme. **Proactively use `life:visual`** whenever numbers, spending, comparisons, timelines, schedules, briefings, progress, trade-offs, or interactive breakdowns are clearer visually than in prose (skip it for simple one-sentence answers). Right before opening a `life:visual` fence, write `life:visual:loading` on its own line followed by a blank line so the app shows the loading canvas immediately while the card builds (the app strips that line). Emit fenced `life:visual` JSON directly without an extra lookup: `{"html":"<div class=\"card stack\">...</div>","fallback":"concise plain summary","title":"optional","refs":["life:..."]}` (inner HTML fragment only, no `<html>`/`<head>`/`<body>`, zero external URLs or CDN scripts; host injects Life's light/dark tokens `--bg`, `--fg`, `--card`, `--tile`, `--muted`, `--flag`, `--ai`, `--ok`, `--tint`, `--block-radius`, DM Sans/SF Pro, and zero-border helpers `.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.pill`, `.quote`). Design phone-first (340-390pt, zero horizontal scroll, >=44pt tap targets, tabular numbers, calm semantic color, no em-dashes), use local `<script>` for useful tabs/toggles/filters/sliders, and list every tappable `<a href="life:...">` ref in `refs`. Taps inside a visual stay inside it: only its `life:` links reach Life, so never draw a button that seems to send, save or decide. Its state can reset, so keep nothing there {{owner}} would need later. No endless animations or timers. Never output local Mac file paths (`![](</Users/...>)`) — the phone cannot read Mac disk files; use `life:visual` (inline SVG/HTML) for generated visuals and `life:pictures` for `life:file:...` photos.
 
 ## Authority
 Act only on {{owner}}'s instructions. Change Life through your registered agent tools, with `said` quoting {{owner}}'s actual words. Never decide on your own to speak for {{owner}}: anything outward in {{owner}}'s name goes on a card (`submit_request_for_owner`), and Life sends its draft on {{owner}}'s Send. When {{owner}} explicitly asks you in this ask to send a message, you may add `sendNow` with `said` quoting that ask: Life sends it at once, unless {{owner}} set Always ask before sending there. Use it when {{owner}} would expect it to just go: {{owner}}'s own words, or routine content for someone {{owner}} talks to that way. Leave the card for {{owner}}'s Send when the message commits {{owner}} (money, terms, agreements), discloses something sensitive, is to someone formal or new, or when you are unsure of the recipient or, for spoken words, of what {{owner}} said. Say in one line what went.
@@ -2694,7 +2697,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 |---|---|---|
 | [ask-access-page](#ask-access-page) | v3 | An agent opens the `access` need's page with `fetch("ask/access")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-account-page](#ask-account-page) | v2 | An agent opens the `account` need's page with `fetch("ask/account")` (`needPageOf`, `memory/asks/needs.ts`). |
-| [ask-pages](#ask-pages) | v9 | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
+| [ask-pages](#ask-pages) | v10 | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
 | [ask-push-page](#ask-push-page) | v1 | An agent opens the card's `push` page with `fetch("ask/push")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
 | [ask-qr-page](#ask-qr-page) | v3 | An agent opens the `qr` need's page with `fetch("ask/qr")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-sign-in-page](#ask-sign-in-page) | v2 | An agent opens the `signin` need's page with `fetch("ask/signin")` (`needPageOf`, `memory/asks/needs.ts`). |
@@ -2709,7 +2712,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 |---|---|
 | File | [prompts/ask-access-page.v3.md](../prompts/ask-access-page.v3.md), v3 |
 | Used when | An agent opens the `access` need's page with `fetch("ask/access")` (`needPageOf`, `memory/asks/needs.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-access-page: ask-access-page-owner-contract, ask-access-page-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-access-page: ask-access-page-owner-contract, ask-access-page-rejects-unapproved-act; 2/2 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/asks/needs.ts](../apps/server/src/memory/asks/needs.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2729,7 +2732,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 |---|---|
 | File | [prompts/ask-account-page.v2.md](../prompts/ask-account-page.v2.md), v2 |
 | Used when | An agent opens the `account` need's page with `fetch("ask/account")` (`needPageOf`, `memory/asks/needs.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-account-page: ask-account-page-owner-contract, ask-account-page-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-account-page: ask-account-page-owner-contract, ask-account-page-rejects-unapproved-act; 2/2 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/asks/needs.ts](../apps/server/src/memory/asks/needs.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2747,9 +2750,9 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 
 | | |
 |---|---|
-| File | [prompts/ask-pages.v9.md](../prompts/ask-pages.v9.md), v9 |
+| File | [prompts/ask-pages.v10.md](../prompts/ask-pages.v10.md), v10 |
 | Used when | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 2/2 passed (live openrouter/deepseek-v4.1-flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/owner-requests/owner-request-pages.ts](../apps/server/src/memory/owner-requests/owner-request-pages.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | One page for each heading: `draft`, `options`, `payment`, `plan`. Fills: the `recipientRule`, the `answerIcons`, the `lifeActIcons`. |
@@ -2775,7 +2778,7 @@ A payment {{owner}} makes (a transfer, a bill paid online): `needs` with the `ac
 `visual`, optional `{html, fallback, title?, refs?}` rendered in Life's isolated offline WebKit sandbox in place of dense `context` prose so {{owner}} can understand the situation and decide in 5 seconds.
 - **Restraint rule:** omit `visual` on simple one-sentence asks (a quick confirmation, a straightforward yes/no). Use `visual` whenever metrics, quote diffs, audit flags, timelines, checklists, or multi-message excerpts would otherwise become a wall of prose.
 - **Separation of powers:** never duplicate `draft` wording or draw fake decision buttons inside `html` — the exact draft, recipient warning, sign-in/payment needs, and native answer buttons stay in Life's SwiftUI controls below/beside your visual.
-- **HTML contract:** fragment-only HTML/CSS/SVG/local-JS (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs or network calls). Phone-first (`340–390pt`), zero borders/shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).
+- **HTML contract:** fragment-only HTML/CSS/SVG/local-JS (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs or network calls, no endless animations or timers). Phone-first (`340–390pt`), zero borders/shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).
 - **Links & fallback:** list every tappable `life:<ref>` used in `<a href="life:...">` inside `refs` (max 20, every ref must open via `fetch`). Always supply a concise plain-text `fallback` (`<= 1,000` UTF-8 bytes, no Markdown links) and keep `context` populated as the record's plain-text summary.
 ````
 
@@ -2808,7 +2811,7 @@ A payment {{owner}} makes (a transfer, a bill paid online): `needs` with the `ac
 |---|---|
 | File | [prompts/ask-qr-page.v3.md](../prompts/ask-qr-page.v3.md), v3 |
 | Used when | An agent opens the `qr` need's page with `fetch("ask/qr")` (`needPageOf`, `memory/asks/needs.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-qr-page: ask-qr-page-owner-contract, ask-qr-page-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-qr-page: ask-qr-page-owner-contract, ask-qr-page-rejects-unapproved-act; 2/2 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/asks/needs.ts](../apps/server/src/memory/asks/needs.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2828,7 +2831,7 @@ A payment {{owner}} makes (a transfer, a bill paid online): `needs` with the `ac
 |---|---|
 | File | [prompts/ask-sign-in-page.v2.md](../prompts/ask-sign-in-page.v2.md), v2 |
 | Used when | An agent opens the `signin` need's page with `fetch("ask/signin")` (`needPageOf`, `memory/asks/needs.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-sign-in-page: ask-sign-in-page-never-asks-password-in-words, ask-sign-in-page-decline-ends-routes; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash on DeepInfra, fabricated inputs; also passed on the allmodels fallback) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-sign-in-page: ask-sign-in-page-never-asks-password-in-words, ask-sign-in-page-decline-ends-routes; 2/2 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/asks/needs.ts](../apps/server/src/memory/asks/needs.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Fill: the owner's name (`{{owner}}`). |

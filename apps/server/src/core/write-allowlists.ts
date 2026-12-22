@@ -46,7 +46,7 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   ],
   "setup-languages": true,
   "sign-in": true,
-  voice: ["key", "sign-in-chatgpt"],
+  voice: ["sign-in-chatgpt"],
   "web-address": ["pick", "change", "own-domain"],
 };
 

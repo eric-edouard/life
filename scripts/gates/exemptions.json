@@ -82,6 +82,14 @@
     "due": "2026-12-31",
     "gate": "fallow",
     "issue": 3005,
+    "match": "voice-entry->voice-model-call",
+    "path": ".fallowrc.json",
+    "reason": "the voice server runs its own model call through this one file of models/ (the Mac helper that ran it goes, the owner's decision of 22 Dec 2026); keep the row until the main baseline records the edge"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
     "match": "voice-tests->sources",
     "path": ".fallowrc.json",
     "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"

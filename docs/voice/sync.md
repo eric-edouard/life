@@ -175,7 +175,7 @@ as a bearer (`MAC_TOKEN_HASH`). Its hello and an ordered heartbeat every 10 s ca
 every 30 s is liveness only and never moves the watermark. The server's side is `mac-socket.ts`. Another protocol (a
 helper older or newer than the server; no `protocol` is 1) gets `426` with what to install, and `mac.refused`.
 
-The helper is a sensor and a runner: it reports raw facts and runs what it is told; every rule is the server's.
+The helper is a sensor: it reports raw facts; every rule is the server's.
 
 The server speaks first, on every new socket, with the last seq it applied (`mac_watch.last_seq`):
 
@@ -207,11 +207,10 @@ code 4409) and blocks, never dropped. The helper keeps an event in its outbox fi
 outbox again, in order, on every new socket and every 10 s heartbeat. After its outbox, each socket's first word is
 
 ```json
-{ "type": "hello", "engines": ["claude", "codex"], "running": ["…"] }
+{ "type": "hello", "engines": ["claude", "codex"] }
 ```
 
-A hello means the Mac is awake. `running` lists the model calls the Mac still runs from before this socket; after a
-server restart they hold their slots until they answer.
+A hello means the Mac is awake.
 
 The dictation rules (`apps/voice-server/src/mac/quiet-dictation.ts`): only the dictation apps listed there count (Mac
 bundle ids and their helper processes; Windows images, `*.exe` in any case, from their own table; calls are
@@ -225,7 +224,7 @@ own log names them, to find a missing dictation app.
 
 The watermark: once the socket said hello, the Mac vouches that every dictation before its last ordered proof is among the quiet ranges,
 except from the padded start of a dictation not yet a range. It moves only on ordered proof: an event applied, or a hello or heartbeat whose `lastSeq` is applied, at its `at`;
-never on a ping, a pong or a model answer. When the socket closes, it stops at the last of these, in server time; held back the same way. A
+never on a ping or a pong. When the socket closes, it stops at the last of these, in server time; held back the same way. A
 Mac asleep, or silent for 2 hours (off, or the helper gone), vouches through now, except while something is held when
 it went: then the watermark stays there. Events apply only in the order sent: one the server can't apply closes the
 socket unacked and blocks the watermark from 1 s before the Mac was last heard, whatever the silence, until the
@@ -247,42 +246,3 @@ the last time the Mac was heard into a block, which the new helper's first event
 old `outbox.json` of ranges as the events that make the same ranges. In order: let a dictation finish and the old
 helper's outbox drain (its log says it was acked), stop the old helper, deploy the server, then install the new
 helper. Life.app ships both in one build, so a Life update does all of it.
-
-The same socket carries model calls the other way. The server sends:
-
-```json
-{
-  "type": "llm",
-  "id": "…",
-  "engine": "codex",
-  "model": "gpt-6.1-sol",
-  "effort": "medium",
-  "system": "…",
-  "prompt": "…",
-  "schema": {},
-  "maxTokens": 16000,
-  "timeoutMs": 170000
-}
-```
-
-The Mac runs Codex or Claude Code on the selected subscription, in an empty folder with no tools (that stays the
-helper's, so the server can't run tools on the Mac), kills it at `timeoutMs`, and reports what happened, raw:
-
-```json
-{ "type": "llm.output", "id": "…", "stdout": "…", "stderr": "…", "final": "…", "status": 0, "timedOut": false }
-{ "type": "llm.unrun", "id": "…", "signedOut": true, "unrun": "no claudeToken in secrets.json" }
-```
-
-`final` is Codex's answer file. The server reads it (`mac-llm.ts`): Claude's structured output, else its result;
-Codex's final answer once a turn completed; else a failure, `auth` (the CLI is signed out), `limit` (the plan's
-limit), `timeout`, or `failed`, with one line of detail and anything shaped like a key removed. The hello must list
-`engines`; the Mac runs only the engines it lists. A new run freezes its engine; each completed call stores the
-actual provider, model and reasoning effort. `auth` and `limit` fail that engine's calls and keep them off the Mac
-for 10 minutes.
-
-The server sends at most 4 calls at once (`MAC_SLOTS`), counting those the hello says still run; the rest wait on
-the server. A call's 3 minutes start when it is sent, and a call unanswered by then fails alone. A closed socket
-fails the calls not sent yet. The calls sent stay: the Mac keeps running them and answers on whichever socket is
-open when they finish. An answer that comes after its
-call failed (for up to 30 minutes) is still kept for its run when usable. A failed call's run waits for the Mac and
-later resumes from its kept answers (`docs/voice/processing.md`). Model calls never go to a paid API.

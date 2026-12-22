@@ -198,8 +198,8 @@ const planSentenceOf = (plan: NonNullable<z.infer<typeof Ask>["plan"]>) =>
 
 /**
  * The needs in the order the card draws them (`needParts`): the drawn QR (the first with its text) with what it asks and,
- * when that is another amount, what its invoice says, then the needs it doesn't show; else links and events,
- * then amounts, then the rest.
+ * when that is another amount, what its invoice says, then the needs it doesn't show; else links, events and
+ * calls (each with its role and where its number was found), then amounts, then the rest.
  */
 function needLinesOf(ask: z.infer<typeof Ask>) {
   const needs = needsShownOf(ask.needs);
@@ -219,12 +219,16 @@ function needLinesOf(ask: z.infer<typeof Ask>) {
     ];
   }
   const isSpecial = (n: (typeof needs)[number]) =>
-    n.kind === "link" || n.kind === "event";
+    n.kind === "link" || n.kind === "event" || n.kind === "call";
   return [
     ...needs.filter(isSpecial),
     ...needs.filter((n) => n.kind === "amount"),
     ...needs.filter((n) => !isSpecial(n) && n.kind !== "amount"),
-  ].map((n) => n.line);
+  ].map((n) =>
+    n.kind === "call"
+      ? `${[n.line, n.role, n.source].filter(Boolean).join(" · ")} (one button calls it)`
+      : n.line
+  );
 }
 
 /** `context`'s paragraphs beyond what the card already says (`RequestForOwner.contextBeyond`). */

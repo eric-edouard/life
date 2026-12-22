@@ -7,7 +7,7 @@ records and turns it into searchable, listenable conversations, with a server th
 - `apps/android`: the thin Android app: pairs, drains an Omi, sends raw pages; the server renders them by Kit's
   rules, ported in `apps/voice-server/src/thin-phone/` (kept on purpose: Android is in the pipeline).
 - `apps/voice-server`: Bun, Hono, Drizzle and one SQLite file, plus an audio folder.
-- `apps/voice-quiet`: the Mac helper (dictation ranges, model calls), run by Life.app's voice jobs (`apps/server/src/host/processes/voice.ts`).
+- `apps/voice-quiet`: the Mac helper (dictation ranges), run by Life.app's voice jobs (`apps/server/src/host/processes/voice.ts`).
 - `apps/voice-identity`: the optional Python speaker-embedding service.
 - `packages/voice-db`: the server's database (schema, migrations, `connect`).
 
@@ -48,7 +48,8 @@ Break one of these and audio is lost, paid for twice, leaked or acted on.
   Omi's ADVANCE goes to `DrainedRun.advanceTo`, past what `OmiDrain` fsync'd). A page ACKed before it is safe is gone
   for good.
 - **Never wipe the archive, the Pendant or its pairing, and never factory-reset as a fix.** They hold the only copy.
-- **Model calls run on the owner's ChatGPT or Claude subscription, through the Mac helper, or they wait.** No paid
+- **Model calls run on the owner's ChatGPT or Claude subscription, or they wait.** The server runs them itself, through
+  `apps/server/src/models/voice-model-call.ts` alone: with Life's `core/`, the one part of Life's code it imports. No paid
   API credits, no paid fallback, no button for one.
 - **Search by meaning runs on the Mac.** Life.app's voice runs the embedder (`embedder` job, llama.cpp on 127.0.0.1);
   voice's search and Life's memory both use it through `core/embedder.ts`. No text goes out for embeddings.

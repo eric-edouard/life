@@ -2,8 +2,7 @@
 
 Created: 2026-12-22
 Updated: 2026-12-22
-Branch: t3/unblock-authorized-follow-up
-PRs: A messages, B standing asks, C call card (one each, landed in that order; C may land before B)
+PRs: A messages #4617 (landed), C call card #4621 (landed), B standing asks #4619 (landed); follow-ups: silent failure notice, prompt trims, two unloaded iPhone views
 
 ## Goal
 
@@ -177,7 +176,7 @@ not seen was added, so no third pass; each PR gets its own independent review.
 ## Milestones
 
 - [x] Plan cleared by an independent review · P01
-- [ ] Messages he asks for landed · A01
-- [ ] Standing asks landed · B01
-- [ ] Call card landed · C01
+- [x] Messages he asks for landed · A01
+- [x] Standing asks landed · B01
+- [x] Call card landed · C01
 - [ ] His existing instruction amended and live behavior read · L01

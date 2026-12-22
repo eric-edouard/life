@@ -293,6 +293,16 @@ test("the watcher's minute reads the inbox (`readRequestsForOwner` decides wheth
   expect(look).toHaveBeenCalledTimes(2);
 });
 
+test("requests-push-fails-out-loud: a look that fails reaches the job that runs it, never only the log", async () => {
+  await forget();
+  look.mockImplementationOnce(() => {
+    throw new Error("made-up inbox failure");
+  });
+  await expect(pushNewRequestsIfChanged()).rejects.toThrow(
+    "made-up inbox failure"
+  );
+});
+
 test("while a run holds the lock a new request still pushes, from its own lines and without a look", async () => {
   open = cards(2);
   await pushNewRequestsForOwner();
@@ -317,6 +327,7 @@ test("while a run holds the lock a new request still pushes, from its own lines 
       group: "agent question",
       kind: "agent question",
       pushId: pushIdOf(id),
+      ref: id,
     },
   ] as checks.InboxRequestForOwner[];
   held.mockReturnValue(false);

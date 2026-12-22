@@ -109,8 +109,17 @@ The dated rulings below say what each step may and may not do.
 - His phone's hands-free send (the owner's rulings of 21 Dec 2026: hands-free yes, ship live): at his speech end, a wake's words go as his `ask_life` only when the voice server verified them as his (`POST /dictation/hey-life/verified`: one anchored Life wake by name with words after it, returning only from that greeting onward, and every worded turn in the submitted audio including any preamble a clean ≥1.5 s sample his by `ownerTurnOf`); anything short of that sends nothing and his spoken ask stays the path. Live asks expose the wake instant and, when available from the visible voice feed (excluding hidden sources, dictation, silence, retired and deleted), the latest relevant recording ref for on-demand `fetch` without injecting transcript text or inferring authority. Never loosen that check without his ruling.
 - His spoken ask (`wakeOf` high: only his verified wake and follow-up speech, with a retry after 40 seconds if still unidentified, as `SECURITY.md` says; `host/watcher/hear-wake-words.ts`) wakes no agent: it is an ask of the main session, like Ask Life
   (`agent-service/main-session/spoken-and-told-ask-intake.ts`), which hands work on with `forward_owner_ask_to_agent` (`ask.told`: facts only).
-- His `direct` instruction (his word of 7 Dec 2026, "answer this person directly") only quickens: an event on its subject
+- His `direct` instruction (his word of 7 Dec 2026, "answer this person directly") quickens: an event on its subject
   wakes at once (`readIsDirect`, `nextWakeOf`), its matter's watch hears each message of its people; never a send.
+- His `direct` is also a standing ask (22 Dec 2026, `isStandingAskOf`, `memory/matters/matter-direct.ts`): under requests-only,
+  observer news whose message was sent by someone he knows, under his `direct` on that sender, chat or matter and no
+  older than it, starts and wakes the matter's worker at full power. Code reads the sender from the message or a settled
+  recorded turn (`withWakingSenders`), stamps it on the wake, and every gate judges the stamp against his instructions as
+  they stand. The people and projects a model listed never count, nor Life's guess at a sender, a deleted message, a
+  watch's wake, a stranger's message or a reply matter (Draft my replies alone). An ask is new by its own news id, never by
+  a delivery mark or a material change, and its matter's own watch stands in for it only once a turn took that wake in
+  (`isSourceToldTo`). A stranger's message on such work makes its turn and the assignment's later ones
+  read-only until his words or a new message under his `direct` (`isLastWordStrangers`).
 - His reaction on an agent's late reply (`reply.reacted`, `agent-service/main-session/thread-entries.ts`) wakes the agent whose agent service turn wrote
   it, at once; the main session still wakes only on his words and hears his reactions at his next ask.
 - An ended call (`call.ended`) is queued when its recorded window has ended and overlapping Voice turns have settled. The agent service checks ends in the past seven days. Sources with hangup readers (`readEnded` on `Descriptor`: Phone/FaceTime, WhatsApp, LINE, Instagram, Messenger) are queried by hangup; chat readers that only query starts look back eight days. Conflicting or unverified WhatsApp timing supplies no window; a WhatsApp call picked up on another device ends with its recorded conversation (`pickedUpCallEndOf`). The wake carries turn refs; once the voice store is past a call with none, it goes out unrecorded (`endedCallEventIdOf`) so no wait hangs on it.

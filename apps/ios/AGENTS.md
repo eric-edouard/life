@@ -2,7 +2,8 @@
 
 `Life/` is the SwiftUI app: one `@Observable` store per feature, the long-lived ones built at launch. `Kit/` is the
 Swift package with everything that doesn't need UIKit, so it builds and tests on the Mac in seconds. `Watch/` and
-`Widgets/` are the glances; `Shared/` holds code and copy that the app and its extensions share. `LifeUI/` is the
+`Widgets/` are the glances; `Share/` is Life in the share sheet, which hands what he shares to the composer through the
+app group (Kit's `SharedInbox`) and links no connector; `Shared/` holds code and copy that the app and its extensions share. `LifeUI/` is the
 static framework of the card UI the app and the expanded notification both draw (type, motion, glyphs, Life's words,
 a card's parts and its draft), with `Shared/Palette.swift` and `Shared/Metrics.swift`; anything either uses from it is
 `public`. `project.yml` generates the gitignored `.xcodeproj`, all but its tracked `Package.resolved` (the pinned packages). Life's answer blocks live in

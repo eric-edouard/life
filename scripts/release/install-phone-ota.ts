@@ -98,6 +98,12 @@ export function otaTargetsOf(baseBundleId: string): OtaTargetSpec[] {
       profileName: "Life Notification Content AdHoc",
     },
     {
+      bundleId: `${baseBundleId}.share`,
+      entitlements: "Share/Share.entitlements",
+      name: "Life Share",
+      profileName: "Life Share AdHoc",
+    },
+    {
       bundleId: `${baseBundleId}.watchkitapp`,
       entitlements: "Watch/App/Watch.entitlements",
       name: "Life Watch",

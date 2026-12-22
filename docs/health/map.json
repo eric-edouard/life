@@ -732,6 +732,7 @@
         "apps/ios/Watch/**",
         "apps/ios/Widgets/**",
         "apps/ios/NotificationContent/**",
+        "apps/ios/Share/**",
         "apps/ios/NotificationService/**",
         "apps/ios/LifeE2E/**",
         "apps/ios/project.yml",
@@ -7394,6 +7395,7 @@
             "apps/ios/project.yml",
             "apps/ios/Widgets/**/*.swift",
             "apps/ios/NotificationContent/**/*.swift",
+            "apps/ios/Share/**/*.swift",
             "apps/ios/NotificationService/**/*.swift",
             "apps/ios/Watch/**/*.swift",
             "apps/ios/Shared/**/*.swift"

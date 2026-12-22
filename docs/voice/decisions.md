@@ -158,6 +158,10 @@ reverse it, change its entry here in the same commit.
 - **Search by meaning runs on the Mac (5 Nov 2026).** EmbeddingGemma-300M under llama.cpp, a Lifelog Host child,
   replaces OpenAI's embeddings: better on the owner's languages, free and local. Life's memory uses the same embedder.
   Superseded 30 Nov 2026: Life.app runs voice (docs/plans/2026-11-28-one-mac-app.md).
+- **The voice server runs its own model call (22 Dec 2026).** The socket that carried it dated from a server on another
+  machine; both run on one Mac. The server calls the CLI through the one entry it may import of Life's `models/`
+  (`voice-model-call.ts`), which keeps the empty folder and no-tools flags. Claude uses Life's own login, so no token is
+  pasted for voice. Supersedes the runner half of the next entry; the sensor half goes next (the owner's decision).
 - **The Mac helper is a sensor and a runner (October 22).** It reports raw facts (the processes with the microphone on,
   sleep) and runs the CLI it is told to, reporting the raw output; which apps count as dictation, the padding and
   limits, and what a CLI's output means, are the server's (`quiet-dictation.ts`, `mac-llm.ts`). So a helper for

@@ -177,7 +177,7 @@
     {
       "title": "Does Voice share that sign-in?",
       "trigger": "The user runs `bun life voice sign-in-chatgpt`, clicks \"Sign in for voice summaries\" in Mac setup, or enables `voice.ai` summaries on recorded transcripts.",
-      "outcome": "Voice sign-in installs/verifies managed Codex first and invokes login under a dedicated `CODEX_HOME` inside `dirname(SECRETS.voiceSecrets)/codex`, keeping existing login files intact. When `voice.ai` is switched on (`false` by default), the Mac `voice-quiet` helper (`VoiceQuiet`) runs headless `claude -p` or `codex exec` with tools and workspace features disabled to generate transcript titles and summaries.",
+      "outcome": "Voice sign-in installs/verifies managed Codex first and invokes login under a dedicated `CODEX_HOME` inside `dirname(SECRETS.voiceSecrets)/codex`, keeping existing login files intact. When `voice.ai` is switched on (`false` by default), the voice server runs headless `claude -p` or `codex exec` with tools and workspace features disabled to say who each voice is.",
       "limits": "Voice AI summaries and dedicated ChatGPT voice sign-in exist only on macOS (`voice-quiet` helper is absent on Windows, and Windows setup lacks the voice sign-in card). Prompt execution fails closed if the staged Codex binary fails isolation checks.",
       "sources": [
         "apps/server/src/host/commands/voice-command.ts:61",

@@ -67,6 +67,21 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
     /// Files from Files, each read inside its security scope; an unreadable one is left out.
     @concurrent static func files(at urls: [URL]) async -> [Self] { urls.compactMap(file(at:)) }
 
+    /// What he shared from another app: a picture shrunk from its file as a picked photo is, any other file as it is.
+    @concurrent static func shared(at urls: [URL]) async -> [Self] {
+        var shared: [Self] = []
+        for url in urls {
+            if UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) != true {
+                if let file = file(at: url) { shared.append(file) }
+            } else if let image = await ImageDecoding.image(at: url, maxPixels: Int(longEdge)),
+                let photo = await photo(image, named: url.deletingPathExtension().lastPathComponent + ".jpg")
+            {
+                shared.append(photo)
+            }
+        }
+        return shared
+    }
+
     private static func file(at url: URL) -> Self? {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }

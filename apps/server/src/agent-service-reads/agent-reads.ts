@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { CALL_ENDED, MESSAGE_RECEIVED } from "../events/events";
+import { refKeyOf } from "../memory/corrections/deletions";
 import type { StandingAgent } from "../memory/matters/held-matters";
 import { readMergedInto } from "../memory/matters/matter-index-reads";
 import { agentForMatterOf } from "../memory/matters/matter-list";
@@ -8,6 +9,7 @@ import type { People } from "../memory/people/read-people";
 import type { AgentRow, TurnRow } from "./agent-service-read";
 import {
   AGENT_SERVICE_RUN,
+  eventRefOf,
   handedCountOf,
   openAssignmentsOf,
   standingAgents,
@@ -112,6 +114,25 @@ export const agentHasEventId = (
       "select 1 as ok from event e join assignment s on s.id = e.assignment_id where s.agent_id = ? and s.closed_at is null and e.event_id = ? limit 1"
     )
     .get(agentId, eventId) !== null;
+
+/**
+ * Whether a turn of assignment `assignment` took in a wake of its matter on the message or turn `ref`, as its watch hears
+ * one first: consumed, or handed to the turn still open. A wake only queued proves nothing: it may be refused or hidden.
+ */
+export const isSourceToldTo = (
+  db: Database,
+  assignment: string,
+  ref: string
+): boolean =>
+  db
+    .query<{ ok: number }, [string, string, string]>(
+      `select 1 as ok from event e where e.assignment_id = ? and e.name = 'matter.woke' and json_extract(e.payload, '$.source.sourceRef') in (?, ?)
+       and (e.consumed_at is not null or exists (
+         select 1 from turn t join turn_input i on i.turn_id = t.id
+         where t.assignment_id = e.assignment_id and t.ended_at is null and i.source = 'event' and i.ref = ${eventRefOf("e")}
+       )) limit 1`
+    )
+    .get(assignment, ref, refKeyOf(ref)) !== null;
 
 /** How many of agent `id`'s last turns failed in a row (3 at most: `agentHealthOf`'s broken). */
 export const failedInARowOf = (db: Database, id: string) => {

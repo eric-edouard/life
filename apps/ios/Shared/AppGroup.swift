@@ -56,6 +56,12 @@ nonisolated enum AppGroup {
         return (caches ?? URL.cachesDirectory).appending(path: "person-pictures")
     }
 
+    /// What he shared to Life from another app, until the composer takes it (Kit's `SharedInbox`).
+    static var shares: URL {
+        (FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) ?? URL.cachesDirectory)
+            .appending(path: "shared-to-life")
+    }
+
     /// Every key the app shares with its widgets and the Watch. Never rename one: a reader on the old name finds nothing.
     enum Key {
         /// `PendantSnapshot`: widgets, the control and Shortcuts.

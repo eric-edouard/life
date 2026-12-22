@@ -75,6 +75,20 @@ const App = z
     url: https.optional(),
   })
   .strict();
+/** A phone call only he can make: strict E.164, so no local, short, emergency or service number reaches his button. */
+const Call = z
+  .object({
+    kind: z.literal("call"),
+    name: oneLine(120),
+    number: z.string().regex(/^\+[1-9]\d{6,14}$/),
+    /** The message, file or observation holding the number, as a ref `fetch` opens. */
+    ref: oneLine(300).optional(),
+    /** What they are to him ("Notary"). */
+    role: oneLine(60).optional(),
+    /** Where the number was found, as he'd know it ("Kit's mail of 20 Nov"): shown under it. */
+    source: oneLine(80),
+  })
+  .strict();
 const Event = z
   .object({
     end: isoDateTime,
@@ -141,6 +155,7 @@ export const RequestNeed = z.discriminatedUnion("kind", [
   Account,
   Amount,
   App,
+  Call,
   Event,
   Link,
   Place,
@@ -158,6 +173,19 @@ export const amountWordsOf = (value: number, currency: string) =>
     maximumFractionDigits: 2,
     minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
   })} ${currency}`;
+
+/** Country codes of one or two digits; every other has three. */
+const COUNTRY_CODE =
+  /^\+([17]|2[07]|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58]|\d{3})/;
+/** A number grouped for reading only: France in pairs, any other in threes with no digit left alone. */
+const numberWordsOf = (number: string) => {
+  const code = COUNTRY_CODE.exec(number)?.[0] ?? "";
+  const rest = number.slice(code.length);
+  const groups = rest.match(
+    code === "+33" ? /^\d(?=(?:\d\d)+$)|\d\d/g : /\d{3}(?!\d$)|\d+/g
+  );
+  return [code, ...(groups ?? [rest])].join(" ");
+};
 
 /** Keep the proposed civil times and both offsets when a meeting crosses a clock change. */
 function eventLine({ title, start, end }: Of<"event">) {
@@ -197,6 +225,11 @@ const KINDS: {
     about: "an app (name, link)",
     line: (n) => `In ${n.name}`,
     page: '`{kind: "app", name, url?}`: a step he does in another app (a bank app, a booking app). `name` as the app is called; `url` an `https` link into it (a universal link or its store page), opened by his own tap (his phone shows its host), never a custom scheme. Never guess a link. Example: `{"kind":"app","name":"Grab","url":"https://grab.example.com/open"}`.',
+  },
+  call: {
+    about: "a call he makes (name, number)",
+    line: (n) => `Call ${n.name}, ${numberWordsOf(n.number)}`,
+    page: '`{kind: "call", name, number, source, role?, ref?}`: a phone call only he can make, when writing or acting for him can\'t settle it. `number` as found, never guessed, in full international form: `+`, its country code, then digits only (a local, short, emergency or service number is refused). `source` where it was found, in a few words he knows, and `ref` the message, file or observation holding it, when there is one. `name` who answers; `role` what they are. His phone shows them beside one button that calls; the tap tells Life nothing, so give an option "I called", with `ends: "step"` only when the card\'s `subject` is an open step (refused elsewhere; `fetch("ask/options")`), and say in `context` why now and what to settle on the call. Example: `{"kind":"call","name":"Kit Rowan","role":"Notary","number":"+33199001234","source":"Kit\'s mail of 20 Nov"}`.',
   },
   event: {
     about: "a calendar event (title, times)",
@@ -395,9 +428,11 @@ export const isToPayee = (
     );
   });
 
-/** The refs a card's needs name (a QR's message): each must open, like its `context`'s links. */
+/** The refs a card's needs name (a QR's message, where a call's number was found): each must open, like its `context`'s links. */
 export const needRefsOf = (needs: readonly RequestNeed[] = []) =>
-  needs.flatMap((n) => (n.kind === "qr" && n.ref ? [n.ref] : []));
+  needs.flatMap((n) =>
+    (n.kind === "qr" || n.kind === "call") && n.ref ? [n.ref] : []
+  );
 
 /** The event a card's `adds` option writes: its one `event` need. */
 /** The card's one `signin` need, if it has one. */

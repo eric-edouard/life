@@ -71,18 +71,13 @@ const createPressHarness = (
   const s = services(testConfig(`http://localhost:${port}`, SCOPE_ENV), db, {
     audio: audioStore,
     mac: {
-      able: () => true,
       dictatingSince: () => NONE,
       live: () => NONE,
-      llm: () => Promise.resolve({ inputTokens: 0, outputTokens: 0, text: "" }),
-      llmState: () => ({ able: true, reason: NONE }),
-      onAble: () => undefined,
       onState: () => undefined,
       requestProof: () => {
         onProof();
         return true;
       },
-      resetUnable: () => undefined,
       stuckSince: () => NONE,
       upgrade: () => false,
       vouchedThrough: getVouched,

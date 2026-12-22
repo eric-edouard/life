@@ -56,6 +56,7 @@ const assignmentBy = (
 };
 
 interface Work {
+  agentService: AgentService;
   auto: AssignmentRow;
   his: AssignmentRow;
 }
@@ -64,6 +65,7 @@ interface Work {
 const workOf = (): Work => {
   const { agentService } = setup();
   return {
+    agentService,
     auto: assignmentBy(agentService, "agent_service"),
     his: assignmentBy(agentService, "owner"),
   };
@@ -120,10 +122,11 @@ describe("powerOf for an unknown sender's work", () => {
   });
 
   it("reads full for his own work, reads for no assignment or a matter Life can't read", async () => {
-    const { auto, his } = workOf();
-    expect(await readAssignmentPower(his)).toBe("full");
-    expect(await readAssignmentPower(undefined)).toBe("reads");
-    expect(await readAssignmentPower(auto)).toBe("reads");
+    const { agentService, auto, his } = workOf();
+    const { db } = agentService;
+    expect(await readAssignmentPower(db, his)).toBe("full");
+    expect(await readAssignmentPower(db, undefined)).toBe("reads");
+    expect(await readAssignmentPower(db, auto)).toBe("reads");
   });
 });
 

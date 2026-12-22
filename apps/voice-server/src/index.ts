@@ -1,5 +1,10 @@
 import { clock } from "@life/server/src/core/clock";
 import { drainReporting } from "@life/server/src/core/developer-reporting";
+import { WINDOWS } from "@life/server/src/core/platform";
+import {
+  clearVoiceModelCalls,
+  runVoiceModelCall,
+} from "@life/server/src/models/voice-model-call";
 import { connect, holdArchive, migrateDb } from "@voice/db";
 
 import { createApp } from "./app";
@@ -68,12 +73,17 @@ settleInterruptedSends(db);
 if (config.AUDIO_DIR) {
   await clearAudioParts(config.AUDIO_DIR);
 }
+await clearVoiceModelCalls().catch((error: unknown) =>
+  reportError(db, "model call folders", error)
+);
 const queue = queueCache(db, VOICE_MAP_WORKER_URL);
 process.on("exit", () => queue.close());
 // Pre-warm the naming queue off-thread at boot so the first GET /naming-queue hits warm cache instead of cold-scanning.
 queue.warm();
 const s = services(config, db, {
   audio: audioStore(config),
+  // Not on Windows yet: the call was never made there.
+  runModelCall: WINDOWS ? null : runVoiceModelCall,
   queue,
   search: searchFor(db),
 });
@@ -90,7 +100,7 @@ search?.index();
 worker
   .tick()
   .catch((error: unknown) => reportError(db, "reconcile loop", error));
-// What is due to summarize, for `GET /status`, before the first tick (it rolls if the Mac is there).
+// What is due to summarize, for `GET /status`, before the first tick.
 rolling.drain();
 let snapshotAfter = 0;
 let checkInAfter = 0;
@@ -127,8 +137,7 @@ setInterval(() => {
   stagger(30_000, () => {
     // A thin phone's pages not labeled or cut yet (a pass after each stored batch does most).
     s.pages.poke();
-    // Sources a regroup failed to cover, then the summaries due, if the Mac is there (they also
-    // start the moment the Mac wakes).
+    // Sources a regroup failed to cover, then the voices still to read.
     logged(db, "regroup", () => {
       regroupDirty(db);
     });

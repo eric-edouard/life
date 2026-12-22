@@ -542,6 +542,9 @@
     "need kind: app": {
       "component": "AskCard"
     },
+    "need kind: call": {
+      "component": "AskCard"
+    },
     "need kind: event": {
       "component": "AskCard",
       "states": [

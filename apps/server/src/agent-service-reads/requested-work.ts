@@ -1,5 +1,8 @@
 import type { Database } from "bun:sqlite";
 
+import { z } from "zod";
+
+import { parseJsonWith } from "../core/json";
 import {
   initiativeSince,
   isAgentRepliesOn,
@@ -18,6 +21,8 @@ import {
   REPLY_REACTED,
   WORK_REPORTED,
 } from "../events/events";
+import { refKeyOf } from "../memory/corrections/deletions";
+import { isStandingAskOf } from "../memory/matters/matter-direct";
 import { isEligibleForMatterReview } from "../memory/matters/matter-events";
 import { readIsOwnerHolding } from "../memory/matters/matter-folds";
 import {
@@ -33,18 +38,47 @@ import type {
 } from "./agent-service-read";
 import {
   agentOf,
+  eventRefOf,
   openAssignments,
   readCursor,
   selectQueuedEvents,
 } from "./agent-service-read";
 import { isAwaitedResult } from "./handed-work-reads";
 
-interface SubjectBoundary {
-  event: number;
-  handed: number;
-  ref: string;
-  turn: number;
-}
+const SubjectBoundary = z.object({
+  event: z.number(),
+  handed: z.number(),
+  ref: z.string(),
+  turn: z.number(),
+});
+type SubjectBoundary = z.infer<typeof SubjectBoundary>;
+
+const When = z.object({ at: z.string().optional() }).optional();
+/** The facts `ownerActionAt` reads of an event's payload; a field of another shape is another event's. */
+const OwnerAction = z
+  .object({
+    answer: When.catch(undefined),
+    at: z.string().optional().catch(undefined),
+    revision: When.catch(undefined),
+    subject: z.string().nullish().catch(undefined),
+    subjectRef: z.string().optional().catch(undefined),
+  })
+  .nullish();
+
+/** The facts a queued `matter.woke` keeps for `isStandingAskOf`. */
+const WokenFor = z.object({
+  matter: z.string(),
+  source: z
+    .object({
+      at: z.string(),
+      channel: z.string().optional(),
+      chat: z.string().optional(),
+      sender: z.string().optional(),
+      sourceRef: z.string().optional(),
+    })
+    .optional(),
+  why: z.string(),
+});
 
 // The service can have queued work, overdue deadlines and unpolled answers at activation.
 // A poll timestamp proves receipt only. His action has its own timestamp in the payload.
@@ -57,15 +91,7 @@ const ownerActionAt = (
     // Both are inserted synchronously by the owner-facing call, never polled.
     return e.receivedAt;
   }
-  const p:
-    | undefined
-    | {
-        at?: string;
-        subject?: AssignmentRow["matter_id"];
-        subjectRef?: string;
-        answer?: { at?: string };
-        revision?: { at?: string };
-      } = JSON.parse(e.payload);
+  const p = parseJsonWith(e.payload, OwnerAction, e.name);
   const at = p?.at ?? "";
   switch (e.name) {
     case OWNER_REQUEST_ANSWERED:
@@ -87,9 +113,9 @@ const readBoundary = (
   assignment: string
 ): SubjectBoundary | undefined => {
   const cursor = readCursor(db, subjectCursorOf(assignment));
-  const boundary: SubjectBoundary | undefined =
-    cursor !== null && cursor.length > 0 ? JSON.parse(cursor) : undefined;
-  return boundary;
+  return cursor !== null && cursor.length > 0
+    ? parseJsonWith(cursor, SubjectBoundary, "subject cursor")
+    : undefined;
 };
 
 /** Event name for facts-only matter wakes (`host/matters/matter-waits.ts`). */
@@ -266,6 +292,87 @@ const isStandingReplyAskOf = (s: AssignmentRow): boolean =>
   isAgentRepliesOn() &&
   isReplyMatterKeyOf(readMatterById(s.matter_id)?.matterKey);
 
+/**
+ * Whether queued event `e` is his standing ask on `s`'s matter (`isStandingAskOf`), read against his instructions as they
+ * stand now. One queued before its sender was stamped is none.
+ */
+export const isStandingAskEvent = (
+  s: Pick<AssignmentRow, "matter_id">,
+  e: Pick<EventRow, "name" | "payload">
+): boolean => {
+  if (e.name !== MATTER_WOKE_EVENT || s.matter_id === null) {
+    return false;
+  }
+  const w = parseJsonWith(e.payload, WokenFor, e.name);
+  if (w.source?.sender === undefined) {
+    return false;
+  }
+  const matterNow = readMergedInto();
+  const id = matterNow(s.matter_id);
+  const matter = matterNow(w.matter) === id ? readMatterById(id) : undefined;
+  return Boolean(matter && isStandingAskOf(matter, w));
+};
+
+/**
+ * How his standing asks bear on assignment `s`: `inForce`, one that still holds brought it a message of its matter; `ended`,
+ * the ones that brought it any in this requests-only period have since been withdrawn or deleted; none, no such ask.
+ */
+export const readStandingAskOf = (
+  db: Database,
+  s: Pick<AssignmentRow, "id" | "matter_id">
+): "ended" | "inForce" | undefined => {
+  const requested = requestedWorkSince();
+  const matterNow = readMergedInto();
+  let isEnded = false;
+  const rows = db
+    .query<Pick<EventRow, "name" | "payload">, [string, string]>(
+      "select name, payload from event where assignment_id = ? and name = ? order by rowid desc"
+    )
+    .all(s.id, MATTER_WOKE_EVENT);
+  for (const e of rows) {
+    if (isStandingAskEvent(s, e)) {
+      return "inForce";
+    }
+    const w = parseJsonWith(e.payload, WokenFor, e.name);
+    isEnded ||=
+      requested !== undefined &&
+      s.matter_id !== null &&
+      w.why === "news" &&
+      w.source?.sender !== undefined &&
+      Date.parse(w.source.at) >= Date.parse(requested) &&
+      matterNow(w.matter) === matterNow(s.matter_id);
+  }
+  return isEnded ? "ended" : undefined;
+};
+
+/**
+ * The events assignment `s`'s begun turns were handed, one list a turn, newest first. A settled event carries its turn's end
+ * (`closeTurn`); one still pending goes by the last turn it was handed to, a running one the newest.
+ */
+export const readHandedByTurn = (
+  db: Database,
+  s: Pick<AssignmentRow, "id">
+): Pick<EventRow, "name" | "payload">[][] => {
+  const rows = db
+    .query<Pick<EventRow, "name" | "payload"> & { read: string }, [string]>(
+      `select * from (
+         select e.name, e.payload, coalesce(e.consumed_at, e.dropped_at, (
+           select max(coalesce(t.ended_at, '~')) from turn t join turn_input i on i.turn_id = t.id
+           where t.assignment_id = e.assignment_id and t.begun_at is not null and i.source = 'event' and i.ref = ${eventRefOf("e")}
+         )) as read
+         from event e where e.assignment_id = ?
+       ) where read is not null order by read desc`
+    )
+    .all(s.id);
+  return [...Map.groupBy(rows, (r) => r.read).values()];
+};
+
+/** The message or turn a `matter.woke` tells of, one key however it reached the matter (its watch, or the observer's news). */
+const wokenKeyOf = (e: SelectedEvent): string =>
+  refKeyOf(
+    parseJsonWith(e.payload, WokenFor, e.name).source?.sourceRef ?? e.eventId
+  );
+
 /** Admission for both the first selection and the recheck at claim, and for in-turn steering. */
 export const requestedWakeOf = (
   db: Database,
@@ -292,6 +399,15 @@ export const requestedWakeOf = (
           "select 1 from turn where assignment_id = ? and begun_at is not null limit 1"
         )
         .get(s.id));
+  // A standing ask brings along its message's other wake, heard by a wait that no longer holds: one turn reads both.
+  const isAsked = (e: SelectedEvent): boolean =>
+    e.name === MATTER_WOKE_EVENT &&
+    events.some(
+      (x) =>
+        x.name === MATTER_WOKE_EVENT &&
+        wokenKeyOf(x) === wokenKeyOf(e) &&
+        isStandingAskEvent(s, x)
+    );
   return {
     allowClock: wait !== undefined || isFirst,
     events: events.filter((e) => {
@@ -317,7 +433,8 @@ export const requestedWakeOf = (
         (wait !== undefined && Date.parse(e.receivedAt) >= Date.parse(wait)) ||
         (isFirst &&
           e.name === MATTER_WOKE_EVENT &&
-          Date.parse(e.receivedAt) >= cutoff)
+          Date.parse(e.receivedAt) >= cutoff) ||
+        isAsked(e)
       );
     }),
   };

@@ -34,7 +34,7 @@ Voice, Life's voice layer (the pendant pipeline: the phone app, the voice server
 Its pipeline rules are in `apps/voice-server/AGENTS.md`; read them before changing any of these or `scripts/voice/`. Life.app runs the voice server and the Mac helper as launchd jobs
 (`apps/server/src/host/processes/voice.ts`). The voice server runs as its own process; Life reads it only through its
 REST contract (`apps/voice-server/openapi.json`), never its code or its database; the voice server may use
-Life's `core/`. Only instants cross that contract: a local day is Life's to bound (`zoneAt`). The phone app is a client
+Life's `core/` and one entry of `models/` (`voice-model-call.ts`). Only instants cross that contract: a local day is Life's to bound (`zoneAt`). The phone app is a client
 of Life's connector, paired like any app; it holds no second API. One gate, `bun run check` at the root, covers both.
 
 ## Where Life's value is

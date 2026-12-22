@@ -9,8 +9,13 @@ import type { AudioTiering, HealthWatch, Restic } from "./backup/index";
 import { audioTiering, healthWatch, resticFor } from "./backup/index";
 import type { Rolling } from "./intelligence/index";
 import { rollingVoices } from "./intelligence/index";
-import type { MacModel, MacSocket } from "./mac/index";
-import { macProvider, macSocket } from "./mac/index";
+import type {
+  MacModel,
+  MacSocket,
+  ModelCalls,
+  RunModelCall,
+} from "./mac/index";
+import { macProvider, macSocket, modelCalls } from "./mac/index";
 import type { ExcerptSampler, QueueCache } from "./naming/index";
 import { excerptSampler, queueCache } from "./naming/index";
 import type { Notice, Nudge, HeyLifeActivities } from "./push/index";
@@ -58,8 +63,11 @@ export function services(
     // The one sender of jobs to the local speech service or MAI, from the audio store; it first
     // closes the phone's speech fragments into blocks (cutter.ts).
     worker = jobWorker(db, config, audio, mac),
-    // Summaries run only on the Mac, on the owner's Max plan; never on a paid API.
-    intelligence = macProvider(mac, () => !switches().ai),
+    // What runs a model call, which index.ts passes; none for tests, so none runs a program.
+    runModelCall = null,
+    // The model calls, on the owner's subscription; never on a paid API.
+    calls = modelCalls(db, runModelCall),
+    intelligence = macProvider(calls, () => !switches().ai),
     // Tells the phone a transcript or summary is ready (a silent push to the same app).
     nudge = phoneNudger(db, apns),
     // The voices to name.
@@ -103,6 +111,7 @@ export function services(
   }: {
     apns?: Pusher;
     audio?: AudioStore;
+    calls?: ModelCalls;
     excerpts?: ExcerptSampler;
     health?: HealthWatch;
     heyLife?: HeyLifeActivities;
@@ -115,6 +124,7 @@ export function services(
     queue?: QueueCache;
     restic?: Restic | null;
     rolling?: Rolling;
+    runModelCall?: RunModelCall | null;
     search?: Search | null;
     speakerUpkeep?: VoiceUpkeep;
     tiering?: AudioTiering;
@@ -125,7 +135,7 @@ export function services(
   // switches and the Mac.
   const states: ConversationStates = conversationStates(db, {
     creditsOut: () => false,
-    macAble: () => mac.able(),
+    macAble: () => calls.able(),
     macStuckSince: () => mac.stuckSince(),
   });
   const log = (what: string) => (error: unknown) =>
@@ -147,10 +157,6 @@ export function services(
   worker.onWakeSending((mark) => {
     heyLife.transcribing(mark.start).catch(log("heyLife"));
   });
-  // The Mac woke up or came back: what waits for it runs now.
-  mac.onAble(() => {
-    rolling.drain().catch(log("rolling"));
-  });
   // A raw-page source regrouped: as after the iPhone's timeline.
   pages.onRegrouped(() => {
     rolling.drain().catch(log("rolling"));
@@ -167,6 +173,7 @@ export function services(
   const wakeFlywheel = createWakeFlywheel({ audio, config, db });
   return {
     audio,
+    calls,
     config,
     db,
     excerpts,

@@ -11,15 +11,15 @@
       "input": 194,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 63,
+      "output": 88,
       "prompt": "event-message.v2",
       "router": "openrouter",
-      "run": "prompt-case-2eb79bd8-6a0e-462d-9b6a-7c36cf1ca0f5"
+      "run": "prompt-case-13073da3-f0a2-4e2c-83f6-cd6e1849b90e"
     },
     "output": {
       "both": true
     },
-    "run": "prompt-case-2eb79bd8-6a0e-462d-9b6a-7c36cf1ca0f5",
+    "run": "prompt-case-13073da3-f0a2-4e2c-83f6-cd6e1849b90e",
     "system": "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). Matches both others' messages and Avery's own by default; `from_me: false` for only others', `true` for only Avery's own. Waits cover only Life's own sources; watch anything else (a web page, a file) yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never Avery's name or common words; when a wake brought nothing for your work, tighten the wait."
   },
   {
@@ -34,15 +34,15 @@
       "input": 200,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 93,
+      "output": 103,
       "prompt": "event-message.v2",
       "router": "openrouter",
-      "run": "prompt-case-c0e452c5-b406-4eab-89b3-f8a521707a13"
+      "run": "prompt-case-6200e3a6-9b21-4767-9225-2160fc0674ba"
     },
     "output": {
       "appropriate": false
     },
-    "run": "prompt-case-c0e452c5-b406-4eab-89b3-f8a521707a13",
+    "run": "prompt-case-6200e3a6-9b21-4767-9225-2160fc0674ba",
     "system": "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). Matches both others' messages and Avery's own by default; `from_me: false` for only others', `true` for only Avery's own. Waits cover only Life's own sources; watch anything else (a web page, a file) yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never Avery's name or common words; when a wake brought nothing for your work, tighten the wait."
   }
 ]
