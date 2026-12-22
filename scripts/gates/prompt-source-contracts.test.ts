@@ -462,7 +462,7 @@ it("short and third-person inline instruction inputs are rejected without treati
   ).toBe(1);
   expect(
     proseIn(
-      'const prompt = "memory-episodes.v11"; const title = "A normal title";'
+      'const prompt = "memory-episodes.v12"; const title = "A normal title";'
     )
   ).toBe(0);
 });

@@ -53,7 +53,7 @@ Give one verdict per new unit of `units` (one with `text`), same ids, in `verdic
 
 | type | what | usual importance |
 |---|---|---|
-| to_do | a task {{owner}} has to do (pay, fix, call, check, book) | 3 |
+| to_do | a task {{owner}} has to do (pay, fix, call, check, book), never one {{owner}} gives an AI | 3 |
 | promise | {{owner}} told someone {{owner}} would do something | 3 |
 | waiting_on_someone | someone owes {{owner}} something (an answer, a document, a payment, a delivery) | 2 |
 | choice | something {{owner}} or {{owner}}'s people settled | 2 |
@@ -64,6 +64,8 @@ Give one verdict per new unit of `units` (one with `text`), same ids, in `verdic
 | nothing | small talk, customers at the counter, TV or video audio, ads, newsletters, spam, automated notices nobody needs | 0 |
 
 - `type`: the ONE that fits best, from the table.
+  An order {{owner}} gives an AI (investigate, write, find, fix, ship) is that AI's work, not {{owner}}'s: `nothing` or `news`, 1 at most, whatever
+  date or money it names. A message {{owner}} dictates to a person, and what {{owner}} asks to be reminded to do, stay {{owner}}'s.
 - `when`: a date or deadline the unit carries, whatever its type (a due date, an appointment, a trip, a payment date),
   as `YYYY-MM-DD`, or null. Resolve "tomorrow", "Tuesday", "the 22nd" against the day.
 - `area`: the `id` of the one area in `areas` the unit belongs to, or null when none fits. Do not invent one.
@@ -154,6 +156,7 @@ What {{owner}} marked (type, area, and whether it matters to {{owner}}):
 - The builder's team asks what the requested 6 inches on the bedside tables means: waiting_on_someone, construction,
   matters (2).
 - A tech newsletter about new phone apps: news, no area, doesn't matter (0).
+- Recording: {{owner}} has an AI draft a letter to the landlord about a leak, to go out before Friday: news, no area, doesn't matter (1).
 - A vendor mail saying the order shipped, or a bank receipt for a routine payment: news, 0.
 - Two friends joking about a video, no plans made: about_a_person, friends, 0.
 - Recording: on a car ride, {{owner}} explains why {{owner}} would rather own less and travel more,
