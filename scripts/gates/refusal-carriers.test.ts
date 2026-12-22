@@ -62,8 +62,8 @@ const HAND_THROW_BASELINE: Record<string, number> = {
   "apps/server/src/host/settings/settings-gate.ts": 17,
   "apps/server/src/host/setup/mac-steps.ts": 3,
   "apps/server/src/memory/asks/draft.ts": 5,
-  "apps/server/src/memory/corrections/delete-from-memory.ts": 4,
-  "apps/server/src/memory/corrections/deletion-targets.ts": 18,
+  "apps/server/src/memory/delete-from-memory.ts": 4,
+  "apps/server/src/memory/deletion-targets.ts": 18,
   "apps/server/src/wire/settings/setting-definitions.ts": 3,
 };
 

@@ -8,13 +8,13 @@ import {
   isEligibleForMatterReview,
   isOpenMatter,
 } from "@life/server/src/memory/matters/matter-events";
-import type { ObserverAsk } from "@life/server/src/memory/matters/matter-observer";
-import { observeMatter } from "@life/server/src/memory/matters/matter-observer";
-import type { ObserverReaders } from "@life/server/src/memory/matters/matter-observer-readers";
-import type { ReadRequest } from "@life/server/src/memory/matters/matter-reread";
-import { unavailable } from "@life/server/src/memory/matters/matter-reread";
 import { relevantMattersOf } from "@life/server/src/memory/matters/matter-subject";
 import type { FreshRead } from "@life/server/src/memory/matters/matter-support";
+import type { ObserverAsk } from "@life/server/src/memory/observer/matter-observer";
+import { observeMatter } from "@life/server/src/memory/observer/matter-observer";
+import type { ObserverReaders } from "@life/server/src/memory/observer/matter-observer-readers";
+import type { ReadRequest } from "@life/server/src/memory/observer/matter-reread";
+import { unavailable } from "@life/server/src/memory/observer/matter-reread";
 import { isModelProviderReachable } from "@life/server/src/models/llm";
 import type { MatterNow } from "@life/server/src/records/matter-event";
 import {

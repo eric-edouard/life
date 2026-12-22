@@ -420,7 +420,7 @@
         "apps/server/src/memory/corrections/corrections.ts",
         "apps/server/src/memory/owner-requests/defer-owner-request.ts",
         "apps/server/src/memory/ledger/icon-picks.ts",
-        "apps/server/src/memory/ledger/instructions.ts",
+        "apps/server/src/memory/matters/instructions.ts",
         "apps/server/src/memory/matters/matter-events.ts",
         "apps/server/src/memory/observations/observation-status.ts",
         "apps/server/src/memory/observations/observations-now.ts",

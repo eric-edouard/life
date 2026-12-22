@@ -16,13 +16,14 @@ import { MAIN_QUESTION, SENT_BACK } from "../../events/events";
 import { ownerMomentNow } from "../../host/owner-requests/owner-state";
 import type { StoredDraft } from "../../memory/asks/draft";
 import { OWNER } from "../../memory/identity/read-truth";
-import type { instructionsFor } from "../../memory/ledger/instructions";
-import { decidingOf, effectOf } from "../../memory/ledger/instructions";
+import { readPaymentEvidenceProblem } from "../../memory/lookups/payment-evidence";
+import type { instructionsFor } from "../../memory/matters/instructions";
+import { decidingOf, effectOf } from "../../memory/matters/instructions";
 import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
-import { recordDeliveredIfPending } from "../../memory/owner-requests/checked-background-writes";
+import { recordDeliveredIfPending } from "../../memory/needs-owner/checked-background-writes";
 import { nextTimeOfDayAt } from "../../memory/owner-requests/later-time";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
@@ -35,7 +36,6 @@ import {
   readExchangeCounts,
   replyHourOf,
 } from "../../memory/people/exchange-counts";
-import { readPaymentEvidenceProblem } from "../../memory/reads/payment-evidence";
 import { dayNow, dayStart, zoneNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
 import type { AgentService } from "../store/agent-service-writes";

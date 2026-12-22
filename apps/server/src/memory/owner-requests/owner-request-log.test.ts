@@ -3,8 +3,8 @@ import { rmSync } from "node:fs";
 
 import { clock, DAY } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
-import { answerSubmittedRequest } from "./answer-submitted-request";
-import { submitOwnerRequest } from "./submit-owner-request";
+import { answerSubmittedRequest } from "../needs-owner/answer-submitted-request";
+import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { OWNER_REQUESTS } from "./submitted-request-events";
 
 afterEach(() => rmSync(OWNER_REQUESTS, { force: true }));

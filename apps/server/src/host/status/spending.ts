@@ -10,7 +10,7 @@ import { log, logDays, logEvents } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { readMonthlyUsd, readPreferences, settings } from "../../core/settings";
-import { decidingOf, instructionsFor } from "../../memory/ledger/instructions";
+import { decidingOf, instructionsFor } from "../../memory/matters/instructions";
 import { assembleRuns } from "../../memory/runs/run-log";
 import { spareQuota } from "../../memory/runs/schedule";
 import type {

@@ -588,11 +588,11 @@
     "journeys": [],
     "sources": [
       "apps/server/src/memory/intake/arrival-gate.ts",
-      "apps/server/src/memory/matters/matter-arrival.ts"
+      "apps/server/src/memory/observer/matter-arrival.ts"
     ],
     "tests": [
       "apps/server/src/memory/intake/arrival-gate.test.ts",
-      "apps/server/src/memory/matters/matter-arrival.test.ts"
+      "apps/server/src/memory/observer/matter-arrival.test.ts"
     ],
     "evidence": "Arrival eligibility and matter creation with prepared messages.",
     "related": ["matters", "timing"]
@@ -831,13 +831,13 @@
     "limit": "If another change wins while Life is reviewing, it discards the stale update. Review the current matter before acting.",
     "journeys": ["J026"],
     "sources": [
-      "apps/server/src/memory/matters/matter-arrival.ts",
+      "apps/server/src/memory/observer/matter-arrival.ts",
       "apps/server/src/host/night/matter-night.ts",
-      "apps/server/src/memory/matters/matter-sweep.ts",
+      "apps/server/src/memory/observer/matter-sweep.ts",
       "apps/server/src/memory/matters/matter-situations.ts"
     ],
     "tests": [
-      "apps/server/src/memory/matters/matter-sweep.test.ts",
+      "apps/server/src/memory/observer/matter-sweep.test.ts",
       "apps/server/src/memory/matters/matter-situations.test.ts"
     ],
     "evidence": "Stale revisions and matter updates on fixtures.",
@@ -851,7 +851,7 @@
     "limit": "A missing link can leave an item outside a goal. The ranking is an inference. You supply the goal itself.",
     "journeys": ["J026"],
     "sources": [
-      "apps/server/src/memory/reads/read-open-items.ts",
+      "apps/server/src/memory/lookups/read-open-items.ts",
       "apps/server/src/memory/pages/project-situations.ts",
       "apps/server/src/records/owner-text.ts"
     ],
@@ -932,7 +932,7 @@
     "journeys": ["J025"],
     "sources": [
       "apps/server/src/memory/reads/open-by-id.ts",
-      "apps/server/src/memory/reads/words.ts",
+      "apps/server/src/memory/lookups/words.ts",
       "apps/ios/Life/Thread/AnswerView.swift"
     ],
     "tests": [
@@ -1002,12 +1002,12 @@
     "limit": "A changed selection needs a fresh preview. Related cards can disappear. A failed task removal does not roll back the memory change. Originals and backups can remain.",
     "journeys": ["J030"],
     "sources": [
-      "apps/server/src/memory/corrections/delete-from-memory.ts",
+      "apps/server/src/memory/delete-from-memory.ts",
       "apps/server/src/memory/corrections/deletions.ts",
       "apps/server/src/host/acts/deletion-door.ts"
     ],
     "tests": [
-      "apps/server/src/memory/corrections/delete-from-memory.test.ts",
+      "apps/server/src/memory/delete-from-memory.test.ts",
       "apps/server/src/host/acts/deletion-door.test.ts"
     ],
     "evidence": "Selection checks, filtered reads and failure at the task boundary.",
@@ -1022,7 +1022,7 @@
     "journeys": ["J030"],
     "sources": [
       "apps/server/src/host/commands/rebuild-derived.ts",
-      "apps/server/src/memory/store/derived-stores.ts",
+      "apps/server/src/memory/derived-stores.ts",
       "apps/server/src/memory/search/chat-search-index.ts"
     ],
     "tests": [
@@ -1239,7 +1239,7 @@
     "limit": "A narrow rule may leave other chats unchanged. Suppressing work can also close affected matters.",
     "journeys": ["J013"],
     "sources": [
-      "apps/server/src/memory/ledger/apply-instruction.ts",
+      "apps/server/src/memory/matters/apply-instruction.ts",
       "apps/server/src/host/http/tools/instruction-tools.ts",
       "apps/ios/Life/Settings/InstructionsHistoryPage.swift"
     ],
@@ -1450,13 +1450,13 @@
     "limit": "Return to the latest version before approving. A competing draft or a fresh message can invalidate the old one.",
     "journeys": ["J002", "J042"],
     "sources": [
-      "apps/server/src/memory/owner-requests/hand-edit.ts",
+      "apps/server/src/memory/needs-owner/hand-edit.ts",
       "apps/server/src/memory/owner-requests/draft-contest.ts",
-      "apps/server/src/memory/owner-requests/answered-himself.ts"
+      "apps/server/src/memory/needs-owner/answered-himself.ts"
     ],
     "tests": [
       "apps/server/src/host/owner-requests/owner-request-revision-flow.test.ts",
-      "apps/server/src/memory/owner-requests/answered-himself.test.ts"
+      "apps/server/src/memory/needs-owner/answered-himself.test.ts"
     ],
     "evidence": "Version changes and withdrawal after an outside reply.",
     "related": ["approval", "delivery"]

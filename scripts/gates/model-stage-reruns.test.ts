@@ -154,11 +154,11 @@ const MODEL_STAGES: readonly Stage[] = [
     stage: "icons",
   },
   {
-    file: "memory/ledger/rule-matches.ts",
+    file: "memory/matters/rule-matches.ts",
     key: "once per instruction in words as it is recorded (`applyInstruction`): a code effect or a line already ended asks nothing",
     prompts: ["memory-rule-matches.v2"],
     rerun:
-      "memory/ledger/apply-instruction.test.ts::no model runs on save for a code effect, nor for a line already ended",
+      "memory/matters/apply-instruction.test.ts::no model runs on save for a code effect, nor for a line already ended",
     stage: "rule-matches",
   },
 ];

@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { Person } from "../../records/people-file";
 import { about, inputs } from "../../test-data/owner-requests-test-inputs";
 import { inferred, said } from "../../test-data/record-fixtures";
-import { requestsForOwnerOf } from "../owner-requests/owner-request-model";
+import { requestsForOwnerOf } from "../needs-owner/owner-request-model";
 import {
   samePersonAsksOf,
   samePersonPairOf,

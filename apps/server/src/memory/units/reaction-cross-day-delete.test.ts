@@ -6,7 +6,7 @@ import {
   bridgedReactionDeletionFixture,
   whatsappReactionDeletionFixture,
 } from "../../test-data/reaction-deletion-fixture";
-import { deleteFromMemory } from "../corrections/delete-from-memory";
+import { deleteFromMemory } from "../delete-from-memory";
 import { loadTruth } from "../identity/read-truth";
 import { reindex } from "../search/index-writer";
 import { search } from "../search/search";

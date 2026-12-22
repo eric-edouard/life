@@ -108,7 +108,7 @@ memory-matters memory-allow-matters memory-owner-requests memory-allow-owner-req
   ],
   [
     "memory-allow-ledger",
-    words("apps/server/src/memory/ledger/instructions.ts"),
+    words("apps/server/src/memory/matters/instructions.ts"),
     [
       ...MEMORY_BASE,
       ...words(
@@ -119,7 +119,7 @@ memory-matters memory-allow-matters memory-owner-requests memory-allow-owner-req
   [
     "memory-allow-matters",
     words(
-      "apps/server/src/memory/matters/matter-list.ts apps/server/src/memory/matters/matter-reread.ts"
+      "apps/server/src/memory/needs-owner/matter-list.ts apps/server/src/memory/observer/matter-reread.ts"
     ),
     [
       ...MEMORY_BASE,
@@ -131,8 +131,8 @@ memory-matters memory-allow-matters memory-owner-requests memory-allow-owner-req
   [
     "memory-allow-owner-requests",
     words(
-      `apps/server/src/memory/owner-requests/submit-owner-request.ts apps/server/src/memory/owner-requests/owner-request-context.ts apps/server/src/memory/owner-requests/owner-request-poll-slices.ts
-apps/server/src/memory/owner-requests/owner-request-quotes.ts apps/server/src/memory/owner-requests/owner-request-model.ts apps/server/src/memory/owner-requests/requests-for-owner.ts`
+      `apps/server/src/memory/needs-owner/submit-owner-request.ts apps/server/src/memory/needs-owner/owner-request-context.ts apps/server/src/memory/needs-owner/owner-request-poll-slices.ts
+apps/server/src/memory/needs-owner/owner-request-quotes.ts apps/server/src/memory/needs-owner/owner-request-model.ts apps/server/src/memory/owner-requests/requests-for-owner.ts`
     ),
     [
       ...MEMORY_BASE,
@@ -144,7 +144,7 @@ apps/server/src/memory/owner-requests/owner-request-quotes.ts apps/server/src/me
   [
     "memory-entry",
     words(
-      "apps/server/src/memory/historical-collection.ts apps/server/src/memory/corrections/delete-from-memory.ts apps/server/src/memory/corrections/deletion-targets.ts apps/server/src/memory/store/derived-stores.ts"
+      "apps/server/src/memory/historical-collection.ts apps/server/src/memory/delete-from-memory.ts apps/server/src/memory/deletion-targets.ts apps/server/src/memory/derived-stores.ts"
     ),
     [
       ...MEMORY_BASE,

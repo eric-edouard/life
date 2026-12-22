@@ -4,8 +4,8 @@ import { rmSync } from "node:fs";
 import { HOUR, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import type { Deletions } from "../corrections/deletions";
+import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { readCardActs } from "./owner-request-actions";
-import { submitOwnerRequest } from "./submit-owner-request";
 import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,

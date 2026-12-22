@@ -13,13 +13,13 @@ import {
   isPastCursor,
   latestCursorOf,
 } from "../asks/draft";
+import { answerSubmittedRequest } from "../needs-owner/answer-submitted-request";
+import { withdrawDraftsAnsweredInChat } from "../needs-owner/answered-himself";
+import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import * as sourcesModule from "../units/sources";
-import { answerSubmittedRequest } from "./answer-submitted-request";
-import { withdrawDraftsAnsweredInChat } from "./answered-himself";
 import { resolveDraft } from "./draft-ask";
 import { wroteSince } from "./draft-send";
 import { typedRequestOf } from "./request-submission";
-import { submitOwnerRequest } from "./submit-owner-request";
 import { OWNER_REQUESTS } from "./submitted-request-events";
 import { isSendingOf } from "./submitted-request-state";
 import { agentQuestionsNow } from "./submitted-requests";

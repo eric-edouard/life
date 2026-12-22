@@ -61,7 +61,7 @@ const CAPS: Record<string, Record<string, number>> = {
     "decisionName:check": 3,
     "decisionName:checkLaterByHisWord": 2,
   },
-  "apps/server/src/memory/owner-requests/answer-owner-request.ts": {
+  "apps/server/src/memory/needs-owner/answer-owner-request.ts": {
     "async:liftLaterOf": 1,
   },
 };

@@ -13,8 +13,8 @@ import {
   isToPayee,
   payeeNamesOf,
 } from "../../memory/asks/needs";
-import type { LookForDone } from "../../memory/owner-requests/answer-submitted-request";
-import { recordDoneSeenIfOpen } from "../../memory/owner-requests/checked-background-writes";
+import type { LookForDone } from "../../memory/needs-owner/answer-submitted-request";
+import { recordDoneSeenIfOpen } from "../../memory/needs-owner/checked-background-writes";
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
 import { fixesNow } from "../../memory/owner-requests/fix-owner-requests";
 import type {

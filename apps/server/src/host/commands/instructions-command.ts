@@ -1,13 +1,13 @@
 import { Command } from "commander";
 
 import { notDone } from "../../core/refused";
-import { applyInstruction } from "../../memory/ledger/apply-instruction";
-import { convertInstructionsToV2 } from "../../memory/ledger/convert-instructions-v2";
+import { applyInstruction } from "../../memory/matters/apply-instruction";
+import { convertInstructionsToV2 } from "../../memory/matters/convert-instructions-v2";
 import type {
   Effect,
   OwnerInstruction,
-} from "../../memory/ledger/instructions";
-import { readInstructions } from "../../memory/ledger/instructions";
+} from "../../memory/matters/instructions";
+import { readInstructions } from "../../memory/matters/instructions";
 import { matterOpsOf } from "../../memory/matters/matter-controls";
 import { readInstructionsView } from "../../memory/reads/instructions-view";
 import { deleteFromMemoryAndTodoItems } from "../acts/deletion-door";

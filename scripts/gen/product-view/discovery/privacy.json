@@ -34,12 +34,12 @@
       "limits": "A local repository cannot by itself guarantee confidentiality, disk encryption or backup. A memory deletion and removal of every source copy have different scopes.",
       "sources": [
         "apps/server/src/memory/store/commit-memory.ts:30",
-        "apps/server/src/memory/corrections/delete-from-memory.ts:166",
+        "apps/server/src/memory/delete-from-memory.ts:166",
         "apps/voice-server/src/store/audio-store.ts:47"
       ],
       "tests": [
         "apps/server/src/memory/identity/read-truth.test.ts:260",
-        "apps/server/src/memory/corrections/delete-from-memory.test.ts:109"
+        "apps/server/src/memory/delete-from-memory.test.ts:109"
       ],
       "proof": "commitMemory throws never-pushed error when a remote exists; deleteFromMemory records corrections without deleting source archives or backups.",
       "behaviors": ["sources", "erase"],
@@ -280,12 +280,12 @@
         "apps/server/src/core/redact.ts:37",
         "apps/server/src/host/owner-requests/inbox.ts:232",
         "apps/server/src/host/http/tools/messaging-tools.ts:232",
-        "apps/server/src/memory/corrections/delete-from-memory.ts:166",
-        "apps/server/src/memory/corrections/delete-from-memory.ts:505"
+        "apps/server/src/memory/delete-from-memory.ts:166",
+        "apps/server/src/memory/delete-from-memory.ts:505"
       ],
       "tests": [
         "apps/server/src/core/redact.test.ts:4",
-        "apps/server/src/memory/corrections/delete-from-memory.test.ts:109"
+        "apps/server/src/memory/delete-from-memory.test.ts:109"
       ],
       "proof": "redact.test.ts verifies secret, key, IBAN, and card redaction; delete-from-memory.test.ts checks preview digest confirmation and read filtering.",
       "behaviors": ["erase", "delivery"],
@@ -386,7 +386,7 @@
   "gaps": [
     "SECURITY.md:431 states nothing removes a lost phone yet and paired phone IDs stay paired, whereas apps/server/src/host/connector/oauth-store.ts:152 and pairing-tools.test.ts:71 implement revokePairedApp which removes both refresh tokens and non-shared phoneIds.",
     "docs/voice/SECURITY.md:13 references optional hosted S3 bucket storage for voice audio blocks and archive backups, whereas apps/voice-server/src/store/audio-store.ts:47 documents S3 storage as retired and enforces local AUDIO_DIR.",
-    "delete_from_memory in apps/server/src/memory/corrections/delete-from-memory.ts hides records without purging underlying source apps, archive databases, voice audio, git history, or backups, and instructions.jsonl keeps deleted lines hidden only on read.",
+    "delete_from_memory in apps/server/src/memory/delete-from-memory.ts hides records without purging underlying source apps, archive databases, voice audio, git history, or backups, and instructions.jsonl keeps deleted lines hidden only on read.",
     "Check the effective networking settings of installed helpers on each platform. A default in an individual service may differ from the host launch configuration.",
     "Windows hosts lack local speech recognition, voice-identity and embedder, forcing Voice transcription to rely solely on cloud mai and excluding on-device local transcription.",
     "A restricted model route does not constrain every tool the agent can use. Review each helper and its destinations separately. See SECURITY.md:99."

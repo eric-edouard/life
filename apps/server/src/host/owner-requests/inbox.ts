@@ -9,29 +9,29 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
-import { NO_LONGER_OPEN } from "../../memory/owner-requests/answer-owner-request";
-import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
+import {
+  inboxOf,
+  isInboxRequestForOwner,
+} from "../../memory/asks/opening-part";
+import { readDraftShown } from "../../memory/lookups/draft-shown";
+import type { PaymentEvidenceCard } from "../../memory/lookups/payment-evidence";
+import { readPaymentEvidenceProblem } from "../../memory/lookups/payment-evidence";
+import { readObservationSource } from "../../memory/lookups/read-appointments";
+import { NO_LONGER_OPEN } from "../../memory/needs-owner/answer-owner-request";
 import {
   byAsked,
   ownerRequestsAndKeyNow,
   readRequestsForOwner,
   requestsOnMatterOf,
-} from "../../memory/owner-requests/owner-request-model";
+} from "../../memory/needs-owner/owner-request-model";
+import { withPayeeAccountsOf } from "../../memory/needs-owner/your-move";
+import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
 import type {
   HeldRead,
   RequestForOwner,
 } from "../../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
-import { readDraftShown } from "../../memory/reads/draft-shown";
-import {
-  inboxOf,
-  isInboxRequestForOwner,
-} from "../../memory/reads/opening-part";
-import type { PaymentEvidenceCard } from "../../memory/reads/payment-evidence";
-import { readPaymentEvidenceProblem } from "../../memory/reads/payment-evidence";
-import { readObservationSource } from "../../memory/reads/read-appointments";
-import { withPayeeAccountsOf } from "../../memory/reads/your-move";
 import { askDeepLinkOf } from "../../memory/refs/refs";
 import { readEventZone, zoneNow } from "../../memory/time/zone-store";
 import { readMessageById } from "../../memory/units/message-by-id";

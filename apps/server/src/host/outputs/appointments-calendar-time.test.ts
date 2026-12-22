@@ -4,7 +4,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { writeWhole } from "../../core/files";
 import { readStoredAppointments } from "../../memory/appointments/appointments";
 import { arrivalIdOf } from "../../memory/appointments/arrival-appointments";
-import { readAppointmentSheet } from "../../memory/reads/read-appointments";
+import { readAppointmentSheet } from "../../memory/lookups/read-appointments";
 import {
   APPOINTMENTS,
   readReplyPath,

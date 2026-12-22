@@ -25,7 +25,7 @@ import { ASK_TOLD } from "../../events/events";
 import { ask, asksFor, readAskForRef } from "../../host/owner-requests/asks";
 import { spokenProblemsOf } from "../../host/status/spoken-health";
 import { hear } from "../../host/watcher/hear-wake-words";
-import { readFetch } from "../../memory/reads/words";
+import { readFetch } from "../../memory/lookups/words";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { localTime, time } from "../../memory/time/zone-store";
 import { apply } from "../../sources/voice-server/voice-server-feed";

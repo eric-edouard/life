@@ -105,7 +105,7 @@ recover missing history. Check the original source, its archive and the relevant
 Paths are relative to the installed root. The [source registry](../apps/server/src/memory/units/sources.ts)
 lists every supported archive, including those absent on this host. SQLite sidecars belong to their
 database. The last column shows how the memory pipeline rebuilds a store. Other rows are outside
-that pipeline. The [derived stores](../apps/server/src/memory/store/derived-stores.ts) are all excluded
+that pipeline. The [derived stores](../apps/server/src/memory/derived-stores.ts) are all excluded
 from [exports](../apps/server/src/host/backups/export.ts). For other state, see the
 [export tests](../apps/server/src/host/backups/export.test.ts).
 

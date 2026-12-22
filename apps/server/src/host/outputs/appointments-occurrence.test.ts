@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 
 import { writeWhole } from "../../core/files";
-import { readAppointmentSheet } from "../../memory/reads/read-appointments";
+import { readAppointmentSheet } from "../../memory/lookups/read-appointments";
 import { readReplyPath, ZONES } from "../../memory/store/memory-paths";
 import { noteZone, noteZones } from "../../memory/time/note-zones";
 import {

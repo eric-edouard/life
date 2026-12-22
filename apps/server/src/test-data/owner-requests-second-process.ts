@@ -3,7 +3,7 @@ import "./only-in-tests";
 // its environment (the same made-up data copy), it runs one action and says each step on its own stdout line, so the
 // test orders the two processes by what this one printed. Never run outside a test.
 import { OWNER_DATA_DIR, real, TEST } from "../core/paths";
-import { editDraftByHand } from "../memory/owner-requests/hand-edit";
+import { editDraftByHand } from "../memory/needs-owner/hand-edit";
 import { inOwnerRequestsTurn } from "../memory/owner-requests/owner-requests-lock";
 
 const [action = "", id = "", holdMs = "0"] = process.argv.slice(2);

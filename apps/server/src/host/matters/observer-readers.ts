@@ -3,8 +3,8 @@ import type {
   ChatState,
   MatterBatchItem,
 } from "../../memory/matters/matter-candidates";
-import type { ObserverReaders } from "../../memory/matters/matter-observer-readers";
-import { defaultObserverReaders } from "../../memory/matters/matter-observer-readers";
+import type { ObserverReaders } from "../../memory/observer/matter-observer-readers";
+import { defaultObserverReaders } from "../../memory/observer/matter-observer-readers";
 import { chatRefOf } from "../../memory/refs/refs";
 import { situationReadingsNow } from "../../personal/personal-add-ons";
 import {

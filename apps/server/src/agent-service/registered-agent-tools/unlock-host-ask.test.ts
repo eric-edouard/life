@@ -24,8 +24,8 @@ import {
   askOwnerToUnlockHost,
   unlockRequestOf,
 } from "../../host/owner-requests/unlock-host-ask";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { VERIFIES_OWNER_ONLY_REFUSAL } from "../../memory/owner-requests/request-submission";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { CORRECTIONS } from "../../memory/store/memory-paths";

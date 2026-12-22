@@ -11,7 +11,7 @@ import {
   readAgentsOnMatter,
   readRegisteredAgents,
 } from "../../host/agents/registered-agents";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readPeople } from "../../memory/people/read-people";
 import type { EventFilter } from "../../records/registered-agent";

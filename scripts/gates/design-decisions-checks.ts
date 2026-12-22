@@ -215,7 +215,7 @@ export function extraDesignDecisionChecksOf({
       expect(app("Thread/ThreadTurnQuestion")).toContain(
         ".overlay(alignment: .topLeading)"
       );
-      expect(read("apps/server/src/memory/reads/your-move.ts")).toContain(
+      expect(read("apps/server/src/memory/needs-owner/your-move.ts")).toContain(
         "title: step.text"
       );
     },

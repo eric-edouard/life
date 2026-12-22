@@ -44,7 +44,7 @@
       "files": ["apps/server/src/**"],
       "exclude": [
         "**/*.test.ts",
-        "apps/server/src/memory/owner-requests/answer-submitted-request.ts"
+        "apps/server/src/memory/needs-owner/answer-submitted-request.ts"
       ],
       "message": "Only the answer handler imports the answered-send operation; other callers may read its pure state helpers."
     },

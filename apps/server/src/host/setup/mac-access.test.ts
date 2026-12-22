@@ -27,10 +27,10 @@ import {
   COMPUTER_HANDOFFS,
   readComputerHandoff,
 } from "../../memory/asks/computer-handoff";
-import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
+import type { InboxRequestForOwner } from "../../memory/needs-owner/owner-request-model";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import { submittedRequestOf } from "../../memory/needs-owner/submitted-request-summary";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
-import { submittedRequestOf } from "../../memory/owner-requests/submitted-request-summary";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { storedCardVersionNow } from "../../test-data/card-version";
 import { expectWire } from "../../test-data/connector/wire-fixture";
@@ -103,7 +103,7 @@ beforeEach(async () => {
   chmodSync(FAKE, 0o755);
   process.env.LIFE_EVENTKIT = FAKE;
   listed = spyOn(
-    await import("../../memory/owner-requests/owner-request-model"),
+    await import("../../memory/needs-owner/owner-request-model"),
     "readRequestsForOwner"
   ).mockImplementation(async () =>
     agentQuestionsNow()

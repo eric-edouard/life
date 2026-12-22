@@ -46,7 +46,7 @@ const COVERED = [
     "SendStarted",
     "SendFailed",
   ].map((name) => `${OWNER_REQUESTS}#${name}`),
-  `${ROOT}memory/ledger/instructions.ts#OwnerInstruction`,
+  `${ROOT}memory/matters/instructions.ts#OwnerInstruction`,
   `${ROOT}memory/units/told-life.ts#ToldLife`,
 ];
 

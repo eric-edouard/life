@@ -188,8 +188,8 @@ const BASELINE: Record<string, Record<string, number>> = {
   },
   "apps/server/src/memory/owner-requests:agentQuestionsNow": {
     "apps/server/src/memory/owner-requests/submitted-requests.ts": 2,
-    "apps/server/src/memory/owner-requests/answer-submitted-request.ts": 2,
-    "apps/server/src/memory/owner-requests/submit-owner-request.ts": 3,
+    "apps/server/src/memory/needs-owner/answer-submitted-request.ts": 2,
+    "apps/server/src/memory/needs-owner/submit-owner-request.ts": 3,
   },
   "apps/server/src/memory/episodes:readEpisodes": {
     "apps/server/src/memory/episodes/read-episodes.ts": 1,
