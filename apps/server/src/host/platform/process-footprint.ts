@@ -1,6 +1,6 @@
 import { dlopen, FFIType } from "bun:ffi";
 
-import { isMac } from "./platform";
+import { isMac } from "../../core/platform";
 
 // What a process really costs in memory: macOS's physical footprint, which counts the pages it compressed or swapped
 // out, where RSS counts only those resident now. One system call, no child process. Windows takes no resource sample,
