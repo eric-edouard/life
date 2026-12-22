@@ -1,0 +1,148 @@
+import LifeWire
+import SwiftUI
+
+/// One of his messages while it is Life's draft: the same view from the tap that asks for it until its message takes its
+/// place. Life's step shimmers in it in the network's colour; the words land and it grows once to hold them; sent, its
+/// dashes and wash give way to the sent fill where it stands. Its insides and its foot are a sent bubble's from the
+/// start (`TextBubble`), so nothing moves when the message replaces it.
+struct DraftBubble<Content: View>: View {
+    let look: ChatLook
+    var isLastOfRun = true
+    /// He sent it: solid, whatever its delivery says yet.
+    let isSolid: Bool
+    /// What Life is doing while it writes; nil once there are words.
+    var step: String?
+    /// Life changes these words: they stand, dimmed, until the new ones land.
+    var isChanging = false
+    /// A tap on it: his edit.
+    var tap: (() -> Void)?
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        let shape = look.bubble(isMine: true, isLastOfRun: isLastOfRun)
+        ZStack(alignment: .topLeading) {
+            if let step {
+                StepShimmer(words: step, colour: look.accent).appears(Motion.fade)
+            } else {
+                content.opacity(isChanging ? Metrics.Opacity.dim : 1).appears(Motion.fade)
+            }
+        }
+        .foregroundStyle(look.ink(isSolid ? .sent : .washed))
+        .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
+        .background {
+            shape.fill(look.fill(.washed))
+                .overlay {
+                    shape.strokeBorder(look.accent.opacity(Metrics.Opacity.pending), style: ChatLook.dashed)
+                }
+                .opacity(isSolid ? 0 : 1)
+            shape.fill(look.fill(.sent)).opacity(isSolid ? 1 : 0)
+        }
+        .clipShape(shape)
+        .contentShape(shape)
+        .onTapGesture { tap?() }
+        .animation(Motion.undrafted, value: isSolid)
+        .motion(Motion.standard, value: isChanging)
+        .motion(Motion.turn, value: step == nil)
+    }
+}
+
+/// Life's step in the bubble, one cross-fading into the next where it stands, a light running across it.
+private struct StepShimmer: View {
+    let words: String
+    let colour: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            Text(words).lineLimit(1).id(words).appears(Motion.fade)
+        }
+        .font(.body15)
+        .foregroundStyle(colour)
+        .opacity(reduceMotion ? 1 : Metrics.Opacity.pending)
+        .overlay {
+            if !reduceMotion {
+                TimelineView(.animation) { frame in
+                    let through =
+                        frame.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Motion.shimmer)
+                        / Motion.shimmer
+                    let at = -0.3 + 1.6 * through
+                    Text(words).lineLimit(1).font(.body15).foregroundStyle(colour)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .mask {
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .clear, location: at - 0.25), .init(color: .black, location: at),
+                                    .init(color: .clear, location: at + 0.25),
+                                ], startPoint: .leading, endPoint: .trailing)
+                        }
+                }
+                .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+/// A drafted message's words with a sent message's foot after their last line, wrapping under them when the line is full
+/// (`TextBubble`). The foot keeps its room from the start and shows once he sends.
+struct DraftWords: View {
+    let text: Text
+    let look: ChatLook
+    let reveal: DraftReveal
+    /// When it goes; nil where the draft is not a message of a chat page (the notification): no foot.
+    let time: String?
+    /// Nil while it is a draft; then whether its network has it.
+    let isConfirmed: Bool?
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) {
+                words
+                foot
+            }
+            VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
+                words.frame(maxWidth: .infinity, alignment: .leading)
+                foot
+            }
+        }
+        .font(.body15)
+    }
+
+    private var words: some View {
+        SweptText(text, from: reveal.start).opacity(reveal == .waiting ? 0 : 1)
+    }
+
+    @ViewBuilder private var foot: some View {
+        if let time {
+            HStack(spacing: Metrics.Spacing.xs) {
+                Text(time).monospacedDigit()
+                ZStack {
+                    Glyph(.clock, size: Metrics.pieSmall).opacity(isConfirmed == true ? 0 : 1)
+                    Glyph(.tick, size: Metrics.Chat.badge * 0.75).opacity(isConfirmed == true ? 1 : 0)
+                }
+            }
+            .font(.meta)
+            .foregroundStyle(look.ink(.sent).opacity(Metrics.Opacity.dim * 1.4))
+            .fixedSize()
+            .opacity(isConfirmed == nil ? 0 : 1)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+/// How a draft's words come to the page.
+public enum DraftReveal: Sendable, Equatable {
+    /// They were there.
+    case still
+    /// They just landed and their sweep starts with the next frame: laid out, not drawn yet.
+    case waiting
+    case sweeping(from: Date)
+
+    /// Each next message's words start with its bubble, one beat after the one before.
+    func after(_ bubble: Int) -> Self {
+        guard case .sweeping(let start) = self else { return self }
+        return .sweeping(from: start.addingTimeInterval(Double(bubble) * Self.beat))
+    }
+    static let beat = 0.08
+
+    var start: Date? { if case .sweeping(let start) = self { start } else { nil } }
+}
