@@ -703,7 +703,9 @@ import LifeTransport
             let token = meta["progressToken"] as? String
             let key = meta["life/answerKey"] as? String
             func ended(_ text: String, isError: Bool = false, lines: [Any] = [], pace: Double? = nil) -> Reply {
-                guard let token else { return Reply(chunks: [Data(Self.message(text, isError: isError).utf8)], pace: pace) }
+                guard let token else {
+                    return Reply(chunks: [Data(Self.message(text, isError: isError).utf8)], pace: pace)
+                }
                 return Self.stream(
                     lines.map { Self.progress(token, $0) } + [Self.message(text, isError: isError)], pace: pace)
             }

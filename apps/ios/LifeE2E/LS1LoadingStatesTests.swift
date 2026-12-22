@@ -9,7 +9,6 @@ import XCTest
         let send: XCUIElement = element(AID.askAnswer(Self.ask, "send"))
         appears(element(AID.pageLoading), "the spinner")
         XCTAssertFalse(send.exists, "an answer before its ask")
-        shot("ask loading")
         appears(send, "the ask's answer")
         vanishes(element(AID.pageLoading), "the spinner, gone")
     }
@@ -19,7 +18,6 @@ import XCTest
         appears(element(AID.pageLoading), "the spinner")
         XCTAssertFalse(text("Ask Life anything").exists, "the empty thread's words before it is read")
         XCTAssertFalse(element(AID.onboarding("Later")).exists, "the interview's prompt before the thread is read")
-        shot("thread loading")
         appears(text("When is the dentist?"), "his words, read")
         vanishes(element(AID.pageLoading), "the spinner, gone")
     }
