@@ -3,6 +3,7 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// How far his message went, at its foot: one tick sent, two delivered, two in `ai` once read.
 struct DeliveryTicks: View {
     let delivery: ChatMessage.Delivery
 

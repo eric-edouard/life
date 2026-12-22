@@ -389,12 +389,6 @@ private struct OptionalKeyboardScroll: ViewModifier {
     }
 }
 
-/// The one loading skeleton: full-screen Ask, Evidence, Matter and Profile pages and the Messaging tab's chat list while
-/// their first read runs. It shows any already-known title or party at once, with redacted placeholders under it.
-
-/// Shared unreachable or failed notice with a quiet retry button, used across full-screen pages (`Ask`, `Matter`,
-/// `Profile`) when a read could not finish.
-
 extension EnvironmentValues {
     /// Whether this layer (the thread, or one pushed page) is the one on top: the thread and every page stay mounted
     /// together, so a screen-wide event acts only on the top one.
@@ -487,7 +481,3 @@ private struct ScrollsToBottomWithKeyboard: ViewModifier {
             }
     }
 }
-
-/// The chat list's first load: a plain disc and two bars a row, each row's bars their own length so they read as
-/// loading, not as a list of the same chat. Every row the same quiet fill (`tint`, as the app's other quiet surfaces);
-/// the whole list breathes slowly so a long load never looks frozen; under Reduce Motion it stays still.

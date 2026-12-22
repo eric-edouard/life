@@ -3,6 +3,7 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// Compact inline preview for a non-matter, non-person, non-ask `life:` link.
 struct LinkUnfold: View {
     let ref: String
     /// Propagated from the enclosing consumer (`AnswerView.allowsVisual`); defaults `false` in fallback-only surfaces.

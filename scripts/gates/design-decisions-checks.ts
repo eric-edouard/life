@@ -144,7 +144,7 @@ export function extraDesignDecisionChecksOf({
       }
     },
     "plain-bullets": () => {
-      expect(app("Messaging/ChatLinkRow")).not.toContain("Palette.flag");
+      expect(app("Items/ChatLinkRow")).not.toContain("Palette.flag");
     },
     "quiet-show-more": () => {
       expect(app("Items/CardList")).toContain(

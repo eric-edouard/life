@@ -3,6 +3,9 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// One answer of Messaging's search (§10.2 "Search results"): a chat named like the words (its face, name and network),
+/// or a message holding them, under its chat's face and name with who wrote it, when, and the words around the match,
+/// the matched ones in `fg` and strong, the rest muted.
 struct ChatSearchRow: View {
 
     let faces: [ChatFace]

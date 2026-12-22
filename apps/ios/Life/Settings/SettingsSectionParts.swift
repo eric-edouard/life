@@ -3,6 +3,7 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// The parts of section `id` drawn before (`isBefore`) or after its settings.
 struct SettingsSectionParts: View {
     let id: String
     let isBefore: Bool

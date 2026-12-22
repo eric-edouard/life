@@ -87,9 +87,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "Messaging/ChatListRow.swift": {
     capsule: 1,
   },
-  "Messaging/ChatListSkeleton.swift": {
-    capsule: 1,
-  },
   "Messaging/ChatPage.swift": {
     sleep: 2,
   },
@@ -135,7 +132,7 @@ const CAPS: Record<string, Record<string, number>> = {
   "Settings/PairingCard.swift": {
     blockRadius: 1,
   },
-  "Thread/LinkCard.swift": {
+  "Items/LinkCard.swift": {
     blockRadius: 1,
     colour: 2,
   },
@@ -327,15 +324,21 @@ const APPLE_PRIMITIVES = new Set([
   "CheckLines",
   "Components",
   "CountBadge",
-  "Field",
+  "DeliveryTicks",
   "FieldBar",
   "GroupedRowStyle",
+  "ItemDisc",
   "NetworkMark",
+  "NoticeBlock",
+  "OptionCard",
+  "OutOfReachNotice",
   "PageLoadNotice",
   "PageLoadingSkeleton",
   "PageShell",
   "PillStyle",
   "QuietChip",
+  "RatingRow",
+  "ReactionMark",
   "Row",
   "RowButton",
   "RowGroup",
@@ -346,15 +349,20 @@ const APPLE_PRIMITIVES = new Set([
   "SentLine",
   "Sheets",
   "Spinner",
+  "SpringPressStyle",
   "StateDot",
   "StateGlyph",
   "StateMark",
+  "StepsLine",
+  "StillRing",
   "Surface",
   "TapLine",
   "TextLink",
+  "ThreadItemRow",
   "TintPill",
   "View+box",
   "View+groupedRow",
+  "View+identified",
   "View+readingWidth",
 ]);
 const nonPrivateViews = (text: string) =>

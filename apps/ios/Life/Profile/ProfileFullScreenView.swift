@@ -2,6 +2,7 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// Full-screen Person profile wrapped in `PageShell`.
 struct ProfileFullScreenView: View {
     let presentation: ProfilePresentation
 

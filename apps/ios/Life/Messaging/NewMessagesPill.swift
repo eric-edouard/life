@@ -2,6 +2,8 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// "3 new" on a chat page while he reads above its newest messages (23 Nov pick): a glass capsule over the page's foot,
+/// its tap going down to the newest. The page's one overlay.
 struct NewMessagesPill: View {
     let count: Int
     let action: () -> Void

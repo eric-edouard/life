@@ -3,6 +3,8 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// A notice Life starts, an ask's header only: a round icon, the title, one muted line; no tap, no answers (the design
+/// "into the chat", 30 Nov 2026).
 struct NoticeBlock: View {
     let title: String
     var message: String?

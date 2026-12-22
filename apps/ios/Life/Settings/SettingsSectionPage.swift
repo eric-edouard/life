@@ -4,6 +4,9 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// One section's settings, in the read's order, under its Mac steps and the parts Life gives beside its settings
+/// (`SettingsSectionParts`); those only the phone's own page draws (`phone`, Messaging's networks) under them, out of
+/// reach headed by that page's notice.
 struct SettingsSectionPage: View {
     let id: String
     @Binding var path: [SettingsPath]
