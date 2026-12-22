@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { clock, MIN } from "../../core/clock";
 import { readJson } from "../../core/files";
-import { WATCH } from "../../sources/voice-server/voice-store";
+import { WATCH } from "../../voice-server/voice-store";
 
 // The watcher's health record (derived/watch/health.json): written by the watcher after every poll, read by
 // `bun life status`, `bun life watch status`, and the status reads.

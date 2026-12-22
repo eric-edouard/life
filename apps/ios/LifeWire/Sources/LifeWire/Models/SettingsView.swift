@@ -272,7 +272,11 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         }
     }
 
-    public func isVisible(hasPendant: Bool) -> Bool { needs != "pendant" || hasPendant }
+    /// Whether Settings lists it: a Pendant's only with one, and never how the chat list groups chats, whose one control
+    /// is that list's own menu.
+    public func isVisible(hasPendant: Bool) -> Bool {
+        key != PhoneSettingValues.Key.messagingRows && (needs != "pendant" || hasPendant)
+    }
 
     public func differs(_ shown: SettingValue) -> Bool { shown == value ? isChanged : shown != self.default }
 
@@ -495,7 +499,9 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     /// settings, at most two, short: a choice's label, On or
     /// Off, a number with its unit, a list's count with its unit ("11 sources"); never typed words, a date or a page.
     public func summary(of section: String, leading: [Setting] = []) -> String {
-        (leading + settings(in: section)).filter(\.isChanged).compactMap(\.short).prefix(2).joined(separator: " · ")
+        (leading + settings(in: section).filter { $0.isVisible(hasPendant: true) }).filter(\.isChanged).compactMap(
+            \.short
+        ).prefix(2).joined(separator: " · ")
     }
 }
 

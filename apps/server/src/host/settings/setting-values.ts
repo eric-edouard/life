@@ -4,7 +4,7 @@ import { off } from "../../core/outputs";
 import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
 import { readLedger } from "../../memory/ledger/read-ledger";
-import { call } from "../../sources/voice-server/voice-server-call";
+import { call } from "../../voice-server/voice-server-call";
 import type { AutomationParts } from "../../wire/settings/automation-level";
 import {
   AUTOMATION_LEVELS,

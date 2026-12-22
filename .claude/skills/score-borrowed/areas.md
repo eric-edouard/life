@@ -9,7 +9,7 @@ and the 1 Dec comparison of Life, Nod and Cindy (summarized in `docs/research/20
 1. A model gives readings, code decides delivery: `$NOD/src/server/proactivity.ts` (the gate), `src/shared/proactivity.ts` → `agent-service/owner-requests/gate.ts`, `prompts/agent-service-gate.v1.md`.
 2. Hold at a bad moment unless the deadline comes first: `preferences.ts`, `proactivity.ts due()` → `host/owner-requests/owner-state.ts`, the gate's hold.
 3. Ask again only on a real change: matter key, notified versions → `memory/owner-requests/owner-request-problems.ts` (`changed`), `memory/matters/matter-delivery.ts`.
-4. A failed read is never a change: `schedules.ts` (`schedule_record_observation`) → `memory/owner-requests/fix-owner-requests.ts`.
+4. A failed read is never a change: `schedules.ts` (`schedule_record_observation`) → `host/health/networks-to-sign-in.ts`.
 5. A spending check per task, in two strikes: `ledger.ts checkIn`, `runtime/index.ts` → `host/spending*.ts`, `agent-service/owner-requests/spending-stop.ts`.
 6. No background model work at a bad moment: `proactivity.ts due()`.
 

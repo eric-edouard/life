@@ -104,6 +104,22 @@ import Wire
     #expect(words.isAll && words.subject == "all" && words.from == "the shop's supplier orders")
 }
 
+/// "Applies now" is said only of a control in force and "Ended" only past its end; words alone say neither.
+@Test func aLineSaysItAppliesOnlyWhereLifeKnows() throws {
+    func standing(_ more: String) throws -> String? {
+        let json =
+            #"{"id":"i9","scope":"all","label":"x","text":"t","said":"t","at":"2026-11-18T10:00:00Z"\#(more)}"#
+        return try JSONDecoder.wire.decode(Instruction.self, from: Data(json.utf8))
+            .standing(at: Date(timeIntervalSince1970: 1_800_000_000))
+    }
+    #expect(try standing(#","understood":"Quiet from goblin until castle.""#) == nil)
+    #expect(try standing(#","about":"all","effect":"quiet","deciding":true"#) == "Applies now")
+    #expect(try standing(#","about":"all","effect":"quiet","deciding":false"#) == nil)
+    #expect(try standing(#","about":"all","effect":"quiet""#) == nil)
+    let ended = Date(timeIntervalSince1970: 1_795_082_400).formatted(.dateTime.day().month())
+    #expect(try standing(#","until":"2026-11-19T10:00:00Z""#) == "Ended \(ended)")
+}
+
 /// A broader line says where it comes from: Everything, its scope's name, a network by name, else "that chat".
 @Test func aBroaderLineNamesWhereItComesFrom() throws {
     #expect(try line(id: "a", scope: "all", effect: "quiet").from == "Everything")

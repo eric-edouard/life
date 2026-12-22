@@ -1,5 +1,4 @@
 import { HOUR } from "../../core/clock";
-import { incomingArchived } from "../archive/archived";
 import { matrixSend } from "../matrix/matrix-send";
 import type { Descriptor } from "../shared/contract";
 import { networkNamed } from "../shared/networks";
@@ -11,6 +10,7 @@ import {
   readWhatsappPushName,
 } from "./whatsapp";
 import {
+  incomingWhatsapp,
   readWhatsappCaptureIssue,
   whatsappEventOf,
   whatsappGhostOf,
@@ -51,7 +51,7 @@ export const linkedWhatsappSource: Descriptor = {
   },
   group: isWhatsappGroup,
   handleOf: (key: string) => phoneOf(key) ?? whatsappHandleOf(key),
-  incoming: (from?: number) => incomingArchived("whatsapp", "id", from),
+  incoming: (from?: number) => incomingWhatsapp(from),
   kind: "chat",
   label: "WhatsApp",
   linked: {

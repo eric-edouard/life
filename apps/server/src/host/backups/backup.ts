@@ -52,7 +52,7 @@ interface Status {
   verifyError?: string;
 }
 
-const readBackup = () => readJson<Status>(STATUS);
+const readBackup = (read: typeof readJson = readJson) => read<Status>(STATUS);
 const backupSize = (s = readBackup()): string =>
   `${((s?.bytes ?? 0) / 1e9).toFixed(1)} GB`;
 

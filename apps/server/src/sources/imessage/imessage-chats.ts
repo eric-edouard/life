@@ -16,6 +16,7 @@ import type {
 import { NO_NETWORK_MARKS, stickerFormatOf } from "../../wire/chat-message";
 import type { Plist } from "../formats/bplist";
 import { readBplist, readKeyedArchive } from "../formats/bplist";
+import type { ChatTakes, MessagingReads } from "../shared/chat-contract";
 import type { PageSide } from "../shared/chat-reads";
 import {
   CHANGED_SLICE,
@@ -29,7 +30,6 @@ import {
   textVersionsOf,
 } from "../shared/chat-reads";
 import { windowProblemOf } from "../shared/chat-takes";
-import type { ChatTakes, MessagingReads } from "../shared/contract";
 import { fileMimeOf, fromAppleS } from "../shared/normalize";
 import {
   DB,

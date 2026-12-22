@@ -25,7 +25,7 @@ const server = [
   "memory/units/told-life.ts",
   "memory/identity/read-truth.ts",
   "sources/archive/*.ts",
-  "sources/voice-server/voice-store.ts",
+  "voice-server/voice-store.ts",
   "sources/health/apple-health-sync.ts",
   "sources/photos/photos-descriptions.ts",
   "memory/index/memory-store.ts",

@@ -2,9 +2,8 @@ import { clock, HOUR, isMeasuredCopy, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { TEST } from "../../core/paths";
-import { isMac, isOwnLife } from "../../core/platform";
+import { isOwnLife } from "../../core/platform";
 import { setSettings, settings } from "../../core/settings";
-import { recordSignIns } from "../../memory/owner-requests/fix-owner-requests";
 import { sweepSendFiles } from "../../memory/owner-requests/send-files";
 import { writePersonPictures } from "../../memory/people/person-pictures";
 import { readSearchedTexts } from "../../memory/search/index-writer";
@@ -13,11 +12,12 @@ import { processingSince } from "../../memory/store/memory-lock";
 import { readySources, SOURCES } from "../../memory/units/sources";
 import { isModelProviderReachable } from "../../models/llm";
 import { matrixService } from "../../sources/matrix/matrix-service";
-import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
+import { voiceServerMissing } from "../../voice-server/voice-server-call";
 import { afterLinked } from "../bridges/bridges";
 import { hasPairedPhone } from "../connector/oauth-store";
 import type { JobName } from "../health/job-status";
 import { supervisedJob } from "../health/job-status";
+import { recordSignIns } from "../health/networks-to-sign-in";
 import { offerPausedImportReports } from "../integrations/paused-import-requests";
 import {
   deliverExactAlertPush,
@@ -247,7 +247,7 @@ async function syncEmbedderModelOnce(deps: {
   const isEligible =
     deps.isEligible ??
     (() =>
-      !hostPlatform.windows &&
+      hostPlatform.runsEmbedder &&
       !TEST &&
       !isMeasuredCopy() &&
       isSetUp() &&
@@ -350,7 +350,10 @@ const WATCH_JOB_DEFINITIONS: {
     every: MIN,
     // Our lock-screen rule without its plug-in would let an empty password in: checked every minute, whatever the switch.
     name: "watch.unlock-repair",
-    run: () => (isMac && !TEST ? repairUnlockIfNeeded() : undefined),
+    run: () =>
+      hostPlatform.unlocksFromPhone && !TEST
+        ? repairUnlockIfNeeded()
+        : undefined,
   },
   {
     every: MIN,
@@ -376,8 +379,7 @@ const WATCH_JOB_DEFINITIONS: {
       if (isOwnLife() && !TEST) {
         reportHostUpdate();
         reportUnreadableUpdate("transaction.json.unreadable");
-        // Watching means this version was admitted. On Windows the supervisor clears it, and knows as soon.
-        if (isMac) {
+        if (hostPlatform.watcherClearsParkedUpdate) {
           clearParkedUpdate(process.env.LIFE_VERSION ?? "");
         }
         await announceHostUpdate();

@@ -18,10 +18,10 @@ private func list(_ name: String) throws -> ChatList {
     #expect(group.networks == ["whatsapp"])
 }
 
-@Test func aGroupsOwnPictureIsTheChatsAndStackedOnesArePeoples() throws {
+@Test func aRowNamesEveryPictureItsFaceShows() throws {
     let merged = try list("read_chat_list_merged").chats
-    #expect(merged.first?.pictureIDs.people == ["p_ben"] && merged.first?.pictureIDs.chat == [])
-    #expect(merged.last?.pictureIDs.people == ["p_ben", "p_cleo"])
+    #expect(merged.first?.pictureIDs == ["p_ben"])
+    #expect(merged.last?.pictureIDs == ["p_ben", "p_cleo"])
 }
 
 @Test func aRowsTimeIsTheHourTodayTheWeekdayThisWeekThenTheDay() throws {

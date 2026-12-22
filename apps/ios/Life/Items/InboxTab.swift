@@ -41,12 +41,13 @@ struct InboxTab<BottomBar: View>: View {
                 .padding(.vertical, Metrics.Spacing.m)
             }
             .scrollEdgeEffectStyle(.soft, for: .vertical)
-            .refreshable { await life.refreshInbox() }
+            .refreshes(underLargeTitle: true) { await life.refreshInbox() }
             .background(Palette.bg.ignoresSafeArea())
             .environment(\.isInThread, false)
             .environment(\.isTopLayer, door.isTopLayer(nil, in: .inbox))
             .navigationTitle(GlanceCopy.inbox)
             .navigationBarTitleDisplayMode(.large)
+            .modifier(PhoneControls(scope: "inbox"))
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { CompactTabsSlot() }
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 OverlayPage(door: door, page: page)

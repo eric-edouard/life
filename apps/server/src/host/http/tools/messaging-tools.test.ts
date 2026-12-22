@@ -4,8 +4,11 @@ import { parseChatFileToken } from "../../../core/chat-file-token";
 import { NO_DELETIONS } from "../../../memory/corrections/deletions";
 import { chatRefOf } from "../../../memory/refs/refs";
 import { indexChatsOnce } from "../../../memory/search/chat-search-index";
+import type {
+  ChatTakes,
+  SendPath,
+} from "../../../sources/shared/chat-contract";
 import { NO_MESSAGE_ACTS } from "../../../sources/shared/chat-takes";
-import type { ChatTakes, SendPath } from "../../../sources/shared/contract";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
 import { fakeMessaging } from "../../../test-data/messaging-fake";
 import type { cards } from "../../../test-data/messaging-tools-test-harness";

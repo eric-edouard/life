@@ -19,7 +19,7 @@ import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { chatFileShownOf } from "../../memory/corrections/chat-deletions";
 import { toJpeg } from "../../memory/units/message-files";
-import { ffmpegInto } from "../../sources/voice-server/voice-notes";
+import { ffmpegInto } from "../../voice-server/voice-notes";
 import type { ChatFile } from "../../wire/chat-message";
 import { text } from "../connector/connector-http";
 import { chatReadDepsNow } from "../messaging/chat-fold";

@@ -3,6 +3,7 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// The networks' pills over the chat list, one height whatever they say: All, then each network with its unread count.
 struct PlatformFilterBar: View {
     /// Each network the list reads, in Life's order (`networkReach`), with its unread count.
     let networks: [(network: String, unread: Int)]
@@ -49,6 +50,14 @@ struct PlatformFilterBar: View {
             }
             .contentMargins(.horizontal, Metrics.Spacing.l, for: .scrollContent)
             .scrollIndicators(.hidden)
+            // Pills fade out before what stands fixed at the end of the row, never cut through.
+            .mask {
+                HStack(spacing: Metrics.Spacing.zero) {
+                    Rectangle()
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: Metrics.Spacing.l)
+                }
+            }
             .onChange(of: focused) { _, network in
                 guard let network else { return }
                 Motion.animate(Motion.standard) { reader.scrollTo(network, anchor: .center) }
@@ -57,6 +66,7 @@ struct PlatformFilterBar: View {
             .onChange(of: networks.map(\.network)) { scrollToPick(reader) }
         }
         .motion(Motion.standard, value: selection)
+        .motion(Motion.standard, value: networks.map(\.unread))
     }
 
     /// All back at the leading edge when nothing is picked; else the first pill picked, in the row's order, only as far as
@@ -82,7 +92,8 @@ struct PlatformFilterBar: View {
                 .foregroundStyle(isOn ? Palette.on : Palette.fg)
                 .padding(.horizontal, Metrics.Spacing.m)
                 .frame(minHeight: Metrics.chip)
-                .pillFill(isOn ? Palette.fg : Palette.tint)
+                // On the page's ground, so a chat passing under the bar never shows through a quiet pill.
+                .pillFill(isOn ? Palette.fg : Palette.tint).pillFill(Palette.bg)
                 .frame(minHeight: Metrics.tapTarget)
                 .contentShape(.rect)
         }

@@ -1042,7 +1042,9 @@ test("readSettingsView caches hostPower probes briefly, keeps unlock fresh, and 
     await readSettingsView({ section: "host" }, noSteps, false);
     await readSettingsView({ section: "host" }, noSteps, false);
     expect(probe).toHaveBeenCalledTimes(1);
-    expect(unlockProbe).toHaveBeenCalledTimes(2);
+    // A checkout on Linux, where the hosted suite runs, has nothing to unlock.
+    const reads = hostPlatform.unlocksFromPhone ? 1 : 0;
+    expect(unlockProbe).toHaveBeenCalledTimes(2 * reads);
 
     await changeSetting(
       [{ key: "preferences.calendarReminderMinutes", value: 5 }],
@@ -1051,7 +1053,7 @@ test("readSettingsView caches hostPower probes briefly, keeps unlock fresh, and 
     );
     await readSettingsView({ section: "host" }, noSteps, false);
     expect(probe).toHaveBeenCalledTimes(2);
-    expect(unlockProbe).toHaveBeenCalledTimes(3);
+    expect(unlockProbe).toHaveBeenCalledTimes(3 * reads);
   } finally {
     await changeSetting(
       [{ key: "preferences.calendarReminderMinutes", value: null }],

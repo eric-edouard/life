@@ -35,20 +35,21 @@ import { turnRefOf } from "@life/server/src/memory/units/voice-units";
 import { llmFor } from "@life/server/src/models/llm";
 import { isPromptVersion } from "@life/server/src/models/prompt-parts";
 import type { ModelAnalysisResult } from "@life/server/src/records/model-analysis-result";
-import type { VoiceRow } from "@life/server/src/sources/voice-server/voice-server-speakers";
+import type { VoiceRow } from "@life/server/src/voice-server/voice-server-speakers";
 import {
   isTurnNamed,
   ownAnswerOf,
+  ownerPersonIdsOf,
   readSpeakerVoices,
   speakerTurns,
   voiceKey,
   voiceNamesOf,
-} from "@life/server/src/sources/voice-server/voice-server-speakers";
+} from "@life/server/src/voice-server/voice-server-speakers";
 import {
   openStore,
   withStore,
-} from "@life/server/src/sources/voice-server/voice-store";
-import { parseTurnRef } from "@life/server/src/sources/voice-server/voice-turns";
+} from "@life/server/src/voice-server/voice-store";
+import { parseTurnRef } from "@life/server/src/voice-server/voice-turns";
 
 import { parseScriptArgs } from "../shared/script-cli";
 
@@ -386,14 +387,7 @@ async function gather(lines: ModelAnalysisResult[]) {
   const { names, owners, store } = await withStore(
     (s) => ({
       names: voiceNamesOf(speakerTurns(s, new Date(0))),
-      owners: new Set(
-        s.db
-          .query<{ id: string }, []>(
-            "select distinct person_id as id from turns where is_owner = 1 and person_id is not null"
-          )
-          .all()
-          .map((r) => r.id)
-      ),
+      owners: ownerPersonIdsOf(s),
       store: new Set(
         per.flatMap(({ g, row }) =>
           row?.basis !== "owner" &&

@@ -1,8 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 
 import { setSettings, settings } from "../../core/settings";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { readConversations } from "../../sources/voice-server/voice-turns";
 import { unit } from "../../test-data/record-fixtures";
 import {
   conversation,
@@ -11,6 +9,8 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
+import { readConversations } from "../../voice-server/voice-turns";
 import type { Truth } from "../identity/read-truth";
 import { OWNER } from "../identity/read-truth";
 import { readFetch } from "../lookups/words";

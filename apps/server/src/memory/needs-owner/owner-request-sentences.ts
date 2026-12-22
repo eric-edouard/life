@@ -4,8 +4,8 @@ import type { Unresolved } from "../../records/unresolved";
 import {
   readTurnClip,
   readVoiceNames,
-} from "../../sources/voice-server/voice-server-speakers";
-import { parseTurnRef } from "../../sources/voice-server/voice-turns";
+} from "../../voice-server/voice-server-speakers";
+import { parseTurnRef } from "../../voice-server/voice-turns";
 import { deletionsNow } from "../corrections/corrections";
 import { isCut, isGone } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";

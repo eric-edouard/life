@@ -33,13 +33,11 @@
       "proof": "With the same stored quote, withdrawing owner credit stopped the connector before any list write. Restoring credit let a new request reach the list. The feed was simulated.",
       "journeys": ["J003"],
       "sources": [
-        "apps/server/src/sources/voice-server/voice-server-feed.ts",
+        "apps/server/src/voice-server/voice-server-feed.ts",
         "apps/server/src/memory/people/voice-guesses.ts",
         "apps/server/src/memory/people/voice-naming.ts"
       ],
-      "tests": [
-        "apps/server/src/sources/voice-server/voice-server-feed.test.ts"
-      ]
+      "tests": ["apps/server/src/voice-server/voice-server-feed.test.ts"]
     },
     {
       "node": "reconstruct",
@@ -105,7 +103,7 @@
       "name": "Place words in time",
       "description": "Maps transcript positions back to recording time, including cuts between fragments."
     },
-    "apps/server/src/sources/voice-server/voice-server-feed.ts": {
+    "apps/server/src/voice-server/voice-server-feed.ts": {
       "name": "Check the current speaker",
       "description": "Folds voice changes into the local store and checks whether the turn still belongs to the owner."
     },

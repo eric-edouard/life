@@ -6,22 +6,24 @@ import SwiftUI
 import Translation
 
 /// A chat page's field (§10.5): his words for this chat, kept in its `ComposerStore` slot (they survive tabs, chats,
-/// sheets and the page being popped), and over them what this Send needs: the thread-moved banner, the translation of
-/// what goes, the "via" network on a merged page. Its Send asks a typed card through `MessagingStore.answerSend` and
-/// nothing else: never Life's thread. His typing shows in the chat only while his switch for the network and the chat
-/// both take it.
+/// sheets and the page being popped), in one row: a merged page's network, the words, the microphone, and the sparkle
+/// that gives its place to Send once he writes. Over it only the translation of what goes. Its Send asks a typed card
+/// through `MessagingStore.answerSend` and nothing else: never Life's thread. His typing shows in the chat only while his
+/// switch for the network and the chat both take it.
 struct ChatComposer: View {
     let target: ChatPageTarget
-    /// A message's menu is open over the page: floating controls over the composer step aside.
-    var isMenuOpen = false
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var isFocused: Bool
     /// His typing in the chat, made once the page shows.
     @State private var typing: ComposerTyping?
-    /// A merged page's pick of the chat new sends go through; nil: its newest.
+    /// A merged page's pick of the chat new sends go through; nil: where their latest message came.
     @State private var via: ChatRef?
+    /// The chat what he has here was begun for: a message arriving on another network never moves it.
+    @State private var begunIn: ChatRef?
+    /// The chat his last Send went to: words given back to an empty field go there again.
+    @State private var sentInto: ChatRef?
     @State private var translationFailure: String?
     /// The languages a failed translation lacks, for its Download; the system's own prompt asks him.
     @State private var missing: (from: Locale.Language, to: Locale.Language)?
@@ -39,12 +41,12 @@ struct ChatComposer: View {
     private var slot: ComposerStore<AskAttachment>.Slot { life.composers[target] }
     private var draftEdit: DraftEdit? { life.cards.draftEdit(in: target) }
 
-    /// The chat a new send goes into: the page's own, or on a merged page the one picked under "via".
+    /// The chat a new send goes into: the page's own, or on a merged page the network shown in the field.
     private var into: ChatRef? {
         switch slot.target {
         case .editMessage(_, let own): return own
         case .reply(let id): return page.messages.first { $0.id == id }?.chat
-        case nil: return target.chatRef ?? via ?? chat?.sendVia?.first
+        case nil: return target.chatRef ?? via ?? begunIn ?? chat?.sendsThrough(begun: slot.seenUpTo)
         }
     }
 
@@ -100,22 +102,14 @@ struct ChatComposer: View {
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.s) {
-            reviseDraftRow
-            draftReplyRow
-            if isTranslated, draftEdit == nil, !isEditUnchanged, !isAllInChatLanguage,
-                !slot.text.isEmpty || !slot.rows.isEmpty
-            {
-                translation.transition(Motion.appears)
+            if showsTranslation {
+                translation.appears(AnyTransition(GlassTravel(edge: .bottom)))
             }
-            if let sendVia = chat?.sendVia, sendVia.count > 1 { viaPicker(sendVia) }
             field
         }
         .padding(.horizontal, Metrics.Spacing.l)
         .padding(.vertical, Metrics.Spacing.s)
-        .motion(Motion.standard, value: sends.movedBy)
-        .motion(Motion.standard, value: slot.isEmpty)
-        .motion(Motion.standard, value: reply.isDrafting)
-        .motion(Motion.standard, value: revisableDraft?.requestForOwner)
+        .motion(Motion.standard, value: showsTranslation)
         .task(id: translationKey) { await translate() }
         .downloadsTranslation(download) {
             // Asked; the words translate again, downloaded or not.
@@ -123,7 +117,8 @@ struct ChatComposer: View {
             await translate()
         }
         .onAppear {
-            sends.giveBack = { [life, target] back in
+            sends.giveBack = { [life, target, via = $via, sentInto = $sentInto] back in
+                if life.composers[target].isEmpty, let sent = sentInto.wrappedValue { via.wrappedValue = sent }
                 life.composers[target].giveBack(back, file: AskAttachment.init(returned:))
             }
             if typing == nil {
@@ -136,7 +131,7 @@ struct ChatComposer: View {
         // Nothing waits on reach: held Sends go back to the field, never asked later on their own.
         .onChange(of: canSend) { _, can in if !can { sends.stopHolding() } }
         .onChange(of: scenePhase) { _, phase in if phase == .background { typing?.stop() } }
-        .onChange(of: via) { _, _ in sends.clearRefusal() }
+        .onChange(of: slot.isEmpty, initial: true) { _, isEmpty in begunIn = isEmpty ? nil : into }
         .onChange(of: draftEdit) { old, edit in
             sends.clearRefusal()
             if edit != nil {
@@ -242,114 +237,46 @@ struct ChatComposer: View {
         return nil
     }
 
-    private var revisableDraft: LifeWire.ChatPage.DraftCard? {
-        page.drafts.first(where: \.canRevise)
-    }
-
-    /// One-tap glass pill above the composer when a Life draft is waiting on this chat so telling Life what to change
-    /// is never confused with messaging the contact directly. Carries over any text already typed/dictated.
-    @ViewBuilder private var reviseDraftRow: some View {
-        if draftEdit == nil, !isMenuOpen, let draft = revisableDraft {
-            HStack(spacing: Metrics.Spacing.s) {
-                Spacer(minLength: 0)
-                Button {
-                    reviseDraft(draft)
-                } label: {
-                    HStack(spacing: Metrics.Spacing.xs) {
-                        Glyph(.sparkle, size: 13)
-                        Text("Revise draft with Life").font(.heading)
-                    }
-                    .foregroundStyle(
-                        Palette.fg.opacity(life.isOutOfReach ? Metrics.Opacity.dim : Metrics.Opacity.notSent)
-                    )
-                    .padding(.horizontal, Metrics.Spacing.m)
-                    .frame(minHeight: Metrics.chip)
-                    .glassEffect(.bar, in: .rect(cornerRadius: Metrics.Radius.pill))
-                    .frame(minHeight: Metrics.tapTarget)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .disabled(life.isOutOfReach)
-            }
-            .transition(Motion.appears)
-        }
-    }
-
-    private func reviseDraft(_ draft: LifeWire.ChatPage.DraftCard) {
-        let existing = slot.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !existing.isEmpty {
-            var updated = life.composers[target]
-            updated.text = ""
-            life.composers[target] = updated
-        }
-        sends.clearRefusal()
-        life.cards.beginDraftEdit(
-            .init(
-                ref: draft.requestForOwner,
-                title: draft.title ?? "Draft",
-                matter: draft.matter,
-                kind: .byWords,
-                cardVersion: draft.cardVersion),
-            in: target)
-        if !existing.isEmpty {
-            life.cards.setDraftEditWords(existing, in: target)
-        }
-    }
-
     private var reply: DraftReply { DraftReply(life: life, target: target) }
 
-    /// One quiet control over the composer when no agent draft is open, whoever wrote last:
-    /// taps send an ordinary Ask Life turn for this chat and show live ask progress while under way.
-    @ViewBuilder private var draftReplyRow: some View {
-        if draftEdit == nil, slot.isEmpty, !isFocused, !isMenuOpen, reply.chat != nil {
-            if reply.isDrafting, let entry = reply.entry {
-                draftReplyProgress(for: entry)
-                    .padding(.horizontal, Metrics.Spacing.m)
-                    .frame(minHeight: Metrics.chip)
-                    .glassEffect(.bar, in: .rect(cornerRadius: Metrics.Radius.pill))
-                    .frame(minHeight: Metrics.tapTarget)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .transition(Motion.appears)
-            } else {
-                Button {
-                    reply.start()
-                } label: {
-                    Text(DraftReplyAsk.words)
-                        .font(.heading)
-                        .foregroundStyle(
-                            Palette.fg.opacity(life.isOutOfReach ? Metrics.Opacity.dim : Metrics.Opacity.notSent)
-                        )
-                        .padding(.horizontal, Metrics.Spacing.m)
-                        .frame(minHeight: Metrics.chip)
-                        .glassEffect(.bar.interactive(), in: .rect(cornerRadius: Metrics.Radius.pill))
-                        .frame(minHeight: Metrics.tapTarget)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .disabled(life.isOutOfReach)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .transition(.asymmetric(insertion: Motion.appears, removal: .identity))
-            }
+    /// Send's place while he has nothing here: a draft from Life, or a change to the one that is open.
+    private var sparkle: ComposerSparkle {
+        let sparkle = ChatSparkle.of(
+            canDraft: reply.chat != nil, isDrafting: reply.isDrafting, drafts: page.drafts,
+            isAnswering: { sends.answeringDrafts.contains($0) }, isOutOfReach: life.isOutOfReach)
+        return ComposerSparkle(
+            label: page.drafts.isEmpty ? DraftReplyAsk.words : "Change the draft",
+            isShown: draftEdit == nil && slot.isEmpty, act: sparkle.map { sparkle in { act(on: sparkle) } })
+    }
+
+    private func act(on sparkle: ChatSparkle) {
+        switch sparkle {
+        case .draft: reply.start()
+        case .change(let draft): beginChange(of: draft)
         }
     }
 
-    @ViewBuilder private func draftReplyProgress(for entry: ThreadEntry) -> some View {
-        if let live = life.thread.live[entry.id] {
-            if let step = live.step {
-                StepsLine(verb: step.verb, what: step.what)
-            } else {
-                StepsLine(stage: live.stage)
-            }
-        } else if entry.phase == .waiting {
-            StepsLine(stage: .queued)
-        } else if let work = entry.handed?.first(where: { $0.running == true }) {
-            HStack(spacing: Metrics.Spacing.s) {
-                Spinner(size: .small).foregroundStyle(Palette.muted)
-                ShimmerText(text: Text(work.title)).font(.line)
-            }
-        } else {
-            StepsLine(stage: .thinking)
+    /// What to change, in the field; his own words stay in their slot and are back once it is sent or closed.
+    private func beginChange(of draft: LifeWire.ChatPage.DraftCard) {
+        sends.clearRefusal()
+        Motion.animate(Motion.keyboard) {
+            life.cards.beginDraftEdit(
+                .init(
+                    ref: draft.requestForOwner, title: draft.title ?? "Draft", matter: draft.matter, kind: .byWords,
+                    cardVersion: draft.cardVersion),
+                in: target)
         }
+    }
+
+    /// "Shorter", "Warmer": the change he would have written, sent at once.
+    private func quickEdit(_ label: String) {
+        guard let open = life.cards.captureDraftEditSubmission(in: target), !open.edit.isByHand else { return }
+        changeDraft(DraftEditSubmission(session: open.session, edit: open.edit, words: [label]), isQuick: true)
+    }
+
+    private var showsTranslation: Bool {
+        isTranslated && draftEdit == nil && !isEditUnchanged && !isAllInChatLanguage
+            && (!slot.text.isEmpty || !slot.rows.isEmpty)
     }
 
     /// In the composer's glass, tinted with the page so what scrolls under it never shows through as a blob.
@@ -370,6 +297,7 @@ struct ChatComposer: View {
             canBetterWord: !life.isOutOfReach, isBetterWordingBusy: isBetterWording, betterWording: betterWording
         )
         .glassEffect(.bar, in: .rect(cornerRadius: Metrics.Radius.sheet))
+        .glassEffectTransition(.materialize)
     }
 
     /// A failed translation is never a dead end: Send takes his words as typed, and the language can download.
@@ -383,21 +311,19 @@ struct ChatComposer: View {
         ]
     }
 
-    /// "via WhatsApp ▾": the chat new sends go through, newest first; it steers only new sends.
-    private func viaPicker(_ chats: [ChatRef]) -> some View {
-        Menu {
-            Picker("Send via", selection: Binding(get: { into }, set: { via = $0 })) {
-                ForEach(chats, id: \.self) { chat in Text(NetworkName.name(chat.source)).tag(Optional(chat)) }
-            }
-        } label: {
-            HStack(spacing: Metrics.Spacing.xs) {
-                Text("via \(NetworkName.name(into?.source))").font(.metaStrong)
-                Glyph(.fold, size: 12).rotationEffect(.degrees(180))
-            }
-            .foregroundStyle(Palette.muted)
-            .frame(minHeight: Metrics.tapTarget)
+    /// The network his next message goes on, only where he has a choice; a reply or an edit goes where its message is.
+    /// Until the page is read the list's row stands in, so the words never move when it comes.
+    private var network: ComposerNetwork? {
+        let row = chat == nil ? life.messaging.heldRow(target)?.sendVia : nil
+        guard draftEdit == nil, let choices = chat?.sendChoices ?? row?.choices, !choices.isEmpty,
+            let into = into ?? row?.into
+        else { return nil }
+        return ComposerNetwork(chats: slot.target == nil ? choices : [into], into: into) { picked in
+            via = picked
+            // What he had seen is the picked chat's own newest: Life stops a send by what came in that chat.
+            if life.composers[target].seenUpTo != nil { life.composers[target].seenUpTo = page.newest(in: picked) }
+            sends.clearRefusal()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: The field
@@ -405,8 +331,9 @@ struct ChatComposer: View {
     private var field: some View {
         AskField(
             owner: .chat(target), text: text, attachments: attachments, chat: into,
-            canAttach: takes?.file == true, isWorking: false, isFocused: $isFocused,
-            contextPrompt: composerPrompt,
+            // The + is there until the page says this chat takes no file: arriving late, it would push the words.
+            canAttach: chat == nil || takes?.file == true, isWorking: false, isFocused: $isFocused,
+            contextPrompt: "Message",
             pendantNotice: composerNotice,
             draftEdit: draftEdit,
             draftRows: Binding(
@@ -424,34 +351,16 @@ struct ChatComposer: View {
             }, stop: {},
             cancelDraftEdit: {
                 isFocused = false
-                life.cards.cancelDraftEdit(in: target)
+                Motion.animate(Motion.keyboard) { life.cards.cancelDraftEdit(in: target) }
             },
             messageTarget: messageTarget, cancelMessageTarget: cancelMessageTarget,
             isSendReady: draftEdit != nil
                 ? isDraftEditSendReady
-                : (canSend && card.map { $0.editedMessage != nil || $0.seenUpTo != nil } == true)
+                : (canSend && card.map { $0.editedMessage != nil || $0.seenUpTo != nil } == true),
+            network: network, sparkle: sparkle,
+            quickEdits: draftEdit.flatMap { page.draftCard($0.ref)?.edits } ?? [], pickQuickEdit: quickEdit
         )
         .accessibilityIdentifier(AID.chatComposer)
-    }
-
-    /// Short, non-truncating placeholder for the chat composer: explicitly says "directly…" when a Life draft is
-    /// waiting on screen so it is never confused with revising the draft.
-    private var composerPrompt: String {
-        let hasOpenDraft = !page.drafts.isEmpty
-        if let sendVia = chat?.sendVia, sendVia.count > 1, let into {
-            let network = NetworkName.name(into.source)
-            return hasOpenDraft ? "Message on \(network) directly…" : "Message on \(network)"
-        }
-        let firstName = recipientFirstName
-        if hasOpenDraft {
-            if let source = into?.source {
-                let network = NetworkName.name(source)
-                return firstName.isEmpty
-                    ? "Message on \(network) directly…" : "Message \(firstName) on \(network) directly…"
-            }
-            return firstName.isEmpty ? "Message directly…" : "Message \(firstName) directly…"
-        }
-        return firstName.isEmpty ? "Message" : "Message \(firstName)"
     }
 
     /// The message his Send replies to or edits, over the field.
@@ -523,6 +432,7 @@ struct ChatComposer: View {
             return
         }
         guard let card, card.editedMessage != nil || card.seenUpTo != nil else { return }
+        sentInto = into
         life.composers[target].clear()
         Task { await sends.send(card) }
     }
@@ -537,6 +447,8 @@ struct ChatComposer: View {
             return
         }
         let ref = submission.edit.ref
+        let channel = page.draftCard(ref)?.draft?.channel
+        sentInto = chat?.sendVia?.first { $0.source == channel }
         let sendOption: String? = sendOption(of: ref)
         let isChanged: Bool = submission.hasHandEditChanges
         guard let option = sendOption else {
@@ -579,8 +491,9 @@ struct ChatComposer: View {
     /// "Change something…" sent: its words revise the draft's own card (`answer_request_for_owner` `revise`), never Ask
     /// Life. Not taken (out of reach, refused, the card edited since), his words open here again on the card as the page
     /// shows it now, Life's refusal over the field (`sends.refusal`); with the card gone, nothing is left to change.
-    private func changeDraft(_ submission: DraftEditSubmission) {
-        life.cards.cancelDraftEdit(in: target)
+    /// A quick edit (`isQuick`) opens with an empty field, so its chips are there to tap again.
+    private func changeDraft(_ submission: DraftEditSubmission, isQuick: Bool = false) {
+        Motion.animate(Motion.keyboard) { life.cards.cancelDraftEdit(in: target) }
         Task {
             guard let end = await sends.change(submission), !end.isTaken,
                 let shown = page.draftCard(submission.edit.ref), shown.canRevise,
@@ -592,7 +505,7 @@ struct ChatComposer: View {
                     ref: edit.ref, title: edit.title, matter: edit.matter, kind: .byWords,
                     cardVersion: shown.cardVersion),
                 in: target)
-            life.cards.setDraftEditWords(submission.words.first ?? "", in: target)
+            if !isQuick { life.cards.setDraftEditWords(submission.words.first ?? "", in: target) }
         }
     }
 

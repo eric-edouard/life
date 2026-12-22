@@ -265,7 +265,12 @@ struct RootView: View {
             if life.hasPath, scenePhase == .active { reconnected() }
             if life.hasPath, scenePhase == .active, life.isOutOfReach { refreshItems() }
         }
-        .onChange(of: life.isOutOfReach) { if !life.isOutOfReach { reconnected() } }
+        .onChange(of: life.isOutOfReach) {
+            guard !life.isOutOfReach else { return }
+            reconnected()
+            // The thread's first read failed meanwhile and nothing else repeats it.
+            if life.cards.read.value == nil { refreshItems() }
+        }
         .onChange(of: life.isOutOfReach, initial: true) { life.noteReach() }
         // `life://pair?...` opens Pair inside Settings when already paired, else first-run onboarding;
         // `life://open?ref=...` or `life://open?screen=...` replaces any open modal/overlay directly with zero flash.
@@ -323,9 +328,7 @@ struct RootView: View {
                     .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page.what) }
             }
             .toolbar(hasControlsInSystemBar ? .visible : .hidden, for: .navigationBar)
-            .toolbar {
-                if hasControlsInSystemBar { rightControls }
-            }
+            .modifier(PhoneControls(scope: Self.lifeScope, isRailOnly: true))
         }
     }
 
@@ -851,98 +854,33 @@ struct RootView: View {
     /// The system's vertical bar on the side (the Duo open on its side, or folded and held sideways) holds the controls.
     private var hasControlsInSystemBar: Bool { sideBar != nil }
 
-    /// The thread's top bar where no vertical bar holds them: Settings and the Pendant, each its own glass circle
-    /// (with no pendant, one: Settings). The component gallery lives in Settings › Developer tools, never here.
+    private static let lifeScope = "life"
+
+    /// The thread's top bar where no vertical bar holds them (`PhoneControls`): Settings and the Pendant, each its own glass
+    /// circle (with no pendant, one: Settings). The component gallery lives in Settings › Developer tools, never here.
     private var buttons: some View {
         GlassEffectContainer(spacing: Metrics.Spacing.xs) {
             HStack(spacing: Metrics.Spacing.m) {
                 Spacer(minLength: 0)
+                SettingsButton(scope: Self.lifeScope)
+                    .buttonStyle(FloatingDisc())
+                    .glassEffectID("settings", in: navGlass)
+                    .pageZoomSource(SettingsButton.zoomID(Self.lifeScope))
                 if !hasOnlyPhone {
-                    settingsButton(isFloating: true)
-                        .glassEffect(.bar.interactive(), in: .circle)
-                        .glassEffectID("settings", in: navGlass)
-                        .pageZoomSource("toolbar.settings")
+                    PendantButton(scope: Self.lifeScope)
+                        .buttonStyle(FloatingDisc())
+                        .glassEffectID("pendant", in: navGlass)
+                        .pageZoomSource(PendantButton.zoomID(Self.lifeScope))
                 }
-                pendantButton(isFloating: true)
-                    .glassEffect(.bar.interactive(), in: .circle)
-                    .glassEffectID("primary-nav", in: navGlass)
-                    .pageZoomSource(hasOnlyPhone ? "toolbar.settings" : "toolbar.pendant")
             }
             .padding(.horizontal, Metrics.Spacing.l)
             .padding(.vertical, Metrics.Spacing.xs)
         }
     }
 
-    /// Settings, its own entry beside the Pendant.
-    private func settingsButton(isFloating: Bool = false) -> some View {
-        Button {
-            door.open(.settings(nil), zoomFrom: "toolbar.settings")
-        } label: {
-            Glyph(.settings, size: 24).foregroundStyle(Palette.fg).floatingTapTarget(isFloating)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(GlanceCopy.settings)
-        .accessibilityIdentifier("thread.settings")
-    }
-
-    /// The Pendant; with no pendant, Settings in its place.
-    private func pendantButton(isFloating: Bool = false) -> some View {
-        Button {
-            door.open(
-                hasOnlyPhone ? .settings(nil) : .pendant,
-                zoomFrom: hasOnlyPhone ? "toolbar.settings" : "toolbar.pendant"
-            )
-        } label: {
-            Group {
-                if hasOnlyPhone { Glyph(.settings, size: 24).foregroundStyle(Palette.fg) } else { pendantMark }
-            }
-            .floatingTapTarget(isFloating)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(
-            hasOnlyPhone
-                ? GlanceCopy.settings
-                : thread.heyLifeBeforeEntry != nil
-                    ? "Pendant, listening to Hey Life"
-                    : capture.isRecording ? "Pendant, recording" : "Pendant, not recording")
-    }
-
-    /// The iPhone Duo's vertical system rail, on the thread: Pendant above Settings, separate `Glass.bar` pills.
-    @ToolbarContentBuilder private var rightControls: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            pendantButton(isFloating: true)
-                .glassEffect(.bar.interactive(), in: .circle)
-        }
-        .sharedBackgroundVisibility(.hidden)
-        .matchedTransitionSource(id: hasOnlyPhone ? "toolbar.settings" : "toolbar.pendant", in: pageZoom)
-        .prefersVerticalRail()
-        if !hasOnlyPhone {
-            ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            ToolbarItem(placement: .topBarTrailing) {
-                settingsButton(isFloating: true)
-                    .glassEffect(.bar.interactive(), in: .circle)
-            }
-            .sharedBackgroundVisibility(.hidden)
-            .matchedTransitionSource(id: "toolbar.settings", in: pageZoom)
-            .prefersVerticalRail()
-        }
-    }
-
-    /// He has no pendant: the top button opens Settings, never a Pendant screen with nothing on it.
+    /// He has no pendant: Settings alone, never a Pendant screen with nothing on it.
     private var hasOnlyPhone: Bool { onboarding.hasOnlyPhone(hasKnownPendant: capture.hasKnownPendant) }
 
-    private var pendantMark: some View {
-        Group {
-            if thread.heyLifeBeforeEntry != nil {
-                StateDot(color: Palette.ai, isLit: true)
-            } else if capture.isRecording {
-                StateDot(color: Palette.fg, isLit: true)
-            } else {
-                Circle().strokeBorder(Palette.muted, lineWidth: 1.6).frame(
-                    width: Metrics.dot, height: Metrics.dot)
-            }
-        }
-    }
     private func observeHardwareKeyboard() async {
         isFocusedWithoutKeyboard = false
         // ponytail: a fixed wait for the keyboard's notice; read GCKeyboard if it misfires.
@@ -960,9 +898,9 @@ struct RootView: View {
     private func handleNotificationRoute(_ route: NotificationRoute) {
         dismissKeyboard()
         switch route {
-        case let .requestForOwner(pushId, card, origin, client):
+        case let .requestForOwner(pushId, card, origin, client, name):
             if card == nil {
-                door.replace(with: .draftLanding(.init(pushId: pushId, life: origin, client: client)))
+                door.replace(with: .draftLanding(.init(pushId: pushId, name: name, life: origin, client: client)))
             } else {
                 door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
             }
@@ -1076,16 +1014,13 @@ private struct OpeningNote: ViewModifier {
     func body(content: Content) -> some View { content.onAppear { life?.thread.note(.opened, screen) } }
 }
 
-extension View {
-    /// A floating top button's round 44 pt glass, on its label so the whole circle takes the tap: the Pendant's
-    /// mark is a hollow ring, which takes no tap in its middle. Only the floating bar sets it: in the Duo's rail the system
-    /// sizes the round glass itself, and a fixed frame there stretches it into a tall pill.
-    @ViewBuilder fileprivate func floatingTapTarget(_ isFloating: Bool) -> some View {
-        if isFloating {
-            frame(width: Metrics.tapTarget, height: Metrics.tapTarget).contentShape(.circle)
-        } else {
-            contentShape(.circle)
-        }
+/// A floating top button's round 44 pt glass, on its label so the whole circle takes the tap: the Pendant's mark is a
+/// hollow ring, which takes no tap in its middle.
+private struct FloatingDisc: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget).contentShape(.circle)
+            .glassEffect(.bar.interactive(), in: .circle)
     }
 }
 

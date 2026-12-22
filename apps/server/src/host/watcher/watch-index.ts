@@ -10,7 +10,7 @@ import {
   syncVoiceUnits,
 } from "../../memory/units/unit-writer";
 import type { Unit } from "../../records/unit";
-import type { Store } from "../../sources/voice-server/voice-store";
+import type { Store } from "../../voice-server/voice-store";
 import { embedEvery } from "./watch-jobs";
 
 export const earliest = (a: Date | null, b: Date | null) =>
