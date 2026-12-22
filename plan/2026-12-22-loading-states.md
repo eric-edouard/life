@@ -1,4 +1,4 @@
-# Loading states: one spinner, no fake content, sequenced arrivals [REVIEWING]
+# Loading states: one spinner, no fake content, sequenced arrivals [IMPLEMENTING]
 
 Created: 2026-12-22
 Updated: 2026-12-22
@@ -54,7 +54,18 @@ From code only: "Working on" shows a bare heading until read; link previews, cha
 
 **Kept on purpose.** `ShimmerText` over real words and `VisualLoadingCanvas`: both show work under way, not fake content.
 
+## Plan review (Opus 5.6, 22 Dec): one blocker, folded in
+
+- **A landing still waiting could pull him away.** On Messaging it would outlive a later tap that opens Life, then land under him. `TabbedPages.replace` and `closeAll(in:)` now close a page still landing whichever tab holds it (`TabbedPage.isLanding`; this replaces the special close above), and the landing goes on only while it is the top layer, checked again when it becomes so.
+- `isContinuing` became the moment loading began, so a fast landing still shows no spinner. Arrivals start at order 1, after the spinner left.
+- The matter's asks are kept before the matter is published, so its rows land with their heading.
+- The spinner shows only for a load that runs or is about to; "Working on" keeps its notice until a read succeeds; an ask out of reach says so in its notice.
+- The landing hides the system's tab bar too. `Spinner.swift` stays where it is and the Watch lists the file.
+- Pull to refresh: the spinner follows the pull, so nothing is invisible; the check also blocks a raw `.refreshable`.
+
 ## Checks
+
+- Kit: a waiting landing, then a Life `replace`, then `closeAll(in: .life)`: no landing is left.
 
 - Kit tests: the name read back from the title (including a name holding " is ready", another title, an empty one); the route carries it; a landing on Messaging that ends on a card leaves no page behind.
 - E2E, through a scenario's new `slow` seconds: an ask shows no answer button before its read, then its question; a thread being read shows no interview prompt, then its messages. Existing flows for asks, matters, chats and search rerun.
@@ -71,7 +82,7 @@ No stored data, server, wire or permission changes. Recovery is a revert.
 
 ## Milestones
 
-- [ ] Plan passed · L1
+- [x] Plan passed · L1
 - [ ] Built · L2
 - [ ] Proven on both phones · L3
 - [ ] Reviewed and landed · L4
