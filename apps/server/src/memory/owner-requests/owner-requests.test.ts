@@ -16,19 +16,19 @@ import {
   stepsOf,
   voice,
 } from "../../test-data/owner-requests-test-inputs";
+import { openingPartOf } from "../asks/opening-part";
 import type { AgentHold } from "../matters/held-matters";
 import * as matters from "../matters/matters";
-import type { GuessedQueueItem } from "../people/voice-guesses";
-import { openingPartOf } from "../reads/opening-part";
-import { locked } from "../store/memory-lock";
-import { OBSERVATIONS, UNITS } from "../store/memory-paths";
-import type { RequestInputs } from "./owner-request-context";
+import type { RequestInputs } from "../needs-owner/owner-request-context";
 import {
   readRequestsForOwner,
   requestsForOwnerOf,
   requestsOnMatterOf,
-} from "./owner-request-model";
-import { shownStepsOf } from "./owner-request-sentences";
+} from "../needs-owner/owner-request-model";
+import { shownStepsOf } from "../needs-owner/owner-request-sentences";
+import type { GuessedQueueItem } from "../people/voice-guesses";
+import { locked } from "../store/memory-lock";
+import { OBSERVATIONS, UNITS } from "../store/memory-paths";
 import { ownerRequestsText } from "./owner-request-text";
 import { CARD_VERSION } from "./owner-request-version";
 import type { RequestForOwner } from "./requests-for-owner";

@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 
 import { DAY } from "../../core/clock";
 import { answerIconOf } from "../../wire/answer-icon";
-import { submitOwnerRequest } from "./submit-owner-request";
+import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { OWNER_REQUESTS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 

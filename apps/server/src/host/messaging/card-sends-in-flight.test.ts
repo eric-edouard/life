@@ -10,13 +10,13 @@ import { rm } from "node:fs/promises";
 
 import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import { readSubmittedRequestVersion } from "../../memory/needs-owner/submitted-request-version-reads";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
 } from "../../memory/owner-requests/submitted-request-events";
-import { readSubmittedRequestVersion } from "../../memory/owner-requests/submitted-request-version-reads";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { chatRefOf } from "../../memory/refs/refs";
 import { expectWire } from "../../test-data/connector/wire-fixture";

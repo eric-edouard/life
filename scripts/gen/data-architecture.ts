@@ -6,7 +6,7 @@ import {
   LIFE_STATE_DIR,
 } from "@life/server/src/core/paths";
 import { slashed } from "@life/server/src/core/platform";
-import { DERIVED_STORES } from "@life/server/src/memory/store/derived-stores";
+import { DERIVED_STORES } from "@life/server/src/memory/derived-stores";
 import { ARCHIVED } from "@life/server/src/memory/units/sources";
 import { ARCHIVE, archiveDb } from "@life/server/src/sources/archive/archived";
 import { copyPathOf } from "@life/server/src/sources/health/apple-health-sync";

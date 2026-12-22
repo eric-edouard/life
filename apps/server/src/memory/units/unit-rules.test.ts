@@ -17,7 +17,7 @@ import { claudeExport } from "../../test-data/store-fixtures";
 import { foldsOf } from "../people/who";
 import { IMPORTED } from "../store/memory-paths";
 import { messageUnits } from "./build-units";
-import { LIFE_MAIL } from "./email";
+import { LIFE_MAIL } from "./life-mail";
 import { readKeptConversations } from "./read-units";
 import { applyRules } from "./unit-rules";
 import { lifeChat } from "./units";

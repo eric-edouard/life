@@ -21,10 +21,10 @@ import {
 import { readMatterLog } from "../../memory/matters/matter-events";
 import * as matterIndex from "../../memory/matters/matter-index-reads";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
-import { oneMatter } from "../../memory/matters/matter-list";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { matterBookOf } from "../../memory/matters/matters";
 import { moveEndToUndoOf } from "../../memory/matters/move-ended";
+import { oneMatter } from "../../memory/needs-owner/matter-list";
 import {
   CORRECTIONS,
   LEDGER,

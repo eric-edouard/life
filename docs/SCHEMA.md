@@ -354,9 +354,11 @@ outside the lock, schemaVersion 3, by `kind`:
   its observations by an `outdated` correction); nothing left open counts as ended. With none 31 minutes after his
   answer, it never ended (worked out when read).
 - `delivered` (`recordDelivered`, the gate's): `id`, `at`, `verdict` (`deliver`, `hold` with `until`, `send_back`), `silent`
-  (a delivered card never pushed), and the record `note`, `readings`, `rules`, read by nothing that decides. The latest
-  stands; `deliveryOf` reads it: held until `until` or sent back, a card is in no list; an agent's card with `ask` and no
-  line is `pending` (open until the gate's tick); a card before the gate is delivered.
+  (a delivered card never pushed), `note` (what a sent-back card's agent is told), `rules` (what decided it) and, on lines
+  before 22 Dec 2026, `readings`, no longer read. The latest stands; `deliveryOf` reads it: a hold delays only the push, so
+  the card stays open and in his lists (but one held with the rule `face id inline`); once `until` passed, or with no line on
+  an agent's card with `ask`, it is `pending`, its push for the gate to decide; sent back, it is in no list; a card before the
+  gate is delivered. The first line that shows it dates it in his thread.
 - `answer-withdrawn` (`withdrawAnswer`, his Undo through `answer_request_for_owner`): `id`, `at`, `unsent` (the sent message Life
   deleted for everyone first), `removed` (the calendar event Life removed first: a later `adds` writes again). It voids his answer as `not sent:` does: the card is open again.
 - `parts-deleted` (`recordPartsDeleted`, his Undo, once it deleted any message of its send): `id`, `at`, `deleted` (every
@@ -460,7 +462,7 @@ never his.
 
 ## instructions.jsonl
 
-What he wants of Life, append-only, one synchronous line each under the short instruction lock (`appendOwnerInstruction`, `memory/ledger/apply-instruction.ts`,
+What he wants of Life, append-only, one synchronous line each under the short instruction lock (`appendOwnerInstruction`, `memory/matters/apply-instruction.ts`,
 called only by `applyInstruction`): `{schemaVersion: 2, id: "ins_…", at, scope, text, said, effect?, until?, replaces?, alsoReplaces?, via?}`;
 `via: "tap"` when he set it on his screen (`said` his typed words or the row's sentence; older lines lack it). `scope` is
 where it holds, in words (1–300 characters: "everything", "the shop's supplier orders"), read by the model deciding;
@@ -540,7 +542,7 @@ Sections, in order:
 
 To-dos stay observations (their `type`): Reminders are written only by actions on the owner's clear request (`ledger.jsonl`).
 `read_day` lists as due the open matters (`matterOf`: a promise, a wait or a to-do is open until its newest has an ending; a lone promise or to-do the owner said, at any importance, or a lone importance-3 wait, is a matter of one) whose `when` is that day or up to a week before
-(`dueOf`, then `openItems` in `apps/server/src/memory/reads/open-items.ts`; the owner's choice of 20 Oct: what the owner said, not what a mail asks of the owner), with
+(`dueOf`, then `openItems` in `apps/server/src/memory/lookups/open-items.ts`; the owner's choice of 20 Oct: what the owner said, not what a mail asks of the owner), with
 the owner's to-do items, waiting items and the replies the owner owes; an undated one shows the day after it was said and 3 days
 after, then is stale, never due. It is the one place code checks `speaker`, against the rule above,
 because it only narrows a list the owner reads: the owner's to-do in a voice that the voice server left unnamed is missed. Rules code enforces:

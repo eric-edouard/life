@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 
 import type { StoredDraft } from "../asks/draft";
+import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { shownCardOf } from "../refs/refs";
 import * as draftAsk from "./draft-ask";
 import { readHisMailTo } from "./draft-ask";
@@ -10,7 +11,6 @@ import {
   requestShownOf,
 } from "./owner-request-preview";
 import type { Ask } from "./request-submission";
-import { submitOwnerRequest } from "./submit-owner-request";
 import { OWNER_REQUESTS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 

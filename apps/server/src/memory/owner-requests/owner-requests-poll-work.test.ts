@@ -12,11 +12,11 @@ import { appendFile, rm } from "node:fs/promises";
 
 import { HOUR, MIN } from "../../core/clock";
 import { countReads, rowsFrom } from "../../test-data/read-counter";
-import * as store from "./owner-request-store";
 import {
   submitOwnerRequest,
   withdrawRequestsForDeletedSources,
-} from "./submit-owner-request";
+} from "../needs-owner/submit-owner-request";
+import * as store from "./owner-request-store";
 import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,

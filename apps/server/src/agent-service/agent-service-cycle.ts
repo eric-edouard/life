@@ -8,7 +8,7 @@ import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { requestedWorkSince } from "../core/settings";
 import { TICK_STEP } from "../host/status/crash-card";
-import { INSTRUCTIONS } from "../memory/ledger/instructions";
+import { INSTRUCTIONS } from "../memory/matters/instructions";
 import { OWNER_REQUESTS } from "../memory/owner-requests/submitted-request-events";
 import {
   CORRECTIONS,

@@ -8,7 +8,7 @@ import type { Unit } from "../../records/unit";
 import { OWNER } from "../identity/read-truth";
 import { time } from "../time/zone-store";
 import { callLine } from "./call-line";
-import { LIFE_MAIL } from "./email";
+import { LIFE_MAIL } from "./life-mail";
 import { isDirect, kindOf, sourceOf } from "./sources";
 import { dayUnitId } from "./unit-ids";
 

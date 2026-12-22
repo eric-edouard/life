@@ -20,9 +20,9 @@ import {
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
 import { setSettings } from "../../core/settings";
-import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
+import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { withdrawAnswer } from "../../memory/owner-requests/owner-request-after-answer";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import {
   register,
   setAssignmentWakeConditions,

@@ -6,12 +6,12 @@ import {
   readCorrections,
 } from "../../../memory/corrections/corrections";
 import { isGone } from "../../../memory/corrections/deletions";
-import { applyInstruction } from "../../../memory/ledger/apply-instruction";
+import { applyInstruction } from "../../../memory/matters/apply-instruction";
 import {
   INSTRUCTIONS,
   instructionsNow,
   standingInstructionsFor,
-} from "../../../memory/ledger/instructions";
+} from "../../../memory/matters/instructions";
 import { matterOpsOf } from "../../../memory/matters/matter-controls";
 import { readUnmergedMatters } from "../../../memory/matters/matter-index-reads";
 import { CORRECTIONS, MATTER_LOG } from "../../../memory/store/memory-paths";

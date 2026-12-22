@@ -7,7 +7,7 @@ import {
   bridgedReactionDeletionFixture,
   whatsappReactionDeletionFixture,
 } from "../../test-data/reaction-deletion-fixture";
-import { deleteFromMemory } from "../corrections/delete-from-memory";
+import { deleteFromMemory } from "../delete-from-memory";
 import { openById } from "../reads/open-by-id";
 import { LOCK } from "../store/memory-lock";
 import { readMessageById } from "./message-by-id";

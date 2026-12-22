@@ -14,6 +14,8 @@ import { OWNER_ASKER } from "../../../core/life-names";
 import { mayHaveGone } from "../../../core/refused";
 import type { MessageDraft } from "../../../memory/asks/draft";
 import { cursorAt } from "../../../memory/asks/draft";
+import { submitOwnerRequest } from "../../../memory/needs-owner/submit-owner-request";
+import { readSubmittedRequestVersion } from "../../../memory/needs-owner/submitted-request-version-reads";
 import * as draftAsk from "../../../memory/owner-requests/draft-ask";
 import * as draftSend from "../../../memory/owner-requests/draft-send";
 import { STALE_OWNER_REQUEST } from "../../../memory/owner-requests/owner-request-version";
@@ -22,13 +24,11 @@ import {
   TYPED_ONLY_REFUSAL,
   typedRequestOf,
 } from "../../../memory/owner-requests/request-submission";
-import { submitOwnerRequest } from "../../../memory/owner-requests/submit-owner-request";
 import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
 } from "../../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../../memory/owner-requests/submitted-request-state";
-import { readSubmittedRequestVersion } from "../../../memory/owner-requests/submitted-request-version-reads";
 import { agentQuestionsNow } from "../../../memory/owner-requests/submitted-requests";
 import * as messageById from "../../../memory/units/message-by-id";
 import type { SourceEvent } from "../../../records/source";

@@ -10,13 +10,13 @@ import {
   ownerRequestCursorOf,
   pollOwnerRequests,
 } from "../../events/events";
-import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
-import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
-import { askRevision } from "../../memory/owner-requests/owner-request-revision";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
+import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
+import { editDraftByHand } from "../../memory/needs-owner/hand-edit";
+import { askRevision } from "../../memory/needs-owner/owner-request-revision";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import { submittedRequestOf } from "../../memory/needs-owner/submitted-request-summary";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { REVISION_WAIT } from "../../memory/owner-requests/submitted-request-state";
-import { submittedRequestOf } from "../../memory/owner-requests/submitted-request-summary";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPendingOwnerRequests } from "./inbox";
 

@@ -19,11 +19,11 @@
       "journeys": [],
       "sources": [
         "apps/server/src/memory/intake/arrival-gate.ts",
-        "apps/server/src/memory/matters/matter-arrival.ts"
+        "apps/server/src/memory/observer/matter-arrival.ts"
       ],
       "tests": [
         "apps/server/src/memory/intake/arrival-gate.test.ts",
-        "apps/server/src/memory/matters/matter-arrival.test.ts"
+        "apps/server/src/memory/observer/matter-arrival.test.ts"
       ]
     },
     {
@@ -45,10 +45,10 @@
       "behaviors": ["matters", "today"],
       "journeys": ["J026"],
       "sources": [
-        "apps/server/src/memory/matters/matter-observer-actions.ts",
-        "apps/server/src/memory/matters/matter-arrival.ts"
+        "apps/server/src/memory/observer/matter-observer-actions.ts",
+        "apps/server/src/memory/observer/matter-arrival.ts"
       ],
-      "tests": ["apps/server/src/memory/matters/matter-arrival.test.ts"]
+      "tests": ["apps/server/src/memory/observer/matter-arrival.test.ts"]
     },
     {
       "area": "Act",
@@ -180,7 +180,7 @@
       "journeys": ["J029"],
       "sources": [
         "apps/server/src/host/matters/correct-matter.ts",
-        "apps/server/src/memory/matters/matter-observer-actions.ts"
+        "apps/server/src/memory/observer/matter-observer-actions.ts"
       ],
       "tests": ["apps/server/src/host/matters/correct-matter.test.ts"]
     }
@@ -190,11 +190,11 @@
       "name": "Read a new message",
       "description": "Checks which lines of a conversation are ready for Life to consider."
     },
-    "apps/server/src/memory/matters/matter-arrival.ts": {
+    "apps/server/src/memory/observer/matter-arrival.ts": {
       "name": "Look for work in new evidence",
       "description": "Brings eligible messages to the observer and remembers what it has already reviewed."
     },
-    "apps/server/src/memory/matters/matter-observer-actions.ts": {
+    "apps/server/src/memory/observer/matter-observer-actions.ts": {
       "name": "Check a proposed Matter",
       "description": "Checks source references and whether the situation gives Life a step to take or something to watch."
     },

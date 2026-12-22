@@ -4,14 +4,14 @@ import type { Episode } from "../../records/episode";
 import type { Observation } from "../../records/observation";
 import { outdatedBy } from "../corrections/status-folds";
 import { OWNER } from "../identity/read-truth";
-import { openItems } from "../reads/open-items";
-import { dayLines } from "../reads/read-day";
+import { openItems } from "../lookups/open-items";
 import {
   doneOf,
   doneOnOf,
   matterItems,
   rankedMattersOf,
-} from "../reads/read-open-items";
+} from "../lookups/read-open-items";
+import { dayLines } from "../reads/read-day";
 import { isMailerHandle } from "../units/units";
 import type { MatterRecords, MatterStepNow } from "./matter-steps";
 import {

@@ -7,7 +7,7 @@ import { requestAnswerEventIdOf } from "../../events/events";
 import {
   LATER,
   liftLaterOf,
-} from "../../memory/owner-requests/answer-owner-request";
+} from "../../memory/needs-owner/answer-owner-request";
 import {
   actUndoRefusalOf,
   unsendDraft,

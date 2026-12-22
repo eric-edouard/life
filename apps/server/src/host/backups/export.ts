@@ -42,7 +42,7 @@ import { slashed } from "../../core/platform";
 import { execOk } from "../../core/proc";
 import { SECRET_DIRS, SECRETS } from "../../core/secret";
 import { copyDb, openReadOnly } from "../../core/sqlite";
-import { DERIVED_STORES } from "../../memory/store/derived-stores";
+import { DERIVED_STORES } from "../../memory/derived-stores";
 import { LOCK, locked } from "../../memory/store/memory-lock";
 import { ARCHIVED } from "../../memory/units/sources";
 import { ARCHIVE, archiveDb } from "../../sources/archive/archived";

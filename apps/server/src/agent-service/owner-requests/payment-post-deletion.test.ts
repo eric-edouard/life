@@ -16,16 +16,16 @@ import {
   requestsForReaderOf,
 } from "../../host/owner-requests/inbox";
 import { readLifeConversation } from "../../host/owner-requests/life-thread";
-import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
-import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
-import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
-import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
-import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import {
   readPaymentEvidenceProblem,
   withoutUnsafePaymentDetails,
-} from "../../memory/reads/payment-evidence";
+} from "../../memory/lookups/payment-evidence";
+import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
+import type { InboxRequestForOwner } from "../../memory/needs-owner/owner-request-model";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { reindex } from "../../memory/search/index-writer";
 import {
   FILES,
@@ -49,8 +49,8 @@ const requestAssignments: typeof import("../../agent-service-reads/owner-request
   await import("../../agent-service-reads/owner-request-assignment-reads");
 const ownerState: typeof import("../../host/owner-requests/owner-state") =
   await import("../../host/owner-requests/owner-state");
-const requestModel: typeof import("../../memory/owner-requests/owner-request-model") =
-  await import("../../memory/owner-requests/owner-request-model");
+const requestModel: typeof import("../../memory/needs-owner/owner-request-model") =
+  await import("../../memory/needs-owner/owner-request-model");
 
 // Post-submission deletion safety (#3072): once a cited payment source is deleted after submission or delivery,
 // gate sends back pending cards, inbox withholds delivered cards and invalidates ifNot, Life thread never leaks

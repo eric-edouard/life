@@ -17,7 +17,7 @@ import type { ListenedSource } from "../../events/events";
 import type { TurnRules } from "../../host/http/tools/shared-write";
 import { ENDS_WORK } from "../../host/http/tools/shared-write";
 import { OWNER } from "../../memory/identity/read-truth";
-import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
+import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import {
   CORRECTIONS,
   MATTER_LOG,

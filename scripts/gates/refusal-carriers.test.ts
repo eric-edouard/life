@@ -24,6 +24,8 @@ const SWEPT = [
   "apps/server/src/host/matters/correct-matter.ts",
   "apps/server/src/memory/owner-requests/",
   "apps/server/src/memory/matters/",
+  "apps/server/src/memory/needs-owner/",
+  "apps/server/src/memory/observer/",
   "apps/server/src/sources/shared/contract.ts",
   "apps/server/src/sources/mail/gmail-send.ts",
   "apps/server/src/sources/imessage/imessage-automation-proof.ts",
@@ -62,8 +64,8 @@ const HAND_THROW_BASELINE: Record<string, number> = {
   "apps/server/src/host/settings/settings-gate.ts": 17,
   "apps/server/src/host/setup/mac-steps.ts": 3,
   "apps/server/src/memory/asks/draft.ts": 5,
-  "apps/server/src/memory/corrections/delete-from-memory.ts": 4,
-  "apps/server/src/memory/corrections/deletion-targets.ts": 18,
+  "apps/server/src/memory/delete-from-memory.ts": 4,
+  "apps/server/src/memory/deletion-targets.ts": 18,
   "apps/server/src/wire/settings/setting-definitions.ts": 3,
 };
 

@@ -191,6 +191,7 @@ test("recognition alone installs the speaker model, and moves to and from local 
     ]) {
       put(file);
     }
+    const cache = join(home, "cache");
     const calls: string[] = [];
     const lines: string[] = [];
     let fail = "";
@@ -199,6 +200,8 @@ test("recognition alone installs the speaker model, and moves to and from local 
       { env, timeout }
     ) => {
       const action = args[0] === at.uv ? "sync" : (args[2] ?? "");
+      // uv fills it, and a failed install's is still there for the next try.
+      put(join(cache, "wheel"));
       const isAlone = env.LIFE_SPEECH_MODE === "recognition";
       expect(isAlone).toBe(env.LIFE_SPEECH_MODEL === undefined);
       expect(timeout).toBeGreaterThan(0);
@@ -237,16 +240,20 @@ test("recognition alone installs the speaker model, and moves to and from local 
     fail = "download";
     await expect(install("recognition")).rejects.toThrow("didn’t finish");
     expect(isRecognitionInstalled(at)).toBe(false);
+    expect(existsSync(cache)).toBe(true);
     expect(existsSync(join(home, "install.lock"))).toBe(false);
     fail = "";
     isWanted = false;
     await expect(install("recognition")).rejects.toThrow("no longer selected");
     expect(installedSpeech("recognition", at)).toBeUndefined();
+    expect(existsSync(cache)).toBe(true);
     isWanted = true;
 
     calls.length = 0;
     await install("recognition");
     expect(calls).toEqual(["verify"]);
+    expect(existsSync(cache)).toBe(false);
+    expect(existsSync(at.python)).toBe(true);
     expect(lines).toContain("Preparing voice recognition…");
     expect(readSpeechRecord(home)).toBeUndefined();
     expect(installedSpeech("recognition", at)?.env).toMatchObject({
@@ -260,14 +267,17 @@ test("recognition alone installs the speaker model, and moves to and from local 
     calls.length = 0;
     await install("ultra");
     expect(calls).toEqual(["sync", "download", "verify"]);
+    expect(existsSync(cache)).toBe(false);
     expect(installedSpeech("full", at)?.env.LIFE_SPEECH_MODEL).toBe("ultra");
 
     // Back on the cloud: a Parakeet's install holds the same speaker model, with nothing to download.
     rmSync(at.recognition);
     calls.length = 0;
     expect(isRecognitionInstalled(at)).toBe(true);
+    put(join(cache, "wheel"));
     await install("recognition", 0);
     expect(calls).toEqual([]);
+    expect(existsSync(cache)).toBe(false);
     expect(installedSpeech("recognition", at)?.env).not.toHaveProperty(
       "LIFE_SPEECH_MODEL"
     );

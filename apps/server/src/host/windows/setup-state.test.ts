@@ -64,6 +64,29 @@ test("Windows explains speech availability without grading the PC", () => {
   expect(page.langs()).toContain("Skip for now");
 });
 
+test("only local speech's install changes the model on the page; recognition's leaves its pending check", () => {
+  const code = readFileSync(
+    new URL("setup/setup.js", import.meta.url),
+    "utf-8"
+  );
+  const takeApp = /function takeApp\(app\) \{.*?\n\}/su.exec(code)?.[0];
+  const after = (model: string) => {
+    const page = { computer: { speech: { model: null, recheck: "ultra" } } };
+    runInNewContext(
+      `${takeApp}; takeApp({ speechJob: { state: "installed", model } })`,
+      setupVmSandbox({
+        model,
+        S: page,
+        syncContact: () => undefined,
+        watchPhone: () => undefined,
+      })
+    );
+    return page.computer.speech;
+  };
+  expect(after("recognition")).toEqual({ model: null, recheck: "ultra" });
+  expect(after("ultra")).toMatchObject({ model: "ultra", recheck: undefined });
+});
+
 test("A saved Windows model needs an explicit check after a speech update", () => {
   S.computer = {
     capable: false,

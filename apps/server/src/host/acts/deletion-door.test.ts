@@ -8,10 +8,10 @@ import { cursorAt } from "../../memory/asks/draft";
 import { readCorrections } from "../../memory/corrections/corrections";
 import { deletionsOf, isDeleted } from "../../memory/corrections/deletions";
 import { observationStatusOf } from "../../memory/corrections/status-folds";
+import { readChatHistory } from "../../memory/lookups/chat-events";
+import { readFetch } from "../../memory/lookups/words";
 import { readObservationStatusInputs } from "../../memory/observations/observation-status";
 import { wroteSince } from "../../memory/owner-requests/draft-send";
-import { readChatHistory } from "../../memory/reads/chat-events";
-import { readFetch } from "../../memory/reads/words";
 import { chatHits } from "../../memory/search/chat-hits";
 import { reindex } from "../../memory/search/index-writer";
 import {

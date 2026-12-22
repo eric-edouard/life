@@ -7,7 +7,8 @@
       "rg",
       "-n",
       "function .*[Ss]ettled|function .*StateOf|\\.state ===",
-      "apps/server/src/memory/decisions",
+      "apps/server/src/memory/owner-requests",
+      "apps/server/src/memory/needs-owner",
       "apps/server/src/host/messaging",
       "--glob",
       "!*.test.ts"
@@ -21,7 +22,10 @@
       "rg",
       "-n",
       "export async function |observationsNow|episodesNow|readRequestsForOwner",
+      "apps/server/src/memory/asks/opening-part.ts",
       "apps/server/src/memory/reads",
+      "apps/server/src/memory/lookups",
+      "apps/server/src/memory/needs-owner",
       "--glob",
       "!*.test.ts"
     ]
@@ -34,7 +38,8 @@
       "rg",
       "-n",
       "invalidate|rebuild|refresh",
-      "apps/server/src/memory/decisions",
+      "apps/server/src/memory/owner-requests",
+      "apps/server/src/memory/needs-owner",
       "--glob",
       "!*.test.ts"
     ]
@@ -47,7 +52,8 @@
       "rg",
       "-n",
       "export (async )?function .*[Aa]nswer|stale|version|LATER",
-      "apps/server/src/memory/decisions",
+      "apps/server/src/memory/owner-requests",
+      "apps/server/src/memory/needs-owner",
       "--glob",
       "!*.test.ts"
     ]
@@ -63,7 +69,8 @@
       "ts",
       "-p",
       "export async function $F($$$P) { $$$B }",
-      "apps/server/src/memory/decisions"
+      "apps/server/src/memory/owner-requests",
+      "apps/server/src/memory/needs-owner"
     ]
   },
   {
@@ -77,7 +84,8 @@
       "ts",
       "-p",
       "export async function $F($$$P) { $$$B }",
-      "apps/server/src/memory/decisions"
+      "apps/server/src/memory/owner-requests",
+      "apps/server/src/memory/needs-owner"
     ]
   },
   {
@@ -89,7 +97,8 @@
       "-n",
       "-i",
       "no longer offered|installed builds|parse-only|retired|legacy",
-      "apps/server/src/memory/decisions",
+      "apps/server/src/memory/owner-requests",
+      "apps/server/src/memory/needs-owner",
       "--glob",
       "!*.test.ts"
     ]
@@ -103,7 +112,8 @@
       "-n",
       "-i",
       "no longer offered|installed builds|accepted writer|retired",
-      "apps/server/src/memory/decisions",
+      "apps/server/src/memory/owner-requests",
+      "apps/server/src/memory/needs-owner",
       "--glob",
       "!*.test.ts"
     ]
@@ -684,6 +694,8 @@
       "-n",
       "VALID\\.revised|VALID\\.watch|buildMutateDrafts",
       "apps/server/src/memory/matters",
+      "apps/server/src/memory/observer",
+      "apps/server/src/memory/needs-owner",
       "--glob",
       "!*.test.ts"
     ]
@@ -697,6 +709,8 @@
       "-n",
       "matterSubjectOf|attention|direct",
       "apps/server/src/memory/matters",
+      "apps/server/src/memory/observer",
+      "apps/server/src/memory/needs-owner",
       "--glob",
       "!*.test.ts"
     ]

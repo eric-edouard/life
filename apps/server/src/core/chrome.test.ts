@@ -161,6 +161,10 @@ describe("verifyChrome", () => {
       "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
     );
     expect(calls[0]?.args.join(" ")).not.toContain("Program Files");
+    // A bare cmdlet name makes PowerShell scan every installed module first, past the check's time limit.
+    expect(calls[0]?.args.at(-1)).toContain(
+      "Microsoft.PowerShell.Security\\Get-AuthenticodeSignature"
+    );
 
     await expect(
       verifyChrome("C:\\fake\\chrome.exe", {
@@ -169,4 +173,13 @@ describe("verifyChrome", () => {
       })
     ).rejects.toThrow("Chrome failed publisher verification");
   });
+
+  test.each([true, false])(
+    "a check that did not finish refuses, and says so (Windows: %p)",
+    async (windows) => {
+      await expect(
+        verifyChrome("/made/up/chrome", { run: () => null, windows })
+      ).rejects.toThrow("couldn't finish checking");
+    }
+  );
 });

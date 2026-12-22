@@ -8,7 +8,7 @@ import { pathInside } from "@life/server/src/core/path-inside";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { execOk } from "@life/server/src/core/proc";
 import { EPISODES_PROMPT } from "@life/server/src/memory/episodes/episodes";
-import { policyHashOf } from "@life/server/src/memory/ledger/instructions";
+import { policyHashOf } from "@life/server/src/memory/matters/instructions";
 import type { PageLine } from "@life/server/src/memory/pages/page-format";
 import {
   layoutOf,

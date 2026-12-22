@@ -31,6 +31,7 @@ export const logLevelOf = (e: Record<string, unknown>): LogLevel => {
 const PROCESSES = new Set([
   "agent-service",
   "archive",
+  "chat-sync",
   "draft",
   "mcp",
   "memory",

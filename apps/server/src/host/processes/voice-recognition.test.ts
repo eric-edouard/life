@@ -98,10 +98,18 @@ test("what recognition is doing reads as one state", async () => {
     expect(await read({ recognizes: false })).toBeNull();
     expect(await read({ openRouterKey: undefined })).toBeNull();
     expect(await read({ transcriber: "local", windows: false })).toBeNull();
-    expect(await read({ transcriber: "local" })).toEqual({
+    const notInstalled = {
       reason: "Local speech isn’t installed.",
       state: "failed",
-    });
+    } as const;
+    expect(await read({ transcriber: "local" })).toEqual(notInstalled);
+    // Recognition ran for the cloud before he chose local speech: its old start says nothing of that.
+    expect(
+      await voiceRecognitionOf(v({ transcriber: "local" }), {
+        now: 100 * MIN,
+        record: { at: 0, startedAt: 0, starts: 1, state: "starting" },
+      })
+    ).toEqual(notInstalled);
   });
   const now = 100 * MIN;
   const of = (record: SpeechServiceRecord) => recognitionOfRecord(record, now);
@@ -150,7 +158,7 @@ test("the Mac's install tells its progress, and a failure stays readable before 
     };
     const ran: string[] = [];
     const seen: (SpeechServiceRecord | undefined)[] = [];
-    let waits = 0;
+    const waits: number[] = [];
     const o = {
       every: 5,
       freeBytes: () => 10 * 1024 ** 3,
@@ -161,8 +169,8 @@ test("the Mac's install tells its progress, and a failure stays readable before 
         seen.push(readSpeechRecord(home));
         return { code: 0 };
       },
-      wait: () => {
-        waits += 1;
+      wait: (ms: number) => {
+        waits.push(ms);
         return Promise.resolve();
       },
     };
@@ -172,18 +180,34 @@ test("the Mac's install tells its progress, and a failure stays readable before 
       { line: "Preparing local speech…", state: "installing" },
       { line: "Downloading speech models… 0 of 44 MB (0%)" },
     ]);
-    expect(waits).toBe(0);
+    expect(waits).toEqual([]);
 
-    await expect(
-      installSpeechOnMac(of, { ...o, run: () => Promise.resolve({ code: 1 }) })
-    ).rejects.toThrow("speech software");
-    expect(waits).toBe(1);
+    const failing = { ...o, run: () => Promise.resolve({ code: 1 }) };
+    const fail = async () => {
+      await expect(installSpeechOnMac(of, failing)).rejects.toThrow(
+        "speech software"
+      );
+    };
+    for (let i = 0; i < 8; i++) {
+      await fail();
+    }
+    expect(waits.map((ms) => ms / MIN)).toEqual([
+      5, 10, 20, 40, 80, 160, 320, 360,
+    ]);
+    // Installed, so it starts: the next failure is a first one again.
+    recordStarting(home);
+    await fail();
+    expect(waits.at(-1)).toBe(5 * MIN);
     expect(readSpeechRecord(home)).toMatchObject({ state: "failed" });
 
     ran.length = 0;
     await expect(
       installSpeechOnMac(of, { ...o, freeBytes: () => 1024 ** 3 })
     ).rejects.toThrow("Free 3 GB");
+    expect(waits.at(-1)).toBe(MIN);
+    // Only the space was missing: the next real failure is the second, not the third.
+    await fail();
+    expect(waits.at(-1)).toBe(10 * MIN);
     expect(ran).toEqual([]);
     expect(existsSync(join(home, "state.json"))).toBe(true);
   });

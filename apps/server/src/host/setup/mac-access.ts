@@ -23,7 +23,7 @@ import {
   handoffSummaryOf,
 } from "../../memory/asks/computer-handoff";
 import { readOwnerHandles } from "../../memory/identity/read-truth";
-import type { CheckMessagesAutomation } from "../../memory/owner-requests/answer-owner-request";
+import type { CheckMessagesAutomation } from "../../memory/needs-owner/answer-owner-request";
 import { SOURCES } from "../../memory/units/sources";
 import type { AutomationProver } from "../../sources/shared/contract";
 import type { AccessCheck } from "../../wire/integration";

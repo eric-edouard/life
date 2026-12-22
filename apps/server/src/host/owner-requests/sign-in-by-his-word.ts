@@ -6,7 +6,7 @@ import { clock } from "../../core/clock";
 import { SIGN_IN_FILES } from "../../core/paths";
 import { notDone } from "../../core/refused";
 import { deletionsNow } from "../../memory/corrections/corrections";
-import { answerRequestForOwner } from "../../memory/owner-requests/answer-owner-request";
+import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
 import { isSignedInBy } from "../../memory/owner-requests/sign-in-refusals";
 import {
   isHiddenByDeletion,

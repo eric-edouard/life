@@ -7,12 +7,12 @@ import { DAY } from "../../../core/clock";
 import { appendJsonl } from "../../../core/jsonl";
 import { setSettings } from "../../../core/settings";
 import { recordCorrection } from "../../../memory/corrections/record-corrections";
-import { oneMatter } from "../../../memory/matters/matter-list";
+import * as rule from "../../../memory/lookups/draft-shown";
 import * as matters from "../../../memory/matters/matters";
+import { oneMatter } from "../../../memory/needs-owner/matter-list";
+import { submitOwnerRequest } from "../../../memory/needs-owner/submit-owner-request";
 import { recordDelivered } from "../../../memory/owner-requests/owner-request-delivery";
-import { submitOwnerRequest } from "../../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../../memory/owner-requests/submitted-request-events";
-import * as rule from "../../../memory/reads/draft-shown";
 import {
   CORRECTIONS,
   LEDGER,

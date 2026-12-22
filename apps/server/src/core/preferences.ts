@@ -11,15 +11,15 @@ const FIELDS = {
   autoAddDaily: z.number().int().min(0).max(20),
   /** The popup reminder on Life's appointments, minutes before (`appointmentDraft`); 0 is none. */
   calendarReminderMinutes: z.number().int().min(0).max(1440),
-  /** How near its deadline an agent's card is never held for a better moment (`gateVerdictOf`). */
+  /** How near its deadline an agent's card pushes whatever holds it but his `quiet` (`gateVerdictOf`). */
   cardDeadlineMarginHours: z.number().int().min(0).max(48),
-  /** The longest an agent's card is held for a better moment (`gateVerdictOf`), and how soon a deadline pushes a card that asked no push. */
+  /** The longest a bad moment holds an agent's card's push (`gateVerdictOf`), and how soon a deadline pushes a card that asked no push. */
   cardMaxHoldHours: z.number().int().min(0).max(72),
   /** How long after an agent's turn an event (not his answer) may wake it again, and the longest a burst of events waits (`nextWakeOf`). */
   eventWakeGapMinutes: z.number().int().min(0).max(240),
-  /** The least impact a matter needs to interrupt him; below it, quiet (`matterGateOf`). Uncertain stays quiet. */
+  /** His interruption level: which of an agent's cards push (`gateVerdictOf`: `high` Urgent only, `medium` Important, `low` Everything), and the least impact a matter needs to lead his inbox (`matterGateOf`; uncertain stays quiet). */
   minInterruptImpact: z.enum(["low", "medium", "high"]),
-  /** How long an agent's card is held when the moment is not right ("not now", `holdsWantedOf`), at most `cardMaxHoldHours`. */
+  /** Nothing reads it: a card waits for a moment read from his signals, never a guessed "not now". Goes with the other pacing numbers. */
   notNowHoldHours: z.number().int().min(0).max(72),
   /** How long a wake that is not his answer waits once the month's amount is passed (`wakeDue`); 0 never slows. */
   pastMonthWakeDelayMinutes: z.number().int().min(0).max(1440),

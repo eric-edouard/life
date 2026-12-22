@@ -2,10 +2,12 @@ import { Command } from "commander";
 
 import { readThreadVisualFromStore } from "../../agent-service-reads/thread-reads";
 import { isMeasuredCopy } from "../../core/clock";
-import { OwnerInstruction } from "../../memory/ledger/instructions";
-import { applyRuleToOpenMatters } from "../../memory/ledger/rule-matches";
+import { readsOnce } from "../../memory/lookups/find-refs";
+import { readChatsPage } from "../../memory/lookups/words";
+import { OwnerInstruction } from "../../memory/matters/instructions";
 import { matterOpsOf } from "../../memory/matters/matter-controls";
-import { answerRequestForOwner } from "../../memory/owner-requests/answer-owner-request";
+import { applyRuleToOpenMatters } from "../../memory/matters/rule-matches";
+import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
 import { ownerRequestsText } from "../../memory/owner-requests/owner-request-text";
 import { OwnerAnswerInput } from "../../memory/owner-requests/owner-request-version";
 import { TYPED_ANSWER_REFUSAL } from "../../memory/owner-requests/request-submission";
@@ -13,12 +15,10 @@ import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-re
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { readPlacesVisited } from "../../memory/people/places";
 import { changeFeed, readObservation } from "../../memory/reads/changes";
-import { readsOnce } from "../../memory/reads/find-refs";
 import { openById } from "../../memory/reads/open-by-id";
 import { area, topicsOf } from "../../memory/reads/read-area-page";
 import { day } from "../../memory/reads/read-day";
 import { readSourceUse, sourceUseText } from "../../memory/reads/source-use";
-import { readChatsPage } from "../../memory/reads/words";
 import { runs } from "../../memory/runs/run-log";
 import { locked } from "../../memory/store/memory-lock";
 import { isDay } from "../../memory/time/zone-time";

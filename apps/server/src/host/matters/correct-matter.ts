@@ -27,7 +27,7 @@ import {
 import {
   answerRequestForOwner,
   LATER,
-} from "../../memory/owner-requests/answer-owner-request";
+} from "../../memory/needs-owner/answer-owner-request";
 import { readPeople } from "../../memory/people/read-people";
 import { dayNow } from "../../memory/time/zone-store";
 import {

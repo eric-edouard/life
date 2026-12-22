@@ -46,7 +46,7 @@ const NIGHT = fixture(
 
 const DOOR = fixture(
   "host/acts/deletion-door.ts",
-  'import { deleteFromMemory } from "../../memory/corrections/delete-from-memory";\nexport const door = () => deleteFromMemory();'
+  'import { deleteFromMemory } from "../../memory/delete-from-memory";\nexport const door = () => deleteFromMemory();'
 );
 
 export const GOOD = [PATHS, LOCK, CORRECT, INFER, NOTE_ZONES, NIGHT, DOOR];

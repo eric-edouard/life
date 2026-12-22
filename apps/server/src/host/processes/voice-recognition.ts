@@ -86,7 +86,11 @@ export async function voiceRecognitionOf(
   if (!v.speakers) {
     return { state: "off" };
   }
-  if (isInstallingLocal && record === undefined) {
+  // Nothing starts before local speech is installed: a start on record is recognition's, from before he chose it.
+  if (
+    isInstallingLocal &&
+    (record === undefined || record.state === "starting")
+  ) {
     return { reason: "Local speech isn’t installed.", state: "failed" };
   }
   if (!isInstallingLocal && (await isAnswering())) {

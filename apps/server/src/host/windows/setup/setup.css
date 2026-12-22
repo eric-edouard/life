@@ -231,10 +231,10 @@ summary {
   border-radius: 9px;
 }
 
-/* Life's L, inlined: 22 px at full size, at the L's MARK_SCALE (scripts/gen/life-l.ts, 0.9), as the Mac's setup mark. */
+/* Life's L, inlined: 22 px at full size, at the brand's --mark-scale, as the Mac's setup mark. */
 .mark svg {
-  width: 20px;
-  height: 20px;
+  width: calc(22px * var(--mark-scale));
+  height: calc(22px * var(--mark-scale));
 }
 
 h2.q {

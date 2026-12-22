@@ -36,6 +36,7 @@ import { settings } from "../../core/settings";
 import { wakePartsOf } from "../../core/wake-words";
 import { requestAnswerEventMatchOf } from "../../events/events";
 import { readAccessStatuses } from "../../memory/asks/access";
+import { isInboxRequestForOwner } from "../../memory/asks/opening-part";
 import {
   deletionsNow,
   readCorrections,
@@ -43,13 +44,14 @@ import {
 import type {
   DeletionCopy,
   DeletionThreadReads,
-} from "../../memory/corrections/delete-from-memory";
+} from "../../memory/delete-from-memory";
 import {
   ICON_PICKS,
   iconNow,
   readIconPicks,
 } from "../../memory/ledger/icon-picks";
 import { readLedgerAsksByIds } from "../../memory/ledger/ledger-store";
+import { readDraftShown } from "../../memory/lookups/draft-shown";
 import type { MatterView } from "../../memory/matters/matters";
 import {
   matterBookStampOf,
@@ -62,8 +64,6 @@ import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submi
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeopleStamp } from "../../memory/people/people-stamp";
 import { readPeople } from "../../memory/people/read-people";
-import { readDraftShown } from "../../memory/reads/draft-shown";
-import { isInboxRequestForOwner } from "../../memory/reads/opening-part";
 import { threadEntryRefOf } from "../../memory/refs/refs";
 import { dayNow, readEventZone, zoneAt } from "../../memory/time/zone-store";
 import {

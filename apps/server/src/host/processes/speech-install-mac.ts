@@ -8,13 +8,15 @@ import {
   bytesUnder,
   downloadLineOf,
   recordInstallFailed,
+  readSpeechRecord,
   recordInstalling,
+  retryAfter,
   SPEAKER_BYTES,
   tickingWhile,
 } from "./speech-install";
 
 // The speech service's install on the Mac, inside its own launchd job: every start runs it, both steps no-ops once
-// done, offline too. launchd starts a job that stopped again, which is what retries a failure.
+// done, offline too. launchd starts a job that stopped again, which is what retries a failure; a new choice restarts it.
 
 const GB = 1024 ** 3;
 /** What `app.py download` fetches, in bytes, from the pinned revisions: the speaker model alone, or also the language,
@@ -39,7 +41,7 @@ export async function installSpeechOnMac(
       return bavail * bsize;
     },
     run = exec,
-    wait = () => Bun.sleep(MIN),
+    wait = (ms) => Bun.sleep(ms),
   }: {
     every?: number;
     freeBytes?: () => number;
@@ -47,7 +49,7 @@ export async function installSpeechOnMac(
       args: string[],
       opts: { env: Record<string, string>; timeout: number }
     ) => Promise<{ code: number; stderr?: string; timedOut?: boolean }>;
-    wait?: () => Promise<unknown>;
+    wait?: (ms: number) => Promise<unknown>;
   } = {}
 ) {
   const { env, home } = of;
@@ -63,6 +65,7 @@ export async function installSpeechOnMac(
       throw new Error(problem, { cause: done.stderr?.slice(-2000) });
     }
   };
+  let isShortOfSpace = false;
   try {
     mkdirSync(home, { recursive: true });
     const free = of.isFull ? FREE_GB.full : FREE_GB.recognition;
@@ -70,7 +73,8 @@ export async function installSpeechOnMac(
       existsSync(of.python) &&
       existsSync(join(model, of.isFull ? "parakeet" : "mect-b2"))
     );
-    if (isFirst && freeBytes() < free * GB) {
+    isShortOfSpace = isFirst && freeBytes() < free * GB;
+    if (isShortOfSpace) {
       throw new Error(
         `Free ${free} GB on this Mac. Life then tries again by itself.`
       );
@@ -91,9 +95,12 @@ export async function installSpeechOnMac(
       "The speech download didn’t finish. Check your connection and try again."
     );
   } catch (error) {
-    recordInstallFailed(home, errorOf(error).error);
-    // Held here so the reason can be read, and the next try is not at once: launchd starts this job again when it ends.
-    await wait();
+    recordInstallFailed(home, errorOf(error).error, !isShortOfSpace);
+    // Held here so the reason can be read and the next try waits: launchd starts this job again when it ends. Looking
+    // at the free space again costs nothing, so space he frees is seen within a minute.
+    await wait(
+      isShortOfSpace ? MIN : retryAfter(readSpeechRecord(home)?.failures ?? 1)
+    );
     throw error;
   }
 }

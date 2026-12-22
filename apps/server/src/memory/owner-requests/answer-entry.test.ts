@@ -3,12 +3,12 @@ import { readFileSync, rmSync } from "node:fs";
 
 import { DAY } from "../../core/clock";
 import { refusalKindOf } from "../../core/refused";
-import { answerSubmittedRequest } from "./answer-submitted-request";
+import { answerSubmittedRequest } from "../needs-owner/answer-submitted-request";
+import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
+import { agentQuestionVersionOf } from "../needs-owner/submitted-request-summary";
 import { STALE_OWNER_REQUEST } from "./owner-request-version";
-import { submitOwnerRequest } from "./submit-owner-request";
 import { OWNER_REQUESTS } from "./submitted-request-events";
 import { readAll } from "./submitted-request-state";
-import { agentQuestionVersionOf } from "./submitted-request-summary";
 
 const fail = (): never => {
   throw new Error("no card");

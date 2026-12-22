@@ -10,7 +10,7 @@ import { CHAT_CHANGES, CHAT_CHANGES_WRITTEN } from "../../core/paths";
 import * as channels from "../../events/channel-events-poll";
 import * as events from "../../events/events";
 import * as corrections from "../../memory/corrections/corrections";
-import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
+import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import {
   OWNER_REQUESTS,

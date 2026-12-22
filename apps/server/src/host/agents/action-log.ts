@@ -24,7 +24,7 @@ import { readAnsweredCorrectionsPage } from "../../memory/index/answered-checks"
 import {
   INSTRUCTIONS,
   OwnerInstruction,
-} from "../../memory/ledger/instructions";
+} from "../../memory/matters/instructions";
 import { readCardActs } from "../../memory/owner-requests/owner-request-actions";
 import type { CardActRow } from "../../memory/owner-requests/owner-request-store";
 import {

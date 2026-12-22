@@ -5,8 +5,8 @@ import {
   assignmentOf,
 } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, iso, MIN } from "../../core/clock";
-import * as matterList from "../../memory/matters/matter-list";
-import { recordDoneSeen } from "../../memory/owner-requests/answer-submitted-request";
+import { recordDoneSeen } from "../../memory/needs-owner/answer-submitted-request";
+import * as matterList from "../../memory/needs-owner/matter-list";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
 import { openAssignment } from "../assignments/assignment-writes";

@@ -2,7 +2,7 @@ import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 
 import { readCorrections } from "../../memory/corrections/corrections";
-import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
+import type { InboxRequestForOwner } from "../../memory/needs-owner/owner-request-model";
 import { LIFE_OWNER_REQUESTS } from "../../memory/owner-requests/requests-for-owner";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { answerWithResult } from "./answer-result";
@@ -35,7 +35,7 @@ afterAll(() => rmSync(CORRECTIONS, { force: true }));
 
 test("owner-step-not-a-matter: Mark step done on an owner step's card ends its step, with no matter to close", async () => {
   const checks = spyOn(
-    await import("../../memory/owner-requests/owner-request-model"),
+    await import("../../memory/needs-owner/owner-request-model"),
     "readRequestsForOwner"
   ).mockResolvedValue([CARD]);
   const people = spyOn(

@@ -6,7 +6,7 @@ import {
   request,
   stepsOf,
 } from "../../test-data/owner-requests-test-inputs";
-import { requestsForOwnerOf } from "./owner-request-model";
+import { requestsForOwnerOf } from "../needs-owner/owner-request-model";
 import type { RequestMatterSummary } from "./requests-for-owner";
 
 const matterOf = (o: { id: string }, id: string, important?: true) => ({
