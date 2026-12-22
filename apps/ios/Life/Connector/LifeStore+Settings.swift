@@ -37,15 +37,20 @@ extension LifeStore {
     /// Yesterday's notifications, for the picture on Interruptions; nil when Life has none or can't be reached.
     func readYesterday() async -> YesterdayNotifications? {
         guard whyOutOfReach == nil else { return nil }
-        return try? await api.readYesterdayNotifications()
+        return await picture { try await self.api.readYesterdayNotifications() }
     }
 
     /// What is left on each AI account Life runs on; nil when it can't be read.
     func readAccountShares() async -> [AccountShare]? {
         guard whyOutOfReach == nil else { return nil }
-        async let spending = try? api.readModelSpending()
-        guard let overview = (try? await api.readAIAccounts()) ?? nil else { return nil }
+        async let spending = picture { try await self.api.readModelSpending() }
+        guard let overview = await picture({ try await self.api.readAIAccounts() }) else { return nil }
         return AccountShare.of(overview, spending: await spending)
+    }
+
+    /// A picture's own read: when it fails the picture says it doesn't know, and the page's settings still work.
+    private func picture<Fact: Sendable>(_ read: @Sendable @MainActor () async throws -> Fact?) async -> Fact? {
+        do { return try await read() } catch { return nil }
     }
 
     func enableHeyLife() async -> String? {

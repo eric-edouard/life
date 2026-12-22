@@ -32,18 +32,20 @@ public struct AccountShare: Sendable, Equatable, Identifiable {
                 left: memory.usage.map { room(usedPercent: $0.usedPercent) } ?? credit, credit: router?.creditLeft,
                 resetsAt: memory.usage?.resetsAt)
         ]
-        let users: [(Job, String?, String)] = [
+        let users: [(job: Job, account: String?, effective: String)] = [
             (.askLife, overview.askLife.instanceId, overview.askLife.effective),
             (.agents, overview.agents.instanceId, overview.agents.effective),
         ]
-        for id in users.compactMap(\.1).reduce(into: [String]())({ if !$0.contains($1) { $0.append($1) } }) {
-            let on = users.filter { $0.1 == id }
+        for user in users {
+            guard let id = user.account, !shares.contains(where: { $0.id == id }) else { continue }
+            let on = users.filter { $0.account == id }
             let account = overview.accounts?.first { $0.instanceId == id }
-            let window = account?.tightest(for: on.map(\.2))
+            let window = account?.tightest(for: on.map { $0.effective })
             shares.append(
                 AccountShare(
-                    id: id, name: account?.label ?? on[0].2.components(separatedBy: " · ")[0], jobs: on.map(\.0),
-                    left: window?.usedPercent.map(room), credit: nil, resetsAt: window?.resetsAt))
+                    id: id, name: account?.label ?? user.effective.components(separatedBy: " · ")[0],
+                    jobs: on.map { $0.job }, left: window?.usedPercent.map(room), credit: nil,
+                    resetsAt: window?.resetsAt))
         }
         return shares
     }

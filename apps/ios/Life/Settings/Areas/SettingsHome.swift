@@ -67,7 +67,7 @@ struct SettingsHome: View {
             VStack(spacing: Metrics.Spacing.row) {
                 picture()
                 Text(area.title).font(.lineStrong).foregroundStyle(Palette.fg)
-                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .accessibleLineLimit().minimumScaleFactor(0.6)
             }
             .contentShape(.rect)
         }
