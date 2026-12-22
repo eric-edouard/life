@@ -168,7 +168,7 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     );
   });
 
-  it("bounds non-promotion macOS jobs across every workflow to at most 4 of 5 slots", async () => {
+  it("puts every macOS job in a bounded group and lets branches fill all 5 Macs", async () => {
     const workflowDir = ".github/workflows";
     const files = (await readdir(workflowDir))
       .filter((name) => name.endsWith(".yml") || name.endsWith(".yaml"))

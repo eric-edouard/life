@@ -91,7 +91,10 @@ const macConcurrencyGroupOf = ({
   if (PROTECTED_BRANCH_REFS.has(normalizedRef)) {
     return MAC_MAIN_SLOT_GROUP;
   }
-  return MAC_BRANCH_SLOT_GROUPS[branchSlotBucketOf(runId)];
+  return (
+    MAC_BRANCH_SLOT_GROUPS[branchSlotBucketOf(runId)] ??
+    MAC_BRANCH_SLOT_GROUPS[0]
+  );
 };
 
 /** Promotion dispatches (titled or on promote/* refs) always verify in full. */
