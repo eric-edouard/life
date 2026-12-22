@@ -186,7 +186,7 @@ const backupAnswerOf = (S) => {
   if (S.backupKey) {
     return "I saved it";
   }
-  return S.folders.length === 0 ? "Skip for now" : "Back up here";
+  return "Back up here";
 };
 
 const langsAnswerOf = (S) => {
@@ -225,7 +225,7 @@ const aiStepAnswerOf = ({ S, aiIntegration }) => {
   if (
     S.app?.started === true &&
     S.flows.ai?.running !== true &&
-    !S.flows.ai?.why &&
+    (S.needsAI !== true || !S.flows.ai?.why) &&
     aiIntegration?.()?.state === "working"
   ) {
     return "Continue";
@@ -413,23 +413,76 @@ const sourceIconUrlOf = (sourceId) => {
   return "";
 };
 
-/** An option card: a radio, optional provider/storage mark, its name, one line of facts and what it costs. */
+/** Where an AI card stands: what a tap does, or whether Life uses it. A setup that failed or was cancelled leaves `ai`
+ * set, so only a finished flow or a saved engine that works reads "In use".
+ * @param {unknown} rawState
+ * @param {string | undefined} aiState the memory AI's own state in `/integrations`
+ * @param {string} id
+ * @returns {"In use" | "Set up" | "Setting up"} */
+export function aiCardStatusOf(rawState, aiState, id) {
+  const { ai, app, flows, needsAI, settings } =
+    /** @type {{ ai: string | null, app: { started?: boolean } | null, flows: { ai?: { done?: boolean, running?: boolean } }, needsAI?: boolean, settings?: { engine?: string } | null }} */ (
+      rawState
+    );
+  if (ai === id) {
+    if (flows.ai?.running === true) {
+      return "Setting up";
+    }
+    return flows.ai?.done === true && aiState !== "broken"
+      ? "In use"
+      : "Set up";
+  }
+  // Until the new pick's own command worked, the saved engine is still the one Life uses.
+  const isSaved =
+    app?.started === true &&
+    settings?.engine === id &&
+    (ai === null || needsAI === true);
+  return isSaved && aiState === "working" ? "In use" : "Set up";
+}
+
+const STATUS_TONES = { "In use": "ok", "Set up": "ai", "Setting up": "" };
+
+/** An AI account's card: the same card with no radio, since a tap starts a setup. The one card left after a failure
+ * says nothing of itself: the line below it says how to go on.
+ * @param {{ id: string, fig?: string, figSmall?: string, line: string, name: string }} pick
+ * @param {"In use" | "Set up" | "Setting up"} status
+ * @param {boolean} isCollapsed */
+const aiCard = (pick, status, isCollapsed) => {
+  const words =
+    isCollapsed && status === "Set up"
+      ? ""
+      : ` <span class="state ${STATUS_TONES[status]}">${status}</span>`;
+  return optionCard({
+    data: `data-ai="${pick.id}"${isCollapsed ? " disabled" : ""}`,
+    fig: pick.fig,
+    figSmall: pick.figSmall,
+    isInUse: status !== "Set up",
+    providerId: pick.id,
+    text: pick.line,
+    title: pick.name,
+    words,
+  });
+};
+
+/** An option card: a radio (but on an AI card), optional provider/storage mark, its name, one line of facts and what it costs.
+ * @param {{ chosen?: string, data: string, fig?: string, figSmall?: string, iconUrl?: string, isInUse?: boolean, pick?: boolean, providerId?: string, text: string, title: string, words?: string }} o */
 export function optionCard(o) {
   const fig = o.fig
     ? `<span class="fig">${esc(o.fig)}${o.figSmall ? `<small>${esc(o.figSmall)}</small>` : ""}</span>`
     : "";
   const pick = o.pick ? " <em>Life's pick</em>" : "";
-  const { iconUrl, providerId } =
-    /** @type {{ iconUrl?: string, providerId?: string }} */ (
-      /** @type {unknown} */ (o)
-    );
+  const { iconUrl, providerId } = o;
   const marks =
     typeof providerId === "string" && providerId !== ""
       ? providerMarksHtml(providerId)
       : typeof iconUrl === "string" && iconUrl !== ""
         ? `<img class="net-mark" src="${esc(iconUrl)}" alt="" aria-hidden="true">`
         : "";
-  return `<button type="button" class="opt" role="radio" ${o.data} aria-checked="${o.chosen}"><i></i>${marks}<span><b>${esc(o.title)}${pick}</b><small>${esc(o.text)}</small></span>${fig}</button>`;
+  const isChoice = o.words === undefined;
+  const kind = isChoice
+    ? `class="opt" role="radio" ${o.data} aria-checked="${o.chosen ?? "false"}"><i></i>`
+    : `class="opt${o.isInUse === true ? " on" : ""}" ${o.data}>`;
+  return `<button type="button" ${kind}${marks}<span><b>${esc(o.title)}${pick}${o.words ?? ""}</b><small>${esc(o.text)}</small></span>${fig}</button>`;
 }
 
 /** Builds each setup step's HTML renderer from shared state `S` and host helpers. */
@@ -461,17 +514,13 @@ export function createStepsUI(ctx) {
         S.confirmingDeepSeek === true
           ? "openrouter"
           : (S.ai ?? (S.app?.started ? S.settings?.engine : null));
-      /** @param {{ id: string, fig?: string, figSmall?: string, line: string, name: string }} pick */
-      const cardOf = (pick) =>
-        optionCard({
-          chosen: String(selected === pick.id),
-          data: `data-ai="${pick.id}"${running ? " disabled" : ""}`,
-          fig: pick.fig,
-          figSmall: pick.figSmall,
-          providerId: pick.id,
-          text: pick.line,
-          title: pick.name,
-        });
+      const readAiIntegration =
+        /** @type {(() => { problem?: string, state?: string } | undefined) | undefined} */ (
+          /** @type {unknown} */ (aiIntegration)
+        );
+      /** @param {string} id */
+      const statusOf = (id) =>
+        aiCardStatusOf(S, readAiIntegration?.()?.state, id);
       const activePick =
         S.confirmingDeepSeek === true
           ? picks.find((p) => p.id === "openrouter")
@@ -480,16 +529,10 @@ export function createStepsUI(ctx) {
             : undefined;
       const cards =
         activePick !== undefined
-          ? optionCard({
-              chosen: "true",
-              data: `data-ai="${activePick.id}" disabled`,
-              fig: activePick.fig,
-              figSmall: activePick.figSmall,
-              providerId: activePick.id,
-              text: activePick.line,
-              title: activePick.name,
-            })
-          : picks.map(cardOf).join("");
+          ? aiCard(activePick, statusOf(activePick.id), true)
+          : picks
+              .map((pick) => aiCard(pick, statusOf(pick.id), running))
+              .join("");
       const changeAccount =
         activePick !== undefined && S.confirmingDeepSeek !== true && !running
           ? '<div class="chips chips-start"><button type="button" class="chip sm quiet" data-ai-change>Change account</button></div>'
@@ -513,21 +556,18 @@ export function createStepsUI(ctx) {
       const flow = S.flows.ai
         ? `<div class="tile">${flowLines(S, "ai")}</div>`
         : "";
-      const readAiIntegration =
-        /** @type {(() => { problem?: string, state?: string } | undefined) | undefined} */ (
-          /** @type {unknown} */ (aiIntegration)
-        );
       const readiness =
         S.confirmingDeepSeek === true
           ? ""
           : aiReadinessTileOf(S, readAiIntegration?.());
       const later =
-        selected === "claude" &&
+        activePick !== undefined &&
         S.app?.started &&
         S.flows.ai?.why &&
         !running &&
-        !S.needsAI
-          ? '<div class="chips"><button type="button" class="chip" data-skip>Set up Claude later</button></div><div class="priv">You can pair your phone now. Memory needs Claude. Return to setup from the Life tray icon to sign in.</div>'
+        !S.needsAI &&
+        readAiIntegration?.()?.state !== "working"
+          ? `<div class="chips"><button type="button" class="chip" data-skip>Set up ${esc(activePick.name)} later</button></div><div class="priv">You can pair your phone now. Memory needs ${esc(activePick.name)}. Return to setup from the Life tray icon to sign in.</div>`
           : "";
       const codex = codexControls(S);
       const privacy =
@@ -567,7 +607,7 @@ export function createStepsUI(ctx) {
           })
         )
         .join("");
-      return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Choose a folder for nightly encrypted backups. The first backup runs overnight.</p><div class="opts">${cards}</div><div class="tile"><div class="say">Life writes an encrypted copy locally first, then your cloud folder syncs only the locked files.</div></div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div><div class="priv">Only a locked copy goes there. Its key stays with you.</div>${whyLine(S.saveWhy)}`;
+      return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Choose a folder for nightly encrypted backups. The first backup runs overnight.</p><div class="opts">${cards}</div><div class="tile"><div class="say">Life writes an encrypted copy locally first, then your cloud folder syncs only the locked files.</div></div><div class="priv">Only a locked copy goes there. Its key stays with you.</div>${whyLine(S.saveWhy)}`;
     },
     computer() {
       const pc = S.computer;
@@ -702,11 +742,7 @@ export function createStepsUI(ctx) {
       const hasAddress = Boolean(web.address);
       const hasPending = Boolean(web.pendingName);
       const current = firstNonEmpty(web.address, web.name, "A random name");
-      const currentLabel = hasPending
-        ? "Setting up"
-        : hasAddress
-          ? "Current address"
-          : "Proposed address";
+      const currentLabel = hasAddress ? "Current address" : "Proposed address";
       const copyCurrent = hasAddress
         ? `<button type="button" class="chip sm" data-copy-text="${esc(web.address)}">Copy</button>`
         : "";
@@ -716,9 +752,7 @@ export function createStepsUI(ctx) {
           : "This address is reserved for this PC."
         : "Life checks availability and reserves your choice after your iPhone proves this installation. If the name is taken, return to Web address in setup.";
       const notice = hasPending
-        ? `Finishing ${
-            web.pendingName ?? ""
-          }.hostedbyme.app. Life will retry automatically.`
+        ? "Life will retry automatically."
         : web.refused;
       const checked =
         (state.checkedName ?? "") !== "" && state.checkedName === state.webName;
@@ -733,7 +767,15 @@ export function createStepsUI(ctx) {
       const field = choose
         ? `<div class="field"><label for="web-name">Choose a name before .hostedbyme.app</label><input id="web-name" maxlength="30" placeholder="your-name" autocomplete="off" spellcheck="false" value="${esc(state.webName ?? "")}"></div><div class="chips chips-start">${action}${checked ? `<button type="button" class="chip" data-web="use">${hasAddress ? "Change address once" : "Use this name"}</button>` : ""}${keepCurrent}${web.customPick === true || (typeof web.customPick === "string" && web.customPick !== "") ? '<button type="button" class="chip" data-web="random">Use a random name</button>' : ""}</div>`
         : "";
-      return `${title}<div class="tile"><div class="kv"><span>${currentLabel}</span><span class="web-val"><b class="addr-inline">${esc(current)}</b>${copyCurrent}</span></div><div class="say">${details}</div><div class="priv">Names appear in public certificate logs. Checking sends the name to Life’s relay. A separate connector address stays unchanged.</div>${field}<div role="status" class="say">${esc(firstNonEmpty(state.webMessage, notice, web.renewFailed))}</div></div>`;
+      // The address that works now and the one on its way are two things: only the first can be copied.
+      const currentRow =
+        hasAddress || !hasPending
+          ? `<div class="kv"><span>${currentLabel}</span><span class="web-val"><b class="addr-inline">${esc(current)}</b>${copyCurrent}</span></div>`
+          : "";
+      const pendingRow = hasPending
+        ? `<div class="kv"><span>Setting up</span><b class="addr-inline">${esc(web.pendingName)}.hostedbyme.app</b></div>`
+        : "";
+      return `${title}<div class="tile">${currentRow}${pendingRow}<div class="say">${details}</div><div class="priv">Names appear in public certificate logs. Checking sends the name to Life’s relay. A separate connector address stays unchanged.</div>${field}<div role="status" class="say">${esc(firstNonEmpty(state.webMessage, notice, web.renewFailed))}</div></div>`;
     },
     pair() {
       const state =
@@ -1026,7 +1068,7 @@ export function createStepsUI(ctx) {
       const skip = hasTicked
         ? `<div class="chips"><button type="button" class="chip" data-skip-sources${busy !== null && busy !== undefined ? " disabled" : ""}>Skip for now</button></div>`
         : "";
-      return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${skip}`;
+      return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${whyLine(S.saveWhy)}${skip}`;
     },
     you() {
       const { computer, email, keepsAwake, name, phone, youReviewNotice } =

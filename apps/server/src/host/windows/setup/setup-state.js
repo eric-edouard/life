@@ -2,7 +2,7 @@
 // the AI's picks and the command a pick runs. Its lists are the setup catalog's (`SETUP_CATALOG`). No drawing and no request here: `setup.js` does both.
 
 import SETUP_CATALOG from "./setup-catalog.js";
-import { cleanPhone, E164, pageNow } from "./setup-steps.js";
+import { cleanPhone, E164, invalidPhone, pageNow } from "./setup-steps.js";
 
 const MAC_ONLY = new Set(["full_disk_access", "messaging", "power", "unlock"]);
 
@@ -284,6 +284,24 @@ export function stepNow() {
     return "you";
   }
   return candidate;
+}
+
+/** Whether the foot's one answer can't be pressed: one runs, Life stopped answering (closing the finished page needs no
+ * answer from it), his details aren't complete, or he picked no folder for the copy yet. */
+export function isAnswerOff() {
+  const { backupKey, busy, done, folder, lost, name, phone } =
+    /** @type {{ backupKey: string | null, busy: object | null, done: boolean, folder: object | null, lost: boolean, name: string, phone: string }} */ (
+      /** @type {unknown} */ (S)
+    );
+  return (
+    busy !== null ||
+    (lost && !done) ||
+    (stepNow() === "backup" &&
+      !done &&
+      (backupKey ?? "") === "" &&
+      folder === null) ||
+    (stepNow() === "you" && (name.trim() === "" || invalidPhone(phone)))
+  );
 }
 
 /** The step's place among the ones he still has to answer. */

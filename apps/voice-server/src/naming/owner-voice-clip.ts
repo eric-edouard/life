@@ -1,6 +1,5 @@
 // Shared clip validation, exact-bounds sample matching, and local re-embedding for owner-voice recovery.
 
-import { clock, MIN } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import type { JobMap, ParsedTranscript } from "@voice/db/schema";
 
@@ -42,7 +41,6 @@ export const OWNER_VOICE_REFUSAL_REASONS = [
   "someone_else",
   "quiet",
   "no_audio",
-  "too_recent",
   "answered",
   "model_unavailable",
   "identity_unavailable",
@@ -94,7 +92,6 @@ export type EmbedOutcome =
       transient: boolean;
     };
 
-const MIN_TURN_AGE_MS = 2 * MIN;
 const RANGE_TOLERANCE_SECONDS = 0.05;
 const MAX_PREPARED_SAMPLES = 256;
 
@@ -397,9 +394,6 @@ export function validateTurnDb(
     null;
   if (startMs === null || endMs === null) {
     return { ok: false, reason: "no_audio" };
-  }
-  if (clock().getTime() - endMs < MIN_TURN_AGE_MS) {
-    return { ok: false, reason: "too_recent", transient: true };
   }
   if (job.objectKey === null || job.objectKey === "") {
     return { ok: false, reason: "no_audio" };

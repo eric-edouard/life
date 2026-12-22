@@ -399,19 +399,22 @@ describe("windows-setup-claude", (): void => {
     S.settings = { engine: "claude" };
     const ui = createStepsUI(claudeContext);
     const html = ui.ai();
-    expect(html).toContain('data-ai="claude" aria-checked="true"');
+    // Saved but not known to work: a tap sets it up, and nothing claims it is in use.
+    expect(html).toContain('data-ai="claude"');
+    expect(html).not.toContain("In use");
+    expect(html).not.toContain('role="radio"');
     expect(html).toContain("Claude Pro or Max");
     expect(html).toContain("ChatGPT");
     expect(html).toContain("DeepSeek Flash");
     expect(html).toContain("Recommended for low-cost memory");
-    expect(html).toContain('data-ai="openrouter" aria-checked="false"');
+    expect(html).toContain('data-ai="openrouter"');
     expect(html).not.toContain("More options");
     expect(html).not.toContain('data-ai="both"');
     expect(html).toContain("agents send work and context");
     expect(html).toContain("DeepSeek alone is for memory only");
     S.ai = "codex";
     expect(aiCommand()).toStrictEqual(["ai", "codex"]);
-    expect(ui.ai()).toContain('data-ai="codex" aria-checked="true"');
+    expect(ui.ai()).toContain('data-ai="codex"');
   });
 
   it("cancels the live Claude login and retries only that line on a fresh signal", async () => {

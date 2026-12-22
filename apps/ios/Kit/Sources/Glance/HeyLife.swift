@@ -15,6 +15,10 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
             self.start = start
             self.end = end
         }
+
+        /// How far apart two starts of one wake may sit: Life gives it back a moment off, through its own coding.
+        public static let sameWithin: TimeInterval = 0.5
+        public static func isSame(_ a: Date, _ b: Date) -> Bool { abs(a.timeIntervalSince(b)) <= sameWithin }
     }
 
     /// Where the ask is: the five states the owner named (21 Dec 2026), the last two split by who knows why it ended.
@@ -39,8 +43,8 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
     /// How long "Life is answering" holds with no newer step before a surface with no clock of its own (a suspended
     /// app's Live Activity) stops claiming it: a step pushes it on again.
     public static let answeringStaleAfter: TimeInterval = 10 * 60
-    /// The longest one ask listens past its first wake's end, however long the pendant keeps hearing sound: noise
-    /// never holds "Listening" open.
+    /// The longest one ask listens past its first wake's start, however long the pendant keeps hearing sound or more
+    /// wakes join it: noise never holds "Listening" open. The voice server counts the same (`askStart`).
     public static let longestListening: TimeInterval = 120
 
     public let id: UUID
@@ -157,11 +161,6 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
         }
     }
 
-    /// The latest instant `joinsUntil` may reach: `longestListening` past the first wake's end.
-    public var listensUntilAtMost: Date {
-        (wakes.first?.end ?? joinsUntil).addingTimeInterval(Self.longestListening)
-    }
-
     /// Whether nothing Life or the phone may still learn changes it: an answer, an ended entry, or a final end.
     public var isFinal: Bool {
         switch phase {
@@ -238,6 +237,26 @@ public enum HeyLifeEnd: Codable, Hashable, Sendable, CaseIterable {
         case .transcriptionOff, .wakeRefused, .noNews: true
         case .pendantDropped, .liveLost, .offline, .macNotAnswering, .uploadFailed: false
         }
+    }
+}
+
+/// How one wake ended on this phone, logged once a wake as `hey_life.ended`: a code and instants, never words.
+public struct HeyLifeWakeEnding: Equatable, Sendable {
+    public let wake: HeyLifeState.Wake
+    public let why: String
+
+    public init(wake: HeyLifeState.Wake, why: String) {
+        self.wake = wake
+        self.why = why
+    }
+
+    public func fields(at now: Date) -> [String: String] {
+        [
+            "start_ms": "\(Int64((wake.start.timeIntervalSince1970 * 1000).rounded()))",
+            "end_ms": "\(Int64((wake.end.timeIntervalSince1970 * 1000).rounded()))",
+            "sinceWakeS": String(format: "%.1f", now.timeIntervalSince(wake.end)),
+            "why": why,
+        ]
     }
 }
 

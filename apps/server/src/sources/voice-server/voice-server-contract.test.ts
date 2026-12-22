@@ -5,6 +5,12 @@ import { Push } from "@life/push-relay/push";
 import { z } from "zod";
 
 import { AppleHealthPage } from "../health/apple-health-sync";
+import {
+  OwnerVoice,
+  OwnerVoiceClip,
+  OwnerVoiceConfirmed,
+  OwnerVoiceTurns,
+} from "./teach-owner-voice";
 import { VoiceNoteWords } from "./voice-notes";
 import { VOICE_SERVER_READS, VOICE_SERVER_WRITES } from "./voice-server-call";
 import { Page } from "./voice-server-feed";
@@ -136,6 +142,8 @@ test("Life reads voice server's API with the contract's nullability: a field voi
     "GET /changes": Page,
     "GET /conversations/{id}": ConversationAnswer,
     "GET /naming-queue": z.array(NamingQueueItem),
+    "GET /owner-voice": OwnerVoice,
+    "GET /owner-voice/clip": OwnerVoiceClip,
     "GET /recorded": Recorded,
     "GET /speakers/voices": Voices,
     "GET /spending": VoiceSpending,
@@ -147,13 +155,14 @@ test("Life reads voice server's API with the contract's nullability: a field voi
     "GET /visits": Stays,
     "GET /vocabulary": z.unknown(),
     "GET /where": Stays,
+    "POST /owner-voice/candidates": OwnerVoiceTurns,
     "POST /search": Hits,
     "POST /voice-notes/transcript": VoiceNoteWords,
   };
   expect(Object.keys(readers).sort()).toEqual(
     Object.keys(VOICE_SERVER_READS).sort()
   );
-  expect(Object.keys(readers)).toHaveLength(16);
+  expect(Object.keys(readers)).toHaveLength(19);
   expect(
     Object.entries(readers).flatMap(([route, schema]) => {
       const [method = "", path = ""] = route.split(" ");
@@ -162,6 +171,27 @@ test("Life reads voice server's API with the contract's nullability: a field voi
       return drift(ours(schema), theirs, defs, route);
     })
   ).toEqual([]);
+});
+
+test("the voice server's answer to his confirm is read with every state and reason it gives", async () => {
+  const listed = z.object({ enum: z.array(z.string().nullable()) });
+  const theirs = z
+    .object({
+      components: z.object({
+        schemas: z.object({
+          OwnerVoiceConfirm: z.object({
+            properties: z.object({ reason: listed, state: listed }),
+          }),
+        }),
+      }),
+    })
+    .parse(await Bun.file(CONTRACT).json()).components.schemas
+    .OwnerVoiceConfirm.properties;
+  expect(theirs.state.enum).toEqual(OwnerVoiceConfirmed.shape.state.options);
+  expect(theirs.reason.enum).toEqual([
+    ...OwnerVoiceConfirmed.shape.reason.unwrap().options,
+    null,
+  ]);
 });
 
 /** What a push may never carry (SECURITY.md): words, or a badge. */

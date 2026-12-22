@@ -2,32 +2,28 @@ import { sliceWellFormedOf } from "../../core/clip-words";
 import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { readActiveAgentOf } from "../../host/agents/registered-agents";
-import { readMatterRowsNow } from "../../host/matters/matter-rows";
+import { callRunningMatters } from "../../host/matters/running-matters-call";
 import type { Run } from "../runtimes/contract";
-import type {
-  AgentService,
-  RunningMatter,
-} from "../store/agent-service-writes";
+import type { AgentService } from "../store/agent-service-writes";
 
 // The running matters digest (the owner's yes of 22 Dec 2026): a line for each of the most pressing running matters in the
 // main session's context, so it knows what runs and chooses what to open or hand on. Whole on a fresh session and after a
 // compaction, then only what changed. Data in the ask's message, never an instruction: its words can be other people's.
 
+type RunningMatter = Awaited<
+  ReturnType<typeof callRunningMatters>
+>["matters"][number];
+
 /** The longest text of one line's name, next step or last event. */
 const TEXT_CHARS = 100;
 /** How many matters it names, in `read_matters`' own order: about 1.5k tokens. The rest is counted. */
 const NAMED = 20;
-/** How long an ask waits for a cold read (it takes seconds): barely when the session holds an earlier digest, longer when it holds none. */
-const WAIT_MS = { known: 250, none: 3000 };
-
-/** Read as the app's own list is, so both share one kept answer (`matter-rows.ts`). */
-const readRunning = async () =>
-  await readMatterRowsNow({}, readActiveAgentOf());
+/** How long an ask waits for a cold read (it can take seconds): barely when the session holds an earlier digest, longer when it holds none. */
+const WAIT_MS = { known: 250, none: 1000 };
 
 /** The running matters, or undefined when they can't be read: logged, never thrown. */
 const rowsOf = ({ runningMatters }: Pick<AgentService, "runningMatters">) =>
-  (runningMatters ?? readRunning)().then(
+  (runningMatters ?? callRunningMatters)().then(
     (r): readonly RunningMatter[] => r.matters,
     (error: unknown) => {
       log("agent-service.turn", {

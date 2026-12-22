@@ -728,7 +728,7 @@ test("Windows setup flow sets flow.done on completion and unlocks AI Continue, v
   expect(stepAnswerOf("far", { ...ctx(), hasEnabledSources: () => true })).toBe(
     "Read the last year"
   );
-  expect(stepAnswerOf("backup", ctx())).toBe("Skip for now");
+  expect(stepAnswerOf("backup", ctx())).toBe("Back up here");
   expect(
     stepAnswerOf(
       "backup",

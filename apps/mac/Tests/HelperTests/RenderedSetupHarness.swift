@@ -58,12 +58,14 @@ internal enum RenderedSetupHarness {
         return try JSONDecoder.life().decode(Integration.self, from: encoded)
     }
 
-    internal static func makeSupervisor(info: Info, integrations: [Integration]) -> Supervisor {
+    internal static func makeSupervisor(
+        info: Info, integrations: @autoclosure @escaping @MainActor () -> [Integration]
+    ) -> Supervisor {
         Supervisor(
             readInfo: { .success(info) },
             process: { _ in Process() },
             refreshVoice: { 0 },
-            readIntegrations: { _ in .success(integrations) },
+            readIntegrations: { _ in .success(integrations()) },
             readHandoffs: { _, _, waitMs in
                 if waitMs > 0 { try? await Task.sleep(for: .milliseconds(waitMs)) }
                 return .success(ComputerHandoffsReply(handoffs: [], version: "0"))
@@ -78,6 +80,7 @@ internal enum RenderedSetupHarness {
 
     internal static func makeHost(
         defaults: UserDefaults,
+        progress: SetupProgress = SetupProgress { _ in (0, "", "") },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         stream: @escaping @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32 = { _, _ in 0 },
         computer: @escaping @MainActor () async -> Result<Computer, HelperReadFailure> = { .failure(.unreachable) },
@@ -87,7 +90,7 @@ internal enum RenderedSetupHarness {
         run: @escaping @MainActor ([String], String?) async -> SetupHost.Ran
     ) -> SetupHost {
         SetupHost(
-            progress: SetupProgress { _ in (0, "", "") },
+            progress: progress,
             run: run,
             stream: stream,
             computer: computer,

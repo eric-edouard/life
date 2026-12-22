@@ -119,7 +119,7 @@ internal struct SetupRenderedUITests {
         await RenderedSetupHarness.pump(hosting)
         let afterRefresh: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(afterRefresh.contains("iCloud Drive"))
-        #expect(setup.folder?.name == "iCloud Drive")
+        #expect(setup.folders.first?.name == "iCloud Drive" && setup.folder == nil)
     }
 
     @Test("rendered-window-dock-policy-and-fda-relaunch-persistence")
@@ -1174,7 +1174,7 @@ internal struct SetupRenderedUITests {
             Integration.self,
             from: Data(
                 """
-                {"id":"ai","group":"ai","name":"Claude","icon":"claude","privacy":"Local","state":"working","requirements":[]}
+                {"id":"ai","group":"ai","name":"Claude","icon":"claude","privacy":"Local","state":"waiting_on_user","requirements":[]}
                 """.utf8))
         let notes: Integration = try RenderedSetupHarness.makeIntegration(
             id: "source:notes", name: "Apple Notes", state: "working",
@@ -1287,6 +1287,7 @@ internal struct SetupRenderedUITests {
         // 8. BackupStep offers Stop waiting while startingBackup is in flight, View progress afterward, blocks overlapping retries, and preserves a late recovery key.
         setup.openFromClosing(.backup)
         await setup.readFolders()
+        setup.select(folder: try #require(setup.folders.first))
         let startTask: Task<Void, Never> = Task { await setup.startBackup() }
         try? await Task.sleep(for: .milliseconds(50))
         await RenderedSetupHarness.pump(hosting)

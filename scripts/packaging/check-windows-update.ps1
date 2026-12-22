@@ -384,6 +384,8 @@ function New-FeedCopy([string]$Name, [bool]$CorruptHash) {
   if ($full.Count -lt 1) { throw 'The feed names no Full asset' }
   foreach ($a in $full) {
     $a | Add-Member -NotePropertyName ReleaseNotes -NotePropertyValue $releaseNotes -Force
+    # Without a store shape, recovery can't cover the update: the tray alone offers it.
+    if ($Mode -eq 'desktop') { $a.PSObject.Properties.Remove('RollbackShape') }
     if ($CorruptHash) { $a.SHA256 = '0' * 64 }
   }
   Set-Content -LiteralPath $feedFile -Value ($doc | ConvertTo-Json -Depth 10) -NoNewline
@@ -489,53 +491,77 @@ if ($Mode -eq 'recovery') {
   Choose-Offer $offer 'later'
   Wait-Until { $s = Read-Update; $s.deferred -and $s.offerId -and $s.offerId -ne $offer.offerId } 30 'Later to rotate the offer'
   $null = Invoke-Uia -Action 'wait-prompt-closed' -TrayPid $trayPid -Timeout 30
+
+  # N+1's store is swapped between N's exit and N+1's start, so only N+1 meets it: polled fast, Update.exe is already
+  # waiting on N.
+  $store = Join-Path $life 'state/agent-service/agent-service.sqlite'
+  $kept = Join-Path $env:RUNNER_TEMP 'agent-service-kept'
+  $null = New-Item -ItemType Directory -Force -Path (Split-Path $store), $kept
+  # What N left on disk, but the swapped store: settings, his data and the voice database.
+  function Read-Durable {
+    @(Get-ChildItem -LiteralPath $life -Recurse -File -Force -ErrorAction SilentlyContinue |
+      Where-Object { $_.FullName -eq (Resolve-Path $settingsFile).Path -or $_.Name -like 'voice*.sqlite*' -or
+        ($_.FullName -like (Join-Path $life 'data\*') -and $_.FullName -notlike '*\.git\*') } |
+      Sort-Object FullName | ForEach-Object { "$($_.FullName) $((Get-FileHash -LiteralPath $_.FullName).Hash)" }) -join "`n"
+  }
+  function Swap-Store([byte[]]$Bytes) {
+    Wait-Until { (Read-Update 'transaction').phase -eq 'installing' } 300 'the handoff to N+1'
+    $until = (Get-Date).AddSeconds(60)
+    while (Get-Process -Name life -ErrorAction SilentlyContinue) {
+      if ((Get-Date) -gt $until) { throw 'N did not exit for the handoff' }
+      Start-Sleep -Milliseconds 50
+    }
+    $script:durable = Read-Durable
+    Move-Item -Path "$store*" -Destination $kept -Force
+    [IO.File]::WriteAllBytes($store, $Bytes)
+    if ((Get-FileHash -LiteralPath $exe -ErrorAction SilentlyContinue).Hash -eq $newHash) { throw 'N+1 was installed before the store was swapped' }
+  }
+  function Restore-Store {
+    # A process may hold the broken file for the moment it reads it.
+    Wait-Until { Remove-Item -Path "$store*" -Force -ErrorAction SilentlyContinue; !(Test-Path "$store*") } 30 'the broken store to go'
+    Move-Item -Path "$kept/*" -Destination (Split-Path $store) -Force
+  }
+
+  # Before the write boundary: N+1 starts but can't read its store, so it never asks to convert. N must come back.
   Choose-Offer (Read-Update) 'update'
-  Wait-Until {
-    $s = Read-Update
-    if ($s.phase -in @('failed', 'manual')) { throw "Recovery aborted with phase '$($s.phase)'" }
-    (Read-Update 'transaction').phase -eq 'validating' -and (Test-Gateway)
-  } 600 'the installed replacement to start under recovery'
+  Swap-Store ([Text.Encoding]::ASCII.GetBytes('not a database ' * 512))
+  Wait-Until { (Read-Update 'transaction').phase -eq 'preflight' -and (Read-Update 'helpers').version -eq $offeredVersion } 300 'the supervisor of N+1 to start under recovery'
   $txn = Read-Update 'transaction'
+  if ($txn.shape -eq $txn.targetShape) { throw 'N and N+1 store data the same way: this rehearses nothing' }
   $login = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').LifeRecovery
   $scriptPath = Join-Path $updateDir 'recover-update.ps1'
   if (!$login -or !$login.EndsWith('"' + $scriptPath + '"')) { throw 'Recovery missing at login' }
   $watcher = Get-Process -Id $txn.watcher
   if ($watcher.Path -ne $ps5) { throw 'Wrong recovery process' }
+  $early = Start-Process -FilePath $exe -ArgumentList 'validate' -PassThru
+  $null = $early.Handle
+  if (!$early.WaitForExit(60000) -or $early.ExitCode -ne 2) { throw "A command ran before the write boundary ($($early.ExitCode))" }
   $watcher.Kill()
   if (!$watcher.WaitForExit(15000)) { throw 'Could not interrupt recovery' }
-  $resumed = Start-Process -FilePath $ps5 -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$scriptPath`"" -PassThru
-  Wait-Until { (Read-Update 'transaction').watcher -eq $resumed.Id -and (Read-Update 'helpers').version -eq $offeredVersion -and (Read-Update 'serving').pid -eq (Read-Update 'helpers').helpers.gateway } 120 'recovery resumed with fresh serving evidence'
-  Start-Sleep -Seconds 35
-  if ((Read-Update 'transaction').phase -ne 'validating') { throw 'Early success' }
+  # Life's own start picks the abandoned update up again, without a login.
   Stop-Life
-  Wait-Until { (Read-Update).phase -eq 'rolledBack' -and (Test-Gateway) } 850 'verified rollback after replacement crash'
+  $null = Start-Process -FilePath $exe
+  Wait-Until { (Read-Update 'transaction').phase -in @('restoring', 'restarting', 'manual', 'repairNeeded', 'updated') } 720 'recovery to give up on N+1'
+  if ((Read-Update 'transaction').phase -notin @('restoring', 'restarting')) { throw "Recovery ended as '$((Read-Update 'transaction').phase)' before the write boundary" }
+  if (!$durable -or (Read-Durable) -ne $durable) { throw 'N+1 changed stored data before the write boundary' }
+  Restore-Store
+  Wait-Until { (Read-Update).phase -eq 'rolledBack' -and (Test-Gateway) } 850 'verified rollback'
+  if (Test-Path (Join-Path $updateDir "$($txn.id)/write-boundary.ack")) { throw 'Rolled back after the write boundary' }
   if ((Get-FileHash -LiteralPath $exe).Hash -ne $oldHash -or (Read-Update).offerId) { throw 'Rollback or suppression failed' }
   $refresh = Get-Refreshed $client $refresh
   if (!(Test-Path (Join-Path $life 'data/truth/people.yaml'))) { throw 'Data missing after rollback' }
-  Write-Host 'Interrupted watcher resumed, rejected a late crash, restored N, verified health and pairing'
+  Write-Host 'Abandoned recovery resumed at start, restored N before the write boundary, verified health and pairing'
   Stop-Life
-  # Reset just the disposable proof's failed-release suppression for a separate desktop acceptance of the same N+1.
+  # Reset just the disposable proof's failed-release suppression for a separate acceptance of the same N+1.
   Move-Item "$updateDir/transaction.json" "$updateDir/rollback-proof.json"
   Remove-Item -LiteralPath (Join-Path $root "packages/$($newPackage.Name)") -Force -ErrorAction SilentlyContinue
 
   # Past the write boundary: N+1's own conversion fails on a store no step can convert. The old app must never come
   # back over data a conversion touched: recovery parks, N+1 stays installed and its gateway still answers the phone.
-  $store = Join-Path $life 'state/agent-service/agent-service.sqlite'
-  $kept = Join-Path $env:RUNNER_TEMP 'agent-service-kept'
-  $null = New-Item -ItemType Directory -Force -Path (Split-Path $store), $kept
   $null = Start-Life $good
   Wait-Until { $s = Read-Update; $s.phase -eq 'available' -and $s.offerId } 120 'the offer to return'
   Choose-Offer (Read-Update) 'update'
-  Wait-Until { (Read-Update 'transaction').phase -eq 'installing' } 300 'the handoff to N+1'
-  # Swapped between N's exit and N+1's start, so only N+1 meets it: polled fast, Update.exe is already waiting on N.
-  $until = (Get-Date).AddSeconds(60)
-  while (Get-Process -Name life -ErrorAction SilentlyContinue) {
-    if ((Get-Date) -gt $until) { throw 'N did not exit for the handoff' }
-    Start-Sleep -Milliseconds 50
-  }
-  Move-Item -Path "$store*" -Destination $kept -Force
-  [IO.File]::WriteAllBytes($store, [byte[]]@())
-  if ((Get-FileHash -LiteralPath $exe -ErrorAction SilentlyContinue).Hash -eq $newHash) { throw 'N+1 was installed before the store was swapped' }
+  Swap-Store ([byte[]]@())
   Wait-Until { (Read-Update 'transaction').phase -in @('repairNeeded', 'manual', 'failed', 'rolledBack', 'updated') } 900 'the failed conversion to settle'
   $parked = Read-Update 'transaction'
   if ($parked.phase -ne 'repairNeeded') { throw "A failed conversion ended as '$($parked.phase)'" }
@@ -550,14 +576,17 @@ if ($Mode -eq 'recovery') {
   if ($answer.StatusCode -ne 401 -or "$($answer.Content)" -ne 'unauthorized') { throw "The gateway stopped answering after a failed conversion ($($answer.StatusCode))" }
   if (!(Test-Path (Join-Path $life 'data/truth/people.yaml'))) { throw 'Data missing after a failed conversion' }
   Write-Host 'A conversion that failed past the write boundary parked for repair without a rollback'
-  # Put N back by hand for the desktop acceptance below.
+  # With a store it can read again, the running N+1 finishes by itself and is ready for the next update.
+  Restore-Store
+  Wait-Until { !(Test-Path "$updateDir/transaction.json") -and (Read-Update).phase -eq 'current' -and (Test-Gateway) } 420 'the parked update to clear without a restart'
+  if (!(Test-Path (Join-Path $attempt 'transaction.json'))) { throw 'The parked update left no record' }
+  $refresh = Get-Refreshed $client $refresh
+  Write-Host 'The parked update cleared by itself once its store could be read'
+  # Put N back by hand for the acceptance below.
   Stop-Life
-  Remove-Item -Path "$store*" -Force
-  Move-Item -Path "$kept/*" -Destination (Split-Path $store) -Force
   Move-Item -LiteralPath (Join-Path $root 'current') -Destination (Join-Path $attempt 'parked')
   Copy-Item -LiteralPath (Join-Path $attempt 'previous') -Destination (Join-Path $root 'current') -Recurse
   if ((Get-FileHash -LiteralPath $exe).Hash -ne $oldHash) { throw 'N was not put back' }
-  Move-Item "$updateDir/transaction.json" "$updateDir/repair-proof.json"
   Remove-Item -LiteralPath (Join-Path $root "packages/$($newPackage.Name)") -Force -ErrorAction SilentlyContinue
 }
 
@@ -566,8 +595,8 @@ if ($Mode -eq 'recovery') {
 $trayPid = Start-Life $good
 $null = Assert-PromptShown $trayPid
 if ($Mode -eq 'desktop') {
-  Wait-Until { (Read-Update).phase -eq 'desktop' } 30 'production desktop-only update'
-  if ((Read-Update).offerId) { throw 'Unexpected phone approval on production installer' }
+  Wait-Until { (Read-Update).phase -eq 'desktop' } 30 'the tray-only update'
+  if ((Read-Update).offerId) { throw 'Unexpected phone approval without recovery' }
 }
 if (Test-Path (Join-Path $root "packages/$($newPackage.Name)")) { throw 'Valid feed downloaded before user acceptance' }
 
@@ -621,6 +650,7 @@ Write-Host "N+1 runs and reports $version"
 
 if ($Mode -eq 'recovery') {
   Wait-Until { (Read-Update).phase -eq 'updated' -and (Read-Update).current -eq $offeredVersion } 620 '90 seconds of stable replacement health'
+  if (@(Get-ChildItem -Path "$updateDir/*/previous" -Directory).Count -ne 1) { throw 'Old copies of the app were left behind' }
 }
 # What N had survives: the paired app's grant, the settings and the data.
 $null = Get-Refreshed $client $refresh
@@ -637,10 +667,26 @@ if ($Mode -eq 'desktop') { exit 0 }
 # Rehearse a failed restore on this disposable machine. A corrupt backup must leave the working install alone.
 $failed = Read-Update 'transaction'
 $failed.phase = 'restoring'
+# The update above converted data, which rules a restore out: this one failed before that.
+$failed.writeBoundaryAt = $null
 $backupExe = Join-Path $updateDir "$($failed.id)/previous/life.exe"
 [IO.File]::WriteAllText($backupExe,'corrupt synthetic backup')
 [IO.File]::WriteAllText("$updateDir/transaction.json",($failed | ConvertTo-Json -Compress))
+# With no app installed either, recovery must stay unfinished and keep its login entry for the next try.
+$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+Set-ItemProperty $runKey -Name LifeRecovery -Value 'kept'
+Move-Item -LiteralPath (Join-Path $root 'current') -Destination (Join-Path $root 'current-aside')
+$stuck = Start-Process -FilePath $ps5 -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$scriptPath`"" -PassThru
+if (!$stuck.WaitForExit(120000) -or (Read-Update 'transaction').phase -ne 'restoring' -or (Get-ItemProperty $runKey).LifeRecovery -ne 'kept') { throw 'Recovery gave up with no app installed' }
+Move-Item -LiteralPath (Join-Path $root 'current-aside') -Destination (Join-Path $root 'current')
 $refusal = Start-Process -FilePath $ps5 -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$scriptPath`"" -PassThru
 if (!$refusal.WaitForExit(120000) -or (Read-Update 'transaction').phase -ne 'manual' -or (Get-FileHash -LiteralPath $exe).Hash -ne $newHash) { throw 'Failed restore was not contained' }
+Wait-Until { Get-Process -Name life -ErrorAction SilentlyContinue } 30 'the installed app to be started again'
+Stop-Life
+# An unreadable journal is moved aside, and the login entry goes with it.
+[IO.File]::WriteAllBytes("$updateDir/transaction.json",[byte[]]@())
+$aside = Start-Process -FilePath $ps5 -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$scriptPath`"" -PassThru
+if (!$aside.WaitForExit(120000) -or (Test-Path "$updateDir/transaction.json") -or !(Test-Path "$updateDir/transaction.json.unreadable")) { throw 'An unreadable journal was left in place' }
+if ((Get-ItemProperty $runKey).LifeRecovery) { throw 'The login entry outlived its journal' }
 # taskkill leaves its own exit code behind for a process already gone: the checks above decide.
 exit 0

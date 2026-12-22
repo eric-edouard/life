@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synthetic unit and installed-library loader tests for scripts/voice/retrain-wake-model.py."""
+"""Synthetic unit and installed-library loader tests for apps/voice-server/scripts/retrain-wake-model.py."""
 
 from __future__ import annotations
 
