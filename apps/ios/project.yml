@@ -86,6 +86,8 @@ targetTemplates:
       - package: LifeKit
         product: AudioPipeline
       - package: LifeKit
+        product: HeyLife
+      - package: LifeKit
         product: Library
       - package: LifeKit
         product: Export
