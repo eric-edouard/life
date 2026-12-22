@@ -4,7 +4,14 @@ import Foundation
 /// takes in on the left, what Life does with it on the right. The host decides every word, state and button.
 public struct OverviewState: Decodable, Equatable, Sendable {
     /// `unknown`: it could not be read, which is neither well nor broken.
-    public enum Health: String, Decodable, Sendable { case ok, off, connecting, broken, unknown }
+    public enum Health: String, Decodable, Sendable {
+        case ok, off, connecting, broken, unknown
+
+        /// A health this app does not know yet is one it cannot read.
+        public init(from decoder: any Decoder) throws {
+            self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+        }
+    }
 
     /// What pressing a node's one button does.
     public enum Action: Decodable, Equatable, Sendable {
@@ -67,6 +74,18 @@ public struct OverviewState: Decodable, Equatable, Sendable {
         public let words: String
     }
 
+    /// The button a node came with. One this app does not know yet is no button, and the map still draws.
+    private struct Offered: Decodable, Equatable, Sendable {
+        let press: Press?
+
+        init(from decoder: any Decoder) throws {
+            do { press = try Press(from: decoder) } catch {
+                HelperRead.log(error)
+                press = nil
+            }
+        }
+    }
+
     public struct Fact: Decodable, Equatable, Sendable, Identifiable {
         public let label, value: String
         public init(label: String, value: String) { (self.label, self.value) = (label, value) }
@@ -107,7 +126,14 @@ public struct OverviewState: Decodable, Equatable, Sendable {
         public let recentTitle: String?
         public let recent: [Recent]
         public let privacy: String?
-        public let action: Press?
+        private let offered: Offered?
+        public var action: Press? { offered?.press }
+
+        private enum CodingKeys: String, CodingKey {
+            case id, name, icon, group, health, line, arrived, status, about, facts, accounts, recentTitle, recent,
+                privacy
+            case offered = "action"
+        }
     }
 
     public let headline: String
@@ -188,4 +214,9 @@ public enum ImportPreview: Decodable, Equatable, Sendable {
             case .not: .refused(try answer.decode(String.self, forKey: .refused))
             }
     }
+}
+
+/// What a finished import says (`life import <path>`, `life import --continue <source>`): a note when it left something out.
+public struct ImportResult: Decodable, Sendable {
+    public let note: String?
 }

@@ -130,6 +130,38 @@ internal struct OverviewActionTests {
         }
     }
 
+    @Test("overview-import-note: what a finished import left out is said on its node, never as a failure")
+    internal func saysWhatAnImportLeftOut() async throws {
+        let note = "Life couldn’t read 3 conversations. Everything else is imported."
+        let answer: Helper.CommandResult = (0, #"{"note":"\#(note)"}"#, "")
+        try await press(
+            "chatgpt", in: "everything", prepare: { $0.replies["import --continue chatgpt"] = answer },
+            check: { fake in
+                await FakeOverview.eventually("Continue says so") { fake.model.notes["chatgpt"] == note }
+                #expect(fake.model.problem == nil)
+            })
+
+        // Import, whose panel gives way to the node's own.
+        let fake = try await openImport("chatgpt")
+        fake.replies["import /made-up/export.zip --dry --source chatgpt"] = (0, try previews()[0], "")
+        fake.replies["import /made-up/export.zip --source chatgpt"] = answer
+        _ = fake.model.drop([URL(filePath: "/made-up/export.zip")], for: "chatgpt")
+        await FakeOverview.eventually("its content shows") {
+            if case .found = fake.model.importState("chatgpt") { true } else { false }
+        }
+        fake.model.startImport(for: "chatgpt")
+        await FakeOverview.eventually("the panel is done") { fake.model.importing == nil }
+        let drawn = DrawnOverview(fake.model)
+        defer { drawn.close() }
+        await drawn.settle()
+        let panel = try #require(drawn.part("panel.chatgpt"))
+        #expect(drawn.words(in: panel).contains(note))
+        #expect(fake.model.problem == nil && fake.model.importState("chatgpt") == .choosing(why: nil))
+        // Seen and left: the node says how it is again.
+        fake.model.selected = nil
+        #expect(fake.model.notes.isEmpty)
+    }
+
     @Test("overview-import-recordings: the chosen folder goes to voice import")
     internal func importsRecordings() async throws {
         try await press(

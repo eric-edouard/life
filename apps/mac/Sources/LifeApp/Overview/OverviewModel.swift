@@ -52,10 +52,19 @@ final class OverviewModel {
     private(set) var busy: [String: String] = [:]
     /// Why his last press did not work, on its node.
     private(set) var problem: (node: String, words: String)?
+    /// What an import that worked still had to say, by node: kept until he has seen it and left.
+    private(set) var notes: [String: String] = [:]
     private(set) var imports: [String: ImportState] = [:]
     /// The source whose import panel is open.
     private(set) var importing: String?
-    var selected: String? { didSet { if selected != oldValue { importing = nil; problem = nil } } }
+    var selected: String? {
+        didSet {
+            guard selected != oldValue else { return }
+            importing = nil
+            problem = nil
+            if let oldValue { notes[oldValue] = nil }
+        }
+    }
     var showsActivity = false
     /// Setup's last page, until he opens the map from it.
     private(set) var end: OverviewNotice?
@@ -242,6 +251,7 @@ final class OverviewModel {
     /// A node's one button does its real thing.
     func press(_ action: OverviewState.Action, on node: OverviewState.Node) {
         problem = nil
+        notes[node.id] = nil
         switch action {
         case .activity(let one):
             selected = nil
@@ -255,7 +265,9 @@ final class OverviewModel {
             importing = source
         case .continueImport(let source):
             work(on: node, "Importing…") { model in
-                Self.whyStopped(await model.host.run(["import", "--continue", source]))
+                let ran = await model.host.run(["import", "--continue", source])
+                model.notes[node.id] = Self.note(of: ran)
+                return Self.whyStopped(ran)
             }
         case .signIn(let service, let account): signIn(to: service, account: account, node: node)
         case .turnOn(let integration):
@@ -368,10 +380,12 @@ final class OverviewModel {
     func startImport(for source: String) {
         guard case .found(let found, let file) = importState(source) else { return }
         imports[source] = .reading(found)
+        let node = selected ?? source
         Task {
             let ran = await host.run(["import", file.path, "--source", source])
             let why = Self.whyStopped(ran)
             imports[source] = why.map { .choosing(why: $0) }
+            notes[node] = Self.note(of: ran)
             if why == nil, importing == source { importing = nil }
             await read()
         }
@@ -386,6 +400,13 @@ final class OverviewModel {
             HelperRead.log(HelperReadFailure.exited)
             return "The import stopped. Try again."
         }
+    }
+
+    /// What an import that went through left out, in its own words.
+    private static func note(of ran: Helper.CommandResult) -> String? {
+        guard ran.code == 0 else { return nil }
+        // The import worked, whatever its answer looks like.
+        do { return try HelperRead.decode(ImportResult.self, from: Data(ran.out.utf8)).note } catch { return nil }
     }
 
     func closePanel() {

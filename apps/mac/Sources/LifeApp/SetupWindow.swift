@@ -16,7 +16,7 @@ enum SetupWindow {
 
     /// Whether setup was unfinished when it opened: only then does its last page show.
     @MainActor private static var isFirstRun = false
-    @MainActor internal static var activate: () -> Void = {
+    @MainActor internal static var activate: @MainActor () -> Void = {
         NSApp.unhide(nil)
         NSApp.activate()
     }
@@ -66,12 +66,21 @@ enum SetupWindow {
             setup = Setup(
                 supervisor: supervisor, host: host ?? .mac(supervisor: supervisor), gateway: gateway, pageID: step)
             setup.onEnd = { ended($0, supervisor: supervisor) }
+            setup.onBackupKey = { if !isOpen { showUnsavedKey(supervisor: supervisor) } }
             self.setup = setup
         }
         let window = self.window ?? makeWindow(for: setup)
         self.window = window
         front(window)
         Task { await setup.start() }
+    }
+
+    /// Setup at a recovery key he has not saved: nothing else shows it. False when there is none.
+    @MainActor @discardableResult
+    static func showUnsavedKey(supervisor: Supervisor) -> Bool {
+        guard setup?.backupKey != nil else { return false }
+        show(supervisor: supervisor, step: SetupStep.backup.rawValue)
+        return true
     }
 
     @MainActor
@@ -93,13 +102,9 @@ enum SetupWindow {
     }
 
     /// Setup reached its end: the first time, its window becomes the map's, on setup's last page; a page opened later just
-    /// closes, back to the map. A recovery key that comes after the end takes him back to it, or it would be lost.
+    /// closes, back to the map.
     @MainActor
-    private static func ended(_ closingState: Setup.ClosingState?, supervisor: Supervisor) {
-        guard let closingState else {
-            if !isOpen, let setup { show(supervisor: supervisor, step: setup.step.rawValue) }
-            return
-        }
+    private static func ended(_ closingState: Setup.ClosingState, supervisor: Supervisor) {
         guard let window = open else { return }
         guard isFirstRun, OverviewWindow.window == nil else {
             window.close()

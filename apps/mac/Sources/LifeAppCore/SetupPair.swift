@@ -69,7 +69,7 @@ extension Setup {
         pairCheckNote = nil
         hideCode()
         explicit = nil
-        closingState = .connected
+        end(.connected)
     }
 
     /// Re-read the host without creating a new pairing code or trusting a tap as evidence.
@@ -93,7 +93,7 @@ extension Setup {
         hideCode()
         pairCheckNote = nil
         keep(.pair)
-        closingState = .pairLater
+        end(.pairLater)
     }
 
     /// A page opened by itself is done: the window closes.

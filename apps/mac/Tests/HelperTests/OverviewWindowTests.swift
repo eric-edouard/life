@@ -138,7 +138,7 @@ internal struct OverviewWindowTests {
         RenderedSetupHarness.launchAppOnce
         SetupWindow.resetForTesting()
         OverviewWindow.close()
-        let stay: () -> Void = {
+        let stay: @MainActor () -> Void = {
             // a test never comes to the front
         }
         SetupWindow.activate = stay
@@ -193,6 +193,79 @@ internal struct OverviewWindowTests {
         let second = try #require(SetupWindow.open, "the key has no window to be read in")
         #expect(second !== window && OverviewWindow.window === window)
         #expect(setup.step == .backup && setup.backupKey == "MADE-UP-RECOVERY-KEY")
+    }
+
+    @Test("setup-key-from-the-map: a key made after setup was closed opens it, and stays the first thing until saved")
+    internal func aKeyMadeBehindTheMapIsShown() async throws {
+        let suite = "test.key-map.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let fake = try FakeOverview("all-good")
+        var gate: CheckedContinuation<SetupHost.Ran, Never>?
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            SetupWindow.resetForTesting()
+            OverviewWindow.close()
+            OverviewWindow.hostOf = { .mac(supervisor: $0) }
+            fake.supervisor.stop()
+        }
+        let setup = try await openSetup(fake, at: "backup", defaults: defaults) {
+            await withCheckedContinuation { gate = $0 }
+        }
+        await setup.readFolders()
+        setup.select(folder: try #require(setup.folders.first))
+        let backup = Task { await setup.startBackup() }
+        await FakeOverview.eventually("the backup starts") { gate != nil }
+        // Closed without "Stop waiting", and the map in front.
+        SetupWindow.close()
+        OverviewWindow.show(supervisor: fake.supervisor)
+        #expect(!SetupWindow.showUnsavedKey(supervisor: fake.supervisor))
+
+        gate?.resume(returning: (0, "MADE-UP-RECOVERY-KEY\n", ""))
+        await backup.value
+        #expect(SetupWindow.open != nil && setup.step == .backup)
+
+        // Closed again unsaved: the next Dock click asks this before the map.
+        SetupWindow.close()
+        #expect(SetupWindow.open == nil)
+        #expect(SetupWindow.showUnsavedKey(supervisor: fake.supervisor))
+        #expect(SetupWindow.open != nil && setup.step == .backup && setup.backupKey == "MADE-UP-RECOVERY-KEY")
+
+        setup.savedKey()
+        #expect(setup.backupKey == nil && SetupWindow.open == nil && OverviewWindow.window != nil)
+        #expect(!SetupWindow.showUnsavedKey(supervisor: fake.supervisor))
+    }
+
+    @Test("setup-key-before-the-map: a phone paired over an unsaved key goes back to the key, and saving it ends setup")
+    internal func pairingNeverEndsSetupOverAKey() async throws {
+        let suite = "test.key-pair.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let fake = try FakeOverview("new", isPaired: false)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            SetupWindow.resetForTesting()
+            OverviewWindow.close()
+            OverviewWindow.hostOf = { .mac(supervisor: $0) }
+            fake.supervisor.stop()
+        }
+        let setup = try await openSetup(fake, at: "backup", defaults: defaults) { (0, "MADE-UP-RECOVERY-KEY\n", "") }
+        await setup.readFolders()
+        setup.select(folder: try #require(setup.folders.first))
+        await setup.startBackup()
+
+        // "Pair an app…" in the menu, with the key still on screen.
+        SetupWindow.show(supervisor: fake.supervisor, step: "pair")
+        // The page's own opening is over before the phone pairs.
+        await RenderedSetupHarness.pump(try #require(SetupWindow.open?.contentView))
+        setup.enterPair()
+        #expect(setup.step == .pair)
+        fake.info = try RenderedSetupHarness.makeInfo(started: true, paired: true)
+        await setup.checkPhone()
+        #expect(setup.paired && setup.step == .backup && setup.closingState == nil)
+        #expect(SetupWindow.open != nil && OverviewWindow.window == nil)
+
+        setup.savedKey()
+        #expect(setup.backupKey == nil && setup.closingState == .connected)
+        #expect(SetupWindow.open == nil && OverviewWindow.window != nil)
     }
 
     // MARK: - Activity

@@ -57,7 +57,10 @@ struct ActivityView: View {
     private func read(_ line: ActivityPage.Line) async {
         words = .reading
         guard !line.opens.isEmpty else { return }
-        words = await content(line.opens).map { .read($0) } ?? .failed
+        let answer = await content(line.opens)
+        // Another line may be open by now: its own read answers it.
+        guard opened == line.id else { return }
+        words = answer.map { .read($0) } ?? .failed
     }
 
     /// False when the next part could not be read. A line closed meanwhile keeps nothing of it.

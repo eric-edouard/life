@@ -53,13 +53,11 @@ extension Setup {
             self.backupInFlightTask = nil
             self.startingBackup = false
             if made.code == 0 {
-                let wasCancelled = self.backupCancelled
                 self.backupCancelled = false
                 self.backupWhy = nil
                 self.backupKey = made.out.trimmed
-                if wasCancelled && (self.step != .backup || self.closingState != nil) {
-                    self.jump(to: .backup)
-                }
+                if self.step != .backup || self.closingState != nil { self.jump(to: .backup) }
+                self.onBackupKey?()
                 await self.readSettings(refreshVoice: false)
                 await self.refreshVoiceConfiguration()
                 return
@@ -87,9 +85,10 @@ extension Setup {
     /// "I saved it": the key leaves the page, and the next step comes (or closing if backup was the last step).
     public func savedKey() {
         guard backupKey != nil else { return }
-        // Clearing the key removes Backup from the live steps. Move from Backup while it is still shown.
-        advance()
+        // Setup never ends over a key, and Backup counts as answered without one: hold the page while the key goes.
+        explicit = .backup
         backupKey = nil
+        advance()
     }
 
     /// Whether a `backup start` helper run is currently executing in the background.

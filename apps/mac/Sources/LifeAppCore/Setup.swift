@@ -168,12 +168,14 @@ public final class Setup {
                 host.defaults.set(true, forKey: Self.reachedEnd)
                 // Paired, there is no place to come back to; pairing left for later keeps its own.
                 if closingState == .connected { forgetPlace() }
+                onEnd?(closingState)
             }
-            onEnd?(closingState)
         }
     }
-    /// Setup ended, or went back from its end to a page (nil).
-    @ObservationIgnored public var onEnd: ((ClosingState?) -> Void)?
+    /// Setup ended.
+    @ObservationIgnored public var onEnd: ((ClosingState) -> Void)?
+    /// A backup made its recovery key, which only setup shows, whether or not its window is still open.
+    @ObservationIgnored public var onBackupKey: (() -> Void)?
     var pairEntered = false
     // His agent accounts on the embedded T3: as T3 lists them, a sign-in he started, and why an ask failed.
     public internal(set) var agents: [AgentAccount]?
@@ -532,19 +534,23 @@ public final class Setup {
                 return
             }
             inSourceFlow = false
-            closingState = (paired || supervisor.info?.phonePaired == true) ? .connected : .pairLater
+            end()
             return
         }
         if step == live.last {
             inSourceFlow = false
-            if paired || supervisor.info?.phonePaired == true {
-                closingState = .connected
-            } else {
-                closingState = .pairLater
-            }
+            end()
             return
         }
         move(1)
+    }
+
+    private func end() { end(paired || supervisor.info?.phonePaired == true ? .connected : .pairLater) }
+
+    /// The one way setup ends: never over a recovery key he has not saved, which nothing shows again.
+    func end(_ state: ClosingState) {
+        guard backupKey == nil else { return jump(to: .backup) }
+        closingState = state
     }
 
     public func back() {

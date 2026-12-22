@@ -9,6 +9,8 @@ struct OverviewDetail: View {
     let busy: String?
     /// Why his last press did not work.
     let problem: String?
+    /// What his last import left to say, though it worked.
+    let note: String?
     let act: (OverviewState.Press) -> Void
     let close: () -> Void
 
@@ -41,7 +43,7 @@ struct OverviewDetail: View {
                 .padding(.top, Brand.Spacing.content)
             HStack(alignment: .firstTextBaseline, spacing: Brand.Spacing.s) {
                 if busy != nil { Spinner() }
-                Text(busy ?? problem ?? node.status).font(Brand.sans(Brand.TextSize.body))
+                Text(busy ?? problem ?? note ?? node.status).font(Brand.sans(Brand.TextSize.body))
                     .foregroundStyle(
                         busy == nil && (problem != nil || node.health == .broken) ? Brand.flag : Brand.muted
                     )

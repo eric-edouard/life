@@ -8,22 +8,22 @@ import UniformTypeIdentifiers
 /// Life.app passes the real ones; tests pass fakes and check their effect.
 @MainActor
 struct OverviewHost {
-    var overview: () async -> Result<OverviewState, HelperReadFailure>
-    var activity: (ActivityPage.Layer, String?) async -> Result<ActivityPage, HelperReadFailure>
+    var overview: @MainActor () async -> Result<OverviewState, HelperReadFailure>
+    var activity: @MainActor (ActivityPage.Layer, String?) async -> Result<ActivityPage, HelperReadFailure>
     /// One conversation's words, from its start or from where the last part ended; nil once they were deleted.
-    var words: (String, Int?) async -> Result<ActivityText?, HelperReadFailure>
-    var run: ([String]) async -> Helper.CommandResult
+    var words: @MainActor (String, Int?) async -> Result<ActivityText?, HelperReadFailure>
+    var run: @MainActor ([String]) async -> Helper.CommandResult
     /// System Settings.
-    var open: (URL) -> Void
+    var open: @MainActor (URL) -> Void
     /// A messaging network's sign-in window: the network, its title, whether its server is still to download.
-    var signIn: (String, String, Bool, @escaping @MainActor () -> Void) -> Void
+    var signIn: @MainActor (String, String, Bool, @escaping @MainActor () -> Void) -> Void
     /// Setup's window, at one of its pages.
-    var showSetup: (String) -> Void
-    var chooseExport: () async -> URL?
-    var chooseRecordings: () async -> URL?
+    var showSetup: @MainActor (String) -> Void
+    var chooseExport: @MainActor () async -> URL?
+    var chooseRecordings: @MainActor () async -> URL?
     /// The window back in front, after his browser.
-    var activate: () -> Void
-    var sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    var activate: @MainActor () -> Void
+    var sleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
 }
 
 extension OverviewHost {

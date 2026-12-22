@@ -18,6 +18,7 @@ internal final class FakeOverview {
     }
 
     internal var overview: Result<OverviewState, HelperReadFailure>
+    internal var info: Info
     internal var pages: [String: Result<ActivityPage, HelperReadFailure>] = [:]
     internal var words: [String: Result<ActivityText?, HelperReadFailure>] = [:]
     internal var replies: [String: Helper.CommandResult] = [:]
@@ -46,10 +47,11 @@ internal final class FakeOverview {
         throws
     {
         overview = .success(try Self.fixture(name))
-        let info = try RenderedSetupHarness.makeInfo(started: true, paired: isPaired)
+        let first = try RenderedSetupHarness.makeInfo(started: true, paired: isPaired)
+        info = first
         let box = box
         supervisor = Supervisor(
-            readInfo: { .success(info) }, process: { _ in Process() },
+            readInfo: { .success(box.fake?.info ?? first) }, process: { _ in Process() },
             refreshVoice: {
                 box.fake?.voiceRefreshes += 1
                 return 0

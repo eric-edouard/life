@@ -78,9 +78,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Life's window: the one that is open, else setup while it is unfinished, else the map.
+    /// Life's window: setup's while it is open or holds a recovery key he has not saved, else the map's while it is open,
+    /// else setup while it is unfinished, else the map.
     func showLife() {
-        if SetupWindow.focus() || OverviewWindow.focus() { return }
+        if SetupWindow.focus() || SetupWindow.showUnsavedKey(supervisor: supervisor) || OverviewWindow.focus() {
+            return
+        }
         isGuessing = supervisor.info == nil
         let needsSetup =
             supervisor.info.map { Setup.needsSetup($0) } ?? !UserDefaults.standard.bool(forKey: Setup.reachedEnd)

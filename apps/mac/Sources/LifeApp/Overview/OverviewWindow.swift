@@ -15,8 +15,8 @@ enum OverviewWindow {
     private(set) static var window: NSWindow?
     private(set) static var model: OverviewModel?
     private static var observers: [any NSObjectProtocol] = []
-    internal static var hostOf: (Supervisor) -> OverviewHost = { .mac(supervisor: $0) }
-    internal static var activate: () -> Void = {
+    internal static var hostOf: @MainActor (Supervisor) -> OverviewHost = { .mac(supervisor: $0) }
+    internal static var activate: @MainActor () -> Void = {
         NSApp.unhide(nil)
         NSApp.activate()
     }
