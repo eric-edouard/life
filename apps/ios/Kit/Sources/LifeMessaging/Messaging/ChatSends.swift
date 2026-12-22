@@ -87,7 +87,6 @@ public final class ChatSends {
     public struct RefusalCopy: Equatable, Sendable {
         public let title: String
         public let subtitle: String?
-        public let canRetry: Bool
     }
 
     public func clearRefusal() { refusal = nil }
@@ -102,33 +101,29 @@ public final class ChatSends {
         if lower.contains("seenupto") {
             return RefusalCopy(
                 title: "Couldn’t send\(to)",
-                subtitle: "Chat wasn’t synced yet. Your text is kept.",
-                canRetry: true)
+                subtitle: "Chat wasn’t synced yet. Your text is kept.")
         }
         if lower.contains("changed since") || lower.contains("edited since") || lower.contains("card_moved") {
             return RefusalCopy(
                 title: "Draft updated",
-                subtitle: "Check the latest version before sending.",
-                canRetry: false)
+                subtitle: "Check the latest version before sending.")
         }
         if lower.contains("was deleted") {
-            return RefusalCopy(title: "Message was deleted", subtitle: nil, canRetry: false)
+            return RefusalCopy(title: "Message was deleted", subtitle: nil)
         }
         if lower.contains("no longer on the mac") || lower.contains("attach it again") {
             return RefusalCopy(
                 title: "Attachment missing",
-                subtitle: "Attach the file again to send.",
-                canRetry: false)
+                subtitle: "Attach the file again to send.")
         }
         if trimmed.isEmpty || trimmed.contains("`") || lower.hasPrefix("not asked:") || lower.hasPrefix("not sent:")
             || lower.contains("his phone") || lower.contains("his own")
         {
             return RefusalCopy(
                 title: "Couldn’t send\(to)",
-                subtitle: "Your text is kept. Try again in a moment.",
-                canRetry: true)
+                subtitle: "Your text is kept. Try again in a moment.")
         }
-        return RefusalCopy(title: trimmed, subtitle: nil, canRetry: false)
+        return RefusalCopy(title: trimmed, subtitle: nil)
     }
     /// The draft cards a "wrote since" stopped while Life redrafts them.
     public private(set) var redrafting: Set<String> = []

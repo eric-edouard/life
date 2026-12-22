@@ -994,25 +994,20 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> Ch
         "Not asked: no `seenUpTo`: a new message names the newest one his phone showed.", recipient: "Ben")
     #expect(seen.title == "Couldn’t send to Ben")
     #expect(seen.subtitle == "Chat wasn’t synced yet. Your text is kept.")
-    #expect(seen.canRetry == true)
 
     let moved = ChatSends.humanizeRefusal("Not asked: that message changed since you previewed it.", recipient: "Ben")
     #expect(moved.title == "Draft updated")
-    #expect(moved.canRetry == false)
 
     let deleted = ChatSends.humanizeRefusal("Not asked: that message was deleted.", recipient: nil)
     #expect(deleted.title == "Message was deleted")
-    #expect(deleted.canRetry == false)
 
     let generic = ChatSends.humanizeRefusal("Not asked: `typed` comes alone.", recipient: "Ben")
     #expect(generic.title == "Couldn’t send to Ben")
     #expect(!generic.title.contains("`"))
-    #expect(generic.canRetry == true)
 
     let clean = ChatSends.humanizeRefusal("Your change wasn’t kept. Nothing was sent.", recipient: "Ben")
     #expect(clean.title == "Your change wasn’t kept. Nothing was sent.")
     #expect(clean.subtitle == nil)
-    #expect(clean.canRetry == false)
 
     let entry = Entry()
     let sends = sends(entry)

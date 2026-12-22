@@ -136,7 +136,9 @@ struct ChatComposer: View {
         // Nothing waits on reach: held Sends go back to the field, never asked later on their own.
         .onChange(of: canSend) { _, can in if !can { sends.stopHolding() } }
         .onChange(of: scenePhase) { _, phase in if phase == .background { typing?.stop() } }
+        .onChange(of: via) { _, _ in sends.clearRefusal() }
         .onChange(of: draftEdit) { old, edit in
+            sends.clearRefusal()
             if edit != nil {
                 isFocused = true
             } else if old != nil {
@@ -223,14 +225,11 @@ struct ChatComposer: View {
             let copy = ChatSends.humanizeRefusal(
                 refusal,
                 recipient: recipientFirstName.isEmpty ? nil : recipientFirstName)
-            let canRetryNow = copy.canRetry && (draftEdit != nil ? isDraftEditSendReady : (canSend && card != nil))
             return PendantNotice(
                 id: Self.refusalNoticeID,
                 tone: .warning,
                 title: copy.title,
                 subtitle: copy.subtitle,
-                actionLabel: canRetryNow ? "Retry" : nil,
-                action: canRetryNow ? { send() } : nil,
                 dismiss: { sends.clearRefusal() }
             )
         }
@@ -466,7 +465,9 @@ struct ChatComposer: View {
                 life.cards.cancelDraftEdit(in: target)
             },
             messageTarget: messageTarget, cancelMessageTarget: cancelMessageTarget,
-            isSendReady: draftEdit != nil ? isDraftEditSendReady : (canSend && card != nil)
+            isSendReady: draftEdit != nil
+                ? isDraftEditSendReady
+                : (canSend && card.map { $0.editedMessage != nil || $0.seenUpTo != nil } == true)
         )
         .accessibilityIdentifier(AID.chatComposer)
     }
@@ -528,12 +529,18 @@ struct ChatComposer: View {
                 if slot.isEmpty, !words.isEmpty, let into { slot.seenUpTo = page.newest(in: into) }
                 slot.text = words
                 life.composers[target] = slot
+                sends.clearRefusal()
                 typing?.changed(to: words)
             })
     }
 
     private var attachments: Binding<[AskAttachment]> {
-        Binding(get: { life.composers[target].attachments }, set: { life.composers[target].attachments = $0 })
+        Binding(
+            get: { life.composers[target].attachments },
+            set: {
+                life.composers[target].attachments = $0
+                sends.clearRefusal()
+            })
     }
 
     /// What Send would ask now; nil while it may not go (nothing, a file still uploading, a bubble translating).
@@ -553,7 +560,7 @@ struct ChatComposer: View {
             sendDraft(submission)
             return
         }
-        guard let card else { return }
+        guard let card, card.editedMessage != nil || card.seenUpTo != nil else { return }
         life.composers[target].clear()
         Task { await sends.send(card) }
     }
