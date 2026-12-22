@@ -148,5 +148,5 @@ Independent plan review, Opus 5.6 in a fresh session, on `cb8b3a93f8`: reshape, 
 - [ ] The Mac window · P2
 - [ ] Importing ChatGPT and Claude · P3
 - [ ] The Windows page · P4
-- [ ] Life's memory use · P5
+- [x] Life's memory use · P5 (#4728; the live effect is read in P6)
 - [ ] Live proof on the owner's Mac · P6
