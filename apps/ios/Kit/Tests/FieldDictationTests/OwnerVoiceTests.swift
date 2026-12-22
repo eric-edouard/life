@@ -69,6 +69,22 @@ import Testing
     #expect(!needed0.isThin)
 }
 
+@Test func onlyAComputerThatSaysSoTakesNoRecording() throws {
+    func status(_ json: String) throws -> OwnerVoiceStatus {
+        try JSONDecoder().decode(OwnerVoiceStatus.self, from: Data(json.utf8))
+    }
+    let older = try status(#"{"state":"unavailable","exemplars":0}"#)
+    #expect(older.canRecord)
+    #expect(older.fewClipsLine == "Confirm a few more clips when prompted.")
+    #expect(older.unavailableLine == "Voice setup needs local speech recognition running on your computer.")
+    let recognizing = try status(#"{"state":"unavailable","exemplars":0,"takesRecordings":false}"#)
+    #expect(!recognizing.canRecord)
+    #expect(recognizing.fewClipsLine == "Teach Life more of your voice in Life’s setup on your computer.")
+    #expect(
+        recognizing.unavailableLine
+            == "This computer can’t learn from a recording here. Teach it in Life’s setup on your computer.")
+}
+
 @Test func ownerVoiceCandidatesAndConfirmRequestsUsePairedEndpoints() throws {
     let client = ServerClient(server: { URL(string: "https://voice.test") }, token: { "test" })
     let candidates = try client.ownerVoiceCandidatesRequest()

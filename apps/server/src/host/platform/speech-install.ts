@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { MIN, realTime } from "../../core/clock";
+import { HOUR, MIN, realTime } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -93,6 +93,8 @@ export async function tickingWhile<T>(
 /** The last thing that happened to the service on this computer. */
 export type SpeechServiceRecord = {
   at: number;
+  /** Installs that failed in a row, those that only lacked space aside. */
+  failures?: number;
   /** Its starts since `startedAt`, kept while an install runs between two of them. */
   starts?: number;
   startedAt?: number;
@@ -109,6 +111,10 @@ export const RESTARTS_WITHIN = 10 * MIN;
 export const readSpeechRecord = (home: string) =>
   readJson<SpeechServiceRecord>(recordOf(home));
 
+/** A failed install is tried again by itself: after 5 minutes, then twice as long each time, up to 6 hours. */
+export const retryAfter = (failures: number) =>
+  Math.min(5 * MIN * 2 ** (failures - 1), 6 * HOUR);
+
 /** Best effort: a state that can't be written never stops an install or a start. */
 function write(
   home: string,
@@ -122,23 +128,29 @@ function write(
   }
 }
 
-const startsOf = (before?: SpeechServiceRecord) => ({
+const countsOf = (before?: SpeechServiceRecord) => ({
+  failures: before?.failures,
   startedAt: before?.startedAt,
   starts: before?.starts,
 });
 
 export const recordInstalling = (home: string, line: string) =>
   write(home, (before) => ({
-    ...startsOf(before),
+    ...countsOf(before),
     at: realTime(),
     line,
     state: "installing",
   }));
 
-export const recordInstallFailed = (home: string, reason: string) =>
+export const recordInstallFailed = (
+  home: string,
+  reason: string,
+  isCounted = true
+) =>
   write(home, (before) => ({
-    ...startsOf(before),
+    ...countsOf(before),
     at: realTime(),
+    failures: (before?.failures ?? 0) + (isCounted ? 1 : 0),
     reason,
     state: "failed",
   }));

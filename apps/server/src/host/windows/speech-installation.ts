@@ -1,9 +1,10 @@
-import { HOUR, MIN, realTime } from "../../core/clock";
+import { MIN, realTime } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { settings } from "../../core/settings";
 import type { SetupRunner } from "../platform/children";
 import { REFUSED_HELPER } from "../platform/children";
+import { retryAfter } from "../platform/speech-install";
 import { isRecognitionInstalled } from "../platform/speech-windows";
 import type { SetupReporter } from "../setup/setup-reporting";
 import { readSupervisedVoice } from "../status/app-answer";
@@ -18,9 +19,6 @@ interface Installation {
 
 const RECOGNITION = "recognition";
 const INSTALL_WITHIN = 90 * MIN;
-/** A failed recognition install is tried again by itself: after 5 minutes, then twice as long each time, up to 6 hours. */
-const retryAfter = (failures: number) =>
-  Math.min(5 * MIN * 2 ** (failures - 1), 6 * HOUR);
 
 // One helper in the supervisor's Windows job. Its lifetime and progress survive every setup request. He installs local
 // speech himself; recognition alone follows his choice of cloud transcription, so the supervisor starts it.

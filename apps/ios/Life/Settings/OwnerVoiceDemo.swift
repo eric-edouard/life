@@ -5,10 +5,10 @@
     import SwiftUI
 
     /// Synthetic screenshot poses for owner-voice teaching (`-ownerVoiceDemo <state>`):
-    /// `thin`, `clip`, `end`, `endLearning`, `unavailable`. Uses made-up clips and a quiet local tone only.
+    /// `thin`, `thinNoRecording`, `thinNoClips`, `clip`, `end`, `endLearning`, `unavailable`, `noRecording`. Uses made-up clips and a quiet local tone only.
     struct OwnerVoiceDemo: View {
         enum State: String {
-            case thin, clip, end, endLearning, unavailable
+            case thin, thinNoRecording, thinNoClips, clip, end, endLearning, unavailable, noRecording
         }
 
         let state: State
@@ -84,20 +84,22 @@
         var body: some View {
             Group {
                 switch state {
-                case .thin:
+                case .thin, .thinNoRecording, .thinNoClips:
                     OwnerVoicePage(
                         demoFixture: .init(
-                            status: OwnerVoiceStatus(state: .ready, exemplars: 1),
-                            candidates: Self.clips,
+                            status: OwnerVoiceStatus(
+                                state: .ready, exemplars: 1, takesRecordings: state == .thin ? nil : false),
+                            candidates: state == .thinNoClips ? [] : Self.clips,
                             hasPendant: true,
                             feedbackEnabled: true
                         )
                     )
                     .sheetStack()
-                case .unavailable:
+                case .unavailable, .noRecording:
                     OwnerVoicePage(
                         demoFixture: .init(
-                            status: OwnerVoiceStatus(state: .unavailable, exemplars: 0),
+                            status: OwnerVoiceStatus(
+                                state: .unavailable, exemplars: 0, takesRecordings: state == .unavailable ? nil : false),
                             candidates: [],
                             hasPendant: false,
                             feedbackEnabled: false
