@@ -183,7 +183,7 @@ struct PendantScreen: View {
                             }
                         }
                         if showsRecordSwitch && showsHeyLifeReady {
-                            Hairline()
+                            Divider()
                         }
                         if showsHeyLifeReady {
                             Button {

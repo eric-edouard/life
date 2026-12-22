@@ -43,7 +43,7 @@ struct SettingsSectionParts: View {
                 .buttonStyle(.groupedRow())
                 .accessibilityIdentifier("pendant.settings.lightGuide")
                 if capture.hasKnownPendant {
-                    Hairline().padding(.leading, Metrics.gutter)
+                    Divider().padding(.leading, Metrics.gutter)
                     Button {
                         door.open(.pendantReplace)
                     } label: {

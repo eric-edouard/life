@@ -62,7 +62,7 @@ struct SoundJourneyView: View {
                 .font(.metaStrong)
                 .foregroundStyle(Palette.fg)
                 .fixedSize()
-            Text(holding.words ?? "Clear")
+            Text(holding.caption)
                 .font(.meta)
                 .foregroundStyle(isLit ? Palette.fg.opacity(Metrics.Opacity.notSent) : Palette.muted)
                 .monospacedDigit()
@@ -71,7 +71,7 @@ struct SoundJourneyView: View {
         }
         .frame(minWidth: 56)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(place.name).accessibilityValue(holding.words ?? "Clear")
+        .accessibilityLabel(place.name).accessibilityValue(holding.accessibilityWords)
     }
 }
 
@@ -117,8 +117,26 @@ extension SoundJourney.Holding {
     fileprivate var words: String? {
         switch self {
         case .some(let duration?): duration.heldWords
-        case .some(nil): "Syncing"
+        case .some(nil): "Queued"
         case .nothing, .unknown: nil
+        }
+    }
+
+    fileprivate var caption: String {
+        switch self {
+        case .some(let duration?): duration.heldWords
+        case .some(nil): "Queued"
+        case .nothing: "Clear"
+        case .unknown: "—"
+        }
+    }
+
+    fileprivate var accessibilityWords: String {
+        switch self {
+        case .some(let duration?): duration.heldWords
+        case .some(nil): "Queued"
+        case .nothing: "Clear"
+        case .unknown: "Unknown"
         }
     }
 }
