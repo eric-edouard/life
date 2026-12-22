@@ -1,8 +1,8 @@
 import LifeUI
 import SwiftUI
 
-/// The one first load: Life's spinner, centred in the room it is given, once 0.3 s passed with nothing to show (a
-/// faster read shows none). Only for a load that runs or is about to: one that can't draws its notice
+/// The one first load: Life's spinner, centred on the screen (over the bars and the composer, so it stays put
+/// when one appears; above the keyboard), once 0.3 s passed with nothing to show (a faster read shows none). Only for a load that runs or is about to: one that can't draws its notice
 /// (`PageLoadNotice`). What follows fades or rises in once it left (`Motion.follows`, `arrivesAfterLoading`); nothing
 /// ever draws made-up content in its place.
 struct PageLoading: View {
@@ -19,6 +19,7 @@ struct PageLoading: View {
             .opacity(isShown ? 1 : 0)
             .accessibilityIdentifier(AID.pageLoading)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea(.container, edges: .vertical)
             .onAppear {
                 let left = Self.wait - (since.map { Date.now.timeIntervalSince($0) } ?? 0)
                 withAnimation(left > 0 ? Motion.standard.delay(left) : nil) { isShown = true }
