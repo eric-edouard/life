@@ -343,7 +343,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     /// One "Hey Life" ask from its wake to his words going out: the rules are Kit's `HeyLifeRun`, the wiring is here.
-    private lazy var heyLifeRun: HeyLifeRun = {
+    private lazy var heyLifeRun = makeHeyLifeRun()
+
+    private func makeHeyLifeRun() -> HeyLifeRun {
         let (capture, sync, library, thread) = (capture, sync, library, life.thread)
         let (words, smartTurn) = (capture.heyLifeLiveWords, capture.smartTurn)
         return HeyLifeRun(
@@ -394,7 +396,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                         words.text, ask: ask, speechEnd: speechEnd, audioStart: words.audioStart,
                         audioEnd: words.audioEnd) != nil
                 }))
-    }()
+    }
 
     /// Re-checks phone dictation and quiet ranges on the main actor right before any wake side effect fires, closing
     /// the async handoff window between the background detector and an opening dictation.
