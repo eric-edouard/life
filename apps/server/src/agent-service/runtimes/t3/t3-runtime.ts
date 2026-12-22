@@ -889,10 +889,11 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       const { client } = await up();
       if (isAccountAct(ask)) {
         // Unsure or done, his screens follow what T3 now holds.
-        return await runAccountAct(client, ask).finally(
-          async () =>
-            await refreshAgentChoices(client).catch(observed("choices"))
-        );
+        try {
+          return await runAccountAct(client, ask);
+        } finally {
+          await refreshAgentChoices(client).catch(observed("choices"));
+        }
       }
       const answer = await runProviderSetup(client, ask);
       // His picker follows what he just changed, not the next poll; a read changes nothing.

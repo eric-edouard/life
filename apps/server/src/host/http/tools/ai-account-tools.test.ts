@@ -16,11 +16,11 @@ const Answer = z.object({
   }),
 });
 const call = async (bearer: string, args: object) => {
-  const { json } = await rpc(bearer, "tools/call", {
+  const response = await rpc(bearer, "tools/call", {
     arguments: args,
     name: "change_ai_account",
   });
-  const { result } = Answer.parse(json);
+  const { result } = Answer.parse(response.json);
   return { isError: result.isError, text: result.content[0]?.text ?? "" };
 };
 const phone = () =>
@@ -78,7 +78,7 @@ test("his phone's confirmed tap asks once, on the one account, and answers its f
   expectWire("change_ai_account", JSON.parse(used.text));
   expect(JSON.parse(used.text)).toEqual({ result: "done", usage });
   expect(await call(await phone(), ALLOW)).toMatchObject({ isError: false });
-  expect(door.mock.calls.map(([body]) => JSON.parse(body))).toEqual([
+  expect(door.mock.calls.map(([body]): unknown => JSON.parse(body))).toEqual([
     {
       confirmed: true,
       instanceId: "claude_2",

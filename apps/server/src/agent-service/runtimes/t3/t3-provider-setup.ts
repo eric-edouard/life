@@ -670,12 +670,20 @@ export async function runAccountAct(
   client: ProviderSetupClient,
   ask: AccountActAsk
 ): Promise<AccountActDone> {
-  if (ask.op === "use-saved-reset") await consumeSavedReset(client, ask);
-  else await allowUsageAccess(client, ask.instanceId);
-  const usage = await readPlanUsage(client, ask.instanceId).catch(
-    (): undefined => undefined
-  );
-  return usage === undefined ? {} : { usage };
+  await (ask.op === "use-saved-reset"
+    ? consumeSavedReset(client, ask)
+    : allowUsageAccess(client, ask.instanceId));
+  try {
+    return { usage: await readPlanUsage(client, ask.instanceId) };
+  } catch (error) {
+    log("agent-service.runtime", {
+      runtime: "t3",
+      step: "account-usage-after",
+      what: "t3.side_step_failed",
+      ...errorOf(error),
+    });
+    return {};
+  }
 }
 
 /** The sign-in now, from T3's `provider.auth.subscribe` (its first value is the current state). */
