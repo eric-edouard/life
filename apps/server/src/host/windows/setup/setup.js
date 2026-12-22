@@ -246,6 +246,9 @@ function go(by) {
     const at = Math.max(0, Math.min(all.length - 1, stepAt() + by));
     S.current = all[at] ?? "pair";
   }
+  if (from === "pair" && S.current !== "pair") {
+    actions.hideCode(false);
+  }
   abortStreamsOutside(S.current);
   S.explicitStep = keepExplicit;
   if (keepExplicit !== "") {
@@ -263,6 +266,9 @@ function go(by) {
     actions.readFolders();
   }
   draw();
+  if (S.current === "pair") {
+    actions.maybeAutoShowCode();
+  }
 }
 
 // MARK: - Drawing
@@ -320,6 +326,8 @@ function enterDrawnStep(step) {
         .then(draw)
         .catch(() => undefined);
     }
+  } else if (step === "pair") {
+    actions.maybeAutoShowCode();
   } else if (step === "sources") {
     void whatsapp.poll();
   }
@@ -387,9 +395,12 @@ function syncFooter() {
   /** @type {HTMLElement} */
   const status = document.querySelector("#status");
   status.hidden = !S.lost;
-  status.textContent = S.lost
-    ? "Life stopped answering. Right-click the Life icon in the taskbar → Quit Life, then open Life from the Start menu. This page picks up again by itself."
+  const statusHtml = S.lost
+    ? '<span>Life stopped answering. Right-click the Life icon in the taskbar → Quit Life, then open Life from the Start menu.</span><button type="button" class="chip sm" data-retry-connection>Try again</button>'
     : "";
+  if (status.innerHTML !== statusHtml) {
+    status.innerHTML = statusHtml;
+  }
 }
 
 /** What the page shows: the step, Back, the dots and the one answer. */
@@ -678,6 +689,8 @@ document.addEventListener("click", (event) => {
     go(-1);
   } else if (button.id === "cancel") {
     handlers.cancelAnswer();
+  } else if (button.dataset.retryConnection !== undefined) {
+    void readState(true).then(draw);
   }
 });
 
@@ -838,6 +851,9 @@ async function start() {
   }
   S.started = true;
   draw();
+  if (stepNow() === "pair" && !S.done) {
+    actions.maybeAutoShowCode();
+  }
   setInterval(handlers.tick, 1000);
   if (!accounts) {
     void poll();

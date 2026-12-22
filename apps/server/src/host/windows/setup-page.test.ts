@@ -246,6 +246,7 @@ test.skipIf(!browser)(
       const signIn = page.getByRole("button", { name: "Sign in", exact: true });
       await signIn.waitFor({ timeout: 3000 });
       await page.getByRole("button", { name: "Done", exact: true }).click();
+      await page.getByText("More settings", { exact: true }).click();
       await page
         .getByRole("button", { name: "AI accounts", exact: true })
         .click({ timeout: 2000 });
@@ -253,11 +254,8 @@ test.skipIf(!browser)(
       await page.getByRole("button", { name: "Done", exact: true }).click();
 
       await page.goto(setupPageUrlOf(setup.url, trayStepOf("pair-an-app")));
-      const show = page.getByText("Show the code");
-      await show.waitFor({ timeout: 3500 });
-      expect(pairs).toBe(0);
-      await show.click();
-      await page.locator("#qr svg").waitFor({ timeout: 3000 });
+      // WP3: Pair prepares one QR automatically on entry without an extra tap.
+      await page.locator("#qr svg").waitFor({ timeout: 3500 });
       computer.resolve();
       await page.locator(".mark svg").waitFor();
       expect(await page.locator(".code").innerText()).toContain("EXAMPLE");
@@ -1155,13 +1153,16 @@ test.skipIf(!browser)(
       expect(readinessText).toContain("Sign in to Claude in AI accounts");
 
       // 2. DeepSeek discloses memory-only & costs BEFORE running ai/init or sign-in openrouter;
-      //    a second click on the DeepSeek card cannot bypass confirmation.
+      //    inactive choices collapse and confirmation sits in the primary cream footer (#go).
       expect(await page.locator('[data-ai="openrouter"]').isVisible()).toBe(
         true
       );
       await page.locator('[data-ai="openrouter"]').click();
       await page.locator("[data-deepseek-disclosure]").waitFor();
-      await page.locator('[data-ai="openrouter"]').click();
+      expect(
+        await page.locator("#go", { hasText: "Continue with DeepSeek" }).count()
+      ).toBe(1);
+      expect(await page.locator('[data-ai="claude"]').count()).toBe(0);
       expect(
         ranCommands.some(
           (cmd) =>
@@ -1185,7 +1186,7 @@ test.skipIf(!browser)(
         .nth(1)
         .waitFor();
 
-      // 4. Real reload during an active Claude sign-in surfaces clean interrupted notice and recovers on Try again.
+      // 4. Real reload during an active Claude sign-in surfaces provider-named interrupted notice and recovers on Try again.
       holdClaudeSignIn = true;
       await page.locator('[data-ai="claude"]').click();
       await claudeSignInStarted.promise;
@@ -1195,10 +1196,13 @@ test.skipIf(!browser)(
       await page.locator("[data-ai-interrupted]").waitFor();
       expect(
         await page.locator("[data-ai-interrupted]").textContent()
-      ).toContain("Sign-in was interrupted when this page reloaded.");
+      ).toContain("Claude sign-in was interrupted when this page reloaded.");
       await page.locator("[data-resume-ai]").click();
       await page.locator("#go", { hasText: "Continue" }).waitFor();
       expect(await page.locator("[data-ai-interrupted]").count()).toBe(0);
+      // Change account returns to the full provider list once no flow is running.
+      await page.locator("[data-ai-change]").click();
+      expect(await page.locator('[data-ai="openrouter"]').count()).toBe(1);
     } finally {
       releaseClaudeSignIn?.();
       await page.close();
@@ -1286,9 +1290,8 @@ test.skipIf(!browser)(
         await route.fulfill({ body: "{}\nexit: 0" });
       });
 
-      // 1. Pair step shows QR + immediate Pair later option.
+      // 1. Pair step prepares one QR automatically on entry + immediate Pair later option.
       await page.goto(setupPageUrlOf(setup.url, "pair"));
-      await page.getByRole("button", { name: "Show the code" }).click();
       await page.locator("#qr svg").waitFor();
       await page.locator("[data-pair-later]").first().waitFor();
       if (captureDir !== undefined && captureDir !== "") {
@@ -1299,12 +1302,13 @@ test.skipIf(!browser)(
         });
       }
 
-      // 2. Pair later -> Almost ready (never claims You're connected).
+      // 2. Pair later -> Almost ready (never claims You're connected; respects deferral with Close for now primary).
       await page.locator("[data-pair-later]").first().click();
       await page.locator("h2.q", { hasText: "Almost ready" }).waitFor();
       expect(await page.locator("body").innerText()).not.toContain(
         "You’re connected"
       );
+      await page.locator("#go", { hasText: "Close for now" }).waitFor();
       if (captureDir !== undefined && captureDir !== "") {
         await page.waitForTimeout(750);
         await page.screenshot({
@@ -1313,8 +1317,8 @@ test.skipIf(!browser)(
         });
       }
 
-      // 3. Click Pair your iPhone -> pairing confirms -> You're connected with honest background web address (expires: null).
-      await page.locator("#go", { hasText: "Pair your iPhone" }).click();
+      // 3. Click secondary Pair now -> pairing confirms -> You're connected with honest Setting up… web address (expires: null).
+      await page.getByRole("button", { name: "Pair now", exact: true }).click();
       await page.locator("h2.q", { hasText: "Now your iPhone" }).waitFor();
       paired = true;
       await page.locator("h2.q", { hasText: "You’re connected" }).waitFor({
@@ -1323,7 +1327,7 @@ test.skipIf(!browser)(
       await page.getByText("Connect your sources").waitFor({ timeout: 4000 });
       const pendingText = await page.locator("body").innerText();
       expect(pendingText).toContain("✓ Claude");
-      expect(pendingText).toContain("Setting up in the background");
+      expect(pendingText).toContain("Setting up…");
       expect(pendingText).not.toContain("https://k7p2m9x4qa.hostedbyme.app");
       expect(pendingText).toContain("Connect your sources");
       expect(await page.locator("#qr").count()).toBe(0);
@@ -1508,11 +1512,12 @@ test.skipIf(!browser)(
 
       // 1. Tray landing screen (`You're connected`) checks `backup check` (never trusting settings.backup alone),
       // surfaces `Set up voice transcription` from server `transcriptionStatus: "needed"` even when "voice" is in sources,
-      // and keeps persistent Sources and Backup chips visible without bypassing discovery via direct URLs.
+      // and keeps persistent Sources and Backup chips under More settings without bypassing discovery via direct URLs.
       await page.goto(setup.url);
       await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
       expect(backupChecks).toBeGreaterThan(0);
       await page.getByText("Set up voice transcription").waitFor();
+      await page.getByText("More settings", { exact: true }).click();
       await page
         .locator('[data-open-step="sources"]', { hasText: "Sources" })
         .waitFor();
@@ -1542,8 +1547,9 @@ test.skipIf(!browser)(
       await page.locator("[data-skip]").click();
       await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
 
-      // 3. Open deferred `sources` via its persistent chip on `You're connected` (even though Google is already working):
+      // 3. Open deferred `sources` via More settings on `You're connected` (even though Google is already working):
       // shows Google unverified/Workspace disclosure, chains inline into `far`, Back returns to `sources`, saving `far` returns to `You're connected`.
+      await page.getByText("More settings", { exact: true }).click();
       await page
         .locator('[data-open-step="sources"]', { hasText: "Sources" })
         .click();
@@ -1587,8 +1593,9 @@ test.skipIf(!browser)(
       await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
       expect(savedBackfillFrom).toBe("2025-12-21");
 
-      // 4. Open deferred `backup` via its persistent chip on `You're connected` (even while voice is still skipped):
+      // 4. Open deferred `backup` via More settings on `You're connected` (even while voice is still skipped):
       // renders OneDrive folder cleanly; verified backupCheck=true removes backup action.
+      await page.getByText("More settings", { exact: true }).click();
       await page
         .locator('[data-open-step="backup"]', { hasText: "Backup" })
         .click();
@@ -1611,4 +1618,107 @@ test.skipIf(!browser)(
     }
   },
   25_000
+);
+
+test.skipIf(!browser)(
+  "WP3 Windows auto-QR after origin repair, QR-only reload without reminting, and Check again",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const page = await browser.newPage();
+    let origin = "";
+    let pairCalls = 0;
+    let qrCalls = 0;
+    let failFirstQr = true;
+    try {
+      page.setDefaultTimeout(5000);
+      await page.route("**/app", (route) =>
+        route.fulfill({
+          json: {
+            phonePairProblem:
+              origin === "" ? "Set a reachable https:// address first." : null,
+            phonePaired: false,
+            started: true,
+          },
+        })
+      );
+      await page.route("**/settings", (route) =>
+        route.fulfill({
+          json: {
+            connector: origin === "" ? {} : { origin },
+            engine: "claude",
+            sources: [],
+          },
+        })
+      );
+      await page.route("**/integrations", (route) =>
+        route.fulfill({ json: [] })
+      );
+      await page.route("**/qr*", (route) => {
+        qrCalls += 1;
+        if (failFirstQr) {
+          failFirstQr = false;
+          return route.fulfill({ status: 500, body: "boom" });
+        }
+        return route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',
+        });
+      });
+      await page.route("**/run", async (route) => {
+        const body = runBodyOf(route.request().postDataJSON());
+        const args = body?.args ?? [];
+        if (args[0] === "computer") {
+          await route.fulfill({
+            body: `${JSON.stringify({ capable: true, line: "16 GB · 200 GB free" })}\nexit: 0`,
+          });
+          return;
+        }
+        if (
+          args[0] === "settings" &&
+          args[1] === "set" &&
+          args[2] === "connector.origin"
+        ) {
+          origin = "https://life.example.test";
+          await route.fulfill({ body: "exit: 0" });
+          return;
+        }
+        if (args[0] === "pair" && args[1] === "--link") {
+          pairCalls += 1;
+          await route.fulfill({
+            body: "life://pair?code=AUTO99\nexit: 0",
+          });
+          return;
+        }
+        await route.fulfill({ body: "{}\nexit: 0" });
+      });
+
+      // 1. Missing HTTPS origin blocks auto-QR until saved.
+      await page.goto(setupPageUrlOf(setup.url, "pair"));
+      await page.locator("#origin").waitFor();
+      expect(pairCalls).toBe(0);
+      await page.locator("#origin").fill("https://life.example.test");
+      await page.locator("[data-save-origin]").click();
+
+      // 2. Saving origin automatically mints one pairing code; first /qr failure shows Reload QR while keeping code valid.
+      await page.locator("[data-reload-qr]").waitFor();
+      expect(pairCalls).toBe(1);
+      expect(await page.locator(".code").innerText()).toContain("AUTO99");
+
+      // 3. Reload QR fetches /qr again WITHOUT reminting pair --link.
+      await page.locator("[data-reload-qr]").click();
+      await page.locator("#qr svg").waitFor();
+      expect(pairCalls).toBe(1);
+      expect(qrCalls).toBe(2);
+
+      // 4. Check again refreshes pairing honestly without minting a second code.
+      await page.locator("[data-check-pair]").click();
+      await page.getByText(/hasn’t confirmed pairing yet/).waitFor();
+      expect(pairCalls).toBe(1);
+    } finally {
+      await page.close();
+    }
+  },
+  20_000
 );

@@ -116,6 +116,11 @@ summary {
 
 /* Life stopped answering */
 .status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
   padding: 10px 14px;
   margin-bottom: 4px;
   font-size: 13.5px;
@@ -860,8 +865,31 @@ h2.q {
 /* a smaller pill: Copy, Save, Try again */
 .chips {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   justify-content: center;
+}
+
+.chips-start {
+  justify-content: flex-start;
+}
+
+.code-row,
+.web-val {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.addr-val,
+.addr-inline {
+  font-family: var(--font-mono);
+  font-weight: 450;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 
 .tile .chip {

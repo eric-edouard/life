@@ -55,14 +55,26 @@ internal struct AIMemoryControls: View {
         }
     }
 
-    /// The answers, dimmed and taking no tap while another AI, Codex, or agent operation is active.
+    /// The answers: during active onboarding setup or DeepSeek review, collapses inactive choices so progress,
+    /// browser handoffs, errors and recovery stay visible without scrolling.
     private var cards: some View {
         let chosenID: String? = setup.confirmingDeepSeek ? "openrouter" : (setup.ai?.rawValue ?? setup.configuredEngine)
-        return VStack(spacing: Brand.Spacing.s) {
-            let choices: [SetupCatalog.AIPick] = setup.catalog?.aiPicks ?? []
-            if setup.confirmingDeepSeek, let deepSeek = choices.first(where: { $0.id == "openrouter" }) {
-                provider(deepSeek, chosenID: chosenID)
+        let choices: [SetupCatalog.AIPick] = setup.catalog?.aiPicks ?? []
+        let activePick: SetupCatalog.AIPick? =
+            if setup.confirmingDeepSeek {
+                choices.first { $0.id == "openrouter" }
+            } else if !showsLinkControls, setup.flows["ai"] != nil, let pickedId = setup.ai?.rawValue {
+                choices.first { $0.id == pickedId }
+            } else {
+                nil
+            }
+        return VStack(alignment: .leading, spacing: Brand.Spacing.s) {
+            if let activePick {
+                provider(activePick, chosenID: chosenID)
                     .disabled(true)
+                if !setup.confirmingDeepSeek, !isBlocked {
+                    QuietChip(words: "Change account") { setup.changeAIAccount() }
+                }
             } else {
                 ForEach(choices.prefix(Self.primaryChoiceLimit), id: \.id) { card in
                     provider(card, chosenID: chosenID)
@@ -78,8 +90,8 @@ internal struct AIMemoryControls: View {
                 }
             }
         }
-        .disabled(isBlocked)
-        .opacity(isBlocked ? Brand.Opacity.running : Brand.Opacity.opaque)
+        .disabled(isBlocked && activePick == nil)
+        .opacity(isBlocked && activePick == nil ? Brand.Opacity.running : Brand.Opacity.opaque)
     }
 
     @ViewBuilder
@@ -259,12 +271,14 @@ internal struct AIMemoryControls: View {
                 "Ask Life and agents need a separate agent account, which you can add in AI accounts any time without a second subscription."
             )
             Sentence(
-                "Typically $5 to $20 a month through OpenRouter, depending on usage. Life caps your key at $20 (adjustable on OpenRouter any time) and uses zero data retention providers only."
+                "Typical usage is $5 to $20 a month billed through OpenRouter. Separately, Life sets a $20 spending cap on your key (adjustable on OpenRouter any time) and uses zero data retention providers only."
             )
             HStack(spacing: Brand.Spacing.s) {
-                Chip(words: "Continue with DeepSeek", small: true) {
-                    setup.confirmingDeepSeek = false
-                    Task { await setup.pick(.openrouter) }
+                if showsLinkControls {
+                    Chip(words: "Continue with DeepSeek", small: true) {
+                        setup.confirmingDeepSeek = false
+                        Task { await setup.pick(.openrouter) }
+                    }
                 }
                 QuietChip(words: "Cancel") { setup.confirmingDeepSeek = false }
             }

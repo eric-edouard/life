@@ -41,15 +41,19 @@ export const S = {
   backupKey: null,
   backupWhy: "",
   checkedFolders: false,
+  checkingComputer: false,
   checkingFolders: false,
+  checkingPair: false,
   confirmingDeepSeek: false,
   web: null,
   webName: "",
   webMessage: "",
+  webState: "",
   checkedName: "",
   // The foot's running answer (`busy()` in `setup.js`): null when none runs.
   busy: null,
   code: "",
+  codeExpired: false,
   codeTimer: 0,
   codexBusy: "",
   codexLastAction: undefined,
@@ -78,6 +82,7 @@ export const S = {
   key: "",
   langs: {},
   link: "",
+  loadingCode: false,
   lost: false,
   markSvg: "",
   name: "",
@@ -87,10 +92,13 @@ export const S = {
   originWhy: "",
   // Whether a phone was paired when he entered the pair step; unknown (undefined) until `/app` answers there.
   pairedAtEntry: undefined,
+  pairCheckNote: "",
+  pairEpoch: 0,
   pairSince: 0,
   phone: "",
   picked: {},
   popupBlocked: false,
+  qrFailed: false,
   returnStep: "",
   rowWhy: {},
   saveWhy: "",
@@ -395,10 +403,18 @@ export function notePhoneOnPairStep(app) {
  * @param {{ phonePaired?: boolean } | null} app
  */
 export function enterPair(app) {
+  clearTimeout(S.codeTimer);
+  S.codeTimer = 0;
+  S.pairEpoch = (S.pairEpoch ?? 0) + 1;
   S.pairedAtEntry = app === null ? undefined : app.phonePaired === true;
   S.pairSince = pageNow();
   S.link = "";
   S.code = "";
+  S.loadingCode = false;
+  S.codeExpired = false;
+  S.qrFailed = false;
+  S.checkingPair = false;
+  S.pairCheckNote = "";
   S.saveWhy = "";
   S.originWhy = "";
   S.origin = S.settings?.connector?.origin ?? "";

@@ -9,7 +9,18 @@ struct AIStep: View {
     let setup: Setup
 
     var body: some View {
-        SetupPage(setup: setup, answer: setup.aiAnswer, act: { setup.advance() }) {
+        SetupPage(
+            setup: setup,
+            answer: setup.aiAnswer,
+            act: {
+                if setup.confirmingDeepSeek {
+                    setup.confirmingDeepSeek = false
+                    Task { await setup.pick(.openrouter) }
+                } else {
+                    setup.advance()
+                }
+            }
+        ) {
             Part(at: 0) { Question("Which account do you want to use?") }
             Part(at: 1) {
                 Lead(

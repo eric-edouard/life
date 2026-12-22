@@ -101,12 +101,14 @@ export function createSetupActions(rawCtx) {
   } = ctx;
 
   async function readWebStatus() {
+    S.webState = "checking";
     const result = await command(["web-address", "status"]);
     const parsed = result.code === 0 ? json(result.out) : null;
     S.web =
       typeof parsed === "object" && parsed !== null
         ? /** @type {SetupWeb} */ (parsed)
         : null;
+    S.webState = S.web !== null ? "loaded" : "failed";
     if (S.web === null) {
       S.webMessage =
         "Life couldn’t read the address. Reopen setup to try again.";
@@ -628,6 +630,48 @@ export function createSetupActions(rawCtx) {
     draw();
   }
 
+  /** Returns to the provider list once no AI flow is running. */
+  function changeAiAccount() {
+    if (S.flows.ai?.running === true) {
+      return;
+    }
+    S.flows.ai = undefined;
+    S.ai = null;
+    S.needsAI = false;
+    S.confirmingDeepSeek = false;
+    draw();
+  }
+
+  /** Re-runs hardware detection without discarding any typed inputs. */
+  async function retryComputer() {
+    if (S.checkingComputer === true) {
+      return;
+    }
+    S.checkingComputer = true;
+    draw();
+    try {
+      const out = await command(
+        ["computer"],
+        undefined,
+        undefined,
+        AbortSignal.timeout(15_000)
+      );
+      S.computer = out.code === 0 ? (json(out.out) ?? false) : false;
+      if (
+        !S.name &&
+        S.computer !== false &&
+        S.computer !== null &&
+        typeof S.computer.suggestedName === "string" &&
+        S.computer.suggestedName.trim() !== ""
+      ) {
+        S.name = S.computer.suggestedName.trim();
+      }
+    } finally {
+      S.checkingComputer = false;
+      draw();
+    }
+  }
+
   /** He picked how Life thinks: DeepSeek discloses memory-only behavior & costs before activation; Claude/ChatGPT start directly.
    * @param {string} choice */
   function pickAi(choice) {
@@ -744,18 +788,62 @@ export function createSetupActions(rawCtx) {
     S.origin = parsed.origin;
     await readState();
     draw();
+    maybeAutoShowCode();
   }
 
-  function hideCode() {
+  function hideCode(expired = false) {
     clearTimeout(S.codeTimer);
+    S.codeTimer = 0;
+    S.pairEpoch = (S.pairEpoch ?? 0) + 1;
     S.link = "";
     S.code = "";
+    S.loadingCode = false;
+    S.qrFailed = false;
+    S.codeExpired = expired;
     draw();
   }
 
-  /** A fresh pairing link (`pair --link`) on his tap: its QR, the code in it, and gone after its 5 minutes. */
+  /** Prepares one pairing code automatically on eligible Pair entry (never looping on failure or redraw). */
+  function maybeAutoShowCode() {
+    if (
+      started() !== true ||
+      S.done === true ||
+      stepNow() !== "pair" ||
+      phoneOriginProblem() !== "" ||
+      S.link !== "" ||
+      S.loadingCode === true ||
+      S.codeExpired === true ||
+      S.saveWhy !== ""
+    ) {
+      return;
+    }
+    void showCode();
+  }
+
+  /** Re-reads host pairing status without minting a new code. */
+  async function checkPhone() {
+    if (S.checkingPair === true || stepNow() !== "pair") {
+      return;
+    }
+    S.checkingPair = true;
+    draw();
+    try {
+      await readState(true);
+      if (stepNow() === "pair" && S.done !== true) {
+        S.pairCheckNote =
+          S.lost === true
+            ? "Life couldn’t check pairing right now. Make sure Life is running and try again."
+            : "This PC hasn’t confirmed pairing yet. Keep Life open on your phone and check again.";
+      }
+    } finally {
+      S.checkingPair = false;
+      draw();
+    }
+  }
+
+  /** A fresh pairing link (`pair --link`): its QR, the code in it, and gone after its 5 minutes. */
   async function showCode() {
-    if (started() !== true) {
+    if (started() !== true || S.loadingCode === true) {
       return;
     }
     const rawProblem = /** @type {unknown} */ (phoneOriginProblem());
@@ -765,7 +853,20 @@ export function createSetupActions(rawCtx) {
       draw();
       return;
     }
+    const epoch = (S.pairEpoch ?? 0) + 1;
+    S.pairEpoch = epoch;
+    clearTimeout(S.codeTimer);
+    S.codeTimer = 0;
+    S.loadingCode = true;
+    S.codeExpired = false;
+    S.qrFailed = false;
+    S.saveWhy = "";
+    draw();
     const out = await command(["pair", "--link"]);
+    if (S.pairEpoch !== epoch || stepNow() !== "pair" || S.done === true) {
+      return;
+    }
+    S.loadingCode = false;
     const link = out.out.trim();
     if (out.code !== 0 || link === "") {
       const err = out.error ?? "";
@@ -774,43 +875,71 @@ export function createSetupActions(rawCtx) {
       return;
     }
     S.saveWhy = "";
+    S.pairCheckNote = "";
     // A fresh code starts the wait again: the "Not paired yet" help comes 3 minutes after it.
     S.pairSince = pageNow();
     S.link = link;
     S.code = new URL(link).searchParams.get("code") ?? "";
     draw();
     clearTimeout(S.codeTimer);
-    S.codeTimer = Number(setTimeout(hideCode, 300_000));
+    S.codeTimer = Number(setTimeout(() => hideCode(true), 300_000));
   }
 
-  /** The QR itself, drawn by the page's own server (`GET /qr`, behind the key): creams between the squares. */
+  /** The QR itself, drawn by the page's own server (`GET /qr`, behind the key). Retries without minting a new code. */
   async function showQr() {
     /** @type {HTMLElement | null} */
     const box = document.querySelector("#qr");
-    if (box === null || box.firstChild !== null) {
+    if (
+      box === null ||
+      box.firstChild !== null ||
+      box.dataset.loading === "1" ||
+      !S.link
+    ) {
       return;
     }
-    const reply = await fetch(`/qr?text=${encodeURIComponent(S.link)}`, {
-      headers: { authorization: `Bearer ${S.key}` },
-    });
-    if (reply.ok) {
-      box.innerHTML = await reply.text();
+    const linkAtStart = S.link;
+    box.dataset.loading = "1";
+    try {
+      const reply = await fetch(`/qr?text=${encodeURIComponent(linkAtStart)}`, {
+        headers: { authorization: `Bearer ${S.key}` },
+      });
+      if (S.link !== linkAtStart) {
+        return;
+      }
+      if (reply.ok) {
+        S.qrFailed = false;
+        box.innerHTML = await reply.text();
+        return;
+      }
+      S.qrFailed = true;
+      draw();
+    } catch {
+      if (S.link === linkAtStart) {
+        S.qrFailed = true;
+        draw();
+      }
+    } finally {
+      delete box.dataset.loading;
     }
   }
 
   return {
     cancelAiConfirm,
+    changeAiAccount,
+    checkPhone,
     confirmAi,
     connectAll,
     connectAnotherGoogle,
     hideCode,
     leaveAddress,
+    maybeAutoShowCode,
     pickAi,
     readBackupCheck,
     readFolders,
     readFrom,
     readVoiceKey,
     readWebStatus,
+    retryComputer,
     runFlow,
     saveOrigin,
     showCode,

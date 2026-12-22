@@ -214,7 +214,7 @@ const sourcesStepAnswerOf = (S, sources) => {
 
 const aiStepAnswerOf = ({ S, aiIntegration }) => {
   if (S.confirmingDeepSeek === true) {
-    return null;
+    return "Continue with DeepSeek";
   }
   if (S.flows.ai?.done === true) {
     return "Continue";
@@ -236,7 +236,7 @@ const STEP_ANSWERS = {
   ai: aiStepAnswerOf,
   backup: ({ S }) => backupAnswerOf(S),
   computer: () => "Start",
-  done: ({ S }) => (S.app?.phonePaired === true ? "Done" : "Pair your iPhone"),
+  done: ({ S }) => (S.app?.phonePaired === true ? "Done" : "Close for now"),
   far: farAnswerOf,
   langs: ({ S }) => langsAnswerOf(S),
   sources: ({ S, sources }) => sourcesStepAnswerOf(S, sources),
@@ -469,14 +469,43 @@ export function createStepsUI(ctx) {
           text: pick.line,
           title: pick.name,
         });
-      const cards = picks.map(cardOf).join("");
+      const activePick =
+        S.confirmingDeepSeek === true
+          ? picks.find((p) => p.id === "openrouter")
+          : S.flows.ai !== undefined && S.ai !== null && S.ai !== ""
+            ? picks.find((p) => p.id === S.ai)
+            : undefined;
+      const cards =
+        activePick !== undefined
+          ? optionCard({
+              chosen: "true",
+              data: `data-ai="${activePick.id}" disabled`,
+              fig: activePick.fig,
+              figSmall: activePick.figSmall,
+              providerId: activePick.id,
+              text: activePick.line,
+              title: activePick.name,
+            })
+          : picks.map(cardOf).join("");
+      const changeAccount =
+        activePick !== undefined && S.confirmingDeepSeek !== true && !running
+          ? '<div class="chips chips-start"><button type="button" class="chip sm quiet" data-ai-change>Change account</button></div>'
+          : "";
       const confirmDeepSeek =
         S.confirmingDeepSeek === true
-          ? '<div class="tile" data-deepseek-disclosure><div class="kv"><b>DeepSeek covers memory only</b><span>OpenRouter</span></div><div class="say">Ask Life and agents need a separate agent account, which you can add in AI accounts any time without a second subscription.</div><div class="say">Typically $5 to $20 a month through OpenRouter, depending on usage. Life caps your key at $20 (adjustable on OpenRouter any time) and uses zero data retention providers only.</div><div class="chips"><button type="button" class="chip sm primary" data-ai-confirm="openrouter">Continue with DeepSeek</button><button type="button" class="chip sm quiet" data-ai-cancel-confirm>Cancel</button></div></div>'
+          ? '<div class="tile" data-deepseek-disclosure><div class="kv"><b>DeepSeek covers memory only</b><span>OpenRouter</span></div><div class="say">Ask Life and agents need a separate agent account, which you can add in AI accounts any time without a second subscription.</div><div class="say">Typical usage is $5 to $20 a month billed through OpenRouter. Separately, Life sets a $20 spending cap on your key (adjustable on OpenRouter any time) and uses zero data retention providers only.</div><div class="chips"><button type="button" class="chip sm quiet" data-ai-cancel-confirm>Cancel</button></div></div>'
           : "";
+      const interruptedLabel =
+        S.aiInterrupted === "codex"
+          ? "ChatGPT"
+          : S.aiInterrupted === "openrouter"
+            ? "DeepSeek"
+            : S.aiInterrupted === "claude"
+              ? "Claude"
+              : "AI";
       const interrupted =
         S.aiInterrupted && !S.flows.ai
-          ? `<div class="tile" data-ai-interrupted><div class="why">Sign-in was interrupted when this page reloaded.</div><div class="chips"><button type="button" class="chip sm" data-resume-ai="${esc(S.aiInterrupted)}">Try again</button></div></div>`
+          ? `<div class="tile" data-ai-interrupted><div class="why">${esc(interruptedLabel)} sign-in was interrupted when this page reloaded.</div><div class="chips"><button type="button" class="chip sm" data-resume-ai="${esc(S.aiInterrupted)}">Try again</button></div></div>`
           : "";
       const flow = S.flows.ai
         ? `<div class="tile">${flowLines(S, "ai")}</div>`
@@ -502,7 +531,7 @@ export function createStepsUI(ctx) {
         selected === "openrouter"
           ? `<div class="priv">OpenRouter keeps no copy, and Life only uses providers that promise to keep nothing (zero data retention). Life caps your key at $20; change it on OpenRouter any time.</div>`
           : "";
-      return `${mark()}<h2 class="q">Which AI should Life use for memory?</h2><p class="lead">Your agents send work and context to the ChatGPT or Claude subscription you choose here unless you’ve already picked an agent account. DeepSeek alone is for memory only.</p><div class="opts">${cards}</div>${confirmDeepSeek}${interrupted}${flow}${readiness}${later}${codex}${privacy}`;
+      return `${mark()}<h2 class="q">Which AI should Life use for memory?</h2><p class="lead">Your agents send work and context to the ChatGPT or Claude subscription you choose here unless you’ve already picked an agent account. DeepSeek alone is for memory only.</p><div class="opts">${cards}</div>${changeAccount}${confirmDeepSeek}${interrupted}${flow}${readiness}${later}${codex}${privacy}`;
     },
     backup() {
       if (S.backupKey) {
@@ -536,7 +565,15 @@ export function createStepsUI(ctx) {
     },
     computer() {
       const pc = S.computer;
-      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p><div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? (pc === false ? "Life couldn’t read this PC. You can still go on." : "Reading this PC…"))}</b></div>${pc ? `<div class="say">${pc.speech ? "You can transcribe recordings on this PC, even offline." : pc.capable ? "It can hear your voice itself." : "This build doesn’t include local transcription. If you turn on cloud transcription, whole recordings go to Microsoft Azure via OpenRouter with zero retention required."}</div>` : ""}</div><label class="priv"><input type="checkbox" data-setup-report${S.settings.reporting?.setup === false ? "" : " checked"}> Send setup progress (steps, errors, how long they take; never your data) to Life’s developer until setup is done</label>`;
+      const pcBody = pc
+        ? `<div class="say">${pc.speech ? "This PC can transcribe recordings offline." : pc.capable ? "This PC can transcribe recordings locally." : "This build doesn’t include local transcription. If you turn on cloud transcription, whole recordings go to Microsoft Azure via OpenRouter with zero retention required."}</div>`
+        : pc === false
+          ? `<div class="say">Life couldn’t read this PC’s specs. You can still go on.</div><div class="chips chips-start"><button type="button" class="chip sm" data-retry-computer${S.checkingComputer === true ? " disabled" : ""}>${S.checkingComputer === true ? "Checking…" : "Check again"}</button></div>`
+          : "";
+      const reportErr = S.saveWhy
+        ? `<div class="why-row">${whyLine(S.saveWhy)}<button type="button" class="chip sm" data-retry-report>Try again</button></div>`
+        : "";
+      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p><div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? (pc === false ? "Couldn’t read this PC" : "Reading this PC…"))}</b></div>${pcBody}</div><label class="priv"><input type="checkbox" data-setup-report${S.settings.reporting?.setup === false ? "" : " checked"}> Send setup progress (steps, errors, how long they take; never your data) to Life’s developer until setup is done</label>${reportErr}`;
     },
     far() {
       if (!hasEnabledSources()) {
@@ -669,28 +706,54 @@ export function createStepsUI(ctx) {
       }
       const { pairedAtEntry } = S;
       const originWhy = phoneOriginProblem();
-      const badge = pairedAtEntry ? "" : "<i>2</i>";
-      const heading = pairedAtEntry
-        ? ""
-        : `<div class="num">${badge}Then open Life and scan this</div>`;
-      // Waiting has a clock, an immediate Pair later option, and after 3 minutes troubleshooting steps.
+      const connectorAddress =
+        typeof S.app?.connectorAddress === "string" &&
+        S.app.connectorAddress !== ""
+          ? S.app.connectorAddress
+          : "";
+      const connectorBlock =
+        pairedAtEntry && connectorAddress !== ""
+          ? `<div class="tile"><div class="kv"><span>Connector address</span><button type="button" class="chip sm" data-copy-text="${esc(connectorAddress)}">Copy</button></div><div class="addr-val">${esc(connectorAddress)}</div></div>`
+          : "";
       const late = `<div class="tile late" hidden data-show-after="${S.pairSince + PAIR_LATE_MS}"><div class="say"><b>Not paired yet.</b> Check that:</div><ul class="checks"><li>Life is open on your iPhone and you scanned this code from it</li><li>The app says it’s connected to this PC</li><li>The code is less than 5 minutes old</li></ul><div class="chips"><button type="button" class="chip" data-code>New code</button><button type="button" class="chip" data-pair-later>Skip, pair later from the tray</button></div></div>`;
-      const waiting = pairedAtEntry
-        ? ""
-        : `<div class="kv"><div class="num"><span class="spin"></span>Waiting for your phone…${clock(S.pairSince)}</div><button type="button" class="chip sm quiet" data-pair-later>Pair later</button></div><div class="say">Once your phone connects, Life sets up your web address in the background.</div>${late}`;
+      const checkNote =
+        typeof S.pairCheckNote === "string" && S.pairCheckNote !== ""
+          ? S.pairCheckNote
+          : "Open Life on your iPhone and scan this code. Once paired, Life sets up your web address in the background.";
+      const waiting =
+        pairedAtEntry || !S.link
+          ? ""
+          : `<div class="kv"><div class="num"><span class="spin"></span>${S.checkingPair === true ? "Checking pairing…" : "Waiting for your phone…"}${clock(S.pairSince)}</div><div class="chips"><button type="button" class="chip sm" data-check-pair${S.checkingPair === true ? " disabled" : ""}>Check again</button><button type="button" class="chip sm quiet" data-pair-later${S.checkingPair === true ? " disabled" : ""}>Pair later</button></div></div><div class="say">${esc(checkNote)}</div>${late}`;
       const codeLine = S.code
-        ? `<div class="code">Pairing code: <b>${esc(S.code)}</b></div>`
+        ? `<div class="code-row"><span class="code">Pairing code: <b>${esc(S.code)}</b></span><button type="button" class="chip sm" data-copy-text="${esc(S.code)}">Copy</button></div>`
         : "";
-      const qrBlock = S.link
-        ? `<div class="qr" id="qr"></div>${codeLine}`
-        : `<button type="button" class="chip" data-code>Show the code</button>${whyLine(S.saveWhy)}`;
-      const scan = originWhy
-        ? `<div class="num">${badge}Set a reachable HTTPS address first</div><div class="why">${esc(originWhy)}</div><div class="field"><label for="origin">HTTPS address (tunnel)</label><input id="origin" placeholder="https://life.example.com" value="${esc(S.origin)}" autocomplete="off"></div><div class="chips"><button type="button" class="chip" data-save-origin>Save address</button>${pairedAtEntry ? "" : '<button type="button" class="chip quiet" data-pair-later>Pair later</button>'}</div>${whyLine(S.originWhy)}`
-        : `${heading}${qrBlock}`;
-      if (pairedAtEntry) {
-        return `${mark()}<h2 class="q">Pair an app</h2><p class="lead">Scan with Life on your iPhone, or type the pairing code in any app you connect.</p><div class="qrw">${scan}</div>`;
+      const qrBox =
+        S.qrFailed === true
+          ? '<div class="tile"><div class="why">Couldn’t draw the QR image. Your pairing code is still valid.</div><div class="chips"><button type="button" class="chip sm" data-reload-qr>Reload QR</button></div></div>'
+          : '<div class="qr" id="qr"></div>';
+      const fallbackLater = pairedAtEntry
+        ? ""
+        : '<button type="button" class="chip quiet" data-pair-later>Pair later</button>';
+      let qrBlock;
+      if (S.link) {
+        qrBlock = `${qrBox}${codeLine}`;
+      } else if (S.loadingCode === true) {
+        qrBlock = `<div class="num"><span class="spin"></span>Preparing pairing code…</div>${fallbackLater ? `<div class="chips">${fallbackLater}</div>` : ""}`;
+      } else if (S.codeExpired === true) {
+        qrBlock = `<div class="say">Code expired after 5 minutes.</div><div class="chips"><button type="button" class="chip" data-code>Show a new code</button>${fallbackLater}</div>`;
+      } else {
+        const retryLabel = S.saveWhy ? "Try again" : "Show the code";
+        qrBlock = `${whyLine(S.saveWhy)}<div class="chips"><button type="button" class="chip" data-code>${retryLabel}</button>${fallbackLater}</div>`;
       }
-      return `${mark()}<h2 class="q">Now your iPhone</h2><p class="lead">Everything else happens on your phone, with Life.</p><div class="two-up"><div class="num"><i>1</i>Install Life from TestFlight on your iPhone.</div><div><div class="qrw">${scan}</div></div></div>${originWhy ? "" : waiting}`;
+      const scan = originWhy
+        ? `<div class="tile"><div class="say"><b>Set a reachable HTTPS address first</b></div><div class="why">${esc(originWhy)}</div><div class="field"><label for="origin">HTTPS address (tunnel)</label><input id="origin" placeholder="https://life.example.com" value="${esc(S.origin)}" autocomplete="off"></div><div class="chips chips-start"><button type="button" class="chip" data-save-origin>Save address</button>${pairedAtEntry ? "" : '<button type="button" class="chip quiet" data-pair-later>Pair later</button>'}</div>${whyLine(S.originWhy)}</div>`
+        : `<div class="qrw">${qrBlock}</div>`;
+      if (pairedAtEntry) {
+        return `${mark()}<h2 class="q">Pair an app</h2><p class="lead">Scan with Life on your iPhone. Any other app takes the connector address, then the pairing code.</p>${connectorBlock}${scan}`;
+      }
+      const installHelp =
+        '<details class="more-opts"><summary>Need the iPhone app?</summary><div class="say">Install Life on your iPhone from TestFlight using the link or invite from the person who gave you Life, then open Life and scan the code above.</div></details>';
+      return `${mark()}<h2 class="q">Now your iPhone</h2><p class="lead">Everything else happens on your phone, with Life.</p>${scan}${originWhy ? "" : waiting}${installHelp}`;
     },
     done() {
       const state =
@@ -698,7 +761,8 @@ export function createStepsUI(ctx) {
          *   app?: { phonePaired?: boolean, transcriptionStatus?: string } | null,
          *   hasBackup?: boolean,
          *   settings?: { sources?: string[], voice?: { transcriber?: string } } | null,
-         *   web?: { address?: string | null, canChange?: boolean, expires?: string | null, pendingName?: string | null } | null
+         *   web?: { address?: string | null, canChange?: boolean, expires?: string | null, pendingName?: string | null } | null,
+         *   webState?: string
          * }} */ (/** @type {unknown} */ (S));
       const readAiIntegration =
         /** @type {(() => { problem?: string, state?: string } | undefined) | undefined} */ (
@@ -725,10 +789,28 @@ export function createStepsUI(ctx) {
         state.web.expires !== ""
           ? state.web.address
           : null;
-      const webRow =
-        webReadyAddress !== null
-          ? `<div class="kv"><span>Web address</span><b>${esc(webReadyAddress)}</b></div>`
-          : `<div class="kv"><span>Web address</span><span>Setting up in the background</span></div>`;
+      const webPending =
+        (typeof state.web?.pendingName === "string" &&
+          state.web.pendingName !== "") ||
+        (typeof state.web?.address === "string" &&
+          state.web.address !== "" &&
+          webReadyAddress === null);
+      let webRow;
+      if (webReadyAddress !== null) {
+        webRow = `<div class="kv"><span>Web address</span><span class="web-val"><b class="addr-inline">${esc(webReadyAddress)}</b><button type="button" class="chip sm" data-copy-text="${esc(webReadyAddress)}">Copy</button></span></div>`;
+      } else if (webPending) {
+        webRow =
+          '<div class="kv"><span>Web address</span><span>Setting up…</span></div>';
+      } else if (state.webState === "failed") {
+        webRow =
+          '<div class="kv"><span>Web address</span><span class="web-val"><span class="flag">Couldn’t check</span><button type="button" class="chip sm" data-retry-web>Retry</button></span></div>';
+      } else if (state.webState === "loaded") {
+        webRow =
+          '<div class="kv"><span>Web address</span><span class="web-val"><span>Not set up</span><button type="button" class="chip sm" data-web="open">Set up</button></span></div>';
+      } else {
+        webRow =
+          '<div class="kv"><span>Web address</span><span>Checking…</span></div>';
+      }
       const memoryStatus =
         readiness?.memory.kind === "ready"
           ? `<span class="ok">${esc(readiness.memory.label)}</span>`
@@ -804,14 +886,13 @@ export function createStepsUI(ctx) {
         voice && !transcriptionNeeded
           ? `<div class="say">${voiceWhere}</div>`
           : "";
-      const nextChipClass = isPaired ? "chip sm" : "chip sm primary";
       const nextTile =
         nextAction !== null
-          ? `<div class="tile"><div class="kv"><b>${esc(nextAction.title)}</b><button type="button" class="${nextChipClass}" data-open-step="${esc(nextAction.step)}">${esc(nextAction.actionLabel)}</button></div><div class="say">${esc(nextAction.detail)}</div></div>`
+          ? `<div class="tile"><div class="kv"><b>${esc(nextAction.title)}</b><button type="button" class="chip sm" data-open-step="${esc(nextAction.step)}">${esc(nextAction.actionLabel)}</button></div><div class="say">${esc(nextAction.detail)}</div></div>`
           : "";
-      const closeChip = isPaired
+      const pairNowAction = isPaired
         ? ""
-        : '<button type="button" class="chip sm quiet" data-close-page>Close for now</button>';
+        : '<div class="chips chips-start"><button type="button" class="chip" data-open-step="pair">Pair now</button></div>';
       const featuredStep = nextAction?.step;
       const sourcesChip =
         featuredStep === "sources"
@@ -833,7 +914,8 @@ export function createStepsUI(ctx) {
         featuredStep === "address"
           ? ""
           : '<button type="button" class="chip sm quiet" data-web="open">Web address</button>';
-      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p><div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : phoneRow}${voiceNote}</div>${nextTile}<div class="tile"><h3 class="grp">Where Life lives</h3><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b> and <b>Quit Life</b>.</div></div><div class="chips">${closeChip}${sourcesChip}${langsChip}${backupChip}${accountsChip}${addressChip}<button type="button" class="chip sm quiet" data-review>Review setup</button></div><div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
+      const moreSettings = `<details class="more-opts"><summary>More settings</summary><div class="chips chips-start">${sourcesChip}${langsChip}${backupChip}${accountsChip}${addressChip}<button type="button" class="chip sm quiet" data-review>Review setup</button></div></details>`;
+      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p><div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : phoneRow}${voiceNote}</div>${nextTile}${pairNowAction}<div class="tile"><h3 class="grp">Where Life lives</h3><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b> and <b>Quit Life</b>.</div></div>${moreSettings}<div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
     },
     sources() {
       const sourceRows =

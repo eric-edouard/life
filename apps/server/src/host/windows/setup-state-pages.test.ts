@@ -135,6 +135,8 @@ describe("windows-setup-closing", () => {
   test("windows-pair-stuck: waiting for the phone has a clock and, after 3 minutes, what to check, a new code and Skip", () => {
     Object.assign(S, {
       app: { started: true },
+      code: "ABC123",
+      link: "life://pair?code=ABC123",
       pairSince: 5000,
       pairedAtEntry: false,
     });
@@ -144,27 +146,42 @@ describe("windows-setup-closing", () => {
     expect(html).toContain(`data-show-after="${5000 + 180_000}"`);
     expect(html).toContain("Not paired yet");
     expect(html).toContain("data-code>New code");
+    expect(html).toContain("data-check-pair");
     expect(html).toContain("data-pair-later");
+    expect(html).toContain('data-copy-text="ABC123"');
   });
 
-  test("the closing screen shows You're connected when paired (honest background web address) and Almost ready when deferred", () => {
+  test("the closing screen shows You're connected when paired (honest web address states) and Almost ready when deferred", () => {
     Object.assign(S, {
       app: { phonePaired: true, started: true },
       done: true,
       settings: { sources: ["voice"], voice: { transcriber: "local" } },
       web: null,
+      webState: "checking",
     });
-    const pendingHtml = ui().done();
-    expect(pendingHtml).toContain("You’re connected");
-    expect(pendingHtml).toContain("Setting up in the background");
-    expect(pendingHtml).not.toContain(".hostedbyme.app");
-    expect(pendingHtml).toContain(
+    const checkingHtml = ui().done();
+    expect(checkingHtml).toContain("You’re connected");
+    expect(checkingHtml).toContain("Checking…");
+    expect(checkingHtml).not.toContain(".hostedbyme.app");
+    expect(checkingHtml).toContain(
       "Voice notes are transcribed here on this PC."
     );
-    expect(pendingHtml).toContain("Pair an app…");
+    expect(checkingHtml).toContain("Pair an app…");
+    expect(checkingHtml).toContain("More settings");
     expect(stepAnswerOf("done", { S, sources: () => [] })).toBe("Done");
 
-    // Once address has its certificate (expires != null), the live URL appears.
+    // Failed web-address read shows honest Couldn't check + Retry instead of claiming Setting up.
+    S.webState = "failed";
+    const failedHtml = ui().done();
+    expect(failedHtml).toContain("Couldn’t check");
+    expect(failedHtml).toContain("data-retry-web");
+    expect(failedHtml).not.toContain("Setting up…");
+
+    // Loaded with no address offers Set up.
+    S.webState = "loaded";
+    expect(ui().done()).toContain("Not set up");
+
+    // Once address has its certificate (expires != null), the live URL appears with Copy.
     S.web = {
       address: "https://k7p2m9x4qa.hostedbyme.app",
       canChange: true,
@@ -172,25 +189,28 @@ describe("windows-setup-closing", () => {
     };
     const readyHtml = ui().done();
     expect(readyHtml).toContain("https://k7p2m9x4qa.hostedbyme.app");
-    expect(readyHtml).not.toContain("Setting up in the background");
+    expect(readyHtml).toContain(
+      'data-copy-text="https://k7p2m9x4qa.hostedbyme.app"'
+    );
+    expect(readyHtml).not.toContain("Setting up…");
 
-    // Address without certificate (expires: null) must NEVER claim remote-ready.
+    // Address without certificate (expires: null) shows Setting up… and never claims remote-ready.
     S.web = {
       address: "https://k7p2m9x4qa.hostedbyme.app",
       expires: null,
     };
-    expect(ui().done()).toContain("Setting up in the background");
+    expect(ui().done()).toContain("Setting up…");
     expect(ui().done()).not.toContain("https://k7p2m9x4qa.hostedbyme.app");
 
-    // Deferred pairing ("Pair later") is explicitly incomplete, never claiming "You're connected".
+    // Deferred pairing ("Pair later") respects the user's choice: Close for now is primary, Pair now is secondary.
     S.app = { phonePaired: false, started: true };
     const deferredHtml = ui().done();
     expect(deferredHtml).toContain("Almost ready");
     expect(deferredHtml).not.toContain("You’re connected");
     expect(deferredHtml).toContain("Not paired yet");
-    expect(deferredHtml).toContain("data-close-page");
+    expect(deferredHtml).toContain('data-open-step="pair">Pair now');
     expect(stepAnswerOf("done", { S, sources: () => [] })).toBe(
-      "Pair your iPhone"
+      "Close for now"
     );
   });
 

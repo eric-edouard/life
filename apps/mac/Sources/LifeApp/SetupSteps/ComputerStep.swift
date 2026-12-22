@@ -30,8 +30,13 @@ struct ComputerStep: View {
                         "Until your phone is paired, Life sends steps, outcomes and wait times to its developer via PostHog EU. Your answers and accounts stay private."
                     )
                     if progress.failed {
-                        Text("Life couldn’t save this choice. Sharing is paused.")
-                            .foregroundStyle(Brand.flag)
+                        HStack(spacing: Brand.Spacing.s) {
+                            Text("Life couldn’t save this choice. Sharing is paused.")
+                                .font(Brand.sans(Brand.TextSize.line))
+                                .foregroundStyle(Brand.flag)
+                            Chip(words: "Try again", small: true) { progress.retry() }
+                                .disabled(progress.isSaving)
+                        }
                     }
                 }
             }
@@ -43,7 +48,7 @@ struct ComputerStep: View {
                     if let mac = setup.mac {
                         Sentence(
                             mac.capable
-                                ? "It can hear your voice itself."
+                                ? "This Mac can transcribe recordings locally."
                                 : "This Mac can’t transcribe speech locally yet. If you turn on cloud transcription, whole recordings go to Microsoft Azure via OpenRouter with zero retention required."
                         )
                     } else if setup.macReadFailed {

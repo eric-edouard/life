@@ -87,7 +87,10 @@ extension Setup {
         await supervisor.refresh()
         watchPhone()
         if !paired {
-            pairCheckNote = "This Mac hasn’t confirmed pairing yet. Keep Life open on your phone and check again."
+            pairCheckNote =
+                supervisor.info == nil
+                ? "Life couldn’t check pairing right now. Make sure Life is running and try again."
+                : "This Mac hasn’t confirmed pairing yet. Keep Life open on your phone and check again."
         }
     }
 

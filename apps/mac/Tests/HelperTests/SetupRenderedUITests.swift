@@ -385,7 +385,12 @@ internal struct SetupRenderedUITests {
         #expect(setup.pairCheckNote == nil)
         let pairedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(pairedText.contains("You’re connected"))
-        #expect(pairedText.contains("Setting up in the background"))
+        #expect(
+            pairedText.contains("Checking…")
+                || pairedText.contains("Couldn’t check")
+                || pairedText.contains("Setting up…")
+                || pairedText.contains("Not set up")
+        )
         #expect(!pairedText.contains("hasn’t confirmed pairing"))
         #expect(RenderedSetupHarness.findButton(named: "Done", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Continue", in: hosting) == nil)
@@ -650,7 +655,7 @@ internal struct SetupRenderedUITests {
                     || $0.accessibilityTitle?() == "Open Full Disk Access")
         }
         #expect(openButtons.count == 1)
-        #expect(RenderedSetupHarness.findButton(named: "Show Life in Finder", in: hosting) != nil)
+        #expect(visible.contains("Life isn’t listed?"))
         #expect(RenderedSetupHarness.findButton(named: "Later", in: hosting) == nil)
         #expect(RenderedSetupHarness.findButton(named: "Skip for now", in: hosting) == nil)
 
@@ -930,7 +935,7 @@ internal struct SetupRenderedUITests {
                 of: hosting, to: URL(filePath: captureDir).appending(path: "mac-pair-waiting.png"))
         }
 
-        // 2. Pair later -> Almost ready (never claims You're connected).
+        // 2. Pair later -> Almost ready (never claims You're connected; respects deferral with Close for now primary + Pair now secondary).
         let pairLaterButton: AnyObject = try #require(
             RenderedSetupHarness.findButton(named: "Pair later", in: hosting))
         #expect(pairLaterButton.accessibilityPerformPress?() == true)
@@ -938,7 +943,8 @@ internal struct SetupRenderedUITests {
         let almostText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(almostText.contains("Almost ready"))
         #expect(!almostText.contains("You’re connected"))
-        #expect(RenderedSetupHarness.findButton(named: "Pair your iPhone", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Close for now", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Pair now", in: hosting) != nil)
         if let captureDir = ProcessInfo.processInfo.environment["LIFE_CAPTURE_D5_DIR"] {
             try? await Task.sleep(for: .milliseconds(700))
             await RenderedSetupHarness.pump(hosting)
@@ -946,9 +952,9 @@ internal struct SetupRenderedUITests {
                 of: hosting, to: URL(filePath: captureDir).appending(path: "mac-almost-ready.png"))
         }
 
-        // 3. Return to Pair, confirm pairing -> You're connected with background web address + deterministic next action.
+        // 3. Return to Pair, confirm pairing -> You're connected with honest web address status + deterministic next action.
         let resumePair: AnyObject = try #require(
-            RenderedSetupHarness.findButton(named: "Pair your iPhone", in: hosting))
+            RenderedSetupHarness.findButton(named: "Pair now", in: hosting))
         #expect(resumePair.accessibilityPerformPress?() == true)
         await RenderedSetupHarness.pump(hosting)
         isPaired.withLock { $0 = true }
@@ -956,10 +962,11 @@ internal struct SetupRenderedUITests {
         await RenderedSetupHarness.pump(hosting)
         let connectedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(connectedText.contains("You’re connected"))
-        #expect(connectedText.contains("Setting up in the background"))
+        #expect(connectedText.contains("Not set up"))
         #expect(connectedText.contains("Connect your sources"))
         #expect(!connectedText.contains("—"))
         #expect(RenderedSetupHarness.findButton(named: "Done", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Set up", in: hosting) != nil)
         if let captureDir = ProcessInfo.processInfo.environment["LIFE_CAPTURE_D5_DIR"] {
             try? await Task.sleep(for: .milliseconds(700))
             await RenderedSetupHarness.pump(hosting)
@@ -1087,13 +1094,12 @@ internal struct SetupRenderedUITests {
         }
 
         // 1. ConnectedStep with "Set up voice transcription" featured (suppresses duplicate quiet "Voice & languages" chip,
-        // while keeping persistent Sources and Backup chips reachable).
+        // while keeping More settings disclosure reachable).
         await RenderedSetupHarness.pump(hosting)
         let connectedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(connectedText.contains("Set up voice transcription"))
+        #expect(connectedText.contains("More settings"))
         #expect(RenderedSetupHarness.findButton(named: "Set up voice", in: hosting) != nil)
-        #expect(RenderedSetupHarness.findButton(named: "Sources", in: hosting) != nil)
-        #expect(RenderedSetupHarness.findButton(named: "Backup", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Voice & languages", in: hosting) == nil)
         try await capture("mac-connected-d6.png")
 
@@ -1232,25 +1238,27 @@ internal struct SetupRenderedUITests {
         await setup.retryComputer()
         #expect(setup.mac != nil && !setup.macReadFailed)
 
-        // 2. FullDiskAccessStep exposes quiet "Copy diagnostics…" without weakening the gate.
+        // 2. FullDiskAccessStep exposes quiet "Save diagnostics" without weakening the gate.
         setup.jump(to: .fullDiskAccess)
         await RenderedSetupHarness.pump(hosting)
-        #expect(RenderedSetupHarness.findButton(named: "Copy diagnostics…", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Save diagnostics", in: hosting) != nil)
 
-        // 3. AIStep exposes "Set up Claude later" after a post-init sign-in failure.
+        // 3. AIStep exposes "Set up Claude later" and "Change account" after a post-init sign-in failure.
         setup.jump(to: .ai)
         await setup.pick(.claude)
         await RenderedSetupHarness.pump(hosting)
         #expect(setup.canDeferAISetup)
         #expect(RenderedSetupHarness.findButton(named: "Set up Claude later", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Change account", in: hosting) != nil)
 
-        // 4. ConnectedStep ("Almost ready") keeps quiet deferred chips accessible.
+        // 4. ConnectedStep ("Almost ready") keeps More settings disclosure and Close for now / Pair now accessible.
         setup.jump(to: .pair)
         setup.advance()
         await RenderedSetupHarness.pump(hosting)
-        #expect(RenderedSetupHarness.findButton(named: "Sources", in: hosting) != nil)
-        #expect(RenderedSetupHarness.findButton(named: "Backup", in: hosting) != nil)
-        #expect(RenderedSetupHarness.findButton(named: "AI accounts", in: hosting) != nil)
+        let almostReadyText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(almostReadyText.contains("More settings"))
+        #expect(RenderedSetupHarness.findButton(named: "Close for now", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Pair now", in: hosting) != nil)
 
         // 5. MessagingStep shows Retry for broken bridges without needsSignIn and invokes `bridge restart`.
         setup.openFromClosing(.messaging)

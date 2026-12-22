@@ -10,6 +10,7 @@ import SwiftUI
 struct ConnectedStep: View {
     let setup: Setup
     let state: Setup.ClosingState
+    @State private var showMoreSettings = false
 
     private var isConnected: Bool { state == .connected }
 
@@ -37,29 +38,34 @@ struct ConnectedStep: View {
                     }
                     Part(at: 6) {
                         let featured: SetupStep? = isConnected ? setup.nextUsefulAction?.step : nil
-                        WrapLayout(spacing: Brand.Spacing.s) {
-                            if featured != .sources {
-                                QuietChip(words: "Sources") { setup.openFromClosing(.sources) }
+                        DisclosureGroup("More settings", isExpanded: $showMoreSettings) {
+                            WrapLayout(spacing: Brand.Spacing.s) {
+                                if featured != .sources {
+                                    QuietChip(words: "Sources") { setup.openFromClosing(.sources) }
+                                }
+                                if featured != .langs {
+                                    QuietChip(words: "Voice & languages") { setup.openFromClosing(.langs) }
+                                }
+                                if featured != .backup {
+                                    QuietChip(words: "Backup") { setup.openFromClosing(.backup) }
+                                }
+                                if featured != .agents {
+                                    QuietChip(words: "AI accounts") { setup.openFromClosing(.agents) }
+                                }
+                                if featured != .address {
+                                    QuietChip(words: "Web address") { setup.openFromClosing(.address) }
+                                }
                             }
-                            if featured != .langs {
-                                QuietChip(words: "Voice & languages") { setup.openFromClosing(.langs) }
-                            }
-                            if featured != .backup {
-                                QuietChip(words: "Backup") { setup.openFromClosing(.backup) }
-                            }
-                            if featured != .agents {
-                                QuietChip(words: "AI accounts") { setup.openFromClosing(.agents) }
-                            }
-                            if featured != .address {
-                                QuietChip(words: "Web address") { setup.openFromClosing(.address) }
-                            }
+                            .padding(.top, Brand.Spacing.xs)
                         }
+                        .font(Brand.sans(Brand.TextSize.line))
+                        .foregroundStyle(Brand.muted)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, Brand.Spacing.m)
             }
-            .scrollIndicators(.hidden)
+            .scrollIndicators(.automatic)
             footer
         }
         .padding(.top, Brand.Spacing.s)
@@ -129,29 +135,37 @@ struct ConnectedStep: View {
     }
 
     @ViewBuilder private var webAddressRow: some View {
-        if let ready = setup.address.readyAddress {
-            HStack(alignment: .firstTextBaseline, spacing: Brand.Spacing.row) {
-                Text("Web address")
-                    .font(Brand.sans(Brand.TextSize.line))
-                    .foregroundStyle(Brand.muted)
-                Spacer(minLength: Brand.Spacing.row)
+        HStack(alignment: .firstTextBaseline, spacing: Brand.Spacing.row) {
+            Text("Web address")
+                .font(Brand.sans(Brand.TextSize.line))
+                .foregroundStyle(Brand.muted)
+            Spacer(minLength: Brand.Spacing.row)
+            if let ready = setup.address.readyAddress {
                 Text(ready)
                     .font(Brand.mono(Brand.TextSize.line))
-                    .foregroundStyle(Brand.ok)
+                    .foregroundStyle(Brand.fg)
                     .textSelection(.enabled)
                     .multilineTextAlignment(.trailing)
                     .fixedSize(horizontal: false, vertical: true)
                 CopyChip(text: ready)
-            }
-        } else {
-            HStack(alignment: .firstTextBaseline, spacing: Brand.Spacing.row) {
-                Text("Web address")
+            } else if setup.address.pendingName != nil || setup.address.currentAddress != nil {
+                Text("Setting up…")
                     .font(Brand.sans(Brand.TextSize.line))
                     .foregroundStyle(Brand.muted)
-                Spacer(minLength: Brand.Spacing.row)
-                Text("Setting up in the background")
+            } else if setup.address.isReading || !setup.address.hasReadOnce {
+                Text("Checking…")
                     .font(Brand.sans(Brand.TextSize.line))
                     .foregroundStyle(Brand.muted)
+            } else if setup.address.lastReadFailed {
+                Text("Couldn’t check")
+                    .font(Brand.sans(Brand.TextSize.line))
+                    .foregroundStyle(Brand.flag)
+                Chip(words: "Retry", small: true) { Task { await setup.address.read() } }
+            } else {
+                Text("Not set up")
+                    .font(Brand.sans(Brand.TextSize.line))
+                    .foregroundStyle(Brand.muted)
+                Chip(words: "Set up", small: true) { setup.openFromClosing(.address) }
             }
         }
     }
@@ -178,9 +192,9 @@ struct ConnectedStep: View {
                 Button("Done") { setup.finish() }
                     .buttonStyle(CreamButton())
             } else {
-                QuietChip(words: "Close for now") { setup.closeForNow() }
+                Chip(words: "Pair now") { setup.openFromClosing(.pair) }
                 Spacer()
-                Button("Pair your iPhone") { setup.openFromClosing(.pair) }
+                Button("Close for now") { setup.closeForNow() }
                     .buttonStyle(CreamButton())
             }
         }

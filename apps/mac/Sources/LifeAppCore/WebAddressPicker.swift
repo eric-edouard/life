@@ -73,6 +73,10 @@ public final class WebAddressPicker {
 
     /// Whether the most recent `read()` failed to reach the gateway (distinct from affirmatively having no pickable name).
     public var lastReadFailed = false
+    /// Whether a web-address status read is currently in flight.
+    public internal(set) var isReading = false
+    /// Whether at least one post-init read completed (distinguishes initial loading from an absent address).
+    public internal(set) var hasReadOnce = false
 
     /// What the gateway says of this Mac's address, read when setup opens and when the phone pairs.
     @discardableResult
@@ -80,14 +84,19 @@ public final class WebAddressPicker {
         // Before init the gateway is not running; that is normal first-run setup.
         guard supervisor.info?.started == true else {
             lastReadFailed = false
+            isReading = false
             return true
         }
+        isReading = true
+        defer { isReading = false }
         guard let answer = await status?.webAddress() else {
             lastReadFailed = true
+            hasReadOnce = true
             supervisor.report(.unreachable, for: .webAddress)
             return false
         }
         lastReadFailed = false
+        hasReadOnce = true
         supervisor.report(nil, for: .webAddress)
         currentAddress = answer.address
         readyAddress = answer.readyAddress

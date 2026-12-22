@@ -24,12 +24,22 @@ public struct AIReadiness: Equatable, Sendable {
 /// (`Setup.swift`).
 extension Setup {
     public var aiAnswer: String? {
-        guard !isAIBusy, agentSignIn == nil, !confirmingDeepSeek else { return nil }
+        guard !isAIBusy, agentSignIn == nil else { return nil }
+        if confirmingDeepSeek { return "Continue with DeepSeek" }
         if flows["ai"]?.done == true { return "Continue" }
         if supervisor.info?.started == true, flows["ai"] == nil, aiIntegration?.state == .working {
             return "Continue"
         }
         return nil
+    }
+
+    /// Returns to the provider list when no AI or agent work is currently running.
+    public func changeAIAccount() {
+        guard !isAIBusy, agentSignIn == nil else { return }
+        flows["ai"] = nil
+        ai = nil
+        needsAICommand = false
+        confirmingDeepSeek = false
     }
     public var isAIRunning: Bool { flows["ai"]?.running == true }
     /// Whether any AI provider, Codex, or agent account change is currently running.
@@ -290,13 +300,18 @@ extension Setup {
     private func claudeLines() -> [FlowLine] {
         [
             FlowLine(
-                text: "Claude Code, found on this Mac", wait: "Checking…", why: "Claude Code didn't install.",
+                text: "Check Claude Code", wait: "Checking…", why: "Claude Code didn't install.",
                 fix: "Try again"
             ) { [weak self, host] in
+                var didInstall = false
                 let code = await host.stream(["sign-in", "claude", "install"]) { line in
                     if line == "installing" {
+                        didInstall = true
                         self?.reword("ai", at: 0, text: "Install Claude Code", wait: "Installing…")
                     }
+                }
+                if code == 0 && !didInstall {
+                    self?.reword("ai", at: 0, text: "Claude Code is ready", wait: "")
                 }
                 return code == 0 ? .done : .failed(nil)
             },

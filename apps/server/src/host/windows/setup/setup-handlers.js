@@ -90,7 +90,7 @@ import { elapsedOf, invalidPhone, pageNow, progressOf } from "./setup-steps.js";
  */
 
 const TAP_SELECTOR =
-  "[data-accounts],[data-clear-phone],[data-close-page],[data-open-step],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-ai-cancel-confirm],[data-ai-confirm],[data-check-agents],[data-pair-later],[data-refresh-folders],[data-resume-ai],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-src],[data-voice-openrouter]";
+  "[data-accounts],[data-ai-change],[data-check-pair],[data-clear-phone],[data-close-page],[data-copy-text],[data-open-step],[data-reload-qr],[data-retry-computer],[data-retry-report],[data-retry-web],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-ai-cancel-confirm],[data-ai-confirm],[data-check-agents],[data-pair-later],[data-refresh-folders],[data-resume-ai],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-src],[data-voice-openrouter]";
 
 /** Each plain control's T3 ask, by the data attribute its chip carries. */
 const PLAIN_AGENT_TAPS = [
@@ -502,6 +502,10 @@ export function createSetupHandlers(rawCtx) {
       actions.cancelAiConfirm();
       return true;
     }
+    if (data.aiChange !== undefined) {
+      actions.changeAiAccount();
+      return true;
+    }
     if (data.resumeAi !== undefined && data.resumeAi !== "") {
       actions.confirmAi(data.resumeAi);
       return true;
@@ -538,13 +542,62 @@ export function createSetupHandlers(rawCtx) {
     return false;
   }
 
-  /** @param {DOMStringMap} data */
-  function handleActionButtonTap(data) {
+  /** Copies `text` to the clipboard and updates the button label honestly on success or failure.
+   * @param {HTMLElement} el
+   * @param {string} text */
+  async function copyWithFeedback(el, text) {
+    const prev = el.textContent ?? "Copy";
+    try {
+      await navigator.clipboard.writeText(text);
+      el.textContent = "Copied";
+    } catch {
+      el.textContent = "Couldn’t copy";
+    }
+    setTimeout(() => {
+      if (el.isConnected) {
+        el.textContent = prev;
+      }
+    }, 1500);
+  }
+
+  /** @param {DOMStringMap} data
+   * @param {HTMLElement} el */
+  function handleActionButtonTap(data, el) {
     if (data.clearPhone !== undefined) {
       S.phone = "";
       S.drawn = "";
       invalidateYouConfirmation();
       draw();
+      return;
+    }
+    if (data.retryComputer !== undefined) {
+      void actions.retryComputer();
+      return;
+    }
+    if (data.retryReport !== undefined) {
+      const box = document.querySelector("[data-setup-report]");
+      const wanted = box instanceof HTMLInputElement ? box.checked : true;
+      void actions.writeSetting("reporting.setup", wanted).then(draw);
+      return;
+    }
+    if (data.retryWeb !== undefined) {
+      void actions
+        .readWebStatus()
+        .then(draw)
+        .catch(() => draw());
+      return;
+    }
+    if (data.checkPair !== undefined) {
+      void actions.checkPhone();
+      return;
+    }
+    if (data.reloadQr !== undefined) {
+      S.qrFailed = false;
+      draw();
+      return;
+    }
+    if (data.copyText !== undefined) {
+      void copyWithFeedback(el, data.copyText);
       return;
     }
     if (data.addGoogle !== undefined) {
@@ -554,9 +607,9 @@ export function createSetupHandlers(rawCtx) {
         true
       );
     } else if (data.code !== undefined) {
-      void busy("Making a code…", actions.showCode);
+      void actions.showCode();
     } else if (data.copy !== undefined) {
-      void navigator.clipboard.writeText(S.backupKey ?? "");
+      void copyWithFeedback(el, S.backupKey ?? "");
     } else if (data.voiceOpenrouter !== undefined) {
       actions.startVoiceFlow();
     } else if (data.retry !== undefined && data.retry !== "") {
@@ -592,6 +645,7 @@ export function createSetupHandlers(rawCtx) {
       } else if (data.openStep === "pair") {
         enterPair(S.app);
         draw();
+        actions.maybeAutoShowCode();
       }
       return;
     }
@@ -622,7 +676,7 @@ export function createSetupHandlers(rawCtx) {
     ) {
       return;
     }
-    handleActionButtonTap(data);
+    handleActionButtonTap(data, el);
   }
 
   /** @param {HTMLElement} body */
@@ -801,7 +855,13 @@ export function createSetupHandlers(rawCtx) {
       }
       finish();
     },
-    ai: () => go(1),
+    ai: () => {
+      if (S.confirmingDeepSeek === true) {
+        actions.confirmAi("openrouter");
+      } else {
+        go(1);
+      }
+    },
     backup: async () => {
       if (S.backupKey !== null && S.backupKey !== "") {
         S.backupKey = null;
@@ -830,13 +890,7 @@ export function createSetupHandlers(rawCtx) {
       return;
     }
     if (S.done) {
-      if (S.app?.phonePaired === true) {
-        closePage();
-      } else {
-        openExplicitStep("pair");
-        enterPair(S.app);
-        draw();
-      }
+      closePage();
       return;
     }
     const rawStep = /** @type {unknown} */ (stepNow());

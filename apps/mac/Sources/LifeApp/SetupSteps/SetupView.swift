@@ -6,6 +6,9 @@ import SwiftUI
 /// The window's content: the step he is on, drawn over the brand's black.
 struct SetupView: View {
     let setup: Setup
+    @State private var isRetryingStart = false
+    @State private var diagnosticsNote: String?
+    @State private var diagnosticsFailed = false
 
     var body: some View {
         VStack(spacing: Brand.Spacing.none) {
@@ -29,8 +32,30 @@ struct SetupView: View {
                 if let failure = setup.supervisor.helperFailure {
                     Text(failure.reason).font(Brand.sans(Brand.TextSize.line))
                     HStack(spacing: Brand.Spacing.s) {
-                        Chip(words: "Try again") { Task { await setup.start() } }
-                        QuietChip(words: "Copy diagnostics…") { SetupView.exportDiagnostics(for: setup) }
+                        Chip(words: isRetryingStart ? "Trying again…" : "Try again") {
+                            guard !isRetryingStart else { return }
+                            isRetryingStart = true
+                            Task {
+                                defer { isRetryingStart = false }
+                                await setup.start()
+                            }
+                        }
+                        .disabled(isRetryingStart)
+                        QuietChip(words: "Save diagnostics") {
+                            switch SetupView.exportDiagnostics(for: setup) {
+                            case .success(let name):
+                                diagnosticsFailed = false
+                                diagnosticsNote = "Saved \(name) to Downloads."
+                            case .failure:
+                                diagnosticsFailed = true
+                                diagnosticsNote = "Couldn’t save diagnostics."
+                            }
+                        }
+                    }
+                    if let diagnosticsNote {
+                        Text(diagnosticsNote)
+                            .font(Brand.sans(Brand.FontSize.small))
+                            .foregroundStyle(diagnosticsFailed ? Brand.flag : Brand.muted)
                     }
                 } else {
                     Spinner()
@@ -59,7 +84,8 @@ struct SetupView: View {
         }
     }
 
-    internal static func exportDiagnostics(for setup: Setup) {
+    @discardableResult
+    internal static func exportDiagnostics(for setup: Setup) -> Result<String, any Error> {
         let downloads: URL =
             FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
@@ -70,8 +96,10 @@ struct SetupView: View {
             let url: URL = try DiagnosticsExport.writeArchive(
                 to: downloads, summary: summary, events: setup.host.progress.recentEvents)
             NSWorkspace.shared.activateFileViewerSelecting([url])
+            return .success(url.lastPathComponent)
         } catch {
             HelperRead.log(error)
+            return .failure(error)
         }
     }
 }

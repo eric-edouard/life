@@ -17,13 +17,13 @@ struct PairStep: View {
                 switch mode {
                 case .app:
                     VStack(alignment: .leading, spacing: Brand.Spacing.l) {
-                        scan
                         connector
+                        scan
                     }
                 case .firstPhone, .paired:
                     VStack(alignment: .leading, spacing: Brand.Spacing.l) {
-                        install
                         scan
+                        install
                     }
                 }
             }
@@ -51,29 +51,38 @@ struct PairStep: View {
         }
     }
 
-    /// Where the phone app comes from: Life sends no invite, the person who gave him Life does (a TestFlight link or
-    /// an invite by email).
+    /// Where the phone app comes from, tucked below the QR so scanning stays centered and immediate.
     private var install: some View {
-        NumberedStep(
-            n: 1,
-            words:
-                "Install Life on your iPhone from TestFlight, with the link or invite from the person who gave you Life"
-        )
+        DisclosureGroup("Need the iPhone app?") {
+            Sentence(
+                "Install Life on your iPhone from TestFlight using the link or invite from the person who gave you Life, then open Life and scan the code above."
+            )
+            .padding(.top, Brand.Spacing.xs)
+        }
+        .font(Brand.sans(Brand.TextSize.line))
+        .foregroundStyle(Brand.muted)
     }
 
     /// The QR the phone scans (auto-shown for 5 minutes) and the pairing code any app asks for; on first setup, also
     /// waits for the phone to pair.
     private var scan: some View {
         VStack(alignment: .leading, spacing: Brand.Spacing.row) {
-            if mode != .app {
-                NumberedStep(n: 2, words: "Then open Life and scan this")
-            }
             if mode == .paired {
                 Text("✓ Paired").font(Brand.sans(Brand.TextSize.body)).foregroundStyle(Brand.ok)
                     .frame(maxWidth: .infinity)
                     .padding(.top, Brand.Spacing.pairingTop)
             } else {
                 code
+                if !setup.pairingCode.isEmpty {
+                    HStack(spacing: Brand.Spacing.s) {
+                        Spacer(minLength: Brand.Size.none)
+                        (Text("Pairing code: ").font(Brand.sans(Brand.TextSize.line)).foregroundColor(Brand.muted)
+                            + Text(setup.pairingCode).font(Brand.mono(Brand.TextSize.body)).foregroundColor(Brand.fg))
+                            .textSelection(.enabled)
+                        CopyChip(text: setup.pairingCode)
+                        Spacer(minLength: Brand.Size.none)
+                    }
+                }
                 if mode == .firstPhone, setup.qr != nil {
                     HStack(spacing: Brand.Spacing.row) {
                         Spinner()
@@ -88,19 +97,14 @@ struct PairStep: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Sentence(
                         setup.pairCheckNote
-                            ?? "Once your phone connects, Life sets up your web address in the background.")
+                            ?? "Open Life on your iPhone and scan this code. Once paired, Life sets up your web address in the background."
+                    )
                 } else if mode == .firstPhone {
                     HStack {
                         Spacer()
                         QuietChip(words: "Pair later") { setup.pairLater() }
                         Spacer()
                     }
-                }
-                if !setup.pairingCode.isEmpty {
-                    (Text("Pairing code: ").font(Brand.sans(Brand.TextSize.line)).foregroundColor(Brand.muted)
-                        + Text(setup.pairingCode).font(Brand.mono(Brand.TextSize.body)).foregroundColor(Brand.fg))
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: mode == .app ? .center : .leading)
                 }
             }
         }

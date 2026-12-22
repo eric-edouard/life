@@ -30,6 +30,7 @@ public final class SetupProgress {
     public private(set) var isSaving = false
     public private(set) var failed = false
     public private(set) var paired = false
+    private var lastRequestedOn = false
     /// In-memory enum-only timeline for local `"Copy diagnostics…"`, recorded even when remote setup reporting is off.
     public private(set) var recentEvents: [DiagnosticsExport.EventRecord] = []
 
@@ -77,6 +78,7 @@ public final class SetupProgress {
 
     public func set(_ on: Bool) {
         guard !isSaving else { return }
+        lastRequestedOn = on
         generation += 1
         isFinishing = false
         finishingTask = nil
@@ -90,6 +92,8 @@ public final class SetupProgress {
             isSaving = false
         }
     }
+
+    public func retry() { set(lastRequestedOn) }
 
     // Keep Start ahead of the next page without making setup wait on PostHog.
     private func enqueue(_ fields: [String]) {
