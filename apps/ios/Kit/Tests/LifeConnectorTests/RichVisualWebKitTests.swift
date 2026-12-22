@@ -54,6 +54,20 @@ import Testing
         #expect(RichVisualWebKit.validatedHeight(from: Double.nan) == nil)
         #expect(RichVisualWebKit.validatedHeight(from: "220") == nil)
 
+        // Metrics payload (`{ h, ox }`) + post-paint `<4 pt` jitter filter.
+        #expect(
+            RichVisualWebKit.validatedMetrics(from: ["h": 260, "ox": true])
+                == RichVisualWebKit.LayoutMetrics(height: 260, overflowsHorizontally: true)
+        )
+        #expect(
+            RichVisualWebKit.validatedMetrics(from: ["h": 260])
+                == RichVisualWebKit.LayoutMetrics(height: 260, overflowsHorizontally: false)
+        )
+        #expect(RichVisualWebKit.validatedMetrics(from: ["h": -1, "ox": true]) == nil)
+        #expect(RichVisualWebKit.shouldApplyPostPaintHeight(current: 300, next: 302, hasPainted: false))
+        #expect(!RichVisualWebKit.shouldApplyPostPaintHeight(current: 300, next: 303, hasPainted: true))
+        #expect(RichVisualWebKit.shouldApplyPostPaintHeight(current: 300, next: 304, hasPainted: true))
+
         let allowed: Set<String> = ["matter_aaaaaaaaaaaa", "msg:whatsapp|1"]
         #expect(
             RichVisualWebKit.validatedLifeRef(from: "life:matter_aaaaaaaaaaaa", allowedRefs: allowed)

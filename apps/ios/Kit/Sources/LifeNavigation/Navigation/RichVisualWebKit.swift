@@ -81,9 +81,10 @@
                 const measured = root
                   ? Math.ceil(root.getBoundingClientRect().height)
                   : Math.ceil(Math.max(body.scrollHeight, doc.scrollHeight));
+                const overflowX = Math.max(doc.scrollWidth, body.scrollWidth) > window.innerWidth + 1;
                 if (Number.isFinite(measured) && measured > 0) {
                   try {
-                    window.webkit.messageHandlers.\(heightHandlerName).postMessage(measured);
+                    window.webkit.messageHandlers.\(heightHandlerName).postMessage({ h: measured, ox: overflowX });
                   } catch (_) {}
                 }
               };
@@ -325,13 +326,50 @@
             return .allow
         }
 
-        /// Validates and clamps a height message posted from `WKContentWorld.defaultClient`.
+        /// Validated layout metrics reported from `WKContentWorld.defaultClient`.
+        public struct LayoutMetrics: Equatable, Sendable {
+            public let height: CGFloat
+            public let overflowsHorizontally: Bool
+
+            public init(height: CGFloat, overflowsHorizontally: Bool = false) {
+                (self.height, self.overflowsHorizontally) = (height, overflowsHorizontally)
+            }
+        }
+
+        /// Validates and clamps a height message posted from `WKContentWorld.defaultClient` (supports both the
+        /// `{ h, ox }` metrics payload and plain numeric values).
         public static func validatedHeight(from body: Any) -> CGFloat? {
+            validatedMetrics(from: body)?.height
+        }
+
+        /// Validates and clamps a layout metrics message (`{ h: number, ox?: bool }` or plain number).
+        public static func validatedMetrics(from body: Any) -> LayoutMetrics? {
+            if let dict = body as? [String: Any], let rawHeight = dict["h"] {
+                guard let height = validatedNumericHeight(from: rawHeight) else { return nil }
+                let overflowX = (dict["ox"] as? Bool) ?? false
+                return LayoutMetrics(height: height, overflowsHorizontally: overflowX)
+            }
+            guard let height = validatedNumericHeight(from: body) else { return nil }
+            return LayoutMetrics(height: height, overflowsHorizontally: false)
+        }
+
+        private static func validatedNumericHeight(from body: Any) -> CGFloat? {
             if body is Bool { return nil }
             guard let number = body as? NSNumber else { return nil }
             let raw = number.doubleValue
             guard raw.isFinite, raw > 0 else { return nil }
             return min(max(CGFloat(raw), minHeight), maxHeight)
+        }
+
+        /// Filters tiny post-paint `<4 pt` `ResizeObserver` twitches so `LazyVStack` never jitters while scrolling,
+        /// while always applying initial pre-paint measurements and real interactive height changes (`>=4 pt`).
+        public static func shouldApplyPostPaintHeight(
+            current: CGFloat?,
+            next: CGFloat,
+            hasPainted: Bool
+        ) -> Bool {
+            guard hasPainted, let current else { return true }
+            return abs(next - current) >= 4
         }
 
         /// Validates a `life:` link posted from `WKContentWorld.defaultClient`'s trusted click listener against

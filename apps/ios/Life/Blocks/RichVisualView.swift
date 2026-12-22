@@ -153,10 +153,12 @@ struct RichVisualView: View {
 
     init(state: VisualSlotState) {
         self.state = state
+        _wasStreaming = State(initialValue: state == .loading)
     }
 
     init(visual: LifeBlock.Visual) {
         self.state = .ready(visual)
+        _wasStreaming = State(initialValue: false)
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -167,6 +169,8 @@ struct RichVisualView: View {
     @State private var lifecycle = RichVisualLifecycle()
     @State private var initializedDigest: String?
     @State private var measuredHeight: CGFloat?
+    @State private var overflowsHorizontally = false
+    @State private var wasStreaming: Bool
     @State private var containerWidth: CGFloat = RichVisualHeightStore.shared.lastKnownWidth
 
     private var visual: LifeBlock.Visual? { state.visual }
@@ -223,8 +227,9 @@ struct RichVisualView: View {
             } else {
                 ZStack(alignment: .topLeading) {
                     // Show the width-matched snapshot only while WebKit is painting/reloading (never underneath a
-                    // live painted visual, which would ghost interactive updates). While streaming or warming up an
-                    // uncached visual, keep the same VisualLoadingCanvas mounted until BOTH height and GPU commit land.
+                    // live painted visual, which would ghost interactive updates). Reserve the animated blur
+                    // `VisualLoadingCanvas` for live streaming turns; settled visuals entering during scroll use a
+                    // zero-animation static card so `LazyVStack` scrolling incurs zero GPU blur cost.
                     if visual == nil || !lifecycle.hasPainted {
                         if let snapshot = cachedSnapshot {
                             Color.clear
@@ -236,8 +241,15 @@ struct RichVisualView: View {
                                         .scaledToFill()
                                 }
                                 .clipped()
-                        } else {
+                        } else if visual == nil || wasStreaming {
                             VisualLoadingCanvas(height: effectiveHeight)
+                                .transition(.opacity)
+                                .allowsHitTesting(false)
+                        } else {
+                            RoundedRectangle(cornerRadius: Metrics.Radius.block, style: .continuous)
+                                .fill(Palette.card.opacity(colorScheme == .dark ? 0.66 : 0.72))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: effectiveHeight)
                                 .transition(.opacity)
                                 .allowsHitTesting(false)
                         }
@@ -253,20 +265,28 @@ struct RichVisualView: View {
                             containerWidth: containerWidth,
                             effectiveHeight: effectiveHeight,
                             reloadGeneration: lifecycle.reloadGeneration,
-                            allowsScroll: effectiveHeight >= RichVisualWebKit.maxHeight,
-                            onHeight: { height in
-                                RichVisualHeightStore.shared.store(height, for: cacheKey, digest: digest)
+                            allowsScroll: overflowsHorizontally || effectiveHeight >= RichVisualWebKit.maxHeight,
+                            onMetrics: { metrics in
+                                overflowsHorizontally = metrics.overflowsHorizontally
+                                guard
+                                    RichVisualWebKit.shouldApplyPostPaintHeight(
+                                        current: measuredHeight,
+                                        next: metrics.height,
+                                        hasPainted: lifecycle.hasPainted
+                                    )
+                                else { return }
+                                RichVisualHeightStore.shared.store(metrics.height, for: cacheKey, digest: digest)
                                 let shouldAnimate = cachedSnapshot == nil && !reduceMotion && !lifecycle.hasPainted
                                 if shouldAnimate {
                                     withAnimation(.easeInOut(duration: 0.35)) {
-                                        measuredHeight = height
+                                        measuredHeight = metrics.height
                                         lifecycle.markMeasuredHeight()
                                     }
                                 } else {
                                     var tx = Transaction()
                                     tx.disablesAnimations = true
                                     withTransaction(tx) {
-                                        measuredHeight = height
+                                        measuredHeight = metrics.height
                                         lifecycle.markMeasuredHeight()
                                     }
                                 }
@@ -320,10 +340,14 @@ struct RichVisualView: View {
         .onChange(of: dynamicTypeSize) {
             measuredHeight = RichVisualHeightStore.shared.exactHeight(for: cacheKey)
         }
+        .onChange(of: state == .loading) { _, isLoading in
+            if isLoading { wasStreaming = true }
+        }
         .task(id: visual?.html ?? "__loading__") {
             guard visual != nil else { return }
             if initializedDigest != digest {
                 initializedDigest = digest
+                overflowsHorizontally = false
                 let exact = RichVisualHeightStore.shared.exactHeight(for: cacheKey)
                 lifecycle.resetForNewHTML(hasCachedHeight: exact != nil)
                 measuredHeight = exact
@@ -381,7 +405,7 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
         var lastWidthBucket: Int?
         var digest: String
         var allowedRefs: Set<String>
-        var onHeight: (CGFloat) -> Void
+        var onMetrics: (RichVisualWebKit.LayoutMetrics) -> Void
         var onCommittedPaint: () -> Void
         var onTrustedLink: (String) -> Void
         var onTerminate: () -> Void
@@ -393,7 +417,7 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
         init(
             digest: String,
             allowedRefs: Set<String>,
-            onHeight: @escaping (CGFloat) -> Void,
+            onMetrics: @escaping (RichVisualWebKit.LayoutMetrics) -> Void,
             onCommittedPaint: @escaping () -> Void,
             onTrustedLink: @escaping (String) -> Void,
             onTerminate: @escaping () -> Void,
@@ -401,7 +425,7 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
         ) {
             self.digest = digest
             self.allowedRefs = allowedRefs
-            self.onHeight = onHeight
+            self.onMetrics = onMetrics
             self.onCommittedPaint = onCommittedPaint
             self.onTrustedLink = onTrustedLink
             self.onTerminate = onTerminate
@@ -452,8 +476,8 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
 
         func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
             if message.name == RichVisualWebKit.heightHandlerName {
-                if let height = RichVisualWebKit.validatedHeight(from: message.body) {
-                    onHeight(height)
+                if let metrics = RichVisualWebKit.validatedMetrics(from: message.body) {
+                    onMetrics(metrics)
                 }
             } else if message.name == RichVisualWebKit.linkHandlerName {
                 if let bareRef = RichVisualWebKit.validatedLifeRef(from: message.body, allowedRefs: allowedRefs) {
@@ -514,7 +538,7 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
     let effectiveHeight: CGFloat
     let reloadGeneration: Int
     let allowsScroll: Bool
-    let onHeight: (CGFloat) -> Void
+    let onMetrics: (RichVisualWebKit.LayoutMetrics) -> Void
     let onCommittedPaint: () -> Void
     let onTrustedLink: (String) -> Void
     let onTerminate: () -> Void
@@ -537,7 +561,7 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
         Coordinator(
             digest: digest,
             allowedRefs: Set(visual.refs),
-            onHeight: onHeight,
+            onMetrics: onMetrics,
             onCommittedPaint: onCommittedPaint,
             onTrustedLink: onTrustedLink,
             onTerminate: onTerminate,
@@ -572,7 +596,7 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
     func updateUIView(_ uiView: WKWebView, context: Context) {
         context.coordinator.digest = digest
         context.coordinator.allowedRefs = Set(visual.refs)
-        context.coordinator.onHeight = onHeight
+        context.coordinator.onMetrics = onMetrics
         context.coordinator.onCommittedPaint = onCommittedPaint
         context.coordinator.onTrustedLink = onTrustedLink
         context.coordinator.onTerminate = onTerminate
