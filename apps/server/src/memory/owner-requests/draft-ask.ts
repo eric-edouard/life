@@ -129,11 +129,15 @@ async function stampFile(path: string) {
   if (!info.isFile()) {
     throw notDone(`${path} isn't a file Life can send (regular files only).`);
   }
+  const sha256 = await sha256Of(real);
+  if ((await stat(real)).size !== info.size) {
+    throw notDone(`${path} is still being written: ask again once it is done.`);
+  }
   return {
     mime: Bun.file(real).type.split(";")[0] ?? "application/octet-stream",
     name: basename(real),
     path: real,
-    sha256: await sha256Of(real),
+    sha256,
     size: info.size,
   };
 }

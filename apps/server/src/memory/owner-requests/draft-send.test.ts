@@ -1,5 +1,15 @@
 import { expect, mock, test } from "bun:test";
-import { rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
 
 import { clock } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
@@ -21,6 +31,7 @@ import { cursorAt } from "../asks/draft";
 import { resolveDraft } from "./draft-ask";
 import { sendDraft } from "./draft-send";
 import { unsendDraft, unsendLineOf } from "./draft-unsend";
+import { SEND_FILES_DIR, sweepSendFiles } from "./send-files";
 
 useSendnetBridge();
 
@@ -53,6 +64,7 @@ test("a draft to copy is never sent, even once its bridge is back", async () => 
 
 test("the send reads the file again, and sends only the bytes he saw: a file changed since, or gone, sends nothing", async () => {
   const sent: Parameters<SendPath["send"]>[] = [];
+  const texts: string[] = [];
   const net = source(
     "sendnet",
     [ana()],
@@ -60,6 +72,9 @@ test("the send reads the file again, and sends only the bytes he saw: a file cha
     async () => undefined,
     (...a) => {
       sent.push(a);
+      texts.push(
+        ...(a[0].files ?? []).map((f) => readFileSync(f.path, "utf-8"))
+      );
       return Promise.resolve(["$sent"]);
     }
   );
@@ -86,9 +101,7 @@ test("the send reads the file again, and sends only the bytes he saw: a file cha
     ],
     text: hi,
   });
-  expect(new TextDecoder().decode(sent[0]?.[0].files?.[1]?.bytes)).toBe(
-    "the bill"
-  );
+  expect(texts).toEqual(["lunch menu", "the bill"]);
   expect(sent[0]?.[1]).toBe("dec_000000000001");
   // Either file changed sends nothing: the second here.
   writeFileSync(second.path, "another bill");
@@ -354,4 +367,94 @@ test("Undo of a send: only a path that deletes, inside the window it says; a pat
   expect(retried).toEqual(["ev4"]);
   // Done, every part is recorded too: an Undo failing after the delete never deletes them again.
   expect(recorded.at(-1)?.toSorted()).toEqual(["ev4", "ev5", "ev6"]);
+});
+
+const sendFolders = () =>
+  existsSync(SEND_FILES_DIR) ? readdirSync(SEND_FILES_DIR) : [];
+
+test("send-clones: what goes is a private copy, checked: the file changing mid-send changes nothing, and no copy outlives the send, sent, failed or refused", async () => {
+  const { dir, path } = fileWith("lunch menu");
+  let outcome: () => Promise<string[]> = () => Promise.resolve(["$sent"]);
+  const read: string[] = [];
+  const net = source(
+    "sendnet",
+    [ana()],
+    false,
+    () => Promise.resolve(undefined),
+    (d) => {
+      writeFileSync(path, "swapped mid-send");
+      const [f] = d.files ?? [];
+      read.push(readFileSync(f?.path ?? "", "utf-8"));
+      expect(f?.path).not.toBe(path);
+      expect(sendFolders()).toHaveLength(1);
+      return outcome();
+    }
+  );
+  const stored = await resolveDraft(
+    { channel: "sendnet", files: [path], to: "Test Ana" },
+    NOW,
+    [net]
+  );
+  const go = () => {
+    writeFileSync(path, "lunch menu");
+    return sendDraft(stored, "dec_000000000040", { since: SINCE }, [net]);
+  };
+  await go();
+  expect(sendFolders()).toEqual([]);
+  outcome = () => Promise.reject(new Error("may have gone: read the chat"));
+  await expect(go()).rejects.toThrow("may have gone");
+  expect(sendFolders()).toEqual([]);
+  expect(read).toEqual(["lunch menu", "lunch menu"]);
+  // Refused before the hand-over: someone wrote since.
+  await expect(
+    sendDraft(
+      stored,
+      "dec_000000000041",
+      { since: cursorAt("2020-01-01T00:00:00.000Z") },
+      [net]
+    )
+  ).rejects.toThrow("not sent");
+  expect(sendFolders()).toEqual([]);
+  rmSync(dir, { force: true, recursive: true });
+});
+
+test("a file that can't be read is never called gone, and he may try again", async () => {
+  const { dir, path } = fileWith("lunch menu");
+  const net = source("sendnet", [ana()], false, () =>
+    Promise.resolve(undefined)
+  );
+  const stored = await resolveDraft(
+    { channel: "sendnet", files: [path], to: "Test Ana" },
+    NOW,
+    [net]
+  );
+  chmodSync(path, 0o000);
+  const e = await sendDraft(stored, "dec_000000000042", { since: SINCE }, [
+    net,
+  ]).catch((error: unknown) => error);
+  expect(e).toMatchObject({
+    canRetry: undefined,
+    message: "not sent: the file couldn't be read (EACCES)",
+  });
+  expect(sendFolders()).toEqual([]);
+  chmodSync(path, 0o600);
+  rmSync(dir, { force: true, recursive: true });
+});
+
+test("a crashed send's copies are swept; a running send's stay", () => {
+  // No process has this id.
+  const crashed = join(SEND_FILES_DIR, "99999999-crashed");
+  const running = join(SEND_FILES_DIR, `${process.pid}-running`);
+  const ancient = join(SEND_FILES_DIR, `${process.pid}-ancient`);
+  for (const folder of [crashed, running, ancient]) {
+    mkdirSync(join(folder, "0"), { recursive: true });
+    writeFileSync(join(folder, "0", "film.mp4"), "film");
+  }
+  // Older than any send: its process id is another program's now.
+  const old = new Date(clock().getTime() - 8 * 86_400_000);
+  utimesSync(ancient, old, old);
+  expect(sweepSendFiles()).toBe(2);
+  expect(sendFolders()).toEqual([`${process.pid}-running`]);
+  rmSync(SEND_FILES_DIR, { recursive: true });
+  expect(sweepSendFiles()).toBe(0);
 });

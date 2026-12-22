@@ -504,7 +504,9 @@ public struct MCPLifeAPI: LifeAPI {
         -> OwnerMessageSubmission
     {
         try await decodeWire(
-            try await client.call("submit_request_for_owner", ["typed": card], for: target),
+            try await client.call(
+                "submit_request_for_owner", ["typed": card], for: target,
+                timeout: card.draft.files?.isEmpty == false ? MCPClient.askWithFilesTimeoutSeconds : nil),
             as: OwnerMessageSubmission.self)
     }
 }

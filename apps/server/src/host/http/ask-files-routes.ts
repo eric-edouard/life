@@ -66,9 +66,9 @@ async function readChatRefusal(
     chat,
     files: [
       {
-        bytes: new Uint8Array(),
         mime: type.split(";")[0] ?? type,
         name: "file",
+        path: "",
         size,
       },
     ],

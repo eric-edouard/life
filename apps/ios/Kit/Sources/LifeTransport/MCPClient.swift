@@ -84,6 +84,8 @@ public struct MCPClient: Sendable {
     /// A call with progress (an answer, an agent change, an edit) gives up after this many seconds with no byte: an idle
     /// timeout, so the stream's steady progress keeps it alive.
     static let actionIdleTimeoutSeconds: TimeInterval = 15
+    /// Asking a card with files gives up after this many seconds: the Mac reads every file whole before it answers.
+    static let askWithFilesTimeoutSeconds: TimeInterval = 300
 
     private let session: LifeSession
     private let http: LifeHTTP

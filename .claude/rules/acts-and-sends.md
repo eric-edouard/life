@@ -108,7 +108,8 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   GitHub left: no card's draft goes there.
 - A draft is text, files (any number and size its network takes, sent in order; life#2215; a chat's limit is said before his phone uploads one, `readChatRefusal`) or a reaction, with its reply target and mentions (`memory/asks/draft.ts`). The chat is resolved
   when the card is asked (refused unless exactly one) and what he sees is stamped; the send reads only that stored
-  line, and each file must hash to its digest or nothing goes.
+  line, and each file is copied to the send's own folder (`memory/owner-requests/send-files.ts`); that copy must hash to
+  its digest or nothing goes, and it is what goes.
 - A draft to copy (life#2088): when its send path is blocked when asked (its bridge isn't on this Mac), a text draft
   is still stored, its chat read from the archive alone, with `sendBlocked`; Life never sends it (`isSendable`) and its
   card has no outgoing option (`outgoingProblemOf`). He copies it and sends it himself.

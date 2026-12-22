@@ -1,6 +1,7 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { constants } from "node:fs";
+import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { z } from "zod";
 
@@ -223,7 +224,8 @@ export function gmailSend({
             String(i),
             basename(file.name).replaceAll(",", "_")
           );
-          await Bun.write(path, file.bytes);
+          await mkdir(dirname(path));
+          await copyFile(file.path, path, constants.COPYFILE_FICLONE);
           attach.push(`--attach=${path}`);
         }
         const r = await gog(

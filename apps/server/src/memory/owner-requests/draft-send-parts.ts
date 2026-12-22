@@ -2,7 +2,7 @@ import { isAbsolute } from "node:path";
 
 import { readEndOf } from "../../core/clock";
 import { isThere } from "../../core/files";
-import { digest, sha256Of } from "../../core/hash";
+import { sha256Of } from "../../core/hash";
 import { notSent, refusalWordsOf } from "../../core/refused";
 import { thrownErrorOf } from "../../core/thrown-error";
 import type { SourceEvent } from "../../records/source";
@@ -16,8 +16,7 @@ import type { StoredDraft } from "../asks/draft";
 import { enabledSources } from "../units/sources";
 import { sentIdsOf } from "./submitted-request-events";
 
-// How one answered draft reaches its send path (`sendDraft`, draft-send.ts): the draft as the path takes it, its files'
-// bytes as he saw them, the bubble loop, the steps a send reports, and how long it may take.
+// How one answered draft reaches its send path (`sendDraft`, draft-send.ts): the draft as the path takes it, the bubble loop, the steps a send reports, and how long it may take.
 
 /** A `not sent:` that his next tap would meet again (the file, the chat or the channel is not there): the outcome stores `canRetry: false`. */
 export const never = (why: string) => notSent(why, { canRetry: false });
@@ -30,38 +29,16 @@ export const isAsStamped = async (
   isThere(file.path) &&
   (await sha256Of(file.path)) === file.sha256;
 
-// shortcut: a send holds each file whole, bounded by the networks' own limits; stream it once a path takes a stream.
-/** The bytes of a stamped file, read now: only the ones he saw (the stamp's digest), else `not sent`. */
-export async function readVerifiedFile(
-  file: NonNullable<StoredDraft["files"]>[number]
-) {
-  if (!isAbsolute(file.path)) {
-    throw never("the file is gone");
-  }
-  const bytes = await Bun.file(file.path)
-    .bytes()
-    .catch(() => {
-      throw never("the file is gone");
-    });
-  if (digest("sha256", Buffer.from(bytes), 64) !== file.sha256) {
-    throw never("the file changed since the card was asked");
-  }
-  return bytes;
-}
-
-/** The draft as a send path takes it, its files with `bytes` (each file's, in order) once it goes. */
-export const outgoingOf = (
-  d: StoredDraft,
-  bytes: Uint8Array[] = []
-): Outgoing => ({
+/** The draft as a send path takes it, its files with `paths` (each the send's own copy, in order) once it goes. */
+export const outgoingOf = (d: StoredDraft, paths: string[] = []): Outgoing => ({
   ...(d.cc ? { cc: d.cc } : {}),
   chat: d.chat ?? d.to,
   ...(d.files
     ? {
         files: d.files.map((f, i) => ({
-          bytes: bytes[i] ?? new Uint8Array(),
           mime: f.mime,
           name: f.name,
+          path: paths[i] ?? "",
           size: f.size,
         })),
       }
@@ -187,7 +164,7 @@ function stopOf(thrown: unknown, ids: string[], of: number, sent: number) {
 }
 
 /**
- * Sends `draft`'s bubbles in order through `path`, each once (its own id `bubbleTxnOf`; the files' `bytes` with the
+ * Sends `draft`'s bubbles in order through `path`, each once (its own id `bubbleTxnOf`; the files' `paths` with the
  * first), the one loop: before each after the first, the later of `BUBBLE_GAP_MS` and the archive's freshen (capped at
  * `FRESHEN_MS`), the path still open, then `check` with the ids sent so far (throws `not sent:` when someone wrote).
  * `onStep` hears `handed` (with the ids taken, where the path knows them then) and each bubble's `confirmed` (its ids,
@@ -199,17 +176,17 @@ export async function sendBubbles(
   draft: StoredDraft,
   txn: string,
   {
-    bytes,
     check,
     freshen,
     onStep,
     path,
+    paths,
   }: {
-    bytes: Uint8Array[];
     check: (sent: readonly string[]) => Promise<void>;
     freshen?: Freshen;
     onStep?: OnStep;
     path: SendPath;
+    paths: string[];
   }
 ) {
   if (draft.replacesMessage) {
@@ -229,7 +206,7 @@ export async function sendBubbles(
         await check(ids);
       }
       const got = await path.send(
-        outgoingOf(part, i === 0 ? bytes : []),
+        outgoingOf(part, i === 0 ? paths : []),
         bubbleTxnOf(txn, i, of),
         (handed) =>
           onStep?.(STEP.handed, handed?.length ? sentIdsOf(handed) : undefined)

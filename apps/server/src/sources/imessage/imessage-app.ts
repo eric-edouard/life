@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { constants } from "node:fs";
+import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import { clock } from "../../core/clock";
@@ -20,6 +21,7 @@ import {
   windowProblemOf,
 } from "../shared/chat-takes";
 import type { Outgoing, SendPath } from "../shared/contract";
+import { fileWaitMs } from "../shared/file-wait";
 import { DB, messageIdOf, textFromAttributedBody, toAppleNs } from "./imessage";
 import type { CliRun } from "./imessage-app-automation";
 import {
@@ -42,7 +44,7 @@ import { automationTakesOf } from "./imessage-takes";
  * macOS asks nothing for; if Messages ever refuses it, the send reads `not sent` and this is the knob.
  */
 const STAGING = join(HOME, "Pictures", "Life sends");
-/** How long a text is waited for; a file's upload gets three times as much, as the Matrix send's 60 s does. */
+/** How long a text is waited for; a file gets three times as much, as the Matrix send's 60 s does, then its size's own time (`fileWaitMs`). */
 export const CONFIRM_MS = 20_000;
 const POLL_MS = 500;
 const NO_ACCESS = "-1743";
@@ -153,7 +155,7 @@ export function messagesApp({
   /** Tells Messages to send `what` into chat `guid`, and waits to see it. */
   const tell = async (
     guid: string,
-    what: { name: string; path: string } | { text: string },
+    what: { name: string; path: string; size: number } | { text: string },
     onHanded?: () => void
   ) => {
     const from = toAppleNs(clock());
@@ -184,10 +186,11 @@ export function messagesApp({
       guid,
       from,
       file ? { name: what.name } : what,
-      performance.now() + (file ? 3 : 1) * confirmMs
+      performance.now() +
+        (file ? fileWaitMs(3 * confirmMs, what.size) : confirmMs)
     );
   };
-  /** Writes `file` to a fresh folder of its own Messages can read, sends it into chat `guid`, then removes the folder. */
+  /** Clones `file` into a fresh folder of its own Messages can read, sends it into chat `guid`, then removes the folder. */
   const tellFile = async (
     guid: string,
     file: NonNullable<Outgoing["files"]>[number],
@@ -197,8 +200,9 @@ export function messagesApp({
     const folder = await mkdtemp(join(staging, "send-"));
     const name = basename(file.name);
     try {
-      await Bun.write(join(folder, name), file.bytes);
-      return await tell(guid, { name, path: join(folder, name) }, onHanded);
+      const path = join(folder, name);
+      await copyFile(file.path, path, constants.COPYFILE_FICLONE);
+      return await tell(guid, { name, path, size: file.size }, onHanded);
     } finally {
       await rm(folder, { force: true, recursive: true });
     }
@@ -263,9 +267,11 @@ export function messagesApp({
           .map((r) => r.id)
       ),
     limitMs: (d) => {
-      const files = d.files?.length ?? 0;
-      const texts = d.text || d.reaction ? 1 : 0;
-      return (files + texts) * HAND_OVER_MS + (3 * files + texts) * confirmMs;
+      const text = d.text || d.reaction ? HAND_OVER_MS + confirmMs : 0;
+      return (d.files ?? []).reduce(
+        (ms, f) => ms + HAND_OVER_MS + fileWaitMs(3 * confirmMs, f.size),
+        text
+      );
     },
     markRead: (chat) => markChatRead(targetOf(chat, "").guid, DONE),
     // The handles Messages keeps for the chat, each address once whatever its service, and him.

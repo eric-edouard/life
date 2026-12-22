@@ -45,7 +45,7 @@ test("an edit card goes as one edit of his message, its id the send's; a chat th
   const steps: string[] = [];
   expect(
     await sendBubbles(draft, "dec_1", {
-      bytes: [],
+      paths: [],
       check: () => Promise.resolve(),
       onStep: (s) => steps.push(s),
       path,
@@ -79,7 +79,7 @@ test("draft-shown-twice: a bubble's id goes with its handed step, before the pat
     },
     "dec_2",
     {
-      bytes: [],
+      paths: [],
       check: () => Promise.resolve(),
       onStep: (s, detail) => steps.push([s, detail]),
       path,

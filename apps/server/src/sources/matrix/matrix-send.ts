@@ -10,6 +10,7 @@ import type { StoreShape } from "../../core/sqlite";
 import { thrownErrorOf } from "../../core/thrown-error";
 import { laterPartFailed, windowProblemOf } from "../shared/chat-takes";
 import type { Outgoing, SendPath } from "../shared/contract";
+import { fileWaitMs } from "../shared/file-wait";
 import {
   chatTakesOf,
   contentOf,
@@ -57,11 +58,18 @@ export const BRIDGE_EDIT_COUNT_SHAPE: StoreShape = {
 export const SYNAPSE_EVENT_ORDER_SHAPE: StoreShape = {
   events: ["event_id", "room_id", "stream_ordering"],
 };
+export const SYNAPSE_BRIDGE_NOTICE_SHAPE: StoreShape = {
+  event_json: ["event_id", "json"],
+  events: ["event_id", "room_id", "type", "sender", "stream_ordering"],
+};
+/** The notice every bridge answers an event it couldn't send with (mautrix's `ToNoticeEvent`): whether that is certain, and why. */
+const FAILED_NOTICE =
+  /^\u26A0\uFE0F Your \w+ (?<how>was not|may not have been) bridged: (?<why>.+)$/su;
 const MESSAGE_OF = "select 1 from message where mxid = ?";
-/** A file's upload gets 60 s. */
+/** A file's upload to the homeserver gets 60 s, then its size's own time (`fileWaitMs`). */
 const UPLOAD_MS = 60_000;
 
-/** Where a send reaches, and how long it waits: only a test changes it (a send with a file waits 60 s, else 20 s). */
+/** Where a send reaches, and how long it waits: only a test changes it (a send with a file waits 60 s, then its size's own time, `fileWaitMs`; else 20 s). */
 interface SendAt {
   bridges: string;
   confirmMs: number;
@@ -128,6 +136,36 @@ const throwSendFailure = (e: Error): never => {
     : mayHaveGone(`the homeserver didn't answer (${e.message}): read the chat`);
 };
 
+/** Why the bridge says it couldn't send `event`, read from its notice in the room, as the send's error; none while it says nothing. */
+function bridgeFailureOf(bridge: string, event: string, synapse: string) {
+  const notices = withHomeserver(
+    synapse,
+    (hs) =>
+      hs
+        .query<{ body: string }, [string, string, string]>(
+          `select json_extract(j.json, '$.content.body') as body
+             from events sent join events e on e.room_id = sent.room_id and e.stream_ordering > sent.stream_ordering
+             join event_json j on j.event_id = e.event_id
+            where sent.event_id = ? and e.type = 'm.room.message' and e.sender != ?
+              and json_extract(j.json, '$.content.msgtype') = 'm.notice'
+              and json_extract(j.json, '$.content."m.relates_to"."m.in_reply_to".event_id') = ?`
+        )
+        .all(event, OWNER, event),
+    SYNAPSE_BRIDGE_NOTICE_SHAPE
+  );
+  for (const { body } of notices ?? []) {
+    const { how, why } = FAILED_NOTICE.exec(body)?.groups ?? {};
+    if (how !== undefined) {
+      return how === "was not"
+        ? notSent(`the ${bridge} bridge couldn't send it: ${why}`)
+        : mayHaveGone(
+            `the ${bridge} bridge isn't sure it went (${why}): read the chat`
+          );
+    }
+  }
+  return undefined;
+}
+
 async function putEvent(
   bridge: string,
   room: string,
@@ -158,7 +196,19 @@ async function putEvent(
       part.reaction ? BRIDGE_REACTION_SHAPE : BRIDGE_MESSAGE_SHAPE,
       at.bridges
     );
-  if (await confirmedWithin(at.confirmMs, () => Boolean(confirmed()))) {
+  const waitMs = confirmWaitOf(at, part);
+  let failure: Error | undefined;
+  const isSettled = () => {
+    const isConfirmed = Boolean(confirmed());
+    failure = isConfirmed
+      ? undefined
+      : bridgeFailureOf(bridge, event, at.synapse);
+    return isConfirmed || failure !== undefined;
+  };
+  if (await confirmedWithin(waitMs, isSettled)) {
+    if (failure) {
+      throw failure;
+    }
     return event;
   }
   throw mayHaveGone(
@@ -166,7 +216,11 @@ async function putEvent(
   );
 }
 
-/** Puts a file in the homeserver's media store: its `mxc://` address. */
+/** How long the bridge is given to confirm `part`: it says so only once the network has the file. */
+const confirmWaitOf = (at: SendAt, part: Outgoing) =>
+  fileWaitMs(at.confirmMs, part.files?.[0]?.size ?? 0);
+
+/** Puts a file in the homeserver's media store, from disk: its `mxc://` address. */
 async function upload(
   file: NonNullable<Outgoing["files"]>[number],
   at: SendAt
@@ -174,13 +228,13 @@ async function upload(
   const res = await fetch(
     `${at.homeserver}/_matrix/media/v3/upload?filename=${encodeURIComponent(file.name)}`,
     {
-      body: new Blob([file.bytes as BlobPart]),
+      body: Bun.file(file.path),
       headers: {
         Authorization: `Bearer ${at.token}`,
         "Content-Type": file.mime,
       },
       method: "POST",
-      signal: AbortSignal.timeout(UPLOAD_MS),
+      signal: AbortSignal.timeout(fileWaitMs(UPLOAD_MS, file.size)),
     }
   ).catch((e: unknown) => {
     throw notSent(`the file didn't upload: ${thrownErrorOf(e).message}`);
@@ -316,7 +370,8 @@ async function confirmedWithin(ms: number, isDone: () => boolean) {
 /**
  * A network's send path through its bridge, the one Matrix send (`scripts/gates/imports.test.ts`): text, a file, a reply, a
  * reaction, mentions, as each room's own `com.beeper.room_features` allows (`roomFeaturesOf`).
- * A send ends within about 3 minutes (a chat opened, a join and a put of 10 s, an upload of 60 s, a confirmation of 60 s).
+ * A send of text or a small file ends within about 3 minutes (a chat opened, a join and a put of 10 s, an upload of 60 s,
+ * a confirmation of 60 s); a large file gets longer (`fileWaitMs`), and one the bridge says failed ends at once.
  */
 export function matrixSend(
   bridge: string,
@@ -429,8 +484,11 @@ export function matrixSend(
     // Join, each upload, then each part's put and the bridge's confirmation.
     limitMs: (d) =>
       CALL_MS +
-      (d.files?.length ?? 0) * UPLOAD_MS +
-      partsOf(d).length * (CALL_MS + where(d).confirmMs),
+      (d.files ?? []).reduce((ms, f) => ms + fileWaitMs(UPLOAD_MS, f.size), 0) +
+      partsOf(d).reduce(
+        (ms, part) => ms + CALL_MS + confirmWaitOf(where(d), part),
+        0
+      ),
     markRead: async (chat, id) => {
       const { event, path, token } = actAt(chat, id);
       await actCall(

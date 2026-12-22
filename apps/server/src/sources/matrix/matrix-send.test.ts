@@ -1,11 +1,19 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { afterAll, expect, test } from "bun:test";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  truncateSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { thrownErrorOf } from "../../core/thrown-error";
 import { FULL, synapseWith } from "../../test-data/matrix-homeserver-fixture";
 import { takesWordsOf } from "../shared/chat-takes";
-import { BRIDGES } from "./matrix-homeserver";
+import { BRIDGES, OWNER } from "./matrix-homeserver";
 import { matrixSend } from "./matrix-send";
 
 /** A made-up homeserver: answers a join (or refuses it) and a send, and keeps each request. */
@@ -106,9 +114,9 @@ test("a send joins the room, then puts exactly the text once under its transacti
         chat: "!r:life.local",
         files: [
           {
-            bytes: new Uint8Array(),
             mime: "text/plain",
             name: "a.txt",
+            path: "",
             size: 0,
           },
         ],
@@ -247,13 +255,13 @@ test("a chat the bridge holds no room for opens by its handle: the network says 
   ]);
 });
 
-const bytes = (text: string) => new TextEncoder().encode(text);
-const file = (text: string, mime = "image/png", name = "menu.png") => ({
-  bytes: bytes(text),
-  mime,
-  name,
-  size: bytes(text).length,
-});
+const FILES = mkdtempSync(join(tmpdir(), "matrix-send-"));
+afterAll(() => rmSync(FILES, { recursive: true }));
+const file = (text: string, mime = "image/png", name = "menu.png") => {
+  const path = join(FILES, crypto.randomUUID());
+  writeFileSync(path, text);
+  return { mime, name, path, size: Buffer.byteLength(text) };
+};
 const ROOM_ = "!full";
 /** A message id as the archive gives it: the room and the homeserver's number for the event. */
 const ref = (stream: number) => `fake:${ROOM_}/${stream}`;
@@ -588,4 +596,160 @@ test("a bridged message's id is its homeserver number: a reply finds the event t
   for (const r of refused) {
     expect(r).toContain("isn't one this chat's bridge holds");
   }
+});
+
+/** A send of one file that states `size`, into `!full`, the bridge's record of it written after `confirmedIn` ms (never without one). */
+async function sendSized(
+  size: number,
+  { confirmedIn, notices = [] }: { confirmedIn?: number; notices?: Notice[] }
+) {
+  const home = fakeHomeserver();
+  const bridges = bridgeWith([]);
+  const timer =
+    confirmedIn === undefined
+      ? undefined
+      : setTimeout(() => {
+          const db = new Database(join(bridges, "fake", "fake.db"));
+          db.run("insert into message (mxid) values ('$ev1')");
+          db.close();
+        }, confirmedIn);
+  const path = matrixSend("fake", {
+    at: {
+      bridges,
+      confirmMs: 500,
+      homeserver: home.server.url.origin,
+      synapse: synapseWith({ "!full": FULL }, [[ROOM_, "$ev1", 101]], {
+        notices,
+      }),
+      token: "made-up",
+    },
+    roomOf: (c) => c,
+  });
+  const started = performance.now();
+  try {
+    const answer = await path
+      .send(
+        {
+          chat: ROOM_,
+          files: [{ ...file("a film", "video/mp4", "film.mp4"), size }],
+        },
+        "dec_000000000030"
+      )
+      .catch((e: unknown) => thrownErrorOf(e).message);
+    return { answer, ms: performance.now() - started };
+  } finally {
+    clearTimeout(timer);
+    await home.server.stop();
+  }
+}
+type Notice = Parameters<typeof synapseWith>[2] extends
+  | { notices?: (infer N)[] }
+  | undefined
+  ? N
+  : never;
+
+test("slow-large-send: a file's confirmation is waited for as long as its size takes on a slow line, and the send's limit counts the same wait", async () => {
+  // Confirmed past the wait of a small file, within a large one's.
+  expect((await sendSized(1_000_000, { confirmedIn: 1500 })).answer).toEqual([
+    ref(101),
+  ]);
+  expect((await sendSized(10, { confirmedIn: 1500 })).answer).toContain(
+    "may have gone"
+  );
+  const path = matrixSend("fake", { roomOf: (c) => c });
+  const limit = (size: number) =>
+    path.limitMs({
+      chat: ROOM_,
+      files: [{ mime: "video/mp4", name: "film.mp4", path: "", size }],
+    });
+  // Its upload to the homeserver, then the bridge's own, each the same longer wait.
+  expect(limit(100_000_000) - limit(0)).toBe(2 * 400_000);
+});
+
+test("a send the bridge says failed is told at once, whatever the file's size: not sent when it is certain, else may have gone; anyone else's words are not its answer", async () => {
+  const notice = (body: string, more: Partial<Notice> = {}): Notice => ({
+    body,
+    on: "$ev1",
+    room: ROOM_,
+    ...more,
+  });
+  const gigabyte = 1_000_000_000;
+  const failed = await sendSized(gigabyte, {
+    notices: [
+      notice("\u26A0\uFE0F Your message was not bridged: media too large"),
+    ],
+  });
+  expect(failed.answer).toBe(
+    "not sent: the fake bridge couldn't send it: media too large"
+  );
+  expect(failed.ms).toBeLessThan(3000);
+  const unsure = await sendSized(gigabyte, {
+    notices: [
+      notice("\u26A0\uFE0F Your message may not have been bridged: timed out"),
+    ],
+  });
+  expect(unsure.answer).toContain("may have gone: the fake bridge");
+  // Another message's failure, a plain message quoting it, his own words: the bridge still confirms it.
+  const words = "\u26A0\uFE0F Your message was not bridged: no";
+  const others = await sendSized(gigabyte, {
+    confirmedIn: 700,
+    notices: [
+      notice(words, { on: "$other" }),
+      notice(words, { msgtype: "m.text" }),
+      notice(words, { sender: OWNER }),
+      notice("Call ended"),
+    ],
+  });
+  expect(others.answer).toEqual([ref(101)]);
+});
+
+test("a large file goes to the homeserver from disk, whole, never held in memory", async () => {
+  const size = 300_000_000;
+  const path = join(FILES, "film.mp4");
+  writeFileSync(path, "");
+  truncateSync(path, size);
+  let got = 0;
+  const lengths: (string | null)[] = [];
+  const server = Bun.serve({
+    fetch: async (req) => {
+      const { pathname } = new URL(req.url);
+      if (pathname.endsWith("/upload")) {
+        lengths.push(req.headers.get("content-length"));
+        for await (const chunk of req.body ?? []) {
+          got += chunk.length;
+        }
+        return Response.json({ content_uri: "mxc://life.local/film" });
+      }
+      return Response.json({ event_id: "$ev1", room_id: "!full" });
+    },
+    hostname: "127.0.0.1",
+    maxRequestBodySize: 2 * size,
+    port: 0,
+  });
+  let peak = 0;
+  Bun.gc(true);
+  const before = process.memoryUsage().rss;
+  const timer = setInterval(() => {
+    peak = Math.max(peak, process.memoryUsage().rss - before);
+  }, 5);
+  try {
+    await matrixSend("fake", {
+      at: {
+        bridges: bridgeWith(["$ev1"]),
+        homeserver: server.url.origin,
+        synapse: synapseWith({ "!full": FULL }, [[ROOM_, "$ev1", 101]]),
+        token: "made-up",
+      },
+      roomOf: (c) => c,
+    }).send(
+      { chat: ROOM_, files: [{ mime: "video/mp4", name: "f", path, size }] },
+      "dec_000000000031"
+    );
+  } finally {
+    clearInterval(timer);
+    await server.stop();
+  }
+  expect(got).toBe(size);
+  expect(lengths).toEqual([String(size)]);
+  expect(peak).toBeLessThan(size / 2);
 });

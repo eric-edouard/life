@@ -792,3 +792,27 @@ test("WhatsApp requests bounded history only when generating a new config", () =
     bridgeConfigOf(GENERATED, { ...options, fresh: true, network: "line" })
   ).toEqual({ ...GENERATED, backfill: CAUGHT_UP });
 });
+
+test("whatsapp-over-100-mib: a bridge that limits its downloads takes the largest file any network states; one with no such limit keeps its config", () => {
+  const options = { asToken: null, gate: OPEN };
+  for (const network of ["whatsapp", "telegram", "messenger"] as const) {
+    expect(
+      bridgeConfigOf(
+        { ...GENERATED, matrix: { max_download_size: -1, other: 1 } },
+        { ...options, network }
+      )
+    ).toMatchObject({
+      matrix: { max_download_size: 4 * 1024 ** 3, other: 1 },
+    });
+  }
+  // LINE's mautrix knows no such key, and would drop it at each start.
+  expect(
+    bridgeConfigOf(
+      { ...GENERATED, matrix: { other: 1 } },
+      { ...options, network: "line" }
+    )
+  ).toMatchObject({ matrix: { other: 1 } });
+  expect(
+    bridgeConfigOf(GENERATED, { ...options, network: "line" })
+  ).not.toHaveProperty("matrix");
+});

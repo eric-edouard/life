@@ -116,13 +116,20 @@ export function hasCompleteBridgeSetup(n: Network): boolean {
 }
 
 /**
+ * The largest file any network states (Telegram Premium's, 4 GiB): a bridge fetches a file he sends from the homeserver,
+ * and mautrix stops at 100 MiB in memory (WhatsApp, Meta) or 2 GiB on disk (Telegram) unless its config says more.
+ */
+const MAX_BRIDGED_FILE = 4 * 1024 ** 3;
+
+/**
  * A bridge's config as Life keeps it (`healBridges`, the add path). Catch-up on: what came in while it was signed out or
  * stopped is bridged once it is back (up to 500 messages a chat). Only a newly generated WhatsApp config requests
  * full history, bounded to 50 initial chats and 200 messages each. Healing preserves that choice. Double puppeting on
  * only while the portal joins gate is open and lists `network` (it joins his account to every portal of that network):
  * the token as this homeserver's secret, his real-app tags and mutes bridged after a room's creation too. Otherwise the
  * gate closes: the secret removed, both flags back to the bridges' default, so a pass then a fail leaves the config as it
- * was. The example's `example.com` entry stays: no account lives there, so mautrix never uses it.
+ * was. Files up to `MAX_BRIDGED_FILE`, where the bridge's mautrix limits them (LINE's has neither the limit nor the key).
+ * The example's `example.com` entry stays: no account lives there, so mautrix never uses it.
  */
 export function bridgeConfigOf(
   config: unknown,
@@ -141,12 +148,18 @@ export function bridgeConfigOf(
   const on = Boolean(
     asToken && isPortalJoinGateOpen(gate) && gate.doublePuppet.includes(network)
   );
-  const had = (config as { double_puppet?: { secrets?: object } }).double_puppet
-    ?.secrets;
+  const { double_puppet: puppet, matrix } = config as {
+    double_puppet?: { secrets?: object };
+    matrix?: { max_download_size?: number };
+  };
+  const had = puppet?.secrets;
   const kept = Object.fromEntries(
     Object.entries(had ?? {}).filter(([server]) => server !== SERVER)
   );
   return withKeys(config, {
+    ...(matrix?.max_download_size === undefined
+      ? {}
+      : { "matrix.max_download_size": MAX_BRIDGED_FILE }),
     ...(fresh === true && network === "whatsapp"
       ? {
           "network.history_sync.request_full_sync": true,
