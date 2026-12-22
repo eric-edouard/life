@@ -1,4 +1,4 @@
-# Voice naming: a sure name enters memory [REVIEWING]
+# Voice naming: a sure name enters memory [IMPLEMENTING]
 
 Created: 2026-12-22
 Updated: 2026-12-22
@@ -38,65 +38,61 @@ turns in that list, a wrong recognition would prove itself (`lifeCould` in `nami
   time in 50; what makes it so is the model's to weigh (what is said, the plan, the call, the place, the sound). It says
   what a sure guess is used for. Nothing else of the prompt changes, but "shown only as probably" goes.
 - `namingConfidenceOf` stops counting signals. Code keeps what is checkable: the person was offered, the cited lines are
-  that voice's, and a `sure` is lowered to `likely` when evidence points to someone else (`elsewhere`) or strong sound
-  is someone else's. `why` stays, for the card.
+  that voice's, and a `sure` is lowered to `likely` when strong sound is someone else's (`elsewhere`) or mixes people. `why` stays, for the card.
 - Living pages will give this prompt where the owner is and who is in town. That is a later change, once they land.
 
-### C. A sure name is used in memory
+### C. A sure name is used in memory: not cleared yet
 
-- One pure step over recorded turns, `withSureNames`: a turn with no name, that is not the owner's and that the owner did
-  not answer (`basis` is not `owner`), whose newest stored guess is a **person** at `sure`, takes that person's name with
-  `namedByLife`. Never `me`: the owner's words carry authority. Never a `likely` raised by agreement between
-  conversations (`voiceGroupConsensusOf`): that is two likely guesses, not a sure one.
-- It is applied in two places: where voice units are built (`voiceUnits`, so the unit's hash moves and its day is read
-  again, as when the owner names a voice late) and where memory reads a unit's words (`spokenLines`). Episodes, facts,
-  pages and search follow from those two.
-- A line so named starts "(named by Life) ", beside the marks a voice already gets ("(over the phone) ").
-- The order is owner, then sound, then Life. Each is read fresh: an answer or a match changes the turn's key, so the guess
-  is no longer looked up, and the unit is read again.
-- It never reaches: the voice server or a voice profile; the naming read itself (`RecentVoice.turns`, `readSpokenParts`
-  and `speakerTurns` stay as the voice server says), so a guess is never evidence for the next; the matter observer; who
-  woke an agent and what power it gets (`withWakingSenders`, `messageSenderOf`); the wake word.
-- The night's order stays. Most naming is by day, before the night reads; what the night names, the next night reads.
-- Voice cards are still asked. The answers are what this is measured on.
+The first design (one overlay on recorded turns, in `voiceUnits` and `spokenLines`) was refused by the plan review of
+22 Dec 2026. C is designed again and reviewed on its own once the gate passes; nothing of it is built before. What that
+design must hold:
 
-`memory/units` may not import `memory/people`. The stored guesses' reader is `memory/people/voice-guesses.ts`, so callers
-above pass the names in, or the pure reader moves below. No layer rule is loosened.
+1. **"A stranger" and "not relevant" beat a guess.** The feed sends no basis for an answer that names no one, and the
+   watcher's store keeps neither that status nor a voice's label. Both must reach the store (Category B, a rebuild).
+2. **A later answer corrects stored facts at any age.** The night looks back 7 days. A guessed name goes on the fact with
+   its voice, so it is resolved when read, or a changed answer reads its units again, however old.
+3. **A guess authorises nothing.** Arrival units stay as the voice server says, and a person known in a matter only from
+   Life's naming never makes `isMatterAuthorizedForUnattendedWork` pass. An end-to-end `powerOf` test.
+4. **A guess is no evidence for the next**, through facts, episodes or living pages either. Whoever is there only by
+   Life's naming is marked so, and left out of the naming input. This binds the living-pages step too.
+5. Only a **person** at `sure`, by v5, on that voice. Never `me`, never two `likely` counted as sure. The person's ref is
+   carried, not a name read again. No persona learns from it. `fetch` says the same as memory.
+6. It never reaches the voice server or a voice profile. Cards are still asked.
+
+### D. A recurring voice is asked each time
+
+`isAlreadySurePart` skips a part once its voice group has one `sure` guess, or two `likely`. New recordings of the person
+heard most then hold no guess of their own. The skip goes; the caps on calls stay.
 
 ## The gate for C
 
 `voice-naming-score.ts --hidden` asks again for voices the owner answered, shown as unnamed, into a trial folder outside
-the data. It runs once with A and B in place, over everything since 1 Nov, on the provider and model in use now.
+the data. It runs with A, B and D in place, over everything since 1 Nov, on the provider and model in use now. Voices the
+owner answered as their own are hidden too: today they never are, so "the owner's own words named as someone else" went
+unmeasured. A voice whose sound mixes people is never above `likely`.
 
-C lands only if, by voice, all hold:
+C is taken up only if, by voice, all hold:
 
 1. `sure` person guesses are right at least 98 in 100.
 2. The same without the person most often right, on at least 50 voices of at least 5 people.
-3. No voice answered "not relevant" or "a stranger" is a person at `sure`.
+3. None of the owner's own voices is another person at `sure`.
+4. No voice answered "not relevant" or "a stranger" is a person at `sure`, over at least 50 such voices.
 
-The scorer gains line 2. The code's old count is worked out on the same replies in the trial only, to compare. If the
-gate fails, A lands, B lands only if `sure` and `likely` are no worse than now, C does not land, and the owner is shown
-which kinds went wrong. No threshold is tuned on these answers and then reported on them: wording is chosen on odd days,
-the gate is read once on even days.
+Counts are reported with people and conversations, not only the percentage. The code's old count is worked out on the
+same replies in the trial only, to compare. Wording is chosen on odd days; the gate is read once on even days. If it
+fails, A and D land, B lands only if `sure` and `likely` are no worse than now, and the owner is shown which kinds went
+wrong. What the trial can't copy: an answered voice has left the naming queue, so it has no group, heard name or quotes.
 
 ## Stored data
 
-Category A at most. No migration, no re-run of the archive. Old guesses stay; only those by v5 count for C, since `sure`
-means something else in v4.
-
-## Failure
-
-Guesses that can't be read: turns stay unnamed, as today. A wrong sure name: the owner's answer replaces it at the next
-read of that day. Turning C off is one revert, and units go back by their hash.
+A, B and D store nothing new. Old guesses stay; `sure` by v4 means something else, so C counts v5 only.
 
 ## Checks
 
 - Brief counts a recognised person; a recognised voice of someone who could not be there is still doubted.
-- `sure` with one signal stays sure; with evidence for someone else it is `likely`.
-- `withSureNames`: person sure; `likely`, `me`, `media`, a v4 guess, an owner-answered voice and a "not relevant" voice
-  stay as they were; an answer after the guess wins.
-- A named turn never reaches the naming input, the observer, `withWakingSenders` or a voice server write.
-- After landing: a real day's episode names someone this way, and an unnamed voice never does.
+- `sure` with no countable sign stays sure; with strong sound of someone else, or a mixed voice, it is `likely`.
+- A second recording of a group with a `sure` guess is asked.
+- The hidden run hides the owner's own answered voices and scores them apart.
 
 ## Docs
 
@@ -104,8 +100,8 @@ Glossary ("voice naming", "voice guess"), `memory.md`, `docs/architecture.md`, `
 
 ## Milestones
 
-- [ ] Plan reviewed · N1
+- [x] Plan reviewed: A and B clear, C refused as drawn · N1
 - [ ] Brief and confidence built · N2
 - [ ] Gate read · N3
-- [ ] Sure names in memory, if the gate passes · N4
+- [ ] If the gate passes: C designed again, reviewed, built · N4
 - [ ] Reviewed, landed, checked live · N5

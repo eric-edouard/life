@@ -32,7 +32,7 @@ export const READS = {
   conversation_summary: { prompt: "memory-conversation-summary.v2" },
   day_record: { prompt: "memory-day-record.v2" },
   mentions: { prompt: "memory-mentions.v2" },
-  voice_naming: { prompt: "memory-voice-naming.v4" },
+  voice_naming: { prompt: "memory-voice-naming.v5" },
 } satisfies Record<AskedRead, { prompt: string }>;
 const isAsked = (read: ReadName): read is AskedRead => read in READS;
 /** The digest of a prompt's text, stored beside its name and never matched on. */
