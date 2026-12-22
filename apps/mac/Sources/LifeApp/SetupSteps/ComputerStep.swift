@@ -54,12 +54,16 @@ struct ComputerStep: View {
                     } else if setup.macReadFailed {
                         Sentence("Life couldn’t read this Mac’s specs. You can still go on.")
                         Chip(words: setup.checkingComputer ? "Checking…" : "Try again", small: true) {
-                            Task { await setup.retryComputer() }
+                            retryComputer()
                         }
                         .disabled(setup.checkingComputer)
                     }
                 }
             }
         }
+    }
+
+    private func retryComputer() {
+        Task { await setup.retryComputer() }
     }
 }

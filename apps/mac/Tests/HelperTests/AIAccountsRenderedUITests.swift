@@ -116,6 +116,8 @@ internal struct AIAccountsRenderedUITests {
         let host: SetupHost = RenderedSetupHarness.makeHost(defaults: defaults) { _, _ in (0, "{}", "") }
         let setup: Setup = .init(supervisor: supervisor, step: .ai, host: host)
         defer { setup.pause() }
+        setup.name = "Sample Person"
+        setup.confirmYou()
         await setup.refresh()
         #expect(setup.step == .ai)
 

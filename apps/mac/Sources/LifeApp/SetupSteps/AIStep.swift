@@ -12,14 +12,7 @@ struct AIStep: View {
         SetupPage(
             setup: setup,
             answer: setup.aiAnswer,
-            act: {
-                if setup.confirmingDeepSeek {
-                    setup.confirmingDeepSeek = false
-                    Task { await setup.pick(.openrouter) }
-                } else {
-                    setup.advance()
-                }
-            }
+            act: act
         ) {
             Part(at: 0) { Question("Which account do you want to use?") }
             Part(at: 1) {
@@ -40,6 +33,15 @@ struct AIStep: View {
         .task {
             if setup.showsCodexControls { await setup.readCodexScope() }
             if setup.supervisor.info?.started == true { await setup.readAgents() }
+        }
+    }
+
+    private func act() {
+        if setup.confirmingDeepSeek {
+            setup.confirmingDeepSeek = false
+            Task { await setup.pick(.openrouter) }
+        } else {
+            setup.advance()
         }
     }
 }

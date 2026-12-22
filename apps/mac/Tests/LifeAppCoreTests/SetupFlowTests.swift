@@ -1815,8 +1815,8 @@ func farSaveBlocksBackAndDuplicateSubmits() async throws {
         stream: { _, _ in 0 },
         computer: { .failure(.unreachable) },
         languageMode: { _, _ in .success(.local) },
-        icloudAccounts: { "" }, open: { _ in }, activate: {}, closeWindow: {},
-        signIn: { _, _, _, _ in }, qrImage: { _ in nil }, defaults: replay.defaults
+        icloudAccounts: { "" }, open: { _ in _ = () }, activate: { _ = () }, closeWindow: { _ = () },
+        signIn: { _, _, _, _ in _ = () }, qrImage: { _ in nil }, defaults: replay.defaults
     )
     let setup = Setup(supervisor: replay.supervisor, step: .sources, host: host)
     defer { replay.supervisor.stop(); setup.pause() }
