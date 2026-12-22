@@ -48,7 +48,7 @@ import XCTest
     internal func testASettingsPageClosesByASwipe() {
         launch("SE1", open: "life://open?screen=settings")
         for start in Self.starts {
-            tap(AID.settingsSection("todosAndCalendar"))
+            tap(AID.settingsArea("automation"))
             appears(back, "the settings page")
             swipeRight(from: start)
             vanishes(back, "the settings page, swiped away from \(start)")

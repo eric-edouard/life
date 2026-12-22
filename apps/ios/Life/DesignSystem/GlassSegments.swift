@@ -11,7 +11,7 @@ struct GlassSegments: View {
     let selection: Int?
     let choose: (Int) -> Void
     /// The chosen one tapped again.
-    var reselected: () -> Void = {}
+    var reselected: (() -> Void)?
     /// Counts his touches, so a choice its owner didn't take slides back.
     @State private var touches = 0
 
@@ -31,7 +31,7 @@ private struct Segments: UIViewRepresentable {
     let count: Int
     let selection: Int?
     let touches: Int
-    let reselected: () -> Void
+    let reselected: (() -> Void)?
     let choose: (Int) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
@@ -43,7 +43,7 @@ private struct Segments: UIViewRepresentable {
         control.backgroundColor = .clear
         control.isAccessibilityElement = false
         control.accessibilityElementsHidden = true
-        control.onReselect = { [weak coordinator = context.coordinator] in coordinator?.parent.reselected() }
+        control.onReselect = { [weak coordinator = context.coordinator] in coordinator?.parent.reselected?() }
         control.addTarget(context.coordinator, action: #selector(Coordinator.chosen(_:)), for: .valueChanged)
         let tap = UITapGestureRecognizer(target: control, action: #selector(TracklessSegmentedControl.quickTapped(_:)))
         tap.cancelsTouchesInView = false

@@ -110,6 +110,7 @@ import XCTest
     /// check + non-blocking Done (plus notification prompt when notifications aren't authorized).
     func testVoiceSetupBacklogEscapeAndNotificationPrompt() {
         launch("OV1", open: "life://open?screen=settings", extraArguments: ["-fakePendant", "firstSync"])
+        tap(AID.settingsArea("pendant"))
         let yourVoice = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Your voice")).firstMatch
         appears(yourVoice, "Your voice row in Settings")
         if !yourVoice.isHittable { app.swipeUp() }
@@ -135,6 +136,7 @@ import XCTest
         app.terminate()
 
         launch("OV2", open: "life://open?screen=settings", extraArguments: ["-fakePendant", "healthyRecording"])
+        tap(AID.settingsArea("pendant"))
         let yourVoiceReady = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Your voice")).firstMatch
         appears(yourVoiceReady, "Your voice row in Settings (ready)")
         if !yourVoiceReady.isHittable { app.swipeUp() }

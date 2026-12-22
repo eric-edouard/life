@@ -182,13 +182,16 @@ import XCTest
 @MainActor final class SE1SettingsChangeOneSettingTests: FlowTest {
     func testSettingsChangeOneSetting() {
         launch("SE1", open: "life://open?screen=settings")
-        tap(AID.settingsSection("todosAndCalendar"))
+        tap(AID.settingsArea("automation"))
+        tap(AID.settingsMore("automation"))
         let autoAdd = element(AID.settingsRow("autoAdd")).switches.firstMatch
         appears(autoAdd, "Auto-add's switch")
         autoAdd.tap()
         poll("one change_setting") { self.calls().filter { $0["tool"] as? String == "change_setting" }.count == 1 }
         // General leads with his defaults on Everything: a pick is one apply_owner_instruction.
         app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        tap(AID.settingsArea("phone"))
         tap(AID.settingsSection("general"))
         let alerts = element(AID.settingsRow("instruction.loudness")).buttons["Interrupt me"]
         appears(alerts, "Card alerts' Interrupt me")
@@ -202,18 +205,13 @@ import XCTest
 @MainActor final class SE3EditPreferencesTests: FlowTest {
     func testAmendParagraph() {
         launch("SE3", open: "life://open?screen=settings")
-        appears(element(AID.settingsSection("general")), "Settings")
-        for _ in 0..<6 where !element(AID.preferences).isHittable { app.swipeUp() }
-        tap(AID.preferences)
-        let paragraph = text("Keep answers brief")
-        appears(paragraph, "the current preference")
-        XCTAssertFalse(text("Only a few words").exists)
-        paragraph.tap()
-        let field = text("What should Life do?")
-        appears(field, "editable paragraph")
+        tap(AID.settingsArea("automation"))
+        tap(AID.settingsWords("ins_000000000022"))
+        let field = text("In your words")
+        appears(field, "his own words, to change")
         field.tap()
         field.typeText(" Except for strategy.")
-        app.buttons["Save"].firstMatch.tap()
+        tap(AID.wordsSave)
         poll("one amendment to the opened preference") {
             let writes = self.calls().filter { $0["tool"] as? String == "apply_owner_instruction" }
             return writes.count == 1 && writes[0]["replaces"] as? String == "ins_000000000022"

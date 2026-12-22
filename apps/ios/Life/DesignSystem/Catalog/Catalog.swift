@@ -30,7 +30,7 @@ struct CatalogView: View {
             ("Building blocks", buildingBlockSamples),
             ("Thread", threadSamples),
             ("Asks", askSamples),
-            ("Settings", settingsSamples),
+            ("Settings", settingsSamples), ("Settings pictures", settingsPictureSamples),
             ("Ask parts", askPartSamples),
             ("Controls", controlSamples),
             ("Setup", setupSamples),

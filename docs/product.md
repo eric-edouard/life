@@ -429,7 +429,11 @@ Next: [`brand.md`](brand.md) for how it looks.
 
 ### Editing Settings on the phone
 
-Settings → Preferences shows the current wording as a single page of editable paragraphs. Tap a paragraph to amend it or dictate a change. The plus adds a distinct preference. More holds the scope, original words, applicable controls and end date. You can also end a preference or delete it there. History shows earlier wording and asks before replacing the current version. An expired preference restored without an end date stays active.
+Settings opens on how Life is ("All good", else the one problem that needs him and its fix), his pendant, phone and computer, and four areas as pictures: Interruptions, Automation, AI usage and Privacy. Interruptions and Automation each hold one choice in a glass selector, a picture of what it does (yesterday's real notifications, or an example always labelled Example), then his exceptions or instructions in his own words. More holds the rest of an area, Defaults what he changed there. "Ask for any change" floats on every page: his words go to Ask Life with the page as what was on screen, and its page lists All settings, A to Z with search. Pendant, Phone, Computer, AI usage and Privacy list the earlier pages until their own are drawn. Developer shows under Computer once he turns it on; search finds it either way.
+
+An automation level sets four settings at once and says what moved, with Undo; Life refuses an Undo when his settings changed since, and says so. His own mix of the four reads Custom.
+
+A line in his own words opens as he said it, with how Life understands it. Save changes it, Remove deletes it. An edit of a line Life acts on by code (a quiet time, an alert) goes to Ask Life, which reads the new words. Automation → More → Earlier instructions shows earlier wording and asks before replacing the current version. An expired one restored without an end date stays active.
 
 Ask Life can amend a preference, combine related wording or end it. An exception can live in the same paragraph as the general preference. Independent requests stay separate. An edit that races another change leaves the draft visible and asks for a refresh.
 
