@@ -166,7 +166,7 @@ const BASELINE: Record<string, Record<string, number>> = {
     "apps/server/src/host/owner-requests/owner-request-push.ts": 2,
     "apps/server/src/host/owner-requests/done-seen.ts": 4,
     "apps/server/src/host/owner-requests/draft-files.ts": 1,
-    "apps/server/src/host/owner-requests/life-thread.ts": 1,
+    "apps/server/src/host/life-thread/life-thread.ts": 1,
   },
   "apps/server/src/host/matters:readLedger": {
     "apps/server/src/host/matters/correct-matter.ts": 1,

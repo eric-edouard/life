@@ -5,7 +5,7 @@ import { posix, win32 } from "node:path";
 import { HOME, WINDOWS } from "./platform";
 
 // Verified Google Chrome discovery and minimal spawn environment for credential-bearing sign-in browsers
-// (`host/owner-requests/site-sign-in.ts` and `host/messaging/sign-in-browser.ts`). Never resolves unsigned
+// (`host/site-sign-in/site-sign-in.ts` and `host/bridges/sign-in-browser.ts`). Never resolves unsigned
 // caches such as `~/.playwriter/browsers/`, and verifies Google's publisher signature asynchronously before launch.
 
 const MAC_CHROME_REQUIREMENT =

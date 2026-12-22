@@ -1,0 +1,575 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { clock } from "../../core/clock";
+import { SIGN_IN_FILES } from "../../core/paths";
+import { notDone } from "../../core/refused";
+import { deletionsNow } from "../../memory/corrections/corrections";
+import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
+import { isSignedInBy } from "../../memory/owner-requests/sign-in-refusals";
+import {
+  isHiddenByDeletion,
+  readAll,
+} from "../../memory/owner-requests/submitted-request-state";
+import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
+import { readOpenRequestForOwner } from "../inbox/inbox";
+import type { OpRunner, SignInMatch } from "./one-password-op";
+import { defaultOpRunner, scrubOpText } from "./one-password-op";
+import type { OnePasswordStatus } from "./one-password-vault";
+import {
+  connectOnePassword,
+  disconnectOnePassword,
+  fetchOnePasswordLogin,
+  listOnePasswordMatchesForOrigin,
+  onePasswordGeneration,
+} from "./one-password-vault";
+import type { ShownPage } from "./signed-in-page";
+import {
+  fetchOnSite,
+  isOnOrigin,
+  OffSite,
+  openOnSite,
+  readShown,
+} from "./signed-in-page";
+import type { SiteSession, SiteSignInResult } from "./site-sign-in";
+import { signInOnSite } from "./site-sign-in";
+
+// His sign-in from his card's own form (his ruling D1 of 17 Dec 2026): his password comes over the Mac link to
+// `POST /sign-in` and goes only to Life's sign-in browser for the card's exact site (`signInOnSite`), never a record, a
+// log or a model. One sign-in per card at a time. His card is answered with its `signsIn` option only once the site
+// showed him signed in, on the version his form showed; a refused password, an unknown page or a code asked leave the card
+// open for his next try. The signed-in browser stays in this process for the card's task until its deadline, and is
+// forgotten the moment it closes; his Undo, or a card no longer open, closes it. The asking worker's reads of that site
+// (`readSignedInSite`, by the agent tool server over the local route `POST /sign-in/use`) check the card again here.
+
+/** His form's sign-in: the card, its version as his form showed it, his account if he changed it, his password. */
+interface SignInByHisWord {
+  account?: string | undefined;
+  cardVersion: string;
+  password: string;
+  ref: string;
+}
+
+/** His one-use code for a sign-in waiting on one. */
+interface CodeByHisWord {
+  code: string;
+  ref: string;
+}
+
+/** His tap on a saved 1Password login for card `ref`. */
+interface OnePasswordSignInByHisWord {
+  cardVersion: string;
+  itemId: string;
+  itemVersion: string;
+  ref: string;
+  vaultId: string;
+}
+
+/** How a sign-in session began: his card's own form, or a saved login from 1Password. */
+type SignInSource = "1password" | "form";
+
+/** Cards whose sign-in is running now: a second submit waits for the first's outcome. */
+const running = new Set<string>();
+/** A signed-in (or code-waiting) browser, with the card's version and how it began. */
+interface HeldSession {
+  cardVersion: string;
+  connectionGeneration?: number | undefined;
+  session: SiteSession;
+  source: SignInSource;
+  state: "codeNeeded" | "signedIn";
+}
+/** Signed-in (or code-waiting) browsers, by card; one leaves the moment its browser closes. */
+const sessions = new Map<string, HeldSession>();
+
+/** Cards whose browser a worker is using now: one use at a time. */
+const using = new Set<string>();
+
+/** Deletes card `ref`'s saved files, or every card's with none. */
+const forgetSignInFiles = async (ref?: string): Promise<void> => {
+  await rm(ref === undefined ? SIGN_IN_FILES : join(SIGN_IN_FILES, ref), {
+    force: true,
+    recursive: true,
+  });
+};
+
+/** Closes and forgets card `ref`'s browser, if any: his Undo of a sign-in, or a sign-in that came to nothing. */
+const closeSignInSession = async (ref: string): Promise<void> => {
+  const held = sessions.get(ref);
+  sessions.delete(ref);
+  await held?.session.close();
+  await forgetSignInFiles(ref);
+};
+
+/** Closes every 1Password-started sign-in session (Disconnect or a new Connect); form sessions stay open. */
+const closeOnePasswordSessions = async (): Promise<void> => {
+  const refs: string[] = [];
+  for (const [ref, held] of sessions.entries()) {
+    if (held.source === "1password") {
+      refs.push(ref);
+    }
+  }
+  await Promise.all(refs.map((ref): Promise<void> => closeSignInSession(ref)));
+};
+
+/** Answers card `ref` with its `signsIn` option, the site having shown him signed in, on the version his form showed. */
+const answerSignedIn = async (
+  ref: string,
+  cardVersion: string
+): Promise<void> => {
+  const card = await readOpenRequestForOwner(ref);
+  const signsIn = readAll()
+    .get(ref)
+    ?.options.find((o: { signsIn?: boolean }): boolean => o.signsIn === true);
+  if (signsIn === undefined) {
+    throw notDone("this card has no sign-in option.");
+  }
+  await answerRequestForOwner(
+    card,
+    { cardVersion, options: [signsIn.id] },
+    "connector",
+    { isSignedIn: true }
+  );
+};
+
+/** Holds `session` for card `ref` as `state`, or closes it when the sign-in came to nothing. */
+const keepOrClose = async (
+  ref: string,
+  cardVersion: string,
+  result: SiteSignInResult & { session?: SiteSession },
+  originMeta: {
+    connectionGeneration?: number | undefined;
+    source: SignInSource;
+  }
+): Promise<void> => {
+  const { outcome, session } = result;
+  if (
+    session !== undefined &&
+    (outcome === "signedIn" || outcome === "codeNeeded")
+  ) {
+    sessions.set(ref, {
+      cardVersion,
+      connectionGeneration: originMeta.connectionGeneration,
+      session,
+      source: originMeta.source,
+      state: outcome,
+    });
+  } else {
+    await session?.close();
+  }
+};
+
+/** Answers card `ref` once signed in; a card he answered or that closed meanwhile closes its browser, and the refusal stands. */
+const answerOrClose = async (
+  ref: string,
+  cardVersion: string
+): Promise<void> => {
+  try {
+    await answerSignedIn(ref, cardVersion);
+  } catch (error: unknown) {
+    await closeSignInSession(ref);
+    throw error;
+  }
+};
+
+/**
+ * Shared pre-check for every sign-in route (form, match list, and 1Password): card `ref` must be open, carry a
+ * `signin` need on an https origin, and have been asked by a worker on its assignment (`SIGN_IN_IS_A_WORKERS`).
+ */
+const readWorkerSignInCard = async (
+  ref: string
+): Promise<{
+  card: Awaited<ReturnType<typeof readOpenRequestForOwner>>;
+  need: { account?: string | undefined; kind: "signin"; url: string };
+  origin: string;
+}> => {
+  const card = await readOpenRequestForOwner(ref);
+  const need = card.needs?.find(
+    (n: { kind: string }): boolean => n.kind === "signin"
+  );
+  if (need?.kind !== "signin") {
+    throw notDone("this card asks no sign-in.");
+  }
+  // Only a worker's own card wakes someone who can use the session (`SIGN_IN_IS_A_WORKERS`); a card no assignment asked
+  // would sign him in for no one.
+  if (readAll().get(ref)?.assignment === undefined) {
+    throw notDone(
+      "no worker asked this sign-in, so no one could use it: Life won't sign in for it."
+    );
+  }
+  if (!URL.canParse(need.url) || new URL(need.url).protocol !== "https:") {
+    throw notDone("a sign-in goes only to an https site.");
+  }
+  return { card, need, origin: new URL(need.url).origin };
+};
+
+/**
+ * Runs `task` under card `ref`'s shared per-card sign-in lock after verifying the card's version matches `cardVersion`.
+ * Always releases the lock on every failure path.
+ */
+const withCardSignInLock = async <T>(
+  ref: string,
+  cardVersion: string,
+  task: (ctx: Awaited<ReturnType<typeof readWorkerSignInCard>>) => Promise<T>
+): Promise<T> => {
+  const ctx = await readWorkerSignInCard(ref);
+  if (cardVersion !== ctx.card.cardVersion) {
+    throw notDone("the card changed since his form showed it: open it again.");
+  }
+  if (running.has(ref)) {
+    throw notDone("a sign-in for this card is already running.");
+  }
+  running.add(ref);
+  try {
+    return await task(ctx);
+  } finally {
+    running.delete(ref);
+  }
+};
+
+/** Scrubs `secrets` from `error` while preserving its message shape. */
+const scrubbedErrorOf = (error: unknown, secrets: readonly string[]): Error => {
+  if (error instanceof Error) {
+    const clean = scrubOpText(error.message, secrets);
+    if (clean === error.message) {
+      return error;
+    }
+    const copy = new Error(clean);
+    copy.name = error.name;
+    return copy;
+  }
+  return notDone("sign-in failed.");
+};
+
+/**
+ * His sign-in on card `ref` from his form: refused unless the card is open, asks a `signin`, shows the version his form
+ * showed and has no sign-in running. Returns what the site showed, with no secret in it.
+ */
+const signInByHisWord = ({
+  account,
+  cardVersion,
+  password,
+  ref,
+}: SignInByHisWord): Promise<SiteSignInResult> =>
+  withCardSignInLock(ref, cardVersion, async ({ need }) => {
+    await closeSignInSession(ref);
+    let session: SiteSession | undefined;
+    const result = await signInOnSite({
+      account: account ?? need.account,
+      onClosed: (): void => {
+        if (session !== undefined && sessions.get(ref)?.session === session) {
+          sessions.delete(ref);
+        }
+        forgetSignInFiles(ref).catch((): undefined => undefined);
+      },
+      password,
+      url: need.url,
+    });
+    ({ session } = result);
+    await keepOrClose(ref, cardVersion, result, { source: "form" });
+    if (result.outcome === "signedIn") {
+      await answerOrClose(ref, cardVersion);
+    }
+    return { outcome: result.outcome, why: result.why };
+  });
+
+/**
+ * Lists saved logins matching open, worker-asked sign-in card `ref`'s exact HTTPS origin as read on the server.
+ * Never takes a URL from the caller; returns `{ matches: [], error }` when 1Password is connected and fails.
+ */
+const listSignInMatchesByHisWord = async (
+  { ref, refresh = false }: { ref: string; refresh?: boolean | undefined },
+  runner: OpRunner = defaultOpRunner
+): Promise<{ error?: string; matches: SignInMatch[] }> => {
+  const { origin } = await readWorkerSignInCard(ref);
+  return await listOnePasswordMatchesForOrigin(origin, { refresh, runner });
+};
+
+/**
+ * Signs in on card `ref` using one saved 1Password login he tapped. Shares `signInByHisWord`'s card checks and
+ * per-card lock; checks the 1Password connection generation before Chrome starts and again as soon as Chrome returns.
+ */
+const signInWithOnePasswordByHisWord = (
+  {
+    cardVersion,
+    itemId,
+    itemVersion,
+    ref,
+    vaultId,
+  }: OnePasswordSignInByHisWord,
+  runner: OpRunner = defaultOpRunner
+): Promise<SiteSignInResult> =>
+  withCardSignInLock(ref, cardVersion, async ({ need, origin }) => {
+    const fetched = await fetchOnePasswordLogin({
+      cardAccount: need.account,
+      itemId,
+      itemVersion,
+      origin,
+      runner,
+      vaultId,
+    });
+    try {
+      // Checkpoint 1: before Chrome starts.
+      if (onePasswordGeneration() !== fetched.generation) {
+        throw notDone("1Password was disconnected during sign-in.");
+      }
+      await closeSignInSession(ref);
+      let session: SiteSession | undefined;
+      const result = await signInOnSite({
+        account: fetched.account,
+        onClosed: (): void => {
+          if (session !== undefined && sessions.get(ref)?.session === session) {
+            sessions.delete(ref);
+          }
+          forgetSignInFiles(ref).catch((): undefined => undefined);
+        },
+        password: fetched.password,
+        url: need.url,
+      });
+      ({ session } = result);
+      // Checkpoint 2: as soon as Chrome returns, before any browser is kept for a code or answered.
+      if (onePasswordGeneration() !== fetched.generation) {
+        await session?.close();
+        throw notDone("1Password was disconnected during sign-in.");
+      }
+      await keepOrClose(ref, cardVersion, result, {
+        connectionGeneration: fetched.generation,
+        source: "1password",
+      });
+      if (result.outcome === "signedIn") {
+        await answerOrClose(ref, cardVersion);
+      }
+      return {
+        outcome: result.outcome,
+        why: scrubOpText(result.why, fetched.secrets),
+      };
+    } catch (error: unknown) {
+      throw scrubbedErrorOf(error, fetched.secrets);
+    }
+  });
+
+/** Connects 1Password and closes any 1Password sign-ins started under an earlier connection. */
+const connectOnePasswordByHisWord = (
+  token: string,
+  runner: OpRunner = defaultOpRunner
+): Promise<OnePasswordStatus> =>
+  connectOnePassword(token, {
+    onConnected: closeOnePasswordSessions,
+    runner,
+  });
+
+/** Disconnects 1Password and closes every 1Password-started sign-in session. */
+const disconnectOnePasswordByHisWord = (
+  runner: OpRunner = defaultOpRunner
+): Promise<OnePasswordStatus> =>
+  disconnectOnePassword({
+    onDisconnected: closeOnePasswordSessions,
+    runner,
+  });
+
+/** His one-use code for card `ref`'s sign-in waiting on one; the card is answered once the site shows him signed in. */
+const enterCodeByHisWord = async ({
+  code,
+  ref,
+}: CodeByHisWord): Promise<SiteSignInResult> => {
+  const held = sessions.get(ref);
+  if (held?.state !== "codeNeeded") {
+    throw notDone("no sign-in on this card is waiting for a code.");
+  }
+  if (running.has(ref)) {
+    throw notDone("a sign-in for this card is already running.");
+  }
+  running.add(ref);
+  try {
+    if (
+      held.source === "1password" &&
+      held.connectionGeneration !== onePasswordGeneration()
+    ) {
+      await closeSignInSession(ref);
+      throw notDone("1Password was disconnected during sign-in.");
+    }
+    // A card he answered another way, or that closed, since the password step takes no code: its browser closes.
+    const card = await readOpenRequestForOwner(ref).catch(
+      async (error: unknown): Promise<never> => {
+        await closeSignInSession(ref);
+        throw error;
+      }
+    );
+    // A card changed since his form showed it spends no code of his: its browser closes, he opens it again.
+    if (card.cardVersion !== held.cardVersion) {
+      await closeSignInSession(ref);
+      throw notDone(
+        "the card changed since his form showed it: open it again."
+      );
+    }
+    const result = await held.session.enterCode(code);
+    // Checkpoint 3: after a code is entered, before the card is answered or kept.
+    if (
+      held.source === "1password" &&
+      held.connectionGeneration !== onePasswordGeneration()
+    ) {
+      await closeSignInSession(ref);
+      throw notDone("1Password was disconnected during sign-in.");
+    }
+    if (result.outcome === "signedIn") {
+      sessions.set(ref, { ...held, state: "signedIn" });
+      await answerOrClose(ref, held.cardVersion);
+    } else if (result.outcome !== "codeNeeded") {
+      await closeSignInSession(ref);
+    }
+    return result;
+  } finally {
+    running.delete(ref);
+  }
+};
+
+/** A worker's use of card `ref`'s signed-in browser: read the page, open a page of its site, or save one file of it. */
+interface SiteRead {
+  open?: string | undefined;
+  ref: string;
+  save?: string | undefined;
+}
+
+/** A file saved from the site, where it waits until the browser closes. */
+interface SavedFile {
+  path: string;
+  size: number;
+  type: string;
+}
+
+/** File name endings by type; anything else is `.bin`. */
+const ENDINGS: Record<string, string> = {
+  "application/json": "json",
+  "application/pdf": "pdf",
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "text/csv": "csv",
+  "text/html": "html",
+  "text/plain": "txt",
+};
+
+/** Why card `ref` no longer lends its browser, or undefined: gone, deleted, or no longer answered with its `signsIn` option. */
+const cardProblemOf = (ref: string): string | undefined => {
+  const card = readSubmittedRequestById(ref);
+  if (card === undefined || isHiddenByDeletion(deletionsNow().refs, card)) {
+    return "this card is gone.";
+  }
+  return card.answer !== undefined && isSignedInBy(card.answer, card.options)
+    ? undefined
+    : "his answer to this card is no longer its sign-in.";
+};
+
+/** Writes `bytes` as card `ref`'s next saved file, readable by his user alone. */
+const keepFile = async (
+  ref: string,
+  { bytes, type }: { bytes: Uint8Array; type: string }
+): Promise<SavedFile> => {
+  const folder = join(SIGN_IN_FILES, ref);
+  await mkdir(folder, { mode: 0o700, recursive: true });
+  const bare = type.split(";")[0]?.trim().toLowerCase() ?? "";
+  const path = join(
+    folder,
+    `file-${clock().getTime().toString(36)}-${randomUUID().slice(0, 8)}.${ENDINGS[bare] ?? "bin"}`
+  );
+  await writeFile(path, bytes, { mode: 0o600 });
+  return { path, size: bytes.length, type: bare };
+};
+
+/** Runs `use` on card `ref`'s held browser; a page found off the card's site closes it. */
+const onHeldPage = async <T>(
+  ref: string,
+  held: HeldSession,
+  use: () => Promise<T>
+): Promise<T> => {
+  try {
+    return await use();
+  } catch (error: unknown) {
+    if (error instanceof OffSite) {
+      await closeSignInSession(ref);
+      throw notDone(
+        "the signed-in browser left the card's site, so Life closed it."
+      );
+    }
+    if (held.session.page.isClosed()) {
+      await closeSignInSession(ref);
+      throw notDone(
+        "the signed-in browser closed meanwhile (his Undo, the 30 minutes, or Chrome stopping)."
+      );
+    }
+    throw error;
+  }
+};
+
+/**
+ * The asking worker's use of card `ref`'s signed-in browser, its card checked again here: still answered with its `signsIn`
+ * option and not deleted (else the browser closes), one use at a time, `open` and `save` on the card's exact https origin.
+ * Returns what the page shows, or the saved file; never a field's value, a cookie or the browser.
+ */
+const readSignedInSite = async ({
+  open,
+  ref,
+  save,
+}: SiteRead): Promise<SavedFile | ShownPage> => {
+  const held = sessions.get(ref);
+  if (held?.state !== "signedIn" || held.session.page.isClosed()) {
+    throw notDone(
+      "no signed-in browser for this card now: it closed (his Undo, the 30 minutes, or a failure)."
+    );
+  }
+  if (using.has(ref)) {
+    throw notDone("busy: the browser is still on your last call.");
+  }
+  using.add(ref);
+  try {
+    const problem = cardProblemOf(ref);
+    if (problem !== undefined) {
+      await closeSignInSession(ref);
+      throw notDone(problem);
+    }
+    if (
+      held.source === "1password" &&
+      held.connectionGeneration !== onePasswordGeneration()
+    ) {
+      await closeSignInSession(ref);
+      throw notDone("1Password was disconnected, so Life closed this browser.");
+    }
+    const { page } = held.session;
+    if (open !== undefined && save !== undefined) {
+      throw notDone("open or save, not both.");
+    }
+    for (const target of [open, save]) {
+      if (target !== undefined && !isOnOrigin(target, page.origin)) {
+        throw notDone(`only pages of ${page.origin} itself.`);
+      }
+    }
+    return await onHeldPage(ref, held, async () => {
+      if (save !== undefined) {
+        const file = await keepFile(ref, await fetchOnSite(page, save));
+        if (page.isClosed()) {
+          await forgetSignInFiles(ref);
+          throw notDone("the browser closed while saving.");
+        }
+        return file;
+      }
+      return open === undefined
+        ? await readShown(page)
+        : await openOnSite(page, open);
+    });
+  } finally {
+    using.delete(ref);
+  }
+};
+
+export type { OnePasswordSignInByHisWord, SavedFile, SignInSource, SiteRead };
+export {
+  closeOnePasswordSessions,
+  closeSignInSession,
+  connectOnePasswordByHisWord,
+  disconnectOnePasswordByHisWord,
+  enterCodeByHisWord,
+  forgetSignInFiles,
+  listSignInMatchesByHisWord,
+  readSignedInSite,
+  signInByHisWord,
+  signInWithOnePasswordByHisWord,
+};

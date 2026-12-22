@@ -12,8 +12,8 @@ import { join } from "node:path";
 import { MIN } from "../../core/clock";
 import { openChatChanges, reachPass } from "../../host/messaging/chat-sync";
 import type { NetworkReach } from "../../host/messaging/network-reach";
-import { publishLinkFailure } from "../../host/status/whatsapp-link-health";
-import { whatsappLive } from "../../host/windows/whatsapp-live";
+import { publishLinkFailure } from "../../host/platform/whatsapp-link-health";
+import { whatsappLive } from "../../host/platform/whatsapp-live";
 import { refreshAgentChoices } from "../runtimes/t3/t3-catalog";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import {

@@ -1,6 +1,6 @@
 import { describe, expect, it, spyOn } from "bun:test";
 
-import * as spending from "../../apps/server/src/host/status/spending";
+import * as spending from "../../apps/server/src/host/health/spending";
 import { CASES, runIconCasesCli, STEP_CASES } from "./icon-cases";
 
 describe("icon-fixture-check-in-process", (): void => {

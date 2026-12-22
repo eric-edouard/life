@@ -11,7 +11,7 @@ import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { OWNER_ASKER } from "../../core/life-names";
 import { SUBMIT_REQUEST_FOR_OWNER } from "../../host/http/tools/owner-request-tools";
-import * as inbox from "../../host/owner-requests/inbox";
+import * as inbox from "../../host/inbox/inbox";
 import { cursorAt } from "../../memory/asks/draft";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";

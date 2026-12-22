@@ -32,6 +32,7 @@ import {
   notifyRemovals,
 } from "../../sources/voice-server/voice-server-push";
 import { WATCH } from "../../sources/voice-server/voice-store";
+import { readInboxRequestsForOwner } from "../inbox/inbox";
 import { personOfChat } from "../messaging/chat-list";
 import {
   chatNotifyOf,
@@ -39,7 +40,6 @@ import {
   readChatMarks,
   readOnceEach,
 } from "../messaging/chat-marks";
-import { readInboxRequestsForOwner } from "./inbox";
 
 // A push for each agent's card the gate delivers, once, the only push of cards (the v4 plan, bundle E; Life's own checks
 // wait in the list and push nothing, his yes of 25 Nov 2026, question 18): its kind (`requestForOwner.new`), its level

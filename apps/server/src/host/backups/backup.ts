@@ -30,10 +30,10 @@ import {
 import { SECRETS, writeSecret } from "../../core/secret";
 import { expand, setSettings, settings } from "../../core/settings";
 import { localTime } from "../../memory/time/zone-store";
+import { supervisedJob } from "../health/job-status";
+import { recordOwnerChange } from "../health/owner-changes";
 import { freeSpaceOf } from "../platform/computer-facts";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
-import { recordOwnerChange } from "../settings/owner-changes";
-import { supervisedJob } from "../watcher/job-status";
 import type { Manifest } from "./export";
 import { stage } from "./export";
 

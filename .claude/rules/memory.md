@@ -33,7 +33,7 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `icon-picks.jsonl` | `memory/ledger/pick-icons.ts:pickIcons` | single synchronous append calls |
 | `imported.jsonl` | `memory/intake/record-imported.ts:recordImported` | always |
 | `instructions.jsonl` | `memory/matters/apply-instruction.ts:appendOwnerInstruction`, `memory/matters/convert-instructions-v2.ts:convertInstructionsToV2` | single synchronous append calls |
-| `ledger.jsonl` | `host/acts/change-todo-item.ts:attempt`, `host/acts/change-todo-item.ts:changeTodoItem`, `host/acts/change-todo-item.ts:setAutoAdd`, `host/owner-requests/asks.ts:ask`, `host/watcher/todo-list-read.ts:readTodoList` | single synchronous append calls |
+| `ledger.jsonl` | `host/acts/change-todo-item.ts:attempt`, `host/acts/change-todo-item.ts:changeTodoItem`, `host/acts/change-todo-item.ts:setAutoAdd`, `host/acts/asks.ts:ask`, `host/watcher/todo-list-read.ts:readTodoList` | single synchronous append calls |
 | `matter-log.jsonl` | `memory/matters/matter-writer.ts:appendMatterEvents` | single synchronous append calls |
 | `observations/*` | `memory/observations/record-reading.ts:recordReading` | always |
 | `pages/rejects.json` | `memory/pages/pages.ts:buildOne` | always |

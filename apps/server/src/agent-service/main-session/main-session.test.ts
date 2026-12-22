@@ -22,8 +22,8 @@ import {
   AGENT_SERVICE_PROMPT_SUGGESTION,
 } from "../../core/paths";
 import { setSettings } from "../../core/settings";
+import { ask } from "../../host/acts/asks";
 import { requested } from "../../host/acts/change-todo-item";
-import { ask } from "../../host/owner-requests/asks";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import * as matters from "../../memory/matters/matters";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";

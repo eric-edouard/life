@@ -26,6 +26,7 @@ import { dayRange } from "../memory/time/zone-store";
 import { entryLine } from "../records/ledger-entry";
 import { checks } from "../todo-list/backend";
 import type { SettingChange } from "../wire/settings/setting-definitions";
+import { timings } from "./acts/asks";
 import {
   changeDirectoryEntry,
   DirectoryEntryChange,
@@ -64,14 +65,13 @@ import {
   connectorOrigin,
   phonePairProblemOf,
 } from "./connector/connector-http";
-import { waitForEvents } from "./connector/event-poll";
 import { gateway } from "./gateway";
+import { waitForEvents } from "./http/event-poll";
 import { macLinkAddress } from "./http/mac-link";
 import { pair } from "./http/oauth";
 import { connect } from "./http/tailscale";
 import { askLifeMainSession } from "./http/tools/agent-tools";
 import { duration } from "./outputs/report";
-import { timings } from "./owner-requests/asks";
 import { hostPlatform } from "./platform/host-platform";
 import {
   mintVoiceSecrets,
@@ -95,8 +95,8 @@ import {
 import { setupLanguages } from "./setup/setup-languages";
 import { appAnswer } from "./status/app-answer";
 import { lifeStatus } from "./status/life";
-import { isBeforeWriteBoundary } from "./status/recovery-handshake";
-import { runStartupAdmission } from "./status/startup-admission";
+import { isBeforeWriteBoundary } from "./updates/recovery-handshake";
+import { runStartupAdmission } from "./updates/startup-admission";
 import { superviseCommand } from "./windows/supervise";
 
 class OwnerWriteRefusedError extends Error {

@@ -14,7 +14,7 @@
         "apps/server/src/wire/settings/setting-rows.json:859",
         "apps/server/src/agent-service/agent-service-cycle.ts:149",
         "apps/server/src/host/platform/host-platform-mac.ts:72",
-        "apps/server/src/host/windows/host-platform-windows.ts:72"
+        "apps/server/src/host/platform/host-platform-windows.ts:72"
       ],
       "tests": [
         "apps/server/src/agent-service/wakes/requested-work.test.ts:223",
@@ -302,9 +302,9 @@
       "outcome": "When monthBudgetOf().isPassed is true (closed days' metered cost >= monthlyUsd), assignNextMatters stops opening new work and wakeDue slows non-answer wakes (rank > 0) by 1 hour. Per assignment, spendingGateOf (pre-turn) and spendingStopInTurn (mid-turn) stop non-owner-word wakes once spend reaches spendingStopOf (smallest matching budget instruction or 2% of monthlyUsd) to ask a keep_going/stop_here card.",
       "limits": "Owner answers, and Ask Life/main-question turns are exempt from spending stops (main-session background answer turns still stop). Monthly budget unset means no stop. monthBudgetOf reads closed days only, not same-day open spend.",
       "sources": [
-        "apps/server/src/host/status/spending.ts:279",
-        "apps/server/src/host/status/spending.ts:347",
-        "apps/server/src/host/status/spending.ts:366",
+        "apps/server/src/host/health/spending.ts:279",
+        "apps/server/src/host/health/spending.ts:347",
+        "apps/server/src/host/health/spending.ts:366",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:195",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:245",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts:265",
@@ -312,7 +312,7 @@
         "apps/server/src/agent-service/wakes/wake-due.ts:343"
       ],
       "tests": [
-        "apps/server/src/host/status/spending.test.ts:157",
+        "apps/server/src/host/health/spending.test.ts:157",
         "apps/server/src/agent-service/owner-requests/spending-gate.test.ts:156",
         "apps/server/src/agent-service/owner-requests/spending-stop.test.ts:27",
         "apps/server/src/agent-service/owner-requests/spending-stop.test.ts:91"
@@ -354,7 +354,7 @@
       "tests": [
         "apps/server/src/agent-service/wakes/requested-work.test.ts:244",
         "apps/server/src/agent-service/wakes/requested-matter-ownership.test.ts:134",
-        "apps/server/src/host/owner-requests/owner-request-revision-flow.test.ts:137"
+        "apps/server/src/host/inbox/owner-request-revision-flow.test.ts:137"
       ],
       "proof": "Inspected tests verify revision wake after requestedWorkSince, revision retention on original assignment after re-point, and race rejection if answered first.",
       "behaviors": ["review", "agent-reply", "approval"],
@@ -364,10 +364,10 @@
   ],
   "gaps": [
     "Standing intentions are separate from the automatic assignment limit, yet the pass handling them is skipped in requests-only mode. Verify what happens to expired instructions on return. See apps/server/src/agent-service/agent-service-cycle.ts:242.",
-    "spendingStopNow in apps/server/src/agent-service/owner-requests/spending-stop.ts:210 passes isImportant = false to spendingStopOf(monthly, false, budget), so the 3x stop multiplier (IMPORTANT_TIMES = 3 in apps/server/src/host/status/spending.ts:336) for important matters is never applied to agent turns.",
-    "spendingStopOf in apps/server/src/host/status/spending.ts:345 parses the first number in a budget instruction as USD regardless of currency symbol or text.",
+    "spendingStopNow in apps/server/src/agent-service/owner-requests/spending-stop.ts:210 passes isImportant = false to spendingStopOf(monthly, false, budget), so the 3x stop multiplier (IMPORTANT_TIMES = 3 in apps/server/src/host/health/spending.ts:336) for important matters is never applied to agent turns.",
+    "spendingStopOf in apps/server/src/host/health/spending.ts:345 parses the first number in a budget instruction as USD regardless of currency symbol or text.",
     "ownerMomentNow determines appOpenSince solely from the newest Ask Life thread entry within 2 minutes (appOpenSinceOf in apps/server/src/host/owner-requests/owner-state.ts:113), rather than whether the iOS or Mac app UI is open in the foreground without asking.",
-    "monthBudgetOf in apps/server/src/host/status/spending.ts:279 sums only closed local day files and omits open-day spending (unlike spendGuard at line 305), so hitting the monthly limit mid-day does not pause assignNextMatters until the day closes."
+    "monthBudgetOf in apps/server/src/host/health/spending.ts:279 sums only closed local day files and omits open-day spending (unlike spendGuard at line 305), so hitting the monthly limit mid-day does not pause assignNextMatters until the day closes."
   ],
   "outside": [
     "Android client parity (apps/android/) for agentReplies, requestedWorkSince, and push notification handling (top-level grep showed no requestedWorkSince or agentReplies references in apps/android/).",

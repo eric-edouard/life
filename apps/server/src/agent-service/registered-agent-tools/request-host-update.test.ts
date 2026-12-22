@@ -8,7 +8,7 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import {
   requestHostUpdate,
   takeHostUpdateCheck,
-} from "../../host/status/host-update-status";
+} from "../../host/updates/host-update-status";
 import { register } from "../assignments/assignment-writes";
 import { turnsIn } from "../main-session/main-session-turn-state";
 import {

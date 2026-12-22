@@ -29,12 +29,12 @@ import {
   changeRulesOf,
   settingDefinitionOf,
 } from "../../wire/settings/setting-definitions";
+import { OWNER_CHANGES } from "../health/owner-changes";
+import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform } from "../platform/host-platform";
 import * as neverSleep from "../platform/never-sleep";
 import * as unlockMac from "../platform/unlock-mac";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
-import { effectiveVoiceTranscriberOf } from "../setup/computer";
-import { OWNER_CHANGES } from "./owner-changes";
 import {
   changeSetting,
   connectorAddressOf,

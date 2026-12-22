@@ -71,7 +71,7 @@ const RAW: Record<string, string> = {
 const RAW_MATTER_BOOKS: Record<string, string> = {
   "agent-service/owner-requests/owner-request-home.ts":
     "routes an assignment's card to its matter: the agent service's own bookkeeping",
-  "host/owner-requests/life-thread.ts":
+  "host/life-thread/life-thread.ts":
     "a card's matter icon and status by id, on cards he already holds",
   "memory/reads/instructions-view.ts":
     "the names of his own instructions' matter scopes",

@@ -8,7 +8,7 @@ import { OwnerChange } from "../../records/owner-change";
 import type { MessagingReads } from "../../sources/shared/contract";
 import type { ChatCursor, ReadThrough } from "../../wire/chat-message";
 import { NO_NETWORK_MARKS } from "../../wire/chat-message";
-import { OWNER_CHANGES } from "../settings/owner-changes";
+import { OWNER_CHANGES } from "../health/owner-changes";
 import { chatFiltersOf } from "./chat-filter-change";
 import type { ChatMarksBy } from "./chat-marks";
 import {

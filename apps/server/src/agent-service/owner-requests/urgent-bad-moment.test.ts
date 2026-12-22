@@ -5,8 +5,8 @@ import { join } from "node:path";
 
 import { clock, DAY, HOUR, iso, MIN, SECOND } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
-import { readPendingOwnerRequests } from "../../host/owner-requests/inbox";
-import { readLifeConversation } from "../../host/owner-requests/life-thread";
+import { readPendingOwnerRequests } from "../../host/inbox/inbox";
+import { readLifeConversation } from "../../host/life-thread/life-thread";
 import {
   pushNewRequestsForOwner,
   pushNewRequestsIfChanged,

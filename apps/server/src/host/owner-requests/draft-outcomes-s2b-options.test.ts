@@ -29,8 +29,8 @@ import {
   LEDGER,
   MATTER_LOG,
 } from "../../memory/store/memory-paths";
+import { readPendingOwnerRequests } from "../inbox/inbox";
 import { answerWithResult } from "./answer-result";
-import { readPendingOwnerRequests } from "./inbox";
 
 const NOW = new Date("2026-12-18T10:00:00.000Z");
 

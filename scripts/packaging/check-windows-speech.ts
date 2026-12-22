@@ -17,13 +17,13 @@ import { z } from "zod";
 
 import { realTime } from "../../apps/server/src/core/clock";
 import { exec, killTree } from "../../apps/server/src/core/proc";
-import { bytesUnder } from "../../apps/server/src/host/processes/speech-install";
+import { bytesUnder } from "../../apps/server/src/host/platform/speech-install";
 import {
   installedSpeech,
   readSpeechModel,
   speechEnvironment,
   speechPaths,
-} from "../../apps/server/src/host/windows/speech-windows";
+} from "../../apps/server/src/host/platform/speech-windows";
 import { execSyncResult } from "../shared/script-cli";
 
 if (!(process.env.GITHUB_ACTIONS === "true" && process.platform === "win32")) {

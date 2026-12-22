@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
 import { askFilesOf } from "../../agent-service-reads/ask-files";
-import { isGoneOf } from "../../host/owner-requests/life-thread";
+import { isGoneOf } from "../../host/life-thread/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import type {
   AskFile,

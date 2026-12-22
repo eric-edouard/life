@@ -379,7 +379,7 @@ Privacy & Security → Automation). macOS asks at the first send; a refusal read
 chat.db must stay readable (Full Disk Access, as for reading). A file is written to a fresh folder under
 `~/Pictures/Life sends` for the send and removed after it.
 
-Named background jobs use `host/watcher/job-status.ts`: one in-flight run per job, with its cadence and status timeout.
+Named background jobs use `host/health/job-status.ts`: one in-flight run per job, with its cadence and status timeout.
 Each writes one machine record under `LIFE_STATE_DIR/jobs`, retaining last success and failure independently.
 Status derives a stuck warning from the pending start and timeout, even offline; it never releases a live lock.
 A dead pending pid is a failure, not healthy. A missing record is unknown. The service locks and app's existing

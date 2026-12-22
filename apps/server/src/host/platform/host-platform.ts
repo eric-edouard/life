@@ -1,6 +1,6 @@
-import { WINDOWS_HOST } from "../windows/host-platform-windows";
 import { MAC_HOST } from "./host-platform-mac";
 import { isWindowsHost } from "./host-platform-os";
+import { WINDOWS_HOST } from "./host-platform-windows";
 
 /** The single operating-system selection for host jobs; tests can select either contract. */
 export const hostPlatformFor = (windows: boolean) =>

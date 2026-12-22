@@ -34,18 +34,18 @@ import { NETWORKS } from "../../sources/shared/networks";
 import { readVoiceServerStatus } from "../../sources/voice-server/voice-server-status";
 import { newestTurn } from "../../sources/voice-server/voice-store";
 import type { IntegrationTerms, Requirement } from "../../wire/integration";
-import { latestBridgeChecks } from "../messaging/bridge-check";
-import { isHomeserverInstalled } from "../messaging/bridges";
+import { latestBridgeChecks } from "../bridges/bridge-check";
+import { isHomeserverInstalled } from "../bridges/bridges";
+import { safe } from "../health/safe-read";
 import type { BackfillState, HoldingSource } from "../night/backfill";
 import {
   backfillEstimateOf,
   backfillProgressOf,
   readBackfillState,
 } from "../night/backfill";
+import { readFullDiskAccess } from "../platform/mac-access";
 import { archiveFailing } from "../processes/archive";
 import { voiceStatus } from "../processes/voice";
-import { readFullDiskAccess } from "../setup/mac-access";
-import { safe } from "../status/safe-read";
 import type {
   IntegrationFacts,
   IntegrationState,

@@ -9,8 +9,8 @@ import {
 } from "../../agent-service-reads/thread-reads";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { setSettings } from "../../core/settings";
-import { ask } from "../../host/owner-requests/asks";
-import { isEntryHolding } from "../../host/owner-requests/life-thread";
+import { ask } from "../../host/acts/asks";
+import { isEntryHolding } from "../../host/life-thread/life-thread";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { TRUTH } from "../../memory/identity/read-truth";
 import { readToldLife, TOLD_LIFE } from "../../memory/units/told-life";

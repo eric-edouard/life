@@ -48,7 +48,7 @@ Models return JSON that zod validates; every quote is checked against its source
   `added` line names, and nothing else (`removeEventByHisWord`). Only Life's own reading may add unasked (its sureness);
   an agent's event always asks.
 - An agent's sign-in card: a card's one `signin` need with its one `signsIn` option, answered only by his card's own
-  sign-in form or a matched 1Password login he tapped once the site shows him signed in (`signInByHisWord`, `signInWithOnePasswordByHisWord`, `host/owner-requests/sign-in-by-his-word.ts`, Life's
+  sign-in form or a matched 1Password login he tapped once the site shows him signed in (`signInByHisWord`, `signInWithOnePasswordByHisWord`, `host/site-sign-in/sign-in-by-his-word.ts`, Life's
   sign-in browser `signInOnSite`), never through `answer_request_for_owner`, and taking no words (no password in a `note`, Later's included); not asked until Life can sign in on this Mac
   (`canSignInNow`), and only by a worker on its own assignment (`SIGN_IN_IS_A_WORKERS`: the main session, his token and a paired agent are refused, since no one else is woken by his sign-in or can use it; his form and 1Password routes are refused too on a card no assignment asked). Matched 1Password logins (`POST /sign-in/matches`, `POST /sign-in/1password`) read the open card's exact HTTPS origin on the server, run his `op` CLI (>= 2.18) in a clean throwaway environment, check connection generation before Chrome starts, when Chrome returns, and after a code step (Disconnect or a new Connect closes every 1Password-started session), and write nothing to 1Password. Signed in, the asking worker only reads that site (`read_signed_in_site`: its pages by GET, one file at a time; no typing, clicking or submitting), within its own turn on that card's assignment at full power, for 30 minutes at most; his Undo closes it at any time. His decline (any other answer) refuses later sign-in cards to that site for that task, whoever
   asks (a worker, a paired agent, the main session), until his Undo (`signInRefusalFor`, `memory/owner-requests/sign-in-refusals.ts`).
@@ -94,11 +94,11 @@ Models return JSON that zod validates; every quote is checked against its source
   callers); `not done:` is refused, `may have happened:` unsure, never retried.
 - His account's joins to bridged rooms take two paths through one function (`joinRoom`, `sources/matrix/matrix-homeserver.ts`):
   a card's send joins its one room, and `chat-sync` (`host/messaging/chat-sync.ts`) joins his other invited portals only while
-  `portal-joins.json` says the one-room join proof passed (`passedAt`, no `failedWhy`; `host/messaging/portal-joins.ts`). Its one
+  `portal-joins.json` says the one-room join proof passed (`passedAt`, no `failedWhy`; `host/bridges/portal-joins.ts`). Its one
   writer, `recordPortalJoinProof`, runs only by hand (`bun life chat-sync join-proof` or `bun life chat-sync double-puppet`); no file, or a
   `--fail`, means no join by `chat-sync`, ever. A failed join by `chat-sync` is skipped by code for that room alone: not
   retried while it is still an invite (a restart tries it once more), the gate and double puppeting left as they are. `scripts/gates/imports.test.ts` pins both callers.
-- Double puppeting is a join too, per network (`bridgeConfigOf`, `host/messaging/bridges.ts`): a bridge's config carries the
+- Double puppeting is a join too, per network (`bridgeConfigOf`, `host/bridges/bridges.ts`): a bridge's config carries the
   one double-puppet registration's token (`SECRETS.doublePuppet`) only while that gate is open **and** lists the network
   in `doublePuppet` (LinkedIn first, then one network at a time by `bun life chat-sync double-puppet <network>`); else
   the next heal removes it, and with no network listed the registration leaves the homeserver. A `--fail` heals at once.
@@ -200,7 +200,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `sleep_host` (his yes of 21 Dec 2026, "we should be able to put to sleep"): his phone's app alone (the `phone` claim)
   with `confirmed`, never an agent, the main session or another paired app; lifts never sleep and puts his computer to
   sleep (`sleepHostNow`, `host/platform/never-sleep.ts`), one `owner-changes.jsonl` line; nothing else of the host
-- `act_in_chat` (his chat acts, above), `reconnect_messaging_network` (his decisions of 17 & 19 Dec 2026: restarts sign-in for an already-added messaging bridge that needs signing in, through `reconnectMessagingNetwork`, `host/messaging/network-sign-in.ts`; phone-code, QR, 2FA password, LINE email/password + PIN, and non-persistent WebView cookie steps for Instagram, Messenger and LinkedIn; never installs bridges or accepts app keys; never swaps a working login), and `mint_pairing_code` (his yes of 17 Dec 2026: mints one fresh 5-minute, one-use
+- `act_in_chat` (his chat acts, above), `reconnect_messaging_network` (his decisions of 17 & 19 Dec 2026: restarts sign-in for an already-added messaging bridge that needs signing in, through `reconnectMessagingNetwork`, `host/bridges/network-sign-in.ts`; phone-code, QR, 2FA password, LINE email/password + PIN, and non-persistent WebView cookie steps for Instagram, Messenger and LinkedIn; never installs bridges or accepts app keys; never swaps a working login), and `mint_pairing_code` (his yes of 17 Dec 2026: mints one fresh 5-minute, one-use
   ordinary-app pairing code via `mintPairingCode` in `host/http/oauth.ts`, never phone authority, never an agent or another
   paired app), his phone's app only (the `phone` claim)
 - `open_mac_setup_step` (his token, or the main session through the agent tool server on his words): opens one Mac step's pane on his Mac

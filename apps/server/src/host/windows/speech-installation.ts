@@ -2,11 +2,11 @@ import { HOUR, MIN, realTime } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { settings } from "../../core/settings";
+import type { SetupRunner } from "../platform/children";
+import { REFUSED_HELPER } from "../platform/children";
+import { isRecognitionInstalled } from "../platform/speech-windows";
 import type { SetupReporter } from "../setup/setup-reporting";
 import { readSupervisedVoice } from "../status/app-answer";
-import type { SetupRunner } from "./children";
-import { REFUSED_HELPER } from "./children";
-import { isRecognitionInstalled } from "./speech-windows";
 
 interface Installation {
   id: string;

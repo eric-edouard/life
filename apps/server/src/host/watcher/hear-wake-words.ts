@@ -19,7 +19,7 @@ import {
   whose,
   writeMarks,
 } from "../../sources/voice-server/voice-turns";
-import { ask, readAskForRef } from "../owner-requests/asks";
+import { ask, readAskForRef } from "../acts/asks";
 import { NAMING_MS } from "./hearing-queue";
 
 // Hears "hey Life" in his recorded speech: his turns that follow are a span (someone else's words in between are left

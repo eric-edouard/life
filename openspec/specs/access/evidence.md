@@ -54,7 +54,7 @@ Recover a signed-out account or failed service
 
 Evidence: [NetworkSignInView.swift](../../../apps/mac/Sources/LifeApp/NetworkSignInView.swift), [MenuBar.swift](../../../apps/mac/Sources/LifeApp/MenuBar.swift), [tray.ts](../../../apps/server/src/host/windows/tray.ts)
 
-Related tests: [network-sign-in.test.ts](../../../apps/server/src/host/messaging/network-sign-in.test.ts), [tray.test.ts](../../../apps/server/src/host/windows/tray.test.ts)
+Related tests: [network-sign-in.test.ts](../../../apps/server/src/host/bridges/network-sign-in.test.ts), [tray.test.ts](../../../apps/server/src/host/windows/tray.test.ts)
 
 Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `network-sign-in.test.ts`, `tray.test.ts`.
 

@@ -36,7 +36,7 @@ import {
   requestedWorkSince,
   settings,
 } from "../../core/settings";
-import { monthBudgetOf } from "../../host/status/spending";
+import { monthBudgetOf } from "../../host/health/spending";
 import { readIsDirect } from "../../memory/matters/matter-direct";
 import {
   readMatterById,

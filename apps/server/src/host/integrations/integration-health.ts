@@ -6,7 +6,7 @@ import { daysBefore, HOUR } from "../../core/clock";
 import { dayStart, wall } from "../../memory/time/zone-store";
 import type { Newest } from "../../sources/shared/contract";
 import type { Requirement } from "../../wire/integration";
-import type { Tone } from "../status/card";
+import type { Tone } from "../health/card";
 
 /** Received within this, a source reads as live. */
 const LIVE_MS = HOUR;

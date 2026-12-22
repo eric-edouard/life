@@ -5,7 +5,7 @@ import { nextStepNow } from "../../memory/matters/matters";
 import * as matterList from "../../memory/needs-owner/matter-list";
 import * as personParts from "../../personal/person-parts";
 import * as speakers from "../../sources/voice-server/voice-server-speakers";
-import * as inbox from "../owner-requests/inbox";
+import * as inbox from "../inbox/inbox";
 import {
   matterRowsNowOf,
   readMatterRowsNow,

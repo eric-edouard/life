@@ -26,7 +26,7 @@ it("read_model_spending: a past month's days as held, billed and equivalent apar
   const who = await import("../../memory/people/read-people");
   const agentService =
     await import("../../agent-service-reads/agent-service-read");
-  const spending = await import("./spending");
+  const spending = await import("../health/spending");
   writeJson(join(DIR, "2020-02-01.json"), {
     byKind: [
       { ...sum, billedUsd: 0.25, kind: "night", tokens: 1000 },
@@ -197,7 +197,7 @@ describe("mixed billing bases", () => {
   it.each([true, false])(
     "unknown provider keeps its charge and unpriced usage, meteredUsageCost first %s",
     async (first) => {
-      const spending = await import("./spending");
+      const spending = await import("../health/spending");
       const rows = mixedRows(first);
       expect(spending.spendingOf(rows).byProvider).toMatchObject([
         {

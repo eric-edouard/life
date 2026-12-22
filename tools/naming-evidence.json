@@ -168,7 +168,7 @@
     },
     "sha256": "f994f84cd4e8a58e8dfa2e8c8cbc68e82a807b489ceb8692aa0811011cac8101"
   },
-  "apps/server/src/host/owner-requests/life-thread.ts": {
+  "apps/server/src/host/life-thread/life-thread.ts": {
     "contracts": {
       "n4-network-reach-ok": "non-network-status"
     },
@@ -192,7 +192,7 @@
     },
     "sha256": "c9a3a3ace7cced5d95886aafa9b4538962e25ecb5b1f32fdec10fb1666b9c3f1"
   },
-  "apps/server/src/host/watcher/job-status.test.ts": {
+  "apps/server/src/host/health/job-status.test.ts": {
     "contracts": {
       "n4-cost-fields": "ordinary-language-or-other-field"
     },

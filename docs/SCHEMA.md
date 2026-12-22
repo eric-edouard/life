@@ -653,7 +653,7 @@ confirmed. A refusal holds in every calendar. No appointment citing every fact o
 ## ledger.jsonl
 
 What Life did outside itself on the owner's clear request (appended by `changeTodoItem`, `apps/server/src/host/acts/change-todo-item.ts`), what the owner changed in
-Reminders by hand (read back by the watcher, `apps/server/src/host/watcher/todo-list-changes.ts`), and the owner's asks of his agents (`apps/server/src/host/owner-requests/asks.ts`):
+Reminders by hand (read back by the watcher, `apps/server/src/host/watcher/todo-list-changes.ts`), and the owner's asks of his agents (`apps/server/src/host/acts/asks.ts`):
 `{schemaVersion: 1, id, at, kind, instruction?: {ref, quote, at}, why, target, before?, after, result, error?, via, timing?}`.
 
 - `id`: `entry_` + 12 hex of SHA-1 over `ref | kind | normalized title` (an ask: its `after.title`, which is none now; a split hashed its
@@ -853,7 +853,7 @@ its own `<log>.sqlite`; an explicit cache path wins.
 ## The Mac's access statuses (not in memory/)
 
 `LIFE_STATE_DIR/access-statuses.json`: `{statuses: {accessibility, calendars, contacts, full_disk_access, photos}, freeGb}`,
-each status `done`, `missing` or `refused`, as the permissions helper last read them (`host/setup/mac-access.ts`'s `readAccessNow`,
+each status `done`, `missing` or `refused`, as the permissions helper last read them (`host/platform/mac-access.ts`'s `readAccessNow`,
 on the watcher's minute while an access card or Messages handoff is active, and on his "Show on my computer"). Rewritten whole when it changes, never
 migrated: machine state, from which an access card's steps are worked out when read (`memory/asks/access.ts`).
 
@@ -861,7 +861,7 @@ migrated: machine state, from which an access card's steps are worked out when r
 
 `LIFE_STATE_DIR/computer-handoffs.json`: `[{id, title, detail?, steps?: [{check, status, text}], action, requestedAt, acknowledgedAt}]`,
 the steps sent from his phone ("Show on my computer") to Life's menu bar on macOS or system tray on Windows (`memory/asks/computer-handoff.ts`,
-written through the single file-locked writer in `host/setup/computer-handoffs.ts`, `computer-handoffs.json.lock`). Machine state, never memory:
+written through the single file-locked writer in `host/platform/computer-handoffs.ts`, `computer-handoffs.json.lock`). Machine state, never memory:
 `acknowledgedAt` is `null` (`pending`) until the desktop UI acknowledges holding the step (`shown`), and only an explicit click on his computer
 runs `action` (`host/setup/open-computer-handoff.ts`). Stale entries whose cards lapsed, were withdrawn, deferred, or resolved are cleared by
 the watcher's minute job (`host/owner-requests/done-seen.ts`).
@@ -909,7 +909,7 @@ door it came through: `agent`, `tap`, `typed`, `spoken`, `terminal`, `setup`, `c
 `designCatalogAt().change` (`host/design/design-catalog-store.ts`), `changeDirectoryEntry` (`host/acts/change-directory-entry.ts`), `changeLocalChatState` (`host/messaging/chat-marks.ts`), `recordFilterReadings` (`host/messaging/chat-filters.ts`), `revokePairedApp`
 (`host/http/oauth.ts`) and, for his phone's
 settings (applied by his phone), the main session's `change_setting` agent tool server, through
-`recordOwnerChange` (`host/settings/owner-changes.ts`); read only by the action log (`host/agents/action-log.ts`). Never rewritten or
+`recordOwnerChange` (`host/health/owner-changes.ts`); read only by the action log (`host/agents/action-log.ts`). Never rewritten or
 migrated.
 
 ## Chat marks (not in memory/)
@@ -949,7 +949,7 @@ by the client's removal, carried as the `phone` claim on its tokens), the signin
 `phoneIds` (the endpoint ids of the phones that proved a pairing code).
 
 `LIFE_STATE_DIR/1password.json` (`SECRETS.onePassword`, mode 0600, out of every export and backup; written by
-`connectOnePassword` in `host/owner-requests/one-password-vault.ts` and deleted on Disconnect): `{token, vaultId,
+`connectOnePassword` in `host/site-sign-in/one-password-vault.ts` and deleted on Disconnect): `{token, vaultId,
 vaultName}`, the connected read-only 1Password service account scoped to one vault.
 
 ## The agent service's store (not in memory/)

@@ -23,20 +23,22 @@ import {
 } from "../connector/connector-http";
 import { keyRefusal, localKey } from "../connector/local-key";
 import { integrationsNow } from "../integrations/integrations";
+import type { SetupRunner } from "../platform/children";
+import {
+  openInBrowser,
+  REFUSED_HELPER,
+  runHelper,
+  setupPageUrlOf,
+} from "../platform/children";
+import { hasPhoneLink } from "../platform/phone-link";
+import { hasSpeechBundle, isSpeechModel } from "../platform/speech-windows";
+import type { whatsappLive } from "../platform/whatsapp-live";
 import { SETUP_SETTINGS } from "../settings/setup-settings";
 import { ENGINE_CHOICES } from "../setup/init";
 import { parseSetupLanguages } from "../setup/setup-languages";
 import type { SetupReporter } from "../setup/setup-reporting";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer, setupCatalogOf } from "../status/app-answer";
-import type { SetupRunner } from "./children";
-import {
-  openInBrowser,
-  REFUSED_HELPER,
-  runHelper,
-  setupPageUrlOf,
-} from "./children";
-import { hasPhoneLink } from "./phone-link";
 import setupHtml from "./setup/index.html" with { type: "file" };
 import setupActionsJs from "./setup/setup-actions.js" with { type: "file" };
 import setupAgentsJs from "./setup/setup-agents.js" with { type: "file" };
@@ -47,9 +49,7 @@ import setupStepsJs from "./setup/setup-steps.js" with { type: "file" };
 import setupWhatsappJs from "./setup/setup-whatsapp.js" with { type: "file" };
 import setupJs from "./setup/setup.js" with { type: "file" };
 import { speechInstallation } from "./speech-installation";
-import { hasSpeechBundle, isSpeechModel } from "./speech-windows";
 import { importWhatsappUpload } from "./whatsapp-import";
-import type { whatsappLive } from "./whatsapp-live";
 
 import tokensCss from "../../../../../assets/brand/tokens.css" with { type: "file" };
 import setupCss from "./setup/setup.css" with { type: "file" };

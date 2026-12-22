@@ -26,7 +26,7 @@ import {
 } from "../../sources/voice-server/voice-server-call";
 import { hostPlatform } from "../platform/host-platform";
 import { plistOf } from "../platform/launchd-mac";
-import { identityEnvOf } from "./speech-install";
+import { identityEnvOf } from "../platform/speech-install";
 import type { VoiceInputs, VoicePaths } from "./voice";
 import {
   embedderArgsOf,

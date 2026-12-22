@@ -13,7 +13,7 @@ import {
   fakePeople,
   isBridgedIdAfter,
 } from "../../test-data/messaging-fake";
-import { OWNER_CHANGES } from "../settings/owner-changes";
+import { OWNER_CHANGES } from "../health/owner-changes";
 import type { ChatReadDeps, MessagingSource } from "./chat-fold";
 import { chatFoldReader } from "./chat-fold";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "./chat-marks";

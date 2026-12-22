@@ -22,13 +22,13 @@ import {
   readActiveAgentOf,
   readAgentsOnMatter,
 } from "../../agents/registered-agents";
-import { matterRowsNowOf, readMatterRowsNow } from "../../matters/matter-rows";
-import { readMatterTalk } from "../../matters/matter-talk-read";
 import {
   matterRequestsForOwnerOf,
   readOpenRequestsAndKey,
   unchangedOf,
-} from "../../owner-requests/inbox";
+} from "../../inbox/inbox";
+import { matterRowsNowOf, readMatterRowsNow } from "../../matters/matter-rows";
+import { readMatterTalk } from "../../matters/matter-talk-read";
 import { readMatterSpending } from "../../status/spending-read";
 import { connectorTool, IfNot } from "../mcp-tool";
 

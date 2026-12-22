@@ -52,7 +52,10 @@ import { checks } from "../../todo-list/backend";
 import { lastNeedsYouOf } from "../agents/agent-service-health";
 import { readAgentSection } from "../agents/registered-agents";
 import { backup, backupLine } from "../backups/backup";
-import { healBridges } from "../messaging/bridges";
+import { healBridges } from "../bridges/bridges";
+import { supervisedJob } from "../health/job-status";
+import { writeSpendingDays } from "../health/spending";
+import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 import { syncPast } from "../outputs/past-calendar";
 import type { Mail } from "../outputs/report";
 import {
@@ -66,9 +69,6 @@ import {
 } from "../outputs/report";
 import { ARCHIVE_LOOKBACK, openIncidents } from "../processes/archive";
 import { snapshot } from "../status/snapshot";
-import { writeSpendingDays } from "../status/spending";
-import { isUpdateChecksAllowed } from "../status/update-checks-policy";
-import { supervisedJob } from "../watcher/job-status";
 import { backfill } from "./backfill";
 import {
   listedActionsForNight,

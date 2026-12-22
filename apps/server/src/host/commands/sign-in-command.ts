@@ -3,9 +3,9 @@ import { Command } from "commander";
 import { modelLabelerOf } from "../../agent-service-reads/agent-choices";
 import { linkedCodexHome } from "../../core/codex-login";
 import { settings } from "../../core/settings";
+import { isCloudVoiceAuthorized } from "../platform/computer";
 import { hostPlatform } from "../platform/host-platform";
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
-import { isCloudVoiceAuthorized } from "../setup/computer";
 import type { SignInResult } from "../setup/provider-sign-in";
 import {
   installClaude,

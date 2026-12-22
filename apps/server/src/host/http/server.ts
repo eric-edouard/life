@@ -20,11 +20,11 @@ import {
 } from "../connector/connector-http";
 import { keyRefusal } from "../connector/local-key";
 import { isPairedClient } from "../connector/oauth-store";
-import { hostPlatform } from "../platform/host-platform";
 import {
   writeConnectorOriginPolicy,
   writeUpdateChecksPolicy,
-} from "../status/update-checks-policy";
+} from "../health/update-checks-policy";
+import { hostPlatform } from "../platform/host-platform";
 import { syncEmbedderModel } from "../watcher/watch-jobs";
 import { artifactRoutes } from "./artifact-routes";
 import { askFileRoutes } from "./ask-files-routes";

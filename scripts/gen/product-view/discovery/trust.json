@@ -282,7 +282,7 @@
       "limits": "Un-downloaded iCloud Photos on the Mac leave payment slips missing until synced. A payment event already claimed by one card cannot settle a second card, and Life never initiates bank transfers.",
       "sources": [
         "apps/server/src/memory/lookups/payment-evidence.ts:436",
-        "apps/server/src/host/owner-requests/inbox.ts:100",
+        "apps/server/src/host/inbox/inbox.ts:100",
         "apps/server/src/host/owner-requests/done-seen.ts:85",
         "apps/server/src/memory/owner-requests/payment-slip.ts:19"
       ],

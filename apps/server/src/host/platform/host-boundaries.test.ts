@@ -102,7 +102,7 @@ test("host-boundaries: every host family has its own zone and command/Windows im
   expect(
     importProblems(
       `${HOST}watcher/watch.ts`,
-      'import {WINDOWS_HOST} from "../windows/host-platform-windows"'
+      'import {WINDOWS_HOST} from "./host-platform-windows"'
     )
   ).toStrictEqual(["shared host imports Windows implementation"]);
   expect(

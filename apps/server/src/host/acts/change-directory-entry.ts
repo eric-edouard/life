@@ -44,7 +44,7 @@ import {
 } from "../../records/owner-text";
 import { Bcp47, ME, PictureFrom } from "../../records/people-file";
 import { Project } from "../../records/project";
-import { recordOwnerChange } from "../settings/owner-changes";
+import { recordOwnerChange } from "../health/owner-changes";
 import { listRow } from "../setup/init";
 
 // Changes his directory (docs/glossary.md: his people, organizations, projects, areas and goals, in truth/) by his own

@@ -18,8 +18,8 @@ import { DAYS } from "../../memory/units/gather";
 import { prepareHistoricalZones } from "../../memory/units/historical-zones";
 import { llmFor, providerOf, readMemoryLoginStamp } from "../../models/llm";
 import type { Holding, HoldingNoun } from "../../sources/shared/contract";
-import { spendGuard } from "../status/spending";
-import { supervisedJob } from "../watcher/job-status";
+import { supervisedJob } from "../health/job-status";
+import { spendGuard } from "../health/spending";
 import { processingStepOf, stepContext } from "./processing-steps";
 
 // The backfill's estimate: what reading his history from a day would cost, before he picks that day (the setup's

@@ -9,12 +9,12 @@ import {
   isCapable,
   speechModeOf,
 } from "../platform/computer-facts";
-import type { SpeechServiceRecord } from "./speech-install";
+import type { SpeechServiceRecord } from "../platform/speech-install";
 import {
   readSpeechRecord,
   recordInstalling,
   recordStarting,
-} from "./speech-install";
+} from "../platform/speech-install";
 import { installSpeechOnMac } from "./speech-install-mac";
 import type { VoiceInputs } from "./voice";
 import { recognitionOfRecord, voiceRecognitionOf } from "./voice-recognition";

@@ -68,6 +68,12 @@ import {
 } from "../acts/change-todo-item";
 import { connectorOrigin, isLoopbackOrigin } from "../connector/connector-http";
 import { readPairedApps } from "../connector/oauth-store";
+import { recordOwnerChange } from "../health/owner-changes";
+import {
+  writeConnectorOriginPolicy,
+  writeUpdateChecksPolicy,
+} from "../health/update-checks-policy";
+import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { readHostPower } from "../platform/never-sleep";
 import { readUnlock } from "../platform/unlock-mac";
@@ -77,13 +83,8 @@ import {
 } from "../processes/embedder-model";
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
-import { effectiveVoiceTranscriberOf } from "../setup/computer";
 import type { EngineChoice } from "../setup/init";
 import { macStepsOf, readMacStepStatuses } from "../setup/mac-steps";
-import {
-  writeConnectorOriginPolicy,
-  writeUpdateChecksPolicy,
-} from "../status/update-checks-policy";
 import type { AIAccountsOverview } from "./ai-accounts-overview";
 import {
   accountLabelOf,
@@ -92,7 +93,6 @@ import {
   limitSentenceOf,
   readAIAccountsOverview,
 } from "./ai-accounts-overview";
-import { recordOwnerChange } from "./owner-changes";
 
 // The gate: his one way to change a setting, from every door (the screen, Ask Life, `bun life settings`, setup and a
 // card), and the one read of them all. It looks each key up on the list (`SETTING_DEFINITIONS`), checks the value and

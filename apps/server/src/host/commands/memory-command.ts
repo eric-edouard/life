@@ -24,6 +24,8 @@ import { locked } from "../../memory/store/memory-lock";
 import { isDay } from "../../memory/time/zone-time";
 import { DAYS } from "../../memory/units/gather";
 import { deleteFromMemoryAndTodoItems } from "../acts/deletion-door";
+import { spendGuard } from "../health/spending";
+import { readOpenRequestForOwner, readOpenRequests } from "../inbox/inbox";
 import { recordHisCorrection } from "../matters/correct-matter";
 import { readPeopleAndOrganizations } from "../matters/matter-rows";
 import { hostObserverReaders } from "../matters/observer-readers";
@@ -34,13 +36,8 @@ import type {
 } from "../night/processing-steps";
 import { PROCESSING_STEPS, stepContext } from "../night/processing-steps";
 import { readPublishedMeeting } from "../outputs/appointments-calendar";
-import {
-  readOpenRequestForOwner,
-  readOpenRequests,
-} from "../owner-requests/inbox";
 import { searchFor } from "../search/search-worker";
 import { changeSetting } from "../settings/settings-gate";
-import { spendGuard } from "../status/spending";
 import type { ExitSlot } from "./cli-output";
 import { addSub } from "./cli-output";
 import { lookAt, writeWaitChecks } from "./matter-look-commands";

@@ -23,7 +23,7 @@ import { SECRETS } from "../../core/secret";
 import { setSettings, settings } from "../../core/settings";
 import { OwnerChange } from "../../records/owner-change";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import { OWNER_CHANGES } from "../settings/owner-changes";
+import { OWNER_CHANGES } from "../health/owner-changes";
 import {
   BACKUP_LOCK,
   BACKUP_STAGING,

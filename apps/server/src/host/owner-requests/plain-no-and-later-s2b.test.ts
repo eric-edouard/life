@@ -28,8 +28,8 @@ import {
 import { LedgerEntry } from "../../records/ledger-entry";
 import { action } from "../../test-data/record-fixtures";
 import { seedMatterEvents } from "../../test-data/test-matters";
+import { readPendingOwnerRequests } from "../inbox/inbox";
 import { answerWithResult } from "./answer-result";
-import { readPendingOwnerRequests } from "./inbox";
 
 const NOW = new Date("2026-12-18T10:00:00.000Z");
 

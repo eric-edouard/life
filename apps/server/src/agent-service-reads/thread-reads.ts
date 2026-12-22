@@ -17,7 +17,7 @@ import { isAskSqlOf } from "./ask-files";
 
 // The agent service store's reads behind his thread: his thread entries and their handed work, his words told on a matter and
 // the agents' quiet lines. Raw rows only; the thread's shaping, its joins with memory and its wakes stay with their
-// callers (`host/owner-requests/life-thread.ts`).
+// callers (`host/life-thread/life-thread.ts`).
 
 export const SPOKEN_KEY = /^entry_[a-f0-9]{12}$/u;
 

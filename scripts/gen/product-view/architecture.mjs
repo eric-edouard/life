@@ -127,7 +127,7 @@ const paths = {
     "apps/server/src/host/settings",
     "apps/ios/Life/{Settings,Profile}/**",
     "apps/server/src/core/preferences*",
-    "apps/server/src/host/status/spending*",
+    "apps/server/src/host/health/spending*",
     "apps/ios/Kit/Sources/OwnerSettings",
     "apps/server/src/host/http/tools/setting*",
   ],

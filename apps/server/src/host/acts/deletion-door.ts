@@ -6,7 +6,7 @@ import {
   deleteFromMemory,
 } from "../../memory/delete-from-memory";
 import { addOnShownDerivedOf } from "../../personal/personal-add-ons";
-import { deletionThreadReads } from "../owner-requests/life-thread";
+import { deletionThreadReads } from "../life-thread/life-thread";
 import { changeMatterTodoItems } from "./change-todo-item";
 
 // A deletion as his doors make it (`delete_from_memory`, the main session's, `bun life memory delete`): memory's door,

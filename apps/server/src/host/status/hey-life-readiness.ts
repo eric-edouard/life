@@ -12,7 +12,7 @@ import {
   voiceRefusalTurnRefsOf,
   withVoiceTurnLookup,
 } from "../../sources/voice-server/voice-turns";
-import { safe } from "./safe-read";
+import { safe } from "../health/safe-read";
 
 // Deterministic Hey Life readiness and missed-wake recovery read for his phone (`read_hey_life_readiness`).
 // Purely local, read-only, no model call, no telemetry: IDs, counts and times only, never words.

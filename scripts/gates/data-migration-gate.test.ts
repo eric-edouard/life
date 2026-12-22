@@ -14,7 +14,7 @@ import {
 import {
   HOST_UPDATE_PHASES,
   readHostUpdateStatus,
-} from "@life/server/src/host/status/host-update-status";
+} from "@life/server/src/host/updates/host-update-status";
 import {
   MEMORY_STORE_VERSION,
   openMemoryStore,

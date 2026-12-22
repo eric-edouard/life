@@ -10,7 +10,7 @@ import type {
 import { FilterReadingsFile } from "../../records/chat-filter-reading";
 import type { ChatFilter, ChatMarks } from "../../records/chat-mark";
 import type { ChatCursor } from "../../wire/chat-message";
-import { recordOwnerChange } from "../settings/owner-changes";
+import { recordOwnerChange } from "../health/owner-changes";
 import { chatFiltersOf, filterDigestOf } from "./chat-filter-change";
 import type { MessagingOf } from "./chat-marks";
 import {

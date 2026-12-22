@@ -27,7 +27,7 @@ import {
   PROVIDER_FAILURE,
   RUN_FAILURE,
 } from "../../wire/main-session-wire";
-import { ask } from "../owner-requests/asks";
+import { ask } from "../acts/asks";
 import {
   missedWakeTurnsOf,
   readHeyLifeReadiness,

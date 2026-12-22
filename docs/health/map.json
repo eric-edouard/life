@@ -146,7 +146,7 @@
       "from": "https://github.com/eric-edouard/life/pull/3136"
     },
     {
-      "command": "rg -n 'basis: s.basis|p.provider|isBilled' apps/server/src/{host/status/spending*,memory/runs/spends}.ts",
+      "command": "rg -n 'basis: s.basis|p.provider|isBilled' apps/server/src/{host/health/spending*,memory/runs/spends}.ts",
       "why": "Check mixed billing bases across turns and days.",
       "from": "https://github.com/eric-edouard/life/pull/3134"
     },
@@ -1581,7 +1581,7 @@
             "apps/server/src/host/night/nightly.ts",
             "apps/server/src/models/llm.ts",
             "apps/server/src/models/model-call.ts",
-            "apps/server/src/host/status/spending.ts",
+            "apps/server/src/host/health/spending.ts",
             "apps/server/src/host/commands/memory-command.ts"
           ]
         }
@@ -6040,7 +6040,7 @@
           "apps/server/src/events/*.ts",
           "apps/server/src/core/agent-tool-wire.ts",
           "apps/server/src/host/http/mcp-tool.ts",
-          "apps/server/src/host/connector/event-stream.ts",
+          "apps/server/src/host/http/event-stream.ts",
           "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts",
           "apps/server/src/core/refused.ts",
           "apps/server/src/core/collection-page.ts",
@@ -6242,7 +6242,7 @@
           "apps/server/src/events/*.ts",
           "apps/server/src/core/agent-tool-wire.ts",
           "apps/server/src/host/http/mcp-tool.ts",
-          "apps/server/src/host/connector/event-stream.ts",
+          "apps/server/src/host/http/event-stream.ts",
           "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts",
           "apps/server/src/core/refused.ts",
           "apps/server/src/core/collection-page.ts",
@@ -6312,7 +6312,7 @@
           "apps/server/src/events/*.ts",
           "apps/server/src/core/agent-tool-wire.ts",
           "apps/server/src/host/http/mcp-tool.ts",
-          "apps/server/src/host/connector/event-stream.ts",
+          "apps/server/src/host/http/event-stream.ts",
           "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts",
           "apps/server/src/core/refused.ts",
           "apps/server/src/core/collection-page.ts",
@@ -6605,7 +6605,7 @@
           "apps/server/src/events/*.ts",
           "apps/server/src/core/agent-tool-wire.ts",
           "apps/server/src/host/http/mcp-tool.ts",
-          "apps/server/src/host/connector/event-stream.ts",
+          "apps/server/src/host/http/event-stream.ts",
           "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts",
           "apps/server/src/core/refused.ts",
           "apps/server/src/core/collection-page.ts",

@@ -9,12 +9,12 @@ import { readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { HEADERS, text } from "../connector/connector-http";
 import { isPhoneClient, readOAuthState } from "../connector/oauth-store";
+import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 import { hostPlatform } from "../platform/host-platform";
-import type { HostUpdateStatus } from "../status/host-update-status";
-import { OFFER, readHostUpdateStatus } from "../status/host-update-status";
 import { pilotBuild } from "../status/pilot-build";
-import { readMigrationProgress } from "../status/recovery-handshake";
-import { isUpdateChecksAllowed } from "../status/update-checks-policy";
+import type { HostUpdateStatus } from "../updates/host-update-status";
+import { OFFER, readHostUpdateStatus } from "../updates/host-update-status";
+import { readMigrationProgress } from "../updates/recovery-handshake";
 import type { Admitted } from "./auth";
 import { isHisPhone, signInBodyLimit, signInJsonOf } from "./sign-in-routes";
 

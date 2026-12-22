@@ -2353,7 +2353,7 @@
       "count": 1
     }
   },
-  "apps/server/src/host/connector/channel-events-poll.test.ts": {
+  "apps/server/src/host/http/channel-events-poll.test.ts": {
     "require-await": {
       "count": 2
     },
@@ -2372,7 +2372,7 @@
       "count": 2
     }
   },
-  "apps/server/src/host/connector/event-poll.test.ts": {
+  "apps/server/src/host/http/event-poll.test.ts": {
     "require-await": {
       "count": 2
     },
@@ -2380,7 +2380,7 @@
       "count": 7
     }
   },
-  "apps/server/src/host/connector/event-poll.ts": {
+  "apps/server/src/host/http/event-poll.ts": {
     "promise/catch-or-return": {
       "count": 1
     },
@@ -2403,7 +2403,7 @@
       "count": 1
     }
   },
-  "apps/server/src/host/connector/event-stream.test.ts": {
+  "apps/server/src/host/http/event-stream.test.ts": {
     "promise/no-callback-in-promise": {
       "count": 1
     },
@@ -2433,7 +2433,7 @@
       "count": 4
     }
   },
-  "apps/server/src/host/connector/owner-request-events.test.ts": {
+  "apps/server/src/host/http/owner-request-events.test.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 1
     }
@@ -3268,12 +3268,12 @@
       "count": 1
     }
   },
-  "apps/server/src/host/messaging/app-keys.ts": {
+  "apps/server/src/host/bridges/app-keys.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     }
   },
-  "apps/server/src/host/messaging/bridge-check.ts": {
+  "apps/server/src/host/bridges/bridge-check.ts": {
     "life/no-silent-catch": {
       "count": 1
     },
@@ -3284,7 +3284,7 @@
       "count": 1
     }
   },
-  "apps/server/src/host/messaging/bridges.test.ts": {
+  "apps/server/src/host/bridges/bridges.test.ts": {
     "require-await": {
       "count": 1
     },
@@ -3295,7 +3295,7 @@
       "count": 1
     }
   },
-  "apps/server/src/host/messaging/bridges.ts": {
+  "apps/server/src/host/bridges/bridges.ts": {
     "typescript/no-unnecessary-condition": {
       "count": 1
     },
@@ -3508,17 +3508,17 @@
       "count": 1
     }
   },
-  "apps/server/src/host/messaging/network-reconnect.test.ts": {
+  "apps/server/src/host/bridges/network-reconnect.test.ts": {
     "typescript/no-unsafe-assignment": {
       "count": 1
     }
   },
-  "apps/server/src/host/messaging/network-sign-in.test.ts": {
+  "apps/server/src/host/bridges/network-sign-in.test.ts": {
     "typescript/no-floating-promises": {
       "count": 1
     }
   },
-  "apps/server/src/host/messaging/network-sign-in.ts": {
+  "apps/server/src/host/bridges/network-sign-in.ts": {
     "life/no-silent-catch": {
       "count": 2
     },
@@ -3529,12 +3529,12 @@
       "count": 1
     }
   },
-  "apps/server/src/host/messaging/portal-joins.ts": {
+  "apps/server/src/host/bridges/portal-joins.ts": {
     "typescript/switch-exhaustiveness-check": {
       "count": 1
     }
   },
-  "apps/server/src/host/messaging/sign-in-browser.ts": {
+  "apps/server/src/host/bridges/sign-in-browser.ts": {
     "life/no-silent-catch": {
       "count": 1
     },
@@ -3804,7 +3804,7 @@
       "count": 4
     }
   },
-  "apps/server/src/host/owner-requests/asks.ts": {
+  "apps/server/src/host/acts/asks.ts": {
     "typescript/prefer-nullish-coalescing": {
       "count": 1
     },
@@ -3859,17 +3859,17 @@
       "count": 1
     }
   },
-  "apps/server/src/host/owner-requests/inbox.ts": {
+  "apps/server/src/host/inbox/inbox.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 11
     }
   },
-  "apps/server/src/host/owner-requests/life-thread-push.test.ts": {
+  "apps/server/src/host/life-thread/life-thread-push.test.ts": {
     "typescript/no-unsafe-assignment": {
       "count": 2
     }
   },
-  "apps/server/src/host/owner-requests/life-thread-wire.test.ts": {
+  "apps/server/src/host/life-thread/life-thread-wire.test.ts": {
     "typescript/no-unsafe-call": {
       "count": 1
     },
@@ -3880,7 +3880,7 @@
       "count": 6
     }
   },
-  "apps/server/src/host/owner-requests/life-thread.test.ts": {
+  "apps/server/src/host/life-thread/life-thread.test.ts": {
     "typescript/no-unsafe-assignment": {
       "count": 2
     },
@@ -3900,7 +3900,7 @@
       "count": 1
     }
   },
-  "apps/server/src/host/owner-requests/life-thread.ts": {
+  "apps/server/src/host/life-thread/life-thread.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 5
     },
@@ -3928,7 +3928,7 @@
       "count": 2
     }
   },
-  "apps/server/src/host/owner-requests/one-password-op.ts": {
+  "apps/server/src/host/site-sign-in/one-password-op.ts": {
     "life/no-silent-catch": {
       "count": 1
     },
@@ -3936,12 +3936,12 @@
       "count": 3
     }
   },
-  "apps/server/src/host/owner-requests/owner-request-chat-files.test.ts": {
+  "apps/server/src/host/inbox/owner-request-chat-files.test.ts": {
     "typescript/no-unnecessary-condition": {
       "count": 6
     }
   },
-  "apps/server/src/host/owner-requests/owner-request-chat-files.ts": {
+  "apps/server/src/host/inbox/owner-request-chat-files.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 2
     }
@@ -4007,7 +4007,7 @@
       "count": 5
     }
   },
-  "apps/server/src/host/owner-requests/owner-request-revision-flow.test.ts": {
+  "apps/server/src/host/inbox/owner-request-revision-flow.test.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 4
     }
@@ -4017,7 +4017,7 @@
       "count": 14
     }
   },
-  "apps/server/src/host/owner-requests/sign-in-by-his-word.ts": {
+  "apps/server/src/host/site-sign-in/sign-in-by-his-word.ts": {
     "life/no-silent-catch": {
       "count": 2
     },
@@ -4025,17 +4025,17 @@
       "count": 1
     }
   },
-  "apps/server/src/host/owner-requests/signed-in-page.ts": {
+  "apps/server/src/host/site-sign-in/signed-in-page.ts": {
     "life/no-silent-catch": {
       "count": 1
     }
   },
-  "apps/server/src/host/owner-requests/signed-in-site-call.ts": {
+  "apps/server/src/host/site-sign-in/signed-in-site-call.ts": {
     "life/no-silent-catch": {
       "count": 1
     }
   },
-  "apps/server/src/host/owner-requests/site-sign-in.ts": {
+  "apps/server/src/host/site-sign-in/site-sign-in.ts": {
     "life/no-silent-catch": {
       "count": 5
     }
@@ -4195,7 +4195,7 @@
       "count": 7
     }
   },
-  "apps/server/src/host/setup/computer-handoffs.ts": {
+  "apps/server/src/host/platform/computer-handoffs.ts": {
     "typescript/no-unnecessary-condition": {
       "count": 3
     },
@@ -4203,7 +4203,7 @@
       "count": 1
     }
   },
-  "apps/server/src/host/setup/computer.test.ts": {
+  "apps/server/src/host/platform/computer.test.ts": {
     "bun:test/expect-expect": {
       "count": 1
     }
@@ -4226,7 +4226,7 @@
       "count": 1
     }
   },
-  "apps/server/src/host/setup/mac-access.test.ts": {
+  "apps/server/src/host/platform/mac-access.test.ts": {
     "bun:test/expect-expect": {
       "count": 1
     },
@@ -4243,7 +4243,7 @@
       "count": 2
     }
   },
-  "apps/server/src/host/setup/mac-access.ts": {
+  "apps/server/src/host/platform/mac-access.ts": {
     "promise/catch-or-return": {
       "count": 1
     },
@@ -4309,7 +4309,7 @@
       "count": 1
     }
   },
-  "apps/server/src/host/status/card.ts": {
+  "apps/server/src/host/health/card.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 1
     }
@@ -4324,7 +4324,7 @@
       "count": 1
     }
   },
-  "apps/server/src/host/status/safe-read.ts": {
+  "apps/server/src/host/health/safe-read.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     }
@@ -4347,12 +4347,12 @@
       "count": 1
     }
   },
-  "apps/server/src/host/status/spending.test.ts": {
+  "apps/server/src/host/health/spending.test.ts": {
     "require-await": {
       "count": 1
     }
   },
-  "apps/server/src/host/status/spending.ts": {
+  "apps/server/src/host/health/spending.ts": {
     "no-unmodified-loop-condition": {
       "count": 1
     },
@@ -4383,12 +4383,12 @@
       "count": 2
     }
   },
-  "apps/server/src/host/watcher/job-status.test.ts": {
+  "apps/server/src/host/health/job-status.test.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 1
     }
   },
-  "apps/server/src/host/watcher/job-status.ts": {
+  "apps/server/src/host/health/job-status.ts": {
     "typescript/consistent-return": {
       "count": 2
     },
@@ -4478,7 +4478,7 @@
       "count": 1
     }
   },
-  "apps/server/src/host/windows/backup-windows.ts": {
+  "apps/server/src/host/platform/backup-windows.ts": {
     "typescript/no-misused-spread": {
       "count": 1
     },
@@ -4486,12 +4486,12 @@
       "count": 1
     }
   },
-  "apps/server/src/host/windows/children.test.ts": {
+  "apps/server/src/host/platform/children.test.ts": {
     "typescript/strict-void-return": {
       "count": 3
     }
   },
-  "apps/server/src/host/windows/children.ts": {
+  "apps/server/src/host/platform/children.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 2
     },
@@ -4499,7 +4499,7 @@
       "count": 1
     }
   },
-  "apps/server/src/host/windows/job-object.test.ts": {
+  "apps/server/src/host/platform/job-object.test.ts": {
     "typescript/no-floating-promises": {
       "count": 1
     },
@@ -4507,12 +4507,12 @@
       "count": 1
     }
   },
-  "apps/server/src/host/windows/job-object.ts": {
+  "apps/server/src/host/platform/job-object.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     }
   },
-  "apps/server/src/host/windows/phone-link.ts": {
+  "apps/server/src/host/platform/phone-link.ts": {
     "typescript/no-unnecessary-condition": {
       "count": 1
     }
@@ -4629,7 +4629,7 @@
       "count": 1
     }
   },
-  "apps/server/src/host/windows/speech-windows.ts": {
+  "apps/server/src/host/platform/speech-windows.ts": {
     "typescript/no-unnecessary-condition": {
       "count": 1
     }

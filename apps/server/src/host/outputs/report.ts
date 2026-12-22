@@ -27,9 +27,9 @@ import type { describeFiles } from "../../memory/units/message-files";
 import { enabledSources, listening } from "../../memory/units/sources";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { entryLine } from "../../records/ledger-entry";
-import type { Card } from "../status/card";
-import { isCrashLoopCard } from "../status/crash-card";
-import { isWatcherPolling, readWatcherHealth } from "../watcher/watcher-health";
+import type { Card } from "../health/card";
+import { isCrashLoopCard } from "../health/crash-card";
+import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import type { Digest, Section } from "./report-mail";
 import { renderHtml } from "./report-mail";
 
