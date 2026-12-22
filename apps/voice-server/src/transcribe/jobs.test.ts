@@ -30,8 +30,8 @@ import {
   seedTranscript,
   testDb,
 } from "../test-support/testing";
-import { PARSER_VERSION } from "./mai";
 import { priceAdmission } from "./mai-pricing";
+import { PARSER_VERSION } from "./provider-transcript";
 import { wakeClipOf } from "./transcript";
 import { rebuildTurns } from "./turns";
 

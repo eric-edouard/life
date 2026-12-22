@@ -39,7 +39,13 @@ import {
   touchesQuiet,
   withdrawJob,
 } from "../store/index";
-import type { TranscriptionConfig } from "./config";
+import type { MaiUse, TranscriptionConfig } from "./config";
+import {
+  effectiveTranscriber,
+  maiDisallowed,
+  remoteDictationDisallowed,
+  wakeClipDisallowed,
+} from "./config";
 import { hearRouted, WAKE_CLIP_TIMEOUT_MS } from "./hear-routed";
 import type { OnCompleted } from "./job-results";
 import {
@@ -55,21 +61,14 @@ import {
   retryMsOf,
   WAKE_RETRY_MS,
 } from "./job-sends";
-import { parseTranscript, submit } from "./mai";
+import { submit } from "./mai";
 import { priceAdmission } from "./mai-pricing";
 import type { Priority } from "./mai-slots";
 import { maiSlots } from "./mai-slots";
+import { parseTranscript } from "./provider-transcript";
 import type { Route } from "./route-turns";
 import { routeIn, transcriptOf } from "./route-turns";
-import type { MaiUse } from "./speech-service";
-import {
-  effectiveTranscriber,
-  maiDisallowed,
-  remoteDictationDisallowed,
-  speechServiceSet,
-  transcribeBlock,
-  wakeClipDisallowed,
-} from "./speech-service";
+import { speechServiceSet, transcribeBlock } from "./speech-service";
 import { wakeClipOf } from "./transcript";
 
 // A block heard at the speech service stops waiting for a MAI slot this long before its cut-off, so reconcile
