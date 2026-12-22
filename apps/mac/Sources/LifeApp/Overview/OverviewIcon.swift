@@ -19,8 +19,8 @@ struct OverviewIcon: View {
             Image(systemName: symbol)
                 .accessibilityHidden(true)
         } else if let mark = Self.mark(name) {
-            Image(nsImage: mark).accessibilityHidden(true).renderingMode(.template).resizable().scaledToFit().frame(
-                width: size, height: size)
+            Image(nsImage: mark).renderingMode(.template).resizable().scaledToFit().frame(width: size, height: size)
+                .accessibilityHidden(true)
         } else {
             Integration.icon(name, size: size)
         }
