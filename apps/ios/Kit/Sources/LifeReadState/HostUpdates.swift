@@ -17,6 +17,13 @@ public final class HostUpdates {
         case prolongedSilence(lastContactAt: Date?)
     }
 
+    public enum ManualCheckState: Sendable, Equatable {
+        case idle
+        case checking
+        case confirmed
+        case unconfirmed
+    }
+
     private struct Attempt: Codable {
         let origin: URL
         let client: String?
@@ -54,6 +61,7 @@ public final class HostUpdates {
     public private(set) var sending = false
     public private(set) var checkingNow = false
     public private(set) var lastCheckConfirmed = false
+    public private(set) var manualCheckState: ManualCheckState = .idle
     public private(set) var revision = 0
 
     public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
@@ -73,6 +81,7 @@ public final class HostUpdates {
         sending = false
         checkingNow = false
         lastCheckConfirmed = false
+        manualCheckState = .idle
         clearAttempt()
         clearHandoff()
     }
@@ -113,7 +122,12 @@ public final class HostUpdates {
         }
         return attempt?.lastStage
     }
-    public var lastKnownProgress: HostUpdate.Progress? { status?.progress ?? attempt?.lastProgress }
+    public var lastKnownProgress: HostUpdate.Progress? {
+        if let status {
+            return status.progress
+        }
+        return attempt?.lastProgress
+    }
     public var deviceLabel: String { status?.platform == .windows ? "PC" : "Mac" }
     public var handoffOpenedAt: Date? { handoff?.openedAt }
     public var handoffExpectedBuild: String? { handoff?.expectedBuild }
@@ -153,7 +167,9 @@ public final class HostUpdates {
     }
 
     public var isConfirmedUpToDate: Bool {
-        guard !isInProgress, !needsRecoveryAttention, phone?.advice == nil else { return false }
+        guard !isInProgress, !needsRecoveryAttention, manualCheckState != .unconfirmed, phone?.advice == nil else {
+            return false
+        }
         return status?.phase == .current || status?.phase == .updated
     }
 
@@ -295,7 +311,14 @@ public final class HostUpdates {
             if showSuccess, attempt?.coordinatedTwoDevice == true {
                 completedWasCoordinated = true
             }
+            let priorCheckedAt = status?.lastCheckedAt
+            let priorOffer = status?.offer
             status = fresh
+            if manualCheckState == .unconfirmed,
+                (fresh.lastCheckedAt != nil && fresh.lastCheckedAt != priorCheckedAt) || fresh.offer != priorOffer
+            {
+                manualCheckState = .idle
+            }
             if let later {
                 if fresh.deferred != true, fresh.offer == later.offer, now < later.until {
                     notice = "Checking reminder…"
@@ -313,8 +336,8 @@ public final class HostUpdates {
                     || (fresh.attemptId != nil && fresh.attemptId == currentAttempt.attemptId)
                 if matches {
                     if fresh.attemptId != nil { currentAttempt.attemptId = fresh.attemptId }
-                    if fresh.phase == .checking, fresh.stage != nil { currentAttempt.lastStage = fresh.stage }
-                    if fresh.progress != nil { currentAttempt.lastProgress = fresh.progress }
+                    currentAttempt.lastStage = fresh.phase == .checking ? fresh.stage : nil
+                    currentAttempt.lastProgress = fresh.progress
                     persistAttempt(currentAttempt)
                 }
                 switch fresh.phase {
@@ -369,10 +392,11 @@ public final class HostUpdates {
         _ = await refresh(life, exchange: exchange)
     }
 
-    /// Explicit owner-triggered check: posts `{ action: "check" }` when supported and waits briefly for a newer `lastCheckedAt`.
+    /// Explicit owner-triggered check: posts `{ action: "check" }` when supported and waits up to 12s
+    /// (covering Windows 5s pickup + feed lookup + publish) for a newer `lastCheckedAt` or offer change.
     public func checkNow(
         for life: PairedLife,
-        pollAttempts: Int = 5,
+        pollAttempts: Int = 13,
         pollDelayNanoseconds: UInt64 = 1_000_000_000,
         exchange: Exchange
     ) async {
@@ -382,6 +406,7 @@ public final class HostUpdates {
         }
         checkingNow = true
         lastCheckConfirmed = false
+        manualCheckState = .checking
         defer { checkingNow = false }
         let beforeCheckedAt = status?.lastCheckedAt
         let beforeOffer = status?.offer
@@ -392,19 +417,25 @@ public final class HostUpdates {
         }
         if !postedCheck {
             _ = await refresh(life, exchange: exchange)
+            manualCheckState = .unconfirmed
             return
         }
         for attemptIndex in 0..<max(1, pollAttempts) {
             if attemptIndex > 0, pollDelayNanoseconds > 0 {
-                do { try await Task.sleep(nanoseconds: pollDelayNanoseconds) } catch { return }
+                do { try await Task.sleep(nanoseconds: pollDelayNanoseconds) } catch {
+                    manualCheckState = .unconfirmed
+                    return
+                }
             }
             _ = await refresh(life, exchange: exchange)
             let updatedCheckedAt = status?.lastCheckedAt
             if (updatedCheckedAt != nil && updatedCheckedAt != beforeCheckedAt) || status?.offer != beforeOffer {
                 lastCheckConfirmed = true
+                manualCheckState = .confirmed
                 return
             }
         }
+        manualCheckState = .unconfirmed
     }
 
     public func choose(_ action: HostUpdate.Action, status shown: HostUpdate, for life: PairedLife, exchange: Exchange)

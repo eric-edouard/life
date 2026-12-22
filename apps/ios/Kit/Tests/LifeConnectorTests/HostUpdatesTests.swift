@@ -320,7 +320,46 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
         return .status(n >= 2 ? after : before)
     }
     #expect(updates.lastCheckConfirmed)
+    #expect(updates.manualCheckState == .confirmed)
     #expect(updates.isConfirmedUpToDate)
+
+    // Timed-out or rejected manual check surfaces .unconfirmed and NEVER claims up to date.
+    await updates.checkNow(for: paired, pollAttempts: 2, pollDelayNanoseconds: 0) { _, decision in
+        if decision != nil { return .received }
+        return .status(after)
+    }
+    #expect(!updates.lastCheckConfirmed)
+    #expect(updates.manualCheckState == .unconfirmed)
+    #expect(!updates.isConfirmedUpToDate)
+}
+
+@MainActor @Test func downloadProgressClearsWhenHostAdvancesToInstallingOrChecking() async throws {
+    let name = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let paired = PairedLife(origin: testURL("https://example.invalid"), clientID: "phone-1", generation: 1)
+    let updates = HostUpdates(defaults: defaults)
+
+    let offer = try snapshot("available")
+    _ = await updates.refresh(paired) { _, _ in .status(offer) }
+    await updates.choose(.update, status: offer, for: paired) { _, _ in .received }
+
+    let downloaded = try JSONDecoder().decode(
+        HostUpdate.self,
+        from: Data(
+            """
+            {"platform":"mac","phase":"downloading","current":"1.0.0","target":"2.0.0",
+            "progress":{"completed":1000,"total":1000,"unit":"bytes"}}
+            """.utf8))
+    _ = await updates.refresh(paired) { _, _ in .status(downloaded) }
+    #expect(updates.lastKnownProgress?.completed == 1000)
+
+    // Advancing to installing clears cached download progress immediately (no stale "100% downloaded").
+    _ = await updates.refresh(paired) { _, _ in .status(try snapshot("installing")) }
+    #expect(updates.lastKnownProgress == nil)
+    // Even after a subsequent brief disconnect during restart, stale download bytes stay gone.
+    _ = await updates.refresh(paired) { _, _ in throw URLError(.timedOut) }
+    #expect(updates.lastKnownProgress == nil)
 }
 
 @MainActor @Test func coordinatedTwoDeviceStepTwoPersistsAndNeverPromptsPhoneForUpdateComputer() async throws {

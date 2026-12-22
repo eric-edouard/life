@@ -735,6 +735,7 @@ export function updateLoopOf(
         if (!isBusyOffer()) {
           applyCheckedAsset(asset);
         }
+        heartbeat();
       } catch (error) {
         onError?.(error);
       } finally {

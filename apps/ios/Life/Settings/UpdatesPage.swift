@@ -105,6 +105,14 @@ struct UpdatesPage: View {
         }
     }
 
+    private func isProgressRelevant(_ progress: HostUpdate.Progress) -> Bool {
+        guard let phase = updates.status?.phase else { return true }
+        switch progress.unit {
+        case .bytes: return phase == .downloading
+        case .steps: return phase == .checking
+        }
+    }
+
     private func detectDistributionChannel() async {
         guard let result = try? await AppTransaction.shared else { return }
         switch result {
@@ -215,6 +223,7 @@ struct UpdatesPage: View {
         case .checking:
             return "Checking which update you need…"
         case .upToDate:
+            if updates.manualCheckState == .unconfirmed { return "Couldn’t confirm right now" }
             return updates.isConfirmedUpToDate ? "Life is up to date" : "Updates on your \(device)"
         }
     }
@@ -311,6 +320,9 @@ struct UpdatesPage: View {
         case .checking:
             return "Checking this iPhone and your \(device)."
         case .upToDate:
+            if updates.manualCheckState == .unconfirmed {
+                return "Life on your \(device) didn’t finish checking yet. Try again in a moment."
+            }
             if updates.isConfirmedUpToDate {
                 return "Your iPhone and \(device) work together."
             }
@@ -319,7 +331,9 @@ struct UpdatesPage: View {
     }
 
     @ViewBuilder private var progressSection: some View {
-        if updates.isInProgress, let progress = updates.lastKnownProgress {
+        if updates.isInProgress, let progress = updates.lastKnownProgress,
+            isProgressRelevant(progress)
+        {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 if let fraction = progress.fraction {
                     ProgressView(value: fraction, total: 1)
