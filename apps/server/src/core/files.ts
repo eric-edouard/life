@@ -65,10 +65,14 @@ export const isThere = (path: string) =>
 /** A small JSON state file, or undefined when it is missing or unreadable. */
 export function readJson<T>(path: string): T | undefined {
   try {
-    return JSON.parse(readFileSync(path, "utf-8"));
+    return readJsonIfThere<T>(path);
   } catch {
     return undefined;
   }
+}
+/** The same where "never written" and "can't be read" must differ: undefined only when it is missing, else it throws. */
+export function readJsonIfThere<T>(path: string): T | undefined {
+  return isThere(path) ? JSON.parse(readFileSync(path, "utf-8")) : undefined;
 }
 /** When a file under `dir` last changed, entries named in `skip` aside (ms; 0: no file). */
 export const newestIn = (dir: string, skip: string[] = []): number =>

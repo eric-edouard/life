@@ -52,7 +52,7 @@ function lastOf(list: Run[], step: string) {
  * (pages: nightly) and the index (rebuilt by the watcher on any change from the voice server and by every processing run: a new index is not new memory).
  * A missing record is "unknown", never healthy.
  */
-const watcherStateOf = (
+export const watcherStateOf = (
   health: ReturnType<typeof readWatcherHealth>,
   isListening: boolean,
   now: number
@@ -70,7 +70,7 @@ const watcherStateOf = (
  * reported, the Pendant pages it still holds, and why speech may be late (`uploads`); null before any heartbeat, the
  * error when the voice server can't be read. Data only: the reader judges it.
  */
-async function readPhoneStatus() {
+export async function readPhoneStatus() {
   const live = await cached("voice-server", 30_000, () =>
     safe(readVoiceServerStatus)
   );
