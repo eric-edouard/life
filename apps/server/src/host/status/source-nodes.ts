@@ -185,11 +185,11 @@ const button = (words: string, does: OverviewAction) => ({ does, words });
 const page = (words: string, name: string) =>
   button(words, { kind: "page", page: name });
 
-/** The supervisor's name of the part that reads each kind of source; none where this computer runs no such part. */
 /** The bridges Windows runs, by source, and the supervisor's name for each. */
 const WINDOWS_BRIDGES: Record<string, string | undefined> = {
   whatsapp: "whatsapp",
 };
+/** The supervisor's name of the part that reads each kind of source; none where this computer runs no such part. */
 export const PARTS = {
   archive: () => "archive",
   bridges: (isWindows: boolean, id: string) =>
