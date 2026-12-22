@@ -2,8 +2,8 @@
 
 A public minor release selects the changed platforms. Desktop downloads go to GitHub and iOS builds go to the internal Pilots group.
 
-The owner's own Mac, iPhone and relays follow main by themselves: `tools/release-main.sh` (a LaunchAgent,
-`install <mail-to>` once) swaps the Mac app, sends a phone build over the air (the install page on his tailnet) and
+The owner's own Mac, iPhone and relays follow main by themselves: `tools/release-main.sh` (two
+LaunchAgents, `install <mail-to>` once) swaps the Mac app, sends a phone build over the air (the install page on his tailnet) and
 deploys the push relay and the web relay for what each landing touches, 10 minutes after main was last seen to move
 (or once work has waited 15 minutes, so a steady stream of landings never starves delivery), and mails him a failure;
 a new phone build reaches him as the install page's notification, never a mail. The phone never waits for main to rest: it gets its new build at once, at most one every 15 minutes (a failed build counts), and waits while this Mac is offline in Tailscale (a VPN cuts it), which serves the install page. GitHub compiles it and the Mac signs it ("Phone builds" below). A swap held by an
@@ -13,11 +13,24 @@ release job's own code is main's too: release checks, swap health and rollback g
 install page (what he can download) and, one line per iPhone, the build each last reported running (its heartbeats):
 they differ until he installs on that phone.
 
+It runs in two lanes, so an iPhone build never holds the Mac: `tick` is the computer lane (the Mac app, then the relays),
+`tick phone` the phone's. The phone lane borrows the checkout for its checks, then builds on its own; Life.app builds in
+`heavy.sh`'s own `mac` lane.
+
+- **Need your change on his Mac now?** From the live checkout, run `tools/release-main.sh now mac`. It only asks: the
+  release job skips the 10-minute rest and does everything else as usual, at most once every 15 minutes, so your turn
+  can end safely. Never run `build-and-swap.sh` yourself.
+- **Pause the Mac alone** (to run a public release on it): `tools/release-main.sh hold mac "<reason>"`. It waits out a
+  swap under way, then prints the commit the Mac runs. Install only a public release that contains it: an older app
+  can't read newer data. `tools/release-main.sh resume mac` brings main back, even at a commit it already released.
+
 When something breaks, nothing waits on him. Each failed target is marked failed at that head and tried again at the
 next one; the first failure starts one repair builder per target per 6 hours (the promoter's private launcher,
 `LIFE_RELEASE_AGENT`), which fixes main through a reviewed PR and asks him only for a decision that is his.
 `tools/release-main.sh hold "<reason>"` is the kill switch: nothing releases until `tools/release-main.sh resume`, and
-`status` shows it. The job holds itself when a rollback also failed, the one state with no working version to fall back on.
+`status` shows it. `hold <target> "<reason>"` (mac, phone, relay, web) stops that one alone, and only `resume <target>`
+lifts it. A lane stops itself when a rollback also failed, the one state with no working version to fall back on; the
+other lane goes on, and `resume <target> recovery` lifts it.
 
 The same job watches the phone for crashes, held or not, every 5 minutes (`scripts/release/crash-watch.ts`): a crash or
 hang on the build the install page delivers that is new (never seen on an earlier build in 14 days, the app's own frame

@@ -51,6 +51,8 @@ interface ReleaseFaultOptions {
   macBuildBad?: boolean;
   /** The landing also touches the Mac app, whose swap finds an open agent turn. */
   macBusy?: boolean;
+  /** The landing also touches the Mac app, whose build and swap end with this line. */
+  macEnds?: "SWAP_OK" | "SWAP_HELD" | "SWAP_ROLLBACK_OK previous 0.0.1";
   /** The landing also touches the Mac app, and another agent's pull moves the checkout before its build. */
   macHeadMoves?: boolean;
   /** Tailscale drops during the phone build, so neither it nor the restored one can be checked. */
@@ -75,6 +77,12 @@ interface ReleaseTimingOptions {
 }
 
 interface ReleaseOptions extends ReleaseFaultOptions, ReleaseTimingOptions {
+  /** Prepares the state folder just before the first tick. */
+  before?: (at: { first: string; head: string; state: string }) => unknown;
+  /** The lane that ticks, else the computer's. */
+  lane?: "phone";
+  /** A command line `pgrep` finds running, matched against the script's own pattern. */
+  running?: string;
   /** The landing also adds enough unrelated files that git's diff outlives a pipe reader stopping at its first match. */
   bigDiff?: boolean;
   diverged: boolean;
@@ -103,6 +111,7 @@ async function installReleaseStubs(
     | "phoneCutOff"
     | "phoneFails"
     | "probeFails"
+    | "running"
     | "tailscaleOnline"
     | "whatsNew"
   >
@@ -125,8 +134,12 @@ async function installReleaseStubs(
     'echo "System-wide memory free percentage: 90%"'
   );
   await Promise.all(
-    ["gh", "resend", "claude", "pgrep"].map((name) => stub(name, "exit 1"))
+    ["gh", "resend", "claude"].map((name) => stub(name, "exit 1"))
   );
+  // Never the real ones: launchctl would start the owner's own release job.
+  await stub("launchctl", '[ "$1" != print ]');
+  await stub("sleep", "exit 0");
+  await stub("pgrep", `printf '%s\\n' '${opts.running ?? ""}' | grep -qE "$2"`);
   await stub(
     "tailscale",
     opts.tailscaleOnline === undefined
@@ -174,6 +187,7 @@ async function seedReleaseCommit(
     | "hasWebToo"
     | "macBuildBad"
     | "macBusy"
+    | "macEnds"
     | "macHeadMoves"
     | "phoneAt"
   >
@@ -201,6 +215,7 @@ async function seedReleaseCommit(
   if (
     opts.macBusy === true ||
     opts.macBuildBad === true ||
+    opts.macEnds !== undefined ||
     opts.macHeadMoves === true
   ) {
     await writeFile(join(repo, ".env"), "LIFE_SIGN_IDENTITY=fake\n");
@@ -212,7 +227,7 @@ async function seedReleaseCommit(
           swap,
           opts.macBuildBad === true
             ? 'mkdir -p "$HOME/tools-state"; { echo "Error: made-up mac compile failure"; seq 1 40; } >"$HOME/tools-state/build.log"; echo BUILD_BAD; exit 1\n'
-            : 'echo "build-and-swap $*" >>"$HOME/calls"; echo DRAIN_BUSY; exit 1\n'
+            : `echo "build-and-swap $*" >>"$HOME/calls"; echo ${opts.macEnds ?? "DRAIN_BUSY"}; exit ${opts.macEnds === "SWAP_OK" ? 0 : 1}\n`
         ));
     await mkdir(join(repo, "apps/server"), { recursive: true });
     await writeFile(join(repo, "apps/server/x.ts"), "x");
@@ -220,7 +235,11 @@ async function seedReleaseCommit(
 }
 
 export async function release({
+  before,
   diverged,
+  lane,
+  macEnds,
+  running,
   deployFails = false,
   probeFails = false,
   recoveryFails = false,
@@ -270,6 +289,7 @@ export async function release({
     phoneCutOff,
     phoneFails,
     probeFails,
+    running,
     tailscaleOnline,
     whatsNew,
   });
@@ -360,6 +380,7 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
     hasWebToo,
     macBuildBad,
     macBusy,
+    macEnds,
     macHeadMoves,
     phoneAt,
   });
@@ -375,9 +396,14 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
     await git(repo, "add", ".");
     await git(repo, "commit", "-qm", "local only");
   }
-  const { code, stdout, stderr } = await exec(
-    ["/bin/zsh", join(LIFE_CODE_DIR, "tools/release-main.sh"), "tick"],
-    { env }
+  await before?.({ first, head, state });
+  const run = (...args: string[]) =>
+    exec(["/bin/zsh", join(LIFE_CODE_DIR, "tools/release-main.sh"), ...args], {
+      env,
+    });
+  const { code, stdout, stderr } = await run(
+    "tick",
+    ...(lane === undefined ? [] : [lane])
   );
   const read = (file: string) =>
     existsSync(join(state, file))
@@ -390,7 +416,11 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
     head,
     output: stdout + stderr,
     calls: existsSync(calls) ? readFileSync(calls, "utf8") : "",
+    /** Every call so far, the later runs' included. */
+    callsNow: () => readFileSync(calls, "utf8"),
     read,
+    /** Runs the script again on the same machine: another tick, or a command. */
+    run,
   };
 }
 

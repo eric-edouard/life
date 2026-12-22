@@ -1,4 +1,4 @@
-# The Mac never waits for an iPhone build, and its swaps can pause alone [REVIEWING]
+# The Mac never waits for an iPhone build, and its swaps can pause alone [IMPLEMENTING]
 
 Created: 2026-12-22
 Branch: t3/release-lanes
@@ -29,8 +29,8 @@ from his phone on a public release (#4669), then follow main again.
   lane, which the phone holds for its whole run, so lanes alone would change nothing. `mac` pauses new default jobs as
   `release` does. It can overlap a phone compile that fell back to this Mac: most builds take 10 to 100 s, and each
   tick checks memory first.
-- **D3 One checkout.** The phone lane waits up to 10 min for the computer lane's lock before it touches the checkout, so
-  the checks never run twice at once and an old-format run mid phone build is respected. The computer lane never waits
+- **D3 One checkout.** The phone lane holds the computer lane's lock (waiting up to 10 min for it) through the
+  fast-forward and the checks, then frees it before it builds, so the checks never run twice at once and an old-format run mid phone build is respected. The computer lane never waits
   for the phone. A failed fast-forward is a failure only off main or diverged from it; a failed check is one only if
   the checkout is still at that head. Otherwise the next tick takes it.
 - **D4 `now mac` only asks.** It writes main's sha to `mac.now` and runs `launchctl kickstart` (never `-k`), so an
@@ -45,8 +45,9 @@ from his phone on a public release (#4669), then follow main again.
   the silent "nothing to do" step.
 - **D6 Pausing the Mac.** `build-and-swap.sh` reads the hold again right before the swap. `hold mac` waits out a swap
   already under way, then prints the commit the Mac runs: only a public release containing it may be installed, since an
-  older app can't read newer data. `resume mac` leaves a mark that makes the Mac due whatever the diff or a past
-  failure says, so main replaces the public release at the next tick.
+  older app can't read newer data. A build stopped by the hold is a wait: no
+  failure, mail or repair. `resume mac` forgets the last failure once and leaves a mark that makes the Mac due at an
+  unchanged head, without the 10 min rest. A new failure stops retries as usual; only a good swap drops the mark.
 - **D7 `install <mail-to>`** adds the phone agent, leaves an unchanged loaded agent alone, and refuses to replace a
   changed one while its lane is running.
 
@@ -62,8 +63,10 @@ Fixture tests through the real scripts, where `pgrep` answers for a live phone b
 - `heavy.sh`: a `mac` job starts while `release` is held; a default job waits for `mac`.
 - `now mac` skips the rest for the Mac alone; keeps its request through a busy turn; not within 15 min of a swap, held
   or failed at that sha; dropped once released.
-- A Mac hold leaves the relay releasing and survives bare `resume` and a phone recovery; it stops a build at the swap;
-  `resume mac` releases at an unchanged head.
+- A Mac hold leaves the relay releasing and survives bare `resume` and a phone recovery; it stops a build at the swap with no
+  failure, mail or repair;
+  `resume mac` releases at an unchanged head,
+  and a failure there is not retried.
 - A failed phone recovery leaves the Mac releasing; a relay's still stops the web relay (`release-recovery-failed-holds`).
 - A checkout locked or moved waits; diverged fails. An existing global `hold` still stops both lanes.
 
