@@ -109,7 +109,7 @@ import LifeTransport
                 for (index, file) in [("Beach.png", picture), ("notes.txt", Data("Made up".utf8))].enumerated() {
                     let url = URL.temporaryDirectory.appending(path: file.0)
                     try file.1.write(to: url)
-                    try draft.add(url, at: index, named: nil, isPicture: index == 0)
+                    try draft.add(url, at: index, named: nil)
                 }
                 _ = try draft.finish(words: ["https://a.test/trip"])
             } catch {

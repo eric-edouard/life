@@ -40,7 +40,7 @@ enum OutsideThread {
     /// iOS's Files picker: one folder, or any files, several at once.
     case filesPicker(types: [UTType], picked: (Result<[URL], any Error>) -> Void)
     /// iOS's photo library picker, several at once.
-    case photos(limit: Int, picked: ([AskAttachment]) -> Void)
+    case photos(picked: ([AskAttachment]) -> Void)
     /// The camera, for one photo.
     case camera(picked: (UIImage) -> Void)
     /// One file, full page (his ask's or a card's), the system's Quick Look of it.
@@ -317,8 +317,8 @@ private struct ModalLevel: ViewModifier {
                 AnyView(sheetPage(shown.what).modifier(Self(level: level + 1)))
             }
             .sheet(item: Binding(get: { sheet }, set: { if $0 == nil { door.closeModal(from: level) } })) { shown in
-                if case .photos(let limit, let picked) = shown.what {
-                    AttachmentPhotos(limit: limit) { attachments in
+                if case .photos(let picked) = shown.what {
+                    AttachmentPhotos { attachments in
                         guard top?.id == shown.id else { return }
                         door.closeModal(from: level)
                         if !attachments.isEmpty { picked(attachments) }

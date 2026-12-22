@@ -80,8 +80,6 @@ nonisolated public enum PhoneCopy {
     public static let matterProofHide: String = "Hide what proved it"
     /// Copies a place answer address.
     public static let copyAddress: String = "Copy address"
-    /// Attachment too large for Life.
-    public static let fileTooLarge: String = "Too large: Life takes files up to 25 MB."
     /// Message action: copy.
     public static let copyTheMessage: String = "Copy the message"
     /// Message action: copy one or more images.

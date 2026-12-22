@@ -311,6 +311,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         titles.titleTextAttributes = [.foregroundColor: UIColor(Palette.fg)]
         // No page is open at launch: no page's file stays.
         PageTempFiles.shared.sweepAtLaunch()
+        Uploads.sweepAtLaunch()
         #if DEBUG
             E2E.start(life: life)
         #endif

@@ -3094,11 +3094,6 @@
       "count": 1
     }
   },
-  "apps/server/src/host/http/voice-forward.ts": {
-    "typescript/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
   "apps/server/src/host/http/web-address.test.ts": {
     "no-promise-executor-return": {
       "count": 1

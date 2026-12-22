@@ -3,6 +3,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import type { Server } from "bun";
+
 import { isOn, off } from "../../core/outputs";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { isOwnLife } from "../../core/platform";
@@ -28,6 +30,16 @@ export const HEADERS = {
   "referrer-policy": "same-origin",
   "x-content-type-options": "nosniff",
 };
+
+const isBunServer = (env: unknown): env is Pick<Server<unknown>, "timeout"> =>
+  typeof env === "object" && env !== null && "timeout" in env;
+
+/** Turns off Bun's idle limit for this request alone, one that streams for as long as it lasts (none on a test's own request). */
+export function liftIdleLimit(c: { env: unknown; req: { raw: Request } }) {
+  if (isBunServer(c.env)) {
+    c.env.timeout(c.req.raw, 0);
+  }
+}
 
 export const text = (
   body: string,

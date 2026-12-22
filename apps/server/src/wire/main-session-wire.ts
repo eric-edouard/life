@@ -609,9 +609,6 @@ export const isInterrupted = (error: string | null | undefined): boolean => {
   );
 };
 
-/** The most files one ask carries. */
-export const MAX_ASK_FILES = 10;
-
 /**
  * A file he attached to his ask: `id`, what the connector's upload answered (`file_` and the bytes' sha256, so the
  * same bytes are one file), with its `name` and `type` (mime) as his phone gave them; each ask keeps its own.
@@ -644,7 +641,7 @@ export const MainSessionAskFields = z
   .object({
     catalog: z.number().int().min(1).optional(),
     continues: z.number().int().min(1).optional(),
-    files: z.array(AskFile).min(1).max(MAX_ASK_FILES).optional(),
+    files: z.array(AskFile).min(1).optional(),
     key: z.string().min(1).max(200).optional(),
     matter: MatterId.optional(),
     phoneChanges: PhoneChanges.optional(),

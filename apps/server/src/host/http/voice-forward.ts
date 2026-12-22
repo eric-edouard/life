@@ -1,5 +1,7 @@
 import type { Context } from "hono";
 
+import { liftIdleLimit } from "../connector/connector-http";
+
 // The phone's one origin: Life's own answers `/voice/*` by forwarding it, as it came, to the voice server on loopback.
 
 /** The voice server's speaker map: on the Mac only, never on Life's origin (Life serves no page). */
@@ -42,9 +44,7 @@ function isBlockedEncoded(raw: string): boolean {
  */
 export function forwardToVoice(server: string) {
   const { origin } = new URL(server);
-  return (
-    c: Context<{ Bindings: { timeout?: (req: Request, s: number) => void } }>
-  ) => {
+  return (c: Context) => {
     const { pathname, search } = new URL(c.req.url);
     if (!pathname.startsWith("/voice/")) {
       return c.notFound();
@@ -63,7 +63,7 @@ export function forwardToVoice(server: string) {
       return c.notFound();
     }
     // No limit here: the voice server bounds its own requests (its idle limit), so the forward lasts no longer.
-    c.env?.timeout?.(c.req.raw, 0);
+    liftIdleLimit(c);
     return fetch(new Request(target.href, c.req.raw), {
       decompress: false,
       redirect: "manual",

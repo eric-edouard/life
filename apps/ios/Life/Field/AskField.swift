@@ -145,7 +145,7 @@ struct AskField: View {
                     .transition(.identity)
             }
             if !attachments.isEmpty, isAttaching {
-                AttachmentTray(attachments: $attachments, retry: upload)
+                AttachmentTray(attachments: $attachments)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
             AskComposer(
@@ -183,14 +183,15 @@ struct AskField: View {
         // Not `.interactive()`: it takes the taps meant for the +'s menu once the field grows.
         .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
         .motion(Motion.standard, value: attachments)
+        .motion(Motion.standard, value: attachments.map(\.isUploading))
         .motion(Motion.standard, value: pendantNotice?.id)
-        // Anew when the tray changes: a share that had no room comes in once it has.
-        .task(id: isTakingShares ? attachments.count : nil) { await takeShares() }
+        .task(id: isTakingShares) { await takeShares() }
         .onChange(of: draftEdit?.ref) { _, ref in focusDraftEdit(ref) }
         .onChange(of: owner) { old, new in
             if old != new, !old.resolvedInto(new) {
                 dictationResetToken += 1
                 if draftEdit == nil { text = "" }
+                attachments.forEach { life.uploads.remove($0.upload) }
                 attachments = []
             }
         }
@@ -240,7 +241,7 @@ struct AskField: View {
                     life.cards.pairing, owner, life.pairedLife
                 )
                 door.open(
-                    .photos(limit: AskAttachment.most - attachments.count) { photos in
+                    .photos { photos in
                         add(photos, pairing: startPairing, owner: startOwner, target: target)
                     })
             } label: {
@@ -259,9 +260,9 @@ struct AskField: View {
                         Task {
                             let urls: [URL]
                             do { urls = try result.get() } catch { urls = [] }
-                            add(
-                                await AskAttachment.files(at: urls), pairing: startPairing,
-                                owner: startOwner, target: target)
+                            let files = await AskAttachment.files(at: urls)
+                            add(files, pairing: startPairing, owner: startOwner, target: target)
+                            if files.count < urls.count { say("Couldn’t read all of those files") }
                         }
                     })
             } label: {
@@ -279,7 +280,6 @@ struct AskField: View {
                 .contentShape(.rect)
         }
         .menuOrder(.fixed)
-        .disabled(attachments.count >= AskAttachment.most)
         .accessibilityLabel("Add photos or files")
     }
 
@@ -305,7 +305,7 @@ struct AskField: View {
         }
     }
 
-    /// Takes what he picked, up to the most an ask carries, and starts each upload at once — dropping completions whose
+    /// Takes what he picked and starts each upload at once — dropping completions whose
     /// captured pairing or live composer owner has already expired so an earlier pairing's or dismissed/loading card's
     /// photo never lands in the main chat tray or uploads to a new Mac. A chat's owner never changes: what he picked
     /// there lands in that chat's slot, even once he left its page.
@@ -319,9 +319,9 @@ struct AskField: View {
         guard pairing == life.cards.pairing, startOwner == currentOwner || startOwner.resolvedInto(currentOwner) else {
             return false
         }
-        let taken = picked.prefix(AskAttachment.most - attachments.count)
-        attachments.append(contentsOf: taken)
-        taken.forEach { upload($0.id, target: target) }
+        attachments.append(contentsOf: picked)
+        let isChat = if case .chat = startOwner { true } else { false }
+        picked.forEach { life.upload($0, for: target, isChat: isChat) }
         return true
     }
 
@@ -336,56 +336,16 @@ struct AskField: View {
         let inbox = SharedInbox(folder: AppGroup.shares)
         inbox.removeAbandoned(now: .now)
         for share in inbox.waiting() {
-            guard attachments.count + share.files.count <= AskAttachment.most else {
-                sayOfShare("What you shared waits until these are sent")
-                return
-            }
             let (pairing, target) = (life.cards.pairing, life.pairedLife)
             let files = await AskAttachment.shared(at: share.files)
             guard !Task.isCancelled, add(files, pairing: pairing, owner: .thread, target: target) else { return }
             if let words = share.words { text = text.isEmpty ? words : "\(text)\n\(words)" }
             inbox.remove(share)
-            if files.count < share.files.count { sayOfShare("Couldn’t read all of what you shared") }
+            if files.count < share.files.count { say("Couldn’t read all of what you shared") }
         }
     }
 
-    private func sayOfShare(_ title: String) {
+    private func say(_ title: String) {
         life.toasts.post(Toast(mark: .clip, title: title), about: .notice("share"), stay: .seconds(5))
-    }
-
-    /// Sends one to Life's Mac; its tile shows how that went.
-    private func upload(_ id: AskAttachment.ID) { upload(id, target: life.pairedLife) }
-
-    private func upload(_ id: AskAttachment.ID, target: PairedLife?) {
-        guard let at = attachments.firstIndex(where: { $0.id == id }) else { return }
-        let startPairing = life.cards.pairing
-        let attachment = attachments[at]
-        guard let data = attachment.data else { return }
-        guard data.count <= AskAttachment.largest else {
-            attachments[at].failure = PhoneCopy.fileTooLarge
-            return
-        }
-        attachments[at].failure = nil
-        Task {
-            let outcome: Result<ThreadFile, MCPError>
-            do {
-                outcome = .success(
-                    try await life.upload(
-                        data, name: attachment.name, type: attachment.mime, for: target, keepLocal: false))
-            } catch {
-                outcome = .failure(MCPError.of(error))
-            }
-            guard startPairing == life.cards.pairing, let at = attachments.firstIndex(where: { $0.id == id }) else {
-                return
-            }
-            switch outcome {
-            case .success(let file):
-                // A chat's file stays only on Life's Mac (SECURITY S1); his asks' files keep a copy for the thread.
-                if case .chat = owner {} else { life.keepLocalCopy(data, as: file) }
-                attachments[at].sent = file
-                attachments[at].data = nil
-            case .failure(let failure): attachments[at].failure = failure.reason
-            }
-        }
     }
 }

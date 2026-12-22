@@ -1,3 +1,4 @@
+import LifeTransport
 import LifeWire
 import LifeUI
 import PhotosUI
@@ -5,45 +6,41 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// A photo or file he picked for his next ask: it waits in the field's tray, uploading to Life's Mac from the moment he
-/// picks it (each on its own, side by side, while he types), until he sends it or removes it. Read and encoded off the
-/// main actor: ten large photos would hitch the field.
+/// picks it (`Uploads`), until he sends it or removes it. Read and encoded off the main actor: ten large photos would
+/// hitch the field.
 nonisolated struct AskAttachment: Identifiable, Equatable {
-    let id = UUID()
     let name: String
     let type: UTType
-    /// Its bytes until Life's Mac holds them (kept after a failure, for the retry): up to 25 MB each, so freed once sent.
-    var data: Data?
-    let byteCount: Int
     /// A picture's small copy for its tile; any other file shows its name and size.
     let thumbnail: UIImage?
+    /// Its file on the phone, never held in memory, and how its upload goes.
+    let upload: Upload
+
+    var id: UUID { upload.id }
+
+    static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+
     /// The file once Life's Mac holds it: what his ask carries.
-    var sent: ThreadFile?
+    @MainActor var sent: ThreadFile? { upload.sent }
     /// Why it could not go, in plain words; a tap tries again.
-    var failure: String?
-
-    /// Life takes a file up to this size.
-    static let largest = 25 * 1024 * 1024
-    /// How many go with one ask.
-    static let most = 10
-
-    /// Its bytes are its id's: comparing them on each keystroke would cost up to 25 MB a file.
-    static func == (a: Self, b: Self) -> Bool { (a.id, a.sent, a.failure) == (b.id, b.sent, b.failure) }
-
-    var isUploading: Bool { sent == nil && failure == nil }
+    @MainActor var failure: String? { upload.failure }
+    @MainActor var isUploading: Bool { sent == nil && failure == nil }
     var mime: String { type.preferredMIMEType ?? "application/octet-stream" }
-    var size: String { ByteCountFormatter.string(fromByteCount: Int64(byteCount), countStyle: .file) }
+    var size: String { ByteCountFormatter.string(fromByteCount: Int64(upload.byteCount), countStyle: .file) }
 
-    init(name: String, type: UTType, data: Data, thumbnail: UIImage?) {
-        (self.name, self.type, self.data, self.byteCount, self.thumbnail) = (name, type, data, data.count, thumbnail)
+    private init(name: String, type: UTType, file: URL, thumbnail: UIImage?) {
+        (self.name, self.type, self.upload, self.thumbnail) = (name, type, Upload(file: file), thumbnail)
     }
 
     /// A file of a Send given back to his composer (`ReturnedSend`): already on Life's Mac, its picture from the copy
     /// the phone kept at upload when it still has it, decoded at tile size (ten 3072 px photos given back on the main
     /// actor must not freeze the composer).
-    init(returned file: ThreadFile) {
+    @MainActor init(returned file: ThreadFile) {
         let kept = LifeStore.keptFile(file)
-        (name, type, sent) = (file.name, UTType(mimeType: file.type) ?? .data, file)
-        byteCount = (try? kept.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? file.size ?? 0
+        (name, type) = (file.name, UTType(mimeType: file.type) ?? .data)
+        upload = Upload(
+            sent: file,
+            byteCount: (try? kept.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? file.size ?? 0)
         thumbnail = file.isImage ? ImageDecoding.imageNow(at: kept, maxPixels: Self.thumbPixels) : nil
     }
 
@@ -58,13 +55,15 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
         let drawn = UIGraphicsImageRenderer(size: size, format: format).image { _ in
             image.draw(in: CGRect(origin: .zero, size: size))
         }
-        guard let data = drawn.jpegData(compressionQuality: 0.8) else { return nil }
-        return Self(name: name, type: .jpeg, data: data, thumbnail: thumbnail(of: drawn))
+        guard let data = drawn.jpegData(compressionQuality: 0.8), let file = try? Uploads.newFile(),
+            (try? data.write(to: file)) != nil
+        else { return nil }
+        return Self(name: name, type: .jpeg, file: file, thumbnail: thumbnail(of: drawn))
     }
 
     static let longEdge: CGFloat = 3072
 
-    /// Files from Files, each read inside its security scope; an unreadable one is left out.
+    /// Files from Files, each copied inside its security scope; an unreadable one is left out.
     @concurrent static func files(at urls: [URL]) async -> [Self] { urls.compactMap(file(at:)) }
 
     /// What he shared from another app: a picture shrunk from its file as a picked photo is, any other file as it is.
@@ -85,11 +84,18 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
     private static func file(at url: URL) -> Self? {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url) else { return nil }
+        // A folder is no file to send. A copy on the same disk is a clone: nothing is written, whatever its size.
+        guard (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == false,
+            let copy = try? Uploads.newFile()
+        else { return nil }
+        do { try FileManager.default.copyItem(at: url, to: copy) } catch {
+            try? FileManager.default.removeItem(at: copy)
+            return nil
+        }
         let type = UTType(filenameExtension: url.pathExtension) ?? .data
-        let image = type.conforms(to: .image) ? UIImage(data: data) : nil
         return Self(
-            name: url.lastPathComponent, type: type, data: data, thumbnail: image.flatMap(thumbnail(of:)))
+            name: url.lastPathComponent, type: type, file: copy,
+            thumbnail: type.conforms(to: .image) ? ImageDecoding.imageNow(at: copy, maxPixels: thumbPixels) : nil)
     }
 
     /// The screen as he sees it now (the app's window; the keyboard is its own window and stays out), as a photo.

@@ -256,7 +256,8 @@ export interface PipeStream {
 
 /**
  * One stream piped to `port` on loopback: the peer's bytes in, the port's answer back, each side read only as fast as
- * the other takes it. The answer's end finishes the stream; a failure on either side resets both.
+ * the other takes it. The answer's end finishes the stream; a failure on either side resets both, but for a port that
+ * answers and hangs up before it took the whole body (a refused upload): its answer still reaches the phone.
  */
 export async function pipe(
   { recv, send }: PipeStream,
@@ -265,13 +266,35 @@ export async function pipe(
     connect({ host: "127.0.0.1", port: target })
 ) {
   const socket = connectPort(port);
+  const isWeb = port === WEB_PORT;
+  const phone = { isBodyWhole: false, isLost: false };
+  let isAnswered = false;
   try {
     await once(socket, "connect");
-    toPort(recv, socket, port === WEB_PORT).catch((e: unknown) =>
-      socket.destroy(e instanceof Error ? e : new Error(String(e)))
-    );
-    for await (const chunk of socket) {
-      await send.writeAll([...(chunk as Buffer)]);
+    toPort(recv, socket, isWeb)
+      .then((isWhole) => {
+        phone.isBodyWhole = isWhole;
+      })
+      .catch((e: unknown) => {
+        phone.isLost = true;
+        socket.destroy(e instanceof Error ? e : new Error(String(e)));
+      });
+    try {
+      for await (const chunk of socket) {
+        await send.writeAll([...(chunk as Buffer)]).catch((e: unknown) => {
+          phone.isLost = true;
+          throw e;
+        });
+        isAnswered = true;
+      }
+    } catch (error) {
+      // A port that hangs up on an unread body resets the socket, after its answer.
+      if (isWeb || !isAnswered || phone.isBodyWhole || phone.isLost) {
+        throw error;
+      }
+    }
+    if (!(isAnswered || isWeb || phone.isBodyWhole)) {
+      throw new Error("the port hung up without an answer");
     }
     await send.finish();
     // Answered: whatever the peer still sends is not read.
@@ -290,23 +313,29 @@ export async function pipe(
  * The peer's bytes to the port, each read once the port took the last. Plain HTTP on `PUBLIC_PORT` is never
  * half-closed after them (Bun's server could take that for a caller gone; it closes after its answer because the phone
  * asks `Connection: close`). Raw TLS on `WEB_PORT` (`isHalfClosed`) half-closes on EOF so keep-alive sockets tear down
- * cleanly when the visitor hangs up instead of leaking loopback sockets and relay streams.
+ * cleanly when the visitor hangs up instead of leaking loopback sockets and relay streams. False when the port stopped
+ * taking them: its answer, if any, is still to be read.
  */
 async function toPort(
   recv: PipeStream["recv"],
   socket: Duplex,
   isHalfClosed: boolean
-) {
+): Promise<boolean> {
   while (true) {
     const chunk = await recv.read(CHUNK);
     if (chunk.length === 0) {
       if (isHalfClosed) {
         socket.end();
       }
-      return;
+      return true;
     }
-    await new Promise<void>((resolve, reject) =>
-      socket.write(Uint8Array.from(chunk), (e) => (e ? reject(e) : resolve()))
+    const isTaken = await new Promise<boolean>((resolve) =>
+      socket.write(Uint8Array.from(chunk), (e) => {
+        resolve(!e);
+      })
     );
+    if (!isTaken) {
+      return false;
+    }
   }
 }

@@ -56,12 +56,12 @@ import UniformTypeIdentifiers
         self.draft = draft
         var words: [String] = []
         var refused: [String] = []
-        for (index, provider) in providers.prefix(SharedInbox.most).enumerated() {
+        for (index, provider) in providers.enumerated() {
             fileName = provider.suggestedName
             do throws(SharedInbox.Refusal) {
                 switch SharedItem(types: provider.registeredTypeIdentifiers) {
-                case .file(let type, let isPicture):
-                    try await copy(provider, type: type, isPicture: isPicture, at: index, into: draft)
+                case .file(let type):
+                    try await copy(provider, type: type, at: index, into: draft)
                 case .link: words.append(try await string(provider, type: .url))
                 case .text: words.append(try await string(provider, type: .text))
                 case .folder: throw .folder
@@ -72,7 +72,6 @@ import UniformTypeIdentifiers
             }
             guard !Task.isCancelled else { return }
         }
-        if providers.count > SharedInbox.most { refused.append("Life takes \(SharedInbox.most) items at a time.") }
         let isSomeAdded = (try? draft.finish(words: words)) ?? false
         if refused.isEmpty, isSomeAdded {
             await openLife()
@@ -94,14 +93,14 @@ import UniformTypeIdentifiers
 
     /// The file lives only as long as the callback, so it is copied there.
     private func copy(
-        _ provider: NSItemProvider, type: String, isPicture: Bool, at index: Int, into draft: SharedInbox.Draft
+        _ provider: NSItemProvider, type: String, at index: Int, into draft: SharedInbox.Draft
     ) async throws(SharedInbox.Refusal) {
         let name = provider.suggestedName
         let (own, result): (String?, Result<Void, SharedInbox.Refusal>) = await withCheckedContinuation { done in
             loading = provider.loadFileRepresentation(forTypeIdentifier: type) { file, _ in
                 guard let file else { return done.resume(returning: (nil, .failure(.unreadable))) }
                 let result = Result { () throws(SharedInbox.Refusal) in
-                    try draft.add(file, at: index, named: name, isPicture: isPicture)
+                    try draft.add(file, at: index, named: name)
                 }
                 done.resume(returning: (file.lastPathComponent, result))
             }
@@ -128,7 +127,6 @@ import UniformTypeIdentifiers
     private static func line(_ name: String?, _ refusal: SharedInbox.Refusal) -> String {
         let why =
             switch refusal {
-            case .tooLarge: PhoneCopy.fileTooLarge
             case .folder: "Life takes files, not folders."
             case .unreadable: "It couldn’t be read."
             }
