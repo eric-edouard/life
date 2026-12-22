@@ -23,6 +23,12 @@ enum OutsideThread {
     case ownerVoiceClips(OwnerVoiceClipsPresentation)
     /// Over Settings: what one setting is (its "i").
     case settingInfo(Setting.Info)
+    /// Over Settings: one setting, or a few read as one, changed in place.
+    case settingDetail(SettingDetail)
+    /// An exception or an instruction in his own words, read, changed or added.
+    case ownWords(OwnWords)
+    /// "Ask for any change", zoomed out of its pill.
+    case settingsAsk(SettingsAsk)
     /// Full-screen Ask view (pushed from a chat link, or opened immediately from a push notification).
     case ask(AskPresentation)
     /// Full-screen Matter view (from a chat link, ask breadcrumb, or profile).
@@ -110,7 +116,7 @@ extension OutsideThread: TabbedPage {
     /// draft edit untouched below it.
     var isFieldPage: Bool {
         switch self {
-        case .file, .artifact, .pendant, .settings, .settingsPage: false
+        case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .ownWords, .settingsAsk: false
         default: true
         }
     }
@@ -258,7 +264,7 @@ struct OverlayPage: View {
             case .agentWork: AgentWorkPage()
             case .pendant: PendantView()
             case .settings(let initial): SettingsScreen(initial: initial, isPushed: true)
-            case .settingsPage(let page): SettingsSubpageView(page: page)
+            case .settingsPage(let page): SettingsPageView(page: page)
             default: EmptyView()
             }
         }
@@ -357,6 +363,10 @@ private struct ModalLevel: ViewModifier {
             OwnerVoiceClipsSheet(presentation: presentation) { door.closeModal(from: level) }
                 .sheetStack()
         case .settingInfo(let info): SettingInfoSheet(info: info)
+        case .settingDetail(let detail): SettingDetailSheet(detail: detail) { door.closeModal(from: level) }
+        case .ownWords(let own): OwnWordsSheet(own: own) { door.closeModal(from: level) }
+        case .settingsAsk(let ask):
+            SettingsAskScreen(ask: ask) { door.closeModal(from: level) }.sheetStack()
         case .pendantPair: PairPendantSheet().sheetStack()
         case .pendantLightGuide: LightGuide().sheetStack()
         case .pendantReplace:

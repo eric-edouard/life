@@ -3,9 +3,14 @@ import LifeUI
 import SwiftUI
 
 struct SettingRow: View {
+    /// `full` names, explains and resets it in a list of a section; `line` is a name and its switch among others;
+    /// `alone` is in a sheet its name already heads.
+    enum Look { case full, line, alone }
+
     let setting: Setting
     let value: SettingValue
     var failure: String?
+    var look = Look.full
     let change: (SettingValue) -> Void
     var showInfo: (Setting.Info) -> Void = { _ in }
     var open: () -> Void = {}
@@ -55,6 +60,7 @@ struct SettingRow: View {
                 heading()
                 RowSwitch(title: setting.label, isOn: value.isOn) { change(.bool($0)) }
             }
+            .frame(minHeight: look == .line ? Metrics.Settings.row : nil)
         case .stepper(let min, let max):
             HStack(spacing: Metrics.Spacing.m) {
                 heading()
@@ -83,9 +89,13 @@ struct SettingRow: View {
     /// The name, its caption when it sits under the name, then the default and Reset.
     private func heading(showsCaption: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            SettingName(title: setting.label, info: setting.info, showInfo: showInfo)
-            if showsCaption { caption }
-            if setting.menuChoices == nil || differs {
+            if look == .line {
+                Text(setting.label).font(.rowTitle).foregroundStyle(Palette.fg)
+            } else if look == .full {
+                SettingName(title: setting.label, info: setting.info, showInfo: showInfo)
+            }
+            if showsCaption, look != .line { caption }
+            if look != .line, setting.menuChoices == nil || differs {
                 DefaultLine(word: setting.words(setting.default) ?? Self.notSet, differs: differs) { change(.null) }
             }
         }

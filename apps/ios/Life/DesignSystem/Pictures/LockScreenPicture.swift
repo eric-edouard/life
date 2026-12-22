@@ -2,8 +2,7 @@ import LifeUI
 import SwiftUI
 
 /// A notification in the lock screen's picture.
-struct LockScreenNotice: Identifiable, Equatable {
-    var id: String { title + time }
+struct LockScreenNotice: Equatable {
     let title: String
     let time: String
     /// Whether it reaches him; one held back shows only when `reason` says which exception did it.
@@ -14,6 +13,8 @@ struct LockScreenNotice: Identifiable, Equatable {
 /// The top of his phone's lock screen with what Life notifies him of: what the choice above it does, never a control.
 struct LockScreenPicture: View {
     let notices: [LockScreenNotice]
+    /// How many came before the first one drawn.
+    var earlier = 0
 
     var body: some View {
         let drawn = notices.filter { $0.isShown || $0.reason != nil }
@@ -22,7 +23,9 @@ struct LockScreenPicture: View {
                 Text("Nothing to show").font(.titleLight).foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity).padding(.top, Metrics.Spacing.xxl)
             }
-            ForEach(drawn) { banner($0).appears() }
+            if earlier > 0 { Text("\(earlier) earlier").font(.line).foregroundStyle(Palette.muted) }
+            // Life may give one card twice in a day (held, then sent), so a line's place in the day is its identity.
+            ForEach(Array(drawn.enumerated()), id: \.offset) { banner($0.element).appears() }
             Spacer(minLength: Metrics.Spacing.xl)
         }
         .padding(.horizontal, Metrics.Spacing.row)

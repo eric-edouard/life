@@ -21,6 +21,25 @@ extension LifeStore {
         }
     }
 
+    /// His automation level, or the Undo of an earlier one: what stands now and what puts it back, or Life's reason.
+    func changeAutomation(_ request: SettingChangeRequest) async -> (change: AutomationChange?, failure: String?) {
+        if let why = whyOutOfReach { return (nil, why) }
+        do {
+            let change = try AutomationChange.parsed(try await api.changeSetting(request))
+            await refreshSettings()
+            return (change, nil)
+        } catch {
+            await refreshSettings()
+            return (nil, MCPError.of(error).reason)
+        }
+    }
+
+    /// Yesterday's notifications, for the picture on Interruptions; nil when Life has none or can't be reached.
+    func readYesterday() async -> YesterdayNotifications? {
+        guard whyOutOfReach == nil else { return nil }
+        return try? await api.readYesterdayNotifications()
+    }
+
     func enableHeyLife() async -> String? {
         await write({ try await $0.changeSetting(.enableHeyLife) }) { await self.refreshSettings() }
     }

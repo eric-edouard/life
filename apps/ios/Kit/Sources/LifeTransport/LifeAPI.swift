@@ -28,6 +28,8 @@ public protocol LifeAPI: Sendable {
     func readHeyLifeReadiness() async throws -> HeyLifeReadiness
     /// His settings (`read_settings`), as `SettingsView`.
     func readSettings(ifNot: String?) async throws -> VersionedReadResponse<SettingsView>
+    /// What Life asked or told him yesterday: `read_settings` gives it with its notifications section alone.
+    func readYesterdayNotifications() async throws -> YesterdayNotifications?
     /// His tap on a setting (`change_setting`): each as it now stands.
     func changeSetting(_ request: SettingChangeRequest) async throws -> String
     /// His instructions (`read_instructions`), with the lines replaced or ended when `history`.
@@ -222,6 +224,9 @@ public struct MCPLifeAPI: LifeAPI {
     public func readSettings(ifNot: String?) async throws -> VersionedReadResponse<SettingsView> {
         try await VersionedReadResponse.decoded(
             try await client.call("read_settings", ReadPageRequest(ifNot: ifNot)), parse: SettingsView.parsed)
+    }
+    public func readYesterdayNotifications() async throws -> YesterdayNotifications? {
+        try SettingsView.parsed(try await client.call("read_settings", ["section": "notifications"])).yesterday
     }
     public func changeSetting(_ request: SettingChangeRequest) async throws -> String {
         try await client.call("change_setting", request)

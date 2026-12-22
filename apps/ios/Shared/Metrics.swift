@@ -210,6 +210,9 @@ public enum Metrics {
         /// The one choice: its track, and the sliding choice inside it.
         public static let selector: CGFloat = 56
         public static let choice: CGFloat = 48
+        public static let row: CGFloat = 58
+        /// The field for his own words: three lines.
+        public static let words: CGFloat = 90
         /// "Ask for any change".
         public static let askPill: CGFloat = 54
         /// The first screen's row of things, and each one's height or width in it.
@@ -221,6 +224,7 @@ public enum Metrics {
         public static let tile: CGFloat = 172
         public static let tilePicture: CGFloat = 92
         public static let tileRadius: CGFloat = 26
+        public static let tileMark: CGFloat = 12
         /// The lock screen: its frame, its screen's corner, its notch, a notification and Life's mark in it.
         public static let lockScreen: CGFloat = 332
         public static let lockFrame: CGFloat = 8
@@ -241,6 +245,8 @@ public enum Metrics {
         public static let linkHeight: CGFloat = 10
         public static let linkEnd: CGFloat = 34
         public static let chain: CGFloat = 150
+        public static let linkedLaptop: CGFloat = 96
+        public static let linkedThing: CGFloat = 84
     }
 
     /// Life's compact tab bar under the field.

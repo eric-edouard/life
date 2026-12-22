@@ -4,6 +4,7 @@ import SwiftUI
 
 struct LiveSettingRow: View {
     let setting: Setting
+    var look = SettingRow.Look.full
     var open: () -> Void = {}
     /// His defaults write one instruction after the shared confirmation, before showing the optimistic pick.
     var instruction: ((SettingValue) -> InstructionRequest?)?
@@ -14,7 +15,7 @@ struct LiveSettingRow: View {
 
     var body: some View {
         SettingRow(
-            setting: setting, value: pending ?? setting.value, failure: failure, change: change,
+            setting: setting, value: pending ?? setting.value, failure: failure, look: look, change: change,
             showInfo: { door?.open(.settingInfo($0)) }, open: open
         )
         .disabled(life.isOutOfReach)

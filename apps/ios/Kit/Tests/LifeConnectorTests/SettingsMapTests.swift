@@ -77,38 +77,21 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
     }
 }
 
-@Test func theFourPartsReadAsOneLevelElseCustomElseUnknown() {
-    func state(_ works: Bool?, _ asked: Bool?, _ drafts: Bool?, _ adds: Bool?, app: Bool = true) -> Automation.State {
-        Automation(works: works, onlyWhenAsked: asked, drafts: drafts, addsTodos: adds, hasTodoApp: app).state
+@Test func theExampleFollowsTheFourPartsAndIsNeverGuessed() throws {
+    func parts(_ on: [Bool?], app: Bool = true) -> AutomationParts? {
+        let known = zip(AutomationParts.keys, on).compactMap { key, isOn in isOn.map { (key, $0) } }
+        return AutomationParts(Dictionary(uniqueKeysWithValues: known), needsTodoApp: !app)
     }
-    #expect(state(true, true, false, false) == .level(.whenAsked))
-    #expect(state(true, false, true, false) == .level(.asksFirst))
-    #expect(state(true, false, true, true) == .level(.smallTasks))
-    #expect(state(true, true, true, true) == .custom)
-    #expect(state(false, false, true, false) == .custom)
-    #expect(state(true, nil, true, false) == .unknown)
+    let custom = try #require(parts([true, true, true, true]))
+    #expect(custom.sentence == "Works only when asked, drafts replies, adds to-dos.")
+    #expect(custom.examples.map(\.share) == [0.66, 1, 0])
+    #expect(parts([true, nil, true, false]) == nil)
     // Without a to-do app New to-dos can't be on, whatever is stored.
-    #expect(state(true, false, true, nil, app: false) == .level(.asksFirst))
-    #expect(
-        Automation(works: true, onlyWhenAsked: true, drafts: true, addsTodos: true).sentence
-            == "Works only when asked, drafts replies, adds to-dos.")
-    #expect(Automation(works: nil, onlyWhenAsked: true, drafts: true, addsTodos: true).examples.isEmpty)
-}
-
-@Test func aLevelWritesOnlyThePartsThatDifferAndUndoGivesThemBack() throws {
-    let parts = [
-        ("agentService", "agents", "true"), ("agentService.requestedWorkSince", "agents", "true"),
-        ("messaging.agentReplies", "messaging", "false"), ("autoAdd", "todosAndCalendar", "false"),
-    ]
-    let now = try view(parts + [("todoList", "todosAndCalendar", #"{"backend":"reminders"}"#)])
-    let changes = now.changes(to: .smallTasks)
-    #expect(changes.map(\.key) == ["agentService.requestedWorkSince", "messaging.agentReplies", "autoAdd"])
-    #expect(now.undoing(changes).map(\.value) == [.bool(true), .bool(false), .bool(false)])
-    #expect(now.changes(to: .whenAsked).isEmpty)
-    let noApp = try view(parts + [("todoList", "todosAndCalendar", "null")])
-    #expect(!noApp.changes(to: .smallTasks).map(\.key).contains("autoAdd"))
-    let unknown = try view(Array(parts.dropFirst()))
-    #expect(unknown.changes(to: .asksFirst).isEmpty)
+    #expect(try #require(parts([true, false, true, true], app: false)).examples[1].life == "Life suggests it")
+    let asks = try #require(parts([true, false, true, false]))
+    let small = try #require(parts([true, false, true, true]))
+    #expect(asks.changed(to: small) { $0 } == "Changed: autoAdd on.")
+    #expect(asks.changed(to: asks) { $0 } == nil)
 }
 
 @Test func aSettingIsFoundByItsOldNames() throws {

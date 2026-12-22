@@ -38,6 +38,8 @@ struct ChoiceSelector<Value: Hashable>: View {
                                     .fill(Palette.fg).matchedGeometryEffect(id: "choice", in: slide)
                             }
                         }
+                        // Dimmed inside the glass: a faded glass loses its material.
+                        .opacity(isEnabled ? 1 : Metrics.Opacity.dim)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -46,9 +48,7 @@ struct ChoiceSelector<Value: Hashable>: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(Metrics.Spacing.xs)
-        .background(Palette.tint, in: track)
-        .glassEffect(.bar, in: track)
-        .opacity(isEnabled ? 1 : Metrics.Opacity.dim)
+        .glassEffect(.control, in: track)
         .motion(Motion.morph, value: selection)
         .haptic(.selection, trigger: selection)
         .accessibilityElement(children: .contain)

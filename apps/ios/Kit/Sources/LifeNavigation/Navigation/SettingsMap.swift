@@ -85,7 +85,7 @@ public enum SettingsMap {
                 ])
         ],
         .automation: [
-            Group(title: "Part by part", entries: AutomationLevel.parts.map(Entry.one)),
+            Group(title: "Part by part", entries: AutomationParts.keys.map(Entry.one)),
             Group(
                 title: "Default apps",
                 entries: [
@@ -194,6 +194,15 @@ public enum InterruptionLevel: String, CaseIterable, Hashable, Sendable {
         case .urgent: "Urgent only"
         case .important: "Important"
         case .everything: "Everything"
+        }
+    }
+
+    /// What it does, in one sentence. A card is in his Inbox at once at every level: this is only about the push.
+    public var does: String {
+        switch self {
+        case .urgent: "Only what can’t wait. Anything else comes a few hours before its deadline."
+        case .important: "What needs you, at a good moment."
+        case .everything: "Also what would otherwise go quietly to your Inbox."
         }
     }
 
