@@ -2,6 +2,7 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// One choice among a few, as option cards (App v4's `.opt`): a radio, the title, Life's pick on the first, its line.
 struct OptionCardGroup: View {
     let options: [(title: String, line: String)]
     let chosen: Int

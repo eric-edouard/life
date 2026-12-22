@@ -3,6 +3,10 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// A long-pressed message (owner's ruling, 9 Dec): the page dims and blurs, the bubble lifts in place, the reaction bar's
+/// slot floats just above it (D plugs its `ReactionBar` in), and the glass menu sits just under it with the time as its
+/// header, the pair rising together when the bubble sits too low for the menu. A tap anywhere else, or VoiceOver's
+/// escape, puts it back.
 struct MessageFocus<Bar: View>: View {
     let message: FocusedMessage
     let close: () -> Void

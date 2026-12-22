@@ -13,8 +13,6 @@ struct ProfilePresentation: Identifiable {
     var client: String? = nil
 }
 
-/// Full-screen Person profile wrapped in `PageShell`.
-
 /// Someone's profile: their face and what they are to him; pending requests about them and their open matters;
 /// Life's reading of them (their situation, as the night wrote it); their details and how to reach them.
 struct ProfileView: View {

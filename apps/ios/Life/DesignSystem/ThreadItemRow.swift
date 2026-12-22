@@ -3,6 +3,29 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// Where an item of the thread stands, as its row draws it.
+enum ItemState: Hashable {
+    case needsYou, later, waitingOnSomeone, settled, outdated, queued, stopped
+    /// Life is looking for the step done (his "I paid it"): a spinner and its line, until it says.
+    case looking
+    /// Handed off: the pie's fill and the estimate ("About 20 min", then "About 10 min left").
+    case underWay(progress: Double, estimate: String?)
+    /// A send he undid: the outcome, in his words' place ("Unsent for everyone").
+    case undone(String)
+
+    /// Which state it is, whatever it carries: a change of kind is what the row shows (a progress tick is not).
+    var kind: String {
+        switch self {
+        case .underWay: "underWay"
+        case .undone: "undone"
+        default: "\(self)"
+        }
+    }
+}
+
+/// One item of the thread as a bare row that unfolds (v3's row): its 40 pt face, the title, a line under it that says how
+/// it stands (a settled one starts with a green tick), and a chevron. A tap unfolds its card under the row, on the wash
+/// with the corners of a card; alone (an ask shown on its own) the row and its card are one dark card, with no chevron.
 struct ThreadItemRow<Detail: View>: View {
     let title: String
     let state: ItemState

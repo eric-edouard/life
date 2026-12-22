@@ -296,6 +296,3 @@ struct PairingCard: View {
         }
     }
 }
-
-/// Paste: only a pairing link goes on, to `RootView`, which asks before it applies (the pairing turn); the token it
-/// carries is never drawn. Anything else says so in `refusal`.
