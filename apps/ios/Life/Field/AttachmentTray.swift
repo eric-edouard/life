@@ -52,9 +52,7 @@ struct AttachmentTray: View {
         }
         // A veil, never a see-through picture: the composer's glass would show the thread behind it.
         .overlay {
-            if attachment.thumbnail != nil, attachment.isUploading || attachment.failure != nil {
-                Palette.bg.opacity(Metrics.Opacity.dim)
-            }
+            if attachment.thumbnail != nil, attachment.isUploading || attachment.failure != nil { Palette.bg.opacity(Metrics.Opacity.dim) }
         }
         .clipShape(shape)
         .accessibilityElement(children: .ignore)
