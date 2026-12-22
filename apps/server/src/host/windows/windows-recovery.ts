@@ -20,9 +20,6 @@ import { isParkedPhase } from "../status/recovery-handshake";
 import type { FeedAsset } from "./feed-asset";
 import recovery from "./recover-update.ps1" with { type: "file" };
 
-// Only the disposable installer rehearsal compiles with this on. Never a runtime switch.
-const recoveryProven = false;
-const isRecoveryProven = (proven: boolean = recoveryProven): boolean => proven;
 const local = process.env.LOCALAPPDATA ?? "";
 const root = join(local, "LifeApp");
 const current = join(root, "current");
@@ -290,7 +287,6 @@ const installedSizeOf = (): number =>
 export function mayOffer(asset: FeedAsset) {
   try {
     if (
-      !isRecoveryProven() ||
       !local ||
       !semver.test(windowsVersion) ||
       !["updated", "rolledBack", "failed", undefined].includes(outcome()?.phase)
@@ -328,8 +324,12 @@ export function mayOffer(asset: FeedAsset) {
       return false;
     }
     const disk = statfsSync(root);
-    // What `recover-update.ps1` asks for: refused there, Life would quit for nothing.
-    if (disk.bavail * disk.bsize < installedSizeOf() * 3 + asset.Size) {
+    // What `recover-update.ps1` asks for once the package is downloaded: refused there, Life would quit for nothing.
+    const packages = existsSync(join(root, "packages", asset.FileName)) ? 1 : 2;
+    if (
+      disk.bavail * disk.bsize <
+      installedSizeOf() * 3 + asset.Size * packages
+    ) {
       return false;
     }
     const probe = join(root, crypto.randomUUID());
@@ -457,6 +457,10 @@ export function resumeRecovery(): void {
     ("id" in t && outcome()?.phase !== "checking")
   ) {
     return;
+  }
+  if (!("id" in t)) {
+    const { mtimeMs } = lstatSync(join(dir, "transaction.json"));
+    reportParkedUpdate({ id: `unreadable-${mtimeMs}` }, LIFE_STATE_DIR);
   }
   launchWatcher(
     `-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "${recoveryScript}"`

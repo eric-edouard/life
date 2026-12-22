@@ -35,7 +35,7 @@ const full: FeedAsset = {
   RollbackShape: shape,
 };
 
-test("only an exact Full with a known store shape can qualify, release defaults off", () => {
+test("only an exact Full with a known store shape can qualify, and only on an installed Windows app", () => {
   expect(isRecoverableFullAsset(full, shape)).toBe(true);
   expect(mayOffer(full)).toBe(false);
   for (const patch of [
@@ -475,7 +475,23 @@ test.skipIf(process.platform !== "win32")(
         if (Read-Journal) { throw 'Read an empty journal' }
         if ((Test-Path -LiteralPath $journal) -or !(Test-Path -LiteralPath "$journal.unreadable")) { throw 'Unreadable journal left in place' }
 
-        # Case 5: old app copies go, records stay.
+        # Case 5: a copy that can't be moved in puts the replaced app back.
+        $failed = Join-Path $work 'failed'
+        $current = Join-Path $dir 'current'
+        $ready = Join-Path $work 'ready'
+        foreach ($folder in @($current, $ready, $backup)) { $null = New-Item -ItemType Directory -Path $folder }
+        [IO.File]::WriteAllText((Join-Path $current 'life.exe'), 'new')
+        $held = [IO.File]::Open((Join-Path $ready 'life.exe'), 'Create', 'Write', 'None')
+        function Fingerprint($path) { return 'tree' }
+        function Stop-Replacement { }
+        $t = [pscustomobject]@{id=$attemptId; old='1.2.2'; target='1.2.3'; shape='${shape}'; targetShape='${shape}'; tree='tree';
+          recoveryProtocol=2; writeBoundaryAt=$null; migrationHeartbeatAt=$null; restored=$false; phase='restoring'; watcher=$PID}
+        $refused = $false
+        try { $null = Recover } catch { $refused = $true } finally { $held.Dispose() }
+        if (!$refused -or (Test-Path -LiteralPath $failed) -or [IO.File]::ReadAllText((Join-Path $current 'life.exe')) -ne 'new') { throw 'A failed restore left no app installed' }
+        Remove-Item -LiteralPath $current, $ready, $backup -Recurse -Force
+
+        # Case 6: old app copies go, records stay.
         $null = New-Item -ItemType Directory -Path $backup
         [IO.File]::WriteAllText((Join-Path $backup 'life.exe'), 'old app')
         Remove-OldCopies
@@ -489,12 +505,17 @@ test.skipIf(process.platform !== "win32")(
           stdout: "pipe",
         }
       );
-      expect(run.stderr.toString()).toBe("");
+      // Case 4's damaged journal is logged, and nothing else goes wrong.
+      expect(run.stderr.toString().trim()).toMatch(
+        /^\S+ line=\d+ Unreadable recovery journal moved aside$/u
+      );
       expect(run.exitCode).toBe(0);
     } finally {
       rmSync(tempDir, { force: true, recursive: true });
     }
-  }
+  },
+  // PowerShell starts twice.
+  120_000
 );
 
 test("an update that changes stored data can be offered", () => {

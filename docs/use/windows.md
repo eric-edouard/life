@@ -25,7 +25,7 @@ You can also use **Claude** or **ChatGPT (Codex)** without OpenRouter.
 Choose **Claude** to use your Pro or Max plan for memory and Ask Life. Life checks for the native Claude Code installation, installs it if
 needed and opens your browser. Finish sign-in on this PC. Choose **Open it again** if the tab is missing.
 If sign-in stalls, choose **Cancel** and **Try again**. After a failed attempt you can choose
-**Set up Claude later** and pair your phone. Return to **Set up Life…** to finish signing in before using memory.
+**Set up Claude later** (or the account you picked) and pair your phone. Return to **Set up Life…** to finish signing in before using memory.
 
 ChatGPT and Claude also set the default for Ask Life unless you already chose one. DeepSeek alone covers memory only.
 If Ask Life needs another sign-in, open **Agent accounts…** from the **L** menu or **Agent accounts** on the last setup page.
