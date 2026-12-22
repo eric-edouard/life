@@ -579,9 +579,7 @@ jobs:
     if: inputs.release != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    permissions:
-      attestations: read
-      contents: read
+    # No `attestations: read`: a public repository's need none, and Life CI, which calls this file, could not start with it.
     steps:
       - name: Download it and check who built it
         env:
