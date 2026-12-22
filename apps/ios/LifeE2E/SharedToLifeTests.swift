@@ -33,7 +33,7 @@ import XCTest
     }
 
     private func leaveAndComeBack() {
-        XCUIDevice.shared.press(.home)
+        XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
         poll("the app in the background") { self.app.state != .runningForeground }
         app.activate()
     }
