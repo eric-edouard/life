@@ -605,16 +605,28 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             } catch ServerClient.ClientError.server(_, let code?, _) {
                 why.set(code)
                 return nil
+            } catch is CancellationError {
+                return nil
             } catch {
-                why.set("request_failed")
+                if !Task.isCancelled { why.set("request_failed") }
                 return nil
             }
         }
-        let verified = await capture.heyLifeLiveWords.verifiedWords(ask: ask, within: Self.verdictWait, verify: verify)
+        let localSkip = VerdictWhy()
+        let verified = await capture.heyLifeLiveWords.verifiedWords(
+            ask: ask, within: Self.verdictWait,
+            onSkip: { localSkip.set($0) },
+            verify: verify
+        )
         // Seconds and a reason only, never the words: live tuning of the verified send.
         let since = String(format: "%.1f", Date.now.timeIntervalSince(speechEnd))
         guard let verified else {
-            let reason = why.value ?? "no_verdict"
+            let reason: String
+            if let local = localSkip.value, local != "server_empty" {
+                reason = local
+            } else {
+                reason = why.value ?? localSkip.value ?? "no_verdict"
+            }
             appEvent("hey_life.auto_send_skipped", ["sinceSpeechEndS": since, "why": reason])
             if reason == "held" {
                 // Mac dictation quiet range held this wake; batch upload will also hold it, so clear the composer.

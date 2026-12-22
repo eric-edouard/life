@@ -440,29 +440,40 @@ public final class HeyLifeLiveWords: Sendable {
 
     /// His speech for `ask` ended: stops listening, drops any preview hearing under way, and sends one precise
     /// retained packet snapshot with conservative Mac bounds (`from`..`to`) to `verify`. Returns its words and exact
-    /// captured audio bounds, or nil: not his, nothing kept, disabled/reset/re-armed while waiting, quiet/dictation
-    /// active or stripped in the middle/tail, or no verdict within `within` (dropped even while the mux or request is
-    /// still busy).
-    public func verifiedWords(ask: UUID, within: Duration, verify: @escaping Verify) async -> VerifiedWords? {
+    /// captured audio bounds, or nil (reporting the single winning local skip reason to `onSkip` when provided): not
+    /// his, nothing kept, disabled/reset/re-armed while waiting, quiet/dictation active or stripped in the middle/tail,
+    /// or no verdict within `within` (dropped even while the mux or request is still busy).
+    public func verifiedWords(
+        ask: UUID, within: Duration, onSkip: (@Sendable (String) -> Void)? = nil, verify: @escaping Verify
+    ) async -> VerifiedWords? {
         let quiet = quietGuard.withLock { $0 }
-        let snapshot = state.withLock { state -> VerifySnapshot? in
-            guard state.isEnabled, var now = state.listened, now.ask == ask,
-                !now.isStopped, !now.hadQuietDrop
-            else { return nil }
+        let snapResult = state.withLock { state -> Result<VerifySnapshot, VerifySkip> in
+            guard state.isEnabled else { return .failure(.init("disabled")) }
+            guard var now = state.listened else { return .failure(.init("no_listened")) }
+            guard now.ask == ask else { return .failure(.init("wrong_ask")) }
+            guard !now.isStopped else { return .failure(.init("stopped")) }
+            guard !now.hadQuietDrop else { return .failure(.init("quiet_drop")) }
             let packets = Self.nonQuiet(now.packets, guard: quiet)
-            guard !packets.isEmpty, let bounds = Self.bounds(of: packets) else { return nil }
+            guard !packets.isEmpty, let bounds = Self.bounds(of: packets) else {
+                return .failure(.init("empty_packets"))
+            }
             // Never auto-verify if quiet stripping cut off the middle or end of already-captured speech.
-            guard now.packets[now.packets.count - packets.count].startMs == packets[0].startMs else { return nil }
+            guard now.packets[now.packets.count - packets.count].startMs == packets[0].startMs else {
+                return .failure(.init("quiet_cut"))
+            }
             let lastReceivedAt = packets.last?.receivedAt ?? .now
-            if quiet?.isActiveDictation(lastReceivedAt) == true { return nil }
+            if quiet?.isActiveDictation(lastReceivedAt) == true { return .failure(.init("active_dictation")) }
             // Never join separate pieces across any stripped quiet range (even a single 20 ms packet).
             let audioSpan =
                 CaptureInstant(millis: packets[0].startMs)..<CaptureInstant(millis: packets[packets.count - 1].endMs)
-            if let quiet, !quiet.quietRanges(audioSpan).isEmpty { return nil }
+            if let quiet, !quiet.quietRanges(audioSpan).isEmpty { return .failure(.init("quiet_range")) }
             // Muxing joins packets without silence. A missing word can reverse an instruction.
             // Allow one packet of clock jitter, then leave the request to the ordinary spoken path.
             for (left, right) in zip(packets, packets.dropFirst()) {
-                guard right.startMs - left.endMs <= DeviceKind.packetMillis else { return nil }
+                let gap = right.startMs - left.endMs
+                guard gap <= DeviceKind.packetMillis else {
+                    return .failure(.init("packet_gap_\(gap)ms"))
+                }
             }
             state.nextGeneration += 1
             let generation = state.nextGeneration
@@ -472,57 +483,82 @@ public final class HeyLifeLiveWords: Sendable {
             now.isHearing = false
             now.generation = generation
             state.listened = now
-            return VerifySnapshot(
-                packets: packets.map(\.data), from: bounds.from, to: bounds.to,
-                audioStart: bounds.audioStart, audioEnd: bounds.audioEnd,
-                audioSpan: audioSpan, lastReceivedAt: lastReceivedAt, generation: generation)
+            return .success(
+                VerifySnapshot(
+                    packets: packets.map(\.data), from: bounds.from, to: bounds.to,
+                    audioStart: bounds.audioStart, audioEnd: bounds.audioEnd,
+                    audioSpan: audioSpan, lastReceivedAt: lastReceivedAt, generation: generation))
         }
-        guard let snapshot else { return nil }
+        let snapshot: VerifySnapshot
+        switch snapResult {
+        case .success(let value):
+            snapshot = value
+        case .failure(let skip):
+            onSkip?(skip.reason)
+            return nil
+        }
         cancelHearing()
         let waiting = Waiting()
-        let task = Task<String?, Never> { [weak self] in
-            guard let self, let ogg = Self.oggOf(snapshot.packets), !Task.isCancelled else { return nil }
-            let text = await verify(ogg, snapshot.from, snapshot.to)?.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let text, !text.isEmpty, !Task.isCancelled,
-                self.isCurrentVerification(ask: ask, generation: snapshot.generation),
-                self.isQuietFree(for: snapshot)
-            else { return nil }
-            return text
+        let task = Task<VerifyOutcome, Never> { [weak self] in
+            guard let self else { return .skipped("deallocated") }
+            guard let ogg = Self.oggOf(snapshot.packets) else { return .skipped("ogg_failed") }
+            guard !Task.isCancelled else { return .skipped("cancelled") }
+            let raw = await verify(ogg, snapshot.from, snapshot.to)
+            guard !Task.isCancelled else { return .skipped("cancelled") }
+            let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let text, !text.isEmpty else { return .skipped("server_empty") }
+            guard self.isCurrentVerification(ask: ask, generation: snapshot.generation) else {
+                return .skipped("stale_generation")
+            }
+            guard self.isQuietFree(for: snapshot) else { return .skipped("quiet_after_verify") }
+            return .verified(text)
         }
-        let cancelThis: @Sendable () -> Void = {
+        let cancelWith: @Sendable (String) -> Void = { reason in
+            waiting.end(.skipped(reason))
             task.cancel()
-            waiting.end(nil)
         }
         let previous = verification.withLock { current -> ActiveVerification? in
             let old = current
-            current = ActiveVerification(generation: snapshot.generation, cancel: cancelThis)
+            current = ActiveVerification(generation: snapshot.generation) { cancelWith("cancelled") }
             return old
         }
         previous?.cancel()
         guard isCurrentVerification(ask: ask, generation: snapshot.generation) else {
             clearVerification(generation: snapshot.generation)
-            cancelThis()
+            cancelWith("stale_generation")
+            onSkip?("stale_generation")
             return nil
         }
         // Whichever comes first: verdict, `within`, or cancellation from reset/disable/resumed speech.
         let timer = Task { [weak self] in
             do { try await Task.sleep(for: within) } catch { return }
             self?.clearVerification(generation: snapshot.generation)
-            cancelThis()
+            cancelWith("timeout")
         }
-        let result = await withCheckedContinuation { continuation in
+        let outcome = await withCheckedContinuation { continuation in
             waiting.start(continuation)
             Task { [weak self] in
-                let text = await task.value
+                let result = await task.value
                 self?.clearVerification(generation: snapshot.generation)
-                waiting.end(text)
+                waiting.end(result)
             }
         }
         timer.cancel()
-        guard let result, isCurrentVerification(ask: ask, generation: snapshot.generation),
-            isQuietFree(for: snapshot)
-        else { return nil }
-        return VerifiedWords(text: result, audioStart: snapshot.audioStart, audioEnd: snapshot.audioEnd)
+        switch outcome {
+        case .skipped(let reason):
+            onSkip?(reason)
+            return nil
+        case .verified(let result):
+            guard isCurrentVerification(ask: ask, generation: snapshot.generation) else {
+                onSkip?("stale_generation")
+                return nil
+            }
+            guard isQuietFree(for: snapshot) else {
+                onSkip?("quiet_after_verify")
+                return nil
+            }
+            return VerifiedWords(text: result, audioStart: snapshot.audioStart, audioEnd: snapshot.audioEnd)
+        }
     }
 
     /// Retained deduplicated packets and exact packet bounds for `ask`, kept even after listening stops for later
@@ -917,24 +953,34 @@ public final class HeyLifeLiveWords: Sendable {
     }
 }
 
+private struct VerifySkip: Error, Sendable {
+    let reason: String
+    init(_ reason: String) { self.reason = reason }
+}
+
+private enum VerifyOutcome: Sendable {
+    case verified(String)
+    case skipped(String)
+}
+
 /// One wait, ended once by whichever comes first (`HeyLifeLiveWords.verifiedWords`).
 private final class Waiting: Sendable {
     private enum WaitState {
         case pending
-        case waiting(CheckedContinuation<String?, Never>)
-        case done(String?)
+        case waiting(CheckedContinuation<VerifyOutcome, Never>)
+        case done(VerifyOutcome)
     }
 
     private let state = Mutex<WaitState>(.pending)
 
-    func start(_ continuation: CheckedContinuation<String?, Never>) {
-        let ready: String?? = state.withLock { state in
+    func start(_ continuation: CheckedContinuation<VerifyOutcome, Never>) {
+        let ready: VerifyOutcome? = state.withLock { state in
             switch state {
             case .pending:
                 state = .waiting(continuation)
                 return nil
-            case .done(let text):
-                return .some(text)
+            case .done(let outcome):
+                return outcome
             case .waiting:
                 return nil
             }
@@ -942,19 +988,19 @@ private final class Waiting: Sendable {
         if let ready { continuation.resume(returning: ready) }
     }
 
-    func end(_ text: String?) {
-        let continuation: CheckedContinuation<String?, Never>? = state.withLock { state in
+    func end(_ outcome: VerifyOutcome) {
+        let continuation: CheckedContinuation<VerifyOutcome, Never>? = state.withLock { state in
             switch state {
             case .pending:
-                state = .done(text)
+                state = .done(outcome)
                 return nil
             case .waiting(let continuation):
-                state = .done(text)
+                state = .done(outcome)
                 return continuation
             case .done:
                 return nil
             }
         }
-        continuation?.resume(returning: text)
+        continuation?.resume(returning: outcome)
     }
 }

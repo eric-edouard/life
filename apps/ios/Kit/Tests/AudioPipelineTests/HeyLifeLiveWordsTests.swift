@@ -667,3 +667,60 @@ private func page(
     #expect(await live.verifiedWords(ask: ask, within: .seconds(30), verify: verify) == nil)
     #expect(verdicts.asked.withLock { $0.isEmpty })
 }
+
+@Test func verifiedWordsReportsExactSingleSkipReasonAcrossGuardsTimeoutAndCancel() async throws {
+    let live = HeyLifeLiveWords(every: .seconds(60))
+    let hearings = Hearings()
+    let ask = UUID()
+
+    // 1. Packet gap reports exact gap duration.
+    live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    page(live, at: 1.0, pageIndex: 500)
+    page(live, at: 2.08, pageIndex: 501)  // 80 ms gap between pages
+    let gapReasons = Mutex<[String]>([])
+    let gapResult = await live.verifiedWords(
+        ask: ask, within: .seconds(5),
+        onSkip: { reason in gapReasons.withLock { $0.append(reason) } },
+        verify: Verdicts("never").verify)
+    #expect(gapResult == nil)
+    #expect(gapReasons.withLock { $0 } == ["packet_gap_80ms"])
+
+    // 2. Deadline timeout reports exactly one "timeout" reason without racing.
+    let live2 = HeyLifeLiveWords(every: .seconds(60))
+    let ask2 = UUID()
+    live2.follow(listening: ask2, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    page(live2, at: 1.0, pageIndex: 510)
+    let timeoutReasons = Mutex<[String]>([])
+    let timeoutResult = await live2.verifiedWords(
+        ask: ask2, within: .milliseconds(30),
+        onSkip: { reason in timeoutReasons.withLock { $0.append(reason) } }
+    ) { _, _, _ in
+        try? await Task.sleep(for: .seconds(5))
+        return "too late"
+    }
+    #expect(timeoutResult == nil)
+    #expect(timeoutReasons.withLock { $0 } == ["timeout"])
+
+    // 3. External cancellation during verification reports exactly one "cancelled" reason.
+    let live3 = HeyLifeLiveWords(every: .seconds(60))
+    let ask3 = UUID()
+    live3.follow(listening: ask3, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    page(live3, at: 1.0, pageIndex: 520)
+    let cancelReasons = Mutex<[String]>([])
+    let (startedStream, startedCont) = AsyncStream<Void>.makeStream()
+    let verifyTask = Task {
+        await live3.verifiedWords(
+            ask: ask3, within: .seconds(5),
+            onSkip: { reason in cancelReasons.withLock { $0.append(reason) } }
+        ) { _, _, _ in
+            startedCont.yield()
+            startedCont.finish()
+            try? await Task.sleep(for: .seconds(5))
+            return nil
+        }
+    }
+    for await _ in startedStream { break }
+    live3.reset()
+    #expect(await verifyTask.value == nil)
+    #expect(cancelReasons.withLock { $0 } == ["cancelled"])
+}
