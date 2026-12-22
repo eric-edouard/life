@@ -3,12 +3,13 @@ import { mkdtempDisposable } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { readJson } from "../../core/files";
+import { readJson } from "../core/files";
 import {
   pageFixture,
   turnFixture,
   voiceServer,
-} from "../../test-data/store-fixtures";
+} from "../test-data/store-fixtures";
+import { voiceDbOf } from "../test-data/voice-store-test-db";
 import { apply, poll } from "./voice-server-feed";
 import { openStore } from "./voice-store";
 
@@ -16,11 +17,11 @@ const ANNE = "person-anne";
 
 const seedReplay = (dir: string): void => {
   const initial = openStore(dir);
-  initial.db.run("update feed_state set refolding=1 where id=1");
-  initial.db.run(
+  voiceDbOf(initial).run("update feed_state set refolding=1 where id=1");
+  voiceDbOf(initial).run(
     "insert into refold_turn_seen values ('job-1',1,'2023-10-14T10:02:00.000Z')"
   );
-  initial.db.close();
+  initial.close();
 };
 
 const replayServer = (): ReturnType<typeof voiceServer> =>
@@ -44,7 +45,7 @@ const restartReplay = async (
   try {
     await poll(first, 0);
   } finally {
-    first.db.close();
+    first.close();
   }
   return openStore(dir);
 };
@@ -56,7 +57,7 @@ describe("voice-replay-preservation", (): void => {
     );
     seedReplay(folder.path);
     const projection = openStore(folder.path);
-    using db = projection.db;
+    using db = voiceDbOf(projection);
     db.run(
       "insert into refold_turn_seen values ('job-1',0,'2023-10-14T10:01:00.000Z')"
     );
@@ -84,7 +85,7 @@ describe("voice-replay-preservation", (): void => {
     const server = replayServer();
     try {
       const projection = await restartReplay(folder.path);
-      using db = projection.db;
+      using db = voiceDbOf(projection);
       await expect(poll(projection, 0)).rejects.toThrow(
         "Incomplete voice replay"
       );

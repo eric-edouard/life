@@ -7,7 +7,8 @@ import {
   pageFixture,
   turnFixture,
   voiceServer,
-} from "../../test-data/store-fixtures";
+} from "../test-data/store-fixtures";
+import { voiceDbOf } from "../test-data/voice-store-test-db";
 import { apply } from "./voice-server-feed";
 import {
   answerNamingQueue,
@@ -114,7 +115,8 @@ test("a voice's guesses: its best guess first, each once", () => {
 });
 
 test("a job's months run from its first conversation's start to its last turn; a job not held has none", async () => {
-  await withStore(({ db }) => {
+  await withStore((store) => {
+    const db = voiceDbOf(store);
     for (const [id, start] of [
       ["c-months-2", "2026-09-01T00:10:00.000Z"],
       ["c-months", "2026-07-31T23:00:00.000Z"],
@@ -143,7 +145,8 @@ test("a job's months run from its first conversation's start to its last turn; a
 });
 
 test("the name voice server gave a person id is its newest turn's, found by id or by any name it gave", async () => {
-  await withStore(({ db }) => {
+  await withStore((store) => {
+    const db = voiceDbOf(store);
     for (const [i, at, id, name] of [
       [0, "2026-10-02T00:00:00.000Z", "p-names-1", "Dana"],
       [1, "2026-10-01T00:00:00.000Z", "p-names-1", "Dani"],
@@ -254,5 +257,5 @@ test("hasHeardOwner: false with no store or only unknown and other voices, true 
   expect(hasHeardOwner(dir)).toBe(false);
   page([turnFixture(2, at, KOFI, "Me", "c1", true)]);
   expect(hasHeardOwner(dir)).toBe(true);
-  store.db.close();
+  store.close();
 });

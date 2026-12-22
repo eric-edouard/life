@@ -2,10 +2,11 @@ import { existsSync } from "node:fs";
 
 import { z } from "zod";
 
-import { DAY, SECOND } from "../../core/clock";
+import { DAY, SECOND } from "../core/clock";
 import { call, writeVoiceServer } from "./voice-server-call";
 import type { Store } from "./voice-store";
 import { readStore, storeFiles } from "./voice-store";
+import { dbOf } from "./voice-store-db";
 import { LIVE } from "./voice-turns";
 
 // Teaching Life the owner's voice from the computer's setup, through the pendant: whether Life knows it, the turns said
@@ -66,9 +67,9 @@ export async function readOwnerVoiceState(): Promise<{
  * The newest turns said since `since`, newest first. A turn that began up to `PHONE_CLOCK_BEHIND_MS` earlier counts only
  * if it ended after `since`, so one wholly from before the page opened never does.
  */
-export function turnsSaidSince({ db }: Store, since: number) {
+export function turnsSaidSince(store: Store, since: number) {
   return (
-    db
+    dbOf(store)
       .query<
         {
           end_at: string | null;
@@ -108,7 +109,7 @@ const readTurnsSaidSince = (since: number, dir?: string) => {
   try {
     return turnsSaidSince(store, since);
   } finally {
-    store.db.close();
+    store.close();
   }
 };
 

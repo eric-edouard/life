@@ -26,8 +26,8 @@ import {
   readZones,
   windowRanges,
 } from "../../memory/time/zone-store";
-import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
-import { readVoiceSpending } from "../../sources/voice-server/voice-server-spending";
+import { voiceServerMissing } from "../../voice-server/voice-server-call";
+import { readVoiceSpending } from "../../voice-server/voice-server-spending";
 
 // Model spending rolled up by his local day (decision 83): `LIFE_STATE_DIR/spending/<day>.json`, written whole by the
 // night for closed days that have none, never edited, so ten years of spending outlive the log's year. A day is read

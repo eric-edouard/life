@@ -91,6 +91,8 @@ final class LifeStore {
         get { agentWorkStore[""] }
         set { agentWorkStore.replace(newValue) }
     }
+    /// His act on an AI account is on its way: no second one starts, wherever he tries.
+    var isActingOnAIAccount = false
     /// Everyone the reads name, and their pictures.
     let parties: PartyBook
     /// The Messaging tab's reads, noted in this store's one `LifeConnection` through the reach seam.

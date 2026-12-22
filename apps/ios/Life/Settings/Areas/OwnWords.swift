@@ -34,7 +34,7 @@ struct OwnWordsSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            if let status = own.line?.status ?? own.scope?.name {
+            if let status = own.line?.status(at: life.now()) ?? own.scope?.name {
                 Text(status).font(.rowTitle).foregroundStyle(Palette.fg)
             }
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
@@ -48,10 +48,10 @@ struct OwnWordsSheet: View {
                 .frame(minHeight: Metrics.Settings.words, alignment: .top)
                 .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))
             }
-            if let line = own.line, line.text != line.ownWords {
+            if let line = own.line, let understood = line.understood ?? (line.text == line.ownWords ? nil : line.text) {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     Text("How Life understands it").font(.rowTitle).foregroundStyle(Palette.fg)
-                    Text(line.text).font(.titleLight).foregroundStyle(Palette.muted)
+                    Text(understood).font(.titleLight).foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -128,11 +128,13 @@ extension Instruction {
     /// What he said, or Life's wording when his was not kept.
     var ownWords: String { said.isEmpty ? text : said }
 
-    /// Where and until when it holds, only what Life knows.
-    var status: String? {
-        let end = until.map { "Until \($0.formatted(.dateTime.day().month().hour().minute()))" }
+    /// Whether it applies now or ended, where, and until when: only what Life knows.
+    func status(at now: Date) -> String? {
+        let end = until.flatMap { $0 > now ? $0 : nil }.map {
+            "Until \($0.formatted(.dateTime.day().month().hour().minute()))"
+        }
         let place = isAll ? nil : name.map { "About \($0)" }
-        let parts = [place, end].compactMap(\.self)
+        let parts = [standing(at: now), place, end].compactMap(\.self)
         return parts.isEmpty ? nil : parts.joined(separator: ". ")
     }
 }
@@ -144,7 +146,8 @@ struct OwnWordsList: View {
     let addID: String
     let empty: String
     let lines: [Instruction]
-    var detail: (Instruction) -> String? = { $0.status }
+    /// What an exception did, said in place of its status.
+    var detail: (Instruction) -> String? = { _ in nil }
     let add: () -> Void
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
@@ -170,7 +173,8 @@ struct OwnWordsList: View {
             }
             ForEach(isLong && !showsAll ? Array(lines.prefix(Self.shown)) : lines) { line in
                 SettingsRowButton(
-                    title: "“\(line.ownWords)”", detail: detail(line), id: AID.settingsWords(line.id)
+                    title: "“\(line.ownWords)”", detail: detail(line) ?? line.status(at: life.now()),
+                    id: AID.settingsWords(line.id)
                 ) {
                     door.open(.ownWords(OwnWords(line: line)))
                 }

@@ -13,8 +13,6 @@ import { readPeople } from "../../memory/people/read-people";
 import type { SourceEvent } from "../../records/source";
 import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
 import { toAppleS } from "../../sources/shared/normalize";
-import { apply, Page } from "../../sources/voice-server/voice-server-feed";
-import { openStore } from "../../sources/voice-server/voice-store";
 import { readEndedWhatsappCalls } from "../../sources/whatsapp/whatsapp";
 import { copyWhatsapp } from "../../sources/whatsapp/whatsapp-copy";
 import { WHATSAPP } from "../../sources/whatsapp/whatsapp-lids";
@@ -25,6 +23,8 @@ import {
   turnFixture,
   whatsappFixture,
 } from "../../test-data/store-fixtures";
+import { apply, Page } from "../../voice-server/voice-server-feed";
+import { openStore } from "../../voice-server/voice-store";
 import { openAssignment } from "../assignments/assignment-writes";
 import {
   openAgentServiceStore,

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { DAY, iso } from "../../core/clock";
+import { DAY, iso } from "../core/clock";
 import { call } from "./voice-server-call";
 
 // What the voice server says of the pendant's recording (its `GET /recorded`), read by the night into the recorded days

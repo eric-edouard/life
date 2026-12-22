@@ -72,10 +72,10 @@ struct InterruptionsPage: View {
 
     private func heldWords(_ id: String) -> String? { life.instructions.value?.instruction(id)?.ownWords }
 
-    /// What it held yesterday when Life noted it, else where and until when it holds.
+    /// What it held yesterday when Life noted it, else the list says how it stands.
     private func detail(_ line: Instruction) -> String? {
         let held = yesterday?.notifications.count { $0.heldBy?.contains(line.id) == true } ?? 0
-        return held > 0 ? "Held \(held) yesterday" : line.status
+        return held > 0 ? "Held \(held) yesterday" : nil
     }
 
     private func choose(_ level: InterruptionLevel) {

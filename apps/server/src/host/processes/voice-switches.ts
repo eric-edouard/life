@@ -5,7 +5,7 @@ import { readEngine } from "../../models/llm";
 import {
   voiceServerMissing,
   writeVoiceServer,
-} from "../../sources/voice-server/voice-server-call";
+} from "../../voice-server/voice-server-call";
 import { effectiveVoiceTranscriberOf } from "../platform/computer";
 
 // Syncs Life's settings that voice follows (`engine`, explicit `voice.transcriber` and `voice.heyLifeTranscriber`) to the voice server's

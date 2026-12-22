@@ -1,9 +1,10 @@
-import { iso, MIN } from "../../core/clock";
+import { iso, MIN } from "../core/clock";
 import {
   CONVERSATION_ENDS_AFTER,
   RECORDING_ENDS_ON_SILENCE_AFTER,
-} from "../../core/quiet";
+} from "../core/quiet";
 import type { Store } from "./voice-store";
+import { dbOf } from "./voice-store-db";
 import { LIVE, OVERLAPS, overlapArgs, turnRef } from "./voice-turns";
 
 // Whether the words of a stretch of speech are in, by the voice server's own signals and spans (the contract's `endedOnSilence`
@@ -12,7 +13,7 @@ import { LIVE, OVERLAPS, overlapArgs, turnRef } from "./voice-turns";
 
 /** Whether the voice server says nobody spoke for `RECORDING_ENDS_ON_SILENCE_AFTER` after a recording (the contract's `endedOnSilence`). */
 export const endedOnSilence = (store: Store, jobId: string) =>
-  store.db
+  dbOf(store)
     .query<{ ended_on_silence: number | null }, [string]>(
       "select ended_on_silence from transcription_jobs where id = ?"
     )
@@ -23,7 +24,7 @@ export const wakeRangeOf = (
   store: Store,
   jobId: string
 ): { end: string; start: string } | null => {
-  const row = store.db
+  const row = dbOf(store)
     .query<
       { wake_end_at: string | null; wake_start_at: string | null },
       [string]
@@ -35,12 +36,58 @@ export const wakeRangeOf = (
   return { end: row.wake_end_at, start: row.wake_start_at };
 };
 
+/** A recording whose wake his phone marked ("On it"). */
+export interface MarkedJob {
+  id: string;
+  state: string | null;
+  wake_end_at: string;
+  wake_start_at: string;
+}
+
+/** The recordings his phone marked a wake in at `since` or after it. */
+export const readMarkedJobs = (store: Store, since: string): MarkedJob[] =>
+  dbOf(store)
+    .query<MarkedJob, [string]>(
+      `select id, state, wake_start_at, wake_end_at from transcription_jobs
+        where wake_start_at is not null and wake_end_at is not null and julianday(wake_start_at) >= julianday(?)`
+    )
+    .all(since);
+
+/** The recordings of phone source `sourceId`. */
+export const readJobsOfSource = (store: Store, sourceId: string): Set<string> =>
+  new Set(
+    dbOf(store)
+      .query<{ id: string }, [string]>(
+        "select id from transcription_jobs where source_id = ?"
+      )
+      .all(sourceId)
+      .map((r) => r.id)
+  );
+
+/** The live conversation of `sourceId`'s last turn that overlaps `from`..`to` (both inclusive). */
+export const latestConversationOfSource = (
+  store: Store,
+  sourceId: string,
+  from: string,
+  to: string
+): string | undefined =>
+  dbOf(store)
+    .query<{ conversation: string }, [string, string, string]>(
+      `select t.conversation_id as conversation
+      from turns t
+      join conversations c on c.id = t.conversation_id
+      join transcription_jobs j on j.id = t.job_id
+      where ${LIVE} and j.source_id = ?3 and t.start_at <= ?2 and coalesce(t.end_at, t.start_at) >= ?1
+      order by t.start_at desc, t.job_id desc, t.turn_index desc limit 1`
+    )
+    .get(from, to, sourceId)?.conversation;
+
 /**
  * Whether the voice server closed a short (< 1 min) recording without waiting for 30 s of silence:
  * in `cutter.ts` that happens only on an accelerated wake-word or button-press cut, never a cap or mid-conversation cut.
  */
 export const isAcceleratedCut = (store: Store, jobId: string) => {
-  const row = store.db
+  const row = dbOf(store)
     .query<
       {
         capture_end: string | null;
@@ -66,7 +113,7 @@ export const isAcceleratedCut = (store: Store, jobId: string) => {
 
 /** Whether the voice server has settled a conversation (the contract's `closed`). */
 export const isConversationClosed = (store: Store, conversation: string) =>
-  store.db
+  dbOf(store)
     .query<{ closed: number | null }, [string]>(
       "select closed from conversations where id = ?"
     )
@@ -111,7 +158,7 @@ interface InsideRow {
  * until its recovery window ends (`CALLS_BACK`).
  */
 export function recordingsOf(store: Store, from: string, to: string) {
-  const { db } = store;
+  const db = dbOf(store);
   const inside = db
     .query<InsideRow, [string, string, string]>(
       `select t.job_id, t.turn_index, t.start_at, t.conversation_id as conversation, c.end_at as conversation_end,
@@ -160,7 +207,7 @@ export function recordingsOf(store: Store, from: string, to: string) {
  * source's recordings before it is still to come (`isPendingBefore`).
  */
 function isPastUnrecorded(store: Store, from: string, to: string) {
-  const after = store.db
+  const after = dbOf(store)
     .query<{ first_page: number | null; source_id: string | null }, [string]>(
       `select j.source_id, j.first_page from turns t join conversations c on c.id = t.conversation_id
         left join transcription_jobs j on j.id = t.job_id
@@ -185,7 +232,8 @@ export const PICKED_UP_WITHIN = 3 * MIN;
  * ponytail: a call joined into a conversation already going runs to that conversation's end; the phone reporting its
  * calls' ends (CallKit) would make it exact.
  */
-export function pickedUpCallEndOf({ db }: Store, rang: string) {
+export function pickedUpCallEndOf(store: Store, rang: string) {
+  const db = dbOf(store);
   const answered = iso(Date.parse(rang) + PICKED_UP_WITHIN);
   const first = db
     .query<{ closed: number | null; end_at: string }, [string, string]>(
@@ -205,7 +253,7 @@ function isSourceSettledThrough(
   from: string,
   to: string
 ) {
-  const after = store.db
+  const after = dbOf(store)
     .query<{ first_page: number | null }, [string | null, string]>(
       `select j.first_page from turns t join conversations c on c.id = t.conversation_id
         left join transcription_jobs j on j.id = t.job_id
@@ -231,7 +279,8 @@ function isSourceSettledThrough(
 }
 
 /** Whether any queued or submitted recording's capture bounds overlap `[from, to)`. */
-function hasPendingInSpan({ db }: Store, from: string, to: string) {
+function hasPendingInSpan(store: Store, from: string, to: string) {
+  const db = dbOf(store);
   return Boolean(
     db
       .query<{ n: number }, [string, string]>(
@@ -253,12 +302,13 @@ function hasPendingInSpan({ db }: Store, from: string, to: string) {
  * first page. Nothing is known of a recording with no pages (`page` null).
  */
 function isPendingBefore(
-  { db }: Store,
+  store: Store,
   source: string,
   from: string,
   to: string,
   page: number | null
 ) {
+  const db = dbOf(store);
   const before = db
     .query<{ first_page: number }, [string, string]>(
       `select j.first_page from turns t join transcription_jobs j on j.id = t.job_id

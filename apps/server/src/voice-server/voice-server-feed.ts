@@ -2,11 +2,11 @@ import type { Database } from "bun:sqlite";
 
 import { z } from "zod";
 
-import { clock, HOUR } from "../../core/clock";
-import { readJson, writeJson } from "../../core/files";
-import type { Descriptor } from "../shared/contract";
-import { call, voiceServerMissing } from "./voice-server-call";
+import { clock } from "../core/clock";
+import { readJson, writeJson } from "../core/files";
+import { call } from "./voice-server-call";
 import type { Store } from "./voice-store";
+import { dbOf } from "./voice-store-db";
 import { parseTurnRef, turnRef } from "./voice-turns";
 
 // Recorded conversations from the voice server's change feed (GET /changes), read with the owner's device token
@@ -104,7 +104,7 @@ const readCursor = (store: Store): string => {
 
 /** A stored turn's owner flag, by recording and turn. */
 const ownerRow = (store: Store) =>
-  store.db.query<{ is_owner: number }, [string, number]>(
+  dbOf(store).query<{ is_owner: number }, [string, number]>(
     "select is_owner from turns where job_id = ? and turn_index = ?"
   );
 
@@ -298,7 +298,7 @@ export const apply = (
   page: Page,
   seen = clock().toISOString()
 ): Date | null => {
-  const { db } = store;
+  const db = dbOf(store);
   const starts: (string | undefined)[] = [];
   db.transaction((): void => {
     applyPageRows(db, page, seen, starts);
@@ -348,11 +348,11 @@ export const poll = async (
   // owner late) is. A new turn with no speaker at all may be his too (a low-confidence ask, apps/server/src/host/watcher/hear.ts).
   const stored = ownerRow(store);
   // A retained turn predates this replay even when its speaker is now known.
-  const retained = store.db.query(
+  const retained = dbOf(store).query(
     "select 1 from refold_turn_seen where job_id = ? and turn_index = ?"
   );
   // A marked turn reassigned to another speaker must re-hear so its stale mark is removed.
-  const markedTurn = store.db.query(
+  const markedTurn = dbOf(store).query(
     "select 1 from marks where job_id = ? and turn_index = ?"
   );
   const owner = page.turns.filter((t) => {
@@ -370,9 +370,10 @@ export const poll = async (
     }
     return row === null;
   });
-  const handledPress = store.db.query<{ handled_at: string | null }, [string]>(
-    "select handled_at from button_presses where id = ?"
-  );
+  const handledPress = dbOf(store).query<
+    { handled_at: string | null },
+    [string]
+  >("select handled_at from button_presses where id = ?");
   const presses = (page.presses ?? []).filter(
     (p): p is typeof p & { readyAt: string } =>
       p.readyAt !== null &&
@@ -381,12 +382,12 @@ export const poll = async (
   const touched = apply(store, page);
   writeJson(store.cursor, { cursor: page.cursor });
   if (!page.more) {
-    store.db.transaction(() => {
-      store.db.run("delete from refold_turn_seen");
-      store.db.run(
+    store.transaction(() => {
+      dbOf(store).run("delete from refold_turn_seen");
+      dbOf(store).run(
         "update feed_state set refolding = 0 where id = 1 and refolding = 1"
       );
-    })();
+    });
   }
   return {
     cursor: page.cursor,
@@ -414,7 +415,7 @@ export interface StoredPress {
 
 /** Ready button presses not yet handled by the watcher (replayed on restart). */
 export const unhandledPresses = (store: Store): StoredPress[] =>
-  store.db
+  dbOf(store)
     .query<StoredPress, []>(
       `select id, source_id as sourceId, pressed_at as pressedAt, ready_at as readyAt
       from button_presses where ready_at is not null and handled_at is null
@@ -430,7 +431,7 @@ export const markPressHandled = (
   press?: { pressedAt: string; sourceId: string }
 ): void => {
   if (press) {
-    store.db.run(
+    dbOf(store).run(
       `insert into button_presses (id, source_id, pressed_at, ready_at, handled_at)
       values (?1, ?2, ?3, ?4, ?4)
       on conflict (id) do update set handled_at = coalesce(button_presses.handled_at, excluded.handled_at)`,
@@ -438,7 +439,7 @@ export const markPressHandled = (
     );
     return;
   }
-  store.db.run(
+  dbOf(store).run(
     "update button_presses set handled_at = coalesce(handled_at, ?) where id = ?",
     [at, id]
   );
@@ -451,43 +452,35 @@ export const previousHandledPressAt = (
   beforePressedAt: string,
   excludeId: string
 ): string | null =>
-  store.db
+  dbOf(store)
     .query<{ at: string | null }, [string, string, string]>(
       `select max(pressed_at) as at from button_presses
       where source_id = ?1 and handled_at is not null and id != ?2 and pressed_at <= ?3`
     )
     .get(sourceId, excludeId, beforePressedAt)?.at ?? null;
 
+/** The already-handled presses on `sourceId` from `from` until `to` (exclusive). */
+export const handledPressesBetween = (
+  store: Store,
+  sourceId: string,
+  from: string,
+  to: string
+): { id: string }[] =>
+  dbOf(store)
+    .query<{ id: string }, [string, string, string]>(
+      `select id from button_presses where source_id = ?1 and handled_at is not null
+     and julianday(pressed_at) >= julianday(?2) and julianday(pressed_at) < julianday(?3)`
+    )
+    .all(sourceId, from, to);
+
 /** The turns first seen in the `seconds` before the newest one: what a restarted watcher hears again (apps/server/src/host/watcher/watch.ts). */
 export const lastSeen = (
   store: Store,
   seconds: number
 ): { at: string; conversation: string }[] =>
-  store.db
+  dbOf(store)
     .query<{ at: string; conversation: string }, [string]>(
       `select start_at as at, conversation_id as conversation from turns
       where seen_at >= strftime('%Y-%m-%dT%H:%M:%fZ', (select max(seen_at) from turns), ?)`
     )
     .all(`-${seconds} seconds`);
-
-// The Pendant: expected to hear him between 08:00 and 01:00 only (`waking`, integration-health.ts).
-export const voiceSource: Descriptor = {
-  capturesOnItsOwn: true,
-  integration: {
-    privacy:
-      "What the pendant hears goes to this computer through your phone. Speech is turned into text here, or sent to Microsoft Azure via OpenRouter with zero retention required if you turn on cloud transcription, then the text goes to the AI you chose.",
-    requirements: [
-      { kind: "device", what: "phone" },
-      { kind: "device", what: "pendant" },
-    ],
-    value: {
-      answer: "Sam said he'd send the quote by Friday.",
-      ask: "What did Sam and I agree on yesterday?",
-    },
-  },
-  kind: "voice",
-  label: "Pendant",
-  missing: voiceServerMissing,
-  name: "voice",
-  silentAfter: 6 * HOUR,
-};

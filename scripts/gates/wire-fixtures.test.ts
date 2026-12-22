@@ -76,6 +76,7 @@ const APPLE_CLIENT_TOOLS = [
   "answer_request_for_owner",
   "apply_owner_instruction",
   "ask_life",
+  "change_ai_account",
   "change_design",
   "change_directory_entry",
   "change_local_chat_state",

@@ -8,7 +8,7 @@ import {
 
 // 5-8 Dec 2026: the voice server took every card's push and sent none (no phone token); Life logged each as accepted.
 test("phone-push-state-write-never-throws: a push the voice server took but couldn't send is no push: kept as failing from its first, cleared by one sent", async () => {
-  const call = await import("./voice-server-call");
+  const call = await import("../voice-server/voice-server-call");
   const missing = spyOn(call, "voiceServerMissing").mockReturnValue(undefined);
   const write = spyOn(call, "writeVoiceServer");
   const push = {
@@ -38,7 +38,7 @@ test("phone-push-state-write-never-throws: a push the voice server took but coul
     expect(write.mock.calls.at(-1)?.[0].timeoutS).toBeUndefined();
     await notifyPhone({ ...push, kind: "thread.heard" });
     expect(write.mock.calls.at(-1)?.[0].timeoutS).toBe(2);
-    const secret = await import("../../core/secret");
+    const secret = await import("../core/secret");
     const persist = spyOn(secret, "writePrivate").mockImplementation(() => {
       throw new Error("synthetic state write failure");
     });
@@ -57,7 +57,7 @@ test("phone-push-state-write-never-throws: a push the voice server took but coul
 // hey-life-final-pushed (route): the voice server's answer while Apple refuses the final is not taken, so the outcome
 // queue keeps it owed; its answer once Apple takes it is.
 test("hey-life-final-pushed: the voice server's `stored: false` is no state taken", async () => {
-  const call = await import("./voice-server-call");
+  const call = await import("../voice-server/voice-server-call");
   const missing = spyOn(call, "voiceServerMissing").mockReturnValue(undefined);
   const write = spyOn(call, "writeVoiceServer");
   const state = {

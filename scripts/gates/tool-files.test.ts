@@ -74,6 +74,7 @@ const TOOL_DOMAINS: Record<string, readonly string[]> = {
   ],
   "money-tools.ts": ["read_payments", "read_model_spending"],
   "host-tools.ts": ["sleep_host"],
+  "ai-account-tools.ts": ["change_ai_account"],
   "pairing-tools.ts": ["mint_pairing_code", "revoke_paired_app"],
   "setting-tools.ts": [
     "change_setting",

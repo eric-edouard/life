@@ -144,7 +144,7 @@ struct AIAccountSheet: View {
                 isCompact: false, title: "Allow on your computer", isBusy: isAsking,
                 loadingTitle: "Waiting for your computer"
             ) { allow(account) }
-            .disabled(life.isOutOfReach)
+            .disabled(life.isOutOfReach || life.isActingOnAIAccount)
         } else if account.windows.isEmpty {
             unknown
         } else {
@@ -186,7 +186,7 @@ struct AIAccountSheet: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            GlassKey(title: "Use", isDisabled: life.isOutOfReach) {
+            GlassKey(title: "Use", isDisabled: life.isOutOfReach || life.isActingOnAIAccount) {
                 door.open(.aiSheet(.reset(account, creditId: creditId)))
             }
             .accessibilityLabel("Use \(title)")
@@ -281,7 +281,7 @@ struct AIResetSheet: View {
                 HStack(spacing: Metrics.Spacing.s) {
                     Button(PhoneCopy.cancel, action: close).buttonStyle(.pill(.quiet)).disabled(isUsing)
                     Button("Use it", action: send).buttonStyle(.pill(.filled, isBusy: isUsing))
-                        .disabled(life.isOutOfReach)
+                        .disabled(life.isOutOfReach || life.isActingOnAIAccount)
                 }
             }
         }

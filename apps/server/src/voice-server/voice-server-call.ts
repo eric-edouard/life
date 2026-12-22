@@ -1,11 +1,11 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 
-import { envSecret } from "../../core/env-secret";
-import { log } from "../../core/log";
-import { isOwnLife, WINDOWS } from "../../core/platform";
-import { refuseOutwardInCopy } from "../../core/replay";
-import { SECRETS } from "../../core/secret";
-import { settings } from "../../core/settings";
+import { envSecret } from "../core/env-secret";
+import { log } from "../core/log";
+import { isOwnLife, WINDOWS } from "../core/platform";
+import { refuseOutwardInCopy } from "../core/replay";
+import { SECRETS } from "../core/secret";
+import { settings } from "../core/settings";
 
 /** Voice's server, on loopback only (`host/processes/voice.ts` runs it there); Life's origin forwards `/voice` to it. */
 export const VOICE_URL = "http://127.0.0.1:47613";

@@ -1,13 +1,13 @@
-import { voiceKey } from "../../sources/voice-server/voice-server-speakers";
+import { voiceKey } from "../../voice-server/voice-server-speakers";
 import type {
   VoiceConversation,
   VoiceTurn,
-} from "../../sources/voice-server/voice-turns";
+} from "../../voice-server/voice-turns";
 import {
   authorOf,
   parseTurnRef,
   turnRef,
-} from "../../sources/voice-server/voice-turns";
+} from "../../voice-server/voice-turns";
 import type { Deletions } from "../corrections/deletions";
 import { cutsOn, isGone, NO_DELETIONS } from "../corrections/deletions";
 import type { Truth } from "../identity/read-truth";

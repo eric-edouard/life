@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { clock } from "../../core/clock";
-import { digest } from "../../core/hash";
+import { clock } from "../core/clock";
+import { digest } from "../core/hash";
 import type { Write } from "./voice-server-call";
 import { writeVoiceServer } from "./voice-server-call";
 

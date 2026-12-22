@@ -68,25 +68,29 @@ extension LifeStore {
         return months
     }
 
-    /// His act on one AI account, after "Are you sure?", with the account as he saw it. Sent once, never again by
-    /// itself; its usage is read again unless it was refused.
+    /// His act on one AI account, after "Are you sure?", with the account as he saw it. Sent once, one at a time, and
+    /// never again by itself; the accounts are read again whatever came of it.
     func actOnAIAccount(_ act: AIAccountAct, on account: AccountPlanUsage) async -> AIAccountActResult {
         if let why = whyOutOfReach { return .failed(why) }
+        guard !isActingOnAIAccount else { return .failed("Life is still working on your last tap.") }
+        let request: AIAccountChangeRequest? =
+            switch act {
+            case .allowUsageAccess: .allowUsageAccess(to: account)
+            case .useSavedReset(let creditId): .useSavedReset(of: account, creditId: creditId)
+            }
+        guard let request else { return .failed("This account has no saved reset left.") }
+        isActingOnAIAccount = true
+        defer { isActingOnAIAccount = false }
+        let result: AIAccountActResult
         do {
-            let answer = try await sendAIAccountAct(act, on: account)
-            await refreshSettings()
-            return answer
+            let answer = try await api.changeAIAccount(request)
+            result = answer.result == .done ? .done : .unsure(answer.note ?? request.unsure.note ?? "")
         } catch {
-            return .failed(MCPError.of(error).reason)
+            result = .failed(MCPError.of(error).reason)
         }
+        await refreshSettings()
+        return result
     }
-
-    /// CONNECT HERE (#4737): this body becomes one send of
-    /// `api.changeAIAccount(act == .allowUsageAccess ? .allowUsageAccess(to: account) : .useSavedReset(of: account, creditId: …))`,
-    /// `.done` for its `done`, else `.unsure(note)`. Until then nothing is sent and he is told where to do it.
-    private func sendAIAccountAct(_ act: AIAccountAct, on account: AccountPlanUsage) async throws
-        -> AIAccountActResult
-    { .failed("This doesn’t work from your phone yet. Do it in T3 on your computer.") }
 
     /// A picture's own read: when it fails the picture says it doesn't know, and the page's settings still work.
     private func picture<Fact: Sendable>(_ read: @Sendable @MainActor () async throws -> Fact?) async -> Fact? {

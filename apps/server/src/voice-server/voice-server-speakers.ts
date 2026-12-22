@@ -2,9 +2,9 @@ import { existsSync } from "node:fs";
 
 import { z } from "zod";
 
-import { DAY } from "../../core/clock";
-import { log } from "../../core/log";
-import { errorOf } from "../../core/log-line";
+import { DAY } from "../core/clock";
+import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
 import {
   call,
   voiceServerMissing,
@@ -12,6 +12,7 @@ import {
 } from "./voice-server-call";
 import type { Store } from "./voice-store";
 import { openStore, readStore, storeFiles, withStore } from "./voice-store";
+import { dbOf } from "./voice-store-db";
 import { LIVE, parseTurnRef } from "./voice-turns";
 
 // What the voice server says of the voices of its recordings: how a conversation's voices were heard (`readVoiceKinds`) and who
@@ -139,7 +140,7 @@ export async function readSpeakerVoices(from: Date, to: Date) {
 
 /** Every turn someone other than the owner spoke in a live conversation since `since`, by the voice server's own speaker (never a model's): who and when. */
 export function speakerTurns(store: Store, since: Date) {
-  return store.db
+  return dbOf(store)
     .query<
       {
         at: string;
@@ -184,10 +185,10 @@ export async function readVoiceNames(
     return {};
   }
   return await withStore((store) => {
-    const newest = store.db.query<{ name: string }, [string]>(
+    const newest = dbOf(store).query<{ name: string }, [string]>(
       "select person_name as name from turns where person_id = ? and person_name is not null order by start_at desc limit 1"
     );
-    const idsNamed = store.db.query<{ id: string }, [string]>(
+    const idsNamed = dbOf(store).query<{ id: string }, [string]>(
       "select distinct person_id as id from turns where person_name = ? collate nocase and person_id is not null"
     );
     const all = new Set([
@@ -203,11 +204,22 @@ export async function readVoiceNames(
   });
 }
 
+/** Every person id the store's owner turns carry. */
+export const ownerPersonIdsOf = (store: Store): Set<string> =>
+  new Set(
+    dbOf(store)
+      .query<{ id: string }, []>(
+        "select distinct person_id as id from turns where is_owner = 1 and person_id is not null"
+      )
+      .all()
+      .map((r) => r.id)
+  );
+
 /** The person id the voice server gives the owner (the newest of its owner's turns), none before it has heard him. */
 export async function readOwnerVoiceId(): Promise<string | undefined> {
   return await withStore(
     (store) =>
-      store.db
+      dbOf(store)
         .query<{ id: string }, []>(
           "select person_id as id from turns where is_owner = 1 and person_id is not null order by start_at desc limit 1"
         )
@@ -221,14 +233,15 @@ export function hasHeardOwner(dir?: string): boolean {
     return false;
   }
   try {
-    const { db } = readStore(dir);
+    const store = readStore(dir);
     try {
       return (
-        db.query("select 1 from turns where is_owner = 1 limit 1").get() !==
-        null
+        dbOf(store)
+          .query("select 1 from turns where is_owner = 1 limit 1")
+          .get() !== null
       );
     } finally {
-      db.close();
+      store.close();
     }
   } catch {
     // A store not readable now (busy, half made) never stalls the intake: the old line stands.
@@ -241,7 +254,7 @@ export function isTurnNamed(store: Store, ref: string) {
   const t = parseTurnRef(ref);
   return Boolean(
     t &&
-    store.db
+    dbOf(store)
       .query<{ n: number }, [string, number]>(
         "select count(*) as n from turns where job_id = ? and turn_index = ? and (person_id is not null or person_name is not null)"
       )
@@ -448,7 +461,7 @@ export async function answerNamingQueue(
  */
 export const readJobMonths = (jobIds: readonly string[], open = openStore) =>
   withStore((store) => {
-    const span = store.db.query<
+    const span = dbOf(store).query<
       { from: string | null; to: string | null },
       [string]
     >(

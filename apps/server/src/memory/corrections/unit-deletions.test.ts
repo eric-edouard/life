@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { MIN } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
-import type { VoiceConversation } from "../../sources/voice-server/voice-turns";
+import type { VoiceConversation } from "../../voice-server/voice-turns";
 import { voiceUnitsOf } from "../units/voice-units";
 import type { Deletions } from "./deletions";
 import { cutOf, deletedEventsOf, NO_DELETIONS } from "./deletions";
