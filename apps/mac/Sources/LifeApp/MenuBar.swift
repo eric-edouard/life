@@ -80,7 +80,6 @@ struct MenuBar: View {
         .frame(width: Brand.Size.menuWidth)
         .font(Brand.sans(Brand.TextSize.line))
         .foregroundStyle(Brand.fg)
-        .environment(\.colorScheme, .dark)
         .onDisappear { checked = false }
         .task { await refreshOnOpen() }
     }

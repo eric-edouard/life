@@ -38,16 +38,20 @@ struct SourcesStep: View {
                 Part(at: 6) {
                     Tile {
                         Field(label: "Add another Google account", text: $setup.extraGoogle)
+                            .disabled(setup.sourceProgress != nil)
                         Lead(Setup.googleUnverifiedNote)
                         Chip(words: "Connect account") { connectAnotherGoogle() }
-                            .disabled(setup.isSigningInToGoogle)
-                            .opacity(setup.isSigningInToGoogle ? Brand.Opacity.disabled : Brand.Opacity.opaque)
+                            .disabled(setup.isSigningInToGoogle || setup.sourceProgress != nil)
+                            .opacity(
+                                setup.isSigningInToGoogle || setup.sourceProgress != nil
+                                    ? Brand.Opacity.disabled : Brand.Opacity.opaque)
                     }
                 }
             } else if setup.ticked.contains("google") {
                 Part(at: 6) {
                     Tile {
                         Field(label: "Google email address", text: $setup.googleEmail)
+                            .disabled(setup.sourceProgress != nil)
                         Lead(Setup.googleUnverifiedNote)
                     }
                 }
@@ -64,14 +68,21 @@ struct SourcesStep: View {
 
     /// One group of sources, a row each: what it is good for, what leaves, and where it stands.
     private func rows(_ list: [Integration]) -> some View {
-        VStack(spacing: Brand.Spacing.section) {
+        let isBusy = setup.sourceProgress != nil
+        return VStack(spacing: Brand.Spacing.section) {
             ForEach(list) { integration in
                 SourceRow(
                     integration: integration,
                     ticked: setup.ticked.contains(integration.id) || integration.isSwitchedOn,
                     why: setup.rowWhy[integration.id],
-                    act: { setup.toggle(integration) },
-                    fix: { setup.openFullDiskAccess() })
+                    act: {
+                        guard setup.sourceProgress == nil else { return }
+                        setup.toggle(integration)
+                    },
+                    fix: { setup.openFullDiskAccess() }
+                )
+                .disabled(isBusy)
+                .opacity(isBusy ? Brand.Opacity.disabled : Brand.Opacity.opaque)
             }
         }
     }

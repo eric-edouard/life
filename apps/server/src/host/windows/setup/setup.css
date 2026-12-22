@@ -1,15 +1,11 @@
 /* Setup's page on Windows (setup.js): the Mac's setup window as a page, on the brand's tokens (/tokens.css) and its own
-   font. Nothing here is fetched from anywhere but this host: no CDN, no Google Fonts. Dark only: the tokens pick their
-   dark values (color-scheme). */
+   font. Nothing here is fetched from anywhere but this host: no CDN, no Google Fonts. Follows the system's light or dark
+   appearance via tokens.css (color-scheme: light dark). */
 @font-face {
   font-family: "DM Sans";
   font-style: normal;
   font-weight: 200 800;
   src: url("./DMSans.ttf") format("truetype");
-}
-
-:root {
-  color-scheme: dark;
 }
 
 * {
@@ -54,12 +50,11 @@ summary {
   cursor: pointer;
 }
 
-/* the page: one question, its body, Back and the one cream answer at the foot, as one column centred in the window
-   at any size; a step taller than the window scrolls from its top. */
+/* the page: one question, its body, Back and the one cream answer at the foot, top-anchored so the header and mark
+   never jump vertically between short and tall steps. */
 .page {
   display: flex;
   flex-direction: column;
-  justify-content: safe center;
   width: 100%;
   max-width: 680px;
   min-height: 100dvh;
@@ -91,9 +86,10 @@ summary {
 
 .body {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 14px;
-  padding-bottom: 12px;
+  padding-bottom: 16px;
 }
 
 /* a new step rises in once; a redraw of the same step never plays it again (setup.js, patch) */
@@ -257,7 +253,8 @@ h2.q {
   flex: none;
   gap: 12px;
   align-items: center;
-  padding-top: 12px;
+  padding-top: 16px;
+  margin-top: auto;
 }
 
 .dots {
@@ -379,6 +376,11 @@ h2.q {
   font-size: var(--text-heading);
   font-weight: 600;
   color: var(--muted);
+  transition: color 0.18s ease;
+}
+
+.field:focus-within label {
+  color: var(--fg);
 }
 
 .field input {
@@ -391,11 +393,11 @@ h2.q {
   background: var(--tile);
   border: 0;
   border-radius: var(--control-radius);
+  transition: background 0.18s ease;
 }
 
 .field input:focus {
-  background: var(--card);
-  box-shadow: inset 0 0 0 1.5px var(--glass);
+  background: color-mix(in srgb, var(--fg) 8%, var(--tile));
 }
 
 .tile .field input {
@@ -403,8 +405,7 @@ h2.q {
 }
 
 .tile .field input:focus {
-  background: var(--bg);
-  box-shadow: inset 0 0 0 1.5px var(--glass);
+  background: color-mix(in srgb, var(--fg) 5%, var(--bg));
 }
 
 /* steps that tick themselves */
@@ -569,6 +570,10 @@ h2.q {
   color: var(--muted);
 }
 
+.opt[aria-checked="true"] small {
+  color: color-mix(in srgb, var(--fg) 76%, var(--bg));
+}
+
 .opt .fig {
   flex: none;
   font-size: 14px;
@@ -607,6 +612,32 @@ h2.q {
 
 .opt-mark.tone-ai {
   background: var(--ai);
+}
+
+.net-mark {
+  display: inline-block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+.irow .net-mark {
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+}
+
+.wa-head,
+.agent-head,
+.hold-head {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
 }
 
 .why-row {
@@ -838,17 +869,17 @@ h2.q {
 }
 
 .chip {
-  height: 34px;
-  padding: 0 14px;
+  min-height: 36px;
+  padding: 6px 14px;
   font-size: 13.5px;
   font-weight: 600;
   background: var(--tint);
-  border-radius: 17px;
+  border-radius: 18px;
 }
 
 .chip.sm {
-  height: 28px;
-  padding: 0 12px;
+  min-height: 32px;
+  padding: 5px 12px;
   font-size: 12.5px;
   color: var(--fg);
 }
@@ -944,7 +975,8 @@ h3.grp small {
   width: 168px;
   height: 168px;
   padding: 10px;
-  background: var(--fg);
+  color: black;
+  background: white;
   border-radius: var(--block-radius);
 }
 

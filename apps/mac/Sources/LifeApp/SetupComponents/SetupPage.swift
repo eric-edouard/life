@@ -19,10 +19,9 @@ struct SetupPage<Parts: View>: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Brand.Spacing.content) { parts }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.bottom, Brand.Spacing.m)
+                    .padding(.bottom, Brand.Spacing.l)
             }
-            .scrollIndicators(.hidden)
-            .disabled(setup.step == .sources && setup.sourceProgress != nil)
+            .scrollIndicators(.automatic)
             if setup.step == .sources, let feedback = setup.sourceFeedback {
                 HStack(spacing: Brand.Spacing.s) {
                     if setup.sourceProgress != nil { Spinner() }

@@ -16,7 +16,6 @@ struct SetupView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Brand.bg)
         .foregroundStyle(Brand.fg)
-        .environment(\.colorScheme, .dark)
         .task { await setup.host.progress.read() }
         .onChange(of: setup.catalog != nil && setup.host.progress.isReady ? setup.step : nil, initial: true) {
             _, step in

@@ -5,12 +5,41 @@ import LifeWire
 import SwiftUI
 
 extension Integration {
-    /// Bundled local app-style marks (`assets/marks/networks/<name>.png`) for messaging networks without a Mac app.
+    /// Bundled local app-style marks (`assets/marks/networks/<name>.png`) for messaging networks, Google, and cloud storage.
     internal static let bundledMarks: Set<String> = [
         "whatsapp", "telegram", "line", "instagram", "messenger", "linkedin",
+        "google", "google-drive", "onedrive", "icloud",
     ]
 
     @MainActor private static var bundledCache: [String: NSImage] = [:]
+
+    /// Resolves the local marks directory: packaged `Contents/Resources/life/assets/marks/networks`, with a DEBUG repo
+    /// fallback for SwiftPM tests outside a built `.app` bundle.
+    internal static var bundledMarksDirectory: URL {
+        let packaged = Helper.resources.appending(path: "assets/marks/networks")
+        if FileManager.default.fileExists(atPath: packaged.path) {
+            return packaged
+        }
+        #if DEBUG
+            let dev = URL(filePath: #filePath)
+                .deletingLastPathComponent()
+                .appending(path: "../../../../assets/marks/networks")
+                .standardized
+            if FileManager.default.fileExists(atPath: dev.path) {
+                return dev
+            }
+        #endif
+        return packaged
+    }
+
+    /// Maps a discovered cloud backup folder's display name to its bundled local brand mark.
+    internal static func cloudFolderIconName(for folderName: String) -> String? {
+        let lower = folderName.lowercased()
+        if lower.contains("icloud") { return "icloud" }
+        if lower.contains("onedrive") { return "onedrive" }
+        if lower.contains("google") { return "google-drive" }
+        return nil
+    }
 
     /// Where each icon's app lives on a Mac, when it is installed at all.
     private static let appPaths: [String: String] = [
@@ -32,11 +61,13 @@ extension Integration {
     @ViewBuilder
     internal static func icon(_ name: String, size: CGFloat) -> some View {
         if let image = iconImage(
-            for: name, appPath: nil, bundledDirectory: Helper.resources.appending(path: "assets/marks/networks")
+            for: name, appPath: nil, bundledDirectory: bundledMarksDirectory
         ) {
             Image(nsImage: image)
                 .resizable()
+                .scaledToFit()
                 .frame(width: size, height: size)
+                .accessibilityHidden(true)
         } else {
             RoundedRectangle(cornerRadius: size * Brand.iconRadiusRatio)
                 .fill(Brand.tint)
@@ -46,6 +77,7 @@ extension Integration {
                         .foregroundStyle(
                             Brand.fg)
                 }
+                .accessibilityHidden(true)
         }
     }
 

@@ -115,7 +115,14 @@ struct AgentsStep: View {
 
     private func row(_ a: AgentAccount) -> some View {
         Tile {
-            LabeledValue(value: state(of: a)) { Text(a.label) }
+            LabeledValue(value: state(of: a)) {
+                HStack(spacing: Brand.Spacing.s) {
+                    if let pick = ProviderMark.from(instanceId: a.instanceId) {
+                        ProviderMark(provider: pick, size: Brand.Size.statusSymbol)
+                    }
+                    Text(a.label)
+                }
+            }
             if let limitSummary = a.limitSummary() {
                 Text(limitSummary)
                     .font(Brand.sans(Brand.TextSize.line))

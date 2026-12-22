@@ -385,6 +385,36 @@ test("setup server invokes onMutate after mutating commands and skips read-only 
   }
 });
 
+test("setup serves local provider and network marks without remote requests", async () => {
+  const marks: [string, string][] = [
+    ["/marks/providers/claude.svg", "image/svg+xml"],
+    ["/marks/providers/openai.svg", "image/svg+xml"],
+    ["/marks/providers/deepseek.svg", "image/svg+xml"],
+    ["/marks/networks/google.svg", "image/svg+xml"],
+    ["/marks/networks/google-drive.svg", "image/svg+xml"],
+    ["/marks/networks/onedrive.svg", "image/svg+xml"],
+    ["/marks/networks/icloud.svg", "image/svg+xml"],
+    ["/marks/networks/whatsapp.png", "image/png"],
+  ];
+  const results = await Promise.all(
+    marks.map(async ([path, expectedType]) => {
+      const res = await fetch(at(path));
+      return {
+        bytes: (await res.arrayBuffer()).byteLength,
+        expectedType,
+        path,
+        status: res.status,
+        type: res.headers.get("content-type"),
+      };
+    })
+  );
+  for (const r of results) {
+    expect(r.status).toBe(200);
+    expect(r.type).toContain(r.expectedType);
+    expect(r.bytes).toBeGreaterThan(0);
+  }
+});
+
 test("setup serves setup.js and every module it imports as JavaScript", async () => {
   const results = await Promise.all(
     [
@@ -668,8 +698,9 @@ test("Windows setup flow sets flow.done on completion and unlocks AI Continue, v
   expect(draws).toBeGreaterThan(0);
   expect(stepAnswerOf("ai", ctx())).toBe("Continue");
 
-  // Other step transitions: you (phone validation), sources (skip / connect / continue / broken), far (0 sources vs pick), backup.
-  expect(stepAnswerOf("you", ctx({ phone: "bad" }))).toBeNull();
+  // Other step transitions: you (keeps "That's me" visible so the footer disables it while phone is invalid),
+  // sources (skip / connect / continue / broken), far (0 sources vs pick), backup.
+  expect(stepAnswerOf("you", ctx({ phone: "bad" }))).toBe("That’s me");
   expect(stepAnswerOf("you", ctx({ phone: "+1 555 000 0000" }))).toBe(
     "That’s me"
   );

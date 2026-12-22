@@ -1,6 +1,7 @@
 import AppKit
 import LifeAppCore
 import LifeAppWire
+import LifeWire
 import SwiftUI
 
 /// Step 8, the copy: the cloud folder it goes to, then the recovery key shown once and never again.
@@ -83,6 +84,7 @@ struct BackupStep: View {
                 OptionCard(
                     title: folder.name,
                     small: folder.free.map { "Found on this Mac, \($0) free" } ?? "Found on this Mac",
+                    iconName: Integration.cloudFolderIconName(for: folder.name),
                     chosen: setup.folder?.path == folder.path
                 ) { setup.select(folder: folder) }
             }

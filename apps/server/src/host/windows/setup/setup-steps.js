@@ -382,19 +382,50 @@ const providerMarksHtml = (providerId) => {
   return `<span class="opt-marks" aria-hidden="true">${spans}</span>`;
 };
 
-/** An option card: a radio, optional provider mark, its name, one line of facts and what it costs. */
+/** Maps a discovered cloud backup folder's display name to its local brand mark URL.
+ * @param {string} folderName */
+const cloudFolderIconUrlOf = (folderName) => {
+  const lower = String(folderName ?? "").toLowerCase();
+  if (lower.includes("onedrive")) {
+    return "/marks/networks/onedrive.svg";
+  }
+  if (lower.includes("google")) {
+    return "/marks/networks/google-drive.svg";
+  }
+  if (lower.includes("icloud")) {
+    return "/marks/networks/icloud.svg";
+  }
+  return "";
+};
+
+/** Maps a source integration id to its local brand mark URL.
+ * @param {string} sourceId */
+const sourceIconUrlOf = (sourceId) => {
+  if (sourceId === "google") {
+    return "/marks/networks/google.svg";
+  }
+  if (sourceId === "whatsapp") {
+    return "/marks/networks/whatsapp.png";
+  }
+  return "";
+};
+
+/** An option card: a radio, optional provider/storage mark, its name, one line of facts and what it costs. */
 export function optionCard(o) {
   const fig = o.fig
     ? `<span class="fig">${esc(o.fig)}${o.figSmall ? `<small>${esc(o.figSmall)}</small>` : ""}</span>`
     : "";
   const pick = o.pick ? " <em>Life's pick</em>" : "";
-  const { providerId } = /** @type {{ providerId?: string }} */ (
-    /** @type {unknown} */ (o)
-  );
+  const { iconUrl, providerId } =
+    /** @type {{ iconUrl?: string, providerId?: string }} */ (
+      /** @type {unknown} */ (o)
+    );
   const marks =
     typeof providerId === "string" && providerId !== ""
       ? providerMarksHtml(providerId)
-      : "";
+      : typeof iconUrl === "string" && iconUrl !== ""
+        ? `<img class="net-mark" src="${esc(iconUrl)}" alt="" aria-hidden="true">`
+        : "";
   return `<button type="button" class="opt" role="radio" ${o.data} aria-checked="${o.chosen}"><i></i>${marks}<span><b>${esc(o.title)}${pick}</b><small>${esc(o.text)}</small></span>${fig}</button>`;
 }
 
@@ -495,6 +526,7 @@ export function createStepsUI(ctx) {
             chosen: String(S.folder?.path === folder.path),
             data: `data-bk="${esc(folder.path)}"`,
             fig: "",
+            iconUrl: cloudFolderIconUrlOf(folder.name),
             text: "Found on this PC",
             title: folder.name,
           })
@@ -523,7 +555,16 @@ export function createStepsUI(ctx) {
         (x) => x.group === "sources" && x.state !== "off" && x.holds
       );
       const holding = held.length
-        ? `<div class="tile">${held.map((x) => `<div class="kv"><span>${esc(x.name)}</span><b>${esc(x.holds)}</b></div>`).join("")}</div>`
+        ? `<div class="tile">${held
+            .map((x) => {
+              const iconUrl = sourceIconUrlOf(x.id);
+              const icon =
+                iconUrl !== ""
+                  ? `<img class="net-mark" src="${iconUrl}" alt="" aria-hidden="true">`
+                  : "";
+              return `<div class="kv"><span class="hold-head">${icon}${esc(x.name)}</span><b>${esc(x.holds)}</b></div>`;
+            })
+            .join("")}</div>`
         : "";
       const cards = far.choices
         .map((choice) =>
@@ -821,7 +862,12 @@ export function createStepsUI(ctx) {
               ? `<span class="why">${esc(rowError)}</span>`
               : `<span class="priv">${esc(x.privacy)}</span>`;
           const state = ticked ? srcState(x) : "";
-          return `<button type="button" class="irow" role="checkbox" data-src="${esc(x.id)}" aria-checked="${ticked}"><span class="tk"></span><span class="tx"><b>${esc(x.name)}</b>${value}${why}</span><span class="st">${state}</span></button>`;
+          const iconUrl = sourceIconUrlOf(x.id);
+          const icon =
+            iconUrl !== ""
+              ? `<img class="net-mark" src="${iconUrl}" alt="" aria-hidden="true">`
+              : "";
+          return `<button type="button" class="irow" role="checkbox" data-src="${esc(x.id)}" aria-checked="${ticked}"><span class="tk"></span>${icon}<span class="tx"><b>${esc(x.name)}</b>${value}${why}</span><span class="st">${state}</span></button>`;
         })
         .join("");
       const google = integrationWithId("google")?.state;

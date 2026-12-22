@@ -137,6 +137,7 @@ enum Brand {
         static let opaque: CGFloat = 1
         static let hidden: CGFloat = 0
         static let selectedOption: CGFloat = 0.09
+        static let selectedSecondary: CGFloat = 0.76
         static let disabled: CGFloat = 0.45
         static let running: CGFloat = 0.5
         static let pressed: CGFloat = 0.82
@@ -144,7 +145,11 @@ enum Brand {
 
     static var qrInk: CIColor { .black }
     static var pill: Capsule { Capsule() }
-    static var windowBackground: NSColor { colour(0x000000) }
+    static var windowBackground: NSColor {
+        NSColor(name: nil) { look in
+            Brand.colour(look.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? 0x000000 : 0xf3f4f5)
+        }
+    }
     static func menuMarkColour(_ appearance: NSAppearance) -> NSColor {
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .white : .black
     }
@@ -213,10 +218,32 @@ enum Brand {
     /// The L `scripts/packaging/app.ts` makes from the brand's svg (`life-l.pdf`), as a template so macOS paints it in its own text
     /// colour: the menu bar's icon, and the mark on a page.
     static let lifeL: NSImage = {
-        let image = NSImage(named: "life-l") ?? NSImage(size: NSSize(width: 22, height: 22))
-        image.isTemplate = true
-        return image
+        if let named = NSImage(named: "life-l"), !named.representations.isEmpty {
+            named.isTemplate = true
+            return named
+        }
+        let bundledSVG = Helper.resources.appending(path: "assets/brand/life-l.svg")
+        if let image = NSImage(contentsOf: bundledSVG), !image.representations.isEmpty {
+            image.isTemplate = true
+            return image
+        }
+        #if DEBUG
+            let devSVG = URL(filePath: #filePath)
+                .deletingLastPathComponent()
+                .appending(path: "../../../../assets/brand/life-l.svg")
+                .standardized
+            if let image = NSImage(contentsOf: devSVG), !image.representations.isEmpty {
+                image.isTemplate = true
+                return image
+            }
+        #endif
+        let fallback = NSImage(size: NSSize(width: 22, height: 22))
+        fallback.isTemplate = true
+        return fallback
     }()
+
+    /// Whether Life's L artwork loaded cleanly (never render an empty square if missing).
+    static var hasLifeL: Bool { !lifeL.representations.isEmpty }
 
     /// The same L with the dot: a drawn image can't be a template (the dot would take the bar's colour too), so the L is
     /// painted in the bar's text colour here, black or white by its appearance.

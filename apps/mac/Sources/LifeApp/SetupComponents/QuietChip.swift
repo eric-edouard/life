@@ -8,12 +8,13 @@ struct QuietChip: View {
 
     var body: some View {
         Button(action: act) {
-            Text(words).font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold)).foregroundStyle(Brand.muted)
-                .padding(
-                    .horizontal, Brand.Spacing.compact
-                )
-                .frame(
-                    height: Brand.Size.controlHeight)
+            Text(words)
+                .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                .foregroundStyle(Brand.muted)
+                .padding(.horizontal, Brand.Spacing.compact)
+                .frame(height: Brand.Size.controlHeight)
+                .padding(.vertical, Brand.Spacing.xs)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

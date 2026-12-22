@@ -7,6 +7,11 @@ import { z } from "zod";
 
 import mark from "../../../../../assets/brand/life-l.svg" with { type: "file" };
 import dmSans from "../../../../../assets/fonts/DMSans.ttf" with { type: "file" };
+import googleDriveMark from "../../../../../assets/marks/networks/google-drive.svg" with { type: "file" };
+import googleMark from "../../../../../assets/marks/networks/google.svg" with { type: "file" };
+import icloudMark from "../../../../../assets/marks/networks/icloud.svg" with { type: "file" };
+import onedriveMark from "../../../../../assets/marks/networks/onedrive.svg" with { type: "file" };
+import whatsappMark from "../../../../../assets/marks/networks/whatsapp.png" with { type: "file" };
 import claudeMark from "../../../../../assets/marks/providers/claude.svg" with { type: "file" };
 import deepseekMark from "../../../../../assets/marks/providers/deepseek.svg" with { type: "file" };
 import openaiMark from "../../../../../assets/marks/providers/openai.svg" with { type: "file" };
@@ -64,6 +69,26 @@ const PAGE = setupHtml;
 const STATIC: Record<string, { file: string; type: string }> = {
   "/": { file: PAGE, type: "text/html; charset=utf-8" },
   "/DMSans.ttf": { file: dmSans, type: "font/ttf" },
+  "/marks/networks/google-drive.svg": {
+    file: googleDriveMark,
+    type: "image/svg+xml",
+  },
+  "/marks/networks/google.svg": {
+    file: googleMark,
+    type: "image/svg+xml",
+  },
+  "/marks/networks/icloud.svg": {
+    file: icloudMark,
+    type: "image/svg+xml",
+  },
+  "/marks/networks/onedrive.svg": {
+    file: onedriveMark,
+    type: "image/svg+xml",
+  },
+  "/marks/networks/whatsapp.png": {
+    file: whatsappMark,
+    type: "image/png",
+  },
   "/marks/providers/claude.svg": {
     file: claudeMark,
     type: "image/svg+xml",

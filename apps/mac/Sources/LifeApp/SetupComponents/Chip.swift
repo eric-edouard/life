@@ -14,6 +14,8 @@ struct Chip: View {
                 .padding(.horizontal, small ? Brand.Spacing.m : Brand.Spacing.content)
                 .frame(height: small ? Brand.Size.compactControlHeight : Brand.Size.controlHeight)
                 .background(Brand.tint, in: Brand.pill)
+                .padding(.vertical, Brand.Spacing.xs)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

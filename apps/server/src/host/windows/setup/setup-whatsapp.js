@@ -58,7 +58,7 @@ export function whatsappPanel({ state, image, message, uploading }) {
     typeof image === "string" && image !== "" && state === "qr"
       ? `<img class="qr" alt="WhatsApp linking code" src="data:image/svg+xml,${encodeURIComponent(image)}">`
       : "";
-  return `<section class="tile" id="whatsapp"><b>WhatsApp</b><div class="say">${detail}</div>${code}
+  return `<section class="tile" id="whatsapp"><b class="wa-head"><span class="net-mark" style="background-image:url('/marks/networks/whatsapp.png')" aria-hidden="true"></span>WhatsApp</b><div class="say">${detail}</div>${code}
     <div class="priv">Read only. Life keeps a copy and uses your chosen AI to build memories. Linking connects this PC to WhatsApp. Life never sends messages or marks them read.</div>
     <div class="chips">${actions}${uploading === true ? "Importing…" : button("import", "Import chat")}</div>
     <input hidden type="file" id="whatsapp-file" accept=".txt,text/plain">

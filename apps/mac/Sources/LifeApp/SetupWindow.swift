@@ -68,7 +68,6 @@ enum SetupWindow {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.appearance = NSAppearance(named: .darkAqua)
         window.title = "Life"
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden

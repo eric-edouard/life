@@ -1082,6 +1082,21 @@ export const aiReadinessTileOf = (rawState, aiInt) => {
   return `<div class="tile" data-ai-readiness><div class="kv"><span>Memory</span><b${toneOf(readiness.memory.kind)}>${esc(readiness.memory.label)}</b></div>${memDetail}<div class="kv"><span>Agents &amp; Ask Life</span><b${toneOf(readiness.agents.kind)}>${esc(readiness.agents.label)}</b></div>${agentsFooter}</div>`;
 };
 
+/** Local provider mark for an agent account row, matching `AIStep`.
+ * @param {string} instanceId */
+const agentMarkHtmlOf = (instanceId) => {
+  if (instanceId === "claudeAgent" || instanceId === "claude") {
+    return '<span class="opt-mark tone-flag" style="--mark-url:url(\'/marks/providers/claude.svg\')" aria-hidden="true"></span>';
+  }
+  if (instanceId === "codex" || instanceId === "openai") {
+    return '<span class="opt-mark tone-fg" style="--mark-url:url(\'/marks/providers/openai.svg\')" aria-hidden="true"></span>';
+  }
+  if (instanceId === "openrouter" || instanceId === "deepseek") {
+    return '<span class="opt-mark tone-ai" style="--mark-url:url(\'/marks/providers/deepseek.svg\')" aria-hidden="true"></span>';
+  }
+  return "";
+};
+
 /** AI accounts: the AI accounts T3 runs his agents on, each turned on or off and signed in through T3.
  * @param {unknown} [rawState] */
 export function agentsPage(rawState) {
@@ -1095,7 +1110,8 @@ export function agentsPage(rawState) {
   const rows = AGENTS.rows
     .map((a) => {
       const limitLine = agentLimitSummaryOf(a);
-      return `<div class="tile"><div class="kv"><span>${esc(a.label)}</span><b>${esc(agentStateOf(a))}</b></div>${limitLine !== "" ? `<div class="say flag">${esc(limitLine)}</div>` : ""}${a.signedIn && a.note !== undefined ? `<div class="say">${esc(a.note)}</div>` : ""}${agentSignInOf(a)}${agentChipsOf(a)}</div>`;
+      const icon = agentMarkHtmlOf(a.instanceId);
+      return `<div class="tile"><div class="kv"><span class="agent-head">${icon}${esc(a.label)}</span><b>${esc(agentStateOf(a))}</b></div>${limitLine !== "" ? `<div class="say flag">${esc(limitLine)}</div>` : ""}${a.signedIn && a.note !== undefined ? `<div class="say">${esc(a.note)}</div>` : ""}${agentSignInOf(a)}${agentChipsOf(a)}</div>`;
     })
     .join("");
   return `${mark()}<h2 class="q">AI accounts</h2>${lead}${summary}${rows}${agentBackupTileOf(AGENTS.rows)}<div${AGENTS.why !== "" ? "" : " hidden"}>${whyLine(AGENTS.why)}</div><div class="priv">Each account signs in on its own site. Life never stores passwords.</div>`;
