@@ -1167,6 +1167,8 @@ internal struct SetupRenderedUITests {
             Computer.self,
             from: Data(#"{"capable":true,"line":"Apple M3 · 32 GB","localLanguages":["English"]}"#.utf8))
         var computerAttempts: Int = 0
+        var bridgeRestarts: Int = 0
+        var backupStartCalls: Int = 0
         var backupGate: CheckedContinuation<SetupHost.Ran, Never>?
         let host: SetupHost = RenderedSetupHarness.makeHost(
             defaults: defaults,
@@ -1177,10 +1179,15 @@ internal struct SetupRenderedUITests {
             },
             languageMode: { _, _ in .failure(.unreachable) }
         ) { args, _ in
+            if args == ["bridge", "restart"] {
+                bridgeRestarts += 1
+                return (0, "", "")
+            }
             if args == ["backup", "folders"] {
                 return (0, #"[{"name":"iCloud Drive","path":"/tmp/icloud","free":"120 GB"}]"#, "")
             }
             if args.first == "backup", args.dropFirst().first == "start" {
+                backupStartCalls += 1
                 return await withCheckedContinuation { cont in backupGate = cont }
             }
             if args == ["settings"] { return (0, #"{"engine":"claude","sources":["notes"]}"#, "") }
@@ -1228,10 +1235,14 @@ internal struct SetupRenderedUITests {
         #expect(RenderedSetupHarness.findButton(named: "Backup", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "AI accounts", in: hosting) != nil)
 
-        // 5. MessagingStep shows Retry for broken bridges without needsSignIn.
+        // 5. MessagingStep shows Retry for broken bridges without needsSignIn and invokes `bridge restart`.
         setup.openFromClosing(.messaging)
         await RenderedSetupHarness.pump(hosting)
-        #expect(RenderedSetupHarness.findButton(named: "Retry", in: hosting) != nil)
+        let retryButton: AnyObject = try #require(RenderedSetupHarness.findButton(named: "Retry", in: hosting))
+        #expect(retryButton.accessibilityPerformPress?() == true)
+        try? await Task.sleep(for: .milliseconds(50))
+        await RenderedSetupHarness.pump(hosting)
+        #expect(bridgeRestarts == 1)
 
         // 6. FarStep offers Skip for now + Check again while howFarBack is nil.
         setup.jump(to: .far)
@@ -1247,7 +1258,7 @@ internal struct SetupRenderedUITests {
         #expect(RenderedSetupHarness.findButton(named: "Try again", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Skip, I don't have a pendant", in: hosting) != nil)
 
-        // 8. BackupStep offers Cancel while startingBackup is in flight, and cancelBackup resets state cleanly.
+        // 8. BackupStep offers Cancel while startingBackup is in flight, blocks overlapping retries, and preserves a late recovery key.
         setup.openFromClosing(.backup)
         await setup.readFolders()
         let startTask: Task<Void, Never> = Task { await setup.startBackup() }
@@ -1257,9 +1268,21 @@ internal struct SetupRenderedUITests {
         #expect(RenderedSetupHarness.findButton(named: "Cancel", in: hosting) != nil)
         setup.cancelBackup()
         #expect(!setup.startingBackup)
-        #expect(setup.backupWhy == "Backup setup was cancelled.")
-        backupGate?.resume(returning: (1, "", ""))
+        #expect(setup.backupWhy?.contains("Backup setup was cancelled") == true)
+        // Retrying while the first helper run is still active re-attaches instead of launching a second `backup start`.
+        let retryTask: Task<Void, Never> = Task { await setup.startBackup() }
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(backupStartCalls == 1)
+        // Cancel again and simulate a late success: the minted one-time recovery key MUST still be preserved and shown.
+        setup.cancelBackup()
+        backupGate?.resume(returning: (0, "LIFE-RECOVERY-KEY-LATE-1234\n", ""))
         await startTask.value
+        await retryTask.value
+        await RenderedSetupHarness.pump(hosting)
+        #expect(setup.backupKey == "LIFE-RECOVERY-KEY-LATE-1234")
+        #expect(setup.backupWhy == nil)
+        let keyText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(keyText.contains("LIFE-RECOVERY-KEY-LATE-1234"))
     }
 }
 

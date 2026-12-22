@@ -43,4 +43,33 @@ describe("bridge sign-in interrupt", (): void => {
     expect(exit).toBe(Interrupted);
     expect(output).toContain("profile-cleaned");
   });
+
+  it("bridge restart restarts only the bridge job via restartBridges", async (): Promise<void> => {
+    const code = `
+    import { mock } from "bun:test";
+    const bridges = await import("./apps/server/src/host/messaging/bridges");
+    let restarted = 0;
+    mock.module("./apps/server/src/host/messaging/bridges", () => ({
+      ...bridges,
+      inBridgeTurn: async (fn) => await fn(),
+      restartBridges: async () => { restarted += 1; },
+    }));
+    const { buildBridgeCommand } = await import("./apps/server/src/host/commands/bridge-command");
+    const slot = { code: -1 };
+    await buildBridgeCommand(slot).parseAsync(["restart"], { from: "user" });
+    console.log(JSON.stringify({ code: slot.code, restarted }));
+  `;
+    const child = Bun.spawn([process.execPath, "--eval", code], {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [output, errors, exit] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    expect(errors).toBe("");
+    expect(exit).toBe(0);
+    expect(JSON.parse(output.trim())).toEqual({ code: 0, restarted: 1 });
+  });
 });

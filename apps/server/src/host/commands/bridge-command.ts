@@ -257,6 +257,17 @@ export function buildBridgeCommand(slot: ExitSlot): Command {
       cmd: { isDefault: true },
     }
   );
+  addSub(cmd, "restart", slot, async (): Promise<0 | 2> => {
+    if (isBridgeUnavailable()) {
+      return 2;
+    }
+    await inBridgeTurn(async (): Promise<void> => {
+      await restartBridges();
+      forgetBridgeChecks();
+      forgetCached("integration mac");
+    });
+    return 0;
+  });
   for (const verb of ["add", "remove"] as const) {
     addSub(cmd, `${verb} <network>`, slot, (name: string): Promise<0 | 2> =>
       runNetwork(verb, name, undefined)

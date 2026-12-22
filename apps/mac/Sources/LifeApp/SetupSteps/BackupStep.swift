@@ -44,7 +44,7 @@ struct BackupStep: View {
                     }
                 }
             } else {
-                Part(at: 2) { folders.disabled(setup.startingBackup) }
+                Part(at: 2) { folders.disabled(setup.startingBackup || setup.isBackupInFlight) }
                 Part(at: 3) {
                     Tile {
                         if setup.fullDiskAccess {

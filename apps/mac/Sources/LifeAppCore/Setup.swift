@@ -82,7 +82,8 @@ public final class Setup {
     internal var codexUsesInitialSetup = false
     internal var flowTasks: [String: Task<Void, Never>] = [:]
     internal var codexTask: Task<Void, Never>?
-    internal var backupTask: Task<Void, Never>?
+    internal var backupInFlightTask: Task<Void, Never>?
+    internal var backupCancelled = false
     public internal(set) var restartingBridge: String?
     // Step 4: his languages, and OpenRouter readiness when cloud transcription is chosen.
     public var langs: Set<String> = []
@@ -363,9 +364,6 @@ public final class Setup {
         codexTask?.cancel()
         codexTask = nil
         codexUsesInitialSetup = false
-        backupTask?.cancel()
-        backupTask = nil
-        startingBackup = false
         address.stop()
         supervisor.clearSetupFailures()
     }
