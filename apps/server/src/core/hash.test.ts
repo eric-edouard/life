@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { newId, sameSecret, sha256Hasher, sha256Hex } from "./hash";
+import { newId, sameSecret, sha256Hasher, sha256Hex, sha256Of } from "./hash";
 
 const TWO_IDS = /^agt_[0-9a-f]{12} dec_[0-9a-f]{12}$/;
 
@@ -50,4 +52,22 @@ test("one-shot and multipart SHA-256 preserve the standard digest and byte order
   expect(sha256Hasher().update("b").update("ac").digest("hex")).not.toBe(
     expected
   );
+});
+
+test("a large file's sha256 is the whole file's, and other work gets its turns while it is read", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hash-"));
+  const path = join(dir, "film.mp4");
+  writeFileSync(path, "");
+  truncateSync(path, 100_000_000);
+  let turns = 0;
+  const timer = setInterval(() => {
+    turns += 1;
+  }, 1);
+  try {
+    expect(await sha256Of(path)).toBe(sha256Hex(new Uint8Array(100_000_000)));
+    expect(turns).toBeGreaterThan(5);
+  } finally {
+    clearInterval(timer);
+    rmSync(dir, { recursive: true });
+  }
 });

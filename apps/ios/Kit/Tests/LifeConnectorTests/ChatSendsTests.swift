@@ -1,6 +1,7 @@
 @testable import LifeActions
 @testable import LifeMessaging
 @testable import LifeReadState
+@testable import LifeTransport
 @testable import LifeWire
 import Foundation
 import Synchronization
@@ -1018,4 +1019,22 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> Ch
     #expect(sends.refusal != nil)
     sends.clearRefusal()
     #expect(sends.refusal == nil)
+}
+
+/// The Mac reads a card's files whole before it answers: only that call waits longer.
+@Test func askingACardWithFilesWaitsLongerThanOneWithWordsAlone() async throws {
+    let host = newHost()
+    let waits = Mutex<[TimeInterval]>([])
+    let session = Stub.session(host: host) { request in
+        waits.withLock { $0.append(request.timeout) }
+        return .json(resultMessage(#"{"ref":"dec_1","cardVersion":"v1"}"#))
+    }
+    let life = LifeSession(
+        store: MemoryStore(credentials(host: host)), oauth: LifeOAuth(session: session) { epoch }
+    ) { epoch }
+    let api = MCPLifeAPI(client: MCPClient(session: life, urlSession: session))
+    let target = PairedLife(origin: testURL("https://\(host)"), generation: 0).target
+    _ = try await api.submitOwnerComposedMessage(card("hi"), for: target)
+    _ = try await api.submitOwnerComposedMessage(card("hi", files: [photo]), for: target)
+    #expect(waits.withLock { $0 } == [MCPClient.readTimeoutSeconds, MCPClient.askWithFilesTimeoutSeconds])
 }

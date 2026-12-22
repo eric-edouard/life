@@ -110,9 +110,10 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 - Through Life's own bridges (a new 1:1 WhatsApp chat by its number), Messages.app for iMessage (reply, reaction, edit and
   unsend only through iMessage automation after its live test; never mention), or `gog gmail send` for mail (`sources/mail/gmail-send.ts`; never reply-all, a quote, a signature or tracking).
   GitHub left: no card's draft goes there.
-- A draft is text, files (up to 10, sent in order; life#2215) or a reaction, with its reply target and mentions (`memory/asks/draft.ts`). The chat is resolved
+- A draft is text, files (any number and size its network takes, sent in order; life#2215; a chat's limit is said before his phone uploads one, `readChatRefusal`) or a reaction, with its reply target and mentions (`memory/asks/draft.ts`). The chat is resolved
   when the card is asked (refused unless exactly one) and what he sees is stamped; the send reads only that stored
-  line, and each file must hash to its digest or nothing goes.
+  line, and each file is copied to the send's own folder (`memory/owner-requests/send-files.ts`); that copy must hash to
+  its digest or nothing goes, and it is what goes.
 - A draft to copy (life#2088): when its send path is blocked when asked (its bridge isn't on this Mac), a text draft
   is still stored, its chat read from the archive alone, with `sendBlocked`; Life never sends it (`isSendable`) and its
   card has no outgoing option (`outgoingProblemOf`). He copies it and sends it himself.
@@ -141,7 +142,8 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   `phone` claim) by the connector's `typed` part, delivered silent in the same append as its ask (never pushed, never
   in his inbox); a new-message typed card preempts an agent's pending card in that chat through the existing Send
   withdrawal, a reaction or edit never contests; it checks the chat from its `seenUpTo`, his own sends exempt by id
-  (`ownIdsOf`); one send per chat at a time (`oneAtATimePer`, the `send-started` line). `bun life memory answer-request-for-owner`
+  (`ownIdsOf`); one send per chat at a time (`oneAtATimePer`, the `send-started` line), until 5.5 minutes after the network took its
+  last message (`TURN_AFTER_HANDED_MS`): a large file then waits for its own outcome while the next send goes. `bun life memory answer-request-for-owner`
   refuses a chat Send and any typed card.
 - An edit of his own sent message (`replacesMessage`, typed cards only, within `takes(chat).edit`) and a forward of a
   message into another chat of his (`forwards`, its text and files copied and stamped at ask) are typed cards' drafts.

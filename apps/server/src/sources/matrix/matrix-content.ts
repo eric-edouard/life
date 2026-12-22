@@ -1,3 +1,4 @@
+import { sizeWords } from "../../core/size-words";
 import { mentionsAt, takesProblemOf } from "../shared/chat-takes";
 import type { ChatTakes, Outgoing } from "../shared/contract";
 
@@ -97,8 +98,8 @@ function fileProblemOf(
     ) {
       return `this chat takes no ${file.mime} files`;
     }
-    if (ff.max_size && file.bytes.length > ff.max_size) {
-      return `this chat takes files up to ${ff.max_size} bytes`;
+    if (ff.max_size && file.size > ff.max_size) {
+      return `this chat takes files up to ${sizeWords(ff.max_size)}`;
     }
     if (file === d.files?.[0] && d.text && !takes(ff.caption)) {
       return "this chat takes no caption on a file: send the text as its own card";
@@ -167,7 +168,7 @@ export function contentOf(
     ...(file
       ? {
           filename: file.name,
-          info: { mimetype: file.mime, size: file.bytes.length },
+          info: { mimetype: file.mime, size: file.size },
           msgtype: msgtypeOf(file.mime),
           url: mxc,
         }
