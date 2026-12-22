@@ -104,10 +104,9 @@ extension [Inline] {
                 arrowColor = color
             case .life:
                 attributes[.link] = run.link?.opening(name: run.text)
-                let color = UIColor(Palette.ai)
-                attributes[.foregroundColor] = color
+                attributes[.foregroundColor] = UIColor(Palette.ai)
                 attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
-                arrowColor = color
+                arrowColor = UIColor(Palette.ai)
             case nil: break
             }
             text.append(NSAttributedString(string: run.text, attributes: attributes))

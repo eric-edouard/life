@@ -277,29 +277,27 @@ struct ThreadView: View {
             return last.turnID
         }()
         return ScrollView {
-            VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
-                LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
-                    if thread.hasEarlier {
-                        ZStack {
-                            Color.clear.frame(height: Metrics.tapTarget)
-                            if thread.isLoadingEarlier { Spinner(size: .small) }
-                        }
+            LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
+                if thread.hasEarlier {
+                    ZStack {
+                        Color.clear.frame(height: Metrics.tapTarget)
+                        if thread.isLoadingEarlier { Spinner(size: .small) }
                     }
-                    if timeline.lines.isEmpty { empty }
-                    ForEach(Array(timeline.lines.enumerated()), id: \.element.turnID) { index, item in
-                        let prevHasResponse = index > 0 ? lineHasVisibleResponse(timeline.lines[index - 1]) : true
-                        let isPinnedRow = item.turnID == pinnedLastID
-                        line(item, of: timeline, activeSendID: activeSendID, previousHadResponse: prevHasResponse)
-                            .frame(minHeight: isPinnedRow ? activeMinHeight : nil, alignment: .top)
-                            .id(item.turnID)
-                            .modifier(
-                                PrependAnchorTracker(isAnchor: item.turnID == prependAnchorID && !isAtBottom) { delta in
-                                    let targetY = max(0, scrollOffset.top + delta)
-                                    scrollOffset.top = targetY
-                                    position.scrollTo(y: targetY)
-                                }
-                            )
-                    }
+                }
+                if timeline.lines.isEmpty { empty }
+                ForEach(Array(timeline.lines.enumerated()), id: \.element.turnID) { index, item in
+                    let prevHasResponse = index > 0 ? lineHasVisibleResponse(timeline.lines[index - 1]) : true
+                    let isPinnedRow = item.turnID == pinnedLastID
+                    line(item, of: timeline, activeSendID: activeSendID, previousHadResponse: prevHasResponse)
+                        .frame(minHeight: isPinnedRow ? activeMinHeight : nil, alignment: .top)
+                        .id(item.turnID)
+                        .modifier(
+                            PrependAnchorTracker(isAnchor: item.turnID == prependAnchorID && !isAtBottom) { delta in
+                                let targetY = max(0, scrollOffset.top + delta)
+                                scrollOffset.top = targetY
+                                position.scrollTo(y: targetY)
+                            }
+                        )
                 }
                 Notices()
             }

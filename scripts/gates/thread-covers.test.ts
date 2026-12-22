@@ -207,7 +207,7 @@ test("the thread is only turns: its scroll content draws the turn list, pending 
   ).toEqual([
     "if thread.hasEarlier {",
     "if timeline.lines.isEmpty { empty }",
-    "ForEach(timeline.lines, id: \\.turnID) { item in",
+    "ForEach(Array(timeline.lines.enumerated()), id: \\.element.turnID) { index, item in",
     "Notices()",
   ]);
   expect(code(thread).join("\n")).not.toContain("openingRows");

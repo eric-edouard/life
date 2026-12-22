@@ -438,10 +438,11 @@ struct CardFullScreenView: View {
                                     .font(.line)
                                     .foregroundStyle(Palette.muted)
                                 Spacer()
-                                Label(PhoneCopy.seeFullChat, systemImage: "arrow.up.right")
-                                    .labelStyle(.titleAndIcon)
-                                    .font(.line)
-                                    .foregroundStyle(Palette.ai)
+                                HStack(spacing: Metrics.Spacing.xs) {
+                                    Text(PhoneCopy.seeFullChat).font(.line)
+                                    Glyph(.open, size: Metrics.Chat.badge)
+                                }
+                                .foregroundStyle(Palette.ai)
                             }
                             .contentShape(Rectangle())
                         }

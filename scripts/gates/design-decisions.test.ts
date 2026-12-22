@@ -179,7 +179,7 @@ const checks: Record<string, () => void> = {
       ],
       [
         "Life/Root/CompactTabBar",
-        ".glassEffect(.bar, in: .capsule)",
+        ".glassEffect(.bar.interactive(), in: .capsule)",
         FROSTED_GLASS,
       ],
       [
@@ -255,11 +255,12 @@ const checks: Record<string, () => void> = {
     // The gallery is in Settings → Diagnostics, never in the thread's top bar.
     expect(rootView).not.toContain("galleryButton");
     const bar = app("Root/CompactTabBar");
-    // No pill behind the tabs: one clear glass capsule under the chosen one, sliding on its own short spring.
+    // Compact Liquid Glass capsule backed by a trackless UISegmentedControl for native lensing, drag-scrub and reselect.
     for (const part of [
-      "Self.choice.matchedGeometryEffect(id: selection, in: pill, isSource: false)",
-      ".animation(Motion.tabSlide, value: selection)",
-      "Capsule().fill(.clear).glassEffect(.bar, in: .capsule)",
+      "TracklessSegmentedControl: UISegmentedControl",
+      "CompactTabSegment(",
+      ".glassEffect(.bar.interactive(), in: .capsule)",
+      "onReselect?()",
     ]) {
       expect(bar).toContain(part);
     }

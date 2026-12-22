@@ -100,7 +100,7 @@ export function extraDesignDecisionChecksOf({
         ".safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }"
       );
       expect(rootView).toMatch(
-        /switch page \{\s*case \.file\?, \.artifact\?: EmptyView\(\)\s*default: askField\s*\}/
+        /switch page \{\s*case \.file\?, \.artifact\?, \.pendant\?, \.settings\?, \.settingsPage\?: EmptyView\(\)\s*default: askField\s*\}/
       );
       expect(rootView).toContain("door.closeOverlays()");
       expect(rootView).not.toContain("ZoomBackdropBlur");
@@ -201,7 +201,9 @@ export function extraDesignDecisionChecksOf({
       expect(rootView).toContain("GlassEffectContainer(");
       expect(rootView).toContain('.glassEffectID("primary-nav", in: navGlass)');
       expect(rootView).toContain('.glassEffectID("settings", in: navGlass)');
-      expect(rootView).toContain("door.open(.settings(nil))");
+      expect(rootView).toContain(
+        'door.open(.settings(nil), zoomFrom: "toolbar.settings")'
+      );
       const door = app("Root/OutsideThread");
       expect(door).toContain("case settings(SettingsPlace?)");
       expect(door).toContain("case settingInfo(Setting.Info)");
@@ -253,7 +255,7 @@ export function extraDesignDecisionChecksOf({
           phone("LifeWire/Sources/LifeWire/Resources/design-basics.json")
         )
       );
-      expect(basics["thread.speakerGap"].default).toBe("40");
+      expect(basics["thread.speakerGap"].default).toBe("28");
       expect(app("Thread/ThreadView")).toContain(
         'catalog.number("thread.speakerGap")'
       );
