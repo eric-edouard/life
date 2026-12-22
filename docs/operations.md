@@ -727,4 +727,4 @@ Read a source directly only if the CLI is unavailable: `MACHINE_DIR/archive/` (`
 
 ### Development assets
 
-`bun scripts/gen/tray-icons.ts` regenerates the Windows tray icons; `bun scripts/gen/life-l.ts` every text copy of Life's L (`docs/brand.md`, "The mark"). `bun scripts/evals/icon-cases.ts --check` validates made-up icon cases without a model call. The former voices command is retired; voice naming is part of the nightly pipeline above.
+`bun scripts/gen/draw-life-l.ts` redraws Life's L everywhere, icons and pictures (`assets/brand/README.md`). `bun scripts/evals/icon-cases.ts --check` validates made-up icon cases without a model call. The former voices command is retired; voice naming is part of the nightly pipeline above.

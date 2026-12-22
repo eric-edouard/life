@@ -12541,11 +12541,6 @@
       "count": 5
     }
   },
-  "scripts/gen/tray-icons.ts": {
-    "no-console": {
-      "count": 1
-    }
-  },
   "scripts/packaging/app.ts": {
     "no-console": {
       "count": 1

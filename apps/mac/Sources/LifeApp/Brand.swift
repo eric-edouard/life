@@ -77,9 +77,6 @@ enum Brand {
         static let compactIntegrationIcon: CGFloat = 20
         static let optionDot: CGFloat = 8
         static let optionIndicator: CGFloat = 20
-        /// The L in a setup mark: 22 at full size, at the L's `MARK_SCALE` (`scripts/gen/life-l.ts`, 0.9), which Swift
-        /// can't import.
-        static let markInset: CGFloat = 20
         static let compactControlHeight: CGFloat = 28
         static let progressCurrentWidth: CGFloat = 18
         static let revealOffset: CGFloat = 6
@@ -90,7 +87,7 @@ enum Brand {
         static let underline: CGFloat = 2
         static let underlineOffset: CGFloat = 4
         static let progressDot: CGFloat = 6
-        /// The menu bar L's flag dot: 7 on the 18 pt L, 6 on the 16 pt one (`MARK_SCALE`), so it covers as much.
+        /// An integration row's flag dot. The menu bar L's own is `LifeLSize.menuBarDot`.
         static let flagDot: CGFloat = 6
         static let statusDot: CGFloat = 8
         static let minimumGap: CGFloat = 10
@@ -260,8 +257,8 @@ enum Brand {
             NSColor(Self.flag).setFill()
             NSBezierPath(
                 ovalIn: NSRect(
-                    x: size.width - Self.Size.flagDot, y: size.height - Self.Size.flagDot,
-                    width: Self.Size.flagDot, height: Self.Size.flagDot)
+                    x: size.width - LifeLSize.menuBarDot, y: size.height - LifeLSize.menuBarDot,
+                    width: LifeLSize.menuBarDot, height: LifeLSize.menuBarDot)
             ).fill()
             return true
         }
