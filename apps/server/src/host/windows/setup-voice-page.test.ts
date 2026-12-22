@@ -74,7 +74,7 @@ const browser: Browser | null = await chromium
 afterAll(async () => {
   await browser?.close();
   setup.close();
-});
+}, 30_000);
 
 const captureOf = async (page: Page, name: string) => {
   const dir = process.env.LIFE_CAPTURE_SETUP_DIR ?? "";
@@ -172,14 +172,6 @@ inChrome(
     expect(await page.locator("#back").isVisible()).toBe(true);
     await captureOf(page, "1-listen");
 
-    life.turns.candidates = [turnOf(3)];
-    await title(WORDS.confirm.title);
-    const [first] = asked;
-    expect(first?.[0]).toBe("owner-turns");
-    expect(Number.isNaN(Date.parse(first?.[1] ?? ""))).toBe(false);
-    expect(asked.at(-1)).toEqual(["owner-clip", JOB, "3"]);
-    await captureOf(page, "2-confirm");
-
     // The clip really plays in Chromium: the page's own Audio reaches its end.
     await page.evaluate(() => {
       globalThis.Audio = class extends Audio {
@@ -191,6 +183,14 @@ inChrome(
         }
       };
     });
+    life.turns.candidates = [turnOf(3)];
+    await title(WORDS.confirm.title);
+    const [first] = asked;
+    expect(first?.[0]).toBe("owner-turns");
+    expect(Number.isNaN(Date.parse(first?.[1] ?? ""))).toBe(false);
+    expect(asked.at(-1)).toEqual(["owner-clip", JOB, "3"]);
+    await captureOf(page, "2-confirm");
+
     await page.getByRole("button", { name: WORDS.confirm.play }).click();
     await page.waitForFunction(() => document.title === "played 2");
 
@@ -247,7 +247,9 @@ inChrome(
     await press(WORDS.confirm.yes);
     await title(WORDS.notices.overlap.title);
     await page.waitForTimeout(3500);
-    await title(WORDS.notices.overlap.title);
+    expect(await page.locator("h2.q").innerText()).toBe(
+      WORDS.notices.overlap.title
+    );
     await page.close();
   }
 );
@@ -344,8 +346,13 @@ inChrome(
   async (b) => {
     const life = lifeOf();
     life.app = { phonePaired: false, started: false, transcriptionStatus: "" };
-    const { page, title } = await open(b, "voice", life);
+    const { count, page, title } = await open(b, "voice", life);
     await title("Welcome to Life");
+    // The page reads whether Life is set up after its first draw: one ask at most, then none.
+    const before = count("owner-turns");
+    await page.waitForTimeout(3500);
+    expect(count("owner-turns")).toBe(before);
+    expect(before).toBeLessThan(2);
     await page.close();
   }
 );
