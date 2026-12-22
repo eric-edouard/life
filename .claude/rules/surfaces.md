@@ -33,6 +33,7 @@ Optional SwiftUI references in `.claude/skills/` include `apple-motion-feel`, `l
 - Every copy-pasteable text block on a card (every `text` need unless `copy: false`, and any draft he has to paste
   himself, tracked in #2856) gets the native `CopyButton` view (round glass button + 2 s "Copied" capsule) by
   default, never a plain uncopyable box (owner's ruling, 9 Dec 2026).
+- Setup is one flow on two computers: a fix to one names its twin (`apps/server/src/host/windows/setup/`, `apps/mac/Sources/LifeApp/SetupSteps/`) and does both.
 - Use the existing live-proof procedure in the brief for implemented changes; the PR records the actual request,
   log and screenshot comparison, never personal data in the repo.
 

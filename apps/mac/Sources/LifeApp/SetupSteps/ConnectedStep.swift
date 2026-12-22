@@ -55,6 +55,7 @@ struct ConnectedStep: View {
                                 if featured != .address {
                                     QuietChip(words: "Web address") { setup.openFromClosing(.address) }
                                 }
+                                QuietChip(words: "Review setup") { setup.openFromClosing(.computer) }
                             }
                             .padding(.top, Brand.Spacing.xs)
                         }

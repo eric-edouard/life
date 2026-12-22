@@ -332,7 +332,7 @@ export function elapsedOf(ms) {
 }
 
 /** A clock the page ticks every second (`setup.js`), counting from `since`. */
-const clock = (since) =>
+export const clock = (since) =>
   since ? `<span class="clock" data-since="${Number(since)}"></span>` : "";
 
 /** A long step's progress: its frame is fixed for the whole run, and `setup.js` fills the label and the bar from each
@@ -567,6 +567,7 @@ export function createStepsUI(ctx) {
     picked,
     provider,
     sources,
+    voicePage,
   } = ctx;
   const S = ctx.S ?? ctx.state;
   /** The memory AI's cards and what the picked one runs: setup's own step, and part of AI accounts once Life is set up,
@@ -655,6 +656,8 @@ export function createStepsUI(ctx) {
     return `${cards}${changeAccount}${confirmDeepSeek}${interrupted}${flow}${readiness}${later}${codex}${privacy}`;
   };
   return {
+    /** The voice step keeps its own state (`setup-voice.js`). */
+    voice: () => /** @type {() => string} */ (voicePage)(),
     agents: () => agentsPage(S, memoryControls(true)),
     ai: () =>
       `${mark()}<h2 class="q">Which AI should Life use for memory?</h2><p class="lead">Your agents send work and context to the ChatGPT or Claude subscription you choose here unless you’ve already picked an agent account. DeepSeek alone is for memory only.</p>${memoryControls(false)}`,

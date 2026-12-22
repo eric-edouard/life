@@ -1,0 +1,30 @@
+[
+  {
+    "default": "ask",
+    "key": "automationLevel",
+    "undo": {
+      "agentService": {
+        "requestedWorkSince": "2026-11-18T10:00:00.000Z"
+      },
+      "autoAdd": false,
+      "level": "small",
+      "messaging.agentReplies": false
+    },
+    "value": "small"
+  },
+  {
+    "default": false,
+    "key": "agentService.requestedWorkSince",
+    "value": false
+  },
+  {
+    "default": false,
+    "key": "messaging.agentReplies",
+    "value": true
+  },
+  {
+    "default": false,
+    "key": "autoAdd",
+    "value": true
+  }
+]

@@ -1,0 +1,165 @@
+import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
+  LOCAL_PORT,
+  MAIN_SESSION_PATH,
+} from "../host/connector/connector-http";
+import { localKey } from "../host/connector/local-key";
+import type { AgentToolPortRoute } from "./agent-tool-port";
+import {
+  AGENT_TOOL_PORT_ROUTES,
+  agentToolPortHandler,
+} from "./agent-tool-port";
+import { agentToolRequestHandler } from "./registered-agent-tools/agent-tool-server";
+import { T3_RUNTIMES } from "./runtimes/t3/t3-runtime";
+import {
+  T3_CLAIM_PATH,
+  T3_OWNER_PAIRING_PATH,
+  T3_PROVIDER_SETUP_PATH,
+} from "./runtimes/t3/t3-tool-wire";
+import type { AgentService } from "./store/agent-service-writes";
+import { openAgentServiceStore } from "./store/agent-service-writes";
+import { fakeRuntime } from "./test-support/fake-runtime";
+
+// Each path of the agent tool server's port that is no agent's own holds its admission in its own handler: the table
+// adds none. A route whose handler lost its check, or never had one, answers something else than 401 or 403 here, on any
+// method. A path answered beside the table, in either handler's own body, is found by its text: it reads the path twice.
+// Not seen: a path answered in a function those two call, or a branch on something other than the path.
+
+afterEach(() => {
+  mock.restore();
+});
+
+const agentService: AgentService = {
+  db: openAgentServiceStore(
+    join(mkdtempSync(join(tmpdir(), "life-tool-port-")), "agent-service.sqlite")
+  ),
+  runtimes: { fake: fakeRuntime().runtime },
+};
+const REFUSED = new Set([401, 403]);
+const METHOD_REFUSED = 405;
+const METHODS = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"];
+const key = () => `Bearer ${localKey()}`;
+
+/** What no handler of the port may let through, whatever its method. */
+const intruders = (): Record<string, HeadersInit> => ({
+  "a page, with the key": {
+    authorization: key(),
+    origin: "https://page.example.test",
+  },
+  "a wrong key": { authorization: "Bearer not-the-key" },
+  "no key": {},
+});
+
+const ask = (
+  route: AgentToolPortRoute,
+  path: string,
+  init: RequestInit,
+  host = "127.0.0.1"
+) =>
+  route(agentService, new Request(`http://${host}:${LOCAL_PORT}${path}`, init));
+
+/** Each route that answers an intruder anything but a refusal. */
+const unguardedOf = async (
+  routes: Iterable<[string, AgentToolPortRoute]>
+): Promise<string[]> => {
+  const open: string[] = [];
+  for (const [path, route] of routes) {
+    for (const [who, headers] of Object.entries(intruders())) {
+      for (const method of METHODS) {
+        // oxlint-disable-next-line no-await-in-loop -- one request at a time, so a finding names its own.
+        const res = await ask(route, path, {
+          headers,
+          method,
+          ...(method === "POST" ? { body: "{}" } : {}),
+        });
+        if (!REFUSED.has(res.status)) {
+          open.push(`${method} ${path} to ${who}: ${res.status}`);
+        }
+      }
+    }
+  }
+  return open;
+};
+
+/** How often `handler` reads the request's address, then its path: once each, for the table or the agents' paths alone. */
+const pathReadsOf = (handler: (...args: never[]) => unknown) => {
+  const source = handler.toString();
+  return [/\breq\.url\b/g, /\bpathname\b/g].map(
+    (read) => source.match(read)?.length ?? 0
+  );
+};
+
+describe("agent tool port admission", () => {
+  it("every route refuses no key, a wrong key and a page, and never reaches T3 for them", async () => {
+    const pairing = spyOn(
+      T3_RUNTIMES,
+      "ownerPairingCredential"
+    ).mockRejectedValue(new Error("reached T3"));
+    const setup = spyOn(T3_RUNTIMES, "providerSetup").mockRejectedValue(
+      new Error("reached T3")
+    );
+    expect([...AGENT_TOOL_PORT_ROUTES.keys()].toSorted()).toEqual(
+      [
+        MAIN_SESSION_PATH,
+        T3_CLAIM_PATH,
+        T3_OWNER_PAIRING_PATH,
+        T3_PROVIDER_SETUP_PATH,
+      ].toSorted()
+    );
+    expect(await unguardedOf(AGENT_TOOL_PORT_ROUTES)).toEqual([]);
+    expect(pairing).not.toHaveBeenCalled();
+    expect(setup).not.toHaveBeenCalled();
+  });
+
+  it("a route added without its handler's check is found", async () => {
+    const open = await unguardedOf([
+      ["/made-up", () => Promise.resolve(Response.json({ his: "words" }))],
+    ]);
+    expect(open).toHaveLength(3 * METHODS.length);
+    expect(open[0]).toBe("DELETE /made-up to a page, with the key: 200");
+  });
+
+  it("a route open to one method alone is found", async () => {
+    const open = await unguardedOf([
+      [
+        "/made-up",
+        (_, req) =>
+          Promise.resolve(
+            new Response(null, { status: req.method === "PUT" ? 200 : 401 })
+          ),
+      ],
+    ]);
+    expect(open).toHaveLength(3);
+    expect(open[0]).toBe("PUT /made-up to a page, with the key: 200");
+  });
+
+  it("neither handler answers a path of its own beside its table", () => {
+    expect(pathReadsOf(agentToolPortHandler)).toEqual([1, 1]);
+    expect(pathReadsOf(agentToolRequestHandler)).toEqual([1, 1]);
+    const branching = (req: Request) =>
+      new URL(req.url).pathname === "/made-up" || new URL(req.url).pathname;
+    expect(pathReadsOf(branching)).toEqual([2, 2]);
+  });
+
+  for (const path of [
+    MAIN_SESSION_PATH,
+    T3_OWNER_PAIRING_PATH,
+    T3_PROVIDER_SETUP_PATH,
+  ]) {
+    it(`${path} asks the local key and a loopback Host before anything else, then a POST`, async () => {
+      const route = AGENT_TOOL_PORT_ROUTES.get(path);
+      if (!route) {
+        throw new Error(`no route at ${path}`);
+      }
+      const headers = { authorization: key() };
+      expect((await ask(route, path, { headers })).status).toBe(METHOD_REFUSED);
+      expect(
+        (await ask(route, path, { headers }, "rebound.example.test")).status
+      ).toBe(403);
+    });
+  }
+});

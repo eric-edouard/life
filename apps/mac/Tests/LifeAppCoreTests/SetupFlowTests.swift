@@ -90,7 +90,9 @@ struct SetupReplayGateway: WebAddressGateway {
     func setup(
         step: SetupStep? = nil, gateway: any WebAddressGateway = SetupReplayGateway(),
         pageID: String? = nil,
-        streamHandler: (@MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32)? = nil
+        streamHandler: (@MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32)? = nil,
+        isWindowVisible: @escaping @MainActor () -> Bool = { true },
+        playClip: @escaping @MainActor (Data?) -> Bool = { _ in true }
     ) -> Setup {
         Setup(
             supervisor: supervisor, step: step,
@@ -123,7 +125,7 @@ struct SetupReplayGateway: WebAddressGateway {
                 sleep: { wait in
                     // The 3 s after a pairing passes at once; the code's 5 minutes don't pass in a test.
                     if wait > .seconds(10) { try await Task.sleep(for: wait) }
-                }),
+                }, isWindowVisible: isWindowVisible, playClip: playClip),
             gateway: { gateway },
             pageID: pageID)
     }
@@ -202,6 +204,22 @@ struct SetupReplayGateway: WebAddressGateway {
         await replay.supervisor.refresh()
         let setup = replay.setup()
         setup.openPage(nil)
+        #expect(setup.closingState == .connected)
+    }
+
+    @Test("setup-review: Review setup walks the first-run pages again from the first, then ends on the closing screen")
+    func reviewSetup() async throws {
+        let replay = try Replay(paired: true)
+        defer { replay.supervisor.stop() }
+        await replay.supervisor.refresh()
+        let setup = replay.setup()
+        setup.openPage(nil)
+        setup.openFromClosing(.computer)
+        #expect(setup.step == .computer && setup.closingState == nil && !setup.canGoBack)
+        #expect(setup.progressSteps == setup.live)
+        while setup.closingState == nil, setup.step != .pair { setup.advance() }
+        #expect(setup.step == .pair)
+        setup.advance()
         #expect(setup.closingState == .connected)
     }
 

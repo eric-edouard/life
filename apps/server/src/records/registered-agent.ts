@@ -112,7 +112,7 @@ export const hasMessageKeys = (f: EventFilter) =>
 
 /**
  * A filter of a registered agent's wait (never the connector's poll or a matter's watch): an `EventFilter` with how long
- * its events must be quiet before they wake (`settle_seconds`, else his `wakeSettleSeconds`) and whether it stands
+ * its events must be quiet before they wake (`settle_seconds`, else a minute) and whether it stands
  * (`standing`: kept by every later `set_assignment_wake_conditions` until `end_standing` or the work's end).
  */
 export const WaitFilter = EventFilter.extend({

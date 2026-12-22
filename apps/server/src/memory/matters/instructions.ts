@@ -11,7 +11,7 @@ import { briefText, readOwnerName } from "../../models/prompt-parts";
 import { InstructionId, isoDateTime } from "../../records/fields";
 import { EventFilter } from "../../records/registered-agent";
 import { deletionsNow } from "../corrections/corrections";
-import type { Deletions, HoldsDeleted } from "../corrections/deletions";
+import type { Deletions } from "../corrections/deletions";
 import { isGone } from "../corrections/deletions";
 import { MEMORY } from "../store/memory-paths";
 import { interruptionLevelLine } from "./interruption-level";
@@ -142,7 +142,7 @@ export const CodeEffect = z
 export type CodeEffect = z.infer<typeof CodeEffect>;
 
 const MOST_SCOPE = 300;
-const MOST_SAID = 2000;
+export const MOST_SAID = 2000;
 const MOST_TEXT = 2000;
 
 /** His scope, in his words ("people whose number ends in 3", "everything"). */
@@ -213,7 +213,8 @@ export const OwnerInstruction = z
     scope: ScopeWords,
     text: z.string().min(1).max(MOST_TEXT),
     until: isoDateTime.optional(),
-    via: z.literal("tap").optional(),
+    /** `converted`: Life wrote it from a setting he had changed; `said` is then Life's line, never his words. */
+    via: z.enum(["tap", "converted"]).optional(),
   })
   .strict();
 export type OwnerInstruction = z.infer<typeof OwnerInstruction>;
@@ -335,16 +336,23 @@ export const readOnMattersNow = (
   d: Deletions
 ): OwnerInstruction => onMattersNow(i, readMergedInto(d));
 
-/** Every instruction in force now, oldest first: one he deleted (a `deleted` correction naming its id) is none. */
-export function instructionsNow(now = clock()): OwnerInstruction[] {
+/** What was in force at any instant, oldest first, the files read once: none he said later, and one he deleted (a `deleted` correction naming its id) is none. */
+export function readInstructionsAt(): (now: Date) => OwnerInstruction[] {
   const all = readInstructions();
-  const replaced = new Set(all.flatMap(predecessorsOf));
   const d = deletionsNow();
   const matterNow = readMergedInto(d);
-  return all
-    .filter((i) => isLiveOf(i, replaced, now) && !isGone(i.id, d))
-    .map((i) => onMattersNow(i, matterNow));
+  return (now) => {
+    const said = all.filter((i) => Date.parse(i.at) <= now.getTime());
+    const replaced = new Set(said.flatMap(predecessorsOf));
+    return said
+      .filter((i) => isLiveOf(i, replaced, now) && !isGone(i.id, d))
+      .map((i) => onMattersNow(i, matterNow));
+  };
 }
+
+/** Every instruction in force now (`readInstructionsAt`). */
+export const instructionsNow = (now = clock()): OwnerInstruction[] =>
+  readInstructionsAt()(now);
 
 /** His exact local alert instructions in force now, oldest first. */
 export const exactAlertsNow = (now = clock()) =>
@@ -354,12 +362,6 @@ export const exactAlertsNow = (now = clock()) =>
     ): i is Instruction & {
       effect: CodeEffect & { kind: "alert"; spec: ExactAlertSpec };
     } => i.effect?.kind === "alert" && i.effect.spec !== undefined
-  );
-
-/** The ids of the instructions in force whose words (`said`, `text`, `scope`) hold what a deletion removes: the door's preview. */
-export const instructionsHolding = (holds: HoldsDeleted, now = clock()) =>
-  instructionsNow(now).flatMap((i) =>
-    holds([i.said, i.text, i.scope], []) ? [i.id] : []
   );
 
 /**
@@ -462,6 +464,17 @@ export function decidingOf<I extends Ranked>(
   );
 }
 
+/** The lines that decide a grant against its refusal (`decidingOf`), his `direct` read as the grant where it means it. Pure. */
+export const decidingBetween = <I extends Ranked>(
+  list: readonly I[],
+  grant: Effect,
+  refusal: Effect
+) =>
+  decidingOf(DIRECT_MEANS.has(grant) ? withDirectOf(list, grant) : list, [
+    grant,
+    refusal,
+  ]);
+
 /**
  * Whether the grant (`drafts`, `interrupt`) or its refusal (`no-drafts`, `quiet`) holds among `list` (`decidingOf`):
  * across the lines left a refusal beats a grant; undefined when neither is given. Pure.
@@ -471,13 +484,10 @@ export function effectOf(
   grant: Effect,
   refusal: Effect
 ): boolean | undefined {
-  const deciding: Ranked[] = decidingOf(
-    DIRECT_MEANS.has(grant) ? withDirectOf(list, grant) : list,
-    [grant, refusal]
-  );
+  const deciding = decidingBetween(list, grant, refusal);
   return deciding.length === 0
     ? undefined
-    : !deciding.some((i) => i.effect?.kind === refusal);
+    : !deciding.some((i) => i.effect.kind === refusal);
 }
 
 /**
@@ -496,10 +506,10 @@ export const isDirectOn = (list: readonly Ranked[]) =>
   effectOf(list, "direct", "no-direct") === true;
 
 /** `list` with each deciding `direct` line read as `grant`, at its own time and subject, while `direct` holds. Pure. */
-function withDirectOf(
-  list: readonly Ranked[],
+function withDirectOf<I extends Ranked>(
+  list: readonly I[],
   grant: Effect
-): readonly Ranked[] {
+): readonly I[] {
   if (!isDirectOn(list)) {
     return list;
   }

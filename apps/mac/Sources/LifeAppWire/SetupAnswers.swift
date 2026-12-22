@@ -121,6 +121,8 @@ public struct SetupCatalog: Codable, Equatable, Sendable {
     public let aiPicks: [AIPick]
     public let addressSuffix: String
     public let automationActs: [Act]
+    /// The voice step's words; none from a made-up catalog.
+    public let teachVoice: TeachVoiceWords?
 
     public func initialLanguage(for code: String?) -> String? {
         (languages.first { $0.code != nil && $0.code == code } ?? languages.first { $0.code == "en" })?.name

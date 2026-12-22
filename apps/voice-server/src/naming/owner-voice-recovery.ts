@@ -407,8 +407,9 @@ export function exactOwnerVoiceCandidates(
 }
 
 /**
- * The stored audio of one turn the exact lookup would offer, with the range to play, worked out here and never by the
- * caller: the block around it may hold other people. Null for any turn it would not offer.
+ * The stored audio of one turn that passes the exact lookup's stored rules, with the range to play, worked out here and
+ * never by the caller: the block around it may hold other people. Null for any turn that fails them. It never asks the
+ * speaker model, so a turn whose embedding failed, which the lookup would not offer, still plays; the confirm checks it.
  */
 export async function ownerVoiceClip(
   { audio, config, db }: OwnerVoiceRecoveryDeps,

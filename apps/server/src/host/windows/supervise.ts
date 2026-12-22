@@ -50,6 +50,7 @@ import { openComputerHandoffAction } from "../setup/open-computer-handoff";
 import type { SetupReporter, SupervisorStage } from "../setup/setup-reporting";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer } from "../status/app-answer";
+import { clearParkedUpdate } from "../updates/parked-update";
 import { runStartupAdmission } from "../updates/startup-admission";
 import { enableWhatsapp } from "./connect-whatsapp";
 import { diagnosticsRecordOf } from "./diagnostics";
@@ -83,10 +84,10 @@ import trayIcon from "./tray.ico" with { type: "file" };
 import trayScript from "./tray.ps1" with { type: "file" };
 import { updateLoopOf } from "./update";
 import {
-  clearParkedUpdate,
   outcome,
   reportHelpers,
   resumeRecovery,
+  windowsVersion,
 } from "./windows-recovery";
 
 // The Windows supervisor: `life.exe` with no command. It keeps the helper commands `life app` names running as its own
@@ -398,17 +399,18 @@ export function trayStepOf(
       return undefined;
     }
   }
-  switch (click) {
-    case "agent-accounts":
-      return "agents";
-    case "older-whatsapp-chats":
-      // An exported chat is imported there, linked or not: the Mac's older chats come through its link instead.
-      return "sources";
-    case "pair-an-app":
-      return "pair";
-    default:
-      return click.slice("step:".length);
-  }
+  const page = {
+    "agent-accounts": "agents",
+    // An exported chat is imported there, linked or not: the Mac's older chats come through its link instead.
+    "older-whatsapp-chats": "sources",
+    "pair-an-app": "pair",
+    // A row's own setup page.
+    "step:ai": "ai",
+    "step:langs": "langs",
+    "step:sources": "sources",
+    "teach-your-voice": "voice",
+  } as const;
+  return page[click];
 }
 
 /** How often the Windows supervisor checks `computer-handoffs.json` for newly queued steps so ack latency stays under ~2s. */
@@ -799,7 +801,7 @@ export async function superviseCommand(): Promise<number> {
   updateTimer = setInterval(() => {
     try {
       if (supervisor.isAdmitted()) {
-        clearParkedUpdate();
+        clearParkedUpdate(windowsVersion);
       }
     } catch (error) {
       log("run.error", { ...errorOf(error), step: "windows-update.clear" });

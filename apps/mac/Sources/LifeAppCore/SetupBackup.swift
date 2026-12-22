@@ -34,16 +34,18 @@ extension Setup {
     /// The key of a backup he hasn't said he saved, asked of the helper again: Life quit, the window closed, or he
     /// stopped waiting for it.
     func readUnsavedKey() async {
-        guard supervisor.info?.backupKeyUnsaved == true, backupKey == nil, !saidKeySaved, !isBackupInFlight,
-            !readingUnsavedKey
+        guard supervisor.info?.backupKeyUnsaved == true, !saidKeySaved, !isBackupInFlight, !readingUnsavedKey
         else { return }
-        readingUnsavedKey = true
-        defer { readingUnsavedKey = false }
-        let kept = await host.run(["backup", "unsaved-key"])
-        guard kept.code == 0, backupKey == nil, !saidKeySaved else { return }
-        backupWhy = nil
-        backupKey = kept.out.trimmed
-        if closingState != nil { jump(to: .backup) }
+        if backupKey == nil {
+            readingUnsavedKey = true
+            defer { readingUnsavedKey = false }
+            let kept = await host.run(["backup", "unsaved-key"])
+            guard kept.code == 0, backupKey == nil, !saidKeySaved else { return }
+            backupWhy = nil
+            backupKey = kept.out.trimmed
+        }
+        // Also a key read while another step showed: it is never left behind the closing screen.
+        if closingState != nil || step == .voice { jump(to: .backup) }
     }
 
     /// "Back up here": the helper mints the key and prints it; that key is the page's whole body until he saved it.

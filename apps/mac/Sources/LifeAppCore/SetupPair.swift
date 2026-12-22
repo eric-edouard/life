@@ -79,7 +79,16 @@ extension Setup {
         host.defaults.removeObject(forKey: Self.keptStep)
         host.defaults.removeObject(forKey: Self.keptTicked)
         host.defaults.removeObject(forKey: Self.keptNeverSleep)
-        closingState = .connected
+        // Without voice set up there is no sentence to hear: he meets the voice step once it is.
+        if needsTranscriptionSetup {
+            closingState = .connected
+        } else {
+            Task {
+                let isNeeded = await offersVoice()
+                guard step == .pair, closingState == nil else { return }
+                if isNeeded { jump(to: .voice) } else { closingState = .connected }
+            }
+        }
         Task { await host.progress.finish() }
         Task { await address.read() }
         Task { await readAgents() }

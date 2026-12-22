@@ -1,0 +1,60 @@
+{
+  "accounts": [
+    {
+      "checkedAt": "2026-12-21T22:20:00Z",
+      "driver": "claudeAgent",
+      "instanceId": "claudeAgent",
+      "windows": [
+        {
+          "id": "week",
+          "kind": "weekly",
+          "label": "Week",
+          "resetsAt": "2026-12-21T22:00:00Z"
+        }
+      ],
+      "needsUsageAccess": true,
+      "unavailable": "probeFailed",
+      "label": "Claude"
+    },
+    {
+      "checkedAt": "2026-12-21T22:20:00Z",
+      "driver": "claudeAgent",
+      "instanceId": "claude_2",
+      "windows": [
+        {
+          "id": "week",
+          "kind": "weekly",
+          "label": "Week",
+          "resetsAt": "2026-12-25T00:00:00Z",
+          "usedPercent": 10
+        }
+      ],
+      "savedResets": {
+        "count": 1,
+        "nextCreditId": "credit-1",
+        "nextExpiresAt": "2026-12-30T00:00:00Z"
+      },
+      "label": "claude_2"
+    }
+  ],
+  "agents": {
+    "configured": "Chosen by you",
+    "effective": "claude_2 · claude-opus-5-5",
+    "instanceId": "claude_2",
+    "status": "Not ready on your agents yet. Open AI accounts to sign in or check status."
+  },
+  "askLife": {
+    "configured": "Follows Agents run on",
+    "effective": "claude_2 · claude-opus-5-5",
+    "instanceId": "claude_2",
+    "source": "inherited_agents",
+    "status": "Not ready on your agents yet. Open AI accounts to sign in or check status."
+  },
+  "at": "2026-12-21T22:30:00.000Z",
+  "choicesAt": "2026-12-21T22:25:00Z",
+  "memory": {
+    "engine": "claude",
+    "provider": "Claude",
+    "status": "Remaining allowance unknown"
+  }
+}

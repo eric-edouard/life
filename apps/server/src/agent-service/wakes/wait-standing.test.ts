@@ -1,8 +1,7 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 
 import { filtersOf } from "../../agent-service-reads/agent-service-read";
-import { clock, DAY, HOUR, iso, MIN, SECOND } from "../../core/clock";
-import { setSettings, settings } from "../../core/settings";
+import { clock, DAY, HOUR, iso, MIN } from "../../core/clock";
 import { matterWatchOf } from "../../memory/matters/matter-document";
 import { setAssignmentWakeConditions } from "../assignments/assignment-writes";
 import { queue } from "../store/agent-service-writes";
@@ -20,32 +19,32 @@ import {
   settleMsOf,
 } from "./wake-rule";
 
-// His decisions of 7 Dec 2026 on an agent's wait: the burst settle is his preference, a filter may ask longer for one
+// His decisions of 7 Dec 2026 on an agent's wait: a filter may ask longer for one
 // chatty person or matter, and a filter he asked to stand stays until he lifts it. Made-up chats only.
 
 afterEach(() => {
   setSystemTime();
 });
 
-test("burst-settle: events wake once quiet for his wakeSettleSeconds; a filter's settle_seconds asks longer", () => {
+test("burst-settle: events wake once quiet for a minute; a filter's settle_seconds asks longer", () => {
   const t0 = Date.parse("2026-11-20T10:00:00Z");
   const s = { opened_at: iso(t0 - DAY), wait_until: iso(t0 + DAY) };
   const message = (after: number) =>
     ({ name: "message.received", received_at: iso(t0 + after) }) as never;
   const dueAt = (settleMs: number, ...afters: number[]) =>
     nextWakeOf(s, [], afters.map(message), settleMs)?.at;
-  // His 90 seconds: a burst wakes 90 s after its last line, never past 10 minutes after its first.
-  const his = settleMsOf([ANA], 90);
-  expect(his).toBe(90 * SECOND);
-  expect(dueAt(his, 0, MIN)).toBe(t0 + MIN + 90 * SECOND);
-  expect(dueAt(his, 0, 9 * MIN, 9.5 * MIN)).toBe(t0 + 10 * MIN);
+  // A burst wakes a minute after its last line, never past 10 minutes after its first.
+  const usual = settleMsOf([ANA]);
+  expect(usual).toBe(MIN);
+  expect(dueAt(usual, 0, MIN)).toBe(t0 + 2 * MIN);
+  expect(dueAt(usual, 0, 9 * MIN, 9.5 * MIN)).toBe(t0 + 10 * MIN);
   // One chatty person's filter asks 20 minutes: that wait settles 20 minutes, its cap moving with it.
-  const chatty = settleMsOf([ANA, { ...ANA, settle_seconds: 1200 }], 90);
+  const chatty = settleMsOf([ANA, { ...ANA, settle_seconds: 1200 }]);
   expect(chatty).toBe(20 * MIN);
   expect(dueAt(chatty, 0, 5 * MIN)).toBe(t0 + 20 * MIN);
 });
 
-test("burst-settle: his wakeSettleSeconds reaches the agent service's wake rule", async () => {
+test("burst-settle: the settle reaches the agent service's wake rule", async () => {
   const { agentService, waiting } = setup();
   const id = await waiting();
   advance(30 * MIN);
@@ -61,17 +60,9 @@ test("burst-settle: his wakeSettleSeconds reaches the agent service's wake rule"
       () => false
     )?.at ?? 0) - clock().getTime();
   expect(dueIn()).toBe(DEFAULT_SETTLE_MS);
-  const before = settings();
-  setSettings({ ...before, preferences: { wakeSettleSeconds: 90 } });
-  try {
-    expect(dueIn()).toBe(90 * SECOND);
-  } finally {
-    setSettings({ ...before, preferences: before.preferences ?? null });
-  }
 });
 
-// The owner's decision of 19 Dec 2026: the gap after an event's turn, and a burst's longest wait, is his eventWakeGapMinutes.
-test("event-gap: a burst waits at most his eventWakeGapMinutes (10 by default) after its first event", async () => {
+test("event-gap: a burst waits at most 10 minutes after its first event", async () => {
   const { agentService, waiting } = setup();
   const id = await waiting();
   advance(30 * MIN);
@@ -81,7 +72,7 @@ test("event-gap: a burst waits at most his eventWakeGapMinutes (10 by default) a
       { assignment: on(agentService, id).id, eventId, payload: {} },
     ]);
   message("whatsapp:m1");
-  advance(3.5 * MIN);
+  advance(9.5 * MIN);
   message("whatsapp:m2");
   const due = () =>
     assignmentWakeOf(
@@ -90,14 +81,7 @@ test("event-gap: a burst waits at most his eventWakeGapMinutes (10 by default) a
       () => false,
       () => false
     )?.at;
-  expect(due()).toBe(first + 3.5 * MIN + DEFAULT_SETTLE_MS);
-  const before = settings();
-  setSettings({ ...before, preferences: { eventWakeGapMinutes: 2 } });
-  try {
-    expect(due()).toBe(first + 2 * MIN);
-  } finally {
-    setSettings({ ...before, preferences: before.preferences ?? null });
-  }
+  expect(due()).toBe(first + 10 * MIN);
 });
 
 test("standing-watch: a standing filter stays through later waits until end_standing, and a matter's watch still takes it", async () => {

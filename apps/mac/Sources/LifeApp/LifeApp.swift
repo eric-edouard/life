@@ -1,6 +1,7 @@
 import AppKit
 import LifeAppCore
 import LifeAppWire
+import MacRecovery
 import ServiceManagement
 import SwiftUI
 import os
@@ -61,7 +62,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Task { @MainActor in await self?.supervisor.didWake() }
             },
         ]
-        Task { await supervisor.start() }
+        Task {
+            if Bundle.main.bundleURL.path == Files.app.path { await Self.healUpdate() }
+            await supervisor.start()
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -70,6 +74,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         return false
     }
+
+    @concurrent nonisolated private static func healUpdate() async { Transaction.heal() }
 
     private func applyLoginSetting(_ on: Bool) {
         let previous = loginChange

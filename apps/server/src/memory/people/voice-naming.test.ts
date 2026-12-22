@@ -335,6 +335,26 @@ test("a voice he answered as a lifelog id the directory knows only by name still
   ]);
   // The brief counts the same turn that made her possible: heard in person on one day.
   expect(asked0.people[0]?.brief).toContain("heard in person on 1 days");
+  // case naming-brief-counts-recognised: recognised by sound yesterday, never answered, she still counts as met then.
+  const met = await run(
+    sceneOf({
+      before: true,
+      id: "p9",
+      name: "Dana",
+      others: 2,
+      voices: (job, before) => [
+        row(job, {
+          likeness: [{ personId: "p9", score: 0.8 }],
+          speakerLabel: "speaker_2",
+        }),
+        row(before, { basis: "recognized", personId: "p9", status: "person" }),
+      ],
+    }),
+    () => ({ voices: [] })
+  );
+  expect(JSON.stringify(met.work.asked[0]?.call.input)).toContain(
+    "heard in person on 1 days"
+  );
 });
 
 test("again asks a part with a stored reply once more, and the newest line is the current one", async () => {

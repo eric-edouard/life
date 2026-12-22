@@ -48,6 +48,7 @@ import setupHandlersJs from "./setup/setup-handlers.js" with { type: "file" };
 import setupRunJs from "./setup/setup-run.js" with { type: "file" };
 import setupStateJs from "./setup/setup-state.js" with { type: "file" };
 import setupStepsJs from "./setup/setup-steps.js" with { type: "file" };
+import setupVoiceJs from "./setup/setup-voice.js" with { type: "file" };
 import setupWhatsappJs from "./setup/setup-whatsapp.js" with { type: "file" };
 import setupJs from "./setup/setup.js" with { type: "file" };
 import { speechInstallation } from "./speech-installation";
@@ -117,6 +118,10 @@ const STATIC: Record<string, { file: string; type: string }> = {
   },
   "/setup-handlers.js": {
     file: setupHandlersJs,
+    type: "text/javascript; charset=utf-8",
+  },
+  "/setup-voice.js": {
+    file: setupVoiceJs,
     type: "text/javascript; charset=utf-8",
   },
   "/setup-whatsapp.js": {
@@ -257,6 +262,18 @@ const isWebAddressCommand = (rest: readonly string[]): boolean => {
   );
 };
 
+/** The voice step's commands (`life voice owner-…`): the helper checks their words, and only its owner's page runs them. */
+const VOICE_STEP_ARGS: Record<string, number> = {
+  "owner-clip": 2,
+  "owner-confirm": 1,
+  "owner-state": 0,
+  "owner-turns": 1,
+};
+const isVoiceStepCommand = ([command, verb = "", ...rest]: readonly string[]) =>
+  command === "voice" &&
+  rest.length === VOICE_STEP_ARGS[verb] &&
+  rest.every((arg) => arg !== "" && !arg.startsWith("-"));
+
 const isSpeechJobCommand = (
   command: string,
   rest: readonly string[]
@@ -305,7 +322,7 @@ export function isSetupCommand(
   ) {
     return true;
   }
-  if (isSpeechJobCommand(command, rest)) {
+  if (isSpeechJobCommand(command, rest) || isVoiceStepCommand(args)) {
     return true;
   }
   if (command === "install-speech") {
@@ -385,10 +402,12 @@ const STOPS_WITH_PAGE = new Set(["agent-service", "connect-google", "sign-in"]);
 const LIMITS_MS = new Map([
   ["settings", MIN + 5 * SECOND],
   ["setup-languages", 2 * MIN + 5 * SECOND],
+  ["voice", 50 * SECOND],
 ]);
 
 const isReadOnlyCommand = (args: readonly string[]): boolean =>
   READ_ONLY_COMMANDS.has(args.join(" ")) ||
+  (isVoiceStepCommand(args) && args[1] !== "owner-confirm") ||
   (args[0] === "web-address" && (args[1] === "status" || args[1] === "check"));
 
 /** The last run of each command that finishes without the page, by its first word: a second one waits for it, so a
@@ -424,7 +443,9 @@ async function runStreamedCommand(opts: {
   signal: AbortSignal;
 }): Promise<void> {
   const reported = opts.reporter.command(opts.args);
-  const isReadOnly = isReadOnlyCommand(opts.args);
+  // His "That's me" changes the voice server's own state: nothing for the supervisor to reconcile.
+  const isReadOnly =
+    isReadOnlyCommand(opts.args) || isVoiceStepCommand(opts.args);
   let ended: Awaited<ReturnType<SetupRunner>> = { code: -1 };
   try {
     ended = await opts.run(

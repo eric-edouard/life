@@ -72,6 +72,8 @@ public final class Setup {
     public let supervisor: Supervisor
     /// Step 10: his Life's web address.
     public let address: WebAddressPicker
+    /// The voice step: teaching Life his voice through his pendant.
+    public let voice: SetupVoice
 
     // Step 1: this Mac.
     public internal(set) var mac: Computer?
@@ -231,6 +233,7 @@ public final class Setup {
         self.host = host
         explicit = step
         pendingPageID = pageID
+        voice = SetupVoice(host: host)
         address = WebAddressPicker(supervisor: supervisor, progress: host.progress, gateway: gateway)
         let saved = host.defaults.string(forKey: Self.keptStep)
         let keptStep = saved == "phone" ? .pair : saved.flatMap(SetupStep.init(rawValue:))
@@ -372,7 +375,11 @@ public final class Setup {
     private func resolvePage() {
         guard let catalog else { return }
         if let id = pendingPageID {
-            let target = SetupStep.opened(id, catalog)
+            var target = SetupStep.opened(id, catalog)
+            // Nothing to teach before Life is set up: setup itself goes on.
+            if target == .voice, supervisor.info?.started != true { target = nil }
+            // A backup key he hasn't saved comes first.
+            if target == .voice, let info = supervisor.info { target = Self.unsavedKeyPage(info) ?? target }
             if supervisor.info?.started != true {
                 if !fullDiskAccess, let target, target != .computer {
                     closingState = nil
@@ -435,6 +442,7 @@ public final class Setup {
         codexTask = nil
         codexUsesInitialSetup = false
         address.stop()
+        voice.stop()
         supervisor.clearSetupFailures()
     }
 
@@ -610,6 +618,7 @@ public final class Setup {
         if inSourceFlow {
             return step == .messaging || step == .far
         }
+        if step == .voice { return true }
         let firstRun = catalog.map(SetupStep.firstRun) ?? []
         if explicit != nil, !firstRun.contains(step) {
             return false
@@ -624,6 +633,7 @@ public final class Setup {
         explicit = step
         inSourceFlow = step == .sources
         if let step { keep(step) }
+        if step == .voice { voice.enter() } else { voice.stop() }
     }
 
     /// Opens a deferred or recovery step directly from the closing screen.
@@ -671,6 +681,10 @@ public final class Setup {
 
     public func back() {
         guard !savingFar else { return }
+        if step == .voice {
+            leaveVoiceScreen()
+            return
+        }
         if inSourceFlow {
             if step == .far {
                 explicit = .messaging
@@ -708,7 +722,7 @@ public final class Setup {
         case .ai: return supervisor.info?.started == true && ai == nil && aiIntegration?.state == .working
         case .far: return aiIntegration?.howFarBack?.picked != nil
         case .backup: return hasBackup && backupKey == nil
-        case .address, .power, .agents, .unlock: return true
+        case .address, .power, .agents, .unlock, .voice: return true
         case .computer, .langs, .sources, .messaging, .pair: return false
         }
     }

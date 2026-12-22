@@ -104,6 +104,13 @@ internal struct SetupBlockersRenderedUITests {
         await page.setup.address.pick()
         #expect(gateway.picked == ["garden"])
 
+        // Or he lets it go for a random one, asked for without a name.
+        page.setup.address.phase = .picking
+        await page.settle { page.button("Use random name") != nil }
+        _ = page.button("Use random name")?.accessibilityPerformPress?()
+        await page.settle { gateway.picked.count == 2 }
+        #expect(gateway.picked == ["garden", nil])
+
         gateway.status =
             #"{"address":"https://abcdef2345.hostedbyme.app","canChange":true,"expires":"2027-03-01T00:00:00Z","pendingName":"garden"}"#
         page.setup.address.phase = .picking
@@ -342,7 +349,7 @@ internal struct SetupBlockersRenderedUITests {
 
 /// What the made-up helper answers, changed while a page is up.
 @MainActor
-private final class FakeHelper {
+internal final class FakeHelper {
     var refuses: Bool = false
     var folders: String = "[]"
     var backupStarts: Int = 0
@@ -368,7 +375,7 @@ private final class FakeGateway: WebAddressGateway {
 
 /// One setup page in a real window, read through accessibility.
 @MainActor
-private final class Page {
+internal final class Page {
     let setup: Setup
     let supervisor: Supervisor
     let window: NSWindow

@@ -8,7 +8,6 @@ import type {
 } from "../../sources/voice-server/voice-server-speakers";
 import {
   ownAnswerOf,
-  readJobMonths,
   readSpeakerVoices,
   voiceKey,
 } from "../../sources/voice-server/voice-server-speakers";
@@ -53,17 +52,11 @@ import type { SpokenPart } from "./spoken-conversations";
 import { isSummarised, partLine } from "./spoken-conversations";
 import type { Asked } from "./store-reply";
 import { makeReplies } from "./store-reply";
-import type { VoiceGuess } from "./voice-guesses";
-import {
-  readVoiceGuessesOfMonths,
-  voiceGroupConsensusOf,
-  withPriorMonths,
-} from "./voice-guesses";
 import { voicePersonOf } from "./who";
 
 // The voice naming (docs/glossary.md): one read of each part of a conversation recorded in person (a long one, or a
 // short one near a call or a plan: `isWorthNaming`), saying for each voice group no one named the person it probably is,
-// from the lines and the day around them, how sure counted by code (`namingConfidenceOf`). A guess stays a guess: it is
+// from the lines and the day around them, how sure the model's own word (`namingConfidenceOf`). A guess stays a guess: it is
 // stored by `memory/people/read-replies.ts` after `checkedVoices` (never as the model gave it) and acts on nothing: no person is
 // created or folded, nothing goes to the voice server, no line any step reads changes. What is pending is derived from the
 // stored lines (`hasReplyFor`) and the keys of the part now (`unnamedTurnKey`); the night asks, behind his `voiceNaming`
@@ -110,7 +103,7 @@ function briefOf(
     list.filter((d) => d >= from && d < part.day);
   const inPerson = [
     ...new Set(
-      c.heard
+      c.met
         .filter(
           (h) => h.ref === ref && isHeardAround(h.at, part.at, began, ended)
         )
@@ -132,6 +125,7 @@ function briefOf(
     details: c.detailsFor(ref),
     inPerson,
     languages: person?.languages,
+    plan: c.scheduled.get(part.day)?.get(ref),
     often: [...withThem]
       .toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .slice(0, 2)
@@ -227,10 +221,13 @@ export function namingOf(
   const lifeCould = new Set(speakersOf(baseSigns));
   const unnamed = part.voices.map((v, n) => {
     const key = voiceKey(jobAt(n), v.label);
+    if (hidden?.has(key)) {
+      return true;
+    }
     if (v.owner) {
       return false;
     }
-    if (!v.name || hidden?.has(key)) {
+    if (!v.name) {
       return true;
     }
     const ref = voicePersonOf(c.people.resolve, v.from, v.name);
@@ -348,7 +345,7 @@ export function namingOf(
       new Map([...recorded].map(([v, lines]) => [stored.get(v) ?? "", lines])),
     ])
   );
-  const { evidence, strongSound } = evidenceOf(part, groups, {
+  const { evidence, mixed, strongSound } = evidenceOf(part, groups, {
     calendar,
     chats,
     company: c.company,
@@ -366,7 +363,7 @@ export function namingOf(
     groups,
     input,
     keys,
-    known: { evidence, members, noOne, strongSound },
+    known: { evidence, members, mixed, noOne, strongSound },
   };
 }
 
@@ -411,43 +408,6 @@ function isStored(part: SpokenPart, index: ReturnType<typeof readReplyIndex>) {
   return hasReplyFor(keys, VOICE_NAMING_READ, index);
 }
 
-/** Whether every unnamed voice group in `groups` already belongs to a queue item with a `sure` consensus. */
-function isAlreadySurePart(
-  groups: ReturnType<typeof voiceGroupsOf>,
-  c: NamingContext,
-  existingGuesses: Map<string, VoiceGuess>
-) {
-  if (groups.members.size === 0 || existingGuesses.size === 0) {
-    return false;
-  }
-  const guessValues = [...existingGuesses.values()];
-  for (const recorded of groups.members.values()) {
-    for (const v of recorded.keys()) {
-      const item = c.queue.get(v);
-      if (!item) {
-        return false;
-      }
-      const soundRef =
-        item.isLikely && item.personId
-          ? voicePersonOf(
-              c.people.resolve,
-              item.personId,
-              c.names.get(item.personId)
-            )
-          : null;
-      const consensus = voiceGroupConsensusOf(
-        guessValues,
-        item.voices,
-        soundRef
-      );
-      if (consensus.confidence !== "sure") {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
 type NamingAsked = Asked & { queued?: boolean };
 
 /** The parts of one conversation with a voice to name, and the calls due among them (those with no stored reply under their keys now). */
@@ -457,7 +417,6 @@ function namingsOf(
   voices: VoiceRow[],
   c: NamingContext,
   index: ReturnType<typeof readReplyIndex>,
-  existingGuesses: Map<string, VoiceGuess>,
   {
     again,
     hiding,
@@ -476,11 +435,7 @@ function namingsOf(
     return n ? [{ n, part }] : [];
   });
   const asked: NamingAsked[] = namings
-    .filter(
-      ({ n }) =>
-        (again || !hasReplyFor(n.keys, VOICE_NAMING_READ, index)) &&
-        (again || hiding || !isAlreadySurePart(n.groups, c, existingGuesses))
-    )
+    .filter(({ n }) => again || !hasReplyFor(n.keys, VOICE_NAMING_READ, index))
     .map(({ n, part }) => ({
       at: part.at,
       call: {
@@ -500,8 +455,7 @@ function namingsOf(
 /**
  * The calls due for the parts of the conversations the summaries examine (`readConversationSummaryWork`) that are worth a
  * naming read (`isWorthNaming`): one read of the voice server's voices per conversation. With `again` a part is due
- * even when a reply is stored. With `hiding` (the score's hidden run) his answered voices are shown as unnamed and
- * already-`sure` skip is bypassed.
+ * even when a reply is stored. With `hiding` (the score's hidden run) his answered voices are shown as unnamed.
  */
 export async function readVoiceNamingWork(
   found: Pick<ConversationSummaryWork, "parts">,
@@ -560,45 +514,16 @@ export async function readVoiceNamingWork(
       : undefined;
   if (c) {
     const queueShown = shownClipsForQueue ? shownClipsForQueue() : shownClipsOf;
-    let existingGuesses = new Map<string, VoiceGuess>();
-    if (!(again || hiding) && c.queue.size > 0 && worth.length > 0) {
-      const queuedJobs = [
-        ...new Set(
-          worth.flatMap((t) =>
-            t.due.flatMap((p) =>
-              p.voices.flatMap((v, n) => {
-                const item = c.queue.get(
-                  voiceKey(recordingJobOf(p.keys[n] ?? ""), v.label)
-                );
-                return item ? item.voices.map((iv) => iv.jobId) : [];
-              })
-            )
-          )
-        ),
-      ];
-      if (queuedJobs.length > 0) {
-        const months = await readJobMonths(queuedJobs, open);
-        existingGuesses = readVoiceGuessesOfMonths(
-          withPriorMonths(months),
-          people,
-          where
-        );
-      }
-    }
     for (const group of chunks(worth, 8)) {
       const voices = await Promise.all(
         group.map((t) => readConversationVoices(t.parts))
       );
       for (const [i, t] of group.entries()) {
-        const done = namingsOf(
-          t.parts,
-          t.due,
-          voices[i] ?? [],
-          c,
-          index,
-          existingGuesses,
-          { again, hiding, shownClipsOf: queueShown }
-        );
+        const done = namingsOf(t.parts, t.due, voices[i] ?? [], c, index, {
+          again,
+          hiding,
+          shownClipsOf: queueShown,
+        });
         asked.push(...done.asked);
         named += done.named;
       }

@@ -59,7 +59,7 @@ Better idea for one of these? Use it only if it is clearer, and say so in the re
 ## Agreed after the first pass
 | Now | Use |
 |---|---|
-| Can't wait / When it matters / Freely | Urgent only / Important / Everything |
+| Can't wait / When it matters / Freely | Only what I ask / Urgent only / Life decides |
 | The person's own interruption wishes | Exceptions |
 | To-dos, Appointments (Default apps) | To-do list, Calendar |
 | Your agents | Agents |
