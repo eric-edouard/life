@@ -4,10 +4,7 @@ import { logDays, logEvents, logFileOf } from "../../core/log";
 import { readPreferences } from "../../core/settings";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { readInstructionsAt } from "../../memory/matters/instructions";
-import {
-  cardHoldsOf,
-  effectsOf,
-} from "../../memory/owner-requests/gate-verdict";
+import { effectsOf } from "../../memory/owner-requests/gate-verdict";
 import { isFaceIdInlineHold } from "../../memory/owner-requests/owner-request-delivery";
 import { requestInstructionsAt } from "../../memory/owner-requests/owner-request-problems";
 import { readDeliveredLinesSince } from "../../memory/owner-requests/owner-request-store";
@@ -19,6 +16,7 @@ import {
 } from "../../memory/owner-requests/submitted-request-state";
 import { readSubmittedRequestsByIds } from "../../memory/owner-requests/submitted-requests";
 import { dayNow, dayRange } from "../../memory/time/zone-store";
+import { readLastSettingChange } from "../health/owner-changes";
 import type { AtLevels } from "./yesterday-at-levels";
 import { atLevelsOf } from "./yesterday-at-levels";
 
@@ -161,8 +159,8 @@ const readPushes = (from: string) =>
     return pushes;
   });
 
-/** Each row with what its card would have done at each level (`atLevelsOf`). */
-function withLevels(
+/** Each row with what its card would have done at each level (`atLevelsOf`); a card asked before his deadline margin last changed gets none: which margin decided it is not stored. */
+export function withLevels(
   rows: readonly {
     card: SubmittedRequestForOwner;
     own: readonly Delivered[];
@@ -170,14 +168,20 @@ function withLevels(
   }[],
   day: DayRange
 ): YesterdayNotification[] {
-  const holds = cardHoldsOf(readPreferences());
+  const { cardDeadlineMarginHours: marginHours } = readPreferences();
+  const marginSince = Date.parse(
+    readLastSettingChange("preferences.cardDeadlineMarginHours")?.at ?? iso(0)
+  );
   const instructionsAt = readInstructionsAt();
   return rows.map(({ card, own, row }) => {
+    if (Date.parse(card.at) < marginSince) {
+      return row;
+    }
     const wordsAt = requestInstructionsAt(card, instructionsAt);
     const atLevels = atLevelsOf(card, own, row.result, {
       ...day,
       effectsAt: (at) => effectsOf(wordsAt(new Date(at)), new Date(card.at)),
-      holds,
+      marginHours,
     });
     return atLevels ? { ...row, atLevels } : row;
   });

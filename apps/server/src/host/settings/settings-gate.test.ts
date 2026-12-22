@@ -68,39 +68,39 @@ test("his monthly amount is set through the gate, every other part kept; zero, a
 
 test("a preference is set over its default, the owner change saying what it was and from where; `null` puts the default back without writing it", async (): Promise<void> => {
   await changeSetting(
-    [{ key: "preferences.askWithinDays", value: 5 }],
-    "ask me a week out",
+    [{ key: "preferences.calendarReminderMinutes", value: 5 }],
+    "remind me five minutes before",
     "spoken"
   );
-  expect(readPreferences().askWithinDays).toBe(5);
+  expect(readPreferences().calendarReminderMinutes).toBe(5);
   expect(lastChange()).toMatchObject({
-    allowedBy: "ask me a week out",
+    allowedBy: "remind me five minutes before",
     from: "spoken",
-    ref: "preferences.askWithinDays",
-    what: "preferences.askWithinDays set to 5 (was 3)",
+    ref: "preferences.calendarReminderMinutes",
+    what: "preferences.calendarReminderMinutes set to 5 (was 30)",
   });
-  await set("preferences.autoAddDaily", 0);
+  await set("preferences.cardDeadlineMarginHours", 0);
   expect(readSettings().preferences).toStrictEqual({
-    askWithinDays: 5,
-    autoAddDaily: 0,
+    calendarReminderMinutes: 5,
+    cardDeadlineMarginHours: 0,
   });
   await changeSetting(
     [
-      { key: "preferences.askWithinDays", value: null },
-      { key: "preferences.autoAddDaily", value: null },
+      { key: "preferences.calendarReminderMinutes", value: null },
+      { key: "preferences.cardDeadlineMarginHours", value: null },
     ],
     "test",
     "tap"
   );
   expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-2)?.what).toBe(
-    "preferences.askWithinDays reset to default 3 (was 5)"
+    "preferences.calendarReminderMinutes reset to default 30 (was 5)"
   );
   // Defaults are never frozen into his file: no key left, no `preferences`.
   expect(readSettings()).toStrictEqual(BEFORE);
   expect(readPreferences()).toStrictEqual(PREFERENCE_DEFAULTS);
-  await expect(set("preferences.askWithinDays", 31)).rejects.toThrow(
-    "Not done"
-  );
+  await expect(
+    set("preferences.calendarReminderMinutes", 1441)
+  ).rejects.toThrow("Not done");
 });
 
 test("a `confirm` setting needs his yes; a `leaves` one is typed only, and needs his yes when it widens what leaves but not when it narrows", async (): Promise<void> => {
@@ -1045,8 +1045,8 @@ test("readSettingsView caches hostPower probes briefly, keeps unlock fresh, and 
     expect(unlockProbe).toHaveBeenCalledTimes(2);
 
     await changeSetting(
-      [{ key: "preferences.askWithinDays", value: 5 }],
-      "set ask days",
+      [{ key: "preferences.calendarReminderMinutes", value: 5 }],
+      "set the reminder",
       "typed"
     );
     await readSettingsView({ section: "host" }, noSteps, false);
@@ -1054,8 +1054,8 @@ test("readSettingsView caches hostPower probes briefly, keeps unlock fresh, and 
     expect(unlockProbe).toHaveBeenCalledTimes(3);
   } finally {
     await changeSetting(
-      [{ key: "preferences.askWithinDays", value: null }],
-      "reset ask days",
+      [{ key: "preferences.calendarReminderMinutes", value: null }],
+      "reset the reminder",
       "typed"
     );
     probe.mockRestore();

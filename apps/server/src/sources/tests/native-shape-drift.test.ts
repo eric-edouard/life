@@ -91,6 +91,7 @@ const OPENED_BY: Record<string, string> = {
   ...Object.fromEntries(
     [
       "SYNAPSE_EVENT_AT_SHAPE",
+      "SYNAPSE_BRIDGE_ANSWER_SHAPE",
       "SYNAPSE_EVENT_ORDER_SHAPE",
       "SYNAPSE_INVITE_SHAPE",
       "SYNAPSE_MEMBER_NAME_SHAPE",

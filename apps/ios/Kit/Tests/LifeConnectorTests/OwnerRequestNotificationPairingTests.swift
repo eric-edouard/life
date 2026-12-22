@@ -636,7 +636,8 @@ import Testing
     }
     await #expect(throws: MCPError.notPaired) {
         _ = try await sharedAPI.uploadFile(
-            URL(filePath: "/dev/null"), type: "image/jpeg", for: sharedClientA, sent: { _ in /* Unread. */ })
+            URL(filePath: "/dev/null"), type: "image/jpeg", chat: nil, for: sharedClientA,
+            sent: { _ in /* Unread. */ })
     }
     await #expect(throws: MCPError.notPaired) {
         _ = try await sharedAPI.closeMatter("m_repair", isDropped: true, for: sharedClientA)

@@ -1,13 +1,16 @@
+import { randomUUID } from "node:crypto";
 import {
-  copyFileSync,
+  constants,
   existsSync,
   mkdirSync,
   readdirSync,
+  renameSync,
   rmdirSync,
   rmSync,
   statSync,
   utimesSync,
 } from "node:fs";
+import { copyFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import { z } from "zod";
@@ -15,7 +18,7 @@ import { z } from "zod";
 import { askFilePathOf } from "../../agent-service-reads/ask-files";
 import { clock, DAY, HOUR } from "../../core/clock";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { MAX_FILES, MessageDraft } from "../../memory/asks/draft";
+import { MessageDraft } from "../../memory/asks/draft";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { isSendingOf } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
@@ -52,7 +55,6 @@ export const ConnectorDraft = MessageDraft.extend({
   files: z
     .array(z.union([MessageDraft.shape.files.unwrap().element, DraftUpload]))
     .min(1)
-    .max(MAX_FILES)
     .optional(),
 });
 
@@ -78,8 +80,8 @@ function safeNameOf(name: string, type: string) {
     : `${base}.${EXTENSIONS[type] ?? type.split("/")[1]}`;
 }
 
-/** Upload `f` copied to its draft file, now: its path. Throws `Not asked: …` when its bytes are gone. */
-function draftFileOf(f: DraftUpload) {
+/** Upload `f` copied to its draft file, now (a clone where the disk can, and never holding the server): its path. Throws `Not asked: …` when its bytes are gone. */
+async function draftFileOf(f: DraftUpload) {
   const from = askFilePathOf(f.upload);
   if (!existsSync(from)) {
     throw new Error(
@@ -89,10 +91,24 @@ function draftFileOf(f: DraftUpload) {
   const dir = join(DRAFT_FILES_DIR, f.upload.slice("file_".length));
   const path = join(dir, safeNameOf(f.name, f.type));
   mkdirSync(dir, { mode: 0o700, recursive: true });
-  copyFileSync(from, path);
   // Its hour starts at the copy, whatever the copy kept of the upload's times.
-  const now = clock();
-  utimesSync(path, now, now);
+  const touch = (file: string) => {
+    const now = clock();
+    utimesSync(file, now, now);
+  };
+  // Named by its bytes: one already there, which another card may be sending, is this one.
+  if (existsSync(path)) {
+    touch(path);
+    return path;
+  }
+  const part = join(dir, `${randomUUID()}.part`);
+  try {
+    await copyFile(from, part, constants.COPYFILE_FICLONE);
+    touch(part);
+    renameSync(part, path);
+  } finally {
+    rmSync(part, { force: true });
+  }
   return path;
 }
 
@@ -100,10 +116,10 @@ function draftFileOf(f: DraftUpload) {
  * A draft as `submitOwnerRequest` takes it: each upload copied to its draft file (`draftFileOf`). Only his own app
  * uploads: an agent naming one is refused.
  */
-export function withDraftFilesOf(
+export async function withDraftFilesOf(
   draft: z.infer<typeof ConnectorDraft> | undefined,
   agent: string | undefined
-): MessageDraft | undefined {
+): Promise<MessageDraft | undefined> {
   if (!draft) {
     return;
   }
@@ -116,7 +132,9 @@ export function withDraftFilesOf(
   }
   return {
     ...rest,
-    files: files.map((f) => (typeof f === "string" ? f : draftFileOf(f))),
+    files: await Promise.all(
+      files.map(async (f) => (typeof f === "string" ? f : await draftFileOf(f)))
+    ),
   };
 }
 

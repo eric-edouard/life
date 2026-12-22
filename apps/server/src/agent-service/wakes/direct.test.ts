@@ -2,7 +2,6 @@ import { afterEach, expect, test as it, setSystemTime } from "bun:test";
 import { rmSync } from "node:fs";
 
 import { clock, DAY, iso, MIN } from "../../core/clock";
-import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { matchesOf, openWatchesOf } from "../../host/matters/matter-waits";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import {
@@ -41,8 +40,7 @@ const line = (
   when = at
 ) => ({ at: when, effect: { about: scope, kind: effect } });
 
-it("settle-default-60: his default settle is 60 seconds", () => {
-  expect(PREFERENCE_DEFAULTS.wakeSettleSeconds).toBe(60);
+it("settle-default-60: the default settle is 60 seconds", () => {
   expect(DEFAULT_SETTLE_MS).toBe(60_000);
 });
 

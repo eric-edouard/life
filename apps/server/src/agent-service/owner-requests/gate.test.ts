@@ -13,13 +13,11 @@ import { join } from "node:path";
 
 import * as requestAssignments from "../../agent-service-reads/owner-request-assignment-reads";
 import { clock, HOUR, iso, MIN } from "../../core/clock";
-import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import type { GateFacts } from "../../memory/owner-requests/gate-verdict";
 import {
-  cardHoldsOf,
   effectsOf,
   gateVerdictOf,
 } from "../../memory/owner-requests/gate-verdict";
@@ -292,28 +290,16 @@ describe("the interruption level: when each card pushes", () => {
     expect(saidOf({ ...reply, deadline: at(6) })).toBe("hold 3: reply time");
   });
 
-  // The owner's decision of 19 Dec 2026: the gate's hold numbers are his preferences, today's values by default.
-  it("his own hold numbers are what the gate uses; a margin of 0 still pushes before the deadline", () => {
-    const holds = cardHoldsOf({
-      cardDeadlineMarginHours: 1,
-      cardMaxHoldHours: 6,
-    });
+  it("his deadline margin is what the gate uses; a margin of 0 still pushes before the deadline", () => {
     const f = { badUntil: hoursOn(20), push: "good_moment" } as const;
-    expect(saidOf({ ...f, holds: cardHoldsOf(PREFERENCE_DEFAULTS) })).toBe(
-      saidOf(f)
+    expect(saidOf({ ...f, marginHours: 3 })).toBe(saidOf(f));
+    expect(saidOf({ ...f, deadline: at(4), marginHours: 1 })).toBe(
+      "hold 3: bad moment"
     );
-    expect(saidOf({ ...f, holds })).toBe("hold 6: bad moment");
-    expect(saidOf({ ...f, deadline: at(4), holds })).toBe("hold 3: bad moment");
-    expect(saidOf({ deadline: at(7), holds })).toBe("silent: no push asked");
-    const never = cardHoldsOf({
-      cardDeadlineMarginHours: 0,
-      cardMaxHoldHours: 0,
-    });
-    expect(saidOf({ ...f, holds: never })).toBe("push: good moment");
     const last = gateVerdictOf({
       deadline: at(48),
-      holds: never,
       level: "high",
+      marginHours: 0,
       now,
       push: "good_moment",
     });

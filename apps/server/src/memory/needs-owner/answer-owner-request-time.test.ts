@@ -75,6 +75,7 @@ test("his Later on a matter holds over a later one on everything (a broader line
       text: `at ${time}`,
       times: [time],
     });
+  setSystemTime(now);
   try {
     later("matter:m1", "20:00");
     later("all", "09:00");
@@ -82,6 +83,7 @@ test("his Later on a matter holds over a later one on everything (a broader line
     expect(laterOf(c, now)).toBe(laterOf(c, now, { times: ["20:00"] }));
     expect(laterOf(c, now)).not.toBe(laterOf(c, now, { times: ["09:00"] }));
   } finally {
+    setSystemTime();
     rmSync(INSTRUCTIONS, { force: true });
   }
 });
@@ -97,6 +99,7 @@ test("his Later reads the instructions the gate reads: the card's agent's projec
       text: `at ${time}`,
       times: [time],
     });
+  setSystemTime(now);
   try {
     later("project:p1", "20:00");
     later("person:ana-example", "14:00");
@@ -109,6 +112,7 @@ test("his Later reads the instructions the gate reads: the card's agent's projec
     );
     expect(laterOf(on, now)).toBe(laterOf(on, now, undefined));
   } finally {
+    setSystemTime();
     rmSync(INSTRUCTIONS, { force: true });
   }
 });
