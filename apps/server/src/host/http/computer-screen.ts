@@ -206,7 +206,7 @@ const DEPS: ComputerScreenDeps = {
     }),
 };
 
-const TICK_MS = 1000;
+const VIEW_CHECK_MS = 1000;
 /** The longest a view waits for its helper to start: past the 11 s the view before it may take to leave (`endHelper`). */
 const START_MS = 15_000;
 /** How long it has to let go and leave once its input ends, then once asked, before it is killed. */
@@ -324,7 +324,7 @@ function startView(
       close("failed");
     }
   };
-  const stopChecking = deps.every(TICK_MS, check);
+  const stopChecking = deps.every(VIEW_CHECK_MS, check);
 
   const pass = (frame: Buffer) => {
     const kind = frame[4];
