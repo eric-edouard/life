@@ -542,6 +542,13 @@ const openSources = async (browserNow: Browser) => {
           name: "Git",
           state: seen.saved.includes("git") ? "working" : "off",
         },
+        {
+          howFarBack: {
+            choices: [{ from: "2026-12-01", hours: 1, label: "3 weeks" }],
+          },
+          id: "ai",
+          state: "working",
+        },
       ],
     })
   );
@@ -635,7 +642,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const { page, writes } = await openSources(browser);
+    const { page, seen, writes } = await openSources(browser);
     try {
       // The save's own minute, cut short.
       await page.evaluate(() => {
@@ -662,8 +669,10 @@ test.skipIf(!browser)(
       expect(await page.locator("#back").isVisible()).toBe(true);
       await captureOf(page, "windows-g2-hung-save");
 
-      await page.locator("[data-skip-sources]").click();
-      await page.locator('[data-src="google"]').waitFor({ state: "detached" });
+      // It landed after all: the next step, which draws its own refused save, starts clean.
+      seen.saved = ["voice", "git"];
+      await page.locator("#go:enabled", { hasText: "Continue" }).click();
+      await page.getByText("Your pick is your OK").waitFor();
       expect(await late.count()).toBe(0);
     } finally {
       await page.close();
