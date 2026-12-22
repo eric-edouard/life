@@ -78,7 +78,9 @@ const readDefaultHost = async (windows: boolean, scopeKey: string) => ({
     readHostPower(hostPlatformFor(windows).power)
   ),
   // Unlock state changes outside changeSettingOf (iPhone sends key), so never cache it.
-  ...(!windows ? { hostUnlock: await readUnlock() } : {}),
+  ...(hostPlatformFor(windows).unlocksFromPhone
+    ? { hostUnlock: await readUnlock() }
+    : {}),
 });
 
 /** What a settings read shows: a section's, or one key's; none, every setting. */

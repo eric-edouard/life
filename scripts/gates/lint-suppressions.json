@@ -4331,9 +4331,6 @@
     }
   },
   "apps/server/src/host/setup/provider-sign-in.ts": {
-    "typescript/consistent-return": {
-      "count": 1
-    },
     "typescript/no-floating-promises": {
       "count": 1
     },
@@ -4353,7 +4350,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 7
+      "count": 6
     }
   },
   "apps/server/src/host/site-sign-in/one-password-op.ts": {
