@@ -43,7 +43,8 @@ Smart Turn ended none of the 31 logged turns and answered in 2. In 26 of 31 no e
 - G1 The fast path almost never completes, so the slow recording answers.
 - G2 Nothing reads meaning: other talk keeps the request open, then spoils its voice check.
 - G3 Steps run one after another: the voice check and the main session wait for the end of speech.
-- G4 A wake does not prepare the main session. Warmth seems lost after minutes. The cause is not established.
+- G4 A wake readies only the provider connection (`keepWarm`), never the conversation. Starts are slower once a few
+  minutes pass between turns. The cause is not established.
 - G5 After a cut, the phone and the Mac each decide on their own what later speech belongs to.
 - G6 Phone state was lost on relaunch (crash fixed in #4604, resume written and unlanded).
 - G7 11 wakes ended with no recorded reason.
@@ -76,7 +77,7 @@ recording and the main session all follow it.
 1. Trust the fast path: explain and fix `quiet_drop`, short packet gaps and the split voice checks. Every wake logs one
    ending. Land the relaunch resume. Measure on real wakes.
 2. Listener with `over` only, closing the ask on both sides. The voice check covers only the request.
-3. Tandem: voice check while he speaks, prepare the main session at the wake, find why warmth lapses.
+3. Tandem: voice check while he speaks, load the conversation at the wake, find why later starts are slower.
 4. `ready`: start early, steer later lines, hold outgoing acts until closed.
 
 Each step is live before the next. Goal for the end: first output within about 5 s of the end of the request (an
