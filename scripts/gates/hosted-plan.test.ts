@@ -637,20 +637,19 @@ describe("hosted macOS runner concurrency slot allocation", () => {
     ).toBe(MAC_MAIN_SLOT_GROUP);
 
     // Feature branches shard across the two branch buckets by runId parity.
-    expect(
-      macConcurrencyGroupOf({
-        ref: "refs/heads/t3/feature",
-        runId: "50130772924",
-        runner: "xcode-27",
-      })
-    ).toBe(MAC_BRANCH_SLOT_GROUPS[0]);
-    expect(
-      macConcurrencyGroupOf({
-        ref: "refs/heads/t3/feature",
-        runId: "50130772925",
-        runner: "xcode-27",
-      })
-    ).toBe(MAC_BRANCH_SLOT_GROUPS[1]);
+    for (const [runId, slot] of [
+      ["50130772923", 0],
+      ["50130772924", 1],
+      ["50130772925", 2],
+    ] as const) {
+      expect(
+        macConcurrencyGroupOf({
+          ref: "refs/heads/t3/feature",
+          runId,
+          runner: "xcode-27",
+        })
+      ).toBe(MAC_BRANCH_SLOT_GROUPS[slot]);
+    }
 
     // Unknown, empty, tag, or non-numeric runId fail closed into branch bucket 0.
     for (const ref of ["refs/tags/v0.10.0", "", undefined]) {
@@ -688,7 +687,7 @@ describe("hosted macOS runner concurrency slot allocation", () => {
     });
     expect(
       branchAll.find((entry) => entry.group === "apple")?.concurrencyGroup
-    ).toBe("mac-slot-branch-1");
+    ).toBe("mac-slot-branch-2");
     for (const group of ["static", "voice", "application"]) {
       expect(
         branchAll.find((entry) => entry.group === group)?.concurrencyGroup

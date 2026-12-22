@@ -49,6 +49,7 @@ const PROTECTED_BRANCH_REFS = new Set([
 const MAC_BRANCH_SLOT_GROUPS = [
   "mac-slot-branch-0",
   "mac-slot-branch-1",
+  "mac-slot-branch-2",
 ] as const;
 const MAC_MAIN_SLOT_GROUP = "mac-slot-main";
 const MAC_RELEASE_SLOT_GROUP = "mac-slot-release";
@@ -57,12 +58,12 @@ const MAC_PROMOTE_SLOT_GROUP = "mac-slot-promote";
 const isMacRunner = (runner: string): boolean =>
   runner.startsWith("xcode-") || runner.startsWith("macos-");
 
-const branchSlotBucketOf = (runId?: string): 0 | 1 => {
+const branchSlotBucketOf = (runId?: string): number => {
   const trimmed = runId?.trim() ?? "";
   if (!/^\d+$/u.test(trimmed)) {
     return 0;
   }
-  return BigInt(trimmed) % 2n === 0n ? 0 : 1;
+  return Number(BigInt(trimmed) % BigInt(MAC_BRANCH_SLOT_GROUPS.length));
 };
 
 /** Bounded repository-wide macOS runner concurrency group (empty for non-macOS runners). */
