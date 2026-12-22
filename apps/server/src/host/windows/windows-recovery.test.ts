@@ -393,17 +393,33 @@ test.skipIf(process.platform !== "win32")(
         $r1 = Wait-Migration
         if ($r1 -ne 'rollback') { throw "Expected rollback, got $r1" }
 
-        # Case 2: Request write boundary stamps writeBoundaryAt + writes write-boundary.ack, then fails -> repairNeeded (NEVER restoring)
+        # Case 2: Real Wait-Migration write-boundary ack branch -> persists transaction.json + emits write-boundary.ack
+        # Override Start-Sleep so a transition to 'failed' after ack happens on the very next poll without waiting 2s.
         $t.phase = 'preflight'
-        $mig2 = @{ attempt=$attemptId; version='1.2.3'; stage='migrating'; requestWriteBoundary=$true; at=(NowMs) }
-        [IO.File]::WriteAllText((Join-Path $work 'migration.json'), ($mig2 | ConvertTo-Json -Compress))
-        # Simulate restart after ack with a stalled heartbeat in transaction.json
-        $t.writeBoundaryAt = (NowMs) - 300000
-        $t.migrationHeartbeatAt = (NowMs) - 200000
-        $t.phase = 'migrating'
-        [IO.File]::WriteAllText((Join-Path $work 'migration.json'), (@{ attempt=$attemptId; version='1.2.3'; stage='migrating'; requestWriteBoundary=$true; at=((NowMs) - 200000) } | ConvertTo-Json -Compress))
-        $r2 = Recover
-        if ($r2 -ne 'repairNeeded') { throw "Expected repairNeeded after write boundary restart, got $r2" }
+        $t.writeBoundaryAt = $null
+        $t.migrationHeartbeatAt = $null
+        Save-Phase 'preflight'
+        $ackPath = Join-Path $work 'write-boundary.ack'
+        $migPath = Join-Path $work 'migration.json'
+        [IO.File]::WriteAllText($migPath, (@{ attempt=$attemptId; version='1.2.3'; stage='migrating'; requestWriteBoundary=$true; at=(NowMs) } | ConvertTo-Json -Compress))
+        function Start-Sleep([int]$Seconds) {
+          # Once write-boundary.ack has been emitted, simulate the migration failing after crossing the write boundary.
+          if (Test-Path -LiteralPath $ackPath) {
+            [IO.File]::WriteAllText($migPath, (@{ attempt=$attemptId; version='1.2.3'; stage='failed'; requestWriteBoundary=$true; at=(NowMs); error='schema failed' } | ConvertTo-Json -Compress))
+          }
+        }
+        $r2 = Wait-Migration
+        if ($r2 -ne 'repairNeeded') { throw "Expected repairNeeded after real ack + failure, got $r2" }
+        if (!(Test-Path -LiteralPath $ackPath)) { throw "Expected write-boundary.ack to be emitted" }
+        $ackBody = (Get-Content -LiteralPath $ackPath -Raw -Encoding UTF8).Trim()
+        if ($ackBody -ne ('"' + $attemptId + '"')) { throw "Unexpected ack body: $ackBody" }
+
+        # Case 3: Reload persisted transaction.json from disk (simulating host reboot/restart after ack) and run Recover.
+        $t = Read-State $journal
+        if ($t.phase -ne 'migrating') { throw "Expected persisted phase migrating, got $($t.phase)" }
+        if (!$t.writeBoundaryAt) { throw "Expected persisted writeBoundaryAt to be stamped" }
+        $r3 = Recover
+        if ($r3 -ne 'repairNeeded') { throw "Expected repairNeeded after disk reload restart, got $r3" }
         if ($t.restored) { throw "Must never restore after writeBoundaryAt" }
       `;
       const run = Bun.spawnSync(

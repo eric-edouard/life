@@ -1,9 +1,12 @@
 import { clock } from "../core/clock";
 import { hold } from "../core/lock";
+import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { checks } from "../todo-list/backend";
 import { serve } from "./http/server";
+import type { ServeOptions, ServedGateway } from "./http/server";
 import { forgetSignInFiles } from "./owner-requests/sign-in-by-his-word";
 import { readRunning, untilNewCode } from "./processes/running-code";
 import { supervisedJob } from "./watcher/job-status";
@@ -13,19 +16,44 @@ import { supervisedJob } from "./watcher/job-status";
 // watcher never freezes the phone's reads (measured 30 Nov: 8 stalls in 7 min on the watcher's thread).
 
 /** Whether Life can act from here, in life-gateway.log at start (the connector's `change_todo_item` acts from this process). */
-function sayActions(onEvent: (event: GatewayEvent) => void): void {
-  checks().then((problems) =>
-    onEvent({
-      at: clock().toISOString(),
-      kind: "actions",
-      state: isOn("todoList") ? problems.join("; ") || "ready" : "off",
-    })
+function sayActions(
+  onEvent: (event: GatewayEvent) => void,
+  probe: () => Promise<string[]> = checks
+): Promise<void> {
+  return probe().then(
+    (problems) => {
+      onEvent({
+        at: clock().toISOString(),
+        kind: "actions",
+        state: isOn("todoList") ? problems.join("; ") || "ready" : "off",
+      });
+    },
+    (error: unknown) => {
+      log("run.error", { ...errorOf(error), step: "gateway.actions" });
+    }
   );
 }
 
 export type GatewayEvent =
   | { at: string; kind: "actions"; state: string }
   | { at: string; kind: "restarting" };
+
+/** Starts the gateway listener and probes actions only after successful full promotion (never in diagnostic mode). */
+export async function bootGateway(
+  onEvent: (event: GatewayEvent) => void = () => undefined,
+  options?: ServeOptions,
+  probe: () => Promise<string[]> = checks
+): Promise<ServedGateway | undefined> {
+  const served = serve(options);
+  if (!served) {
+    return undefined;
+  }
+  const promoted = await served.promoted;
+  if (promoted) {
+    await sayActions(onEvent, probe);
+  }
+  return served;
+}
 
 export async function gateway(
   onEvent: (event: GatewayEvent) => void = () => undefined
@@ -44,8 +72,7 @@ export async function gateway(
 const startGateway = supervisedJob({
   every: 5000,
   name: "gateway.start",
-  run: (onEvent: (event: GatewayEvent) => void) => {
-    serve();
-    sayActions(onEvent);
+  run: async (onEvent: (event: GatewayEvent) => void) => {
+    await bootGateway(onEvent);
   },
 });

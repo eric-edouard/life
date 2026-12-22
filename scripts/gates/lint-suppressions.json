@@ -2457,14 +2457,6 @@
       "count": 1
     }
   },
-  "apps/server/src/host/gateway.ts": {
-    "promise/catch-or-return": {
-      "count": 1
-    },
-    "typescript/no-floating-promises": {
-      "count": 1
-    }
-  },
   "apps/server/src/host/http/ask-files-routes.ts": {
     "life/no-silent-catch": {
       "count": 1

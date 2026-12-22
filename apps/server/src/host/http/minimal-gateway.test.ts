@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { readOAuthState } from "../connector/oauth-store";
+import { bootGateway } from "../gateway";
 import { appAnswer } from "../status/app-answer";
 import { requestHostUpdate } from "../status/host-update-status";
 import {
@@ -275,20 +276,29 @@ describe("continuous minimal gateway & production serve() promotion", () => {
       served?.stop();
     }
 
-    // 2. Admission failure keeps the minimal gateway running in diagnostic mode (never crashes) so phone still reads /host-update.
-    const failed = serve({
-      beforePromote: () => Promise.reject(new Error("migration failed")),
-      localPort: 0,
-      minimalOptions: {
-        hostUpdateDir,
-        isPaired: (id) => id === "phone-test-client",
+    // 2. Real bootGateway() with corrupt settings / failed promotion stays alive in diagnostic mode and NEVER runs strict checks().
+    let probeCalls = 0;
+    const failed = await bootGateway(
+      () => undefined,
+      {
+        beforePromote: () => Promise.reject(new Error("migration failed")),
+        localPort: 0,
+        minimalOptions: {
+          hostUpdateDir,
+          isPaired: (id) => id === "phone-test-client",
+        },
+        publicPort: 0,
+        startBackground: false,
+        stateDir: dir,
       },
-      publicPort: 0,
-      startBackground: false,
-      stateDir: dir,
-    });
+      () => {
+        probeCalls += 1;
+        return Promise.reject(new Error("strict settings() must not run"));
+      }
+    );
     try {
       expect(await failed?.promoted).toBe(false);
+      expect(probeCalls).toBe(0);
       const base = `http://127.0.0.1:${failed?.publicPort}`;
       const diag = await fetch(`${base}/host-update`, {
         headers: { authorization: `Bearer ${token}` },
@@ -297,6 +307,38 @@ describe("continuous minimal gateway & production serve() promotion", () => {
       expect(await diag.json()).toMatchObject({ phase: "checking" });
     } finally {
       failed?.stop();
+    }
+
+    // 3. Even after successful promotion, a rejecting action probe is handled cleanly instead of crashing the gateway.
+    let handledProbeCalls = 0;
+    const promotedWithBadProbe = await bootGateway(
+      () => undefined,
+      {
+        buildFullRoutes: () =>
+          new Hono().get("/mcp", () => new Response("ok-after-probe-err")),
+        localPort: 0,
+        minimalOptions: {
+          hostUpdateDir,
+          isPaired: (id) => id === "phone-test-client",
+        },
+        publicPort: 0,
+        startBackground: false,
+        stateDir: dir,
+      },
+      () => {
+        handledProbeCalls += 1;
+        return Promise.reject(new Error("transient todo backend error"));
+      }
+    );
+    try {
+      expect(await promotedWithBadProbe?.promoted).toBe(true);
+      expect(handledProbeCalls).toBe(1);
+      const res = await fetch(
+        `http://127.0.0.1:${promotedWithBadProbe?.publicPort}/mcp`
+      );
+      expect(res.status).toBe(200);
+    } finally {
+      promotedWithBadProbe?.stop();
     }
   });
 
