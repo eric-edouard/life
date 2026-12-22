@@ -1,3 +1,4 @@
+import LifeReadState
 import LifeTransport
 import LifeUI
 import LifeWire
@@ -8,6 +9,7 @@ struct ComputerScreenNotice: View {
     let phase: ComputerScreenView.Phase
     let open: () -> Void
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @State private var isUnlocking = false
     @State private var failure: String?
 
@@ -42,8 +44,8 @@ struct ComputerScreenNotice: View {
 
     /// Unlock from iPhone is on and set up with this phone (`HostUnlockRows`).
     private var canUnlock: Bool {
-        guard let unlock = life.settings.value?.hostUnlock,
-            life.settings.value?.setting("host.unlockFromPhone")?.value == .bool(true)
+        guard let unlock = settings.value?.hostUnlock,
+            settings.value?.setting("host.unlockFromPhone")?.value == .bool(true)
         else { return false }
         let mine = UnlockKey.kept().map { HostUnlock.shortCodeOf(UnlockKey.publicKeyOf($0)) }
         if case .ready = HostUnlockRows.stateOf(unlock, myCode: mine, hasEnclave: UnlockKey.isAvailable) { return true }

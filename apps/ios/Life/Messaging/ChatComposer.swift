@@ -15,6 +15,10 @@ struct ChatComposer: View {
     /// A message's menu is open over the page: floating controls over the composer step aside.
     var isMenuOpen = false
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
+    @Environment(MessagingStore.self) private var messaging
+    @Environment(ComposerStore<AskAttachment>.self) private var composers
+    @Environment(LifeThread.self) private var thread
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var isFocused: Bool
@@ -30,14 +34,14 @@ struct ChatComposer: View {
     @State private var sendsAsTyped = false
     /// The phone couldn't translate his words: Send takes them as typed meanwhile.
     @State private var isTranslationLacking = false
-    private var isBetterWording: Bool { life.composers.rewording.contains(target) }
+    private var isBetterWording: Bool { composers.rewording.contains(target) }
 
-    private var page: ChatPageStore { life.messaging.page(target) }
-    private var sends: ChatSends { life.messaging.sends(target) }
+    private var page: ChatPageStore { messaging.page(target) }
+    private var sends: ChatSends { messaging.sends(target) }
     private var chat: ChatPageChat? { page.read.value?.chat }
-    private var owner: ChatList.Owner? { life.messaging.list.read.value?.owner }
-    private var slot: ComposerStore<AskAttachment>.Slot { life.composers[target] }
-    private var draftEdit: DraftEdit? { life.cards.draftEdit(in: target) }
+    private var owner: ChatList.Owner? { messaging.list.read.value?.owner }
+    private var slot: ComposerStore<AskAttachment>.Slot { composers[target] }
+    private var draftEdit: DraftEdit? { cards.draftEdit(in: target) }
 
     /// The chat a new send goes into: the page's own, or on a merged page the one picked under "via".
     private var into: ChatRef? {
@@ -80,7 +84,7 @@ struct ChatComposer: View {
             }
     }
 
-    private var canSend: Bool { into.map { life.messaging.canSend(in: target, through: $0.source) } ?? false }
+    private var canSend: Bool { into.map { messaging.canSend(in: target, through: $0.source) } ?? false }
     private var draftRevision: String {
         page.drafts.map { "\($0.requestForOwner):\($0.cardVersion)" }.joined(separator: ",")
     }
@@ -90,11 +94,11 @@ struct ChatComposer: View {
     }
     private var activeDraftSendOption: String? { draftEdit.flatMap { sendOption(of: $0.ref) } }
     private var isDraftEditSendReady: Bool {
-        guard let submission = life.cards.captureDraftEditSubmission(in: target) else { return false }
+        guard let submission = cards.captureDraftEditSubmission(in: target) else { return false }
         // A change sends nothing: Life alone.
         let reachable: Bool =
             submission.edit.isByHand && activeDraftSendOption != nil
-            ? life.messaging.canSendDraftEdit(submission.edit.ref, in: target) : !life.isOutOfReach
+            ? messaging.canSendDraftEdit(submission.edit.ref, in: target) : !life.isOutOfReach
         return reachable && submission.isComplete && !sends.answeringDrafts.contains(submission.edit.ref)
     }
 
@@ -123,8 +127,8 @@ struct ChatComposer: View {
             await translate()
         }
         .onAppear {
-            sends.giveBack = { [life, target] back in
-                life.composers[target].giveBack(back, file: AskAttachment.init(returned:))
+            sends.giveBack = { [composers, target] back in
+                composers[target].giveBack(back, file: AskAttachment.init(returned:))
             }
             if typing == nil {
                 let typing = ComposerTyping { reportTyping($0) }
@@ -149,7 +153,7 @@ struct ChatComposer: View {
             if !page.drafts.isEmpty { page.draftAskID = nil }
             sends.redrafted(page.drafts)
             guard page.read.value != nil,
-                let submission = life.cards.captureDraftEditSubmission(in: target),
+                let submission = cards.captureDraftEditSubmission(in: target),
                 !sends.answeringDrafts.contains(submission.edit.ref)
             else { return }
             // His edit stands while its card is on the page at the version he opened.
@@ -158,17 +162,17 @@ struct ChatComposer: View {
             // What to change stays his while the draft he sees moves: it names the version now on screen.
             if !submission.edit.isByHand, let shown, shown.canRevise {
                 let edit = submission.edit
-                life.cards.beginDraftEdit(
+                cards.beginDraftEdit(
                     .init(
                         ref: edit.ref, title: edit.title, matter: edit.matter, kind: .byWords,
                         cardVersion: shown.cardVersion),
                     in: target)
-                life.cards.setDraftEditWords(submission.words.first ?? "", in: target)
+                cards.setDraftEditWords(submission.words.first ?? "", in: target)
                 return
             }
-            life.cards.cancelDraftEdit(in: target)
+            cards.cancelDraftEdit(in: target)
             if submission.edit.isByHand, submission.hasHandEditChanges {
-                life.composers[target].giveBack(
+                composers[target].giveBack(
                     [ReturnedSend(bubbles: submission.words.map { ComposerBubble(words: $0) })],
                     file: AskAttachment.init(returned:))
             }
@@ -199,7 +203,7 @@ struct ChatComposer: View {
 
     /// Pair again, the thread moved, or Life's refusal: shown inside the composer's built-in `ComposerErrorCard`.
     private var composerNotice: PendantNotice? {
-        if life.messaging.isUnpairedToSend {
+        if messaging.isUnpairedToSend {
             return PendantNotice(
                 id: Self.unpairedNoticeID,
                 tone: .warning,
@@ -282,12 +286,12 @@ struct ChatComposer: View {
     private func reviseDraft(_ draft: LifeWire.ChatPage.DraftCard) {
         let existing = slot.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !existing.isEmpty {
-            var updated = life.composers[target]
+            var updated = composers[target]
             updated.text = ""
-            life.composers[target] = updated
+            composers[target] = updated
         }
         sends.clearRefusal()
-        life.cards.beginDraftEdit(
+        cards.beginDraftEdit(
             .init(
                 ref: draft.requestForOwner,
                 title: draft.title ?? "Draft",
@@ -296,7 +300,7 @@ struct ChatComposer: View {
                 cardVersion: draft.cardVersion),
             in: target)
         if !existing.isEmpty {
-            life.cards.setDraftEditWords(existing, in: target)
+            cards.setDraftEditWords(existing, in: target)
         }
     }
 
@@ -308,11 +312,11 @@ struct ChatComposer: View {
 
     private var draftAskEntry: ThreadEntry? {
         guard let chat = draftReplyChat else { return nil }
-        if let id = page.draftAskID, let entry = life.thread.entries.first(where: { $0.id == id }) {
+        if let id = page.draftAskID, let entry = thread.entries.first(where: { $0.id == id }) {
             return entry
         }
         let openRef = chat.description
-        return life.thread.entries.last { entry in
+        return thread.entries.last { entry in
             entry.words == DraftReplyAsk.words
                 && entry.screen?.tab == DraftReplyAsk.tab
                 && entry.screen?.open == openRef
@@ -367,7 +371,7 @@ struct ChatComposer: View {
     }
 
     @ViewBuilder private func draftReplyProgress(for entry: ThreadEntry) -> some View {
-        if let live = life.thread.live[entry.id] {
+        if let live = thread.live[entry.id] {
             if let step = live.step {
                 StepsLine(verb: step.verb, what: step.what)
             } else {
@@ -387,7 +391,7 @@ struct ChatComposer: View {
 
     private func draftReply(for chat: ChatRef) {
         guard !isDraftingReply else { return }
-        page.draftAskID = life.thread.ask(DraftReplyAsk.words, screen: DraftReplyAsk.screen(for: chat))
+        page.draftAskID = thread.ask(DraftReplyAsk.words, screen: DraftReplyAsk.screen(for: chat))
     }
 
     /// In the composer's glass, tinted with the page so what scrolls under it never shows through as a blob.
@@ -448,12 +452,12 @@ struct ChatComposer: View {
             pendantNotice: composerNotice,
             draftEdit: draftEdit,
             draftRows: Binding(
-                get: { draftEdit != nil ? life.cards.draftEditRows(in: target) : slot.rows },
+                get: { draftEdit != nil ? cards.draftEditRows(in: target) : slot.rows },
                 set: { rows in
                     if draftEdit != nil {
-                        rows.enumerated().forEach { life.cards.setDraftEditRow($0, $1, in: target) }
+                        rows.enumerated().forEach { cards.setDraftEditRow($0, $1, in: target) }
                     } else {
-                        life.composers[target].rows = rows
+                        composers[target].rows = rows
                     }
                 }),
             send: { completed in
@@ -462,7 +466,7 @@ struct ChatComposer: View {
             }, stop: {},
             cancelDraftEdit: {
                 isFocused = false
-                life.cards.cancelDraftEdit(in: target)
+                cards.cancelDraftEdit(in: target)
             },
             messageTarget: messageTarget, cancelMessageTarget: cancelMessageTarget,
             isSendReady: draftEdit != nil
@@ -512,9 +516,9 @@ struct ChatComposer: View {
     /// No longer replying; no longer editing, its words gone with it and his own back.
     private func cancelMessageTarget() {
         if case .editMessage? = slot.target {
-            life.composers[target].clear()
+            composers[target].clear()
         } else {
-            life.composers[target].target = nil
+            composers[target].target = nil
         }
     }
 
@@ -522,13 +526,13 @@ struct ChatComposer: View {
     /// notes the newest message he had seen.
     private var text: Binding<String> {
         Binding(
-            get: { draftEdit != nil ? life.cards.draftEditWords(in: target) : slot.text },
+            get: { draftEdit != nil ? cards.draftEditWords(in: target) : slot.text },
             set: { words in
-                if draftEdit != nil { return life.cards.setDraftEditWords(words, in: target) }
-                var slot = life.composers[target]
+                if draftEdit != nil { return cards.setDraftEditWords(words, in: target) }
+                var slot = composers[target]
                 if slot.isEmpty, !words.isEmpty, let into { slot.seenUpTo = page.newest(in: into) }
                 slot.text = words
-                life.composers[target] = slot
+                composers[target] = slot
                 sends.clearRefusal()
                 typing?.changed(to: words)
             })
@@ -536,9 +540,9 @@ struct ChatComposer: View {
 
     private var attachments: Binding<[AskAttachment]> {
         Binding(
-            get: { life.composers[target].attachments },
+            get: { composers[target].attachments },
             set: {
-                life.composers[target].attachments = $0
+                composers[target].attachments = $0
                 sends.clearRefusal()
             })
     }
@@ -556,12 +560,12 @@ struct ChatComposer: View {
 
     private func send() {
         typing?.stop()
-        if let submission = life.cards.captureDraftEditSubmission(in: target) {
+        if let submission = cards.captureDraftEditSubmission(in: target) {
             sendDraft(submission)
             return
         }
         guard let card, card.editedMessage != nil || card.seenUpTo != nil else { return }
-        life.composers[target].clear()
+        composers[target].clear()
         Task { await sends.send(card) }
     }
 
@@ -579,21 +583,21 @@ struct ChatComposer: View {
         let isChanged: Bool = submission.hasHandEditChanges
         guard let option = sendOption else {
             if !isChanged {
-                life.cards.cancelDraftEdit(in: target)
+                cards.cancelDraftEdit(in: target)
                 return
             }
             Task {
                 let end: ChatAnswerEnd = await sends.answerDraft(.editOnly(submission), ref: ref)
-                if case .notAsked = end, life.cards.draftEdit(in: target) == nil {
-                    life.composers[target].giveBack(
+                if case .notAsked = end, cards.draftEdit(in: target) == nil {
+                    composers[target].giveBack(
                         [ReturnedSend(bubbles: submission.words.map { ComposerBubble(words: $0) })],
                         file: AskAttachment.init(returned:))
-                    if let matter = submission.edit.matter { await life.cards.handBackMatter(matter) }
+                    if let matter = submission.edit.matter { await cards.handBackMatter(matter) }
                 }
             }
             return
         }
-        if !isChanged { life.cards.cancelDraftEdit(in: target) }
+        if !isChanged { cards.cancelDraftEdit(in: target) }
         let shown: LifeWire.ChatPage.DraftCard? = page.draftCard(ref)
         Task {
             let end = await sends.answerDraft(
@@ -604,12 +608,12 @@ struct ChatComposer: View {
                 ref: ref, shown: shown)
             if end == .outOfReach, !isChanged {
                 // Nothing went: his draft opens here again, as it was.
-                life.cards.beginDraftEdit(submission.edit, in: target)
-            } else if case .notAsked = end, isChanged, life.cards.draftEdit(in: target) == nil {
-                life.composers[target].giveBack(
+                cards.beginDraftEdit(submission.edit, in: target)
+            } else if case .notAsked = end, isChanged, cards.draftEdit(in: target) == nil {
+                composers[target].giveBack(
                     [ReturnedSend(bubbles: submission.words.map { ComposerBubble(words: $0) })],
                     file: AskAttachment.init(returned:))
-                if let matter = submission.edit.matter { await life.cards.handBackMatter(matter) }
+                if let matter = submission.edit.matter { await cards.handBackMatter(matter) }
             }
         }
     }
@@ -618,19 +622,19 @@ struct ChatComposer: View {
     /// Life. Not taken (out of reach, refused, the card edited since), his words open here again on the card as the page
     /// shows it now, Life's refusal over the field (`sends.refusal`); with the card gone, nothing is left to change.
     private func changeDraft(_ submission: DraftEditSubmission) {
-        life.cards.cancelDraftEdit(in: target)
+        cards.cancelDraftEdit(in: target)
         Task {
             guard let end = await sends.change(submission), !end.isTaken,
                 let shown = page.draftCard(submission.edit.ref), shown.canRevise,
-                life.cards.draftEdit(in: target) == nil
+                cards.draftEdit(in: target) == nil
             else { return }
             let edit = submission.edit
-            life.cards.beginDraftEdit(
+            cards.beginDraftEdit(
                 .init(
                     ref: edit.ref, title: edit.title, matter: edit.matter, kind: .byWords,
                     cardVersion: shown.cardVersion),
                 in: target)
-            life.cards.setDraftEditWords(submission.words.first ?? "", in: target)
+            cards.setDraftEditWords(submission.words.first ?? "", in: target)
         }
     }
 
@@ -639,7 +643,7 @@ struct ChatComposer: View {
         guard let chat = into else { return }
         let awake = Awake()
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "typing") { awake.end() }
-        await life.messaging.act(.typing(isOn, in: chat))
+        await messaging.act(.typing(isOn, in: chat))
         awake.end()
     }
 
@@ -658,7 +662,7 @@ struct ChatComposer: View {
     private func translate() async {
         guard translates, let language else { return }
         (translationFailure, missing, isTranslationLacking) = (nil, nil, false)
-        let issue = await life.composers.translate(in: target, into: language, his: hisLanguage ?? "en") {
+        let issue = await composers.translate(in: target, into: language, his: hisLanguage ?? "en") {
             text, from, to in
             try await OnDeviceTranslation.translate(
                 text, from: Locale.Language(identifier: from), to: Locale.Language(identifier: to))
@@ -675,7 +679,7 @@ struct ChatComposer: View {
 
     /// He changed what goes: kept exactly, and said back in his language before it may go.
     private func rewordBubbles(_ edited: [String]) {
-        var slot = life.composers[target]
+        var slot = composers[target]
         var i = 0
         for j in slot.bubbles.indices where !slot.bubbles[j].words.isEmpty && slot.bubbles[j].translated != nil {
             if i < edited.count, edited[i] != slot.bubbles[j].translated {
@@ -684,7 +688,7 @@ struct ChatComposer: View {
             }
             i += 1
         }
-        life.composers[target] = slot
+        composers[target] = slot
     }
 
     /// "Better wording": each bubble from his provider, as he writes in this chat.
@@ -692,8 +696,8 @@ struct ChatComposer: View {
         guard let into, let language else { return }
         if !isTranslationLacking { translationFailure = nil }
         Task {
-            let error = await life.composers.betterWording(in: target) { words in
-                await life.messaging.betterWording(words, into: language, in: into)
+            let error = await composers.betterWording(in: target) { words in
+                await messaging.betterWording(words, into: language, in: into)
             }
             if let error { translationFailure = "No better wording: \(error.reason)" }
         }

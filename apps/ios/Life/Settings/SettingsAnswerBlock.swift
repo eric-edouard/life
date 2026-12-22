@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -13,6 +14,7 @@ struct SettingsAnswerBlock: View {
     /// Says the offer's words to Life; whether they went.
     var say: ((String) -> Bool)?
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var isOffered = false
 
@@ -22,7 +24,7 @@ struct SettingsAnswerBlock: View {
             ForEach(places, id: \.self) { place in
                 switch place {
                 case .setting(let key):
-                    if let setting = life.settings.value?.setting(key) {
+                    if let setting = settings.value?.setting(key) {
                         LiveSettingRow(setting: setting) { door?.open(.settings(place)) }
                     }
                 case .phone(let page):
@@ -36,7 +38,7 @@ struct SettingsAnswerBlock: View {
                 SettingSwitchRow(title: offer.label, isOn: isOffered) { _ in isOffered = say(offer.label) }
             }
         }
-        .task { if life.settings.value == nil { await life.refreshSettings() } }
+        .task { if settings.value == nil { await life.refreshSettings() } }
     }
 
     private func opens(_ title: String, icon: String, _ place: SettingsPlace?) -> some View {

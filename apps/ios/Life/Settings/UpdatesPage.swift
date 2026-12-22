@@ -12,6 +12,7 @@ import UIKit
 /// and guides single-device, two-device, live progress, restart/disconnect, and truthful recovery states.
 struct UpdatesPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(HostUpdates.self) private var updates
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expandedNotes = false
@@ -23,7 +24,6 @@ struct UpdatesPage: View {
         case unknown
     }
 
-    private var updates: HostUpdates { life.hostUpdates }
     private var device: String { updates.deviceLabel }
     private var isPhoneOffline: Bool { !life.hasPath }
     private var installedBuild: String? {

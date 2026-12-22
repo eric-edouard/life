@@ -8,23 +8,23 @@ import TipKit
 /// across every chat in its bar: while he has typed words, their answers stand in for the list (`ChatSearchResults`).
 struct MessagingTab: View {
     @Environment(OutsideThreadDoor.self) private var door
-    @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
     @State private var words = ""
 
     var body: some View {
         PageRouter(path: Bindable(door).messagingPath) {
             // One container, not a `Group`: the search field keeps the keyboard as its answers replace the list.
             ZStack {
-                if life.messaging.search.query.isEmpty {
-                    ChatListScreen(list: life.messaging.list)
+                if messaging.search.query.isEmpty {
+                    ChatListScreen(list: messaging.list)
                 } else {
-                    ChatSearchResults(search: life.messaging.search)
+                    ChatSearchResults(search: messaging.search)
                 }
             }
             .scrollDismissesKeyboard(.immediately)
             // Always in place: the large title and the pills rest at the same height on every visit.
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) { searchBar }
-            .onChange(of: words) { _, words in life.messaging.search.type(words) }
+            .onChange(of: words) { _, words in messaging.search.type(words) }
             .navigationTitle(GlanceCopy.messaging)
             // Large in every state: the title never jumps as the list fills or empties.
             .navigationBarTitleDisplayMode(.large)

@@ -1,3 +1,4 @@
+import LifeReadState
 import LifeThreadState
 import LifeWire
 import LifeUI
@@ -5,7 +6,7 @@ import SwiftUI
 
 struct PicturesBlock: View {
     let refs: [String]
-    @Environment(LifeStore.self) private var life
+    @Environment(PartyBook.self) private var parties
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var zoomScope = UUID()
 
@@ -19,7 +20,7 @@ struct PicturesBlock: View {
 
     private func party(for ref: String) -> Party? {
         if let sampleParties { return sampleParties[ref] }
-        return life.parties.byRef[ref]
+        return parties.byRef[ref]
     }
 
     var body: some View {
