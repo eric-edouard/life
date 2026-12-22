@@ -353,9 +353,10 @@ describe("local speech", (): void => {
     // A Mac that can transcribe keeps the whole service on cloud transcription too: it hears dictation.
     const full = cloud({ capable: true });
     expect(serverEnvOf(full).IDENTITY_TRANSCRIPTION).toBeUndefined();
-    expect(VOICE_LAUNCHES.identity(full)).toMatchObject({
-      env: expect.not.objectContaining({ LIFE_SPEECH_MODE: "recognition" }),
+    expect(VOICE_LAUNCHES.identity(full)).not.toMatchObject({
+      env: { LIFE_SPEECH_MODE: "recognition" },
     });
+    expect(VOICE_LAUNCHES.identity(full)).toBeDefined();
     // Windows hears no dictation: with a Parakeet installed, cloud transcription still only recognizes.
     expect(
       serverEnvOf(cloud({ capable: true, windows: true }))

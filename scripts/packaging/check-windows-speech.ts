@@ -13,6 +13,8 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { realTime } from "../../apps/server/src/core/clock";
 import { exec, killTree } from "../../apps/server/src/core/proc";
 import { bytesUnder } from "../../apps/server/src/host/processes/speech-install";
@@ -134,6 +136,14 @@ const summarize = (text: string) => {
   }
 };
 
+const PythonUse = z.object({
+  cpu: z.number(),
+  memory: z.number(),
+  own: z.number(),
+  peak: z.number(),
+});
+const Embedded = z.object({ embeddings: z.array(z.unknown()).length(3) });
+
 /** Every Python process's memory and processor time: a virtual environment's `python.exe` runs the real one as its child. */
 function pythonUse() {
   const read = execSyncResult([
@@ -142,12 +152,7 @@ function pythonUse() {
     "-Command",
     "$p = Get-Process python; ConvertTo-Json @{ cpu = ($p | Measure-Object CPU -Sum).Sum; memory = ($p | Measure-Object WorkingSet64 -Sum).Sum; peak = ($p | Measure-Object PeakWorkingSet64 -Sum).Sum; own = ($p | Measure-Object PrivateMemorySize64 -Sum).Sum }",
   ]);
-  return JSON.parse(read.stdout) as {
-    cpu: number;
-    memory: number;
-    own: number;
-    peak: number;
-  };
+  return PythonUse.parse(JSON.parse(read.stdout));
 }
 
 const freeAtHome = () => {
@@ -208,12 +213,7 @@ async function checkRecognition() {
         if (!answer.ok) {
           throw new Error(`/embed-ranges answered ${answer.status}`);
         }
-        const { embeddings } = (await answer.json()) as {
-          embeddings: unknown[];
-        };
-        if (embeddings.length !== 3) {
-          throw new Error("/embed-ranges did not embed each range.");
-        }
+        Embedded.parse(await answer.json());
         return { cpu: pythonUse().cpu - cpu, ms };
       };
       const first = await embed();
