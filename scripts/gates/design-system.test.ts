@@ -150,13 +150,6 @@ const SYSTEM_RULES: Record<string, RegExp> = {
   spring: /\.spring\(|\.interactiveSpring\(/g,
 };
 const SYSTEM_CAPS: Record<string, Record<string, number>> = {
-  "Life/DesignSystem/PageLoading.swift": {
-    animation: 1,
-  },
-  "Life/DesignSystem/ProgressBar.swift": {
-    capsule: 3,
-    spinner: 1,
-  },
   "Life/DesignSystem/Catalog/Catalog.swift": {
     capsule: 1,
   },
@@ -319,7 +312,6 @@ test("phone-haptics: every haptic of the phone goes through LifeUI's Haptics", (
 const LOADING_LOOKS: Record<string, { allowed: string[]; pattern: RegExp }> = {
   "a system spinner or bar (Spinner, ProgressBar)": {
     allowed: [
-      `${APP}/DesignSystem/ProgressBar.swift`,
       `${APP}/Settings/OwnerVoicePage.swift`,
       `${APP}/Settings/UpdatesPage.swift`,
     ],

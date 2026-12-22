@@ -1,29 +1,24 @@
 import LifeUI
 import SwiftUI
 
-/// The one first load: Life's spinner, centred on the screen (over the bars and the composer, so it stays put
-/// when one appears; above the keyboard), once 0.3 s passed with nothing to show (a faster read shows none). Only for a load that runs or is about to: one that can't draws its notice
-/// (`PageLoadNotice`). What follows fades or rises in once it left (`Motion.follows`, `arrivesAfterLoading`); nothing
-/// ever draws made-up content in its place.
+/// The one first load: Life's spinner, centred on the screen (over the bars and the composer, so it stays put when one
+/// appears; above the keyboard), once 0.3 s passed with nothing to show (a faster read shows none). Only for a load that
+/// runs or is about to: one that can't draws its notice (`PageLoadNotice`). What follows fades or rises in once it left
+/// (`Motion.follows`, `arrivesAfterLoading`); nothing ever draws made-up content in its place.
 struct PageLoading: View {
     private static let wait: TimeInterval = 0.3
 
     /// Since when he waits: a page that takes over from another loading one passes that one's start, so the spinner
     /// neither blinks nor waits twice.
     var since: Date?
-    @State private var isShown = false
 
     var body: some View {
         Spinner()
             .foregroundStyle(Palette.fg)
-            .opacity(isShown ? 1 : 0)
+            .fadesIn(after: Self.wait - (since.map { Date.now.timeIntervalSince($0) } ?? 0))
             .accessibilityIdentifier(AID.pageLoading)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .ignoresSafeArea(.container, edges: .vertical)
-            .onAppear {
-                let left = Self.wait - (since.map { Date.now.timeIntervalSince($0) } ?? 0)
-                withAnimation(left > 0 ? Motion.standard.delay(left) : nil) { isShown = true }
-            }
             .transition(Motion.replaces)
     }
 }

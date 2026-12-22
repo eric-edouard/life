@@ -169,6 +169,21 @@ extension View {
     public func arrives(after n: Int?) -> some View { modifier(Arriving(order: n)) }
 }
 
+extension View {
+    /// Hidden for `delay` seconds, then faded in, under Reduce Motion too (a fade moves nothing); at once with none left.
+    public func fadesIn(after delay: TimeInterval) -> some View { modifier(FadingIn(delay: delay)) }
+}
+
+private struct FadingIn: ViewModifier {
+    let delay: TimeInterval
+    @State private var isIn = false
+
+    func body(content: Content) -> some View {
+        content.opacity(isIn ? 1 : 0)
+            .onAppear { withAnimation(delay > 0 ? Motion.standard.delay(delay) : nil) { isIn = true } }
+    }
+}
+
 private struct Arriving: ViewModifier {
     let order: Int?
     @State private var isIn = false

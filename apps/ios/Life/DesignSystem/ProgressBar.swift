@@ -7,22 +7,18 @@ struct ProgressBar: View {
     /// 0 to 1.
     let value: Double
 
-    var body: some View {
-        ProgressView(value: min(max(value, 0), 1)).progressViewStyle(Style())
-    }
+    private var done: Double { min(max(value, 0), 1) }
 
-    private struct Style: ProgressViewStyle {
-        func makeBody(configuration: Configuration) -> some View {
-            Capsule().fill(Palette.tint)
-                .overlay {
-                    GeometryReader { room in
-                        Capsule().fill(Palette.fg)
-                            .frame(width: room.size.width * (configuration.fractionCompleted ?? 0))
-                    }
-                }
-                .clipShape(.capsule)
-                .frame(height: Metrics.Spacing.xs)
-                .motion(Motion.standard, value: configuration.fractionCompleted)
-        }
+    var body: some View {
+        Palette.tint
+            .overlay(alignment: .leading) {
+                GeometryReader { room in Palette.fg.frame(width: room.size.width * done) }
+            }
+            .clipShape(.capsule)
+            .frame(height: Metrics.Spacing.xs)
+            .motion(Motion.standard, value: done)
+            .accessibilityElement()
+            .accessibilityValue(Text(done, format: .percent.precision(.fractionLength(0))))
+            .accessibilityAddTraits(.updatesFrequently)
     }
 }
