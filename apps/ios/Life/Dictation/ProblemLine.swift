@@ -81,7 +81,7 @@ struct PendantNotice {
     let subtitle: String?
     var actionLabel: String?
     var action: (() -> Void)?
-    let dismiss: () -> Void
+    var dismiss: (() -> Void)?
 }
 
 struct PendantNoticeLine: View {
@@ -110,17 +110,19 @@ struct PendantNoticeLine: View {
             if let label = notice.actionLabel, let action = notice.action {
                 QuietChip(label, action: action).fixedSize()
             }
-            Button {
-                Motion.animate(Motion.standard) { notice.dismiss() }
-            } label: {
-                Glyph(.close, size: 14).foregroundStyle(Palette.muted)
-                    .frame(width: Self.closeDisc, height: Self.closeDisc)
-                    .background(Circle().fill(Palette.fg.opacity(Metrics.Opacity.well)))
-                    .frame(minWidth: Self.closeDisc, minHeight: Self.closeDisc)
-                    .contentShape(.rect)
+            if let dismiss = notice.dismiss {
+                Button {
+                    Motion.animate(Motion.standard) { dismiss() }
+                } label: {
+                    Glyph(.close, size: 14).foregroundStyle(Palette.muted)
+                        .frame(width: Self.closeDisc, height: Self.closeDisc)
+                        .background(Circle().fill(Palette.fg.opacity(Metrics.Opacity.well)))
+                        .frame(minWidth: Self.closeDisc, minHeight: Self.closeDisc)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss")
         }
     }
 }

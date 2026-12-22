@@ -100,7 +100,7 @@ struct ChatComposer: View {
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.s) {
-            banner
+            reviseDraftRow
             draftReplyRow
             if isTranslated, draftEdit == nil, !isEditUnchanged, !isAllInChatLanguage,
                 !slot.text.isEmpty || !slot.rows.isEmpty
@@ -115,6 +115,7 @@ struct ChatComposer: View {
         .motion(Motion.standard, value: sends.movedBy)
         .motion(Motion.standard, value: slot.isEmpty)
         .motion(Motion.standard, value: isDraftingReply)
+        .motion(Motion.standard, value: revisableDraft?.requestForOwner)
         .task(id: translationKey) { await translate() }
         .downloadsTranslation(download) {
             // Asked; the words translate again, downloaded or not.
@@ -185,23 +186,118 @@ struct ChatComposer: View {
         page.drafts.contains { sends.redrafting.contains($0.requestForOwner) }
     }
 
-    /// Pair again, the thread moved, or Life's refusal: one line over the field.
-    @ViewBuilder private var banner: some View {
+    private static let unpairedNoticeID = UUID()
+    private static let movedNoticeID = UUID()
+    private static let refusalNoticeID = UUID()
+    private static let draftAskNoticeID = UUID()
+
+    private var recipientFirstName: String {
+        chat?.name.split(separator: " ").first.map(String.init) ?? ""
+    }
+
+    /// Pair again, the thread moved, or Life's refusal: shown inside the composer's built-in `ComposerErrorCard`.
+    private var composerNotice: PendantNotice? {
         if life.messaging.isUnpairedToSend {
-            NoticeLine(
-                text: PhoneCopy.pairAgainToSend,
-                action: (GlanceCopy.pairAgain, { door.open(.settings(.phone(.pair))) }))
-        } else if let who = sends.movedBy, isCurrentDraftRedrafting || !slot.isEmpty {
-            NoticeLine(
-                text: isCurrentDraftRedrafting
-                    ? "\(who) wrote since this draft. Life is redrafting…"
-                    : "\(who) wrote while you were typing. Your text is kept."
+            return PendantNotice(
+                id: Self.unpairedNoticeID,
+                tone: .warning,
+                title: PhoneCopy.pairAgainToSend,
+                subtitle: nil,
+                actionLabel: GlanceCopy.pairAgain,
+                action: { door.open(.settings(.phone(.pair))) },
+                dismiss: nil
             )
-            .transition(.identity)
-        } else if let refusal = sends.refusal {
-            NoticeLine(text: refusal, isFlag: true)
-        } else if let failure = draftAskFailure {
-            NoticeLine(text: failure, isFlag: true)
+        }
+        if let who = sends.movedBy, isCurrentDraftRedrafting || !slot.isEmpty {
+            return PendantNotice(
+                id: Self.movedNoticeID,
+                tone: .info,
+                title: isCurrentDraftRedrafting
+                    ? "\(who) wrote since this draft"
+                    : "\(who) wrote while you were typing",
+                subtitle: isCurrentDraftRedrafting ? "Life is redrafting…" : "Your text is kept.",
+                dismiss: { sends.clearMovedBy() }
+            )
+        }
+        if let refusal = sends.refusal {
+            let copy = ChatSends.humanizeRefusal(
+                refusal,
+                recipient: recipientFirstName.isEmpty ? nil : recipientFirstName)
+            let canRetryNow = copy.canRetry && (draftEdit != nil ? isDraftEditSendReady : (canSend && card != nil))
+            return PendantNotice(
+                id: Self.refusalNoticeID,
+                tone: .warning,
+                title: copy.title,
+                subtitle: copy.subtitle,
+                actionLabel: canRetryNow ? "Retry" : nil,
+                action: canRetryNow ? { send() } : nil,
+                dismiss: { sends.clearRefusal() }
+            )
+        }
+        if let failure = draftAskFailure {
+            let copy = ChatSends.humanizeRefusal(failure, recipient: nil)
+            return PendantNotice(
+                id: Self.draftAskNoticeID,
+                tone: .warning,
+                title: copy.title,
+                subtitle: copy.subtitle,
+                dismiss: { page.draftAskID = nil }
+            )
+        }
+        return nil
+    }
+
+    private var revisableDraft: LifeWire.ChatPage.DraftCard? {
+        page.drafts.first(where: \.canRevise)
+    }
+
+    /// One-tap glass pill above the composer when a Life draft is waiting on this chat so telling Life what to change
+    /// is never confused with messaging the contact directly. Carries over any text already typed/dictated.
+    @ViewBuilder private var reviseDraftRow: some View {
+        if draftEdit == nil, !isMenuOpen, let draft = revisableDraft {
+            HStack(spacing: Metrics.Spacing.s) {
+                Spacer(minLength: 0)
+                Button {
+                    reviseDraft(draft)
+                } label: {
+                    HStack(spacing: Metrics.Spacing.xs) {
+                        Glyph(.sparkle, size: 13)
+                        Text("Revise draft with Life").font(.heading)
+                    }
+                    .foregroundStyle(
+                        Palette.fg.opacity(life.isOutOfReach ? Metrics.Opacity.dim : Metrics.Opacity.notSent)
+                    )
+                    .padding(.horizontal, Metrics.Spacing.m)
+                    .frame(minHeight: Metrics.chip)
+                    .glassEffect(.bar, in: .rect(cornerRadius: Metrics.Radius.pill))
+                    .frame(minHeight: Metrics.tapTarget)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .disabled(life.isOutOfReach)
+            }
+            .transition(Motion.appears)
+        }
+    }
+
+    private func reviseDraft(_ draft: LifeWire.ChatPage.DraftCard) {
+        let existing = slot.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !existing.isEmpty {
+            var updated = life.composers[target]
+            updated.text = ""
+            life.composers[target] = updated
+        }
+        sends.clearRefusal()
+        life.cards.beginDraftEdit(
+            .init(
+                ref: draft.requestForOwner,
+                title: draft.title ?? "Draft",
+                matter: draft.matter,
+                kind: .byWords,
+                cardVersion: draft.cardVersion),
+            in: target)
+        if !existing.isEmpty {
+            life.cards.setDraftEditWords(existing, in: target)
         }
     }
 
@@ -350,6 +446,7 @@ struct ChatComposer: View {
             owner: .chat(target), text: text, attachments: attachments, canAttach: takes?.file == true,
             isWorking: false, isFocused: $isFocused,
             contextPrompt: composerPrompt,
+            pendantNotice: composerNotice,
             draftEdit: draftEdit,
             draftRows: Binding(
                 get: { draftEdit != nil ? life.cards.draftEditRows(in: target) : slot.rows },
@@ -374,12 +471,23 @@ struct ChatComposer: View {
         .accessibilityIdentifier(AID.chatComposer)
     }
 
-    /// Short, non-truncating placeholder for the chat composer: first name on single-network chats, network on merged chats.
+    /// Short, non-truncating placeholder for the chat composer: explicitly says "directly…" when a Life draft is
+    /// waiting on screen so it is never confused with revising the draft.
     private var composerPrompt: String {
+        let hasOpenDraft = !page.drafts.isEmpty
         if let sendVia = chat?.sendVia, sendVia.count > 1, let into {
-            return "Message on \(NetworkName.name(into.source))"
+            let network = NetworkName.name(into.source)
+            return hasOpenDraft ? "Message on \(network) directly…" : "Message on \(network)"
         }
-        let firstName: String = chat?.name.split(separator: " ").first.map(String.init) ?? ""
+        let firstName = recipientFirstName
+        if hasOpenDraft {
+            if let source = into?.source {
+                let network = NetworkName.name(source)
+                return firstName.isEmpty
+                    ? "Message on \(network) directly…" : "Message \(firstName) on \(network) directly…"
+            }
+            return firstName.isEmpty ? "Message directly…" : "Message \(firstName) directly…"
+        }
         return firstName.isEmpty ? "Message" : "Message \(firstName)"
     }
 
@@ -590,25 +698,5 @@ struct ChatComposer: View {
         code.flatMap { Locale.current.localizedString(forLanguageCode: $0) } ?? "your language"
     }
     private func reportTyping(_ isOn: Bool) { Task { await act(typing: isOn) } }
-
-}
-
-/// One line over a chat's field: what happened to his last Send, in a glass capsule, with its one act when it has one.
-private struct NoticeLine: View {
-    let text: String
-    var isFlag = false
-    var action: (String, () -> Void)?
-
-    var body: some View {
-        HStack(spacing: Metrics.Spacing.s) {
-            Text(text).font(.meta).foregroundStyle(isFlag ? Palette.flag : Palette.fg)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let (title, act) = action { QuietChip(title, action: act).fixedSize() }
-        }
-        .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.s)
-        .glassEffect(.bar, in: .rect(cornerRadius: Metrics.Radius.sheet))
-        .transition(Motion.appears)
-        .accessibilityElement(children: .combine)
-    }
 
 }

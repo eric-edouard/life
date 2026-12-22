@@ -145,7 +145,7 @@ struct AskField: View {
             AskComposer(
                 prompt: prompt, promptSuggestion: canOfferPromptSuggestion ? promptSuggestion : nil,
                 pendant: draftEdit == nil ? pendant : nil,
-                pendantNotice: draftEdit == nil ? pendantNotice : nil,
+                pendantNotice: pendantNotice,
                 text: $text, focused: isFocused,
                 keys: Composer.keys(
                     isWorking: isWorking, isEditingDraft: draftEdit != nil && !isDraftEditBusy, text: text,

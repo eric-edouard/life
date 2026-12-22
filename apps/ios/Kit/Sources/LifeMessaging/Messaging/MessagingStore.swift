@@ -252,6 +252,9 @@ public final class MessagingStore {
         switch answer {
         case .typed(var card):
             guard let target else { return .outOfReach }
+            if card.seenUpTo == nil, card.editedMessage == nil {
+                card.seenUpTo = pages[target]?.newest(in: card.chat)
+            }
             card.sameSecond =
                 card.sameSecond
                 ?? card.seenUpTo.flatMap { pages[target]?.sameSecond(as: $0) }.flatMap { $0.isEmpty ? nil : $0 }

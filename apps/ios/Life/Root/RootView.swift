@@ -532,7 +532,7 @@ struct RootView: View {
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
             promptSuggestion: thread.offeredPromptSuggestion,
             pendant: pendantComposer,
-            pendantNotice: pendantNotice,
+            pendantNotice: activeDraftEdit == nil ? pendantNotice : nil,
             draftEdit: activeDraftEdit,
             draftRows: Binding(
                 get: { life.cards.draftEditRows() },

@@ -81,8 +81,55 @@ public final class ChatSends {
     public private(set) var blocked: Outgoing?
     /// Who wrote while he typed, for the banner over the composer.
     public private(set) var movedBy: String?
-    /// Life's refusal of his last Send, shown over the composer until his next.
+    /// Life's refusal of his last Send, shown inside the composer until dismissed or his next Send.
     public private(set) var refusal: String?
+    /// Plain-language copy for a send refusal, stripping internal schema/wire errors.
+    public struct RefusalCopy: Equatable, Sendable {
+        public let title: String
+        public let subtitle: String?
+        public let canRetry: Bool
+    }
+
+    public func clearRefusal() { refusal = nil }
+    public func clearMovedBy() { movedBy = nil }
+
+    /// Translates raw server/wire refusal reasons into calm, second-person copy so internal contract errors never
+    /// surface verbatim in the composer.
+    public static func humanizeRefusal(_ raw: String, recipient: String?) -> RefusalCopy {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = trimmed.lowercased()
+        let to = recipient.flatMap { $0.isEmpty ? nil : " to \($0)" } ?? ""
+        if lower.contains("seenupto") {
+            return RefusalCopy(
+                title: "Couldn’t send\(to)",
+                subtitle: "Chat wasn’t synced yet. Your text is kept.",
+                canRetry: true)
+        }
+        if lower.contains("changed since") || lower.contains("edited since") || lower.contains("card_moved") {
+            return RefusalCopy(
+                title: "Draft updated",
+                subtitle: "Check the latest version before sending.",
+                canRetry: false)
+        }
+        if lower.contains("was deleted") {
+            return RefusalCopy(title: "Message was deleted", subtitle: nil, canRetry: false)
+        }
+        if lower.contains("no longer on the mac") || lower.contains("attach it again") {
+            return RefusalCopy(
+                title: "Attachment missing",
+                subtitle: "Attach the file again to send.",
+                canRetry: false)
+        }
+        if trimmed.isEmpty || trimmed.contains("`") || lower.hasPrefix("not asked:") || lower.hasPrefix("not sent:")
+            || lower.contains("his phone") || lower.contains("his own")
+        {
+            return RefusalCopy(
+                title: "Couldn’t send\(to)",
+                subtitle: "Your text is kept. Try again in a moment.",
+                canRetry: true)
+        }
+        return RefusalCopy(title: trimmed, subtitle: nil, canRetry: false)
+    }
     /// The draft cards a "wrote since" stopped while Life redrafts them.
     public private(set) var redrafting: Set<String> = []
     /// A typed card lapses 1 h after its ask (`onSilence: drop`).

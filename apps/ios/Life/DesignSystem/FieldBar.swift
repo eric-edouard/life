@@ -28,7 +28,7 @@ struct FieldBar: View {
         case .replying(let name, _): "Replying to \(name)"
         case .editingMessage: "Editing message"
         case .editingDraft: "Editing draft"
-        case .changingDraft: "Changing draft"
+        case .changingDraft: "Revising draft · only tells Life"
         }
     }
 
