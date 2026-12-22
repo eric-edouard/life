@@ -197,6 +197,31 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
     const afterProgress = readMigrationProgress(after.stateDir).progress;
     expect(afterProgress?.stage).toBe("failed");
     expect(afterProgress?.requestWriteBoundary).toBe(true);
+
+    // Once the recovery watcher parks the transaction in repairNeeded, automatic startup admission MUST refuse to rerun migrations!
+    writeFileSync(
+      join(after.stateDir, "host-update", "transaction.json"),
+      JSON.stringify({
+        id: attemptAfter,
+        old: "0.14.0",
+        phase: "repairNeeded",
+        recoveryProtocol: 2,
+        target: "0.15.0",
+      })
+    );
+    let rerunCalled = false;
+    await expect(
+      runStartupAdmission({
+        dataDir: after.dataDir,
+        runAgentServiceMigrate: () => {
+          rerunCalled = true;
+          return Promise.resolve(true);
+        },
+        stateDir: after.stateDir,
+        version: "0.15.0",
+      })
+    ).rejects.toThrow("refusing automatic migration retry");
+    expect(rerunCalled).toBe(false);
     // Pre-migration backups were saved before writing.
     const stateEntries = readdirSync(after.stateDir);
     expect(

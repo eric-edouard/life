@@ -4,9 +4,10 @@ import { dirname, join } from "node:path";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { realTime, SECOND } from "../../core/clock";
+import { MIN, realTime, SECOND } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { WINDOWS } from "../../core/platform";
 import { HEADERS, text } from "../connector/connector-http";
 import { isPhoneClient, readOAuthState } from "../connector/oauth-store";
 import type { HostUpdateStatus } from "../status/host-update-status";
@@ -68,6 +69,15 @@ function publishDecision(
   }
 }
 
+const mapMigrationStage = (
+  stage: "backingUp" | "failed" | "migrating" | "preflight" | "verifying"
+) =>
+  stage === "preflight"
+    ? "preparing"
+    : stage === "failed"
+      ? "recovering"
+      : stage;
+
 /** Projects live `migration.json` stage/progress into `GET /host-update` without adding a second `status.json` writer. */
 function withMigrationOverlay(
   dir: string,
@@ -80,12 +90,6 @@ function withMigrationOverlay(
   if (!active || !progress) {
     return status;
   }
-  const stage =
-    progress.stage === "preflight"
-      ? "preparing"
-      : progress.stage === "failed"
-        ? "recovering"
-        : progress.stage;
   return {
     ...status,
     ...(status.attemptId === undefined && OFFER.safeParse(active.id).success
@@ -100,8 +104,60 @@ function withMigrationOverlay(
           },
         }
       : {}),
-    stage,
+    stage: mapMigrationStage(progress.stage),
     stageAt: progress.at,
+  };
+}
+
+/** Synthesizes live migration/repair status from `transaction.json` + `migration.json` when `status.json` is absent or >60s stale (e.g. long Mac admission before MacUpdates starts). */
+function fallbackMigrationStatus(
+  dir: string,
+  now: number
+): HostUpdateStatus | undefined {
+  const { active, progress } = readMigrationProgress(dirname(dir));
+  if (!active) {
+    return undefined;
+  }
+  const platform = WINDOWS ? "windows" : "mac";
+  const attemptId = OFFER.safeParse(active.id).success ? active.id : undefined;
+  if (active.phase === "repairNeeded" || active.phase === "manual") {
+    return {
+      ...(attemptId === undefined ? {} : { attemptId }),
+      capabilities: ["check"],
+      current: active.old ?? active.target,
+      phase: "manual",
+      platform,
+      stage: "recovering",
+      ...(progress === undefined ? {} : { stageAt: progress.at }),
+      target: active.target,
+    };
+  }
+  if (
+    active.recoveryProtocol < 2 ||
+    !progress ||
+    progress.at > now ||
+    now - progress.at >= 2 * MIN
+  ) {
+    return undefined;
+  }
+  return {
+    ...(attemptId === undefined ? {} : { attemptId }),
+    capabilities: ["check"],
+    current: active.old ?? progress.version,
+    phase: "checking",
+    platform,
+    ...(progress.step === undefined
+      ? {}
+      : {
+          progress: {
+            completed: progress.step,
+            ...(progress.total === undefined ? {} : { total: progress.total }),
+            unit: "steps" as const,
+          },
+        }),
+    stage: mapMigrationStage(progress.stage),
+    stageAt: progress.at,
+    target: active.target,
   };
 }
 
@@ -152,7 +208,7 @@ export function hostUpdateRoutes(host = local): Hono<Admitted> {
           }
           const status = rawStatus
             ? withMigrationOverlay(host.dir, rawStatus)
-            : undefined;
+            : fallbackMigrationStatus(host.dir, now);
           return status
             ? Response.json(status, { headers })
             : new Response(null, { status: 204, headers });

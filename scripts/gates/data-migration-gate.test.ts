@@ -23,6 +23,7 @@ import { convertedFileOf } from "@life/server/src/memory/ledger/convert-instruct
 import { OwnerInstruction } from "@life/server/src/memory/ledger/instructions";
 import { SubmittedRequestEvent } from "@life/server/src/memory/owner-requests/submitted-request-events";
 import { readUserVersion } from "@life/server/src/memory/store/projection";
+import { Correction } from "@life/server/src/records/correction";
 import { openStore } from "@life/server/src/sources/voice-server/voice-store";
 import { ROWS } from "@life/server/src/test-data/stored-record-schemas";
 import { z } from "zod";
@@ -38,6 +39,7 @@ import { testWorkspace } from "../shared/test-workspace";
 const FIXTURE_DIR = join(LIFE_CODE_DIR, "fixtures/migrations/v0.14");
 
 const FrozenRecordsFixture = z.object({
+  correctionVariants: z.array(z.record(z.string(), z.unknown())),
   generation: z.string(),
   instructionsV1: z.array(z.record(z.string(), z.unknown())),
   ownerRequestsPreVisual: z.array(z.record(z.string(), z.unknown())),
@@ -152,6 +154,59 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       }
     }
     expect(failures).toStrictEqual([]);
+
+    // Every Correction discriminated-union variant (including strict `deleted` with long `said`, `cuts`, `refs`, `keptMatterVersions`) is frozen and verified!
+    const expectedCorrectionKinds = [
+      "wrong",
+      "not-important",
+      "outdated",
+      "keep-mine",
+      "this-is",
+      "not-this-person",
+      "same-person",
+      "reread",
+      "observations-restored",
+      "matter-direction",
+      "matter-important",
+      "owner-request-dismissed",
+      "deferred",
+      "step-not-yet",
+      "matter-reopened",
+      "move-ended",
+      "not-at-organization",
+      "closeness",
+      "deleted",
+    ];
+    const coveredCorrectionKinds = new Set<string>();
+    for (const sample of fixture.correctionVariants) {
+      const kind = typeof sample.kind === "string" ? sample.kind : "unknown";
+      coveredCorrectionKinds.add(kind);
+      const problem = checkFrozenRecord(
+        `v0.14:Correction(${kind})`,
+        Correction,
+        sample
+      );
+      expect(problem).toBeUndefined();
+    }
+    for (const kind of expectedCorrectionKinds) {
+      expect(coveredCorrectionKinds.has(kind)).toBe(true);
+    }
+    // Regression self-test: tightening `deleted.said` max length (300 -> 100) immediately fails the gate on the frozen `deleted` sample.
+    const deletedSample = fixture.correctionVariants.find(
+      (s) => s.kind === "deleted"
+    );
+    expect(deletedSample).toBeDefined();
+    const tightenedDeleted = z.object({
+      kind: z.literal("deleted"),
+      said: z.string().trim().min(1).max(100),
+    });
+    expect(
+      checkFrozenRecord(
+        "v0.14:Correction(deleted:tightened)",
+        tightenedDeleted,
+        deletedSample
+      )
+    ).toContain("Breaking durable-shape change detected");
 
     // Pre-Ask.visual owner request lines (v0.14) parse strictly under current SubmittedRequestEvent.
     for (const line of fixture.ownerRequestsPreVisual) {

@@ -29,28 +29,25 @@ struct UpdatesPage: View {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
     }
 
-    /// Distribution channel verified from StoreKit's `AppTransaction.shared` (`.sandbox` = TestFlight)
-    /// or explicit pilot build header when running a local/dev build.
-    private var isTestFlightChannel: Bool {
-        switch distributionChannel {
-        case .testFlight: true
-        case .appStore: false
-        case .unknown: updates.phone?.pilotBuild != nil
-        }
-    }
-
-    private var phoneStoreTitle: String {
-        isTestFlightChannel ? "Open TestFlight" : "Open App Store"
+    /// Distribution channel verified exclusively from StoreKit 2 `AppTransaction.shared` `.verified`.
+    /// Unverified transactions and unknown channels never guess a store or redirect to an unverified URL.
+    private var phoneStoreTitle: String? {
+        distributionChannel == .testFlight ? "Open TestFlight" : nil
     }
 
     private var phoneStoreURL: URL? {
-        URL(string: isTestFlightChannel ? "itms-beta://" : "https://apps.apple.com/")
+        distributionChannel == .testFlight ? URL(string: "itms-beta://") : nil
     }
 
     private var phoneStoreInstruction: String {
-        isTestFlightChannel
-            ? "Choose Life in TestFlight, then tap Update. Open Life again when it finishes."
-            : "Tap Update in the App Store, then open Life again when it finishes."
+        switch distributionChannel {
+        case .testFlight:
+            "Choose Life in TestFlight, then tap Update. Open Life again when it finishes."
+        case .appStore:
+            "Open the App Store, find Life, and tap Update. Open Life again when it finishes."
+        case .unknown:
+            "Open TestFlight or the App Store to update Life, then open Life again when it finishes."
+        }
     }
 
     var body: some View {
@@ -115,8 +112,7 @@ struct UpdatesPage: View {
 
     private func detectDistributionChannel() async {
         guard let result = try? await AppTransaction.shared else { return }
-        switch result {
-        case .verified(let tx), .unverified(let tx, _):
+        if case .verified(let tx) = result {
             distributionChannel = (tx.environment == .sandbox) ? .testFlight : .appStore
         }
     }
@@ -430,13 +426,13 @@ struct UpdatesPage: View {
                 } else if updates.coordination == .phoneFirst || updates.coordination == .phoneOnly
                     || updates.isTwoDeviceStepTwo
                 {
-                    if let url = phoneStoreURL {
-                        ActionPill(title: phoneStoreTitle) {
+                    if let title = phoneStoreTitle, let url = phoneStoreURL {
+                        ActionPill(title: title) {
                             updates.markPhoneHandoffOpened(expectedBuild: updates.phone?.pilotBuild)
                             openURL(url)
                         }
                     }
-                    ActionPill(title: "Check again", isFilled: false) { passiveRefresh() }
+                    ActionPill(title: "Check again", isFilled: phoneStoreURL == nil) { passiveRefresh() }
                         .disabled(isPhoneOffline)
                 } else if updates.canChoose, let status = updates.status {
                     let buttonTitle =

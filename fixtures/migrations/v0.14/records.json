@@ -741,5 +741,175 @@
       "schemaVersion": 1,
       "tz": "Asia/Jakarta"
     }
-  }
+  },
+  "correctionVariants": [
+    {
+      "at": "2026-10-09T10:00:00.000Z",
+      "kind": "wrong",
+      "note": "Wrong observation",
+      "observations": ["obs_0123456789ab"],
+      "page": "person:made-up",
+      "schemaVersion": 1
+    },
+    {
+      "at": "2026-10-09T10:00:00.000Z",
+      "kind": "not-important",
+      "observations": ["ep_0123456789ab"],
+      "schemaVersion": 1
+    },
+    {
+      "at": "2026-10-09T10:00:00.000Z",
+      "kind": "outdated",
+      "observations": ["obs_0123456789ab"],
+      "outcome": "dropped",
+      "schemaVersion": 1
+    },
+    {
+      "at": "2026-10-09T10:00:00.000Z",
+      "kind": "keep-mine",
+      "page": "person:made-up",
+      "schemaVersion": 1,
+      "section": "now",
+      "text": "Keep this line as written."
+    },
+    {
+      "at": "2026-10-09T10:00:00.000Z",
+      "inConversation": "whatsapp|12345",
+      "kind": "this-is",
+      "nameOrHandle": "Made-up Contact",
+      "person": "person:made-up",
+      "schemaVersion": 1
+    },
+    {
+      "at": "2026-10-09T10:00:00.000Z",
+      "kind": "not-this-person",
+      "nameOrHandle": "Made-up Contact",
+      "person": "person:made-up",
+      "schemaVersion": 1
+    },
+    {
+      "at": "2026-10-09T10:00:00.000Z",
+      "from": "person:made-up-a",
+      "kind": "same-person",
+      "schemaVersion": 1,
+      "to": "person:made-up-b"
+    },
+    {
+      "at": "2026-10-09T10:00:00.000Z",
+      "kind": "reread",
+      "schemaVersion": 1,
+      "units": ["unit_0123456789ab"]
+    },
+    {
+      "at": "2026-10-09T10:00:00.000Z",
+      "kind": "observations-restored",
+      "observations": ["obs_0123456789ab"],
+      "schemaVersion": 1
+    },
+    {
+      "at": "2026-10-09T10:00:00.000Z",
+      "goal": "Historical goal text",
+      "kind": "matter-direction",
+      "schemaVersion": 1,
+      "steps": ["step_1"]
+    },
+    {
+      "at": "2026-10-09T10:00:00.000Z",
+      "important": true,
+      "kind": "matter-important",
+      "schemaVersion": 1,
+      "steps": ["step_1"]
+    },
+    {
+      "at": "2026-10-09T10:00:00.000Z",
+      "kind": "owner-request-dismissed",
+      "ref": "name:made-up",
+      "schemaVersion": 1
+    },
+    {
+      "at": "2026-10-09T10:00:00.000Z",
+      "home": true,
+      "kind": "deferred",
+      "matter": "matter_0123456789ab",
+      "ref": "move:matter_0123456789ab/step_1",
+      "schemaVersion": 1,
+      "until": "2026-10-10T10:00:00.000Z"
+    },
+    {
+      "at": "2026-10-09T10:00:00.000Z",
+      "kind": "step-not-yet",
+      "matter": "matter_0123456789ab",
+      "ref": "move:matter_0123456789ab/step_1",
+      "schemaVersion": 1,
+      "step": "step_1",
+      "until": "2026-10-11T10:00:00.000Z"
+    },
+    {
+      "at": "2026-10-09T10:00:00.000Z",
+      "kind": "matter-reopened",
+      "schemaVersion": 1,
+      "steps": ["step_1"]
+    },
+    {
+      "at": "2026-10-09T10:00:00.000Z",
+      "context": "Made-up context",
+      "dropped": true,
+      "items": ["item_1"],
+      "kind": "move-ended",
+      "matter": "matter_0123456789ab",
+      "matterEventId": "evt_1",
+      "ref": "move:matter_0123456789ab/step_1",
+      "said": {
+        "at": "2026-10-09T09:00:00.000Z",
+        "by": "person:made-up",
+        "channel": "whatsapp",
+        "text": "Made-up quote",
+        "to": null
+      },
+      "schemaVersion": 1,
+      "steps": ["step_1"],
+      "title": "Finish made-up task",
+      "wordsReadAt": "2026-10-09T09:30:00.000Z"
+    },
+    {
+      "at": "2026-10-09T10:00:00.000Z",
+      "kind": "not-at-organization",
+      "organization": "person:made-up-org",
+      "person": "person:made-up",
+      "schemaVersion": 1
+    },
+    {
+      "at": "2026-10-09T10:00:00.000Z",
+      "kind": "closeness",
+      "personal": "inner",
+      "person": "person:made-up",
+      "schemaVersion": 1,
+      "work": "regular"
+    },
+    {
+      "at": "2026-10-09T10:00:00.000Z",
+      "cuts": [
+        {
+          "digest": "0123456789abcdef",
+          "from": 0,
+          "ref": "obs_0123456789ab",
+          "to": 5
+        }
+      ],
+      "keptMatterVersions": [
+        {
+          "dropped": ["v1"],
+          "key": "matter_0123456789ab"
+        }
+      ],
+      "kind": "deleted",
+      "note": "Owner requested deletion",
+      "oldHashes": ["0123456789abcdef"],
+      "refs": ["obs_0123456789ab"],
+      "said": "Delete the made-up travel booking note and its follow-up reminders from last week because those plans were cancelled and should no longer appear in memory, summaries, or suggestions anywhere across Life going forward.",
+      "schemaVersion": 1,
+      "shown": ["person:made-up"],
+      "withSources": false
+    }
+  ]
 }

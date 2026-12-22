@@ -318,6 +318,47 @@ test("live migration.json stage and step progress override coarse publisher stag
       stage: "migrating",
       stageAt: at - 500,
     });
+
+    // Even when status.json is >60s stale (or absent during long Mac admission), live migration.json keeps the phone informed!
+    writeJson(join(dir, "status.json"), {
+      at: at - 2 * MIN,
+      current: "1.2.3",
+      phase: "checking",
+      platform: "mac",
+      target: "1.3.0",
+    });
+    const staleStatusRes = await app.request("/host-update", {
+      headers: { authorization: "Bearer phone" },
+    });
+    expect(staleStatusRes.status).toBe(200);
+    expect(await staleStatusRes.json()).toMatchObject({
+      attemptId,
+      phase: "checking",
+      progress: { completed: 2, total: 4, unit: "steps" },
+      stage: "migrating",
+      stageAt: at - 500,
+      target: "1.3.0",
+    });
+
+    // When transaction.json enters repairNeeded with no fresh status.json, phone receives closed phase "manual" + stage "recovering".
+    writeJson(join(dir, "transaction.json"), {
+      id: attemptId,
+      old: "1.2.3",
+      phase: "repairNeeded",
+      recoveryProtocol: 2,
+      target: "1.3.0",
+    });
+    const repairRes = await app.request("/host-update", {
+      headers: { authorization: "Bearer phone" },
+    });
+    expect(repairRes.status).toBe(200);
+    expect(await repairRes.json()).toMatchObject({
+      attemptId,
+      current: "1.2.3",
+      phase: "manual",
+      stage: "recovering",
+      target: "1.3.0",
+    });
   } finally {
     rmSync(root, { force: true, recursive: true });
   }

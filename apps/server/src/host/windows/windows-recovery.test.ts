@@ -658,6 +658,48 @@ test("Windows advertises only executable capabilities, omits unverified dataStat
     await Bun.sleep(20);
     expect(retried).toBe(true);
     expect(armCount).toBe(1);
+
+    // 4. Authenticated targetProtocolRange & targetPhoneProtocolRange are forwarded ONLY when metadata signature verifies.
+    const rangePublished: PublishedStatus[] = [];
+    let allowMeta = true;
+    const rangedAsset: FeedAsset = {
+      ...full,
+      TargetPhoneProtocolRange: "1-2",
+      TargetProtocolRange: "2-2",
+    };
+    const rangeLoop = updateLoopOf(
+      { isIdle: () => false, quit: () => undefined },
+      {
+        check: () => Promise.resolve(rangedAsset),
+        download: () => Promise.resolve("C:\\packages\\unused.nupkg"),
+        handoffOf: () => undefined,
+        phone: {
+          arm: () => Promise.resolve(() => true),
+          eligible: () => true,
+          enabled: () => true,
+          publish: (fields) => {
+            rangePublished.push(fields);
+          },
+          refused: () => undefined,
+          result: () => undefined,
+          take: () => undefined,
+          verifyMetadata: () => allowMeta,
+        },
+      }
+    );
+    await rangeLoop.look();
+    rangeLoop.heartbeat();
+    expect(rangePublished.at(-1)).toMatchObject({
+      phase: "available",
+      targetPhoneProtocolRange: "1-2",
+      targetProtocolRange: "2-2",
+    });
+    allowMeta = false;
+    rangeLoop.heartbeat();
+    expect("targetProtocolRange" in (rangePublished.at(-1) ?? {})).toBe(false);
+    expect("targetPhoneProtocolRange" in (rangePublished.at(-1) ?? {})).toBe(
+      false
+    );
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }

@@ -36,6 +36,7 @@ export interface MigrationProgressRecord {
 
 const ActiveTransactionSchema = z.looseObject({
   id: z.string().min(1),
+  old: z.string().min(1).optional(),
   phase: z.string().min(1),
   recoveryProtocol: z.number().int().positive().optional(),
   target: z.string().min(1),
@@ -54,9 +55,18 @@ const MigrationProgressSchema = z.strictObject({
 
 export interface ActiveRecoveryTransaction {
   id: string;
+  old?: string;
   phase: string;
   recoveryProtocol: number;
   target: string;
+}
+
+const REPAIR_PAUSED_PHASES = new Set(["manual", "repairNeeded"]);
+
+/** True when the host update transaction parked in `repairNeeded`/`manual` and requires explicit recovery before rerunning migrations. */
+export function isRecoveryRepairPaused(stateDir = LIFE_STATE_DIR): boolean {
+  const active = readActiveRecoveryTransaction(stateDir);
+  return active !== undefined && REPAIR_PAUSED_PHASES.has(active.phase);
 }
 
 const hostUpdateDirOf = (stateDir: string) => join(stateDir, HOST_UPDATE_DIR);
@@ -78,6 +88,7 @@ export function readActiveRecoveryTransaction(
     }
     return {
       id: parsed.data.id,
+      ...(parsed.data.old === undefined ? {} : { old: parsed.data.old }),
       phase: parsed.data.phase,
       recoveryProtocol: parsed.data.recoveryProtocol ?? 1,
       target: parsed.data.target,

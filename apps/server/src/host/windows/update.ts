@@ -16,6 +16,7 @@ import {
   outcome,
   publishWindows,
   readHostUpdateDecision,
+  verifyFeedAssetMetadata,
 } from "./windows-recovery";
 
 // Velopack's updates, without its SDK: the installed app reads the release's feed (`releases.win.json`), offers any
@@ -290,6 +291,7 @@ export interface UpdateMachine {
     take: typeof readHostUpdateDecision;
     arm: typeof armRecovery;
     refused: typeof markRefused;
+    verifyMetadata?: (asset: FeedAsset) => boolean;
   };
   /** Downloads and verifies `asset` into Velopack's `packages` folder; called only after acceptance for that version. */
   download: (asset: FeedAsset) => Promise<string>;
@@ -387,6 +389,7 @@ export function updateLoopOf(
       take: readHostUpdateDecision,
       arm: armRecovery,
       refused: markRefused,
+      verifyMetadata: verifyFeedAssetMetadata,
     },
     download: downloadAcceptedUpdate,
     handoffOf: handoffToVelopack,
@@ -486,7 +489,22 @@ export function updateLoopOf(
       return;
     }
     const target = active.asset.Version;
-    const details = { target, notes: active.notes };
+    const isMetaVerified = (phone.verifyMetadata ?? verifyFeedAssetMetadata)(
+      active.asset
+    );
+    const verifiedRanges = isMetaVerified
+      ? {
+          ...(active.asset.TargetPhoneProtocolRange === undefined
+            ? {}
+            : {
+                targetPhoneProtocolRange: active.asset.TargetPhoneProtocolRange,
+              }),
+          ...(active.asset.TargetProtocolRange === undefined
+            ? {}
+            : { targetProtocolRange: active.asset.TargetProtocolRange }),
+        }
+      : {};
+    const details = { target, notes: active.notes, ...verifiedRanges };
     if (active.state !== "available") {
       if (requested && active.state === "error") {
         reopen(active);
