@@ -1,17 +1,22 @@
 import {
   existsSync,
   lstatSync,
+  mkdirSync,
+  readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   statfsSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { realTime, SECOND } from "../../core/clock";
 import { readJson, writeJson, writeWhole } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { reportParkedUpdate } from "../status/host-update-report";
+import { isParkedPhase } from "../status/recovery-handshake";
 import type { FeedAsset } from "./feed-asset";
 import recovery from "./recover-update.ps1" with { type: "file" };
 
@@ -243,6 +248,45 @@ export function outcome(folder = dir) {
   }
 }
 
+/**
+ * Life runs again after a parked update (its admission passed): the journal joins its attempt's records, so the next
+ * update is offered. Called only once admitted; until then the phone keeps showing that recovery needs attention.
+ */
+export function clearParkedUpdate(folder = dir): void {
+  const t = transaction(folder);
+  if (!t || !("id" in t) || !isParkedPhase(t.phase)) {
+    return;
+  }
+  reportParkedUpdate(t, dirname(folder));
+  if (t.old === windowsVersion) {
+    // The previous version still runs: that release failed here, so it isn't offered again as if new.
+    writeJsonRetried(join(folder, "refused.json"), {
+      old: t.old,
+      target: t.target,
+    });
+  }
+  const attempt = join(folder, t.id);
+  mkdirSync(attempt, { recursive: true });
+  renameSync(
+    join(folder, "transaction.json"),
+    join(attempt, "transaction.json")
+  );
+}
+
+let installedSize: number | undefined;
+/** The installed app's size on disk; one process runs one install. */
+const installedSizeOf = (): number =>
+  (installedSize ??= readdirSync(current, {
+    recursive: true,
+    withFileTypes: true,
+  }).reduce(
+    (sum, entry) =>
+      entry.isFile()
+        ? sum + lstatSync(join(entry.parentPath, entry.name)).size
+        : sum,
+    0
+  ));
+
 export function mayOffer(asset: FeedAsset) {
   try {
     if (
@@ -284,7 +328,8 @@ export function mayOffer(asset: FeedAsset) {
       return false;
     }
     const disk = statfsSync(root);
-    if (disk.bavail * disk.bsize < asset.Size * 3) {
+    // What `recover-update.ps1` asks for: refused there, Life would quit for nothing.
+    if (disk.bavail * disk.bsize < installedSizeOf() * 3 + asset.Size) {
       return false;
     }
     const probe = join(root, crypto.randomUUID());
@@ -348,17 +393,10 @@ const isProcessAlive = (pid: number): boolean => {
   }
 };
 
-export async function armRecovery(asset: FeedAsset) {
-  if (!mayOffer(asset)) {
-    throw new Error("Windows recovery unavailable");
-  }
-  rmSync(join(dir, "refused.json"), { force: true });
-  const script = join(dir, "recover-update.ps1");
-  if (script.includes('"')) {
-    throw new Error("Invalid Windows recovery script path");
-  }
-  writeWhole(script, readFileSync(recovery));
-  const id = crypto.randomUUID();
+const recoveryScript = join(dir, "recover-update.ps1");
+
+/** Starts the recovery script on its own, outliving this supervisor, and returns its process id. */
+function launchWatcher(watcherArgs: string): number {
   const powershell = join(
     process.env.SystemRoot ?? "C:\\Windows",
     "System32",
@@ -366,18 +404,6 @@ export async function armRecovery(asset: FeedAsset) {
     "v1.0",
     "powershell.exe"
   );
-  const installedShape = readFileSync(
-    join(current, "resources", "rollback-shape.txt"),
-    "utf-8"
-  ).trim();
-  const watcherArgs = recoveryWatcherArgsOf({
-    asset,
-    attemptId: id,
-    installedShape,
-    previousVersion: windowsVersion,
-    parentId: process.pid,
-    scriptPath: script,
-  }).join(" ");
   // Bun.spawn({ detached: true }) passes DETACHED_PROCESS (no console -> powershell.exe 5.1 exits 0 immediately),
   // while non-detached Bun.spawn terminates the watcher when the supervisor exits for Update.exe.
   // Start-Process -WindowStyle Hidden detaches with a hidden console so the watcher survives supervisor exit.
@@ -416,6 +442,51 @@ export async function armRecovery(asset: FeedAsset) {
       `Windows recovery failed to launch (exit ${String(launch.exitCode)}): ${launch.stderr.toString().trim()}`
     );
   }
+  return watcherPid;
+}
+
+/**
+ * An update whose watcher died (its login entry turned off, a power cut) is picked up again at Life's start. The
+ * script's own lock makes a second watcher exit at once; it also moves an unreadable journal aside.
+ */
+export function resumeRecovery(): void {
+  const t = transaction();
+  if (
+    !t ||
+    !existsSync(recoveryScript) ||
+    ("id" in t && outcome()?.phase !== "checking")
+  ) {
+    return;
+  }
+  launchWatcher(
+    `-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "${recoveryScript}"`
+  );
+}
+
+export async function armRecovery(asset: FeedAsset) {
+  if (!mayOffer(asset)) {
+    throw new Error("Windows recovery unavailable");
+  }
+  rmSync(join(dir, "refused.json"), { force: true });
+  const script = recoveryScript;
+  if (script.includes('"')) {
+    throw new Error("Invalid Windows recovery script path");
+  }
+  writeWhole(script, readFileSync(recovery));
+  const id = crypto.randomUUID();
+  const installedShape = readFileSync(
+    join(current, "resources", "rollback-shape.txt"),
+    "utf-8"
+  ).trim();
+  const watcherArgs = recoveryWatcherArgsOf({
+    asset,
+    attemptId: id,
+    installedShape,
+    previousVersion: windowsVersion,
+    parentId: process.pid,
+    scriptPath: script,
+  }).join(" ");
+  const watcherPid = launchWatcher(watcherArgs);
   const until = realTime() + 300 * SECOND;
   while (isProcessAlive(watcherPid) && realTime() < until) {
     const t = transaction();

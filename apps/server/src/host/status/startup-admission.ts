@@ -28,7 +28,7 @@ import {
 import { INSTRUCTIONS_FILE } from "../../memory/ledger/instructions";
 import { reportParkedUpdate } from "./host-update-report";
 import {
-  isRecoveryRepairPaused,
+  isParkedPhase,
   readActiveRecoveryTransaction,
   requestWriteBoundary,
   startMigrationHeartbeat,
@@ -188,15 +188,13 @@ async function runAdmissionSteps(
     );
   }
 
-  const active = staged ? undefined : readActiveRecoveryTransaction(stateDir);
-  if (!staged && isRecoveryRepairPaused(stateDir)) {
-    if (active) {
-      reportParkedUpdate(active, stateDir);
-    }
-    throw new Error(
-      `Host update ${active?.id ?? "unknown"} is parked in ${active?.phase ?? "repairNeeded"}; refusing automatic migration retry without explicit recovery.`
-    );
+  const journal = staged ? undefined : readActiveRecoveryTransaction(stateDir);
+  const isParked = journal !== undefined && isParkedPhase(journal.phase);
+  if (isParked) {
+    reportParkedUpdate(journal, stateDir);
   }
+  // A parked update has no watcher left, so this start converts like one after an update approved at the computer.
+  const active = isParked ? undefined : journal;
   // Never the update's target by default: the previous app, put back, would ask for a boundary that isn't its own.
   const effectiveVersion = version.length > 0 ? version : "0.0.0";
   let coordinated = false;

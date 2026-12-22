@@ -86,6 +86,8 @@ jobs:
           command -v vpk >/dev/null || dotnet tool install -g vpk --version 1.2.161
           bun scripts/packaging/windows.ts 0.1.0
           mv dist/windows/releases "$RUNNER_TEMP/release-n"
+          # Recovery is rehearsed between versions that store data differently, as nearly every release does.
+          if [ "${{ matrix.mode }}" = recovery ]; then echo '// N+1' >> apps/server/src/core/pinned.ts; fi
           bun scripts/packaging/windows.ts 0.1.1
       - name: Install N, then update it to N+1 through a local feed
         timeout-minutes: 45

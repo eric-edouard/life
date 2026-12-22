@@ -66,16 +66,19 @@ export interface ActiveRecoveryTransaction {
   target: string;
 }
 
+/** Stuck for the user, but over: the watcher has exited and never puts the previous app back. */
+const PARKED_PHASES = new Set(["manual", "repairNeeded"]);
 /** The update is over: nothing watches, so nothing can put an older app back. */
-const SETTLED_PHASES = new Set(["failed", "rolledBack", "updated"]);
+const SETTLED_PHASES = new Set([
+  ...PARKED_PHASES,
+  "failed",
+  "rolledBack",
+  "updated",
+]);
 const ACKNOWLEDGING_PHASES = new Set(["installing", "preflight", "migrating"]);
-const REPAIR_PAUSED_PHASES = new Set(["manual", "repairNeeded"]);
 
-/** True when the host update transaction parked in `repairNeeded`/`manual` and requires explicit recovery before rerunning migrations. */
-export function isRecoveryRepairPaused(stateDir = LIFE_STATE_DIR): boolean {
-  const active = readActiveRecoveryTransaction(stateDir);
-  return active !== undefined && REPAIR_PAUSED_PHASES.has(active.phase);
-}
+export const isParkedPhase = (phase: string): boolean =>
+  PARKED_PHASES.has(phase);
 
 const hostUpdateDirOf = (stateDir: string) => join(stateDir, HOST_UPDATE_DIR);
 
@@ -159,7 +162,7 @@ const hasWriteBoundaryAck = (stateDir: string, attemptId: string): boolean => {
 
 /**
  * Whether `version` is an update that stores data differently and whose watcher may still put the previous app back:
- * a process launchd starts on its own (the voice server) converts nothing until then.
+ * only the commands that lead to the boundary run until then (`buildProgram`).
  */
 export function isBeforeWriteBoundary(
   version = process.env.LIFE_VERSION ?? "",

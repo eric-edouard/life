@@ -95,6 +95,7 @@ import {
 import { setupLanguages } from "./setup/setup-languages";
 import { appAnswer } from "./status/app-answer";
 import { lifeStatus } from "./status/life";
+import { isBeforeWriteBoundary } from "./status/recovery-handshake";
 import { runStartupAdmission } from "./status/startup-admission";
 import { superviseCommand } from "./windows/supervise";
 
@@ -233,6 +234,21 @@ function buildPairCommand(slot: ExitSlot): Command {
   return addPairedAppsSubcommands(cmd, slot);
 }
 
+/** What leads an update to its write boundary, or answers while it does. Anything else could convert data too early. */
+const BEFORE_WRITE_BOUNDARY = new Set([
+  "admit",
+  "agent-service migrate",
+  "app",
+  "gateway",
+  "supervise",
+]);
+
+class UpdateStartingError extends Error {
+  constructor() {
+    super("refused: an update is starting, try again in a minute");
+  }
+}
+
 /** Command builders mounted onto the root `life` CLI from a higher layer (the agent service: `agent-service/life-entry.ts`). */
 export type ExtraCommandBuilder = (slot: ExitSlot) => Command;
 
@@ -246,9 +262,6 @@ export function buildProgram(
 ): Command {
   const program = new Command("life");
   program.hook("preAction", (_thisCommand, actionCommand) => {
-    if (!process.env[UNDER_AGENT_ENV]) {
-      return;
-    }
     const chain: string[] = [];
     for (
       let cur: Command | null = actionCommand;
@@ -257,8 +270,17 @@ export function buildProgram(
     ) {
       chain.unshift(cur.name());
     }
-    if (isOwnerWriteOf(chain[0] ?? "", chain[1])) {
+    if (
+      process.env[UNDER_AGENT_ENV] &&
+      isOwnerWriteOf(chain[0] ?? "", chain[1])
+    ) {
       throw new OwnerWriteRefusedError();
+    }
+    if (
+      !BEFORE_WRITE_BOUNDARY.has(chain.join(" ")) &&
+      isBeforeWriteBoundary()
+    ) {
+      throw new UpdateStartingError();
     }
   });
 
@@ -671,7 +693,10 @@ export async function runCli(
       [...userArgs]
     );
   } catch (error) {
-    if (error instanceof OwnerWriteRefusedError) {
+    if (
+      error instanceof OwnerWriteRefusedError ||
+      error instanceof UpdateStartingError
+    ) {
       console.error(error.message);
       return 2;
     }

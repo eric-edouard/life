@@ -43,7 +43,6 @@ import {
   effectiveVoiceTranscriberOf,
   isCloudVoiceAuthorized,
 } from "../setup/computer";
-import { isBeforeWriteBoundary } from "../status/recovery-handshake";
 import { supervisedJob } from "../watcher/job-status";
 import {
   isEmbedderModelDisabled,
@@ -637,10 +636,6 @@ export const passedWith = (own: Record<string, string>) => ({
  * can't run.
  */
 export async function voiceRun(child: VoiceChild, at = voicePathsHere()) {
-  // launchd starts these on its own, before Life's admission; refused, it tries again in ten seconds.
-  if (isBeforeWriteBoundary()) {
-    return { reason: "an update is starting", state: "refused" as const };
-  }
   const inputs = await readVoiceInputs(at);
   const launch = VOICE_LAUNCHES[child](inputs);
   if (typeof launch !== "object") {

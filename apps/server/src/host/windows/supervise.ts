@@ -71,7 +71,12 @@ import trayIcon from "./tray.ico" with { type: "file" };
 import trayScript from "./tray.ps1" with { type: "file" };
 import { updateLoopOf } from "./update";
 import { whatsappLive } from "./whatsapp-live";
-import { outcome, reportHelpers } from "./windows-recovery";
+import {
+  clearParkedUpdate,
+  outcome,
+  reportHelpers,
+  resumeRecovery,
+} from "./windows-recovery";
 
 // The Windows supervisor: `life.exe` with no command. It keeps the helper commands `life app` names running as its own
 // children (its Mac twin is Life.app's Supervisor.swift), runs the nightly on its interval, and shows the tray
@@ -525,6 +530,12 @@ export async function superviseCommand(): Promise<number> {
     readState: readStartupSetupState,
   });
 
+  try {
+    resumeRecovery();
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "windows-update.resume" });
+  }
+
   const supervisor = supervisorOf({
     admit: async () => {
       await runStartupAdmission();
@@ -683,6 +694,13 @@ export async function superviseCommand(): Promise<number> {
   };
   updates.heartbeat();
   updateTimer = setInterval(() => {
+    try {
+      if (supervisor.isAdmitted()) {
+        clearParkedUpdate();
+      }
+    } catch (error) {
+      log("run.error", { ...errorOf(error), step: "windows-update.clear" });
+    }
     updates.heartbeat();
     try {
       publishLinkFailure(whatsapp.failure());
