@@ -5,6 +5,7 @@
   "./scripts/gates/phone-views-render.test.ts",
   "./scripts/gates/settings-complete.test.ts",
   "./scripts/gates/whole-reads.test.ts",
+  "./scripts/gates/heard-turns.test.ts",
   "./scripts/gates/hidden-sources.test.ts",
   "./scripts/gates/query-plans.test.ts",
   "./scripts/gates/zones-and-cycles.test.ts",

@@ -145,7 +145,7 @@ export function quietForTurns(
         turns.map((t) => t.jobId)
       )
     : undefined;
-  return (jobId: string) => (computers?.has(jobId) ? [] : quiet);
+  return (jobId: string) => (computers?.has(jobId) === true ? [] : quiet);
 }
 
 export const PHONE_DICTATION = "dictation";

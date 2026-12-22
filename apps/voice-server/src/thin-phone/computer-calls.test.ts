@@ -239,8 +239,9 @@ test("the Pendant hearing it too: each turn stays in its own source's conversati
   await transcribe(world);
   const mac = live().find((c) => c.sourceId === MAC);
   const { turns } = feed(env.db, 0);
-  expect(turns.map((t) => t.conversationId).sort()).toEqual(
-    [pendant.id, mac?.id ?? "", mac?.id ?? ""].sort()
+  const byId = (a: string, b: string) => a.localeCompare(b);
+  expect(turns.map((t) => t.conversationId ?? "").sort(byId)).toEqual(
+    [pendant.id, mac?.id ?? "", mac?.id ?? ""].sort(byId)
   );
   expect(archiveHealth(env.db)).toMatchObject({ overlaps: 0, strayTurns: 0 });
 });

@@ -49,12 +49,12 @@ export const PACKET_MS = 20;
 // One 20 ms mono Opus frame by its first byte (RFC 6716, 3.1): frame count code 0, not stereo, and a 20 ms
 // configuration (SILK 1 mod 4, hybrid odd, CELT 3 mod 4).
 function isPacket(toc: number) {
-  const config = toc >> 3;
+  const config = Math.floor(toc / 8);
   const isTwenty =
     (config < 12 && config % 4 === 1) ||
     (config >= 12 && config < 16 && config % 2 === 1) ||
     (config >= 16 && config % 4 === 3);
-  return (toc & 0b111) === 0 && isTwenty;
+  return toc % 8 === 0 && isTwenty;
 }
 
 // A computer's page: its packets back to back, each after its length (big-endian, two bytes). Null when anything in it

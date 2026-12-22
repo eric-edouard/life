@@ -99,6 +99,10 @@ const uploadBatch = async ({ firstPage, pages, source }: CallBatch) => {
   });
 };
 
+/** The voice server holds other sound at these pages. */
+const isConflict = (error: unknown) =>
+  error instanceof Error && "status" in error && error.status === 409;
+
 /** Sends every page waiting, oldest first; a failure throws and keeps them all for the next pass. */
 export async function sendCallSound(spool: CallSpool, upload = uploadBatch) {
   let batch = spool.batch();
@@ -108,7 +112,7 @@ export async function sendCallSound(spool: CallSpool, upload = uploadBatch) {
       await upload(batch);
       spool.confirm(batch);
     } catch (error) {
-      if (renewed || (error as { status?: number }).status !== 409) {
+      if (renewed || !isConflict(error)) {
         throw error;
       }
       renewed = true;
@@ -150,6 +154,25 @@ export function callSound({
   let state: HelperState = "waiting";
   let isFull = false;
 
+  const hear = async (proc: Bun.Subprocess<"pipe", "pipe", "inherit">) => {
+    try {
+      await readCallFrames(proc.stdout, {
+        page: (startMs, bytes) => {
+          isFull = !spool.add(startMs, bytes);
+        },
+        state: (next) => {
+          state = next;
+        },
+      });
+    } catch (error) {
+      log("run.error", { ...errorOf(error), step: "call-sound" });
+      proc.kill();
+    }
+    await proc.exited;
+    helper = undefined;
+    endedAt = now();
+  };
+
   const start = (cmd: string[]) => {
     // Its input is its life: Life gone or done with it, the input ends and it leaves.
     const proc = Bun.spawn(cmd, {
@@ -160,23 +183,7 @@ export function callSound({
     });
     helper = proc;
     state = "waiting";
-    readCallFrames(proc.stdout, {
-      page: (startMs, bytes) => {
-        isFull = !spool.add(startMs, bytes);
-      },
-      state: (next) => {
-        state = next;
-      },
-    })
-      .catch((error: unknown) => {
-        log("run.error", { ...errorOf(error), step: "call-sound" });
-        proc.kill();
-      })
-      .then(() => proc.exited)
-      .finally(() => {
-        helper = undefined;
-        endedAt = now();
-      });
+    void hear(proc);
   };
 
   const job = supervisedJob({
@@ -186,7 +193,7 @@ export function callSound({
     run: async () => {
       const on = isOn();
       if (!on) {
-        helper?.stdin.end();
+        void helper?.stdin.end();
       } else if (!helper && now() - endedAt >= RESTART_MS) {
         const cmd = command();
         if (!cmd) {
@@ -211,7 +218,7 @@ export function callSound({
     /** Ends the helper and waits for what it had left to write. */
     async stop() {
       const last = helper;
-      last?.stdin.end();
+      void last?.stdin.end();
       await last?.exited;
     },
     tick: () => job.run(),
@@ -221,7 +228,7 @@ export function callSound({
 /** The supervised process (`life call-sound`): one pass every `EVERY_MS`, for good. */
 export async function runCallSound(): Promise<never> {
   const { tick } = callSound();
-  while (true) {
+  for (;;) {
     await tick();
     await Bun.sleep(EVERY_MS);
   }

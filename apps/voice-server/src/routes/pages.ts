@@ -108,7 +108,7 @@ export function pageRoutes({
       async (c) => {
         const { firstPage, sourceId } = c.req.valid("param");
         // Life's own token sends its computer's calls and nothing of the phone's.
-        if (c.get("isLifeToken") && !isComputer(sourceId)) {
+        if (c.get("isLifeToken") === true && !isComputer(sourceId)) {
           throw new HTTPException(403, {
             message: "This token uploads a computer's sound alone.",
           });

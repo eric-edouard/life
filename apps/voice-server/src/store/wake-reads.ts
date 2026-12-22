@@ -1,6 +1,6 @@
 import type { Db } from "@voice/db";
 import { events, transcriptionJobs, turns } from "@voice/db/schema";
-import { and, desc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 
 /** The newest phone detector telemetry (health, candidates, loaded model), capped to keep scans bounded. */
 export function wakeShadowEvents(db: Db, limit: number) {

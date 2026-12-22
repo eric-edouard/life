@@ -2898,6 +2898,26 @@
       "value": false
     },
     {
+      "caption": "Remembers your calls on your computer, both sides",
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off. Until you turn it on, Life records nothing and asks for no permission.",
+        "effect": "When on, Life listens only while another app uses your microphone and your speakers at once, as a call does. Films and music stay out. While a call lasts, everything your Mac plays is heard with it. The sound is kept on your Mac with your recordings and transcribed as they are: on your Mac, or by the service you chose. The people you talk to are not told: telling them is up to you.",
+        "note": "Your Mac asks once for Microphone and Screen Recording. Life records the sound only, never the screen. Your Mac only.",
+        "title": "Listens to calls",
+        "what": "Remembers the calls you take on your Mac, what you say and what they say, like Life remembers what your Pendant hears."
+      },
+      "isChanged": false,
+      "key": "voice.listensToCalls",
+      "label": "Listens to calls",
+      "rules": ["leaves"],
+      "section": "host",
+      "value": false
+    },
+    {
       "control": {
         "kind": "switch"
       },
