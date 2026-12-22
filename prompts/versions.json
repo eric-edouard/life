@@ -166,6 +166,10 @@
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "c7536abd868692334212602d7d25a797865fb5634d8cd50e3319de12926a041d"
   },
+  "memory-owner-step-look.v1.md": {
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-owner-step-look: stopped after 9 of 11 cases, 9/9 as expected (live claude/haiku, fabricated inputs); no receipt until owner-step-done-with-proof and owner-step-standing-words-win run too",
+    "sha256": "367d201eb261173f97b940e49fbd0f059de7444615e484f4aa2a376249ec7fcc"
+  },
   "memory-pages.v6.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "2f94a3475dc38c14f92f727e3273122c9f6fc9dd0bc6602e1cba1c57e8c1ec32"

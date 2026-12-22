@@ -323,6 +323,7 @@ it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep r
       log: await import("../../core/log"),
       matters: await import("../../memory/matters/matters"),
       models: await import("../../models/llm"),
+      ownerSteps: await import("../../memory/observer/owner-step-look"),
       projects: await import("../../memory/pages/project-situations"),
       recorded: await import("../../memory/units/recorded-days-writer"),
       settings: await import("../../core/settings"),
@@ -355,6 +356,9 @@ it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep r
       at("held")
     ),
     spyOn(mods.sweep, "sweepMatters").mockImplementation(() => at("sweep")),
+    spyOn(mods.ownerSteps, "lookAtOwnerSteps").mockImplementation(() =>
+      at("owner steps")
+    ),
     spyOn(mods.matters, "readMatterRecords").mockImplementation(() => {
       at("read records");
       return Promise.resolve({} as never);
@@ -389,6 +393,7 @@ it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep r
       "extract:locked",
       "held:free",
       "sweep:free",
+      "owner steps:free",
       "read records:locked",
       "book from records:locked",
       // The open requests for the owner, for their icons and lines.

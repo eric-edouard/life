@@ -240,6 +240,7 @@ named: its send goes only while that answer stands and the stored draft still ha
 - A situation is rebuilt whole by the day pass and the night (`dayPass`), never edited, with no length limit. Its `shown`
   holds the units and facts behind its episodes; what it reads leaves out anything told from deleted words, and a
   deletion since the read refuses the write (`refuseIfDeletedSince`), as for episodes.
+- The owner step look (`lookAtOwnerSteps`) marks a step seen only after a usable answer and, for a matter it opens, a write that holds the step; its digest holds the step's words, note, dates and his standing instructions, never today's date.
 - A night reads only what is new: its window since its cursor or digest, and closed periods' summaries.
   Only an explicit backfill reads the whole history. A digest holds refs, never names.
 - `callCharsOf` bounds one call; it is not a budget. A summary growing with the years is built from closed periods'

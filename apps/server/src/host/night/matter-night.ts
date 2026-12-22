@@ -9,6 +9,7 @@ import { readOpenMatters } from "../../memory/matters/matter-index-reads";
 import { liveMatterBook, readMatterBook } from "../../memory/matters/matters";
 import { runMatterArrival } from "../../memory/observer/matter-arrival";
 import { sweepMatters } from "../../memory/observer/matter-sweep";
+import { lookAtOwnerSteps } from "../../memory/observer/owner-step-look";
 import { readPeople } from "../../memory/people/read-people";
 import { readHeadroom } from "../../memory/runs/schedule";
 import { dayNow } from "../../memory/time/zone-store";
@@ -64,7 +65,8 @@ const screenHeldArrivals = async (
 };
 
 export const runNightlyMatterSweep = async (now: Date) => {
-  await screenHeldArrivals(now, nightGate()).catch((e: unknown) =>
+  const mayStart = nightGate();
+  await screenHeldArrivals(now, mayStart).catch((e: unknown) =>
     log("run.error", { ...errorOf(e), step: "matter.held" })
   );
   // A matter resting only on mail Mail since moved to junk or trash closes (case junked-mail-closes-matter).
@@ -85,6 +87,14 @@ export const runNightlyMatterSweep = async (now: Date) => {
     readers: hostObserverReaders(now),
   }).catch((e: unknown) =>
     log("run.error", { ...errorOf(e), step: "matter.sweep" })
+  );
+  // Last, on the matters as the night leaves them: a step one of them covers opens none.
+  await lookAtOwnerSteps({
+    mayStart,
+    now,
+    readers: hostObserverReaders(now),
+  }).catch((e: unknown) =>
+    log("run.error", { ...errorOf(e), step: "owner-step-look" })
   );
   if (!isOn("agentService")) {
     recordInboxDelivered(now);

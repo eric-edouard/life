@@ -247,7 +247,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
     inNight: true,
     name: "matters",
     perNight:
-      "The last 30 days of unscreened arrivals in at most 25 bounded passes, then the open matter index.",
+      "The last 30 days of unscreened arrivals in at most 25 bounded passes, the open matter index, then the owner steps new or changed since their last look (a digest each).",
     run: async (ctx) => {
       await unlockedFor(() => runNightlyMatterSweep(ctx.now));
       return { failed: 0 };
