@@ -55,6 +55,8 @@ public final class Dictation {
     /// for the answer, its recording kept for Try again). Under the request's 300 s, over a normal hearing.
     var waitForAnswerTimeout: @Sendable () async throws -> Void = { try await Task.sleep(for: .seconds(120)) }
     static let samplesKept: Int = 120
+    /// A run he stops sooner than this holds no word: it closes at once, with nothing to transcribe.
+    static let shortest: TimeInterval = 0.5
 
     /// Current microphone or transcription state.
     public internal(set) var phase: Phase = .rest
@@ -149,6 +151,8 @@ public final class Dictation {
                 let run = try await begin(ended)
                 guard self.run == current else {
                     do { _ = try await run.finish() } catch { /* ignore canceled run close */  }
+                    // Opened only after it was dropped: nothing in it to try again.
+                    if let id = run.recoveryID { recoveryStore?.delete(id: id) }
                     return
                 }
                 opened = run
@@ -164,6 +168,20 @@ public final class Dictation {
                 (problem, phase, isSending) = ((error as? StartFailure).map(Problem.init) ?? .notStarted, .rest, false)
             }
         }
+    }
+
+    /// He stops the run: its words are asked, or it is dropped when it was too short to hold any.
+    public func stop(at now: Date = .now) {
+        guard phase == .starting || phase == .listening, now.timeIntervalSince(runStarted) < Self.shortest else {
+            pause()
+            return
+        }
+        // Only this run's recording: before the microphone opened, the id is still an earlier one's.
+        if opened != nil, let id = activeRecoveryID {
+            recoveryStore?.delete(id: id)
+            activeRecoveryID = nil
+        }
+        stopTasks()
     }
 
     /// Ends the run (also before the microphone opened: it closes as soon as it does): its words are asked once.

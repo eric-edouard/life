@@ -8,7 +8,12 @@ import stageData from "../../apps/server/src/test-data/model-stage-fixtures.json
 import { readSessionMessage, SESSION_STAGES } from "./session-messages";
 
 export interface StageCase {
-  checks?: { path: string; equals?: unknown; includes?: string }[];
+  checks?: {
+    path: string;
+    equals?: unknown;
+    includes?: string;
+    oneOf?: unknown[];
+  }[];
   id: string;
   input?: unknown;
   ownLife?: boolean;

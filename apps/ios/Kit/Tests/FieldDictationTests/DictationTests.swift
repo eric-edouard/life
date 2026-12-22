@@ -174,6 +174,35 @@ private final class Recording: Sendable {
     #expect(rig.dictation.landed?.words == "the keys")
 }
 
+/// His report of 22 Dec: under half a second of dictation left him on the spinner for seconds. It closes at once.
+@MainActor @Test func aRunStoppedWithinHalfASecondClosesAtOnceAndAsksNothing() async throws {
+    let rig = Rig()
+    rig.dictation.start()
+    try await until { rig.begins.count == 1 }
+    rig.dictation.stop(at: rig.dictation.runStarted + 0.4)  // before the microphone opened
+    #expect(rig.dictation.phase == .rest)
+    rig.begins[0].resume()
+
+    rig.dictation.start()
+    try await until { rig.begins.count == 2 }
+    rig.begins[1].resume()
+    try await until { rig.dictation.phase == .listening }
+    rig.dictation.stop(at: rig.dictation.runStarted + 0.4)
+    #expect(rig.dictation.phase == .rest)
+    try await until { rig.finished == 1 && rig.recording == nil }
+    #expect(rig.asks.isEmpty && rig.dictation.landed == nil && rig.dictation.problem == nil)
+
+    rig.dictation.start()
+    try await until { rig.begins.count == 3 }
+    rig.begins[2].resume()
+    try await until { rig.dictation.phase == .listening }
+    rig.dictation.stop(at: rig.dictation.runStarted + 0.5)
+    #expect(rig.dictation.phase == .writing, "half a second may hold a word")
+    try await until { rig.asks.count == 1 }
+    rig.asks[0].answer.resume(returning: .success("Yes"))
+    try await until { rig.dictation.landed?.words == "Yes" }
+}
+
 @MainActor @Test func aRunPausedThenCancelledWhileTheMicrophoneIsAskedForNeverOpensIt() async throws {
     let rig = Rig()
     rig.dictation.tap()

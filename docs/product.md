@@ -153,8 +153,9 @@ with those words. Life asks it once per wake: the pendant's later ask of that wa
 after the tap reach Life as his continuation, which steers the answer under way. A new "Hey Life" is a new ask.
 He needn't tap (his rulings of 21 Dec 2026: hands-free yes, ship live): once his speech ends (2 s of quiet), the paired
 computer checks everything since the wake, waited up to 4 s, and the words go by themselves as Send would send them,
-but only when "Hey Life" opens them and every part is his voice. A bystander's "Hey Life", another voice in it, a part
-too short to tell, or no answer in time sends nothing, and the pendant's ask stays his ask, as before. Speaking on
+but only when "Hey Life" opens them in his voice. A later part that is clearly someone else's is left out. A bystander's
+"Hey Life", a part that could be his or not, one too short to tell, or no answer in time sends nothing, and the
+pendant's ask stays his ask, as before. Speaking on
 before it goes puts the ask back to Listening, and the next end checks it all again.
 
 ### iPhone updates
@@ -363,7 +364,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   page, or Messaging's list when the read names no chat. Out of reach, the skeleton shows the out-of-reach notice and
   reads again once Life answers; a read that fails, or 15 s with no answer, ends on Messaging's list with "Couldn't open
   that draft: <reason>". Messages themselves never notify: the real apps do.
-- Haptics: every microphone taps as the finger starts a dictation, and lighter as it stops. An ask he sends gives a light
+- Haptics: every microphone taps as the finger starts a dictation, and lighter as it stops (stopped within half a second, it
+  closes at once, with nothing to transcribe). An ask he sends gives a light
   tap, and so does a new card's notification while the app is open, once for each card. With the thread in front, an answer to
   his ask, a "Hey Life" one included, gives one light tap as it starts to show (never per word, never for history), and an
   ask that fails gives the error tap. The scroll-to-bottom button ticks; unlocking his computer with Face ID gives the

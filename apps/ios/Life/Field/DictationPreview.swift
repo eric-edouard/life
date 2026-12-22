@@ -58,6 +58,12 @@ struct DictationPreview: View {
     @ViewBuilder private var preview: some View {
         if let heard {
             HeardWordsText(heard, after: prefix, isAnimated: !isWriting && !words.isEmpty)
+        } else if isWriting, placeholderText == nil {
+            // Nothing heard live: the wait moves as the thread's thinking line does, on the line it already holds.
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                if !draft.isEmpty { Text(verbatim: draft) }
+                ShimmerText(text: Text(PhoneCopy.writing), duration: Motion.askShimmer)
+            }
         } else {
             placeholder
         }

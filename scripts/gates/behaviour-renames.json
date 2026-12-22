@@ -68,5 +68,6 @@
   "refusal:Not done: ${problem}": "refusal:Not done: problem",
   "refusal:Not done: ${z.prettifyError(k.error)}": "refusal:Not done: z.prettifyError(k.error)",
   "refusal:Not done: ${z.prettifyError(w.error)}": "refusal:Not done: z.prettifyError(w.error)",
-  "refusal:Not done: the voice guesses behind ${c.ref} cannot be read now (${e.message}).": "refusal:Not done: the voice guesses behind ${c.ref} cannot be read now (${message})."
+  "refusal:Not done: the voice guesses behind ${c.ref} cannot be read now (${e.message}).": "refusal:Not done: the voice guesses behind ${c.ref} cannot be read now (${message}).",
+  "prompt:prompts/memory-episodes.v11.md": "prompt:prompts/memory-episodes.v12.md"
 }

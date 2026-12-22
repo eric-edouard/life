@@ -99,7 +99,8 @@ const HEY_LIFE_VERIFIED_DESCRIPTION =
   "Life or transcription off). The Mac's local speech service hears its speaker turns and words, never MAI; every turn " +
   "holding words in the submitted audio (including any preamble) is embedded on the Mac (quiet ranges checked " +
   "again first) and judged by the spoken path's owner rule. `text` returns only from the single anchored Life wake by " +
-  "name onward when words follow it and every turn holding words is a clean sample of his voice; else `text` is null " +
+  "name onward when words follow it, from turns that are clean samples of his voice: after the greeting a turn clearly " +
+  "someone else's is left out, and an unsure or too short one gives none; else `text` is null " +
   "with `why`, and the pendant's ask stays his ask. Nothing is kept: the server logs a reason, counts and times, never " +
   "words. Device token only.";
 

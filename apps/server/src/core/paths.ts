@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdtempSync, realpathSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { isMainThread } from "node:worker_threads";
@@ -134,10 +134,11 @@ export const IMESSAGE_CLI_DIR = join(LIFE_STATE_DIR, "imessage-cli");
 export const SIGN_IN_FILES = join(LIFE_STATE_DIR, "sign-in-files");
 /** Private artifact drafts, preferences and local publication state (`host/outputs/artifact-store.ts`), outside memory and imports. */
 export const ARTIFACTS_DIR = join(LIFE_STATE_DIR, "artifacts");
-// ponytail: each run leaves its ~24 KB copy for the OS to clear (an exit hook doesn't fire under bun test); delete
-// old ones here if the temp folder ever matters.
+// A test run's goes with its temp folder (`scripts/shared/test-temp.ts`). A process it spawned gets the outer temp folder
+// and removes its own at exit (that hook never fires under `bun test`).
 function copied(from: string) {
   const to = mkdtempSync(join(tmpdir(), "life-test-"));
   cpSync(from, to, { recursive: true });
+  process.on("exit", () => rmSync(to, { force: true, recursive: true }));
   return to;
 }

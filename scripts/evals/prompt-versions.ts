@@ -110,6 +110,7 @@ export function casePasses(fixture: StageCase, output: unknown) {
         (Object.hasOwn(check, "equals")
           ? JSON.stringify(value) === JSON.stringify(check.equals)
           : true) &&
+        (check.oneOf?.includes(value) ?? true) &&
         (check.includes === undefined ||
           (typeof value === "string" && value.includes(check.includes)))
       );
