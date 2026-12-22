@@ -15,7 +15,8 @@ const POLL_GRACE_MINUTES = 5;
 
 const JOB_STATUS = join(LIFE_STATE_DIR, "jobs");
 
-// Every job is declared here: a name that isn't does not compile (`JobName`), so no job runs outside the health read.
+// Every supervised job is declared here: a name that isn't does not compile (`JobName`), so none is left out of the
+// health read. The agent service tells its own health (`agent-service-health.ts`).
 // Only current declarations are read; retired files cannot keep a warning alive.
 const NAMED_JOB_TIMEOUTS = {
   backfill: NIGHT_MAX_HOURS * HOUR,
@@ -28,6 +29,7 @@ const NAMED_JOB_TIMEOUTS = {
   "chat-sync.typing": undefined,
   "gateway.start": POLL_GRACE_MINUTES * MIN,
   nightly: NIGHT_MAX_HOURS * HOUR,
+  "todo.pull": POLL_GRACE_MINUTES * MIN,
   "voice.start": 2 * HOUR,
   "watch.access-seen": undefined,
   "watch.apple-health": undefined,
@@ -57,9 +59,11 @@ const NAMED_JOB_TIMEOUTS = {
   "watch.sign-back-in": undefined,
   "watch.sign-ins": undefined,
   "watch.style-refresh": HOUR / 2,
+  "watch.today": HOUR / 2,
   "watch.todo-list": undefined,
   "watch.unlock-repair": undefined,
   "watch.voice-naming": undefined,
+  "watch.withdraw": POLL_GRACE_MINUTES * MIN,
 } satisfies Record<string, number | undefined>;
 
 type JobName =

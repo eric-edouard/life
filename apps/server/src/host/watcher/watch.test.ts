@@ -1,10 +1,11 @@
 import { describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { basename, dirname } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { HOUR, MIN, SECOND } from "../../core/clock";
 import * as fileTrigger from "../../core/file-trigger";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { readTasks } from "../../memory/ledger/read-ledger";
 import * as answeredHimself from "../../memory/owner-requests/answered-himself";
@@ -35,6 +36,7 @@ import { hearPress, recordTranscriptUnavailablePress } from "./hear-press";
 import { hear } from "./hear-wake-words";
 import type { Pending } from "./hearing-queue";
 import { hearings, holdFor, readHearingOutage, resumed } from "./hearing-queue";
+import { readJobStatuses } from "./job-status";
 import {
   afterPoll,
   drainPendingPresses,
@@ -583,13 +585,15 @@ test("messages-arrived-stamp: a message archived starts draft withdrawal and tod
     ]);
     await registered[0]?.run(false);
     expect(withdrawn).toHaveBeenCalledTimes(1);
-    await expect(Promise.resolve(registered[1]?.run(false))).rejects.toThrow(
-      "today's gather reached"
-    );
+    await registered[1]?.run(false);
+    expect(
+      readJobStatuses().find((job) => job.name === "watch.today")?.lastError
+    ).toBe("today's gather reached");
   } finally {
     trigger.mockRestore();
     withdrawn.mockRestore();
     gathered.mockRestore();
+    rmSync(join(LIFE_STATE_DIR, "jobs", "watch.today.json"), { force: true });
   }
 });
 

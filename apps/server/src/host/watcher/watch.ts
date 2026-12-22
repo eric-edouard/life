@@ -127,6 +127,16 @@ const OWNER_REQUESTS_SETTLE_MS = 50;
 const WITHDRAW_EVERY = 30_000;
 /** A message archived looks for his answers after this: a burst, once. */
 const WITHDRAW_SETTLE_MS = 1000;
+const withdrawJob = supervisedJob({
+  every: WITHDRAW_EVERY,
+  name: "watch.withdraw",
+  run: () => withdrawDraftsAnsweredInChat(),
+});
+const todayJob = supervisedJob({
+  every: TODAY_EVERY,
+  name: "watch.today",
+  run: () => syncToday(),
+});
 /**
  * What a message the archive copied (`MESSAGES_ARRIVED`) starts, each on its own trigger (runs never overlap) with its
  * old timer the fallback: draft cards he answered in the chat itself withdrawn, today's units built. Their stops.
@@ -135,18 +145,20 @@ export const watchMessagesArrived = () => [
   onFileChange({
     debounceMs: WITHDRAW_SETTLE_MS,
     fallbackMs: WITHDRAW_EVERY,
-    job: "watch.withdraw",
+    job: withdrawJob.name,
     ...fileAt(MESSAGES_ARRIVED),
     run: async () => {
-      await withdrawDraftsAnsweredInChat();
+      await withdrawJob.run();
     },
   }),
   onFileChange({
     debounceMs: TODAY_SETTLE_MS,
     fallbackMs: TODAY_EVERY,
-    job: "watch.today",
+    job: todayJob.name,
     ...fileAt(MESSAGES_ARRIVED),
-    run: syncToday,
+    run: async () => {
+      await todayJob.run();
+    },
   }),
 ];
 
