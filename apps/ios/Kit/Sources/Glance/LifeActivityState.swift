@@ -17,7 +17,7 @@ public struct LifeActivityState: Codable, Hashable, Sendable, Identifiable {
     }
 
     /// What Life can't go on without.
-    public enum Need: String, Codable, Hashable, Sendable { case faceID }
+    public enum Need: String, Codable, Hashable, Sendable { case faceID = "faceID" }
 
     /// One agent at work, as the agents' pill shows it.
     public struct Agent: Codable, Hashable, Sendable {

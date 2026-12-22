@@ -117,7 +117,8 @@ final class LifeActivityHost {
 
     /// Changes only what leads the activity of `id`, if that is what shows.
     func update(_ id: UUID, _ lead: LifeActivityState.Lead) {
-        guard var (activity, state) = current, state.id == id else { return }
+        guard let (activity, shown) = current, shown.id == id else { return }
+        var state = shown
         state.lead = lead
         current = (activity, state)
         changes.yield(Job(change: .update(content(state), alert: nil), id: activity))
