@@ -9,8 +9,8 @@ Reference grid for any change touching `ThreadView`, `LifeThread` scroll/pinning
 | **#3** | **Focus composer while scrolled up** | When scrolled up (`↓` visible), focusing the composer does **not** jump or push the chat position. |
 | **#4** | **Scroll-to-bottom button (`↓`)** | Appears cleanly when scrolled >1 screen height above the real bottom, floats above the composer (or `AgentWorkPill`) without altering `safeAreaBar` height, and smoothly scrolls to the real bottom on tap. |
 | **#5** | **Unified send arrival (typed + pendant)** | Any newly sent owner bubble (typed **or** from the pendant) launches smoothly upward from the composer with spring motion and lands at the **top** of the visible viewport. |
-| **#6** | **Pinned streaming** | While pinned at the top, `Thinking...` and the streamed AI answer grow downward cleanly beneath the owner bubble — no blink, no jump back to bottom on first token, streaming updates, or completion. |
-| **#7** | **Unpinning** | Pin releases naturally only when the user scrolls away, sends a new message (which pins the new one), or taps `↓`. |
+| **#6** | **Pinned streaming & rich visuals (no auto-follow)** | While pinned at the top, `Thinking...`, streamed text, and late-rendering rich visuals grow downward **below the fold** without auto-scrolling or following. The owner bubble stays locked at the top of the screen no matter what streams or renders beneath it — never jumping to the bottom or spoiling content before the user scrolls down. |
+| **#7** | **Unpinning** | Pin releases **only** when the user decides to scroll down/away, taps `↓`, or sends a new message (which pins the new bubble at the top). |
 | **#8** | **Earlier history prepend** | Scrolling near the top loads older messages seamlessly without jumping the visible content. |
 | **#9** | **Smoothness & simplicity** | Fluid 60/120fps scrolling, zero lag/blink, one single-owner `ThreadScrollMode` state machine (`.bottom` / `.reading` / `.pinned(UUID)`). |
 
