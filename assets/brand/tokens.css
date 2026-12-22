@@ -21,6 +21,8 @@
   --ok: light-dark(#2c7a4b, #78b88a);
   /* Text on a filled button. */
   --on: light-dark(#f3f4f5, #000000);
+  /* On track for native iOS switches: warm slate so the white thumb stays legible in both themes. */
+  --switch-on: light-dark(#3b3935, #56534e);
   /* Display accent face (`>= 24 px`): DM Sans; legible reading/UI text (`<= 19 px`) uses the system sans (SF Pro on Apple). */
   --sans:
     "DM Sans", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI",

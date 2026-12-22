@@ -14,16 +14,30 @@ const IS_MONO = /isMono/u;
 // This fails when a copy drifts from it.
 const asset = (path: string) => Bun.file(join(LIFE_CODE_DIR, path)).text();
 const tokens = await asset("assets/brand/tokens.css");
-// Each colour is `#light` or `light-dark(#light, #dark)`.
+// Each colour is `light-dark(#light, #dark)`; kebab-case names map to camelCase (`switch-on` → `switchOn`). `--face-*` is parity-tested separately.
+const tokenKebabToCamel = (kebab: string) =>
+  kebab.replaceAll(/-([a-z])/gu, (_, c: string) => c.toUpperCase());
 const tokenColours = [
   ...tokens.matchAll(
-    /--([a-z]+):\s*(?:light-dark\()?(#[0-9a-f]{6})(?:,\s*(#[0-9a-f]{6}))?/gu
+    /--(?!face-)([a-z]+(?:-[a-z]+)*):\s*light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)/gu
   ),
 ];
-const light = Object.fromEntries(tokenColours.map((m) => [m[1], m[2]]));
-const dark = Object.fromEntries(
-  tokenColours.filter((m) => m[3]).map((m) => [m[1], m[3]])
+const light = Object.fromEntries(
+  tokenColours.map((m) => [tokenKebabToCamel(m[1] ?? ""), m[2]])
 );
+const dark = Object.fromEntries(
+  tokenColours.map((m) => [tokenKebabToCamel(m[1] ?? ""), m[3]])
+);
+const tokenHexOf = (
+  table: Record<string, string | undefined>,
+  name: string
+): string => {
+  const value = table[name];
+  if (value === undefined) {
+    throw new Error(`missing tokens.css colour for ${name}`);
+  }
+  return value;
+};
 const hex = (n: string) => `#${n.slice(2)}`;
 const HEX_COLOUR = /#[0-9a-f]{6}\b|0x[0-9a-f]{6}\b/iu;
 const L_OUTLINE = /(?:d|pathData)="(M14 0[^"]+)"/u;
@@ -57,11 +71,9 @@ test("the app's colours are tokens.css's, light and dark", async (): Promise<voi
   ];
   expect(pairs.map((m) => m[1]).toSorted()).toStrictEqual(copied);
   for (const [, name = "", l = "", d = ""] of pairs) {
-    expect([name, hex(l), hex(d)]).toStrictEqual([
-      name,
-      light[name],
-      dark[name] ?? light[name],
-    ]);
+    const wantLight = tokenHexOf(light, name);
+    const wantDark = dark[name] ?? wantLight;
+    expect([name, hex(l), hex(d)]).toStrictEqual([name, wantLight, wantDark]);
   }
 });
 
@@ -99,8 +111,8 @@ test("the phone's palette is tokens.css's, light and dark", async (): Promise<vo
   for (const [, name = "", d = "", l = ""] of pairs) {
     expect([name, hex(d), hex(l)]).toStrictEqual([
       name,
-      dark[name],
-      light[name],
+      tokenHexOf(dark, name),
+      tokenHexOf(light, name),
     ]);
   }
 });
