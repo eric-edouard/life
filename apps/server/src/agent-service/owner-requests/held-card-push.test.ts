@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { clock, HOUR, iso, MIN, SECOND } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { SETTINGS, settings, writeSettings } from "../../core/settings";
 import { readPendingOwnerRequests } from "../../host/owner-requests/inbox";
 import { readLifeConversation } from "../../host/owner-requests/life-thread";
@@ -25,7 +26,11 @@ import {
   recordDelivered,
 } from "../../memory/owner-requests/owner-request-delivery";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
-import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import {
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
+  SubmittedRequestEvent,
+} from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore, writing } from "../store/agent-service-writes";
@@ -35,6 +40,8 @@ const requestAssignments: typeof import("../../agent-service-reads/owner-request
   await import("../../agent-service-reads/owner-request-assignment-reads");
 const ownerState: typeof import("../../host/owner-requests/owner-state") =
   await import("../../host/owner-requests/owner-state");
+const backgroundWrites: typeof import("../../memory/needs-owner/checked-background-writes") =
+  await import("../../memory/needs-owner/checked-background-writes");
 const memoryLock: typeof import("../../memory/store/memory-lock") =
   await import("../../memory/store/memory-lock");
 const voiceServerPush: typeof import("../../sources/voice-server/voice-server-push") =
@@ -406,6 +413,51 @@ describe("held-card-follows-his-words: what he says acts on cards already waitin
       expect(await tickAt(h, inHours(3))).toBe(0);
       tell("quiet", { replaces: goblin.id, until: "now" });
       expect(await tickAt(h, inHours(3) + SECOND)).toBe(1);
+    });
+  });
+
+  it("castle is not missed when neither the verdict nor its retry could be written: the next tick reads the card again", async () => {
+    await withGateEnv(async (h) => {
+      const goblin = tell("quiet");
+      const id = await submitAndGate(h.store);
+      expect(requireCard(id).delivered?.rules).toStrictEqual(["quiet"]);
+      tell("quiet", { replaces: goblin.id, until: "now" });
+      const failing = spyOn(
+        backgroundWrites,
+        "recordDeliveredIfPending"
+      ).mockRejectedValue(new Error("made-up busy lock"));
+      expect(await tickAt(h, inHours(1))).toBe(0);
+      expect(failing).toHaveBeenCalledTimes(2);
+      failing.mockRestore();
+      expect(await tickAt(h, inHours(1) + SECOND)).toBe(1);
+    });
+  });
+
+  it("a card he edited by hand before the gate read it, with no verdict line, is never read by the gate again nor pushed", async () => {
+    await withGateEnv(async (h) => {
+      const { id } = await submitCard("now", 48);
+      appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+        {
+          at: iso(BASE.getTime()),
+          bubblesByOwner: [0],
+          draft: {
+            channel: "whatsapp",
+            chat: "15500011122@s.whatsapp.net",
+            styleDigest: "none",
+            text: "Made-up words of his",
+            to: "Kit",
+          },
+          id,
+          kind: "draft-edited",
+          schemaVersion: OWNER_REQUESTS_VERSION,
+        },
+      ]);
+      const write = spyOn(backgroundWrites, "recordDeliveredIfPending");
+      h.spies.push(write);
+      expect(await tickAt(h, inHours(1))).toBe(0);
+      expect(await tickAt(h, inHours(1) + SECOND)).toBe(0);
+      expect(write).not.toHaveBeenCalled();
+      expect(isVisibleToOwner(requireCard(id))).toBe(true);
     });
   });
 

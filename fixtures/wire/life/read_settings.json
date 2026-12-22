@@ -715,10 +715,10 @@
       },
       "default": 3,
       "info": {
-        "default": "3 hours, about the length of a busy stretch.",
-        "effect": "Lower it to be asked again sooner; never longer than your longest card hold.",
+        "default": "3 hours, unused.",
+        "effect": "Changing it does nothing. Longest card hold limits how long a busy moment can hold a notification.",
         "title": "Not now wait",
-        "what": "How long a card waits when now is not a good moment for you."
+        "what": "Nothing any more. A card's notification now waits until your busy moment ends."
       },
       "isChanged": false,
       "key": "preferences.notNowHoldHours",

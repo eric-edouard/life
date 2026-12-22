@@ -403,7 +403,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   a call or his `batch` time makes a buzz wait, 12 hours at most for a busy moment; 3 hours before the deadline
   (`cardDeadlineMarginHours`) it buzzes anyway. His `quiet` stops it, even at the deadline, and its end releases it; his
   "interrupt" buzzes it at any level. Changing his choice or his words acts on cards already waiting. A sensitive
-  subject, or a matter he marked not useful, never buzzes.
+  subject never buzzes, nor a matter he marked not useful unless his "interrupt" covers it. What follows up on what he
+  just did buzzes at once, unless its asker chose `none`.
 - Settings → Notifications → Notification wording lets the owner change each push title and body independently.
   Include `{original}` to keep the usual text inside a custom line. Remove a field to restore its default.
   The paired iPhone applies the wording after reading settings. Requests keep their actual question or draft.

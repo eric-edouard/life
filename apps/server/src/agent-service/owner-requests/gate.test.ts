@@ -99,7 +99,7 @@ describe("the interruption level: when each card pushes", () => {
     expect(saidOf({ deadline: at(13) })).toBe("silent: no push asked");
   });
 
-  it("a sensitive subject, a passed deadline and a matter marked not useful never push, whatever his words say", () => {
+  it("a sensitive subject, a passed deadline never push, whatever his words say; a matter he marked not useful only by his interrupt", () => {
     const interrupt = { effect: "interrupt", isFollowUp: false } as const;
     expect(tableOf({ isSensitive: true })).toEqual(
       everywhere("silent: sensitive: no push")
@@ -110,8 +110,11 @@ describe("the interruption level: when each card pushes", () => {
     expect(tableOf({ effect: "quiet", isSensitive: true })).toEqual(
       everywhere("silent: sensitive: no push")
     );
-    expect(tableOf({ ...interrupt, isNotUseful: true })).toEqual(
+    expect(tableOf({ isNotUseful: true })).toEqual(
       everywhere("silent: not useful: no push")
+    );
+    expect(tableOf({ ...interrupt, isNotUseful: true })).toEqual(
+      everywhere("push: interrupt")
     );
     expect(tableOf({ ...interrupt, deadline: at(0) })).toEqual(
       everywhere("silent: deadline passed: no push")
@@ -142,10 +145,28 @@ describe("the interruption level: when each card pushes", () => {
     ).toEqual(everywhere("push: interrupt"));
   });
 
-  it("a follow-up to what he just did skips the level and the moment, on a matter he marked not useful too; never a sensitive subject", () => {
-    expect(
-      tableOf({ badUntil: hoursOn(2), isFollowUp: true, isNotUseful: true })
-    ).toEqual(everywhere("push: follow-up"));
+  it("a follow-up to what he just did skips the level and the moment, on a matter he marked not useful too; one asked `none` stays quiet; never a sensitive subject", () => {
+    for (const push of ["now", "good_moment", undefined] as const) {
+      for (const level of LEVELS) {
+        expect(
+          saidOf({
+            badUntil: hoursOn(2),
+            isFollowUp: true,
+            isNotUseful: true,
+            level,
+            ...(push ? { push } : {}),
+          })
+        ).toBe("push: follow-up");
+      }
+    }
+    // The asker's `none` reads as on any other card, its matter not useful included.
+    const quiet = { isFollowUp: true, push: "none" } as const;
+    expect(LEVELS.map((level) => saidOf({ ...quiet, level }))).toEqual(
+      LEVELS.map((level) => saidOf({ level, push: "none" }))
+    );
+    expect(saidOf({ ...quiet, isNotUseful: true, level: "low" })).toBe(
+      "silent: not useful: no push"
+    );
     expect(tableOf({ isFollowUp: true, isSensitive: true })).toEqual(
       everywhere("silent: sensitive: no push")
     );

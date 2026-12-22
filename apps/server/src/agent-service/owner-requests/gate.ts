@@ -111,8 +111,8 @@ export interface GateFacts {
 
 /**
  * When a card pushes, the one rule (pure), strongest first. Never: a sensitive subject, a deadline already passed, a
- * matter he marked not useful. His `quiet` holds it as long as it lasts, its deadline included. His `interrupt` pushes
- * it. A follow-up to what he just did pushes at any level and moment. Then the asker's `push` at his level: `none` never pushes, but at Everything, where it reads as
+ * matter he marked not useful (but by his `interrupt` or on a follow-up). His `quiet` holds it as long as it lasts, its deadline included. His `interrupt` pushes
+ * it. A follow-up to what he just did pushes at any level and moment, but one asked `none`. Then the asker's `push` at his level: `none` never pushes, but at Everything, where it reads as
  * `good_moment`; `good_moment` waits for its deadline's margin at Urgent only. What is left waits for his `batch` moment, a
  * bad moment (`maxHold` at most) and, but for `now`, his reply hour; `now` waits for none that its deadline comes before.
  * No wait but `quiet` goes past the margin before its deadline: there it pushes, even in a bad moment.
@@ -121,7 +121,8 @@ export function gateVerdictOf(f: GateFacts): GateVerdict {
   const now = f.now.getTime();
   const deadline = Date.parse(f.deadline);
   const { deadlineMargin, maxHold } = f.holds ?? DEFAULT_HOLDS;
-  const never = neverPushedOf(f, deadline <= now);
+  const isFollowUp = f.isFollowUp === true && f.push !== "none";
+  const never = neverPushedOf(f, isFollowUp, deadline <= now);
   if (never) {
     return { rules: [never], silent: true, verdict: "deliver" };
   }
@@ -132,7 +133,7 @@ export function gateVerdictOf(f: GateFacts): GateVerdict {
       verdict: "hold",
     };
   }
-  if (f.effect === "interrupt" || f.isFollowUp) {
+  if (f.effect === "interrupt" || isFollowUp) {
     return {
       rules: [f.effect === "interrupt" ? "interrupt" : "follow-up"],
       verdict: "deliver",
@@ -166,15 +167,21 @@ export function gateVerdictOf(f: GateFacts): GateVerdict {
     : { rules: [wait.rule, "deadline near"], verdict: "deliver" };
 }
 
-/** Why a card never pushes, whatever his level and instructions; undefined when it may. */
-const neverPushedOf = (f: GateFacts, isPastDeadline: boolean) => {
+/** Why a card never pushes, whatever his level; undefined when it may. */
+const neverPushedOf = (
+  f: GateFacts,
+  isFollowUp: boolean,
+  isPastDeadline: boolean
+) => {
   if (f.isSensitive) {
     return "sensitive: no push";
   }
   if (isPastDeadline) {
     return "deadline passed: no push";
   }
-  return f.isNotUseful && !f.isFollowUp ? "not useful: no push" : undefined;
+  return f.isNotUseful === true && f.effect !== "interrupt" && !isFollowUp
+    ? "not useful: no push"
+    : undefined;
 };
 
 /** What a card's push waits for still, each to when, the longest first: none, it pushes now. */
@@ -389,7 +396,9 @@ export async function checkPendingOwnerRequests(
   const cards = tickCardsOf(db, now);
   queueSentBacks(agentService, cards);
   const toCome = cards.all.filter(
-    (d) => d.state === "open" && isPushToCome(d, now)
+    // His hand edit is his own answer to its moment: its push is never the gate's.
+    (d) =>
+      d.state === "open" && d.handEditedAt === undefined && isPushToCome(d, now)
   );
   if (toCome.length === 0) {
     return;
@@ -399,22 +408,33 @@ export async function checkPendingOwnerRequests(
     heldReadOn.get(db) === standing
       ? toCome.filter((d) => deliveryOf(d, now).state === "pending")
       : toCome;
+  let isEachRecorded = true;
   if (due.length > 0) {
     const followUps = followUpsOf(db, due, cards.owners);
     const moment = await ownerMomentNow(now);
     for (const d of due) {
-      await gateCardOrRetry(d, followUps.has(d.id), moment, now);
+      const isRecorded = await gateCardOrRetry(
+        d,
+        followUps.has(d.id),
+        moment,
+        now
+      );
+      isEachRecorded &&= isRecorded;
     }
   }
-  heldReadOn.set(db, standing);
+  // A card left as it was is read again next tick: a release is never missed.
+  if (isEachRecorded) {
+    heldReadOn.set(db, standing);
+  }
 }
 
-/** `gateCard`; one that fails never holds the others, nor loses its push: it shows, and is read again (`RETRY_AFTER`). */
+/** `gateCard`; one that fails never holds the others, nor loses its push: it shows, and is read again (`RETRY_AFTER`). False when even that could not be written. */
 async function gateCardOrRetry(
   ...[d, isFollowUp, moment, now]: Parameters<typeof gateCard>
 ) {
   try {
     await gateCard(d, isFollowUp, moment, now);
+    return true;
   } catch (error: unknown) {
     const onError = (e: unknown) =>
       log("agent-service.gate", {
@@ -423,7 +443,7 @@ async function gateCardOrRetry(
         requestForOwner: d.id,
       });
     onError(error);
-    await recordDeliveredIfPending(
+    return await recordDeliveredIfPending(
       d.id,
       {
         rules: ["gate failed"],
@@ -431,7 +451,13 @@ async function gateCardOrRetry(
         verdict: "hold",
       },
       now
-    ).catch(onError);
+    ).then(
+      () => true,
+      (error_: unknown) => {
+        onError(error_);
+        return false;
+      }
+    );
   }
 }
 
