@@ -20,10 +20,11 @@ public final class HeyLifeRun {
         }
     }
 
-    public typealias VerifiedWords = @Sendable (
-        _ ask: UUID, _ within: Duration, _ onSkip: @escaping @Sendable (String) -> Void,
-        _ verify: @escaping HeyLifeLiveWords.Verify
-    ) async -> HeyLifeLiveWords.VerifiedWords?
+    public typealias VerifiedWords =
+        @Sendable (
+            _ ask: UUID, _ within: Duration, _ onSkip: @escaping @Sendable (String) -> Void,
+            _ verify: @escaping HeyLifeLiveWords.Verify
+        ) async -> HeyLifeLiveWords.VerifiedWords?
 
     /// The app around the run, as closures: the thread's ask, the pendant's audio, the paired computer, time and the log.
     public struct Needs: Sendable {
@@ -46,13 +47,11 @@ public final class HeyLifeRun {
             @MainActor @Sendable (_ ask: UUID?, _ since: Date?, _ isContinuation: Bool, _ rehearOnce: Bool) -> Void
         public var keepSmartTurn: @Sendable ([(start: Date, pcm: [Int16])]) async -> Void
         public var forgetSmartTurn: @Sendable () async -> Void
-        public var smartTurn:
-            @Sendable (_ from: Date, _ to: Date) async -> (probability: Float?, latency: TimeInterval)
+        public var smartTurn: @Sendable (_ from: Date, _ to: Date) async -> (probability: Float?, latency: TimeInterval)
         /// The kept audio of the ask, checked by `verify` (`HeyLifeLiveWords.verifiedWords`).
         public var verifiedWords: VerifiedWords
         /// The paired computer's voice check.
-        public var verdict:
-            @Sendable (_ ogg: Data, _ from: Date, _ to: Date, _ isContinuation: Bool) async -> Verdict
+        public var verdict: @Sendable (_ ogg: Data, _ from: Date, _ to: Date, _ isContinuation: Bool) async -> Verdict
         public var heardLevel: @MainActor @Sendable (_ level: Double, _ at: Date) -> Void
         public var heardWords: @MainActor @Sendable (HeyLifeLiveWords.Preview) -> Void
         public var speechEnded: @MainActor @Sendable (_ wakeStart: Date, _ at: Date) -> Void
@@ -70,17 +69,24 @@ public final class HeyLifeRun {
             isQuiet: @escaping @MainActor @Sendable (Range<Date>) -> Bool,
             listen: @escaping @MainActor @Sendable (Bool) -> Void,
             retained: @escaping @MainActor @Sendable (_ since: Date) -> [(start: Date, pcm: [Int16])],
-            followWords: @escaping @MainActor @Sendable (_ ask: UUID?, _ since: Date?, _ isContinuation: Bool, _ rehearOnce: Bool) -> Void,
+            followWords:
+                @escaping @MainActor @Sendable (
+                    _ ask: UUID?, _ since: Date?, _ isContinuation: Bool, _ rehearOnce: Bool
+                ) -> Void,
             keepSmartTurn: @escaping @Sendable ([(start: Date, pcm: [Int16])]) async -> Void,
             forgetSmartTurn: @escaping @Sendable () async -> Void,
-            smartTurn: @escaping @Sendable (_ from: Date, _ to: Date) async -> (probability: Float?, latency: TimeInterval),
+            smartTurn:
+                @escaping @Sendable (_ from: Date, _ to: Date) async -> (probability: Float?, latency: TimeInterval),
             verifiedWords: @escaping VerifiedWords,
-            verdict: @escaping @Sendable (_ ogg: Data, _ from: Date, _ to: Date, _ isContinuation: Bool) async -> Verdict,
+            verdict:
+                @escaping @Sendable (_ ogg: Data, _ from: Date, _ to: Date, _ isContinuation: Bool) async -> Verdict,
             heardLevel: @escaping @MainActor @Sendable (_ level: Double, _ at: Date) -> Void,
             heardWords: @escaping @MainActor @Sendable (HeyLifeLiveWords.Preview) -> Void,
             speechEnded: @escaping @MainActor @Sendable (_ wakeStart: Date, _ at: Date) -> Void,
             dismissHeld: @escaping @MainActor @Sendable (_ ask: UUID) -> Void,
-            send: @escaping @MainActor @Sendable (_ words: HeyLifeLiveWords.VerifiedWords, _ ask: UUID, _ speechEnd: Date) -> Bool
+            send:
+                @escaping @MainActor @Sendable (_ words: HeyLifeLiveWords.VerifiedWords, _ ask: UUID, _ speechEnd: Date)
+                -> Bool
         ) {
             self.now = now
             self.sleep = sleep
@@ -490,7 +496,8 @@ public final class HeyLifeRun {
         else { return }
         liveWordsLogged = preview.ask
         // Seconds only, never the words: the wake → first words time.
-        needs.log("hey_life.live_words", ["sinceWakeS": String(format: "%.1f", needs.now().timeIntervalSince(wake.end))])
+        needs.log(
+            "hey_life.live_words", ["sinceWakeS": String(format: "%.1f", needs.now().timeIntervalSince(wake.end))])
     }
 }
 

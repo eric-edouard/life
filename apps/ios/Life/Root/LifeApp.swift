@@ -357,7 +357,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 isDictating: { library?.hasActiveDictation(at: .now) == true },
                 isQuiet: { span in
                     library?.isQuietOrDictatingNow(
-                        overlapping: CaptureInstant(span.lowerBound)..<CaptureInstant(span.upperBound), at: .now) == true
+                        overlapping: CaptureInstant(span.lowerBound)..<CaptureInstant(span.upperBound), at: .now)
+                        == true
                 },
                 listen: { [weak self] isOn in
                     guard isOn else { return capture.heyLifeShadow.setOnLevel(nil) }
