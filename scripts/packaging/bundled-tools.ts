@@ -326,7 +326,7 @@ export async function bundleGog(tools: string, cache: string, sign: Sign) {
     await rm(partial, { force: true });
     await execOk([...GOG_GO_BUILD, "-o", partial, "./cmd/gog"], {
       cwd: src,
-      // cgo on: gog keeps his Google sign-in in the Keychain through it.
+      // cgo on, as in gog's own Mac release.
       env: { ...process.env, ...MACOS_TARGET, CGO_ENABLED: "1" },
       timeout: 1_800_000,
     });

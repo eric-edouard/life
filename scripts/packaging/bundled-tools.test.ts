@@ -233,4 +233,11 @@ describe("macOS minimum of what Life.app carries", () => {
       await rm(dir, { force: true, recursive: true });
     }
   });
+
+  it("the app's build scans everything it holds, before the app is signed", async () => {
+    const build = await readFile(join(import.meta.dir, "app.ts"), "utf8");
+    const scan = build.indexOf("checkAppMacOSMinimum(app)");
+    expect(scan).toBeGreaterThan(build.indexOf("bundleBridges(join("));
+    expect(scan).toBeLessThan(build.indexOf("signWith(appEntitlements, app)"));
+  });
 });

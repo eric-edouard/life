@@ -265,11 +265,17 @@ This signs and notarizes into `dist/`. The approved GitHub tag job publishes. Wi
 check runs only on GitHub's Windows runner. When GitHub has no free Mac, a Mac release may be published by hand, on his word
 "release", and only the exact files that passed:
 
-1. Run `scripts/release/check-mac-update.ts` and `scripts/release/check-mac-dmg.ts` on the signed files. A failure ends the release.
-2. Run `bun scripts/release/release-assets.ts carry` as `release.yml`'s publish job does, with the Windows result `skipped`, so the last
-   Windows files stay in the release. Without them Windows loses its download and its updates.
-3. Upload the nine files of `dist/release-assets.txt` to a draft, and compare each one's SHA-256 with the checked file's.
-4. Publish the draft. Say in its notes that its Mac files were built by hand: they carry no GitHub attestation.
+From a clean checkout of the release's tag, with no `dist/windows`, in the order of `release.yml`'s release and publish jobs:
+
+1. Approved notes: `GITHUB_REF=refs/tags/v<version> GITHUB_SHA=<tag's commit> LIFE_VERSION=<version> bun scripts/release/release-notes.ts verify > dist/approved-notes.md`.
+2. Put them and the rollback marker in the update feed, then check both: `bun scripts/release/embed-release-notes.ts --version <version>
+   --notes dist/approved-notes.md --appcast dist/updates/appcast.xml`, then `bun scripts/release/check-rollback-shape.ts` with the
+   publish job's variables, `MAC_RESULT=success` and `WINDOWS_RESULT=skipped`.
+3. Run `scripts/release/check-mac-update.ts` and `scripts/release/check-mac-dmg.ts` on those files. A failure ends the release.
+4. `bun scripts/release/release-assets.ts carry` with the same variables, so the last Windows files stay in the release. Without them
+   Windows loses its download and its updates.
+5. `gh release create v<version> --draft --verify-tag --notes-file dist/approved-notes.md` with the nine files of
+   `dist/release-assets.txt`. Compare each uploaded file's SHA-256 with the checked one's, then publish the draft.
 
 Both scripts print a `[<seconds>s] <phase>` line per phase (`timedStep`): `release.ts` for the app build, the zip's notarization,
 the DMG and the appcast; `app.ts` for each concurrently built part (their times overlap), the bridges and the final signing.
