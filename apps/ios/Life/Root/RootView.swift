@@ -986,14 +986,14 @@ struct RootView: View {
             }
         case let .appointment(pushId, kept, origin, client):
             Task {
-                await life.openNotifiedAppointment(
-                    pushId: pushId, kept: kept, origin: origin, client: client, door: door)
+                await door.openNotifiedAppointment(
+                    pushId: pushId, kept: kept, origin: origin, client: client, life: life)
             }
         case let .exactAlert(pushId, origin, client):
             Task {
-                await life.openExactAlert(
+                await door.openExactAlert(
                     pushId: pushId, stamp: PairingStamp(life: origin, client: client),
-                    allowsChat: !showsDedicatedOnboarding, door: door
+                    allowsChat: !showsDedicatedOnboarding, life: life
                 ) { toThread() }
             }
         case .pendant:
