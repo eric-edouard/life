@@ -370,7 +370,7 @@ for (const speaker of ["owner", "unknown", "unverified correction"] as const) {
         ],
       ]);
     } finally {
-      store.db.close();
+      store.close();
       server.close();
       await rm(LEDGER, { force: true });
     }
@@ -408,7 +408,7 @@ test("voice refusal asks store exact turnRefs for every turn in the refused span
       turnRef("job-refusal", 1, iso(3)),
     ]);
   } finally {
-    store.db.close();
+    store.close();
     server.close();
     await rm(LEDGER, { force: true });
   }
@@ -480,7 +480,7 @@ test("finality: owner answer (basis=owner) during the 40 s hold stays held then 
       ["", "low"],
     ]);
   } finally {
-    store.db.close();
+    store.close();
     server.close();
     await rm(LEDGER, { force: true });
   }
@@ -537,7 +537,7 @@ test("finality: automatic recognition in the same recording still dispatches whe
       ["", "low"],
     ]);
   } finally {
-    store.db.close();
+    store.close();
     server.close();
     await rm(LEDGER, { force: true });
   }
@@ -588,7 +588,7 @@ test("finality: owner correction after a voice refusal never releases or dispatc
       readTasks().map((t) => [t.ask.instruction.quote, t.ask.after.confidence])
     ).toEqual([["", "low"]]);
   } finally {
-    store.db.close();
+    store.close();
     server.close();
     await rm(LEDGER, { force: true });
   }
@@ -650,7 +650,7 @@ test("finality: owner correction after a silent marked-wake end never writes a n
     expect(readTasks()).toHaveLength(1);
     expect(readTasks()[0]?.ask.after.markedWakeEnd).toBe("voiceUnknown");
   } finally {
-    store.db.close();
+    store.close();
     server.close();
     await rm(LEDGER, { force: true });
   }

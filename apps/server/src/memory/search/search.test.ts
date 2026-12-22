@@ -26,6 +26,7 @@ import {
   pageFixture,
   turnFixture,
 } from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { readSpokenTurns } from "../../voice-server/voice-server-conversations";
 import { apply } from "../../voice-server/voice-server-feed";
 import { openStore, storeFiles } from "../../voice-server/voice-store";
@@ -260,7 +261,7 @@ test("a voice hit is shown under a ref that opens its moment, never a turn's num
       ],
     })
   );
-  store.db.close();
+  store.close();
   const listening = spyOn(
     await import("../units/sources"),
     "listening"
@@ -407,7 +408,7 @@ test("a search opens with the situation of who it names, then everyone's lines, 
 test("search: a conversation summary is found by a word of it and listed with the ref that opens it", async () => {
   const at = "2026-10-14T10:00:00.000Z";
   const store = openStore();
-  store.db.run("update feed_state set refolding = 0 where id = 1");
+  voiceDbOf(store).run("update feed_state set refolding = 0 where id = 1");
   apply(
     store,
     pageFixture({
@@ -427,7 +428,7 @@ test("search: a conversation summary is found by a word of it and listed with th
   const keys = readSpokenTurns(store, new Map())
     .filter((t) => t.jobId === "job-search")
     .map(turnKey);
-  store.db.close();
+  store.close();
   const line = {
     at,
     madeBy: { ...madeBy, prompt: READS.conversation_summary.prompt },
@@ -480,8 +481,8 @@ test("search: a conversation summary is found by a word of it and listed with th
     rmSync(readReplyPath(at), { force: true });
     rmSync(INDEX, { force: true });
     const cleanup = openStore();
-    cleanup.db.run("delete from turns where job_id = 'job-search'");
-    cleanup.db.close();
+    voiceDbOf(cleanup).run("delete from turns where job_id = 'job-search'");
+    cleanup.close();
   }
 });
 

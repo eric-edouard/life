@@ -3,6 +3,7 @@ import { rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { voiceStore } from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import type { Store } from "../../voice-server/voice-store";
 import { TRUTH } from "../identity/read-truth";
 import { hasTruthChanged, reindex } from "../search/index-writer";
@@ -22,7 +23,7 @@ const fixture = async (): Promise<Fixture> => {
   return { file, store };
 };
 const close = async ({ file, store }: Fixture): Promise<void> => {
-  store.db.close();
+  store.close();
   await Promise.all([
     rm(file, { force: true }),
     rm(VOICE_TRUTH_STAMP, { force: true }),
@@ -36,7 +37,9 @@ describe("voice truth resync", () => {
     try {
       await reindex();
       expect(hasTruthChanged()).toBe(true);
-      f.store.db.run("update feed_state set refolding = 1 where id = 1");
+      voiceDbOf(f.store).run(
+        "update feed_state set refolding = 1 where id = 1"
+      );
       await expect(syncVoiceUnits(f.store, new Date(0))).rejects.toThrow(
         "refolding"
       );

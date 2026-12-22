@@ -21,6 +21,7 @@ import {
   pageFixture,
   turnFixture,
 } from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { apply } from "../../voice-server/voice-server-feed";
 import { openStore, WATCH } from "../../voice-server/voice-store";
 import { turnRef } from "../../voice-server/voice-turns";
@@ -302,8 +303,8 @@ test("spoken turns count by their own instant, without one he deleted or a conve
       ],
     })
   );
-  store.db.run("update feed_state set refolding = 0 where id = 1");
-  store.db.close();
+  voiceDbOf(store).run("update feed_state set refolding = 0 where id = 1");
+  store.close();
   const on = spyOn(registry, "listening").mockReturnValue(true);
   const deleted = spyOn(corrections, "deletionsNow").mockReturnValue({
     ...NO_DELETIONS,

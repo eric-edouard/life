@@ -213,10 +213,10 @@ export async function hearChatVoiceNotes(window: Window) {
  * among them (`frozenUnits`).
  */
 export async function voiceUnits(store: Store, since: Date, truth: Truth) {
-  const conversations = store.db.transaction(() => {
+  const conversations = store.transaction(() => {
     requireCaughtUp(store);
     return readConversations(store, since, voiceNames(truth));
-  })();
+  });
   const read = new Set(conversations.map((c) => c.id));
   const from = [since.toISOString(), ...conversations.map((c) => c.startedAt)]
     .map(localDate)

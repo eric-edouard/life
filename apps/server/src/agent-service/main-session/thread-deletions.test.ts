@@ -97,7 +97,7 @@ test("the agent tool server: the preview lists the entries and instructions hold
       turns: [turnFixture(0, AT, null, null)],
     })
   );
-  store.db.close();
+  store.close();
   const agentService = openAgentServiceStore(AGENT_SERVICE_STORE);
   try {
     const entry = (words: string, answer: string, refs: string[] = []) =>

@@ -570,7 +570,7 @@ test("a turn deleted inside a voice chapter (never read again) takes the quotes 
     expect(JSON.stringify(items)).not.toContain("lantern");
   } finally {
     read.mockRestore();
-    s.db.close();
+    s.close();
     for (const f of [month, day, SUPERSESSIONS, INFERRED, CORRECTIONS]) {
       rmSync(f, { force: true });
     }

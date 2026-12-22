@@ -25,6 +25,7 @@ import { SubmittedRequestEvent } from "@life/server/src/memory/owner-requests/su
 import { readUserVersion } from "@life/server/src/memory/store/projection";
 import { Correction } from "@life/server/src/records/correction";
 import { ROWS } from "@life/server/src/test-data/stored-record-schemas";
+import { voiceDbOf } from "@life/server/src/test-data/voice-store-test-db";
 import { openStore } from "@life/server/src/voice-server/voice-store";
 import { z } from "zod";
 
@@ -382,7 +383,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     seed.run(readFileSync(join(FIXTURE_DIR, "watch-voice-v1.sql"), "utf8"));
     seed.close();
 
-    const { db } = openStore(dir.path);
+    const db = voiceDbOf(openStore(dir.path));
     try {
       expect(
         db

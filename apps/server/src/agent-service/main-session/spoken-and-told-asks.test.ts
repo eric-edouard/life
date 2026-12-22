@@ -1102,7 +1102,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
         pushes.mockRestore();
         heyLife.mockRestore();
         server.close();
-        store.db.close();
+        store.close();
       },
     };
   }
@@ -2477,7 +2477,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
           ],
         })
       );
-      store.db.close();
+      store.close();
     }
     ask(
       { at: c.at(0), quote: `${first} ${second}`, ref: `${jobId}:0@x` },

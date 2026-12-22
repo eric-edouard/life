@@ -293,9 +293,9 @@ test("writeVoiceServer has only its known importers", () => {
   expect(importers(["writeVoiceServer"], "voice-server-call")).toEqual([
     "apps/server/src/host/processes/voice-switches.ts",
     "apps/server/src/host/settings/settings-gate.ts",
+    "apps/server/src/phone-push/voice-server-push.ts",
     "apps/server/src/voice-server/teach-owner-voice.ts",
     "apps/server/src/voice-server/voice-server-corrections.ts",
-    "apps/server/src/phone-push/voice-server-push.ts",
     "apps/server/src/voice-server/voice-server-speakers.ts",
   ]);
 });

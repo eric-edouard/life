@@ -714,7 +714,7 @@ describe("Matter transcript waits", () => {
         await t.end(worker);
         advance(TEN_MIN + MIN);
         const store = openStore(t.dir);
-        onTestFinished(() => store.db.close());
+        onTestFinished(() => store.close());
         const record = (closed: boolean) =>
           apply(
             store,

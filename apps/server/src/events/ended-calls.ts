@@ -191,7 +191,7 @@ function pickedUpSpansOf(rings: string[], watchDir: string) {
       what: "picked-up calls",
     });
   } finally {
-    store?.db.close();
+    store?.close();
   }
   return spans;
 }

@@ -136,7 +136,7 @@ test("heard in one recording: one ask of his words alone, marked as interjected"
     expect(asks[0]?.timing?.ended).toBe(iso(12));
     expect(JSON.stringify(asks)).not.toContain("coffee");
   } finally {
-    store.db.close();
+    store.close();
     server.close();
     await rm(LEDGER, { force: true });
   }
@@ -206,7 +206,7 @@ test("his words after an interjection that arrive later still continue his ask",
     ]);
     expect(JSON.stringify(asks)).not.toContain("coffee");
   } finally {
-    store.db.close();
+    store.close();
     server.close();
     await rm(LEDGER, { force: true });
   }
@@ -241,7 +241,7 @@ test("an unknown voice after an interjection holds the ask for naming instead of
     expect(held.heard).toBe(false);
     expect(readTasks()).toStrictEqual([]);
   } finally {
-    store.db.close();
+    store.close();
     server.close();
     await rm(LEDGER, { force: true });
   }
@@ -361,7 +361,7 @@ test("continuations across polls stay bounded by his last turn before the first 
       "on Friday at nine",
     ]);
   } finally {
-    store.db.close();
+    store.close();
     server.close();
     await rm(LEDGER, { force: true });
   }

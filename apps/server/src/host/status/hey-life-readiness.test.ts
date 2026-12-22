@@ -327,7 +327,7 @@ describe("missedWakeTurnsOf", () => {
         tWake
       );
     } finally {
-      store.db.close();
+      store.close();
     }
 
     const asks: LedgerEntry[] = [

@@ -707,7 +707,7 @@ test("a processing run reads a stored chapter unit as stored, a marked one still
   const store = openStore();
   apply(store, pageFixture({ conversations: [feedConversation("conv-1")] }));
   await poll(store, 0);
-  store.db.close();
+  store.close();
   try {
     setSettings({ sources: ["voice"] });
     await writeUnits([marked.date], [marked]);

@@ -479,7 +479,9 @@
       "-n",
       "export (async )?function read|limit|cursor",
       "apps/server/src/sources/shared/contract.ts",
-      "apps/server/src/sources/"
+      "apps/server/src/sources/",
+      "apps/server/src/voice-server/",
+      "apps/server/src/phone-push/"
     ]
   },
   {

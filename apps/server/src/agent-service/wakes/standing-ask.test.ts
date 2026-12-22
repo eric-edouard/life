@@ -51,6 +51,7 @@ import type { SourceEvent } from "../../records/source";
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { openStore, storeFiles } from "../../voice-server/voice-store";
 import { RUN_FAILURE } from "../../wire/main-session-wire";
 import { tick } from "../agent-service-cycle";
@@ -127,12 +128,12 @@ const write = (
 const say = (n: number, basis: "recognized" | null, person = "test-ana") => {
   const at = clock().toISOString();
   const store = openStore();
-  store.db.run(
+  voiceDbOf(store).run(
     `insert into turns (job_id, turn_index, conversation_id, start_at, end_at, person_id, person_name, is_owner, speaker_basis)
      values ('job-1', ?, 'c1', ?, ?, ?, 'Test Ana', 0, ?)`,
     [n, at, at, person, basis]
   );
-  store.db.close();
+  store.close();
   return {
     at,
     channel: "voice",

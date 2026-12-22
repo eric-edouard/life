@@ -49,6 +49,7 @@ import {
   turnFixture,
   voiceServer,
 } from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { writePassages } from "../../test-data/write-passages";
 import { apply } from "../../voice-server/voice-server-feed";
 import { openStore, WATCH } from "../../voice-server/voice-store";
@@ -120,8 +121,8 @@ function recorded() {
       ],
     })
   );
-  store.db.run("update feed_state set refolding = 0 where id = 1");
-  store.db.close();
+  voiceDbOf(store).run("update feed_state set refolding = 0 where id = 1");
+  store.close();
 }
 
 /** One fact read from the turn's words, as extraction writes it. */

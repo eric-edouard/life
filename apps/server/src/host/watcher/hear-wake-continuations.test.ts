@@ -10,6 +10,7 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { apply, poll } from "../../voice-server/voice-server-feed";
 import { hear } from "./hear-wake-words";
 import { fold } from "./hearing-queue";
@@ -328,7 +329,7 @@ test("reassigning an unattributed continuation to another speaker via feed poll 
   try {
     await poll(store, 0);
     // Preserve an unrelated pre-existing mark for another agent.
-    store.db.run(
+    voiceDbOf(store).run(
       "insert or replace into marks (job_id, turn_index, refs) values (?, ?, ?)",
       ["job-other", 0, JSON.stringify(["job-other:0"])]
     );
@@ -347,7 +348,7 @@ test("reassigning an unattributed continuation to another speaker via feed poll 
       Date.parse("2026-10-19T10:00:19Z")
     );
     const marksOf = () =>
-      store.db
+      voiceDbOf(store)
         .query<{ job_id: string; turn_index: number }, []>(
           "select job_id, turn_index from marks order by job_id"
         )
