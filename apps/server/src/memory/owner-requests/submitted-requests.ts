@@ -8,6 +8,7 @@ import {
   CONTEST_WAIT,
   contestOf,
   heldNowOf,
+  hisOpenCardsOf,
   isSameAsker,
   isSameChat,
 } from "./draft-contest";
@@ -353,12 +354,14 @@ function contestedOf(
   }
   // A send running into its chat holds every card contesting there, however they chain.
   const isSending = own.some((x) => isSendingOf(x) && isSameChat(x, d));
+  const held = heldNowOf(byId(), d.contests);
   return contestOf(
     d,
-    heldNowOf(byId(), d.contests),
+    held,
     mergers.get(d.id),
     isSending,
-    now
+    now,
+    hisOpenCardsOf(own, d, held?.id, now).length > 0
   );
 }
 

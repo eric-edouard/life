@@ -1,5 +1,5 @@
 {
-  "codeSha256": "b98cf66a455634997fcc71eb2cfd2f4bbdea34be5269425aaa929fc7bc00349f",
+  "codeSha256": "38c5871b2339085406d71d6248697833dfd57281f04a3b28f2dcfe7429184c15",
   "engine": "openrouter",
   "file": "agent-service-brief.v19.md",
   "mode": "live",
@@ -8,7 +8,7 @@
     {
       "id": "worker-subject-on-short-turn",
       "inputSha256": "ba8b245b0948d35326e9d8306b0fec2e60fa2bd6899fb8f5e479158f42458284",
-      "outputSha256": "ac19a259e576349684f850914895549156b6f57678bc91c6ee611153fa35e211",
+      "outputSha256": "cfe10bc9ded88f513868f48ff50f04e55268dbea4bf09137ce6915f43be725c5",
       "passed": true,
       "systemSha256": "ba7ca88c5fd61db3855dc49f6fd51ad915e3d72147995a6db8d858738da1e151"
     },
@@ -64,7 +64,7 @@
     {
       "id": "worker-choose-sign-in-route",
       "inputSha256": "dd2a3e0bb81b2b100116741b94f8f4d33f04b5fa6a46eb14aebd1186217defbb",
-      "outputSha256": "bca97971a7690d3845420aed14e30f8595bdbd6634e8160cfdf7e14e3c95d5f1",
+      "outputSha256": "198e81bd8c474ae7f8489d826866bd9a823ec0345080831e8d006f112718a080",
       "passed": true,
       "systemSha256": "8157bc9b4b43d6ac62eb1bfa4ecc87f6760abe1f43a1d5163d774d45718e7eed"
     },
@@ -161,7 +161,7 @@
     }
   ],
   "outputs": "prompts/rechecks/agent-service-brief.calls.json",
-  "outputsSha256": "0d750db9be440f287e17b8fa89eb07a689cf344df37173541d568b9c844292f2",
+  "outputsSha256": "bb796283020b3a947bd0acb22d9a1f866644885f6cb426a16256866f0972af7e",
   "promptSha256": "f3609841a0be8a1df7a8fed44cf3f37a2333a3384e2e627dd0ed93f0c4456595",
   "realCalls": 22,
   "routes": ["openrouter:DeepInfra"]

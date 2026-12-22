@@ -3,6 +3,7 @@ import LifeWire
 import AppIntents
 import BackgroundTasks
 import Glance
+import HeyLife
 import LifeUI
 import Library
 import MacLink
@@ -10,7 +11,6 @@ import OwnerSettings
 import AudioPipeline
 import ServerAPI
 import SwiftUI
-import Synchronization
 import Timeline
 import TipKit
 import UIKit
@@ -230,8 +230,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         capture.onAudioSaved = { [sync] in sync.run(audio: true) }
         capture.onShortPress = { [sync] press in sync.pressTriggered(press) }
         life.thread.onCancelHeyLife = { [weak self] in
-            self?.verifyingTask?.cancel()
-            self?.verifyingTask = nil
+            self?.heyLifeRun.cancelCheck()
         }
         sync.onHeyLifeSwitch = { [capture, weak sync] enabled, threshold, modelSha, client in
             capture.heyLifeShadow.setEnabled(enabled, threshold: threshold, modelSha: modelSha, client: client)
@@ -336,129 +335,68 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
-    /// The newest "Hey Life" ask moved: outside Life it follows, live words hear only active/uncovered speech, and the
-    /// pendant's level listener and Smart Turn stay armed through `joinsUntil` independently of `sent` or answer phase.
+    /// The newest "Hey Life" ask moved: outside Life it follows, and its run (Kit's `HeyLifeRun`) hears it on.
     private func heyLifeChanged(_ ask: HeyLifeState?) {
-        if ask == nil || ask?.phase != .transcribing {
-            verifyingTask?.cancel()
-            verifyingTask = nil
-        }
         heyLifeOutside.follow(ask)
         HeyLifeCue.follow(ask, isOnMainThread: capture.notifier.isOnMainThread)
-        let isListening = ask?.phase == .listening && ask?.sent == nil
-        let rehearOnce = !isListening && ask?.needsPreviewRehear == true
-        let previewAsk = (isListening || rehearOnce) ? ask?.id : nil
-        let previewSince = ask?.previewSince ?? ask?.wakes.first?.start
-        let isContinuation = ask?.isContinuation == true
-        capture.heyLifeLiveWords.follow(
-            listening: previewAsk, since: previewSince, isContinuation: isContinuation, rehearOnce: rehearOnce,
-            hear: { [sync] ogg, from, to, continuation in
-                await Self.hearLiveWords(sync, ogg, from: from, to: to, isContinuation: continuation)
-            },
-            words: { [weak self] preview in await self?.heardLiveWords(preview) },
-            onEmptyRehear: { [weak self] ask, since in
-                await self?.life.thread.rehearFoundNoSpeech(ask: ask, since: since)
-            })
-        guard let ask, ask.isHearing(at: .now) else {
-            capture.heyLifeShadow.setOnLevel(nil)
-            speechEnd = nil
-            silenceWatchdog?.cancel()
-            silenceWatchdog = nil
-            logTurnRecord()
-            forgetSmartTurnAudio()
-            return
-        }
-        let heard: LiveLevel = { [weak self] level, at, start, frames, pcm in
-            Task { @MainActor in
-                self?.heardPage(level: level, at: at, start: start, frames: frames, pcm: pcm)
-            }
-        }
-        capture.heyLifeShadow.setOnLevel(heard)
-        seedSpeechEndIfNeeded(for: ask)
+        heyLifeRun.follow(ask)
     }
 
-    /// Where the listening ask's speech ends, from its newest wake on: a new wake joining the ask starts it over.
-    private var speechEnd: (wake: HeyLifeState.Wake, end: HeyLifeSpeechEnd)?
-    /// How the newest wake's ask ended, logged once as `hey_life.turn_end`, and the wake it was logged for.
-    private var turnRecord: HeyLifeTurnRecord?
-    private var turnLogged: Date?
-    /// Serialises audio writes and forgets into `SmartTurnRunner` so seeded chunks, live pages and forgets stay ordered.
-    private var smartTurnKeep: Task<Void, Never>?
+    /// One "Hey Life" ask from its wake to his words going out: the rules are Kit's `HeyLifeRun`, the wiring is here.
+    private lazy var heyLifeRun = makeHeyLifeRun()
 
-    private func keepSmartTurnAudio(_ chunks: [(start: Date, pcm: [Int16])]) {
-        guard !chunks.isEmpty else { return }
-        let previous = smartTurnKeep
-        let smartTurn = capture.smartTurn
-        smartTurnKeep = Task {
-            await previous?.value
-            await smartTurn.keep(chunks)
-        }
-    }
-
-    private func forgetSmartTurnAudio() {
-        let previous = smartTurnKeep
-        let smartTurn = capture.smartTurn
-        smartTurnKeep = Task {
-            await previous?.value
-            await smartTurn.forget()
-        }
-    }
-
-    /// Seeds `HeyLifeSpeechEnd`, `HeyLifeTurnRecord`, and `SmartTurnRunner` once per wake from the deduplicated
-    /// retained tail (`retainedChunks(since: wake.start)`), including the triggering page. Loud speech from
-    /// `wake.start` counts toward the plain 2 s cut only; Smart Turn's early 1 s cut requires `spoken` (0.5 s) of loud
-    /// speech after `wake.end`.
-    private static func activeWake(of ask: HeyLifeState) -> HeyLifeState.Wake? {
-        if ask.speechCutoff != nil, let activeStart = ask.activeWakeStart,
-            let matched = ask.wakes.first(where: { abs($0.start.timeIntervalSince(activeStart)) <= 0.5 })
-        {
-            return matched
-        }
-        return ask.wakes.last
-    }
-
-    private func seedSpeechEndIfNeeded(for ask: HeyLifeState) {
-        guard let wake = Self.activeWake(of: ask) else { return }
-        if speechEnd?.wake == wake {
-            // After a tap or earlier covered interval before any cut fired, advance turn-end past covered audio.
-            if let cutoff = ask.speechCutoff, speechEnd?.end.ended == nil,
-                let after = speechEnd?.end.after, cutoff > after
-            {
-                speechEnd = (wake, HeyLifeSpeechEnd(after: cutoff))
-            }
-            return
-        }
-        guard library?.hasActiveDictation(at: .now) != true else { return }
-        let initialAfter = max(wake.start, ask.speechCutoff ?? wake.start)
-        let initialQuickAfter = max(wake.end, ask.speechCutoff ?? wake.end)
-        speechEnd = (wake, HeyLifeSpeechEnd(after: initialAfter, quickAfter: initialQuickAfter))
-        let decoded = HeyLifeLiveWords.decode(capture.heyLifeLiveWords.retainedChunks(since: initialAfter))
-        guard !decoded.isEmpty else { return }
-        keepSmartTurnAudio(decoded)
-        let sampleRate = Int(PendantAudio.sampleRate)
-        var lastSeedEnd: Date?
-        for (start, pcm) in decoded {
-            let frames = HeyLifeSpeechEnd.levels(of: pcm, sampleRate: sampleRate)
-            let duration = Double(pcm.count) / Double(sampleRate)
-            lastSeedEnd = max(lastSeedEnd ?? start, start.addingTimeInterval(duration))
-            record(start: start, frames: frames, duration: duration, wake: wake)
-            guard ask.phase == .listening, ask.sent == nil, speechEnd?.wake == wake, speechEnd?.end.ended == nil
-            else { continue }
-            if let end = speechEnd?.end.heard(start: start, levels: frames, duration: duration) {
-                turnRecord?.ended(
-                    speechEnd: end, decidedAt: end.addingTimeInterval(HeyLifeSpeechEnd.quiet), bySmartTurn: false)
-                cut(ask: ask.id, wake: wake, at: end, isContinuation: ask.isContinuation == true)
-            }
-        }
-        guard ask.phase == .listening, ask.sent == nil, speechEnd?.wake == wake, speechEnd?.end.ended == nil
-        else { return }
-        if let lastSeedEnd {
-            armSilenceWatchdog(askId: ask.id, wake: wake, pageEnd: lastSeedEnd)
-        }
-        guard let asks = speechEnd?.end.asks, !asks.isEmpty,
-            let armAfter = speechEnd?.end.after
-        else { return }
-        Task { await askSmartTurn(asks, askId: ask.id, wake: wake, armAfter: armAfter) }
+    private func makeHeyLifeRun() -> HeyLifeRun {
+        let (capture, sync, library, thread) = (capture, sync, library, life.thread)
+        let (words, smartTurn) = (capture.heyLifeLiveWords, capture.smartTurn)
+        return HeyLifeRun(
+            HeyLifeRun.Needs(
+                now: { .now },
+                sleep: { try await Task.sleep(for: .seconds($0)) },
+                log: { appEvent($0, $1) },
+                shown: { thread.heyLife.shown },
+                isDictating: { library?.hasActiveDictation(at: .now) == true },
+                isQuiet: { span in
+                    library?.isQuietOrDictatingNow(
+                        overlapping: CaptureInstant(span.lowerBound)..<CaptureInstant(span.upperBound), at: .now)
+                        == true
+                },
+                listen: { [weak self] isOn in
+                    guard isOn else { return capture.heyLifeShadow.setOnLevel(nil) }
+                    capture.heyLifeShadow.setOnLevel { [weak self] level, at, start, frames, pcm in
+                        Task { @MainActor in
+                            self?.heyLifeRun.heardPage(level: level, at: at, start: start, frames: frames, pcm: pcm)
+                        }
+                    }
+                },
+                retained: { HeyLifeLiveWords.decode(words.retainedChunks(since: $0)) },
+                followWords: { [weak self] ask, since, isContinuation, rehearOnce in
+                    words.follow(
+                        listening: ask, since: since, isContinuation: isContinuation, rehearOnce: rehearOnce,
+                        hear: { ogg, from, to, continuation in
+                            await Self.hearLiveWords(sync, ogg, from: from, to: to, isContinuation: continuation)
+                        },
+                        words: { [weak self] preview in await self?.heyLifeRun.heardLiveWords(preview) },
+                        onEmptyRehear: { ask, since in await thread.rehearFoundNoSpeech(ask: ask, since: since) })
+                },
+                keepSmartTurn: { await smartTurn.keep($0) },
+                forgetSmartTurn: { await smartTurn.forget() },
+                smartTurn: { await smartTurn.probability(from: $0, to: $1) },
+                verifiedWords: { await words.verifiedWords(ask: $0, within: $1, onSkip: $2, verify: $3) },
+                verdict: { await Self.voiceCheck(sync, $0, from: $1, to: $2, isContinuation: $3) },
+                heardLevel: { thread.heardLevel($0, at: $1) },
+                heardWords: {
+                    thread.heardWords($0.words, start: $0.audioStart, end: $0.audioEnd, ask: $0.ask)
+                },
+                speechEnded: { wakeStart, end in
+                    thread.speechEnded(wakeStart: wakeStart, at: end)
+                    sync.speechEnded(source: CaptureStore.deviceID, wakeStart: wakeStart, at: end)
+                },
+                dismissHeld: { thread.dismissHeldHeyLife(ask: $0) },
+                send: { words, ask, speechEnd in
+                    thread.sendHeyLifeWords(
+                        words.text, ask: ask, speechEnd: speechEnd, audioStart: words.audioStart,
+                        audioEnd: words.audioEnd) != nil
+                }))
     }
 
     /// Re-checks phone dictation and quiet ranges on the main actor right before any wake side effect fires, closing
@@ -474,288 +412,21 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
     }
 
-    /// One live page from the wake detector: updates the level meter unless the page overlaps quiet/dictation audio or
-    /// ends at or before the active cut or covered audio (a duplicate or stale page never re-arms `.transcribing`),
-    /// then advances turn-end detection.
-    private func heardPage(level: Double, at: Date, start: Date?, frames: [Double], pcm: [Int16]) {
-        let duration = Double(pcm.count) / Double(PendantAudio.sampleRate)
-        let pageEnd = start.map { $0.addingTimeInterval(duration) }
-        let pageRange =
-            if let start, let pageEnd {
-                CaptureInstant(start)..<CaptureInstant(pageEnd)
-            } else {
-                CaptureInstant(at.addingTimeInterval(-duration))..<CaptureInstant(at)
-            }
-        if library?.isQuietOrDictatingNow(overlapping: pageRange, at: .now) == true { return }
-        let activeCut = speechEnd?.end.ended ?? life.thread.heyLife.shown?.speechCutoff
-        let isBeforeCut = activeCut.flatMap { ended in pageEnd.map { $0 <= ended } } ?? false
-        if !isBeforeCut {
-            let isTranscribing = life.thread.heyLife.shown?.phase == .transcribing
-            // Only frames starting strictly at or after `activeCut` may re-arm, so pre-cut speech never leaks into
-            // the post-cut threshold. While `.transcribing`, require >= 2 loud post-cut frames (~200ms) and suppress
-            // missing-timestamp peaks from flipping back to listening.
-            let liveLevel: Double
-            if let activeCut, let start, !frames.isEmpty, start < activeCut || isTranscribing {
-                let pastCut = frames.enumerated().compactMap { index, value -> Double? in
-                    let frameStart = start.addingTimeInterval(Double(index) * HeyLifeSpeechEnd.frame)
-                    return frameStart >= activeCut ? value : nil
-                }
-                let peak = pastCut.max() ?? 0
-                if isTranscribing && pastCut.count(where: { $0 >= HeyLifeState.speechLevel }) < 2 {
-                    liveLevel = min(peak, HeyLifeState.speechLevel - 0.01)
-                } else {
-                    liveLevel = peak
-                }
-            } else if isTranscribing {
-                liveLevel = min(level, HeyLifeState.speechLevel - 0.01)
-            } else {
-                liveLevel = level
-            }
-            life.thread.heardLevel(liveLevel, at: at)
-            if isTranscribing, life.thread.heyLife.shown?.phase == .listening {
-                // User resumed speaking before verification finished: cancel the stale cut so it never sends mid-sentence.
-                verifyingTask?.cancel()
-                verifyingTask = nil
-            }
+    /// The paired computer's voice check of a "Hey Life" ask's audio: his words, or a reason code.
+    private static func voiceCheck(
+        _ sync: SyncStore, _ ogg: Data, from: Date, to: Date, isContinuation: Bool
+    ) async -> HeyLifeRun.Verdict {
+        guard let client = sync.client else { return .init(text: nil, why: "unpaired") }
+        do {
+            let verdict = try await client.heyLifeVerifiedWords(ogg, from: from, to: to, isContinuation: isContinuation)
+            return .init(text: verdict.text, why: verdict.why)
+        } catch ServerClient.ClientError.server(_, let code?, _) {
+            return .init(text: nil, why: code)
+        } catch is CancellationError {
+            return .init(text: nil, why: nil)
+        } catch {
+            return .init(text: nil, why: Task.isCancelled ? nil : "request_failed")
         }
-        if let start { heardLive(start: start, frames: frames, pcm: pcm) }
-    }
-
-    /// One live page while an ask is heard: once his speech after its newest wake ends (Smart Turn's quick end or the
-    /// plain quiet, `HeyLifeSpeechEnd`), the ask says "Transcribing" and his words go at once (`SyncStore.speechEnded`).
-    /// Listening again after an end, tap, verified send, or earlier answer re-arms Smart Turn for the continuation.
-    private func heardLive(start: Date, frames: [Double], pcm: [Int16]) {
-        guard let ask = life.thread.heyLife.shown, ask.isHearing(at: start), let wake = Self.activeWake(of: ask)
-        else { return }
-        let duration = Double(pcm.count) / Double(PendantAudio.sampleRate)
-        if speechEnd?.wake != wake {
-            seedSpeechEndIfNeeded(for: ask)
-        } else if let cutoff = ask.speechCutoff, speechEnd?.end.ended == nil,
-            let after = speechEnd?.end.after, cutoff > after
-        {
-            speechEnd = (wake, HeyLifeSpeechEnd(after: cutoff))
-        }
-        // Each page's audio reaches Smart Turn in order, before any of its asks.
-        keepSmartTurnAudio([(start: start, pcm: pcm)])
-        record(start: start, frames: frames, duration: duration, wake: wake)
-        guard ask.phase == .listening, ask.sent == nil else {
-            silenceWatchdog?.cancel()
-            silenceWatchdog = nil
-            return
-        }
-        if let next = speechEnd?.end.next {
-            speechEnd = (wake, next)
-        }
-        if let end = speechEnd?.end.heard(start: start, levels: frames, duration: duration) {
-            turnRecord?.ended(
-                speechEnd: end, decidedAt: end.addingTimeInterval(HeyLifeSpeechEnd.quiet), bySmartTurn: false)
-            cut(ask: ask.id, wake: wake, at: end, isContinuation: ask.isContinuation == true)
-            return
-        }
-        let pageEnd = start.addingTimeInterval(duration)
-        armSilenceWatchdog(askId: ask.id, wake: wake, pageEnd: pageEnd)
-        guard let asks = speechEnd?.end.asks, !asks.isEmpty, let armAfter = speechEnd?.end.after else { return }
-        Task { await askSmartTurn(asks, askId: ask.id, wake: wake, armAfter: armAfter) }
-    }
-
-    /// Wall-clock watchdog when the pendant's firmware VAD stops sending BLE pages during silence: runs Smart Turn at
-    /// `quickQuiet` + BLE margin, then falls back to plain `quiet`, always calling `cut(...)` + fast verification.
-    private var silenceWatchdog: Task<Void, Never>?
-
-    /// Minimum inactivity past the pendant's normal ~1.5 s BLE page cadence before assuming firmware VAD paused pages.
-    private static let blePageCadenceMargin: TimeInterval = 1.8
-
-    private func armSilenceWatchdog(askId: UUID, wake: HeyLifeState.Wake, pageEnd: Date) {
-        silenceWatchdog?.cancel()
-        silenceWatchdog = nil
-        guard let current = speechEnd, current.wake == wake, current.end.ended == nil,
-            let lastLoud = current.end.lastLoud,
-            current.end.canEnd
-        else { return }
-        let armAfter = current.end.after
-        let alreadyQuiet = max(0, pageEnd.timeIntervalSince(lastLoud))
-        // Never fire before a normal 1.5 s live BLE page has had time to arrive and cancel this watchdog.
-        let quickDelay = max(Self.blePageCadenceMargin, HeyLifeSpeechEnd.quickQuiet - alreadyQuiet)
-        let quietDelay = max(
-            quickDelay + (HeyLifeSpeechEnd.quiet - HeyLifeSpeechEnd.quickQuiet),
-            HeyLifeSpeechEnd.quiet - alreadyQuiet + Self.blePageCadenceMargin)
-        silenceWatchdog = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(quickDelay)) } catch { return }
-            guard let self, !Task.isCancelled,
-                let active = self.speechEnd, active.wake == wake, active.end.after == armAfter,
-                active.end.ended == nil, active.end.lastLoud == lastLoud,
-                let shown = self.life.thread.heyLife.shown, shown.id == askId,
-                shown.phase == .listening, shown.sent == nil
-            else { return }
-            if active.end.canAskSmartTurn {
-                await self.smartTurnKeep?.value
-                let syntheticAsk = HeyLifeSpeechEnd.Ask(
-                    at: lastLoud.addingTimeInterval(HeyLifeSpeechEnd.quickQuiet),
-                    quiet: HeyLifeSpeechEnd.quickQuiet,
-                    speechEnd: lastLoud)
-                let answer = await self.capture.smartTurn.probability(from: armAfter, to: pageEnd)
-                guard !Task.isCancelled,
-                    var arm = self.speechEnd?.end, self.speechEnd?.wake == wake, arm.after == armAfter,
-                    arm.ended == nil, arm.lastLoud == lastLoud,
-                    let stillShown = self.life.thread.heyLife.shown, stillShown.id == askId,
-                    stillShown.phase == .listening, stillShown.sent == nil
-                else { return }
-                let end = answer.probability.flatMap { arm.decided(syntheticAsk, probability: $0) }
-                self.speechEnd = (wake, arm)
-                if self.turnRecord?.after == wake.end {
-                    self.turnRecord?.answered(
-                        syntheticAsk, probability: answer.probability, latency: answer.latency, ended: end != nil)
-                }
-                if let end {
-                    self.cut(ask: askId, wake: wake, at: end, isContinuation: stillShown.isContinuation == true)
-                    return
-                }
-            }
-            let remaining = max(0, quietDelay - quickDelay)
-            if remaining > 0 {
-                do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
-            }
-            guard !Task.isCancelled,
-                var arm = self.speechEnd?.end, self.speechEnd?.wake == wake, arm.after == armAfter,
-                arm.ended == nil, arm.lastLoud == lastLoud,
-                let stillShown = self.life.thread.heyLife.shown, stillShown.id == askId,
-                stillShown.phase == .listening, stillShown.sent == nil
-            else { return }
-            let quietAt = lastLoud.addingTimeInterval(HeyLifeSpeechEnd.quiet)
-            guard let end = arm.silenceElapsed(to: quietAt) else { return }
-            self.speechEnd = (wake, arm)
-            self.turnRecord?.ended(speechEnd: end, decidedAt: quietAt, bySmartTurn: false)
-            self.cut(ask: askId, wake: wake, at: end, isContinuation: stillShown.isContinuation == true)
-        }
-    }
-
-    /// Asks Smart Turn, one quiet frame after another, whether his turn was complete; its first yes ends his speech.
-    /// Not loaded or failing, it never answers yes and the plain quiet ends it.
-    private func askSmartTurn(
-        _ asks: [HeyLifeSpeechEnd.Ask], askId: UUID, wake: HeyLifeState.Wake, armAfter: Date
-    ) async {
-        await smartTurnKeep?.value
-        for ask in asks {
-            // A newer wake, a re-arm, an end already said, or his speech since: these asks are moot.
-            guard speechEnd?.wake == wake, speechEnd?.end.after == armAfter, speechEnd?.end.ended == nil,
-                speechEnd?.end.lastLoud == ask.speechEnd
-            else { return }
-            let answer = await capture.smartTurn.probability(from: armAfter, to: ask.at)
-            guard speechEnd?.wake == wake, speechEnd?.end.after == armAfter, var arm = speechEnd?.end,
-                let shown = life.thread.heyLife.shown, shown.id == askId, shown.phase == .listening, shown.sent == nil
-            else { return }
-            let end = answer.probability.flatMap { arm.decided(ask, probability: $0) }
-            speechEnd = (wake, arm)
-            if turnRecord?.after == wake.end {
-                turnRecord?.answered(ask, probability: answer.probability, latency: answer.latency, ended: end != nil)
-            }
-            guard let end else { continue }
-            cut(ask: askId, wake: wake, at: end, isContinuation: shown.isContinuation == true)
-            return
-        }
-    }
-
-    /// In-flight speaker verification for the active wake cut: cancelled immediately if the ask is cancelled.
-    private var verifyingTask: Task<Void, Never>?
-
-    /// His speech after `wake` ended at `end`: moves the ask to "Transcribing", ends its fragment, and runs fast
-    /// owner-voice verification for both initial wakes and continuations.
-    private func cut(ask: UUID, wake: HeyLifeState.Wake, at end: Date, isContinuation: Bool) {
-        silenceWatchdog?.cancel()
-        silenceWatchdog = nil
-        life.thread.speechEnded(wakeStart: wake.start, at: end)
-        sync.speechEnded(source: CaptureStore.deviceID, wakeStart: wake.start, at: end)
-        verifyingTask?.cancel()
-        verifyingTask = Task { await sendVerifiedWords(ask: ask, speechEnd: end, isContinuation: isContinuation) }
-    }
-
-    /// How long his ask waits at its speech end for the paired computer's verdict before the pendant's ask stays his
-    /// ask: a verdict (turns, then one embedding per turn) takes well under it.
-    private static let verdictWait: Duration = .seconds(4)
-
-    /// His speech ended (the owner's rulings of 21 Dec 2026: hands-free yes, ship live): everything heard since the wake
-    /// goes once to the paired computer, which gives his words only when the wake phrase opens them and every turn
-    /// is his voice (`POST /dictation/hey-life/verified`). Those words go as his ask with their exact submitted audio
-    /// bounds (`LifeThread.sendHeyLifeWords(_:ask:speechEnd:audioStart:audioEnd:)`).
-    private func sendVerifiedWords(ask: UUID, speechEnd: Date, isContinuation: Bool) async {
-        let why = VerdictWhy()
-        let verify: HeyLifeLiveWords.Verify = { [sync] ogg, from, to in
-            guard let client = sync.client else {
-                why.set("unpaired")
-                return nil
-            }
-            do {
-                let verdict = try await client.heyLifeVerifiedWords(
-                    ogg, from: from, to: to, isContinuation: isContinuation)
-                why.set(verdict.why)
-                return verdict.text
-            } catch ServerClient.ClientError.server(_, let code?, _) {
-                why.set(code)
-                return nil
-            } catch is CancellationError {
-                return nil
-            } catch {
-                if !Task.isCancelled { why.set("request_failed") }
-                return nil
-            }
-        }
-        let localSkip = VerdictWhy()
-        let verified = await capture.heyLifeLiveWords.verifiedWords(
-            ask: ask, within: Self.verdictWait,
-            onSkip: { localSkip.set($0) },
-            verify: verify
-        )
-        // Seconds and a reason only, never the words: live tuning of the verified send.
-        let since = String(format: "%.1f", Date.now.timeIntervalSince(speechEnd))
-        guard let verified else {
-            let reason: String
-            if let local = localSkip.value, local != "server_empty" {
-                reason = local
-            } else {
-                reason = why.value ?? localSkip.value ?? "no_verdict"
-            }
-            appEvent("hey_life.auto_send_skipped", ["sinceSpeechEndS": since, "why": reason])
-            if reason == "held" {
-                // Mac dictation quiet range held this wake; batch upload will also hold it, so clear the composer.
-                life.thread.dismissHeldHeyLife(ask: ask)
-            }
-            return
-        }
-        guard !Task.isCancelled,
-            let current = life.thread.heyLife.shown,
-            current.id == ask,
-            current.phase == .transcribing
-        else {
-            appEvent("hey_life.auto_send_skipped", ["sinceSpeechEndS": since, "why": "resumed_speaking"])
-            return
-        }
-        guard
-            life.thread.sendHeyLifeWords(
-                verified.text, ask: ask, speechEnd: speechEnd,
-                audioStart: verified.audioStart, audioEnd: verified.audioEnd) != nil
-        else {
-            appEvent("hey_life.auto_send_skipped", ["sinceSpeechEndS": since, "why": "not_waiting"])
-            return
-        }
-        appEvent("hey_life.auto_sent", ["sinceSpeechEndS": since])
-    }
-
-    /// Feeds the page or seeded chunk to its wake's record: a new wake logs the last one's first.
-    private func record(start: Date, frames: [Double], duration: TimeInterval, wake: HeyLifeState.Wake) {
-        guard turnLogged != wake.end else { return }
-        if turnRecord?.after != wake.end {
-            logTurnRecord()
-            turnRecord = HeyLifeTurnRecord(after: wake.end)
-        }
-        turnRecord?.heard(start: start, levels: frames, duration: duration)
-        if turnRecord?.isDone == true { logTurnRecord() }
-    }
-
-    private func logTurnRecord() {
-        guard let turnRecord else { return }
-        appEvent("hey_life.turn_end", turnRecord.fields)
-        turnLogged = turnRecord.after
-        self.turnRecord = nil
     }
 
     /// One hearing of a "Hey Life" ask's live words by the paired computer: `held` (it may be his dictation to the
@@ -777,19 +448,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         } catch {
             return .held
         }
-    }
-
-    /// The ask whose first live words were logged (`hey_life.live_words`).
-    private var liveWordsLogged: UUID?
-
-    private func heardLiveWords(_ preview: HeyLifeLiveWords.Preview) {
-        life.thread.heardWords(preview.words, start: preview.audioStart, end: preview.audioEnd, ask: preview.ask)
-        guard liveWordsLogged != preview.ask, let shown = life.thread.heyLife.shown, shown.id == preview.ask,
-            let wake = shown.wakes.first
-        else { return }
-        liveWordsLogged = preview.ask
-        // Seconds only, never the words: the wake → first words time.
-        appEvent("hey_life.live_words", ["sinceWakeS": String(format: "%.1f", Date.now.timeIntervalSince(wake.end))])
     }
 
     /// Life's thread pushes are alerts, which never wake the app: the notification extension pings once it kept the
@@ -893,11 +551,4 @@ extension View {
             .environment(app.playback).environment(app.appleHealth).environment(app.onboarding)
             .environment(\.facePictures, (app.life.parties.pictures).images)
     }
-}
-
-/// Why the paired computer gave no words for a verified send: a reason code only, never words (`hey_life.auto_send_skipped`).
-nonisolated private final class VerdictWhy: Sendable {
-    private let why = Mutex<String?>(nil)
-    var value: String? { why.withLock { $0 } }
-    func set(_ value: String?) { why.withLock { $0 = value } }
 }

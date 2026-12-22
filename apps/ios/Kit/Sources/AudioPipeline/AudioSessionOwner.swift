@@ -64,7 +64,11 @@ public final class AudioSessionOwner {
                 switch use {
                 // `.playback` plays through the ring/silent switch, which mutes the default `.soloAmbient`.
                 case .playback?: try session.setCategory(.playback, mode: .spokenAudio)
-                case .recording?: try session.setCategory(.record, mode: .measurement)
+                case .recording?:
+                    try session.setCategory(.record, mode: .measurement)
+                    // iOS mutes every haptic while the microphone is open unless asked not to: the tap that stops a
+                    // dictation was never felt. Refused, the recording still goes on.
+                    try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
                 case nil: try session.setActive(false, options: .notifyOthersOnDeactivation)
                 }
                 if use != nil { try session.setActive(true) }

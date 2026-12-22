@@ -105,6 +105,7 @@ Kit builds and tests on the Mac:
   that names the Mac's key goes over iroh (`MacLinkURLProtocol`, the one session maker for Life and the server). The
   app's Keychain (`Keychain`, its service a parameter) and the Mac link's secret (`MacLinkSecret`) live here too.
 - `Export`: the export, backup and restore formats (`docs/voice/formats.md`).
+- `HeyLife`: one "Hey Life" ask from its wake to his words going out ([where each part is](hey-life.md)).
 - `Incidents`, `Glance`, `OwnerSettings`, `Health`: capture facts for screens, the Watch and widgets; settings;
   crash and health reports.
 

@@ -393,7 +393,8 @@ idle (`host/windows/update.ts`).
 
 ## Pages
 
-Life serves no web pages but Windows' setup (below). The gateway's server serves the connector, its issuer and the brand, and none of the owner's
+Life serves no web pages but the artifacts he publishes (`GET /p/<token>`, `host/http/artifact-routes.ts`) and Windows' setup
+(below). The gateway's server serves those pages, the connector, its issuer and the brand, and none of the owner's
 data before a token. Every route is a Hono app; `server.ts` mounts one app per port and `Bun.serve` only listens. The web
 app and the legacy portrait (`/me`) were removed on 8 Nov 2026; the server version will build what it needs.
 

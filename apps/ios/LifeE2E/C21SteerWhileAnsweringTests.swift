@@ -78,6 +78,8 @@ import XCTest
             appears(add, "a fresh selection")
             XCTAssertFalse(add.isEnabled)
             XCTAssertTrue(app.buttons["Choose from Files"].isHittable)
+            // Nothing of the sheet sits under the clock (22 Dec 2026).
+            XCTAssertGreaterThan(app.buttons["Cancel"].firstMatch.frame.minY, app.frame.midY)
             tapAtRest(app.buttons["Cancel"].firstMatch)
             vanishes(add, "the dismissed picker")
         }

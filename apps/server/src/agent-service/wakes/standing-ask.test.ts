@@ -137,7 +137,7 @@ const direct = (scope = PARENT) =>
 
 /** The ids opened one by one from the chat's store. */
 const opened: string[] = [];
-const line: ListenedSource = {
+const chatStore: ListenedSource = {
   ...chatSource(stored),
   messageAt: (id) => {
     opened.push(id);
@@ -152,10 +152,10 @@ async function requestsOnly(o: { agentReplies?: boolean } = {}) {
   const before = readSettings();
   onTestFinished(() => writeSettings(SETTINGS, before));
   stored.length = 0;
-  spyOn(sources, "enabledSources").mockReturnValue([line]);
+  spyOn(sources, "enabledSources").mockReturnValue([chatStore]);
   opened.length = 0;
   const s = setup();
-  s.agentService.sources = [line];
+  s.agentService.sources = [chatStore];
   await s.waiting();
   advance(MIN);
   setSettings({

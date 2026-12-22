@@ -17,6 +17,9 @@ phone app proves the install by itself). Your computer holds the address's certi
 way to it: the relay passes it on without being able to read it. `bun life web-address status` shows the address. If
 your connector already has an address (a tunnel below), Life keeps it.
 
+The same address shows the pages you ask Life to make: “build me a small game and send me the link” gives a link anyone can
+open, without an account, while your computer is awake and online. Ask Life to take a page down and its link stops working.
+
 On Windows, choose a name before pairing or keep the random one. Life checks availability after pairing.
 If the name is taken, open **Set up Life** from the tray and select **Web address**. You can replace a random
 address once. Both names remain public in certificate logs and lead to this computer. Apps may ask you to sign

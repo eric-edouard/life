@@ -13,7 +13,6 @@ import { join, resolve } from "node:path";
 import {
   defaultSkillRootsOf,
   PINNED_FRONTEND_DESIGN_SOURCE,
-  PUBLIC_ARTIFACT_HOSTING_ENABLED,
   readArtifactCapabilities,
 } from "./artifact-context";
 import {
@@ -185,7 +184,6 @@ describe("artifact-store: immutable revisions, tampering checks, preservation an
     const baseDir = makeTempDir();
     updateArtifactPreferences(
       {
-        defaultShareDays: null,
         footer: null,
         themeSwitch: false,
         useLifeTheme: false,
@@ -197,15 +195,13 @@ describe("artifact-store: immutable revisions, tampering checks, preservation an
       {
         footer: undefined,
         themeSwitch: undefined,
-        useLifeTheme: undefined,
-        defaultShareDays: 14,
+        useLifeTheme: true,
       },
       baseDir
     );
-    expect(updated.useLifeTheme).toBe(false);
+    expect(updated.useLifeTheme).toBe(true);
     expect(updated.themeSwitch).toBe(false);
     expect(updated.footer).toBeNull();
-    expect(updated.defaultShareDays).toBe(14);
   });
 });
 
@@ -224,14 +220,10 @@ describe("artifact-context: optional preferences, design skills and capabilities
       skillRoots: [skillsRoot],
       webAddress: "example.hostedbyme.app",
     });
-    expect(PUBLIC_ARTIFACT_HOSTING_ENABLED).toBe(false);
-    expect(initial.capabilities.publicSharingEnabled).toBe(false);
     expect(initial.capabilities.phonePreviewAvailable).toBe(true);
-    expect(initial.capabilities.transport.dedicatedPublishingOrigin).toBeNull();
     expect(initial.designSkills.preferredAvailable).toBeNull();
     expect(initial.designSkills.shouldOfferFrontendDesign).toBe(true);
     expect(initial.preferences.footer).toBe("Hosted by me with Life");
-    expect(initial.preferences.defaultShareDays).toBe(30);
 
     // Pre-existing frontend-design explicitly disabled (even when designSkillOffer is still "unoffered") must NOT be re-offered.
     const frontendDir = join(skillsRoot, "frontend-design");
@@ -574,7 +566,6 @@ describe("artifact-context: optional preferences, design skills and capabilities
     // "auto" is a valid custom skill name (not reserved).
     updateArtifactPreferences(
       {
-        defaultShareDays: 14,
         designSkill: "auto",
         designSkillOffer: {
           decidedAt: "2026-12-20T12:00:00.000Z",
@@ -615,7 +606,6 @@ describe("artifact-context: optional preferences, design skills and capabilities
     );
     expect(afterCustomReset.designSkill).toBeUndefined();
     expect(afterCustomReset).toMatchObject({
-      defaultShareDays: 14,
       designSkillOffer: {
         decidedAt: "2026-12-20T12:00:00.000Z",
         scope: "user",

@@ -14,9 +14,8 @@ struct ArtifactPresentation: Identifiable {
 /// Isolated offline preview of a private artifact revision fetched over the authenticated paired channel.
 /// Independently verifies the snapshot digest in `LifeTransport`, extracts and digest-checks the host's escaped
 /// `srcdoc` into an in-memory `life-preview://local/content` scheme handler (leaving the verified snapshot intact),
-/// installs a fail-closed `WKContentRuleList` blocking all network loads, and disables all page content JavaScript
-/// (`allowsContentJavaScript = false`) — injecting only the phone's reviewed declarative runtime in `.defaultClient`
-/// for interactive HTML calculators.
+/// and installs a fail-closed `WKContentRuleList` blocking all network loads. An `html` draft runs its own scripts inside
+/// the sandboxed frame; a `markdown` one runs none.
 struct ArtifactPreviewPage: View {
     private struct ReadyPreview {
         let payload: ArtifactPreviewPayload
@@ -45,7 +44,7 @@ struct ArtifactPreviewPage: View {
                 ArtifactSandboxedWebView(
                     prepared: ready.prepared,
                     contentRuleList: ready.ruleList,
-                    enablesReviewedInteractiveRuntime:
+                    allowsPageScripts:
                         ready.payload.manifest.format == "html" && ready.prepared.sandboxAllowsScripts
                 )
                 .id(ready.payload.verifiedDigest)
@@ -77,11 +76,17 @@ struct ArtifactPreviewPage: View {
 }
 
 /// Opaque, non-persistent `WKWebView` with pre-installed network-blocking `WKContentRuleList`, in-memory private
-/// `life-preview://local/content` scheme handler, content JavaScript disabled on every navigation, zero popups, zero
-/// native JS bridges and strict main-frame blank / subframe content navigation denial.
+/// `life-preview://local/content` scheme handler, page scripts in the sandboxed frame only, zero popups, zero native JS
+/// bridges and strict main-frame blank / subframe content navigation denial.
 private struct ArtifactSandboxedWebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+        let allowsPageScripts: Bool
         var loadedHTML: String?
+
+        init(allowsPageScripts: Bool) {
+            self.allowsPageScripts = allowsPageScripts
+            super.init()
+        }
 
         func webView(
             _: WKWebView,
@@ -89,7 +94,8 @@ private struct ArtifactSandboxedWebView: UIViewRepresentable {
             preferences: WKWebpagePreferences
         ) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
             await Task.yield()
-            return ArtifactPreviewWebKit.decidePolicy(for: navigationAction, preferences: preferences)
+            return ArtifactPreviewWebKit.decidePolicy(
+                for: navigationAction, preferences: preferences, allowsPageScripts: allowsPageScripts)
         }
 
         func webView(
@@ -108,7 +114,7 @@ private struct ArtifactSandboxedWebView: UIViewRepresentable {
 
     let prepared: PreparedArtifactPreview
     let contentRuleList: WKContentRuleList
-    let enablesReviewedInteractiveRuntime: Bool
+    let allowsPageScripts: Bool
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
         coordinator.loadedHTML = nil
@@ -119,13 +125,13 @@ private struct ArtifactSandboxedWebView: UIViewRepresentable {
         uiView.configuration.userContentController.removeAllUserScripts()
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> Coordinator { Coordinator(allowsPageScripts: allowsPageScripts) }
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = ArtifactPreviewWebKit.makeConfiguration(
             documentData: prepared.documentData,
             contentRuleList: contentRuleList,
-            enablesReviewedInteractiveRuntime: enablesReviewedInteractiveRuntime
+            allowsPageScripts: allowsPageScripts
         )
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.isOpaque = false
