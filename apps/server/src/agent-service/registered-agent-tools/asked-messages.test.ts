@@ -490,6 +490,41 @@ test("asked to approve, then to send it, in one turn: that same card is sent", a
   expect(cardCount()).toBe(1);
 });
 
+test("asked to approve, edited by his hand, then to send it: his words wait for his Send, shown as they stand", async () => {
+  const { his } = world();
+  const asked = await his("We land at six");
+  await editDraftByHand(asked.id, {
+    bubbles: [{ i: 0, text: "At seven, wait" }],
+  });
+  const again = await his("We land at six", NOW);
+  expect(again).toMatchObject({ answered: false, id: asked.id });
+  expect(again.why).toContain(`he edited ${asked.id} by hand`);
+  expect(again.shown).toContain("At seven, wait");
+  expect(sent).toEqual([]);
+  expect(stateNow(asked.id)).toBe("open");
+});
+
+test("his hand edit landing while the card is being sent at once: nothing goes", async () => {
+  const { his } = world();
+  const asked = await his("We land at six");
+  spies.push(
+    spyOn(inbox, "readOpenRequestForOwner").mockImplementation(
+      async (ref: string) => {
+        await editDraftByHand(ref, {
+          bubbles: [{ i: 0, text: "At seven, wait" }],
+        });
+        return {
+          ...(await readOpen(ref)),
+          cardVersion: storedCardVersionNow(ref),
+        };
+      }
+    )
+  );
+  expect(await his("We land at six", NOW)).toMatchObject({ answered: false });
+  expect(sent).toEqual([]);
+  expect(stateNow(asked.id)).toBe("open");
+});
+
 test("a retry after `not sent:` tells the same outcome and tries nothing; `revises` replaces it", async () => {
   const { his } = world();
   deliver = () => Promise.reject(new Error("not sent: the bridge is away"));

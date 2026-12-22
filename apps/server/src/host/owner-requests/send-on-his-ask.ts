@@ -147,6 +147,12 @@ export async function sendCardOnHisAsk(
     );
   }
   const { cardVersion } = open;
+  // Read after the version: an edit of his before it is seen here, one after it fails the answer door's version check.
+  if (readAll().get(asked.id)?.handEditedAt !== undefined) {
+    return held(
+      `he edited ${asked.id} by hand: those words wait for his own Send. If he asked for other words, replace it with \`revises: "${asked.id}"\`.`
+    );
+  }
   // Its outcome (`send`: sent, `not sent:` reopening the card, or `may have gone:`) is the answer door's, as on his tap.
   return {
     answered: true as const,

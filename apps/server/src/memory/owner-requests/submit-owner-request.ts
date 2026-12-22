@@ -471,7 +471,8 @@ async function submitRequestForOwner(
     return {
       id: first,
       isAlreadyAsked: true as const,
-      shown: requestShownOf(ask, draft),
+      // As it stands: he may have edited its draft by hand since.
+      shown: requestShownOf(ask, readAll().get(first)?.draft ?? draft),
     };
   }
   // Read once for his sign-in decline and the contest; the decline before the agent's own checks, so its words reach the asker.
