@@ -3,14 +3,14 @@ import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 import { DAY, HOUR } from "../../core/clock";
 import { seedMatterEvents } from "../../test-data/test-matters";
-import { answerSubmittedRequest } from "./answer-submitted-request";
+import { answerSubmittedRequest } from "../needs-owner/answer-submitted-request";
+import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import {
   rateOffersOf,
   rateSubmittedRequest,
   withdrawAnswer,
 } from "./owner-request-after-answer";
 import { deliveryOf, recordDelivered } from "./owner-request-delivery";
-import { submitOwnerRequest } from "./submit-owner-request";
 import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,

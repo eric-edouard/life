@@ -60,7 +60,7 @@ Case notes: [Reconciliation](../../../docs/research/2026-12-12-product-discovery
 
 Answer a current question and reject a superseded one
 
-Evidence: [answer-owner-request.ts](../../../apps/server/src/memory/owner-requests/answer-owner-request.ts), [ThreadScreen.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/ThreadScreen.kt), [LifeAPI.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/connector/LifeAPI.kt), [owner-request-tools.ts](../../../apps/server/src/host/http/tools/owner-request-tools.ts), [LifeAPI.swift](../../../apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift)
+Evidence: [answer-owner-request.ts](../../../apps/server/src/memory/needs-owner/answer-owner-request.ts), [ThreadScreen.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/ThreadScreen.kt), [LifeAPI.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/connector/LifeAPI.kt), [owner-request-tools.ts](../../../apps/server/src/host/http/tools/owner-request-tools.ts), [LifeAPI.swift](../../../apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift)
 
 Related tests: [answer-stale-revision.test.ts](../../../apps/server/src/host/owner-requests/answer-stale-revision.test.ts), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift), [owner-request-tools.test.ts](../../../apps/server/src/host/http/tools/owner-request-tools.test.ts), [e2e-key-flows.test.ts](../../../scripts/e2e/e2e-key-flows.test.ts)
 
@@ -84,6 +84,6 @@ iOS examples: `testAnswerOffline`, `testFlushOnce`, `testFlushAfterOutdated`, `t
 
 Put off a card or a matter
 
-Evidence: [answer-owner-request.ts](../../../apps/server/src/memory/owner-requests/answer-owner-request.ts), [memory-correction-tools.ts](../../../apps/server/src/host/http/tools/memory-correction-tools.ts)
+Evidence: [answer-owner-request.ts](../../../apps/server/src/memory/needs-owner/answer-owner-request.ts), [memory-correction-tools.ts](../../../apps/server/src/host/http/tools/memory-correction-tools.ts)
 
-Related tests: [answer-owner-request-defer.test.ts](../../../apps/server/src/memory/owner-requests/answer-owner-request-defer.test.ts)
+Related tests: [answer-owner-request-defer.test.ts](../../../apps/server/src/memory/needs-owner/answer-owner-request-defer.test.ts)

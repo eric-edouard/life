@@ -11,8 +11,8 @@ import type { MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
-import { matterOverridesNow } from "../ledger/instructions";
 import { MATTER_LOG, OUT } from "../store/memory-paths";
+import { matterOverridesNow } from "./instructions";
 import type { MatterOverrides, MinImpact } from "./matter-attention";
 import {
   askLookAtOf,

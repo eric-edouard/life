@@ -15,6 +15,9 @@ const branches = Array.from(
 ).join("\n");
 // Spelled apart: the real-time-in-tests gate reads this file's text.
 const NOW = ["Date", "now()"].join(".");
+const EFFECTS = 'fetch("https://example.test"); Bun.spawn(["x"]);';
+const SEND =
+  'import { sendNow } from "../owner-requests/owner-request-send"; sendNow();';
 const files: Record<string, string> = {
   [`${SERVER}agent-service/moves/sql-bad.ts`]:
     'import { Database } from "bun:sqlite"; declare const db: any; db.select(); new Database("x");',
@@ -23,8 +26,11 @@ const files: Record<string, string> = {
   [`${VOICE}cut/sql-bad.ts`]: "declare const db: any; db.transaction(() => 1);",
   [`${VOICE}store/sql-good.ts`]:
     "declare const db: any; db.transaction(() => 1);",
-  [`${SERVER}memory/reads/effects-bad.ts`]:
-    'fetch("https://example.test"); Bun.spawn(["x"]);',
+  [`${SERVER}memory/reads/effects-bad.ts`]: EFFECTS,
+  [`${SERVER}memory/lookups/effects-bad.ts`]: EFFECTS,
+  [`${SERVER}memory/needs-owner/your-move.ts`]: EFFECTS,
+  [`${SERVER}memory/needs-owner/send-bad.ts`]: SEND,
+  [`${SERVER}memory/needs-owner/answer-submitted-request.ts`]: SEND,
   [`${SERVER}memory/reads/clock-bad.ts`]: `console.log(${NOW}, new Date(5));`,
   [`${SERVER}core/clock.ts`]: `console.log(${NOW});`,
   [`${SERVER}core/branches-bad.ts`]: `export function many(n: number) {\n${branches}\nreturn n;\n}\nmany(1);`,
@@ -125,8 +131,21 @@ describe("fallow policy", (): void => {
   });
 
   it("fallow-pure-reads: a read that fetches or spawns is rejected", async (): Promise<void> => {
-    expect(await rulesOn(`${SERVER}memory/reads/effects-bad.ts`)).toStrictEqual(
-      ["pure-bun-shell", "read-effects"]
+    for (const folder of ["reads", "lookups"]) {
+      expect(
+        await rulesOn(`${SERVER}memory/${folder}/effects-bad.ts`)
+      ).toStrictEqual(["pure-bun-shell", "read-effects"]);
+    }
+    expect(
+      await rulesOn(`${SERVER}memory/needs-owner/your-move.ts`)
+    ).toStrictEqual(["pure-bun-shell-your-move", "read-effects-your-move"]);
+  });
+
+  it("fallow-send-door: in needs-owner/, only the answer handler may import the send", async (): Promise<void> => {
+    const folder = `${SERVER}memory/needs-owner/`;
+    expect(await rulesOn(`${folder}send-bad.ts`)).toStrictEqual(["send-door"]);
+    expect(await rulesOn(`${folder}answer-submitted-request.ts`)).toStrictEqual(
+      []
     );
   });
 

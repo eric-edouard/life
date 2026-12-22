@@ -97,9 +97,9 @@
       "outcome": "applyInstruction appends a new schemaVersion 1 line to memory/instructions.jsonl with scope (all, person, project, matter, or channel), optional enforceable effect or free text, optional until expiry, and optional replaces id. When effect is suppress or out, applyRuleToOpenMatters runs one model call over matching open matters and closes covered ones immediately; when catch, it triggers a 14-day background re-read. Deletions require a preview digest via deleteFromMemory and hide the ins_ id at read time.",
       "limits": "Only owner token or main session on owner words may write; registered worker agents are refused. A line with until now ends immediately without running the rule-matching model call. If rule-matching fails, the instruction still records and no matters close (fail-open). Restoring an ended rule from iOS InstructionsHistoryPage appends a fresh line without replaces or original said words. Undo of a rule-closed matter records a rejected closure so that rule will not close it again.",
       "sources": [
-        "apps/server/src/memory/ledger/apply-instruction.ts:31",
-        "apps/server/src/memory/ledger/instructions.ts:84",
-        "apps/server/src/memory/ledger/rule-matches.ts:110",
+        "apps/server/src/memory/matters/apply-instruction.ts:31",
+        "apps/server/src/memory/matters/instructions.ts:84",
+        "apps/server/src/memory/matters/rule-matches.ts:110",
         "apps/server/src/host/http/tools/instruction-tools.ts:46",
         "apps/server/src/host/commands/instructions-command.ts:29",
         "apps/ios/Life/Settings/PreferenceEditor.swift:127",
@@ -109,8 +109,8 @@
         "apps/server/src/host/http/tools/instruction-tools.test.ts:68",
         "apps/server/src/host/http/tools/instruction-tools.test.ts:164",
         "apps/server/src/host/http/tools/instruction-tools.test.ts:246",
-        "apps/server/src/memory/ledger/apply-instruction.test.ts:43",
-        "apps/server/src/memory/ledger/rule-matches.test.ts:93"
+        "apps/server/src/memory/matters/apply-instruction.test.ts:43",
+        "apps/server/src/memory/matters/rule-matches.test.ts:93"
       ],
       "proof": "Tests verify connector/CLI instruction recording, replacement chains, history paging, two-step deletion by digest, immediate out/suppress matter closure, and fail-open behavior with mocked model calls.",
       "behaviors": ["settings", "matters", "rules"],
@@ -123,18 +123,18 @@
       "outcome": "decidingOf keeps the latest line per scope and drops earlier broader lines overridden by a later narrower scope (matter < person/channel < project < all). Among surviving lines, effectOf lets any refusal beat a grant (quiet over interrupt, no-drafts over drafts, private over offer, low-impact over high-impact, no-direct over direct). Every other wish is words: standingInstructionsFor gives every live line, newest first, with this precedence in words, to the observer, agents and the main session (readInForce, with lifeVoice), and the model applies each where its scope reaches.",
       "limits": "A later broader refusal still holds beside an older narrower grant because refusal-beats-grant spans surviving lines. Standing defaults on Settings General (Default mode and Card alerts) map handle and normal to null (no active line on all); picking a non-default writes an all line, and picking the default ends that line. direct expands at read to interrupt, offer, high-impact, and immediate agent wakes, never authorizing sends.",
       "sources": [
-        "apps/server/src/memory/ledger/instructions.ts:247",
-        "apps/server/src/memory/ledger/instructions.ts:272",
-        "apps/server/src/memory/ledger/instructions.ts:322",
-        "apps/server/src/memory/ledger/instructions.ts:333",
+        "apps/server/src/memory/matters/instructions.ts:247",
+        "apps/server/src/memory/matters/instructions.ts:272",
+        "apps/server/src/memory/matters/instructions.ts:322",
+        "apps/server/src/memory/matters/instructions.ts:333",
         "apps/server/src/memory/reads/instructions-view.ts:58",
         "apps/server/src/memory/matters/matter-attention.ts:21",
         "apps/server/src/memory/owner-requests/owner-request-problems.ts:505"
       ],
       "tests": [
-        "apps/server/src/memory/ledger/instructions.test.ts:21",
-        "apps/server/src/memory/ledger/instructions.test.ts:58",
-        "apps/server/src/memory/ledger/instructions.test.ts:117",
+        "apps/server/src/memory/matters/instructions.test.ts:21",
+        "apps/server/src/memory/matters/instructions.test.ts:58",
+        "apps/server/src/memory/matters/instructions.test.ts:117",
         "apps/server/src/host/http/tools/instruction-tools.test.ts:110",
         "apps/server/src/agent-service/wakes/direct.test.ts:48",
         "apps/ios/Kit/Tests/LifeConnectorTests/SettingsViewTests.swift:93"
@@ -337,7 +337,7 @@
       "outcome": "askRevision appends a revision-asked line and wakes only the asking agent so its replacement draft revises the card in place. editDraftByHand updates the card's copy and holds the matter until a turn runs after the edit. rateSubmittedRequest (offered once per local day on the first non-silent connector-answered agent card) logs a rated line (bad, okay, good, or null) and writes matter feedback; bad marks the matter not_useful so the gate suppresses future pushes for that matter. correct_memory records wrong/outdated/this-is corrections and schedules unit/day rereads via rereadAt.",
       "limits": "askRevision refuses closed cards, drafts without agents (typed or Life cards), and locks Send until a revision lands or REVISION_WAIT passes. Rating refuses cards not offered by rateOffersOf or unanswered cards. memory/labels.jsonl is read by episodes agreement scoring but has no UI, connector, or CLI writer.",
       "sources": [
-        "apps/server/src/memory/owner-requests/owner-request-revision.ts:21",
+        "apps/server/src/memory/needs-owner/owner-request-revision.ts:21",
         "apps/server/src/memory/owner-requests/owner-request-after-answer.ts:26",
         "apps/server/src/memory/owner-requests/owner-request-after-answer.ts:67",
         "apps/server/src/agent-service/owner-requests/gate.ts:189",
@@ -387,7 +387,7 @@
       "limits": "Preferences apply immediately without restart, except voice-stored openAppAfterMinutes requires voice server reachability. autoAdd automatically revokes if the owner deletes an auto-added task in Reminders/Tasks. Inferred replyHourOf yields to explicit interrupt, batch, later, or deadlines within 3 hours. Pendant warning thresholds only apply when phone.noPendant is off.",
       "sources": [
         "apps/server/src/core/preferences.ts:7",
-        "apps/server/src/memory/reads/opening-part.ts:65",
+        "apps/server/src/memory/asks/opening-part.ts:65",
         "apps/server/src/memory/matters/matter-attention.ts:35",
         "apps/server/src/agent-service/wakes/wake-rule.ts:271",
         "apps/server/src/host/acts/change-todo-item.ts:292",

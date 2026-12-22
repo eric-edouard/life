@@ -13,7 +13,7 @@ import {
   hiddenSourcesNow,
   isSourceHidden,
 } from "../../memory/corrections/hidden-sources";
-import { readFetch } from "../../memory/reads/words";
+import { readFetch } from "../../memory/lookups/words";
 import { linesFromEnd } from "../../memory/runs/run-log";
 import { decode, encode, MAX_PAGE, PAGE } from "../../memory/store/page-cursor";
 import { dayNow, dayRanges, localTime } from "../../memory/time/zone-store";

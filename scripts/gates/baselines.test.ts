@@ -1,21 +1,24 @@
-import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
-import { repoFiles } from "@life/server/src/core/git";
+import { gitOut, repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
+import { testWorkspace } from "../shared/test-workspace";
 import type { ReadAt } from "./baselines";
 import {
   baseInventoryOf,
   baselineRisesOf,
+  checkBaselinesMerge,
   CODE_TABLES,
   datedProblemsOf,
-  isZoneSplit,
   NOT_RATCHETS,
+  RISE_NEEDS_OWNER,
   risesOf,
   tableOf,
 } from "./baselines";
+import { canRaiseBaselines } from "./check-scope";
 
 const nowhere = () => false;
 
@@ -116,7 +119,8 @@ test("baselines: in-code tables, retiring, line caps, fallow, lint and the unaud
       readerOf(files),
       nowhere,
       () => headFiles,
-      (args) => (args[0] === "listed" ? 2 : 0)
+      (args) => (args[0] === "listed" ? 2 : 0),
+      () => new Map()
     );
   expect(
     rises({
@@ -265,22 +269,6 @@ test("baselines: in-code tables, retiring, line caps, fallow, lint and the unaud
   ).toEqual([
     `${SUPPRESSIONS}["x/a.ts"] gained "life/no-tools-in-model-calls"`,
   ]);
-  expect(
-    isZoneSplit(
-      { a: [], host: ["a"] },
-      { "a-1": [], host: ["a-1"] },
-      "host",
-      "a-1"
-    )
-  ).toBe(true);
-  expect(
-    isZoneSplit(
-      { a: [], b: [], host: ["a"] },
-      { a: [], b: [], host: ["a", "b"] },
-      "host",
-      "b"
-    )
-  ).toBe(false);
   const drift = (n: number) =>
     JSON.stringify(
       Array.from({ length: n }, () => ({ ruling: "round-1-unaudited: x" }))
@@ -444,7 +432,8 @@ test("baselines: moved control symbols retain their allowance, new or increased 
       }),
       nowhere,
       () => [],
-      () => 0
+      () => 0,
+      () => new Map()
     );
   expect(changes([{ ...row, file: "after.swift" }])).toEqual([]);
   expect(changes([{ ...row, count: 2 }])).toHaveLength(1);
@@ -472,4 +461,285 @@ test("renaming the agent service SQL policy preserves the per-method ceiling", (
     risesOf(base, { [key.replace("query", "run")]: 1 }, "policy", () => true)
   ).toHaveLength(1);
   expect(baseInventoryOf("other.json", old)).toStrictEqual(JSON.parse(old));
+});
+
+describe("the door understands a folder split", () => {
+  // `reads` reaches `asks` and itself; `asks` and `sends` are beside it. Files move between folders, never in content.
+  const zone = (name: string) => ({ name, patterns: [`apps/m/${name}/**`] });
+  const baseFiles = [
+    "apps/m/asks/a.ts",
+    "apps/m/asks/b.ts",
+    "apps/m/loose.ts",
+    "apps/m/reads/r.ts",
+    "apps/m/sends/s.ts",
+  ];
+  const zonesAtBase = [zone("asks"), zone("reads"), zone("sends")];
+  const allowsAtBase = { asks: [], reads: ["asks"], sends: [] };
+  type Zones = (ReturnType<typeof zone> & Record<string, unknown>)[];
+  const config = (zones: Zones, allows: Record<string, string[]>) =>
+    JSON.stringify({
+      boundaries: {
+        rules: Object.entries(allows).map(([from, allow]) => ({ allow, from })),
+        zones,
+      },
+    });
+  /** What the door says when `moves` (new path to old) and `added` files land with a `found` zone `reads` may import. */
+  const risesFor = ({
+    added = [],
+    allows = {},
+    moves = {},
+    rows = [],
+    zones = [zone("found"), ...zonesAtBase],
+  }: {
+    added?: string[];
+    allows?: Record<string, string[]>;
+    moves?: Record<string, string>;
+    rows?: unknown[];
+    zones?: Zones;
+  }) => {
+    const gone = new Set(Object.values(moves));
+    return baselineRisesOf(
+      readerOf({
+        ".fallowrc.json": {
+          base: config(zonesAtBase, allowsAtBase),
+          head: config(zones, {
+            ...allowsAtBase,
+            found: [],
+            reads: ["asks", "found"],
+            ...allows,
+          }),
+        },
+        "scripts/gates/exemptions.json": { head: JSON.stringify(rows) },
+      }),
+      (path) => baseFiles.includes(path),
+      () => [
+        ...baseFiles.filter((file) => !gone.has(file)),
+        ...Object.keys(moves),
+        ...added,
+      ],
+      () => 0,
+      () => new Map(Object.entries(moves))
+    );
+  };
+  const refused = (item: string) => [
+    `.fallowrc.json gained ${item} without its exemptions.json row (gate fallow)`,
+  ];
+  const split = { "apps/m/found/a.ts": "apps/m/asks/a.ts" };
+
+  // regression case: zone-split-opens-nothing
+  test("zone-split: files from the importing zone and from zones it reached pass, their README aside", () => {
+    expect(risesFor({ moves: split })).toStrictEqual([]);
+    expect(
+      risesFor({
+        added: ["apps/m/found/README.md"],
+        moves: { ...split, "apps/m/found/r.ts": "apps/m/reads/r.ts" },
+      })
+    ).toStrictEqual([]);
+  });
+
+  test("zone-split: a zone drawn around files that stay where they are passes by the same rule", () => {
+    const drawn = (file: string) => [
+      { name: "found", patterns: [file] },
+      ...zonesAtBase,
+    ];
+    expect(risesFor({ zones: drawn("apps/m/asks/a.ts") })).toStrictEqual([]);
+    expect(risesFor({ zones: drawn("apps/m/sends/s.ts") })).toStrictEqual(
+      refused("reads->found")
+    );
+  });
+
+  test("zone-split: a renamed zone passes for whoever reached the old one, and for no one else", () => {
+    const renamed = {
+      moves: {
+        "apps/m/found/a.ts": "apps/m/asks/a.ts",
+        "apps/m/found/b.ts": "apps/m/asks/b.ts",
+      },
+      zones: [zone("found"), zone("reads"), zone("sends")],
+    };
+    expect(risesFor(renamed)).toStrictEqual([]);
+    expect(
+      risesFor({ ...renamed, allows: { sends: ["found"] } })
+    ).toStrictEqual(refused("sends->found"));
+  });
+
+  test.each([
+    ["an empty new zone", {}],
+    ["a new zone holding only a README", { added: ["apps/m/found/README.md"] }],
+    [
+      "one file from an unreachable zone among reachable ones",
+      { moves: { ...split, "apps/m/found/s.ts": "apps/m/sends/s.ts" } },
+    ],
+    [
+      "one new file among moved ones",
+      { added: ["apps/m/found/new.ts"], moves: split },
+    ],
+    [
+      "one new data file, since code can import it",
+      { added: ["apps/m/found/new.json"], moves: split },
+    ],
+    [
+      "a file no zone held at the base",
+      { moves: { ...split, "apps/m/found/loose.ts": "apps/m/loose.ts" } },
+    ],
+    [
+      "a zone whose files an earlier zone already takes",
+      {
+        moves: split,
+        zones: [zone("asks"), { ...zone("asks"), name: "found" }],
+      },
+    ],
+    [
+      "a new zone with a pattern that matches nothing",
+      {
+        moves: split,
+        zones: [
+          {
+            name: "found",
+            patterns: ["apps/m/found/**", "./apps/m/sends/**"],
+          },
+          ...zonesAtBase,
+        ],
+      },
+    ],
+    [
+      "a second entry of the same new zone, holding an unreachable file",
+      {
+        moves: split,
+        zones: [
+          { name: "found", patterns: ["apps/m/sends/**"] },
+          zone("found"),
+          ...zonesAtBase,
+        ],
+      },
+    ],
+    [
+      "a new zone whose pattern says every file but one, which fallow reads as a name",
+      {
+        moves: split,
+        zones: [
+          zone("found"),
+          { name: "odd", patterns: ["!apps/m/found/a.ts"] },
+          ...zonesAtBase,
+        ],
+      },
+    ],
+    [
+      "a new zone fallow reads from another root",
+      {
+        moves: split,
+        zones: [{ ...zone("found"), root: "apps" }, ...zonesAtBase],
+      },
+    ],
+    [
+      "an earlier zone fallow fills by itself",
+      {
+        moves: split,
+        zones: [zone("found"), { ...zone("asks"), autoDiscover: ["apps"] }],
+      },
+    ],
+    ["a rule for a zone that is not defined", { zones: zonesAtBase }],
+  ])("zone-split: refused, %s", (_, change) => {
+    expect(risesFor(change)).toStrictEqual(refused("reads->found"));
+  });
+
+  test("zone-split: an existing zone gaining an allowance is refused, even beside a true split", () => {
+    expect(
+      risesFor({ allows: { asks: ["sends"] }, moves: split })
+    ).toStrictEqual(refused("asks->sends"));
+    // Emptied and refilled by moves, an existing zone is still not a new one.
+    expect(
+      risesFor({
+        allows: { asks: ["sends"], reads: ["asks"] },
+        moves: {
+          "apps/m/reads/s.ts": "apps/m/sends/s.ts",
+          "apps/m/sends/a.ts": "apps/m/asks/a.ts",
+        },
+        zones: zonesAtBase,
+      })
+    ).toStrictEqual(refused("asks->sends"));
+  });
+
+  test("zone-split: a refused zone still lands with its exemptions row", () => {
+    const row = {
+      due: "2026-12-31",
+      gate: "fallow",
+      issue: 1,
+      match: "reads->found",
+      path: ".fallowrc.json",
+      reason: "made up",
+    };
+    expect(risesFor({ rows: [row] })).toStrictEqual([]);
+  });
+
+  test("zone-split: the door checks a PR that changes only fallow's zones, and skips one that cannot raise anything", () => {
+    for (const file of [
+      ".fallowrc.json",
+      "scripts/gates/retiring.json",
+      "apps/x/baseline.json",
+    ]) {
+      expect(canRaiseBaselines(["docs/a.md", file])).toBe(true);
+    }
+    expect(
+      canRaiseBaselines(["docs/a.md", "scripts/gen/fallowrc.ts", "apps/x.ts"])
+    ).toBe(false);
+  });
+
+  test("zone-split: the door reads the moves from git, on the merged tree", () => {
+    using ws = testWorkspace();
+    const put = (path: string, text: string) => {
+      mkdirSync(dirname(join(ws.path, path)), { recursive: true });
+      writeFileSync(join(ws.path, path), text);
+    };
+    const run = (...args: string[]) =>
+      gitOut(ws.path, [
+        "-c",
+        "user.name=made-up",
+        "-c",
+        "user.email=made-up@example.test",
+        ...args,
+      ]);
+    const commit = () => {
+      run("add", "-A");
+      run("commit", "-qm", "made up");
+      return run("rev-parse", "HEAD");
+    };
+    const body = (name: string) =>
+      Array.from(
+        { length: 20 },
+        (_, i) => `export const ${name}${i} = ${i};`
+      ).join("\n");
+    run("init", "-q");
+    for (const file of baseFiles) {
+      put(file, body(file.at(-4) ?? ""));
+    }
+    put(".fallowrc.json", config(zonesAtBase, allowsAtBase));
+    const base = commit();
+    const move = (from: string, to: string) => {
+      rmSync(join(ws.path, from));
+      put(to, `import "../x";\n${body(from.at(-4) ?? "")}`);
+    };
+    move("apps/m/asks/a.ts", "apps/m/found/a.ts");
+    put(
+      ".fallowrc.json",
+      config([zone("found"), ...zonesAtBase], {
+        ...allowsAtBase,
+        found: [],
+        reads: ["asks", "found"],
+      })
+    );
+    expect(checkBaselinesMerge(base, commit(), ws.path)).toStrictEqual([]);
+    move("apps/m/sends/s.ts", "apps/m/found/s.ts");
+    expect(checkBaselinesMerge(base, commit(), ws.path)).toStrictEqual([
+      ...refused("reads->found"),
+      RISE_NEEDS_OWNER,
+    ]);
+    // A name git quotes is a file like any other: this one no zone reached.
+    move("apps/m/found/s.ts", "apps/m/sends/s.ts");
+    put("apps/m/found/hé.ts", "export const made = 1;");
+    expect(checkBaselinesMerge(base, commit(), ws.path)).toStrictEqual([
+      ...refused("reads->found"),
+      RISE_NEEDS_OWNER,
+    ]);
+    // Git commits four times: slow on a loaded Mac.
+  }, 30_000);
 });

@@ -186,7 +186,7 @@
       "outcome": "Acting card answers require matching cardVersion (omitted on later/not-now), refusing stale versions with STALE_OWNER_REQUEST and zero side effects. In Messaging, ChatSends submits seenUpTo (plus sameSecond message IDs) and blocks on new incoming messages, restoring edited words to the composer and releasing matter hold while Life redrafts. Multi-bubble sends check the chat between parts; on stop with a remainder, ChatSends surfaces Try again for unsent bubbles only, whereas mayHaveGone or timeout blocks automatic retry. On Android, Draft.isShownWhole disables one-tap send whenever unknown fields or unquoted replies appear.",
       "limits": "If a network call drops with mayHaveGone or StreamDropped, the user must manually inspect the destination chat before resending. Android cannot edit drafts or render partial bubble remainders.",
       "sources": [
-        "apps/server/src/memory/owner-requests/answer-owner-request.ts:65",
+        "apps/server/src/memory/needs-owner/answer-owner-request.ts:65",
         "apps/ios/Kit/Sources/LifeMessaging/Messaging/ChatSends.swift:118",
         "apps/ios/Kit/Sources/LifeActions/LifeActions.swift:74",
         "apps/ios/Life/Messaging/ChatComposer.swift:141",

@@ -68,9 +68,9 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
             == client(RequestForOwner.Option.Takes.self)
     )
     #expect(
-        try quoted("memory/reads/opening-part.ts", /export type OpeningPart = ([^;]*);/) == client(OpeningPart.self))
+        try quoted("memory/asks/opening-part.ts", /export type OpeningPart = ([^;]*);/) == client(OpeningPart.self))
     #expect(
-        try quoted("memory/owner-requests/submitted-request-summary.ts", /isRevisingOf\(d, [^)]*\)\s*\?([^}]*)words:/)
+        try quoted("memory/needs-owner/submitted-request-summary.ts", /isRevisingOf\(d, [^)]*\)\s*\?([^}]*)words:/)
             == client(RequestForOwner.Revision.State.self))
     // A recent message's file: `KINDS`' kinds, else a document.
     #expect(

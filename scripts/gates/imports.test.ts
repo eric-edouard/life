@@ -158,7 +158,7 @@ test("only changeTodoItem writes his to-do list: it alone imports the backend, o
 // Life sends only a card's draft, on his answer to its outgoing option (.claude/rules/acts-and-sends.md): one path, from his answer to the bridge.
 test("only his answer to a decision sends: answerSubmittedRequest alone calls sendDraft, which sends through a source's send path, and only matrixSend, the one Matrix send, is built by the sources", () => {
   expect(importers(["sendDraft"], "draft-send")).toEqual([
-    "apps/server/src/memory/owner-requests/answer-submitted-request.ts",
+    "apps/server/src/memory/needs-owner/answer-submitted-request.ts",
   ]);
   // The entry's one production caller hands it the version his answer named and the card's as shown.
   const entryCallers = [...texts()].filter(
@@ -167,7 +167,7 @@ test("only his answer to a decision sends: answerSubmittedRequest alone calls se
       t.includes("await answerSubmittedRequest(")
   );
   expect(entryCallers.map(([f]) => f)).toEqual([
-    "apps/server/src/memory/owner-requests/answer-owner-request.ts",
+    "apps/server/src/memory/needs-owner/answer-owner-request.ts",
   ]);
   // The version his answer named and the card's as shown, side by side (with the matter's closing steps it read).
   expect(entryCallers[0]?.[1]).toMatch(
@@ -313,8 +313,8 @@ test("forward and recordCorrection have only their known importers", () => {
   ]);
   expect(importers(["recordCorrection"], "record-corrections")).toEqual([
     "apps/server/src/host/matters/correct-matter.ts",
-    "apps/server/src/memory/corrections/delete-from-memory.ts",
-    "apps/server/src/memory/owner-requests/answer-owner-request.ts",
+    "apps/server/src/memory/delete-from-memory.ts",
+    "apps/server/src/memory/needs-owner/answer-owner-request.ts",
   ]);
   expect(importers(["recordHisCorrection"], "correct-matter")).toEqual([
     "apps/server/src/host/commands/memory-command.ts",
@@ -775,7 +775,9 @@ test("case observer-reads-project-entry: no day-time matter writer imports a rea
   const all = texts();
   expect(
     DAY_WRITERS.flatMap((w) => {
-      const text = all.get(`apps/server/src/memory/matters/${w}.ts`);
+      const text = all.get(
+        `apps/server/src/memory/${w === "matter-candidates" ? "matters" : "observer"}/${w}.ts`
+      );
       if (text === undefined) {
         return [`${w} is missing`];
       }

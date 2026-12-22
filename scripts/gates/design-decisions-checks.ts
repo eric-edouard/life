@@ -162,7 +162,7 @@ export function extraDesignDecisionChecksOf({
       expect(read("apps/mac/Sources/LifeApp/Brand.swift")).toContain(
         "static let ok = Color(light: 0x2c7a4b, dark: 0x78b88a)"
       );
-      expect(read("apps/server/src/memory/units/email.ts")).toContain(
+      expect(read("apps/server/src/host/outputs/report-mail.ts")).toContain(
         'ok: "#2c7a4b"'
       );
     },
@@ -215,7 +215,7 @@ export function extraDesignDecisionChecksOf({
       expect(app("Thread/ThreadTurnQuestion")).toContain(
         ".overlay(alignment: .topLeading)"
       );
-      expect(read("apps/server/src/memory/reads/your-move.ts")).toContain(
+      expect(read("apps/server/src/memory/needs-owner/your-move.ts")).toContain(
         "title: step.text"
       );
     },

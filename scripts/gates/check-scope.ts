@@ -28,9 +28,38 @@ export const readChangedPaths = (
   return diff.stdout.toString().split("\0").filter(Boolean);
 };
 
+/** Where each file moved since `base` came from: its new path to its old one, by git's own rename detection. */
+export const readRenames = (
+  cwd: string,
+  base: string,
+  head?: string
+): Map<string, string> => {
+  const diff = git(cwd, [
+    "diff",
+    "--find-renames",
+    // No cap on candidates: past its default git would silently stop looking.
+    "-l0",
+    "--diff-filter=R",
+    "--name-status",
+    "-z",
+    base,
+    ...(head === undefined ? [] : [head]),
+    "--",
+  ]);
+  if (diff.exitCode !== 0) {
+    throw new Error(`Cannot read renames: ${diff.stderr.toString().trim()}`);
+  }
+  const fields = diff.stdout.toString().split("\0");
+  const renames = new Map<string, string>();
+  for (let i = 0; i + 2 < fields.length; i += 3) {
+    renames.set(fields[i + 2] ?? "", fields[i + 1] ?? "");
+  }
+  return renames;
+};
+
 // App-level contributor instructions are not build inputs.
 const APP_GUIDE =
-  /^apps\/(?:ios|voice-(?:server|quiet|identity))\/(?:AGENTS|CLAUDE)\.md$/u;
+  /^apps\/(?:ios|voice-(?:server|identity))\/(?:AGENTS|CLAUDE)\.md$/u;
 const INSTRUCTIONS =
   /^(?:AGENTS\.md|CONTRIBUTING\.md|docs\/(?:operations|builders|architecture)\.md)$/u;
 const UTILITY =
@@ -83,7 +112,7 @@ const RELEASE_FILES = new Set([
   "scripts/gates/check-swift-targets.ts",
   "scripts/gates/swift-check-steps.ts",
   "scripts/gates/outgoing.ts",
-  // The L's MARK_SCALE, which the app package draws its mark at (`scripts/packaging/app.ts`).
+  // The L's MARK_SCALE (read from tokens.css), which the app package draws its mark at (`scripts/packaging/app.ts`).
   "scripts/gen/life-l.ts",
 ]);
 export const isReleasePath = (file: string): boolean =>
@@ -293,6 +322,15 @@ const nonProductionEdgesOf = (
   ]),
 ];
 
+/** Whether a PR's files can raise a baseline, a ceiling or what a fallow zone may import: the check and the door judge those. */
+export const canRaiseBaselines = (files: readonly string[]) =>
+  files.some(
+    (f) =>
+      f.startsWith("scripts/gates/") ||
+      f.includes("baseline") ||
+      f === ".fallowrc.json"
+  );
+
 export const nonProductionStepsOf = (
   steps: Record<string, string[]>,
   files: string[],
@@ -314,10 +352,7 @@ export const nonProductionStepsOf = (
   const edges = nonProductionEdgesOf(files, hasSwiftConfig);
   const { scrub = [] } = steps;
   const kept: Record<string, string[] | false | undefined> = {
-    baselines:
-      files.some(
-        (f) => f.startsWith("scripts/gates/") || f.includes("baseline")
-      ) && steps.baselines,
+    baselines: canRaiseBaselines(files) && steps.baselines,
     // Whole repo every time: a few seconds, and bun lint holds each file to its own suppression count.
     lint:
       (lintable.length > 0 ||
@@ -399,6 +434,7 @@ export const DESIGN_TESTS = [
   "./scripts/gates/marks.test.ts",
   "./scripts/gates/ui-copy.test.ts",
   "./scripts/gates/brand.test.ts",
+  "./scripts/gen/life-l.test.ts",
   "./scripts/gates/retiring.test.ts",
 ];
 
@@ -591,9 +627,7 @@ const needsLive = (
   files: string[]
 ): boolean => {
   if (name === "baselines") {
-    return files.some(
-      (f) => f.startsWith("scripts/gates/") || f.includes("baseline")
-    );
+    return canRaiseBaselines(files);
   }
   if (name === "voice eval") {
     return scope.voice;

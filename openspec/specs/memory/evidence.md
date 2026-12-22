@@ -64,7 +64,7 @@ Related tests: [correction-writes.test.ts](../../../apps/server/src/memory/corre
 
 Preview and remove selected records or words
 
-Evidence: [deletion-targets.ts](../../../apps/server/src/memory/corrections/deletion-targets.ts), [memory-correction-tools.ts](../../../apps/server/src/host/http/tools/memory-correction-tools.ts), [delete-from-memory.ts](../../../apps/server/src/memory/corrections/delete-from-memory.ts)
+Evidence: [deletion-targets.ts](../../../apps/server/src/memory/deletion-targets.ts), [memory-correction-tools.ts](../../../apps/server/src/host/http/tools/memory-correction-tools.ts), [delete-from-memory.ts](../../../apps/server/src/memory/delete-from-memory.ts)
 
 Related tests: [deletion-door.test.ts](../../../apps/server/src/host/acts/deletion-door.test.ts)
 
@@ -74,7 +74,7 @@ Identify a person, skip the question or dismiss it permanently
 
 Evidence: [AskActionsSection.swift](../../../apps/ios/Life/Items/AskActionsSection.swift), [memory-correction-tools.ts](../../../apps/server/src/host/http/tools/memory-correction-tools.ts)
 
-Related tests: [owner-requests-dismissed.test.ts](../../../apps/server/src/memory/owner-requests/owner-requests-dismissed.test.ts), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift)
+Related tests: [owner-requests-dismissed.test.ts](../../../apps/server/src/memory/needs-owner/owner-requests-dismissed.test.ts), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift)
 
 Case notes: [Reconciliation](../../../docs/research/2026-12-12-product-discovery/reconciliation.md#life-j004).
 

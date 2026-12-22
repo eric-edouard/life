@@ -2,8 +2,8 @@ import { beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 
 import { DAY, HOUR, MIN } from "../../core/clock";
-import { answerSubmittedRequest } from "./answer-submitted-request";
-import { submitOwnerRequest } from "./submit-owner-request";
+import { answerSubmittedRequest } from "../needs-owner/answer-submitted-request";
+import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import { OWNER_REQUESTS } from "./submitted-request-events";
 import {
@@ -214,7 +214,7 @@ const withStepMatter = async (run: () => Promise<void>) => {
     },
   ] as never);
   const refs = spyOn(
-    await import("../reads/find-refs"),
+    await import("../lookups/find-refs"),
     "readRequestRefsProblem"
   ).mockResolvedValue(undefined);
   try {

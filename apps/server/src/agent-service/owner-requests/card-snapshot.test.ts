@@ -22,8 +22,8 @@ const cards: typeof import("../../memory/owner-requests/submitted-requests") =
   await import("../../memory/owner-requests/submitted-requests");
 const state: typeof import("../../memory/owner-requests/submitted-request-state") =
   await import("../../memory/owner-requests/submitted-request-state");
-const matters: typeof import("../../memory/matters/matter-list") =
-  await import("../../memory/matters/matter-list");
+const matters: typeof import("../../memory/needs-owner/matter-list") =
+  await import("../../memory/needs-owner/matter-list");
 
 const seed = async (
   context: ReturnType<typeof setup>,

@@ -122,7 +122,7 @@
           "sources": [
             "apps/ios/Kit/Sources/LifeThreadState/Thread/LifeThread.swift",
             "apps/ios/Life/Items/DraftChangeSection.swift",
-            "apps/server/src/memory/owner-requests/owner-request-revision.ts"
+            "apps/server/src/memory/needs-owner/owner-request-revision.ts"
           ],
           "tests": [
             "apps/server/src/agent-service/main-session/ask-files.test.ts",
@@ -370,12 +370,12 @@
           "journeys": ["J050", "J006"],
           "sources": [
             "apps/server/src/host/matters/matter-waits.ts",
-            "apps/server/src/memory/owner-requests/answered-himself.ts",
+            "apps/server/src/memory/needs-owner/answered-himself.ts",
             "apps/server/src/agent-service/wakes/arrival-route.ts"
           ],
           "tests": [
             "apps/server/src/host/matters/matter-waits.test.ts",
-            "apps/server/src/memory/owner-requests/answered-himself.test.ts",
+            "apps/server/src/memory/needs-owner/answered-himself.test.ts",
             "apps/server/src/agent-service/wakes/arrival-route.test.ts"
           ]
         },
@@ -470,7 +470,7 @@
           "behaviors": ["approval", "offline"],
           "journeys": ["J002", "J035"],
           "sources": [
-            "apps/server/src/memory/owner-requests/answer-submitted-request.ts",
+            "apps/server/src/memory/needs-owner/answer-submitted-request.ts",
             "apps/ios/LifeWire/Sources/LifeWire/SendTap.swift",
             "apps/ios/Life/Connector/LifeStore+Actions.swift"
           ],
@@ -625,11 +625,11 @@
           "journeys": ["J006"],
           "sources": [
             "apps/server/src/host/matters/correct-matter.ts",
-            "apps/server/src/memory/owner-requests/answered-himself.ts"
+            "apps/server/src/memory/needs-owner/answered-himself.ts"
           ],
           "tests": [
             "apps/server/src/agent-service/wakes/owner-holds.test.ts",
-            "apps/server/src/memory/owner-requests/answered-himself.test.ts"
+            "apps/server/src/memory/needs-owner/answered-himself.test.ts"
           ]
         },
         {
@@ -654,7 +654,7 @@
           "behaviors": ["review", "takeover", "approval"],
           "journeys": ["J006", "J002"],
           "sources": [
-            "apps/server/src/memory/owner-requests/hand-edit.ts",
+            "apps/server/src/memory/needs-owner/hand-edit.ts",
             "apps/server/src/host/owner-requests/answer-result.ts"
           ],
           "tests": [
@@ -753,7 +753,7 @@
       "name": "Route an ask",
       "description": "Accepts a question from a client and checks for a Matter destination."
     },
-    "apps/server/src/memory/owner-requests/answer-submitted-request.ts": {
+    "apps/server/src/memory/needs-owner/answer-submitted-request.ts": {
       "name": "Accept the displayed version",
       "description": "Checks a card and records the decision before an outward action."
     },
@@ -761,7 +761,7 @@
       "name": "Check if Undo is available",
       "description": "Refuses to undo an answer that is in use or already taken."
     },
-    "apps/server/src/memory/owner-requests/answered-himself.ts": {
+    "apps/server/src/memory/needs-owner/answered-himself.ts": {
       "name": "Recognize your reply",
       "description": "Withdraws drafts when you answer in the original conversation."
     },
@@ -785,7 +785,7 @@
       "name": "Return work",
       "description": "Notifies the assigned worker when you release a Matter."
     },
-    "apps/server/src/memory/owner-requests/hand-edit.ts": {
+    "apps/server/src/memory/needs-owner/hand-edit.ts": {
       "name": "Replace a draft yourself",
       "description": "Preserves the conversation boundary as your edited draft replaces the old one."
     },
@@ -809,7 +809,7 @@
       "name": "Preview a decision",
       "description": "Builds a reviewable version of the proposed words and destination."
     },
-    "apps/server/src/memory/owner-requests/owner-request-revision.ts": {
+    "apps/server/src/memory/needs-owner/owner-request-revision.ts": {
       "name": "Wait for a rewrite",
       "description": "Keeps track of a requested revision and when it expires."
     },

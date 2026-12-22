@@ -44,7 +44,7 @@
       "files": ["apps/server/src/**"],
       "exclude": [
         "**/*.test.ts",
-        "apps/server/src/memory/owner-requests/answer-submitted-request.ts"
+        "apps/server/src/memory/needs-owner/answer-submitted-request.ts"
       ],
       "message": "Only the answer handler imports the answered-send operation; other callers may read its pure state helpers."
     },
@@ -77,12 +77,20 @@
         "memory-identity",
         "memory-refs",
         "memory-asks",
+        "memory-lookups",
         "memory-reads",
         "agent-service-wakes",
         "agent-service-moves"
       ],
       "exclude": ["**/*.test.ts"],
       "message": "Keep subprocesses in their owning adapter."
+    },
+    {
+      "id": "pure-bun-shell-your-move",
+      "kind": "banned-call",
+      "callees": ["Bun.spawn", "Bun.spawnSync", "Bun.$"],
+      "message": "Keep subprocesses in their owning adapter.",
+      "files": ["apps/server/src/memory/needs-owner/your-move.ts"]
     },
     {
       "id": "agent-service-sql",
@@ -179,12 +187,20 @@
         "memory-identity",
         "memory-refs",
         "memory-asks",
+        "memory-lookups",
         "memory-reads",
         "agent-service-wakes",
         "agent-service-moves"
       ],
       "exclude": ["**/*.test.ts"],
       "message": "Folds and reads stay pure; perform effects through an owning I/O layer."
+    },
+    {
+      "id": "read-effects-your-move",
+      "kind": "banned-effect",
+      "effects": ["network", "shell"],
+      "message": "Folds and reads stay pure; perform effects through an owning I/O layer.",
+      "files": ["apps/server/src/memory/needs-owner/your-move.ts"]
     },
     {
       "id": "clock",

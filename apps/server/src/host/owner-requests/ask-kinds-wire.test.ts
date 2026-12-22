@@ -16,14 +16,14 @@ import { setSettings } from "../../core/settings";
 import type { MessageDraft, StoredDraft } from "../../memory/asks/draft";
 import type { RequestNeed } from "../../memory/asks/needs";
 import { NEED_KINDS, needsShownOf } from "../../memory/asks/needs";
-import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
-import { askRevision } from "../../memory/owner-requests/owner-request-revision";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
-import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import { editDraftByHand } from "../../memory/needs-owner/hand-edit";
+import { askRevision } from "../../memory/needs-owner/owner-request-revision";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import {
   agentQuestionCheckOf,
   submittedRequestOf,
-} from "../../memory/owner-requests/submitted-request-summary";
+} from "../../memory/needs-owner/submitted-request-summary";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { BLOCKS, parseBlock } from "../../wire/answer-blocks";
@@ -157,7 +157,7 @@ const ask = (title: string, more: object, chat = read) =>
 
 test("the card parts beyond its question: quick edits, what changed, and each option's flag", async () => {
   using paymentEvidence: ReturnType<typeof spyOn> = spyOn(
-    await import("../../memory/reads/payment-evidence"),
+    await import("../../memory/lookups/payment-evidence"),
     "readPaymentEvidenceProblem"
   ).mockReturnValue(undefined);
   const ids = [

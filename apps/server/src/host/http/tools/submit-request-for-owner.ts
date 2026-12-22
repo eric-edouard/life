@@ -14,6 +14,8 @@ import type {
   MessageDraft,
   StoredDraft,
 } from "../../../memory/asks/draft";
+import { submitOwnerRequest } from "../../../memory/needs-owner/submit-owner-request";
+import { readSubmittedRequestVersion } from "../../../memory/needs-owner/submitted-request-version-reads";
 import { resolveDraft } from "../../../memory/owner-requests/draft-ask";
 import { chatKeyOf } from "../../../memory/owner-requests/draft-contest";
 import { askedOrRecentMailWarningOf } from "../../../memory/owner-requests/owner-request-preview";
@@ -22,9 +24,7 @@ import {
   TYPED_ONLY_REFUSAL,
   typedRequestOf,
 } from "../../../memory/owner-requests/request-submission";
-import { submitOwnerRequest } from "../../../memory/owner-requests/submit-owner-request";
 import { readAll } from "../../../memory/owner-requests/submitted-request-state";
-import { readSubmittedRequestVersion } from "../../../memory/owner-requests/submitted-request-version-reads";
 import { askDeepLinkOf, parseRef } from "../../../memory/refs/refs";
 import { findMessageIn } from "../../../memory/units/message-by-id";
 import { enabledSources } from "../../../memory/units/sources";

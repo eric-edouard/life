@@ -9,7 +9,7 @@ import * as outputs from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { readTasks } from "../../memory/ledger/read-ledger";
-import * as answeredHimself from "../../memory/owner-requests/answered-himself";
+import * as answeredHimself from "../../memory/needs-owner/answered-himself";
 import * as who from "../../memory/people/read-people";
 import * as searchIndex from "../../memory/search/index-writer";
 import * as vectors from "../../memory/search/vectors";

@@ -5,7 +5,7 @@ import { Intent } from "../core/replay-intent";
 import { WakePointer } from "../core/replay-wake";
 import { DesignRevision } from "../host/design/design-basics";
 import { StyleWant } from "../memory/communication-styles/style-wants";
-import { OwnerInstruction } from "../memory/ledger/instructions";
+import { OwnerInstruction } from "../memory/matters/instructions";
 import { SubmittedRequestEvent as OwnerRequestLine } from "../memory/owner-requests/submitted-request-events";
 import { Appointments } from "../records/appointment";
 import { AppointmentEvent } from "../records/appointment-event";

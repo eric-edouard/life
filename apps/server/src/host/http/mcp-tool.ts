@@ -22,7 +22,7 @@ import {
 } from "../../core/refused";
 import { recordIntent } from "../../core/replay";
 import type { Reader } from "../../memory/corrections/visibility";
-import type { FetchOptions } from "../../memory/reads/words";
+import type { FetchOptions } from "../../memory/lookups/words";
 import { dayNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
 import type { Caller, CallerCapabilities } from "../connector/tool-call";

@@ -34,8 +34,8 @@
       "sources": [
         "apps/server/src/agent-service/wakes/arrival-route.ts:1",
         "apps/server/src/agent-service/wakes/wake-due.ts:1",
-        "apps/server/src/memory/matters/matter-list.ts:327",
-        "apps/server/src/memory/matters/matter-list.ts:387",
+        "apps/server/src/memory/needs-owner/matter-list.ts:327",
+        "apps/server/src/memory/needs-owner/matter-list.ts:387",
         "apps/server/src/memory/matters/held-matters.ts:26"
       ],
       "tests": [
@@ -79,12 +79,12 @@
       "outcome": "openIntentions opens one owner-requested assignment anchored on the instruction id (ins_...) with matter_id null on the worker chosen by agentFor (coding-capable for project scopes with repos, else default worker). Packet context opens with intentionLineOf; replaced or expired (until) intentions close the assignment.",
       "limits": "openIntentions is marked isAutomatic: true in TICK_PHASES, so it does not open or close intentions while requestedWorkSince is enabled. Once an intention assignment closes, it is never reopened. Submitting a card while a matching Matter holds that intention attaches the card to that Matter.",
       "sources": [
-        "apps/server/src/memory/ledger/instructions.ts:166",
+        "apps/server/src/memory/matters/instructions.ts:166",
         "apps/server/src/agent-service/agent-service-cycle.ts:242",
         "apps/server/src/agent-service/assignments/agent-packet.ts:154",
         "apps/server/src/agent-service/assignments/packet-records.ts:53"
       ],
-      "tests": ["apps/server/src/memory/ledger/instructions.test.ts:1"],
+      "tests": ["apps/server/src/memory/matters/instructions.test.ts:1"],
       "proof": "Inspected tests verify one-time assignment creation anchored on ins_..., closure on replacement without reopening, and Matter association on card submission using a fake runtime. Behavior when requestedWorkSince is active is established from cycle code inspection only.",
       "behaviors": ["agents", "rules", "wait"],
       "journeys": ["J013", "J049"],
@@ -173,8 +173,8 @@
       "outcome": "Take, owner chat replies/hand-edits (takeMattersHeAnswered), or control:owner blocks automatic assignment, observer interruption, non-ending watch matches, and non-owner wakes (wakingEventsOf allows only HIS_OWN). Under out mode, readIsHeld holds automatic assignments the same way while owner-started ones continue. pollHandBacks queues matter.handed_back at once; endAgentsOnOverMatters closes assignments on closed, closing (automatic only), missing, or duplicate merged matters.",
       "limits": "Only explicit owner hand-back returns control; idle timeouts never do. Assignments holding unread owner words (isHoldingHisWords) are not closed by the tick until read. Under requestedWorkSince, pollHandBacks checks indexed handBack timestamps >= requestedWorkSince.",
       "sources": [
-        "apps/server/src/memory/owner-requests/answered-himself.ts:71",
-        "apps/server/src/memory/owner-requests/answered-himself.ts:129",
+        "apps/server/src/memory/needs-owner/answered-himself.ts:71",
+        "apps/server/src/memory/needs-owner/answered-himself.ts:129",
         "apps/server/src/agent-service/wakes/wake-rule.ts:249",
         "apps/server/src/agent-service/wakes/wake-rule.ts:337",
         "apps/server/src/agent-service/wakes/hand-back.ts:59",
@@ -346,7 +346,7 @@
       "outcome": "askRevision appends revision-asked (refused for owner/Life cards). requestedWakeOf explicitly exempts OWNER_REQUEST_REVISION_ASKED and OWNER_REQUEST_ANSWERED from pre-boundary rowid exclusion, waking the original card's assignment once.",
       "limits": "No backlog sweep occurs on revision wakes unless a new wait is set. If the owner answers (e.g. Send) before the revision lands, contestOfAskIn rejects the revision.",
       "sources": [
-        "apps/server/src/memory/owner-requests/owner-request-revision.ts:21",
+        "apps/server/src/memory/needs-owner/owner-request-revision.ts:21",
         "apps/server/src/agent-service-reads/requested-work.ts:217",
         "apps/server/src/memory/owner-requests/draft-contest.ts:320",
         "apps/server/src/agent-service/owner-requests/gate.ts:462"

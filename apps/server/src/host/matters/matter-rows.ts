@@ -1,14 +1,14 @@
-import { readMailStyleNow } from "../../memory/communication-styles/record-style-wants";
-import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
-import { needsYouOf, openMatters } from "../../memory/matters/matter-list";
-import { requestsOnMatterOf } from "../../memory/owner-requests/owner-request-model";
-import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
-import { sentDraftsNow } from "../../memory/owner-requests/submitted-requests";
 import {
   HOW_ASKED,
   isInboxRequestForOwner,
   nowCountOf,
-} from "../../memory/reads/opening-part";
+} from "../../memory/asks/opening-part";
+import { readMailStyleNow } from "../../memory/communication-styles/record-style-wants";
+import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
+import { needsYouOf, openMatters } from "../../memory/needs-owner/matter-list";
+import { requestsOnMatterOf } from "../../memory/needs-owner/owner-request-model";
+import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
+import { sentDraftsNow } from "../../memory/owner-requests/submitted-requests";
 import { deepLinkOf } from "../../memory/refs/refs";
 import { readPerson } from "../../personal/person-parts";
 import {

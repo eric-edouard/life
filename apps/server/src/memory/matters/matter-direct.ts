@@ -5,7 +5,8 @@ import type { EventFilter } from "../../records/registered-agent";
 import { deletionsNow } from "../corrections/corrections";
 import { isGone } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
-import type { OwnerInstruction } from "../ledger/instructions";
+import { isReplyMatterKeyOf } from "../replies/reply-matter";
+import type { OwnerInstruction } from "./instructions";
 import {
   decidingOf,
   effectOf,
@@ -15,8 +16,7 @@ import {
   isLiveOf,
   predecessorsOf,
   readInstructions,
-} from "../ledger/instructions";
-import { isReplyMatterKeyOf } from "../replies/reply-matter";
+} from "./instructions";
 import { readMergedInto, readOpenMatters } from "./matter-index-reads";
 import { matterSubjectOf } from "./matter-subject";
 

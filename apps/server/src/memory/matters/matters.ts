@@ -23,7 +23,6 @@ import {
   readStepBookInputs,
   readStepObservationRefs,
 } from "../index/memory-reads";
-import { matterOverridesNow } from "../ledger/instructions";
 import { readLedger } from "../ledger/read-ledger";
 import { observationsNow } from "../observations/observations-now";
 import {
@@ -47,6 +46,7 @@ import {
 } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
 import { isAgentReport, isMailerHandle, UNKNOWN } from "../units/units";
+import { matterOverridesNow } from "./instructions";
 import type { GateMatter, MatterOverrides } from "./matter-delivery";
 import { matterGateOf, withOverridesOf } from "./matter-delivery";
 import { isClosingMatter, isOpenMatter } from "./matter-events";

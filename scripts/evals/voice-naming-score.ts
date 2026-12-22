@@ -11,7 +11,7 @@ import { clock } from "@life/server/src/core/clock";
 import { pathInside } from "@life/server/src/core/path-inside";
 import { OWNER_DATA_DIR, real } from "@life/server/src/core/paths";
 import { spendGuard } from "@life/server/src/host/status/spending";
-import { shownClipsOf } from "@life/server/src/memory/owner-requests/voice-owner-requests";
+import { shownClipsOf } from "@life/server/src/memory/needs-owner/voice-owner-requests";
 import { readConversationSummaryWork } from "@life/server/src/memory/people/conversation-summaries";
 import { readPeople } from "@life/server/src/memory/people/read-people";
 import {

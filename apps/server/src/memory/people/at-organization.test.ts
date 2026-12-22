@@ -7,11 +7,11 @@ import * as contacts from "../../sources/contacts/contacts";
 import type { Contact } from "../../sources/shared/normalize";
 import { about, inputs } from "../../test-data/owner-requests-test-inputs";
 import { said } from "../../test-data/record-fixtures";
+import { openingPartOf } from "../asks/opening-part";
 import { readCorrections } from "../corrections/corrections";
-import { answerRequestForOwner } from "../owner-requests/answer-owner-request";
-import type { InboxRequestForOwner } from "../owner-requests/owner-request-model";
-import { requestsForOwnerOf } from "../owner-requests/owner-request-model";
-import { openingPartOf } from "../reads/opening-part";
+import { answerRequestForOwner } from "../needs-owner/answer-owner-request";
+import type { InboxRequestForOwner } from "../needs-owner/owner-request-model";
+import { requestsForOwnerOf } from "../needs-owner/owner-request-model";
 import { CORRECTIONS } from "../store/memory-paths";
 import {
   atOrganizationPairOf,

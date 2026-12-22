@@ -6,10 +6,12 @@ import { DAY, MIN } from "../../core/clock";
 import { TEST_SHARES_COPY } from "../../core/paths";
 import { refusalKindOf } from "../../core/refused";
 import { source } from "../../test-data/draft-sources";
+import { answerSubmittedRequest } from "../needs-owner/answer-submitted-request";
+import { recordDeliveredIfPending } from "../needs-owner/checked-background-writes";
+import { editDraftByHand } from "../needs-owner/hand-edit";
+import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
+import { agentQuestionVersionOf } from "../needs-owner/submitted-request-summary";
 import * as sourcesModule from "../units/sources";
-import { answerSubmittedRequest } from "./answer-submitted-request";
-import { recordDeliveredIfPending } from "./checked-background-writes";
-import { editDraftByHand } from "./hand-edit";
 import { withdrawAnswer } from "./owner-request-after-answer";
 import { DRAFT_CHANGED, sendOnAnswer } from "./owner-request-send";
 import { draftVersionOf } from "./owner-request-version";
@@ -19,14 +21,12 @@ import {
   OWNER_REQUESTS_BUSY,
   OWNER_REQUESTS_LOCK,
 } from "./owner-requests-lock";
-import { submitOwnerRequest } from "./submit-owner-request";
 import type { Answered } from "./submitted-request-events";
 import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
 } from "./submitted-request-events";
 import { readAll } from "./submitted-request-state";
-import { agentQuestionVersionOf } from "./submitted-request-summary";
 import { agentQuestionsNow } from "./submitted-requests";
 
 // The owner-requests lock across processes (plan 2026-12-18-unified-draft, decision 2 and rev 4/5): a real second Bun

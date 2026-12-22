@@ -12,7 +12,7 @@ import { takeOwned } from "../../core/lock";
 import { flagsOf } from "../../host/agents/agents-now";
 import { lookForMatterWaits } from "../../host/matters/matter-waits";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { LOCK } from "../../memory/store/memory-lock";
 import { MATTER_LOG } from "../../memory/store/memory-paths";

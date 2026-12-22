@@ -342,6 +342,7 @@
     "release-failure-starts-one-repair",
     "release-hold-stops-everything",
     "release-mac-busy-retries",
+    "release-mac-head-moved-retries",
     "release-main-refuses-non-ff",
     "release-never-starves",
     "release-phone-keeps-username",

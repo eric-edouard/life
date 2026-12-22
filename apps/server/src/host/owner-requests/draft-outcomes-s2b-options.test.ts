@@ -11,7 +11,7 @@ import { rmSync } from "node:fs";
 import { HOUR } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { deliveriesFileOf } from "../../memory/matters/matter-delivery";
-import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
+import { editDraftByHand } from "../../memory/needs-owner/hand-edit";
 import {
   optionProblemsOf,
   requestSubmissionProblemsOf,

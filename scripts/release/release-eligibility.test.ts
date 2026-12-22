@@ -72,6 +72,27 @@ describe("release-mac-hold", () => {
   });
 });
 
+describe("release-mac-moved", () => {
+  it.concurrent("release-mac-head-moved-retries: a checkout another agent moved mid-pass leaves the Mac due, with no failure or mail", async () => {
+    // regression case: release-mac-head-moved-retries
+    const dueSince = FIXTURE_NOW - STARVE_S;
+    const result = await release({
+      diverged: false,
+      dueSince,
+      hasRepairAgent: true,
+      macHeadMoves: true,
+    });
+    expect(result.read("release.log")).toContain("the checkout moved past");
+    expect(result.read("mac.failed")).toBe("");
+    expect(result.read("mac.released")).not.toBe(result.head);
+    expect(result.calls).not.toContain("repair-agent");
+    expect(result.calls).not.toContain("resend");
+    // Its 15 min clock keeps running, so landings can't push the next try back; the other targets still release.
+    expect(Number(result.read("due.since"))).toBe(dueSince);
+    expect(result.read("relay.released")).toBe(result.head);
+  });
+});
+
 describe("release-cadence", () => {
   it.concurrent("release-batches-quiet-main: a landing under 10 min old waits", async () => {
     const now = FIXTURE_NOW;

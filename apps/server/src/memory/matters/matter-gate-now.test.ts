@@ -17,14 +17,14 @@ import type { MatterNow } from "../../records/matter-event";
 import { MatterEvent } from "../../records/matter-event";
 import { inputs } from "../../test-data/owner-requests-test-inputs";
 import { NO_DELETIONS } from "../corrections/deletions";
-import { appendOwnerInstruction } from "../ledger/apply-instruction";
-import { INSTRUCTIONS } from "../ledger/instructions";
-import { requestsForOwnerOf } from "../owner-requests/owner-request-model";
+import { requestsForOwnerOf } from "../needs-owner/owner-request-model";
 import {
   agentRequestOf,
   requestInstructionsOf,
 } from "../owner-requests/owner-request-problems";
 import { MATTER_LOG } from "../store/memory-paths";
+import { appendOwnerInstruction } from "./apply-instruction";
+import { INSTRUCTIONS } from "./instructions";
 import { recordMatterControl } from "./matter-controls";
 import type { GateMatter } from "./matter-delivery";
 import {

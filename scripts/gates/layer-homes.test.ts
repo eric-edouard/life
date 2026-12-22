@@ -7,11 +7,17 @@ import { basename } from "node:path";
 
 import { repoFiles } from "@life/server/src/core/git";
 
-import type { Exemption } from "./exemptions";
-import { readExemptions } from "./exemptions";
+import type { Zone } from "../gen/folder-order";
+import {
+  MEMORY_DIR,
+  MEMORY_FOLDERS,
+  MEMORY_ROOT,
+  memoryZones,
+} from "../gen/folder-order";
 import type { SyntaxNode } from "./gate-source.test";
 import {
   importsOf,
+  isInstructionsFile,
   nameOf,
   nodesIn,
   nodesOf,
@@ -132,34 +138,31 @@ test("voice runtime and dev scripts each use only their declared shared core clo
   expect(voiceSharedOf(made, true)).toStrictEqual([`${SHARED}platform.ts`]);
 });
 
-// memory/'s stage folders, in their fallow zones' one-way order: each imports only the folders above it
-// (docs/architecture.md, the `memory/` row). The root holds only the entry points that cross stages.
-const MEMORY = `${SERVER}memory/`;
-export const MEMORY_FOLDERS = [
-  "store",
-  "corrections",
-  "time",
-  "identity",
-  "asks",
-  "refs",
-  "runs",
-  "units",
-  "index",
-  "people",
-  "episodes",
-  "observations",
-  "ledger",
-  "pages",
-  "intake",
-  "communication-styles",
-  "appointments",
-  "search",
-  "replies",
-  "matters",
+// host/'s job folders (docs/architecture.md, the `host/` row); its root holds only the two entry points.
+const HOST = `${SERVER}host/`;
+const HOST_FOLDERS = [
+  "acts",
+  "agents",
+  "backups",
   "owner-requests",
-  "reads",
+  "commands",
+  "connector",
+  "design",
+  "http",
+  "integrations",
+  "matters",
+  "messaging",
+  "night",
+  "outputs",
+  "platform",
+  "processes",
+  "search",
+  "settings",
+  "setup",
+  "status",
+  "watcher",
+  "windows",
 ];
-const MEMORY_ROOT = ["historical-collection.ts"];
 
 const misplacedOf = (
   files: string[],
@@ -174,10 +177,12 @@ const misplacedOf = (
 
 test("memory/: every file sits in a stage folder; the root holds only the cross-stage entry points", (): void => {
   const misplaced = (files: string[]) =>
-    misplacedOf(files, MEMORY, MEMORY_FOLDERS, MEMORY_ROOT);
-  expect(misplaced(listed(MEMORY))).toStrictEqual([]);
-  const made = [`${MEMORY}made-up.ts`, `${MEMORY}odd/made-up.ts`];
-  expect(misplaced([...made, `${MEMORY}units/units.ts`])).toStrictEqual(made);
+    misplacedOf(files, MEMORY_DIR, MEMORY_FOLDERS, MEMORY_ROOT);
+  expect(misplaced(listed(MEMORY_DIR))).toStrictEqual([]);
+  const made = [`${MEMORY_DIR}made-up.ts`, `${MEMORY_DIR}odd/made-up.ts`];
+  expect(misplaced([...made, `${MEMORY_DIR}units/units.ts`])).toStrictEqual(
+    made
+  );
 });
 
 test("docs/architecture.md's memory/ row names every stage folder, in zone order", (): void => {
@@ -197,140 +202,113 @@ interface FallowBoundaries {
   rules: { allow: string[]; from: string }[];
   zones: { name: string; patterns: string[] }[];
 }
-const ZONES = "fallow-memory-zones";
-const ZONE_PREFIX = /^memory-(?:allow-)?/u;
 const CARD_FOLDERS = /\/(?:owner-requests|matters)\//u;
 const CONSTANT = /^[A-Z][A-Z_]*$/u;
 const EXPORTED = /^export (?:const|function|async function) (\w+)/gmu;
-const folderOfZone = (zone: string) => zone.replace(ZONE_PREFIX, "");
-/** The folders whose `memory-allow-*` zone B-MEMORY retired (#3005): one coming back is a wrong-way import again. */
-const RETIRED_ALLOWANCES = new Set([
-  "refs",
-  "runs",
-  "units",
-  "index",
-  "people",
-  "episodes",
-  "observations",
-  "pages",
-  "communication-styles",
-]);
+const SPLIT_LAYER = /^(?:memory|host)-/u;
 
 /**
- * What is wrong with memory's zones: one `memory-<folder>` zone per stage folder in `MEMORY_FOLDERS`' order, each
- * allowed only the memory zones above it (and its own allowance zone); each `memory-allow-<folder>` zone (today's wrong-way imports) holding exactly
- * the paths of its folder's dated `fallow-memory-zones` rows in `scripts/gates/exemptions.json`. Pure.
+ * What is wrong with the zones of `memory/` and `host/`: `memory/`'s are the ones the order generates
+ * (`scripts/gen/folder-order.ts`), byte for byte; `host/` has one per job folder, its tests and its two entry points.
+ * Any other `memory-*` or `host-*` zone is an exception to the order, and there are none. Pure.
  */
-export function memoryZoneProblemsOf(
-  { rules, zones }: FallowBoundaries,
-  rows: Exemption[]
-) {
-  const problems: string[] = [];
-  const folderZones = zones
+export function folderZoneProblemsOf({ rules, zones }: FallowBoundaries) {
+  const generated = memoryZones();
+  const hostZones = new Set([
+    ...HOST_FOLDERS.map((f) => `host-${f}`),
+    "host-tests",
+    "host-entry",
+  ]);
+  const known = new Set(generated.map(([name]) => name));
+  const problems = zones
     .map((z) => z.name)
-    .filter(
-      (name) =>
-        name.startsWith("memory-") &&
-        MEMORY_FOLDERS.includes(folderOfZone(name)) &&
-        !name.startsWith("memory-allow-")
+    .filter((n) => SPLIT_LAYER.test(n) && !known.has(n) && !hostZones.has(n))
+    .map((name) => `${name} is not a zone the order generates`);
+  const order = zones.map((z) => z.name).filter((name) => known.has(name));
+  if (order.join(",") !== [...known].join(",")) {
+    problems.push(`memory zones out of order: ${order.join(", ")}`);
+  }
+  for (const [name, patterns, allow] of generated) {
+    const zone = zones.find((z) => z.name === name);
+    if (zone && zone.patterns.join(",") !== patterns.join(",")) {
+      problems.push(`${name} does not hold exactly ${patterns.join(", ")}`);
+    }
+    const allowed = rules
+      .filter((r) => r.from === name)
+      .flatMap((r) => r.allow);
+    problems.push(
+      ...allowed
+        .filter((to) => !allow.includes(to))
+        .map((to) => `${name} allows ${to}, not before it`)
     );
-  if (
-    folderZones.join(",") !== MEMORY_FOLDERS.map((f) => `memory-${f}`).join(",")
-  ) {
-    problems.push(`folder zones out of order: ${folderZones.join(", ")}`);
-  }
-  for (const { allow, from } of rules) {
-    const at = MEMORY_FOLDERS.indexOf(folderOfZone(from));
-    if (
-      !from.startsWith("memory-") ||
-      from.startsWith("memory-allow-") ||
-      at === -1
-    ) {
-      continue;
-    }
-    for (const to of allow.filter((z) => z.startsWith("memory-"))) {
-      // A folder's own allowance zone holds files of that folder.
-      const reach = to.startsWith("memory-allow-") ? at + 1 : at;
-      if (!(MEMORY_FOLDERS.indexOf(folderOfZone(to)) < reach)) {
-        problems.push(`${from} allows ${to}, not above it`);
-      }
-    }
-  }
-  const dated = rows.filter((r) => r.gate === ZONES);
-  const allowZones = zones.filter((z) => z.name.startsWith("memory-allow-"));
-  for (const zone of allowZones) {
-    if (RETIRED_ALLOWANCES.has(folderOfZone(zone.name))) {
-      problems.push(`${zone.name} is retired`);
-    }
-    const want = dated
-      .filter((r) => r.path.startsWith(`${MEMORY}${folderOfZone(zone.name)}/`))
-      .map((r) => r.path)
-      .sort();
-    if (zone.patterns.toSorted().join(",") !== want.join(",")) {
-      problems.push(`${zone.name} is not its ${ZONES} rows`);
-    }
-  }
-  for (const row of dated) {
-    if (!allowZones.some((z) => z.patterns.includes(row.path))) {
-      problems.push(`${row.path} has no memory-allow zone`);
-    }
   }
   return problems;
 }
 
-test("memory/'s fallow zones run one way, stage by stage; each wrong-way allowance is a dated exemption row", (): void => {
+/** What is wrong with the order itself: a folder zone allowed a `memory/` zone that does not come before it. Pure. */
+const orderProblemsOf = (zones: Zone[]) =>
+  MEMORY_FOLDERS.flatMap((folder, at) => {
+    const below = new Set(
+      MEMORY_FOLDERS.slice(0, at).map((f) => `memory-${f}`)
+    );
+    const allow = zones.find(([n]) => n === `memory-${folder}`)?.[2] ?? [];
+    return allow
+      .filter((to) => to.startsWith("memory-") && !below.has(to))
+      .map((to) => `memory-${folder} allows ${to}`);
+  });
+
+test("memory/ and host/: the zones are exactly the order's, one way, with no exception", (): void => {
   const { boundaries } = JSON.parse(readFileSync(".fallowrc.json", "utf8")) as {
     boundaries: FallowBoundaries;
   };
-  const rows = readExemptions();
-  expect(memoryZoneProblemsOf(boundaries, rows)).toStrictEqual([]);
-  const zone = (
-    name: string,
-    patterns = [`${MEMORY}${folderOfZone(name)}/**`]
-  ) => ({ name, patterns });
-  const folders = MEMORY_FOLDERS.map((f) => zone(`memory-${f}`));
-  const ok = { rules: [], zones: folders };
-  expect(memoryZoneProblemsOf(ok, [])).toStrictEqual([]);
-  const swapped = [folders[1], folders[0], ...folders.slice(2)].filter(
-    (z) => z !== undefined
-  );
-  expect(memoryZoneProblemsOf({ rules: [], zones: swapped }, [])).toHaveLength(
-    1
-  );
-  const below = {
-    rules: [{ allow: ["memory-reads"], from: "memory-store" }],
-    zones: folders,
+  expect(folderZoneProblemsOf(boundaries)).toStrictEqual([]);
+  expect(orderProblemsOf(memoryZones())).toStrictEqual([]);
+  const changed = (change: (b: FallowBoundaries) => void) => {
+    const copy = structuredClone(boundaries);
+    change(copy);
+    return folderZoneProblemsOf(copy);
   };
-  expect(memoryZoneProblemsOf(below, [])).toStrictEqual([
-    "memory-store allows memory-reads, not above it",
-  ]);
-  const ledger = `${MEMORY}ledger/instructions.ts`;
-  const row = {
-    due: "2026-12-31",
-    gate: ZONES,
-    issue: 1,
-    path: ledger,
-    reason: "r",
-  };
-  const withZone = {
-    rules: [],
-    zones: [zone("memory-allow-ledger", [ledger]), ...folders],
-  };
-  expect(memoryZoneProblemsOf(withZone, [row])).toStrictEqual([]);
-  expect(memoryZoneProblemsOf(withZone, [])).toStrictEqual([
-    "memory-allow-ledger is not its fallow-memory-zones rows",
-  ]);
-  expect(memoryZoneProblemsOf(ok, [row])).toStrictEqual([
-    `${ledger} has no memory-allow zone`,
-  ]);
-  const refs = `${MEMORY}refs/refs.ts`;
-  const retired = {
-    rules: [],
-    zones: [zone("memory-allow-refs", [refs]), ...folders],
-  };
-  expect(memoryZoneProblemsOf(retired, [{ ...row, path: refs }])).toStrictEqual(
-    ["memory-allow-refs is retired"]
-  );
+  // An allowance: a zone of its own ahead of the folder's, for memory/ and for host/.
+  const refs = [`${MEMORY_DIR}refs/refs.ts`];
+  for (const name of ["memory-allow-refs", "memory-odd", "host-allow-acts"]) {
+    expect(
+      changed((b) => {
+        b.zones.unshift({ name, patterns: refs });
+      })
+    ).toStrictEqual([`${name} is not a zone the order generates`]);
+  }
+  // An allowance hidden in a real zone: a folder reaching one after it, or a folder's file named by the root's zone.
+  expect(
+    changed((b) => {
+      b.rules
+        .find((r) => r.from === "memory-store")
+        ?.allow.push("memory-reads");
+    })
+  ).toStrictEqual(["memory-store allows memory-reads, not before it"]);
+  expect(
+    changed((b) => {
+      b.zones.find((z) => z.name === "memory-entry")?.patterns.push(...refs);
+    })
+  ).toHaveLength(1);
+  // A second rule for the same zone counts too, and so does a zone listed out of turn or gone.
+  expect(
+    changed((b) => {
+      b.rules.push({ allow: ["memory-observer"], from: "memory-reads" });
+    })
+  ).toStrictEqual(["memory-reads allows memory-observer, not before it"]);
+  expect(
+    changed((b) => {
+      b.zones = b.zones.toReversed();
+    })
+  ).toHaveLength(1);
+  expect(
+    changed((b) => {
+      b.zones = b.zones.filter((z) => z.name !== "memory-refs");
+    })
+  ).toHaveLength(1);
+  expect(
+    orderProblemsOf([["memory-store", [], ["core-io", "memory-reads"]]])
+  ).toStrictEqual(["memory-store allows memory-reads"]);
 });
 
 /** A module's exported names: declarations, each `export { … }` specifier, a default. Pure. */
@@ -352,10 +330,11 @@ export const exportCountOf = (text: string) =>
 // Each memory/ file has one job its name states (owner-requests/ and matters/ are their batches'; memory-paths.ts is the
 // list of paths, pinned below). Only ever lowered.
 const MAX_EXPORTS = 38;
-const MEMORY_PATHS = `${MEMORY}store/memory-paths.ts`;
+const MEMORY_PATHS = `${MEMORY_DIR}store/memory-paths.ts`;
 test("memory/: no stage file exports more than MAX_EXPORTS names (oxc/no-barrel-file blocks barrels)", (): void => {
-  const files = listed(MEMORY).filter(
-    (f) => f !== MEMORY_PATHS && !CARD_FOLDERS.test(f)
+  const files = listed(MEMORY_DIR).filter(
+    (f) =>
+      f !== MEMORY_PATHS && (!CARD_FOLDERS.test(f) || isInstructionsFile(f))
   );
   const over = files.filter(
     (f) => exportCountOf(readFileSync(f, "utf8")) > MAX_EXPORTS
@@ -511,32 +490,6 @@ test("a stored line is never read or written with a wire/ schema", (): void => {
   ]);
 });
 
-// host/'s job folders (docs/architecture.md, the `host/` row); its root holds only the two entry points.
-const HOST = `${SERVER}host/`;
-const HOST_FOLDERS = [
-  "acts",
-  "agents",
-  "backups",
-  "owner-requests",
-  "commands",
-  "connector",
-  "design",
-  "http",
-  "integrations",
-  "matters",
-  "messaging",
-  "night",
-  "outputs",
-  "platform",
-  "processes",
-  "search",
-  "settings",
-  "setup",
-  "status",
-  "watcher",
-  "windows",
-];
-
 test("host/: every file sits in a job folder; the root holds only cli.ts and gateway.ts", (): void => {
   const misplaced = (files: string[]) =>
     misplacedOf(files, HOST, HOST_FOLDERS, ["cli.ts", "gateway.ts"]);
@@ -564,7 +517,7 @@ const PURE_MODULES = [
   "units/unit-now.ts",
 ];
 const IMPURE_IMPORT =
-  /^(?:node:fs|bun:sqlite)$|\/core\/(?:settings|files)$|\/memory\/time\/zone-store$|\/memory\/store\/(?!memory-paths$|page-cursor$)/u;
+  /^(?:node:fs|bun:sqlite)$|\/core\/(?:settings|files)$|\/memory\/time\/zone-store$|\/memory\/(?:derived-stores$|store\/(?!memory-paths$|page-cursor$))/u;
 
 /** What makes `file` impure: each value import that reads storage, and each default parameter that calls. Pure. */
 export function impurityOf(file: string, text: string) {
@@ -587,10 +540,10 @@ export function impurityOf(file: string, text: string) {
 test("memory/'s pure modules take their context from their callers", (): void => {
   expect(
     PURE_MODULES.flatMap((f) =>
-      impurityOf(`${MEMORY}${f}`, readFileSync(`${MEMORY}${f}`, "utf8"))
+      impurityOf(`${MEMORY_DIR}${f}`, readFileSync(`${MEMORY_DIR}${f}`, "utf8"))
     )
   ).toStrictEqual([]);
-  const at = `${MEMORY}time/zone-time.ts`;
+  const at = `${MEMORY_DIR}time/zone-time.ts`;
   expect(
     impurityOf(at, 'import { zoneAt } from "./zone-store";')
   ).toStrictEqual([`${at} imports ./zone-store`]);
