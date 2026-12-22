@@ -274,7 +274,8 @@ the requested turns as `{ candidates, unavailable }`: `unavailable` lists only t
 ineligible under the same rules, each with its `reason`, while turns not evaluated because the model/identity service is
 unavailable, transcription is paused, audio storage is unreachable, or the 20 s embed budget ran out appear in neither list so the client retries later.
 A turn asked for exactly, or confirmed, has no minimum age.
-`GET /owner-voice/clip` (Life token) returns one turn the exact lookup would offer, as 16 kHz mono WAV
+`GET /owner-voice/clip` (Life token) returns one turn that passes the exact lookup's stored rules (the speaker model is
+not asked, so a turn whose embedding failed still plays; the confirm checks it), as 16 kHz mono WAV
 in base64: the server works out the range, so the caller never holds the block around it, which may hold
 other people. WAV because Apple plays Ogg Opus only from macOS 15.4 and Life runs on 14.
 `POST /owner-voice/confirm` (device or Life token,

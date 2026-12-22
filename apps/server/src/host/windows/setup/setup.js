@@ -308,9 +308,14 @@ const voice = voiceStep({
   busy,
   command,
   draw,
-  isShown: () => shownStep() === "voice",
   leave: finish,
-  open: (step) => handlers.openExplicitStep(step),
+  open: (step) => {
+    handlers.openExplicitStep(step);
+    if (step === "langs") {
+      void actions.readVoiceKey().then(draw);
+    }
+  },
+  shown: () => shownStep(),
 });
 const STEPS_UI = { ...createStepsUI(stepContext), voice: voice.page };
 const whatsapp = whatsappSetup(draw, () => shownStep() === "sources");
@@ -896,6 +901,13 @@ async function start() {
       .catch(() => undefined);
   }
   initSpeechChoice();
+  // "Teach Life your voice…" in the tray before Life is set up: setup itself goes on.
+  if (S.explicitStep === "voice" && S.app && S.app.started !== true) {
+    S.explicitStep = "";
+    S.current = "computer";
+    sessionStorage.removeItem("explicitStep");
+    sessionStorage.setItem("step", S.current);
+  }
   if (stepNow() === "backup") {
     await actions.readFolders();
   }

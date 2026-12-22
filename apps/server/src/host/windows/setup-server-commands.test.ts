@@ -139,3 +139,25 @@ test("Windows backup check command is allowlisted with zero extra arguments", ()
   expect(isSetupCommand(["backup", "check"])).toBe(true);
   expect(isSetupCommand(["backup", "check", "extra"])).toBe(false);
 });
+
+test("the voice step's commands: only its four, each with its own words, and none that could be a flag", () => {
+  for (const args of [
+    ["owner-state"],
+    ["owner-turns", "2026-12-22T10:00:00.000Z"],
+    ["owner-clip", "00000000-0000-4000-8000-000000000001", "0"],
+    ["owner-confirm", "{}"],
+  ]) {
+    expect(isSetupCommand(["voice", ...args])).toBe(true);
+    expect(isSetupCommand(["voice", ...args, "extra"])).toBe(false);
+  }
+  for (const args of [
+    ["owner-turns"],
+    ["owner-turns", "--help"],
+    ["owner-clip", "a"],
+    ["owner-confirm", ""],
+    ["export", "a"],
+    ["constructor"],
+  ]) {
+    expect(isSetupCommand(["voice", ...args])).toBe(false);
+  }
+});

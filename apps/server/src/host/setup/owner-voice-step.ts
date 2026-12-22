@@ -72,6 +72,10 @@ export function ownerVoiceNoticeOf({
   if (newest) {
     return { id: newest.reason };
   }
+  // Every turn waits on a speaker model that gives no answer: `checking` alone would wait for ever.
+  if (found.state === "unavailable" && found.checking > 0) {
+    return { id: "identity_unavailable" };
+  }
   return found.checking === 0 && waitedMs >= NOTHING_AFTER_MS
     ? { id: "nothing" }
     : null;

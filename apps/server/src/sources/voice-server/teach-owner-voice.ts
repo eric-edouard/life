@@ -149,18 +149,33 @@ export const readOwnerVoiceClip = async (jobId: string, turnIndex: number) =>
     )
   );
 
-/** His "That's me" on a turn he played: the one write here, refused with a reason when the turn can no longer teach his voice. */
-export const confirmOwnerVoice = async (turn: {
+/**
+ * His "That's me" on a turn he played: the one write here, refused with a reason when the turn can no longer teach his
+ * voice. An answer lost after the voice server saved it, or `answered` on the retry, is no refusal: what Life knows now
+ * decides.
+ */
+export async function confirmOwnerVoice(turn: {
   end: number;
   jobId: string;
   start: number;
   turnIndex: number;
-}) =>
-  OwnerVoiceConfirmed.parse(
-    await writeVoiceServer({
-      body: turn,
-      method: "POST",
-      path: "/owner-voice/confirm",
-      timeoutS: 30,
-    })
-  );
+}): Promise<z.infer<typeof OwnerVoiceConfirmed>> {
+  const isSaved = async () => (await readOwnerVoiceState()).state === "ready";
+  const added = { reason: null, state: "added" } as const;
+  try {
+    const answer = OwnerVoiceConfirmed.parse(
+      await writeVoiceServer({
+        body: turn,
+        method: "POST",
+        path: "/owner-voice/confirm",
+        timeoutS: 30,
+      })
+    );
+    return answer.reason === "answered" && (await isSaved()) ? added : answer;
+  } catch (error) {
+    if (await isSaved()) {
+      return added;
+    }
+    throw error;
+  }
+}

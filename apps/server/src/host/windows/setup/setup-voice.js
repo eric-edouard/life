@@ -14,9 +14,9 @@ import { clock, pageNow } from "./setup-steps.js";
  *   busy: (label: string, run: () => Promise<void>) => Promise<void>,
  *   command: (args: string[], input: undefined, onLine: undefined, signal: AbortSignal) => Promise<Ran>,
  *   draw: () => void,
- *   isShown: () => boolean,
  *   leave: () => void,
- *   open: (step: string) => void
+ *   open: (step: string) => void,
+ *   shown: () => string
  * }} VoiceStepDeps */
 
 const WORDS = SETUP_CATALOG.teachVoice;
@@ -25,7 +25,7 @@ const NOTICES = WORDS.notices;
 const POLL_MS = 3000;
 /** Past the helper's own limits (`teach-owner-voice.ts`). */
 const TURNS_LIMIT_MS = 60_000;
-const COMMAND_LIMIT_MS = 40_000;
+const COMMAND_LIMIT_MS = 45_000;
 
 /** @param {string} words */
 const onThisPc = (words) => esc(words.replace("{computer}", "PC"));
@@ -42,7 +42,7 @@ const PLAY =
 const keyOf = (turn) => `${turn.jobId}:${turn.turnIndex}`;
 
 /** @param {VoiceStepDeps} deps */
-export function voiceStep({ busy, command, draw, isShown, leave, open }) {
+export function voiceStep({ busy, command, draw, leave, open, shown }) {
   const view = {
     /** @type {Notice | null} */
     notice: null,
@@ -68,6 +68,7 @@ export function voiceStep({ busy, command, draw, isShown, leave, open }) {
   /** @type {HTMLAudioElement | undefined} */
   let audio;
 
+  const isShown = () => shown() === "voice";
   const isListening = () =>
     isShown() && !document.hidden && view.screen === "listen";
   /** @param {string[]} args @param {number} limit */
@@ -282,9 +283,13 @@ export function voiceStep({ busy, command, draw, isShown, leave, open }) {
    * on stays until Life has said which.
    * @param {() => void} otherwise */
   function offerOr(otherwise) {
+    const from = shown();
     offering ??= (async () => {
       const { code, out } = await run(["owner-state"], COMMAND_LIMIT_MS);
       const known = /** @type {{ isKnown: boolean } | null} */ (json(out));
+      if (shown() !== from) {
+        return;
+      }
       if (code === 0 && known?.isKnown === false) {
         open("voice");
       } else {
