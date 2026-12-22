@@ -21,7 +21,7 @@
       "detail": null,
       "id": "2026-12-22:8800",
       "isFailure": false,
-      "layer": "capture",
+      "layer": "memory",
       "opens": ["unit_made_up_1"],
       "raw": {
         "at": "2026-12-22T17:43:58.000Z",
@@ -70,7 +70,7 @@
       "detail": null,
       "id": "2026-12-22:8200",
       "isFailure": false,
-      "layer": "capture",
+      "layer": "memory",
       "opens": ["unit_made_up_2"],
       "raw": {
         "at": "2026-12-22T17:20:11.000Z",
@@ -92,7 +92,9 @@
         "at": "2026-12-22T17:10:44.000Z",
         "kind": "agent-service.turn",
         "matter": "mat_made_up_2",
-        "phase": "ended"
+        "phase": "ended",
+        "ok": true,
+        "outcome": "waited"
       },
       "times": 1,
       "words": "Worked on: Compare trains to the lake"
@@ -106,7 +108,8 @@
       "opens": [],
       "raw": {
         "at": "2026-12-22T16:12:00.000Z",
-        "kind": "requestForOwner.asked"
+        "kind": "requestForOwner.asked",
+        "id": "dec_0123456789ac"
       },
       "times": 1,
       "words": "Asked you a question: Which day suits the plumber?"
@@ -119,9 +122,12 @@
       "layer": "agents",
       "opens": [],
       "raw": {
-        "act": "send",
         "at": "2026-12-22T15:02:19.000Z",
-        "kind": "act"
+        "channel": "whatsapp",
+        "id": "dec_0123456789ab",
+        "kind": "draft.send",
+        "ok": true,
+        "outcome": "sent"
       },
       "times": 1,
       "words": "Sent a message you approved to Nadia Example"

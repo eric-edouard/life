@@ -1,10 +1,13 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
+import { LAYERS, LIFE_PROCESSES } from "../../core/life-processes";
+import type { Layer } from "../../core/life-processes";
 import type { LogKind } from "../../core/log";
 import { LOG_DIR, logDays, logFileOf } from "../../core/log";
 import { deletionsNow } from "../../memory/corrections/corrections";
@@ -20,11 +23,8 @@ import { dayNow, dayRanges, localTime } from "../../memory/time/zone-store";
 import { readSourceEvents } from "../../memory/units/gather";
 import { listening, readySources } from "../../memory/units/sources";
 import { isoDateTime, UnitId } from "../../records/fields";
-import {
-  readCaughtUpStore,
-  storeFiles,
-} from "../../sources/voice-server/voice-store";
-import { turnRef, turnsBegun } from "../../sources/voice-server/voice-turns";
+import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";
+import { turnRef, turnsBegun } from "../../voice-server/voice-turns";
 import type { Act } from "../agents/action-log";
 import { readActionLog } from "../agents/action-log";
 
@@ -33,18 +33,11 @@ import { readActionLog } from "../agents/action-log";
 // it. The log holds ids and counts alone, so words come only from `readActivityContent`, through the readers that leave out
 // what he deleted and hid. His own app on this computer reads it (`GET /status/activity`): no agent and no paired app.
 
-export const LAYERS = ["capture", "memory", "agents", "host"] as const;
-export type Layer = (typeof LAYERS)[number];
-
-/** A run's layer, by the first word of its step (`archive.gmail`, `memory.extract`): the host's own upkeep unless named. */
+/** A run's layer, by the first word of its step (`archive.gmail`, `memory.extract`): its process's, else one named here, else the host's own upkeep. */
 const LAYER_OF_STEP: Record<string, Layer> = {
-  "agent-service": "agents",
-  archive: "capture",
-  "chat-sync": "capture",
-  memory: "memory",
+  ...Object.fromEntries(LIFE_PROCESSES.map((p) => [p.name, p.layer])),
   "naming-queue": "memory",
   todo: "capture",
-  voice: "capture",
 };
 
 /** The layer of each kind of line; `run`: its step says (`LAYER_OF_STEP`). A new kind does not compile until it has one. */
@@ -174,23 +167,41 @@ const unlogged = async <T>(
   }
 };
 
+/** One thing that came in. `until` and `of`: when it ended and its conversation or device, for what is said by time. */
+interface Item {
+  at: string;
+  of?: string | undefined;
+  source: string;
+  until?: string | undefined;
+}
+
 /**
  * What came in on `ranges`, each by its own instant: a message fetched late, edited or regrouped is never new. An
  * imported export comes in whole the day he drops it in, not on its messages' dates, and reading one parses it all: the
  * import's own run is its line.
  */
-async function readItemsIn(ranges: ReturnType<typeof dayRanges>) {
+export async function readItemsIn(ranges: ReturnType<typeof dayRanges>) {
   const hidden = hiddenSourcesNow();
-  const { failed, read } = await readSourceEvents(
-    ranges,
-    unlogged,
-    readySources().filter(
-      (s) => s.imported !== true && !isSourceHidden(s.name, hidden)
-    )
-  );
-  const items = read.flatMap(({ events, s }) =>
-    events.map((e) => ({ at: e.at, source: s.name as string }))
-  );
+  const failed: string[] = [];
+  const items: Item[] = [];
+  for (const source of readySources().filter(
+    (s) => s.imported !== true && !isSourceHidden(s.name, hidden)
+  )) {
+    // One source at a time, the phone's requests let in between: each read holds the process until it is done.
+    await setImmediate();
+    const one = await readSourceEvents(ranges, unlogged, [source]);
+    failed.push(...one.failed);
+    items.push(
+      ...one.read.flatMap(({ events, s }) =>
+        events.map((e) => ({
+          at: e.at,
+          of: e.chat,
+          source: s.name as string,
+          until: e.until,
+        }))
+      )
+    );
+  }
   if (
     listening() &&
     !isSourceHidden("voice", hidden) &&
@@ -206,7 +217,7 @@ async function readItemsIn(ranges: ReturnType<typeof dayRanges>) {
   return { failed, items };
 }
 
-function readSpokenIn(ranges: ReturnType<typeof dayRanges>) {
+function readSpokenIn(ranges: ReturnType<typeof dayRanges>): Item[] {
   const deleted = deletionsNow();
   return ranges.flatMap(({ from = "", to }) =>
     readCaughtUpStore((store) =>
@@ -216,7 +227,12 @@ function readSpokenIn(ranges: ReturnType<typeof dayRanges>) {
             !isGone(t.conversation_id, deleted) &&
             !isGone(turnRef(t.job_id, t.turn_index, t.start_at), deleted)
         )
-        .map((t) => ({ at: t.start_at, source: "voice" }))
+        .map((t) => ({
+          at: t.start_at,
+          of: t.conversation_id,
+          source: "voice",
+          until: t.end_at ?? undefined,
+        }))
     )
   );
 }

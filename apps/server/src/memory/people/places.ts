@@ -1,12 +1,9 @@
 import { clock, daysBefore } from "../../core/clock";
 import { redact } from "../../core/redact";
-import { conversationsBetween } from "../../sources/voice-server/voice-server-conversations";
-import type { Stay } from "../../sources/voice-server/voice-server-places";
-import {
-  visits,
-  whereAt,
-} from "../../sources/voice-server/voice-server-places";
-import { openStore, withStore } from "../../sources/voice-server/voice-store";
+import { conversationsBetween } from "../../voice-server/voice-server-conversations";
+import type { Stay } from "../../voice-server/voice-server-places";
+import { visits, whereAt } from "../../voice-server/voice-server-places";
+import { openStore, withStore } from "../../voice-server/voice-store";
 import { loadTruth } from "../identity/read-truth";
 import { dayRanges, localTime, time } from "../time/zone-store";
 import { isDay } from "../time/zone-time";

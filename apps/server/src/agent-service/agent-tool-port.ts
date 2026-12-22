@@ -1,6 +1,7 @@
 import {
   AGENT_TOOL_PORT,
   MAIN_SESSION_PATH,
+  PROVIDER_SETUP_PATH,
 } from "../host/connector/connector-http";
 import { mainSessionFetch } from "./main-session/main-session-requests";
 import { agentToolRequestHandler } from "./registered-agent-tools/agent-tool-server";
@@ -12,7 +13,6 @@ import {
 import {
   T3_CLAIM_PATH,
   T3_OWNER_PAIRING_PATH,
-  T3_PROVIDER_SETUP_PATH,
 } from "./runtimes/t3/t3-tool-wire";
 import type { AgentService } from "./store/agent-service-writes";
 
@@ -35,7 +35,7 @@ export const AGENT_TOOL_PORT_ROUTES: ReadonlyMap<string, AgentToolPortRoute> =
     [T3_CLAIM_PATH, t3ClaimFetch],
     [T3_OWNER_PAIRING_PATH, (_, req) => t3OwnerPairingFetch(req)],
     [
-      T3_PROVIDER_SETUP_PATH,
+      PROVIDER_SETUP_PATH,
       (_, req, server) => {
         server?.timeout(req, SETUP_IDLE_S);
         return t3ProviderSetupFetch(req);

@@ -9,11 +9,8 @@ import {
 } from "../../memory/intake/arrival-home";
 import { readCardLaters } from "../../memory/owner-requests/defer-owner-request";
 import { dayStart, wall, zoneNow } from "../../memory/time/zone-store";
-import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
-import {
-  visits,
-  whereAt,
-} from "../../sources/voice-server/voice-server-places";
+import { voiceServerMissing } from "../../voice-server/voice-server-call";
+import { visits, whereAt } from "../../voice-server/voice-server-places";
 
 // The agent service's tick step that keeps his last arrival home while a Later waits for it (`memory/intake/arrival-home.ts`, read by
 // `laterUntilOf`): its own step before the gate, never inside it.

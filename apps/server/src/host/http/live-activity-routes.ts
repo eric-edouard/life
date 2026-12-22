@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { registerVoiceLiveActivityToken } from "../../sources/voice-server/voice-server-push";
+import { registerVoiceLiveActivityToken } from "../../phone-push/voice-server-push";
 import { text } from "../connector/connector-http";
 import type { Admitted } from "./auth";
 import { isHisPhone, signInBodyLimit, signInJsonOf } from "./sign-in-routes";

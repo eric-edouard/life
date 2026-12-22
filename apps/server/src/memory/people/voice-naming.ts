@@ -5,14 +5,14 @@ import type { SourceEvent } from "../../records/source";
 import type {
   NamingQueueItem,
   VoiceRow,
-} from "../../sources/voice-server/voice-server-speakers";
+} from "../../voice-server/voice-server-speakers";
 import {
   ownAnswerOf,
   readSpeakerVoices,
   voiceKey,
-} from "../../sources/voice-server/voice-server-speakers";
-import { openStore } from "../../sources/voice-server/voice-store";
-import { parseTurnRef } from "../../sources/voice-server/voice-turns";
+} from "../../voice-server/voice-server-speakers";
+import { openStore } from "../../voice-server/voice-store";
+import { parseTurnRef } from "../../voice-server/voice-turns";
 import type { Step } from "../runs/run";
 import { begin, chunks, readsOf } from "../runs/run";
 import { READ_REPLIES } from "../store/memory-paths";

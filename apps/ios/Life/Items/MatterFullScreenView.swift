@@ -26,6 +26,10 @@ struct MatterFullScreenView: View {
 
     private var read: ReadState<Matter> { life.matters[presentation.matterId] ?? ReadState() }
 
+    private var isLoading: Bool { read.isAwaitingFirstValue && !life.isOutOfReach }
+
+    private var knownTitle: String? { read.value?.row.name ?? presentation.title.flatMap { $0.isEmpty ? nil : $0 } }
+
     private var topMeta: String {
         guard let matter = read.value else { return GlanceCopy.matter }
         let deadline = matter.deadline.map { "Due \($0.relativeDay(now: life.now()))" }
@@ -35,17 +39,19 @@ struct MatterFullScreenView: View {
 
     var body: some View {
         PageShell(
-            trailingLabel: topMeta
+            trailingLabel: topMeta, isLoading: isLoading
         ) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                    if knownTitle != nil { heading }
+                    if let matter = read.value { matterControls(matter).arrivesAfterLoading(1) }
+                }
                 if let matter = read.value {
                     matterBody(matter)
-                } else if read.phase == .unreachable {
-                    PageLoadNotice.unreachable { refreshMatter() }
                 } else if case .failed(let message) = read.phase {
                     PageLoadNotice.failed(message) { refreshMatter() }
-                } else {
-                    PageLoadingSkeleton(kind: .matter(title: presentation.title))
+                } else if !isLoading {
+                    PageLoadNotice.unreachable { refreshMatter() }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -85,26 +91,35 @@ struct MatterFullScreenView: View {
 
     // MARK: Matter Body
 
-    @ViewBuilder private func matterHeader(
-        _ matter: Matter, draftRequest: RequestForOwner?, remainingRequests: [RequestForOwner]
-    ) -> some View {
-        let badge = matterStatusBadge(of: matter)
-        let hasPendingWork: Bool = draftRequest != nil || !remainingRequests.isEmpty
-        // 1. Status pill + Title + Ownership + Open decisions + Closure controls grouped cleanly
-        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            Text(badge.label)
+    /// Its status over its title. The title he tapped stands from the first frame and never moves: the status, which
+    /// only the read knows, fades into room already kept for it.
+    private var heading: some View {
+        let badge = read.value.map(matterStatusBadge(of:))
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            Text(badge?.label ?? GlanceCopy.matter)
                 .font(.metaStrong)
-                .foregroundStyle(badge.tint)
+                .foregroundStyle(badge?.tint ?? .clear)
                 .padding(.horizontal, Metrics.Spacing.m)
                 .padding(.vertical, Metrics.Spacing.xs)
-                .pillFill(badge.fill)
+                .pillFill(badge?.fill ?? .clear)
+                .animation(Motion.follows) { $0.opacity(badge == nil ? 0 : 1) }
+                .accessibilityHidden(badge == nil)
 
-            Text(matter.row.name)
+            Text(knownTitle ?? "")
                 .font(.profileName)
                 .foregroundStyle(Palette.fg)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
+        }
+        .arrivesAfterLoading(presentation.title == nil ? 1 : nil)
+    }
 
+    /// Who moves next, what waits on him, and closing it.
+    private func matterControls(_ matter: Matter) -> some View {
+        let draftRequest = matter.requestsForOwner.first { $0.draft != nil }
+        let remainingRequests = matter.requestsForOwner.filter { $0.ref != draftRequest?.ref }
+        let hasPendingWork = !matter.requestsForOwner.isEmpty
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             controlBar(matter)
 
             if let closed = matter.closed { MatterProof(closed: closed) }
@@ -130,6 +145,10 @@ struct MatterFullScreenView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder private func matterBody(_ matter: Matter) -> some View {
+        let draftRequest = matter.requestsForOwner.first { $0.draft != nil }
 
         // 2. The Goal (native when no visual briefing replaces it)
         if matter.activeVisual == nil,
@@ -143,21 +162,22 @@ struct MatterFullScreenView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
+            .arrivesAfterLoading(2)
         }
-    }
-
-    @ViewBuilder private func matterBody(_ matter: Matter) -> some View {
-        let draftRequest = matter.requestsForOwner.first { $0.draft != nil }
-        let remainingRequests = matter.requestsForOwner.filter { $0.ref != draftRequest?.ref }
-
-        matterHeader(matter, draftRequest: draftRequest, remainingRequests: remainingRequests)
 
         // 3. Current Draft (if one is waiting): the same card the chat and card pages draw, at its most minimal.
         if let draftRequest {
             DraftCard(requestForOwner: draftRequest, context: .matter)
                 .id(draftRequest.ref)
+                .arrivesAfterLoading(2)
         }
 
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xl) { matterRecord(matter) }
+            .arrivesAfterLoading(3)
+    }
+
+    /// What Life knows of it, under what asks something of him.
+    @ViewBuilder private func matterRecord(_ matter: Matter) -> some View {
         // 3b. Generative visual briefing (replaces static Goal + Overview + Open questions while keeping
         // ownership controls, drafts, waiting strip, verbatim proof/pendant audio, conversation, and Details native).
         let featuredSources: [Matter.EvidenceSource] =
