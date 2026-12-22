@@ -8,6 +8,7 @@ import { errorOf } from "../../core/log-line";
 import type { VisualBody } from "../../wire/answer-blocks";
 import { BLOCKS } from "../../wire/answer-blocks";
 import { deletionsNow } from "../corrections/corrections";
+import { hiddenSourcesNow } from "../corrections/hidden-sources";
 import { readPeople } from "../people/read-people";
 import { begin, readsOf } from "../runs/run";
 import { dayNow } from "../time/zone-store";
@@ -15,6 +16,7 @@ import { visibleMatterBookOf } from "./matter-hidden-sources";
 import { readMatterById } from "./matter-index-reads";
 import {
   allowedMatterRefsOf,
+  canPublishMatterVisual,
   isMatterVisualEligible,
   MATTER_VISUAL_PROMPT,
   MATTER_VISUALS_DIR,
@@ -115,11 +117,43 @@ export async function backfillOpenMatterVisuals({
         if (!item) {
           return;
         }
-        const { stored, view } = item;
-        const inputHash = matterVisualInputHashOf(stored, view, gone);
-        const allowedBare = allowedMatterRefsOf(stored, view, gone);
+        const { view } = item;
+        // Refresh deletions, hidden sources, and stored matter immediately before each inference
+        // so a deletion while earlier items ran can never send deleted or hidden prose to the model.
+        const goneBefore = deletionsNow().refs;
+        const hiddenBefore = hiddenSourcesNow();
+        const storedBefore = readMatterById(view.id);
+        if (
+          !isMatterVisualEligible(
+            storedBefore,
+            view,
+            goneBefore,
+            hiddenBefore
+          ) ||
+          readCachedMatterVisualEntry(
+            storedBefore,
+            view,
+            goneBefore,
+            dir,
+            hiddenBefore
+          ) !== undefined
+        ) {
+          continue;
+        }
+        const inputHash = matterVisualInputHashOf(
+          storedBefore,
+          view,
+          goneBefore,
+          hiddenBefore
+        );
+        const allowedBare = allowedMatterRefsOf(
+          storedBefore,
+          view,
+          goneBefore,
+          hiddenBefore
+        );
         const input = {
-          ...matterVisualInputOf(stored, view, gone),
+          ...matterVisualInputOf(storedBefore, view, goneBefore, hiddenBefore),
           allowedRefs: allowedBare.map((r) => `life:${r}`),
         };
         try {
@@ -131,25 +165,34 @@ export async function backfillOpenMatterVisuals({
           });
           const reply = BackfillReply.parse(raw);
           consecutiveFailures = 0;
-          // Recheck eligibility, suppression, and deletions after inference so deleted sources never land in cache.
-          const goneNow = deletionsNow().refs;
-          const storedNow = readMatterById(view.id);
+          const clean =
+            reply.visual === null
+              ? null
+              : await sanitizeMatterVisual(
+                  reply.visual,
+                  allowedBare,
+                  canOpenRef
+                );
+          // Recheck fresh state, deletions, and hidden sources immediately before writing (after async ref validation).
+          const goneAfter = deletionsNow().refs;
+          const hiddenAfter = hiddenSourcesNow();
+          const storedAfter = readMatterById(view.id);
           if (
-            !isMatterVisualEligible(storedNow, view, goneNow) ||
-            matterVisualInputHashOf(storedNow, view, goneNow) !== inputHash
+            !canPublishMatterVisual(
+              storedAfter,
+              view,
+              inputHash,
+              clean,
+              goneAfter,
+              hiddenAfter
+            )
           ) {
             continue;
           }
-          if (reply.visual === null) {
-            writeCachedMatterVisual(view.id, inputHash, null, clock(), dir);
+          writeCachedMatterVisual(view.id, inputHash, clean, clock(), dir);
+          if (clean === null) {
             plain += 1;
           } else {
-            const clean = await sanitizeMatterVisual(
-              reply.visual,
-              allowedMatterRefsOf(storedNow, view, goneNow),
-              canOpenRef
-            );
-            writeCachedMatterVisual(view.id, inputHash, clean, clock(), dir);
             generated += 1;
           }
         } catch (error) {

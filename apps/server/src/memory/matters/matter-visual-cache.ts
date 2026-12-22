@@ -9,7 +9,11 @@ import { sourcesOfMatter } from "../../records/matter-event";
 import type { VisualBody } from "../../wire/answer-blocks";
 import { BLOCKS } from "../../wire/answer-blocks";
 import { deletionsNow } from "../corrections/corrections";
+import { hiddenSourcesNow } from "../corrections/hidden-sources";
+import { hiddenIdsIn } from "../index/hidden-source-reads";
 import { inputsOf } from "../runs/run";
+import { readIndex } from "../store/read-index";
+import { isStepHiddenOf } from "./matter-hidden-sources";
 import type { MatterView } from "./matters";
 
 // Host-local rebuildable cache of Matter visual briefings (`LIFE_STATE_DIR/visuals/matters/<matterId>.json`).
@@ -54,16 +58,31 @@ export type MatterVisualStored = Pick<
   | "watch"
 >;
 
-/** Visible undeleted sources of a stored Matter. */
+/** Predicate matching any Matter source or step that belongs to a hidden source. */
+function hiddenFilterOf(hidden: readonly string[]) {
+  if (hidden.length === 0) {
+    return () => false;
+  }
+  const ids = readIndex((db) => hiddenIdsIn(db, hidden)) ?? {
+    episodes: new Set<string>(),
+    observations: new Set<string>(),
+    units: new Set<string>(),
+  };
+  return isStepHiddenOf(hidden, ids);
+}
+
+/** Visible undeleted, unhidden sources of a stored Matter. */
 function visibleSourcesOf(
   stored: MatterVisualStored | undefined,
-  gone: ReadonlySet<string>
+  gone: ReadonlySet<string>,
+  hidden: readonly string[] = hiddenSourcesNow()
 ) {
   if (!stored) {
     return [];
   }
+  const isHidden = hiddenFilterOf(hidden);
   return sourcesOfMatter(stored)
-    .filter((s) => !gone.has(s.ref))
+    .filter((s) => !gone.has(s.ref) && !isHidden(s))
     .slice(-12)
     .map((s) => ({
       at: s.at,
@@ -73,10 +92,15 @@ function visibleSourcesOf(
     }));
 }
 
-/** Visible undeleted steps of a MatterView. */
-function visibleStepsOf(view: MatterVisualView, gone: ReadonlySet<string>) {
+/** Visible undeleted, unhidden steps of a MatterView. */
+function visibleStepsOf(
+  view: MatterVisualView,
+  gone: ReadonlySet<string>,
+  hidden: readonly string[] = hiddenSourcesNow()
+) {
+  const isHidden = hiddenFilterOf(hidden);
   return view.steps
-    .filter((s) => !gone.has(s.ref))
+    .filter((s) => !gone.has(s.ref) && !isHidden(s))
     .slice(-15)
     .map((s) => ({
       day: s.day,
@@ -92,13 +116,14 @@ function visibleStepsOf(view: MatterVisualView, gone: ReadonlySet<string>) {
 export function allowedMatterRefsOf(
   stored: MatterVisualStored | undefined,
   view: MatterVisualView,
-  gone: ReadonlySet<string> = deletionsNow().refs
+  gone: ReadonlySet<string> = deletionsNow().refs,
+  hidden: readonly string[] = hiddenSourcesNow()
 ): string[] {
   const refs = new Set<string>();
-  for (const s of visibleSourcesOf(stored, gone)) {
+  for (const s of visibleSourcesOf(stored, gone, hidden)) {
     refs.add(s.ref);
   }
-  for (const s of visibleStepsOf(view, gone)) {
+  for (const s of visibleStepsOf(view, gone, hidden)) {
     refs.add(s.ref);
   }
   if (view.project && !gone.has(`project:${view.project}`)) {
@@ -109,12 +134,13 @@ export function allowedMatterRefsOf(
 
 /**
  * One canonical visible input for a Matter's visual briefing.
- * Excludes `told` (conversation stays native) and filters hidden/deleted sources so deleted prose can never enter the prompt or survive in cache.
+ * Excludes `told` (conversation stays native) and filters hidden/deleted sources so deleted or hidden prose can never enter the prompt or survive in cache.
  */
 export function matterVisualInputOf(
   stored: MatterVisualStored | undefined,
   view: MatterVisualView,
-  gone: ReadonlySet<string> = deletionsNow().refs
+  gone: ReadonlySet<string> = deletionsNow().refs,
+  hidden: readonly string[] = hiddenSourcesNow()
 ) {
   const body = stored?.body && !stored.bodySuppressed ? stored.body : null;
   return {
@@ -133,9 +159,9 @@ export function matterVisualInputOf(
           waitsOn: view.nextStep.waitsOn ?? null,
         }
       : null,
-    sources: visibleSourcesOf(stored, gone),
+    sources: visibleSourcesOf(stored, gone, hidden),
     status: view.status,
-    steps: visibleStepsOf(view, gone),
+    steps: visibleStepsOf(view, gone, hidden),
     unknowns: stored?.unknowns ?? [],
     watch: stored?.watch
       ? {
@@ -151,14 +177,20 @@ export function matterVisualInputOf(
 export const matterVisualInputHashOf = (
   stored: MatterVisualStored | undefined,
   view: MatterVisualView,
-  gone: ReadonlySet<string> = deletionsNow().refs
-) => inputsOf(MATTER_VISUAL_PROMPT, matterVisualInputOf(stored, view, gone));
+  gone: ReadonlySet<string> = deletionsNow().refs,
+  hidden: readonly string[] = hiddenSourcesNow()
+) =>
+  inputsOf(
+    MATTER_VISUAL_PROMPT,
+    matterVisualInputOf(stored, view, gone, hidden)
+  );
 
 /** Whether a Matter is eligible for visual generation (open, not suppressed, non-trivial). */
 export function isMatterVisualEligible(
   stored: MatterVisualStored | undefined,
   view: MatterVisualView,
-  gone: ReadonlySet<string> = deletionsNow().refs
+  gone: ReadonlySet<string> = deletionsNow().refs,
+  hidden: readonly string[] = hiddenSourcesNow()
 ): boolean {
   if (!stored || stored.lifecycle === "closed" || stored.bodySuppressed) {
     return false;
@@ -166,8 +198,11 @@ export function isMatterVisualEligible(
   if (view.status === "done" || view.status === "dormant") {
     return false;
   }
-  const visibleSteps = view.steps.filter((s) => !gone.has(s.ref));
-  const visibleSources = visibleSourcesOf(stored, gone);
+  const visibleSteps = visibleStepsOf(view, gone, hidden);
+  if (view.steps.length > 0 && visibleSteps.length === 0) {
+    return false;
+  }
+  const visibleSources = visibleSourcesOf(stored, gone, hidden);
   return (
     Boolean(stored.body?.trim()) ||
     stored.watch !== undefined ||
@@ -177,14 +212,42 @@ export function isMatterVisualEligible(
   );
 }
 
-/** Reads the cached visual entry if present, eligible, and fresh for current visible state + deletions. */
+/** Verifies a generated or cached visual is still eligible, matches `inputHash`, and cites only currently visible refs. */
+export function canPublishMatterVisual(
+  stored: MatterVisualStored | undefined,
+  view: MatterVisualView,
+  inputHash: string,
+  visual: VisualBody | null,
+  gone: ReadonlySet<string> = deletionsNow().refs,
+  hidden: readonly string[] = hiddenSourcesNow()
+): boolean {
+  if (!isMatterVisualEligible(stored, view, gone, hidden)) {
+    return false;
+  }
+  if (matterVisualInputHashOf(stored, view, gone, hidden) !== inputHash) {
+    return false;
+  }
+  if (visual?.refs && visual.refs.length > 0) {
+    const allowed = new Set(allowedMatterRefsOf(stored, view, gone, hidden));
+    for (const raw of visual.refs) {
+      const bare = raw.startsWith("life:") ? raw.slice(5) : raw;
+      if (gone.has(bare) || !allowed.has(bare)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/** Reads the cached visual entry if present, eligible, and fresh for current visible state, deletions, and hidden sources. */
 export function readCachedMatterVisualEntry(
   stored: MatterVisualStored | undefined,
   view: MatterVisualView,
   gone: ReadonlySet<string> = deletionsNow().refs,
-  dir = MATTER_VISUALS_DIR
+  dir = MATTER_VISUALS_DIR,
+  hidden: readonly string[] = hiddenSourcesNow()
 ): { visual: VisualBody | null } | undefined {
-  if (!isMatterVisualEligible(stored, view, gone)) {
+  if (!isMatterVisualEligible(stored, view, gone, hidden)) {
     return undefined;
   }
   try {
@@ -192,21 +255,22 @@ export function readCachedMatterVisualEntry(
       readFileSync(join(dir, `${view.id}.json`), "utf8")
     ) as unknown;
     const parsed = CachedMatterVisual.safeParse(raw);
-    if (
-      !parsed.success ||
-      parsed.data.inputHash !== matterVisualInputHashOf(stored, view, gone)
-    ) {
+    if (!parsed.success) {
       return undefined;
     }
-    const visual = parsed.data.visual;
     if (
-      visual?.refs?.some((r) =>
-        gone.has(r.startsWith("life:") ? r.slice(5) : r)
+      !canPublishMatterVisual(
+        stored,
+        view,
+        parsed.data.inputHash,
+        parsed.data.visual,
+        gone,
+        hidden
       )
     ) {
       return undefined;
     }
-    return { visual };
+    return { visual: parsed.data.visual };
   } catch {
     return undefined;
   }
@@ -217,9 +281,10 @@ export const readCachedMatterVisual = (
   stored: MatterVisualStored | undefined,
   view: MatterVisualView,
   gone: ReadonlySet<string> = deletionsNow().refs,
-  dir = MATTER_VISUALS_DIR
+  dir = MATTER_VISUALS_DIR,
+  hidden: readonly string[] = hiddenSourcesNow()
 ): VisualBody | null =>
-  readCachedMatterVisualEntry(stored, view, gone, dir)?.visual ?? null;
+  readCachedMatterVisualEntry(stored, view, gone, dir, hidden)?.visual ?? null;
 
 /** Atomically writes a cached Matter visual (`visual` or explicit `null` when plain text won). */
 export function writeCachedMatterVisual(

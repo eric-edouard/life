@@ -6,8 +6,10 @@ import { join } from "node:path";
 import { sanitizeMatterVisual } from "./matter-visual-backfill";
 import {
   allowedMatterRefsOf,
+  canPublishMatterVisual,
   isMatterVisualEligible,
   matterVisualInputHashOf,
+  matterVisualInputOf,
   readCachedMatterVisual,
   readCachedMatterVisualEntry,
   writeCachedMatterVisual,
@@ -111,6 +113,57 @@ describe("Matter.visual cache, privacy & freshness (Phase 4)", () => {
       expect(
         readCachedMatterVisual(sampleStored, sampleView, afterDelete, dir)
       ).toBeNull();
+
+      // Privacy: hiding a source's channel excludes its quote from input, allowed refs, and invalidates cached visual.
+      expect(
+        matterVisualInputOf(sampleStored, sampleView, gone, ["whatsapp"])
+          .sources
+      ).toEqual([]);
+      expect(
+        allowedMatterRefsOf(sampleStored, sampleView, gone, ["whatsapp"])
+      ).not.toContain("msg:whatsapp|ok");
+      expect(
+        readCachedMatterVisual(sampleStored, sampleView, gone, dir, [
+          "whatsapp",
+        ])
+      ).toBeNull();
+
+      // Privacy: deletion or channel hiding during inference blocks publishing via canPublishMatterVisual.
+      const generatedVisual = {
+        fallback: "0 errors",
+        html: '<div class="card">0 errors</div>',
+        refs: ["life:msg:whatsapp|ok"],
+      };
+      expect(
+        canPublishMatterVisual(
+          sampleStored,
+          sampleView,
+          hash,
+          generatedVisual,
+          gone,
+          []
+        )
+      ).toBe(true);
+      expect(
+        canPublishMatterVisual(
+          sampleStored,
+          sampleView,
+          hash,
+          generatedVisual,
+          afterDelete,
+          []
+        )
+      ).toBe(false);
+      expect(
+        canPublishMatterVisual(
+          sampleStored,
+          sampleView,
+          hash,
+          generatedVisual,
+          gone,
+          ["whatsapp"]
+        )
+      ).toBe(false);
 
       // Privacy: bodySuppressed suppresses visual immediately.
       expect(
