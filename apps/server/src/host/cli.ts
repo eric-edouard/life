@@ -595,7 +595,7 @@ export function buildProgram(
           await changeBySetup(
             initialChangesOf(choice, before, v.language, neverSleep, {
               capableLocalVoice:
-                !hostPlatform.windows && hostPlatform.isCapableHere(),
+                !hostPlatform.speech && hostPlatform.isCapableHere(),
             }),
             choice
           );
@@ -630,7 +630,7 @@ export function buildProgram(
     (raw = "", displayedMode = "") =>
       refusingCommand(() =>
         setupLanguages(raw, displayedMode, () => {
-          if (hostPlatform.windows) {
+          if (hostPlatform.keepsVoice === "supervisor") {
             // The supervisor applies only the new choice after the write.
             mintVoiceSecrets();
             return Promise.resolve(0);

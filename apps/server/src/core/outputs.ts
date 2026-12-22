@@ -4,7 +4,26 @@ import {
   isBackupOn,
   isConnectorOn,
   settings,
+  type Settings,
 } from "./settings";
+
+type TodoListSetting = NonNullable<Settings["todoList"]>;
+
+/** Where each to-do backend can run: Apple Reminders is a Mac app. A backend without its line does not compile. */
+const TODO_BACKEND_RUNS: Record<
+  TodoListSetting["backend"],
+  (windows: boolean) => boolean
+> = {
+  google: () => true,
+  reminders: (windows) => !windows,
+};
+
+/** Whether his to-do list is set and its backend can run on this computer. */
+export const isTodoListAvailable = (
+  list: TodoListSetting | undefined,
+  windows = WINDOWS
+): list is TodoListSetting =>
+  Boolean(list && TODO_BACKEND_RUNS[list.backend](windows));
 
 // The outputs Life can turn on or off (docs/tasks.md), one entry each: what he calls it and its
 // switch, read from settings here. Off, an output does nothing and says so (`off`); its own module does the work and
@@ -37,10 +56,7 @@ export const OUTPUTS = {
   /** His to-do list, one backend (Reminders or Google Tasks), acted on at his request (`apps/server/src/todo-list/`): off, nothing touches it. */
   todoList: {
     label: "To-do list",
-    on: () => {
-      const list = settings().todoList;
-      return !!list && !(WINDOWS && list.backend === "reminders");
-    },
+    on: () => isTodoListAvailable(settings().todoList),
   },
 } satisfies Record<string, { label: string; on: () => boolean }>;
 

@@ -59,6 +59,7 @@ const CORE_USED_BY_VOICE = [
   "files",
   "fusion",
   "hash",
+  "life-processes",
   "local-speech-languages",
   "log-line",
   "quiet",

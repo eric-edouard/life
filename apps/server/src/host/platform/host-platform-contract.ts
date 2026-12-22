@@ -1,3 +1,4 @@
+import type { LifeCommand } from "../../core/life-processes";
 import type { AccessStatuses } from "../../memory/asks/access";
 import type { MacStep } from "../../wire/settings/mac-step-catalog";
 import type { SpeechMode } from "./computer-facts";
@@ -29,30 +30,53 @@ export interface HostPower {
   stayAwake: (isOn: boolean) => void;
 }
 
+/** How Claude Code is installed and signed in to on a host. */
+export interface ClaudeSignIn {
+  /** Whether a program must answer `auth status` before it counts as installed: an npm shim or an app alias can't sign in. */
+  checksProgram: boolean;
+  installArgs: string[];
+  /** Whether the sign-in names Life's Claude login folder (`readClaudeLoginDir`); else Claude Code's own default. */
+  isLoginDirNamed: boolean;
+  /** Whether Claude Code's sign-in page is caught through `BROWSER` (a shell script), for setup to open and reopen. */
+  isPageCaught: boolean;
+  /** What `auth login` takes besides. */
+  loginArgs: string[];
+  /** A line the login printed: the page to open, and why it failed. None: its output is not read. */
+  readLine?: (line: string) => { page?: string; problem?: string };
+  stdin: "ignore" | "pipe";
+}
+
 /** Host operations whose implementation belongs to the operating system. */
 export interface HostPlatform {
   bridgeProblem?: { message: string; refusal: string };
   bridges: boolean;
   /** Whether this computer can recognize a voice, transcribing or not. */
   canRecognizeHere: () => boolean;
+  /** Installing Claude Code and signing in to it (`setup/provider-sign-in.ts`). */
+  claudeSignIn: ClaudeSignIn;
   cloudFolders: (
     home: string,
     env: Record<string, string | undefined>
   ) => { name: string; path: string }[];
   defaultArgs: (args: string[]) => string[];
-  installClaudeArgs: string[];
   /** Whether this computer can transcribe by itself: what every language and transcription choice reads. */
   isCapableHere: () => boolean;
-  /** Whether Claude Code's sign-in page is caught through `BROWSER` (a shell script), for setup to open and reopen. */
-  isClaudePageCaught: boolean;
+  /** Whether this computer hears his dictation itself, so it keeps full speech even while the cloud transcribes. */
+  hearsDictation: boolean;
   keepAppsOpen: () => Promise<void>;
+  /** Who keeps the voice server running: launchd's jobs, or the host's own supervisor (`supervised`). */
+  keepsVoice: "launchd" | "supervisor";
   launchd: typeof import("./launchd-mac").MAC_JOBS;
   listenForWhatsapp: (arrived: () => void) => (() => Promise<void>) | undefined;
+  /** Whether local transcription waits for the languages he speaks to be written down. */
+  localSpeechNeedsLanguages: boolean;
   localVoiceLaunch: <T>(make: () => T) => T | undefined;
   openSetup: (step: MacStep, access?: AccessStatuses) => Promise<void>;
   /** Never sleep and Sleep now (`never-sleep.ts`). */
   power: HostPower;
   pairAddress: <T>(read: () => Promise<T>) => Promise<T | undefined>;
+  /** Whether a phone here needs a public HTTPS address or the phone link; else it pairs over the Mac link. */
+  phoneNeedsReachableAddress: boolean;
   readBackupPassword: (command: string) => Promise<string | undefined>;
   /** The clipboard's text (a copied request the bridge sign-in reads). */
   readClipboard: () => Promise<string>;
@@ -76,11 +100,16 @@ export interface HostPlatform {
     args: string[],
     env: Record<string, string>
   ) => Promise<number>;
+  /** Whether searching by meaning runs here, on a model of its own (`syncEmbedderModel`). */
+  runsEmbedder: boolean;
   sampleResources: boolean;
   sectionTitle: (id: string, title: string) => string;
   /** The terminal shows what he types again (`true`) or hides it (a pasted secret). */
   setTerminalEcho: (isOn: boolean) => void;
   setupPage: (page: string) => boolean;
+  /** Whether Life's sign-in browser runs here (`site-sign-in/site-sign-in.ts`). */
+  signsInToSites: boolean;
+  /** The speech service, where it is a download Life installs. */
   speech?: {
     bundled: () => boolean;
     install: (model: string, report: (step: string) => void) => Promise<void>;
@@ -107,9 +136,12 @@ export interface HostPlatform {
     agentService: boolean;
     canRunVoiceServer: boolean;
     speechMode?: SpeechMode;
-  }) => string[][];
+  }) => LifeCommand[];
   /** Compiled Life helper executable (`life` on macOS, `life.exe` on Windows), also used via `BUN_BE_BUN=1` to run the bundled voice server. */
   lifeExecutable: string;
+  /** Whether his phone can unlock this computer (`mac-unlock`). */
+  unlocksFromPhone: boolean;
+  /** Which host this is, for picking the other one's answers in a test. A behaviour gets its own member instead. */
   windows: boolean;
   words: (text: string) => string;
 }

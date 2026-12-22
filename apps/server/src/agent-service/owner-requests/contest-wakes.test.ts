@@ -65,6 +65,7 @@ const card = (agent: string, over = {}) => ({
     { id: "skip", label: "Skip" },
   ],
   question: "Send this to the group?",
+  push: "none" as const,
   recommended: "send",
   title: "Reply to the group",
   ...over,

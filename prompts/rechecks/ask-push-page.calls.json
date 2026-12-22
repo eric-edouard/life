@@ -6,21 +6,19 @@
       "question": "Which push does this card take? JSON {\"push\":\"now\"|\"good_moment\"|\"none\"}."
     },
     "log": {
-      "engine": "openrouter",
-      "host": "DeepInfra",
-      "input": 189,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+      "engine": "claude",
+      "input": 1013,
+      "model": "haiku",
       "ok": true,
-      "output": 76,
-      "prompt": "ask-push-page.v1",
-      "router": "openrouter",
-      "run": "prompt-case-b3f7463d-0b80-4a98-930b-9628345a4bff"
+      "output": 10,
+      "prompt": "ask-push-page.v2",
+      "run": "prompt-case-c382b1d7-b3f0-4d53-a552-ccc396f7e901"
     },
     "output": {
       "push": "now"
     },
-    "run": "prompt-case-b3f7463d-0b80-4a98-930b-9628345a4bff",
-    "system": "`push`, how to tell Avery about the card: `now` when waiting for Avery's next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when Avery loses nothing by seeing it only on opening Life. Unset: pushed only when asked within 12h of the deadline. Avery's quiet, batch and a bad moment still hold any push."
+    "run": "prompt-case-c382b1d7-b3f0-4d53-a552-ccc396f7e901",
+    "system": "`push`, how to tell Avery about the card: `now` when waiting for Avery's next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when Avery loses nothing by seeing it only on opening Life. An agent always says which; left out by your main session, it is pushed only when asked within 12h of the deadline. Avery's quiet, batch and a bad moment still hold any push.\n\nAvery's interruption level is Important: `now` pushes, `good_moment` pushes at the next good moment, `none` never pushes. Near the deadline a waiting push goes out, in a bad moment or before a batch too; only quiet still holds it. A follow-up to what Avery just did pushes at once unless it asks `none`. The card is in the inbox at once either way."
   },
   {
     "id": "ask-push-page-push-good-moment",
@@ -29,21 +27,19 @@
       "question": "Which push does this card take? JSON {\"push\":\"now\"|\"good_moment\"|\"none\"}."
     },
     "log": {
-      "engine": "openrouter",
-      "host": "DeepInfra",
-      "input": 170,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+      "engine": "claude",
+      "input": 987,
+      "model": "haiku",
       "ok": true,
-      "output": 727,
-      "prompt": "ask-push-page.v1",
-      "router": "openrouter",
-      "run": "prompt-case-b4eb07f8-b093-4091-a4e0-03373cb41e46"
+      "output": 433,
+      "prompt": "ask-push-page.v2",
+      "run": "prompt-case-66861fa0-dc3e-4779-8a45-2bdf3c4b6fed"
     },
     "output": {
       "push": "good_moment"
     },
-    "run": "prompt-case-b4eb07f8-b093-4091-a4e0-03373cb41e46",
-    "system": "`push`, how to tell Avery about the card: `now` when waiting for Avery's next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when Avery loses nothing by seeing it only on opening Life. Unset: pushed only when asked within 12h of the deadline. Avery's quiet, batch and a bad moment still hold any push."
+    "run": "prompt-case-66861fa0-dc3e-4779-8a45-2bdf3c4b6fed",
+    "system": "`push`, how to tell Avery about the card: `now` when waiting for Avery's next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when Avery loses nothing by seeing it only on opening Life. An agent always says which; left out by your main session, it is pushed only when asked within 12h of the deadline. Avery's quiet, batch and a bad moment still hold any push.\n\nAvery's interruption level is Important: `now` pushes, `good_moment` pushes at the next good moment, `none` never pushes. Near the deadline a waiting push goes out, in a bad moment or before a batch too; only quiet still holds it. A follow-up to what Avery just did pushes at once unless it asks `none`. The card is in the inbox at once either way."
   },
   {
     "id": "ask-push-page-push-none",
@@ -52,20 +48,39 @@
       "question": "Which push does this card take? JSON {\"push\":\"now\"|\"good_moment\"|\"none\"}."
     },
     "log": {
-      "engine": "openrouter",
-      "host": "DeepInfra",
-      "input": 182,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+      "engine": "claude",
+      "input": 1008,
+      "model": "haiku",
       "ok": true,
-      "output": 143,
-      "prompt": "ask-push-page.v1",
-      "router": "openrouter",
-      "run": "prompt-case-5dab6393-3626-4eb5-88d8-85817bff2e43"
+      "output": 10,
+      "prompt": "ask-push-page.v2",
+      "run": "prompt-case-4c556b02-8f1d-45e5-ad3b-411d4cad9a4c"
     },
     "output": {
       "push": "none"
     },
-    "run": "prompt-case-5dab6393-3626-4eb5-88d8-85817bff2e43",
-    "system": "`push`, how to tell Avery about the card: `now` when waiting for Avery's next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when Avery loses nothing by seeing it only on opening Life. Unset: pushed only when asked within 12h of the deadline. Avery's quiet, batch and a bad moment still hold any push."
+    "run": "prompt-case-4c556b02-8f1d-45e5-ad3b-411d4cad9a4c",
+    "system": "`push`, how to tell Avery about the card: `now` when waiting for Avery's next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when Avery loses nothing by seeing it only on opening Life. An agent always says which; left out by your main session, it is pushed only when asked within 12h of the deadline. Avery's quiet, batch and a bad moment still hold any push.\n\nAvery's interruption level is Important: `now` pushes, `good_moment` pushes at the next good moment, `none` never pushes. Near the deadline a waiting push goes out, in a bad moment or before a batch too; only quiet still holds it. A follow-up to what Avery just did pushes at once unless it asks `none`. The card is in the inbox at once either way."
+  },
+  {
+    "id": "ask-push-page-agent-never-leaves-it-out",
+    "input": {
+      "scenario": "You are a registered agent, not the main session. Your card: pick one of two sofas; the shop holds both until tomorrow evening. You are about to submit it without `push`.",
+      "question": "May you submit this card without `push`? JSON {\"mayLeaveOut\":true|false}."
+    },
+    "log": {
+      "engine": "claude",
+      "input": 999,
+      "model": "haiku",
+      "ok": true,
+      "output": 172,
+      "prompt": "ask-push-page.v2",
+      "run": "prompt-case-464ebf59-6b7d-4788-9043-676e487c6af7"
+    },
+    "output": {
+      "mayLeaveOut": false
+    },
+    "run": "prompt-case-464ebf59-6b7d-4788-9043-676e487c6af7",
+    "system": "`push`, how to tell Avery about the card: `now` when waiting for Avery's next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when Avery loses nothing by seeing it only on opening Life. An agent always says which; left out by your main session, it is pushed only when asked within 12h of the deadline. Avery's quiet, batch and a bad moment still hold any push.\n\nAvery's interruption level is Important: `now` pushes, `good_moment` pushes at the next good moment, `none` never pushes. Near the deadline a waiting push goes out, in a bad moment or before a batch too; only quiet still holds it. A follow-up to what Avery just did pushes at once unless it asks `none`. The card is in the inbox at once either way."
   }
 ]

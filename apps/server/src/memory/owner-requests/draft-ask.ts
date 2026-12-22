@@ -9,12 +9,9 @@ import { SourceName } from "../../core/source-name";
 import { ME } from "../../records/people-file";
 import type { SourceEvent, SourceFile } from "../../records/source";
 import { isPhoneNumber, shownChatNameOf } from "../../sources/archive/archived";
+import type { SendPath } from "../../sources/shared/chat-contract";
 import { takesWordsOf, windowProblemOf } from "../../sources/shared/chat-takes";
-import type {
-  Descriptor,
-  SendPath,
-  SentMail,
-} from "../../sources/shared/contract";
+import type { Descriptor, SentMail } from "../../sources/shared/contract";
 import { isMailAddress, messageIdOfMail } from "../../sources/shared/normalize";
 import type { Cursor, RecentMessage, StoredDraft } from "../asks/draft";
 import {

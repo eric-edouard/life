@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
+import type { NamingQueueItem } from "../../voice-server/voice-server-speakers";
 import { unnamedTurnKey } from "../units/voice-units";
 import { READS } from "./read-replies";
 import { storeReply } from "./store-reply";

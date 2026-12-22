@@ -4,7 +4,8 @@ import { rmSync, writeFileSync } from "node:fs";
 import type { InferredPerson } from "../../records/inferred-person";
 import { Person } from "../../records/people-file";
 import type { SourceEvent } from "../../records/source";
-import { openStore, storeFiles } from "../../sources/voice-server/voice-store";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
+import { openStore, storeFiles } from "../../voice-server/voice-store";
 import { OWNER } from "../identity/read-truth";
 import { knownTestOf } from "../refs/ref-kinds";
 import { withWakingSenders } from "./read-waking-sender";
@@ -134,12 +135,12 @@ for (const [n, who, person, name, isOwner, basis, sender] of [
 ] as const) {
   test(`waking-sender-voice: ${who} gives ${sender ?? "none"}`, () => {
     const store = openStore();
-    store.db.run(
+    voiceDbOf(store).run(
       `insert into turns (job_id, turn_index, conversation_id, start_at, end_at, person_id, person_name, is_owner, speaker_basis)
        values ('job-1', ?, 'c1', ?, ?, ?, ?, ?, ?)`,
       [n, at, at, person, name, isOwner, basis]
     );
-    store.db.close();
+    store.close();
     expect(senderOf(`job-1:${n}@${at}`)?.sender).toBe(sender);
   });
 }

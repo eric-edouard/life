@@ -14,6 +14,8 @@ import { uptime } from "node:os";
 import { dirname, join } from "node:path";
 
 import { clock, MIN } from "./clock";
+import { LIFE_PROCESSES } from "./life-processes";
+import type { LifeServiceName as Service } from "./life-processes";
 import { LIFE_STATE_DIR, real } from "./paths";
 import { MACHINE_DIR } from "./platform";
 import { readProcessStart } from "./process-start";
@@ -203,14 +205,9 @@ export function releasePath(path: string, owner?: string): boolean {
   return true;
 }
 
-export const SERVICES = [
-  "archive",
-  "gateway",
-  "watch",
-  "agent-service",
-  "chat-sync",
-] as const;
-type Service = (typeof SERVICES)[number];
+export const SERVICES = LIFE_PROCESSES.filter((p) => p.isService).map(
+  (p) => p.name
+);
 /** A service's lock: one per Mac, so two installs never run the same service at once (two archivers, two gateways, two
  * watchers, two agent services). */
 const serviceLock = (name: Service) => join(MACHINE_DIR, `${name}.lock`);

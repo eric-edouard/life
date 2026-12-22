@@ -3,7 +3,7 @@ import { HOUR_PRICES, isPricedOn, listUsdOf, priceOn } from "../../core/prices";
 import { billingBasisOf } from "../../models/llm";
 import type { ReadCounts, Tokens } from "../../models/model-call";
 import type { RouterSpent } from "../../models/runtime-auth";
-import type { VoiceSpending } from "../../sources/voice-server/voice-server-spending";
+import type { VoiceSpending } from "../../voice-server/voice-server-spending";
 
 // Model spending (decision 83): each record that used a paid or metered resource read as one spend, where it is
 // logged. A `model.run` line (every model call), a `model.local` line (the describer, Apple's model), an agent service turn (an

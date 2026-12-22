@@ -15,18 +15,22 @@ import {
   readRequiredTranscript,
 } from "../../memory/units/unit-words";
 import {
+  handledPressesBetween,
   markPressHandled,
   previousHandledPressAt,
-} from "../../sources/voice-server/voice-server-feed";
-import type { TranscriptTurn } from "../../sources/voice-server/voice-server-transcript";
-import type { Store } from "../../sources/voice-server/voice-store";
+} from "../../voice-server/voice-server-feed";
 import {
-  LIVE,
+  latestConversationOfSource,
+  readJobsOfSource,
+} from "../../voice-server/voice-server-speech";
+import type { TranscriptTurn } from "../../voice-server/voice-server-transcript";
+import type { Store } from "../../voice-server/voice-store";
+import {
   turnRef,
   turnsBetween,
   whose,
   writeMarks,
-} from "../../sources/voice-server/voice-turns";
+} from "../../voice-server/voice-turns";
 import { ask, readAskForRef, readLatestSpokenAsk } from "../acts/asks";
 import type { Turn } from "./hear-wake-words";
 import { wakeOf, wakeWords } from "./hear-wake-words";
@@ -200,16 +204,6 @@ const recordNoFreshSpeechPress = (
   return { heard: true, marked: false };
 };
 
-const findSourceJobsOf = (store: Store, sourceId: string): Set<string> =>
-  new Set(
-    store.db
-      .query<{ id: string }, [string]>(
-        "select id from transcription_jobs where source_id = ?"
-      )
-      .all(sourceId)
-      .map((r) => r.id)
-  );
-
 const latestConversationForPress = (
   store: Store,
   sourceId: string,
@@ -219,16 +213,7 @@ const latestConversationForPress = (
     pressedMs - PRESS_CONTEXT_LOOKBACK_MS
   ).toISOString();
   const searchTo = new Date(pressedMs + PRESS_WORD_GRACE_MS).toISOString();
-  return store.db
-    .query<{ conversation: string }, [string, string, string]>(
-      `select t.conversation_id as conversation
-      from turns t
-      join conversations c on c.id = t.conversation_id
-      join transcription_jobs j on j.id = t.job_id
-      where ${LIVE} and j.source_id = ?3 and t.start_at <= ?2 and coalesce(t.end_at, t.start_at) >= ?1
-      order by t.start_at desc, t.job_id desc, t.turn_index desc limit 1`
-    )
-    .get(searchFrom, searchTo, sourceId)?.conversation;
+  return latestConversationOfSource(store, sourceId, searchFrom, searchTo);
 };
 
 const readPressSlices = async (
@@ -237,7 +222,7 @@ const readPressSlices = async (
   press: PressEvent
 ): Promise<(after: number) => BoundedTurn[]> => {
   const pressedMs = Date.parse(press.pressedAt);
-  const sourceJobs = findSourceJobsOf(store, press.sourceId);
+  const sourceJobs = readJobsOfSource(store, press.sourceId);
   const all = turnsBetween(store, conversation).filter((t) =>
     sourceJobs.has(t.jobId)
   );
@@ -434,7 +419,7 @@ const submitOwnerPress = (
   );
   // The ask is idempotent by ref. Its two local writes must commit together
   // so a restart never sees a handled press whose memory mark is missing.
-  return store.db.transaction(() => {
+  return store.transaction(() => {
     const marked = writeMarks(
       store,
       conversation,
@@ -444,7 +429,7 @@ const submitOwnerPress = (
     );
     markPressHandled(store, press.id, new Date(now).toISOString(), press);
     return { heard: true, marked };
-  })();
+  });
 };
 
 /** Look across press boundaries only to find an existing request. A single
@@ -465,12 +450,12 @@ const matchPress = (
   }
   const span = pressSpanOf(context, index, start);
   const first = span[0] ?? last;
-  const cuts = store.db
-    .query<{ id: string }, [string, string, string]>(
-      `select id from button_presses where source_id = ?1 and handled_at is not null
-     and julianday(pressed_at) >= julianday(?2) and julianday(pressed_at) < julianday(?3)`
-    )
-    .all(press.sourceId, first.at, press.pressedAt);
+  const cuts = handledPressesBetween(
+    store,
+    press.sourceId,
+    first.at,
+    press.pressedAt
+  );
   const registered = readLatestSpokenAsk(
     [...span.map((turn) => turn.ref), ...cuts.map(({ id }) => `press:${id}`)],
     conversation,

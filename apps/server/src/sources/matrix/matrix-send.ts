@@ -8,8 +8,8 @@ import {
 } from "../../core/refused";
 import type { StoreShape } from "../../core/sqlite";
 import { thrownErrorOf } from "../../core/thrown-error";
+import type { Outgoing, SendPath } from "../shared/chat-contract";
 import { laterPartFailed, windowProblemOf } from "../shared/chat-takes";
-import type { Outgoing, SendPath } from "../shared/contract";
 import { fileWaitMs } from "../shared/file-wait";
 import {
   chatTakesOf,
