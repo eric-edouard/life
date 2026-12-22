@@ -79,6 +79,7 @@ function Read-Journal {
   $aside = "$journal.unreadable"
   if (Test-Path -LiteralPath $aside) { [IO.File]::Delete($aside) }
   [IO.File]::Move($journal, $aside)
+  try { throw 'Unreadable recovery journal moved aside' } catch { Write-RecoveryError $_ }
   return $null
 }
 # Each attempt keeps a whole copy of the app. Settled ones need only their small records.
@@ -292,7 +293,7 @@ function Recover {
   }
   if ($t.writeBoundaryAt) { return 'repairNeeded' }
   if ((Identity) -ne 'old') {
-    if ($t.phase -eq 'restarting') { throw 'Restore already attempted' }
+    if ($t.phase -eq 'restarting' -and (Identity) -ne 'missing') { throw 'Restore already attempted' }
     $t.restored = $true
     Save-Phase 'restoring'
     if ((Fingerprint $backup) -ne $t.tree) { throw 'Last good copy changed' }
@@ -373,6 +374,8 @@ if ($MyInvocation.InvocationName -ne '.') {
         if (!(Test-Path -LiteralPath $exe)) { throw }
         if ($t -and $t.writeBoundaryAt) { Save-Phase 'repairNeeded' }
         else { Save-Phase 'manual' }
+        # Whatever is installed serves, and tells the phone.
+        if (!(App-Processes)) { Start-Process -FilePath $exe -WorkingDirectory $current }
         throw
       }
       Save-Phase $result

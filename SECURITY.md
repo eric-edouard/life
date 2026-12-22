@@ -770,8 +770,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   receives the local `Life-Protocol` header alone; offers, remote lookups and all `POST /host-update` actions are refused (`403`).
   Host health and recovery files remain local.
   With update checks on, a main-session or phone check may reopen or retry an eligible update. A failed update is never
-  installed again without a fresh host-issued `recoveryOfferId` and owner tap. The version already installed does retry its
-  own data conversion, from its backup: by then no older version can come back.
+  installed again without the owner's tap: on the phone, bound to a fresh host-issued `recoveryOfferId`, or at the computer.
+  The version already installed does retry its own data conversion, with a backup kept: by then no older version can come back.
   On an owner ask, the chosen main-session provider may receive recent actionable issues (20 Dec 2026). Only
   platform, current and offered versions, where to confirm, signed-out provider families and messaging network
   names with reach and partial read status. Windows includes fixed retry or relinking guidance for WhatsApp.

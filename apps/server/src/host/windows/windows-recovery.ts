@@ -325,7 +325,11 @@ export function mayOffer(asset: FeedAsset) {
     }
     const disk = statfsSync(root);
     // What `recover-update.ps1` asks for once the package is downloaded: refused there, Life would quit for nothing.
-    if (disk.bavail * disk.bsize < installedSizeOf() * 3 + asset.Size * 2) {
+    const packages = existsSync(join(root, "packages", asset.FileName)) ? 1 : 2;
+    if (
+      disk.bavail * disk.bsize <
+      installedSizeOf() * 3 + asset.Size * packages
+    ) {
       return false;
     }
     const probe = join(root, crypto.randomUUID());
@@ -453,6 +457,10 @@ export function resumeRecovery(): void {
     ("id" in t && outcome()?.phase !== "checking")
   ) {
     return;
+  }
+  if (!("id" in t)) {
+    const { mtimeMs } = lstatSync(join(dir, "transaction.json"));
+    reportParkedUpdate({ id: `unreadable-${mtimeMs}` }, LIFE_STATE_DIR);
   }
   launchWatcher(
     `-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "${recoveryScript}"`

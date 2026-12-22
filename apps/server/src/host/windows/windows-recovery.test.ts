@@ -510,7 +510,9 @@ test.skipIf(process.platform !== "win32")(
     } finally {
       rmSync(tempDir, { force: true, recursive: true });
     }
-  }
+  },
+  // PowerShell starts twice.
+  120_000
 );
 
 test("an update that changes stored data can be offered", () => {

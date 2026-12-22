@@ -670,13 +670,21 @@ $failed.phase = 'restoring'
 $backupExe = Join-Path $updateDir "$($failed.id)/previous/life.exe"
 [IO.File]::WriteAllText($backupExe,'corrupt synthetic backup')
 [IO.File]::WriteAllText("$updateDir/transaction.json",($failed | ConvertTo-Json -Compress))
+# With no app installed either, recovery must stay unfinished and keep its login entry for the next try.
+$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+Set-ItemProperty $runKey -Name LifeRecovery -Value 'kept'
+Move-Item -LiteralPath (Join-Path $root 'current') -Destination (Join-Path $root 'current-aside')
+$stuck = Start-Process -FilePath $ps5 -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$scriptPath`"" -PassThru
+if (!$stuck.WaitForExit(120000) -or (Read-Update 'transaction').phase -ne 'restoring' -or (Get-ItemProperty $runKey).LifeRecovery -ne 'kept') { throw 'Recovery gave up with no app installed' }
+Move-Item -LiteralPath (Join-Path $root 'current-aside') -Destination (Join-Path $root 'current')
 $refusal = Start-Process -FilePath $ps5 -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$scriptPath`"" -PassThru
 if (!$refusal.WaitForExit(120000) -or (Read-Update 'transaction').phase -ne 'manual' -or (Get-FileHash -LiteralPath $exe).Hash -ne $newHash) { throw 'Failed restore was not contained' }
+Wait-Until { Get-Process -Name life -ErrorAction SilentlyContinue } 30 'the installed app to be started again'
+Stop-Life
 # An unreadable journal is moved aside, and the login entry goes with it.
-Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name LifeRecovery -Value 'left over'
 [IO.File]::WriteAllBytes("$updateDir/transaction.json",[byte[]]@())
 $aside = Start-Process -FilePath $ps5 -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$scriptPath`"" -PassThru
 if (!$aside.WaitForExit(120000) -or (Test-Path "$updateDir/transaction.json") -or !(Test-Path "$updateDir/transaction.json.unreadable")) { throw 'An unreadable journal was left in place' }
-if ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').LifeRecovery) { throw 'The login entry outlived its journal' }
+if ((Get-ItemProperty $runKey).LifeRecovery) { throw 'The login entry outlived its journal' }
 # taskkill leaves its own exit code behind for a process already gone: the checks above decide.
 exit 0
