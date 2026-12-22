@@ -121,8 +121,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   (Ask Life, Hey Life, Siri), on an active owner turn, may ask its own card with `sendNow`, `said` quoting his words of
   that very turn (`hisWordsOfThisTurn`: no earlier ask, no fallback). The card is delivered silently and its one plain
   outgoing option answered at once through the same door (`sendCardOnHisAsk`, `host/owner-requests/send-on-his-ask.ts`,
-  `answerWithResult` with `via: "ask"`), so every check below still holds. It stays open for his Send when another card
-  holds the chat, the chat's person can't be told or is only guessed (`draftPersonOf`), it is a mail with `cc`, or his
+  `answerWithResult` with `via: "ask"`), so every check below still holds. It stays open for his Send when the chat's person can't be told or is only guessed (`draftPersonOf`), it is a mail with `cc`, or his
   `ask-before-send` ("Always ask before sending") decides over his `send-on-ask` ("Send when I ask") on its person, chat,
   channel, matter or everything (`effectOf`). With neither line the model judges (the default he chose). Workers, readers,
   paired apps and the connector have no `sendNow`; nothing proactive ever goes this way.
@@ -144,8 +143,14 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   message into another chat of his (`forwards`, its text and files copied and stamped at ask) are typed cards' drafts.
 - One draft per card: a batch card is not built (`docs/glossary.md`, "batch send"); a draft may be several bubbles into
   its one chat.
-- One open draft per chat (`memory/owner-requests/draft-contest.ts`, `docs/tasks.md`). No agent withdraws another's
+- Agents keep one open draft per chat between them (`memory/owner-requests/draft-contest.ts`, `docs/tasks.md`). No agent withdraws another's
   card (his own word does: his app, or the main session on his ask, `withdrawRequestForOwner`); a send his answer started holds its chat until it ends.
+- Messages he asks for (22 Dec 2026, `plan/2026-12-22-asked-messages-and-standing-asks.md` A): a card of the main
+  session's own tool caller (`mainSession`, never `asker === "owner"`: his other apps and the CLI keep the contest)
+  waits on none, and withdraws every other asker's card into its chat in the same append, but one he edited by hand
+  (`contestOfMainSessionAsk`). Its own cards stay open side by side; `revises` replaces one. The same draft again in one
+  turn is the first card and its outcome, never a second send (`askCardInTurn`). An agent's card never overtakes one he
+  asked for before its deadline (`hisOpenCardsOf`), and a Send withdraws only what it replaces (`isReplacedBySendOf`).
 - Agents hold no send tool, and the send guard refuses their own sends (`agent-service/runtimes/send-guard.ts`); the main
   session's `sendNow` (above) is Life's own answer of its card, not a send tool. A session in his own app
   sends only this way too: it asks the card as `owner` and answers it once he approved the exact text in that chat,

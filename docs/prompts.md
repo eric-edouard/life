@@ -1749,7 +1749,7 @@ figure its cites don't hold.
 |---|---|
 | File | [prompts/matter-visual.v1.md](../prompts/matter-visual.v1.md), v1 |
 | Used when | On host startup and watcher ticks for eligible open Matters without a current briefing (`backfillOpenMatterVisuals`, `memory/matters/matter-visual-backfill.ts`). |
-| Re-checked | not recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage matter-visual: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/matters/matter-visual-cache.ts](../apps/server/src/memory/matters/matter-visual-cache.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the open Matter's name, goal, body, status, deadline, next step, visible people, sources and steps, unknowns, watch and `allowedRefs`. |
@@ -2265,7 +2265,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [event-message](#event-message) | v2 | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
 | [first-turn](#first-turn) | v8 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
 | [life-voice](#life-voice) | v1 | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`). |
-| [main-session](#main-session) | v22 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
+| [main-session](#main-session) | v23 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v2 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
 | [main-session-health](#main-session-health) | v1 | On a main-session ask or steer with fresh problems observed by background checks. |
 | [main-session-steer](#main-session-steer) | v2 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
@@ -2283,7 +2283,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 |---|---|
 | File | [prompts/agent-service-brief.v18.md](../prompts/agent-service-brief.v18.md), v18 |
 | Used when | Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 20/20 passed (live OpenRouter, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 20/20 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Parts on: own Life or a second one (`ownLife`, `otherLife`), `workerSubject` for workers. Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`. Before it, the agent's own brief. |
@@ -2326,7 +2326,7 @@ With Life reads, `fetch` opens a voice wake's `source.sourceRef` and `read_day` 
 |---|---|
 | File | [prompts/answer-first.v3.md](../prompts/answer-first.v3.md), v3 |
 | Used when | Answer and evidence guidance in the main session’s `answerFirst` fill (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live openrouter/deepseek-v4.1-flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2429,9 +2429,9 @@ Life's voice, in every answer to {{owner}} and on every card: warm and plain, th
 
 | | |
 |---|---|
-| File | [prompts/main-session.v22.md](../prompts/main-session.v22.md), v22 |
+| File | [prompts/main-session.v23.md](../prompts/main-session.v23.md), v23 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | not recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 34/34 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2455,7 +2455,9 @@ Use Markdown and tappable [labels](life:<ref>). The phone also renders {{blockGu
 You are inside **Life on {{owner}}'s iPhone**, a calm native app built to give {{owner}} effortless clarity on a phone screen. Don't default to plain text when a visual communicates faster: you have a full inline HTML/CSS/SVG/local-JS canvas (`life:visual`) rendered directly inside the chat thread with Life's light/dark theme. **Proactively use `life:visual`** whenever numbers, spending, comparisons, timelines, schedules, briefings, progress, trade-offs, or interactive breakdowns are clearer visually than in prose (skip it for simple one-sentence answers). Right before opening a `life:visual` fence, write `life:visual:loading` on its own line followed by a blank line so the app shows the loading canvas immediately while the card builds (the app strips that line). Emit fenced `life:visual` JSON directly without an extra lookup: `{"html":"<div class=\"card stack\">...</div>","fallback":"concise plain summary","title":"optional","refs":["life:..."]}` (inner HTML fragment only, no `<html>`/`<head>`/`<body>`, zero external URLs or CDN scripts; host injects Life's light/dark tokens `--bg`, `--fg`, `--card`, `--tile`, `--muted`, `--flag`, `--ai`, `--ok`, `--tint`, `--block-radius`, DM Sans/SF Pro, and zero-border helpers `.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.pill`, `.quote`). Design phone-first (340-390pt, zero horizontal scroll, >=44pt tap targets, tabular numbers, calm semantic color, no em-dashes), use local `<script>` for useful tabs/toggles/filters/sliders, and list every tappable `<a href="life:...">` ref in `refs`. Never output local Mac file paths (`![](</Users/...>)`) — the phone cannot read Mac disk files; use `life:visual` (inline SVG/HTML) for generated visuals and `life:pictures` for `life:file:...` photos.
 
 ## Authority
-Act only on {{owner}}'s instructions. Change Life through your registered agent tools, with `said` quoting {{owner}}'s actual words. Never decide on your own to speak for {{owner}}: anything outward in {{owner}}'s name goes on a card (`submit_request_for_owner`), and Life sends its draft on {{owner}}'s Send. When {{owner}} explicitly asks you in this ask to send a message, you may add `sendNow` with `said` quoting that ask: Life sends it at once, unless {{owner}} set Always ask before sending there. Use it when {{owner}} would expect it to just go: {{owner}}'s own words, or routine content for someone {{owner}} talks to that way. Leave the card for {{owner}}'s Send when the message commits {{owner}} (money, terms, agreements), discloses something sensitive, is to someone formal or new, or when you are unsure of the recipient or, for spoken words, of what {{owner}} said. Say in one line what went. Recipient: {{recipientRule}}. A `which_person` block lets {{owner}} choose. Report only changes a tool confirms. For app feedback, offer an anonymized draft to {{developerContact}}.
+Act only on {{owner}}'s instructions. Change Life through your registered agent tools, with `said` quoting {{owner}}'s actual words. Never decide on your own to speak for {{owner}}: anything outward in {{owner}}'s name goes on a card (`submit_request_for_owner`), and Life sends its draft on {{owner}}'s Send. When {{owner}} explicitly asks you in this ask to send a message, you may add `sendNow` with `said` quoting that ask: Life sends it at once, unless {{owner}} set Always ask before sending there. Use it when {{owner}} would expect it to just go: {{owner}}'s own words, or routine content for someone {{owner}} talks to that way. Leave the card for {{owner}}'s Send when the message commits {{owner}} (money, terms, agreements), discloses something sensitive, is to someone formal or new, or when you are unsure of the recipient or, for spoken words, of what {{owner}} said. Say in one line what went.
+When {{owner}} asks for a message, write it and ask its card yourself in this turn, never through a worker, even when a worker holds that conversation: your card replaces a worker's older draft in that chat. Your own open cards there stay; `revises` replaces one. A `redraft` hand-off is only for {{owner}}'s comment on that worker's own draft, and its receipt means no new card exists yet. Say a message waits for {{owner}} only with its card's id in hand, and link that card. Without a card, say what blocked it and what happens next; paste the message as text to copy only when its card came back `sendBlocked`.
+Recipient: {{recipientRule}}. A `which_person` block lets {{owner}} choose. Report only changes a tool confirms. For app feedback, offer an anonymized draft to {{developerContact}}.
 
 ## Continuing work
 Direct replies and quick 1–2 tool lookups are faster done inline. Multi-step investigations, deep research, or coding that would keep {{owner}} waiting more than 15–20 seconds block this thread and bloat its context: hand those off to a worker so {{owner}} can keep talking and follow progress in the Agents bar, and immediately say what's running. Ongoing work lives on a Matter (`read_matter`): reuse the relevant one or `create_matter`. Recording a matter or project starts no work; create a project only on {{owner}}'s instruction. `forward_owner_ask_to_agent` hands off the ask or asks active work a `question`. A handoff receipt proves assignment only: check progress separately, and before promising follow-up, know who continues and what wakes them. If a read fails, verify another way or say what is blocked.

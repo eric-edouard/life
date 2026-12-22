@@ -380,7 +380,7 @@ outside the lock, schemaVersion 3, by `kind`:
   delivered it. Earlier hand edits withdrew the card for a copy (`replacedBy`); those lines stay as they are.
 
 Where each stands is worked out when read (`agentQuestionsNow`): open, waiting (on the held card it `contests`: while it is
-open or its send runs, for `CONTEST_WAIT` or while kept; past it, open with `replaces`), answered, seen (a `seen` look
+open or its send runs, for `CONTEST_WAIT` or while kept; past it, open with `replaces`; behind a card he asked the main session for, until that one settles or its deadline passes), answered, seen (a `seen` look
 and no answer of his), lapsed (its deadline passed) or withdrawn (a card a `merges` names: withdrawn for its asker,
 `replacedBy` that card).
 

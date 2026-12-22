@@ -14,7 +14,7 @@ import {
 import { isNewMessageDraft } from "../asks/draft";
 import { signInNeedOf } from "../asks/needs";
 import { takeMattersHeAnswered } from "./answered-himself";
-import { isPending, isSameChat } from "./draft-contest";
+import { isPending, isReplacedBySendOf, isSameChat } from "./draft-contest";
 import { sendDraft } from "./draft-send";
 import type { Freshen, OnStep } from "./draft-send-parts";
 import type { AddEventByHisWord } from "./owner-request-add";
@@ -248,7 +248,8 @@ async function settleOnAnswer(
 
 /**
  * His Send of a new message (`isNewMessageDraft`, an agent's card or his typed one) withdraws every other card into its chat,
- * open or waiting (the one it `replaces`, any other a contest opened): one draft per chat when it goes. A
+ * open or waiting (the one it `replaces`, any other a contest opened), but another message he asked for
+ * (`isReplacedBySendOf`). A
  * reaction or edit, typed or an agent's, contests nothing. His typed card's words in their place: he answered himself, as in the chat (`withdrawDraftsAnsweredInChat`),
  * so each withdrawn card's matter becomes his (`take`); his pick of one agent's draft over another's is no answer of his own.
  * Read before the send (`preemptedOf`), written after it (`preemptChatAfter`), only when something may have gone: a
@@ -278,7 +279,8 @@ function preemptedOf(
         (x) =>
           x.id !== d.id &&
           (isPending(x) || x.state === "held") &&
-          isSameChat(x, d)
+          isSameChat(x, d) &&
+          isReplacedBySendOf(d, x)
       )
       .map((x) => x.id);
   });
@@ -429,7 +431,8 @@ export async function answerSubmittedRequest(
       throw notDone(problem);
     }
     // His Send of another new message into its chat, answered after this card was asked and not ended `not sent:` (that
-    // voids its answer): running, sent or may have gone, it supersedes this card, withdrawn or not yet (`preemptChatAfter`).
+    // voids its answer): running, it holds the chat; sent or may have gone, it supersedes this card, withdrawn or not yet
+    // (`preemptChatAfter`), unless both are messages he asked for (`isReplacedBySendOf`).
     const newer =
       actOf(card, options, note) === "send"
         ? agentQuestionsNow(now, { includeOwnerComposedMessages: true }).find(
@@ -438,6 +441,7 @@ export async function answerSubmittedRequest(
               actDueOf(x) === "send" &&
               isNewMessageDraft(x.draft) &&
               isSameChat(x, card) &&
+              (!x.send || isReplacedBySendOf(x, card)) &&
               Date.parse(card.at) < Date.parse(x.answer?.at ?? "")
           )
         : undefined;

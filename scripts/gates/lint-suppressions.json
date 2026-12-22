@@ -5610,7 +5610,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 4
+      "count": 3
     }
   },
   "apps/server/src/memory/owner-requests/card-acts-reader.test.ts": {
@@ -5695,7 +5695,7 @@
       "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 16
+      "count": 15
     }
   },
   "apps/server/src/memory/owner-requests/draft-send-parts.test.ts": {

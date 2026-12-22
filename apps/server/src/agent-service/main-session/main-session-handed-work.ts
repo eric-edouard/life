@@ -240,6 +240,9 @@ export async function forwardOwnerAskToAgent(
     assignment: destination,
     kind,
     next: nextOf(running?.assignment_id, destination),
+    ...(kind === "redraft"
+      ? { newCard: "none yet: nothing waits for his approval until it asks" }
+      : {}),
     result:
       reportsTo !== undefined && reportsTo !== ""
         ? `goes to ${reportsTo}, which answers for the whole`
