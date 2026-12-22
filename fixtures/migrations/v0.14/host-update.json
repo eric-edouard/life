@@ -1,0 +1,77 @@
+{
+  "generation": "v0.14",
+  "description": "Shipped v0.14 /host-update wire contract snapshot. Closed HostUpdate.Phase enum on v0.14 iOS clients must remain backwards compatible.",
+  "closedPhases": [
+    "current",
+    "available",
+    "desktop",
+    "downloading",
+    "waiting",
+    "installing",
+    "checking",
+    "updated",
+    "rolledBack",
+    "failed",
+    "manual"
+  ],
+  "statuses": [
+    {
+      "at": 1797948000000,
+      "current": "0.14.0",
+      "phase": "current",
+      "platform": "mac"
+    },
+    {
+      "at": 1797948000000,
+      "current": "0.14.0",
+      "notes": "Faster updates and bug fixes.",
+      "offerId": "f57d44f6-5520-4556-b03b-b9f21cfe2b93",
+      "phase": "available",
+      "platform": "mac",
+      "target": "0.15.0"
+    },
+    {
+      "at": 1797948000000,
+      "current": "0.14.0",
+      "deferred": true,
+      "phase": "desktop",
+      "platform": "windows",
+      "target": "0.15.0"
+    },
+    {
+      "at": 1797948000000,
+      "current": "0.14.0",
+      "phase": "checking",
+      "platform": "mac",
+      "target": "0.15.0"
+    },
+    {
+      "at": 1797948000000,
+      "current": "0.15.0",
+      "phase": "updated",
+      "platform": "mac",
+      "target": "0.15.0"
+    },
+    {
+      "at": 1797948000000,
+      "current": "0.14.0",
+      "phase": "rolledBack",
+      "platform": "windows",
+      "target": "0.15.0"
+    },
+    {
+      "at": 1797948000000,
+      "current": "0.14.0",
+      "phase": "failed",
+      "platform": "mac",
+      "target": "0.15.0"
+    },
+    {
+      "at": 1797948000000,
+      "current": "0.14.0",
+      "phase": "manual",
+      "platform": "windows",
+      "target": "0.15.0"
+    }
+  ]
+}

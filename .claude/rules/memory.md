@@ -153,29 +153,26 @@ other reader as raw.
 Facts, his fact-check answers and corrections cite them (his decision). Never wipe or rebuild them; one
 goes only with its conversation (`frozenUnits`, `units.ts`).
 
-## A rename or a new field backfills
+## Changing stored data? (Unified 5-category flow)
 
-Apply [Life's development phase](../../AGENTS.md#development-phase). Inventory affected records and outstanding work first.
-Verify the approved conversion on a copy before changing live data. Check that fresh and converted stores have the same shape and that continuing work still reaches its destination.
+Owner ruling (22 Dec 2026, `plan/2026-12-22-continuous-updates-and-migrations.md`): Life upgrades continuously across users and backups. Runtime code reads only the current schema (zero runtime shims); fresh installs and upgraded installs run the exact same code. Keep all supported forward migration steps across releases; retire a generation only once a tested upgrade and restore path exists.
 
-- Under the 10 Dec 2026 rebuild ruling, live-data release steps (the retired startup migration module) are deleted once run; record each PR's stored-shape changes in its own file under `docs/plans/2026-12-10-rebuild-data-changes/<pr-or-batch>.md` (one file per PR avoids GitHub merge conflicts) for the single end-of-rebuild migration. Outside a rebuild, renaming anything stored (field, enum value, id, file, a unit id's recipe) or adding a field ships one run-once release step with his OK on the list, run under the lock at app start (never by hand or from a worktree; a checkout only on a copy), deleted once run on his data.
-- A new memory has nothing to migrate: `init` builds it whole in a folder beside it and moves it in at the end, so no
-  other `life` process ever sees it half-made. Its one-time steps run and tick themselves on the first start.
-- It keeps each file's line count and order, writes it whole (`writeWhole`, never in place), commits in the data repo; then the code
-  reads only the new name, no alias. `truth/` and the archive are never migrated.
+Pick the category that matches your change, then follow its exact path:
+
+| Category | What changed | What to do | Gate / proof |
+|---|---|---|---|
+| **A. Additive** | New `.optional()` field on a strict record, new `BLOCKS` kind (`CATALOG` bump + plain `fallback`), additive `ARCHIVE_INDEXES` | **Zero migration.** Absent on old records must be truthful. Assess forward readability and downgrade safety independently (an optional field still breaks an older strict reader once emitted). | `scripts/gates/data-migration-gate.test.ts` passes automatically against frozen fixtures. |
+| **B. Derived / projection** | `index.sqlite`, `matter-index.sqlite`, `period-cursors.sqlite`, `chat-search.sqlite`, `watch/voice.sqlite`, `chat-filter-readings.json` | **Bump `PRAGMA user_version`** (`openProjection`) or `STORE_VERSION` (`voice-store.ts`, preserving Life-owned `seen_at`/`marks`/`button_presses` and `requireCaughtUp`). Deterministic rebuild, $0. | `data-migration-gate.test.ts` + `derived-stores.test.ts`. |
+| **C. Breaking durable store** | Rename, removal, or tightening on `settings.json`, `memory/*.jsonl`, `agent-service.sqlite`, `packages/voice-db`, or iOS `SQLite.swift` | 1. Inventory affected records & open obligations; get owner approval.<br>2. Add an idempotent forward step in the **store's own owner module**: `STORE_STEPS` + `STORE_VERSION` (`agent-service/store/store-step.ts`), Drizzle SQL (`packages/voice-db/src/migrations/`), iOS `SQLite.migrate()`, or the designated `memory/` / `settings` converter.<br>3. Take a pre-migration backup (`backUpDb` / dated copy), write atomically (`writeWhole`), commit `memory/` (`commitMemory`), guard against checkouts (`isAppState`), and validate the final schema.<br>4. Confirm `scripts/packaging/rollback-shape.ts` covers the touched schema & converter. | `data-migration-gate.test.ts` + `store-step.test.ts` (converted fixture === fresh install parity + idempotency). |
+| **D. Retiring a field or wire block** | Deleting an old `BLOCKS` kind or removing a field from a strict disk schema | **Two-step sunset:** (1) stop producing in prompts/tools while `CATALOG` / `Life-Protocol` degrades gracefully on wire; (2) run a Category C step preserving readable history (flatten retired ```` ```life:<old> ```` fences to plain `fallback`; strip dead keys), then delete dead parsers/renderers. | Same as Category C + `mcp-compat-gate.test.ts`. |
+| **E. Semantic / LLM reprocessing** | Better prompts, new model fields (`Ask.visual`), richer summaries | **Never inside app-update startup migrations.** Startup migrations stay deterministic, offline-safe, and $0. Historical reprocessing is opt-in and budget-capped (`host/night/backfill.ts`). | Apply prospectively to new data. |
+
+Store-specific invariants that always hold:
+- A new memory has nothing to migrate: `init` builds it whole in a folder beside it and moves it in at the end, so no other `life` process ever sees it half-made.
+- A `memory/*.jsonl` conversion keeps each file's line count and order (except explicitly approved drops), writes it whole (`writeWhole`, never in place), and commits in the data repo; then code reads only the new name, no alias. `truth/` and `archive/` are never auto-migrated (`ARCHIVE_INDEXES` is additive index-only DDL; new archive tables need owner approval).
 - A renamed value the models return keeps its prompt's version; cached outputs are backfilled.
-- Not a rename: a new recipe for new units only. A migration may drop lines of a day's episode file.
-- No migration: an optional field old lines truly lack, on a latest-line-wins file or where lacking it is true.
-- The agent service's store (`agent-service.sqlite`) starts from the current `SCHEMA` and `STORE_VERSION`.
-  `openAgentServiceStore` refuses a mismatched store. Pre-v8 stores are never auto-migrated.
-  For subsequent store changes, update the schema and version together. When existing data needs conversion, use a numbered
-  step in `STORE_STEPS` (`agent-service/store/store-step.ts`). `runStoreSteps` runs each step at helper startup with a dated
-  backup and a transaction that stamps `pragma user_version`. Never run against live app state from a checkout.
-  Retire completed steps after verification and keep the current schema as the baseline. The handle is
-  query-only: every write goes through `writing` (`agent-service/store/agent-service-writes.ts`). A failed step parks the helper and turns
-  the Agents card red.
-- A store step that spreads old state over turns writes nothing on an open turn (it may still end, fail or be cut);
-  its test's fixture has an open turn and asserts it got only its own rows.
+- The agent service's store (`agent-service.sqlite`) starts from the current `SCHEMA` and `STORE_VERSION`. `openAgentServiceStore` refuses a mismatched store. Pre-v8 stores are never auto-migrated. For subsequent store changes, update `SCHEMA`, `STORE_VERSION`, and `STORE_STEPS` (`agent-service/store/store-step.ts`) together. `runStoreSteps` runs each step with a dated `VACUUM INTO` backup and a transaction that stamps `pragma user_version`. Never run against live app state from a checkout. Validate final `STORE_VERSION` parity after running steps. The handle is query-only: every write goes through `writing` (`agent-service/store/agent-service-writes.ts`). A failed step parks the helper and turns the Agents card red.
+- A store step that spreads old state over turns writes nothing on an open turn (it may still end, fail or be cut); its test's fixture has an open turn and asserts it got only its own rows.
 
 ## One lock
 

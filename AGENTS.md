@@ -21,7 +21,7 @@ Design for a fresh installation. A converted installation must run the same code
 - Remove superseded implementations and update all clients together. Prefer deletion even when the change is larger.
 - Before reporting, assigning or fixing a regression, ask whether a fresh installation needs that behavior. Identify any real work or data at risk separately.
 - Check what still has value before building a migration. Get the owner's approval before migrating or discarding data. An expired request can still represent an open obligation.
-- Convert needed data once and remove the converter after verifying the result. Keep backups for recovery. Never add runtime compatibility paths for old Life versions.
+- **Continuous upgrades (owner, 22 Dec 2026):** Keep all supported forward migration steps across releases; retire a generation only once a tested upgrade and restore path exists. Fresh installs and upgraded installs run the exact same code with zero runtime compatibility shims. Every durable stored-shape change follows the unified 5-category flow in `.claude/rules/memory.md` ("Changing stored data?") and must pass `scripts/gates/data-migration-gate.test.ts`. Keep backups before any destructive write.
 
 ## Project
 

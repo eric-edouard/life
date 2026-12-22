@@ -421,7 +421,11 @@ Every phone release archives its dSYMs (`scripts/release/dsyms.ts`):
 
 ## A release that migrates stored data
 
-Under the 10 Dec 2026 rebuild ruling, live-data startup migrations (the retired startup migration module) are removed; each PR logs its stored-shape changes in its own file under `docs/plans/2026-12-10-rebuild-data-changes/<pr-or-batch>.md` (one file per PR avoids merge conflicts) for one final migration at the end of the rebuild. Outside a rebuild, any release step runs once from Life.app at its next start before the live checkout is pulled, guarded against checkouts running it on his data.
+Under the 22 Dec 2026 continuous-upgrade policy (`plan/2026-12-22-continuous-updates-and-migrations.md`), forward migrations stay in the host across releases until a tested upgrade and restore path retires their generation (zero runtime compatibility shims; fresh installs and migrated installs run identical code).
+
+- Every durable stored-shape change follows the unified 5-category flow in `.claude/rules/memory.md` ("Changing stored data?"), is covered by `scripts/packaging/rollback-shape.ts`, and must pass `scripts/gates/data-migration-gate.test.ts` against frozen shipped fixtures (`fixtures/migrations/`).
+- Startup migrations run under the installed app only (never from a dev checkout against live app state via `isAppState`), take pre-migration backups before writing, and coordinate with the host recovery transaction so rollback never restores an older binary over newly migrated data.
+- Backup restores migrate staged copies before rehoming and publishing into the live install.
 
 ## A release that changes the connector's values or keys
 

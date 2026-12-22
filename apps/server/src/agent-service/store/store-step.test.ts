@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, test } from "bun:test";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -728,6 +728,49 @@ it("thread-entry-wake-start gives a v20 store's thread entries an empty wake, ke
       upgraded.query("select words, wake_start from thread_entry").all()
     ).toEqual([{ wake_start: null, words: "made-up words" }]);
     expect(columnsOf(upgraded)).toEqual(columnsOf(clean));
+  } finally {
+    upgraded.close();
+    clean.close();
+  }
+});
+
+it("frozen v0.14 agent-service-v8.sql fixture upgrades to exact current schema parity and is idempotent", () => {
+  const dir = mkdtempSync(join(tmpdir(), "agent-service-v8-fixture-"));
+  dirs.push(dir);
+  const path = join(dir, "agent-service.sqlite");
+  const sql = readFileSync(
+    join(
+      import.meta.dir,
+      "../../../../../fixtures/migrations/v0.14/agent-service-v8.sql"
+    ),
+    "utf8"
+  );
+  const seed = openWritable(path, WAIT_MS, { strict: true });
+  seed.run(sql);
+  seed.close();
+  expect(isRefused(path)).toBe(true);
+
+  runStoreSteps(path, dir, STORE_STEPS);
+  // Second run must be a no-op (idempotent).
+  runStoreSteps(path, dir, STORE_STEPS);
+
+  const upgraded = openAgentServiceStore(path);
+  const clean = openAgentServiceStore(join(dir, "clean.sqlite"));
+  try {
+    expect(storeVersionOf(upgraded)).toBe(STORE_VERSION);
+    expect(columnsOf(upgraded)).toEqual(columnsOf(clean));
+    expect(
+      upgraded.query("select words, acts from thread_entry").all()
+    ).toEqual([{ acts: "[]", words: "Made-up question" }]);
+    expect(
+      upgraded.query("select id, runtime, options from agent").all()
+    ).toEqual([
+      {
+        id: "agt_made_up_1",
+        options: '[{"id":"reasoningEffort","value":"medium"}]',
+        runtime: "codex",
+      },
+    ]);
   } finally {
     upgraded.close();
     clean.close();

@@ -1,0 +1,628 @@
+{
+  "generation": "v0.14",
+  "description": "Frozen anonymized synthetic v0.14 durable records. Never edit to mask a breaking schema change: add an ordered forward migration step instead (see .claude/rules/memory.md).",
+  "settings": {
+    "current": {
+      "agentReportSenders": ["alerts@agents.example.test"],
+      "backup": {
+        "password": "echo made-up",
+        "repository": "~/made-up-backup"
+      },
+      "connector": {
+        "origin": "https://life.example.test"
+      },
+      "engine": "claude",
+      "lifeChat": "!life:matrix.local",
+      "mail": {
+        "from": "alerts@life.example.test",
+        "to": "owner@example.test"
+      },
+      "reposFolder": "~/Work",
+      "sources": [
+        "voice",
+        "imessage",
+        "whatsapp",
+        "line",
+        "mail",
+        "notes",
+        "claude",
+        "chatgpt",
+        "told-life",
+        "agent",
+        "git"
+      ],
+      "todoList": {
+        "backend": "reminders"
+      },
+      "voice": {
+        "url": "https://voice.example.test"
+      }
+    },
+    "legacyFlashOpenRouter": {
+      "agentService": {
+        "defaultSelection": {
+          "instanceId": "pi",
+          "model": "openrouter/deepseek/deepseek-v4.1-flash-1214"
+        }
+      },
+      "engine": "claude",
+      "openrouter": {
+        "model": "~deepseek/deepseek-flash-latest"
+      }
+    }
+  },
+  "instructionsV1": [
+    {
+      "at": "2026-10-09T10:00:00.000Z",
+      "effect": "quiet",
+      "id": "ins_0123456789ab",
+      "said": "Keep this made-up project quiet.",
+      "schemaVersion": 1,
+      "scope": "project:made-up-project",
+      "text": "Don't interrupt me about it."
+    },
+    {
+      "at": "2026-10-09T10:05:00.000Z",
+      "effect": "style",
+      "id": "ins_0123456789ac",
+      "said": "Keep these made-up words brief.",
+      "schemaVersion": 1,
+      "scope": "all",
+      "text": "Use short sentences."
+    }
+  ],
+  "ownerRequestsPreVisual": [
+    {
+      "ask": "Pick a made-up slot",
+      "asker": "agent",
+      "at": "2026-10-09T10:00:00.000Z",
+      "context": "Two made-up times work.",
+      "deadline": "2026-10-10T10:00:00.000Z",
+      "id": "dec_0123456789ab",
+      "kind": "asked",
+      "links": [],
+      "onSilence": null,
+      "options": [
+        { "id": "a", "label": "Morning" },
+        { "id": "b", "label": "Afternoon" }
+      ],
+      "question": "Morning or afternoon?",
+      "recommended": "a",
+      "schemaVersion": 3,
+      "title": "Made-up slot"
+    },
+    {
+      "at": "2026-10-09T10:02:00.000Z",
+      "id": "dec_0123456789ab",
+      "kind": "answered",
+      "options": ["a"],
+      "schemaVersion": 3,
+      "via": "connector"
+    }
+  ],
+  "records": {
+    "AppointmentEvent": {
+      "appointment": "apt_0123456789ab",
+      "at": "2026-10-09T10:00:00.000Z",
+      "calendar": "made-up-calendar",
+      "event": "made-up-event",
+      "observations": ["obs_0123456789ab"],
+      "op": "created",
+      "schemaVersion": 1
+    },
+    "Appointments": {
+      "appointments": [
+        {
+          "allDay": false,
+          "end": "2026-10-12 11:00",
+          "id": "apt_0123456789ab",
+          "observations": ["obs_0123456789ab"],
+          "place": null,
+          "start": "2026-10-12 10:00",
+          "timeGuessed": false,
+          "title": "A made-up meeting",
+          "zone": null
+        }
+      ],
+      "built": "2026-10-09T10:00:00.000Z",
+      "inputs": "0123456789abcdef",
+      "madeBy": {
+        "engine": "claude",
+        "model": "made-up-model",
+        "prompt": "made-up.v1",
+        "run": "made-up-run"
+      },
+      "schemaVersion": 1
+    },
+    "AreasFile": {
+      "areas": [],
+      "schemaVersion": 1
+    },
+    "ChatMarksFile": {
+      "changed": [],
+      "chats": {},
+      "people": {},
+      "seq": 0,
+      "sources": {}
+    },
+    "ChatReadThroughFile": {
+      "chats": {},
+      "seq": 0
+    },
+    "ChatsFile": {
+      "chats": [],
+      "schemaVersion": 1
+    },
+    "Closeness": {
+      "at": "2026-10-09T10:00:00.000Z",
+      "counts": "made-up-counts",
+      "madeBy": {
+        "engine": "claude",
+        "model": "made-up-model",
+        "prompt": "made-up.v1",
+        "run": "made-up-run"
+      },
+      "person": "person:made-up-ann",
+      "personal": "regular",
+      "schemaVersion": 1,
+      "service": false,
+      "why": "A made-up reason",
+      "work": "acquaintance"
+    },
+    "CommunicationStyle": {
+      "built": "2026-10-09T10:00:00.000Z",
+      "inputs": "0123456789abcdef",
+      "lines": [
+        {
+          "kind": null,
+          "quotes": [
+            {
+              "at": "2026-10-09T10:00:00.000Z",
+              "text": "a made-up quote"
+            }
+          ],
+          "text": "A made-up habit.",
+          "writer": "owner"
+        }
+      ],
+      "madeBy": {
+        "engine": "claude",
+        "model": "made-up-model",
+        "prompt": "made-up.v1",
+        "run": "made-up-run"
+      },
+      "page": "person:made-up-ann",
+      "schemaVersion": 2
+    },
+    "ContactPerson": {
+      "at": "2026-10-09T10:00:00.000Z",
+      "card": "made-up-card",
+      "handles": ["made-up-handle"],
+      "name": "A made-up person",
+      "schemaVersion": 1
+    },
+    "Correction": {
+      "at": "2026-10-09T10:00:00.000Z",
+      "kind": "outdated",
+      "observations": ["obs_0123456789ab"],
+      "schemaVersion": 1
+    },
+    "DesignRevision": {
+      "kind": "set",
+      "name": "thread.body.size",
+      "previous": "15",
+      "value": "17"
+    },
+    "Episode": {
+      "copies": [],
+      "day": "2026-10-09",
+      "end": null,
+      "id": "ep_0123456789ab",
+      "importance": 2,
+      "madeBy": {
+        "engine": "claude",
+        "model": "made-up-model",
+        "prompt": "made-up.v1",
+        "run": "made-up-run"
+      },
+      "people": [
+        {
+          "ref": "person:made-up-ann",
+          "role": "with"
+        }
+      ],
+      "place": null,
+      "schemaVersion": 1,
+      "start": "2026-10-09 10:00",
+      "title": "A made-up dinner",
+      "units": ["unit_0123456789ab"],
+      "what": "A made-up dinner happened.",
+      "within": null
+    },
+    "EvalScore": {
+      "answered": 1,
+      "at": "2026-10-09T10:00:00.000Z",
+      "contradicted": 0,
+      "gone": 0,
+      "held": 1,
+      "missed": 0,
+      "restated": 0,
+      "run": "r1",
+      "schemaVersion": 1,
+      "trues": 1,
+      "ungraded": 0
+    },
+    "Extracted": {
+      "at": "2026-10-09T10:00:00.000Z",
+      "observations": 0,
+      "prompt": "memory-extract.v1",
+      "run": "made-up-run",
+      "schemaVersion": 1,
+      "unit": "unit_0123456789ab",
+      "unitHash": "0123456789abcdef"
+    },
+    "FactCheck": {
+      "at": "2026-10-09T10:00:00.000Z",
+      "date": "2026-10-12",
+      "group": "episodes",
+      "kind": "fact",
+      "ref": "obs_00000000000a",
+      "schemaVersion": 1,
+      "source": "whatsapp",
+      "text": "A made-up statement.",
+      "units": ["unit_0123456789ab"]
+    },
+    "FactCheckAnswer": {
+      "answer": "true",
+      "at": "2026-10-09T10:00:00.000Z",
+      "ref": "obs_00000000000a",
+      "schemaVersion": 1
+    },
+    "FileEntry": {
+      "hash": "0123456789abcdef",
+      "ref": "file:made-up",
+      "schemaVersion": 1
+    },
+    "FilterReadingsFile": {
+      "calls": [],
+      "chats": {}
+    },
+    "History": {
+      "months": [
+        {
+          "built": "2026-10-09T10:00:00.000Z",
+          "inputs": "0123456789abcdef",
+          "madeBy": {
+            "engine": "claude",
+            "model": "made-up-model",
+            "prompt": "made-up.v1",
+            "run": "made-up-run"
+          },
+          "month": "2026-09",
+          "parts": [
+            {
+              "quotes": [
+                {
+                  "at": "2026-10-09T10:00:00.000Z",
+                  "text": "a made-up quote",
+                  "writer": "owner"
+                }
+              ],
+              "summary": "A made-up month."
+            }
+          ]
+        }
+      ],
+      "schemaVersion": 1,
+      "story": null
+    },
+    "IconPick": {
+      "at": "2026-10-09T10:00:00.000Z",
+      "icon": null,
+      "inputs": "0123456789abcdef",
+      "madeBy": {
+        "engine": "claude",
+        "model": "made-up-model",
+        "prompt": "made-up.v1",
+        "run": "made-up-run"
+      },
+      "schemaVersion": 1
+    },
+    "Imported": {
+      "at": "2026-10-09T10:00:00.000Z",
+      "conversation": "made-up-conversation",
+      "keep": true,
+      "madeBy": {
+        "engine": "claude",
+        "model": "made-up-model",
+        "prompt": "made-up.v1",
+        "run": "made-up-run"
+      },
+      "schemaVersion": 1,
+      "why": "A made-up reason"
+    },
+    "InferredPerson": {
+      "area": null,
+      "at": "2026-10-09T10:00:00.000Z",
+      "confidence": 0.5,
+      "evidence": [
+        {
+          "quote": "A made-up quote",
+          "unit": "unit_0123456789ab"
+        }
+      ],
+      "id": "inf_made-up",
+      "madeBy": {
+        "engine": "claude",
+        "model": "made-up-model",
+        "prompt": "made-up.v1",
+        "run": "made-up-run"
+      },
+      "name": "A made-up person",
+      "namesAndHandles": ["made-up-handle"],
+      "project": null,
+      "relation": "a made-up relation",
+      "schemaVersion": 1
+    },
+    "Intent": {
+      "agent": "made-up-agent",
+      "args": {},
+      "at": "2026-10-09T10:00:00.000Z",
+      "tool": "made-up-tool"
+    },
+    "LedgerEntry": {
+      "after": {
+        "list": "Travel",
+        "title": "A made-up reminder"
+      },
+      "at": "2026-10-09T10:00:00.000Z",
+      "id": "entry_0123456789ab",
+      "instruction": {
+        "at": "2026-10-09T09:59:00.000Z",
+        "quote": "write that down in the to-dos",
+        "ref": "job-1:3@2026-10-09T09:59:00.000Z"
+      },
+      "kind": "add",
+      "result": "ok",
+      "schemaVersion": 1,
+      "target": "reminder:12",
+      "via": "session",
+      "why": "he asked"
+    },
+    "MatterEvent": {
+      "at": "2026-10-09T10:00:00.000Z",
+      "by": "owner",
+      "id": "mev_0123456789ab",
+      "kind": "step",
+      "matterId": "matter_0123456789ab",
+      "owes": "owner",
+      "refs": [],
+      "text": "A made-up step"
+    },
+    "MemoryLabel": {
+      "important": true,
+      "unitId": "unit_0123456789ab"
+    },
+    "ModelAnalysisResult": {
+      "at": "2026-10-09T10:00:00.000Z",
+      "madeBy": {
+        "engine": "claude",
+        "model": "made-up-model",
+        "prompt": "made-up.v1",
+        "run": "made-up-run"
+      },
+      "messages": ["whatsapp|made-up-1"],
+      "promptDigest": "0123456789abcdef",
+      "read": "conversation_summary",
+      "reply": {
+        "summary": "A made-up summary."
+      },
+      "schemaVersion": 1,
+      "starts": [0]
+    },
+    "Observation": {
+      "area": null,
+      "at": "2026-10-09T10:00:00.000Z",
+      "confidence": 1,
+      "date": "2026-10-09",
+      "id": "obs_0123456789ab",
+      "importance": 1,
+      "madeBy": {
+        "engine": "claude",
+        "model": "made-up-model",
+        "prompt": "made-up.v1",
+        "run": "made-up-run",
+        "unitHash": "0123456789abcdef"
+      },
+      "quote": "A made-up quote.",
+      "schemaVersion": 1,
+      "source": {
+        "channel": "whatsapp",
+        "ref": "made-up-message"
+      },
+      "speaker": "person:made-up-ann",
+      "subjects": ["person:made-up-ann"],
+      "text": "A made-up fact.",
+      "type": "about_a_person",
+      "tz": "UTC",
+      "unit": "unit_0123456789ab",
+      "validFrom": null,
+      "validTo": null,
+      "when": null
+    },
+    "OrganizationsFile": {
+      "organizations": [],
+      "schemaVersion": 1
+    },
+    "OwnerChange": {
+      "act": "setting",
+      "allowedBy": "his tap",
+      "at": "2026-10-09T10:00:00.000Z",
+      "ref": "made-up.key",
+      "schemaVersion": 1,
+      "what": "a made-up change"
+    },
+    "OwnerInstruction": {
+      "at": "2026-10-09T10:00:00.000Z",
+      "id": "ins_0123456789ab",
+      "said": "Keep these made-up words short.",
+      "schemaVersion": 2,
+      "scope": "everything",
+      "text": "Keep it short."
+    },
+    "OwnerRequestLine": {
+      "at": "2026-10-09T10:00:00.000Z",
+      "id": "dec_0123456789ab",
+      "kind": "answered",
+      "options": ["yes"],
+      "schemaVersion": 3,
+      "via": "session"
+    },
+    "PeopleFile": {
+      "people": [],
+      "schemaVersion": 1
+    },
+    "Persona": {
+      "built": "2026-10-09T10:00:00.000Z",
+      "gist": "A made-up gist.",
+      "inputs": "0123456789abcdef",
+      "lines": [
+        {
+          "facet": "traits",
+          "quotes": [
+            {
+              "at": "2026-10-09T10:00:00.000Z",
+              "text": "a made-up quote"
+            }
+          ],
+          "text": "A made-up trait."
+        }
+      ],
+      "madeBy": {
+        "engine": "claude",
+        "model": "made-up-model",
+        "prompt": "made-up.v1",
+        "run": "made-up-run"
+      },
+      "page": "person:made-up-ann",
+      "schemaVersion": 2
+    },
+    "Project": {
+      "area": "made-up-area",
+      "id": "made-up-project",
+      "name": "A made-up project",
+      "schemaVersion": 1,
+      "status": "active"
+    },
+    "Published": {
+      "at": "2026-10-09T10:00:00.000Z",
+      "from": "2026-10-01",
+      "schemaVersion": 1,
+      "sources": ["voice"],
+      "to": "2026-10-09"
+    },
+    "Situation": {
+      "built": "2026-10-09T10:00:00.000Z",
+      "inputs": "0123456789abcdef",
+      "madeBy": {
+        "engine": "claude",
+        "model": "made-up-model",
+        "prompt": "made-up.v1",
+        "run": "made-up-run"
+      },
+      "parts": [
+        {
+          "cites": ["ep_0123456789ab"],
+          "markdown": "A made-up state."
+        }
+      ],
+      "schemaVersion": 2,
+      "shown": [],
+      "subject": "person:made-up-ann"
+    },
+    "SourceEvent": {
+      "at": "2026-10-09T10:00:00.000Z",
+      "chat": "made-up-chat",
+      "fromMe": false,
+      "id": "made-up-1",
+      "sender": "made-up-sender",
+      "source": "whatsapp",
+      "text": "A made-up message."
+    },
+    "StyleWant": {
+      "at": "2026-10-09T10:00:00.000Z",
+      "ref": "person:avery",
+      "sample": "made-up-chat"
+    },
+    "Supersession": {
+      "at": "2026-10-09T10:00:00.000Z",
+      "by": "obs_0123456789ab",
+      "madeBy": {
+        "engine": "claude",
+        "model": "made-up-model",
+        "prompt": "made-up.v1",
+        "run": "made-up-run"
+      },
+      "observation": "obs_0123456789ac",
+      "schemaVersion": 1,
+      "validTo": "2026-10-09",
+      "why": "A made-up update"
+    },
+    "Unit": {
+      "date": "2026-10-09",
+      "end": "2026-10-09T10:05:00.000Z",
+      "hash": "0123456789abcdef",
+      "id": "unit_0123456789ab",
+      "key": "made-up-chat",
+      "people": ["person:me", "unknown:made-up"],
+      "refs": ["whatsapp:made-up-chat/1"],
+      "schemaVersion": 1,
+      "source": "whatsapp",
+      "start": "2026-10-09T10:00:00.000Z",
+      "stats": {
+        "chars": 42,
+        "fromMe": 1,
+        "items": 2
+      },
+      "title": "A made-up chat"
+    },
+    "Unresolved": {
+      "at": "2026-10-09T10:00:00.000Z",
+      "date": "2026-10-09",
+      "nameAsWritten": "A made-up name",
+      "schemaVersion": 1,
+      "unit": "unit_0123456789ab",
+      "via": "model"
+    },
+    "Verdict": {
+      "area": null,
+      "hash": "0123456789abcdef",
+      "importance": 2,
+      "madeBy": {
+        "engine": "claude",
+        "model": "made-up-model",
+        "prompt": "made-up.v1",
+        "run": "made-up-run"
+      },
+      "reason": "A made-up reason.",
+      "schemaVersion": 1,
+      "topics": [],
+      "type": "to_do",
+      "unit": "unit_0123456789ab",
+      "when": null
+    },
+    "WakePointer": {
+      "agent": "made-up-agent",
+      "arrivals": [],
+      "at": "2026-10-09T10:00:00.000Z",
+      "dollars": 0,
+      "path": "made-up-session.jsonl",
+      "session": "made-up-session"
+    },
+    "Zone": {
+      "from": "2026-10-09T10:00:00.000Z",
+      "schemaVersion": 1,
+      "tz": "Asia/Jakarta"
+    }
+  }
+}
