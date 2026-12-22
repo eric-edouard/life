@@ -1,4 +1,5 @@
 import ActivityKit
+import Foundation
 import Glance
 
 /// Life's one Live Activity: ActivityKit and nothing else. It starts one, moves it, ends it, takes over one his

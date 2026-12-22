@@ -29,7 +29,8 @@ struct WorkRing: View {
             if turns { Spinner(size: diameter).foregroundStyle(Palette.ai) }
             AgentRing(
                 provider: work.runsOn?.driver, progress: progress,
-                end: work.endedAt == nil ? nil : work.isDone ? .done : .stopped, size: diameter.rawValue, hasArc: !turns)
+                end: work.endedAt == nil ? nil : work.isDone ? .done : .stopped, size: diameter.rawValue, hasArc: !turns
+            )
         }
         .animation(Motion.toast, value: progress)
         .animation(Motion.toast, value: work.endedAt)

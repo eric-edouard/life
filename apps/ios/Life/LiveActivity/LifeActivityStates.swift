@@ -1,5 +1,6 @@
 #if DEBUG
     import ActivityKit
+    import Foundation
     import Glance
     import LifeUI
     import SwiftUI
@@ -110,10 +111,12 @@
                 .padding(Metrics.gutter)
             }
             .background(Palette.bg)
-            .task { await play() }
+            .task {
+                do { try await play() } catch { print("Live Activity states: \(error)") }
+            }
         }
 
-        private func play() async {
+        private func play() async throws {
             guard let at = CommandLine.arguments.firstIndex(of: "-lifeActivity"), at + 1 < CommandLine.arguments.count
             else { return }
             let names = CommandLine.arguments[at + 1].split(separator: ",").map(String.init)
@@ -121,11 +124,10 @@
             for running in Activity<LifeActivityAttributes>.activities {
                 await running.end(nil, dismissalPolicy: .immediate)
             }
-            guard let first = picked.first,
-                let activity = try? Activity.request(attributes: LifeActivityAttributes(), content: Self.content(first))
-            else { return }
+            guard let first = picked.first else { return }
+            let activity = try Activity.request(attributes: LifeActivityAttributes(), content: Self.content(first))
             for sample in picked.dropFirst() {
-                try? await Task.sleep(for: .seconds(4))
+                try await Task.sleep(for: .seconds(4))
                 await activity.update(Self.content(sample))
             }
         }

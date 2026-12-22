@@ -1,3 +1,4 @@
+import Foundation
 import Glance
 import LifeWire
 
@@ -13,9 +14,9 @@ final class SendLiveActivity {
     func began() -> (ActionState<ActionProof>) -> Void {
         let id = UUID()
         let showing = Task { [host] in
-            try? await Task.sleep(for: .seconds(SendState.slowAfter))
+            do { try await Task.sleep(for: .seconds(SendState.slowAfter)) } catch { return }
             // iOS refuses it with the app away, and that is right: he left before it was slow.
-            if !Task.isCancelled, host.live.isEmpty { _ = host.start(id, .send(state: .sending)) }
+            if host.live.isEmpty { _ = host.start(id, .send(state: .sending)) }
         }
         return { [host] outcome in
             showing.cancel()

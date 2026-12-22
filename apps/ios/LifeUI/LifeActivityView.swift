@@ -126,7 +126,7 @@ public struct LifeActivityWords: View {
             if let agentsLine = shown.agentsLine {
                 HStack(spacing: Metrics.Spacing.s) {
                     LifeActivityRings(agents: shown.agents, size: 22)
-                    Text(agentsLine).font(.lineStrong).foregroundStyle(Palette.fg).lineLimit(1)
+                    Text(agentsLine).font(.lineStrong).foregroundStyle(Palette.fg).lineLimit(2)
                 }
                 .padding(.top, Metrics.Spacing.s)
             }
