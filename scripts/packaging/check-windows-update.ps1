@@ -667,6 +667,8 @@ if ($Mode -eq 'desktop') { exit 0 }
 # Rehearse a failed restore on this disposable machine. A corrupt backup must leave the working install alone.
 $failed = Read-Update 'transaction'
 $failed.phase = 'restoring'
+# The update above converted data, which rules a restore out: this one failed before that.
+$failed.writeBoundaryAt = $null
 $backupExe = Join-Path $updateDir "$($failed.id)/previous/life.exe"
 [IO.File]::WriteAllText($backupExe,'corrupt synthetic backup')
 [IO.File]::WriteAllText("$updateDir/transaction.json",($failed | ConvertTo-Json -Compress))
