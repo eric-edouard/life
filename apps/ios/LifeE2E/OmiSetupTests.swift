@@ -73,6 +73,18 @@ import XCTest
             "unknown accessory light guide must not assume Limitless before user picks a model")
     }
 
+    /// Settings no read had reached before pairing are read once Paired, so what transcription still needs shows there.
+    func testPairedReadsWhatTranscriptionStillNeeds() {
+        launch("PP1", open: "life://open?screen=pendant", extraArguments: ["-fakePendant", "neverSetUp"])
+        appears(element("pendant.sheet"), "the Pendant sheet")
+        poll("the launch's settings read, unanswered") {
+            self.calls().contains { $0["tool"] as? String == "read_settings" }
+        }
+        step(1)
+        tap("pendant.pair")
+        appears(text("Cloud transcription"), "the transcription step under Paired", within: 30)
+    }
+
     /// Eligible Omi firmware update in onboarding requires explicit consent, shows progress, and verifies install.
     func testOmiUpdateConsentAndProgressInOnboarding() {
         launch(
