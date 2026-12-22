@@ -40,7 +40,8 @@ version_of() { /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$
 shape_of() { tr -d '[:space:]' <"$1/Contents/Resources/rollback-shape.txt"; }
 is_running() { pgrep -f "^$app/Contents/MacOS/Life" >/dev/null; }
 is_stopped() { ! pgrep -f "^$app/" >/dev/null; }
-is_listening() { lsof -nP -a -c life -iTCP -sTCP:LISTEN >/dev/null; }
+# What an unpaired caller of the phone's own update route is told: the gateway answers, not just listens.
+is_answering() { [[ $(curl -s -m 5 -w ' %{http_code}' http://127.0.0.1:46200/host-update) == "unauthorized 401" ]]; }
 phase() { jq -r .phase "$root/transaction.json"; }
 is_phase() { [[ $(phase) == "$1" ]]; }
 watcher() { cat "$dir/watcher"; }
@@ -66,7 +67,7 @@ mkdir -p "$support"
     "$helpers/life" init --name Sample --engine codex --language English
 ) || fail "$old could not be set up"
 open "$app"
-wait_for 120 "$old to serve" is_listening
+wait_for 120 "$old to serve" is_answering
 osascript -e 'quit app id "app.life.mac"'
 wait_for 60 "$old to stop" is_stopped
 echo "$old ran from /Applications and stopped"
@@ -118,7 +119,7 @@ if [[ $mode == rollback ]]; then
   [[ $(version_of "$app") == "$old" ]] || fail "expected $old back"
   codesign --verify --deep --strict "$app"
   wait_for 60 "$old to start again" is_running
-  wait_for 120 "$old to serve again" is_listening
+  wait_for 120 "$old to serve again" is_answering
   [[ ! -e $dir/write-boundary.ack ]] || fail "the write boundary was crossed"
   [[ $(shasum "$store" "$people") == "$before" ]] || fail "the rollback touched the data"
   echo "$new failed before its first write: $old is back, signed, serving, with its data untouched"
@@ -132,6 +133,6 @@ else
   is_phase repairNeeded || fail "left repairNeeded"
   [[ $(version_of "$app") == "$new" ]] || fail "an older app replaced $new"
   [[ $(shasum "$people") == "$(tail -n 1 <<<"$before")" ]] || fail "the data changed"
-  if ! is_running || ! is_listening; then fail "$new stopped serving"; fi
+  if ! is_running || ! is_answering; then fail "$new stopped serving"; fi
   echo "$new failed after its first write: parked for repair, no rollback, still serving"
 fi

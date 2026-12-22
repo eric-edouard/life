@@ -61,6 +61,9 @@ export interface ActiveRecoveryTransaction {
   target: string;
 }
 
+/** The update is over: nothing watches, so nothing can put an older app back. */
+const SETTLED_PHASES = new Set(["failed", "rolledBack", "updated"]);
+const ACKNOWLEDGING_PHASES = new Set(["installing", "preflight", "migrating"]);
 const REPAIR_PAUSED_PHASES = new Set(["manual", "repairNeeded"]);
 
 /** True when the host update transaction parked in `repairNeeded`/`manual` and requires explicit recovery before rerunning migrations. */
@@ -149,7 +152,8 @@ const hasWriteBoundaryAck = (stateDir: string, attemptId: string): boolean => {
 
 /**
  * Coordinates the write boundary with the active recovery watcher before the first durable storage write.
- * - When no protocol v2+ recovery transaction is active for `version`, returns `{ acknowledged: false, coordinated: false }`.
+ * - When no protocol v2+ recovery transaction is under way for `version`, returns `{ acknowledged: false, coordinated: false }`.
+ * - When its watcher can no longer acknowledge (`restoring`, `validating`…) or its journal can't be read, throws.
  * - When an active protocol v2+ transaction matches `version`, publishes `requestWriteBoundary: true` and waits
  *   for `<attempt>/write-boundary.ack` matching the attempt ID. Throws if the watcher does not acknowledge in time
  *   so durable writes never proceed while rollback is still armed.
@@ -177,12 +181,24 @@ export async function requestWriteBoundary({
 }> {
   const active = readActiveRecoveryTransaction(stateDir);
   if (
+    !active &&
+    existsSync(join(hostUpdateDirOf(stateDir), "transaction.json"))
+  ) {
+    throw new Error("The host update's journal can't be read, so no write yet");
+  }
+  if (
     !active ||
     active.recoveryProtocol < 2 ||
     active.target !== version ||
-    !["installing", "preflight", "migrating"].includes(active.phase)
+    SETTLED_PHASES.has(active.phase)
   ) {
     return { acknowledged: false, coordinated: false };
+  }
+  // A watcher already putting the previous app back never answers: converting now would leave it over converted data.
+  if (!ACKNOWLEDGING_PHASES.has(active.phase)) {
+    throw new Error(
+      `Host update ${active.id} is ${active.phase}: no durable write until it settles`
+    );
   }
   writeMigrationProgress(
     {

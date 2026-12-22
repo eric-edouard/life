@@ -545,7 +545,9 @@ if ($Mode -eq 'recovery') {
   Wait-Until { !(Get-Process -Id $parked.watcher -ErrorAction SilentlyContinue) } 60 'recovery to stop'
   Start-Sleep -Seconds 30
   if ((Get-FileHash -LiteralPath $exe).Hash -ne $newHash -or (Read-Update 'transaction').phase -ne 'repairNeeded') { throw 'The old app came back over converted data' }
-  if (!(Test-Gateway)) { throw 'The phone lost the computer after a failed conversion' }
+  # What an unpaired caller of the phone's own update route is told: the gateway answers, not just listens.
+  $answer = Invoke-WebRequest 'http://127.0.0.1:46200/host-update' -SkipHttpErrorCheck -TimeoutSec 10
+  if ($answer.StatusCode -ne 401 -or "$($answer.Content)" -ne 'unauthorized') { throw "The gateway stopped answering after a failed conversion ($($answer.StatusCode))" }
   if (!(Test-Path (Join-Path $life 'data/truth/people.yaml'))) { throw 'Data missing after a failed conversion' }
   Write-Host 'A conversion that failed past the write boundary parked for repair without a rollback'
   # Put N back by hand for the desktop acceptance below.

@@ -53,7 +53,7 @@ public enum UpdateCoordination: Sendable, Equatable {
     case checking
     case computerOnly
     case phoneOnly
-    case computerFirst(thenPhone: Bool)
+    case computerFirst
     case phoneFirst
 
     public static func resolve(
@@ -69,14 +69,14 @@ public enum UpdateCoordination: Sendable, Equatable {
 
         // Running host already incompatible: protocol compatibility takes precedence.
         if phone?.advice == .updateComputer {
-            return hasPhoneUpdate ? .computerFirst(thenPhone: true) : .computerOnly
+            return hasPhoneUpdate ? .computerFirst : .computerOnly
         }
         if phone?.advice == .updatePhone {
             return hasComputerUpdate ? .phoneFirst : .phoneOnly
         }
 
         if hasComputerUpdate && hasPhoneUpdate {
-            return .computerFirst(thenPhone: true)
+            return .computerFirst
         }
 
         if hasComputerUpdate { return .computerOnly }

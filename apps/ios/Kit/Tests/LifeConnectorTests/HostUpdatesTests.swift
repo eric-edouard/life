@@ -190,7 +190,7 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
                 range: hostRange, pilot: "20261222.1200", installed: "20261221.1200", supported: 1...1),
             hostStatus: nil, hasComputerUpdate: true)
     }
-    #expect(order(hostRange: "1-1") == .computerFirst(thenPhone: true))
+    #expect(order(hostRange: "1-1") == .computerFirst)
     #expect(order(hostRange: "2-2") == .phoneFirst)
 }
 

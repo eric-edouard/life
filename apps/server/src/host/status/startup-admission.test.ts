@@ -196,6 +196,50 @@ describe("layer-clean host startup admission", () => {
     expect(progress?.error).toBeDefined();
   });
 
+  test.each([
+    ["restoring", false],
+    ["restored", false],
+    ["restarting", false],
+    ["validating", false],
+    ["unreadable", false],
+    ["updated", true],
+    ["rolledBack", true],
+    ["failed", true],
+  ])("a retry while the update is %s converts: %p", async (phase, converts) => {
+    const root = mkdtempSync(join(tmpdir(), "admission-late-"));
+    try {
+      const id = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+      const settingsPath = join(root, "settings.json");
+      mkdirSync(join(root, "host-update", id), { recursive: true });
+      const journal = { id, phase, recoveryProtocol: 2, target: "0.15.0" };
+      writeFileSync(
+        join(root, "host-update", "transaction.json"),
+        phase === "unreadable" ? "{" : JSON.stringify(journal)
+      );
+      const old = JSON.stringify({
+        openrouter: {
+          model: "~deepseek/deepseek-pro-latest",
+          speed: "balanced",
+        },
+      });
+      writeFileSync(settingsPath, old);
+      const admission = runStartupAdmission({
+        ackTimeoutMs: 50,
+        dataDir: join(root, "data"),
+        stateDir: root,
+        version: "0.15.0",
+      });
+      const outcome = await admission.then(
+        () => true,
+        () => false
+      );
+      expect(outcome).toBe(converts);
+      expect(readFileSync(settingsPath, "utf8") !== old).toBe(converts);
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+
   test("Windows supervisorOf starts ONLY gateway during admission, blocks app()/workers on failure, and keeps same gateway on recovery", async () => {
     let allowAdmit = false;
     let appReads = 0;

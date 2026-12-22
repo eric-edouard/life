@@ -122,7 +122,7 @@ struct UpdatesPage: View {
     private var stepEyebrow: String? {
         if updates.isTwoDeviceStepTwo { return "Step 2 of 2" }
         switch updates.coordination {
-        case .computerFirst(thenPhone: true), .phoneFirst:
+        case .computerFirst, .phoneFirst:
             return "Step 1 of 2"
         default:
             return nil
@@ -209,11 +209,11 @@ struct UpdatesPage: View {
             return updates.phone?.advice == .updatePhone
                 ? "Update this iPhone to reconnect Life"
                 : "Update Life on this iPhone"
-        case .computerFirst(thenPhone: true):
+        case .computerFirst:
             return updates.phone?.advice == .updateComputer
                 ? "Update your \(device) to reconnect Life"
                 : "First, update your \(device)"
-        case .computerFirst(thenPhone: false), .computerOnly:
+        case .computerOnly:
             if updates.phone?.advice == .updateComputer {
                 return "Update your \(device) to reconnect Life"
             }
@@ -315,9 +315,9 @@ struct UpdatesPage: View {
         switch updates.coordination {
         case .phoneFirst, .phoneOnly:
             return phoneStoreInstruction
-        case .computerFirst(thenPhone: true):
+        case .computerFirst:
             return "Life will restart briefly on your \(device), then we’ll update this iPhone."
-        case .computerFirst(thenPhone: false), .computerOnly:
+        case .computerOnly:
             if updates.isAcceptedOnComputerOnly {
                 return "Install this one from your \(device). You can follow it here."
             }
