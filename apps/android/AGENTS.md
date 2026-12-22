@@ -73,7 +73,7 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
   pages never detach the active ring from its id.
 - Sync on is his setting on the Mac (`phone.androidSyncOn`): his switch goes to Life, the app follows Life's on every foreground resume without echoing the value back
   (its own value goes up once, the first time), and `PendantStore.isSyncOn` is the copy a reboot reads. Sync starts again
-  after a reboot only if it is on (`BootReceiver`) and Nearby devices is still granted.
+  after a reboot or an update of the app only if it is on (`BootReceiver`) and Nearby devices is still granted.
 - The service connects only to drain, every 5 minutes: an Omi before 3.0.24 drops its audio while a phone holds the link without
   streaming. A wakelock is held only during a cycle.
 - Android gets no push (Life's pushes go through Apple). After each cycle the service reads his thread and posts one
