@@ -24,6 +24,7 @@ struct DraftCard: View {
     var answered: ((String) -> Void)?
 
     @Environment(LifeStore.self) private var life
+    @Environment(LifeThread.self) private var thread
     @Environment(MessagingStore.self) private var messaging
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
@@ -248,7 +249,7 @@ struct DraftCard: View {
     /// The quick edit he tapped is still on its way: the chat page's `revise`, else Ask Life's turn.
     private var isQuickEditWorking: Bool {
         if let sends, context == .chat { return sends.revising[card.ref] != nil }
-        return life.thread.isWorking
+        return thread.isWorking
     }
 
     // MARK: His taps
@@ -337,7 +338,7 @@ struct DraftCard: View {
             }
             return
         }
-        _ = life.thread.ask(
+        _ = thread.ask(
             label, screen: MainSessionScreen(open: card.ref, tab: "thread"), tap: true, matter: card.matter)
     }
 

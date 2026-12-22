@@ -1,5 +1,6 @@
 import LifeOnboarding
 import CaptureTypes
+import LifeThreadState
 import LifeWire
 import AVFoundation
 import Capture
@@ -14,6 +15,7 @@ import SwiftUI
 /// step elements exit cleanly to invisible, swap, and glide in with staggered motion-design timing.
 struct OnboardingFlowView: View {
     @Environment(LifeStore.self) var life
+    @Environment(LifeThread.self) private var thread
     @Environment(SyncStore.self) var sync
     @Environment(CaptureStore.self) private var capture
     @Environment(OnboardingStore.self) var onboarding
@@ -711,7 +713,7 @@ struct OnboardingFlowView: View {
     }
 
     private func handleReturnFromSettings() async {
-        await onboarding.permissions.refresh(noting: life.thread)
+        await onboarding.permissions.refresh(noting: thread)
         guard case .access(let current) = currentStage else { return }
         guard (stepStates[current] ?? .idle) == .idle, !inFlightAccesses.contains(current) else { return }
         let updated = onboarding.status(current)

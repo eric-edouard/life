@@ -119,7 +119,7 @@ private struct SpokenListeningToast: ViewModifier {
         case working(String?)
     }
 
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeThread.self) private var thread
     @Environment(ThreadRequests.self) private var cards
     @Environment(Toasts.self) private var toasts
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
@@ -131,16 +131,16 @@ private struct SpokenListeningToast: ViewModifier {
 
     private var status: Status {
         guard isAwayFromThread else { return .idle }
-        if var ask = life.thread.heyLifeBubble {
-            guard ask.isToasted(endToasted: life.thread.heyLifeEndToasted) else { return .heyLifeEndSaid }
+        if var ask = thread.heyLifeBubble {
+            guard ask.isToasted(endToasted: thread.heyLifeEndToasted) else { return .heyLifeEndSaid }
             ask.level = nil
             ask.words = nil
             return .heyLife(HeyLifePresentation(ask), id: ask.id)
         }
-        if let id = life.thread.activityID,
-            let entry = life.thread.entries.first(where: { $0.id == id })
+        if let id = thread.activityID,
+            let entry = thread.entries.first(where: { $0.id == id })
         {
-            let step = life.thread.live[id]?.step
+            let step = thread.live[id]?.step
             let verb = step?.verb ?? entry.progress?.verb
             let what = step?.what ?? entry.progress?.what
             let detail = [verb, what].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " ")
@@ -177,7 +177,7 @@ private struct SpokenListeningToast: ViewModifier {
             toast.isActionPill = shown.action != nil
             // An end is news: said once, then gone; the thread's bubble keeps it.
             toasts.post(toast, about: .spokenListening, stay: shown.glyph == .ended ? .seconds(8) : .untilWithdrawn)
-            if shown.glyph == .ended { life.thread.heyLifeEndWasToasted(id) }
+            if shown.glyph == .ended { thread.heyLifeEndWasToasted(id) }
         case .working(let detail):
             let toast = Toast(
                 mark: .wave,
