@@ -18,14 +18,12 @@ import {
   OWNER_DATA_DIR,
   TEST,
 } from "../../core/paths";
-import { UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
 import {
   APP_MACHINE_DIR,
   isMac,
   isOwnLife,
   resticBinaryPath,
 } from "../../core/platform";
-import { execOk } from "../../core/proc";
 import { readOpenRouterKey, SECRETS, writeSecret } from "../../core/secret";
 import type { PhoneDictation, VoiceTranscriber } from "../../core/settings";
 import { settings } from "../../core/settings";
@@ -38,6 +36,7 @@ import {
 import { readBackupTarget } from "../backups/backup";
 import type { MacLinkAddress } from "../connector/connector-http";
 import { connectorOrigin, LOCAL_PORT } from "../connector/connector-http";
+import { speechModeOf } from "../platform/computer-facts";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import {
   effectiveVoiceTranscriberOf,
@@ -48,6 +47,8 @@ import {
   isEmbedderModelDisabled,
   readVerifiedEmbedderModelPath,
 } from "./embedder-model";
+import { IDENTITY_URL, identityEnvOf, recordStarting } from "./speech-install";
+import { installSpeechOnMac } from "./speech-install-mac";
 
 const { isLoaded, keepRunning, logOf, plistOf, stopRunning } =
   hostPlatform.launchd;
@@ -55,12 +56,10 @@ const { isLoaded, keepRunning, logOf, plistOf, stopRunning } =
 // Voice: the pendant pipeline's processes on this Mac (its server, speaker recognition, the embedder),
 // each a launchd job Life's helper installs (`voiceStart`), so a Life crash, quit or update never stops them: the server
 // holds the only copy of the pendant's audio. Each job runs `life voice run <child>`, which becomes the child (`execve`)
-// with its environment worked out here: the one table of what each runs. On Windows voice is the server alone
-// (cloud-only MAI via OpenRouter on Azure ZDR when explicitly chosen; no speaker recognition or embedder),
-// kept by the host rather than launchd.
+// with its environment worked out here: the one table of what each runs. On Windows the host keeps the server and speaker
+// recognition instead of launchd, and there is no embedder. Where the cloud transcribes (MAI via OpenRouter on Azure
+// ZDR, only when explicitly chosen) and this computer can't, recognition runs alone (`speechModeOf`).
 
-/** Local speech and speaker recognition share one loopback service. */
-const IDENTITY_PORT = 47_614;
 export const VOICE_CHILDREN = ["server", "identity", "embedder"] as const;
 export type VoiceChild = (typeof VOICE_CHILDREN)[number];
 /** The secrets voice mints when missing: the phone's token, Life's own token, speaker recognition's, and the loopback paired-phone check token. */
@@ -135,11 +134,14 @@ export interface VoiceInputs {
   phoneDictation?: PhoneDictation;
   /** The address the phone reaches the server at: Life's origin and `/voice`, else this Mac alone. */
   publicUrl: string;
+  /** Whether this computer can recognize a voice (`hostPlatform.canRecognizeHere()`), even one that can't transcribe. */
+  recognizes: boolean;
   secrets: Record<string, unknown>;
+  /** His `voice.speakers` choice: recognition on unless he turned it off. */
   speakers: boolean;
   /** Explicit stored `voice.transcriber` choice (`local`, `hybrid`, or `mai`), undefined when unset or legacy. */
   transcriber?: VoiceTranscriber;
-  /** Whether this is the Windows host, where voice is the server alone (no speaker recognition, no embedder). */
+  /** Whether this is the Windows host, which has no embedder and keeps voice itself. */
   windows: boolean;
 }
 
@@ -213,12 +215,15 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
     const t = s(key);
     return t === undefined ? undefined : sha256Hex(t);
   };
+  const mode = speechModeOf(v);
   const own = defined({
     BUILD_SHA: v.build,
     DEVICE_TOKEN_HASH: hash("deviceToken"),
-    IDENTITY_RECOGNITION: v.capable && !v.speakers ? "off" : undefined,
-    IDENTITY_SECRET: v.capable ? s("identitySecret") : undefined,
-    IDENTITY_URL: v.capable ? `http://127.0.0.1:${IDENTITY_PORT}` : undefined,
+    IDENTITY_RECOGNITION: mode && !v.speakers ? "off" : undefined,
+    IDENTITY_SECRET: mode ? s("identitySecret") : undefined,
+    // Set before the service is installed, so the end of its download never restarts the server.
+    IDENTITY_TRANSCRIPTION: mode === "recognition" ? "off" : undefined,
+    IDENTITY_URL: mode ? IDENTITY_URL : undefined,
     LIFE_PAIRED_CHECK_TOKEN: s("pairedPhoneCheckToken"),
     LIFE_PAIRED_CHECK_URL:
       s("pairedPhoneCheckToken") === undefined
@@ -237,25 +242,6 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
   extra.LIFE_STATE_DIR = isMeasuredCopy() || TEST ? "" : LIFE_STATE_DIR;
   return { ...defined(extra), ...recordingsEnvOf(v.at.support), ...own };
 }
-
-/**
- * Speaker recognition's environment, for its install (`uv sync`, `app.py download`) and its run: the venv, uv's own
- * Python and the model all under `home`, never a Python of the system's that an upgrade could remove; the service on
- * loopback with the secret the server sends.
- */
-export const identityEnvOf = (
-  home: string,
-  secrets: Record<string, unknown>
-): Record<string, string> =>
-  defined({
-    HOST: "127.0.0.1",
-    IDENTITY_SECRET: secretOf(secrets, "identitySecret"),
-    MODEL_DIR: join(home, "model"),
-    PORT: String(IDENTITY_PORT),
-    UV_PROJECT_ENVIRONMENT: join(home, "venv"),
-    UV_PYTHON_INSTALL_DIR: join(home, "python"),
-    ...UV_MANAGED_PYTHON_ENV,
-  });
 
 /**
  * The embedder's arguments: `model` (a GGUF) served for embeddings only, on loopback at `EMBEDDER_URL`. Four slots of
@@ -281,7 +267,7 @@ export const embedderArgsOf = (model: string) => [
   "999",
 ];
 
-const identityHomeOf = (at: VoicePaths) => join(at.support, "identity");
+export const identityHomeOf = (at: VoicePaths) => join(at.support, "identity");
 const identityProjectOf = (at: VoicePaths) => join(at.resources, "identity");
 
 /** An existing archive needs its reader even when this computer cannot transcribe.
@@ -342,12 +328,17 @@ export const VOICE_LAUNCHES: Record<
           env: {},
         }))
       : undefined,
-  identity: ({ at, capable, secrets, windows }) => {
-    if (!capable) {
+  identity: (v) => {
+    const { at, secrets, windows } = v;
+    const mode = speechModeOf(v);
+    if (!(mode && canRunVoiceServerOf(v))) {
       return undefined;
     }
-    const service = hostPlatformFor(windows).speech?.installed();
-    const env = identityEnvOf(identityHomeOf(at), secrets);
+    const service = hostPlatformFor(windows).speech?.installed(mode);
+    const env: Record<string, string> = {
+      ...identityEnvOf(identityHomeOf(at), secrets),
+      ...(mode === "recognition" && { LIFE_SPEECH_MODE: mode }),
+    };
     if (windows && !(service && env.IDENTITY_SECRET)) {
       return undefined;
     }
@@ -404,8 +395,9 @@ export async function readVoiceInputs(
     heyLifeTranscriber: current.voice?.heyLifeTranscriber,
     phoneDictation: current.phone?.dictation,
     publicUrl: origin ? `${origin}/voice` : VOICE_URL,
+    recognizes: hostPlatform.canRecognizeHere(),
     secrets,
-    speakers: capable && current.voice?.speakers !== false,
+    speakers: current.voice?.speakers !== false,
     transcriber: current.voice?.transcriber,
     windows: hostPlatform.windows,
   };
@@ -485,17 +477,18 @@ export const voiceLaunchFingerprintOf = (launch: VoiceLaunch) =>
   digest("sha256", JSON.stringify(launch), 16);
 
 /**
- * Effective launch fingerprint of the voice server (`serverEnvOf` — backup repo/password/binary, origin, secrets,
- * server.env) so the Windows supervisor restarts the child whenever backup or voice config changes.
+ * Effective launch fingerprint of a voice child (the server's `serverEnvOf` — backup repo/password/binary, origin,
+ * secrets, server.env; the speech service's mode and model) so the Windows supervisor restarts it whenever they change.
  */
-export async function readVoiceServerFingerprint(
+export async function readVoiceFingerprint(
+  child: "identity" | "server",
   at = voicePathsHere(),
   readInputs: () => Promise<VoiceInputs> = () =>
     readVoiceInputs(at, readVoiceSecrets(), () => Promise.resolve(""))
 ): Promise<string | undefined> {
   try {
     const inputs = await readInputs();
-    const launch = VOICE_LAUNCHES.server(inputs);
+    const launch = VOICE_LAUNCHES[child](inputs);
     return typeof launch === "object"
       ? voiceLaunchFingerprintOf(launch)
       : undefined;
@@ -642,16 +635,18 @@ export async function voiceRun(child: VoiceChild, at = voicePathsHere()) {
     return { reason: launch ?? "off", state: "refused" as const };
   }
   const env = passedWith(launch.env);
-  if (child === "identity" && !inputs.windows) {
-    const project = identityProjectOf(at);
-    await execOk(
-      [join(at.helpers, "uv"), "sync", "--frozen", "--project", project],
-      { env, timeout: 3_600_000 }
-    );
-    await execOk([launch.binary, join(project, "app.py"), "download"], {
-      env,
-      timeout: 3_600_000,
-    });
+  if (child === "identity") {
+    if (!inputs.windows) {
+      await installSpeechOnMac({
+        env,
+        home: identityHomeOf(at),
+        isFull: speechModeOf(inputs) === "full",
+        project: identityProjectOf(at),
+        python: launch.binary,
+        uv: join(at.helpers, "uv"),
+      });
+    }
+    recordStarting(identityHomeOf(at));
   }
   return {
     code: await hostPlatform.runChild(launch.binary, launch.args, env),
@@ -775,7 +770,7 @@ export async function voiceStatus(at = voicePathsHere(), isOwn = isOwnLife()) {
     line: voiceLineOf(children, answering),
     logs: Object.fromEntries(VOICE_CHILDREN.map((c) => [c, logOf(jobOf(c))])),
     openRouterKey: inputs.openRouterKey !== undefined,
-    speakers: inputs.speakers,
+    speakers: speechModeOf(inputs) !== undefined && inputs.speakers,
   };
 }
 

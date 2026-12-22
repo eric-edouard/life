@@ -611,8 +611,11 @@ export function buildProgram(
       if (!speech) {
         throw new Error("This computer has no local speech model to install.");
       }
-      if (settings().voice?.transcriber !== "local") {
-        throw new Error("Choose local transcription first.");
+      const isRecognition = model === "recognition";
+      if (settings().voice?.transcriber !== (isRecognition ? "mai" : "local")) {
+        throw new Error(
+          `Choose ${isRecognition ? "cloud" : "local"} transcription first.`
+        );
       }
       await speech.install(model, (step) => {
         process.stdout.write(`${step}\n`);

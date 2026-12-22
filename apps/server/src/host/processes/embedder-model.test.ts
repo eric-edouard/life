@@ -429,6 +429,7 @@ describe("on-demand embedder download lifecycle (M7)", () => {
       embedderModelPath: modelPath,
       extra: {},
       publicUrl: "http://127.0.0.1:47613",
+      recognizes: false,
       secrets: {},
       speakers: false,
       windows: false,
