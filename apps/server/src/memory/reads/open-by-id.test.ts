@@ -232,3 +232,19 @@ test("evidence-message-readable: opening a message ref shows resolved sender, re
     rmSync(FILES, { force: true });
   }
 });
+
+test("fetch-opens-a-life-link: a ref opens the same as the `life:` link a goal or a card holds", async () => {
+  const readPerson = () => Promise.resolve("");
+  const open = (id: string) => openById(id, undefined, undefined, readPerson);
+  for (const ref of [
+    "ask/submit_request_for_owner",
+    "obs_0123456789ab",
+    "msg:line|line:!nobody:life.local/1",
+    "payments-days:2026-02-30/2026-03-01",
+  ]) {
+    expect(await open(`life:${ref}`)).toEqual(await open(ref));
+  }
+  expect(await open("life:msg:line|line:!nobody:life.local/1")).not.toContain(
+    "recording"
+  );
+});
