@@ -191,7 +191,9 @@ const WINDOWS_BRIDGES: Record<string, string | undefined> = {
 };
 /** The supervisor's name of the part that reads each kind of source; none where this computer runs no such part. */
 export const PARTS = {
-  archive: () => "archive",
+  /** On Windows a chat source that stopped is its own bridge's to start again. */
+  archive: (isWindows: boolean, id: string) =>
+    (isWindows ? WINDOWS_BRIDGES[id] : undefined) ?? "archive",
   bridges: (isWindows: boolean, id: string) =>
     isWindows ? WINDOWS_BRIDGES[id] : "chat-sync",
   speech: (isWindows: boolean) =>
@@ -408,7 +410,7 @@ function brokenStateOf({ r, s }: One): State {
   const isBridge = r.bridges.down.includes(s.id);
   return {
     action: tryAgain(
-      isBridge ? PARTS.bridges(r.isWindows, s.id) : PARTS.archive()
+      (isBridge ? PARTS.bridges : PARTS.archive)(r.isWindows, s.id)
     ),
     health: "broken",
     line: "Stopped",

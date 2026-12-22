@@ -397,10 +397,7 @@ test("on Windows: a PC, and no button it can't do", () => {
   expect(
     [
       nodeFor(integration("whatsapp", "working"), own),
-      nodeFor(integration("whatsapp", "broken"), {
-        ...own,
-        bridges: { checking: [], down: ["whatsapp"] },
-      }),
+      nodeFor(integration("whatsapp", "broken"), own),
     ].map((n) => n.action?.does)
   ).toEqual([{ kind: "older_chats" }, { kind: "retry", part: "whatsapp" }]);
   expect(JSON.stringify(nodes)).not.toMatch(/\bMac\b/);
