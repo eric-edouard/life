@@ -16,20 +16,19 @@ struct ListeningLine: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(GlanceCopy.cancelDictation)
-            TimelineView(.periodic(from: dictation.runStarted, by: 1)) { context in
-                Text(status(at: context.date)).font(.line).monospacedDigit().foregroundStyle(Palette.muted)
+            Group {
+                if dictation.phase == .writing, !dictation.isSending {
+                    ShimmerText(text: Text(PhoneCopy.writing), duration: Motion.askShimmer)
+                } else {
+                    TimelineView(.periodic(from: dictation.runStarted, by: 1)) { context in
+                        Text(dictation.isSending ? UICopy.sending : elapsed(at: context.date))
+                            .monospacedDigit().foregroundStyle(Palette.muted)
+                    }
+                }
             }
-            .fixedSize()
+            .font(.line).fixedSize()
             DictationStream(dictation: dictation).opacity(dictation.phase == .writing ? 0.35 : 1)
         }
-    }
-
-    private func status(at now: Date) -> String {
-        if dictation.phase == .writing {
-            if dictation.isSending { return UICopy.sending }
-            return PhoneCopy.writing
-        }
-        return elapsed(at: now)
     }
 
     private func elapsed(at now: Date) -> String {
