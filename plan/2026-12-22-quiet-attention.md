@@ -92,8 +92,8 @@ Three levels. A thing moves up only by his word or by consequence.
 
 ### PR 4 · Life speaks first
 - **Not a main session turn.** That session is refused its tools without his words, his first ask would steer into the refused turn, and it holds a shell.
-- After the page refresh, only when its inputs changed and nothing was said today, one model call without tools gets his situation, what is followed, what is asleep and nearly due, today's noticed things, and what he acted on or ignored. It writes one short message with its refs, or nothing. Silence is a normal result.
-- The phone reports a real open. Code checks each ref is still open, undeleted and unchanged, then adds one entry of its own kind to the thread (`thread_entry` has no kind column: an additive store step and version bump). Nothing ready: the thread opens as usual. The report is a new write: list it in `acts-and-sends.md`. The prepared message waits in derived state. `noticesOf` must not read the entry as a failure notice.
+- After the page refresh, when nothing holds for today or its inputs changed and two hours have passed, one model call without tools gets his situation, what is followed, what is asleep and nearly due, today's noticed things, today's asks, and what he acted on or ignored. It writes one short message with its refs, or nothing. Silence is a normal result.
+- The phone reports a real open: a cold launch or a return from the background, never a glance away, and only when he is not typing, dictating or scrolled up. Otherwise the day's chance is kept. Code checks each ref is still open, undeleted and unchanged, then adds one entry of its own kind to the thread (`thread_entry` has no kind column: an additive store step and version bump). Nothing ready: the thread opens as usual. The report is a new write: list it in `acts-and-sends.md`. The prepared message waits in derived state. `noticesOf` must not read the entry as a failure notice.
 - The main session is told of it at his next ask, so "yes, do that" works.
 - Never clears, scrolls or covers the thread. No push. At most once a day.
 
