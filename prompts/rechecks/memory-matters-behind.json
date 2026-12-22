@@ -1,0 +1,35 @@
+{
+  "codeSha256": "7b4595051935b3a23191b06718a810a78a0593328efe6cdeb8594c8e4cd0c647",
+  "engine": "openrouter",
+  "file": "memory-matters-behind.v1.md",
+  "mode": "live",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=medium",
+  "outcomes": [
+    {
+      "id": "behind-step-done-in-another-language",
+      "inputSha256": "d984a032a366858684babb4385f837926b0eaf6cd5a5407696cd3f46f1661830",
+      "outputSha256": "4f5fa7f4bae1f3a69e7fe071991b2b3b71a255973c06ea63d0dbfa1d253ba26f",
+      "passed": true,
+      "systemSha256": "e5e5fc79d16c45c6736534d6820432e929acfbd4593dbb0e9492b340adaafd4c"
+    },
+    {
+      "id": "behind-none-when-only-mentioned",
+      "inputSha256": "4df70c033d2ae7f6b95d9f4cadca8956cee17593f22714a057c2a73907542524",
+      "outputSha256": "e8991a326aa362a5bfc8cd14bcdc9cc49b0d7c618aaca9e33d991f4e9fb6c0da",
+      "passed": true,
+      "systemSha256": "e5e5fc79d16c45c6736534d6820432e929acfbd4593dbb0e9492b340adaafd4c"
+    },
+    {
+      "id": "behind-its-date-passed",
+      "inputSha256": "841dafff92e41836a231b25522976312073343244c829cf911fef86ee9d1cbee",
+      "outputSha256": "fd77c5cc4bd519670511ec4be43cd2fdb5f6379c1cab7b6990b8f05e090d4ede",
+      "passed": true,
+      "systemSha256": "e5e5fc79d16c45c6736534d6820432e929acfbd4593dbb0e9492b340adaafd4c"
+    }
+  ],
+  "outputs": "prompts/rechecks/memory-matters-behind.calls.json",
+  "outputsSha256": "11e054f8f1e90e6dfebeaacd148248c15fe036e5a8330b15cbe8ff8d3bbc2884",
+  "promptSha256": "13293fd95bac9e22904ad014edea964333bd55da5bc869466f98f8fd6504d0dc",
+  "realCalls": 3,
+  "routes": ["openrouter:DeepInfra", "openrouter:Morph"]
+}

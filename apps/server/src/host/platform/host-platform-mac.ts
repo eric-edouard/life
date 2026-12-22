@@ -42,6 +42,7 @@ export const MAC_HOST: HostPlatform = {
   signsInToSites: true,
   // A checkout on Linux takes this host too.
   unlocksFromPhone: isMac,
+  watcherClearsParkedUpdate: isMac,
   isCapableHere,
   keepAppsOpen,
   launchd: MAC_JOBS,

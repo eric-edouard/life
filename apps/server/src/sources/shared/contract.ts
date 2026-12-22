@@ -122,6 +122,8 @@ export interface ExportConversation {
 export interface JudgedImportPlan {
   after: Map<string, { first: ExportConversation; latest: ExportConversation }>;
   changed: { before?: ExportConversation; now: ExportConversation }[];
+  /** These very bytes are kept already: `changed` is planned again as a crash may have left it, and nothing is new. */
+  isHeld: boolean;
   keep: () => void;
   merged: ExportConversation[];
   source: SourceName;

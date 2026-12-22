@@ -2267,7 +2267,7 @@
   },
   "apps/server/src/host/cli.ts": {
     "no-console": {
-      "count": 45
+      "count": 41
     },
     "typescript/no-base-to-string": {
       "count": 1
@@ -2285,7 +2285,7 @@
       "count": 7
     },
     "typescript/strict-boolean-expressions": {
-      "count": 11
+      "count": 9
     },
     "typescript/strict-void-return": {
       "count": 2
@@ -5100,7 +5100,7 @@
   },
   "apps/server/src/memory/intake/imports.ts": {
     "no-console": {
-      "count": 4
+      "count": 3
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 2
@@ -5109,7 +5109,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 8
+      "count": 7
     }
   },
   "apps/server/src/memory/intake/voice-naming-on-arrival.test.ts": {

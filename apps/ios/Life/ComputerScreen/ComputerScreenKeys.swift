@@ -1,0 +1,105 @@
+import LifeTransport
+import LifeUI
+import SwiftUI
+
+/// Under the screen: the keyboard's button and the displays; with the keyboard up, the keys an iPhone's has not.
+struct ComputerScreenKeys: View {
+    let view: ComputerScreenView
+    let hands: ComputerScreenHands
+    let screen: ComputerScreen.Screen
+
+    var body: some View {
+        VStack(spacing: Metrics.Spacing.s) {
+            if !screen.canControl { lookOnly }
+            HStack(spacing: Metrics.Spacing.s) {
+                if hands.isTyping { keys } else { Spacer() }
+                if screen.displays.count > 1 { displays }
+                if screen.canControl {
+                    GlassKey(label: hands.isTyping ? "Done" : "Type") {
+                        hands.isTyping.toggle()
+                    } mark: {
+                        Text(hands.isTyping ? "Done" : "Type").font(.bodyStrong).lineLimit(1).fixedSize()
+                            .padding(.horizontal, Metrics.Spacing.m)
+                    }
+                    .accessibilityIdentifier(AID.computerScreenKeyboard)
+                }
+            }
+        }
+        .padding(.horizontal, Metrics.Spacing.l)
+        .padding(.bottom, Metrics.Spacing.s)
+    }
+
+    /// Accessibility is off on the computer: he sees it, and why his taps do nothing.
+    private var lookOnly: some View {
+        HStack(spacing: Metrics.Spacing.m) {
+            Text(
+                "To tap and type here, open System Settings on your computer, then Privacy & Security, then Accessibility, and turn on Life."
+            )
+            .font(.line).foregroundStyle(Palette.fg)
+            RowButton(title: PhoneCopy.tryAgain) { view.open() }
+        }
+        .padding(Metrics.Spacing.m)
+        .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
+        .frame(maxWidth: Metrics.cardReadingWidth)
+    }
+
+    private var displays: some View {
+        Menu {
+            Picker("Display", selection: Binding(get: { screen.display }, set: { view.show(display: $0) })) {
+                ForEach(screen.displays) { Text($0.name).tag($0.id) }
+            }
+        } label: {
+            Glyph(.computer, size: Metrics.CompactTab.icon).foregroundStyle(Palette.fg)
+                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                .glassEffect(.bar.interactive(), in: .circle)
+        }
+        .accessibilityLabel("Display")
+        .accessibilityIdentifier(AID.computerScreenDisplays)
+    }
+
+    private struct Key: Identifiable {
+        let id: String
+        let mark: String
+        let label: String
+    }
+    private static let named = [
+        Key(id: "escape", mark: "esc", label: "Escape"), Key(id: "tab", mark: "tab", label: "Tab"),
+        Key(id: "left", mark: "←", label: "Left"), Key(id: "down", mark: "↓", label: "Down"),
+        Key(id: "up", mark: "↑", label: "Up"), Key(id: "right", mark: "→", label: "Right"),
+    ]
+    private static let held: [(ComputerScreen.Modifier, String, String)] = [
+        (.command, "⌘", "Command"), (.option, "⌥", "Option"), (.control, "⌃", "Control"), (.shift, "⇧", "Shift"),
+    ]
+
+    private var keys: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: Metrics.Spacing.zero) {
+                ForEach(Self.held, id: \.0) { modifier, mark, label in
+                    let isHeld = hands.modifiers.contains(modifier)
+                    key(mark, label, isHeld: isHeld) { hands.toggle(modifier) }
+                        .accessibilityAddTraits(isHeld ? .isSelected : [])
+                }
+                ForEach(Self.named) { each in
+                    key(each.mark, each.label, isHeld: false) { hands.press(each.id) }
+                }
+            }
+            .padding(.horizontal, Metrics.Spacing.s)
+        }
+        .scrollIndicators(.hidden)
+        .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
+        .clipShape(.rect(cornerRadius: Metrics.Radius.pill))
+    }
+
+    private func key(_ mark: String, _ label: String, isHeld: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(mark).font(.bodyStrong).foregroundStyle(isHeld ? Palette.on : Palette.fg)
+                .frame(minWidth: Metrics.chip, minHeight: Metrics.chip)
+                .padding(.horizontal, Metrics.Spacing.xs)
+                .background(isHeld ? Palette.fg : .clear, in: .rect(cornerRadius: Metrics.Radius.control))
+                .frame(minHeight: Metrics.tapTarget)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}

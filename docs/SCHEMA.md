@@ -266,7 +266,7 @@ writes `truth/`.
 ## imported.jsonl
 
 Which conversations of the owner's claude.ai and ChatGPT exports are about the owner's life, written by `bun life import
-<folder>` (the fast-tier model, once per conversation and prompt version, from its title and the start of the owner's pruned
+<file or folder>` (the fast-tier model, once per conversation and prompt version, from its title and the start of the owner's pruned
 messages), append-only: `{schemaVersion: 1, conversation, keep, why, hash?, madeBy, at}`. `conversation` is
 `<source>:<id>`; the latest line per conversation wins. `hash` is a hash of what the model read (the title and the start
 of the owner's pruned messages): a newer export judges a conversation again only when it differs. A line from before
@@ -876,6 +876,15 @@ the watcher's minute job (`host/owner-requests/done-seen.ts`).
 `host/setup/mac-steps.ts`): when (ms), and the step's status then. A step reads `waiting` while its status is still `was` (not
 `done`), an hour at most. Rewritten whole on each opening, never migrated: machine state.
 
+## Unfinished imports (not in memory/)
+
+`LIFE_STATE_DIR/imports/<chatgpt|claude>.json`: `{source, folder, startedAt, done, total, days?}`, an import of his export that has
+not ended (`host/integrations/unfinished-imports.ts`; written by `host/backups/assistant-import.ts` alone): `folder` its
+unpacked export beside it (`unpacked-<12 hex>/`, its conversation files alone, `<folder>.lock` while a process uses it), `done` the
+conversations judged of the `total` it judges, `days` the first and last day to collect when it ends (`{from, to}`, those of an import it took the place of included). A new file of the same assistant takes a stopped import's place, its copy kept first. Rewritten whole as each call ends, removed with its folder when the import
+ends. `import.lock` is held while one runs, the assistant as its note. What is judged is in `imported.jsonl`: this file only counts and lets
+"Continue" find its export. Never exported, never migrated: machine state.
+
 ## Why the agent service parked (not in memory/)
 
 `LIFE_STATE_DIR/agent-service/parked.json`: `{at, error}`, rewritten whole by the agent service's helper when a store step fails and it
@@ -911,7 +920,7 @@ paired apps:
 app's OAuth client name>"), or his answer to a card; `from` (a setting's, since 9 Dec 2026; older lines have none) the
 door it came through: `agent`, `tap`, `typed`, `spoken`, `terminal`, `setup`, `card`, or `filter` (a chat filter of his caught chats or let them back: `allowedBy` is the filter's words). Written only inside `changeSetting` (`host/settings/settings-gate.ts`),
 `designCatalogAt().change` (`host/design/design-catalog-store.ts`), `changeDirectoryEntry` (`host/acts/change-directory-entry.ts`), `changeLocalChatState` (`host/messaging/chat-marks.ts`), `recordFilterReadings` (`host/messaging/chat-filters.ts`), `revokePairedApp`
-(`host/http/oauth.ts`) and, for his phone's
+(`host/http/oauth.ts`), a view of his computer's screen once it ended (`act: "host"`, `ref: "computer-screen"`, `what` how long, never what was seen or typed; `host/http/computer-screen.ts`) and, for his phone's
 settings (applied by his phone), the main session's `change_setting` agent tool server, through
 `recordOwnerChange` (`host/health/owner-changes.ts`); read only by the action log (`host/agents/action-log.ts`). Never rewritten or
 migrated.

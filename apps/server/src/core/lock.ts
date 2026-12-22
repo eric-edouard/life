@@ -265,7 +265,7 @@ function sleepLock(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 /** Takes the lock file `path` once it is free, trying each `every` ms; `waiting` runs once, on the first wait. */
-async function waitToTake(
+export async function waitToTake(
   path: string,
   note: string | undefined,
   every: number,

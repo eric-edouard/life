@@ -137,6 +137,7 @@ export function wordsOfEvent(e: MatterEvent): string[] {
     const n = e.nextStep;
     return [
       e.title ?? "",
+      e.goal ?? "",
       e.matterKey ?? "",
       e.body ?? "",
       ...(n ? [n.text, n.waitsOn ?? "", n.context ?? ""] : []),

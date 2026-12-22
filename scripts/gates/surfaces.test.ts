@@ -29,6 +29,8 @@ const SWIFT_DEPENDENCY =
 const PUBLIC_SERVICE_REASONS: Record<string, string> = {
   "archive/archived":
     "Shared archive database paths, arrival/deletion queries, and checkpoint helpers used across layers.",
+  "assistants/assistants-unpack":
+    "Unpacks the export file he chose into Life's state before its source is known, so before any Descriptor can read it.",
   "calendar/google-calendar-events":
     "Live Google Calendar appointments/events service; not an archived message Descriptor.",
   "contacts/contacts":

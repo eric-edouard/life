@@ -54,6 +54,7 @@ targetTemplates:
         excludes:
           - Info.plist
           - Life.entitlements
+          - README.md
       # Palette and Metrics are LifeUI's.
       - path: Shared
         excludes: [Palette.swift, Metrics.swift]
