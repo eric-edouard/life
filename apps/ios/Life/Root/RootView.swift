@@ -422,19 +422,23 @@ struct RootView: View {
     /// 17 Dec 2026). The floating scroll-to-bottom button sits as an overlay above the bar so showing or hiding it never
     /// changes `safeAreaBar`'s measured height (`docs/design/thread-scroll-acceptance.md` #4).
     private func bottomBar(under page: OutsideThread? = nil) -> some View {
-        VStack(spacing: Metrics.Spacing.zero) {
+        let hasComposer: Bool =
+            switch page {
+            case .file?, .artifact?, .pendant?, .settings?, .settingsPage?: false
+            default: true
+            }
+        return VStack(spacing: Metrics.Spacing.zero) {
             agentWorkPill(under: page)
             // A file, artifact, Pendant, or Settings screen fills its page: nothing to ask there.
-            switch page {
-            case .file?, .artifact?, .pendant?, .settings?, .settingsPage?: EmptyView()
-            default: askField
-            }
+            if hasComposer { askField }
             CompactTabsSlot()
         }
         .overlay(alignment: .top) {
             scrollToBottomButton(under: page)
                 .offset(y: -(Metrics.disc + Metrics.Spacing.s))
         }
+        // Transparent top breathing room extends iOS 26's native `.soft` scroll edge blur higher above the composer.
+        .padding(.top, hasComposer ? Metrics.Spacing.l : Metrics.Spacing.zero)
     }
 
     /// Circular Liquid Glass arrow-down button that floats above the composer (and above `AgentWorkPill` when shown)

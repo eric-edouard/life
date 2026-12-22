@@ -57,7 +57,9 @@ struct ChatPage: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
             .chatPageHead(head, pictures: headPictures)
-            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { composer }
+            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
+                composer.padding(.top, Metrics.Spacing.l)
+            }
             .task {
                 // Back from Life, or back from another page of this chat: the store is still open.
                 guard !didOpen || !page.isOpen else { return }
