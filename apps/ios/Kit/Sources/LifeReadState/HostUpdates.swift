@@ -358,7 +358,7 @@ public final class HostUpdates {
             }
             if let later {
                 if fresh.deferred != true, fresh.offer == later.offer, now < later.until {
-                    notice = "Checking reminder…"
+                    notice = "Saving your choice…"
                     return 5
                 }
                 self.later = nil
@@ -408,10 +408,10 @@ public final class HostUpdates {
                 return 5
             }
             if elapsed < 600 {
-                notice = "This is taking a little longer"
+                notice = "This is taking longer than usual"
                 return 15
             }
-            notice = "We haven’t heard from your \(deviceLabel) yet"
+            notice = "Your \(deviceLabel) isn’t answering"
             return 60
         }
         if let attempt {
@@ -422,7 +422,7 @@ public final class HostUpdates {
         return isInProgress ? 5 : 60
     }
 
-    private var unconfirmed: String { "We can’t confirm the update yet. We’ll keep checking." }
+    private var unconfirmed: String { "The update isn’t confirmed yet. Life keeps checking." }
 
     /// Passive status refresh (GET only, never queues a new feed check).
     public func refreshNow(for life: PairedLife, exchange: Exchange) async {
@@ -513,11 +513,11 @@ public final class HostUpdates {
             if (action == .later || action == .skip), let offer = shown.offer {
                 later = (offer, Date().addingTimeInterval(30))
             }
-            notice = action == .update || action == .retry ? "Starting the update…" : "Request received. Checking Life…"
+            notice = action == .update || action == .retry ? "Starting the update…" : "Saving your choice…"
         case .stale, .unavailable:
             clearAttempt()
             status = nil
-            notice = "Offer unavailable. Checking Life…"
+            notice = "This update is no longer available. Checking again…"
         default:
             lostSince = Date()
             notice = "Waiting for Life to reconnect…"
