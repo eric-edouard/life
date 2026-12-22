@@ -18,6 +18,7 @@ struct SettingsMorePage: View {
                             door.openSettings(.section("agents"))
                         }
                     }
+                    if area == .privacy { PrivacyMoreRows() }
                     SettingGroups(groups: SettingsMap.groups(of: area, in: visible(view)))
                     ForEach(defaults) { row in LiveSettingRow(setting: row.setting, instruction: row.pick) }
                     if area == .interruptions {
@@ -50,7 +51,7 @@ struct SettingsMorePage: View {
         }
     }
 
-    private var ask: SettingsAsk { area == .automation ? .automation : .interruptions }
+    private var ask: SettingsAsk { area == .automation ? .automation : area == .privacy ? .privacy : .interruptions }
 
     private var agents: String? {
         life.agents.value.map { read in

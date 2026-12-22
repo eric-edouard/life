@@ -25,8 +25,7 @@ public enum SettingsArea: String, CaseIterable, Hashable, Sendable {
         case .phone: ["general", "messaging", "appearance"]
         case .computer: ["host", "devicesAndPairing"]
         case .aiUsage: ["ai", "agents"]
-        case .privacy: ["sources", "profile"]
-        case .interruptions, .automation: []
+        case .interruptions, .automation, .privacy: []
         }
     }
 
@@ -41,6 +40,8 @@ public enum SettingsMap {
         /// On the area's own page, under its one choice.
         case page(SettingsArea)
         case more(SettingsArea)
+        /// On one of Privacy's pages.
+        case privacy(PrivacyPart)
         case developer
         /// On one of today's section pages, until its area is drawn.
         case section(String, SettingsArea)
@@ -48,6 +49,7 @@ public enum SettingsMap {
         public var area: SettingsArea {
             switch self {
             case .page(let area), .more(let area), .section(_, let area): area
+            case .privacy: .privacy
             case .developer: .computer
             }
         }
@@ -96,6 +98,25 @@ public enum SettingsMap {
         ],
     ]
 
+    private static let privacy: [PrivacyPart: [Group]] = [
+        .sources: [Group(title: "", entries: ["backfillFrom", "describePhotos.from", "deviceNames"].map(Entry.one))],
+        .aboutYou: [
+            Group(
+                title: "Written by Life",
+                entries: [
+                    "memoryLanguage", "personal.aboutMe", "personal.personas", "personal.relationships",
+                    "personal.histories",
+                ].map(Entry.one))
+        ],
+    ]
+    /// Privacy's settings drawn as a picture or a table of their page, never as a row.
+    private static let privacyInPlace: [String: PrivacyPart] = {
+        var parts: [String: PrivacyPart] = ["sources": .sources, HiddenSources.key: .sources]
+        for key in DataRecipient.reportKeys { parts[key] = .diagnostics }
+        for signal in ChatSignal.allCases { parts[signal.settingKey] = .receipts }
+        return parts
+    }()
+
     private static let developer: [Group] = [
         Group(
             title: "Agents and AI",
@@ -118,6 +139,10 @@ public enum SettingsMap {
         for (area, groups) in more {
             for key in groups.flatMap(\.entries).flatMap(\.keys) { homes[key] = .more(area) }
         }
+        for (part, groups) in privacy {
+            for key in groups.flatMap(\.entries).flatMap(\.keys) { homes[key] = .privacy(part) }
+        }
+        for (key, part) in privacyInPlace { homes[key] = .privacy(part) }
         for key in developer.flatMap(\.entries).flatMap(\.keys) { homes[key] = .developer }
         return homes
     }()
@@ -130,6 +155,7 @@ public enum SettingsMap {
         switch section {
         case "notifications": .more(.interruptions)
         case "todosAndCalendar", "payments": .more(.automation)
+        case "sources", "profile": .more(.privacy)
         case "developer": .developer
         default: .section(section, SettingsArea.allCases.first { $0.sections.contains(section) } ?? .computer)
         }
@@ -138,14 +164,7 @@ public enum SettingsMap {
     /// More's rows for `area`, or Developer's when nil: the ones it names, in its order, then every other setting that
     /// lives there. A setting Life doesn't send is left out.
     public static func groups(of area: SettingsArea?, in settings: [Setting]) -> [Group] {
-        let known = Set(settings.map(\.key))
-        let named = (area.map { more[$0] ?? [] } ?? developer).compactMap { group -> Group? in
-            let entries = group.entries.compactMap { entry -> Entry? in
-                let keys = entry.keys.filter(known.contains)
-                return keys.isEmpty ? nil : Entry(title: entry.title, keys: keys)
-            }
-            return entries.isEmpty ? nil : Group(title: group.title, entries: entries)
-        }
+        let named = sent(area.map { more[$0] ?? [] } ?? developer, in: settings)
         let listed = Set(named.flatMap(\.entries).flatMap(\.keys))
         let rest = settings.filter {
             let home = home(of: $0.key, in: $0.section)
@@ -153,6 +172,26 @@ public enum SettingsMap {
         }
         return rest.isEmpty ? named : named + [Group(title: "Other", entries: rest.map { .one($0.key) })]
     }
+
+    /// The settings listed on one of Privacy's pages.
+    public static func groups(of part: PrivacyPart, in settings: [Setting]) -> [Group] {
+        sent(privacy[part] ?? [], in: settings)
+    }
+
+    /// `groups` without the settings Life doesn't send.
+    private static func sent(_ groups: [Group], in settings: [Setting]) -> [Group] {
+        let known = Set(settings.map(\.key))
+        return groups.compactMap { group in
+            let entries = group.entries.compactMap { entry -> Entry? in
+                let keys = entry.keys.filter(known.contains)
+                return keys.isEmpty ? nil : Entry(title: entry.title, keys: keys)
+            }
+            return entries.isEmpty ? nil : Group(title: group.title, entries: entries)
+        }
+    }
+
+    /// Whether a setting is changed on its page alone, never in a sheet of its own.
+    public static func isInPlace(_ key: String) -> Bool { key == interruptionLevel || privacyInPlace[key] != nil }
 
     /// Where a link or a search result opens: the pages under the first screen, and the setting to open over them.
     public struct Place: Equatable, Sendable {
@@ -166,6 +205,8 @@ public enum SettingsMap {
             switch home(of: raw, in: setting.section) {
             case .page(let area): return Place(path: [.area(area)])
             case .more(let area): return Place(path: [.area(area), .more(area)], setting: raw)
+            case .privacy(let part):
+                return Place(path: [.area(.privacy), .privacy(part)], setting: isInPlace(raw) ? nil : raw)
             case .developer: return Place(path: [.developer], setting: raw)
             case .section(let id, _): return Place(path: [.section(id)])
             }
@@ -177,7 +218,10 @@ public enum SettingsMap {
         switch home(ofSection: raw) {
         case .page(let area): return Place(path: [.area(area)])
         case .more(.interruptions): return Place(path: [.area(.interruptions)])
+        case .more(.privacy):
+            return Place(path: [.area(.privacy), .privacy(raw == "profile" ? .aboutYou : .sources)])
         case .more(let area): return Place(path: [.area(area), .more(area)])
+        case .privacy(let part): return Place(path: [.area(.privacy), .privacy(part)])
         case .developer: return Place(path: [.developer])
         case .section(let id, _): return Place(path: [.section(id)])
         }

@@ -26,7 +26,10 @@ struct SettingsFind: Identifiable {
         page("Your voice", .pendant, .ownerVoice, ["Hey Life", "Voice recognition", "Instant feedback"]),
         page("Pair with your computer", .computer, .phone(.pair), ["Pairing code"]),
         page("Updates", .computer, .updates, ["Computer updates", "iPhone updates", "TestFlight", "Version"]),
-        page("Vault", .privacy, .vault, ["1Password", "Logins", "Passwords", "Cards"]),
+        page("Saved logins", .privacy, .vault, ["Vault", "1Password", "Logins", "Passwords"]),
+        page("About you", .privacy, .privacy(.aboutYou), ["Profile", "Goals", "Languages", "You"]),
+        page("Connected apps", .privacy, .privacy(.connectedApps), ["Paired apps", "Connect an app", "Pairing code"]),
+        page("Data sharing", .privacy, .area(.privacy), ["Who sees what?", "Other services"]),
         SettingsFind(
             title: "Developer", detail: "For building and testing Life", target: .path(.developer),
             also: ["Component gallery", "Developer tools"]),

@@ -45,6 +45,8 @@ public enum SettingsPath: Hashable, Sendable {
     case ownerVoice
     case textAndSpacing
     case profile(ProfilePart)
+    /// One of Privacy's pages.
+    case privacy(PrivacyPart)
     /// A registered agent's page, by its id.
     case agent(String)
     /// Reconnect a signed-out messaging bridge from this phone.
