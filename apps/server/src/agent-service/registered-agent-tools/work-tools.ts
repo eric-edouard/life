@@ -135,13 +135,12 @@ export function workToolsOf(
         const line = await checkedTextOf(db, outcome);
         await endAssignment(agentService, s, outcome, () => {
           admitAssignmentCall(agentService, id, ENDS_WORK, s.id);
-          const isCardStanding =
-            s.matter_id !== null && pendingOwnerRequestsOf(db, s).length > 0;
           deliverHandedWork(
             db,
             s.id,
             { ...line, isFailure: false },
-            isCardStanding
+            // A direct task's cards are withdrawn as it ends: none is left to tell him.
+            s.matter_id === null ? [] : pendingOwnerRequestsOf(db, s)
           );
         });
         return "Done.";

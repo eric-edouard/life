@@ -53,7 +53,14 @@ export interface TurnState {
    * His words of the ask, then of each ask steered into its turn, each with that ask's durable scope (`askScopeOf`) and
    * what his screen showed (`screenKeyOf`); spoken ones (`Ask.spoken`) never reach his phone's ask.
    */
-  words: { ask: string; isSpoken: boolean; screen: string; text: string }[];
+  words: {
+    ask: string;
+    isSpoken: boolean;
+    /** He tapped them (`MainSessionAsk.tap`): Life wrote the words. */
+    isTap?: boolean;
+    screen: string;
+    text: string;
+  }[];
 }
 const turnsOf = new WeakMap<AgentService["db"], Map<number, TurnState>>();
 export const turnsIn = (db: AgentService["db"]) => {
@@ -192,6 +199,31 @@ export function hisWordsEntryOf(
   return scope.startsWith("entry:")
     ? Number(scope.slice("entry:".length))
     : askEntryOf(agentService.db, scope.slice("ask:".length))?.id;
+}
+
+/**
+ * His thread entry holding the words `said` quotes, of this turn or a recent ask (as `hisWordsIn`'s quote): none for a
+ * paraphrase, nor for words he only tapped.
+ */
+export function hisQuotedEntryOf(
+  agentService: AgentService,
+  turn: number | undefined,
+  said: string
+): number | undefined {
+  const state =
+    turn === undefined ? undefined : turnsIn(agentService.db).get(turn);
+  if (state === undefined) {
+    return undefined;
+  }
+  const holding = hisWordMatchOf(state, said)?.holding;
+  const isHis =
+    holding === undefined
+      ? said.trim() !== "" &&
+        previousQuoteOf(agentService.db, state.entry, said) !== undefined
+      : holding.every((w) => w.isTap !== true);
+  return isHis
+    ? (hisWordsEntryOf(agentService, turn, said) ?? undefined)
+    : undefined;
 }
 
 /** A message's words as `said` is matched against them whole: no accents, case or outer spaces. */

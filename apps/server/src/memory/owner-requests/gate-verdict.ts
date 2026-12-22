@@ -45,7 +45,9 @@ export interface GateFacts {
   effect?: "interrupt" | "quiet";
   /** It follows what he just did (`followUpsOf`). */
   isFollowUp?: boolean;
-  /** It answers an ask of his its assignment still works on, as code checked (`answeredAskProblemOf`), never its asker's word. */
+  /** His thread already gave him, since the card was asked, the result of the ask it answers (`hisAskOf`). */
+  isAlreadyTold?: boolean;
+  /** It brings the result of an ask of his, still owed, as code checked (`hisAskOf`), never its asker's word. */
   isHisAsk?: boolean;
   /** He marked its matter not useful (his bad mark on one of its cards). */
   isNotUseful?: boolean;
@@ -72,7 +74,8 @@ export function gateVerdictOf(f: GateFacts): GateVerdict {
 
 /**
  * When a card pushes, the one rule (pure), strongest first. Never: a sensitive subject, a deadline already passed, a
- * matter he marked not useful (but by his `interrupt` or on a follow-up). His `quiet` holds it as long as it lasts, its deadline included. His `interrupt` pushes
+ * matter he marked not useful (but by his `interrupt` or on a follow-up), an ask of his his thread already answered (but
+ * by his `interrupt`). His `quiet` holds it as long as it lasts, its deadline included. His `interrupt` pushes
  * it. A follow-up to what he just did pushes at any level and moment, but one asked `none`. Then the asker's `push` at his
  * level: `none` never pushes; at Only what I ask nothing does, its deadline included, and at Urgent only `good_moment`
  * waits for its deadline's margin, but a card that answers an ask of his skips both. What is left waits for his `batch` moment, a
@@ -133,6 +136,8 @@ function verdictOf(f: GateFacts): GateVerdict {
     : { rules: [wait.rule, "deadline near"], verdict: "deliver" };
 }
 
+/** The rule of a card whose news his thread already gave him: he is told once. */
+export const ALREADY_TOLD = "his thread already told him: no push";
 /** The rule of a card on a subject he keeps off his lock screen. */
 const SENSITIVE = "sensitive: no push";
 
@@ -148,7 +153,13 @@ const neverPushedOf = (
   if (isPastDeadline) {
     return "deadline passed: no push";
   }
-  return f.isNotUseful === true && f.effect !== "interrupt" && !isFollowUp
+  if (f.effect === "interrupt") {
+    return undefined;
+  }
+  if (f.isAlreadyTold === true) {
+    return ALREADY_TOLD;
+  }
+  return f.isNotUseful === true && !isFollowUp
     ? "not useful: no push"
     : undefined;
 };

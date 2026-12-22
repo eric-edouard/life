@@ -20,7 +20,7 @@ export const interruptionLevelLine = () => {
   const name = readOwnerName();
   return [
     `${name}'s interruption level is ${PUSH_AT[minInterruptImpact]}.`,
-    `A card that answers an ask ${name} handed you names it in \`answersAsk\` (its \`ask.told\` id, which code checks): unless it asks \`none\`, it pushes at any level, \`good_moment\` at the next good moment.`,
+    `A card that answers an ask ${name} handed over names it in \`answersAsk\` (its \`ask.told\` id, which code checks): unless it asks \`none\`, it pushes at any level, \`good_moment\` at the next good moment.`,
     `Near the deadline a ${minInterruptImpact === "asked" ? "push held for a good moment" : "waiting push"} goes out, in a bad moment or before a batch too; only quiet still holds it.`,
     `A follow-up to what ${name} just did pushes at once unless it asks \`none\`.`,
     "Either way the card is there at once, waiting quietly in Life.",

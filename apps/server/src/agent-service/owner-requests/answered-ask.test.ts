@@ -3,27 +3,36 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
-import { clock, MIN } from "../../core/clock";
+import { cardResultsOf } from "../../agent-service-reads/handed-work-reads";
+import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
+import { clock, HOUR, MIN } from "../../core/clock";
+import { AGENT_SERVICE_ID } from "../../core/life-names";
 import type { Preferences } from "../../core/preferences";
 import { setSettings } from "../../core/settings";
 import * as ownerState from "../../host/owner-requests/owner-state";
+import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
+import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import { ALREADY_TOLD } from "../../memory/owner-requests/gate-verdict";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
-import { LEDGER } from "../../memory/store/memory-paths";
-import { register } from "../assignments/assignment-writes";
+import { LEDGER, MATTER_LOG } from "../../memory/store/memory-paths";
+import { seedMatterEvents } from "../../test-data/test-matters";
+import { openAssignment, register } from "../assignments/assignment-writes";
 import { askLife } from "../main-session/main-session";
 import { receiveSpokenAndForwardedOwnerAsks } from "../main-session/spoken-and-told-ask-intake";
 import {
   closeOpenAssignment,
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
+import { readUnsentThreadPushes } from "../store/thread-push-queue";
 import { blankThreadEntries } from "../store/thread-writes";
 import {
   advance,
   ahead,
   callAgentToolOf,
   flush,
+  seeding,
   setup,
 } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
@@ -58,6 +67,8 @@ afterEach(() => {
   setLevel();
   setSettings({ agentService: null });
   rmSync(OWNER_REQUESTS, { force: true });
+  rmSync(MATTER_LOG, { force: true });
+  rmSync(INSTRUCTIONS, { force: true });
   moment.mockResolvedValue({ line: "available" });
 });
 
@@ -67,8 +78,10 @@ function setLevel(minInterruptImpact?: Preferences["minInterruptImpact"]) {
   });
 }
 
-/** Each agent with his ask handed to it, in a turn its own deadline woke. */
-const handed = async () => {
+const VISIT = "matter_00000000c0b1";
+
+/** Each agent with his ask handed to it, in a turn its own deadline woke; `isOnMatter`, the plumber's work is a matter's. */
+const handed = async (isOnMatter = false) => {
   setSettings({
     agentService: {
       defaultSelection: { instanceId: "claude", model: "default" },
@@ -137,6 +150,20 @@ const handed = async () => {
   if (!(plumber && painter)) {
     throw new Error("no work was handed over");
   }
+  if (isOnMatter) {
+    seedMatterEvents([
+      {
+        at: clock().toISOString(),
+        goal: "The sink works",
+        id: VISIT,
+        title: "Plumber's visit",
+      },
+    ]);
+    seeding(db).run("update assignment set matter_id = ? where id = ?", [
+      VISIT,
+      plumber.assignment,
+    ]);
+  }
   const rowOf = (id: string): AssignmentRow => {
     const s = assignmentOf(db, id);
     if (!s) {
@@ -169,9 +196,26 @@ const handed = async () => {
       const d = readSubmittedRequestById(id)?.delivered;
       return [d?.verdict, d?.silent === true, d?.rules, d?.isHisAsk];
     },
+    /** How often he was notified of the plumber's news: by card `id`, and by its result in his thread. */
+    notified: (id: string) => {
+      const d = readSubmittedRequestById(id)?.delivered;
+      const replies = new Set(
+        threadEntriesAskedIn(db, "", "9999")
+          .filter((e) => e.follows === plumber.entry)
+          .map((e) => e.id)
+      );
+      return {
+        card: d?.verdict === "deliver" && d.silent !== true ? 1 : 0,
+        thread: readUnsentThreadPushes(db).filter((p) => replies.has(p.entryId))
+          .length,
+      };
+    },
     painter,
     plumber,
     t,
+    /** The plumber's agent calls `tool`. */
+    works: (tool: string, args: object) =>
+      callAgentToolOf(t, plumber.agent, tool, args),
   };
 };
 
@@ -213,12 +257,17 @@ test("only-what-i-ask: a false claim is refused with what to do: no such ask, an
   };
   await refused("entry_00000000dead", "not an ask of his handed to this work");
   await refused(c.painter.ask, "not an ask of his handed to this work");
-  // Asked while it stood, gone before the gate looked: the claim is checked again.
+  // Reported in his thread before the gate looked: told once.
   const waiting = await c.ask(c.plumber.ask);
   await callAgentToolOf(c.t, c.plumber.agent, "report_work_result", {
     text: "The plumber can come on Friday.",
   });
-  expect(await c.gated(waiting)).toEqual(QUIET);
+  expect(await c.gated(waiting)).toEqual([
+    "deliver",
+    true,
+    [ALREADY_TOLD],
+    false,
+  ]);
   await refused(c.plumber.ask, "is finished");
 });
 
@@ -283,4 +332,198 @@ test("only-what-i-ask: an agent's Face ID check waits like its other cards; at a
   setLevel("asked");
   advance(MIN);
   expect(await c.gated((await check()).id)).toEqual(QUIET);
+});
+
+type Handed = Awaited<ReturnType<typeof handed>>;
+const FINISH = ["finish_assignment", { outcome: "He comes Friday." }] as const;
+const tagged = (c: Handed, more: object = {}) => c.ask(c.plumber.ask, more);
+
+/** How the work brings the news he asked for, up to its last card; and which of the two then notifies him. */
+const ENDINGS: {
+  by: "card" | "thread";
+  isDirect?: true;
+  name: string;
+  run: (c: Handed) => Promise<string>;
+}[] = [
+  {
+    by: "card",
+    name: "it finishes before the gate looks",
+    run: async (c) => {
+      const id = await tagged(c);
+      await c.works(...FINISH);
+      return id;
+    },
+  },
+  {
+    by: "card",
+    name: "it finishes in a bad moment that holds the card",
+    run: async (c) => {
+      const id = await tagged(c);
+      moment.mockResolvedValue({
+        badUntil: clock().getTime() + 15 * MIN,
+        line: "on a phone call",
+      });
+      expect((await c.gated(id)).slice(0, 2)).toEqual(["hold", false]);
+      await c.works(...FINISH);
+      expect(c.notified(id)).toEqual({ card: 0, thread: 0 });
+      moment.mockResolvedValue({ line: "available" });
+      return id;
+    },
+  },
+  {
+    by: "card",
+    name: "it finishes after the card notified him",
+    run: async (c) => {
+      const id = await tagged(c);
+      await c.gated(id);
+      await c.works(...FINISH);
+      return id;
+    },
+  },
+  {
+    by: "card",
+    name: "its one card named no ask",
+    run: async (c) => {
+      const id = await c.ask();
+      await c.works(...FINISH);
+      return id;
+    },
+  },
+  {
+    by: "card",
+    name: "its matter goes to another agent, the card still waiting",
+    run: async (c) => {
+      const id = await tagged(c);
+      closeOpenAssignment(c.agentService.db, c.plumber.assignment, "done");
+      openAssignment(c.agentService, c.painter.agent, {
+        matter: VISIT,
+        openedBy: "owner",
+      });
+      return id;
+    },
+  },
+  {
+    by: "thread",
+    name: "its card is withdrawn after it finished, never having notified",
+    run: async (c) => {
+      const id = await tagged(c);
+      await c.works(...FINISH);
+      await submitOwnerRequest(AGENT_SERVICE_ID, {
+        agent: c.plumber.agent,
+        why: "A made-up reason",
+        withdraw: id,
+      });
+      return id;
+    },
+  },
+  {
+    by: "thread",
+    name: "its card asked for no push",
+    run: async (c) => {
+      const id = await tagged(c, { push: "none" });
+      await c.works(...FINISH);
+      return id;
+    },
+  },
+  {
+    by: "thread",
+    name: "it reports in his thread, then finishes",
+    run: async (c) => {
+      const id = await tagged(c);
+      await c.works("report_work_result", { text: "He comes Friday." });
+      await c.works(...FINISH);
+      return id;
+    },
+  },
+  {
+    by: "thread",
+    isDirect: true,
+    name: "a direct task finishes: its card goes with it",
+    run: async (c) => {
+      const id = await tagged(c);
+      await c.works(...FINISH);
+      return id;
+    },
+  },
+];
+
+test.each(
+  ENDINGS.flatMap((ending) =>
+    (["asked", "high", "medium"] as const).map((level) => ({
+      ...ending,
+      level,
+    }))
+  )
+)(
+  "asked-news-told-once: at $level, $name: the $by notifies him, never both",
+  async ({ by, isDirect, level, run }) => {
+    const c = await handed(isDirect !== true);
+    setLevel(level);
+    const id = await run(c);
+    // Every later look of the gate, past the longest bad moment and into the deadline's margin.
+    for (const wait of [0, 20 * MIN, 13 * HOUR, 30 * HOUR]) {
+      advance(wait);
+      await checkPendingOwnerRequests(c.agentService, clock());
+      expect(c.notified(id)).toEqual({
+        card: by === "card" ? 1 : 0,
+        thread: by === "thread" ? 1 : 0,
+      });
+    }
+    expect(cardResultsOf(c.agentService.db)).toEqual([]);
+  }
+);
+
+test("only-what-i-ask: a card that will wait quietly says so to its agent, and which ask it could name", async () => {
+  const c = await handed();
+  let asked = 0;
+  const said = async (more: object = {}) => {
+    asked += 1;
+    return await submitAgentRequest(
+      c.agentService,
+      assignmentOf(c.agentService.db, c.plumber.assignment) as AssignmentRow,
+      {
+        ...CARD,
+        deadline: ahead(48 * HOUR),
+        question: `Does day ${asked} suit you?`,
+        ...more,
+      }
+    );
+  };
+  expect(await said()).not.toHaveProperty("quiet");
+  setLevel("high");
+  expect(await said()).not.toHaveProperty("quiet");
+  setLevel("asked");
+  const { quiet } = (await said()) as { quiet?: string };
+  expect(quiet).toContain("Waits quietly in Life");
+  expect(quiet).toContain(c.plumber.ask);
+  expect(quiet).not.toContain(c.painter.ask);
+  expect(await said({ answersAsk: c.plumber.ask })).not.toHaveProperty("quiet");
+  expect(await said({ push: "none" })).not.toHaveProperty("quiet");
+  await c.works("report_work_result", { text: "He comes Friday." });
+  expect(((await said()) as { quiet?: string }).quiet).toBe(
+    "Waits quietly in Life: only what the owner asked for notifies now."
+  );
+});
+
+test("only-what-i-ask: a paired app's card, which no gate reads, waits quietly; his `interrupt` still lets it push", async () => {
+  const card = (question: string) =>
+    submitOwnerRequest("made-up-app", {
+      ...CARD,
+      deadline: ahead(48 * HOUR),
+      question,
+    });
+  const isSilent = async (question: string) =>
+    readSubmittedRequestById((await card(question)).id)?.delivered?.silent ===
+    true;
+  expect(await isSilent("Does the first day suit you?")).toBe(false);
+  setLevel("asked");
+  expect(await isSilent("Does the second day suit you?")).toBe(true);
+  appendOwnerInstruction({
+    about: "all",
+    effect: "interrupt",
+    said: "Interrupt me for anything today",
+    scope: "all",
+    text: "Interrupt for anything",
+  });
+  expect(await isSilent("Does the third day suit you?")).toBe(false);
 });

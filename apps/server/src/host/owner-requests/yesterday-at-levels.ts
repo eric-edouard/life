@@ -6,6 +6,7 @@ import type {
   GateVerdict,
 } from "../../memory/owner-requests/gate-verdict";
 import {
+  ALREADY_TOLD,
   gateVerdictOf,
   MAX_HOLD,
   ONLY_ASKED,
@@ -82,6 +83,7 @@ export function atLevelsOf(
       ...factsAt(Date.parse(l.at)),
       isFollowUp: has("follow-up"),
       ...(l.isHisAsk === undefined ? {} : { isHisAsk: l.isHisAsk }),
+      isAlreadyTold: has(ALREADY_TOLD),
       isNotUseful: has("not useful: no push"),
     };
     const until = untilOf(l);

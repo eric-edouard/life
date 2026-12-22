@@ -129,13 +129,17 @@ describe("yesterday at each level: Only what I ask, Urgent only, Life decides", 
       {},
       { effect: "interrupt" },
       { isSensitive: true },
+      { isAlreadyTold: true },
       { effect: "quiet" },
       { batchAt: hour(30) },
     ] as const) {
       const line = look(9, { ...card, ...effects });
       const real = line.verdict === "hold" ? "held" : "pushed";
       // Only what I ask keeps back what is only urgent or batched, never what his words or a limit decided.
-      const isDecided = "effect" in effects || "isSensitive" in effects;
+      const isDecided =
+        "effect" in effects ||
+        "isAlreadyTold" in effects ||
+        "isSensitive" in effects;
       expect(levels(card, [line], real, { effectsAt: () => effects })).toEqual([
         isDecided ? real : "silent",
         real,

@@ -18,6 +18,7 @@ import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import type { GateFacts } from "../../memory/owner-requests/gate-verdict";
 import {
+  ALREADY_TOLD,
   effectsOf,
   gateVerdictOf,
 } from "../../memory/owner-requests/gate-verdict";
@@ -205,6 +206,13 @@ describe("the interruption level: when each card pushes", () => {
     ] as const) {
       expect(tableOf({ ...his, ...limit })).toEqual(everywhere(said));
     }
+    // Its result came in his thread first: he is told once, a follow-up included; only his `interrupt` pushes it too.
+    const told = { isAlreadyTold: true, isFollowUp: true };
+    const silent = `silent: ${ALREADY_TOLD}`;
+    expect(tableOf(told)).toEqual(everywhere(silent));
+    expect(tableOf({ ...told, effect: "interrupt" })).not.toEqual(
+      everywhere(silent)
+    );
   });
 
   it("his batch moment holds what pushes, past his longest hold too", () => {

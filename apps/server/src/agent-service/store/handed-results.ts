@@ -10,6 +10,8 @@ import type {
 } from "../../agent-service-reads/handed-work-reads";
 import {
   awaitedResultsName,
+  CARD_RESULTS_CURSOR,
+  cardResultsOf,
   handedRecordName,
   hasUnreadResult,
   owedWorkOf,
@@ -19,6 +21,7 @@ import {
 import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { clock } from "../../core/clock";
 import { WORK_REPORTED } from "../../events/events";
+import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { queue, runWrite, saveCursor } from "./agent-service-writes";
 import { oweThreadPush } from "./thread-push-queue";
 import { insertLateReplyEntry } from "./thread-writes";
@@ -26,7 +29,10 @@ import { insertLateReplyEntry } from "./thread-writes";
 // The result owed on work handed on from his thread: delivered once, to the conversation it came from or to the one
 // assignment responsible for the whole. Each write runs in its caller's transaction.
 
-const saveRecord = (db: Database, { entry, record }: HandedRow): void => {
+const saveRecord = (
+  db: Database,
+  { entry, record }: Pick<HandedRow, "entry" | "record">
+): void => {
   saveCursor(db, handedRecordName(entry, record.ask), JSON.stringify(record));
 };
 
@@ -40,6 +46,58 @@ const isTaking = (db: Database, id: string): boolean => {
 export const owedNow = (db: Database, assignment: string): HandedRow[] =>
   owedWorkOf(db, assignment, currentSubjectOf(db, assignment)?.handed);
 
+/** What tells which card of a finished assignment brings a result. */
+type StandingCard = Pick<
+  SubmittedRequestForOwner,
+  "answersAsk" | "assignment" | "at" | "delivered" | "id" | "push"
+>;
+
+/**
+ * Which of `cards` tells him the result of `row` as its work `assignment` finishes: one the work itself asked since his
+ * ask, that names it, else that names none. Never one that can't notify (`none`, or delivered silently).
+ */
+const cardOfResult = (
+  cards: readonly StandingCard[],
+  assignment: string,
+  { at, record }: HandedRow
+): string | undefined => {
+  const own = cards.filter(
+    (d) =>
+      d.assignment === assignment &&
+      d.push !== "none" &&
+      d.delivered?.silent !== true &&
+      Date.parse(d.at) >= Date.parse(at)
+  );
+  return (
+    own.find((d) => d.answersAsk === record.ask) ??
+    own.find((d) => d.answersAsk === undefined)
+  )?.id;
+};
+
+/** Keeps the list of finished work whose card is still to tell him, `added` to it, those settled or deleted left out. */
+export const saveCardResults = (db: Database, added?: string): void => {
+  const left = new Set(cardResultsOf(db).map((r) => r.assignment));
+  if (added !== undefined) {
+    left.add(added);
+  }
+  saveCursor(
+    db,
+    CARD_RESULTS_CURSOR,
+    left.size === 0 ? null : JSON.stringify([...left])
+  );
+};
+
+/** His card told him these results of `rows`: owed no more. */
+export const markToldByCard = (
+  db: Database,
+  rows: readonly HandedRow[]
+): void => {
+  const deliveredAt = clock().toISOString();
+  for (const { entry, record } of rows) {
+    saveRecord(db, { entry, record: { ...record, deliveredAt } });
+  }
+};
+
 /** Where a result went: the assignments that answer for the whole, the reply in his conversation, or both. */
 export interface DeliveredTo {
   assignments: string[];
@@ -49,7 +107,8 @@ export interface DeliveredTo {
 /**
  * Delivers `text` for every handed ask `assignment` still owes (of `asks` alone, when named), once to each place it is owed: to every assignment
  * one reports to while that one can take it, and for the rest as one reply following the first of them, with a
- * notification owed. `isCardStanding`, a card of its own already tells him, so nothing is added to his thread.
+ * notification owed. `cards`, its own still open as it finishes: the result one of them brings (`cardOfResult`) stays
+ * owed, with that card and the words kept, so exactly one of the two notifies him (`settleCardResults`).
  * Undefined when nothing was owed or written.
  */
 export function deliverHandedWork(
@@ -66,7 +125,7 @@ export function deliverHandedWork(
     refs: readonly string[];
     text: string;
   },
-  isCardStanding = false
+  cards: readonly StandingCard[] = []
 ): DeliveredTo | undefined {
   const at = clock().toISOString();
   const toHim: HandedRow[] = [];
@@ -78,8 +137,15 @@ export function deliverHandedWork(
     const to = row.record.reportsTo;
     if (to !== undefined && isTaking(db, to)) {
       toAssignments.set(to, [...(toAssignments.get(to) ?? []), row]);
-    } else {
+      continue;
+    }
+    const id = cardOfResult(cards, assignment, row);
+    if (id === undefined) {
       toHim.push(row);
+    } else {
+      const card = { id, refs, text };
+      saveRecord(db, { ...row, record: { ...row.record, card } });
+      saveCardResults(db, assignment);
     }
   }
   for (const [to, rows] of toAssignments) {
@@ -101,7 +167,7 @@ export function deliverHandedWork(
   }
   const [first] = toHim;
   const reply =
-    first === undefined || isCardStanding
+    first === undefined
       ? null
       : insertLateReplyEntry(db, {
           answer: text,

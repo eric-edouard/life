@@ -709,6 +709,10 @@ export const readPreferences = (): Required<Preferences> => ({
   ...settings().preferences,
 });
 
+/** Whether he chose Only what I ask: nothing Life thinks of notifies him by itself, whatever sends it. The one check for every sender but the gate, which weighs each card (`gateVerdictOf`). */
+export const isOnlyWhatHeAsks = (): boolean =>
+  readPreferences().minInterruptImpact === "asked";
+
 /** When enabled ("Draft my replies"), reply-owed matters get a worker on his default runtime even under requests-only. */
 export const isAgentRepliesOn = (): boolean =>
   settings().messaging.agentReplies;

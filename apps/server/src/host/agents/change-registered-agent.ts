@@ -258,11 +258,11 @@ async function waitForChange(
   };
 }
 
-/** Where his word about a registered agent came from: a chat (`connector`), a CLI session (`session`), or Ask Life (with its ref). */
+/** Where his word about a registered agent came from: a chat (`connector`), a CLI session (`session`), or Ask Life (with its ref and, for a start in his own words, the thread `entry` they are in). */
 export type AgentChangeSource =
   | { via: "connector" }
   | { via: "session" }
-  | { ref: string; via: "ask-life" };
+  | { entry?: number | undefined; ref: string; via: "ask-life" };
 
 /**
  * Records his word as an ask of the agent service, then reports what the agent service did with it (JSON): a start's stages, each as its
@@ -312,7 +312,13 @@ export async function changeRegisteredAgent(
         };
   const line = ask(
     askSpec.instruction,
-    { agent: AGENT_SERVICE_ID, agentChange: change, confidence: "high" },
+    {
+      agent: AGENT_SERVICE_ID,
+      agentChange: change,
+      confidence: "high",
+      ...(source.via === "ask-life" &&
+        source.entry !== undefined && { entry: source.entry }),
+    },
     askSpec.via,
     askSpec.why
   );
