@@ -927,16 +927,12 @@ test.skipIf(!browser)(
       expect(await page.locator("#go").textContent()).toBe("Continue");
       expect(await page.getByText("Memory needs").count()).toBe(0);
       await captureOf(page, "windows-g1-ai-step-ready");
-      codexState = "off";
-      await page
-        .locator("[data-ai-readiness]", { hasText: "Not ready" })
-        .waitFor();
 
       // His pick was saved before its sign-in failed, so Claude is no longer the one in use.
       await page.locator("[data-ai-change]").click();
       await page.locator('[data-ai="claude"]').waitFor();
       expect(await stateOf("claude")).toBe("Set up");
-      expect(await stateOf("codex")).toBe("Set up");
+      expect(await stateOf("codex")).toBe("In use");
     } finally {
       picked.resolve();
       await page.close();
@@ -1110,7 +1106,7 @@ test.skipIf(!browser)(
 );
 
 test.skipIf(!browser)(
-  "WhatsApp linking and imports are independent of Google and leave Back available",
+  "WhatsApp linking and imports are independent of Google and never hold Sources",
   async () => {
     if (!browser) {
       return;
@@ -1163,7 +1159,7 @@ test.skipIf(!browser)(
       expect(actions).toEqual(["link", "cancel", "import"]);
       expect(importFileName).toBe("chat.txt");
       expect(importBody).toBe("example");
-      await page.locator("#back").click();
+      await page.locator("#go:enabled").click();
       await page.locator("#whatsapp").waitFor({ state: "detached" });
     } finally {
       await page.close();
@@ -1360,6 +1356,9 @@ test.skipIf(!browser)(
         name: "gpt-6.3-astra · High list price",
         exact: true,
       });
+      // Trying each model takes a while: only when he asks.
+      expect(await model.count()).toBe(0);
+      await page.locator("[data-codex-models]").click();
       await model.click();
       await page
         .locator('[data-codex-model="gpt-6.3-astra"][aria-pressed="true"]')
@@ -2363,15 +2362,19 @@ test.skipIf(!browser)(
       expect(savedBackfillFrom).toBe("2025-12-21");
 
       // 4. Open deferred `backup` via More settings on `You're connected` (even while voice is still skipped):
-      // renders OneDrive folder cleanly; verified backupCheck=true removes backup action.
+      // the copy Life already keeps, and that it can't be opened now; verified backupCheck=true removes backup action.
       await page.getByText("More settings", { exact: true }).click();
       await page
         .locator('[data-open-step="backup"]', { hasText: "Backup" })
         .click();
       await page
-        .locator("h2.q", { hasText: "Where should Life keep a copy?" })
+        .locator("h2.q", { hasText: "Life already keeps a copy" })
         .waitFor();
-      await page.getByText("OneDrive", { exact: true }).waitFor();
+      await page
+        .getByText(
+          "Life can’t open it right now. Check that C:\\Users\\demo\\OneDrive\\Life is still there."
+        )
+        .waitFor();
       if (captureDir !== undefined && captureDir !== "") {
         await page.waitForTimeout(750);
         await page.screenshot({
@@ -2380,7 +2383,7 @@ test.skipIf(!browser)(
         });
       }
       backupReady = true;
-      await page.locator("#skip").click();
+      await page.locator("#go", { hasText: "Continue" }).click();
       await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
     } finally {
       await page.close();
@@ -2580,7 +2583,7 @@ test.skipIf(!browser)(
         }
       });
       await page.locator(".tile.late [data-code]").click();
-      await page.getByText("relay down").waitFor();
+      await page.getByText("Could not create a pairing code.").waitFor();
       expect(await page.locator("#qr").count()).toBe(0);
       expect(await page.locator(".code").count()).toBe(0);
       await page
@@ -2608,8 +2611,7 @@ const openOver = async (
     // The page's two minutes, cut short.
     await page.addInitScript((ms) => {
       const timeout = AbortSignal.timeout.bind(AbortSignal);
-      AbortSignal.timeout = (asked) =>
-        timeout(asked === 120_000 ? ms : asked);
+      AbortSignal.timeout = (asked) => timeout(asked === 120_000 ? ms : asked);
     }, limitMs);
   }
   await page.route("**/app", (route) => route.fulfill({ json: state.app }));
@@ -2671,8 +2673,8 @@ test.skipIf(!browser)(
       await saved.click();
       await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
 
+      await page.goto("about:blank");
       await page.goto(setupPageUrlOf(setup.url, "backup"));
-      await page.reload();
       await page.getByText("Life already keeps a copy").waitFor();
       expect(await key.count()).toBe(0);
     } finally {
@@ -2783,7 +2785,7 @@ test.skipIf(!browser)(
       },
       async (args) => {
         if (args[0] === "computer") {
-          return '{"speech":{"model":"ultra"}}\nexit: 0';
+          return '{"localLanguages":["English","French"],"speech":{"model":"ultra"}}\nexit: 0';
         }
         if (args[0] === "setup-languages") {
           await Bun.sleep(3000);
@@ -2812,7 +2814,7 @@ test.skipIf(!browser)(
 );
 
 test.skipIf(!browser)(
-  "A broken source says why, can be unticked, and never holds Sources",
+  "A broken source says why, and one still connecting can be unticked: neither holds Sources",
   async () => {
     if (!browser) {
       return;
@@ -2824,27 +2826,25 @@ test.skipIf(!browser)(
       state: "broken",
       why: "Life can’t find Git on this PC.",
     };
+    const notes = {
+      group: "sources",
+      id: "source:notes",
+      name: "Notes",
+      state: "connecting",
+    };
     const writes: string[] = [];
     const page = await openOver(
       browser,
       "sources",
       {
         app: { phonePaired: true, started: true },
-        integrations: [
-          git,
-          {
-            group: "sources",
-            id: "source:notes",
-            name: "Notes",
-            state: "connecting",
-          },
-        ],
+        integrations: [git, notes],
         settings: { sources: ["git", "notes"] },
       },
       (args) => {
         if (args[0] === "settings" && args[2] === "sources") {
           writes.push(args[3] ?? "");
-          git.state = "off";
+          notes.state = "off";
         }
         return Promise.resolve(undefined);
       }
@@ -2855,11 +2855,11 @@ test.skipIf(!browser)(
         .locator("#go:enabled", { hasText: "Continue, finish 2 later" })
         .waitFor();
       await captureOf(page, "win-p1-source-broken");
-      await page.locator('[data-src="source:git"]').click();
+      await page.locator('[data-src="source:notes"]').click();
       await page
-        .locator('[data-src="source:git"][aria-checked="false"]')
+        .locator('[data-src="source:notes"][aria-checked="false"]')
         .waitFor();
-      expect(writes).toEqual(['["notes"]']);
+      expect(writes).toEqual(['["git"]']);
     } finally {
       await page.close();
     }

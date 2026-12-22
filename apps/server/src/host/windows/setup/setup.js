@@ -536,6 +536,16 @@ function patch(body, html, entering) {
   const next = [...template.content.children];
   const nextSources = next.map((el) => el.outerHTML);
   const drawn = drawnSources;
+  if (!entering) {
+    // A panel he opened stays open: what he pressed in it answers there.
+    const panels = body.querySelectorAll("details");
+    for (const [i, el] of template.content
+      .querySelectorAll("details")
+      .entries()) {
+      el.open ||=
+        panels[i]?.open === true && panels[i].className === el.className;
+    }
+  }
   // The entrance is decoration only: it never plays in a hidden tab, and its class goes after 0.7 s whatever the
   // browser did with the animation, so a throttled or frozen timeline can never leave a step invisible.
   if (entering) {
