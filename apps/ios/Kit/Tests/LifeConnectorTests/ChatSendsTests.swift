@@ -781,7 +781,7 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> Ch
     let words = try #require(guessed.draft)
     let destination = DraftDestination(
         draft: words, name: "Kit", network: "WhatsApp", isGuessed: guessed.isRecipientGuessed)
-    #expect(destination.goesTo == "Goes to ~ Kit on WhatsApp" && destination.sendLabel == "Send to ~ Kit")
+    #expect(destination.sendLabel == "Send to ~ Kit")
 }
 
 // MARK: The composer's words

@@ -125,7 +125,7 @@ private func cache() -> ReadCache {
 }
 
 /// The queued row every page draws (the card page, and a draft card on the matter or chat page) shows a queued Later or
-/// "I'll handle it" going, with no Cancel, once the flush sends it or its answer runs; before that it waits with Cancel.
+/// "Discard" going, with no Cancel, once the flush sends it or its answer runs; before that it waits with Cancel.
 @MainActor @Test func everyQueuedRowShowsItsFlushGoing() async {
     let cards = ThreadRequests(cache: cache())
     cards.queue(AnswerRequest.later("a"), origin: lifeA, clientID: "client-a", at: at)
