@@ -339,7 +339,9 @@ export const STORE_STEPS: readonly StoreStep[] = [
       db.run(`insert into main.handed_work (rowid, ask, entry_id, assignment_id, kind, handed_at, ended_at)
         select row, case when told is not null and row = (select max(o.row) from handed_before o where o.told = b.told)
           then told else 'before:' || entry_id || ':' || assignment_id end, entry_id, assignment_id, kind, handed_at, ended_at from handed_before b`);
-      db.run("delete from main.cursor where name >= 'work:' and name < 'work;'");
+      db.run(
+        "delete from main.cursor where name >= 'work:' and name < 'work;'"
+      );
       db.run(`insert into main.cursor (name, value) select 'work:' || h.entry_id || ':' || h.ask, b.record
         from main.handed_work h join handed_before b on b.row = h.rowid and b.told = h.ask`);
       db.run("drop table temp.handed_before");

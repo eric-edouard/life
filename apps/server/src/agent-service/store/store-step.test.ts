@@ -893,17 +893,19 @@ it("handed-work-per-ask keeps every row, rowid and record, by its told ask, exac
   const shapeOf = (store: ReturnType<typeof openWritable>) => ({
     columns: store.query("pragma table_info(handed_work)").all(),
     indexes: store
-      .query<{ name: string }, []>("pragma index_list(handed_work)")
+      .query<{ name: string }, []>(
+        "select name from pragma_index_list('handed_work') order by name"
+      )
       .all()
       .map((i) => [
         i.name,
         store.query(`pragma index_info(${i.name})`).values(),
-      ])
-      .sort(),
+      ]),
     triggers: store
-      .query("select name, sql from sqlite_master where type = 'trigger'")
-      .values()
-      .sort(),
+      .query(
+        "select name, sql from sqlite_master where type = 'trigger' order by name"
+      )
+      .values(),
   });
   const now = openAgentServiceStore(path);
   const clean = openAgentServiceStore(join(dir, "clean.sqlite"));

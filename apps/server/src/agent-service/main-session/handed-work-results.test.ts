@@ -695,7 +695,7 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
     const [alderAsg, birchAsg] = [workOf(t, alder), workOf(t, birch)];
     await waitFor(t, alder, [birchAsg]);
     await said(t, birch, "report_work_result", { text: "Birch: 90." });
-    const [ask] = toldAsks(t).filter((a) => a.after.to === birchAsg);
+    const ask = toldAsks(t).find((a) => a.after.to === birchAsg);
     if (ask === undefined) {
       throw new Error("no told ask");
     }
