@@ -144,7 +144,7 @@ Independent plan review, Opus 5.6 in a fresh session, on `cb8b3a93f8`: reshape, 
 - [x] Contract, fixtures and pictures · P0 (#4713)
 - [ ] The host's answer · P1
 - [ ] The Mac window · P2
-- [ ] Importing ChatGPT and Claude · P3
+- [ ] Importing ChatGPT and Claude · P3 (in review)
 - [ ] The Windows page · P4
 - [ ] Life's memory use · P5
 - [ ] Live proof on the owner's Mac · P6

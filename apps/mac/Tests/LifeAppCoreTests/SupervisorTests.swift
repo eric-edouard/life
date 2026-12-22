@@ -43,7 +43,7 @@ func answer(
     started: Bool = true, paired: Bool = true, login: Bool = false, checks: Bool = false,
     wanted: [[String]] = [["archive"]],
     fingerprint: String = "initial", gateway: String = "initial",
-    fullDiskAccess: Bool? = true
+    fullDiskAccess: Bool? = true, importRunning: Bool = false
 ) throws -> Info {
     let commands = String(decoding: try JSONEncoder().encode(wanted), as: UTF8.self)
     let setup = String(decoding: try JSONEncoder().encode(try setupCatalog()), as: UTF8.self)
@@ -56,7 +56,7 @@ func answer(
                 {"started":\(started),"phonePaired":\(paired),"fullDiskAccess":\(fdaJson),"nightlyEveryMinutes":30,"restartAfterSeconds":5,
                  "gatewayCommand":["gateway"],"nightlyCommand":["memory","nightly"],
                  "supervised":\(commands),"status":{"url":"http://invalid.test/","key":"made-up"},
-                 "openAtLogin":\(login),"updateChecks":\(checks),"settingsFingerprint":"\(fingerprint)","gatewayFingerprint":"\(gateway)",
+                 "openAtLogin":\(login),"importRunning":\(importRunning),"updateChecks":\(checks),"settingsFingerprint":"\(fingerprint)","gatewayFingerprint":"\(gateway)",
                  "setup":\(setup)}
                 """.utf8))
 }
@@ -309,6 +309,33 @@ private func answerWithCommands(
         #expect(launched.filter { $0 == ["gateway"] }.count == 3)
         #expect(launched.filter { $0 == ["agent-service"] }.count == 2)
         #expect(launched.filter { $0 == ["memory", "nightly"] }.count == 1)
+    }
+
+    // Regression case: update-waits-for-import.
+    @Test("an update waits for a running import, one begun since the last read included")
+    func updateWaitsForImport() async throws {
+        let info = TestValue(try answer(wanted: [["gateway"]], importRunning: true))
+        let supervisor = Supervisor(
+            readInfo: { .success(info.value) },
+            process: { _ in
+                let sleeping = Process()
+                sleeping.executableURL = URL(fileURLWithPath: "/bin/sleep")
+                sleeping.arguments = ["60"]
+                return sleeping
+            }, refreshVoice: { 0 }, readIntegrations: { _ in .success([]) },
+            readHandoffs: { _, _, _ in .failure(.unreachable) })
+        defer { supervisor.stop() }
+        await supervisor.start()
+        #expect(supervisor.updateWorkers != nil)
+        #expect(!supervisor.canDrain)
+        info.value = try answer(wanted: [["gateway"]])
+        await supervisor.refresh()
+        try await eventually { supervisor.canDrain }
+        info.value = try answer(wanted: [["gateway"]], importRunning: true)
+        #expect(await supervisor.drainForUpdate() == false)
+        #expect(supervisor.updateWorkers != nil)
+        info.value = try answer(wanted: [["gateway"]])
+        #expect(await supervisor.drainForUpdate())
     }
 
     @Test("supervisor uses gatewayCommand and nightlyCommand from appAnswer without hardcoding")

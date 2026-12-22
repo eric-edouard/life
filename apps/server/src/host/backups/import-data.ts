@@ -9,11 +9,17 @@ import { spendGuard } from "../health/spending";
 /** Imports one memory export, collecting only its days older than the nightly window. Caller owns the memory lock. */
 export const importData = async (
   dir: string,
-  source: Parameters<typeof importFolder>[1]
+  source: Parameters<typeof importFolder>[1],
+  onLeft?: Parameters<typeof importFolder>[3]
 ) => {
-  const result = await importFolder(dir, source, async (engine) => {
-    await spendGuard(engine);
-  });
+  const result = await importFolder(
+    dir,
+    source,
+    async (engine) => {
+      await spendGuard(engine);
+    },
+    onLeft
+  );
   if (result.failed > 0 || ("unjudged" in result && result.unjudged > 0)) {
     return result;
   }

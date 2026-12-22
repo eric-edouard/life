@@ -481,11 +481,14 @@ public final class Supervisor {
     }
 
     public var canDrain: Bool {
-        updateWorkers != nil && !isReading && nightly?.isRunning != true && voiceRefresh == nil && handoffs.isEmpty
+        updateWorkers != nil && !isReading && nightly?.isRunning != true && info?.importRunning != true
+            && voiceRefresh == nil && handoffs.isEmpty
     }
 
     public func drainForUpdate() async -> Bool {
-        guard canDrain else { return false }
+        // `info` can be a minute old: an import begun since is asked for again before anything stops.
+        guard canDrain, case .success(let latest) = await readInfo(), latest.importRunning != true, canDrain
+        else { return false }
         let workers = commands.values.compactMap(\.process)
         stop()
         for _ in 0..<100 {
