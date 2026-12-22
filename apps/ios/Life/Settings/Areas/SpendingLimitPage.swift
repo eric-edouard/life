@@ -1,0 +1,148 @@
+import LifeNavigation
+import LifeUI
+import LifeWire
+import SwiftUI
+
+/// The most Life may be charged in a month, over what the month cost so far.
+struct SpendingLimitPage: View {
+    @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door
+    @State private var spending: ModelSpending?
+    @State private var hasRead: Bool
+    @State private var pending: SettingValue?
+    @State private var failure: String?
+
+    /// What the page has before its own read: nothing, or a preview's.
+    init(spending: ModelSpending? = nil) {
+        _spending = State(initialValue: spending)
+        _hasRead = State(initialValue: spending != nil)
+    }
+
+    var body: some View {
+        let view = life.settings.value
+        let setting = view?.setting(SettingsMap.spendingLimit)
+        SettingsPageScaffold(
+            title: setting?.label ?? "Spending limit", question: "How much can Life spend each month?", ask: .aiUsage
+        ) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+                if let setting {
+                    let limit = setting.isUnavailable ? nil : pending ?? setting.value
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                        ChoiceSelector(
+                            label: setting.label,
+                            choices: SpendingLimits.amounts(with: limit?.amount).map {
+                                (SettingValue.number($0), ModelSpending.Amount.dollars($0).short)
+                            } + [(.null, "No limit")],
+                            selection: limit
+                        ) { choose($0, setting) }
+                        .disabled(pending != nil || life.isOutOfReach)
+                        AmountField(
+                            title: "Any amount",
+                            prompt: limit?.amount.map { ModelSpending.Amount.dollars($0).short } ?? "$",
+                            range: setting.numbers
+                        ) { choose(.number($0), setting) }
+                        .disabled(pending != nil || life.isOutOfReach)
+                        if let failure { AIFailureLine(text: failure) }
+                    }
+                    picture(limit: limit?.amount)
+                } else {
+                    ReadWait(state: life.settings)
+                }
+            }
+            SettingsAside(
+                text: view?.isSpendingCounted(spending) == false
+                    ? "Your plans have a fixed price, so Life spends nothing extra. This limit applies when you pay as you go."
+                    : "At the limit, background work pauses and Life asks you.")
+        }
+        .task {
+            async let settings: Void = life.refreshSettings()
+            if let read = await life.readSpending() { spending = read }
+            hasRead = true
+            await settings
+        }
+    }
+
+    @ViewBuilder private func picture(limit: Double?) -> some View {
+        let month = Date.now.formatted(.dateTime.month(.wide))
+        if let spent = MonthSpending(spending, now: .now) {
+            let cap = limit.map { "Limit: \(ModelSpending.Amount.dollars($0).short)." } ?? ""
+            ExampleFigure(
+                caption: month, figure: spent.words, side: spent.endWords,
+                spoken: "\(spent.words)\(spent.endWords.map { ", \($0)" } ?? ""). \(cap)"
+            ) {
+                SpendingPicture(spending: spent, limit: limit)
+            }
+        } else if hasRead {
+            ExampleFigure(caption: month, spoken: "Spending so far is unknown.") {
+                Text("Spending so far is unknown").font(.titleLight).foregroundStyle(Palette.muted)
+            }
+        } else {
+            Spinner().frame(maxWidth: .infinity)
+        }
+    }
+
+    private func choose(_ value: SettingValue, _ setting: Setting) {
+        guard pending == nil, value != setting.value || setting.isUnavailable else { return }
+        Optional(door).change(setting, to: value) { confirmed in
+            guard pending == nil else { return }
+            (pending, failure) = (value, nil)
+            Task {
+                failure = await life.changeSetting(setting, to: value, confirmed: confirmed)
+                pending = nil
+            }
+        }
+    }
+}
+
+/// Any number the choices beside it don't offer, typed and sent by its own key.
+struct AmountField: View {
+    let title: String
+    let prompt: String
+    let range: ClosedRange<Double>?
+    let send: (Double) -> Void
+    @State private var text = ""
+    @State private var refusal: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Metrics.Spacing.m) {
+                    name.fixedSize()
+                    Spacer(minLength: Metrics.Spacing.s)
+                    field.frame(minWidth: Metrics.Settings.amount)
+                }
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    name
+                    field
+                }
+            }
+            if let refusal { AIFailureLine(text: refusal) }
+        }
+        .onChange(of: text) { refusal = nil }
+    }
+
+    private var name: some View { Text(title).font(.rowTitle).foregroundStyle(Palette.fg) }
+
+    private var field: some View {
+        Field(prompt: prompt, text: $text, send: submit).keyboardType(.decimalPad).accessibilityLabel(title)
+    }
+
+    private func submit() {
+        guard let amount = SpendingLimits.typed(text) else {
+            refusal = "Type a number."
+            return
+        }
+        if let range, !range.contains(amount) {
+            refusal = "Between \(range.lowerBound.formatted()) and \(range.upperBound.formatted())."
+            return
+        }
+        text = ""
+        send(amount)
+    }
+}
+
+#if DEBUG
+    #Preview("Normal") { AIPreview.page(.normal) { SpendingLimitPage(spending: AIPreview.spending) } }
+    #Preview("Unknown") { AIPreview.page(.unknown) { SpendingLimitPage() } }
+    #Preview("Not read yet") { AIPreview.page(.empty) { SpendingLimitPage() } }
+#endif

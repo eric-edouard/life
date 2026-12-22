@@ -39,6 +39,11 @@ public struct AgentMenu {
         if models.count == 1, let first = models.first { chooseModel(first.modelId) }
     }
 
+    /// The account's own default model, even when it has one model alone.
+    public mutating func chooseDefaultModel(of account: String) {
+        (self.account, model, selected) = (account, nil, nil)
+    }
+
     public mutating func chooseModel(_ id: String) {
         model = id
         selected = efforts.count == 1 ? efforts.first?.value : nil

@@ -6,6 +6,9 @@ import LifeWire
 public struct AccountShare: Sendable, Equatable, Identifiable {
     public enum Job: Sendable, Equatable { case memory, askLife, agents }
 
+    /// The memory's row: its own login, never one of T3's accounts.
+    public static let memoryID = "memory"
+
     public let id: String
     public let name: String
     public let jobs: [Job]
@@ -14,11 +17,16 @@ public struct AccountShare: Sendable, Equatable, Identifiable {
     /// Dollars left, for an account paid by credit.
     public let credit: ModelSpending.Amount?
     public let resetsAt: Date?
+    /// T3 may not read this account's plan until he allows it.
+    public let needsAccess: Bool
 
     public var isUsedUp: Bool { left.map { $0 < 0.01 } ?? false }
 
-    /// The memory's own account first, then Ask Life's and the agents', one row when they share it.
-    public static func of(_ overview: AIAccountsOverview, spending: ModelSpending?) -> [AccountShare] {
+    /// The memory's own account first, then Ask Life's and the agents', one row when they share it. `choices` are
+    /// Agent AI's, which tell a model's id from its name.
+    public static func of(
+        _ overview: AIAccountsOverview, spending: ModelSpending?, choices: [Setting.Choice] = []
+    ) -> [AccountShare] {
         let memory = overview.memory
         let router = memory.provider == "OpenRouter" ? spending?.openRouter : nil
         // A credit's bar is what is left of what is left and spent this month together.
@@ -28,29 +36,50 @@ public struct AccountShare: Sendable, Equatable, Identifiable {
         }
         var shares = [
             AccountShare(
-                id: "memory", name: memory.provider, jobs: [.memory],
+                id: memoryID, name: memory.provider, jobs: [.memory],
                 left: memory.usage.map { room(usedPercent: $0.usedPercent) } ?? credit, credit: router?.creditLeft,
-                resetsAt: memory.usage?.resetsAt)
+                resetsAt: memory.usage?.resetsAt, needsAccess: false)
         ]
-        let users: [(job: Job, account: String?, effective: String)] = [
-            (.askLife, overview.askLife.instanceId, overview.askLife.effective),
-            (.agents, overview.agents.instanceId, overview.agents.effective),
-        ]
-        for user in users {
+        for user in users(of: overview) {
             guard let id = user.account, !shares.contains(where: { $0.id == id }) else { continue }
-            let on = users.filter { $0.account == id }
-            let account = overview.accounts?.first { $0.instanceId == id }
-            let window = account?.tightest(for: on.map { $0.effective })
-            shares.append(
-                AccountShare(
-                    id: id, name: account?.label ?? user.effective.components(separatedBy: " · ")[0],
-                    jobs: on.map { $0.job }, left: window?.usedPercent.map(room), credit: nil,
-                    resetsAt: window?.resetsAt))
+            shares.append(of(id, in: overview, choices: choices, named: user.effective))
         }
         return shares
     }
 
-    private static func room(usedPercent: Double) -> Double { min(1, max(0, 1 - usedPercent / 100)) }
+    /// Every account Life can tell of: the ones it runs on, then the signed-in ones it doesn't.
+    public static func all(
+        _ overview: AIAccountsOverview, spending: ModelSpending?, choices: [Setting.Choice] = []
+    ) -> [AccountShare] {
+        let used = of(overview, spending: spending, choices: choices)
+        let rest = (overview.accounts ?? []).filter { account in !used.contains { $0.id == account.instanceId } }
+        return used + rest.map { of($0.instanceId, in: overview, choices: choices, named: $0.label) }
+    }
+
+    private static func of(
+        _ id: String, in overview: AIAccountsOverview, choices: [Setting.Choice], named: String
+    ) -> AccountShare {
+        let account = overview.accounts?.first { $0.instanceId == id }
+        let models = ModelsInUse(on: id, in: overview, choices: choices)
+        let window = account?.windows
+            .filter { $0.usedPercent != nil && models.isCounted(by: $0) == true }
+            .max { ($0.usedPercent ?? 0) < ($1.usedPercent ?? 0) }
+        return AccountShare(
+            id: id, name: account?.label ?? named.components(separatedBy: " · ")[0],
+            jobs: users(of: overview).filter { $0.account == id }.map(\.job), left: window?.usedPercent.map(room),
+            credit: nil, resetsAt: window?.resetsAt, needsAccess: account?.needsUsageAccess == true)
+    }
+
+    fileprivate static func users(of overview: AIAccountsOverview)
+        -> [(job: Job, account: String?, effective: String)]
+    {
+        [
+            (.askLife, overview.askLife.instanceId, overview.askLife.effective),
+            (.agents, overview.agents.instanceId, overview.agents.effective),
+        ]
+    }
+
+    static func room(usedPercent: Double) -> Double { min(1, max(0, 1 - usedPercent / 100)) }
 
     /// The one line under the bars: what is wrong first.
     public static func line(_ shares: [AccountShare]) -> String? {
@@ -62,15 +91,28 @@ public struct AccountShare: Sendable, Equatable, Identifiable {
     }
 }
 
-extension AccountPlanUsage {
-    /// The window that runs out first. One that counts only some models matters only to who runs on them (`effective`
-    /// names the model).
-    fileprivate func tightest(for effective: [String]) -> Window? {
-        windows.filter { window in
-            guard window.usedPercent != nil else { return false }
-            guard let models = window.modelIds, !models.isEmpty else { return true }
-            return models.contains { model in effective.contains { $0.contains(model) } }
+/// The models one account's users run on, to tell the usage windows that count them.
+public struct ModelsInUse: Sendable {
+    private let effective: [String]
+    private let ids: Set<String>
+
+    public init(on id: String, in overview: AIAccountsOverview, choices: [Setting.Choice]) {
+        let users = AccountShare.users(of: overview).filter { $0.account == id }.map(\.effective)
+        effective = users
+        ids = Set(
+            choices.compactMap(\.agent).filter { option in
+                option.instanceId == id && users.contains("\(option.account) · \(option.modelName)")
+            }.map(\.modelId))
+    }
+
+    /// Whether `window` counts a model in use; nil when Life can't tell which model that is.
+    public func isCounted(by window: AccountPlanUsage.Window) -> Bool? {
+        guard let models = window.modelIds, !models.isEmpty else { return true }
+        if models.contains(where: { model in
+            ids.contains { $0.contains(model) || model.contains($0) } || effective.contains { $0.contains(model) }
+        }) {
+            return true
         }
-        .max { ($0.usedPercent ?? 0) < ($1.usedPercent ?? 0) }
+        return ids.isEmpty ? nil : false
     }
 }

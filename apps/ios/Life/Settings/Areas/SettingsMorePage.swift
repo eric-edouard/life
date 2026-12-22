@@ -20,8 +20,10 @@ struct SettingsMorePage: View {
                         }
                     }
                     if area == .privacy { PrivacyMoreRows() }
+                    if area == .aiUsage { AIAccountRows() }
                     SettingGroups(groups: SettingsMap.groups(of: area, in: visible(view)))
                     if area == .computer { ComputerMoreEnd(unlock: view.hostUnlock) }
+                    if area == .aiUsage { AILimitsRow() }
                     ForEach(defaults) { row in LiveSettingRow(setting: row.setting, instruction: row.pick) }
                     if area == .interruptions {
                         SettingsRowButton(title: "Messages", detail: "Alerts from each app") {
@@ -55,6 +57,7 @@ struct SettingsMorePage: View {
 
     private var ask: SettingsAsk {
         switch area {
+        case .aiUsage: .aiUsage
         case .automation: .automation
         case .computer: .computer
         case .privacy: .privacy

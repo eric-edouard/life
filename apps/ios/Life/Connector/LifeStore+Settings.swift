@@ -43,10 +43,50 @@ extension LifeStore {
     /// What is left on each AI account Life runs on; nil when it can't be read.
     func readAccountShares() async -> [AccountShare]? {
         guard whyOutOfReach == nil else { return nil }
-        async let spending = picture { try await self.api.readModelSpending() }
+        async let spending = readSpending()
         guard let overview = await picture({ try await self.api.readAIAccounts() }) else { return nil }
-        return AccountShare.of(overview, spending: await spending)
+        return AccountShare.of(overview, spending: await spending, choices: agentChoices)
     }
+
+    /// What T3 lists for his agents to run on, each account's models and efforts.
+    var agentChoices: [Setting.Choice] { settings.value?.setting(SettingsMap.agentAI)?.choices ?? [] }
+
+    /// What Life costs in the month that starts at `month` (nil: this one); nil when it can't be read.
+    func readSpending(of month: Date? = nil) async -> ModelSpending? {
+        guard whyOutOfReach == nil else { return nil }
+        return await picture { try await self.api.readModelSpending(month: month.map { AIMonth.key($0) }) }
+    }
+
+    /// Life's own use in the four months before this one.
+    func readEarlierAIMonths(now: Date) async -> [AIMonth] {
+        guard let current = Calendar.current.dateInterval(of: .month, for: now)?.start else { return [] }
+        var months: [AIMonth] = []
+        for back in 1...4 {
+            guard let start = Calendar.current.date(byAdding: .month, value: -back, to: current) else { continue }
+            months.append(AIMonth(start: start, spending: await readSpending(of: start)))
+        }
+        return months
+    }
+
+    /// His act on one AI account, after "Are you sure?", with the account as he saw it. Sent once, never again by
+    /// itself; its usage is read again unless it was refused.
+    func actOnAIAccount(_ act: AIAccountAct, on account: AccountPlanUsage) async -> AIAccountActResult {
+        if let why = whyOutOfReach { return .failed(why) }
+        do {
+            let answer = try await sendAIAccountAct(act, on: account)
+            await refreshSettings()
+            return answer
+        } catch {
+            return .failed(MCPError.of(error).reason)
+        }
+    }
+
+    /// CONNECT HERE (#4737): this body becomes one send of
+    /// `api.changeAIAccount(act == .allowUsageAccess ? .allowUsageAccess(to: account) : .useSavedReset(of: account, creditId: …))`,
+    /// `.done` for its `done`, else `.unsure(note)`. Until then nothing is sent and he is told where to do it.
+    private func sendAIAccountAct(_ act: AIAccountAct, on account: AccountPlanUsage) async throws
+        -> AIAccountActResult
+    { .failed("This doesn’t work from your phone yet. Do it in T3 on your computer.") }
 
     /// A picture's own read: when it fails the picture says it doesn't know, and the page's settings still work.
     private func picture<Fact: Sendable>(_ read: @Sendable @MainActor () async throws -> Fact?) async -> Fact? {

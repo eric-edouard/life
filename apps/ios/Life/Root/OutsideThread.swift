@@ -28,6 +28,8 @@ enum OutsideThread {
     /// Over Computer: putting it to sleep, `slept` once it went; its backup; its updates.
     case computerSleepNow(slept: () -> Void)
     case computerBackup, computerUpdates
+    /// Over AI usage: an account, a saved reset, a limit, a model (`AISheetView`).
+    case aiSheet(AISheet)
     /// An exception or an instruction in his own words, read, changed or added.
     case ownWords(OwnWords)
     /// Over a page of Privacy: one source, one connected app, a new one, or the other services.
@@ -123,7 +125,7 @@ extension OutsideThread: TabbedPage {
     /// draft edit untouched below it.
     var isFieldPage: Bool {
         switch self {
-        case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .ownWords, .settingsAsk,
+        case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .settingsAsk,
             .privacySheet, .computerSleepNow, .computerBackup, .computerUpdates, .notificationWording, .textPart:
             false
         default: true
@@ -376,6 +378,7 @@ private struct ModalLevel: ViewModifier {
         case .computerSleepNow(let slept): ComputerSleepSheet(slept: slept) { door.closeModal(from: level) }
         case .computerBackup: BackupSheet { door.closeModal(from: level) }
         case .computerUpdates: UpdatesSheet { door.closeModal(from: level) }
+        case .aiSheet(let sheet): AISheetView(sheet: sheet) { door.closeModal(from: level) }
         case .ownWords(let own): OwnWordsSheet(own: own) { door.closeModal(from: level) }
         case .privacySheet(let sheet): PrivacySheetView(sheet: sheet) { door.closeModal(from: level) }
         case .notificationWording(let kind):

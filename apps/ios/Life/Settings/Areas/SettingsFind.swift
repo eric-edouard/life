@@ -16,6 +16,7 @@ struct SettingsFind: Identifiable {
 
     /// The pages no setting leads to.
     private static let pages: [SettingsFind] = [
+        page("AI usage", .aiUsage, .area(.aiUsage), ["AI", "AI accounts", "Backup AI", "Plenty of AI left", "Limits"]),
         page("Agents", .automation, .agents, ["Run agents", "AI accounts"]),
         page("Earlier instructions", .automation, .history, ["Preferences", "History"]),
         page("Text size and spacing", .phone, .textAndSpacing, ["Text and spacing", "Font", "Size"]),

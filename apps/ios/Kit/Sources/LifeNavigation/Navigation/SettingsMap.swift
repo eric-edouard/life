@@ -21,8 +21,7 @@ public enum SettingsArea: String, CaseIterable, Hashable, Sendable {
     /// `read_settings` sections this area still opens as today's pages, until its own page is drawn.
     public var sections: [String] {
         switch self {
-        case .aiUsage: ["ai", "agents"]
-        case .pendant, .phone, .computer, .interruptions, .automation, .privacy: []
+        case .aiUsage, .pendant, .phone, .computer, .interruptions, .automation, .privacy: []
         }
     }
 
@@ -89,7 +88,33 @@ public enum SettingsMap {
     public static let chatGrouping = "phone.messagingRows"
     public static let notificationWording = "phone.notificationWording"
 
+    public static let agentAI = "agentService.defaultSelection"
+    public static let askLifeAI = "agentService.roleSelections"
+    public static let memoryAI = "engine"
+    public static let memoryEffort = "memoryTier"
+    public static let spendingLimit = "budget.monthlyUsd"
+    public static let accountDefaults = "agentService.instanceDefaults"
+    public static let limits = [
+        "subscriptionReservePercent", "preferences.workSpendingStopPercent", "preferences.importantWorkStopTimes",
+        "preferences.pastMonthWakeDelayMinutes", "preferences.callsPastSpendingStop",
+    ]
+
+    /// The AI usage page a setting is changed on.
+    public static func aiPage(of key: String) -> AIPage? {
+        switch key {
+        case memoryAI, memoryEffort: .memory
+        case agentAI, askLifeAI: .agents
+        case spendingLimit: .spendingLimit
+        case accountDefaults: .models
+        default: limits.contains(key) ? .limits : nil
+        }
+    }
+
     private static let more: [SettingsArea: [Group]] = [
+        .aiUsage: [
+            Group(title: "Agents", entries: [.one(accountDefaults), .one("agentService.scopes")]),
+            Group(title: "Memory", entries: [.one("backfillEngine"), .one("search.semanticModel")]),
+        ],
         .pendant: [
             Group(
                 title: "",
@@ -186,6 +211,9 @@ public enum SettingsMap {
             for key in groups.flatMap(\.entries).flatMap(\.keys) { homes[key] = .privacy(part) }
         }
         for (key, part) in privacyInPlace { homes[key] = .privacy(part) }
+        for key in [memoryAI, memoryEffort, agentAI, askLifeAI, spendingLimit] + limits {
+            homes[key] = .page(.aiUsage)
+        }
         for key in developer.flatMap(\.entries).flatMap(\.keys) { homes[key] = .developer }
         return homes
     }()
@@ -202,6 +230,7 @@ public enum SettingsMap {
         case "host", "devicesAndPairing": .more(.computer)
         case "pendant": .more(.pendant)
         case "general", "appearance", "messaging": .more(.phone)
+        case "ai", "agents": .more(.aiUsage)
         case "developer": .developer
         default: .section(section, SettingsArea.allCases.first { $0.sections.contains(section) } ?? .computer)
         }
@@ -256,6 +285,14 @@ public enum SettingsMap {
                 // One that opens as a sheet over its area is opened there; the others are drawn on their page.
                 let path = computerPages[raw] ?? [.area(.computer)]
                 return Place(path: path, setting: path.count == 1 ? raw : nil)
+            case .page(.aiUsage):
+                let page = aiPage(of: raw)
+                // Opened over its page when the page only leads to it.
+                let isOver = page == .limits || raw == memoryEffort || raw == askLifeAI
+                return Place(
+                    path: [.area(.aiUsage)] + (page == .limits ? [.more(.aiUsage)] : [])
+                        + (page.map { [.ai($0)] } ?? []),
+                    setting: isOver ? raw : nil)
             case .page(let area): return Place(path: [.area(area)])
             case .more(let area): return Place(path: [.area(area), .more(area)], setting: raw)
             case .privacy(let part):
@@ -273,7 +310,7 @@ public enum SettingsMap {
         case .more(.privacy):
             return Place(path: [.area(.privacy), .privacy(raw == "profile" ? .aboutYou : .sources)])
         case .more(.computer): return Place(path: computerPages[raw == "host" ? "backup" : "connector"] ?? [])
-        case .more(let area) where [.interruptions, .pendant, .phone].contains(area) && raw != "messaging":
+        case .more(let area) where [.interruptions, .pendant, .phone, .aiUsage].contains(area) && raw != "messaging":
             return Place(path: [.area(area)])
         case .more(let area): return Place(path: [.area(area), .more(area)])
         case .privacy(let part): return Place(path: [.area(.privacy), .privacy(part)])

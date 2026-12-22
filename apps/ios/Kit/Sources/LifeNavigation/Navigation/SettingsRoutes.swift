@@ -23,6 +23,9 @@ public enum SettingsPlace: Hashable, Sendable {
     }
 }
 
+/// A page of AI usage under its own.
+public enum AIPage: Hashable, Sendable { case memory, agents, spendingLimit, limits, models }
+
 /// A page Settings pushes.
 public enum SettingsPath: Hashable, Sendable {
     case area(SettingsArea)
@@ -30,6 +33,7 @@ public enum SettingsPath: Hashable, Sendable {
     case more(SettingsArea)
     /// What he changed in an area, each with its way back.
     case defaults(SettingsArea)
+    case ai(AIPage)
     /// Every setting, A to Z.
     case all
     case developer

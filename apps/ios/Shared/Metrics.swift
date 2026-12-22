@@ -242,6 +242,17 @@ public enum Metrics {
         /// An AI account's bar, on its page and in the tile.
         public static let usageBar: CGFloat = 16
         public static let usageTileBar: CGFloat = 14
+        public static let usageWindowBar: CGFloat = 12
+        /// A month's bars, and one bar.
+        public static let monthBars: CGFloat = 96
+        public static let monthBar: CGFloat = 20
+        /// The month's spending under its limit.
+        public static let spending: CGFloat = 150
+        /// A typed amount beside its name.
+        public static let amount: CGFloat = 176
+        /// Where an example's words go: the AI's mark, and the words beside it.
+        public static let flowMark: CGFloat = 72
+        public static let flowWords: CGFloat = 112
         /// The broken link between two things.
         public static let link: CGFloat = 96
         public static let linkHeight: CGFloat = 10
