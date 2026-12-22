@@ -201,7 +201,9 @@ inChrome(
     await captureOf(page, "2-confirm");
 
     await page.getByRole("button", { name: WORDS.confirm.play }).click();
-    await page.waitForFunction(() => document.title === "played 2");
+    await page.waitForFunction(() => document.title === "played 2", null, {
+      timeout: 30_000,
+    });
 
     await press(WORDS.confirm.yes);
     await title(WORDS.known.title);

@@ -387,19 +387,16 @@ export function trayStepOf(
       return undefined;
     }
   }
-  switch (click) {
-    case "agent-accounts":
-      return "agents";
-    case "pair-an-app":
-      return "pair";
-    case "teach-your-voice":
-      return "voice";
+  const page = {
+    "agent-accounts": "agents",
+    "pair-an-app": "pair",
     // A row's own setup page.
-    case "step:ai":
-    case "step:langs":
-    case "step:sources":
-      return click.slice("step:".length);
-  }
+    "step:ai": "ai",
+    "step:langs": "langs",
+    "step:sources": "sources",
+    "teach-your-voice": "voice",
+  } as const;
+  return page[click];
 }
 
 /** How often the Windows supervisor checks `computer-handoffs.json` for newly queued steps so ack latency stays under ~2s. */

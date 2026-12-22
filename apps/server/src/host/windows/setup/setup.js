@@ -356,7 +356,7 @@ const voice = voiceStep({
   },
   shown: () => String(shownStep()),
 });
-const STEPS_UI = { ...createStepsUI(stepContext), voice: voice.page };
+const STEPS_UI = createStepsUI({ ...stepContext, voicePage: voice.page });
 const whatsapp = whatsappSetup(draw, () => shownStep() === "sources");
 /** The one cream answer at the foot, or none while the step has nothing to answer. */
 const answer = () =>

@@ -509,9 +509,12 @@ export function createStepsUI(ctx) {
     picked,
     provider,
     sources,
+    voicePage,
   } = ctx;
   const S = ctx.S ?? ctx.state;
   return {
+    /** The voice step keeps its own state (`setup-voice.js`). */
+    voice: () => /** @type {() => string} */ (voicePage)(),
     agents: () => agentsPage(S),
     ai() {
       const running = S.flows.ai?.running === true;
