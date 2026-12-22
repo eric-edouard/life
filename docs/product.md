@@ -54,11 +54,13 @@ that safe.
 6. Ask well, so as to ask less. One decision per card: what, why, and what each answer does. The likely answer
    ready to tap. Never ask what Life can read, never ask twice what was answered, and never remind someone of what they
    already know. Code holds the card's part of this (`OWNER_REQUEST_SELF_CHECK`, `memory/owner-requests/request-submission.ts`).
-   But an open step of the person's stays asked until it ended or their word, never hidden by its age, date, sender
+   But an open step of the person's on a matter stays asked until it ended or their word, never hidden by its age, date, sender
    or a stopped agent (his rule of 27 Nov 2026; `open-steps-asked.test.ts` walks every path). Only their own words
    ("don't ask me about code work"), or its being someone else's or their own work done elsewhere, move it to its
    matter's page alone; never a promise to a person, a due day or money without their words. A bill owed for
    something delivered, with no due day, blocks a week on, until they say it is paid (his words of 28 Nov 2026).
+   A lone to-do or promise no matter holds is only noticed: no card, no badge, there when they ask what else is open
+   (his ruling of 22 Dec 2026, "by default life should be a bit more silent").
 7. A few things stay on screen. Where the stakes are immediate, a button beats a conversation: what is waiting on the
    person, the pendant (its dot opens its page, with Pause as a switch that acts at once; his ruling of 27 Nov 2026) and
    what is broken. While it catches up on a long backlog (a first sync of a used pendant can take hours), its page
@@ -84,7 +86,7 @@ that safe.
    is said as fine. These few are the only fixed points; everything else Life brings up. The phone opens on them (his yes
    of 26 Nov 2026): on a first launch, or back after 5 minutes away (relaunch included; his yes of 6 Dec 2026), a clean
    screen greets him, then Life's parts in order (what waits on him now, its questions, then "Done, or still on?": what Life has evidence is done first, then every
-   other step of his, quiet and private matters included, each with Done, Not now and Drop and, when newer than the step, when it was last mentioned and where, linked ("Last mentioned 12 Oct, in your chat with Mia."); his picks of 5 and 6 Dec
+   other step of his on a matter, quiet and private ones included, each with Done, Not now and Drop and, when newer than the step, when it was last mentioned and where, linked ("Last mentioned 12 Oct, in your chat with Mia."); his picks of 5 and 6 Dec
    2026: the app is his inbox, his to clean), each Life's sentence, at most 3 rows and a muted "Show N more" pill on the left that unfolds the rest in
    place; the greeting is "Hi"; an empty part is left out; the count stays the open "now" total. Show earlier brings
    back a day at a time. Back sooner, the sitting continues (after a force close, scrolled to the latest). Unsent

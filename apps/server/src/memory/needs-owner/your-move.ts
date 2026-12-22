@@ -37,7 +37,8 @@ import {
 // (its evidence) or his word: done, dropped, his Later on it (`deferred`, any check's), or handed to an agent that can
 // work on it. Its age never hides it; only his words, or its being someone else's or his own work done elsewhere, put it
 // on its matter's page alone, and never a promise, a date or money without his words (`askOfStep`, his words of
-// 28 Nov 2026). A check of Life's like the others (`owner-request-model.ts`), worked out when read.
+// 28 Nov 2026). A step no matter holds (`ownerStepsOf`) is only noticed: no card, found when he asks (his ruling of
+// 22 Dec 2026). A check of Life's like the others (`owner-request-model.ts`), worked out when read.
 
 /** The day a step is due: its `when` as a whole date (never a yearly one), past or ahead; none otherwise. */
 const dueOf = (when?: string) =>
@@ -218,8 +219,6 @@ export interface YourMoveInputs extends MoveGate {
     openSteps?: Step[];
     steps: Pick<MatterStepNow, "at" | "day" | "ref">[];
   })[];
-  /** His owner steps (`ownerStepsOf`): each asked by a card of its own, on no matter and with no Start. */
-  ownerSteps?: YourMoveInputs["matters"];
   /** Who pays a matter's steps when not him: the project it shows under (`project:<id>`, `projectOf`), else none. */
   payerOf?: (matter: string) => string | undefined;
   /** The apps he pays with (`payments.payWith`): a step naming an amount shows his app for it (`needsShownOf`). */
@@ -246,7 +245,7 @@ export function yourMovesOf(c: YourMoveInputs) {
   const isHeld = isHeldOf(open);
   const isWorkedOn = isHeldOf(open.filter((h) => h.status === "active"));
   return new Map(
-    [...c.matters, ...(c.ownerSteps ?? [])].flatMap((v) => {
+    c.matters.flatMap((v) => {
       const shown = isOpenMatter(v)
         ? yourMoveOf({ openSteps: v.openSteps ?? [] }, askOf(c, v))
         : undefined;
@@ -298,15 +297,14 @@ function lastMentionedOf(
   asked: Pick<MatterStepNow, "at">,
   newest: Pick<MatterStepNow, "at" | "day" | "ref"> | undefined,
   line: SaidLine | undefined,
-  titles: ReadonlyMap<string, string>,
-  isHeld: boolean
+  titles: ReadonlyMap<string, string>
 ) {
   if (!(newest && Date.parse(newest.at) > Date.parse(asked.at))) {
     return null;
   }
   const chat = line && titles.get(line.unit);
   const words = `${plain(newest.day)}${chat ? `, in your chat with ${literalOf(chat)}` : ""}`;
-  return `Last mentioned ${isOpenableRef(newest.ref, undefined, isHeld) ? `[${words}](life:${newest.ref})` : words}.`;
+  return `Last mentioned ${isOpenableRef(newest.ref, undefined, true) ? `[${words}](life:${newest.ref})` : words}.`;
 }
 
 type SaidLine = Parameters<typeof saidOfLine>[0];
@@ -364,14 +362,13 @@ const canStartMoveOf = (
   v: YourMoveInputs["matters"][number],
   move: NonNullable<
     ReturnType<typeof yourMovesOf> extends Map<string, infer M> ? M : never
-  >,
-  noStart: ReadonlySet<string>
+  >
 ): boolean =>
   // Automatic assignment takes only a running matter of his: a dormant one keeps its Start.
   !(move.isMoveHidden || move.isQuiet) &&
   c.heldByAgents !== null &&
   !move.held &&
-  !noStart.has(v.id) &&
+  !c.dismissed.has(v.id) &&
   !isOwnerPayment(c, v) &&
   !(c.isForAutomaticAssignment(v.id) && isOpenAndNotDormant(v));
 
@@ -389,24 +386,15 @@ export function ownerStepRequestsOf(
   offered: ReadonlyMap<string, unknown>
 ) {
   const moves = yourMovesOf(c);
-  const ownerSteps = c.ownerSteps ?? [];
-  // No Start on an owner step's card either: no matter to start on.
-  const noStart = new Set([...c.dismissed, ...ownerSteps.map((v) => v.id)]);
-  return [
-    ...c.matters.map((v) => ({ matterIds: [v.id], v })),
-    // An owner step rides on no matter.
-    ...ownerSteps.map((v) => ({ matterIds: [], v })),
-  ].flatMap(({ matterIds, v }) => {
+  return c.matters.flatMap((v) => {
     const move = moves.get(v.id);
     if (!move || offered.has(v.id)) {
       return [];
     }
     const { due, isBlocking, isMoveHidden, isQuiet, since, step } = move;
     const line = c.byId.get(step.ref);
-    // An owner step rides on no matter: its to-do keys open nothing (`isOpenableRef`).
-    const isHeld = matterIds.length > 0;
     const newest = newestStepOf(v.steps);
-    const canStart = canStartMoveOf(c, v, move, noStart);
+    const canStart = canStartMoveOf(c, v, move);
     const deadline = deadlineOf(due);
     const askAgainAt = effectiveAskAgainAtOf(
       step.askAgainAt ?? v.askAgainAt,
@@ -428,8 +416,7 @@ export function ownerStepRequestsOf(
           step,
           newest,
           newest && c.byId.get(newest.ref),
-          c.titles,
-          isHeld
+          c.titles
         )
       ),
       deadline,
@@ -450,8 +437,8 @@ export function ownerStepRequestsOf(
       question: step.text,
       ref: `move:${v.id}/${step.ref}`,
       ridesOn: {
-        matterIds,
-        matters: matterIds.length,
+        matterIds: [v.id],
+        matters: 1,
         observations: 0,
         pages: 0,
       },
@@ -462,12 +449,12 @@ export function ownerStepRequestsOf(
       subject: step.ref,
       title: step.text,
     };
-    const quote = stepQuoteOf({ ...step, isHeld }, c.people, line);
+    const quote = stepQuoteOf(step, c.people, line);
     return [
       {
         check,
         day: since,
-        matter: matterIds[0],
+        matter: v.id,
         matterRank: c.matterRank?.get(v.id),
         quote,
       },

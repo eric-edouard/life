@@ -15,17 +15,19 @@ import { answerWithResult } from "./answer-result";
 // His answer to a request's `ends` option, with its proof (`answerWithResult`). Made-up matters and steps throughout.
 
 let listed: ReturnType<typeof spyOn>;
-// `closingOf` reads the book with his owner steps: it reads each test's `readMatterBook` spy, no owner step.
+// `closingOf` reads the book with his owner steps: it reads each test's `readMatterBook` spy, and `ownerSteps`.
 let bookAndSteps: ReturnType<typeof spyOn>;
+let ownerSteps: never[] = [];
 // The made-up steps a card links open nothing here: whether its links open is `find-refs.test.ts`'s.
 let refs: ReturnType<typeof spyOn>;
 beforeEach(async () => {
+  ownerSteps = [];
   const matters = await import("../../memory/matters/matters");
   bookAndSteps = spyOn(matters, "readMatterBookAndRecords").mockImplementation(
     async (...a) =>
       ({
         book: await matters.readMatterBook(...a),
-        ownerSteps: [],
+        ownerSteps,
       }) as never
   );
   refs = spyOn(
@@ -222,7 +224,7 @@ test("a step card whose step no open matter holds any more, and that never ended
         steps: [{ kind: "to_do", ref: "obs_00000000000a" }],
       },
     ] as never)
-    .mockResolvedValue([] as never);
+    .mockResolvedValue([]);
   try {
     const { id } = await submitOwnerRequest("planner", {
       context: "A made-up reason to ask.",
@@ -241,6 +243,40 @@ test("a step card whose step no open matter holds any more, and that never ended
       ended: { error: expect.stringContaining("nothing was closed") },
     });
     expect(readCorrections()).toEqual([]);
+  } finally {
+    book.mockRestore();
+  }
+});
+
+// The closing half of case owner-step-not-a-matter: an owner step raises no card of its own, but an agent's card asked
+// while a matter held the step still ends that step alone.
+test("a step card whose step is his owner step now ends that step, with no matter to close", async () => {
+  const step = { kind: "to_do", ref: "obs_00000000000a" };
+  const holding = (id: string) =>
+    ({ id, lifecycle: "open", steps: [step] }) as never;
+  const book = spyOn(
+    await import("../../memory/matters/matters"),
+    "readMatterBook"
+  ).mockResolvedValue([holding("matter_aaaaaaaaaaaa")]);
+  try {
+    const { id } = await submitOwnerRequest("planner", {
+      context: "A made-up reason to ask.",
+      deadline: new Date(Date.now() + 2 * DAY).toISOString(),
+      onSilence: null,
+      options: [
+        { ends: "step", id: "done", label: "Done" },
+        { id: "later", label: "Not yet" },
+      ],
+      question: "Is it done?",
+      subject: step.ref,
+      title: "Mend the boiler",
+    });
+    book.mockResolvedValue([]);
+    ownerSteps = [holding(step.ref)];
+    await call(id, ["done"]).result;
+    expect(readCorrections()).toMatchObject([
+      { kind: "outdated", observations: [step.ref] },
+    ]);
   } finally {
     book.mockRestore();
   }

@@ -35,7 +35,7 @@ import type {
 export interface AnswerClosure {
   /** Whether the tap marks the closed items done or drops them (removing linked to-dos instead of ticking them). */
   action: "done" | "drop";
-  /** The matter affected, when on a matter; null for a lone owner step. */
+  /** The matter affected, when on a matter; null when an agent's card closes a lone owner step. */
   matter: { id: string; name: string } | null;
   /** Whether the whole matter closes, stays open with other open steps, or no matter is involved. */
   matterOutcome: "closes_matter" | "keeps_matter_open" | "no_matter";

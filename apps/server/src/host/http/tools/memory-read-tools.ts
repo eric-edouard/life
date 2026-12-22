@@ -203,7 +203,9 @@ export const MEMORY_READ_TOOLS = [
         .min(1)
         .max(DAY_SECTIONS.length)
         .optional()
-        .describe("Optional subset of sections to expand"),
+        .describe(
+          "Optional subset of sections to expand; `open`, only when named: every open to-do and promise on no Matter, whatever its day (with `read_matters`, what else is open)"
+        ),
       view: z
         .enum(["full", "summary"])
         .optional()

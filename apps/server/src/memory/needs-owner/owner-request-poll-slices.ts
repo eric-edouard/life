@@ -183,7 +183,7 @@ async function buildBaseProjection(today: string) {
     people,
     steps: new Set([
       ...shownStepsOf({ matters, today }),
-      ...yourMoveStepsOf([...matters, ...ownerSteps], ask),
+      ...yourMoveStepsOf(matters, ask),
     ]),
   });
   return {

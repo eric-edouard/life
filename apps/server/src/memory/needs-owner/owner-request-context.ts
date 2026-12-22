@@ -115,7 +115,8 @@ export interface RequestInputs {
   nameContexts: ReadonlyMap<string, NameContext>;
   /** The names Life cannot place, one group per name (`nameGroupsOf`), worked out once by the reader. */
   nameGroups: ReturnType<typeof nameGroupsOf<Line>>;
-  ownerSteps?: YourMoveInputs["ownerSteps"];
+  /** His owner steps (`ownerStepsOf`): what an agent's card on one closes (`optionClosuresLookupOf`); never a card of their own. */
+  ownerSteps?: readonly { steps: readonly ClosingStep[] }[];
   paged: ReadonlySet<string>;
   payerOf?: YourMoveInputs["payerOf"];
   payWith?: YourMoveInputs["payWith"];

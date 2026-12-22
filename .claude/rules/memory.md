@@ -203,7 +203,8 @@ named: its send goes only while that answer stands and the stored draft still ha
   don't care", tapped or said, is one `owner-request-dismissed` on that question's ref, never on a name. A sure guess (`INFERRED_SURE_AT`) or an organization (`isSettledGuess`) is never asked;
   another guessed person only while an open matter rides on it (his choice), else Life goes by its guess.
 - What needs him comes only from `openingPartOf` (`opening-part.ts`; his three parts: `now`, `questions`,
-  `done`, "Done, or still on?": ending checks, then every step of his not due). His inbox holds every open ask but an
+  `done`, "Done, or still on?": ending checks, then every step of his on a matter not due). A step of his no matter holds (`ownerStepsOf`) raises no card and
+  counts nowhere; `read_day`'s section `open` lists them (his ruling of 22 Dec 2026). His inbox holds every open ask but an
   ending check (`isInboxRequestForOwner`) and a your move card the matter gate hides (his snooze or Later); a quiet one
   (private, uncertain, below his `minInterruptImpact`: `matterGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
   says so). `askOfStep` is the one rule for his steps: it blocks when

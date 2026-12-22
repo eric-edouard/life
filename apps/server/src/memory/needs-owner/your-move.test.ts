@@ -28,7 +28,7 @@ import {
   withPayeeAccountsOf,
 } from "./your-move";
 
-// An owner step stays in the inbox until completed, reassigned or deferred.
+// His step on a matter stays in the inbox until completed, reassigned or deferred. One on no matter never enters it.
 
 const OWN = {
   at: "2026-10-20T09:00:00.000Z",
@@ -314,31 +314,17 @@ test("a to-do item open in his list is his move, like his own task", () => {
   expect(card?.lifeLinks).toEqual([{ kind: "matter", ref: item.ref }]);
 });
 
-test("quote-todo-unlinked: a to-do item no matter holds (an owner step) quotes its day unlinked: its key opens nothing", () => {
+test("quote-todo-unlinked: a to-do item no matter holds (an owner step) raises no card, so none links a key that opens nothing", () => {
   const item = {
     ...OWN,
     kind: "todo_item" as const,
     ref: "entry_000000000002",
     text: "Return the library books",
   };
-  const [card] = moves({
-    matters: [],
-    ownerSteps: [
-      {
-        ...MATTER,
-        id: item.ref,
-        name: item.text,
-        openSteps: [item],
-        steps: [item],
-      },
-    ],
-  });
-  expect(card).toMatchObject({ question: item.text, subject: item.ref });
-  expect(card?.context).toEndWith("\n\n*20 Oct*");
-  expect(card?.lifeLinks).toEqual([]);
+  expect(moves({ matters: [], ownerSteps: [{ steps: [item] }] })).toEqual([]);
 });
 
-test("quote-owner-step-entry-unlinked: an owner step's newer to-do item is mentioned unlinked: no matter holds its key", () => {
+test("quote-owner-step-entry-unlinked: an owner step's newer to-do item raises no card; held by a matter, its mention opens it", () => {
   const item = {
     ...OWN,
     at: "2026-10-25T09:00:00.000Z",
@@ -347,17 +333,11 @@ test("quote-owner-step-entry-unlinked: an owner step's newer to-do item is menti
     ref: "entry_000000000003",
     text: "Buy paint",
   };
-  const owner = {
-    ...MATTER,
-    id: OWN.ref,
-    openSteps: [OWN],
-    steps: [OWN, item],
-  };
-  const [card] = moves({ matters: [], ownerSteps: [owner] });
-  expect(card?.context).toContain("Last mentioned 25 Oct.");
-  expect(card?.context).not.toContain(`life:${item.ref}`);
-  // Held by a matter, the same key opens it.
-  const [held] = moves({ matters: [{ ...owner, id: MATTER.id }] });
+  const steps = [OWN, item];
+  expect(moves({ matters: [], ownerSteps: [{ steps }] })).toEqual([]);
+  const [held] = moves({
+    matters: [{ ...MATTER, openSteps: [OWN], steps }],
+  });
   expect(held?.context).toContain(`[25 Oct](life:${item.ref})`);
 });
 

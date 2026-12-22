@@ -3830,11 +3830,6 @@
       "count": 1
     }
   },
-  "apps/server/src/host/owner-requests/answer-owner-step.test.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 3
-    }
-  },
   "apps/server/src/host/owner-requests/answer-result-doing.test.ts": {
     "require-await": {
       "count": 1

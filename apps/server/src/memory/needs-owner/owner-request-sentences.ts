@@ -232,8 +232,6 @@ export function stepQuoteOf(
     by?: string;
     channel?: string;
     day: string;
-    /** Whether a matter holds the step (`Quote.isHeld`). */
-    isHeld: boolean;
     quote: string;
     ref: string;
   },
@@ -249,7 +247,7 @@ export function stepQuoteOf(
       ? SourceName.safeParse(step.channel).data
       : ref.source;
   return {
-    isHeld: step.isHeld,
+    isHeld: true,
     ref: step.ref,
     text: step.quote,
     where: [

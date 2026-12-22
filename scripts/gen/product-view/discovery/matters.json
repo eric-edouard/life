@@ -172,8 +172,8 @@
       "sources": [
         "apps/server/src/agent-service/main-session/main-session-handed-work.ts:157",
         "apps/server/src/agent-service/main-session/main-session-handed-work.ts:218",
-        "apps/server/src/memory/needs-owner/your-move.ts:226",
-        "apps/server/src/memory/needs-owner/your-move.ts:309",
+        "apps/server/src/memory/needs-owner/your-move.ts:243",
+        "apps/server/src/memory/needs-owner/your-move.ts:384",
         "apps/server/src/host/owner-requests/answer-result.ts:550",
         "apps/ios/Kit/Sources/LifeThreadState/Thread/MatterHoldLease.swift:7",
         "apps/ios/Life/Messaging/ChatComposer.swift:381"
@@ -440,7 +440,7 @@
     "Retired matter feedback and pin overrides: MatterEvent still stores feedback (useful/not_useful) written when rating an ask on a matter (apps/server/src/memory/owner-requests/owner-request-after-answer.ts:88), while correct_memory explicitly rejects matter-feedback and retired pin kinds (apps/server/src/host/matters/correct-matter.ts:165, apps/server/src/host/matters/correct-matter.test.ts:269)."
   ],
   "outside": [
-    "Owner-owned standalone steps (ownerStepsOf in apps/server/src/memory/matters/matter-steps.ts:577) live beside the matter book with no matter_<id> record, no watch and no Start option, yet share your move card and correct_memory step-closing surfaces.",
+    "Owner-owned standalone steps (ownerStepsOf in apps/server/src/memory/matters/matter-steps.ts:577) live beside the matter book with no matter_<id> record, no watch, no card and no count. read_day lists them in Due by their day and all of them in its section open.",
     "Standing intentions (openIntentions in apps/server/src/agent-service/wakes/assign-next-matters.ts:61) open worker assignments anchored on instruction IDs (ins_...) rather than matter IDs, following separate lifecycle and budget-exempt rules outside matter assignment limits.",
     "A worker can also consider an unanswered chat without taking ownership of a Matter. See agent reply drafts under Autonomy and attention."
   ]
