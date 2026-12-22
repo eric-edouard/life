@@ -451,7 +451,7 @@ const claudeFlow = (
 };
 
 describe("windows-setup-claude", (): void => {
-  it("uses the chosen memory account and offers no unverified agent route", () => {
+  it("uses the chosen memory account, with Claude and DeepSeek under More options", () => {
     S.app = { started: true };
     S.settings = { engine: "claude" };
     const ui = createStepsUI(claudeContext);
@@ -465,13 +465,20 @@ describe("windows-setup-claude", (): void => {
     expect(html).toContain("DeepSeek Flash");
     expect(html).toContain("Recommended for low-cost memory");
     expect(html).toContain('data-ai="openrouter"');
-    expect(html).not.toContain("More options");
-    expect(html).not.toContain('data-ai="both"');
+    expect(html.indexOf("More options")).toBeGreaterThan(
+      html.indexOf('data-ai="openrouter"')
+    );
+    expect(html.indexOf('data-ai="both"')).toBeGreaterThan(
+      html.indexOf("More options")
+    );
     expect(html).toContain("agents send work and context");
     expect(html).toContain("DeepSeek alone is for memory only");
     S.ai = "codex";
     expect(aiCommand()).toStrictEqual(["ai", "codex"]);
     expect(ui.ai()).toContain('data-ai="codex"');
+    S.ai = "both";
+    expect(aiCommand()).toStrictEqual(["ai", "both"]);
+    expect(ui.ai()).toContain("OpenRouter keeps no copy");
   });
 
   it("cancels the live Claude login and retries only that line on a fresh signal", async () => {

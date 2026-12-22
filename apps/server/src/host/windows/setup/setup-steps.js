@@ -286,7 +286,8 @@ const aiStepAnswerOf = ({ S, aiIntegration }) => {
 
 const STEP_ANSWERS = {
   address: ({ S }) => addressAnswerOf(S),
-  agents: () => (AGENTS.signIn ? null : "Done"),
+  agents: ({ S }) =>
+    AGENTS.signIn || S.flows.ai?.running === true ? null : "Done",
   ai: aiStepAnswerOf,
   backup: ({ S }) => backupAnswerOf(S),
   computer: () => "Start",
@@ -528,6 +529,11 @@ const aiCard = (pick, status, isCollapsed) => {
   });
 };
 
+/** The first three AI cards, and the rest under More options, as on the Mac.
+ * @param {string[]} cards */
+const aiCardsHtml = (cards) =>
+  `<div class="opts">${cards.slice(0, 3).join("")}</div>${cards.length > 3 ? `<details class="more-opts"><summary>More options</summary><div class="opts">${cards.slice(3).join("")}</div></details>` : ""}`;
+
 /** An option card: a radio (but on an AI card), optional provider/storage mark, its name, one line of facts and what it costs.
  * @param {{ chosen?: string, data: string, fig?: string, figSmall?: string, iconUrl?: string, isInUse?: boolean, pick?: boolean, providerId?: string, text: string, title: string, words?: string }} o */
 export function optionCard(o) {
@@ -564,82 +570,95 @@ export function createStepsUI(ctx) {
     sources,
   } = ctx;
   const S = ctx.S ?? ctx.state;
-  return {
-    agents: () => agentsPage(S),
-    ai() {
-      const running = S.flows.ai?.running === true;
-      const picks =
-        /** @type {{ id: string, fig?: string, figSmall?: string, line: string, name: string }[]} */ (
-          /** @type {unknown} */ (
-            typeof aiPicks === "function" ? aiPicks() : (AI_PICKS ?? [])
-          )
-        );
-      const selected =
-        S.confirmingDeepSeek === true
-          ? "openrouter"
-          : (S.ai ?? (S.app?.started ? S.settings?.engine : null));
-      const readAiIntegration =
-        /** @type {(() => { problem?: string, state?: string } | undefined) | undefined} */ (
-          /** @type {unknown} */ (aiIntegration)
-        );
-      /** @param {string} id */
-      const statusOf = (id) =>
-        aiCardStatusOf(S, readAiIntegration?.()?.state, id);
-      const activePick =
-        S.confirmingDeepSeek === true
-          ? picks.find((p) => p.id === "openrouter")
-          : S.flows.ai !== undefined && S.ai !== null && S.ai !== ""
-            ? picks.find((p) => p.id === S.ai)
-            : undefined;
-      const cards =
-        activePick !== undefined
-          ? aiCard(activePick, statusOf(activePick.id), true)
-          : picks
-              .map((pick) => aiCard(pick, statusOf(pick.id), running))
-              .join("");
-      const changeAccount =
-        activePick !== undefined && S.confirmingDeepSeek !== true && !running
-          ? '<div class="chips chips-start"><button type="button" class="chip sm quiet" data-ai-change>Change account</button></div>'
-          : "";
-      const confirmDeepSeek =
-        S.confirmingDeepSeek === true
-          ? '<div class="tile" data-deepseek-disclosure><div class="kv"><b>DeepSeek covers memory only</b><span>OpenRouter</span></div><div class="say">Ask Life and agents need a separate agent account, which you can add in AI accounts any time without a second subscription.</div><div class="say">Typical usage is $5 to $20 a month billed through OpenRouter. Separately, Life sets a $20 spending cap on your key (adjustable on OpenRouter any time) and uses zero data retention providers only.</div><div class="chips"><button type="button" class="chip sm quiet" data-ai-cancel-confirm>Cancel</button></div></div>'
-          : "";
-      const interruptedLabel =
-        S.aiInterrupted === "codex"
-          ? "ChatGPT"
-          : S.aiInterrupted === "openrouter"
-            ? "DeepSeek"
-            : S.aiInterrupted === "claude"
-              ? "Claude"
-              : "AI";
-      const interrupted =
-        S.aiInterrupted && !S.flows.ai
-          ? `<div class="tile" data-ai-interrupted><div class="why">${esc(interruptedLabel)} sign-in was interrupted when this page reloaded.</div><div class="chips"><button type="button" class="chip sm" data-resume-ai="${esc(S.aiInterrupted)}">Try again</button></div></div>`
-          : "";
-      const flow = S.flows.ai
-        ? `<div class="tile">${flowLines(S, "ai")}</div>`
+  /** The memory AI's cards and what the picked one runs: setup's own step, and part of AI accounts once Life is set up,
+   * where every card stays in sight.
+   * @param {boolean} isInAccounts */
+  const memoryControls = (isInAccounts) => {
+    const running = S.flows.ai?.running === true;
+    const isSigningIn = isInAccounts && AGENTS.signIn !== undefined;
+    const picks =
+      /** @type {{ id: string, fig?: string, figSmall?: string, line: string, name: string }[]} */ (
+        /** @type {unknown} */ (
+          typeof aiPicks === "function" ? aiPicks() : (AI_PICKS ?? [])
+        )
+      );
+    const selected =
+      S.confirmingDeepSeek === true
+        ? "openrouter"
+        : (S.ai ?? (S.app?.started ? S.settings?.engine : null));
+    const readAiIntegration =
+      /** @type {(() => { problem?: string, state?: string } | undefined) | undefined} */ (
+        /** @type {unknown} */ (aiIntegration)
+      );
+    /** @param {string} id */
+    const statusOf = (id) =>
+      aiCardStatusOf(S, readAiIntegration?.()?.state, id);
+    const activePick =
+      S.confirmingDeepSeek === true
+        ? picks.find((p) => p.id === "openrouter")
+        : !isInAccounts &&
+            S.flows.ai !== undefined &&
+            S.ai !== null &&
+            S.ai !== ""
+          ? picks.find((p) => p.id === S.ai)
+          : undefined;
+    const cards =
+      activePick !== undefined
+        ? aiCardsHtml([aiCard(activePick, statusOf(activePick.id), true)])
+        : aiCardsHtml(
+            picks.map((pick) =>
+              aiCard(pick, statusOf(pick.id), running || isSigningIn)
+            )
+          );
+    const changeAccount =
+      activePick !== undefined && S.confirmingDeepSeek !== true && !running
+        ? '<div class="chips chips-start"><button type="button" class="chip sm quiet" data-ai-change>Change account</button></div>'
         : "";
-      const readiness =
-        S.confirmingDeepSeek === true
-          ? ""
-          : aiReadinessTileOf(S, readAiIntegration?.());
-      const later =
-        activePick !== undefined &&
-        S.app?.started &&
-        S.flows.ai?.why &&
-        !running &&
-        !S.needsAI &&
-        readAiIntegration?.()?.state !== "working"
-          ? `<div class="chips"><button type="button" class="chip" data-skip>Set up ${esc(activePick.name)} later</button></div><div class="priv">You can pair your phone now. Memory needs ${esc(activePick.name)}. Return to setup from the Life tray icon to sign in.</div>`
-          : "";
-      const codex = codexControls(S);
-      const privacy =
-        selected === "openrouter"
-          ? `<div class="priv">OpenRouter keeps no copy, and Life only uses providers that promise to keep nothing (zero data retention). Life caps your key at $20; change it on OpenRouter any time.</div>`
-          : "";
-      return `${mark()}<h2 class="q">Which AI should Life use for memory?</h2><p class="lead">Your agents send work and context to the ChatGPT or Claude subscription you choose here unless you’ve already picked an agent account. DeepSeek alone is for memory only.</p><div class="opts">${cards}</div>${changeAccount}${confirmDeepSeek}${interrupted}${flow}${readiness}${later}${codex}${privacy}`;
-    },
+    const confirmDeepSeek =
+      S.confirmingDeepSeek === true
+        ? `<div class="tile" data-deepseek-disclosure><div class="kv"><b>DeepSeek covers memory only</b><span>OpenRouter</span></div><div class="say">Ask Life and agents need a separate agent account, which you can add in AI accounts any time without a second subscription.</div><div class="say">Typical usage is $5 to $20 a month billed through OpenRouter. Separately, Life sets a $20 spending cap on your key (adjustable on OpenRouter any time) and uses zero data retention providers only.</div><div class="chips">${isInAccounts ? '<button type="button" class="chip sm" data-ai-confirm="openrouter">Continue with DeepSeek</button>' : ""}<button type="button" class="chip sm quiet" data-ai-cancel-confirm>Cancel</button></div></div>`
+        : "";
+    const interruptedLabel =
+      S.aiInterrupted === "codex"
+        ? "ChatGPT"
+        : S.aiInterrupted === "openrouter"
+          ? "DeepSeek"
+          : S.aiInterrupted === "claude"
+            ? "Claude"
+            : S.aiInterrupted === "both"
+              ? "Claude and DeepSeek"
+              : "AI";
+    const interrupted =
+      S.aiInterrupted && !S.flows.ai
+        ? `<div class="tile" data-ai-interrupted><div class="why">${esc(interruptedLabel)} sign-in was interrupted when this page reloaded.</div><div class="chips"><button type="button" class="chip sm" data-resume-ai="${esc(S.aiInterrupted)}">Try again</button></div></div>`
+        : "";
+    const flow = S.flows.ai
+      ? `<div class="tile">${isInAccounts ? flowLines(S, "ai").replace("press Change account", "pick another account") : flowLines(S, "ai")}</div>`
+      : "";
+    const readiness =
+      isInAccounts || S.confirmingDeepSeek === true
+        ? ""
+        : aiReadinessTileOf(S, readAiIntegration?.());
+    const later =
+      activePick !== undefined &&
+      S.app?.started &&
+      S.flows.ai?.why &&
+      !running &&
+      !S.needsAI &&
+      readAiIntegration?.()?.state !== "working"
+        ? `<div class="chips"><button type="button" class="chip" data-skip>Set up ${esc(activePick.name)} later</button></div><div class="priv">You can pair your phone now. Memory needs ${esc(activePick.name)}. Return to setup from the Life tray icon to sign in.</div>`
+        : "";
+    const codex = codexControls(S);
+    const privacy =
+      selected === "openrouter" || selected === "both"
+        ? `<div class="priv">OpenRouter keeps no copy, and Life only uses providers that promise to keep nothing (zero data retention). Life caps your key at $20; change it on OpenRouter any time.</div>`
+        : "";
+    return `${cards}${changeAccount}${confirmDeepSeek}${interrupted}${flow}${readiness}${later}${codex}${privacy}`;
+  };
+  return {
+    agents: () => agentsPage(S, memoryControls(true)),
+    ai: () =>
+      `${mark()}<h2 class="q">Which AI should Life use for memory?</h2><p class="lead">Your agents send work and context to the ChatGPT or Claude subscription you choose here unless you’ve already picked an agent account. DeepSeek alone is for memory only.</p>${memoryControls(false)}`,
     backup() {
       const { checkedBackup, hasBackup, saveWhy, settings } =
         /** @type {{ checkedBackup: boolean, hasBackup: boolean, saveWhy: string, settings: { backup?: { repository: string } | null } }} */ (

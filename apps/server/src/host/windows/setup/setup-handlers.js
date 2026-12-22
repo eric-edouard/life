@@ -243,6 +243,7 @@ export function createSetupHandlers(rawCtx) {
     const signInId = d.agentSignIn;
     if (signInId !== undefined) {
       AGENTS.backupDraft = undefined;
+      S.confirmingDeepSeek = false;
       closeSignInTab();
       signInTab = window.open("", "_blank");
       AGENTS.popupBlocked = signInTab === null;
@@ -894,6 +895,7 @@ export function createSetupHandlers(rawCtx) {
       }
     },
     agents: async () => {
+      S.confirmingDeepSeek = false;
       if (S.app?.started === false) {
         go(-stepAt());
         return;
