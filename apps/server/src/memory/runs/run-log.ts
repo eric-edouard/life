@@ -493,7 +493,7 @@ const NEWLINE = 10;
  * A file's lines from its end, newest first, read back a block at a time, each with the byte after its newline
  * (`end`, a page's cursor); only those ending by `stop` when given. A torn last line (no newline yet) is left out.
  */
-function* linesFromEnd(path: string, stop: number | null = null) {
+export function* linesFromEnd(path: string, stop: number | null = null) {
   let fd: number;
   try {
     fd = openSync(path, "r");

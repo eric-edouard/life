@@ -21,7 +21,7 @@ import { WINDOWS } from "./platform";
 
 export const LOG_DIR = join(LIFE_STATE_DIR, "log");
 
-type LogKind =
+export type LogKind =
   | "matter.carry"
   | "matter.catch"
   | "matter.stale_write"
