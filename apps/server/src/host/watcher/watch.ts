@@ -30,6 +30,10 @@ import {
 import type { readPeople } from "../../memory/people/read-people";
 import { findRef, readsOnce } from "../../memory/reads/find-refs";
 import { parseRef } from "../../memory/refs/refs";
+import {
+  arrivalsGate,
+  headroomEveryFiveMinutes,
+} from "../../memory/runs/schedule";
 import { isLocked } from "../../memory/store/memory-lock";
 import { dayNow } from "../../memory/time/zone-store";
 import type { gather } from "../../memory/units/gather";
@@ -189,6 +193,15 @@ export const fileDescriptions = supervisedJob({
   run: (events: SourceEvent[]) => describeFilesOnArrival(events),
 });
 
+const headroom = headroomEveryFiveMinutes();
+const mayScreenArrivals = arrivalsGate(headroom);
+/** Drawing visuals can wait: none starts while memory's subscription is over its reserve. */
+const unlessOverReserve = async (draw: () => Promise<unknown>) => {
+  if ((await headroom()) !== "over") {
+    await draw();
+  }
+};
+
 const startArrivalReader = supervisedJob({
   every: TODAY_EVERY,
   name: "watch.arrivals",
@@ -200,21 +213,23 @@ const startArrivalReader = supervisedJob({
     const res = await runMatterArrival(
       { ...evidence, voice: await voice() },
       people,
-      { readers: hostObserverReaders() }
+      { mayStart: mayScreenArrivals, readers: hostObserverReaders() }
     );
     if (!isOn("agentService")) {
       recordInboxDelivered();
     }
     if (!isMeasuredCopy()) {
       const reads = readsOnce();
-      backfillOpenMatterVisuals({
-        canOpenRef: async (bare) => {
-          const parsed = parseRef(bare);
-          return "error" in parsed
-            ? false
-            : (await findRef(parsed, reads)).found;
-        },
-      }).catch((error: unknown) =>
+      unlessOverReserve(() =>
+        backfillOpenMatterVisuals({
+          canOpenRef: async (bare) => {
+            const parsed = parseRef(bare);
+            return "error" in parsed
+              ? false
+              : (await findRef(parsed, reads)).found;
+          },
+        })
+      ).catch((error: unknown) =>
         log("run.error", {
           ...errorOf(error),
           step: "watch.matter-visual-arrival",
@@ -269,21 +284,25 @@ export async function watch(
     installCodex("startup").catch((error: unknown) =>
       log("run.error", { ...errorOf(error), step: "watch.codex" })
     );
-    backfillOpenAskVisuals(() => {
-      const reads = readsOnce();
-      return (ref) => findRef(ref, reads);
-    }).catch((error: unknown) =>
+    unlessOverReserve(() =>
+      backfillOpenAskVisuals(() => {
+        const reads = readsOnce();
+        return (ref) => findRef(ref, reads);
+      })
+    ).catch((error: unknown) =>
       log("run.error", { ...errorOf(error), step: "watch.ask-visual-backfill" })
     );
     const matterReads = readsOnce();
-    backfillOpenMatterVisuals({
-      canOpenRef: async (bare) => {
-        const parsed = parseRef(bare);
-        return "error" in parsed
-          ? false
-          : (await findRef(parsed, matterReads)).found;
-      },
-    }).catch((error: unknown) =>
+    unlessOverReserve(() =>
+      backfillOpenMatterVisuals({
+        canOpenRef: async (bare) => {
+          const parsed = parseRef(bare);
+          return "error" in parsed
+            ? false
+            : (await findRef(parsed, matterReads)).found;
+        },
+      })
+    ).catch((error: unknown) =>
       log("run.error", {
         ...errorOf(error),
         step: "watch.matter-visual-backfill",

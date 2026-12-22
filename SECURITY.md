@@ -416,6 +416,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   disk exception, app, server or host failure. Known host errors distinguish setup, account checks, voice service,
   voice feed, spoken requests and pendant presses. Ask Life distinguishes failure to start, provider
   failure, lost reply stream, stopped agent host, an empty reply and other interruptions.
+  A computer update that failed, rolled back or needs help, and a data migration that failed, are fixed categories of
+  their own, with no reason, path or data.
   Under Share error reports, fixed AI failure categories distinguish Codex, Claude or other, a
   confirmed plan limit, a limit of unknown kind, other provider errors, failed backup
   attempts, sign-ins and updates, and fixed pre-prompt Ask Life refusal reasons (`ask_refused_*`:
@@ -426,7 +428,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   request identifiers, raw reasons or internal step names leave. When a phone first reports at least five minutes of unsent speech,
   it also sends a fixed category (upload failing, deferred or waiting). The heartbeat, queue length and audio stay
   out of developer reports. Share feature usage sends an event for an answered phone ask or a
-  phone message search, and the iPhone's setup, pairing, voice training and sync steps. His paired phone posts them to its
+  phone message search, each step of a computer update once (offered, downloading, installing, started, with the
+  versions before and after), and the iPhone's setup, pairing, voice training and sync steps. His paired phone posts them to its
   Life (`POST /reporting/phone`, his phone's app only, `http/phone-reporting-route.ts`), which forwards only fixed
   event names, enum fields (the step, Omi or Limitless, the connection state, the failure class), the pendant's
   firmware version and an Omi firmware update's versions before and after, as numbers ("1.1.20", "3.0.19"), and whole seconds;

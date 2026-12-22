@@ -40,6 +40,27 @@ describe("developer reporting", (): void => {
     }
   });
 
+  it("sends a computer update's step with its two versions alone", () => {
+    const report = {
+      event: "host_update_step",
+      from: "1.0.0",
+      step: "started",
+      to: "1.1.0",
+    };
+    expect(runFailureOf("startup-admission")).toBe("host_migration_failed");
+    expect(captureOf(errors, report, start)).toBeUndefined();
+    expect(captureOf(usage, report, start)?.properties).toMatchObject({
+      from: "1.0.0",
+      step: "started",
+      to: "1.1.0",
+    });
+    for (const invalid of [{ to: "private" }, { reason: "private" }]) {
+      expect(
+        captureOf(usage, { ...report, ...invalid }, start)
+      ).toBeUndefined();
+    }
+  });
+
   it("only lets fixed voice and sync observations through feature usage", () => {
     for (const input of [
       { event: "voice_setup_state", step: "voice", state: "profile_saved" },

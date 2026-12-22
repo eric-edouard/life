@@ -190,7 +190,9 @@ The night, backup and bridge restart use the Mac's civil date and hour for their
 - **Changed prompt cases:** `LIFE_OWNER_DATA_DIR=<fabricated root> LIFE_STATE_DIR=<isolated state> bun scripts/evals/prompt-versions.ts --run-cases --stage <stage>` uses the one stage/suite/case table in `test-data/model-stage-fixtures.json`. The root must contain `fabricated-prompt-cases.json`, fabricated truth naming Avery as the owner, and zones. Self-check cases supply their own preview cards. For `main-session` and `answer-first`, the rendered instructions include the executable, checkout and data paths. Run with copies of Bun, code (`LIFE_CODE_DIR`), fabricated data and isolated state outside any home directory. Check the rendered paths before calling a model and copy back only the verified receipts and calls. It renders production instructions, checks the monthly budget and any shared nightly reserve before each bounded call and writes positive-call evidence to `prompts/rechecks/`. Ordinary checks replay fake I/O and validate existing evidence without asking models; replay can never freeze a bumped version. Unchanged historical versions retain their recorded rechecks. A receipt goes stale when its prompt, its stage's code digest or a system its cases rendered changes (`renderedSystemProblemsOf`, the owner name and machine paths made neutral); the owner-request prompts' version pointers (`owner-request-pages.ts`) are in no code digest and `agent-packet.ts` is omitted from `main-session` and `answer-first` (kept on `agent-service-brief`), so an edit there stales only the stages it renders differently.
 - **Subscription reserve.** Above `subscriptionReservePercent` (75 by default), imports, history, evaluations,
   benchmarks and optional enrichment wait on the subscription doing that work. Direct requests, local capture
-  and core nightly work remain eligible. The monthly budget still applies. Unknown usage permits progress.
+  and core nightly work remain eligible. Matter screening is held too: over the reserve, one chunk of yesterday's and
+  today's arrivals goes through each hour, voice first since the night reads chats only (`arrivalsGate`), and the night's held arrivals and routine sweep stop, their items left unseen
+  and due (`nightGate`: four calls a night for held arrivals when no reading comes). Visuals wait. The monthly budget still applies. Unknown usage permits progress.
   Subscription history releases the lock after each model call. With a fresh reading at or below reserve,
   another unit can start in the same 20-minute turn after rechecking the budget and allowance. With unknown usage
   it yields after one call until the next eligible half-hourly tick. A yield never counts as a retry. Metered history keeps its usual concurrency.
@@ -615,6 +617,14 @@ FROM events
 WHERE event = 'setup_stalled' AND timestamp > now() - INTERVAL 15 MINUTE
 ORDER BY timestamp DESC
 ```
+
+## Computer updates
+
+In PostHog EU, `host_update_step` (Share feature usage) follows one install's update by `step`, `from` and `to`:
+`offered`, `downloading`, `installing`, then `started` once the new version runs. An `offered` with no `started` is
+an update not taken or stuck. Failures are `$exception_fingerprint` (Share error reports): `host_update_failed`,
+`host_update_rolled_back`, `host_update_needs_help` and `host_migration_failed`. The steps are read each minute, so a
+quick one can be missed. The two switches have different IDs: never join them.
 
 ## Audits
 

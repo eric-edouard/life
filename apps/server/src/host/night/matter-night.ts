@@ -10,6 +10,7 @@ import { readOpenMatters } from "../../memory/matters/matter-index-reads";
 import { sweepMatters } from "../../memory/matters/matter-sweep";
 import { liveMatterBook, readMatterBook } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/people/read-people";
+import { readHeadroom } from "../../memory/runs/schedule";
 import { dayNow } from "../../memory/time/zone-store";
 import { gather } from "../../memory/units/gather";
 import { enabledSources, quietly } from "../../memory/units/sources";
@@ -19,7 +20,27 @@ const HELD_DAYS = 30;
 
 const HELD_PASSES = 25;
 
-const screenHeldArrivals = async (now: Date) => {
+/**
+ * The night's catch-up after days off can be weeks of messages: it stops at the subscription's reserve, read again before
+ * each call, and with no reading takes `UNREAD_CALLS` a night. What it leaves stays unseen and due.
+ */
+const UNREAD_CALLS = 4;
+
+export const nightGate = (read = readHeadroom) => {
+  let unread = 0;
+  return async (): Promise<boolean> => {
+    const headroom = await read();
+    if (headroom === "unknown") {
+      unread += 1;
+    }
+    return headroom !== "over" && unread <= UNREAD_CALLS;
+  };
+};
+
+const screenHeldArrivals = async (
+  now: Date,
+  mayStart: () => Promise<boolean>
+) => {
   const today = dayNow(now);
   const people = await readPeople();
   const evidence = await gather(
@@ -30,6 +51,7 @@ const screenHeldArrivals = async (now: Date) => {
   let left = Number.POSITIVE_INFINITY;
   for (let pass = 0; pass < HELD_PASSES; pass += 1) {
     const { items } = await runMatterArrival(evidence, people, {
+      mayStart,
       night: true,
       now,
       readers: hostObserverReaders(now),
@@ -42,7 +64,7 @@ const screenHeldArrivals = async (now: Date) => {
 };
 
 export const runNightlyMatterSweep = async (now: Date) => {
-  await screenHeldArrivals(now).catch((e: unknown) =>
+  await screenHeldArrivals(now, nightGate()).catch((e: unknown) =>
     log("run.error", { ...errorOf(e), step: "matter.held" })
   );
   // A matter resting only on mail Mail since moved to junk or trash closes (case junked-mail-closes-matter).
@@ -56,7 +78,12 @@ export const runNightlyMatterSweep = async (now: Date) => {
   } catch (e) {
     log("run.error", { ...errorOf(e), step: "matter.junked" });
   }
-  await sweepMatters({ now, readers: hostObserverReaders(now) }).catch(
+  await sweepMatters({
+    // Its own `cap` bounds it when no reading comes.
+    mayStart: async () => (await readHeadroom()) !== "over",
+    now,
+    readers: hostObserverReaders(now),
+  }).catch(
     (e: unknown) => log("run.error", { ...errorOf(e), step: "matter.sweep" })
   );
   if (!isOn("agentService")) {

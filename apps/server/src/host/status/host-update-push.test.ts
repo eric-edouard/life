@@ -11,6 +11,7 @@ import {
 } from "../../sources/voice-server/voice-server-push";
 import { WATCH_JOBS } from "../watcher/watch-jobs";
 import { announceHostUpdate } from "./host-update-push";
+import { reportHostUpdate, reportParkedUpdate } from "./host-update-report";
 
 const START = 1_798_000_000_000;
 const OFFER_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
@@ -124,7 +125,76 @@ test("host-update-push-old-relay: a relay that refuses the new kind raises no br
   }
 });
 
-test("host-update-push: the watcher runs it every ten minutes", () => {
+test("host-update-push: the watcher runs it every minute", () => {
   const job = WATCH_JOBS.find(({ name }) => name === "watch.host-update");
-  expect(job?.every).toBe(10 * MIN);
+  expect(job?.every).toBe(MIN);
+});
+
+test("host-update-reported: each step and failure once, the new version's first run, never a reason", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-update-report-"));
+  const h = hostIn(dir);
+  const reports: unknown[] = [];
+  const host = {
+    dir,
+    now: () => START,
+    report: (event: unknown) => {
+      reports.push(event);
+    },
+    reported: join(dir, "reported.json"),
+  };
+  const see = (over: Record<string, unknown>) => {
+    h.status(over);
+    reportHostUpdate(host);
+    reportHostUpdate(host);
+  };
+  try {
+    reportHostUpdate(host);
+    expect(reports).toStrictEqual([]);
+    see({});
+    see({ phase: "downloading" });
+    see({ phase: "failed", reason: "private detail" });
+    see({ current: "1.1.0", phase: "current", target: undefined });
+    const step = { event: "host_update_step", from: "1.0.0", to: "1.1.0" };
+    expect(reports).toStrictEqual([
+      { event: "host_update_step", step: "started", to: "1.0.0" },
+      { ...step, step: "offered" },
+      { ...step, step: "downloading" },
+      "host_update_failed",
+      { ...step, step: "started" },
+    ]);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("host-update-parked-reported: a start that finds the update parked reports it once per attempt, and never throws", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-update-parked-"));
+  const reports: unknown[] = [];
+  const host = {
+    dir,
+    now: () => START,
+    report: (event: unknown) => {
+      reports.push(event);
+    },
+    reported: join(dir, "reported.json"),
+  };
+  try {
+    const parked = { id: "attempt-1", target: "1.2.0" };
+    reportParkedUpdate(parked, dir, host);
+    reportParkedUpdate(parked, dir, host);
+    reportParkedUpdate({ ...parked, id: "attempt-2" }, dir, host);
+    expect(reports).toEqual([
+      "host_update_needs_help",
+      "host_update_needs_help",
+    ]);
+    const broken = () => {
+      throw new Error("disk full");
+    };
+    reportParkedUpdate({ ...parked, id: "attempt-3" }, dir, {
+      ...host,
+      report: broken,
+    });
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
 });

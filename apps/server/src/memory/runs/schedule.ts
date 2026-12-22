@@ -141,6 +141,53 @@ export async function spareQuota(engine?: Engine) {
     : undefined;
 }
 
+/** What memory's subscription can still give: `spare`, `over` its reserve, or `unknown` when no reading came. A metered engine always has room here. */
+export const readHeadroom = async (): Promise<"over" | "spare" | "unknown"> => {
+  if (historyLimitOf(llmFor("main").engine) === undefined) {
+    return "spare";
+  }
+  try {
+    return (await spareQuota()) ? "spare" : "unknown";
+  } catch {
+    return "over";
+  }
+};
+
+const HEADROOM_READ_EVERY = 5 * MIN;
+
+/** `readHeadroom` shared by a process's readers: a reading starts the provider's own program, so one holds five minutes. */
+export function headroomEveryFiveMinutes(read = readHeadroom, instant = clock) {
+  let headroom: ReturnType<typeof readHeadroom> | undefined;
+  let readAt = Number.NEGATIVE_INFINITY;
+  return () => {
+    const at = instant().getTime();
+    if (headroom === undefined || at - readAt >= HEADROOM_READ_EVERY) {
+      headroom = read();
+      readAt = at;
+    }
+    return headroom;
+  };
+}
+
+/**
+ * Whether the next chunk of recent arrivals may be screened. Over the reserve one goes through each hour, so a deadline
+ * is still heard. Held items stay unseen and go together later.
+ */
+export function arrivalsGate(read: typeof readHeadroom, instant = clock) {
+  let passedAt = Number.NEGATIVE_INFINITY;
+  return async (): Promise<boolean> => {
+    if ((await read()) !== "over") {
+      return true;
+    }
+    const at = instant().getTime();
+    if (at - passedAt < HOUR) {
+      return false;
+    }
+    passedAt = at;
+    return true;
+  };
+}
+
 /** launchd's tick: a window opens at `earliest` and a run is expected by `latest`, if the Mac is awake and the lock is free. */
 const TICK_MS = 30 * MIN;
 const windowAt = (earliest: Date, why: string) => ({

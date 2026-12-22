@@ -431,18 +431,23 @@ export async function screenChunk(
 
 /**
  * Screens `chunks` in order, each seeing the last one's writes; `onSeen` runs after each chunk whose items are seen (the
- * caller stamps them at once, so a crash mid-pass never screens them again). A throwing chunk is logged and stops the run.
+ * caller stamps them at once, so a crash mid-pass never screens them again). A throwing chunk is logged and stops the run;
+ * so does `mayStart`'s no, which leaves the rest unseen for a later pass.
  */
 export async function screenChunks(
   chunks: readonly MatterBatchItem[][],
   screen: (
     chunk: MatterBatchItem[]
   ) => Promise<{ applied: number; isSeen: boolean; reviewed: boolean }>,
-  onSeen: (chunk: readonly MatterBatchItem[]) => void = () => undefined
+  onSeen: (chunk: readonly MatterBatchItem[]) => void = () => undefined,
+  mayStart: () => Promise<boolean> = () => Promise.resolve(true)
 ) {
   let applied = 0;
   let reviewed = false;
   for (const chunk of chunks) {
+    if (!(await mayStart())) {
+      break;
+    }
     try {
       const res = await screen(chunk);
       applied += res.applied;
@@ -480,6 +485,8 @@ export async function runMatterArrival(
       | false
       | ((ready: AppointmentCandidate[]) => Promise<AppointmentReads>);
     file?: string;
+    /** Asked before each chunk: the subscription's reserve (`arrivalsGate`, the night's `readHeadroom`). */
+    mayStart: () => Promise<boolean>;
     night?: boolean;
     now?: Date;
     observerAsk?: ObserverAsk;
@@ -491,7 +498,7 @@ export async function runMatterArrival(
       conversations: string[]
     ) => Promise<ReadonlyMap<string, SourceLine[]>>;
     where?: string;
-  } = {}
+  }
 ): Promise<ArrivalMatterResult> {
   const now = opts.now ?? clock();
   const online = opts.online ?? isModelProviderReachable;
@@ -516,7 +523,8 @@ export async function runMatterArrival(
     dayNow(now),
     opts.spoken ?? ((turns, convs) => turnLines(turns, convs, people.resolve))
   );
-  const items = [...chatItems, ...voiceItems];
+  // Voice first: it is read for two days only, chats have the night for a month (case voice-before-held-chats).
+  const items = [...voiceItems, ...chatItems];
   if (items.length === 0 && candidates.length === 0) {
     return { applied: 0, appointmentReads: 0, items: 0, reviewed: false };
   }
@@ -547,7 +555,8 @@ export async function runMatterArrival(
         nextSeen[item.ref] = stamp;
       }
       writeSeen();
-    }
+    },
+    opts.mayStart
   );
   // A unit's appointment read runs once all its items are seen (case matter-appointment-seen-after-screening); its
   // keys are then seen too. A read that failed is not done: its keys stay unseen (case appointment-failed-not-stamped).

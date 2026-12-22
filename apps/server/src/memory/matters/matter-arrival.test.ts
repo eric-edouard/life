@@ -38,6 +38,7 @@ afterEach(() => {
   }
 });
 
+const anytime = () => Promise.resolve(true);
 const PEOPLE_NAMES: Record<string, string> = {
   "person:p-one": "P One",
   "person:p-two": "P Two",
@@ -85,6 +86,7 @@ describe("runMatterArrival (appointment shell)", () => {
         { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
         people,
         {
+          mayStart: anytime,
           appointments: (ready) => {
             read.push(ready.length);
             return Promise.resolve({ failed: [], stored: ready.length });
@@ -126,6 +128,7 @@ describe("runMatterArrival (appointment shell)", () => {
         { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
         people,
         {
+          mayStart: anytime,
           appointments: (ready) => {
             read.push(ready.length);
             return Promise.resolve(
@@ -173,6 +176,7 @@ describe("runMatterArrival (appointment shell)", () => {
         { built: [group], fileEvents: [], fileLines: new Map() },
         people,
         {
+          mayStart: anytime,
           appointments: false,
           file: join(dir, "matter-log.jsonl"),
           night,
@@ -194,6 +198,7 @@ describe("runMatterArrival (appointment shell)", () => {
       { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
       people,
       {
+        mayStart: anytime,
         appointments: false,
         file,
         now: new Date("2026-12-02T10:20:00.000Z"),
@@ -257,6 +262,7 @@ describe("runMatterArrival (appointment shell)", () => {
       { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
       people,
       {
+        mayStart: anytime,
         appointments: false,
         file,
         observerAsk: () =>
@@ -315,6 +321,7 @@ describe("arrival ticks (findings 1, 2, 11a)", () => {
       { built: [manyBuilt(SIX_CHUNKS)], fileEvents: [], fileLines: new Map() },
       people,
       {
+        mayStart: anytime,
         appointments: false,
         file: join(dir, "matter-log.jsonl"),
         now: new Date("2026-12-02T12:20:00.000Z"),
@@ -330,6 +337,28 @@ describe("arrival ticks (findings 1, 2, 11a)", () => {
     expect(calls).toBe(MAX_CHUNKS_PER_TICK);
     const seen: object = await Bun.file(seenPath).json();
     expect(Object.keys(seen)).toHaveLength(MAX_CHUNKS_PER_TICK * CHUNK_ITEMS);
+  });
+
+  it("arrival-held-at-reserve: a no before a chunk runs no more calls and leaves the rest unseen", async () => {
+    const seen: number[] = [];
+    let asked = 0;
+    let calls = 0;
+    await screenChunks(
+      [[], [], []],
+      () => {
+        calls += 1;
+        return Promise.resolve({ applied: 0, isSeen: true, reviewed: true });
+      },
+      () => {
+        seen.push(calls);
+      },
+      () => {
+        asked += 1;
+        return Promise.resolve(asked === 1);
+      }
+    );
+    expect(calls).toBe(1);
+    expect(seen).toStrictEqual([1]);
   });
 
   it("matter-arrival-chunk-error-logged: a throwing chunk is logged as matter.arrival and stops the run", async () => {
@@ -375,6 +404,7 @@ describe("arrival crashes (finding 2)", () => {
           },
           people,
           {
+            mayStart: anytime,
             appointments: (ready) => {
               read.push(ready.length);
               return Promise.resolve({ failed: [], stored: ready.length });
@@ -420,6 +450,7 @@ describe("arrival crashes (finding 2)", () => {
       },
       people,
       {
+        mayStart: anytime,
         appointments: false,
         file: join(tempDir(), "matter-log.jsonl"),
         now: new Date("2026-12-02T12:20:00.000Z"),
@@ -664,4 +695,79 @@ test("an accepted sibling survives a rejected action and new evidence on retry",
   expect(readOpenMatters(NO_DELETIONS, file)).toMatchObject([
     { id, sources: [{ ref: next.ref, quote: next.text }] },
   ]);
+});
+
+describe("the reserve's gate over a whole pass", () => {
+  /** One pass over 60 chat lines and 2 spoken ones, letting `chunks` through. */
+  const passOf = async (chunks: number) => {
+    const dir = tempDir();
+    const seenPath = join(dir, "matter-seen.json");
+    const spokenUnit = sampleBuilt();
+    spokenUnit.unit = {
+      ...spokenUnit.unit,
+      id: "unit_222222222222",
+      key: "conv-1",
+      source: "voice",
+      stats: { chars: 30, fromMe: 1, items: 2 },
+    };
+    let calls = 0;
+    let asked = 0;
+    await runMatterArrival(
+      {
+        built: [manyBuilt(60)],
+        fileEvents: [],
+        fileLines: new Map(),
+        voice: {
+          built: [spokenUnit],
+          closed: new Set(["conv-1"]),
+          turns: new Map(),
+        },
+      },
+      people,
+      {
+        appointments: false,
+        file: join(dir, "matter-log.jsonl"),
+        mayStart: () => {
+          asked += 1;
+          return Promise.resolve(asked <= chunks);
+        },
+        now: new Date("2026-12-02T12:00:00.000Z"),
+        observerAsk: () => {
+          calls += 1;
+          return Promise.resolve({ actions: [] });
+        },
+        online: anytime,
+        readers: stubReaders,
+        seenPath,
+        spoken: () =>
+          Promise.resolve(
+            new Map([
+              [
+                "unit_222222222222",
+                ["voice:a", "voice:b"].map((ref) => ({
+                  at: "2026-12-02T10:00:00.000Z",
+                  ref,
+                  speaker: "person:p-one",
+                  text: "I will send the deposit tomorrow",
+                })),
+              ],
+            ])
+          ),
+      }
+    );
+    return { calls, seen: readFileSync(seenPath, "utf8") };
+  };
+
+  it("arrival-reserve-stops-calls: a no makes no model call and marks nothing seen", async () => {
+    const { calls, seen } = await passOf(0);
+    expect(calls).toBe(0);
+    expect(JSON.parse(seen)).toEqual({});
+  });
+
+  it("voice-before-held-chats: the one chunk let through carries his voice, which the night never reads", async () => {
+    const { seen } = await passOf(1);
+    expect(seen).toContain("voice:a");
+    expect(seen).toContain("voice:b");
+    expect(seen.match(/^ {2}"/gmu)).toHaveLength(CHUNK_ITEMS);
+  });
 });
