@@ -1,3 +1,4 @@
+import { lstatSync } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
@@ -16,6 +17,7 @@ import { readHostUpdateStatus } from "./host-update-status";
 const Reported = z.strictObject({
   running: z.string().optional(),
   step: z.string().optional(),
+  unreadable: z.number().optional(),
 });
 
 const REPORTED_STEPS = {
@@ -58,6 +60,30 @@ export function reportParkedUpdate(
     if (last.step !== step) {
       host.report("host_update_needs_help");
       writeJson(host.reported, { ...last, step });
+    }
+  } catch (error) {
+    // A report never holds the start.
+    log("run.error", { ...errorOf(error), step: "host-update.report" });
+  }
+}
+
+/**
+ * Tells the developer, once, that an update's journal couldn't be read: at the start that finds it (`transaction.json`),
+ * or once the Mac app or Windows' watcher moved it aside (`transaction.json.unreadable`). Moving it keeps its time.
+ */
+export function reportUnreadableUpdate(
+  file: "transaction.json" | "transaction.json.unreadable",
+  stateDir = LIFE_STATE_DIR,
+  host = reporterOf(stateDir)
+): void {
+  try {
+    const at = lstatSync(join(host.dir, file), {
+      throwIfNoEntry: false,
+    })?.mtimeMs;
+    const last = Reported.safeParse(readJson(host.reported)).data ?? {};
+    if (at !== undefined && last.unreadable !== at) {
+      host.report("host_update_needs_help");
+      writeJson(host.reported, { ...last, unreadable: at });
     }
   } catch (error) {
     // A report never holds the start.

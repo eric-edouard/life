@@ -312,8 +312,10 @@ test("heard in person counts in another conversation, within 90 days either side
 // His report of 22 Nov: a client met by video, set by mail for that day, was never offered: 12 people heard in the 90
 // days filled the list first.
 test("a plan for that day is offered before the people heard in the 90 days, who cannot crowd it out", () => {
-  const heard = Array.from({ length: 12 }, (_, i) => ({
-    at: `2026-10-${String(10 + i).padStart(2, "0")}T10:00:00.000Z`,
+  const heard = Array.from({ length: POSSIBLE_SPEAKERS }, (_, i) => ({
+    at: new Date(
+      Date.parse("2026-10-10T10:00:00.000Z") + (i * DAY) / 4
+    ).toISOString(),
     ref: `person:heard-${i}`,
   }));
   expect(possible({ heard, scheduled: ["person:client"] })).toContain(
@@ -354,33 +356,34 @@ test("a plan's project or organization brings its people, an organization's past
   expect(plannedPeopleOf("project:other", truth)).toEqual(["project:other"]);
 });
 
-test("at most 12 are offered, those on a call before the rest, the most recently heard first", () => {
-  const heard = Array.from({ length: 20 }, (_, i) => ({
+test("at most `POSSIBLE_SPEAKERS` are offered, those on a call before the rest, the most recently heard first", () => {
+  const heard = Array.from({ length: 60 }, (_, i) => ({
     at: new Date(
-      Date.parse("2026-10-20T10:00:00.000Z") + (i * DAY) / 4
+      Date.parse("2026-10-20T10:00:00.000Z") + (i * DAY) / 12
     ).toISOString(),
     ref: `person:h${String(i).padStart(2, "0")}`,
   }));
   const offered = possible({ heard, onCall: ["person:caller"] });
   expect(offered).toHaveLength(POSSIBLE_SPEAKERS);
-  expect(offered.slice(0, 2)).toEqual(["person:caller", "person:h19"]);
+  expect(offered.slice(0, 2)).toEqual(["person:caller", "person:h59"]);
 });
 
-test("a brief holds what he is to them, their language, family and home, how he met them and who is often with them, in 300 characters", () => {
+test("a brief holds what he is to them, their language, family and home, how he met them and who is often with them, how they met first when it is cut", () => {
   const brief = namingBriefOf({
     byCall: ["2026-10-02"],
     details: [
       { from: "contacts", kind: "home", text: "Lyon" },
       { from: "contacts", kind: "family", text: "sister: Mia" },
-      { from: "contacts", kind: "work", text: "ignored" },
+      { from: "contacts", kind: "work", text: "Acme" },
     ],
     inPerson: ["2026-10-20", "2026-10-25", "2026-10-26"],
     languages: ["fr"],
     often: ["Ben", "Cleo"],
+    plan: "Lunch at noon",
     relation: "close friend",
   });
   expect(brief).toBe(
-    "close friend; speaks French; lives in Lyon; family sister: Mia; heard in person on 3 days, by call on 1 days, last on 2026-10-26; often recorded the same days as Ben and Cleo"
+    "close friend; speaks French; heard in person on 3 days, by call on 1 days, last on 2026-10-26; often recorded the same days as Ben and Cleo; planned that day: Lunch at noon; lives in Lyon; family sister: Mia; works at Acme"
   );
   // person-languages-list: one language reads as before the list; two are both named.
   expect(
@@ -429,13 +432,11 @@ test("his expected company: a one-to-one message or call from 6 hours before the
   ]);
 });
 
-test("how sure a guess is, counted by code: sure needs the model's sure, two signals and nothing elsewhere; likely one signal", () => {
-  expect(namingConfidenceOf("sure", 2, false)).toBe("sure");
-  expect(namingConfidenceOf("sure", 3, true)).toBe("likely");
-  expect(namingConfidenceOf("sure", 1, false)).toBe("likely");
-  expect(namingConfidenceOf("likely", 4, false)).toBe("likely");
-  expect(namingConfidenceOf("sure", 0, false)).toBe("weak");
-  expect(namingConfidenceOf("weak", 3, false)).toBe("weak");
+test("how sure a guess is: the model's own word, a sure one lowered to likely only where the sound contradicts it", () => {
+  expect(namingConfidenceOf("sure", false)).toBe("sure");
+  expect(namingConfidenceOf("sure", true)).toBe("likely");
+  expect(namingConfidenceOf("likely", true)).toBe("likely");
+  expect(namingConfidenceOf("weak", false)).toBe("weak");
 });
 
 test("a name said is a whole word of 3 letters or more of the person's name or a chat title, accents and case aside", () => {
@@ -560,7 +561,6 @@ test("companyMessagesOf includes group-chat senders and owner messages in those 
     () => false
   );
   expect(offered.slice(0, 2)).toEqual(["person:planned", "person:sound-match"]);
-  expect(offered).toHaveLength(12);
 
   // Bulk events are skipped; an inactive group member (>6h ago) does not receive a recent owner message.
   const withOldAndBulk: SourceEvent[] = [

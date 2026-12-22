@@ -2,6 +2,7 @@ import { DAY } from "../../core/clock";
 import type { Preferences } from "../../core/preferences";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { MatterNow } from "../../records/matter-event";
+import { ASK_WITHIN_DAYS } from "../asks/opening-part";
 import type { InstructionSubject, OwnerInstruction } from "./instructions";
 import { effectOf, instructionsOn } from "./instructions";
 
@@ -91,11 +92,10 @@ export const interruptsOf = (
 export const askLookAtOf = (
   dues: readonly string[],
   at: string,
-  askWithinDays: number,
   isHiddenAt: (when: Date) => boolean
 ) => {
   const looks = dues
-    .map((due) => Date.parse(due) - (askWithinDays + 1) * DAY)
+    .map((due) => Date.parse(due) - (ASK_WITHIN_DAYS + 1) * DAY)
     .filter((look) => look > Date.parse(at) && !isHiddenAt(new Date(look)));
   return looks.length ? Math.min(...looks) : undefined;
 };

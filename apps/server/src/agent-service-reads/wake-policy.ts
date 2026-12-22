@@ -1,0 +1,125 @@
+import {
+  CONVERSATION_RECORDED,
+  PAYMENT_BOOKED,
+  STAY_ARRIVED,
+} from "../events/event-channels";
+import {
+  ASK_TOLD,
+  CALL_ENDED,
+  DRAFT_CONTESTED,
+  DRAFT_KEPT,
+  MAIN_QUESTION,
+  MATTER_HANDED_BACK,
+  MESSAGE_RECEIVED,
+  OWNER_REQUEST_ANSWERED,
+  OWNER_REQUEST_DRAFT_EDITED,
+  OWNER_REQUEST_LAPSED,
+  OWNER_REQUEST_REVISION_ASKED,
+  OWNER_REQUEST_WITHDRAWN,
+  REPLY_REACTED,
+  SENT_BACK,
+  WORK_REPORTED,
+} from "../events/events";
+import type { EventRow } from "./agent-service-read";
+
+// The wake policy: what each event an agent can wake on means to the wake rules, one row an event. The rules read it
+// (`requested-work.ts`, `agent-service/wakes/wake-rule.ts`); `queue` takes no event without a row, so a new one does not
+// compile until its row says how it wakes. Its answers are pinned in `agent-service/wakes/wake-policy.test.ts`.
+
+/** One deliberate resume or re-point, atomically recorded with the accepted change. */
+export const ASSIGNMENT_RESUMED = "assignment.resumed";
+/** Event name for facts-only matter wakes (`host/matters/matter-waits.ts`). */
+export const MATTER_WOKE_EVENT = "matter.woke";
+
+interface WakePolicy {
+  /**
+   * When he acted, for the modes that count only what he asked since a moment: `received`, as the row went in (his call
+   * inserted it, no poll); `answer` or `revision`, that part of the payload; `subject` or `subjectRef`, the payload's `at`
+   * when it names the subject the assignment has now. None: no act of his.
+   */
+  actedAt?: "answer" | "received" | "revision" | "subject" | "subjectRef";
+  /** The turn's cause when it wakes at once, or on someone he said to handle directly. */
+  cause: "answer" | "event" | typeof MAIN_QUESTION;
+  /** Wakes the agent at once; any other waits until its chat settles. */
+  isAtOnce: boolean;
+  /** His own act: his words, his answer to a card or the change he asked of one. It alone wakes the agent of a matter he holds. */
+  isHisOwn: boolean;
+  /** His words to an agent: told, asked or reacted to. An assignment is never closed over them unread. */
+  isHisWords: boolean;
+  /** Under fresh initiative it counts from the payload's `at`, when its card settled, not from the row's arrival. */
+  isSettledAt?: true;
+}
+
+/** Something that happened: a message, a payment, a call, a matter's news. */
+const HAPPENED: WakePolicy = {
+  cause: "event",
+  isAtOnce: false,
+  isHisOwn: false,
+  isHisWords: false,
+};
+/** Follow-through on a card or an assignment, told at once. */
+const FOLLOW_THROUGH: WakePolicy = {
+  cause: "answer",
+  isAtOnce: true,
+  isHisOwn: false,
+  isHisWords: false,
+};
+/** His answer to a card, or the change he asked of it. */
+const HIS_ANSWER: WakePolicy = { ...FOLLOW_THROUGH, isHisOwn: true };
+const HIS_WORDS_TOLD: WakePolicy = { ...HIS_ANSWER, isHisWords: true };
+
+const WAKE_POLICY = {
+  [MESSAGE_RECEIVED]: HAPPENED,
+  [PAYMENT_BOOKED]: HAPPENED,
+  [STAY_ARRIVED]: HAPPENED,
+  [CONVERSATION_RECORDED]: HAPPENED,
+  [CALL_ENDED]: HAPPENED,
+  [MATTER_WOKE_EVENT]: HAPPENED,
+  [SENT_BACK]: HAPPENED,
+  [OWNER_REQUEST_LAPSED]: { ...FOLLOW_THROUGH, isSettledAt: true },
+  [OWNER_REQUEST_WITHDRAWN]: { ...FOLLOW_THROUGH, isSettledAt: true },
+  [OWNER_REQUEST_DRAFT_EDITED]: FOLLOW_THROUGH,
+  [DRAFT_CONTESTED]: FOLLOW_THROUGH,
+  [DRAFT_KEPT]: FOLLOW_THROUGH,
+  [ASSIGNMENT_RESUMED]: { ...FOLLOW_THROUGH, actedAt: "subject" },
+  [MATTER_HANDED_BACK]: { ...FOLLOW_THROUGH, actedAt: "subject" },
+  // At once, but no word of his.
+  [WORK_REPORTED]: { ...FOLLOW_THROUGH, cause: "event" },
+  [OWNER_REQUEST_ANSWERED]: { ...HIS_ANSWER, actedAt: "answer" },
+  [OWNER_REQUEST_REVISION_ASKED]: { ...HIS_ANSWER, actedAt: "revision" },
+  [ASK_TOLD]: { ...HIS_WORDS_TOLD, actedAt: "subjectRef" },
+  [MAIN_QUESTION]: {
+    ...HIS_WORDS_TOLD,
+    actedAt: "received",
+    cause: MAIN_QUESTION,
+  },
+  [REPLY_REACTED]: { ...HIS_WORDS_TOLD, actedAt: "received" },
+} satisfies Record<string, WakePolicy>;
+
+/** Every event an agent can wake on. */
+export type WakeEventName = keyof typeof WAKE_POLICY;
+
+export const WAKE_EVENT_NAMES = Object.keys(WAKE_POLICY);
+
+const POLICY_BY_NAME = new Map<string, WakePolicy>(Object.entries(WAKE_POLICY));
+
+/** Whether `name` has its row, so `queue` takes it. */
+export const isWakeEventName = (name: string): name is WakeEventName =>
+  POLICY_BY_NAME.has(name);
+
+/** What the wake rules make of a stored event `name`; one no longer queued counts as something that happened. */
+export const wakePolicyOf = (name: string): WakePolicy =>
+  POLICY_BY_NAME.get(name) ?? HAPPENED;
+
+/** The events that are his words to an agent. */
+export const HIS_WORDS = WAKE_EVENT_NAMES.filter(
+  (name) => wakePolicyOf(name).isHisWords
+);
+
+/** Whether event `e` is his own: his words or his answer to a card. Pure. */
+export const isHisOwn = (e: Pick<EventRow, "name">): boolean =>
+  wakePolicyOf(e.name).isHisOwn;
+
+/** Whether event `e` is his answer to a card or the change he asked of it: his own, but not his words. */
+export const isHisCardAnswer = (e: Pick<EventRow, "name">): boolean =>
+  isHisOwn(e) && !wakePolicyOf(e.name).isHisWords;

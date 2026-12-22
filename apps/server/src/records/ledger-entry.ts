@@ -191,6 +191,8 @@ export function entryLine(a: LedgerEntry) {
   }[a.result];
   const by = a.instruction
     ? `← “${a.instruction.quote}”`
-    : "changed on the to-do list itself";
+    : a.kind === "auto_add"
+      ? `(${a.why})`
+      : "changed on the to-do list itself";
   return `${what} ${by}${outcome}`;
 }

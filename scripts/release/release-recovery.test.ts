@@ -105,7 +105,7 @@ describe("release-blocked", () => {
     expect(later.calls).toContain("repair-agent Unblock the push relay");
   });
 
-  it.concurrent("release-recovery-failed-holds: a failed recovery holds every release until resume", async () => {
+  it.concurrent("release-recovery-failed-holds: a failed recovery holds every release of its lane until resume", async () => {
     // regression case: release-recovery-failed-holds
     const result = await release({
       diverged: false,
@@ -114,7 +114,7 @@ describe("release-blocked", () => {
       hasWebToo: true,
     });
     expect(result.read("release.log")).toContain("web and after wait");
-    expect(result.read("hold")).toContain("push relay: restoring");
+    expect(result.read("relay.recovery")).toContain("push relay: restoring");
     expect(result.calls).not.toContain("fly deploy apps/web-relay");
   });
 

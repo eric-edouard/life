@@ -74,7 +74,7 @@ const READS_LITERAL = new RegExp(
 const MODEL_CALL_FILES = [
   "apps/server/src/models/providers/api-routes.ts",
   "apps/server/src/models/providers/claude.ts",
-  "apps/server/src/models/providers/codex.ts",
+  "apps/server/src/models/providers/codex/codex.ts",
   "apps/server/src/models/providers/local-photo.ts",
 ];
 // Files over 800 lines, each at its line count: 8 Nov 2026 debt audit (search.ts reached 1592 lines). Legacy total-line caps only shrink; a file leaves once it reaches 800 lines.

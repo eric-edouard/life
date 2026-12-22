@@ -1,8 +1,8 @@
 import type { SQLQueryBindings } from "bun:sqlite";
 
 import { DAY } from "../../core/clock";
-import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { MatterNow } from "../../records/matter-event";
+import { ASK_WITHIN_DAYS } from "../asks/opening-part";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { MATTER_LOG } from "../store/memory-paths";
@@ -110,8 +110,7 @@ export const readUnmergedMatters = (
 export const readSweepMatters = (
   now: Date,
   d: Deletions = deletionsNow(),
-  file = MATTER_LOG,
-  askWithinDays = PREFERENCE_DEFAULTS.askWithinDays
+  file = MATTER_LOG
 ): MatterNow[] =>
   syncAndRead(d, file, indexFileOf(file), (db) =>
     rawRowsOf<MatterNow>(
@@ -119,7 +118,7 @@ export const readSweepMatters = (
       `select matter_json as raw_json from matters where ${SWEEP_CANDIDATES} order by position`,
       {
         $now: now.getTime(),
-        $ask: now.getTime() + (askWithinDays + 1) * DAY,
+        $ask: now.getTime() + (ASK_WITHIN_DAYS + 1) * DAY,
         $changed: now.getTime() - POLICY_LOOKBACK_DAYS * DAY,
       }
     )

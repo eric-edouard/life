@@ -16,8 +16,8 @@ import Testing
     }
     let view = try SettingsView.parsed(designText("read_settings"))
     // A number says its unit: after it, or before it when Life says so.
-    let days = try #require(view.setting("preferences.askWithinDays"))
-    #expect(days.words(days.value) == "5 days")
+    let hours = try #require(view.setting("preferences.cardDeadlineMarginHours"))
+    #expect(hours.words(hours.value) == "5 hours")
     let usd = try #require(view.settings.first { $0.unit?.isBefore == true })
     #expect(usd.words(.number(40)) == "\(usd.unit?.word ?? "")40")
     // A changed pill says its choice's label, not its stored value; a switch On or Off; not set, nothing.
@@ -289,19 +289,19 @@ import Testing
         #expect(inactive.destructiveChange(to: offVal) == nil, "\(key) already off")
     }
 
-    // Non-destructive pills (`phone.appearance`) and stepper (`preferences.askWithinDays`) stay false.
+    // Non-destructive pills (`phone.appearance`) and stepper (`preferences.cardDeadlineMarginHours`) stay false.
     let appearance = try #require(wire.setting("phone.appearance"))
     let dark = try withValue(appearance, value: .string("dark"))
     #expect(dark.destructiveChange(to: .string("light")) == nil)
     #expect(dark.needsConfirm(to: .string("light")) == false)
     #expect(dark.destructiveChange(to: .null) == nil)
     #expect(dark.needsConfirm(to: .null) == false)
-    let stepper = try #require(wire.setting("preferences.askWithinDays"))
-    let changedDays = try withValue(stepper, value: .number(7))
-    #expect(changedDays.destructiveChange(to: .number(4)) == nil)
-    #expect(changedDays.needsConfirm(to: .number(4)) == false)
-    #expect(changedDays.destructiveChange(to: .null) == nil)
-    #expect(changedDays.needsConfirm(to: .null) == false)
+    let stepper = try #require(wire.setting("preferences.cardDeadlineMarginHours"))
+    let changedHours = try withValue(stepper, value: .number(7))
+    #expect(changedHours.destructiveChange(to: .number(4)) == nil)
+    #expect(changedHours.needsConfirm(to: .number(4)) == false)
+    #expect(changedHours.destructiveChange(to: .null) == nil)
+    #expect(changedHours.needsConfirm(to: .null) == false)
 }
 
 @Test func phoneSettingsWaitForEveryUpload() {

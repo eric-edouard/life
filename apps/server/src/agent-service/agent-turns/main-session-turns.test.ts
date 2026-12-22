@@ -13,6 +13,7 @@ import { localKey } from "../../host/connector/local-key";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import { CUT_BY_RESTART } from "../../wire/main-session-wire";
+import { agentToolPortHandler } from "../agent-tool-port";
 import { register } from "../assignments/assignment-writes";
 import {
   askLife,
@@ -27,7 +28,6 @@ import {
   openEntry,
   recordTold,
 } from "../main-session/thread-entries";
-import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import {
   advance,
@@ -208,7 +208,7 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
     () => undefined
   );
   await flush();
-  const res = await agentToolRequestHandler(t.agentService)(
+  const res = await agentToolPortHandler(t.agentService)(
     new Request(`http://127.0.0.1${MAIN_SESSION_PATH}`, {
       body: JSON.stringify({ key: "k-5", stop: true }),
       headers: {
@@ -222,7 +222,7 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
   expect(await ask5).toMatchObject({ kind: "error", what: STOPPED });
 
   // A Stop without its ask's key is refused: it never guesses which ask he meant.
-  const keyless = await agentToolRequestHandler(t.agentService)(
+  const keyless = await agentToolPortHandler(t.agentService)(
     new Request(`http://127.0.0.1${MAIN_SESSION_PATH}`, {
       body: JSON.stringify({ stop: true }),
       headers: {

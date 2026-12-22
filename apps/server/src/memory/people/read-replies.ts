@@ -17,6 +17,7 @@ import {
   ARRIVAL_CONFIRM_READ,
   LeftReply,
   ModelAnalysisResult,
+  VOICE_NAMING_READ,
 } from "../../records/model-analysis-result";
 import { checkedEntries } from "../runs/run";
 import { READ_REPLIES, readReplyPath } from "../store/memory-paths";
@@ -32,7 +33,7 @@ export const READS = {
   conversation_summary: { prompt: "memory-conversation-summary.v2" },
   day_record: { prompt: "memory-day-record.v2" },
   mentions: { prompt: "memory-mentions.v2" },
-  voice_naming: { prompt: "memory-voice-naming.v4" },
+  voice_naming: { prompt: "memory-voice-naming.v5" },
 } satisfies Record<AskedRead, { prompt: string }>;
 const isAsked = (read: ReadName): read is AskedRead => read in READS;
 /** The digest of a prompt's text, stored beside its name and never matched on. */
@@ -68,6 +69,15 @@ const isRequestedOrUnknownRead = (parsed: unknown, read: ReadName): boolean => {
   return kind === read || !KNOWN_READS.includes(kind);
 };
 
+/**
+ * What of a voice naming line stays in memory: its guesses and the keys of the turns no one had named (`unnamedTurnKey`),
+ * all its readers use. A named turn's key leaves "" in its place, so the line numbers a guess cites still hold.
+ */
+const keepUnnamedKeys = (line: ModelAnalysisResult): ModelAnalysisResult => ({
+  ...line,
+  messages: line.messages.map((k) => (k.includes(" voice:") ? k : "")),
+});
+
 /** A file's stored lines of one `read` kind, skipping recognized unrelated rows before Zod validation while still validating unknown discriminators. */
 const readReplyFileByRead = (
   file: string,
@@ -83,6 +93,7 @@ const readReplyFileByRead = (
         }
       },
       isMatch: (parsed) => isRequestedOrUnknownRead(parsed, read),
+      ...(read === VOICE_NAMING_READ ? { keep: keepUnnamedKeys } : {}),
       key: read,
       start: () => [],
     }
@@ -92,7 +103,7 @@ const readReplyFileByRead = (
 export const readReplies = (where = READ_REPLIES) =>
   filesOf(where).map(readReplyFile);
 
-/** The stored lines of one `read` kind from each file of `where`, oldest first. */
+/** The stored lines of one `read` kind from each file of `where`, oldest first (a voice naming's as `keepUnnamedKeys`). */
 export const readRepliesOfRead = (
   read: ReadName,
   where = READ_REPLIES
