@@ -127,7 +127,7 @@ struct ChatComposer: View {
             await translate()
         }
         .onAppear {
-            sends.giveBack = { [life, target] back in
+            sends.giveBack = { [composers, target] back in
                 composers[target].giveBack(back, file: AskAttachment.init(returned:))
             }
             if typing == nil {

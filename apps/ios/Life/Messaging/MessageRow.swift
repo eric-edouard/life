@@ -456,7 +456,7 @@ struct MessageRow: View {
 
     /// His reaction `key`: a typed card in its own chat, at half strength until it went; Life's refusal under it.
     private func react(_ key: String) {
-        page.react(key, on: message.id, animate: { Motion.animate(Motion.react, $0) }) { [life, message, page] in
+        page.react(key, on: message.id, animate: { Motion.animate(Motion.react, $0) }) { [messaging, message, page] in
             await messaging.react(key, on: message, in: page.target).whyNotSent.map { "Reaction not sent: \($0)" }
         }
     }
@@ -464,7 +464,7 @@ struct MessageRow: View {
     /// His reaction taken back (`act_in_chat` unreact).
     private func unreact() {
         guard let key = mine else { return }
-        page.unreact(on: message.id, animate: { Motion.animate(Motion.react, $0) }) { [life, message] in
+        page.unreact(on: message.id, animate: { Motion.animate(Motion.react, $0) }) { [messaging, message] in
             Self.why(await messaging.act(.unreact(key, on: message))).map { "Reaction not removed: \($0)" }
         }
     }
@@ -487,7 +487,7 @@ struct MessageRow: View {
                     isDestructive: true
                 ) {
                     // Gone: it stays "You unsent this message"; refused, it comes back with Life's reason.
-                    page.unsend(message.id, animate: { Motion.animate(Motion.standard, $0) }) { [life, message] in
+                    page.unsend(message.id, animate: { Motion.animate(Motion.standard, $0) }) { [messaging, message] in
                         Self.why(await messaging.act(.unsend(message))).map { "Not unsent: \($0)" }
                     }
                 }))
