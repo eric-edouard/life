@@ -38,6 +38,7 @@ import {
  *   aiInterrupted: string,
  *   app: { backupKeyUnsaved?: boolean, started?: boolean } | null,
  *   backupKey: string | null,
+ *   isKeyReadFailed: boolean,
  *   backupWhy: string,
  *   checkedBackup: boolean,
  *   busy: { abort: AbortController | null, label: string, since: number } | null,
@@ -101,6 +102,8 @@ import {
 
 /** How long the page waits on a backup being made and on an address: past it he can go on, and try again. */
 const WAIT_LIMIT_MS = 120_000;
+/** How long one read of the unsaved key may take: a hung one must not hold up the next. */
+const KEY_READ_LIMIT_MS = 15_000;
 /** How often the page looks for a cloud folder again by itself. */
 const FOLDERS_AGAIN_MS = 5000;
 
@@ -359,19 +362,28 @@ export function createSetupActions(rawCtx) {
   }
 
   /** The key he hasn't said he saved (`/app` says there is one): fetched again after a reload or a restart, or when a
-   * backup he stopped waiting for lands. */
+   * backup he stopped waiting for lands. One that can't be read is asked for again at every poll, also behind the closing
+   * screen once he left it for later. */
   async function readUnsavedKey() {
+    const isWanted = () => S.done === true || stepNow() === "backup";
     if (
       S.app?.backupKeyUnsaved !== true ||
       S.backupKey !== null ||
-      stepNow() !== "backup"
+      !isWanted()
     ) {
       return;
     }
-    const out = await command(["backup", "unsaved-key"]);
-    if (out.code === 0 && stepNow() === "backup") {
+    const out = await command(
+      ["backup", "unsaved-key"],
+      undefined,
+      undefined,
+      AbortSignal.timeout(KEY_READ_LIMIT_MS)
+    );
+    const key = out.code === 0 ? out.out.trim() : "";
+    S.isKeyReadFailed = key === "";
+    if (key !== "" && isWanted()) {
       S.saveWhy = "";
-      S.backupKey = out.out.trim();
+      S.backupKey = key;
     }
   }
 

@@ -52,6 +52,7 @@ import {
   createStepsUI,
   invalidPhone,
   isBackupSet,
+  isKeyUnread,
   pageNow,
   speechStatusOf,
   stepAnswerOf,
@@ -80,6 +81,7 @@ import { whatsappPanel, whatsappSetup } from "./setup-whatsapp.js";
  * @property {string | null} ai
  * @property {SetupApp | null} app
  * @property {string | null} backupKey
+ * @property {boolean} isKeyReadFailed
  * @property {string} backupWhy
  * @property {boolean} checkedBackup
  * @property {boolean} langsRead
@@ -192,11 +194,11 @@ async function readState(quick = false) {
       }),
   ]);
   settleFailedAi();
-  if (S.done && S.app?.backupKeyUnsaved === true) {
-    // A backup he stopped waiting for was made: its key comes first.
+  await actions.readUnsavedKey();
+  if (S.done && S.backupKey !== null) {
+    // A backup he stopped waiting for was made, or its key can be read again: it comes first.
     handlers.openExplicitStep("backup");
   }
-  await actions.readUnsavedKey();
 }
 /** Memory works on the pick he saved: a sign-in or a payment that landed after its failure, whose old words must go. */
 function settleFailedAi() {
@@ -1042,7 +1044,12 @@ async function poll() {
     }
   } else {
     await readState(shownStep() === "pair");
-    if (shownStep() === "backup" && S.folders.length === 0 && !isBackupSet(S)) {
+    if (
+      shownStep() === "backup" &&
+      S.folders.length === 0 &&
+      !isBackupSet(S) &&
+      !isKeyUnread(S)
+    ) {
       void actions.readFolders(true);
     }
     if (shownStep() === "address" && isWebAddressSettling(S)) {

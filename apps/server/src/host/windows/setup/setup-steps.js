@@ -164,6 +164,17 @@ const savingLook = (S) =>
 const listOf = (words) =>
   new Intl.ListFormat("en", { type: "conjunction" }).format(words);
 
+/** A recovery key waits for him, and the page doesn't have it: nothing is done yet, and nothing may be started. */
+export const isKeyUnread = (S) => {
+  const { app, backupKey, busy } =
+    /** @type {{ app?: { backupKeyUnsaved?: boolean } | null, backupKey: string | null, busy: unknown }} */ (
+      S
+    );
+  return (
+    app?.backupKeyUnsaved === true && (backupKey ?? "") === "" && busy === null
+  );
+};
+
 /** A backup is set already (never while one is being made): there is nothing to start, and starting one would fail.
  * @param {unknown} S */
 export const isBackupSet = (S) => {
@@ -171,12 +182,20 @@ export const isBackupSet = (S) => {
     /** @type {{ backupKey: string | null, busy: unknown, settings?: { backup?: unknown } | null }} */ (
       S
     );
-  return Boolean(settings?.backup) && (backupKey ?? "") === "" && busy === null;
+  return (
+    Boolean(settings?.backup) &&
+    (backupKey ?? "") === "" &&
+    busy === null &&
+    !isKeyUnread(S)
+  );
 };
 
 const backupAnswerOf = (S) => {
   if (S.backupKey) {
     return "I saved it";
+  }
+  if (isKeyUnread(S)) {
+    return null;
   }
   if (isBackupSet(S)) {
     return "Continue";
@@ -598,6 +617,13 @@ export function createStepsUI(ctx) {
       if (S.backupKey) {
         return `${mark()}<h2 class="q">Keep this key somewhere safe</h2><p class="lead">It opens your backup if this PC is lost. Life shows it until you say you saved it.</p><div class="key">${esc(S.backupKey)}</div><div class="chips"><button type="button" class="chip" data-copy>Copy</button></div><div class="priv">Without this key nobody can read the copy: not ${esc(provider())}, not Life's developer.</div>${whyLine(saveWhy)}`;
       }
+      if (isKeyUnread(S)) {
+        const { isKeyReadFailed } =
+          /** @type {{ isKeyReadFailed: boolean }} */ (
+            /** @type {unknown} */ (S)
+          );
+        return `${mark()}<h2 class="q">Your recovery key</h2><p class="lead">It opens your backup if this PC is lost. Life shows it until you say you saved it.</p><div class="num" role="status"><span class="spin"></span>${isKeyReadFailed ? "Life couldn’t show your recovery key. Trying again…" : ""}</div>`;
+      }
       if (isBackupSet(S)) {
         const isUnreachable = checkedBackup && !hasBackup;
         return `${mark()}<h2 class="q">Life already keeps a copy</h2><p class="lead">Every night, encrypted, so your memory stays safe if this PC is lost.</p>${isUnreachable ? whyLine(`Life can’t open it right now. Check that ${settings.backup?.repository ?? "its folder"} is still there.`) : ""}`;
@@ -1000,7 +1026,7 @@ export function createStepsUI(ctx) {
           ? ""
           : '<button type="button" class="chip sm quiet" data-web="open">Web address</button>';
       const moreSettings = `<details class="more-opts"><summary>More settings</summary><div class="chips chips-start">${sourcesChip}${langsChip}${backupChip}${accountsChip}${addressChip}<button type="button" class="chip sm quiet" data-review>Review setup</button></div></details>`;
-      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p><div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : phoneRow}${voiceNote}</div>${nextTile}${pairNowAction}<div class="tile"><h3 class="grp">Where Life lives</h3><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b> and <b>Quit Life</b>.</div></div>${moreSettings}<div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
+      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p><div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : phoneRow}${voiceNote}</div>${nextTile}${pairNowAction}<div class="tile"><h3 class="grp">Where Life lives</h3><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b>, <b>Teach Life your voice…</b>, <b>Save diagnostics</b> and <b>Quit Life</b>.</div></div>${moreSettings}<div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
     },
     sources() {
       const sourceRows =

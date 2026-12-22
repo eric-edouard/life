@@ -192,6 +192,25 @@ struct SetupReplayGateway: WebAddressGateway {
         #expect(other.backupKey == nil && !done.ran.contains(["backup", "unsaved-key"]))
     }
 
+    @Test("setup-backup-key-unread: a key that can't be read is asked for again, also once he left it for later")
+    func unreadKeyIsAskedAgain() async throws {
+        let replay = try Replay()
+        defer { replay.supervisor.stop() }
+        replay.info = try answer(paired: true, wanted: [], backupKeyUnsaved: true)
+        replay.replies["backup unsaved-key"] = (1, "", "made-up failure")
+        let setup = replay.setup(pageID: "backup")
+        await setup.refresh()
+        #expect(setup.step == .backup && setup.isKeyUnread && setup.isKeyReadFailed)
+        setup.advance()
+        #expect(setup.closingState == .connected)
+        await setup.refresh()
+        #expect(setup.closingState == .connected && setup.backupKey == nil)
+        replay.replies["backup unsaved-key"] = (0, "MADE-UP-KEY\n", "")
+        await setup.refresh()
+        #expect(setup.closingState == nil && setup.step == .backup)
+        #expect(setup.backupKey == "MADE-UP-KEY" && !setup.isKeyUnread && !setup.isKeyReadFailed)
+    }
+
     @Test("setup-menu-opens: Set up Life opens the unsaved key, then Pair, then the closing screen")
     func menuOpens() async throws {
         #expect(Setup.startPage(nil) == nil)

@@ -125,6 +125,8 @@ public final class Setup {
     /// He said he saved the key shown: a read under way must not bring it back.
     internal var saidKeySaved = false
     internal var readingUnsavedKey = false
+    /// The last read of a key he hasn't saved failed: the page says so, and every refresh asks again.
+    public internal(set) var isKeyReadFailed = false
     internal var googleTask: Task<SetupHost.Ran, Never>?
     public internal(set) var restartingBridge: String?
     // Step 4: his languages, and OpenRouter readiness when cloud transcription is chosen.

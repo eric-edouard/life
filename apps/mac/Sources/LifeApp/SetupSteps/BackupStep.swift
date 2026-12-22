@@ -11,10 +11,26 @@ struct BackupStep: View {
     var body: some View {
         if let key = setup.backupKey {
             saved(key)
+        } else if setup.isKeyUnread {
+            unread
         } else if let repository = setup.backupRepository, !setup.startingBackup, !setup.isBackupInFlight {
             kept(in: repository)
         } else {
             choice
+        }
+    }
+
+    /// A key he hasn't saved is on its way, or can't be read yet: no answer says it is done, and he can leave it for later.
+    private var unread: some View {
+        SetupPage(setup: setup, answer: nil, act: {}) {
+            Part(at: 0) { Question("Your recovery key") }
+            Part(at: 1) { Lead("It opens your backup if this Mac is lost. Life shows it until you say you saved it.") }
+            Part(at: 2) {
+                HStack {
+                    Spinner()
+                    if setup.isKeyReadFailed { Sentence("Life couldn’t show your recovery key. Trying again…") }
+                }
+            }
         }
     }
 

@@ -340,6 +340,25 @@ internal struct SetupBlockersRenderedUITests {
         }
     }
 
+    @Test("rendered-backup-says-an-unsaved-key-cannot-be-read-and-offers-no-continue")
+    internal func backupKeyUnread() async throws {
+        let page: Page = try .init(
+            info: ["started": true, "backupKeyUnsaved": true], step: .backup,
+            run: { args in
+                if args == ["settings"] { return (0, #"{"backup":{"repository":"/fake/Life"}}"#, "") }
+                return args == ["backup", "unsaved-key"] ? (1, "", "made-up failure") : (0, "{}", "")
+            })
+        defer { page.close() }
+        await page.setup.readSettings()
+        page.setup.jump(to: .backup)
+        await page.setup.refresh()
+        await page.show { page.says("Life couldn’t show your recovery key. Trying again…") }
+        #expect(page.says("Life couldn’t show your recovery key. Trying again…"))
+        #expect(!page.says("Life already keeps a copy") && page.button("Continue") == nil)
+        #expect(page.button("Back up here") == nil && page.button("Skip for now") != nil)
+        try await page.capture("mac-backup-key-unread")
+    }
+
     private static func ai(_ state: String, why: String? = nil) throws -> Integration {
         var overrides: [String: Any] = ["group": "ai"]
         overrides["why"] = why
