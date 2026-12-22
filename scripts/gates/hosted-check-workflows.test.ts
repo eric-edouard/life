@@ -215,12 +215,13 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       expect(group).toContain("needs.plan.outputs.mac_packaged_concurrency");
       expect(group).not.toContain(MAC_PROMOTE_SLOT_GROUP);
     }
-    expect(audit.staticLiteralGroups).toHaveLength(6);
+    expect(audit.staticLiteralGroups).toHaveLength(7);
     for (const group of audit.staticLiteralGroups) {
       expect(group).not.toContain("${{");
     }
 
     expect(audit.boundedMacJobs.sort(compare)).toStrictEqual([
+      "mac-recovery.yml:rehearse",
       "phone-build.yml:archive",
       "portable.yml:baseline",
       "portable.yml:check",
