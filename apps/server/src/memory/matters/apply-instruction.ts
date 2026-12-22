@@ -223,8 +223,8 @@ export function appendOwnerInstruction(r: z.input<typeof InstructionRequest>) {
       source.scope === scope &&
       (end === "now" ||
         isDeepStrictEqual(
-          [source.effect, source.until && Date.parse(source.until)],
-          [effect, expires && Date.parse(expires)]
+          [source.effect, Date.parse(source.until ?? "")],
+          [effect, Date.parse(expires ?? "")]
         ));
     const understood =
       request.understood ?? (isReadingKept ? source.understood : undefined);

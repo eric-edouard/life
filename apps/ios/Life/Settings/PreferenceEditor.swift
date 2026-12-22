@@ -106,7 +106,7 @@ struct PreferenceEditor: View {
                 SettingsNote(text: "You still approve each message before Life sends it.")
             }
             if effects.contains(where: { $0.label == effect && $0.effect == "quiet" }) {
-                SettingsNote(text: "This covers Life's notifications only, not other apps'.")
+                SettingsNote(text: "This covers Life’s notifications only, not other apps’.")
             }
             if let line, line.said != line.text { SaidMessage(text: line.said, line: PhoneCopy.youSaid) }
             if let line {
