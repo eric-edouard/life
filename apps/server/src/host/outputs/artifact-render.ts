@@ -1,4 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { sha256Hex } from "../../core/hash";
+import { LIFE_CODE_DIR } from "../../core/paths";
 import type {
   ArtifactAssetInput,
   ArtifactAssetRecord,
@@ -131,14 +135,39 @@ export const publicPageHeadersOf = ({
   "x-robots-tag": "noindex, nofollow, noarchive",
 });
 
+/** Life's wordmark (`assets/brand/life.svg`) in the text's colour. */
+const WORDMARK = readFileSync(
+  join(LIFE_CODE_DIR, "assets", "brand", "life.svg"),
+  "utf8"
+)
+  .replace(/<title>.*?<\/title>/u, "")
+  .replace(/fill="#[0-9a-f]+"/u, 'fill="currentColor"')
+  .replace("<svg ", '<svg aria-hidden="true" ');
+
+/**
+ * The footer under a page: one quiet line in the page's own colour, a closing "Life" drawn as the wordmark. It draws in
+ * its own shadow tree, so a page's styles reach only its place and colour; the text stays beside it for a browser that
+ * knows no shadow template.
+ */
+const footerHtmlOf = (footer: string): string => {
+  const text = escapeHtml(footer);
+  const line = / Life$/u.test(footer)
+    ? `<p role="img" aria-label="${text}">${text.slice(0, -" Life".length)}<span class="life">${WORDMARK}</span></p>`
+    : `<p>${text}</p>`;
+  const css = [
+    ":host { display: block; padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); text-align: center; }",
+    "p { display: inline-flex; align-items: baseline; gap: 6px; margin: 0; opacity: 0.6; font: 15px/1.2 -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', sans-serif; }",
+    ".life svg { display: block; height: 17px; width: auto; }",
+  ].join("\n");
+  return `<footer><template shadowrootmode="open"><style>${css}</style>${line}</template>${text}</footer>`;
+};
+
 /** The public page: the stored document, then his footer when he has one. */
 export const publicPageOf = (
   documentHtml: string,
   footer: string | null
 ): string =>
-  footer === null
-    ? documentHtml
-    : `${documentHtml}\n<footer style="padding:16px;text-align:center;font:12px system-ui,sans-serif;opacity:.6">${escapeHtml(footer)}</footer>`;
+  footer === null ? documentHtml : `${documentHtml}\n${footerHtmlOf(footer)}`;
 
 /** Checks and hashes the supplied assets. */
 function compileAssets(inputs: readonly ArtifactAssetInput[] | undefined): {
@@ -362,9 +391,7 @@ export function buildArtifactWrapperHtml(args: {
       ].join("")
     : "";
   const footerHtml =
-    args.style.footer !== null
-      ? `<footer class="life-footer"><p>${escapeHtml(args.style.footer)}</p></footer>`
-      : "";
+    args.style.footer === null ? "" : footerHtmlOf(args.style.footer);
 
   const wrapperCss = [
     tokens,
@@ -384,12 +411,6 @@ export function buildArtifactWrapperHtml(args: {
     ".life-theme-switch input:focus-visible + label { outline: 2px solid var(--ai); outline-offset: 2px; }",
     ".sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }",
     ".life-frame { flex: 1 1 auto; width: 100%; min-height: 70dvh; border: 0; background: var(--bg); }",
-    ...(footerHtml
-      ? [
-          ".life-footer { padding: 10px 16px; border-top: 1px solid var(--line); font-size: var(--text-meta); color: var(--muted); text-align: center; }",
-          ".life-footer p { margin: 0; }",
-        ]
-      : []),
     "@media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }",
   ].join("\n");
 

@@ -110,6 +110,7 @@ struct AnswerView: View {
                         if RichVisualWebKit.shouldRenderVisual(allowsVisual: allowsVisual, failed: false) {
                             RichVisualView(state: slotState)
                                 .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
+                                .appears(Motion.fade)
                             if let ref = unfolded[i] {
                                 LinkUnfold(ref: ref, allowsVisual: allowsVisual).id(ref).transition(Motion.appears)
                             }

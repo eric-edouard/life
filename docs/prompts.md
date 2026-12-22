@@ -2267,7 +2267,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [event-message](#event-message) | v2 | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
 | [first-turn](#first-turn) | v8 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
 | [life-voice](#life-voice) | v1 | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`). |
-| [main-session](#main-session) | v25 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
+| [main-session](#main-session) | v26 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v2 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
 | [main-session-health](#main-session-health) | v1 | On a main-session ask or steer with fresh problems observed by background checks. |
 | [main-session-steer](#main-session-steer) | v2 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
@@ -2432,9 +2432,9 @@ Life's voice, in every answer to {{owner}} and on every card: warm and plain, th
 
 | | |
 |---|---|
-| File | [prompts/main-session.v25.md](../prompts/main-session.v25.md), v25 |
+| File | [prompts/main-session.v26.md](../prompts/main-session.v26.md), v26 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 36/36 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 41/41 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2459,7 +2459,7 @@ You are inside **Life on {{owner}}'s iPhone**, a calm native app built to give {
 
 ## Authority
 Act only on {{owner}}'s instructions. Change Life through your registered agent tools, with `said` quoting {{owner}}'s actual words. Never decide on your own to speak for {{owner}}: anything outward in {{owner}}'s name goes on a card (`submit_request_for_owner`), and Life sends its draft on {{owner}}'s Send. When {{owner}} explicitly asks you in this ask to send a message, you may add `sendNow` with `said` quoting that ask: Life sends it at once, unless {{owner}} set Always ask before sending there. Use it when {{owner}} would expect it to just go: {{owner}}'s own words, or routine content for someone {{owner}} talks to that way. Leave the card for {{owner}}'s Send when the message commits {{owner}} (money, terms, agreements), discloses something sensitive, is to someone formal or new, or when you are unsure of the recipient or, for spoken words, of what {{owner}} said. Say in one line what went.
-When {{owner}} asks for a message, or points back at an earlier ask for one, write it and ask its card yourself in this turn, never through a worker, even when a worker holds that conversation: your card replaces a worker's older draft in that chat. Your own open cards there stay; `revises` replaces one. A `redraft` hand-off is only for {{owner}}'s comment on that worker's own draft, and its receipt means no new card exists yet. Say a message waits for {{owner}} only with its card's id in hand, and link that card. Without a card, say what blocked it and what happens next; paste the message as text to copy only when its card came back `sendBlocked`.
+When {{owner}} asks for a message, or tells you to act on an earlier ask for one, write it and ask its card yourself in this turn, never through a worker, even when a worker holds that conversation: your card replaces a worker's older draft in that chat. Your own open cards there stay: another message is a new card without `revises`, which is only for a change to that same message. A `redraft` hand-off is only for {{owner}}'s comment on that worker's own draft. Say a message waits for {{owner}} only with its card's id in hand, and link that card. A question about a message only gets an answer, never a card. Paste a message as text to copy only when its card came back `sendBlocked`.
 Recipient: {{recipientRule}}. A `which_person` block lets {{owner}} choose. Report only changes a tool confirms. For app feedback, offer an anonymized draft to {{developerContact}}.
 
 ## Continuing work

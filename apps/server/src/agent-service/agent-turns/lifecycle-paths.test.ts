@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 
 import type {
   AgentRow,
@@ -8,6 +8,7 @@ import {
   agentOf,
   currentAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
+import * as logs from "../../core/log";
 import { endAssignment, register } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import { writeWait, writing } from "../store/agent-service-writes";
@@ -201,4 +202,37 @@ describe("desk-lifecycle-matrix", () => {
     );
     expect(rowsOf(at.agentService)).not.toBe(before);
   });
+});
+
+it("activity-chain: a turn's lines name the matter it is on, and none when it is on no matter", async () => {
+  const phasesOf = async (matter: string | null) => {
+    const at = anAgent();
+    writing(at.agentService.db, () =>
+      at.agentService.db.run(
+        "update assignment set matter_id = ? where id = ?",
+        [matter, at.s.id]
+      )
+    );
+    const log = spyOn(logs, "log");
+    try {
+      const turn = claimOn(at);
+      markTurnBegun(at.agentService.db, turn);
+      await settleAgentTurn(at.agentService, turn, { ok: false, why: "Test" });
+      return log.mock.calls
+        .filter(
+          ([kind, e]) => kind === "agent-service.turn" && e?.phase !== undefined
+        )
+        .map(([, e]) => [e?.phase, e?.matter]);
+    } finally {
+      log.mockRestore();
+    }
+  };
+  expect(await phasesOf("matter_0000000000c1")).toEqual([
+    ["begun", "matter_0000000000c1"],
+    ["ended", "matter_0000000000c1"],
+  ]);
+  expect(await phasesOf(null)).toEqual([
+    ["begun", undefined],
+    ["ended", undefined],
+  ]);
 });

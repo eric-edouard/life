@@ -144,13 +144,15 @@ import Testing
         navFirst.resetForNewHTML(hasCachedHeight: false)
         navFirst.markFinishedNavigation()
         #expect(!navFirst.hasPainted)
-        navFirst.markMeasuredHeight()
+        navFirst.holdHeight(300)
         #expect(navFirst.hasPainted)
+        // A page that fills itself late still has its height to keep.
+        #expect(navFirst.heldHeight == 300)
 
         // Reverse order: height arriving before GPU commit waits for navigation finish before revealing.
         var heightFirst = RichVisualLifecycle()
         heightFirst.resetForNewHTML(hasCachedHeight: false)
-        heightFirst.markMeasuredHeight()
+        heightFirst.holdHeight(300)
         #expect(!heightFirst.hasPainted)
         heightFirst.markFinishedNavigation()
         #expect(heightFirst.hasPainted)
@@ -170,29 +172,20 @@ import Testing
     }
 
     @MainActor
-    @Test internal func richVisualRowWithAKnownHeightIgnoresPassingHeightsUntilThePaint() {
-        // A premeasured row: the page reports 120 while it builds itself, then its real 600. Neither moves the row.
-        var known = RichVisualLifecycle()
-        known.resetForNewHTML(hasCachedHeight: true)
-        let movesAtFirst = known.receiveHeight(120, hasKnownHeight: true)
-        let movesLater = known.receiveHeight(600, hasKnownHeight: true)
-        #expect(!movesAtFirst)
-        #expect(!movesLater)
-        #expect(known.heldHeight == 600)
-        known.markFinishedNavigation()
-        // Once painted, a part he opens moves the row and is never the height kept.
-        #expect(known.hasPainted)
-        let movesWhenOpened = known.receiveHeight(900, hasKnownHeight: true)
-        #expect(movesWhenOpened)
-        #expect(known.heldHeight == 600)
-
-        // With no height yet, the first report sizes the row.
-        var unknown = RichVisualLifecycle()
-        unknown.resetForNewHTML(hasCachedHeight: false)
-        let movesUnknown = unknown.receiveHeight(300, hasKnownHeight: false)
-        #expect(movesUnknown)
-        unknown.dropHeldHeight()
-        #expect(unknown.heldHeight == nil)
+    @Test internal func richVisualKeepsTheLastHeightReportedBeforeItsPaint() {
+        // The page reports 120 while it builds itself, then its real 600: the row moves once, at the paint, to 600.
+        for hasCachedHeight in [true, false] {
+            var state = RichVisualLifecycle()
+            state.resetForNewHTML(hasCachedHeight: hasCachedHeight)
+            state.holdHeight(120)
+            state.holdHeight(600)
+            #expect(!state.hasPainted)
+            state.markFinishedNavigation()
+            #expect(state.hasPainted)
+            #expect(state.heldHeight == 600)
+            state.dropHeldHeight()
+            #expect(state.heldHeight == nil)
+        }
     }
 
     @MainActor

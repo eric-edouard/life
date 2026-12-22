@@ -9,7 +9,7 @@ import UIKit
 struct AnimatedImage: View {
     let data: Data
     /// Its first frame, decoded already.
-    let still: UIImage?
+    let still: UIImage
     let plays: Bool
     @State private var frame: CGImage?
 
@@ -17,7 +17,7 @@ struct AnimatedImage: View {
         Group {
             if let frame {
                 Image(decorative: frame, scale: 1).resizable().scaledToFit()
-            } else if let still {
+            } else {
                 Image(uiImage: still).resizable().scaledToFit()
             }
         }

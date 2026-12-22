@@ -281,6 +281,8 @@ test("no colour is written anywhere else: every hex colour is in tokens.css or a
   const allowed = new Set([
     "apps/mac/Sources/LifeApp/Brand.swift",
     "assets/brand/tokens.css",
+    // Anthropic's skill, shipped unchanged: its text names colours to avoid.
+    "assets/default-skills/frontend-design/SKILL.md",
     "apps/server/src/memory/units/email.ts",
     "apps/ios/Shared/Palette.swift",
   ]);

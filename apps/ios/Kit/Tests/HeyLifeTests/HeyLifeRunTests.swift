@@ -34,23 +34,26 @@ private let silent = 0.0
         let wake: CheckedContinuation<Void, any Error>
     }
     private var sleepers: [UUID: Sleeper] = [:]
-    private(set) var run: HeyLifeRun!
+    /// Its closures and this world hold each other: a test's world lives until the test process ends.
+    private(set) lazy var run: HeyLifeRun = makeRun()
 
-    init() {
-        run = HeyLifeRun(
+    private func makeRun() -> HeyLifeRun {
+        HeyLifeRun(
             HeyLifeRun.Needs(
-                now: { [unowned self] in now },
-                sleep: { [unowned self] in try await sleep($0) },
-                log: { [unowned self] in logged.append(($0, $1)) },
-                shown: { [unowned self] in asks.shown },
-                isDictating: { [unowned self] in isDictating },
-                isQuiet: { [unowned self] _ in isQuiet },
-                listen: { [unowned self] in isListening = $0 },
-                retained: { [unowned self] _ in retained },
-                followWords: { _, _, _, _ in },
-                keepSmartTurn: { _ in },
-                forgetSmartTurn: {},
-                smartTurn: { [unowned self] _, _ in await smartTurnAnswer() },
+                now: { [self] in now },
+                sleep: { [self] in try await sleep($0) },
+                log: { [self] in logged.append(($0, $1)) },
+                shown: { [self] in asks.shown },
+                isDictating: { [self] in isDictating },
+                isQuiet: { [self] _ in isQuiet },
+                listen: { [self] in isListening = $0 },
+                retained: { [self] _ in retained },
+                followWords: { _, _, _, _ in /* No live words here. */ },
+                keepSmartTurn: { _ in /* `probability` answers without audio. */ },
+                forgetSmartTurn: {
+                    // Nothing was kept.
+                },
+                smartTurn: { [self] _, _ in await smartTurnAnswer() },
                 verifiedWords: { ask, _, onSkip, verify in
                     guard let text = await verify(Data(), t0, t0) else {
                         onSkip("server_empty")
@@ -58,22 +61,22 @@ private let silent = 0.0
                     }
                     return .init(text: text, audioStart: t0, audioEnd: t0.addingTimeInterval(3))
                 },
-                verdict: { [unowned self] _, _, _, isContinuation in await check(isContinuation) },
-                heardLevel: { [unowned self] level, at in
+                verdict: { [self] _, _, _, isContinuation in await check(isContinuation) },
+                heardLevel: { [self] level, at in
                     change { $0.heard(level: level, at: at, joinGap: 15) }
                 },
-                heardWords: { [unowned self] preview in
+                heardWords: { [self] preview in
                     change {
                         $0.heard(
                             words: preview.words, start: preview.audioStart, end: preview.audioEnd, ask: preview.ask)
                     }
                 },
-                speechEnded: { [unowned self] wakeStart, end in
+                speechEnded: { [self] wakeStart, end in
                     ended.append(end)
                     change { $0.speechEnded(wakeStart: wakeStart, at: end) }
                 },
-                dismissHeld: { [unowned self] ask in change { $0.dismissHeld(ask: ask) } },
-                send: { [unowned self] words, ask, speechEnd in
+                dismissHeld: { [self] ask in change { $0.dismissHeld(ask: ask) } },
+                send: { [self] words, ask, speechEnd in
                     var took = false
                     change {
                         took = $0.sentVerified(

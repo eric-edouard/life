@@ -7,6 +7,7 @@ import Synchronization
 /// Turn, or no more pages), the cut there, and the voice check that lets the words go by themselves. It decides and
 /// orders; `HeyLifeAsks` alone keeps where the ask is, and `Needs` is everything outside it. Entry page:
 /// `docs/voice/hey-life.md`.
+@preconcurrency
 @MainActor
 public final class HeyLifeRun {
     /// What the paired computer said of the checked audio: his words, or why there are none (a code, never words).
@@ -60,6 +61,7 @@ public final class HeyLifeRun {
         public var send:
             @MainActor @Sendable (_ words: HeyLifeLiveWords.VerifiedWords, _ ask: UUID, _ speechEnd: Date) -> Bool
 
+        @preconcurrency
         public init(
             now: @escaping @MainActor @Sendable () -> Date,
             sleep: @escaping @MainActor @Sendable (TimeInterval) async throws -> Void,

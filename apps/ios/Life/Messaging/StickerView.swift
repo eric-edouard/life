@@ -26,7 +26,7 @@ struct StickerView: View {
 
     private enum Shown {
         /// Its bytes, and its first frame decoded off the main actor.
-        case image(Data, UIImage?), video(URL), lottie(LottieAnimation), alt
+        case image(Data, UIImage), video(URL), lottie(LottieAnimation), alt
     }
 
     var body: some View {
@@ -67,7 +67,9 @@ struct StickerView: View {
             switch format {
             case .image:
                 let data = try await read(.full)
-                return .image(data, await Self.decoded(data))
+                // One that can't be decoded is its alt, never an empty box.
+                guard let still = await Self.decoded(data) else { return .alt }
+                return .image(data, still)
             case .lottie: return .lottie(try LottieAnimation.from(data: try await read(.lottie)))
             case .video:
                 guard let pageID else { return .alt }
