@@ -1,7 +1,8 @@
 // Baselines never rise (`repo.gating.baselines-shrink`): every exception inventory and cap, in JSON or in a gate
 // test's code, is read at the base and at the head; a number may only fall and nothing may be added. A path-keyed entry
 // may appear only for a path the base did not have, with its table's total not rising (a move). A table the base lacks
-// is new: nothing to compare. A new fallow allowance needs its `exemptions.json` row. Run by the check
+// is new: nothing to compare. A new fallow allowance needs its `exemptions.json` row, unless its zone is new and holds
+// only files the importing zone could already reach (a folder split, `isZoneSplit`). Run by the check
 // (`bun scripts/gates/baselines.ts --base <ref>`) with the real date and issue states, and by the merge door.
 
 import { existsSync, readFileSync } from "node:fs";
@@ -12,6 +13,7 @@ import { git, gitOut } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
 import { parseScriptArgs } from "../shared/script-cli";
+import { readRenames } from "./check-scope";
 import type { Exemption } from "./exemptions";
 import {
   exemptionKey,
@@ -354,10 +356,18 @@ export function risesOf(
   return [];
 }
 
+interface Zone {
+  name: string;
+  patterns: string[];
+}
+
 /** fallow's allowances: ignore lists, boundary allows (`from->to`, a new zone's own rules aside) and health limits. */
 export function fallowAllowancesOf(raw: string) {
   const config = JSON.parse(raw) as {
-    boundaries?: { rules?: { allow: string[]; from: string }[] };
+    boundaries?: {
+      rules?: { allow: string[]; from: string }[];
+      zones?: Zone[];
+    };
     health?: Record<string, number>;
     ignoreBinaries?: string[];
     ignoreDependencies?: string[];
@@ -376,21 +386,73 @@ export function fallowAllowancesOf(raw: string) {
     ignoreDependencies: config.ignoreDependencies ?? [],
     ignorePatterns: config.ignorePatterns ?? [],
     ignoreUnresolvedImports: config.ignoreUnresolvedImports ?? [],
+    zones: config.boundaries?.zones ?? [],
   };
 }
 
+const isIn = (zone: Zone, file: string) =>
+  zone.patterns.some((pattern) => new Bun.Glob(pattern).match(file));
+/** A file's zone: the first that matches, as fallow assigns it. */
+const zoneOf = (zones: Zone[], file: string) =>
+  zones.find((zone) => isIn(zone, file))?.name;
+
+const NOT_CODE = /\.md$/u;
+
 /**
- * A zone allowed where the base allowed one the head no longer has, the new zone being one the base lacked: the old
- * zone was split or renamed (a move), not a new reach. Pure.
+ * For each zone the head has and the base lacks, the base zones its files came from; `undefined` among them for a file
+ * the base neither had nor renamed, a file no zone held, or a pattern that matches nothing. A zone that says more than
+ * its patterns (fallow's `root`, `autoDiscover`) is not judged here: then no zone has origins, and none is a split. Pure.
+ */
+export const newZoneOriginsOf = (
+  base: Zone[],
+  head: Zone[],
+  headFiles: () => string[],
+  originOf: (file: string) => string | undefined
+): Map<string, Set<string | undefined>> => {
+  const origins = new Map<string, Set<string | undefined>>();
+  const known = new Set(base.map(({ name }) => name));
+  const added = head.filter(({ name }) => !known.has(name));
+  const isPlain = (zone: Zone) =>
+    Array.isArray(zone.patterns) && Object.keys(zone).length === 2;
+  if (added.length === 0 || ![...base, ...head].every(isPlain)) {
+    return origins;
+  }
+  const files = headFiles().filter((file) => !NOT_CODE.test(file));
+  for (const zone of added) {
+    const from = origins.get(zone.name) ?? new Set();
+    origins.set(zone.name, from);
+    for (const file of files) {
+      if (isIn(zone, file) && zoneOf(head, file) === zone.name) {
+        const origin = originOf(file);
+        from.add(origin === undefined ? undefined : zoneOf(base, origin));
+      }
+    }
+    const isDead = (pattern: string) =>
+      !files.some((file) => new Bun.Glob(pattern).match(file));
+    if (zone.patterns.some(isDead)) {
+      from.add(undefined);
+    }
+  }
+  return origins;
+};
+
+/**
+ * Whether `from` gaining the new zone `to` opens nothing: `to` holds at least one file, and each came from `from` or
+ * from a zone `from` already reached at the base. What `to` itself may import is held by the order tests. Pure.
  */
 export const isZoneSplit = (
-  base: Record<string, string[]>,
-  head: Record<string, string[]>,
+  baseAllows: Record<string, string[]>,
+  origins: ReadonlyMap<string, ReadonlySet<string | undefined>>,
   from: string,
   to: string
-) =>
-  !(to in base) &&
-  (base[from] ?? []).some((was) => was in base && !(was in head));
+) => {
+  const reached = new Set<string | undefined>([
+    from,
+    ...(baseAllows[from] ?? []),
+  ]);
+  const cameFrom = [...(origins.get(to) ?? [])];
+  return cameFrom.length > 0 && cameFrom.every((zone) => reached.has(zone));
+};
 
 export const SWIFT_AST_BASELINE = "scripts/gates/swift-ast-baseline.json";
 const SWIFT_RULE_PREFIX = /^swift-(?<rule>[^:]+).*$/u;
@@ -461,7 +523,9 @@ export function baselineRisesOf(
   read: ReadAt,
   existedAtBase: (path: string) => boolean,
   headFiles: () => string[],
-  countAtBase: (args: string[]) => number
+  countAtBase: (args: string[]) => number,
+  /** Each moved file's old path, by its new one; read only when the head has a new zone. */
+  readMoves: () => ReadonlyMap<string, string>
 ): string[] {
   const problems: string[] = [];
   const headRows = parseExemptions(
@@ -588,6 +652,19 @@ export function baselineRisesOf(
     problems.push(
       ...risesOf(base.health, head.health, ".fallowrc.json health", () => true)
     );
+    let moves: ReadonlyMap<string, string> | undefined;
+    const origins = newZoneOriginsOf(
+      base.zones,
+      head.zones,
+      headFiles,
+      (file) => {
+        if (existedAtBase(file)) {
+          return file;
+        }
+        moves ??= readMoves();
+        return moves.get(file);
+      }
+    );
     const added = [
       ...(
         [
@@ -604,9 +681,7 @@ export function baselineRisesOf(
         .flatMap(([from, allow]) =>
           allow
             .filter((to) => !base.boundaries[from]?.includes(to))
-            .filter(
-              (to) => !isZoneSplit(base.boundaries, head.boundaries, from, to)
-            )
+            .filter((to) => !isZoneSplit(base.boundaries, origins, from, to))
             .map((to) => `${from}->${to}`)
         ),
     ];
@@ -739,7 +814,8 @@ export const checkBaselinesMerge = (
     readerOf(base, tree, cwd),
     existedAtOf(base, cwd),
     filesOf(tree, cwd),
-    countAtOf(base, cwd)
+    countAtOf(base, cwd),
+    () => readRenames(cwd, base, tree)
   );
   return rises.length === 0 ? rises : [...rises, RISE_NEEDS_OWNER];
 };
@@ -778,7 +854,13 @@ if (import.meta.main) {
     process.stdout.write(`listed: ${item}\n`);
   }
   const problems = [
-    ...baselineRisesOf(read, existedAtOf(base), filesOf(), countAtOf(base)),
+    ...baselineRisesOf(
+      read,
+      existedAtOf(base),
+      filesOf(),
+      countAtOf(base),
+      () => readRenames(LIFE_CODE_DIR, base)
+    ),
     ...dated.blocking,
   ];
   if (problems.length > 0) {
