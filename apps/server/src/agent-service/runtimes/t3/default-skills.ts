@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
-import { readJson, writeJson } from "../../../core/files";
+import { writeJson } from "../../../core/files";
 import { sha256Hex } from "../../../core/hash";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
@@ -178,9 +178,10 @@ export function seedDefaultSkill(
     });
 
   try {
-    const parsed = SeedState.safeParse(readJson(stateFile));
-    const seeded = parsed.success ? parsed.data.seeded : [];
-    const hashes = parsed.success ? parsed.data.hashes : {};
+    // A file that is there but can't be read throws: taken as empty, it would bring deleted skills back.
+    const { hashes, seeded } = existsSync(stateFile)
+      ? SeedState.parse(JSON.parse(readFileSync(stateFile, "utf8")))
+      : { hashes: {}, seeded: [] };
     const agentsDir = join(home, ".agents", "skills", name);
     const claudeDir = join(home, ".claude", "skills", name);
 

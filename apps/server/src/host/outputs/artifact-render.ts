@@ -151,15 +151,15 @@ const WORDMARK = readFileSync(
  */
 const footerHtmlOf = (footer: string): string => {
   const text = escapeHtml(footer);
-  const shown = / Life$/u.test(footer)
-    ? `${text.slice(0, -" Life".length)}<span class="life">${WORDMARK}</span>`
-    : text;
+  const line = / Life$/u.test(footer)
+    ? `<p role="img" aria-label="${text}">${text.slice(0, -" Life".length)}<span class="life">${WORDMARK}</span></p>`
+    : `<p>${text}</p>`;
   const css = [
     ":host { display: block; padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); text-align: center; }",
     "p { display: inline-flex; align-items: baseline; gap: 6px; margin: 0; opacity: 0.6; font: 15px/1.2 -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', sans-serif; }",
     ".life svg { display: block; height: 17px; width: auto; }",
   ].join("\n");
-  return `<footer><template shadowrootmode="open"><style>${css}</style><p role="img" aria-label="${text}">${shown}</p></template>${text}</footer>`;
+  return `<footer><template shadowrootmode="open"><style>${css}</style>${line}</template>${text}</footer>`;
 };
 
 /** The public page: the stored document, then his footer when he has one. */

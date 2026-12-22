@@ -351,4 +351,22 @@ describe("seedDefaultSkill", () => {
       "# the owner's own\n"
     );
   });
+
+  test("a state file that can't be read brings no deleted skill back and stays as it is", () => {
+    const root = makeTemp();
+    const stateFile = join(root, "default-skills.json");
+    writeFileSync(stateFile, '{"seeded":["web-auto');
+    for (const name of ["web-automation", "frontend-design"] as const) {
+      const res = seedDefaultSkill(name, {
+        home: root,
+        isOwn: true,
+        stateFile,
+        windows: false,
+      });
+      expect(res.changed).toBe(false);
+      expect(res.error).toBeDefined();
+    }
+    expect(existsSync(join(root, ".agents"))).toBe(false);
+    expect(readFileSync(stateFile, "utf8")).toBe('{"seeded":["web-auto');
+  });
 });

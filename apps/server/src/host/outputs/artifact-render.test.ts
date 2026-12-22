@@ -129,6 +129,7 @@ describe("artifact-render: offline styling and synthetic consumers", () => {
 
     const own = publicPageOf("<h1>One</h1>", "Made for <Ana> & Life itself");
     expect(own).not.toContain("<svg");
+    expect(own).not.toContain('role="img"');
     expect(own).toContain("Made for &lt;Ana&gt; &amp; Life itself</p>");
     expect(publicPageOf("<h1>One</h1>", null)).toBe("<h1>One</h1>");
   });
