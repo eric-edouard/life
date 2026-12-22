@@ -15,7 +15,7 @@ import XCTest
     }
 
     internal func testTheThreadWaitsUnderTheSpinnerThenShows() {
-        launch("LS1")
+        launch("LS1Thread")
         appears(element(AID.pageLoading), "the spinner")
         XCTAssertFalse(text("Ask Life anything").exists, "the empty thread's words before it is read")
         XCTAssertFalse(element(AID.onboarding("Later")).exists, "the interview's prompt before the thread is read")

@@ -231,6 +231,7 @@ struct CardFullScreenView: View {
                 .buttonStyle(.pill(.quiet))
         }
         .padding(.top, Metrics.Spacing.xl)
+        .arrivesAfterLoading(1)
     }
 
     /// What the page draws before it has an ask, or in place of one.

@@ -131,11 +131,12 @@ struct ChatPage: View {
                 if chat.networks.count > 1 { await life.messaging.readListFirst(on: .messaging) }
             }
         } else if life.isOutOfReach {
-            heldOnly
+            heldOnly.transition(Motion.replaces)
         } else if case .failed(let why) = page.read.phase {
             PageLoadNotice.failed(why) { Task { await page.open(around: presentation.around) } }
                 .padding(.horizontal, Metrics.Spacing.l)
                 .frame(maxHeight: .infinity, alignment: .top)
+                .transition(Motion.replaces)
         } else {
             PageLoading(since: presentation.waitingSince)
         }
