@@ -666,6 +666,8 @@ describe("composer", () => {
     expect(picker).toContain("guard !Task.isCancelled else { return }");
     expect(picker).toMatch(COMPLETE_PICK);
     expect(picker).toContain('available") { finish(partial) }');
+    // The owner, 22 Dec 2026: the thread and the composer's + showed through the picker.
+    expect(picker).toContain(".presentationBackground(Palette.sheet)");
   });
 
   test("the app link has its own ground over scrolling translations", () => {

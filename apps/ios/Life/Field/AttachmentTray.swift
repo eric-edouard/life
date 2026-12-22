@@ -45,8 +45,11 @@ struct AttachmentTray: View {
                 .background(Palette.tint)
             }
         }
+        // A veil, never a see-through picture: the composer's glass would show the thread behind it.
+        .overlay {
+            if attachment.isUploading || attachment.failure != nil { Palette.bg.opacity(Metrics.Opacity.dim) }
+        }
         .clipShape(shape)
-        .opacity(attachment.isUploading || attachment.failure != nil ? Metrics.Opacity.dim : 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(attachment.name)
         .accessibilityValue(attachment.failure ?? (attachment.isUploading ? "Uploading" : ""))
@@ -73,7 +76,7 @@ struct AttachmentTray: View {
         } label: {
             Glyph(.close, size: 10).foregroundStyle(Palette.fg)
                 .frame(width: Metrics.attachRemove, height: Metrics.attachRemove)
-                .barGlass(in: .circle)
+                .background(Palette.bg, in: .circle)
                 .padding(Metrics.Spacing.xs)
                 .frame(width: Metrics.tapTarget, height: Metrics.tapTarget, alignment: .topTrailing)
                 .contentShape(.rect)

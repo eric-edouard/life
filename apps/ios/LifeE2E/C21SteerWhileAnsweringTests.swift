@@ -78,7 +78,7 @@ import XCTest
             appears(add, "a fresh selection")
             XCTAssertFalse(add.isEnabled)
             XCTAssertTrue(app.buttons["Choose from Files"].isHittable)
-            tapAtRest(app.buttons["Cancel"].firstMatch)
+            tapAtRest(app.buttons["Close"].firstMatch)
             vanishes(add, "the dismissed picker")
         }
         XCTAssertFalse(calls().contains { $0["tool"] as? String == "ask_life" })

@@ -14,32 +14,37 @@ struct AttachmentPhotos: View {
     @State private var partial: [AskAttachment] = []
 
     var body: some View {
-        VStack(spacing: Metrics.Spacing.s) {
+        VStack(spacing: Metrics.Spacing.zero) {
+            SheetHeader(title: PhoneCopy.photos) { cancel() }
+                .padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.l)
             picker
-            if let problem {
-                Text(problem).font(.line).foregroundStyle(Palette.muted)
-                if !partial.isEmpty {
-                    Button("Add \(partial.count) available") { finish(partial) }
+            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                if let problem {
+                    Text(problem).font(.line).foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !partial.isEmpty {
+                        Button("Add \(partial.count) available") { finish(partial) }
+                            .buttonStyle(.pill(.quiet, size: .row))
+                    }
+                }
+                HStack(spacing: Metrics.Spacing.s) {
+                    Button("Files") { chooseFiles() }
+                        .buttonStyle(.pill(.quiet, isCompactWidth: true))
+                        .disabled(reading != nil)
+                        .accessibilityLabel("Choose from Files")
+                    Button(selection.isEmpty ? GlanceCopy.add : "\(GlanceCopy.add) \(selection.count)") {
+                        loadSelection()
+                    }
+                    .buttonStyle(.pill(.filled, isBusy: reading != nil))
+                    .disabled(selection.isEmpty)
+                    .accessibilityIdentifier("photos.add")
                 }
             }
-            HStack {
-                Button(PhoneCopy.cancel) { cancel() }
-                Spacer()
-                Button("Choose from Files") { chooseFiles() }
-                    .disabled(reading != nil)
-                Spacer()
-                if reading != nil {
-                    Spinner(size: .small)
-                } else {
-                    Button(GlanceCopy.add) { loadSelection() }
-                        .disabled(selection.isEmpty)
-                        .accessibilityIdentifier("photos.add")
-                }
-            }
-            .padding(.horizontal, Metrics.Spacing.l)
-            .frame(minHeight: Metrics.tapTarget)
-            .padding(.bottom, Metrics.Spacing.m)
+            .padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.l)
         }
+        .presentationDragIndicator(.visible)
+        // The system's default sheet is clear glass: the thread and its composer would show through the photos.
+        .presentationBackground(Palette.sheet)
         .onDisappear { reading?.cancel() }
     }
 
