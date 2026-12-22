@@ -222,7 +222,7 @@ test("setup interview visibility belongs to its current question, not Later", ()
 test("navigating to another voice cannot leave the field naming the previous one", () => {
   const voices = code("Items/VoicesFullScreenContent.swift").join("\n");
   expect(voices).toContain(
-    ".onChange(of: current?.ref) { previous, ref in\n            if let previous, life.cards.naming == previous { life.cards.naming = nil }"
+    ".onChange(of: current?.ref) { previous, ref in\n            if let previous, cards.naming == previous { cards.naming = nil }"
   );
 });
 

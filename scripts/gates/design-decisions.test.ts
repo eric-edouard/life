@@ -403,7 +403,7 @@ const checks: Record<string, () => void> = {
   "full-screen-matter-and-ask": () => {
     const ask = askScreen();
     expect(ask).toContain("MatterBreadcrumbLink(");
-    expect(ask).toContain("life.cards.beginDraftEdit(");
+    expect(ask).toContain("cards.beginDraftEdit(");
     expect(app("Field/AskField")).toContain("AID.askHandEdit(");
     const matter = app("Items/MatterFullScreenView");
     expect(matter).toContain("MatterControlBar(");
@@ -423,7 +423,7 @@ const checks: Record<string, () => void> = {
   },
   "home-three-parts": () => {
     const view = app("Items/InboxTab");
-    expect(view).toContain("ForEach(life.cards.inbox.parts");
+    expect(view).toContain("ForEach(cards.inbox.parts");
     expect(view).toContain("expanded.insert(part.part)");
   },
   "indigo-chat-links": () => {
