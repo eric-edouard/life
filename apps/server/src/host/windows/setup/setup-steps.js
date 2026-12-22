@@ -279,7 +279,7 @@ export function elapsedOf(ms) {
 }
 
 /** A clock the page ticks every second (`setup.js`), counting from `since`. */
-export const clock = (since) =>
+const clock = (since) =>
   since ? `<span class="clock" data-since="${Number(since)}"></span>` : "";
 
 /** A long step's progress: its frame is fixed for the whole run, and `setup.js` fills the label and the bar from each
