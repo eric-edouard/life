@@ -39,6 +39,7 @@ describe("the pin", () => {
       "0013-claude-browser-code.patch",
       "0014-pi-openrouter-flash.patch",
       "0015-warm-host-mcp-gateway.patch",
+      "0016-host-instructed-threads.patch",
     ]);
   });
 

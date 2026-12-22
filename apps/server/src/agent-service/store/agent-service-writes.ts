@@ -33,6 +33,7 @@ import { openWritable } from "../../core/sqlite";
 import type { EventChannel } from "../../events/event-channels";
 import type { ListenedSource } from "../../events/events";
 import { ASK_TOLD, requestAnswerEventMatchOf } from "../../events/events";
+import type { MatterRow } from "../../memory/matters/matter-list";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import type { AgentWait, QuietLine } from "../../records/registered-agent";
 import type { Runtime } from "../runtimes/contract";
@@ -40,6 +41,12 @@ import type { Runtime } from "../runtimes/contract";
 // The agent service's writes to its store (schema: `agent-service-reads/agent-service-schema.ts`), and its one opener: only the store writes it.
 // The connection `openAgentServiceStore` hands out is query-only (`pragma query_only`): a write anywhere but inside `writing` throws
 // "attempt to write a readonly database", so no caller holds a writable handle.
+
+/** What the main session is told of a running matter. */
+export type RunningMatter = Pick<
+  MatterRow,
+  "id" | "lastStep" | "lastStepAt" | "name" | "nextStep" | "status"
+> & { needsYou: boolean };
 
 /** The agent service: its store, the runtimes it drives by name, and the message sources it polls (all that are on, unless a test gives its own). */
 export interface AgentService {
@@ -56,6 +63,8 @@ export interface AgentService {
     refreshChoices: () => Promise<unknown>;
     runtime: (instanceId: string) => Runtime;
   };
+  /** The running matters the main session is told of; none given: the matter rows (`running-matters-digest.ts`). */
+  runningMatters?: () => Promise<{ matters: RunningMatter[] }>;
   /** Runtimes by instance id that answer before `instances` (a test's fakes). */
   runtimes: Record<string, Runtime>;
   sources?: ListenedSource[];

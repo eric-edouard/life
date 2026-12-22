@@ -169,15 +169,15 @@ export const waitingSinceOf = (db: Database, id: string): string | null => {
   return oldest?.iso ?? null;
 };
 
-/** How the agent's session opened (the rules then in effect, if recorded, and when), while it has not ended. */
+/** When the agent's session opened, while it has not ended. */
 export const sessionOpeningOf = (
   db: Database,
   agent: string,
   session: string
-): { rulesDigest: string | null; startedAt: string } | undefined =>
+): { startedAt: string } | undefined =>
   db
-    .query<{ rulesDigest: string | null; startedAt: string }, [string, string]>(
-      "select rules_digest as rulesDigest, started_at as startedAt from session where agent_id = ? and ref = ? and ended_at is null"
+    .query<{ startedAt: string }, [string, string]>(
+      "select started_at as startedAt from session where agent_id = ? and ref = ? and ended_at is null"
     )
     .get(agent, session) ?? undefined;
 
