@@ -269,9 +269,14 @@ import LifeTransport
         static func origin(of name: String) -> URL {
             URL(string: "https://life-\(name).e2e.test") ?? URL(filePath: "/")
         }
+        /// A file's bytes; nil when it isn't there (a step or a status the test has not written, a fixture nobody made).
+        private static func contents(of file: URL) -> Data? {
+            do { return try Data(contentsOf: file) } catch { return nil }
+        }
         static func step(in dir: URL) -> Int {
-            (try? String(contentsOf: dir.appending(path: "step"), encoding: .utf8))
-                .flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 0
+            contents(of: dir.appending(path: "step"))
+                .flatMap { Int(String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) }
+                ?? 0
         }
         private static func advance(from step: Int, in dir: URL) {
             do {
@@ -373,7 +378,7 @@ import LifeTransport
                 }
                 stream.close()
             }
-            return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+            return Self.object(data) ?? [:]
         }
 
         private func form(_ data: Data) -> [String: String] {
@@ -439,7 +444,7 @@ import LifeTransport
             case "/host-update":
                 let status = held.dir.appending(path: "host-update.json")
                 guard request.httpMethod != "POST" else { return Reply(status: 202) }
-                guard let body = try? Data(contentsOf: status) else { return Reply(status: 404) }
+                guard let body = Self.contents(of: status) else { return Reply(status: 404) }
                 return Reply(headers: ["content-type": "application/json", "Life-Protocol": "1-1"], chunks: [body])
             case "/sign-in/matches":
                 return Self.json(["matches": []])
@@ -447,7 +452,7 @@ import LifeTransport
             // scenario's next step). Only the field names are logged, never a value.
             case "/sign-in", "/sign-in/code", "/sign-in/1password":
                 let body = request.httpBody ?? request.httpBodyStream.map(Self.read) ?? Data()
-                let fields = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+                let fields = Self.object(body) ?? [:]
                 log(["signIn": url.path(), "fields": fields.keys.sorted()])
                 guard url.path() == "/sign-in/code" else {
                     return Self.json(["outcome": "codeNeeded", "why": "The site asked for a code."])
@@ -460,14 +465,14 @@ import LifeTransport
             case let path where path.hasPrefix("/files/dec_"):
                 // A card's file: one made-up PDF for any of them.
                 log(["file": path])
-                let pdf = try? Data(contentsOf: held.fixtures.appending(path: "e2e/files/sample.pdf"))
+                let pdf = Self.contents(of: held.fixtures.appending(path: "e2e/files/sample.pdf"))
                 return pdf.map { Reply(headers: ["content-type": "application/pdf"], chunks: [$0]) }
                     ?? Self.json([:], status: 404)
             case let path where path.hasPrefix("/chat-files/"):
                 // A chat's file, in any form: one made-up picture for all of them.
                 log(["chatFile": path])
-                let picture = try? Data(
-                    contentsOf: held.fixtures.appending(path: "design/pictures/04f62921efb80bf5e97b0bb91b04e881.jpg"))
+                let picture = Self.contents(
+                    of: held.fixtures.appending(path: "design/pictures/04f62921efb80bf5e97b0bb91b04e881.jpg"))
                 return picture.map { Reply(headers: ["content-type": "image/jpeg"], chunks: [$0]) }
                     ?? Self.json([:], status: 404)
             default: return Self.json([:], status: 404)
@@ -504,7 +509,7 @@ import LifeTransport
                 case let path where path.hasPrefix("/conversations/"): "wire/conversation.json"
                 default: nil
                 }
-            guard let file, let data = try? Data(contentsOf: held.fixtures.appending(path: file)) else {
+            guard let file, let data = contents(of: held.fixtures.appending(path: file)) else {
                 return json(["error": "not_found", "message": "not on the fake voice server"], status: notFound)
             }
             return Reply(chunks: [data])
@@ -515,7 +520,7 @@ import LifeTransport
         /// others follow), and its `without` ids leave the base's items out.
         private func fixture(_ path: String, in held: Held) -> String {
             func text(_ path: String) -> String? {
-                try? String(contentsOf: held.fixtures.appending(path: path), encoding: .utf8)
+                Self.contents(of: held.fixtures.appending(path: path)).map { String(decoding: $0, as: UTF8.self) }
             }
             guard var read = text(path).flatMap(Self.object), let base = read.removeValue(forKey: "base") as? String,
                 let under = text(base).flatMap(Self.object)
@@ -608,7 +613,10 @@ import LifeTransport
         }
 
         private static func object(_ text: String) -> [String: Any]? {
-            try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
+            object(Data(text.utf8))
+        }
+        private static func object(_ data: Data) -> [String: Any]? {
+            do { return try JSONSerialization.jsonObject(with: data) as? [String: Any] } catch { return nil }
         }
 
         private static func message(_ result: String, isError: Bool = false) -> String {
@@ -644,8 +652,8 @@ import LifeTransport
             }
             log(["poll": "chat.changed"])
             let read =
-                (try? Data(contentsOf: held.fixtures.appending(path: "wire/life/events_poll_chat_changed.json")))
-                .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+                Self.contents(of: held.fixtures.appending(path: "wire/life/events_poll_chat_changed.json"))
+                .flatMap { Self.object($0) } ?? [:]
             let quiet = read.merging(["events": [Any](), "hasMore": false]) { $1 }
             var reply = Self.json(["jsonrpc": "2.0", "id": 1, "result": quiet])
             reply.pace = 2
@@ -674,7 +682,7 @@ import LifeTransport
                     at: idx, fallback: answer.progress ?? [])
                 let text: String =
                     answer.error ?? answer.then.flatMap {
-                        try? String(contentsOf: now.fixtures.appending(path: $0), encoding: .utf8)
+                        Self.contents(of: now.fixtures.appending(path: $0)).map { String(decoding: $0, as: UTF8.self) }
                     } ?? "{}"
                 if answer.error == nil, text.contains("\"state\": \"answered\"") { now.answered[ref] = text }
                 let outcome: String =

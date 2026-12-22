@@ -87,7 +87,7 @@ public struct MCPClient: Sendable {
     /// Asking a card with files gives up after this many seconds: the Mac reads every file whole before it answers.
     static let askWithFilesTimeoutSeconds: TimeInterval = 300
 
-    private let session: LifeSession
+    let session: LifeSession
     let http: LifeHTTP
     internal var readBody: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
     private let fileHTTP: LifeHTTP
