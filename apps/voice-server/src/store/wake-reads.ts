@@ -44,6 +44,8 @@ export function settledCompletedJobs(
       and(
         eq(transcriptionJobs.state, "completed"),
         lte(transcriptionJobs.completedAt, settledBefore),
+        // The phone's detector heard the Pendant, never a computer's call.
+        sql`coalesce(${transcriptionJobs.sourceId}, '') not like 'computer:%'`,
         gte(transcriptionJobs.captureEnd, from),
         lte(transcriptionJobs.captureStart, to)
       )

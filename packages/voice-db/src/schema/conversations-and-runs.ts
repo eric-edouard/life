@@ -21,6 +21,7 @@ import {
   uuid,
   vector,
 } from "./columns";
+import { computerOfSql } from "./sources-and-pages";
 
 // Rebuild (docs/sync.md).
 export const conversationKinds = [
@@ -114,13 +115,15 @@ export const settled = (c = "c") =>
   );
 
 // How a conversation `c` relates to the rest, in raw SQL by alias. Two rules, for two questions:
-// - its words are the turns `t` that start inside [start, end): each turn in exactly one live
-//   conversation, so every reader shows a word once (`holdsTurn`);
+// - its words are the turns `t` that start inside [start, end), of the same computer or of none: each turn in
+//   exactly one live conversation, so every reader shows a word once (`holdsTurn`);
 // - a job `j` touches it when its capture range overlaps: a job not transcribed yet has no turns,
 //   and its state still says what the conversation waits for (`touchesJob`).
 export const holdsTurn = (c = "c", t = "t") =>
   sql.raw(
-    `${t}.start_at >= ${c}.capture_started_at and ${t}.start_at < ${c}.capture_ended_at`
+    `${t}.start_at >= ${c}.capture_started_at and ${t}.start_at < ${c}.capture_ended_at
+      and (${computerOfSql(`${c}.source_id`)}) is (select ${computerOfSql("held_by.source_id")}
+        from transcription_jobs held_by where held_by.id = ${t}.job_id)`
   );
 
 export const touchesJob = (c = "c", j = "j") =>

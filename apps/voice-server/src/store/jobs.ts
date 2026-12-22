@@ -6,8 +6,10 @@ import type {
   TranscriptionSettings,
 } from "@voice/db/schema";
 import {
+  computerOfSql,
   hasRawPages,
   holdsPages,
+  isComputer,
   transcriptionJobs as jobs,
   sources,
   speechFragments,
@@ -200,6 +202,24 @@ export interface AdmissionRequest extends BlockIdentity {
 }
 export const QUIET_RANGES_FROM = Date.parse("2026-10-10T07:14:59.703Z");
 export const BOUGHT_OVERLAP_MS = 2000;
+// A computer's transcript covers a Pendant's fragment once its words are in and it heard at least half of it: Life
+// hides a Pendant's turn by the same half (`heard_turns`), and what he said before the call is still bought.
+function isCoveredByComputer(
+  db: Pick<Db, "all">,
+  map: JobMap,
+  range: { end: number; start: number }
+) {
+  const kept = map.segments.reduce((sum, [from, to]) => sum + to - from, 0);
+  const [heard] = db.all<{ ms: number | null }>(sql`
+    select sum(min(b.value ->> 1, s.value ->> 1) - max(b.value ->> 0, s.value ->> 0)) as ms
+    from transcription_jobs j, json_each(j.map, '$.segments') s,
+      json_each(${JSON.stringify(map.segments)}) b
+    where j.state = 'completed' and j.source_id >= 'computer:' and j.source_id < 'computer;'
+      and j.capture_start < ${range.end} and j.capture_end > ${range.start}
+      and b.value ->> 0 < s.value ->> 1 and s.value ->> 0 < b.value ->> 1
+      and exists (select 1 from turns t where t.job_id = j.id)`);
+  return kept > 0 && (heard?.ms ?? 0) * 2 >= kept;
+}
 export function alreadyBought(
   db: Pick<Db, "all">,
   map: JobMap,
@@ -209,11 +229,19 @@ export function alreadyBought(
   if (!range) {
     return false;
   }
+  // A computer hears both sides of a call and a Pendant only the room: no Pendant's job covers it.
+  if (isComputer(sourceId)) {
+    return false;
+  }
+  if (isCoveredByComputer(db, map, range)) {
+    return true;
+  }
   const [hit] = db.all(sql`
     select 1 from transcription_jobs j, json_each(j.map, '$.segments') s,
       json_each(${JSON.stringify(map.segments)}) b
     where j.state in ('completed', 'submitted')
       and coalesce(j.source_id, '') not like 'import:%'
+      and coalesce(j.source_id, '') not like 'computer:%'
       and (j.pages is null or j.source_id is not ${sourceId}
         or j.created_at < (select handed_over_at from sources where id = ${sourceId}))
       and j.capture_start < ${range.end} and j.capture_end > ${range.start}
@@ -689,15 +717,19 @@ export const storedJobAudioOfSource = (db: Db, sourceId: string) =>
     )
     .all();
 
-export const earliestBusyCapture = (db: Db, start: Date, end: Date) =>
+export const earliestBusyCapture = (
+  db: Db,
+  c: { captureEndedAt: Date; captureStartedAt: Date; sourceId: string | null }
+) =>
   db
     .select({ at: min(jobs.captureStart) })
     .from(jobs)
     .where(
       and(
         inArray(jobs.state, unfinishedJobStates),
-        lt(jobs.captureStart, end),
-        gt(jobs.captureEnd, start)
+        lt(jobs.captureStart, c.captureEndedAt),
+        gt(jobs.captureEnd, c.captureStartedAt),
+        sql`(${sql.raw(computerOfSql("source_id"))}) is ${isComputer(c.sourceId) ? c.sourceId : null}`
       )
     )
     .all();

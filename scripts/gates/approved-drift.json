@@ -3389,5 +3389,11 @@
     "before": ["sha256:0adc3ca6c559b557"],
     "key": "prompt:prompts/memory-voice-naming.v5.md",
     "ruling": "Owner approved on 22 Dec 2026 (\"yes\" to the four-part voice naming plan, plan/2026-12-22-voice-naming-sure.md): the model judges its own confidence, and is told the recorder splits one person into several voices."
+  },
+  {
+    "after": ["[\"computer\",\"omi\"]"],
+    "before": ["[\"omi\"]"],
+    "key": "const:PROCESSED_CODECS",
+    "ruling": "Owner ruling 22 Dec 2026 (\"Full send\", plan/2026-12-22-computer-reaches-you.md, Sound): a computer's calls arrive as pages under a `computer` codec."
   }
 ]
