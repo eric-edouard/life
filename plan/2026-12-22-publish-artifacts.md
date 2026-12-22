@@ -14,39 +14,46 @@ An agent asked for a playable page could only make a static draft: `<script>` wa
 ## Verified
 
 - The address already reaches the connector's public port from the internet: valid certificate, `/` 404, `/mcp` 401, 20 requests at once answered (slowest 2.5 s, sent from the Mac itself).
-- A page served with `Content-Security-Policy: sandbox allow-scripts` and `connect-src 'none'` runs its scripts in WebKit and Chromium with origin `null`: cookies, storage, same-host and outside fetch, workers and outside images all failed, and the server saw no other request.
+- Measured on 22 Dec 2026 against a local server with the exact header below, in WebKit and Chromium, same result in both: scripts, canvas and Web Audio run; origin is `null`; storage, cookies, outside and same-host fetch and service workers fail; the server saw no request. In-page, plain and new-tab links all work, and the page a link opens is an ordinary one with no opener.
+- Serving today's wrapper (the page inside a `srcdoc` iframe) was measured too and rejected: in Chromium a click on `href="#section"` replaces the page with an error, because the link resolves to the wrapper's own address and `frame-src` blocks it.
+- An assignment's own `said` is not proof of the owner's words: a normal handoff leaves it empty, and a tapped Start can fill it with Life's own goal text. The words handed to a worker are the `ask.told` ones that `readForwardedOwnerAsk` checks.
 - The connector's code sets no cookie and sends no CORS header, so a page on the same hostname has no session to ride.
 
 ## Shape
 
-**Page.** The store, the manifest and the outer wrapper keep their stored shape, so no stored record needs converting. What changes is the document inside:
+**Page.** The store, the manifest, `wrapper.html` and its sandbox tokens keep their stored shape, so no stored record needs converting, and older phone apps and a rolled-back host still open new drafts (an older phone app shows them with scripts off). `sharePreview: { mode: "generic" }` is still written. What changes is `document.html`:
 
-- `html`: a fixed prefix (doctype, charset, viewport, CSP, the chosen theme's CSS) followed by the author's source unchanged. The parser merges the author's own `<html>` and `<body>` attributes. Scripts run.
+- `html`: a fixed prefix (doctype, charset, viewport, CSP, the chosen theme's CSS) followed by the author's source. The parser merges the author's own `<html>` and `<body>` attributes. Scripts run.
 - `markdown`: rendered as today, `script-src 'none'`.
-- Both: supplied assets are inlined by path. Remote scripts, styles, fonts and images do not load; the draft's `warnings` name each one so the agent fixes it.
-- The wrapper's iframe sandbox: `allow-scripts` for html, and `allow-popups allow-popups-to-escape-sandbox` for both, so an ordinary link in a report opens in a new tab.
+- Both go through one small `HTMLRewriter` pass that inlines supplied assets into `img[src]` by path, and adds a warning for each remote `script[src]`, `link[href]`, `img[src]` and CSS `url()` or `@import`, which the CSP will block. It removes nothing.
 
 The CSP and the sandbox do the protecting, so the tag, attribute and expression filters go.
 
-**Publication.** `ARTIFACTS_DIR/published.json`: token → `{artifactId, revisionId, publishedAt}`, under the store's existing lock. The token is 128 random bits.
+**Publication.** `ARTIFACTS_DIR/published.json`: token → `{artifactId, revisionId, publishedAt}`, written whole under the store's existing lock, read without it. The token is 128 random bits (32 hex).
 
-- `publish_artifact {artifactId, revisionId?, said}` publishes the latest revision by default. Published already: the same link shows the new revision. It then fetches its own link once (10 s) and returns `{url, reachable}`, so an agent never presents a dead link as live.
-- `take_down_artifact {artifactId, said}` removes the entry. The next request is a 404.
-- Both need a full-power turn and the owner's own words: his turn's for the main session, the words he gave the assignment for a worker (`agentToolCallerOf` → `hisWords`). Full power alone is not enough, because work Life opened on a known person's message also runs at full power.
-- No web address or connector off: refused in plain words, with the private preview still there.
+- `publish_artifact {artifactId, revisionId?, said | ask}` publishes the latest revision by default. Published already: the same link shows the new revision. With the lock released it fetches its own link once (10 s) and returns `{url, isReachable}`, true only when the answer carries that revision's digest, so an agent never presents a dead link, or another page, as live.
+- `take_down_artifact {artifactId, said | ask}` removes the entry. The next request is a 404.
+- Both need a full-power turn and the owner's own words, by role:
+  - main session: `said` quoted from this very turn, neither stopped nor a tap (`requireFullMainTurn` and `hasCurrentTurnQuote`, already in `artifact-tools.ts`);
+  - worker: `ask`, the id of an ask the main session handed to this assignment on its current subject, checked by `readForwardedOwnerAsk`. The worker already has it in its packet.
+- The address is the web address's own (`web-address/state.json`), never a custom connector origin. None yet, or connector off: refused in plain words, with the private preview still there.
+- `read_artifact_context` replaces its blocked-publishing fields with the address and, on each recent draft, its live `url` and published revision, so a later turn can update or take down.
 
-**Route.** `GET /p/:token`, one new `public` row in `PUBLIC_PORT_ROUTES`. It answers the wrapper bytes after the store's digest check. Anything else is the same 404. Headers: the sandboxing CSP, `nosniff`, `no-referrer`, `no-store`, `noindex`, `x-frame-options: DENY`.
+**Route.** `GET /p/:token`, one new `public` row in `PUBLIC_PORT_ROUTES`. It answers `document.html` itself, no frame, after the store's digest check, with the owner's footer added after it when he has one. Anything else is the same 404. Headers: `sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; frame-ancestors 'none';` plus the document's own CSP (`default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'` or `'none'` for markdown`; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'`), `nosniff`, `no-referrer`, `no-store`, `noindex`, `x-frame-options: DENY`. No `cross-origin-opener-policy`: the HTML standard makes it a load error beside a sandbox. The wrapper's light/dark switch is not on the public page, which follows the visitor's device.
 
-**Phone preview.** Same bytes, page scripts on, still a non-persistent web view with every network load blocked, plus the WebRTC lockdown `RichVisualWebKit` already uses. The phone's own copy of the mini-language goes.
+**Phone preview.** Page scripts on for `html` drafts only, still a non-persistent web view with every network load blocked, plus the WebRTC lockdown `RichVisualWebKit` already uses. The phone's own copy of the mini-language goes.
 
-**Telling agents.** Tool help says what a page can and cannot do (inline scripts and audio yes; storage, network and remote files no), to publish when he asked for a page, and to return the private preview and ask first when it holds private details of his or anyone's that he did not clearly mean to share.
+**Telling agents.** Tool help says what a page can and cannot do (inline scripts, canvas and Web Audio yes; storage, network, media files and anything remote no), to publish when he asked for a page, and to return the private preview and ask first when it holds private details of his or anyone's that he did not clearly mean to share.
 
 ## Who can reach it
 
 | Input | Result |
 |---|---|
-| Main session, his words this turn | publishes |
-| Worker on an assignment holding his words | publishes |
+| Main session, quoting this turn | publishes |
+| Main session on a stopped or tap turn, or quoting an earlier ask | refused |
+| Worker, with an ask of his handed to it | publishes |
+| Worker, with another assignment's or an older subject's ask | refused |
+| Worker on work he only tapped Start on | refused: the goal is Life's text, not his words |
 | Worker on work Life opened (known person's message, observer) | refused: no words of his |
 | `reads` turn (a stranger's message) | tool not offered; refused |
 | Paired agent app, connector, phone tap | no such tool |
@@ -67,14 +74,15 @@ Expiry, readable addresses, link-preview cards, visit counts, a publish screen, 
 
 - A link works only while the computer is awake, online and its connector is on.
 - The quote proves the owner spoke, not that he asked to publish. The agent judges that, as with `sendNow`. A rogue same-user agent could publish.
+- A page shares its hostname with the connector's sign-in pages, and can send its visitor to any other site, as any web page can.
 - Visitors' addresses are visible to the relay as today.
 
 ## Checks
 
-- Route: published, unknown, taken down, tampered file; exact headers; admission test lists the public row.
-- Tools: every row of the table above.
-- Page: a synthetic scripted game and a markdown report with an outside link, in real WebKit and Chromium against the real route: scripts run, storage, network and self-navigation fail, the link opens.
-- Phone Kit: scripts run in the preview; fetch, image, WebRTC and navigation stay blocked.
+- Route: published, unknown, malformed token, taken down, tampered file; exact headers; admission test lists the public row.
+- Tools: every row of the table above, the worker rows through a real `forward_owner_ask_to_agent` handoff; reachable and unreachable self-fetch; no address.
+- Page, in real WebKit and Chromium against the real route: a synthetic scripted game and a markdown report. Scripts and audio run; storage and network fail; `#section`, `[plain](https://…)` and new-tab links work; each kind of remote file gives its warning.
+- Phone Kit: scripts run for `html` and not for `markdown` or the outer page; fetch, image, WebRTC and navigation stay blocked.
 - After landing: a page from another network, and sound on a real iPhone.
 
 ## Milestones
