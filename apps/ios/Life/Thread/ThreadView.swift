@@ -447,6 +447,9 @@ struct ThreadView: View {
         }
         .task(id: visualMeasure) {
             guard columnWidth > 0, scenePhase == .active else { return }
+            // A fold passes through many widths; only the one it settles on is measured.
+            let settles: Duration = .milliseconds(250)
+            do { try await Task.sleep(for: settles) } catch { return }
             await RichVisualHeights.measure(
                 answeredVisuals, width: columnWidth, dynamicTypeSize: dynamicTypeSize)
         }

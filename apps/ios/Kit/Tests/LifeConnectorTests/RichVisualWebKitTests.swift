@@ -122,6 +122,15 @@ import Testing
         state.markPainted()
         #expect(state.hasPainted)
 
+        // A page that never paints is given up on, so it stops running and its fallback words show in full.
+        var hung = RichVisualLifecycle()
+        hung.handleTimeout(for: 0)
+        #expect(!hung.failed)
+        hung.handleTimeout(for: 0, givesUp: true)
+        #expect(hung.failed)
+        state.handleTimeout(for: 1, givesUp: true)
+        #expect(!state.failed)
+
         // Second termination after a recovery also falls back immediately.
         var twice = RichVisualLifecycle()
         twice.markPainted()
@@ -158,6 +167,32 @@ import Testing
         stalledHeight.handleTimeout(for: 0)
         #expect(stalledHeight.isSlow)
         #expect(!stalledHeight.failed)
+    }
+
+    @MainActor
+    @Test internal func richVisualRowWithAKnownHeightIgnoresPassingHeightsUntilThePaint() {
+        // A premeasured row: the page reports 120 while it builds itself, then its real 600. Neither moves the row.
+        var known = RichVisualLifecycle()
+        known.resetForNewHTML(hasCachedHeight: true)
+        let movesAtFirst = known.receiveHeight(120, hasKnownHeight: true)
+        let movesLater = known.receiveHeight(600, hasKnownHeight: true)
+        #expect(!movesAtFirst)
+        #expect(!movesLater)
+        #expect(known.heldHeight == 600)
+        known.markFinishedNavigation()
+        // Once painted, a part he opens moves the row and is never the height kept.
+        #expect(known.hasPainted)
+        let movesWhenOpened = known.receiveHeight(900, hasKnownHeight: true)
+        #expect(movesWhenOpened)
+        #expect(known.heldHeight == 600)
+
+        // With no height yet, the first report sizes the row.
+        var unknown = RichVisualLifecycle()
+        unknown.resetForNewHTML(hasCachedHeight: false)
+        let movesUnknown = unknown.receiveHeight(300, hasKnownHeight: false)
+        #expect(movesUnknown)
+        unknown.dropHeldHeight()
+        #expect(unknown.heldHeight == nil)
     }
 
     @MainActor

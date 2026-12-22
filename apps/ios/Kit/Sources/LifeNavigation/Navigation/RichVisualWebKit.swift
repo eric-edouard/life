@@ -410,6 +410,9 @@
         /// Still unpainted when the watchdog fired: its fallback words show in the room it keeps until it paints.
         public private(set) var isSlow = false
         public private(set) var failed = false
+        /// The newest height reported while hidden, applied once at the paint: a page still building itself reports
+        /// passing heights, and none of them may move its row.
+        public private(set) var heldHeight: CGFloat?
 
         public init() {
             // Explicit default initializer for public struct.
@@ -423,6 +426,7 @@
             hasPainted = false
             isSlow = false
             failed = false
+            heldHeight = nil
         }
 
         /// Records that WebKit reported a validated height (or height came from cache). Reveals the visual once
@@ -432,6 +436,19 @@
             if hasFinishedNavigation {
                 hasPainted = true
             }
+        }
+
+        /// Takes a reported height, returning whether its row moves to it now: always once painted, before that only when
+        /// the row has no height yet.
+        public mutating func receiveHeight(_ height: CGFloat, hasKnownHeight: Bool) -> Bool {
+            if !hasPainted { heldHeight = height }
+            if hasKnownHeight { markMeasuredHeight() }
+            return hasPainted || !hasKnownHeight
+        }
+
+        /// A height reported at another width or text size is no longer this row's.
+        public mutating func dropHeldHeight() {
+            heldHeight = nil
         }
 
         /// Records that WebKit finished navigation and GPU tile commit. Reveals the visual once a height is known.
@@ -459,16 +476,19 @@
             if crashCount <= 1 {
                 hasFinishedNavigation = false
                 hasPainted = false
+                heldHeight = nil
                 reloadGeneration += 1
             } else {
                 failed = true
             }
         }
 
-        /// Watchdog fired for `generation`: slow is not failed, so a late paint still replaces the fallback words.
-        public mutating func handleTimeout(for generation: Int) {
+        /// Watchdog fired for `generation`: a slow visual shows its fallback words and a late paint still replaces them;
+        /// the last watchdog gives up, so a hung page stops running.
+        public mutating func handleTimeout(for generation: Int, givesUp: Bool = false) {
             if !hasPainted, generation == reloadGeneration {
                 isSlow = true
+                failed = failed || givesUp
             }
         }
     }
@@ -500,9 +520,13 @@
                 do { try await Task.sleep(for: timeout) } catch { return }
                 run.finish(nil)
             }
-            let height = await withCheckedContinuation { continuation in
-                run.continuation = continuation
-                webView.loadHTMLString(document, baseURL: nil)
+            let height = await withTaskCancellationHandler {
+                await withCheckedContinuation { continuation in
+                    run.continuation = continuation
+                    webView.loadHTMLString(document, baseURL: nil)
+                }
+            } onCancel: {
+                Task { @MainActor in run.finish(nil) }
             }
             watchdog.cancel()
             webView.stopLoading()
@@ -585,7 +609,7 @@
 
         public static func defaultFileURL() -> URL? {
             FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-                .appendingPathComponent("rich-visual-heights.json")
+                .appendingPathComponent("visual-resting-heights.json")
         }
 
         public static func widthBucket(for width: CGFloat) -> Int {
