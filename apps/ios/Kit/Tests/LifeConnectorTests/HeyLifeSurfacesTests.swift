@@ -393,7 +393,8 @@ private func opens(_ url: URL) -> ScreenLink? {
 
 /// Its answer is counted once as it lands, however often it is read; one Life had before the wake, never.
 @MainActor @Test func aSpokenAnswerBeginsOnceAndHistoryNever() async throws {
-    let thread = LifeThread(api: FakeLife(), cache: nil, now: { t0 })
+    var time = t0
+    let thread = LifeThread(api: FakeLife(), cache: nil, now: { time })
     let old = try entry(3, at: -60, wakeStart: -62, answer: "Then.")
     thread.adopt([old])
     thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
@@ -401,6 +402,12 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(thread.heyLife.shown?.phase == .answering(entry: 4, step: nil) && thread.answersBegun == 0)
     for _ in 0..<2 { thread.adopt([old, try entry(4, at: 2, wakeStart: 0, answer: "Friday.")]) }
     #expect(thread.answersBegun == 1 && thread.asksSent == 0)
+    // A noise reopens listening, hears no words and falls back to the same answer once its window closes.
+    time = t0.addingTimeInterval(20)
+    thread.heardLevel(0.9, at: t0.addingTimeInterval(3))
+    #expect(thread.heyLife.shown?.phase == .listening)
+    try await until { thread.heyLife.shown?.phase == .answered(entry: 4, firstLine: "Friday.") }
+    #expect(thread.answersBegun == 1)
 }
 
 /// Words he sent from the phone are counted by their own row, and their "Hey Life" ask adds nothing.

@@ -281,6 +281,8 @@ public final class LifeThread {
     private var pendingWakeCancels: [Date: Date] = [:]
     /// Entries with a call under way: one call each, so a repeat never sends the same ask twice.
     private var flying: Set<UUID> = []
+    /// Spoken answers' entries already counted in `answersBegun`.
+    @ObservationIgnored private var countedSpokenAnswers: Set<Int> = []
     /// Pairing running `sendWaiting`, so overlapping foreground and reconnect flushes stay strictly in order.
     private var sendingWaitingPairing: (Int, Int)?
     private var pending: [ThreadEntry] { didSet { invalidateTimeline() } }
@@ -1309,6 +1311,9 @@ public final class LifeThread {
     private func hasNewSpokenAnswer(since old: HeyLifeState?) -> Bool {
         guard let ask = heyLife.shown, ask.id == old?.id, case .answered(let entry, _) = ask.phase else { return false }
         if case .answered(entry, _) = old?.phase { return false }
+        // A noise can reopen listening and fall back to the same answer: once per entry.
+        guard !countedSpokenAnswers.contains(entry) else { return false }
+        countedSpokenAnswers.insert(entry)
         let key = wire.first { $0.id == entry }?.askKey
         return rowIDs[entry] == nil && !pending.contains { $0.entry == entry || $0.key == key }
     }
