@@ -24,10 +24,10 @@ Settings a person understands at a glance: one simple choice on top, a picture o
 When prose and design differ, the design wins; the decisions below win over both. Values in the design are made up. The page code (`V`, `SH`, `st…` functions) gives exact geometry, words and states: read it, don't guess from pictures.
 
 **Native first.** Copy the composition, not the web widgets:
-- Liquid Glass (`Glass.bar`, `soft-glass-composer`) for the back and close buttons, the "Ask for any change" pill, the selector and floating actions. Content cards stay quiet solid fills, no borders or shadows.
+- **Liquid Glass wherever it earns its place** (the owner, 22 Dec: "throughout the settings", "definitely" the level selectors): selectors, back and close, the "Ask for any change" pill, Undo and floating actions, steppers, primary buttons in sheets, the sheets. Glass means "you can touch this": text and example pictures stay plain, with no borders or shadows, and never glass on glass.
 - System navigation with swipe back and zoom from the tapped picture; `.sheet` with detents; `Toggle`, `Stepper`, `DatePicker`, `ColorPicker`, `Menu`; system scroll edges, haptics and keyboard.
 - The one selector is one shared view: a glass capsule with a sliding choice. The example under it has no fill, no chevron and no button trait, so it can't be read as tappable.
-- Pictures (pendant, phone, laptop, tanks, flows, bars, lock screen) are SwiftUI `Shape`/`Canvas` with `Palette` colors. No bitmaps, no web view. They animate only when the choice changes, with Reduce Motion respected.
+- Pictures (pendant, phone, laptop, usage bars, flows, lock screen) are SwiftUI `Shape`/`Canvas` with `Palette` colors. No bitmaps, no web view. They animate only when the choice changes, with Reduce Motion respected.
 - DM Sans for large titles, SF Pro for the rest, `Metrics` spacing, Dynamic Type up to accessibility sizes (pictures shrink or stack, words never clip), 44 pt targets, one VoiceOver sentence per picture.
 
 ## Decisions (the owner, 22 Dec 2026)
@@ -42,6 +42,7 @@ When prose and design differ, the design wins; the decisions below win over both
 8. **AI usage comes from T3.** No plumbing of Life's own where T3 already reads it. Memory and agents are shown apart. Real dollars and list-price estimates are never added. Unknown stays "Unknown". One account's quota is never shown as another's.
 9. **When an AI account runs out,** Life offers the backup, and switches by itself only when the person already chose one in T3 (today's behavior).
 10. **Computer:** Unlock and Sleep only. Backup and connection show as state with one fix, not as preferences.
+11. **AI usage is horizontal bars,** one per account, filled by what is left. No tanks, no waves (22 Dec 2026). A credit gets a bar only when its full amount is known.
 
 Stays in code, whatever a model judges: a push is never held past its deadline margin, unless his own words say so; spending limits; sensitive subjects never push; nothing is sent or paid without a yes; a flood of to-dos or agent turns is stopped.
 
@@ -66,13 +67,13 @@ Found in review: `minInterruptImpact` only sorts the inbox today. No gate or pus
 | `none` | never | never | push at a good moment |
 
 Then, in order of strength:
-- Never pushed at any level: a sensitive subject, weak evidence, a matter marked not useful.
+- Never pushed at any level: a sensitive subject, or a matter marked not useful unless his `interrupt` covers it: his explicit words win.
 - His `quiet`: no push while it is in force, not even at the deadline, unless his words say so. The card is in the inbox. The page says "Deadlines still reach you unless an exception says otherwise".
 - His `interrupt`: pushes at any level, time-sensitive, as today.
 - `batch`: waits for the time he named. A bad moment waits until it ends, 12 h at most, then pushes. The reply-hour hold stays as it is.
 - **At the deadline margin a held push goes out, even in a bad moment.** Today it goes out silently.
 - **A changed instruction or level reads held cards again**, from the card's own `push` and the instructions in force, never from stored readings. So "goblin" stops a waiting push, "castle" releases it, and switching to Everything does too. Today a second read ignores instructions, and the write refuses held cards. The card keeps its first visible time, so Ask Life is not told of it twice.
-- **A follow-up to what he just did** skips the level and the moment, never `quiet` or a sensitive subject.
+- **A follow-up to what he just did** skips the level and the moment, never `quiet` or a sensitive subject. One asked `none` follows the table.
 - **Cards the gate never reads** (his main session's, Life's own) keep today's push: they answer something he asked, and his `quiet` makes them passive.
 - A card with no matter follows the same table: the level acts on `push`, never on a guessed impact. No `push` (older cards, Life's own askers) keeps today's default: `now` when due within 12 h, else `none`.
 - The level goes into the asker's context, so the model knows what each `push` value will do.
@@ -88,6 +89,8 @@ Selector, picture kit, page scaffold with the Ask pill, More, Defaults, All sett
 ### PR 4 · Phone: AI usage and Privacy
 ### PR 5 · Phone: Pendant, Phone, Computer and the remaining pages
 4 and 5 start from PR 3 and run side by side. The old pages go with the last one.
+
+**Updates sheet:** the reference shows only the calm state. Every state of today's `UpdatesPage.swift` stays reachable: progress by step, restarting or not answering, which device goes first, not enough space, back on the previous version, open Life on the computer. The phone's button says what it really does (open TestFlight or the App Store), never "Install". The words in `UpdatesPage.swift`, `HostUpdateRow.swift` and `HostUpdates.swift` belong to the updates thread's PR: reuse them.
 
 ### PR 6 · Eight numbers gone, words understood (server, strict)
 - **`push` is required on a new agent card.** Older cards and Life's own askers keep PR 1's default.

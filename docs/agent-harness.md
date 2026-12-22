@@ -79,7 +79,7 @@ Installing software does not authorize spending, sharing private data, granting 
 
 ## Attention and follow-up
 
-Life delivers events and keeps the evidence, commitments and wake times. The agent decides what warrants investigation, when a different approach might help, and whether to interrupt the person: a card's `push` (`now`, `good_moment`, `none`), with his instructions and moments enforced in code (`gate.ts`).
+Life delivers events and keeps the evidence, commitments and wake times. The agent decides what warrants investigation, when a different approach might help, and whether to interrupt the person: a card's `push` (`now`, `good_moment`, `none`), with his interruption level, instructions and moments enforced in code (`gate.ts`); each agent is told what a `push` does at his level now.
 
 Owner decision, 19 Dec 2026. Across tools, wakes and delivery, silence implies neither consent nor refusal. Give the deciding agent the prior question, when it was asked, who withdrew or answered it if anyone, the current trigger and the owner's instructions. An unanswered question may be worth leaving alone. A requested arrival reminder may be due even when the Matter's cited messages are unchanged.
 

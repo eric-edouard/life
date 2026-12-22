@@ -18,7 +18,7 @@ import sys
 PLAN = "plan/2026-12-12-life-naming.md"
 CHECKS = {"tools/naming-evidence.json", "tools/life-naming.py", "tools/test_life_naming.py"}
 HISTORY = ("plan/", "docs/plans/", "docs/research/", "docs/handoff/", "openspec/changes/archive/")
-BINARY_EXTENSIONS = {".png", ".jpg", ".ogg", ".ttf", ".bin", ".m4a", ".ico", ".jar", ".wav", ".onnx", ".caf"}
+BINARY_EXTENSIONS = {".png", ".webp", ".jpg", ".ogg", ".ttf", ".bin", ".m4a", ".ico", ".jar", ".wav", ".onnx", ".caf"}
 BINARY_PATHS = {"apps/server/src/test-data/restic-empty/config"}
 REGISTRATION = re.compile(r'^\s*name: "([a-z0-9_]+)",', re.M)
 IDENTITY = re.compile(r'\b(?:askLifeRefOf|hisAskRefOf)\(')

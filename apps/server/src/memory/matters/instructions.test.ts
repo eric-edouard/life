@@ -1,7 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 
+import { SETTINGS, settings, writeSettings } from "../../core/settings";
 import { seedMatterEvents } from "../../test-data/test-matters";
+import { readAskPage } from "../owner-requests/owner-request-pages";
 import { MATTER_LOG } from "../store/memory-paths";
 import { appendOwnerInstruction } from "./apply-instruction";
 import type { Effect } from "./instructions";
@@ -215,6 +217,34 @@ test("no instruction in force: an empty block, the voice alone", () => {
     lines: [],
   });
   expect(readInForce()).toStartWith("Life's voice");
+});
+
+test("an agent is told what a card's push does at his level now, on its instructions and on the ask/push page; the main session's words leave it out", () => {
+  const before = settings();
+  try {
+    expect(readInForce("agent")).toContain(
+      "interruption level is Important: `now` pushes, `good_moment` pushes at the next good moment, `none` never pushes"
+    );
+    // What the page's own words leave out: no `push`, the deadline's margin, a follow-up.
+    for (const said of [
+      "within 12 h of the deadline, else as `none`",
+      "in a bad moment or before a batch too; only quiet still holds it",
+      "just did pushes at once unless it asks `none`",
+    ]) {
+      expect(readInForce("agent")).toContain(said);
+      expect(readAskPage("ask/push")).toContain(said);
+    }
+    writeSettings(SETTINGS, {
+      ...before,
+      preferences: { minInterruptImpact: "high" },
+    });
+    const urgentOnly = "`good_moment` pushes only once the deadline is near";
+    expect(readInForce("agent")).toContain(urgentOnly);
+    expect(readAskPage("ask/push")).toContain(urgentOnly);
+    expect(readInForce("main")).not.toContain("interruption level");
+  } finally {
+    writeSettings(SETTINGS, before);
+  }
 });
 
 test("a newer scoped grant leaves older restrictions elsewhere intact", () => {

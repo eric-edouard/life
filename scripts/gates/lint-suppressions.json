@@ -829,10 +829,18 @@
       "count": 1
     },
     "typescript/no-unnecessary-condition": {
-      "count": 2
+      "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 9
+      "count": 6
+    }
+  },
+  "apps/server/src/agent-service/owner-requests/held-card-push.test.ts": {
+    "typescript/no-unsafe-call": {
+      "count": 1
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 1
     }
   },
   "apps/server/src/agent-service/owner-requests/later-home.ts": {
@@ -881,14 +889,6 @@
     }
   },
   "apps/server/src/agent-service/owner-requests/spending-stop.ts": {
-    "typescript/no-unsafe-member-access": {
-      "count": 1
-    }
-  },
-  "apps/server/src/agent-service/owner-requests/urgent-bad-moment.test.ts": {
-    "typescript/no-unsafe-call": {
-      "count": 1
-    },
     "typescript/no-unsafe-member-access": {
       "count": 1
     }
@@ -5989,7 +5989,7 @@
   },
   "apps/server/src/memory/owner-requests/owner-request-delivery.ts": {
     "typescript/strict-boolean-expressions": {
-      "count": 10
+      "count": 5
     }
   },
   "apps/server/src/memory/owner-requests/owner-request-pages.ts": {

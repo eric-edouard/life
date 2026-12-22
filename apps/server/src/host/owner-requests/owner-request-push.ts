@@ -87,7 +87,7 @@ const isSeen = (c: Open, seen: Seen["seen"]) =>
   c.pushId in seen || subjectIdOf(c) in seen;
 
 /**
- * The open cards not yet delivered (`pending` or `held`, including visible-while-held cards waiting out a bad moment),
+ * The open cards whose push is still to come (`pending` or `held`, on his screens or not),
  * those delivered never to push (`silent`, a sensitive subject), and each one's asking agent's project (`projects`),
  * which his instructions on it hold on as at its gate.
  */
@@ -118,11 +118,12 @@ function gateStatesOf(now: Date) {
 }
 
 /**
- * A delivered card's push, the one rule: time-sensitive (iOS lets one through a Focus) within his `urgentWithinHours`
- * of its deadline (0: never by its deadline alone); else passive when its chat notifies `quiet` (`chatNotifyOf`: the
- * mark is the narrowest, latest line, so it holds over any instruction, as `effectOf` would rank it); else raised by an
- * `interrupt` instruction on it, lowered by a `quiet` one (the one precedence, `effectOf`), active otherwise. A chat that
- * notifies `off` never reaches here: `pushNew` drops its card.
+ * A delivered card's push, the one rule: passive under his `quiet` on it, its deadline included (the gate holds an
+ * agent's card then; this is a card it never reads, or his words since); else time-sensitive (iOS lets one through a
+ * Focus) within his `urgentWithinHours` of its deadline (0: never by its deadline alone); else passive when its chat
+ * notifies `quiet` (`chatNotifyOf`: the mark is the narrowest, latest line, so it holds over an `interrupt`, as
+ * `effectOf` would rank it); else raised by an `interrupt` on it (the one precedence, `effectOf`), active otherwise. A
+ * chat that notifies `off` never reaches here: `pushNew` drops its card.
  */
 export function pushLevelOf(
   c: { deadline: string | null; notify?: ChatNotify },
@@ -130,6 +131,10 @@ export function pushLevelOf(
   now: Date,
   urgentWithinHours = PREFERENCE_DEFAULTS.urgentWithinHours
 ): PushLevel {
+  const interrupt = effectOf(instructions, "interrupt", "quiet");
+  if (interrupt === false) {
+    return "passive";
+  }
   if (
     urgentWithinHours > 0 &&
     c.deadline !== null &&
@@ -142,11 +147,7 @@ export function pushLevelOf(
   if (c.notify === "quiet") {
     return "passive";
   }
-  const interrupt = effectOf(instructions, "interrupt", "quiet");
-  if (interrupt === undefined) {
-    return "active";
-  }
-  return interrupt ? "time-sensitive" : "passive";
+  return interrupt ? "time-sensitive" : "active";
 }
 
 const seenStateOf = (

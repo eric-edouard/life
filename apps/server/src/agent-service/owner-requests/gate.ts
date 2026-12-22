@@ -1,12 +1,11 @@
-import { z } from "zod";
+import { isDeepStrictEqual } from "node:util";
 
-import { sentBackCardIdsOf } from "../../agent-service-reads/agent-reads";
 import {
   MAIN_ASK,
   readCursor,
 } from "../../agent-service-reads/agent-service-read";
 import { lastTurnsOf } from "../../agent-service-reads/agent-service-turn-reads";
-import { clock, daysBefore, HOUR, iso } from "../../core/clock";
+import { clock, daysBefore, HOUR, iso, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import type { Preferences } from "../../core/preferences";
@@ -18,20 +17,28 @@ import type { StoredDraft } from "../../memory/asks/draft";
 import { OWNER } from "../../memory/identity/read-truth";
 import { readPaymentEvidenceProblem } from "../../memory/lookups/payment-evidence";
 import type { instructionsFor } from "../../memory/matters/instructions";
-import { decidingOf, effectOf } from "../../memory/matters/instructions";
+import {
+  decidingOf,
+  effectOf,
+  instructionsNow,
+} from "../../memory/matters/instructions";
 import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
 import { recordDeliveredIfPending } from "../../memory/needs-owner/checked-background-writes";
 import { nextTimeOfDayAt } from "../../memory/owner-requests/later-time";
-import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
+import {
+  BAD_MOMENT,
+  deliveryOf,
+  isFaceIdInlineHold,
+  isPushToCome,
+} from "../../memory/owner-requests/owner-request-delivery";
 import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
 import { readSubmittedRequestEventsSinceSeq } from "../../memory/owner-requests/owner-request-store";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { DELIVERED_NOTE_MAX } from "../../memory/owner-requests/submitted-request-events";
 import { CARD_FOLD } from "../../memory/owner-requests/submitted-request-state";
-import { readSubmittedRequestsByIds } from "../../memory/owner-requests/submitted-requests";
 import {
   readExchangeCounts,
   replyHourOf,
@@ -43,218 +50,201 @@ import { queue, saveCursor } from "../store/agent-service-writes";
 import type { TickCards } from "./owner-request-asks";
 import { tickCardsOf } from "./owner-request-asks";
 
-const Level = z.enum(["low", "normal", "high"]);
-
 type Instruction = ReturnType<typeof instructionsFor>[number];
 
-// Deterministic delivery gate on every agent's card (retiring the routine second-model `agent-service-gate` judge):
-// applies payment-evidence validation, his instructions (`interrupt`, `quiet`, `batch`), his current moment
-// (`ownerMomentNow`), his reply hour, and the asker's `push` on the card (else a deadline within his longest hold).
-// A card with no push asked, or on a sensitive subject, is delivered with no push (never a fail-open push).
+// Deterministic delivery gate on every agent's card, code alone. It decides one thing, when the card pushes: from its
+// asker's `push`, his interruption level (`minInterruptImpact`), his instructions (`interrupt`, `quiet`, `batch`) and his
+// moment (`ownerMomentNow`). A hold delays the push only: the card is in his inbox from the first look (`deliveryOf`).
 
-/** His hold preferences (`cardMaxHoldHours`, `cardDeadlineMarginHours`, `notNowHoldHours`), in ms. */
+/** His hold preferences (`cardMaxHoldHours`, `cardDeadlineMarginHours`), in ms. */
 interface CardHolds {
   deadlineMargin: number;
   maxHold: number;
-  notNow: number;
 }
 /** `preferences` as the gate takes them. Pure. */
 export const cardHoldsOf = (
-  p: Pick<
-    Required<Preferences>,
-    "cardDeadlineMarginHours" | "cardMaxHoldHours" | "notNowHoldHours"
-  >
+  p: Pick<Required<Preferences>, "cardDeadlineMarginHours" | "cardMaxHoldHours">
 ): CardHolds => ({
   deadlineMargin: p.cardDeadlineMarginHours * HOUR,
   maxHold: p.cardMaxHoldHours * HOUR,
-  notNow: p.notNowHoldHours * HOUR,
 });
+/** A margin of 0 still pushes before the deadline, never once it passed. */
+const LEAST_MARGIN = 5 * MIN;
 const DEFAULT_HOLDS = cardHoldsOf(PREFERENCE_DEFAULTS);
 
-export const GateReadings = z.object({
-  canActNow: z.boolean(),
-  /** `strong`: the card shows what it rests on; `weak`: a guess. Delivery needs `strong` (Nod's evidence rule). */
-  evidence: z.enum(["strong", "weak"]),
-  goodMoment: z.boolean(),
-  importance: Level,
-  /** To the agent; a longer note is clipped to what its `delivered` line keeps, an empty one is none: never a reason to lose the readings. */
-  sendBack: z
-    .string()
-    .nullable()
-    .default(null)
-    .transform((note) =>
-      note?.trim() ? clip(note, DELIVERED_NOTE_MAX) : null
-    ),
-  sensitive: z.boolean().default(false),
-  urgency: Level,
-});
-export type GateReadings = z.infer<typeof GateReadings>;
-
-/** What code decides; `rules` are the limits and effects that decided it, kept as a record only. */
+/** What code decides; `rules` are the limits and effects that decided it. */
 export type GateVerdict = { rules: string[] } & (
   | { silent?: true; verdict: "deliver" }
   | { until: string; verdict: "hold" }
-  | { note: string; verdict: "send_back" }
 );
 
-/** What the verdict rests on beside the readings: the card's deadline and his instructions' effects on it. */
+/** What the verdict rests on: the card, his level, his instructions' effects on it and his moment. */
 export interface GateFacts {
-  /** When the card was asked: a hold ends `holds.maxHold` after it at most (now when left out). */
+  /** When the card was asked (now when left out). */
   askedAt?: number;
-  /** Until when now is a bad moment for him (`ownerMomentNow`), when it is: holds a card even when the call failed. */
+  /** Since when a bad moment has held it, when one does (`badMomentSince`). */
+  badSince?: number;
+  /** Until when now is a bad moment for him (`ownerMomentNow`), when it is. */
   badUntil?: number;
-  /** The next of his `batch` moments, when one holds on it. */
+  /** His `batch` moment for it (`effectsOf`), when one holds on it. */
   batchAt?: number;
   deadline: string;
-  /** `interrupt` (pass) or `quiet` (hold) in force on it, by the one precedence (`effectOf`). */
+  /** `interrupt` or `quiet` in force on it, by the one precedence (`effectOf`). */
   effect?: "interrupt" | "quiet";
   /** His hold preferences (`cardHoldsOf`); his defaults when left out. */
   holds?: CardHolds;
-  /** Life's app is open in his hand (`ownerMomentNow`'s `appOpenSince`): now is free, never "not now". */
-  isAppOpen?: boolean;
+  /** It follows what he just did (`followUpsOf`). */
+  isFollowUp?: boolean;
   /** He marked its matter not useful (his bad mark on one of its cards). */
   isNotUseful?: boolean;
+  isSensitive?: boolean;
+  /** His interruption level; the default when left out. */
+  level?: Preferences["minInterruptImpact"];
   now: Date;
-  /** Null: no push asked (`readingsOf`): only his instructions and a bad moment hold it, else it goes through with no push. */
-  readings: GateReadings | null;
-  /** A draft's: the next of his usual reply hours in its chat (`replyAtOf`), when he answers it in batches. */
+  /** The asker's; none asked: `now` when due within his longest hold, else `none`. */
+  push?: SubmittedRequestForOwner["push"];
+  /** When the `quiet` holding it ends, when his words named a time. */
+  quietUntil?: number;
+  /** A draft's: his first usual reply hour in its chat after the ask (`replyAtOf`), when he answers it in batches. */
   replyAt?: number;
-  /** A card of the same work was already sent back once: never again. */
-  wasSentBack: boolean;
 }
-
-const WEAK_NOTE =
-  "Say what this rests on (who said it, where, when) so he can tell it is true, or don't ask.";
 
 /**
- * Deliver, hold or send back, the one rule (pure). A send-back (asked for, a sensitive subject, or weak evidence) only
- * once per piece of work; after it a sensitive card is delivered with no push. His `interrupt` delivers. A weakly
- * supported card, one of low importance, or one on a matter he marked not useful, is delivered with no push; a high urgency delivers unless he said `quiet`.
- * Then the holds: his `quiet`, a `batch` moment ahead, a bad moment (`badUntil`), his usual reply hour in a draft's chat
- * within his longest hold, or not a good moment (or not one he can act in, and Life's app not open). No push asked (no
- * readings) skips the readings' steps: only his instructions and a bad moment hold it, else it is delivered with no push
- * (his `interrupt` still pushes). A hold lasts
- * his longest hold at most (or to the batch moment), never into his margin before the deadline (`holds`, his preferences:
- * 12 and 3 hours by default); one that would end now delivers,
- * with no push while a bad moment lasts.
+ * When a card pushes, the one rule (pure), strongest first. Never: a sensitive subject, a deadline already passed, a
+ * matter he marked not useful (but by his `interrupt` or on a follow-up). His `quiet` holds it as long as it lasts, its deadline included. His `interrupt` pushes
+ * it. A follow-up to what he just did pushes at any level and moment, but one asked `none`. Then the asker's `push` at his level: `none` never pushes, but at Everything, where it reads as
+ * `good_moment`; `good_moment` waits for its deadline's margin at Urgent only. What is left waits for his `batch` moment, a
+ * bad moment (`maxHold` at most) and, but for `now`, his reply hour; `now` waits for none that its deadline comes before.
+ * No wait but `quiet` goes past the margin before its deadline: there it pushes, even in a bad moment.
  */
 export function gateVerdictOf(f: GateFacts): GateVerdict {
-  const r = f.readings;
-  const early = r
-    ? readingsVerdictOf(r, f)
-    : f.effect === "interrupt" && {
-        rules: ["interrupt"],
-        verdict: "deliver" as const,
-      };
-  if (early) {
-    return early;
-  }
   const now = f.now.getTime();
-  const holds = f.holds ?? DEFAULT_HOLDS;
-  const latest = Date.parse(f.deadline) - holds.deadlineMargin;
-  const wanted = holdsWantedOf(f, r);
-  if (wanted.length === 0) {
-    return r
-      ? { rules: ["good moment"], verdict: "deliver" }
-      : { rules: ["no push asked"], silent: true, verdict: "deliver" };
-  }
-  // His longest hold at most, or to his next batch moment when one holds on it.
-  const cap = Math.max((f.askedAt ?? now) + holds.maxHold, f.batchAt ?? 0);
-  const until = Math.min(Math.max(...wanted.map((w) => w.at)), cap, latest);
-  const rules = [...(r ? [] : ["no push asked"]), ...wanted.map((w) => w.rule)];
-  if (until > now) {
-    return { rules, until: iso(until), verdict: "hold" };
-  }
-  // Past its longest hold or near its deadline: delivered, with no push while a bad moment lasts (or none was asked).
-  const isBad = wanted.some((w) => w.rule === "bad moment");
-  return {
-    rules: [...rules, until === latest ? "deadline near" : "longest hold"],
-    verdict: "deliver",
-    ...(r && !isBad ? {} : { silent: true as const }),
-  };
-}
-
-/** What decides before any hold: a send-back once, his `interrupt`, a silent delivery, an urgent one; none, the holds decide. */
-function readingsVerdictOf(
-  r: GateReadings,
-  f: GateFacts
-): GateVerdict | undefined {
-  const note =
-    r.sendBack ??
-    (r.sensitive
-      ? "This touches a subject he asked never to be brought up: leave it out, or don't ask."
-      : null) ??
-    (r.evidence === "weak" ? WEAK_NOTE : null);
-  if (note && !f.wasSentBack) {
-    return { note, rules: ["sent back once"], verdict: "send_back" };
-  }
-  if (r.sensitive) {
-    return { rules: ["sensitive: no push"], silent: true, verdict: "deliver" };
-  }
-  if (f.effect === "interrupt") {
-    return { rules: ["interrupt"], verdict: "deliver" };
-  }
-  const silent = [
-    ...(r.evidence === "weak" ? ["weak evidence: no push"] : []),
-    ...(r.importance === "low" ? ["low importance: no push"] : []),
-    ...(f.isNotUseful ? ["not useful: no push"] : []),
-  ];
-  if (silent.length > 0) {
-    return { rules: silent, silent: true, verdict: "deliver" };
-  }
-  // His `quiet` beats the asker's urgency: only a near deadline lets such a card through. A bad moment (a meeting, Focus,
-  // a call) or his next `batch` moment only for a deadline before it (Nod's interruption rule).
   const deadline = Date.parse(f.deadline);
-  if (
-    r.urgency === "high" &&
-    f.effect !== "quiet" &&
-    [f.badUntil, f.batchAt].every((t) => t === undefined || deadline < t)
-  ) {
-    return { rules: ["urgent"], verdict: "deliver" };
+  const { deadlineMargin, maxHold } = f.holds ?? DEFAULT_HOLDS;
+  const isFollowUp = f.isFollowUp === true && f.push !== "none";
+  const never = neverPushedOf(f, isFollowUp, deadline <= now);
+  if (never) {
+    return { rules: [never], silent: true, verdict: "deliver" };
   }
-  return undefined;
+  if (f.effect === "quiet") {
+    return {
+      rules: ["quiet"],
+      until: iso(Math.min(f.quietUntil ?? deadline, deadline)),
+      verdict: "hold",
+    };
+  }
+  if (f.effect === "interrupt" || isFollowUp) {
+    return {
+      rules: [f.effect === "interrupt" ? "interrupt" : "follow-up"],
+      verdict: "deliver",
+    };
+  }
+  const level = f.level ?? PREFERENCE_DEFAULTS.minInterruptImpact;
+  const asked = f.push ?? (deadline - now <= maxHold ? "now" : "none");
+  if (asked === "none" && level !== "low") {
+    return {
+      rules: [f.push ? "inbox only" : "no push asked"],
+      silent: true,
+      verdict: "deliver",
+    };
+  }
+  const isUrgent = asked === "now";
+  const margin = deadline - Math.max(deadlineMargin, LEAST_MARGIN);
+  const [wait] = waitsOf(f, {
+    deadline,
+    isUrgent,
+    level,
+    margin,
+    maxHold,
+    now,
+  });
+  if (!wait) {
+    return { rules: [isUrgent ? "urgent" : "good moment"], verdict: "deliver" };
+  }
+  const until = Math.min(wait.at, margin);
+  return until > now
+    ? { rules: [wait.rule], until: iso(until), verdict: "hold" }
+    : { rules: [wait.rule, "deadline near"], verdict: "deliver" };
 }
 
-/** The holds a card's facts ask for, each to when (none: a good moment); with no readings, only his and a bad moment's. */
-function holdsWantedOf(f: GateFacts, r: GateReadings | null) {
-  const now = f.now.getTime();
-  const { maxHold, notNow } = f.holds ?? DEFAULT_HOLDS;
-  // Low urgency waits his longest hold; the rest his "not now" (high only under his `quiet`).
-  const holdFor = { high: notNow, low: maxHold, normal: notNow } as const;
+/** Why a card never pushes, whatever his level; undefined when it may. */
+const neverPushedOf = (
+  f: GateFacts,
+  isFollowUp: boolean,
+  isPastDeadline: boolean
+) => {
+  if (f.isSensitive) {
+    return "sensitive: no push";
+  }
+  if (isPastDeadline) {
+    return "deadline passed: no push";
+  }
+  return f.isNotUseful === true && f.effect !== "interrupt" && !isFollowUp
+    ? "not useful: no push"
+    : undefined;
+};
+
+/** What a card's push waits for still, each to when, the longest first: none, it pushes now. */
+function waitsOf(
+  f: GateFacts,
+  c: {
+    deadline: number;
+    isUrgent: boolean;
+    level: Preferences["minInterruptImpact"];
+    margin: number;
+    maxHold: number;
+    now: number;
+  }
+) {
+  const isWaiting = (at: number | undefined): at is number =>
+    at !== undefined && at > c.now && !(c.isUrgent && c.deadline < at);
+  const badEnds = (f.badSince ?? c.now) + c.maxHold;
   return [
-    ...(f.batchAt === undefined ? [] : [{ at: f.batchAt, rule: "batch" }]),
-    ...(f.effect === "quiet" ? [{ at: now + maxHold, rule: "quiet" }] : []),
-    ...(f.badUntil === undefined
-      ? []
-      : [{ at: f.badUntil, rule: "bad moment" }]),
-    ...(r && f.replyAt !== undefined && f.replyAt - now <= maxHold
+    ...(isWaiting(f.batchAt) ? [{ at: f.batchAt, rule: "batch" }] : []),
+    ...(isWaiting(f.badUntil) && badEnds > c.now
+      ? [{ at: Math.min(f.badUntil, badEnds), rule: BAD_MOMENT }]
+      : []),
+    ...(c.level === "high" && !c.isUrgent
+      ? [{ at: c.margin, rule: "urgent only" }]
+      : []),
+    ...(!c.isUrgent &&
+    isWaiting(f.replyAt) &&
+    f.replyAt - (f.askedAt ?? c.now) <= c.maxHold
       ? [{ at: f.replyAt, rule: "reply time" }]
       : []),
-    // A bad moment read from his signals replaces the model's own "not now", never stacks on it.
-    ...(!r ||
-    (r.goodMoment && r.canActNow) ||
-    f.isAppOpen ||
-    f.badUntil !== undefined
-      ? []
-      : [{ at: now + holdFor[r.urgency], rule: "not now" }]),
-  ];
+  ].toSorted((a, b) => b.at - a.at);
 }
 
-/** What of his instructions in force on a card the gate's code enforces, by the one precedence (`decidingOf`): `interrupt` or `quiet`, and the next `batch` moment. */
+/**
+ * What of his instructions in force on a card the gate's code enforces, by the one precedence (`decidingOf`): `interrupt`
+ * or `quiet` (with when it ends), and his `batch` moment. A batch counts from the later of the ask and his words, so a
+ * card whose moment came is never held for the next one.
+ */
 export function effectsOf(
   list: readonly Instruction[],
-  now: Date
-): Pick<GateFacts, "batchAt" | "effect"> {
+  askedAt: Date
+): Pick<GateFacts, "batchAt" | "effect" | "quietUntil"> {
   const interrupt = effectOf(list, "interrupt", "quiet");
-  // Of the batch lines the precedence leaves, the most restrained: the latest next moment.
+  // The first to end: the card is read again then, on what is left.
+  const quietEnds = decidingOf(list, ["interrupt", "quiet"]).flatMap((i) =>
+    i.effect.kind === "quiet" && i.until ? [Date.parse(i.until)] : []
+  );
+  // Of the batch lines the precedence leaves, the most restrained: the latest moment.
   const batches = decidingOf(list, ["batch"]).flatMap(
-    (b) => nextTimeOfDayAt(b.effect?.times ?? [], now) ?? []
+    (b) =>
+      nextTimeOfDayAt(
+        b.effect.times ?? [],
+        new Date(Math.max(askedAt.getTime(), Date.parse(b.at)))
+      ) ?? []
   );
   return {
-    batchAt: batches.length > 0 ? Math.max(...batches) : undefined,
+    ...(batches.length > 0 ? { batchAt: Math.max(...batches) } : {}),
     ...(interrupt === undefined
       ? {}
       : { effect: interrupt ? "interrupt" : "quiet" }),
+    ...(interrupt === false && quietEnds.length > 0
+      ? { quietUntil: Math.min(...quietEnds) }
+      : {}),
   };
 }
 
@@ -285,7 +275,7 @@ export function replyAtOf(
 
 // A held cursor can replay a pre-upgrade delivery. Its deduplication ID is permanent.
 const sentBackEventIdOf = (id: string): string => `${id}.decision.sent_back`;
-/** The turns whose cards follow what he just did (his answer, his question, his ask): never gated. */
+/** The turns whose cards follow what he just did (his answer, his question, his ask): his level and moment never hold them. */
 const FOLLOW_UP_CAUSES = new Set(["answer", MAIN_QUESTION, MAIN_ASK]);
 
 /** How many of each owner's last turns `followUpsOf` reads: enough to find the one running when its card was asked. */
@@ -315,12 +305,6 @@ const followUpsOf = (
     })
   );
 };
-
-/** One agent can handle many unrelated, subjectless chats. */
-export const sentBackKeyOf = (
-  { subject }: Pick<SubmittedRequestForOwner, "subject">,
-  assignment: string | null
-): string => JSON.stringify(["subject", subject, assignment]);
 
 /** How far the gate queued sent-back cards: the card index's position (`owner_request_lines` seq) and its epoch. */
 const SENT_BACK_CURSOR = "gate:sent_back";
@@ -384,91 +368,96 @@ export const queueSentBacks = (
   }
 };
 
-/** The keys (`sentBackKeyOf`) of the cards sent back that `pending`'s owners asked: the unsettled ones and those their queues heard. */
-const sentBackKeysOf = (
-  db: AgentService["db"],
-  cards: TickCards,
-  pending: readonly SubmittedRequestForOwner[],
-  now: Date
-): Set<string> => {
-  const unsettled = cards.all.filter(
-    (o) => deliveryOf(o, now).state === "sent_back"
-  );
-  const unsettledIds = new Set(unsettled.map((o) => o.id));
-  const heard = sentBackCardIdsOf(
-    db,
-    pending.flatMap((d) => cards.owners.get(d.id) ?? []),
-    SENT_BACK
-  ).filter((r) => !unsettledIds.has(r.id));
-  const read = new Map(
-    readSubmittedRequestsByIds(
-      heard.map((r) => r.id),
-      now
-    ).map((d) => [d.id, d] as const)
-  );
-  return new Set([
-    ...unsettled.map((o) => sentBackKeyOf(o, cards.owners.get(o.id) ?? null)),
-    ...heard.flatMap((r) => {
-      const o = read.get(r.id);
-      return o && deliveryOf(o, now).state === "sent_back"
-        ? [sentBackKeyOf(o, r.assignment)]
-        : [];
-    }),
+/** How long a card whose gating failed waits before the next try. */
+const RETRY_AFTER = 15 * MIN;
+
+/** What every hold was last read on, by store: another reads the held cards again. */
+const heldReadOn = new WeakMap<AgentService["db"], string>();
+/** What his words and settings say now of every card: his instructions in force (one that ended leaves it), his level and his holds. */
+const standingStampOf = (now: Date) =>
+  JSON.stringify([
+    readPreferences().minInterruptImpact,
+    cardHoldsOf(readPreferences()),
+    instructionsNow(now).map((i) => i.id),
   ]);
-};
 
 /**
  * The gate's step of the agent service's tick: queues any newly sent-back card into its agent's queue (`SENT_BACK`, facts only),
- * then gives each agent's card not gated yet (`deliveryOf` pending) its verdict, one `delivered` line
- * (`recordDelivered`); a follow-up to what he just did is delivered unread. A hold ends by itself at its time
- * (`deliveryOf`). Every pending card at once, each call within 5 seconds, his moment read once: a burst is gated in
- * one tick, never let through by `PENDING_FOR`. The cards are the tick's (`tickCardsOf`), never the whole fold.
+ * then gives each agent's card whose push is to decide (`deliveryOf` pending: not read yet, or its hold ended) its
+ * verdict, one `delivered` line. When his instructions or his level changed since (or at the helper's start), the held
+ * cards are read again too, so "stop" holds a waiting push and its end releases it. Every such card at once, his moment
+ * read once: a burst is gated in one tick. The cards are the tick's (`tickCardsOf`), never the whole fold.
  */
 export async function checkPendingOwnerRequests(
   agentService: AgentService,
   now = clock()
 ) {
-  const cards = tickCardsOf(agentService.db, now);
+  const { db } = agentService;
+  const cards = tickCardsOf(db, now);
   queueSentBacks(agentService, cards);
-  const { all, owners } = cards;
-  const pending = all.filter(
-    (d) => d.state === "open" && deliveryOf(d, now).state === "pending"
+  const toCome = cards.all.filter(
+    // His hand edit is his own answer to its moment: its push is never the gate's.
+    (d) =>
+      d.state === "open" && d.handEditedAt === undefined && isPushToCome(d, now)
   );
-  if (pending.length === 0) {
+  if (toCome.length === 0) {
     return;
   }
-  const sentBackKeys = sentBackKeysOf(agentService.db, cards, pending, now);
-  const followUps = followUpsOf(agentService.db, pending, owners);
-  const moment = await ownerMomentNow(now);
-  for (const d of pending) {
-    try {
-      await gateCard(
+  const standing = standingStampOf(now);
+  const due =
+    heldReadOn.get(db) === standing
+      ? toCome.filter((d) => deliveryOf(d, now).state === "pending")
+      : toCome;
+  let isEachRecorded = true;
+  if (due.length > 0) {
+    const followUps = followUpsOf(db, due, cards.owners);
+    const moment = await ownerMomentNow(now);
+    for (const d of due) {
+      const isRecorded = await gateCardOrRetry(
         d,
-        owners.get(d.id) ?? null,
         followUps.has(d.id),
-        sentBackKeys,
         moment,
         now
       );
-    } catch (error: unknown) {
-      // One card that fails never holds the others, nor itself: it goes through, with no push.
+      isEachRecorded &&= isRecorded;
+    }
+  }
+  // A card left as it was is read again next tick: a release is never missed.
+  if (isEachRecorded) {
+    heldReadOn.set(db, standing);
+  }
+}
+
+/** `gateCard`; one that fails never holds the others, nor loses its push: it shows, and is read again (`RETRY_AFTER`). False when even that could not be written. */
+async function gateCardOrRetry(
+  ...[d, isFollowUp, moment, now]: Parameters<typeof gateCard>
+) {
+  try {
+    await gateCard(d, isFollowUp, moment, now);
+    return true;
+  } catch (error: unknown) {
+    const onError = (e: unknown) =>
       log("agent-service.gate", {
-        ...errorOf(error),
+        ...errorOf(e),
         ok: false,
         requestForOwner: d.id,
       });
-      await recordDeliveredIfPending(
-        d.id,
-        { rules: ["gate failed"], silent: true, verdict: "deliver" },
-        now
-      ).catch((e: unknown) =>
-        log("agent-service.gate", {
-          ...errorOf(e),
-          ok: false,
-          requestForOwner: d.id,
-        })
-      );
-    }
+    onError(error);
+    return await recordDeliveredIfPending(
+      d.id,
+      {
+        rules: ["gate failed"],
+        until: iso(now.getTime() + RETRY_AFTER),
+        verdict: "hold",
+      },
+      now
+    ).then(
+      () => true,
+      (error_: unknown) => {
+        onError(error_);
+        return false;
+      }
+    );
   }
 }
 
@@ -498,66 +487,25 @@ const didSendBackInvalidPaymentCard = async (
   return true;
 };
 
-/** What the asker's `push` reads as: `none` is low importance (delivered with no push), `now` urgent. */
-const PUSH_READINGS = {
-  good_moment: { importance: "normal", urgency: "normal" },
-  none: { importance: "low", urgency: "normal" },
-  now: { importance: "high", urgency: "high" },
-} as const;
+/** Whether `v` only repeats the hold `d` is already under: nothing to write, it is read again when that one ends. */
+const isSameHold = (d: SubmittedRequestForOwner, v: GateVerdict, now: Date) =>
+  v.verdict === "hold" &&
+  d.delivered?.until !== undefined &&
+  deliveryOf(d, now).state === "held" &&
+  isDeepStrictEqual(d.delivered.rules, v.rules) &&
+  Date.parse(d.delivered.until) <= Date.parse(v.until);
 
 /**
- * A card's readings: those stored at its hold, read against the moment now; else its `push`'s; none on a sensitive
- * subject or with no push.
- */
-const readingsOf = (
-  storedReadings: GateReadings | undefined,
-  moment: Awaited<ReturnType<typeof ownerMomentNow>>,
-  push: SubmittedRequestForOwner["push"],
-  isSensitive: boolean
-): GateReadings | null => {
-  if (storedReadings) {
-    return {
-      ...storedReadings,
-      canActNow: storedReadings.canActNow || moment.badUntil === undefined,
-      goodMoment: moment.badUntil === undefined,
-      sensitive: storedReadings.sensitive || isSensitive,
-    };
-  }
-  if (push === undefined || isSensitive) {
-    return null;
-  }
-  return {
-    canActNow: true,
-    evidence: "strong",
-    goodMoment: moment.badUntil === undefined,
-    sendBack: null,
-    sensitive: false,
-    ...PUSH_READINGS[push],
-  };
-};
-
-/**
- * Deterministic gate on one pending card `d` (no routine second-model judge): validates payment evidence, delivers
- * follow-ups directly, applies instructions (`interrupt`, `quiet`, `batch`), bad moment, and reply-hour holds, and
- * delivers with no push when no push was asked or the subject is sensitive.
+ * The gate on one card `d`, from the card, his words, his level and his moment as they are now, never from what an
+ * earlier look stored: a payment card whose evidence went is sent back, any other gets `gateVerdictOf`'s verdict.
  */
 async function gateCard(
   d: SubmittedRequestForOwner,
-  assignment: string | null,
   isFollowUp: boolean,
-  sentBackKeys: ReadonlySet<string>,
   moment: Awaited<ReturnType<typeof ownerMomentNow>>,
   now: Date
 ) {
   if (await didSendBackInvalidPaymentCard(d, now)) {
-    return;
-  }
-  if (isFollowUp) {
-    await recordDeliveredIfPending(
-      d.id,
-      { rules: ["follow-up"], verdict: "deliver" },
-      now
-    );
     return;
   }
   const instructions = requestInstructionsOf({
@@ -565,40 +513,35 @@ async function gateCard(
     matter: d.matter,
     project: d.project,
   });
-  const isReadAgain = d.delivered?.verdict === "hold";
-  const isSensitive = instructions.some((i) => i.effect.kind === "sensitive");
-  const holds = cardHoldsOf(readPreferences());
-  const isDueSoon = Date.parse(d.deadline) - now.getTime() <= holds.maxHold;
-  const readings = readingsOf(
-    GateReadings.safeParse(d.delivered?.readings).data,
-    moment,
-    // None asked: a card due within his longest hold pushes now.
-    d.push ?? (isDueSoon ? "now" : undefined),
-    isSensitive
-  );
-  const wasSentBack = sentBackKeys.has(sentBackKeyOf(d, assignment));
-  const replyAt = isReadAgain ? undefined : replyAtOf(d.draft, now);
-  const v = gateVerdictOf({
-    ...(moment.badUntil === undefined ? {} : { badUntil: moment.badUntil }),
-    askedAt: Date.parse(d.at),
-    deadline: d.deadline,
-    holds,
-    isAppOpen: moment.appOpenSince !== undefined,
-    isNotUseful:
-      d.matter !== undefined &&
-      readMatterById(readMergedInto()(d.matter))?.feedback === "not_useful",
-    now: clock(),
-    ...(replyAt === undefined ? {} : { replyAt }),
-    readings,
-    wasSentBack,
-    ...(isReadAgain ? {} : effectsOf(instructions, now)),
-  });
-  const { verdict: _, ...line } = v;
-  await recordDeliveredIfPending(
-    d.id,
-    { ...line, ...(readings ? { readings } : {}), verdict: v.verdict },
-    now
-  );
+  const preferences = readPreferences();
+  const askedAt = new Date(d.at);
+  const replyAt = replyAtOf(d.draft, askedAt);
+  // An inline Face ID check he left: its asker waits in the turn, so it pushes as one asked outside Ask Life does.
+  const v: GateVerdict = isFaceIdInlineHold(d.delivered)
+    ? { rules: ["face id"], verdict: "deliver" }
+    : gateVerdictOf({
+        askedAt: askedAt.getTime(),
+        ...(d.badMomentSince === undefined
+          ? {}
+          : { badSince: Date.parse(d.badMomentSince) }),
+        ...(moment.badUntil === undefined ? {} : { badUntil: moment.badUntil }),
+        deadline: d.deadline,
+        holds: cardHoldsOf(preferences),
+        isFollowUp,
+        isNotUseful:
+          d.matter !== undefined &&
+          readMatterById(readMergedInto()(d.matter))?.feedback === "not_useful",
+        isSensitive: instructions.some((i) => i.effect.kind === "sensitive"),
+        level: preferences.minInterruptImpact,
+        now: clock(),
+        ...(d.push === undefined ? {} : { push: d.push }),
+        ...(replyAt === undefined ? {} : { replyAt }),
+        ...effectsOf(instructions, askedAt),
+      });
+  if (isSameHold(d, v, now)) {
+    return;
+  }
+  await recordDeliveredIfPending(d.id, v, now);
   log("agent-service.gate", {
     requestForOwner: d.id,
     rules: v.rules,

@@ -9,7 +9,6 @@ import {
   isEventHandedToTurn,
   newestChatEventPayloadsOf,
   seenEventIdsOf,
-  sentBackCardIdsOf,
 } from "../../agent-service-reads/agent-reads";
 import * as reads from "../../agent-service-reads/agent-service-read";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
@@ -89,9 +88,6 @@ const readEveryAgentServiceRead = (
     threads.reactedThreadEntriesSince(db, 0)
   );
   read("lastTurnsOf", () => turns.lastTurnsOf(db, ["assignment"], LAST_TURNS));
-  read(sentBackCardIdsOf.name, () =>
-    sentBackCardIdsOf(db, ["assignment"], "requestForOwner.sent_back")
-  );
   read("spendStampOf", () => turns.spendStampOf(db, "assignment"));
   read(newestChatEventPayloadsOf.name, () =>
     newestChatEventPayloadsOf(db, "assignment", NEWEST_PAYLOADS)

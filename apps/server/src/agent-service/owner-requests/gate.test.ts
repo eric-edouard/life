@@ -1,10 +1,18 @@
-import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
+import {
+  afterEach,
+  describe,
+  expect,
+  it,
+  setSystemTime,
+  spyOn,
+  test,
+} from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import * as requestAssignments from "../../agent-service-reads/owner-request-assignment-reads";
-import { clock, HOUR, iso } from "../../core/clock";
+import { clock, HOUR, iso, MIN } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
@@ -15,19 +23,16 @@ import {
   recordDelivered,
 } from "../../memory/owner-requests/owner-request-delivery";
 import * as problems from "../../memory/owner-requests/owner-request-problems";
-import {
-  DELIVERED_NOTE_MAX,
-  OWNER_REQUESTS,
-} from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { replyHourOf } from "../../memory/people/exchange-counts";
 import * as run from "../../memory/runs/run";
 import { openAgentServiceStore } from "../store/agent-service-writes";
+import type { GateFacts } from "./gate";
 import {
   cardHoldsOf,
   checkPendingOwnerRequests,
   effectsOf,
-  GateReadings,
   gateVerdictOf,
 } from "./gate";
 
@@ -36,184 +41,288 @@ const turnReads: typeof import("../../agent-service-reads/agent-service-turn-rea
 
 const now = new Date("2026-11-25T12:00:00.000Z");
 const at = (hours: number) => iso(now.getTime() + hours * HOUR);
-const fine: GateReadings = {
-  canActNow: true,
-  evidence: "strong",
-  goodMoment: true,
-  importance: "normal",
-  sendBack: null,
-  sensitive: false,
-  urgency: "normal",
+const hoursOn = (hours: number) => now.getTime() + hours * HOUR;
+
+/** `push`, `silent` or `hold <hours>` with what decided, for one row. */
+const saidOf = (f: Partial<GateFacts>) => {
+  const v = gateVerdictOf({ deadline: at(48), now, ...f });
+  const how =
+    v.verdict === "hold"
+      ? `hold ${(Date.parse(v.until) - now.getTime()) / HOUR}`
+      : v.silent
+        ? "silent"
+        : "push";
+  return `${how}: ${v.rules.join(", ")}`;
 };
-const verdict = (
-  readings: Partial<GateReadings> | null,
-  more: {
-    badUntil?: number;
-    batchAt?: number;
-    deadline?: string;
-    effect?: "interrupt" | "quiet";
-    wasSentBack?: boolean;
-  } = {}
-) =>
-  gateVerdictOf({
-    deadline: more.deadline ?? at(48),
-    now,
-    readings: readings && { ...fine, ...readings },
-    wasSentBack: more.wasSentBack ?? false,
-    ...(more.batchAt === undefined ? {} : { batchAt: more.batchAt }),
-    ...(more.badUntil === undefined ? {} : { badUntil: more.badUntil }),
-    ...(more.effect ? { effect: more.effect } : {}),
-  }).verdict;
 
-// The owner's decision of 19 Dec 2026: the gate's hold numbers are his preferences, today's values by default.
-test("card holds: his defaults (12 h longest, 3 h not now, 3 h margin) hold, and his own values are what the gate uses", () => {
-  const notNow = { goodMoment: false };
-  const holdOf = (holds?: ReturnType<typeof cardHoldsOf>, deadline = at(48)) =>
-    gateVerdictOf({
-      deadline,
-      ...(holds ? { holds } : {}),
-      now,
-      readings: { ...fine, ...notNow },
-      wasSentBack: false,
+const LEVELS = ["high", "medium", "low"] as const;
+const PUSHES = ["now", "good_moment", "none", undefined] as const;
+/** What each `push` (now, good_moment, none, unset) does under `f`, at Urgent only, Important, then Everything. */
+const tableOf = (f: Partial<GateFacts> = {}) =>
+  LEVELS.map((level) =>
+    PUSHES.map((push) => saidOf({ ...f, level, ...(push ? { push } : {}) }))
+  );
+const everywhere = (said: string) => LEVELS.map(() => PUSHES.map(() => said));
+
+describe("the interruption level: when each card pushes", () => {
+  it("a free moment, two days ahead", () => {
+    expect(tableOf()).toEqual([
+      [
+        "push: urgent",
+        "hold 45: urgent only",
+        "silent: inbox only",
+        "silent: no push asked",
+      ],
+      [
+        "push: urgent",
+        "push: good moment",
+        "silent: inbox only",
+        "silent: no push asked",
+      ],
+      [
+        "push: urgent",
+        "push: good moment",
+        "push: good moment",
+        "push: good moment",
+      ],
+    ]);
+    // His default level is Important.
+    expect(saidOf({ push: "good_moment" })).toBe("push: good moment");
+  });
+
+  it("no push asked reads as `now` once due within his longest hold", () => {
+    expect(LEVELS.map((level) => saidOf({ deadline: at(12), level }))).toEqual([
+      "push: urgent",
+      "push: urgent",
+      "push: urgent",
+    ]);
+    expect(saidOf({ deadline: at(13) })).toBe("silent: no push asked");
+  });
+
+  it("a sensitive subject, a passed deadline never push, whatever his words say; a matter he marked not useful only by his interrupt", () => {
+    const interrupt = { effect: "interrupt", isFollowUp: false } as const;
+    expect(tableOf({ isSensitive: true })).toEqual(
+      everywhere("silent: sensitive: no push")
+    );
+    expect(tableOf({ ...interrupt, isSensitive: true })).toEqual(
+      everywhere("silent: sensitive: no push")
+    );
+    expect(tableOf({ effect: "quiet", isSensitive: true })).toEqual(
+      everywhere("silent: sensitive: no push")
+    );
+    expect(tableOf({ isNotUseful: true })).toEqual(
+      everywhere("silent: not useful: no push")
+    );
+    expect(tableOf({ ...interrupt, isNotUseful: true })).toEqual(
+      everywhere("push: interrupt")
+    );
+    expect(tableOf({ ...interrupt, deadline: at(0) })).toEqual(
+      everywhere("silent: deadline passed: no push")
+    );
+  });
+
+  it("his quiet holds every push while it lasts, the deadline's margin and a follow-up included", () => {
+    expect(tableOf({ effect: "quiet", quietUntil: hoursOn(20) })).toEqual(
+      everywhere("hold 20: quiet")
+    );
+    // No end named: until his words end it (the card is read again then), at most to its deadline.
+    expect(tableOf({ effect: "quiet" })).toEqual(everywhere("hold 48: quiet"));
+    expect(tableOf({ deadline: at(1), effect: "quiet" })).toEqual(
+      everywhere("hold 1: quiet")
+    );
+    expect(tableOf({ effect: "quiet", isFollowUp: true })).toEqual(
+      everywhere("hold 48: quiet")
+    );
+  });
+
+  it("his interrupt pushes at any level, in a bad moment and before a batch", () => {
+    expect(
+      tableOf({
+        badUntil: hoursOn(2),
+        batchAt: hoursOn(6),
+        effect: "interrupt",
+      })
+    ).toEqual(everywhere("push: interrupt"));
+  });
+
+  it("a follow-up to what he just did skips the level and the moment, on a matter he marked not useful too; one asked `none` stays quiet; never a sensitive subject", () => {
+    for (const push of ["now", "good_moment", undefined] as const) {
+      for (const level of LEVELS) {
+        expect(
+          saidOf({
+            badUntil: hoursOn(2),
+            isFollowUp: true,
+            isNotUseful: true,
+            level,
+            ...(push ? { push } : {}),
+          })
+        ).toBe("push: follow-up");
+      }
+    }
+    // The asker's `none` reads as on any other card, its matter not useful included.
+    const quiet = { isFollowUp: true, push: "none" } as const;
+    expect(LEVELS.map((level) => saidOf({ ...quiet, level }))).toEqual(
+      LEVELS.map((level) => saidOf({ level, push: "none" }))
+    );
+    expect(saidOf({ ...quiet, isNotUseful: true, level: "low" })).toBe(
+      "silent: not useful: no push"
+    );
+    expect(tableOf({ isFollowUp: true, isSensitive: true })).toEqual(
+      everywhere("silent: sensitive: no push")
+    );
+  });
+
+  it("his batch moment holds what pushes, past his longest hold too", () => {
+    expect(tableOf({ batchAt: hoursOn(20) })).toEqual([
+      [
+        "hold 20: batch",
+        "hold 45: urgent only",
+        "silent: inbox only",
+        "silent: no push asked",
+      ],
+      [
+        "hold 20: batch",
+        "hold 20: batch",
+        "silent: inbox only",
+        "silent: no push asked",
+      ],
+      ["hold 20: batch", "hold 20: batch", "hold 20: batch", "hold 20: batch"],
+    ]);
+    // One that came is no wait: his card is never held for the next.
+    expect(saidOf({ batchAt: hoursOn(-1), push: "now" })).toBe("push: urgent");
+  });
+
+  it("a bad moment holds what pushes until it ends", () => {
+    expect(tableOf({ badUntil: hoursOn(2) })).toEqual([
+      [
+        "hold 2: bad moment",
+        "hold 45: urgent only",
+        "silent: inbox only",
+        "silent: no push asked",
+      ],
+      [
+        "hold 2: bad moment",
+        "hold 2: bad moment",
+        "silent: inbox only",
+        "silent: no push asked",
+      ],
+      [
+        "hold 2: bad moment",
+        "hold 2: bad moment",
+        "hold 2: bad moment",
+        "hold 2: bad moment",
+      ],
+    ]);
+  });
+
+  it("a bad moment holds a push for his longest hold at most, from when it began to hold it: a three-day event pushes at 12 h", () => {
+    const event = { badUntil: hoursOn(72), deadline: at(96) };
+    expect(saidOf({ ...event, push: "now" })).toBe("hold 12: bad moment");
+    expect(
+      saidOf({ ...event, badSince: hoursOn(-11), push: "good_moment" })
+    ).toBe("hold 1: bad moment");
+    expect(saidOf({ ...event, badSince: hoursOn(-12), push: "now" })).toBe(
+      "push: urgent"
+    );
+    // Held for its batch since yesterday, a meeting now is a new wait.
+    expect(
+      saidOf({
+        askedAt: hoursOn(-30),
+        badUntil: hoursOn(1),
+        batchAt: hoursOn(0),
+        push: "good_moment",
+      })
+    ).toBe("hold 1: bad moment");
+  });
+
+  it("at the deadline's margin a waiting push goes out, in a bad moment too; no wait but his quiet reaches past it", () => {
+    const near = { deadline: at(3) };
+    expect(tableOf({ ...near, badUntil: hoursOn(2) })).toEqual([
+      [
+        "push: bad moment, deadline near",
+        "push: bad moment, deadline near",
+        "silent: inbox only",
+        "push: bad moment, deadline near",
+      ],
+      [
+        "push: bad moment, deadline near",
+        "push: bad moment, deadline near",
+        "silent: inbox only",
+        "push: bad moment, deadline near",
+      ],
+      everywhere("push: bad moment, deadline near")[0] ?? [],
+    ]);
+    expect(saidOf({ ...near, level: "high", push: "good_moment" })).toBe(
+      "push: urgent only, deadline near"
+    );
+    for (const waiting of [
+      { badUntil: hoursOn(10) },
+      { batchAt: hoursOn(10) },
+      { replyAt: hoursOn(10) },
+      { level: "high" },
+    ] as const) {
+      expect(
+        saidOf({ deadline: at(12), push: "good_moment", ...waiting })
+      ).toStartWith("hold 9: ");
+    }
+  });
+
+  it("`now` waits for no moment its deadline comes before", () => {
+    const late = { badUntil: hoursOn(6), deadline: at(5) };
+    expect(saidOf({ ...late, push: "now" })).toBe("push: urgent");
+    expect(saidOf({ ...late, push: "good_moment" })).toBe("hold 2: bad moment");
+    // Each wait on its own: its batch comes too late, the meeting ends in time.
+    expect(
+      saidOf({
+        badUntil: hoursOn(1),
+        batchAt: hoursOn(9),
+        deadline: at(8),
+        push: "now",
+      })
+    ).toBe("hold 1: bad moment");
+  });
+
+  it("a draft into a chat he answers in batches waits for his reply hour within his longest hold; `now` doesn't", () => {
+    const reply = { push: "good_moment", replyAt: hoursOn(5) } as const;
+    expect(saidOf(reply)).toBe("hold 5: reply time");
+    expect(saidOf({ ...reply, replyAt: hoursOn(14) })).toBe(
+      "push: good moment"
+    );
+    expect(saidOf({ ...reply, push: "now" })).toBe("push: urgent");
+    expect(saidOf({ ...reply, deadline: at(6) })).toBe("hold 3: reply time");
+  });
+
+  // The owner's decision of 19 Dec 2026: the gate's hold numbers are his preferences, today's values by default.
+  it("his own hold numbers are what the gate uses; a margin of 0 still pushes before the deadline", () => {
+    const holds = cardHoldsOf({
+      cardDeadlineMarginHours: 1,
+      cardMaxHoldHours: 6,
     });
-  expect(holdOf()).toMatchObject({ until: at(3), verdict: "hold" });
-  expect(holdOf(cardHoldsOf(PREFERENCE_DEFAULTS))).toEqual(holdOf());
-  const his = cardHoldsOf({
-    cardDeadlineMarginHours: 1,
-    cardMaxHoldHours: 6,
-    notNowHoldHours: 5,
+    const f = { badUntil: hoursOn(20), push: "good_moment" } as const;
+    expect(saidOf({ ...f, holds: cardHoldsOf(PREFERENCE_DEFAULTS) })).toBe(
+      saidOf(f)
+    );
+    expect(saidOf({ ...f, holds })).toBe("hold 6: bad moment");
+    expect(saidOf({ ...f, deadline: at(4), holds })).toBe("hold 3: bad moment");
+    expect(saidOf({ deadline: at(7), holds })).toBe("silent: no push asked");
+    const never = cardHoldsOf({
+      cardDeadlineMarginHours: 0,
+      cardMaxHoldHours: 0,
+    });
+    expect(saidOf({ ...f, holds: never })).toBe("push: good moment");
+    const last = gateVerdictOf({
+      deadline: at(48),
+      holds: never,
+      level: "high",
+      now,
+      push: "good_moment",
+    });
+    expect(last).toEqual({
+      rules: ["urgent only"],
+      until: iso(hoursOn(48) - 5 * MIN),
+      verdict: "hold",
+    });
   });
-  expect(holdOf(his)).toMatchObject({ until: at(5), verdict: "hold" });
-  // His margin: a card due in 4 h waits to 3 h before it, not 2 h (the default 3 h margin's 1 h).
-  expect(holdOf(his, at(4))).toMatchObject({ until: at(3), verdict: "hold" });
-  expect(holdOf(undefined, at(4))).toMatchObject({
-    until: at(1),
-    verdict: "hold",
-  });
-  // His longest hold caps a low-urgency card's wait.
-  const low = gateVerdictOf({
-    deadline: at(48),
-    holds: his,
-    now,
-    readings: { ...fine, ...notNow, urgency: "low" },
-    wasSentBack: false,
-  });
-  expect(low).toMatchObject({ until: at(6), verdict: "hold" });
-});
-
-test("no push asked lets the card through; a good moment delivers", () => {
-  expect(verdict(null)).toBe("deliver");
-  expect(verdict({})).toBe("deliver");
-});
-
-test("a send-back only once per piece of work; a sensitive card is sent back once, then delivered with no push", () => {
-  expect(verdict({ sendBack: "Do the search yourself." })).toBe("send_back");
-  expect(verdict({ sendBack: "Do it yourself." }, { wasSentBack: true })).toBe(
-    "deliver"
-  );
-  expect(verdict({ sensitive: true })).toBe("send_back");
-  expect(
-    gateVerdictOf({
-      deadline: at(48),
-      now,
-      readings: { ...fine, sensitive: true },
-      wasSentBack: true,
-    })
-  ).toMatchObject({ silent: true, verdict: "deliver" });
-});
-
-test("not a good moment holds: 3 hours when urgency is normal, 12 when low; high urgency and interrupt pass", () => {
-  expect(
-    gateVerdictOf({
-      deadline: at(48),
-      now,
-      readings: { ...fine, goodMoment: false },
-      wasSentBack: false,
-    })
-  ).toMatchObject({ until: at(3), verdict: "hold" });
-  expect(
-    gateVerdictOf({
-      deadline: at(48),
-      now,
-      readings: { ...fine, canActNow: false, urgency: "low" },
-      wasSentBack: false,
-    })
-  ).toMatchObject({ until: at(12), verdict: "hold" });
-  expect(verdict({ goodMoment: false, urgency: "high" })).toBe("deliver");
-  expect(verdict({ goodMoment: false }, { effect: "interrupt" })).toBe(
-    "deliver"
-  );
-});
-
-test("never held past 12 hours (or the batch moment), nor into the 3 hours before its deadline; a hold that would end now delivers", () => {
-  expect(
-    gateVerdictOf({
-      batchAt: now.getTime() + 20 * HOUR,
-      deadline: at(48),
-      now,
-      readings: fine,
-      wasSentBack: false,
-    })
-  ).toMatchObject({ until: at(20) });
-  expect(
-    gateVerdictOf({
-      deadline: at(48),
-      effect: "quiet",
-      now,
-      readings: fine,
-      wasSentBack: false,
-    })
-  ).toMatchObject({ until: at(12) });
-  expect(
-    gateVerdictOf({
-      deadline: at(5),
-      now,
-      readings: { ...fine, goodMoment: false },
-      wasSentBack: false,
-    })
-  ).toMatchObject({ until: at(2) });
-  expect(verdict({ goodMoment: false }, { deadline: at(2) })).toBe("deliver");
-  expect(verdict({}, { effect: "quiet" })).toBe("hold");
-});
-
-test("a draft into a chat he answers in batches waits for his reply hour, within 12 hours; Life's app open is a free moment", () => {
-  const facts = { deadline: at(48), now, wasSentBack: false };
-  expect(
-    gateVerdictOf({
-      ...facts,
-      readings: fine,
-      replyAt: now.getTime() + 5 * HOUR,
-    })
-  ).toMatchObject({ rules: ["reply time"], until: at(5), verdict: "hold" });
-  expect(
-    gateVerdictOf({
-      ...facts,
-      readings: fine,
-      replyAt: now.getTime() + 14 * HOUR,
-    })
-  ).toMatchObject({ verdict: "deliver" });
-  expect(
-    gateVerdictOf({
-      ...facts,
-      deadline: at(6),
-      readings: fine,
-      replyAt: now.getTime() + 5 * HOUR,
-    })
-  ).toMatchObject({ until: at(3) });
-  expect(
-    gateVerdictOf({
-      ...facts,
-      readings: { ...fine, urgency: "high" },
-      replyAt: now.getTime() + 5 * HOUR,
-    }).verdict
-  ).toBe("deliver");
-  expect(
-    gateVerdictOf({
-      ...facts,
-      isAppOpen: true,
-      readings: { ...fine, goodMoment: false },
-    }).verdict
-  ).toBe("deliver");
 });
 
 test("his reply hour: a median of his answers' hours, only when he answers in batches", () => {
@@ -270,147 +379,47 @@ test("an earlier batch on a matter and a later one on everything both stand: the
   expect(both).toBe(Math.max(...alone));
 });
 
-test("his quiet beats the model's urgency: held, unless the deadline is within 3 hours", () => {
-  const urgent = { ...fine, urgency: "high" as const };
-  expect(verdict(urgent, { effect: "quiet" })).toBe("hold");
-  expect(verdict(urgent, { deadline: at(2), effect: "quiet" })).toBe("deliver");
-  expect(verdict(urgent)).toBe("deliver");
-});
-
-test("his batch moment holds an urgent card, unless its deadline comes first", () => {
-  // Regression (review of the card push field): an asker's `push: now` went out ahead of his batch moment.
-  const urgent = { importance: "high" as const, urgency: "high" as const };
-  const batchAt = now.getTime() + 6 * HOUR;
-  expect(verdict(urgent, { batchAt })).toBe("hold");
-  expect(verdict(urgent, { batchAt, deadline: at(5) })).toBe("deliver");
-  expect(verdict(urgent)).toBe("deliver");
-});
-
-test("no push asked still keeps his quiet, his batch moment and a bad moment", () => {
-  expect(verdict(null, { effect: "quiet" })).toBe("hold");
-  expect(verdict(null, { batchAt: now.getTime() + 2 * HOUR })).toBe("hold");
-  expect(
-    gateVerdictOf({
-      badUntil: now.getTime() + HOUR,
-      deadline: at(48),
-      now,
-      readings: null,
-      wasSentBack: false,
-    })
-  ).toMatchObject({ rules: ["no push asked", "bad moment"], until: at(1) });
-  expect(verdict(null, { effect: "interrupt" })).toBe("deliver");
-  expect(verdict(null, { deadline: at(2), effect: "quiet" })).toBe("deliver");
-});
-
-test("a card on a matter he marked not useful is delivered with no push, even an urgent one; his interrupt still pushes it", () => {
-  expect(
-    gateVerdictOf({
-      deadline: at(48),
-      isNotUseful: true,
-      now,
-      readings: { ...fine, urgency: "high" },
-      wasSentBack: false,
-    })
-  ).toMatchObject({
-    rules: ["not useful: no push"],
-    silent: true,
-    verdict: "deliver",
+test("a batch counts from the later of the ask and his words; a quiet's end is the first of those that hold it", () => {
+  const line = (
+    kind: "batch" | "quiet",
+    said: string,
+    more: { times?: string[]; until?: string } = {}
+  ) => ({
+    at: said,
+    effect: {
+      about: kind === "batch" ? "all" : `matter:${said}`,
+      kind,
+      ...(more.times ? { times: more.times } : {}),
+    },
+    id: "ins_000000000001",
+    said: "made up",
+    schemaVersion: 2 as const,
+    scope: "all",
+    text: "made up",
+    ...(more.until ? { until: more.until } : {}),
+  });
+  const times = ["09:00", "18:00"];
+  const askedAt = new Date(at(-30));
+  expect(effectsOf([line("batch", at(-60), { times })], askedAt)).toEqual({
+    batchAt: nextTimeOfDayAt(times, askedAt) ?? 0,
+  });
+  expect(effectsOf([line("batch", at(-1), { times })], askedAt)).toEqual({
+    batchAt: nextTimeOfDayAt(times, new Date(at(-1))) ?? 0,
   });
   expect(
-    gateVerdictOf({
-      deadline: at(48),
-      effect: "interrupt",
-      isNotUseful: true,
-      now,
-      readings: fine,
-      wasSentBack: false,
-    })
-  ).toMatchObject({ rules: ["interrupt"], verdict: "deliver" });
-});
-
-test("low importance and weak evidence never push; weak evidence is sent back once first; his interrupt still pushes a low one", () => {
-  expect(
-    gateVerdictOf({
-      deadline: at(48),
-      now,
-      readings: { ...fine, importance: "low" },
-      wasSentBack: false,
-    })
-  ).toMatchObject({ silent: true, verdict: "deliver" });
-  expect(verdict({ evidence: "weak" })).toBe("send_back");
-  expect(
-    gateVerdictOf({
-      deadline: at(48),
-      now,
-      readings: { ...fine, evidence: "weak" },
-      wasSentBack: true,
-    })
-  ).toMatchObject({ rules: ["weak evidence: no push"], silent: true });
-  expect(
-    gateVerdictOf({
-      deadline: at(48),
-      effect: "interrupt",
-      now,
-      readings: { ...fine, importance: "low" },
-      wasSentBack: false,
-    })
-  ).toMatchObject({ rules: ["interrupt"], verdict: "deliver" });
-  // A sensitive card never pushes, even under his interrupt.
-  expect(
-    gateVerdictOf({
-      deadline: at(48),
-      effect: "interrupt",
-      now,
-      readings: { ...fine, sensitive: true },
-      wasSentBack: true,
-    })
-  ).toMatchObject({ silent: true });
-});
-
-test('a bad moment holds a card until it ends, never stretched by the model\'s own "not now"', () => {
-  expect(verdict({}, { badUntil: now.getTime() + 2 * HOUR })).toBe("hold");
-  expect(
-    gateVerdictOf({
-      badUntil: now.getTime() + HOUR / 4,
-      deadline: at(48),
-      now,
-      readings: { ...fine, goodMoment: false },
-      wasSentBack: false,
-    })
-  ).toMatchObject({
-    rules: ["bad moment"],
-    until: iso(now.getTime() + HOUR / 4),
-  });
-  // Past its 12 hours in a bad moment (Focus left on, re-read every 15 minutes): delivered, never held on nor pushed.
-  expect(
-    gateVerdictOf({
-      askedAt: now.getTime() - 13 * HOUR,
-      badUntil: now.getTime() + HOUR / 4,
-      deadline: at(48),
-      now,
-      readings: fine,
-      wasSentBack: false,
-    })
-  ).toMatchObject({
-    rules: ["bad moment", "longest hold"],
-    silent: true,
-    verdict: "deliver",
-  });
-  // A high urgency passes a meeting or Focus only for a deadline before it ends (Nod's interruption rule).
-  expect(
-    verdict({ urgency: "high" }, { badUntil: now.getTime() + 2 * HOUR })
-  ).toBe("hold");
-  expect(
-    verdict(
-      { urgency: "high" },
-      { badUntil: now.getTime() + 2 * HOUR, deadline: at(1) }
+    effectsOf(
+      [
+        line("quiet", at(-3), { until: at(9) }),
+        line("quiet", at(-2), { until: at(4) }),
+      ],
+      askedAt
     )
-  ).toBe("deliver");
+  ).toEqual({ effect: "quiet", quietUntil: hoursOn(4) });
 });
 
 afterEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 
-test("a failing gate never keeps a card from him nor pushes it: a card with no push asked is delivered with no push, and so is a card whose gating throws", async () => {
+test("a failing gate never keeps a card from him, pushes it nor loses its push: a card whose gating throws shows and is read again; a card with no push asked is delivered with no push", async () => {
   const agentService = {
     db: openAgentServiceStore(
       join(mkdtempSync(join(tmpdir(), "life-gate-")), "d.sqlite")
@@ -455,8 +464,17 @@ test("a failing gate never keeps a card from him nor pushes it: a card with no p
   const lines = agentQuestionsNow().filter(
     (d) => d.id === a.id || d.id === b.id
   );
-  expect(lines.map((d) => [d.id, deliveryOf(d), d.delivered?.rules])).toEqual([
-    [a.id, { silent: true, state: "delivered" }, ["gate failed"]],
+  expect(
+    lines.map((d) => [d.id, deliveryOf(d), d.delivered?.rules])
+  ).toMatchObject([
+    [
+      a.id,
+      {
+        state: "held",
+        visibleInInbox: true,
+      },
+      ["gate failed"],
+    ],
     [b.id, { silent: true, state: "delivered" }, ["no push asked"]],
   ]);
 });
@@ -499,7 +517,7 @@ test("the asker's push decides how a card far from its deadline is told: now and
   ).toEqual([
     [{ state: "delivered" }, ["urgent"]],
     [{ state: "delivered" }, ["good moment"]],
-    [{ silent: true, state: "delivered" }, ["low importance: no push"]],
+    [{ silent: true, state: "delivered" }, ["inbox only"]],
     [{ silent: true, state: "delivered" }, ["no push asked"]],
   ]);
 });
@@ -536,11 +554,13 @@ test("a burst is gated in one tick: every pending card gets its verdict, none le
   }
   const ids = new Set(cards.map((c) => c.id));
   expect(
-    agentQuestionsNow().filter((d) => ids.has(d.id) && d.delivered).length
+    agentQuestionsNow().filter(
+      (d) => ids.has(d.id) && d.delivered !== undefined
+    ).length
   ).toBe(15);
 });
 
-test("a bad moment's hold that ended is read again in code, on its stored readings: no second model call", async () => {
+test("a bad moment's hold that ended is read again in code, on the card's own push, never on what an older line stored: no second model call", async () => {
   const agentService = {
     db: openAgentServiceStore(
       join(mkdtempSync(join(tmpdir(), "life-gate-")), "d.sqlite")
@@ -557,12 +577,12 @@ test("a bad moment's hold that ended is read again in code, on its stored readin
       { id: "wed", label: "Wednesday" },
     ],
     question: "Which day suits you?",
+    push: "good_moment",
     recommended: "tue",
     title: "Book the plumber",
   });
   recordDelivered(d.id, {
-    // Its moment readings were of the bad moment: they never hold it again.
-    readings: { ...fine, canActNow: false, goodMoment: false },
+    readings: { canActNow: false, importance: "low", urgency: "low" },
     rules: ["bad moment"],
     until: iso(clock().getTime() - 1000),
     verdict: "hold",
@@ -582,7 +602,7 @@ test("a bad moment's hold that ended is read again in code, on its stored readin
   });
 });
 
-test("a batch hold that ended is read against the moment now only, never held again by its own batch rule", async () => {
+test("ended-hold-held-again: a batch hold that ended pushes, never held for the next batch moment by its own rule", async () => {
   const agentService = {
     db: openAgentServiceStore(
       join(mkdtempSync(join(tmpdir(), "life-gate-")), "d.sqlite")
@@ -598,6 +618,7 @@ test("a batch hold that ended is read against the moment now only, never held ag
     text: "9:00 and 18:00",
     times: ["09:00", "18:00"],
   });
+  const askedAt = clock();
   const d = await submitOwnerRequest("agent_service", {
     agent: "agt_0123456789ab",
     ask: "Pick a day",
@@ -608,26 +629,30 @@ test("a batch hold that ended is read against the moment now only, never held ag
       { id: "wed", label: "Wednesday" },
     ],
     question: "Which day suits you?",
+    push: "good_moment",
     recommended: "tue",
     title: "Book the plumber",
   });
+  const batchAt = nextTimeOfDayAt(["09:00", "18:00"], askedAt) ?? 0;
   recordDelivered(d.id, {
-    readings: fine,
     rules: ["batch"],
-    until: iso(clock().getTime() - 1000),
+    until: iso(batchAt),
     verdict: "hold",
   });
+  setSystemTime(new Date(batchAt + 1000));
   const calls = spyOn(run, "begin");
   try {
     expect(
       deliveryOf(agentQuestionsNow().find((x) => x.id === d.id) as never)
     ).toEqual({
       state: "pending",
+      visibleInInbox: true,
     });
     await checkPendingOwnerRequests(agentService);
     expect(calls).not.toHaveBeenCalled();
   } finally {
     calls.mockRestore();
+    setSystemTime();
     rmSync(INSTRUCTIONS, { force: true });
   }
   expect(
@@ -640,16 +665,7 @@ test("a batch hold that ended is read against the moment now only, never held ag
 
 // Regression cases: gate-deterministic-no-second-judge, gate-times-out-live: pending cards are gated deterministically
 // with zero LLM call (so the gate can never time out on a live model), defaulting to silent when no urgency reading is provided.
-test("gate-deterministic-no-second-judge: checkPendingOwnerRequests makes zero model calls and defaults to silent delivery; long sendBack notes clip cleanly", async () => {
-  const note = "Say what the draft rests on. ".repeat(19);
-  expect(note.length).toBeGreaterThan(DELIVERED_NOTE_MAX);
-  const clipped = GateReadings.parse({ ...fine, sendBack: note });
-  expect((clipped.sendBack ?? "").length).toBeLessThanOrEqual(
-    DELIVERED_NOTE_MAX
-  );
-  expect(clipped.sendBack?.endsWith("…")).toBe(true);
-  expect(GateReadings.parse({ ...fine, sendBack: " " }).sendBack).toBeNull();
-
+test("gate-deterministic-no-second-judge: checkPendingOwnerRequests makes zero model calls and defaults to silent delivery", async () => {
   const agentService = {
     db: openAgentServiceStore(
       join(mkdtempSync(join(tmpdir(), "life-gate-")), "d.sqlite")

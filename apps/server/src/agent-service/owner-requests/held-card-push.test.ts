@@ -1,0 +1,589 @@
+import { describe, expect, it, setSystemTime, spyOn } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { clock, HOUR, iso, MIN, SECOND } from "../../core/clock";
+import { readJson, writeJson } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
+import { SETTINGS, settings, writeSettings } from "../../core/settings";
+import { readPendingOwnerRequests } from "../../host/owner-requests/inbox";
+import { readLifeConversation } from "../../host/owner-requests/life-thread";
+import {
+  pushNewRequestsForOwner,
+  pushNewRequestsIfChanged,
+  SEEN,
+} from "../../host/owner-requests/owner-request-push";
+import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
+import { INSTRUCTIONS } from "../../memory/matters/instructions";
+import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import {
+  deliveredAtOf,
+  deliveryOf,
+  FACE_ID_INLINE,
+  isVisibleToOwner,
+  recordDelivered,
+} from "../../memory/owner-requests/owner-request-delivery";
+import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
+import {
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
+  SubmittedRequestEvent,
+} from "../../memory/owner-requests/submitted-request-events";
+import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import type { AgentService } from "../store/agent-service-writes";
+import { openAgentServiceStore, writing } from "../store/agent-service-writes";
+import { checkPendingOwnerRequests } from "./gate";
+
+const requestAssignments: typeof import("../../agent-service-reads/owner-request-assignment-reads") =
+  await import("../../agent-service-reads/owner-request-assignment-reads");
+const ownerState: typeof import("../../host/owner-requests/owner-state") =
+  await import("../../host/owner-requests/owner-state");
+const backgroundWrites: typeof import("../../memory/needs-owner/checked-background-writes") =
+  await import("../../memory/needs-owner/checked-background-writes");
+const memoryLock: typeof import("../../memory/store/memory-lock") =
+  await import("../../memory/store/memory-lock");
+const voiceServerPush: typeof import("../../sources/voice-server/voice-server-push") =
+  await import("../../sources/voice-server/voice-server-push");
+
+// The gate's tick on a real store: a hold delays a card's push alone. The card is in his inbox and thread from the first
+// look (#3072, D06, once for urgent cards only), its push survives a sleeping computer, and his words and level act on
+// cards already waiting.
+
+const BASE: Date = new Date("2026-12-10T10:00:00.000Z");
+const BAD_WINDOW_MIN = 15;
+const BAD_UNTIL: number = BASE.getTime() + BAD_WINDOW_MIN * MIN;
+const PAGE_LIMIT = 20;
+
+/** His interruption level in the test's own settings; none, the default. */
+const setLevel = (minInterruptImpact?: "high" | "low" | "medium"): void =>
+  writeSettings(SETTINGS, {
+    ...settings(),
+    preferences: minInterruptImpact === undefined ? {} : { minInterruptImpact },
+  });
+
+const cleanState = async (): Promise<void> => {
+  await Promise.all([
+    rm(OWNER_REQUESTS, { force: true }),
+    rm(INSTRUCTIONS, { force: true }),
+    rm(SEEN, { force: true }),
+  ]);
+  setLevel();
+};
+
+const submitCard = (
+  push: SubmittedRequestForOwner["push"],
+  dueInHours: number
+): Promise<{ id: string }> =>
+  submitOwnerRequest(
+    "agent_service",
+    {
+      agent: "agt_000000000001",
+      ask: "Confirm the made-up wire",
+      context: "A made-up bank wire requested today.",
+      deadline: iso(clock().getTime() + dueInHours * HOUR),
+      options: [
+        { id: "yes", label: "Approve" },
+        { id: "drop", label: "Drop" },
+      ],
+      question: `Approve the made-up wire ${clock().getTime()}?`,
+      ...(push ? { push } : {}),
+      recommended: "yes",
+      title: "Wire approval",
+    },
+    clock()
+  );
+
+const requireCard = (id: string): SubmittedRequestForOwner => {
+  const card = agentQuestionsNow(clock()).find((d) => d.id === id);
+  if (card === undefined) {
+    throw new Error(`missing card ${id}`);
+  }
+  return card;
+};
+
+const requireFull = <T extends object>(
+  res: T | { unchanged: true; version: string }
+): T => {
+  if ("unchanged" in res) {
+    throw new Error("expected full response, got unchanged");
+  }
+  return res;
+};
+
+const seenCountNow = (): number =>
+  Object.keys(readJson<{ seen: Record<string, string> }>(SEEN)?.seen ?? {})
+    .length;
+
+const openStoreDir = async (): Promise<{
+  dir: string;
+  store: AgentService;
+}> => {
+  const dir = await mkdtemp(join(tmpdir(), "life-urgent-gate-"));
+  return {
+    dir,
+    store: { db: openAgentServiceStore(join(dir, "d.sqlite")), runtimes: {} },
+  };
+};
+
+interface GateHarness {
+  pushed: unknown[];
+  setBadUntil: (next: number | undefined) => void;
+  spies: ReturnType<typeof spyOn>[];
+  store: AgentService;
+}
+
+const wireGateHarness = (
+  store: AgentService,
+  spies: ReturnType<typeof spyOn>[]
+): GateHarness => {
+  let badUntil: number | undefined;
+  const pushed: unknown[] = [];
+  spies.push(
+    spyOn(ownerState, "ownerMomentNow").mockImplementation(() =>
+      Promise.resolve({
+        ...(badUntil === undefined ? {} : { badUntil }),
+        line: badUntil === undefined ? "available" : "in a Focus mode",
+      })
+    ),
+    spyOn(voiceServerPush, "notifyPhone").mockImplementation((p) => {
+      pushed.push(p);
+      return Promise.resolve(true);
+    })
+  );
+  return {
+    pushed,
+    setBadUntil: (next: number | undefined): void => {
+      badUntil = next;
+    },
+    spies,
+    store,
+  };
+};
+
+const resetGateEnv = async (
+  dir: string,
+  store: AgentService,
+  spies: ReturnType<typeof spyOn>[]
+): Promise<void> => {
+  store.db.close();
+  for (const spy of spies.toReversed()) {
+    spy.mockRestore();
+  }
+  setSystemTime();
+  await rm(dir, { force: true, recursive: true });
+  await cleanState();
+};
+
+const withGateEnv = async (
+  body: (h: GateHarness) => Promise<void>
+): Promise<void> => {
+  await cleanState();
+  setSystemTime(BASE);
+  writeJson(SEEN, { open: [], seen: {} });
+  const { dir, store } = await openStoreDir();
+  const spies: ReturnType<typeof spyOn>[] = [
+    spyOn(requestAssignments, "requestAssignmentsOf").mockReturnValue(
+      new Map()
+    ),
+  ];
+  try {
+    await body(wireGateHarness(store, spies));
+  } finally {
+    await resetGateEnv(dir, store, spies);
+  }
+};
+
+const runBothPushWatchers = async (
+  spies: ReturnType<typeof spyOn>[]
+): Promise<void> => {
+  await pushNewRequestsForOwner(clock());
+  const lockSpy = spyOn(memoryLock, "isLocked").mockReturnValue(true);
+  spies.push(lockSpy);
+  await pushNewRequestsIfChanged();
+  lockSpy.mockReturnValue(false);
+};
+
+const submitAndGate = async (
+  store: AgentService,
+  push: SubmittedRequestForOwner["push"] = "now",
+  dueInHours = 48
+): Promise<string> => {
+  const { id } = await submitCard(push, dueInHours);
+  setSystemTime(new Date(clock().getTime() + SECOND));
+  await checkPendingOwnerRequests(store, clock());
+  return id;
+};
+
+/** The gate's tick at `at`, then the watcher's look: what reached his phone so far. */
+const tickAt = async ({ pushed, store }: GateHarness, at: number) => {
+  setSystemTime(new Date(at));
+  await checkPendingOwnerRequests(store, clock());
+  await pushNewRequestsForOwner(clock());
+  return pushed.length;
+};
+
+const inHours = (hours: number): number => BASE.getTime() + hours * HOUR;
+
+const tell = (
+  effect: "batch" | "interrupt" | "quiet",
+  more: { replaces?: string; times?: string[]; until?: string } = {}
+) =>
+  appendOwnerInstruction({
+    effect,
+    said: "made up",
+    scope: "all",
+    text: `made up ${effect}`,
+    ...more,
+  });
+
+const readVisibilitySnapshot = async (
+  id: string
+): Promise<{ inInbox: boolean; inThread: boolean }> => {
+  const inbox = requireFull(
+    await readPendingOwnerRequests(PAGE_LIMIT, { his: true })
+  );
+  const thread = requireFull(await readLifeConversation());
+  return {
+    inInbox: inbox.requestsForOwner.some((c) => c.ref === id),
+    inThread: thread.items.some((i) => i.kind === "ask" && i.ref === id),
+  };
+};
+const SHOWN = { inInbox: true, inThread: true };
+
+describe("held-card-in-inbox: every hold delays the push, never the card", () => {
+  for (const [name, rule, hold] of [
+    [
+      "a bad moment",
+      "bad moment",
+      (h: GateHarness) => h.setBadUntil(BAD_UNTIL),
+    ],
+    ["his quiet", "quiet", () => tell("quiet")],
+    ["his batch moment", "batch", () => tell("batch", { times: ["23:00"] })],
+    ["Urgent only", "urgent only", () => setLevel("high")],
+  ] as const) {
+    it(`${name}: in his inbox and thread at once, answerable, not pushed nor marked seen`, async () => {
+      await withGateEnv(async (h) => {
+        hold(h);
+        const id = await submitAndGate(h.store, "good_moment");
+        const card = requireCard(id);
+        expect(card.delivered).toMatchObject({
+          rules: [rule],
+          verdict: "hold",
+        });
+        expect(card.state).toBe("open");
+        expect(deliveryOf(card, clock())).toMatchObject({
+          state: "held",
+          visibleInInbox: true,
+        });
+        expect(await readVisibilitySnapshot(id)).toStrictEqual(SHOWN);
+        await runBothPushWatchers(h.spies);
+        expect(h.pushed).toStrictEqual([]);
+        expect(seenCountNow()).toBe(0);
+        await answerSubmittedRequest(id, ["yes"], undefined, {
+          now: clock(),
+          via: "connector",
+        });
+        h.setBadUntil(undefined);
+        expect(await tickAt(h, inHours(20))).toBe(0);
+      });
+    });
+  }
+
+  it("a card at `none` lands in his inbox with no push, ever", async () => {
+    await withGateEnv(async (h) => {
+      const id = await submitAndGate(h.store, "none");
+      expect(await tickAt(h, inHours(1))).toBe(0);
+      expect(await readVisibilitySnapshot(id)).toStrictEqual(SHOWN);
+      setLevel("low");
+      expect(await tickAt(h, inHours(2))).toBe(0);
+    });
+  });
+});
+
+describe("held-push-survives: a hold that ended waits for the gate", () => {
+  it("pushes once the bad moment ends, and stays visible between its end and the gate's look", async () => {
+    await withGateEnv(async (h) => {
+      h.setBadUntil(BAD_UNTIL);
+      const id = await submitAndGate(h.store);
+      h.setBadUntil(undefined);
+      setSystemTime(new Date(BAD_UNTIL + SECOND));
+      expect(deliveryOf(requireCard(id), clock())).toStrictEqual({
+        state: "pending",
+        visibleInInbox: true,
+      });
+      await runBothPushWatchers(h.spies);
+      expect(h.pushed).toStrictEqual([]);
+      expect(await readVisibilitySnapshot(id)).toStrictEqual(SHOWN);
+      expect(await tickAt(h, BAD_UNTIL + 5 * SECOND)).toBe(1);
+      expect(h.pushed[0]).toMatchObject({ kind: "requestForOwner.new" });
+      expect(await tickAt(h, BAD_UNTIL + MIN)).toBe(1);
+    });
+  });
+
+  it("the gate stopped across a hold's end, for hours: the push still goes out", async () => {
+    await withGateEnv(async (h) => {
+      h.setBadUntil(BAD_UNTIL);
+      await submitAndGate(h.store);
+      h.setBadUntil(undefined);
+      setSystemTime(new Date(inHours(9)));
+      await runBothPushWatchers(h.spies);
+      expect(h.pushed).toStrictEqual([]);
+      expect(await tickAt(h, inHours(9) + SECOND)).toBe(1);
+    });
+  });
+
+  it("the gate stopped since the ask: the card shows after 10 minutes, its push still goes out", async () => {
+    await withGateEnv(async (h) => {
+      const { id } = await submitCard("now", 48);
+      setSystemTime(new Date(inHours(3)));
+      await runBothPushWatchers(h.spies);
+      expect(h.pushed).toStrictEqual([]);
+      expect(await readVisibilitySnapshot(id)).toStrictEqual(SHOWN);
+      expect(await tickAt(h, inHours(3) + SECOND)).toBe(1);
+      expect(deliveredAtOf(requireCard(id))).toBe(
+        iso(BASE.getTime() + 10 * MIN)
+      );
+    });
+  });
+
+  it("read after its deadline, a card still open is delivered silently", async () => {
+    await withGateEnv(async (h) => {
+      h.setBadUntil(BAD_UNTIL);
+      const id = await submitAndGate(h.store, "now", 6);
+      h.setBadUntil(undefined);
+      expect(await tickAt(h, inHours(7))).toBe(0);
+      expect(requireCard(id).delivered).toMatchObject({
+        rules: ["deadline passed: no push"],
+        silent: true,
+      });
+    });
+  });
+
+  it("at the deadline's margin the push goes out in a bad moment, a real push", async () => {
+    await withGateEnv(async (h) => {
+      h.setBadUntil(inHours(20));
+      const id = await submitAndGate(h.store, "good_moment", 8);
+      expect(await tickAt(h, inHours(4.9))).toBe(0);
+      expect(await tickAt(h, inHours(5) + SECOND)).toBe(1);
+      expect(deliveryOf(requireCard(id))).toStrictEqual({ state: "delivered" });
+      expect(h.pushed[0]).toMatchObject({ level: "time-sensitive" });
+    });
+  });
+
+  it("a three-day event hides nothing and still pushes at 12 h, a Focus read again every 15 minutes too; the card keeps its first time", async () => {
+    await withGateEnv(async (h) => {
+      h.setBadUntil(inHours(72));
+      const id = await submitAndGate(h.store, "good_moment", 96);
+      const shownAt = deliveredAtOf(requireCard(id));
+      expect(await tickAt(h, inHours(11.9))).toBe(0);
+      expect(await readVisibilitySnapshot(id)).toStrictEqual(SHOWN);
+      expect(await tickAt(h, inHours(12.1))).toBe(1);
+      expect(deliveredAtOf(requireCard(id))).toBe(shownAt);
+    });
+    await withGateEnv(async (h) => {
+      h.setBadUntil(BAD_UNTIL);
+      const id = await submitAndGate(h.store, "good_moment", 96);
+      const shownAt = deliveredAtOf(requireCard(id));
+      let at = BAD_UNTIL;
+      while (at < inHours(12)) {
+        h.setBadUntil(at + BAD_WINDOW_MIN * MIN);
+        expect(await tickAt(h, at)).toBe(0);
+        expect(deliveredAtOf(requireCard(id))).toBe(shownAt);
+        at += BAD_WINDOW_MIN * MIN;
+      }
+      h.setBadUntil(at + BAD_WINDOW_MIN * MIN);
+      expect(await tickAt(h, inHours(12.1))).toBe(1);
+      expect(deliveredAtOf(requireCard(id))).toBe(shownAt);
+    });
+  });
+});
+
+describe("held-card-follows-his-words: what he says acts on cards already waiting", () => {
+  it("goblin stops a waiting push, castle releases it", async () => {
+    await withGateEnv(async (h) => {
+      h.setBadUntil(BAD_UNTIL);
+      const id = await submitAndGate(h.store);
+      h.setBadUntil(undefined);
+      const goblin = tell("quiet");
+      // Heard while the bad moment still held it.
+      expect(await tickAt(h, BASE.getTime() + 5 * MIN)).toBe(0);
+      expect(requireCard(id).delivered?.rules).toStrictEqual(["quiet"]);
+      expect(await tickAt(h, inHours(3))).toBe(0);
+      tell("quiet", { replaces: goblin.id, until: "now" });
+      expect(await tickAt(h, inHours(3) + SECOND)).toBe(1);
+    });
+  });
+
+  it("castle is not missed when neither the verdict nor its retry could be written: the next tick reads the card again", async () => {
+    await withGateEnv(async (h) => {
+      const goblin = tell("quiet");
+      const id = await submitAndGate(h.store);
+      expect(requireCard(id).delivered?.rules).toStrictEqual(["quiet"]);
+      tell("quiet", { replaces: goblin.id, until: "now" });
+      const failing = spyOn(
+        backgroundWrites,
+        "recordDeliveredIfPending"
+      ).mockRejectedValue(new Error("made-up busy lock"));
+      expect(await tickAt(h, inHours(1))).toBe(0);
+      expect(failing).toHaveBeenCalledTimes(2);
+      failing.mockRestore();
+      expect(await tickAt(h, inHours(1) + SECOND)).toBe(1);
+    });
+  });
+
+  it("a card he edited by hand before the gate read it, with no verdict line, is never read by the gate again nor pushed", async () => {
+    await withGateEnv(async (h) => {
+      const { id } = await submitCard("now", 48);
+      appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+        {
+          at: iso(BASE.getTime()),
+          bubblesByOwner: [0],
+          draft: {
+            channel: "whatsapp",
+            chat: "15500011122@s.whatsapp.net",
+            styleDigest: "none",
+            text: "Made-up words of his",
+            to: "Kit",
+          },
+          id,
+          kind: "draft-edited",
+          schemaVersion: OWNER_REQUESTS_VERSION,
+        },
+      ]);
+      const write = spyOn(backgroundWrites, "recordDeliveredIfPending");
+      h.spies.push(write);
+      expect(await tickAt(h, inHours(1))).toBe(0);
+      expect(await tickAt(h, inHours(1) + SECOND)).toBe(0);
+      expect(write).not.toHaveBeenCalled();
+      expect(isVisibleToOwner(requireCard(id))).toBe(true);
+    });
+  });
+
+  it("a quiet with an end releases the push at its end; without one it holds past the deadline, then no push", async () => {
+    await withGateEnv(async (h) => {
+      tell("quiet", { until: iso(inHours(4)) });
+      await submitAndGate(h.store);
+      expect(await tickAt(h, inHours(3.9))).toBe(0);
+      expect(await tickAt(h, inHours(4) + SECOND)).toBe(1);
+    });
+    await withGateEnv(async (h) => {
+      tell("quiet");
+      const id = await submitAndGate(h.store, "now", 6);
+      expect(await tickAt(h, inHours(5.9))).toBe(0);
+      expect(await readVisibilitySnapshot(id)).toStrictEqual(SHOWN);
+      expect(await tickAt(h, inHours(6.1))).toBe(0);
+      expect(requireCard(id).delivered?.silent).toBe(true);
+    });
+  });
+
+  it("his interrupt pushes a card already held, time-sensitive", async () => {
+    await withGateEnv(async (h) => {
+      setLevel("high");
+      h.setBadUntil(inHours(20));
+      await submitAndGate(h.store, "good_moment");
+      expect(await tickAt(h, inHours(1))).toBe(0);
+      tell("interrupt");
+      expect(await tickAt(h, inHours(1) + SECOND)).toBe(1);
+      expect(h.pushed[0]).toMatchObject({ level: "time-sensitive" });
+    });
+  });
+
+  it("a changed level reads held cards again, both ways; one unchanged writes and reads nothing", async () => {
+    await withGateEnv(async (h) => {
+      setLevel("high");
+      const id = await submitAndGate(h.store, "good_moment");
+      const line = requireCard(id).delivered;
+      expect(line).toMatchObject({
+        rules: ["urgent only"],
+        until: iso(inHours(45)),
+      });
+      expect(await tickAt(h, inHours(1))).toBe(0);
+      expect(requireCard(id).delivered).toStrictEqual(line);
+      setLevel("medium");
+      expect(await tickAt(h, inHours(2))).toBe(1);
+    });
+    await withGateEnv(async (h) => {
+      h.setBadUntil(BAD_UNTIL);
+      const id = await submitAndGate(h.store, "good_moment");
+      setLevel("high");
+      h.setBadUntil(undefined);
+      expect(await tickAt(h, inHours(0.1))).toBe(0);
+      expect(requireCard(id).delivered?.rules).toStrictEqual(["urgent only"]);
+      expect(await tickAt(h, inHours(1))).toBe(0);
+    });
+  });
+
+  it("a batch moment that comes pushes the card once, never held for the next", async () => {
+    await withGateEnv(async (h) => {
+      tell("batch", { times: ["23:00"] });
+      const id = await submitAndGate(h.store);
+      const until = Date.parse(requireCard(id).delivered?.until ?? "");
+      expect(await tickAt(h, until - MIN)).toBe(0);
+      expect(await tickAt(h, until + SECOND)).toBe(1);
+    });
+  });
+});
+
+describe("follow-up-under-quiet: a card that follows what he just did", () => {
+  const asFollowUp = async (body: (h: GateHarness) => Promise<void>) =>
+    await withGateEnv(async (h) => {
+      const owners = spyOn(
+        requestAssignments,
+        "requestAssignmentsOf"
+      ).mockImplementation(
+        (_db, cards) => new Map(cards.map((c) => [c.id, "asg_x"]))
+      );
+      writing(h.store.db, () =>
+        h.store.db.run(
+          "insert into turn (agent_id, assignment_id, cause, started_at, begun_at) values ('agt_x', 'asg_x', 'answer', ?1, ?1)",
+          [iso(inHours(-1))]
+        )
+      );
+      h.spies.push(owners);
+      await body(h);
+    });
+
+  it("pushes at Urgent only and in a bad moment; his quiet still holds it", async () => {
+    await asFollowUp(async (h) => {
+      setLevel("high");
+      h.setBadUntil(inHours(2));
+      const id = await submitAndGate(h.store, "good_moment");
+      expect(requireCard(id).delivered?.rules).toStrictEqual(["follow-up"]);
+      expect(await tickAt(h, inHours(0.1))).toBe(1);
+    });
+    await asFollowUp(async (h) => {
+      const quiet = tell("quiet");
+      await submitAndGate(h.store);
+      expect(await tickAt(h, inHours(1))).toBe(0);
+      tell("quiet", { replaces: quiet.id, until: "now" });
+      expect(await tickAt(h, inHours(1) + SECOND)).toBe(1);
+    });
+  });
+});
+
+describe("face-id-inline-once: a check his phone confirms inline", () => {
+  it("is never shown nor read by the gate while held, whatever his words change; past it, it shows and pushes once", async () => {
+    await withGateEnv(async (h) => {
+      const { id } = await submitCard("now", 1);
+      const until = BASE.getTime() + 20 * SECOND;
+      recordDelivered(
+        id,
+        { rules: [FACE_ID_INLINE], until: iso(until), verdict: "hold" },
+        clock()
+      );
+      tell("batch", { times: ["23:00"] });
+      expect(await tickAt(h, BASE.getTime() + 5 * SECOND)).toBe(0);
+      expect(requireCard(id).state).toBe("held");
+      expect(isVisibleToOwner(requireCard(id))).toBe(false);
+      expect(await readVisibilitySnapshot(id)).toStrictEqual({
+        inInbox: false,
+        inThread: false,
+      });
+      expect(await tickAt(h, until + SECOND)).toBe(1);
+      expect(requireCard(id).delivered?.rules).toStrictEqual(["face id"]);
+      expect(await tickAt(h, until + MIN)).toBe(1);
+    });
+  });
+});

@@ -263,8 +263,8 @@
         "apps/server/src/memory/matters/matter-delivery.test.ts:70",
         "apps/server/src/agent-service/owner-requests/gate.test.ts:103",
         "apps/server/src/agent-service/owner-requests/gate.test.ts:274",
-        "apps/server/src/agent-service/owner-requests/urgent-bad-moment.test.ts:239",
-        "apps/server/src/agent-service/owner-requests/urgent-bad-moment.test.ts:261"
+        "apps/server/src/agent-service/owner-requests/held-card-push.test.ts:239",
+        "apps/server/src/agent-service/owner-requests/held-card-push.test.ts:261"
       ],
       "proof": "Inspected tests verify impact/override precedence, one-time send-back, 12h/batch/quiet/bad-moment holds, 3h deadline cutoff, silent fail-safe, and urgent bad-moment visibility before push. Live ownerMomentNow queries against EventKit/Voice Server are mocked.",
       "behaviors": ["timing", "approval", "immediate", "later"],
