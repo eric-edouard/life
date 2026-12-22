@@ -91,6 +91,12 @@ struct SettingsPageView: View {
         switch page {
         case .area(.interruptions): InterruptionsPage()
         case .area(.automation): AutomationPage()
+        case .area(.aiUsage): AIUsagePage()
+        case .ai(.memory): MemoryAIPage()
+        case .ai(.agents): AgentAIPage()
+        case .ai(.spendingLimit): SpendingLimitPage()
+        case .ai(.limits): AILimitsPage()
+        case .ai(.models): AIModelsPage()
         case .area(let area): UndrawnAreaPage(area: area)
         case .more(let area): SettingsMorePage(area: area)
         case .defaults(let area): SettingsDefaultsPage(area: area)

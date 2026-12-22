@@ -24,9 +24,8 @@ public enum SettingsArea: String, CaseIterable, Hashable, Sendable {
         case .pendant: ["pendant"]
         case .phone: ["general", "messaging", "appearance"]
         case .computer: ["host", "devicesAndPairing"]
-        case .aiUsage: ["ai", "agents"]
         case .privacy: ["sources", "profile"]
-        case .interruptions, .automation: []
+        case .interruptions, .automation, .aiUsage: []
         }
     }
 
@@ -75,7 +74,33 @@ public enum SettingsMap {
         "phone.pendantBatteryWarning", "phone.pendantStorageWarning", "openAppAfterMinutes",
     ]
 
+    public static let agentAI = "agentService.defaultSelection"
+    public static let askLifeAI = "agentService.roleSelections"
+    public static let memoryAI = "engine"
+    public static let memoryEffort = "memoryTier"
+    public static let spendingLimit = "budget.monthlyUsd"
+    public static let accountDefaults = "agentService.instanceDefaults"
+    public static let limits = [
+        "subscriptionReservePercent", "preferences.workSpendingStopPercent", "preferences.importantWorkStopTimes",
+        "preferences.pastMonthWakeDelayMinutes", "preferences.callsPastSpendingStop",
+    ]
+
+    /// The AI usage page a setting is changed on.
+    public static func aiPage(of key: String) -> AIPage? {
+        switch key {
+        case memoryAI, memoryEffort: .memory
+        case agentAI, askLifeAI: .agents
+        case spendingLimit: .spendingLimit
+        case accountDefaults: .models
+        default: limits.contains(key) ? .limits : nil
+        }
+    }
+
     private static let more: [SettingsArea: [Group]] = [
+        .aiUsage: [
+            Group(title: "Agents", entries: [.one(accountDefaults), .one("agentService.scopes")]),
+            Group(title: "Memory", entries: [.one("backfillEngine"), .one("search.semanticModel")]),
+        ],
         .interruptions: [
             Group(
                 title: "",
@@ -118,6 +143,9 @@ public enum SettingsMap {
         for (area, groups) in more {
             for key in groups.flatMap(\.entries).flatMap(\.keys) { homes[key] = .more(area) }
         }
+        for key in [memoryAI, memoryEffort, agentAI, askLifeAI, spendingLimit] + limits {
+            homes[key] = .page(.aiUsage)
+        }
         for key in developer.flatMap(\.entries).flatMap(\.keys) { homes[key] = .developer }
         return homes
     }()
@@ -130,6 +158,7 @@ public enum SettingsMap {
         switch section {
         case "notifications": .more(.interruptions)
         case "todosAndCalendar", "payments": .more(.automation)
+        case "ai", "agents": .more(.aiUsage)
         case "developer": .developer
         default: .section(section, SettingsArea.allCases.first { $0.sections.contains(section) } ?? .computer)
         }
@@ -164,6 +193,14 @@ public enum SettingsMap {
     public static func place(of raw: String, in view: SettingsView) -> Place? {
         if let setting = view.setting(raw) {
             switch home(of: raw, in: setting.section) {
+            case .page(.aiUsage):
+                let page = aiPage(of: raw)
+                // Opened over its page when the page only leads to it.
+                let isOver = page == .limits || raw == memoryEffort || raw == askLifeAI
+                return Place(
+                    path: [.area(.aiUsage)] + (page == .limits ? [.more(.aiUsage)] : [])
+                        + (page.map { [.ai($0)] } ?? []),
+                    setting: isOver ? raw : nil)
             case .page(let area): return Place(path: [.area(area)])
             case .more(let area): return Place(path: [.area(area), .more(area)], setting: raw)
             case .developer: return Place(path: [.developer], setting: raw)
@@ -177,6 +214,7 @@ public enum SettingsMap {
         switch home(ofSection: raw) {
         case .page(let area): return Place(path: [.area(area)])
         case .more(.interruptions): return Place(path: [.area(.interruptions)])
+        case .more(.aiUsage): return Place(path: [.area(.aiUsage)])
         case .more(let area): return Place(path: [.area(area), .more(area)])
         case .developer: return Place(path: [.developer])
         case .section(let id, _): return Place(path: [.section(id)])

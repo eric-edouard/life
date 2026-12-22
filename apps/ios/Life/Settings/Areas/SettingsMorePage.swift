@@ -18,7 +18,9 @@ struct SettingsMorePage: View {
                             door.openSettings(.section("agents"))
                         }
                     }
+                    if area == .aiUsage { AIAccountRows() }
                     SettingGroups(groups: SettingsMap.groups(of: area, in: visible(view)))
+                    if area == .aiUsage { AILimitsRow() }
                     ForEach(defaults) { row in LiveSettingRow(setting: row.setting, instruction: row.pick) }
                     if area == .interruptions {
                         SettingsRowButton(title: "Messages", detail: "Alerts from each app") {
@@ -50,7 +52,7 @@ struct SettingsMorePage: View {
         }
     }
 
-    private var ask: SettingsAsk { area == .automation ? .automation : .interruptions }
+    private var ask: SettingsAsk { area == .aiUsage ? .aiUsage : area == .automation ? .automation : .interruptions }
 
     private var agents: String? {
         life.agents.value.map { read in

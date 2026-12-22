@@ -28,6 +28,7 @@ extension OutsideThreadDoor {
 
     /// One setting where it is changed: a sheet when its control is one tap, else its own page.
     func openSetting(_ setting: Setting) {
+        if openAISetting(setting.key) { return }
         if setting.changesInOneTap {
             open(.settingDetail(SettingDetail(title: setting.label, keys: [setting.key])))
         } else {
@@ -64,5 +65,11 @@ extension Setting {
     }
 
     /// What it is now, in a row's second line.
-    var now: String { isUnavailable ? "Unknown" : words(value) ?? SettingRow.notSet }
+    var now: String {
+        if isUnavailable { return "Unknown" }
+        if let picked = AISelection(value) { return picked.words(in: choices ?? []) }
+        // A map's keys and parts say nothing to him: how many it holds does.
+        if case .record(let parts) = value, case .map = editor, !parts.isEmpty { return "\(parts.count) set" }
+        return words(value) ?? SettingRow.notSet
+    }
 }

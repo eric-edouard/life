@@ -27,6 +27,8 @@ struct SettingsAsk {
             "Quiet at dinner", "Quiet until I’m back from my run, unless it’s about the wedding",
             "When I say goblin, no notifications about Robin until I say castle",
         ], findsSettings: false)
+    static let aiUsage = SettingsAsk(
+        screen: "settings/ai-usage", examples: ["Never spend more than $10", "Build my memory with Claude"])
     static let automation = SettingsAsk(
         screen: "settings/automation", examples: ["Add to-dos without asking", "Only start what I ask for"])
 }

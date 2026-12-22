@@ -68,7 +68,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     var settingsRead: @Sendable () throws -> String = { try designText("read_settings") }
     func readYesterdayNotifications() async throws -> YesterdayNotifications? { nil }
     func readAIAccounts() async throws -> AIAccountsOverview? { nil }
-    func readModelSpending() async throws -> ModelSpending { ModelSpending(openRouter: nil) }
+    func readModelSpending(month _: String?) async throws -> ModelSpending { ModelSpending(openRouter: nil) }
     func readSettings(ifNot _: String?) async throws -> VersionedReadResponse<SettingsView> {
         try await VersionedReadResponse.decoded(try settingsRead(), parse: SettingsView.parsed)
     }

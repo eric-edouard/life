@@ -25,6 +25,8 @@ enum OutsideThread {
     case settingInfo(Setting.Info)
     /// Over Settings: one setting, or a few read as one, changed in place.
     case settingDetail(SettingDetail)
+    /// Over AI usage: an account, a saved reset, a limit, a model (`AISheetView`).
+    case aiSheet(AISheet)
     /// An exception or an instruction in his own words, read, changed or added.
     case ownWords(OwnWords)
     /// "Ask for any change", zoomed out of its pill.
@@ -116,7 +118,8 @@ extension OutsideThread: TabbedPage {
     /// draft edit untouched below it.
     var isFieldPage: Bool {
         switch self {
-        case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .ownWords, .settingsAsk: false
+        case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .settingsAsk:
+            false
         default: true
         }
     }
@@ -364,6 +367,7 @@ private struct ModalLevel: ViewModifier {
                 .sheetStack()
         case .settingInfo(let info): SettingInfoSheet(info: info)
         case .settingDetail(let detail): SettingDetailSheet(detail: detail) { door.closeModal(from: level) }
+        case .aiSheet(let sheet): AISheetView(sheet: sheet) { door.closeModal(from: level) }
         case .ownWords(let own): OwnWordsSheet(own: own) { door.closeModal(from: level) }
         case .settingsAsk(let ask):
             SettingsAskScreen(ask: ask) { door.closeModal(from: level) }.sheetStack()

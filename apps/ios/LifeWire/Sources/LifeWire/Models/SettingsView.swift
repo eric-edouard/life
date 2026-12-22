@@ -42,6 +42,7 @@ public enum SettingValue: Codable, Hashable, Sendable {
 
     public var isOn: Bool { self == .bool(true) }
     public var number: Int? { if case .number(let n) = self { Int(n) } else { nil } }
+    public var amount: Double? { if case .number(let n) = self { n } else { nil } }
     public var text: String? { if case .string(let s) = self { s } else { nil } }
     public var items: [SettingValue] { if case .list(let l) = self { l } else { [] } }
 }
@@ -124,7 +125,9 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         public let word: String
         public let isBefore: Bool
 
-        public func words(_ number: String) -> String { isBefore ? word + number : "\(number) \(word)" }
+        public func words(_ number: String) -> String {
+            isBefore ? word + number : word == "%" ? number + word : "\(number) \(word)"
+        }
     }
 
     /// How a change gets through: `typed` never on spoken words, `confirm` only after "Are you sure?", `disable`
