@@ -35,7 +35,7 @@ import { gather } from "@life/server/src/memory/units/gather";
 import { publishUnits } from "@life/server/src/memory/units/unit-writer";
 import { llmFor, llmSpec } from "@life/server/src/models/llm";
 import { add, NONE } from "@life/server/src/models/model-call";
-import { newestTurn } from "@life/server/src/sources/voice-server/voice-store";
+import { newestTurn } from "@life/server/src/voice-server/voice-store";
 
 import type { timelineScore } from "../evals/timeline";
 import { TruthSet } from "../evals/timeline";

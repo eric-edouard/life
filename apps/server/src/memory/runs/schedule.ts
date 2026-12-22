@@ -249,8 +249,12 @@ type Job = "nightly" | "backup" | "bridges";
 const stateFile = (job: Job) => join(OUT, `${job}.json`);
 
 /** The date from the attempt instant also reads old state dated in the owner's zone. */
-export function readState({ zone }: ScheduleTime, job: Job = "nightly") {
-  const state = readJson<JobState>(stateFile(job));
+export function readState(
+  { zone }: ScheduleTime,
+  job: Job = "nightly",
+  read: typeof readJson = readJson
+) {
+  const state = read<JobState>(stateFile(job));
   return (
     state && {
       ...state,

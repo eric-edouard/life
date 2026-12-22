@@ -24,12 +24,12 @@ import { chatRefOf } from "../../memory/refs/refs";
 import { isLocked } from "../../memory/store/memory-lock";
 import { CORRECTIONS, MEMORY } from "../../memory/store/memory-paths";
 import { dayNow } from "../../memory/time/zone-store";
-import type { ChatNotify } from "../../records/chat-mark";
 import {
   notifyPhone,
   notifyRemovals,
-} from "../../sources/voice-server/voice-server-push";
-import { WATCH } from "../../sources/voice-server/voice-store";
+} from "../../phone-push/voice-server-push";
+import type { ChatNotify } from "../../records/chat-mark";
+import { WATCH } from "../../voice-server/voice-store";
 import { readInboxRequestsForOwner } from "../inbox/inbox";
 import { personOfChat } from "../messaging/chat-list";
 import {

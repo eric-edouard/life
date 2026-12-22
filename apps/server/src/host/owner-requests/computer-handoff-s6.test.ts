@@ -26,13 +26,13 @@ import {
 } from "../../memory/asks/computer-handoff";
 import { recordCorrection } from "../../memory/corrections/record-corrections";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
-import { forgetSignIn } from "../../memory/owner-requests/fix-owner-requests";
 import { STALE_OWNER_REQUEST } from "../../memory/owner-requests/owner-request-version";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { BRIDGES } from "../../sources/matrix/matrix-homeserver";
 import { LOCAL_PORT } from "../connector/connector-http";
 import { keyRefusal, localKey } from "../connector/local-key";
+import { forgetSignIn } from "../health/networks-to-sign-in";
 import { createStatusReads } from "../http/status-reads";
 import { readPendingOwnerRequests } from "../inbox/inbox";
 import {

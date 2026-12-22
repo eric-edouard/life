@@ -1,7 +1,7 @@
 import { DAY } from "../../core/clock";
 import { AGENT_WORD } from "../../core/life-names";
 import type { SourceEvent } from "../../records/source";
-import type { MessagingReads } from "../../sources/shared/contract";
+import type { MessagingReads } from "../../sources/shared/chat-contract";
 import type { ChatMessage } from "../../wire/chat-message";
 import { deletionsNow } from "../corrections/corrections";
 import { deletedEventsOf } from "../corrections/deletions";

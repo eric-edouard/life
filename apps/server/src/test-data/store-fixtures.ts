@@ -9,7 +9,8 @@ import { clock, MIN } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
 import { toAppleNs } from "../sources/imessage/imessage";
 import { toAppleS } from "../sources/shared/normalize";
-import { openStore } from "../sources/voice-server/voice-store";
+import { openStore } from "../voice-server/voice-store";
+import { voiceDbOf } from "./voice-store-test-db";
 
 // Small stores to test the readers against: the voice server's change feed, and the Mac apps' databases the archive copies.
 
@@ -19,7 +20,7 @@ const tmp = (prefix: string) => mkdtempSync(join(tmpdir(), prefix));
 export const voiceStore = () => {
   const store = openStore(tmp("life-voice-"));
   // Reader fixtures represent an already caught-up feed; refold tests use openStore directly.
-  store.db.run("update feed_state set refolding = 0 where id = 1");
+  voiceDbOf(store).run("update feed_state set refolding = 0 where id = 1");
   return store;
 };
 

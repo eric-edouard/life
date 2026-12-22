@@ -127,7 +127,7 @@ private struct RecordingButton: View {
             VStack(spacing: Metrics.Spacing.xs / 2) {
                 HStack(spacing: Metrics.Spacing.s) {
                     if waiting != nil {
-                        ProgressView().frame(width: Metrics.pie, height: Metrics.pie)
+                        Spinner(size: .small)
                     } else if let glance {
                         Image(systemName: glance.symbol(now: now))
                     }

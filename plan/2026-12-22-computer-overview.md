@@ -134,7 +134,11 @@ Left to the owner, because each costs speed: restarting speaker recognition when
 - Live: on the owner's Mac after the automatic update, every fact read against its source.
 
 ## Order
+<<<<<<< HEAD
 The contract lands first. Then P1, P2 and P3 side by side; P4 after P1 and #4712; P5 beside them. The Settings thread owns the phone's Settings and #4702.
+=======
+The contract lands first. Then P1, P2 and P3 side by side; P4 after P1 and #4712; P5 after P1. The Settings thread owns the phone's Settings and #4702.
+>>>>>>> origin/main
 
 ## Not in this plan
 Replacing setup's Sources and Messaging pages; the phone app rebuilt on the Mac; settings on the Mac; memory browsing; a live stream; sounds; telemetry; reading the owner's exports; revoking old pairings.
@@ -144,9 +148,9 @@ Independent plan review, Opus 5.6 in a fresh session, on `cb8b3a93f8`: reshape, 
 
 ## Milestones
 - [x] Contract, fixtures and pictures · P0 (#4713)
-- [ ] The host's answer · P1
-- [ ] The Mac window · P2
-- [ ] Importing ChatGPT and Claude · P3
-- [ ] The Windows page · P4
+- [x] The host's answer · P1 (#4733, follow-up on `t3/overview-followup`)
+- [ ] The Mac window · P2 (#4738: recheck of 890551ef85 and hosted Swift run under way)
+- [x] Importing ChatGPT and Claude · P3 (#4724)
+- [ ] The Windows page · P4 (#4748: review clear at 0b4a1270e9; lands after #4743, which replaced #4712)
 - [x] Life's memory use · P5 (#4728; the live effect is read in P6)
 - [ ] Live proof on the owner's Mac · P6

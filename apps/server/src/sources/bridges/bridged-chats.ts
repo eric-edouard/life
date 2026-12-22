@@ -33,6 +33,7 @@ import {
   withHomeserver,
 } from "../matrix/matrix-homeserver";
 import { isBridgeAdded } from "../matrix/matrix-login";
+import type { MessagingReads } from "../shared/chat-contract";
 import type { PageSide } from "../shared/chat-reads";
 import {
   changedMessagesOf,
@@ -48,7 +49,6 @@ import {
   StoredChatPreview,
   textVersionsOf,
 } from "../shared/chat-reads";
-import type { MessagingReads } from "../shared/contract";
 import type { CallNotice, Network } from "../shared/networks";
 import { fileMimeOf, idPartsOf } from "../shared/normalize";
 import { CALL_CONTEXT, withCalls } from "./bridged-calls";

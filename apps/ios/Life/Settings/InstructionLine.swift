@@ -3,6 +3,7 @@ import LifeUI
 import SwiftUI
 
 struct InstructionLine: View {
+    @Environment(LifeStore.self) private var life
     let line: Instruction
     var open: (() -> Void)?
 
@@ -28,7 +29,14 @@ struct InstructionLine: View {
             }
             Text(line.text).font(.body15).foregroundStyle(Palette.fg)
                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-            if let until = line.until {
+            if let understood = line.understood {
+                Text("Life understood: \(understood)").font(.line).foregroundStyle(Palette.muted)
+                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            }
+            if let standing = line.standing(at: life.now()) {
+                Text(standing).font(.line).foregroundStyle(Palette.muted)
+            }
+            if let until = line.until, until > life.now() {
                 Text("Until \(until.formatted())").font(.line).foregroundStyle(Palette.muted)
             }
             if let over = line.overriddenFor, !over.isEmpty {

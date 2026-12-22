@@ -15,16 +15,14 @@ import { off } from "../core/outputs";
 import { AGENT_SERVICE_PARKED } from "../core/paths";
 import { AGENT_TOOL_PORT } from "../host/connector/connector-http";
 import { localKey } from "../host/connector/local-key";
+import { callProviderSetup } from "../host/connector/provider-setup-call";
 import { convertInstructionsAtStart } from "../memory/matters/convert-instructions-v2";
 import { dayNow } from "../memory/time/zone-store";
 import { intakeIfOn, tickIfOn, tickOnWrites } from "./agent-service-cycle";
 import { startAgentToolServer } from "./agent-tool-port";
 import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
 import { T3_RUNTIMES } from "./runtimes/t3/t3-runtime";
-import {
-  T3_OWNER_PAIRING_PATH,
-  T3_PROVIDER_SETUP_PATH,
-} from "./runtimes/t3/t3-tool-wire";
+import { T3_OWNER_PAIRING_PATH } from "./runtimes/t3/t3-tool-wire";
 import type { AgentService } from "./store/agent-service-writes";
 import {
   openAgentServiceStore,
@@ -185,29 +183,11 @@ export async function printT3OwnerPairingCredential(): Promise<number> {
  * answer as JSON. 1 with the reason on stderr when the helper doesn't run or T3 refuses.
  */
 export async function runProviderSetupAsk(): Promise<number> {
-  const r = await fetch(
-    `http://127.0.0.1:${AGENT_TOOL_PORT}${T3_PROVIDER_SETUP_PATH}`,
-    {
-      body: await Bun.stdin.text(),
-      headers: {
-        authorization: `Bearer ${localKey()}`,
-        "content-type": "application/json",
-      },
-      method: "POST",
-      signal: AbortSignal.timeout(150_000),
-    }
-  ).catch((error: unknown) => errorOf(error).error);
-  if (typeof r === "string" || !r.ok) {
-    // Nothing listening is the agent service not running; any other loss (a timeout) is said as such.
-    const why =
-      typeof r === "string"
-        ? /refused|unable to connect/iu.test(r)
-          ? "Agents are off, so there are no accounts to set up."
-          : `Life could not reach your agents. (${r})`
-        : await r.text();
-    process.stderr.write(`${why}\n`);
+  const reply = await callProviderSetup(await Bun.stdin.text());
+  if (reply.kind !== "done") {
+    process.stderr.write(`${reply.why}\n`);
     return 1;
   }
-  process.stdout.write(`${JSON.stringify(await r.json())}\n`);
+  process.stdout.write(`${JSON.stringify(reply.json)}\n`);
   return 0;
 }

@@ -1,3 +1,4 @@
+import { lifeProcessNamed } from "../../core/life-processes";
 import { log } from "../../core/log";
 import { TEST } from "../../core/paths";
 import { exec } from "../../core/proc";
@@ -39,16 +40,8 @@ export const parsePs = (out: string): Proc[] =>
 // one of Life's in its arguments (`grep build/Life.app/…`) is never taken for it.
 const AT = "^(?:/(?:Application Support|[^/ ]+))*";
 /** The helper commands Life.app keeps running (`Supervisor.swift`), and the CLI's from a checkout; any other is `life.other`. */
-const COMMANDS = new Set([
-  "agent-service",
-  "archive",
-  "chat-sync",
-  "gateway",
-  "memory",
-  "watch",
-]);
 const commandOf = (m: RegExpMatchArray) =>
-  `life.${COMMANDS.has(m[1] ?? "") ? m[1] : "other"}`;
+  lifeProcessNamed(m[1])?.resourceGroup ?? "life.other";
 /** Which of Life's groups a process is, first rule first; each names a fixed group. */
 const RULES: [RegExp, (m: RegExpMatchArray) => string | undefined][] = [
   [new RegExp(`${AT}/llama-server .*--embedding`), () => "embedder"],

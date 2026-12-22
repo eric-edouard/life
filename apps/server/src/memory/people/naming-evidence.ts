@@ -1,10 +1,10 @@
 import { NamedVoice } from "../../records/model-analysis-result";
 import type { SourceEvent } from "../../records/source";
-import { WEB } from "../../sources/shared/contract";
+import { WEB } from "../../sources/shared/activity-text";
 import type {
   NamingQueueItem,
   VoiceRow,
-} from "../../sources/voice-server/voice-server-speakers";
+} from "../../voice-server/voice-server-speakers";
 import { OWNER } from "../identity/read-truth";
 import { normalize } from "../identity/unit-names";
 import { clip } from "../units/units";

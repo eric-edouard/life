@@ -11,7 +11,7 @@ import { phoneSource } from "../../sources/phone/phone";
 import { photosSource } from "../../sources/photos/photos";
 import { screenSource } from "../../sources/screen/screen";
 import type { Descriptor } from "../../sources/shared/contract";
-import { voiceSource } from "../../sources/voice-server/voice-server-feed";
+import { voiceSource } from "../../sources/voice/voice-source";
 import {
   linkedWhatsappSource,
   whatsappSource,
