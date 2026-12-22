@@ -8,7 +8,7 @@ Search recorded words and memory, then check a citation
 
 Evidence: [search-in-worker.ts](../../../apps/server/src/host/search/search-in-worker.ts), [search.ts](../../../apps/server/src/memory/search/search.ts), [memory-read-tools.ts](../../../apps/server/src/host/http/tools/memory-read-tools.ts), [LinkAction.swift](../../../apps/ios/Kit/Sources/LifeNavigation/Navigation/LinkAction.swift)
 
-Related tests: [search.test.ts](../../../apps/server/src/memory/search/search.test.ts), [voice-server-feed.test.ts](../../../apps/server/src/sources/voice-server/voice-server-feed.test.ts), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift)
+Related tests: [search.test.ts](../../../apps/server/src/memory/search/search.test.ts), [voice-server-feed.test.ts](../../../apps/server/src/voice-server/voice-server-feed.test.ts), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift)
 
 Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `voice-server-feed.test.ts`.
 

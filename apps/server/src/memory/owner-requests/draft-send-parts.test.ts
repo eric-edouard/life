@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
+import type { SendPath } from "../../sources/shared/chat-contract";
 import { NO_MESSAGE_ACTS } from "../../sources/shared/chat-takes";
-import type { SendPath } from "../../sources/shared/contract";
 import type { StoredDraft } from "../asks/draft";
 import { readPathRefusal, sendBubbles } from "./draft-send-parts";
 

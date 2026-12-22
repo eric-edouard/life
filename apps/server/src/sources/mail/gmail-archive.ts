@@ -21,7 +21,7 @@ import {
   readArchived,
 } from "../archive/archived";
 import type { Newest, SentMail } from "../shared/contract";
-import { isSentToAny } from "../shared/contract";
+import { isSentToAny } from "../shared/normalize";
 import { GMAIL_CALL_MS } from "./gmail-copy";
 import { isToSelf, readOwnMailAddresses, recipientsFieldOf } from "./mail";
 import { mailWordsOf, mimePart } from "./mail-mime";

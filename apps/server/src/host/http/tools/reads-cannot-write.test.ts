@@ -7,13 +7,13 @@ import { LOG_DIR } from "../../../core/log";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../../core/paths";
 import { WINDOWS } from "../../../core/platform";
 import { chatRefOf } from "../../../memory/refs/refs";
-import { VOICE_URL } from "../../../sources/voice-server/voice-server-call";
 import {
   ARGS,
   BEN,
   callTool,
   useMessagingToolsSetup,
 } from "../../../test-data/messaging-tools-test-harness";
+import { VOICE_URL } from "../../../voice-server/voice-server-call";
 import {
   VOICE_CHILDREN,
   voicePathsHere,

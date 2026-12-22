@@ -12,7 +12,7 @@ import {
 } from "../../records/fields";
 import { LedgerEntry } from "../../records/ledger-entry";
 import { ObservationId } from "../../records/observation";
-import { parseTurnRef } from "../../sources/voice-server/voice-turns";
+import { parseTurnRef } from "../../voice-server/voice-turns";
 import { answerIconOf, optionRoleOf } from "../../wire/answer-icon";
 import { MatterId } from "../../wire/matter-id";
 import { shownRecipientOf } from "../asks/draft";

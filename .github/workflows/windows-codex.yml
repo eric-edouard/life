@@ -204,15 +204,17 @@ jobs:
           bun scripts/packaging/windows.ts
       # The Windows unit tier: the host (the supervisor's backoff, a real job object ending a grandchild, #2460), the lock,
       # and a backup snapshotted and restored by the packaged restic (G20). Synthetic data only (`bun test`'s own copy).
-      - name: Unit tests for the Windows host, the lock and backup restore
+      - name: Unit tests for the Windows host, the lock, the matter index and backup restore
         if: "!cancelled() && steps.package.outcome == 'success'"
         timeout-minutes: 10
         run: |
           $env:PATH = "$PWD\dist\windows\app\tools\bin;$env:PATH"
           if (!(Get-Command restic -ErrorAction SilentlyContinue)) { throw 'No packaged restic' }
           Set-Location apps/server
-          bun test src/host/windows src/host/platform/children.test.ts src/host/platform/job-object.test.ts src/host/platform/power-windows.test.ts src/host/platform/speech-windows.test.ts src/host/platform/whatsapp-live.test.ts src/core/lock.test.ts src/host/backups/backup-round-trip.test.ts src/host/backups/restore.test.ts
+          bun test src/host/windows src/host/platform/children.test.ts src/host/platform/job-object.test.ts src/host/platform/power-windows.test.ts src/host/platform/speech-windows.test.ts src/host/platform/whatsapp-live.test.ts src/core/lock.test.ts src/memory/matters/matter-index-covered.test.ts src/host/backups/backup-round-trip.test.ts src/host/backups/restore.test.ts
           if ($LASTEXITCODE -ne 0) { throw 'Unit tests failed' }
+          bun test src/memory/matters/matter-index.test.ts -t matter-index-rebuild-while-held
+          if ($LASTEXITCODE -ne 0) { throw 'The matter index was not rebuilt under another process' }
       - name: Install silently and compare the installed files
         if: "!cancelled() && steps.package.outcome == 'success'"
         timeout-minutes: 5

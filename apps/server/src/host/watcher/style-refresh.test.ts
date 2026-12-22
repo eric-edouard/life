@@ -18,7 +18,7 @@ import { readStyleWants } from "../../memory/communication-styles/style-wants";
 import { SubmittedRequestEvent } from "../../memory/owner-requests/submitted-request-events";
 import { chatRefOf } from "../../memory/refs/refs";
 import { COMMUNICATION_STYLES } from "../../memory/store/memory-paths";
-import type { MessagingReads } from "../../sources/shared/contract";
+import type { MessagingReads } from "../../sources/shared/chat-contract";
 import type { ChatMessage, ChatSummary } from "../../wire/chat-message";
 import { CHAT_CHANGES_SCHEMA } from "../messaging/chat-changes";
 import type { StyleRefreshDeps } from "./style-refresh";

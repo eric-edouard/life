@@ -13,9 +13,6 @@ import * as gather from "../../memory/units/gather";
 import * as registry from "../../memory/units/sources";
 import { LedgerEntry } from "../../records/ledger-entry";
 import { Unit } from "../../records/unit";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { openStore, WATCH } from "../../sources/voice-server/voice-store";
-import { turnRef } from "../../sources/voice-server/voice-turns";
 import { buildIndex } from "../../test-data/build-index";
 import { ana } from "../../test-data/draft-sources";
 import { action, unit } from "../../test-data/record-fixtures";
@@ -24,6 +21,10 @@ import {
   pageFixture,
   turnFixture,
 } from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
+import { apply } from "../../voice-server/voice-server-feed";
+import { openStore, WATCH } from "../../voice-server/voice-store";
+import { turnRef } from "../../voice-server/voice-turns";
 import {
   ActivityQuery,
   layerOf,
@@ -302,8 +303,8 @@ test("spoken turns count by their own instant, without one he deleted or a conve
       ],
     })
   );
-  store.db.run("update feed_state set refolding = 0 where id = 1");
-  store.db.close();
+  voiceDbOf(store).run("update feed_state set refolding = 0 where id = 1");
+  store.close();
   const on = spyOn(registry, "listening").mockReturnValue(true);
   const deleted = spyOn(corrections, "deletionsNow").mockReturnValue({
     ...NO_DELETIONS,

@@ -28,7 +28,7 @@ import {
   parseOwnerText,
 } from "../../records/owner-text";
 import { Person } from "../../records/people-file";
-import { WATCH } from "../../sources/voice-server/voice-store";
+import { WATCH } from "../../voice-server/voice-store";
 import { commitMemory } from "../store/commit-memory";
 import { OUT } from "../store/memory-paths";
 import type { Truth } from "./read-truth";

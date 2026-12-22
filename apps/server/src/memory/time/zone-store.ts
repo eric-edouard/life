@@ -11,7 +11,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { systemZone } from "../../core/platform";
 import { Zone } from "../../records/zone";
-import { readPhoneZone } from "../../sources/voice-server/voice-server-status";
+import { readPhoneZone } from "../../voice-server/voice-server-status";
 import { ZONES } from "../store/memory-paths";
 import type { InstantRange, Window } from "./zone-time";
 import { isDay } from "./zone-time";

@@ -10,8 +10,8 @@ import {
 } from "../../events/event-channels";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import type { Payment } from "../../payments/contract";
-import type { Stay } from "../../sources/voice-server/voice-server-places";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
+import type { Stay } from "../../voice-server/voice-server-places";
 import { listEvents } from "./event-poll";
 
 // The connector's calls, payments and arrivals: each polls past its cursor, once per event, by the same filters as a

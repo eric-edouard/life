@@ -503,7 +503,6 @@ final class LifeStore {
             try await api.readMatter(id, for: bound)
         }
         cards.trimMatterChecks(to: matters.keys)
-        if let matter = matters[id]?.value { cards.keep(matterChecks: matter.requestsForOwner, of: id) }
     }
 
     /// His directory, read when the person picker opens.
@@ -599,6 +598,8 @@ final class LifeStore {
             if case .succeeded(let value, _) = event {
                 parties.remember(value.parties, at: asked, pairing: parties.generation.current)
                 if let view = value as? SettingsView { appliesSettings(view) }
+                // With the page, never after: its rows draw from these.
+                if let matter = value as? Matter { cards.keep(matterChecks: matter.requestsForOwner, of: key) }
             }
             if case .failed(.notPaired) = event, isCurrentPairing(target) { forgetPairing() }
         }
