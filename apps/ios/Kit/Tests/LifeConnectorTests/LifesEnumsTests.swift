@@ -132,6 +132,9 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     #expect(
         try quoted("host/owner-requests/yesterday-notifications.ts", /result: ("held"[^;]*);/)
             == client(YesterdayNotifications.Notification.Result.self))
+    #expect(
+        try quoted("host/owner-requests/yesterday-at-levels.ts", /result: ("earlier"[^;]*);/)
+            == client(YesterdayNotifications.Notification.AtLevel.Result.self))
     let levels = try source("wire/settings/automation-level.ts").matches(of: /id: "([a-z]+)"/)
         .map { String($0.output.1) }
     #expect(Set(levels).union(["custom"]) == client(Automation.Level.self))

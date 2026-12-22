@@ -3976,17 +3976,149 @@
     ]
   },
   "memory-voice-naming": {
-    "suite": "scripts/evals/voice-naming-score.ts",
+    "suite": "scripts/evals/prompt-versions.ts",
     "composition": false,
-    "frozen": {
-      "memory-voice-naming.v4.md": "0adc3ca6c559b5571e7e244d93c92d40c7ba93e7411753184f06040d8b7149f7"
-    },
+    "frozen": {},
     "cases": [
       {
-        "id": "voice-naming-known-speaker-from-context"
+        "id": "voice-naming-known-speaker-from-context",
+        "input": {
+          "day": "2027-03-02",
+          "calls": [],
+          "place": "Mali's flat",
+          "people": [
+            {
+              "ref": "person:mali",
+              "name": "Mali",
+              "brief": "Plan for the day: Dinner at Mali's; friend of Avery; speaks English; heard in person on 6 days, 1 call"
+            },
+            {
+              "ref": "person:theo",
+              "name": "Theo",
+              "brief": "brother of Avery; speaks French; lives in another city; never heard in person"
+            }
+          ],
+          "messages": [
+            "18:20 Mali: dinner is at seven, I'm making my green curry",
+            "18:52 me: at your door in five",
+            "18:53 Mali: door is open, I'm in the kitchen"
+          ],
+          "lines": [
+            "[0] 18:58 me: Hi Mali, it smells amazing in here.",
+            "[1] 18:58 V1: Come in, come in! The door was open. My curry needs ten more minutes.",
+            "[2] 18:59 me: Mali, did your sister call you back about the bakery?",
+            "[3] 18:59 V1: She did. I start at the bakery with her on Monday, I am so nervous.",
+            "[4] 19:00 me: You'll be great. Your kitchen looks nice since you painted it.",
+            "[5] 19:00 V1: Thanks, I painted it all by myself last weekend."
+          ],
+          "voices": [
+            {
+              "voice": "V1",
+              "likeness": []
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "voices.length",
+            "equals": 1
+          },
+          {
+            "path": "voices.0.person",
+            "equals": "person:mali"
+          },
+          {
+            "path": "voices.0.confidence",
+            "equals": "sure"
+          }
+        ]
       },
       {
-        "id": "voice-naming-keeps-uncertain-unassigned"
+        "id": "voice-naming-keeps-uncertain-unassigned",
+        "input": {
+          "day": "2027-03-02",
+          "calls": [],
+          "place": "Market Café",
+          "people": [
+            {
+              "ref": "person:mali",
+              "name": "Mali",
+              "brief": "Plan for the day: Dinner at Mali's; friend of Avery; speaks English; heard in person on 6 days, 1 call"
+            },
+            {
+              "ref": "person:theo",
+              "name": "Theo",
+              "brief": "brother of Avery; speaks French; lives in another city; never heard in person"
+            }
+          ],
+          "messages": [
+            "18:20 Mali: dinner is at seven, I'm making my green curry"
+          ],
+          "lines": [
+            "[0] 12:10 V1: Good afternoon, are you ready to order?",
+            "[1] 12:10 me: Yes, the soup please, and a coffee.",
+            "[2] 12:11 V1: The soup comes with bread. Do you want milk in the coffee?",
+            "[3] 12:11 me: No milk, thank you."
+          ],
+          "voices": [
+            {
+              "voice": "V1",
+              "likeness": []
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "voices.0.person",
+            "equals": "stranger"
+          }
+        ]
+      },
+      {
+        "id": "voice-naming-one-person-split-in-two",
+        "input": {
+          "day": "2027-03-02",
+          "calls": [],
+          "place": "Mali's flat",
+          "people": [
+            {
+              "ref": "person:mali",
+              "name": "Mali",
+              "brief": "Plan for the day: Dinner at Mali's; friend of Avery; speaks English; heard in person on 6 days, 1 call"
+            },
+            {
+              "ref": "person:theo",
+              "name": "Theo",
+              "brief": "brother of Avery; speaks French; lives in another city; never heard in person"
+            }
+          ],
+          "messages": [
+            "18:20 Mali: dinner is at seven, I'm making my green curry"
+          ],
+          "lines": [
+            "[0] 19:20 Mali: So on Monday I start at the bakery with my sister.",
+            "[1] 19:20 me: What time do you have to be there?",
+            "[2] 19:21 V1: Five in the morning! My sister says I will get used to it, but I have never woken up that early.",
+            "[3] 19:21 me: And who feeds your cat, Mali?",
+            "[4] 19:21 V1: My neighbour. I already gave her my keys."
+          ],
+          "voices": [
+            {
+              "voice": "V1",
+              "likeness": []
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "voices.length",
+            "equals": 1
+          },
+          {
+            "path": "voices.0.person",
+            "equals": "person:mali"
+          }
+        ]
       }
     ]
   },

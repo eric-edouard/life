@@ -522,7 +522,7 @@ jobs:
     uses: ./.github/workflows/windows-codex.yml
 
   # Mac packaged onboarding & Codex trust proof: promotion, mac-e2e dispatch, and branch runs touching Mac packaging/onboarding.
-  # Shares the bounded mac-slot-promote / mac-slot-branch-* concurrency groups to stay within the 5-slot macOS runner cap.
+  # Shares the mac-slot-promote / mac-slot-branch-* concurrency groups.
   mac-packaged:
     name: Mac packaged onboarding & Codex proof
     needs: plan
@@ -573,7 +573,7 @@ jobs:
       - name: Run genuine packaged onboarding under hostile clean-env
         run: bun scripts/e2e/packaged-onboarding.ts "$RUNNER_TEMP/dist/Life.app/Contents/Helpers/life" --code-dir "$RUNNER_TEMP/dist/Life.app/Contents/Resources/life"
       - name: Verify macOS Codex trust, isolation and signed-out checks
-        run: bun test --isolate apps/server/src/models/providers/codex-binary.test.ts apps/server/src/models/providers/codex-compat-verified-isolation.test.ts apps/server/src/models/providers/codex-readiness.test.ts
+        run: bun test --isolate apps/server/src/models/providers/codex/codex-binary.test.ts apps/server/src/models/providers/codex/codex-compat-verified-isolation.test.ts apps/server/src/models/providers/codex/codex-readiness.test.ts
 
   # No checkout or branch code in either writer. A lost start notice must not prevent the final report.
   pending:

@@ -73,6 +73,8 @@ struct AskField: View {
     /// Photos and files going with his next ask, shown in the tray over the words; a chat page's field binds its
     /// `ComposerStore` slot, so an upload ending after he left the page still lands there.
     @Binding var attachments: [AskAttachment]
+    /// The chat a chat page's files go into, which says what it can't take before they upload.
+    var chat: ChatRef?
     /// Whether this send takes files: not his words into a matter's conversation, which takes words only.
     var canAttach = true
     /// The main chat's field, in front of everything: it takes what he shared from another app.
@@ -328,7 +330,7 @@ struct AskField: View {
         }
         attachments.append(contentsOf: picked)
         let isChat = if case .chat = startOwner { true } else { false }
-        picked.forEach { life.upload($0, for: target, isChat: isChat) }
+        picked.forEach { life.upload($0, for: target, isChat: isChat, chat: chat) }
         return true
     }
 

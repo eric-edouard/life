@@ -10,17 +10,7 @@ import {
   requestedWorkSince,
   settings,
 } from "../core/settings";
-import {
-  ASK_TOLD,
-  MAIN_QUESTION,
-  MATTER_HANDED_BACK,
-  OWNER_REQUEST_ANSWERED,
-  OWNER_REQUEST_LAPSED,
-  OWNER_REQUEST_REVISION_ASKED,
-  OWNER_REQUEST_WITHDRAWN,
-  REPLY_REACTED,
-  WORK_REPORTED,
-} from "../events/events";
+import { WORK_REPORTED } from "../events/events";
 import { refKeyOf } from "../memory/corrections/deletions";
 import { isStandingAskOf } from "../memory/matters/matter-direct";
 import { isEligibleForMatterReview } from "../memory/matters/matter-events";
@@ -44,6 +34,12 @@ import {
   selectQueuedEvents,
 } from "./agent-service-read";
 import { isAwaitedResult } from "./handed-work-reads";
+import {
+  isHisCardAnswer,
+  isHisOwn,
+  MATTER_WOKE_EVENT,
+  wakePolicyOf,
+} from "./wake-policy";
 
 const SubjectBoundary = z.object({
   event: z.number(),
@@ -87,22 +83,22 @@ const ownerActionAt = (
   subject: AssignmentRow["matter_id"],
   subjectRef?: string
 ): string | undefined => {
-  if (e.name === MAIN_QUESTION || e.name === REPLY_REACTED) {
-    // Both are inserted synchronously by the owner-facing call, never polled.
+  const { actedAt } = wakePolicyOf(e.name);
+  if (actedAt === "received") {
     return e.receivedAt;
   }
   const p = parseJsonWith(e.payload, OwnerAction, e.name);
   const at = p?.at ?? "";
-  switch (e.name) {
-    case OWNER_REQUEST_ANSWERED:
+  switch (actedAt) {
+    case "answer":
       return p?.answer?.at ?? "";
-    case OWNER_REQUEST_REVISION_ASKED:
+    case "revision":
       return p?.revision?.at ?? "";
-    case ASSIGNMENT_RESUMED:
-    case MATTER_HANDED_BACK:
+    case "subject":
       return p?.subject === subject ? at : "";
-    case ASK_TOLD:
+    case "subjectRef":
       return p?.subjectRef === subjectRef ? at : "";
+    case undefined:
     default:
       return undefined;
   }
@@ -117,9 +113,6 @@ const readBoundary = (
     ? parseJsonWith(cursor, SubjectBoundary, "subject cursor")
     : undefined;
 };
-
-/** Event name for facts-only matter wakes (`host/matters/matter-waits.ts`). */
-const MATTER_WOKE_EVENT = "matter.woke";
 
 const initiativeEvents = (
   db: Database,
@@ -137,15 +130,12 @@ const initiativeEvents = (
     if (action !== undefined) {
       return Date.parse(action) >= Date.parse(period.requestedSince);
     }
-    if (e.name === OWNER_REQUEST_LAPSED || e.name === OWNER_REQUEST_WITHDRAWN) {
+    if (wakePolicyOf(e.name).isSettledAt) {
       return Date.parse(JSON.parse(e.payload).at) >= cutoff;
     }
     return Date.parse(e.receivedAt) >= cutoff;
   });
 };
-
-/** One deliberate resume or re-point, atomically recorded with the accepted change. */
-export const ASSIGNMENT_RESUMED = "assignment.resumed";
 
 /** A re-point keeps the assignment. Record both ledger positions in the same
  * transaction, so even a return to the original matter starts with fresh work. */
@@ -425,12 +415,7 @@ export const requestedWakeOf = (
     events: events.filter((e) => {
       // Cards stay with their own immutable matter assignment. A reply already
       // polled before a change of focus is just as deliberate as one polled later.
-      if (
-        boundary &&
-        e.rowid <= boundary.event &&
-        e.name !== OWNER_REQUEST_ANSWERED &&
-        e.name !== OWNER_REQUEST_REVISION_ASKED
-      ) {
+      if (boundary && e.rowid <= boundary.event && !isHisCardAnswer(e)) {
         return false;
       }
       if (e.name === WORK_REPORTED) {
@@ -491,15 +476,6 @@ export const canResumeWork = (
       .get(session, turn, s.id, s.matter_id)
   );
 };
-
-/** His words to an agent: told (`forward_owner_ask_to_agent`), asked (the main session's question) or reacted to (its late reply). */
-export const HIS_WORDS = [ASK_TOLD, MAIN_QUESTION, REPLY_REACTED];
-
-/** Whether event `e` is his own: his words or his answer to a card. Pure. */
-export const isHisOwn = (e: Pick<EventRow, "name">): boolean =>
-  e.name === OWNER_REQUEST_ANSWERED ||
-  e.name === OWNER_REQUEST_REVISION_ASKED ||
-  HIS_WORDS.includes(e.name);
 
 /** The events that may wake an agent on a matter: all, or on one he holds (`control: "owner"`) his own alone (`isHisOwn`); the rest stay queued until his hand-back. Pure. */
 export const wakingEventsOf = <E extends Pick<EventRow, "name">>(

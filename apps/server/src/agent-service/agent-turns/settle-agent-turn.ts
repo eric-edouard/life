@@ -13,7 +13,7 @@ import {
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { isReadsSession } from "../../agent-service-reads/agent-service-turn-reads";
-import { HIS_WORDS } from "../../agent-service-reads/requested-work";
+import { HIS_WORDS } from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
 import { commitPaths } from "../../core/git";
 import { log } from "../../core/log";

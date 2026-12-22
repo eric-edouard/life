@@ -9,9 +9,15 @@ import {
 import {
   hasUnreadResult,
   owedWorkOf,
+  readAwaitedResults,
+  undeliveredWork,
 } from "../../agent-service-reads/handed-work-reads";
 import { requestedWakeOf } from "../../agent-service-reads/requested-work";
-import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
+import {
+  handedActivityOf,
+  handedWorkOfEntry,
+  threadEntriesAskedIn,
+} from "../../agent-service-reads/thread-reads";
 import { MIN } from "../../core/clock";
 import { requestedWorkSince, setSettings } from "../../core/settings";
 import { WORK_REPORTED } from "../../events/events";
@@ -28,6 +34,7 @@ import {
   recordToldWork,
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
+import { moveHandedWork } from "../store/handed-results";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
 import { blankThreadEntries } from "../store/thread-writes";
 import type { TestAgentService } from "../test-support/test-agent-service";
@@ -139,8 +146,8 @@ const asked = async (
       .query<{ id: string }, []>("select id from agent where role = 'main'")
       .get()?.id ?? "";
   c.main = main;
-  await hand(main);
   const ref = t.fake.said.at(-1)?.ref ?? "";
+  await hand(main);
   t.fake.hear(ref, { kind: "words", text: answer });
   t.fake.exit(ref);
   await end;
@@ -611,9 +618,127 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
     }
     recordToldWork(t.agentService.db, { ...ask, at: ahead(0), id: "again" });
     expect(hasUnreadResult(t.agentService.db, birchAsg, alderAsg)).toBe(true);
+    // ... and the new ask is owed its own.
+    expect(
+      undeliveredWork(t.agentService.db).map((w) => w.assignment)
+    ).toContain(birchAsg);
     expect(
       await said(t, alder, "read_work_result", { from: birchAsg })
     ).toContain("Birch: 90.");
+  });
+
+  /** The told asks, oldest first, as the ledger holds them. */
+  const toldAsks = (t: TestAgentService) =>
+    t.agentService.db
+      .query<{ event_id: string }, []>(
+        "select event_id from event where name = 'ask.told' order by rowid"
+      )
+      .all()
+      .flatMap((e) => readLedgerAskById(e.event_id) ?? []);
+
+  /** What the main session's history and the phone say of the first entry's handed work. */
+  const statesOf = (t: TestAgentService): string[] => {
+    const { db } = t.agentService;
+    const entry = stored(t)[0]?.id ?? 0;
+    return handedWorkOfEntry(db, entry).map((h) =>
+      handedActivityOf(db, entry, h)
+    );
+  };
+
+  // Regression case: handed-work-second-ask-lost (#4620, 22 Dec 2026).
+  test("two parts of one ask handed to one agent each get their own result, the second handed while it works on the first", async () => {
+    const c = opened(isRequestsOnly);
+    const { alder, t } = c;
+    const [first, second] = ["Compare the Alder", "Birch offers by Monday"];
+    const handing = (part: string, to?: string) => async (main: string) => {
+      await said(t, main, "forward_owner_ask_to_agent", {
+        agent: alder,
+        said: part,
+        to,
+      });
+    };
+    await asked(c, COMPARE, async (main) => {
+      await handing(first)(main);
+      await tick(t);
+      advance(MIN);
+      await handing(second, workOf(t, alder))(main);
+    });
+    const { db } = t.agentService;
+    // Both owed, the turn that runs is still what he sees. No result goes out before the second is read.
+    expect(undeliveredWork(db)).toHaveLength(2);
+    expect(statesOf(t)).toEqual(["running"]);
+    const report = (args: { asks?: string[]; text: string }) =>
+      said(t, alder, "report_work_result", args);
+    expect(await report({ text: "Alder: 100." })).toContain("Not done");
+    await tick(t);
+    await waitFor(t, alder, []);
+    await endTurn(t, alder);
+    advance(MIN);
+    await tick(t);
+    // Its next turn has read both: one result for each, in its own time.
+    const [one = "", two = ""] = toldAsks(t).map((a) => a.id);
+    const partial = await report({ asks: [one], text: "Alder: 100." });
+    expect(partial).toContain("in the conversation");
+    expect(partial).toContain(two);
+    expect(statesOf(t)).toEqual(["running"]);
+    // One already told, or never his to answer, is refused and names what still waits.
+    for (const ask of [one, "ask_unknown"]) {
+      const refused = await report({ asks: [ask], text: "Again." });
+      expect(refused).toContain(`Still waiting: ${two}.`);
+    }
+    const last = await report({ asks: [two], text: "Birch: 90." });
+    expect(last).toContain("in the conversation");
+    expect(last).not.toContain("stillOwed");
+    expect(repliesOf(t)).toEqual(["Alder: 100.", "Birch: 90."]);
+    expect(statesOf(t)).toEqual(["reported"]);
+    // Seen again after a restart, what was delivered stays delivered.
+    const asks = toldAsks(t);
+    expect(asks).toHaveLength(2);
+    for (const a of asks) {
+      recordToldWork(db, a);
+    }
+    expect(undeliveredWork(db)).toEqual([]);
+  });
+
+  test("an ask its agent never read moves to a worker that already delivered another of the same entry, and is owed there; its waiter follows", async () => {
+    const c = opened(isRequestsOnly);
+    const { alder, birch, t } = c;
+    await compared(c);
+    await tick(t);
+    const { db } = t.agentService;
+    const [alderAsg, birchAsg] = [workOf(t, alder), workOf(t, birch)];
+    await waitFor(t, alder, [birchAsg]);
+    await said(t, birch, "report_work_result", { text: "Birch: 90." });
+    const ask = toldAsks(t).find((a) => a.after.to === birchAsg);
+    if (ask === undefined) {
+      throw new Error("no told ask");
+    }
+    // Another part of the entry, told to a worker that closed unread, then twice moved.
+    recordToldWork(db, {
+      ...ask,
+      after: { ...ask.after, to: "asg_gone" },
+      id: "ask_moved",
+    });
+    moveHandedWork(db, "ask_moved", "asg_gone_too");
+    moveHandedWork(db, "ask_moved", birchAsg);
+    expect(
+      undeliveredWork(db).filter((w) => w.assignment === birchAsg)
+    ).toHaveLength(1);
+    // The unread result is still there to read, and still waited for.
+    expect(hasUnreadResult(db, birchAsg, alderAsg)).toBe(true);
+    moveHandedWork(db, "ask_moved", "asg_next");
+    expect(readAwaitedResults(db, alderAsg)?.results).toEqual([
+      birchAsg,
+      "asg_next",
+    ]);
+    // His deletion of the entry takes both records, and a replay owes nothing again.
+    const entry = stored(t)[0]?.id ?? 0;
+    blankThreadEntries(db, [entry], [], ahead(0));
+    recordToldWork(db, { ...ask, id: "ask_late" });
+    expect(
+      db.query("select 1 from cursor where name glob 'work:*'").all()
+    ).toEqual([]);
+    expect(undeliveredWork(db)).toEqual([]);
   });
 
   test("the responsible assignment gone, the part's result reaches his conversation instead of no one", async () => {

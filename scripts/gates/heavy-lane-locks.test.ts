@@ -3,6 +3,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { testWorkspace } from "../shared/test-workspace";
+import {
+  finishJob,
+  liveSlotHolder,
+  memoryShims,
+  queuedJob,
+  readUntil,
+} from "./heavy-job-fixture";
 
 describe("heavy lane locks", (): void => {
   // tools/heavy.sh: a lane's lock must be freed at exit, and a dead holder's lock taken over (26 Nov: a phone install
@@ -48,5 +55,23 @@ describe("heavy lane locks", (): void => {
       timeout: 15_000,
     });
     expect(out.exitCode).toBe(0);
+  });
+
+  // Regression case: heavy-mac-beside-release (22 Dec 2026): Life.app's build shared the phone build's lane, so the Mac
+  // waited up to an hour for it.
+  it("heavy-mac-beside-release: a Life.app build starts beside a phone build, and holds new default jobs", async () => {
+    using state = testWorkspace();
+    memoryShims(state.path);
+    const phone = await liveSlotHolder(state.path, "check.lock.release");
+    const mac = queuedJob(state.path, "mac");
+    await readUntil(mac.stdout, "READY");
+    phone.kill();
+    await phone.exited;
+    const check = queuedJob(state.path);
+    await readUntil(check.stderr, "guard=mem/swap/release/land");
+    expect(mac.exitCode).toBeNull();
+    await finishJob(mac);
+    await readUntil(check.stdout, "READY");
+    await finishJob(check);
   });
 });

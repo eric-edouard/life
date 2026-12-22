@@ -153,6 +153,22 @@ export function subscriptionReserveOf(
     : undefined;
 }
 
+/** The program T3's own instance `instanceId` runs, when T3's catalog gives it no name; none for any other instance. */
+export const builtInProgramNameOf = (
+  instanceId: string | undefined
+): string | undefined => {
+  if (instanceId === "codex") {
+    return "Codex";
+  }
+  if (instanceId === "claudeAgent") {
+    return "Claude";
+  }
+  if (instanceId === "pi") {
+    return "Pi";
+  }
+  return undefined;
+};
+
 /** Resolve secondary accounts by their T3 driver. Never derive a provider from a custom account label. */
 export function providerFamilyOf(
   instanceId: string,

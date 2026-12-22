@@ -19,6 +19,7 @@ import {
   writeSettings,
 } from "../../core/settings";
 import type { EventChannel } from "../../events/event-channels";
+import { PAYMENT_BOOKED } from "../../events/event-channels";
 import { agentsNow } from "../../host/agents/agents-now";
 import type { MatterWake } from "../../host/matters/matter-waits";
 import { MATTER_WOKE } from "../../host/matters/matter-waits";
@@ -254,7 +255,7 @@ it("agent-service-agents-now-hears-matter-watch / agents-now-shows-only-heard-wa
     about: "A made-up channel that is off",
     beat: MIN,
     block: () => "it is off",
-    event: "test.off",
+    event: PAYMENT_BOOKED,
     hasPeople: false,
     hasPoint: false,
     isBusy: false,

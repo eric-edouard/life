@@ -57,7 +57,7 @@ import { writeRollbackShape } from "./rollback-shape";
 // Usage: `bun scripts/packaging/app.ts [out]`; `--sparkle` only fetches Sparkle (the gate's Swift build needs it).
 
 // An owner-facing build: the release lane.
-await inHeavyLane("release");
+await inHeavyLane("mac");
 
 const ROOT = join(import.meta.dir, "../..");
 const parsed = parseScriptArgs({

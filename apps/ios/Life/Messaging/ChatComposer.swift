@@ -442,8 +442,8 @@ struct ChatComposer: View {
 
     private var field: some View {
         AskField(
-            owner: .chat(target), text: text, attachments: attachments, canAttach: takes?.file == true,
-            isWorking: false, isFocused: $isFocused,
+            owner: .chat(target), text: text, attachments: attachments, chat: into,
+            canAttach: takes?.file == true, isWorking: false, isFocused: $isFocused,
             contextPrompt: composerPrompt,
             pendantNotice: composerNotice,
             draftEdit: draftEdit,

@@ -1,19 +1,35 @@
 #!/bin/zsh
-# release-main.sh [tick|status|hold <reason>|resume|install <mail-to>]: the owner's own Mac, iPhone and relays follow main, with no one at
-# the keys. Its checkout ($REPO) stays on the main branch. Production (tools/promote.sh) is only for public releases.
-# tick (its LaunchAgent, every 2 min): the phone at once, at most every 15 min; the others once origin/main has rested
-# 10 min, or work has waited 15 min under a steady stream of landings. It releases what main's new commits touch, one target
-# at a time: the Mac app (build-and-swap.sh, a BUILD_BAD retried once), the phone (OTA), the push
-# relay and the web relay (fly; the web relay since the owner's yes of 10 Dec 2026). Each target keeps the last sha it released and the last that failed: a
-# failed sha is never retried and mails him once. Skipped on battery under 20 %, low memory or high swap, or beside a release.
-# hold is the kill switch: nothing releases until resume; the job holds itself when even a rollback failed. A failure
-# starts one repair builder per target per 6 h (repair, below). Each tick also runs the iPhone crash watch (crash_watch).
+# release-main.sh [tick [phone]|status|now mac|hold [target] <reason>|resume [target [recovery]]|install <mail-to>]:
+# the owner's own Mac, iPhone and relays follow main, with no one at the keys. Its checkout ($REPO) stays on the main
+# branch. Production (tools/promote.sh) is only for public releases.
+# Two lanes, each its own LaunchAgent (every 2 min) and lock, so an iPhone build never holds the Mac: `tick` is the
+# computer lane (Mac app, push relay, web relay), `tick phone` the phone's. The phone goes at once, at most every
+# 15 min; the computer lane once origin/main has rested 10 min, or work has waited 15 min under a steady stream of
+# landings. It releases what main's new commits touch, one target at a time: the Mac app (build-and-swap.sh, a BUILD_BAD
+# retried once), the phone (OTA), the relays (fly; the web relay since the owner's yes of 10 Dec 2026). Each target keeps
+# the last sha it released and the last that failed: a failed sha is never retried and mails him once. Skipped on battery
+# under 20 %, low memory or high swap, or beside another build of the lane.
+# now mac: asks the computer lane for the Mac's update now. It skips the 10 min rest alone, at most every 15 min.
+# hold is the kill switch: nothing releases until resume; with a target, that one alone. A failed rollback stops its own
+# lane until `resume <target> recovery`. A failure starts one repair builder per target per 6 h (repair, below). Each
+# computer tick also runs the iPhone crash watch (crash_watch).
 source ~/.zshrc >/dev/null 2>&1; set -o pipefail; unset GITHUB_TOKEN GH_TOKEN
 source ${0:A:h}/release-targets.zsh
 source ${0:A:h}/memory-guard.sh
 REPO=${LIFE_RELEASE_REPO:-$HOME/Work/life}
 ST=${LIFE_RELEASE_STATE:-$HOME/.local/state/life-release}; mkdir -p $ST
 LOG=$ST/release.log; LABEL=com.ericedouard.life-release
+LANE=computer; [[ ${1:-tick} == tick && $2 == phone ]] && LANE=phone
+is_target() { (( ${RELEASE_TARGETS[(Ie)$1]} )) }
+is_live() { [[ -s $1 ]] && kill -0 $(<$1) 2>/dev/null }
+# Why a lane is stopped: the kill switch, or one of its targets left with no working version.
+lane_stop() {
+  local t
+  [[ -s $ST/hold ]] && { print -r -- "held: $(<$ST/hold)"; return }
+  for t in ${=LANE_TARGETS[$1]}; do [[ -s $ST/$t.recovery ]] && { print -r -- "held: $(<$ST/$t.recovery)"; return }; done
+  return 1
+}
+start_lane() { launchctl kickstart gui/$UID/$LABEL >/dev/null 2>&1 || print "its LaunchAgent did not start: run install" }
 # The repair builder's launcher is the promoter's private one (tools/promote.sh): $1 title, $2 role, the brief on stdin;
 # it prints the started thread. Without an executable launcher there, a failure only mails.
 : ${LIFE_RELEASE_AGENT:=$HOME/.local/state/life-local/promotion-agent.sh}
@@ -33,9 +49,9 @@ last lines:"
 child() (
   local target=$1 key; shift
   typeset +x -m '*' >/dev/null
-  TMPDIR=${TMPDIR:-/tmp}; LIFE_RELEASE_REPO=$REPO
+  TMPDIR=${TMPDIR:-/tmp}; LIFE_RELEASE_REPO=$REPO; LIFE_RELEASE_STATE=$ST
   # XcodeGen and Xcode need the user's name ("Couldn't find current username" without it).
-  export HOME PATH TMPDIR LIFE_RELEASE_REPO USER LOGNAME
+  export HOME PATH TMPDIR LIFE_RELEASE_REPO LIFE_RELEASE_STATE USER LOGNAME
   for key in ${(z)RELEASE_CREDENTIALS[$target]}; do
     [[ -v $key ]] && export "$key"
   done
@@ -48,6 +64,27 @@ mail() { [[ -s $ST/mail-to ]] && (
   resend emails send --from "Claude <alerts@send.ericedouard.com>" \
   --to "$(<$ST/mail-to)" --subject "$(print -r -- "$1" | mask)" --text "$(print -r -- $2 | bun $REPO/scripts/gates/scrub-check.ts --mask)" >/dev/null 2>&1 ) || say "mail failed: $1" }
 
+# A lane's LaunchAgent. One already loaded as written is left alone, and a running lane is never stopped: that could kill
+# a swap while no Life.app is in place.
+install_lane() { # label, its lock, tick's argument
+  local plist=~/Library/LaunchAgents/$1.plist text
+  text='<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>'$1'</string>
+  <key>ProgramArguments</key><array><string>/bin/zsh</string><string>'$REPO'/tools/release-main.sh</string><string>tick</string>'${3:+"<string>$3</string>"}'</array>
+  <key>StartInterval</key><integer>120</integer>
+  <key>StandardOutPath</key><string>'$ST'/agent.log</string>
+  <key>StandardErrorPath</key><string>'$ST'/agent.log</string>
+</dict></plist>'
+  if launchctl print gui/$UID/$1 >/dev/null 2>&1; then
+    [[ $(cat $plist 2>/dev/null) == $text ]] && { print "$1 is already installed"; return 0 }
+    is_live $2/pid && { print "$1 is releasing now: run install again when it is done"; return 1 }
+    launchctl bootout gui/$UID/$1
+  fi
+  mkdir -p ${plist:h} && print -r -- $text >$plist && launchctl bootstrap gui/$UID $plist && print "installed $1"
+}
+
 exec > >(mask) 2>&1
 
 case ${1:-tick} in
@@ -56,7 +93,14 @@ status)
     print -r -- "$t: released $(cut -c1-9 $ST/$t.released 2>/dev/null)${$(cat $ST/$t.failed 2>/dev/null):+, failed at $(cut -c1-9 $ST/$t.failed)}"
   done
   [[ -s $ST/hold ]] && print -r -- "HELD: $(<$ST/hold) (tools/release-main.sh resume)"
+  for t in $RELEASE_TARGETS; do
+    [[ -s $ST/$t.hold ]] && print -r -- "$t HELD: $(<$ST/$t.hold) (tools/release-main.sh resume $t)"
+    [[ -s $ST/$t.recovery ]] && print -r -- "RECOVERY FAILED, its lane is held: $(<$ST/$t.recovery) (tools/release-main.sh resume $t recovery)"
+  done
   [[ -f $ST/waiting ]] && print -r -- "waiting: $(<$ST/waiting)"
+  [[ -f $ST/phone.waiting ]] && print -r -- "phone waiting: $(<$ST/phone.waiting)"
+  [[ -s $ST/mac.now ]] && print -r -- "mac update asked: $(cut -c1-9 $ST/mac.now)"
+  launchctl print gui/$UID/$LABEL-phone >/dev/null 2>&1 || print "The iPhone's LaunchAgent is not running: no iPhone release starts (tools/release-main.sh install <mail-to>)"
   print -r -- "mac swapped: $(cat $ST/mac.swapped 2>/dev/null || print unknown)"
   (cd $REPO && LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state" timeout 30 bun scripts/release/devices-now.ts)
   print "last releases:"; grep -E "released|FAILED|waits" $LOG 2>/dev/null | tail -5
@@ -66,26 +110,55 @@ install)
   print -r -- $2 >$ST/mail-to
   git -C $REPO fetch -q origin
   for t in $RELEASE_TARGETS; do [[ -s $ST/$t.released ]] || git -C $REPO rev-parse origin/main >$ST/$t.released; done
-  P=~/Library/LaunchAgents/$LABEL.plist
-  cat >$P <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>$LABEL</string>
-  <key>ProgramArguments</key><array><string>/bin/zsh</string><string>$REPO/tools/release-main.sh</string><string>tick</string></array>
-  <key>StartInterval</key><integer>120</integer>
-  <key>StandardOutPath</key><string>$ST/agent.log</string>
-  <key>StandardErrorPath</key><string>$ST/agent.log</string>
-</dict></plist>
-EOF
-  launchctl bootout gui/$UID/$LABEL 2>/dev/null; launchctl bootstrap gui/$UID $P && print "installed $LABEL"
+  install_lane $LABEL $ST/lock && install_lane $LABEL-phone $ST/phone.lock phone
+  exit ;;
+now)
+  [[ $2 == mac ]] || { print "usage: release-main.sh now mac"; exit 1 }
+  git -C $REPO fetch -q origin || { print "could not read main: try again"; exit 1 }
+  sha=$(git -C $REPO rev-parse origin/main)
+  why=$(lane_stop computer) || { [[ -s $ST/mac.hold ]] && why="held: $(<$ST/mac.hold)" }
+  [[ -n $why ]] && { print -r -- "The Mac will not update: $why"; exit 1 }
+  [[ $(cat $ST/mac.failed 2>/dev/null) == $sha ]] && { print "The Mac's update to ${sha:0:9} failed; it goes again at main's next commit."; exit 1 }
+  git -C $REPO merge-base --is-ancestor $sha $(cat $ST/mac.released 2>/dev/null) 2>/dev/null && { print "The Mac already has ${sha:0:9}."; exit 0 }
+  print $sha >$ST/mac.now; say "mac update asked at ${sha:0:9}"
+  wait=$(( $(cat $ST/mac.swap-at 2>/dev/null || print 0) + 900 - $(date +%s) ))
+  if (( wait > 0 )); then print "Asked for ${sha:0:9}: it goes in $(( wait / 60 + 1 )) min, 15 min after the last swap."
+  else print "Asked for ${sha:0:9}: the release checks, then the build, then the swap once no agent turn is open."; fi
+  start_lane
+  print "Follow it with tools/release-main.sh status."
   exit 0 ;;
 hold)
-  print -r -- "${2:-held by hand}, since $(date '+%F %T')" >$ST/hold; say "held: ${2:-held by hand}"; exit 0 ;;
+  t=; is_target "$2" && { t=$2; shift }
+  print -r -- "${2:-held by hand}, since $(date '+%F %T')" >$ST/${t:+$t.}hold; say "${t:+$t }held: ${2:-held by hand}"
+  [[ $t == mac ]] || exit 0
+  for i in {1..360}; do
+    is_live $ST/mac.swapping || break
+    (( i == 1 )) && print "A swap is under way: waiting for it to end."
+    sleep 5
+  done
+  is_live $ST/mac.swapping && { print "The swap is still running: install nothing yet."; exit 1 }
+  print -r -- "The Mac is held. Its last swap: $(cat $ST/mac.swapped 2>/dev/null || print unknown)."
+  print "Install only a public release that contains that commit: an older app can't read newer data."
+  exit 0 ;;
 resume)
-  rm -f $ST/hold; say "resumed"; exit 0 ;;
+  t=$2
+  # A mistyped name must never fall through to the bare resume, which lifts the kill switch.
+  [[ -n $t ]] && ! { is_target "$t" && [[ -z $3 || $3 == recovery ]] } && { print "usage: release-main.sh resume [${(j:|:)RELEASE_TARGETS} [recovery]]"; exit 1 }
+  if [[ -n $t ]]; then
+    if [[ $3 == recovery ]]; then rm -f ${ST:?}/${t:?}.recovery; say "$t recovery resumed"
+    elif [[ -s $ST/$t.hold ]]; then
+      # What runs now may be a public release: main comes back even at a head it already released or failed.
+      [[ $t == mac ]] && { rm -f ${ST:?}/mac.failed; : >$ST/mac.again }
+      rm -f ${ST:?}/${t:?}.hold; say "$t resumed"
+      [[ $t == mac ]] && start_lane
+    else print "$t is not held"; fi
+    exit 0
+  fi
+  rm -f ${ST:?}/hold; for t in $RELEASE_TARGETS; do rm -f ${ST:?}/${t:?}.recovery; done; say "resumed"
+  for t in $RELEASE_TARGETS; do [[ -s $ST/$t.hold ]] && print -r -- "$t stays held: $(<$ST/$t.hold) (tools/release-main.sh resume $t)"; done
+  exit 0 ;;
 tick) ;;
-*) print "usage: release-main.sh [tick|status|hold <reason>|resume|install <mail-to>]"; exit 1 ;;
+*) print "usage: release-main.sh [tick [phone]|status|now mac|hold [target] <reason>|resume [target [recovery]]|install <mail-to>]"; exit 1 ;;
 esac
 
 # The crash watch (the owner, 19 Dec 2026: "there should never be a crash"), every 5 min, held or busy: each new or
@@ -124,36 +197,64 @@ $agent
 No action is needed from you."
   done
 }
-crash_watch
+[[ $LANE == computer ]] && crash_watch
 
-# One release at a time: the lock holds its pid; a dead holder's lock is taken over.
-mkdir $ST/lock 2>/dev/null || { kill -0 $(cat $ST/lock/pid 2>/dev/null) 2>/dev/null && exit 0; rm -rf $ST/lock; mkdir $ST/lock || exit 0 }
-print $$ >$ST/lock/pid; trap 'rm -rf $ST/lock' EXIT
+# One release at a time per lane: a lock holds its pid; a dead holder's lock, or one 10 s old without a pid, is taken over.
+# Both lanes can find the same dead lock at once: one reaps it, looking again first, and each frees only its own.
+MINE=()
+free_locks() { local l; for l in $MINE; do [[ $(cat $l/pid 2>/dev/null) == $$ ]] && rm -rf "${l:?}"; done; MINE=() }
+trap free_locks EXIT
+is_aged() { (( $(date +%s) - $(stat -f %m $1 2>/dev/null || date +%s) >= 10 )) }
+is_dead_lock() { if [[ -s $1/pid ]]; then ! is_live $1/pid; else is_aged $1; fi }
+take_lock() {
+  local l=$1
+  if ! mkdir $l 2>/dev/null; then
+    is_dead_lock $l || return 1
+    mkdir $l.reap 2>/dev/null || { is_aged $l.reap && rmdir $l.reap 2>/dev/null; return 1 }
+    is_dead_lock $l && rm -rf "${l:?}"
+    rmdir $l.reap 2>/dev/null
+    mkdir $l 2>/dev/null || return 1
+  fi
+  print $$ >$l/pid; MINE+=($l)
+}
+WAITING=$ST/waiting OWN_LOCK=$ST/lock
+[[ $LANE == phone ]] && WAITING=$ST/phone.waiting OWN_LOCK=$ST/phone.lock
+take_lock $OWN_LOCK || exit 0
 target_name() { case $1 in check) print "release checks" ;; ff) print "release checkout" ;; mac) print "Mac app" ;; phone) print "iPhone download" ;; relay) print "push relay" ;; web) print "web relay" ;; esac; }
 # One repair builder per target per 6 h: it finds why the release failed and fixes main through a reviewed PR, so the
 # next head releases by itself; a decision that is the owner's goes to him instead.
 repair() { # target, reason, details, outcome
   local t=$1 last=$(cat $ST/$1.repair-at 2>/dev/null || print 0) started
   [[ -n $LIFE_RELEASE_AGENT ]] && (( $(date +%s) - last >= 21600 )) || return 0
+  # Claimed first, so two lanes failing the same check start one builder.
+  date +%s >$ST/$t.repair-at
   started=$(print -r -- "The owner's $(target_name $t) stopped following main: tools/release-main.sh failed to release $HEAD ($t, $4): $2.
 Output excerpt:
 $3
 
 Find the cause (tools/release-main.sh status; $LOG; $ST/agent.log; docs/releasing.md). Fix it on main through a
 normal reviewed PR (CONTRIBUTING.md): the job releases the next head by itself. Mark nothing released by hand unless
-you verified that version runs. If releases are held (tools/release-main.sh status says HELD), first put a working
-build back, then run tools/release-main.sh resume. Ask the owner only for a decision that is his (his data, money,
+you verified that version runs. If tools/release-main.sh status says RECOVERY FAILED, first put a working build back,
+then run the resume command it names, never a bare resume. A HELD line is the owner's own hold: leave it. Ask the owner only for a decision that is his (his data, money,
 what the product does), by mail, with the options; otherwise finish it yourself." |
     child repair timeout -k 10 120 ${=LIFE_RELEASE_AGENT} "Unblock the $(target_name $t) release at ${HEAD:0:9}" coordinate) &&
-    { date +%s >$ST/$t.repair-at; say "$t repair builder started: $started"; } || say "$t repair builder could not start"
+    say "$t repair builder started: $started" || { rm -f ${ST:?}/${t:?}.repair-at; say "$t repair builder could not start"; }
 }
-wait_for() { print -r -- "$(date '+%F %T') $*${HELD:+; ${(j:; :)HELD}}" >$ST/waiting; exit 0 }
-[[ -s $ST/hold ]] && wait_for "held: $(<$ST/hold)"
+wait_for() { print -r -- "$(date '+%F %T') $*${HELD:+; ${(j:; :)HELD}}" >$WAITING; exit 0 }
+stop=$(lane_stop $LANE) && wait_for "$stop"
 cd $REPO && git fetch -q origin || wait_for "fetch failed"
 HEAD=$(git rev-parse origin/main)
 # The quiet period counts from when main was seen to move: a landing can carry commits made long before.
-[[ $(cut -d' ' -f1 $ST/main.seen 2>/dev/null) == $HEAD ]] || print "$HEAD $(date +%s)" >$ST/main.seen
-SEEN=$(cut -d' ' -f2 $ST/main.seen)
+if [[ $LANE == computer ]]; then
+  [[ $(cut -d' ' -f1 $ST/main.seen 2>/dev/null) == $HEAD ]] || print "$HEAD $(date +%s)" >$ST/main.seen
+  SEEN=$(cut -d' ' -f2 $ST/main.seen)
+  # An asked Mac update is dropped only once a release or a failure holds its commit; every wait keeps it.
+  if [[ -s $ST/mac.now ]]; then
+    for f in released failed; do
+      [[ -s $ST/mac.$f ]] && git merge-base --is-ancestor $(<$ST/mac.now) $(<$ST/mac.$f) && { rm -f ${ST:?}/mac.now; break }
+    done
+  fi
+fi
 
 # The PRs merged since a sha: "#n title", most recent first. A train's PR lists the PRs it
 # landed. Each long step below has a time limit (`timeout` signals its whole tree); a timeout fails like any error.
@@ -166,14 +267,19 @@ phone_offline() { [[ $(timeout 10 tailscale status --json 2>/dev/null | jq -r .S
 # silently. Held before any check or build: the Mac for 15 min after open agent turns held its swap, the phone for 15 min
 # after its last build began, even a failed one.
 DUE=(); HELD=(); NOW=$(date +%s)
-for t in $RELEASE_TARGETS; do
+for t in ${=LANE_TARGETS[$LANE]}; do
+  # Before the silent step below, so a held target keeps the last sha it released.
+  [[ -s $ST/$t.hold ]] && { HELD+=("$t is held: $(<$ST/$t.hold)"); continue }
   # A target added after install (the web relay, 10 Dec 2026) starts from HEAD: its next change releases it.
   [[ -s $ST/$t.released || ! -s $ST/mac.released ]] || print $HEAD >$ST/$t.released
-  from=$(cat $ST/$t.released 2>/dev/null); [[ -n $from ]] || { print "run install first" >&2; exit 1 }; [[ $from == $HEAD ]] && continue
+  from=$(cat $ST/$t.released 2>/dev/null); [[ -n $from ]] || { print "run install first" >&2; exit 1 }
+  # Mac swaps resumed after a pause: due even at a head it already released.
+  again=0; [[ $t == mac && -e $ST/mac.again ]] && again=1
+  (( ! again )) && [[ $from == $HEAD ]] && continue
   # Read whole before testing: `touches` stops at its first match, and git's SIGPIPE under pipefail would read as
   # "nothing to release". An unreadable diff releases nothing and marks nothing.
   files=$(git diff --no-renames --name-only $from $HEAD) || wait_for "could not compare ${from:0:9} with ${HEAD:0:9} ($t)"
-  [[ -n $files ]] && touches $t <<<"$files" || { print $HEAD >$ST/$t.released; continue }
+  (( again )) || { [[ -n $files ]] && touches $t <<<"$files" } || { print $HEAD >$ST/$t.released; continue }
   [[ $(cat $ST/$t.failed 2>/dev/null) == $HEAD ]] && continue
   if [[ $t == mac && -s $ST/mac.busy-at ]] && (( NOW - $(<$ST/mac.busy-at) < 900 )); then
     HELD+=("mac waits for open agent turns"); continue
@@ -186,42 +292,69 @@ for t in $RELEASE_TARGETS; do
   fi
   DUE+=($t)
 done
-(( ${#DUE} )) || { if (( ${#HELD} )); then print -r -- "$(date '+%F %T') ${(j:; :)HELD}" >$ST/waiting; else rm -f $ST/waiting; fi; rm -f $ST/due.since; exit 0 }
-# Batching never starves: work that has waited 15 min is released even while main keeps moving.
-[[ -s $ST/due.since ]] || date +%s >$ST/due.since
+note_held() { if (( ${#HELD} )); then print -r -- "$(date '+%F %T') ${(j:; :)HELD}" >$WAITING; else rm -f "${WAITING:?}"; fi }
+(( ${#DUE} )) || { note_held; [[ $LANE == phone ]] || rm -f ${ST:?}/due.since; exit 0 }
 
-moved=$(git log -1 --format=%ct $HEAD); (( SEEN > moved )) && moved=$SEEN
-# The phone's spacing is its batching: it goes at once, alone, while the others wait for main to rest.
-REST=()
-if (( $(date +%s) - moved < 600 && $(date +%s) - $(<$ST/due.since) < 900 )); then
-  REST=(${DUE:#phone})
-  (( ${DUE[(Ie)phone]} )) || wait_for "main moved under 10 min ago (${REST[*]})"
-  (( ${#REST} )) && HELD+=("main moved under 10 min ago (${REST[*]})")
-  DUE=(phone)
+RESTING=()
+if [[ $LANE == computer ]]; then
+  # Batching never starves: work that has waited 15 min is released even while main keeps moving.
+  [[ -s $ST/due.since ]] || date +%s >$ST/due.since
+  moved=$(git log -1 --format=%ct $HEAD); (( SEEN > moved )) && moved=$SEEN
+  if (( NOW - moved < 600 && NOW - $(<$ST/due.since) < 900 )); then
+    # An asked Mac update skips the rest, as does the first one after a pause, at most one swap every 15 min so neither
+    # ever restarts Life in a loop. The Mac alone: the relays keep waiting.
+    if (( ${DUE[(Ie)mac]} )) && [[ -e $ST/mac.again || -s $ST/mac.now ]] &&
+      (( NOW - $(cat $ST/mac.swap-at 2>/dev/null || print 0) >= 900 )); then
+      RESTING=(${DUE:#mac}); DUE=(mac)
+      (( ${#RESTING} )) && HELD+=("main moved under 10 min ago (${RESTING[*]})")
+    else wait_for "main moved under 10 min ago (${DUE[*]})"; fi
+  fi
 fi
 batt=$(pmset -g batt); [[ $batt != *"AC Power"* ]] && (( ${${batt%%\%*}##*[^0-9]} < 20 )) && wait_for "on battery under 20 % (${DUE[*]})"
 read_memory_guard
 is_memory_blocked && wait_for "low memory or high swap (${DUE[*]})"
-pgrep -f "tools/build-and-swap.sh|scripts/(voice|release)/install-phone" >/dev/null && wait_for "another release is running"
-if (( ${#HELD} )); then print -r -- "$(date '+%F %T') ${(j:; :)HELD}" >$ST/waiting; else rm -f $ST/waiting; fi
-if [[ $(git branch --show-current) != main ]] || ! git merge -q --ff-only origin/main; then
+pgrep -f "$LANE_BUILD[$LANE]" >/dev/null && wait_for "another $LANE release is running"
+# Both lanes fast-forward and check the one checkout: the phone borrows the computer lane's lock for that, and frees it
+# before it builds.
+if [[ $LANE == phone ]]; then
+  for i in {1..120}; do take_lock $ST/lock && break; sleep 5; done
+  (( ${MINE[(Ie)$ST/lock]} )) || wait_for "the Mac's release is using the checkout"
+  [[ $(git rev-parse origin/main) == $HEAD ]] || wait_for "main moved while the Mac's release used the checkout"
+fi
+note_held
+stuck=
+if [[ $(git branch --show-current) != main ]] || ! { git merge-base --is-ancestor HEAD origin/main || git merge-base --is-ancestor origin/main HEAD }; then
+  stuck=1
+elif git merge -q --ff-only origin/main; then
+  rm -f ${ST:?}/ff.since
+else
+  # Another agent's git can hold the checkout for a moment: that is a wait. After 30 min nothing will free it by itself.
+  [[ -s $ST/ff.since ]] || print $NOW >$ST/ff.since
+  (( NOW - $(<$ST/ff.since) >= 1800 )) && stuck=1
+fi
+if [[ -n $stuck ]]; then
   [[ $(cat $ST/ff.failed 2>/dev/null) == $HEAD ]] || { print $HEAD >$ST/ff.failed; say "FAILED: $REPO is not on main or does not fast-forward to it"
     repair ff "the checkout does not follow main" "$(git status -sb 2>&1 | head -5)" stopped
-    mail "Life release stopped: the checkout does not follow main" "$REPO is not on the main branch or does not fast-forward to it (${HEAD:0:9}), so nothing is released until it does." }
+    mail "Life release stopped: the checkout does not follow main" "$REPO is not on the main branch or cannot fast-forward to it (${HEAD:0:9}), so nothing is released until it does." }
   exit 1
 fi
+[[ -s $ST/ff.since ]] && wait_for "the checkout could not move to ${HEAD:0:9} yet"
 
 [[ -z $(git status --porcelain --untracked-files=normal) ]] || wait_for "checkout has uncommitted changes"
 if ! checked=$(child check bun scripts/e2e/nightly-qa.ts release-check "$HEAD" "$REPO" 2>&1 | mask); then
   print -r -- $checked
+  # Moved by a pull: the next tick checks the new head. A commit main doesn't have is a failure to repair.
+  [[ $(git rev-parse HEAD) != $HEAD ]] && git merge-base --is-ancestor HEAD origin/main && wait_for "the checkout moved past ${HEAD:0:9} during the release checks"
   repair check "release checks failed" "$(excerpt $checked)" failed
   wait_for "release checks failed (${HEAD:0:9})"
 fi
+[[ $LANE == phone ]] && { MINE=($ST/lock); free_locks; MINE=($OWN_LOCK) }
 
+HELD_WHAT="Mac and relay updates"; [[ $LANE == phone ]] && HELD_WHAT="New iPhone builds"
 fail() { # target, reason, details; optional outcome (restored/recovery/stopped) and previous label
   local name=$(target_name "$1") reason=$2 details=$3 outcome=${4:-failed} previous=${5:-last released version}
-  print $HEAD >$ST/$1.failed; say "$1 FAILED at ${HEAD:0:9}: $reason; $details"
-  [[ $outcome == recovery ]] && print -r -- "$name: restoring $previous failed at ${HEAD:0:9}, since $(date '+%F %T')" >$ST/hold
+  print $HEAD >$ST/$1.failed; [[ $1 == mac ]] && rm -f ${ST:?}/mac.again; say "$1 FAILED at ${HEAD:0:9}: $reason; $details"
+  [[ $outcome == recovery ]] && print -r -- "$name: restoring $previous failed at ${HEAD:0:9}, since $(date '+%F %T')" >$ST/$1.recovery
   repair "$1" "$reason" "$details" "$outcome"
   local subject="Life release failed: $name" recovery="The update was not marked as released."
   case $outcome in
@@ -243,7 +376,7 @@ An agent needs to check why these updates failed. No action is needed from you."
     recovery) subject="Life recovery failed: $name"
       recovery="Restoring the previous version, $previous, also failed verification. Life has not marked the update as released.
 
-Releases are held until it is fixed, and an agent is on it. You do not need to run a command." ;;
+$HELD_WHAT are held until it is fixed, and an agent is on it. You do not need to run a command." ;;
     stopped)
       mail "Life release stopped: $name" "Life could not verify a previous version to restore for $name, so it did not start the update at ${HEAD:0:9}.
 
@@ -273,10 +406,12 @@ release_mac() {
     done
     # An open agent turn holds the swap: nothing changed, so it is tried again after 15 min, never marked failed.
     [[ $out == *DRAIN_BUSY* ]] && { date +%s >$ST/mac.busy-at; say "mac waits for open agent turns (${HEAD:0:9})"; return }
+    # Held during the build: nothing was swapped.
+    [[ $out == *SWAP_HELD* ]] && { say "mac waits: held during the build of ${HEAD:0:9}"; return }
     # Another agent's pull moved the checkout during this pass, so nothing was built: the next tick takes the new head.
     [[ $out == HEAD_CHANGED ]] && { MOVED=1; say "mac waits for the next tick: the checkout moved past ${HEAD:0:9}"; return }
     if (( swap_rc == 0 )) && [[ $out == *SWAP_OK* ]]; then
-      print $HEAD >$ST/mac.released; rm -f $ST/mac.busy-at; print -r -- "${HEAD:0:9} at $(date '+%F %T')" >$ST/mac.swapped; rm -f $ST/mac.rollbacks $ST/mac.rollback-alert; say "mac released ${HEAD:0:9}: $(print -r -- $out | grep SWAP_OK)"
+      print $HEAD >$ST/mac.released; rm -f ${ST:?}/mac.busy-at ${ST:?}/mac.again $ST/mac.rollbacks $ST/mac.rollback-alert; say "mac released ${HEAD:0:9}: $(print -r -- $out | grep SWAP_OK)"
     else
       local outcome=failed reason="build failed"
       [[ $out == *SWAP_* || $out == *"rolling back"* ]] && reason="health check failed"
@@ -346,10 +481,11 @@ release_web() { release_relay; }
 
 MOVED=0
 for t in $DUE; do
-  [[ -s $ST/hold ]] && { say "held: $(<$ST/hold); ${t} and after wait"; break }
+  stop=$(lane_stop $LANE) && { say "$stop; ${t} and after wait"; break }
+  [[ -s $ST/$t.hold ]] && { say "$t waits: held"; continue }
   from=$(<$ST/$t.released)
   "release_$t"
 done
-# A finished pass restarts the 15-minute clock for whatever is still due (the phone's 15-minute spacing), but a build of
-# the phone alone never restarts it for the targets it left waiting, nor does a Mac the moving checkout skipped.
-(( ${#REST} || MOVED )) || rm -f $ST/due.since
+# A finished pass restarts the 15-minute clock, but an asked Mac update never restarts it for the relays it left waiting,
+# nor does a Mac the moving checkout skipped.
+[[ $LANE == phone ]] || (( ${#RESTING} || MOVED )) || rm -f ${ST:?}/due.since

@@ -1,4 +1,11 @@
 typeset -a RELEASE_TARGETS=(mac phone relay web)
+# Each lane's targets, and the program its own build runs as. The pattern starts at the program, so a shell or a test
+# run that only mentions the path is no build (22 Dec 2026).
+typeset -A LANE_TARGETS=(computer "mac relay web" phone "phone")
+typeset -A LANE_BUILD=(
+  computer '^([^ ]*/)?zsh ([^ ]*/)?tools/build-and-swap\.sh( |$)'
+  phone '^([^ ]*/)?bun (run )?([^ ]*/)?scripts/(voice|release)/install-phone[^ ]*\.ts( |$)'
+)
 typeset -A RELEASE_CREDENTIALS=(
   check ""
   mac "LIFE_SIGN_IDENTITY OP_SERVICE_ACCOUNT_TOKEN"

@@ -13,13 +13,16 @@ import { checkCodexHome, voiceCodexHome } from "../core/codex-login";
 import { isThere } from "../core/files";
 import { exec } from "../core/proc";
 import { claudeEnvOf, readClaudeLoginDir } from "./providers/claude";
-import { withCodexCatalog } from "./providers/codex-catalog";
+import { withCodexCatalog } from "./providers/codex/codex-catalog";
 import {
   CODEX_COMPONENT_ROOT,
   resolveManagedCodex,
-} from "./providers/codex-component";
-import { duringCodexUse, isCodexBusyError } from "./providers/codex-use";
-import { codexVoiceArgsOf, verifyCodexBinary } from "./providers/codex-verify";
+} from "./providers/codex/codex-component";
+import { duringCodexUse, isCodexBusyError } from "./providers/codex/codex-use";
+import {
+  codexVoiceArgsOf,
+  verifyCodexBinary,
+} from "./providers/codex/codex-verify";
 
 export interface VoiceModelCall {
   effort?: string | undefined;

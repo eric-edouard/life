@@ -10,8 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { WINDOWS } from "../../core/platform";
-import { signInCodex } from "../../models/providers/codex";
-import type { CodexResolveResult } from "../../models/providers/codex-binary";
+import { signInCodex } from "../../models/providers/codex/codex";
+import type { CodexResolveResult } from "../../models/providers/codex/codex-binary";
 import { runCommander } from "./cli-output";
 import type { ManagedCodexAuth } from "./sign-in-command";
 import { buildSignInCommand } from "./sign-in-command";
